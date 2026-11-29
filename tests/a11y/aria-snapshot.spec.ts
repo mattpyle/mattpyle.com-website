@@ -64,7 +64,7 @@ async function updateGolden(page: import('@playwright/test').Page, name: string)
   const result = mergeAriaGolden(readFileSync(file, 'utf8'), await page.locator('body').ariaSnapshot());
   if (result.changed) writeFileSync(file, result.text);
 
-  const { noValue, emptyText } = result.loose;
+  const { omittedPart, noValue, emptyText } = result.loose;
   console.log(
     [
       result.changed
@@ -72,8 +72,11 @@ async function updateGolden(page: import('@playwright/test').Page, name: string)
         : `${name}.aria.yml: every line still matches the page. Not written.`,
       ...result.removed.map(line => `  - ${line}`),
       ...result.added.map(line => `  + ${line}`),
-      `${noValue + emptyText} line(s) kept under a looser form that does not check the text: ` +
-        `${noValue} with no value, ${emptyText} with empty text.`,
+      ...(result.slashed.length
+        ? [`Written with a /…/ value, which Playwright reads as a pattern: ${result.slashed.join(' | ')}`]
+        : []),
+      `${omittedPart + noValue + emptyText} line(s) kept under a looser form that does not check the whole line: ` +
+        `${omittedPart} with no name or attribute, ${noValue} with no value, ${emptyText} with empty text.`,
     ].join('\n'),
   );
 }

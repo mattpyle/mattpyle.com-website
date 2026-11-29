@@ -255,6 +255,10 @@ export const PAGES: PageSpec[] = [
     //
     // The Agent traffic tables are gone from this page entirely — they moved to
     // /activity on 2026-08-22, which has its own row below.
+    //
+    // The reading-budget sentence renders only when the latest run measured one, so a golden that
+    // held it would fail on a run without a budget, with no change to the template.
+    snapshotDrop: ['.reading-budget'],
     snapshotKeepFirst: ['.run'],
     // `.run-date` and `.run-note`, never `.run` itself: the middle cell of a previous-run row is
     // its gates-passing COUNT, and `·` would assert nothing about it. It stays in the golden as a

@@ -7,10 +7,11 @@
  * replaces hand-written patterns with today's values and turns other numbers into `\d+`. Here the
  * page is only ever read as plain text, so no pattern is written that a person did not write.
  *
- * A golden line still matches a page line when role and attributes are equal, both have children or
- * neither does, and the name and value are each equal text or a `/pattern/` that matches. Two looser
- * forms Playwright's own generator writes are kept too, and counted, because they assert nothing
- * about the text: a line with no value where the page has one, and `text: ""`.
+ * A golden line still matches a page line when the role is equal, both have children or neither
+ * does, the line's attributes are all on the page's line, and the name and value are each equal text
+ * or a `/pattern/` that matches. Three looser forms Playwright accepts are kept too, and counted,
+ * because they check less than the whole line: no name or an attribute left out, no value where the
+ * page has one, and `text: ""`.
  *
  * Old and new lines are paired by a weighted longest common subsequence that ignores indentation.
  * The result follows the page's lines and indentation.
@@ -21,7 +22,8 @@ import yaml from 'js-yaml';
 // `role`, an optional "name" or /name/, then any [attributes].
 const KEY = /^(\S+)(?: ("(?:[^"\\]|\\.)*"|\/.*\/))?((?: \[[^\]]*\])*)$/;
 
-const WEIGHT = { exact: 100, pattern: 90, 'no-value': 60, 'empty-text': 50 };
+// Strictest first. A line is counted, and paired, by the loosest form it needs.
+const WEIGHT = { exact: 100, pattern: 90, 'omitted-part': 70, 'no-value': 60, 'empty-text': 50 };
 
 /** @param {string} text */
 const isSlashed = text => text.length > 1 && text.startsWith('/') && text.endsWith('/');
@@ -47,11 +49,12 @@ function parseLine(line, fromPage) {
 
   const indent = line.length - line.trimStart().length;
   // A property line, `/url: x`.
-  if (key.startsWith('/')) return { body, indent, kids, role: key, name: undefined, attributes: '', value };
+  if (key.startsWith('/')) return { body, indent, kids, role: key, name: undefined, attributes: [], value };
 
   const match = KEY.exec(key);
   if (!match) throw fail();
-  const [, role, rawName, attributes] = match;
+  const [, role, rawName, rawAttributes] = match;
+  const attributes = rawAttributes.match(/\[[^\]]*\]/g) ?? [];
   let name;
   if (rawName?.startsWith('"')) name = { text: JSON.parse(rawName), pattern: false };
   else if (rawName) name = fromPage ? { text: rawName, pattern: false } : { text: rawName.slice(1, -1), pattern: true };
@@ -68,9 +71,20 @@ function patternMatches(source, text) {
   }
 }
 
+/** The name and the `[attributes]`: what a golden line may leave out, but never add. */
+function compareHead(old, page) {
+  const onPage = page.attributes;
+  if (!old.attributes.every(attribute => onPage.includes(attribute))) return null;
+  const name = old.name ? compareName(old.name, page.name) : page.name ? 'omitted-part' : 'exact';
+  if (name === null) return null;
+  return old.attributes.length < onPage.length ? loosest(name, 'omitted-part') : name;
+}
+
+const loosest = (a, b) => (WEIGHT[a] <= WEIGHT[b] ? a : b);
+
 /** @returns {'exact' | 'pattern' | null} */
 function compareName(old, page) {
-  if (!old || !page) return old === page ? 'exact' : null;
+  if (!page) return null;
   if (old.pattern) return patternMatches(old.text, page.text) ? 'pattern' : null;
   return old.text === page.text ? 'exact' : null;
 }
@@ -81,10 +95,16 @@ function compareName(old, page) {
  * @returns {keyof typeof WEIGHT | null}
  */
 function compare(old, page) {
-  if (old.role !== page.role || old.attributes !== page.attributes || old.kids !== page.kids) return null;
-  const name = compareName(old.name, page.name);
-  if (!name) return null;
-  if (old.value === page.value) return name;
+  if (old.role !== page.role || old.kids !== page.kids) return null;
+  const head = compareHead(old, page);
+  if (!head) return null;
+  const value = compareValue(old, page);
+  return value && loosest(head, value);
+}
+
+/** @returns {keyof typeof WEIGHT | null} */
+function compareValue(old, page) {
+  if (old.value === page.value) return 'exact';
   if (old.value === undefined) return old.role.startsWith('/') ? null : 'no-value';
   if (page.value === undefined) return null;
   if (isSlashed(old.value) && patternMatches(old.value.slice(1, -1), page.value)) return 'pattern';
@@ -104,10 +124,11 @@ const lines = text => text.split(/\r?\n/).filter(line => line.trim() !== '');
 /**
  * @param {string} golden The committed golden, with either line ending.
  * @param {string} tree What `locator.ariaSnapshot()` returns for the page, pruned as the test prunes it.
- * @returns {{ text: string, changed: boolean, added: string[], removed: string[],
- *   loose: { noValue: number, emptyText: number } }}
+ * @returns {{ text: string, changed: boolean, added: string[], removed: string[], slashed: string[],
+ *   loose: { omittedPart: number, noValue: number, emptyText: number } }}
  *   `text` is `golden` itself when no line changed, and otherwise LF text that keeps the golden's
- *   final newline, or its absence.
+ *   final newline, or its absence. `slashed` holds the written lines whose value Playwright will
+ *   read as a pattern: a value, unlike a name, cannot be quoted into plain text.
  */
 export function mergeAriaGolden(golden, tree) {
   const oldLines = lines(golden).map(line => parseLine(line, false));
@@ -131,13 +152,15 @@ export function mergeAriaGolden(golden, tree) {
   const out = [];
   const added = [];
   const removed = [];
-  const loose = { noValue: 0, emptyText: 0 };
+  const slashed = [];
+  const loose = { omittedPart: 0, noValue: 0, emptyText: 0 };
   let i = 0;
   let j = 0;
   while (j < page.length) {
     const weight = i < oldLines.length ? weigh(i, j) : 0;
     if (weight && best[i][j] === best[i + 1][j + 1] + weight) {
       const kind = compare(oldLines[i], page[j]);
+      if (kind === 'omitted-part') loose.omittedPart++;
       if (kind === 'no-value') loose.noValue++;
       if (kind === 'empty-text') loose.emptyText++;
       out.push(' '.repeat(page[j].indent) + oldLines[i].body);
@@ -150,6 +173,7 @@ export function mergeAriaGolden(golden, tree) {
       const line = written(pageSource[j], page[j]);
       out.push(line);
       added.push(line.trim());
+      if (page[j].value !== undefined && isSlashed(page[j].value)) slashed.push(line.trim());
       j++;
     }
   }
@@ -157,5 +181,5 @@ export function mergeAriaGolden(golden, tree) {
 
   const changed = out.join('\n') !== lines(golden).join('\n');
   const finalNewline = /\n$/.test(golden) ? '\n' : '';
-  return { text: changed ? out.join('\n') + finalNewline : golden, changed, added, removed, loose };
+  return { text: changed ? out.join('\n') + finalNewline : golden, changed, added, removed, slashed, loose };
 }

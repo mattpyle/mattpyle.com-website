@@ -97,13 +97,29 @@ test('lines kept under a looser form are counted and left as they are', () => {
   const result = mergeAriaGolden(golden, tree);
 
   assert.equal(result.text, golden);
-  assert.deepEqual(result.loose, { noValue: 1, emptyText: 1 });
+  assert.deepEqual(result.loose, { omittedPart: 0, noValue: 1, emptyText: 1 });
 });
 
-test('a name the page lost or gained is a change', () => {
-  const result = mergeAriaGolden('- region', '- region "Contact"');
+test('a line without a name or an attribute the page has is kept, and counted', () => {
+  const golden = doc('- region:', '  - heading "Contact"', '  - heading [level=2]', '  - button');
+  const tree = doc('- region "Contact":', '  - heading "Contact" [level=2]', '  - heading "More" [level=2]', '  - button "Run": Run');
 
-  assert.equal(result.text, '- region "Contact"');
+  const result = mergeAriaGolden(golden, tree);
+
+  assert.equal(result.text, golden);
+  assert.deepEqual(result.loose, { omittedPart: 3, noValue: 1, emptyText: 0 });
+});
+
+test('a name or an attribute the page lost or changed is a change', () => {
+  assert.equal(mergeAriaGolden('- region "Contact"', '- region').text, '- region');
+  assert.equal(mergeAriaGolden('- heading "A" [level=2]', '- heading "A"').text, '- heading "A"');
+  assert.equal(mergeAriaGolden('- heading "A" [level=2]', '- heading "A" [level=3]').text, '- heading "A" [level=3]');
+});
+
+test('a written value that Playwright reads as a pattern is reported', () => {
+  const result = mergeAriaGolden('- main', doc('- main', '- code: /v1/', '- /url: /post.md'));
+
+  assert.deepEqual(result.slashed, ['- code: /v1/']);
 });
 
 test('a new name that looks like a pattern is written quoted, and the next run keeps it', () => {

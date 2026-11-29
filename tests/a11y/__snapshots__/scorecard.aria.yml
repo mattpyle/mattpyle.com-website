@@ -23,7 +23,6 @@
     - paragraph: ·
     - text: /\d+ Accessibility \d+ Performance \d+ SEO \d+\/\d+ Agentic browsing/
     - paragraph: ·
-    - paragraph: ·
     - paragraph:
       - text: Agent traffic moved to
       - link "/activity":
