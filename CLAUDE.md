@@ -39,7 +39,7 @@ mattpyle.com is a personal site and a testbed for emerging web standards (WebMCP
 | `npm run new-post -- "Title"` | Scaffold a draft with correct frontmatter; a build fails if a published post still holds one of its `REPLACE:` placeholders. |
 | `npm run a11y` | Playwright suite for the manual WCAG checks. Advisory. Regenerate one golden with `--update-snapshots --grep <template>`, never `--update-snapshots=all`. |
 | `npm run sweep:retro` | Reports modern colour tokens or fonts leaking into the retro appearance. Advisory. |
-| `npm run compare:styles -- --before <url> --after <url>` | Compares computed styles of every element across `scripts/lib/retro-routes.mjs`, in Modern and Retro at 390px and 1280px (resting, `::before`/`::after`, `::selection`, `:focus-visible`, `a:hover`), between two served builds or remote origins. Advisory. |
+| `npm run compare:styles -- --before <url> --after <url> [--properties all\|base]` | Compares computed styles across `scripts/lib/retro-routes.mjs` in Modern and Retro at 390px and 1280px (`::before`/`::after`, `::selection`, `:focus-visible`, `a:hover`), between two served builds or remote origins. Default `--properties all` checks all ~475 computed longhands (~133s, for component refactors); `--properties base` checks only the 34 base-rule longhands (~73s, for `@layer base`-only changes). Advisory. |
 | `npm run validate:html`, `npm run validate:llms-txt`, `npm run spellcheck` | Advisory validators. Add jargon with `npm run steward -w @mattpyle/steward -- dict-add <word>`. |
 | `steward up` | Local Temporal dev server and worker. |
 

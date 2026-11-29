@@ -14,7 +14,15 @@
  *
  * Usage:
  *   node scripts/compare-computed-styles.mjs --before http://127.0.0.1:4321 --after http://127.0.0.1:4322
- *   npm run compare:styles -- --before http://127.0.0.1:4321 --after http://127.0.0.1:4322 [--routes /,/writing]
+ *   npm run compare:styles -- --before http://127.0.0.1:4321 --after http://127.0.0.1:4322 [--properties all|base] [--routes /,/writing]
+ *
+ * Modes (`--properties`):
+ *   - `all` (default): every computed CSS longhand exposed by Chromium on every element and on every
+ *     painted `::before` and `::after` pseudo-element, plus `::selection`, `:focus-visible`, and
+ *     `a:hover`. Use for component extractions and shared-style refactors.
+ *   - `base`: only the 34 longhands set by `global.css`'s base rules plus `::before`/`::after`
+ *     `box-sizing`, `::selection`, `:focus-visible`, and `a:hover`. Faster (~73s vs ~133s across
+ *     all 18 routes) when a change touches only `@layer base` element defaults.
  *
  * Exit 0 on zero differences, 1 on any style or DOM mismatch, 2 on usage or origin error.
  */
@@ -68,6 +76,12 @@ const appearances = flag('appearances', 'modern,retro')
 const invalidAppearances = appearances.filter((a) => a !== 'modern' && a !== 'retro');
 if (invalidAppearances.length > 0 || appearances.length === 0) {
   console.error('compare-computed-styles: --appearances accepts modern, retro, or both.');
+  process.exit(2);
+}
+
+const propertiesMode = flag('properties', 'all');
+if (propertiesMode !== 'base' && propertiesMode !== 'all') {
+  console.error('compare-computed-styles: --properties accepts "base" or "all".');
   process.exit(2);
 }
 
@@ -173,12 +187,40 @@ async function openPage(context, origin, route, appearance) {
 
 /**
  * Pass 1: Resting computed styles for every element from `html` and `body` down, plus
- * `::before`/`::after` `box-sizing` (when painted) and `::selection` styles.
+ * `::before`/`::after` (either `box-sizing` in `base` mode or every computed longhand in `all`
+ * mode) and `::selection` styles.
+ *
+ * Active CSS animations are settled deterministically before reading so animated properties
+ * (`transform` on `riseIn`/`barGrow`/`retro-marquee`, `filter` on `retro-hue`) do not race
+ * between builds: finite animations jump to their finished state and infinite animations pause
+ * at `currentTime = 0`, leaving `animation-duration` and `transition-duration` untouched.
  */
-async function snapshotResting(page, origin) {
-  const raw = await page.evaluate(
-    ({ restingProps, selectionProps }) => {
+async function snapshotResting(page, origin, mode) {
+  const { propNames, pseudoPropNames, entries } = await page.evaluate(
+    ({ restingProps, selectionProps, mode }) => {
       const SKIP_TAGS = new Set(['SCRIPT', 'STYLE', 'TEMPLATE', 'NOSCRIPT']);
+
+      if (typeof document.getAnimations === 'function') {
+        for (const anim of document.getAnimations()) {
+          try {
+            const iterations = anim.effect?.getComputedTiming?.().iterations;
+            if (iterations === Infinity) {
+              anim.pause();
+              anim.currentTime = 0;
+            } else {
+              anim.finish();
+            }
+          } catch {
+            /* ignore */
+          }
+        }
+      }
+
+      const rootStyle = getComputedStyle(document.documentElement);
+      const allLonghands =
+        mode === 'all' ? Array.from(rootStyle).filter((prop) => !prop.startsWith('--')) : null;
+      const propNames = allLonghands ?? restingProps;
+      const pseudoPropNames = allLonghands ?? ['box-sizing'];
 
       function describe(el) {
         if (el === document.documentElement) return 'html';
@@ -214,40 +256,54 @@ async function snapshotResting(page, origin) {
       for (const el of elements) {
         const selector = describe(el);
         const computed = getComputedStyle(el);
-        const styles = {};
-        for (const prop of restingProps) {
-          styles[prop] = computed.getPropertyValue(prop);
+        const values = new Array(propNames.length);
+        for (let i = 0; i < propNames.length; i++) {
+          values[i] = computed.getPropertyValue(propNames[i]);
         }
 
+        const pseudos = [];
         for (const pseudo of ['::before', '::after']) {
           const pseudoStyle = getComputedStyle(el, pseudo);
           if (pseudoStyle.content && pseudoStyle.content !== 'none') {
-            styles[`${pseudo} box-sizing`] = pseudoStyle.getPropertyValue('box-sizing');
+            const pseudoValues = new Array(pseudoPropNames.length);
+            for (let i = 0; i < pseudoPropNames.length; i++) {
+              pseudoValues[i] = pseudoStyle.getPropertyValue(pseudoPropNames[i]);
+            }
+            pseudos.push([pseudo, pseudoValues]);
           }
         }
 
         const selectionStyle = getComputedStyle(el, '::selection');
-        for (const prop of selectionProps) {
-          styles[`::selection ${prop}`] = selectionStyle.getPropertyValue(prop);
+        const selectionValues = new Array(selectionProps.length);
+        for (let i = 0; i < selectionProps.length; i++) {
+          selectionValues[i] = selectionStyle.getPropertyValue(selectionProps[i]);
         }
 
-        entries.push([selector, styles]);
+        entries.push([selector, values, pseudos, selectionValues]);
       }
 
-      return entries;
+      return { propNames, pseudoPropNames, entries };
     },
-    { restingProps: RESTING_PROPERTIES, selectionProps: SELECTION_PROPERTIES },
+    { restingProps: RESTING_PROPERTIES, selectionProps: SELECTION_PROPERTIES, mode },
   );
 
   const map = new Map();
-  for (const [selector, styles] of raw) {
-    const normalised = {};
-    for (const [prop, val] of Object.entries(styles)) {
-      normalised[prop] = normaliseValue(val, origin);
+  for (const [selector, values, pseudos, selectionValues] of entries) {
+    const styles = {};
+    for (let i = 0; i < propNames.length; i++) {
+      styles[propNames[i]] = normaliseValue(values[i], origin);
     }
-    map.set(selector, normalised);
+    for (const [pseudo, pseudoValues] of pseudos) {
+      for (let i = 0; i < pseudoPropNames.length; i++) {
+        styles[`${pseudo} ${pseudoPropNames[i]}`] = normaliseValue(pseudoValues[i], origin);
+      }
+    }
+    for (let i = 0; i < SELECTION_PROPERTIES.length; i++) {
+      styles[`::selection ${SELECTION_PROPERTIES[i]}`] = normaliseValue(selectionValues[i], origin);
+    }
+    map.set(selector, styles);
   }
-  return map;
+  return { map, propertyCount: propNames.length };
 }
 
 /**
@@ -436,8 +492,9 @@ function diffSnapshots(beforeMap, afterMap, contextInfo) {
   return diffs;
 }
 
+const startedAt = Date.now();
 console.log(
-  `compare-computed-styles: ${routes.length} route(s), ${appearances.join(' + ')}, widths ${widths.join('px, ')}px`,
+  `compare-computed-styles: ${routes.length} route(s), ${appearances.join(' + ')}, widths ${widths.join('px, ')}px, properties ${propertiesMode}`,
 );
 console.log(`  before: ${beforeOrigin}`);
 console.log(`  after:  ${afterOrigin}`);
@@ -446,6 +503,7 @@ const browser = await chromium.launch();
 const allDiffs = [];
 const allSkipped = [];
 let totalComparisons = 0;
+let measuredPropertyCount = 0;
 
 try {
   for (const width of widths) {
@@ -462,9 +520,14 @@ try {
 
           try {
             const [beforeResting, afterResting] = await Promise.all([
-              snapshotResting(beforePage, beforeOrigin),
-              snapshotResting(afterPage, afterOrigin),
+              snapshotResting(beforePage, beforeOrigin, propertiesMode),
+              snapshotResting(afterPage, afterOrigin, propertiesMode),
             ]);
+            measuredPropertyCount = Math.max(
+              measuredPropertyCount,
+              beforeResting.propertyCount,
+              afterResting.propertyCount,
+            );
 
             const [beforeForced, afterForced] = await Promise.all([
               snapshotForcedPseudoStates(beforeContext, beforePage, beforeOrigin),
@@ -478,8 +541,8 @@ try {
               allSkipped.push({ origin: 'after', route, appearance, width, ...skip });
             }
 
-            const beforeMerged = mergeMaps(beforeResting, beforeForced.map);
-            const afterMerged = mergeMaps(afterResting, afterForced.map);
+            const beforeMerged = mergeMaps(beforeResting.map, beforeForced.map);
+            const afterMerged = mergeMaps(afterResting.map, afterForced.map);
             totalComparisons += Math.max(beforeMerged.size, afterMerged.size);
 
             const diffs = diffSnapshots(beforeMerged, afterMerged, { route, appearance, width });
@@ -500,6 +563,8 @@ try {
   await browser.close();
 }
 
+const elapsedSec = ((Date.now() - startedAt) / 1000).toFixed(1);
+
 if (allSkipped.length > 0) {
   const byReason = new Map();
   for (const item of allSkipped) {
@@ -519,10 +584,12 @@ if (allDiffs.length > 0) {
       `  [${diff.appearance} ${diff.width}px] ${diff.route} | ${diff.selector} | ${diff.property}: ${diff.before} -> ${diff.after}`,
     );
   }
-  console.error(`\ncompare-computed-styles: FAILED — ${allDiffs.length} difference(s) across ${totalComparisons} element snapshot(s).`);
+  console.error(
+    `\ncompare-computed-styles: FAILED — ${allDiffs.length} difference(s) across ${totalComparisons} element snapshot(s) (${measuredPropertyCount} longhands, ${elapsedSec}s).`,
+  );
   process.exit(1);
 }
 
 console.log(
-  `\ncompare-computed-styles: CLEAN — 0 differences across ${routes.length} route(s), ${appearances.length} appearance(s), ${widths.length} width(s) (${totalComparisons} element snapshots, ${allSkipped.length} Pass 2 skips).`,
+  `\ncompare-computed-styles: CLEAN — 0 differences across ${routes.length} route(s), ${appearances.length} appearance(s), ${widths.length} width(s) (${totalComparisons} element snapshots, ${measuredPropertyCount} longhands, ${allSkipped.length} Pass 2 skips, ${elapsedSec}s).`,
 );
