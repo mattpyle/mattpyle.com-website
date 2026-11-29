@@ -31,6 +31,7 @@
  * would pull in the whole overlay, not just the code rules.
  */
 import { splitInlineCode } from '../../lib/inline-code.mjs';
+import SectionHeading from '../SectionHeading.astro';
 
 interface Props {
   userAgent: string;
@@ -93,9 +94,7 @@ const GUARANTEES = [
 
 <div class="steward-body" data-module="steward-body">
   <section class="rd-section band" aria-labelledby="rd-steward-logs">
-    <div class="band-head">
-      <h2 id="rd-steward-logs">Did Steward just fetch your site?</h2>
-    </div>
+    <SectionHeading id="rd-steward-logs" title="Did Steward just fetch your site?" section="agents" />
     <div class="band-body band-body--logs">
       <div class="logs-main">
         <p class="lead">
@@ -184,9 +183,7 @@ const GUARANTEES = [
   </section>
 
   <section class="rd-section band" aria-labelledby="rd-steward-what">
-    <div class="band-head">
-      <h2 id="rd-steward-what">What Steward is</h2>
-    </div>
+    <SectionHeading id="rd-steward-what" title="What Steward is" section="agents" />
     <div class="band-body band-body--stack">
       <p class="lead">
         Steward is this site's editorial agent. It reviews a draft — spelling, prose linting, an
@@ -224,12 +221,11 @@ const GUARANTEES = [
   </section>
 
   <section class="rd-section band" aria-labelledby="rd-steward-checks">
-    <div class="band-head band-head--with-note">
-      <h2 id="rd-steward-checks">What the audit checks</h2>
+    <SectionHeading id="rd-steward-checks" title="What the audit checks" section="agents">
       <span class="band-note">
         {checkCount} checks, {byCategory.length} categories, no composite score.
       </span>
-    </div>
+    </SectionHeading>
     <div class="band-body band-body--checks">
       {byCategory.map(category => (
         <div class="category">
@@ -261,9 +257,7 @@ const GUARANTEES = [
   </section>
 
   <section class="rd-section band" aria-labelledby="rd-steward-running">
-    <div class="band-head">
-      <h2 id="rd-steward-running">Running an audit yourself</h2>
-    </div>
+    <SectionHeading id="rd-steward-running" title="Running an audit yourself" section="agents" />
     <div class="band-body band-body--running">
       <div class="running-main">
         <p class="lead">
@@ -373,9 +367,7 @@ const GUARANTEES = [
   </section>
 
   <section class="rd-section band" aria-labelledby="rd-steward-contact">
-    <div class="band-head">
-      <h2 id="rd-steward-contact">Contact</h2>
-    </div>
+    <SectionHeading id="rd-steward-contact" title="Contact" section="agents" />
     <div class="band-body band-body--contact">
       <p class="lead">
         If Steward misbehaved on your site — ignored a rule, requested something it should not have,
@@ -400,23 +392,6 @@ const GUARANTEES = [
   /* The last band carries NO bottom padding: SiteFooter.astro already opens with a
      96px margin-top, which is the spec's page bottom. Setting it here as well
      doubled the gap — measured on the served build. */
-
-  .band-head {
-    display: flex;
-    align-items: baseline;
-    flex-wrap: wrap;
-    gap: 16px;
-    margin-bottom: 20px;
-  }
-
-  h2 {
-    margin: 0;
-    font-family: var(--font-display);
-    font-weight: 700;
-    font-size: 28px;
-    letter-spacing: -.02em;
-    color: var(--agents);
-  }
 
   .band-note {
     font-size: 19px;
@@ -835,18 +810,6 @@ const GUARANTEES = [
     color: var(--ink-6);
   }
 
-  .sr-only {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    padding: 0;
-    margin: -1px;
-    overflow: hidden;
-    clip: rect(0, 0, 0, 0);
-    white-space: nowrap;
-    border: 0;
-  }
-
   /* Every two-column band stacks in source order, which puts the refusal card
      directly under the facts table and the curl examples under the prose that
      introduces them. */
@@ -869,8 +832,6 @@ const GUARANTEES = [
   }
 
   @media (max-width: 720px) {
-    h2 { font-size: 26px; }
-
     .lead { font-size: 18px; }
 
     .secondary,

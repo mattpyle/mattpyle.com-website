@@ -44,6 +44,7 @@
  * nothing because the pane is already a focusable region.
  */
 import { ORIGIN_TRIAL_EXPIRY, WEBMCP_PAGE_TOOLS, WEBMCP_VERIFIED } from '../../data/webmcp-catalog.mjs';
+import SectionHeading from '../SectionHeading.astro';
 
 interface Field {
   name: string;
@@ -111,7 +112,7 @@ const IDLE_COMMENT = '// Nothing has been called yet.';
 
 <div class="webmcp-modern" data-module="webmcp">
   <section class="rd-section band-standard" aria-labelledby="rd-standard-title">
-    <h2 id="rd-standard-title">Where the standard stands today</h2>
+    <SectionHeading id="rd-standard-title" title="Where the standard stands today" section="agents" />
     <dl class="standard-grid">
       <div class="standard-cell">
         <dt>Spec status</dt>
@@ -133,7 +134,7 @@ const IDLE_COMMENT = '// Nothing has been called yet.';
   </section>
 
   <section class="rd-section band-what" aria-labelledby="rd-what-title">
-    <h2 id="rd-what-title">What WebMCP is</h2>
+    <SectionHeading id="rd-what-title" title="What WebMCP is" section="agents" />
     <div class="band-prose">
       <p>An agent driving an ordinary web page has to infer everything: which element is the search box, what a button does, whether a click worked. WebMCP replaces the inference with a contract. A page calls <code>registerTool</code> with a name, a description, and a JSON Schema for its inputs; the agent gets a function it can call and a return value it can parse. The same shape the Model Context Protocol gives a server-side tool, running in the page, with the page's own data and the visitor's own session.</p>
       <p>Registration is feature-detected and additive. In a browser with no <code>modelContext</code> — which today is every browser except Chrome with the trial — the code returns immediately, writes no DOM and reads no layout. Remove the tools and the site is byte-for-byte what it was.</p>
@@ -141,7 +142,7 @@ const IDLE_COMMENT = '// Nothing has been called yet.';
   </section>
 
   <section class="rd-section band-catalog" aria-labelledby="rd-catalog-title">
-    <h2 id="rd-catalog-title">The tool catalog</h2>
+    <SectionHeading id="rd-catalog-title" title="The tool catalog" section="agents" />
 
     <div class="tool-list">
       {catalog.map((entry, index) => (
@@ -314,7 +315,7 @@ const IDLE_COMMENT = '// Nothing has been called yet.';
     page is open" is the distinction a client has to act on.
   */}
   <section class="rd-section band-page-tools" aria-labelledby="rd-page-tools-title">
-    <h2 id="rd-page-tools-title">Declared on a page</h2>
+    <SectionHeading id="rd-page-tools-title" title="Declared on a page" section="agents" />
     <div class="band-prose">
       <p>These are not registered in script. They are forms this site already had, carrying <code>toolname</code> and <code>tooldescription</code> attributes, and Chrome builds the tool — input schema included — from the form's own controls when it parses the page. So the tool an agent calls and the form a visitor fills in are the same thing, and each one exists only while its page is open.</p>
     </div>
@@ -333,7 +334,7 @@ const IDLE_COMMENT = '// Nothing has been called yet.';
 
   <div class="rd-section band-columns">
     <section aria-labelledby="rd-uses-title">
-      <h2 id="rd-uses-title">How an agent uses them</h2>
+      <SectionHeading id="rd-uses-title" title="How an agent uses them" section="agents" />
       <div class="band-prose">
         <p>Every page registers the tools on <code>document.modelContext</code> as it loads, including after a client-side navigation. An agent in the browser discovers them there and invokes one by name. Nothing is exposed over the network, there is no endpoint and no authentication — the tools live in the page you already have open.</p>
         <p>Arguments go over as a plain <strong>object</strong>. Chrome changed this in M155: earlier versions took a JSON string, and from M155 a string is rejected with a <code>TypeError</code>. Results come back as a JSON string.</p>
@@ -341,7 +342,7 @@ const IDLE_COMMENT = '// Nothing has been called yet.';
       </div>
     </section>
     <section aria-labelledby="rd-testing-title">
-      <h2 id="rd-testing-title">Testing them yourself</h2>
+      <SectionHeading id="rd-testing-title" title="Testing them yourself" section="agents" />
       <div class="band-prose">
         <p>The run controls above work in any browser with no setup, because they call the handler directly. What they do not exercise is the protocol.</p>
         <p>For that: Chrome 155 or later with the WebMCP origin trial, <code>chrome://flags/#enable-webmcp-testing</code>, and a client on the agent side — the Model Context Tool Inspector extension is the straightforward one.</p>
@@ -352,7 +353,7 @@ const IDLE_COMMENT = '// Nothing has been called yet.';
   </div>
 
   <section class="rd-section band-resources" aria-labelledby="rd-resources-title">
-    <h2 id="rd-resources-title">Machine-readable resources</h2>
+    <SectionHeading id="rd-resources-title" title="Machine-readable resources" section="agents" />
     <div class="resource-list">
       {RESOURCES.map(resource => (
         <a class="resource-row" href={resource.path}>
@@ -365,36 +366,11 @@ const IDLE_COMMENT = '// Nothing has been called yet.';
 </div>
 
 <style>
-  /* `global.css` now holds a shared `.sr-only`; this copy predates it and is to be removed with
-     the other per-component copies. It was written when `.sr-only` was declared per component (see ActivityBody.astro,
-     Footer.astro and a dozen others), so a component that uses the class has to carry the rule.
-     Without it the copy announcer renders as visible text. */
-  .sr-only {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    padding: 0;
-    margin: -1px;
-    overflow: hidden;
-    clip: rect(0, 0, 0, 0);
-    white-space: nowrap;
-    border: 0;
-  }
-
   /* ── Shared band furniture ──────────────────────────────────────────────────
      The rule convention, applied to every band: one H2, then exactly one
      full-width hairline, then the content. In the tabular bands that hairline is
      the first row's `border-top`; in the prose bands it is a `border-top` on the
      prose container. */
-  h2 {
-    margin: 0 0 20px;
-    font-family: var(--font-display);
-    font-weight: 700;
-    font-size: 28px;
-    letter-spacing: -.02em;
-    color: var(--agents);
-  }
-
   .band-prose {
     display: flex;
     flex-direction: column;
@@ -521,8 +497,6 @@ const IDLE_COMMENT = '// Nothing has been called yet.';
     --json-punctuation: var(--ink-6);
     padding-top: 76px;
   }
-
-  .band-catalog h2 { margin-bottom: 22px; }
 
   .tool-list {
     display: flex;
@@ -1082,8 +1056,6 @@ const IDLE_COMMENT = '// Nothing has been called yet.';
     .band-columns,
     .band-page-tools,
     .band-resources { padding-top: 56px; }
-
-    h2 { font-size: 26px; }
 
     .band-prose { font-size: 19px; }
 

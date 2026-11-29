@@ -27,6 +27,7 @@
  * src/styles/retro.css. The prefix is load-bearing — Astro appends a `[data-astro-cid-…]` to the
  * selectors below and that attribute counts as a class, so a retro rule without it loses silently.
  */
+import SectionHeading from '../SectionHeading.astro';
 import {
   SCORECARD,
   SCORECARD_HISTORY,
@@ -156,10 +157,9 @@ const previousRuns = SCORECARD_HISTORY.map(run => ({
 
 <div data-module="scorecard-body">
   <section class="rd-section band-latest" aria-labelledby="scorecard-latest-title">
-    <div class="band-head">
-      <h2 id="scorecard-latest-title">Latest run</h2>
+    <SectionHeading id="scorecard-latest-title" title="Latest run" section="agents">
       <p class="provenance">{provenance}</p>
-    </div>
+    </SectionHeading>
 
     <div class="gates">
       {gates.map(gate => (
@@ -183,15 +183,14 @@ const previousRuns = SCORECARD_HISTORY.map(run => ({
   </section>
 
   <section class="rd-section band-previous" aria-labelledby="scorecard-previous-title">
-    <div class="band-head">
-      <h2 id="scorecard-previous-title">Previous runs</h2>
+    <SectionHeading id="scorecard-previous-title" title="Previous runs" section="agents">
       {/*
         Why the dates below have gaps. The rule is `decidePublish` in
         agents/steward/src/lib/scorecard-aggregate.ts: "enough to matter" stands for its Performance
         band of 3, and the week is `maxAgeDays`. Change that rule and this sentence follows it.
       */}
       <p class="cadence">Measured every night. Every scheduled run is logged. A manual run is logged only when a score moves enough to matter or the last log is over a week old.</p>
-    </div>
+    </SectionHeading>
 
     {/*
       A list, not a table: three cells of which only one is a value, and no column a reader would
@@ -210,7 +209,7 @@ const previousRuns = SCORECARD_HISTORY.map(run => ({
 
   <section class="rd-section band-how" aria-labelledby="scorecard-how-title">
     <div>
-      <h2 id="scorecard-how-title">How this gets here</h2>
+      <SectionHeading id="scorecard-how-title" title="How this gets here" section="agents" />
       <p class="how-prose">
         A <a href="https://temporal.io" target="_blank" rel="noopener noreferrer">Temporal<span class="sr-only"> (opens in a new tab)</span></a> workflow runs nightly, auditing every page for technical SEO, performance, accessibility, and agentic browsing standards.
       </p>
@@ -223,42 +222,8 @@ const previousRuns = SCORECARD_HISTORY.map(run => ({
 </div>
 
 <style>
-  /* `global.css` now holds a shared `.sr-only`; this copy predates it and is to be removed with
-     the other per-component copies. It was written when `.sr-only` was declared per component (see HomeProjects.astro,
-     SiteFooter.astro and a dozen others), so a component that uses the class has to carry the rule.
-     Without it the label renders as visible text — which is how the 24 hour labels below turned a
-     280px chart into a 1123px one on the first reflow run. */
-  .sr-only {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    padding: 0;
-    margin: -1px;
-    overflow: hidden;
-    clip: rect(0, 0, 0, 0);
-    white-space: nowrap;
-    border: 0;
-  }
-
   /* ── Band 2: latest run ─────────────────────────────────────────────────── */
   .band-latest { padding-top: 76px; }
-
-  .band-head {
-    display: flex;
-    align-items: baseline;
-    gap: 16px;
-    flex-wrap: wrap;
-    margin-bottom: 22px;
-  }
-
-  .band-head h2 {
-    margin: 0;
-    font-family: var(--font-display);
-    font-weight: 700;
-    font-size: 28px;
-    letter-spacing: -.02em;
-    color: var(--agents);
-  }
 
   .provenance,
   .cadence {
@@ -336,8 +301,6 @@ const previousRuns = SCORECARD_HISTORY.map(run => ({
   /* ── Band 3: previous runs ──────────────────────────────────────────────── */
   .band-previous { padding-top: 80px; }
 
-  .band-previous .band-head { margin-bottom: 20px; }
-
   .runs {
     display: flex;
     flex-direction: column;
@@ -384,15 +347,6 @@ const previousRuns = SCORECARD_HISTORY.map(run => ({
        setting it here as well doubles the gap. Measured on the served build for /about and
        /steward, and the same correction applies to every band that closes a page. */
     padding-top: 80px;
-  }
-
-  .band-how h2 {
-    margin: 0 0 16px;
-    font-family: var(--font-display);
-    font-weight: 700;
-    font-size: 28px;
-    letter-spacing: -.02em;
-    color: var(--agents);
   }
 
   .how-prose {
@@ -466,9 +420,6 @@ const previousRuns = SCORECARD_HISTORY.map(run => ({
     .band-latest { padding-top: 52px; }
     .band-previous { padding-top: 56px; }
     .band-how { padding-top: 56px; }
-
-    .band-head h2,
-    .band-how h2 { font-size: 26px; }
 
     .provenance,
     .cadence { font-size: 18px; }

@@ -63,6 +63,7 @@ import { MAX_TABLE_ROWS } from '../../lib/agent-traffic.mjs';
 // row reads as the markdown document it was. Same function the middleware derives the sibling
 // with, so the two can never disagree about what /about's markdown is called.
 import { markdownSiblingFor } from '../../lib/markdown-negotiation.mjs';
+import SectionHeading from '../SectionHeading.astro';
 
 interface Props {
   /** The `buildActivity()` result, or null when the store did not answer. */
@@ -124,9 +125,7 @@ function mcpVersionNote(version: string): string | undefined {
       </section>
 
       <section class="rd-section band-chart" aria-labelledby="activity-chart-title">
-        <div class="band-head">
-          <h2 id="activity-chart-title">The last day, hour by hour</h2>
-        </div>
+        <SectionHeading id="activity-chart-title" title="The last day, hour by hour" section="agents" />
 
         {/*
           A list of 24 columns, each naming its own hour to a screen reader. All 24 bars are the
@@ -152,12 +151,11 @@ function mcpVersionNote(version: string): string | undefined {
       </section>
 
       <section class="rd-section band-hour" aria-labelledby="activity-hour-title">
-        <div class="band-head">
-          <h2 id="activity-hour-title">The last hour</h2>
+        <SectionHeading id="activity-hour-title" title="The last hour" section="agents">
           {/* One source line: a line break beside an inline tag loses its space in the built
               HTML (scripts/check-inline-tag-wrapping.mjs). */}
           <span class="legend"><span class="legend-swatch" aria-hidden="true"></span> bot/agent</span>
-        </div>
+        </SectionHeading>
 
         {activity.lastHour.rows.length > 0 ? (
           <table class="grid-table hour-table">
@@ -194,9 +192,7 @@ function mcpVersionNote(version: string): string | undefined {
       </section>
 
       <section class="rd-section band-surfaces" aria-labelledby="activity-surfaces-title">
-        <div class="band-head">
-          <h2 id="activity-surfaces-title">By surface</h2>
-        </div>
+        <SectionHeading id="activity-surfaces-title" title="By surface" section="agents" />
         <table class="grid-table surface-table">
           <thead>
             <tr>
@@ -234,9 +230,7 @@ function mcpVersionNote(version: string): string | undefined {
         table's own heading once per row.
       */}
       <section class="rd-section band-bot-pages" aria-labelledby="activity-bot-pages-title">
-        <div class="band-head">
-          <h2 id="activity-bot-pages-title">Pages read by bots</h2>
-        </div>
+        <SectionHeading id="activity-bot-pages-title" title="Pages read by bots" section="agents" />
         {activity.botPages.rows.length > 0 ? (
           <table class="grid-table bot-page-table">
             <thead>
@@ -271,12 +265,11 @@ function mcpVersionNote(version: string): string | undefined {
 
       <div class="rd-section band-tables">
         <section class="table-half" aria-labelledby="activity-clients-title">
-          <div class="band-head">
-            <h2 id="activity-clients-title">By client</h2>
+          <SectionHeading id="activity-clients-title" title="By client" section="agents">
             {/* One source line, and the same legend The last hour band carries: a swatch beside a
                 column name explains nothing, the label is what explains the swatch. */}
             <span class="legend"><span class="legend-swatch" aria-hidden="true"></span> bot/agent</span>
-          </div>
+          </SectionHeading>
           {/*
             One row per client AND verification state, since 2026-10-17 (src/lib/web-bot-auth.mjs):
             googlebot from its published ranges and googlebot by user agent alone are different
@@ -315,9 +308,7 @@ function mcpVersionNote(version: string): string | undefined {
         </section>
 
         <section class="table-half" aria-labelledby="activity-markdown-title">
-          <div class="band-head">
-            <h2 id="activity-markdown-title">Markdown negotiation</h2>
-          </div>
+          <SectionHeading id="activity-markdown-title" title="Markdown negotiation" section="agents" />
           {activity.pages.rows.length > 0 ? (
             <table class="grid-table markdown-table">
               <thead>
@@ -362,9 +353,7 @@ function mcpVersionNote(version: string): string | undefined {
         filled in would restate the heading once per row, the same reasoning Pages read by bots gives.
       */}
       <section class="rd-section band-signers" aria-labelledby="activity-signers-title">
-        <div class="band-head">
-          <h2 id="activity-signers-title">Signers</h2>
-        </div>
+        <SectionHeading id="activity-signers-title" title="Signers" section="agents" />
         {activity.signers.rows.length > 0 ? (
           <table class="grid-table signer-table">
             <thead>
@@ -409,9 +398,7 @@ function mcpVersionNote(version: string): string | undefined {
       */}
       <div class="rd-section band-tables band-mcp">
         <section class="table-half" aria-labelledby="activity-mcp-clients-title">
-          <div class="band-head">
-            <h2 id="activity-mcp-clients-title">MCP clients</h2>
-          </div>
+          <SectionHeading id="activity-mcp-clients-title" title="MCP clients" section="agents" />
           {activity.mcp.clients.rows.length > 0 ? (
             <table class="grid-table mcp-client-table">
               <thead>
@@ -446,9 +433,7 @@ function mcpVersionNote(version: string): string | undefined {
         </section>
 
         <section class="table-half" aria-labelledby="activity-mcp-methods-title">
-          <div class="band-head">
-            <h2 id="activity-mcp-methods-title">MCP methods</h2>
-          </div>
+          <SectionHeading id="activity-mcp-methods-title" title="MCP methods" section="agents" />
           <table class="grid-table mcp-method-table">
             <thead>
               <tr>
@@ -479,9 +464,7 @@ function mcpVersionNote(version: string): string | undefined {
       */}
       <div class="rd-section band-tables band-mcp">
         <section class="table-half" aria-labelledby="activity-a2a-methods-title">
-          <div class="band-head">
-            <h2 id="activity-a2a-methods-title">A2A methods</h2>
-          </div>
+          <SectionHeading id="activity-a2a-methods-title" title="A2A methods" section="agents" />
           <table class="grid-table a2a-method-table">
             <thead>
               <tr>
@@ -504,9 +487,7 @@ function mcpVersionNote(version: string): string | undefined {
         </section>
 
         <section class="table-half" aria-labelledby="activity-a2a-skills-title">
-          <div class="band-head">
-            <h2 id="activity-a2a-skills-title">A2A skills and tiers</h2>
-          </div>
+          <SectionHeading id="activity-a2a-skills-title" title="A2A skills and tiers" section="agents" />
           <table class="grid-table a2a-skill-table">
             <thead>
               <tr>
@@ -547,41 +528,7 @@ function mcpVersionNote(version: string): string | undefined {
 </div>
 
 <style>
-  /* `global.css` now holds a shared `.sr-only`; this copy predates it and is to be removed with
-     the other per-component copies. It was written when `.sr-only` was declared per component (see HomeProjects.astro,
-     SiteFooter.astro and a dozen others), so a component that uses the class has to carry the rule.
-     Without it the label renders as visible text — which is how the 24 hour labels below turned a
-     280px chart into a 1123px one on the first reflow run. */
-  .sr-only {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    padding: 0;
-    margin: -1px;
-    overflow: hidden;
-    clip: rect(0, 0, 0, 0);
-    white-space: nowrap;
-    border: 0;
-  }
-
   /* ── Shared band furniture ──────────────────────────────────────────────── */
-  .band-head {
-    display: flex;
-    align-items: baseline;
-    gap: 16px;
-    flex-wrap: wrap;
-    margin-bottom: 22px;
-  }
-
-  .band-head h2 {
-    margin: 0;
-    font-family: var(--font-display);
-    font-weight: 700;
-    font-size: 28px;
-    letter-spacing: -.02em;
-    color: var(--agents);
-  }
-
   .band-empty {
     margin: 0;
     max-width: 62ch;
@@ -853,8 +800,6 @@ function mcpVersionNote(version: string): string | undefined {
     padding-top: 76px;
   }
 
-  .band-tables .band-head { margin-bottom: 20px; gap: 14px; }
-
   /* ── Band 6: the data link ──────────────────────────────────────────────── */
   .band-how {
     /* No bottom padding: SiteFooter.astro opens with the spec's 96px margin-top, and setting it
@@ -978,8 +923,6 @@ function mcpVersionNote(version: string): string | undefined {
     .band-tables,
     .band-signers,
     .band-how { padding-top: 56px; }
-
-    .band-head h2 { font-size: 26px; }
 
     .count-number { font-size: 64px; }
 

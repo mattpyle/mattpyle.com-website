@@ -1,0 +1,116 @@
+---
+/**
+ * Shared section heading row: one `<h2>` in its section's semantic colour, optional inline
+ * metadata via the default slot (legends, provenance, notes), and an optional right-aligned
+ * section link (`all … →`).
+ *
+ * First shared component styled in `@layer components`, with its single module-free Retro
+ * override in `@layer themes` (`src/styles/retro.css`). Both outrank `@layer base` in
+ * `src/styles/global.css`, and `@layer themes` outranks `@layer components` without needing
+ * `[data-module='…']` specificity hacks.
+ */
+interface Link {
+  href: string;
+  label: string;
+}
+
+interface Props {
+  /** Placed on `<h2>` so the enclosing `<section aria-labelledby={id}>` names its region. */
+  id: string;
+  title: string;
+  /** Semantic colour for the heading and its optional right-aligned link. Required, no default. */
+  section: 'writing' | 'projects' | 'agents' | 'changelog' | 'ink';
+  /** Optional right-aligned link (for example, `all writing →`). */
+  link?: Link;
+  /** Optional extra class forwarded to the wrapper (for example, `ds-band-head` on /design-system). */
+  class?: string;
+}
+
+const { id, title, section, link, class: className } = Astro.props;
+---
+
+<div class:list={['section-heading', className]} data-section={section}>
+  <h2 id={id}>{title}</h2>
+  <slot />
+  {link && <a href={link.href} class="section-heading-link">{link.label}</a>}
+</div>
+
+<style>
+  @layer components {
+    /* Wraps rather than shortening: at 320px an un-wrapped heading row with a named section link
+       overflows the page, and a link that names its destination is worth one more line. */
+    .section-heading {
+      --section-heading-color: var(--ink);
+      --section-heading-hover: var(--ink);
+      display: flex;
+      align-items: baseline;
+      flex-wrap: wrap;
+      gap: 14px;
+      margin-bottom: 22px;
+    }
+
+    .section-heading[data-section='writing'] {
+      --section-heading-color: var(--writing);
+      --section-heading-hover: var(--writing-hover);
+    }
+
+    .section-heading[data-section='projects'] {
+      --section-heading-color: var(--projects);
+      --section-heading-hover: var(--projects-hover);
+    }
+
+    .section-heading[data-section='agents'] {
+      --section-heading-color: var(--agents);
+      --section-heading-hover: var(--agents-hover);
+    }
+
+    .section-heading[data-section='changelog'] {
+      --section-heading-color: var(--changelog);
+      --section-heading-hover: var(--changelog-hover);
+    }
+
+    .section-heading[data-section='ink'] {
+      --section-heading-color: var(--ink);
+      --section-heading-hover: var(--ink);
+    }
+
+    /* `overflow-wrap: anywhere` keeps an arbitrary external origin in `/audit` from overflowing a
+       narrow viewport while leaving normal headings unchanged. */
+    .section-heading h2 {
+      margin: 0;
+      font-family: var(--font-display);
+      font-weight: 700;
+      font-size: 28px;
+      letter-spacing: -.02em;
+      color: var(--section-heading-color);
+      overflow-wrap: anywhere;
+    }
+
+    .section-heading-link {
+      margin-left: auto;
+      font-family: var(--font-mono-plex);
+      font-size: 17px;
+      white-space: nowrap;
+      color: var(--section-heading-color);
+    }
+
+    @media (hover: hover) {
+      .section-heading-link:hover {
+        color: var(--section-heading-hover);
+      }
+    }
+
+    @media (max-width: 720px) {
+      .section-heading h2 { font-size: 26px; }
+
+      /* 44px tap target on every small in-content link, per the mobile spec. */
+      .section-heading-link {
+        display: inline-flex;
+        align-items: center;
+        min-height: 44px;
+        padding: 10px 0;
+        font-size: 16px;
+      }
+    }
+  }
+</style>

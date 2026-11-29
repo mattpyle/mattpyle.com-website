@@ -17,6 +17,7 @@
  * `[data-astro-cid-…]` counts as a class. Nothing here is appearance-aware.
  */
 import { formatSiteDate } from '../../lib/format-date.mjs';
+import SectionHeading from '../SectionHeading.astro';
 
 interface Entry {
   id: string;
@@ -32,10 +33,12 @@ const { entries } = Astro.props;
 ---
 
 <section class="rd-section changelog" data-module="home-changelog" aria-labelledby="home-changelog-title">
-  <div class="rd-heading-row">
-    <h2 id="home-changelog-title">Changelog</h2>
-    <a href="/changelog/" class="rd-all-link">full changelog &rarr;</a>
-  </div>
+  <SectionHeading
+    id="home-changelog-title"
+    title="Changelog"
+    section="changelog"
+    link={{ href: '/changelog/', label: 'full changelog →' }}
+  />
 
   <div class="rows">
     {entries.map(entry => (
@@ -51,13 +54,6 @@ const { entries } = Astro.props;
 
 <style>
   .changelog { padding-top: 84px; }
-
-  .rd-heading-row { padding-bottom: 22px; }
-  .rd-heading-row h2 { color: var(--changelog); }
-  .rd-all-link { color: var(--changelog); }
-  @media (hover: hover) {
-    .rd-all-link:hover { color: var(--changelog-hover); }
-  }
 
   .rows { display: flex; flex-direction: column; }
 
@@ -84,8 +80,6 @@ const { entries } = Astro.props;
 
   @media (max-width: 720px) {
     .changelog { padding-top: 52px; }
-
-    .rd-heading-row { padding-bottom: 8px; }
 
     .row {
       display: flex;

@@ -16,6 +16,7 @@
 import Layout from '../layouts/Layout.astro';
 import EntryNav from '../components/EntryNav.astro';
 import FilterPills from '../components/FilterPills.astro';
+import SectionHeading from '../components/SectionHeading.astro';
 import designTokens from '../data/design-tokens.generated.json';
 import '../styles/workbench-swatches.css';
 import '../styles/workbench-retro.css';
@@ -111,9 +112,7 @@ const exceptions = [
 
   <div class="ds-body" data-module="design-system">
     <section class="rd-section ds-band" id="colours" aria-labelledby="ds-colours-heading">
-      <div class="rd-heading-row ds-band-head">
-        <h2 id="ds-colours-heading">Modern colour palette</h2>
-      </div>
+      <SectionHeading id="ds-colours-heading" title="Modern colour palette" section="ink" class="ds-band-head" />
       <p class="ds-lead">
         Authored in <code>oklch()</code> inside <code>tokens/primitives.tokens.json</code> and compiled into <code>src/styles/tokens.css</code> and <code>scripts/lib/brand-tokens.mjs</code>.
       </p>
@@ -144,9 +143,7 @@ const exceptions = [
     </section>
 
     <section class="rd-section ds-band" id="semantic-tokens" aria-labelledby="ds-semantic-heading">
-      <div class="rd-heading-row ds-band-head">
-        <h2 id="ds-semantic-heading">Semantic role tokens</h2>
-      </div>
+      <SectionHeading id="ds-semantic-heading" title="Semantic role tokens" section="ink" class="ds-band-head" />
       <p class="ds-lead">
         Components consume these <code>--ds-*</code> role tokens instead of raw primitives so Modern, Retro, and a future Dark appearance swap values cleanly inside <code>@layer tokens</code>.
       </p>
@@ -181,9 +178,7 @@ const exceptions = [
     </section>
 
     <section class="rd-section ds-band" id="contrast" aria-labelledby="ds-contrast-heading">
-      <div class="rd-heading-row ds-band-head">
-        <h2 id="ds-contrast-heading">WCAG AA contrast matrix</h2>
-      </div>
+      <SectionHeading id="ds-contrast-heading" title="WCAG AA contrast matrix" section="ink" class="ds-band-head" />
       <p class="ds-lead">
         Verified automatically by <code>tests/design-tokens.test.mjs</code> on every test run.
       </p>
@@ -219,9 +214,7 @@ const exceptions = [
     </section>
 
     <section class="rd-section ds-band" id="retro-palette" aria-labelledby="ds-retro-heading">
-      <div class="rd-heading-row ds-band-head">
-        <h2 id="ds-retro-heading">Retro palette</h2>
-      </div>
+      <SectionHeading id="ds-retro-heading" title="Retro palette" section="ink" class="ds-band-head" />
       <p class="ds-lead">
         Authored strictly in hex and system fonts in <code>tokens/retro.tokens.json</code> so <code>npm run sweep:retro</code> can mechanically flag any surviving modern <code>oklch()</code> colour or webfont.
       </p>
@@ -245,9 +238,7 @@ const exceptions = [
     </section>
 
     <section class="rd-section ds-band" id="typography" aria-labelledby="ds-type-heading">
-      <div class="rd-heading-row ds-band-head">
-        <h2 id="ds-type-heading">Typography</h2>
-      </div>
+      <SectionHeading id="ds-type-heading" title="Typography" section="ink" class="ds-band-head" />
       <div class="ds-families-grid">
         {designTokens.fontFamilies.map((f) => (
           <div class="ds-info-card">
@@ -282,9 +273,7 @@ const exceptions = [
     </section>
 
     <section class="rd-section ds-band" id="spacing-layout" aria-labelledby="ds-space-heading">
-      <div class="rd-heading-row ds-band-head">
-        <h2 id="ds-space-heading">Spacing, layout, radii &amp; motion</h2>
-      </div>
+      <SectionHeading id="ds-space-heading" title="Spacing, layout, radii & motion" section="ink" class="ds-band-head" />
 
       <div class="ds-subgroup">
         <h3>Spacing scale (4px / 8px steps)</h3>
@@ -352,8 +341,21 @@ const exceptions = [
     </section>
 
     <section class="rd-section ds-band" id="components" aria-labelledby="ds-components-heading">
-      <div class="rd-heading-row ds-band-head">
-        <h2 id="ds-components-heading">Shared components &amp; global idioms</h2>
+      <SectionHeading id="ds-components-heading" title="Shared components & global idioms" section="ink" class="ds-band-head" />
+
+      <div class="ds-subgroup">
+        <h3>Section heading (<code>SectionHeading.astro</code>)</h3>
+        <div class="ds-component-stage">
+          <SectionHeading
+            id="ds-demo-heading-link"
+            title="Writing"
+            section="writing"
+            link={{ href: '#components', label: 'all writing →' }}
+          />
+          <SectionHeading id="ds-demo-heading-meta" title="Latest run" section="agents">
+            <span class="ds-demo-meta">Measured nightly, 4 of 4 gates passing</span>
+          </SectionHeading>
+        </div>
       </div>
 
       <div class="ds-subgroup">
@@ -419,9 +421,7 @@ const exceptions = [
     </section>
 
     <section class="rd-section ds-band" id="constraints" aria-labelledby="ds-constraints-heading">
-      <div class="rd-heading-row ds-band-head">
-        <h2 id="ds-constraints-heading">Constraints &amp; documented exceptions</h2>
-      </div>
+      <SectionHeading id="ds-constraints-heading" title="Constraints & documented exceptions" section="ink" class="ds-band-head" />
       <ol class="ds-constraints-list">
         {constraints.map((rule) => (
           <li>{rule}</li>
@@ -507,9 +507,16 @@ const exceptions = [
 
   .ds-band { padding-top: 72px; }
 
-  .ds-band-head {
+  /* Workbench bands draw a full-width divider directly beneath each section heading;
+     keep only that border and its padding here while SectionHeading owns all heading styles. */
+  .ds-band :global(.ds-band-head) {
     padding-bottom: 16px;
     border-bottom: 1px solid var(--ds-border-subtle);
+  }
+
+  .ds-demo-meta {
+    font-size: 19px;
+    color: var(--ds-text-muted);
   }
 
   .ds-lead {

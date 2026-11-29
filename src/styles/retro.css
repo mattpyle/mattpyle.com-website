@@ -47,11 +47,7 @@ html[data-appearance='retro'] .prose h2 {
 
 /* Period-correct glossy "ball bullet" GIFs, drawn in CSS — no emoji, they're
    anachronistic (post-2010) for a ~1997 skin. Decorative only. */
-html[data-appearance='retro'] .prose h2::before,
-html[data-appearance='retro'] [data-module='home-writing'] .rd-heading-row h2::before,
-html[data-appearance='retro'] [data-module='home-projects'] .rd-heading-row h2::before,
-html[data-appearance='retro'] [data-module='home-agents'] .rd-heading-row h2::before,
-html[data-appearance='retro'] [data-module='home-changelog'] .rd-heading-row h2::before {
+html[data-appearance='retro'] .prose h2::before {
   content: '';
   display: inline-block;
   width: 12px;
@@ -616,50 +612,44 @@ html[data-appearance='retro'] [data-module='home-hero'] .hero-agent-link {
   }
 }
 
-/* ── Section heading rows ───────────────────────────────────────────────
-   One treatment for all four, so retro cannot drift between them the way the
-   components' own semantic colours cannot. The ball bullet is attached in the
-   base block at the top of this file, beside the .prose h2 that shares it. */
-html[data-appearance='retro'] [data-module='home-writing'] .rd-heading-row h2,
-html[data-appearance='retro'] [data-module='home-projects'] .rd-heading-row h2,
-html[data-appearance='retro'] [data-module='home-agents'] .rd-heading-row h2,
-html[data-appearance='retro'] [data-module='home-changelog'] .rd-heading-row h2 {
-  font-family: var(--retro-font-display);
-  font-size: 21px;
-  letter-spacing: normal;
-  color: var(--retro-maroon);
-}
-
-html[data-appearance='retro'] [data-module='home-writing'] .rd-all-link,
-html[data-appearance='retro'] [data-module='home-projects'] .rd-all-link,
-html[data-appearance='retro'] [data-module='home-agents'] .rd-all-link,
-html[data-appearance='retro'] [data-module='home-changelog'] .rd-all-link {
-  font-family: var(--retro-font-mono);
-  font-size: 12px;
-  color: var(--retro-link);
-  text-decoration: underline;
-}
-
-/* The agents section link needs the heading row named as well. Three of the four
-   sections leave `.rd-all-link` its inherited colour, so the rule above reaches
-   them; HomeAgents paints its own in the section's magenta with
-   `.rd-heading-row .rd-all-link`, which compiles to two classes and two scoping
-   attributes and beats a rule naming the class alone. Restated compound for
-   compound, it lands one element higher and wins. */
-html[data-appearance='retro'] [data-module='home-agents'] .rd-heading-row .rd-all-link {
-  color: var(--retro-link);
-}
-
-@media (hover: hover) {
-  html[data-appearance='retro'] [data-module='home-agents'] .rd-heading-row .rd-all-link:hover {
+/* ── Shared section headings ──────────────────────────────────────────────
+   One module-free Retro block in `@layer themes` for `SectionHeading.astro`.
+   `@layer themes` beats `@layer components`, so every page using the shared
+   heading component gets the same 22px maroon Comic Sans heading, 12px glossy
+   ball bullet, and 12px mono underlined right-aligned link without per-module
+   specificity hacks. */
+@layer themes {
+  html[data-appearance='retro'] .section-heading h2 {
+    font-family: var(--retro-font-display);
+    font-size: 22px;
+    font-weight: normal;
+    letter-spacing: normal;
     color: var(--retro-maroon);
   }
 
-  html[data-appearance='retro'] [data-module='home-writing'] .rd-all-link:hover,
-  html[data-appearance='retro'] [data-module='home-projects'] .rd-all-link:hover,
-  html[data-appearance='retro'] [data-module='home-agents'] .rd-all-link:hover,
-  html[data-appearance='retro'] [data-module='home-changelog'] .rd-all-link:hover {
-    color: var(--retro-maroon);
+  html[data-appearance='retro'] .section-heading h2::before {
+    content: '';
+    display: inline-block;
+    width: 12px;
+    height: 12px;
+    margin-right: 8px;
+    border-radius: 50%;
+    vertical-align: baseline;
+    background: radial-gradient(circle at 35% 30%, #fff, #e85d5d 45%, var(--retro-maroon));
+    box-shadow: 0 1px 2px rgba(0, 0, 0, .45);
+  }
+
+  html[data-appearance='retro'] .section-heading-link {
+    font-family: var(--retro-font-mono);
+    font-size: 12px;
+    color: var(--retro-link);
+    text-decoration: underline;
+  }
+
+  @media (hover: hover) {
+    html[data-appearance='retro'] .section-heading-link:hover {
+      color: var(--retro-maroon);
+    }
   }
 }
 
@@ -1594,9 +1584,9 @@ html[data-appearance='retro'] [data-module='article'] .entry-step-title {
    maroon display face `.score-value` wore.
 
    EVERY RULE BELOW NAMES THE COMPONENT'S OWN CLASSES, not just the module
-   prefix. Astro scopes a component rule as `.band-head h2[data-astro-cid-…]` —
+   prefix. Astro scopes a component rule as `.how-prose a[data-astro-cid-…]` —
    two classes-worth plus one element — which ties a bare
-   `[data-module='scorecard-body'] h2` and then wins on source order. Matching
+   `[data-module='scorecard-body'] a` and then wins on source order. Matching
    the component's class buys the extra one. */
 
 html[data-appearance='retro'] [data-module='scorecard-hero'] h1 {
@@ -1622,31 +1612,6 @@ html[data-appearance='retro'] [data-module='scorecard-hero'] .hero-statement {
   font-weight: normal;
   letter-spacing: normal;
   color: var(--retro-ink);
-}
-
-/* The band heads: the ball-bulleted maroon heading every retro section wears.
-   Repeated rather than added to the global `.prose h2` list, because
-   ScorecardBody carries no `.prose` class and that rule does not reach it. */
-html[data-appearance='retro'] [data-module='scorecard-body'] .band-head h2,
-html[data-appearance='retro'] [data-module='scorecard-body'] .band-how h2 {
-  font-family: var(--retro-font-display);
-  font-size: 22px;
-  font-weight: normal;
-  letter-spacing: normal;
-  color: var(--retro-maroon);
-}
-
-html[data-appearance='retro'] [data-module='scorecard-body'] .band-head h2::before,
-html[data-appearance='retro'] [data-module='scorecard-body'] .band-how h2::before {
-  content: '';
-  display: inline-block;
-  width: 12px;
-  height: 12px;
-  margin-right: 8px;
-  border-radius: 50%;
-  vertical-align: baseline;
-  background: radial-gradient(circle at 35% 30%, #fff, #e85d5d 45%, var(--retro-maroon));
-  box-shadow: 0 1px 2px rgba(0, 0, 0, .45);
 }
 
 /* The run's provenance line, in the typewriter face the legacy `.section-label`
@@ -1873,26 +1838,6 @@ html[data-appearance='retro'] [data-module='activity-hero'] .stamp-rendered {
     padding-left: 0;
     border-top: 2px dotted var(--retro-frame-border);
   }
-}
-
-html[data-appearance='retro'] [data-module='activity-body'] .band-head h2 {
-  font-family: var(--retro-font-display);
-  font-size: 22px;
-  font-weight: normal;
-  letter-spacing: normal;
-  color: var(--retro-maroon);
-}
-
-html[data-appearance='retro'] [data-module='activity-body'] .band-head h2::before {
-  content: '';
-  display: inline-block;
-  width: 12px;
-  height: 12px;
-  margin-right: 8px;
-  border-radius: 50%;
-  vertical-align: baseline;
-  background: radial-gradient(circle at 35% 30%, #fff, #e85d5d 45%, var(--retro-maroon));
-  box-shadow: 0 1px 2px rgba(0, 0, 0, .45);
 }
 
 /* The three totals as the filed panel the legacy `.traffic-panel` was. */
@@ -2485,30 +2430,6 @@ html[data-appearance='retro'] [data-module='steward-hero'] .hero-endpoint-link {
   }
 }
 
-/* The band head: the ball-bulleted maroon heading every retro section carries.
-   The component's own hairline under `.band-body` becomes the dotted rule this
-   file uses everywhere else, so the band structure survives as a period
-   construction rather than as a modern one in brown. */
-html[data-appearance='retro'] [data-module='steward-body'] h2 {
-  font-family: var(--retro-font-display);
-  font-size: 22px;
-  font-weight: normal;
-  letter-spacing: normal;
-  color: var(--retro-maroon);
-}
-
-html[data-appearance='retro'] [data-module='steward-body'] h2::before {
-  content: '';
-  display: inline-block;
-  width: 12px;
-  height: 12px;
-  margin-right: 8px;
-  border-radius: 50%;
-  vertical-align: baseline;
-  background: radial-gradient(circle at 35% 30%, #fff, #e85d5d 45%, var(--retro-maroon));
-  box-shadow: 0 1px 2px rgba(0, 0, 0, .45);
-}
-
 html[data-appearance='retro'] [data-module='steward-body'] h3 {
   font-family: var(--retro-font-display);
   font-size: 18px;
@@ -2963,29 +2884,6 @@ html[data-appearance='retro'] [data-module='webmcp-hero'] .hero-data-link:visite
 }
 
 /* ── Shared band furniture ────────────────────────────────────────────── */
-
-/* The ball-bulleted maroon heading every retro section wears. Repeated rather
-   than added to the global `.prose h2` list, because WebmcpBody carries no
-   `.prose` class and that rule does not reach it. */
-html[data-appearance='retro'] [data-module='webmcp'] h2 {
-  font-family: var(--retro-font-display);
-  font-size: 22px;
-  font-weight: normal;
-  letter-spacing: normal;
-  color: var(--retro-maroon);
-}
-
-html[data-appearance='retro'] [data-module='webmcp'] h2::before {
-  content: '';
-  display: inline-block;
-  width: 12px;
-  height: 12px;
-  margin-right: 8px;
-  border-radius: 50%;
-  vertical-align: baseline;
-  background: radial-gradient(circle at 35% 30%, #fff, #e85d5d 45%, var(--retro-maroon));
-  box-shadow: 0 1px 2px rgba(0, 0, 0, .45);
-}
 
 /* The component's hairline over each prose block becomes the dotted rule this
    file uses everywhere else. */
@@ -4006,19 +3904,11 @@ html[data-appearance='retro'] [data-module='audit-hero'] .hero-statement {
   html[data-appearance='retro'] [data-module='audit-hero'] h1 { font-size: 30px; }
 }
 
-/* ── Band headings ────────────────────────────────────────────────────────
-   Maroon over the 2px dotted rule every retro section carries, in place of the
-   modern hairline `.band-body` draws. The rule moves from a solid hairline to a
-   dotted one rather than moving at all: it stays on `.band-body`, so a band
-   added later still gets it. */
-html[data-appearance='retro'] [data-module='audit'] h2 {
-  font-family: var(--retro-font-display);
-  font-size: 28px;
-  font-weight: normal;
-  letter-spacing: normal;
-  color: var(--retro-maroon);
-}
-
+/* ── Band furniture ───────────────────────────────────────────────────────
+   The 2px dotted rule every retro section carries, in place of the modern
+   hairline `.band-body` draws. Band h2s come from the shared `@layer themes`
+   SectionHeading block above; only the error callout's own h2 keeps its rules
+   under `.callout` below. */
 html[data-appearance='retro'] [data-module='audit'] h3 {
   font-family: var(--retro-font-display);
   font-size: 20px;
@@ -4046,8 +3936,6 @@ html[data-appearance='retro'] [data-module='audit'] .report-summary {
 }
 
 @media (max-width: 720px) {
-  html[data-appearance='retro'] [data-module='audit'] h2 { font-size: 24px; }
-
   html[data-appearance='retro'] [data-module='audit'] .report-summary { font-size: 22px; }
 }
 
@@ -4062,7 +3950,17 @@ html[data-appearance='retro'] [data-module='audit'] .callout {
   box-shadow: 4px 4px 0 rgba(90, 60, 20, .25);
 }
 
-html[data-appearance='retro'] [data-module='audit'] .callout h2 { color: var(--retro-maroon); }
+html[data-appearance='retro'] [data-module='audit'] .callout h2 {
+  font-family: var(--retro-font-display);
+  font-size: 28px;
+  font-weight: normal;
+  letter-spacing: normal;
+  color: var(--retro-maroon);
+}
+
+@media (max-width: 720px) {
+  html[data-appearance='retro'] [data-module='audit'] .callout h2 { font-size: 24px; }
+}
 
 html[data-appearance='retro'] [data-module='audit'] .callout p {
   font-family: var(--retro-font-body);

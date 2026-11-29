@@ -557,8 +557,8 @@
      THE GUARD IS IN `:where()` HERE, and nowhere else in this block, because this
      rule is a DEFAULT that every component is expected to override. At the full
      guard's specificity (0,2,3) it silently beat a component rule written on one
-     class — `.rd-all-link { color: var(--writing) }` compiles to
-     `.rd-all-link[data-astro-cid-…]`, which is (0,2,0) — and the section links,
+     class — `.panel-link { color: var(--agents) }` compiles to
+     `.panel-link[data-astro-cid-…]`, which is (0,2,0) — and the panel links,
      the hero llms.txt link and the post rail's actions all rendered in plain ink
      instead of their semantic colour. Measured on the served build, not reasoned
      about. `:where()` contributes nothing, so this lands at (0,1,2): still above
@@ -648,8 +648,7 @@
   padding-inline: var(--shell-gutter);
 }
 
-/* The shared definition of text for screen readers only. The per-component
-   copies of this rule say the same thing and are to be removed later. */
+/* The sole definition of text for screen readers only. */
 .sr-only {
   position: absolute;
   width: 1px;
@@ -662,47 +661,8 @@
   border: 0;
 }
 
-/* Section heading row: the h2 in its section colour, and an `all … →` link
-   pushed to the right margin. Shared for the same reason as the shell. */
-.rd-heading-row {
-  display: flex;
-  align-items: baseline;
-  gap: 14px;
-}
-
-.rd-heading-row h2 {
-  margin: 0;
-  font-family: var(--font-display);
-  font-weight: 700;
-  font-size: 28px;
-  letter-spacing: -.02em;
-}
-
-.rd-heading-row .rd-all-link {
-  margin-left: auto;
-  font-family: var(--font-mono-plex);
-  font-size: 17px;
-  white-space: nowrap;
-}
-
 @media (max-width: 720px) {
   .rd-section { padding-inline: var(--shell-gutter-mobile); }
-
-  /* Wraps rather than shortening: the 390px prototype trims these to "all →"
-     and "full →", but a section link that names its destination is worth one
-     more line, and at 320px the un-wrapped row overflowed the page. */
-  .rd-heading-row { flex-wrap: wrap; }
-
-  .rd-heading-row h2 { font-size: 26px; }
-
-  /* 44px tap target on every small in-content link, per the mobile spec. */
-  .rd-heading-row .rd-all-link {
-    display: inline-flex;
-    align-items: center;
-    min-height: 44px;
-    padding: 10px 0;
-    font-size: 16px;
-  }
 }
 
 /* ── The page hero ───────────────────────────────────────────────────────────

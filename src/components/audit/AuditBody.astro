@@ -57,6 +57,7 @@ import {
   TOOL,
 } from '../../data/audit-copy.mjs';
 import { splitInlineCode } from '../../lib/inline-code.mjs';
+import SectionHeading from '../SectionHeading.astro';
 
 interface CheckRow {
   id: string;
@@ -205,9 +206,7 @@ const { address, failure, report, byGroup } = Astro.props;
       </div>
 
       <section class="rd-section band" aria-labelledby="audit-checks">
-        <div class="band-head">
-          <h2 id="audit-checks">{SECTIONS.checks}</h2>
-        </div>
+        <SectionHeading id="audit-checks" title={SECTIONS.checks} section="agents" />
         <div class="band-body band-body--groups">
           {byGroup.map(group => (
             <div class="group">
@@ -238,9 +237,7 @@ const { address, failure, report, byGroup } = Astro.props;
   {report && (
     <>
       <section class="rd-section band band--head" aria-labelledby="audit-subject">
-        <div class="band-head">
-          <h2 id="audit-subject">{report.origin}</h2>
-        </div>
+        <SectionHeading id="audit-subject" title={report.origin} section="agents" />
         <div class="band-body">
           <div class="run-line">
             <p class="run-stamp">
@@ -287,9 +284,7 @@ const { address, failure, report, byGroup } = Astro.props;
       </section>
 
       <section class="rd-section band" aria-labelledby="audit-fixes">
-        <div class="band-head">
-          <h2 id="audit-fixes">{SECTIONS.fixes}</h2>
-        </div>
+        <SectionHeading id="audit-fixes" title={SECTIONS.fixes} section="agents" />
         <div class="band-body">
           {report.fixes.length === 0 ? (
             <p class="fixes-none">{SECTIONS.fixesNone}</p>
@@ -346,9 +341,7 @@ const { address, failure, report, byGroup } = Astro.props;
       </section>
 
       <section class="rd-section band" aria-labelledby="audit-all">
-        <div class="band-head">
-          <h2 id="audit-all">{SECTIONS.allChecks}</h2>
-        </div>
+        <SectionHeading id="audit-all" title={SECTIONS.allChecks} section="agents" />
         <div class="band-body band-body--groups">
           <p class="all-caption">{SECTIONS.allChecksCaption}</p>
           {report.groups.map(group => (
@@ -379,9 +372,7 @@ const { address, failure, report, byGroup } = Astro.props;
 
       {report.notes.length > 0 && (
         <section class="rd-section band" aria-labelledby="audit-notes">
-          <div class="band-head">
-            <h2 id="audit-notes">{SECTIONS.notes}</h2>
-          </div>
+          <SectionHeading id="audit-notes" title={SECTIONS.notes} section="agents" />
           <div class="band-body">
             <ul class="notes" role="list">
               {report.notes.map(note => <li>{note}</li>)}
@@ -391,9 +382,7 @@ const { address, failure, report, byGroup } = Astro.props;
       )}
 
       <section class="rd-section band" aria-labelledby="audit-agent">
-        <div class="band-head">
-          <h2 id="audit-agent">{AGENT.heading}</h2>
-        </div>
+        <SectionHeading id="audit-agent" title={AGENT.heading} section="agents" />
         <div class="band-body">
           <ul class="agent-lines" role="list">
             <li>{AGENT.mcp(report.origin)}</li>
@@ -423,24 +412,6 @@ const { address, failure, report, byGroup } = Astro.props;
   .band--callout,
   .band--form { padding-top: 44px; }
 
-  .band-head {
-    display: flex;
-    align-items: baseline;
-    flex-wrap: wrap;
-    gap: 16px;
-    margin-bottom: 20px;
-  }
-
-  h2 {
-    margin: 0;
-    font-family: var(--font-display);
-    font-weight: 700;
-    font-size: 28px;
-    letter-spacing: -.02em;
-    color: var(--agents);
-    overflow-wrap: anywhere;
-  }
-
   h3 {
     margin: 0;
     font-family: var(--font-display);
@@ -468,8 +439,13 @@ const { address, failure, report, byGroup } = Astro.props;
   }
 
   .callout h2 {
+    margin: 0 0 10px;
+    font-family: var(--font-display);
+    font-weight: 700;
+    font-size: 28px;
+    letter-spacing: -.02em;
     color: var(--ink);
-    margin-bottom: 10px;
+    overflow-wrap: anywhere;
   }
 
   .callout p {
@@ -924,7 +900,7 @@ const { address, failure, report, byGroup } = Astro.props;
     .band--callout,
     .band--form { padding-top: 32px; }
 
-    h2 { font-size: 24px; }
+    .callout h2 { font-size: 24px; }
 
     /* The input and the button stack full width, both past the 44px tap target. */
     .field-row { flex-direction: column; }
