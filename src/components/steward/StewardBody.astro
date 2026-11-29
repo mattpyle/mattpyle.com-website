@@ -543,16 +543,24 @@ const GUARANTEES = [
     border-radius: 0;
   }
 
-  a { color: var(--agents); }
+  /* `a[href]` compiles to (0,2,1): it outranks the global default
+     `:where(html:not([data-appearance='retro'])) body.skin-redesign a` (0,1,2)
+     and stays below the Retro rule `html[data-appearance='retro']
+     [data-module='steward-body'] a` in retro.css (0,2,2). A parent class like
+     `.steward-body a` would compile to (0,3,1) and override Retro. */
+  a[href] { color: var(--agents); }
   @media (hover: hover) {
     a:hover { color: var(--agents-hover); }
   }
 
   /* Prose links keep the hairline underline: inside a paragraph, colour alone
-     does not distinguish a link (WCAG 1.4.1). */
+     does not distinguish a link (WCAG 1.4.1). `.facts a` carries the modern
+     guard so Retro's `table.facts` links stay untouched by modern `--rule`
+     underline tokens and transitions. */
   .lead a,
   .secondary a,
-  .limits-note a {
+  .limits-note a,
+  :global(html:not([data-appearance='retro'])) .facts a {
     text-decoration: underline;
     text-underline-offset: 3px;
     text-decoration-thickness: 1px;
@@ -563,7 +571,8 @@ const GUARANTEES = [
   @media (hover: hover) {
     .lead a:hover,
     .secondary a:hover,
-    .limits-note a:hover { text-decoration-color: currentColor; }
+    .limits-note a:hover,
+    :global(html:not([data-appearance='retro'])) .facts a:hover { text-decoration-color: currentColor; }
   }
 
   /* ── Band 2: the facts table and the refusal card ─────────────────────────── */
