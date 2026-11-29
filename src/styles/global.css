@@ -129,71 +129,73 @@
 }
 
 /* ── Base Reset ──────────────────────────────────────────────────────────── */
-*,
-*::before,
-*::after {
-  box-sizing: border-box;
-}
-
-html {
-  -webkit-text-size-adjust: 100%;
-  /* Keep focused elements clear of the sticky header (48px mobile, 72px desktop)
-     when the browser scrolls them into view, e.g. on Shift+Tab (WCAG C43). */
-  scroll-padding-top: 80px;
-  /* Reserve the scrollbar's width on every page, scrolling or not. Without it,
-     /writing is the one page short enough to fit the viewport, so it is the one
-     page with no scrollbar, and the centred shell sits ~7px further right there
-     than everywhere else — the nav wordmark visibly jumps when you navigate
-     into or out of it. Only shows on classic-scrollbar platforms (Windows,
-     Linux, and macOS set to always-show); overlay scrollbars take no space and
-     see no change either way. Sitewide rather than per-page: which pages happen
-     to fit the viewport changes every time content is added. */
-  scrollbar-gutter: stable;
-}
-
-body {
-  margin: 0;
-  background: var(--color-bg);
-  color: var(--color-text);
-  font-family: var(--font-system);
-  -webkit-font-smoothing: antialiased;
-  display: flex;
-  flex-direction: column;
-  min-height: 100vh;
-}
-
-a {
-  color: var(--color-accent);
-  text-decoration: none;
-  transition: color .15s ease;
-}
-
-@media (hover: hover) {
-  a:hover {
-    color: var(--color-accent-hover);
+@layer base {
+  *,
+  *::before,
+  *::after {
+    box-sizing: border-box;
   }
-}
 
-::selection {
-  background: var(--color-accent);
-  color: var(--color-bg);
-}
+  html {
+    -webkit-text-size-adjust: 100%;
+    /* Keep focused elements clear of the sticky header (48px mobile, 72px desktop)
+       when the browser scrolls them into view, e.g. on Shift+Tab (WCAG C43). */
+    scroll-padding-top: 80px;
+    /* Reserve the scrollbar's width on every page, scrolling or not. Without it,
+       /writing is the one page short enough to fit the viewport, so it is the one
+       page with no scrollbar, and the centred shell sits ~7px further right there
+       than everywhere else — the nav wordmark visibly jumps when you navigate
+       into or out of it. Only shows on classic-scrollbar platforms (Windows,
+       Linux, and macOS set to always-show); overlay scrollbars take no space and
+       see no change either way. Sitewide rather than per-page: which pages happen
+       to fit the viewport changes every time content is added. */
+    scrollbar-gutter: stable;
+  }
 
-/* ── Focus visibility ──────────────────────────────────────────────────────
-   SITE-WIDE. This list previously reached only `a` and `.filter-pill`, which meant every other
-   focusable element — buttons, inputs, anything with a tabindex — fell back to the UA ring or, on
-   elements whose own styles reset the outline, to nothing. Extended when /webmcp shipped the
-   site's first form inputs and focusable panels, and again when the mobile nav shipped the site's
-   first `summary`: it is focusable without being any of the above, so it fell through the same gap. */
-a:focus-visible,
-button:focus-visible,
-input:focus-visible,
-select:focus-visible,
-summary:focus-visible,
-textarea:focus-visible,
-[tabindex]:focus-visible {
-  outline: 2px solid var(--color-accent);
-  outline-offset: 2px;
+  body {
+    margin: 0;
+    background: var(--color-bg);
+    color: var(--color-text);
+    font-family: var(--font-system);
+    -webkit-font-smoothing: antialiased;
+    display: flex;
+    flex-direction: column;
+    min-height: 100vh;
+  }
+
+  a {
+    color: var(--color-accent);
+    text-decoration: none;
+    transition: color .15s ease;
+  }
+
+  @media (hover: hover) {
+    a:hover {
+      color: var(--color-accent-hover);
+    }
+  }
+
+  ::selection {
+    background: var(--color-accent);
+    color: var(--color-bg);
+  }
+
+  /* ── Focus visibility ──────────────────────────────────────────────────────
+     SITE-WIDE. This list previously reached only `a` and `.filter-pill`, which meant every other
+     focusable element — buttons, inputs, anything with a tabindex — fell back to the UA ring or, on
+     elements whose own styles reset the outline, to nothing. Extended when /webmcp shipped the
+     site's first form inputs and focusable panels, and again when the mobile nav shipped the site's
+     first `summary`: it is focusable without being any of the above, so it fell through the same gap. */
+  a:focus-visible,
+  button:focus-visible,
+  input:focus-visible,
+  select:focus-visible,
+  summary:focus-visible,
+  textarea:focus-visible,
+  [tabindex]:focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+  }
 }
 
 /* ── Prose body ──────────────────────────────────────────────────────────────
@@ -541,63 +543,65 @@ textarea:focus-visible,
 /* ── Redesign base ───────────────────────────────────────────────────────────
    Applies only where Layout.astro set the flag, and only in modern: retro is a
    re-skin of this same DOM and owns these properties in its own appearance. */
-html:not([data-appearance='retro']) body.skin-redesign {
-  background: var(--bg);
-  color: var(--ink);
-  font-family: var(--font-body);
-}
+@layer base {
+  html:not([data-appearance='retro']) body.skin-redesign {
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--font-body);
+  }
 
-/* The legacy `a { color: var(--color-accent) }` is an oxblood that belongs to
-   the old palette. Inheriting instead makes every link in the redesign state its
-   own colour, which is the point of the semantic set.
+  /* The legacy `a { color: var(--color-accent) }` is an oxblood that belongs to
+     the old palette. Inheriting instead makes every link in the redesign state its
+     own colour, which is the point of the semantic set.
 
-   THE GUARD IS IN `:where()` HERE, and nowhere else in this block, because this
-   rule is a DEFAULT that every component is expected to override. At the full
-   guard's specificity (0,2,3) it silently beat a component rule written on one
-   class — `.rd-all-link { color: var(--writing) }` compiles to
-   `.rd-all-link[data-astro-cid-…]`, which is (0,2,0) — and the section links,
-   the hero llms.txt link and the post rail's actions all rendered in plain ink
-   instead of their semantic colour. Measured on the served build, not reasoned
-   about. `:where()` contributes nothing, so this lands at (0,1,2): still above
-   the bare `a` rule it exists to cancel, and below anything a component says. */
-:where(html:not([data-appearance='retro'])) body.skin-redesign a {
-  color: inherit;
-  transition: color 240ms ease;
-}
+     THE GUARD IS IN `:where()` HERE, and nowhere else in this block, because this
+     rule is a DEFAULT that every component is expected to override. At the full
+     guard's specificity (0,2,3) it silently beat a component rule written on one
+     class — `.rd-all-link { color: var(--writing) }` compiles to
+     `.rd-all-link[data-astro-cid-…]`, which is (0,2,0) — and the section links,
+     the hero llms.txt link and the post rail's actions all rendered in plain ink
+     instead of their semantic colour. Measured on the served build, not reasoned
+     about. `:where()` contributes nothing, so this lands at (0,1,2): still above
+     the bare `a` rule it exists to cancel, and below anything a component says. */
+  :where(html:not([data-appearance='retro'])) body.skin-redesign a {
+    color: inherit;
+    transition: color 240ms ease;
+  }
 
-/* EVERY focusable thing, not only links and buttons. The list read `a, button`
-   until /webmcp converted, because no redesigned surface had a form control or a
-   focusable scroll region before it — so an input fell through to the base
-   rule's oxblood ring, which is not in this palette. The spec says "every button
-   and input"; `[tabindex]` joins them because the two code panes on /webmcp are
-   focusable divs, and the next redesigned form inherits the ring rather than
-   rediscovering the gap. `summary` joined on the same argument when the mobile
-   nav's `more` control shipped — it is focusable without being a button, an
-   input or a tabindex, so it was the one focusable element in the modern skin
-   still wearing the browser's own ring. */
-html:not([data-appearance='retro']) body.skin-redesign a:focus-visible,
-html:not([data-appearance='retro']) body.skin-redesign button:focus-visible,
-html:not([data-appearance='retro']) body.skin-redesign input:focus-visible,
-html:not([data-appearance='retro']) body.skin-redesign select:focus-visible,
-html:not([data-appearance='retro']) body.skin-redesign summary:focus-visible,
-html:not([data-appearance='retro']) body.skin-redesign textarea:focus-visible,
-html:not([data-appearance='retro']) body.skin-redesign [tabindex]:focus-visible {
-  outline: 2px solid var(--ink);
-  outline-offset: 3px;
-}
+  /* EVERY focusable thing, not only links and buttons. The list read `a, button`
+     until /webmcp converted, because no redesigned surface had a form control or a
+     focusable scroll region before it — so an input fell through to the base
+     rule's oxblood ring, which is not in this palette. The spec says "every button
+     and input"; `[tabindex]` joins them because the two code panes on /webmcp are
+     focusable divs, and the next redesigned form inherits the ring rather than
+     rediscovering the gap. `summary` joined on the same argument when the mobile
+     nav's `more` control shipped — it is focusable without being a button, an
+     input or a tabindex, so it was the one focusable element in the modern skin
+     still wearing the browser's own ring. */
+  html:not([data-appearance='retro']) body.skin-redesign a:focus-visible,
+  html:not([data-appearance='retro']) body.skin-redesign button:focus-visible,
+  html:not([data-appearance='retro']) body.skin-redesign input:focus-visible,
+  html:not([data-appearance='retro']) body.skin-redesign select:focus-visible,
+  html:not([data-appearance='retro']) body.skin-redesign summary:focus-visible,
+  html:not([data-appearance='retro']) body.skin-redesign textarea:focus-visible,
+  html:not([data-appearance='retro']) body.skin-redesign [tabindex]:focus-visible {
+    outline: 2px solid var(--ink);
+    outline-offset: 3px;
+  }
 
-html:not([data-appearance='retro']) body.skin-redesign ::selection {
-  background: var(--agents);
-  color: var(--paper);
-  text-shadow: none;
-}
+  html:not([data-appearance='retro']) body.skin-redesign ::selection {
+    background: var(--agents);
+    color: var(--paper);
+    text-shadow: none;
+  }
 
-/* The H1 carries the hero fill in the agents magenta, so a magenta selection on
-   top of it is unreadable. Ink instead — the spec calls this out explicitly. */
-html:not([data-appearance='retro']) body.skin-redesign h1 ::selection {
-  background: var(--ink);
-  color: var(--paper);
-  text-shadow: none;
+  /* The H1 carries the hero fill in the agents magenta, so a magenta selection on
+     top of it is unreadable. Ink instead — the spec calls this out explicitly. */
+  html:not([data-appearance='retro']) body.skin-redesign h1 ::selection {
+    background: var(--ink);
+    color: var(--paper);
+    text-shadow: none;
+  }
 }
 
 /* ── Redesign motion ─────────────────────────────────────────────────────────

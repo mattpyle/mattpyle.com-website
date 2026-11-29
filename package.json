@@ -23,6 +23,7 @@
     "a11y:axe": "axe",
     "validate:html": "node scripts/validate-html.mjs",
     "sweep:retro": "node scripts/retro-sweep.mjs",
+    "compare:styles": "node scripts/compare-computed-styles.mjs",
     "validate:llms-txt": "node --import tsx scripts/validate-llms-txt.mjs",
     "spellcheck": "cspell --no-progress \"src/content/**/*.md\" \"src/data/skills/**/*.md\"",
     "generate": "node scripts/generate-a2a-digest.mjs && node scripts/generate-agent-skills-index.mjs && node scripts/generate-page-paths.mjs",
