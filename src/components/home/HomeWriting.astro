@@ -12,6 +12,7 @@
  * `[data-astro-cid-…]` counts as a class. Nothing here is appearance-aware.
  */
 import { formatSiteDate } from '../../lib/format-date.mjs';
+import SectionHeading from '../SectionHeading.astro';
 
 interface Article {
   id: string;
@@ -26,10 +27,12 @@ const { articles } = Astro.props;
 ---
 
 <section class="rd-section writing" data-module="home-writing" aria-labelledby="home-writing-title">
-  <div class="rd-heading-row">
-    <h2 id="home-writing-title">Writing</h2>
-    <a href="/writing/" class="rd-all-link">all writing &rarr;</a>
-  </div>
+  <SectionHeading
+    id="home-writing-title"
+    title="Writing"
+    section="writing"
+    link={{ href: '/writing/', label: 'all writing →' }}
+  />
 
   {articles.length > 0 ? (
     <div class="rows">
@@ -54,13 +57,6 @@ const { articles } = Astro.props;
 
 <style>
   .writing { padding-top: 88px; }
-
-  .rd-heading-row { padding-bottom: 22px; }
-  .rd-heading-row h2 { color: var(--writing); }
-  .rd-all-link { color: var(--writing); }
-  @media (hover: hover) {
-    .rd-all-link:hover { color: var(--writing-hover); }
-  }
 
   .rows { display: flex; flex-direction: column; }
 
@@ -123,8 +119,6 @@ const { articles } = Astro.props;
 
   @media (max-width: 720px) {
     .writing { padding-top: 56px; }
-
-    .rd-heading-row { padding-bottom: 8px; }
 
     /* Stacked, and the bleed goes with it: at 20px of gutter there is nothing
        left to bleed into. */

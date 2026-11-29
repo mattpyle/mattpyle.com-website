@@ -77,13 +77,6 @@ html[data-appearance='retro'] [data-module='design-system'] .ds-band-head {
   border-bottom: 2px dotted var(--retro-frame-border);
 }
 
-html[data-appearance='retro'] [data-module='design-system'] .ds-band-head h2 {
-  font-family: var(--retro-font-display);
-  font-size: 24px;
-  letter-spacing: normal;
-  color: var(--retro-maroon);
-}
-
 html[data-appearance='retro'] [data-module='design-system'] .ds-swatch-card,
 html[data-appearance='retro'] [data-module='design-system'] .ds-info-card,
 html[data-appearance='retro'] [data-module='design-system'] .ds-component-stage,

@@ -21,6 +21,7 @@
  * `[data-astro-cid-…]` counts as a class. Nothing here is appearance-aware.
  */
 import { Image } from 'astro:assets';
+import SectionHeading from '../SectionHeading.astro';
 
 interface Project {
   id: string;
@@ -61,10 +62,12 @@ function cardHref(project: Project): { href: string; external: boolean } {
 ---
 
 <section class="rd-section projects" data-module="home-projects" aria-labelledby="home-projects-title">
-  <div class="rd-heading-row">
-    <h2 id="home-projects-title">Projects</h2>
-    <a href="/projects/" class="rd-all-link">all projects &rarr;</a>
-  </div>
+  <SectionHeading
+    id="home-projects-title"
+    title="Projects"
+    section="projects"
+    link={{ href: '/projects/', label: 'all projects →' }}
+  />
 
   <div class="grid">
     {projects.map(project => {
@@ -94,13 +97,6 @@ function cardHref(project: Project): { href: string; external: boolean } {
 
 <style>
   .projects { padding-top: 84px; }
-
-  .rd-heading-row { padding-bottom: 26px; }
-  .rd-heading-row h2 { color: var(--projects); }
-  .rd-all-link { color: var(--projects); }
-  @media (hover: hover) {
-    .rd-all-link:hover { color: var(--projects-hover); }
-  }
 
   .grid {
     display: grid;
@@ -170,8 +166,6 @@ function cardHref(project: Project): { href: string; external: boolean } {
 
   @media (max-width: 720px) {
     .projects { padding-top: 52px; }
-
-    .rd-heading-row { padding-bottom: 20px; }
 
     .grid {
       grid-template-columns: minmax(0, 1fr);

@@ -35,7 +35,7 @@ import { RETRO_ROUTES } from '../../scripts/lib/retro-routes.mjs';
  */
 
 /**
- * The routes measured: the eleven the retro axe scan already covers, plus the WebMCP
+ * The routes measured: the eighteen the retro axe scan already covers, plus the WebMCP
  * how-to, whose five code blocks are the post that made this check necessary and which
  * no other row reaches (the writing rows use `accessibility-and-ai` as the template
  * fixture).
