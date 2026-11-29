@@ -10,7 +10,7 @@ name: Built-site checks (axe-core, HTML validity, llms.txt)
 #   axe-cli         the axe-core CLI audit, then the audit-url report scan, the HTML validity run
 #                   and the llms.txt assertion
 #   axe-playwright  the Playwright axe audit (retro appearance, 320px scroll regions), then the
-#                   aria goldens on master
+#                   aria goldens
 #   guard           the Playwright guard checks, in two shards on two runners
 #
 # They were one job running the three audits in sequence: 127 seconds on master, 63 of them the
@@ -24,9 +24,9 @@ name: Built-site checks (axe-core, HTML validity, llms.txt)
 # After, on site-only pull requests: the longest job took 61, 74 and 81 seconds over three runs, and
 # the shortest 42.
 #
-# Which jobs gate: `axe-cli` and `axe-playwright`, the axe runs and the audit-url report scan. The
-# guard, the HTML validity run and the llms.txt assertion are advisory — red on the PR, deploys
-# proceed — in the same spirit as spellcheck.
+# Which jobs gate: `axe-cli` and `axe-playwright`, the axe runs, the audit-url report scan and the
+# aria goldens. The guard, the HTML validity run and the llms.txt assertion are advisory — red on
+# the PR, deploys proceed — in the same spirit as spellcheck.
 #
 # Routing. On a pull request, the three jobs run only when the change can reach the built site. The
 # `changes` job asks `scripts/route-changes.sh`, the script `ci.yml` calls for its own suites,
@@ -193,16 +193,21 @@ jobs:
           A11Y_REUSE_SERVER: '1'
         run: npm run --silent a11y:run -- --grep @axe
 
-      # The @golden snapshots the `guard` job drops, run on master only. A content or component
-      # change that moves a golden is usually intended, so it stays off the PR gate; but nothing
-      # else runs them in CI, and a drifted golden turns every local `npm run a11y` red until
-      # someone regenerates it. On a push to master the drift surfaces once, against the merge
-      # that caused it, and the golden-drift job below files it as an issue. continue-on-error
-      # keeps master's check green; the outcome travels as a job output.
-      - name: Run aria goldens (master only)
+      # The @golden snapshots the `guard` job drops. They run on every pull request that reaches
+      # the built site, and a moved golden fails this job: the change that moves a golden updates
+      # it in the same pull request, where a reviewer reads the snapshot's diff beside the page's.
+      #
+      # They ran on master only until 2026-11-28, on the argument that a moved golden is usually
+      # intended. It usually is, and that was the problem: the page changed in one pull request and
+      # nobody owned the golden afterwards. Three goldens stayed red on master from 2026-11-23,
+      # each moved by an intended change, and a real regression on those pages would have added
+      # nothing to an issue that was already open.
+      #
+      # `!cancelled()` so a failed axe scan above does not hide a moved golden. No continue-on-error:
+      # the step's outcome is also the job output the golden-drift job reads on a push.
+      - name: Run aria goldens
         id: golden
-        if: always() && github.event_name == 'push'
-        continue-on-error: true
+        if: ${{ !cancelled() }}
         env:
           A11Y_REUSE_SERVER: '1'
         run: npm run --silent a11y:run -- --grep @golden
@@ -234,9 +239,9 @@ jobs:
       # step flake). The specs are in tests/a11y/, one file per check, and
       # each carries what it asserts and why in its own docblock.
       #
-      # --grep-invert drops two families. @golden is the aria snapshots: they match their golden as
-      # a subset, so they are blind to additions and belong on the master run with a human reading
-      # the diff, not on a per-PR gate. @axe is the retro scan and the 320px scroll-region check,
+      # --grep-invert drops two families. @golden is the aria snapshots, which the axe-playwright
+      # job runs as a gate; they match their golden as a subset, so an added element never fails
+      # one. @axe is the retro scan and the 320px scroll-region check,
       # which run as their own gating job; leaving them in would scan every retro route twice and
       # report a real axe violation as an advisory one.
       - name: Run accessibility guard checks (Playwright)
@@ -244,12 +249,17 @@ jobs:
           A11Y_REUSE_SERVER: '1'
         run: npm run --silent a11y:run -- --grep-invert "@golden|@axe" --shard=${{ matrix.shard }}/2
 
-  # Files a failed master golden run as one open issue, and comments on it at most once per 20
-  # hours while later merges keep failing, so a drift is a single thread rather than one issue per merge. A job of its own so
-  # that `issues: write` never reaches the job that builds and runs this repo's code.
+  # The backstop for a pull request merged with its golden red. Files a failed master golden run
+  # as one open issue, and comments on it at most once per 20 hours while later merges keep
+  # failing, so a drift is a single thread rather than one issue per merge. Closes that issue on
+  # the first master run where the goldens pass: it stayed open after the fix before, and an open
+  # issue that is no longer true hides the next drift. A job of its own so that `issues: write`
+  # never reaches the job that builds and runs this repo's code.
   golden-drift:
     needs: axe-playwright
-    if: always() && github.event_name == 'push' && needs.axe-playwright.outputs.golden == 'failure'
+    if: >-
+      always() && github.event_name == 'push' &&
+      (needs.axe-playwright.outputs.golden == 'failure' || needs.axe-playwright.outputs.golden == 'success')
     runs-on: ubuntu-latest
     # One run at a time: two master pushes seconds apart both searched for an open issue, found none, and each filed one.
     concurrency:
@@ -258,14 +268,24 @@ jobs:
     permissions:
       issues: write
     steps:
-      - name: Open or update the golden-drift issue
+      - name: Open, update or close the golden-drift issue
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           SHA: ${{ github.sha }}
+          GOLDEN: ${{ needs.axe-playwright.outputs.golden }}
         run: |
           title="Aria golden drift on master"
+          if [ "$GOLDEN" = "success" ]; then
+            open=$(gh issue list --state open --search "in:title \"$title\"" --json number --jq '.[0].number // empty')
+            if [ -n "$open" ]; then
+              gh issue close "$open" --comment "The @golden aria snapshots pass on ${SHA}: ${RUN_URL}"
+            else
+              echo "Goldens pass and no drift issue is open."
+            fi
+            exit 0
+          fi
           body="The @golden aria snapshots failed on ${SHA}: ${RUN_URL}
 
           Read the diff in the run log. An intended page change gets a new golden with \`npm run a11y -- --update-snapshots --grep <template>\`; a regression gets a fix to the page."
