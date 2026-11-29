@@ -372,18 +372,6 @@ const contents = headings.filter(heading => heading.depth === 2);
 
   .rail-action svg { flex: none; }
 
-  .sr-only {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    padding: 0;
-    margin: -1px;
-    overflow: hidden;
-    clip: rect(0, 0, 0, 0);
-    white-space: nowrap;
-    border: 0;
-  }
-
   /* Below the two-column breakpoint the rail is no longer a rail: it sits above
      the article as a block of metadata. `position: static` is the important half
      — a sticky element in a single-column flow pins a tall block over the text

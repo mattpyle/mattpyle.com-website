@@ -28,7 +28,7 @@ import { NOTE_MAX } from '../lib/webmaster-notes.mjs';
         a real accessible name, and a placeholder is not one — it disappears exactly when the field
         is filled.
       */}
-      <label class="wm-sr-only" for="wm-msg">Your note to the webmaster</label>
+      <label class="sr-only" for="wm-msg">Your note to the webmaster</label>
       <textarea
         class="wm-input"
         id="wm-msg"
@@ -69,7 +69,7 @@ import { NOTE_MAX } from '../lib/webmaster-notes.mjs';
       that is `hidden` at first paint is not reliably announced when it is revealed, and the card
       carries a link that has no business being read out as a status message.
     */}
-    <p class="wm-sr-only" data-wm-announce role="status" aria-live="polite"></p>
+    <p class="sr-only" data-wm-announce role="status" aria-live="polite"></p>
   </div>
 </section>
 
@@ -180,18 +180,6 @@ import { NOTE_MAX } from '../lib/webmaster-notes.mjs';
     padding-top: 11px;
     font-size: 12.5px;
     line-height: 1.7;
-  }
-
-  .wm-sr-only {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    padding: 0;
-    margin: -1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-    border: 0;
   }
 
   @media (max-width: 600px) {

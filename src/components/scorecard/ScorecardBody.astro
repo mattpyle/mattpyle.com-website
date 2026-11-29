@@ -223,23 +223,6 @@ const previousRuns = SCORECARD_HISTORY.map(run => ({
 </div>
 
 <style>
-  /* `global.css` now holds a shared `.sr-only`; this copy predates it and is to be removed with
-     the other per-component copies. It was written when `.sr-only` was declared per component (see HomeProjects.astro,
-     SiteFooter.astro and a dozen others), so a component that uses the class has to carry the rule.
-     Without it the label renders as visible text — which is how the 24 hour labels below turned a
-     280px chart into a 1123px one on the first reflow run. */
-  .sr-only {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    padding: 0;
-    margin: -1px;
-    overflow: hidden;
-    clip: rect(0, 0, 0, 0);
-    white-space: nowrap;
-    border: 0;
-  }
-
   /* ── Band 2: latest run ─────────────────────────────────────────────────── */
   .band-latest { padding-top: 76px; }
 

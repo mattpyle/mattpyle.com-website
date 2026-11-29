@@ -648,8 +648,7 @@
   padding-inline: var(--shell-gutter);
 }
 
-/* The shared definition of text for screen readers only. The per-component
-   copies of this rule say the same thing and are to be removed later. */
+/* The sole definition of text for screen readers only. */
 .sr-only {
   position: absolute;
   width: 1px;
