@@ -21,6 +21,8 @@
   - text: /\d+ entries, latest/
   - time: /\d{2} \w{3} \d{4}/
   - text: .
+  - link "rss.xml":
+    - /url: /changelog/rss.xml
   - link "changelog.md":
     - /url: /changelog.md
   - region "All entries":
