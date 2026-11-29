@@ -1,2 +1,5 @@
-* text=auto
-agents/steward/scripts/steward.mjs text eol=lf
+# The repository decides line endings, not the machine: LF everywhere.
+* text=auto eol=lf
+# cmd.exe misreads LF-only batch files, so these check out with CRLF.
+*.cmd text eol=crlf
+*.bat text eol=crlf
