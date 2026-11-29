@@ -30,18 +30,25 @@
       - time: /\d+ [A-Z][a-z]{2} \d+/
       - group:
         - navigation "·":
-          - link "·":
-            - /url: "#"
-          - link "·":
-            - /url: "#"
-          - link "·":
-            - /url: "#"
-          - link "·":
-            - /url: "#"
-          - link "·":
-            - /url: "#"
-          - link "·":
-            - /url: "#"
+          - list:
+            - listitem:
+              - link "·":
+                - /url: "#"
+            - listitem:
+              - link "·":
+                - /url: "#"
+            - listitem:
+              - link "·":
+                - /url: "#"
+            - listitem:
+              - link "·":
+                - /url: "#"
+            - listitem:
+              - link "·":
+                - /url: "#"
+            - listitem:
+              - link "·":
+                - /url: "#"
       - link "view markdown":
         - /url: /writing/accessibility-and-ai.md
       - button "copy markdown"
