@@ -33,7 +33,8 @@ mattpyle.com is a personal site and a testbed for emerging web standards (WebMCP
 | `npm run generate` | Writes the gitignored `src/data/a2a-digest.json`, `agent-skills-index.json` and `page-paths.mjs`. `pretest`, `precheck`, `predev` and `prebuild` run it. On a pull request, the CI job summary shows their diff against the base. |
 | `npm run tokens:build` | Compiles `tokens/*.tokens.json` into `src/styles/tokens.css`, `src/styles/workbench-swatches.css`, `scripts/lib/brand-tokens.mjs` and `src/data/design-tokens.generated.json`. |
 | `npm run tokens:check` | Exits non-zero when any generated token file differs from `tokens/*.tokens.json`. `tests/design-tokens.test.mjs` runs the same check in `npm test`. |
-| `npm test` | The site test suite. CI runs it on every PR, and the fix Action runs it before it pushes. Afterwards it warns, without failing, when a post or changelog body changed and its `updated:` did not. |
+| `node scripts/check-install.mjs` | The door check, first in `pretest`, `prebuild`, `predev` and `precheck`. It stops when the install does not match `package-lock.json` (fix: `npm ci`) or the checkout still has CRLF line endings (fix: `node scripts/convert-checkout-to-lf.mjs`). |
+| `npm test` | The site test suite. CI runs it on Linux and on Windows on every PR that reaches the site, and the fix Action runs it before it pushes. Afterwards it warns, without failing, when a post or changelog body changed and its `updated:` did not. |
 | `npm run check` | The Astro and TypeScript check. CI runs it on every PR, and the fix Action runs it before it pushes. |
 | `npm run look -- [--label <name>] <path> [--find "<text>"]...` | Builds without drafts, serves the build locally and leaves, per path, a phone (390 px) and a desktop (1280 px) picture scrolled to the `--find` text or the `#fragment`, the visible text and rendered HTML at desktop width, and the markdown twin, in a gitignored `.look/` folder named on its last line. `--find` text or a fragment that is not on the page fails the command. `--label before` and `--label after` tell two looks apart. Paths start with `/`; the browser reaches no other origin. It does not show the edge middleware or the retro appearance. The fix Action runs it before its first edit and before it pushes, and keeps `.look/` as a run artefact. |
 | `npm run new-post -- "Title"` | Scaffold a draft with correct frontmatter; a build fails if a published post still holds one of its `REPLACE:` placeholders. |
@@ -46,6 +47,8 @@ mattpyle.com is a personal site and a testbed for emerging web standards (WebMCP
 CI runs the build, axe, the a11y guard and the validators on every PR. Vercel builds a preview per PR, behind Vercel Authentication: read it through the Vercel connector, not a plain fetch.
 
 Kinds of change and the surfaces each one touches, with the test that holds each: `CHANGE-KINDS.md`.
+
+Line endings are the repository's: `.gitattributes` makes text LF on every system, and `*.cmd` and `*.bat` CRLF.
 
 ## Content
 

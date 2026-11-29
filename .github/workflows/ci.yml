@@ -9,6 +9,12 @@ name: CI (tests & typecheck)
 # Deliberately separate from a11y.yml: this job needs no browser and no built
 # site, so it finishes in a fraction of the time and reports on its own.
 #
+# The site tests run twice, on Linux and on Windows, whenever `site` is true.
+# The builders work on Windows, where line endings, paths and shells differ, and
+# a Linux-only run stayed green while tests failed there. The Linux job also
+# typechecks, warns about `updated:` dates and shows the generated data diff;
+# none of that depends on the system, so the Windows job only installs and tests.
+#
 # Routing. On a pull request, the `changes` job lists the files the PR changes
 # (`git diff --name-only` against the base commit, the same fetch the "Show
 # generated data diff" step uses) and sorts them into the three outputs below.
@@ -250,6 +256,30 @@ jobs:
             exit 0
           fi
           node scripts/summarise-generated-diff.mjs "$RUNNER_TEMP/base" . >> "$GITHUB_STEP_SUMMARY"
+
+  # `.gitattributes` pins LF over the runner's `core.autocrlf=true`, and
+  # `scripts/check-install.mjs`, first in `pretest`, fails here if it stops doing so.
+  site-windows:
+    name: Site tests (Windows)
+    needs: changes
+    if: needs.changes.outputs.site == 'true'
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Setup Node
+        uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run site tests
+        run: npm test
 
   steward:
     name: Steward tests & tsc
