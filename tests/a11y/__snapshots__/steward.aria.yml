@@ -35,6 +35,18 @@
           - rowheader "robots.txt token"
           - cell "steward-audit":
             - code: steward-audit
+        - 'row "Signature Web Bot Auth (RFC 9421): each request Steward makes itself is signed, and its Signature-Agent header names the Signature Agent Card, which points at the key directory. The pages a deep audit opens in Chrome are not signed: the browser''s requests leave through an encrypted tunnel that Steward cannot add a header to."':
+          - rowheader "Signature"
+          - 'cell "Web Bot Auth (RFC 9421): each request Steward makes itself is signed, and its Signature-Agent header names the Signature Agent Card, which points at the key directory. The pages a deep audit opens in Chrome are not signed: the browser''s requests leave through an encrypted tunnel that Steward cannot add a header to."':
+            - text: "Web Bot Auth (RFC 9421): each request Steward makes itself is signed, and its"
+            - code: Signature-Agent
+            - text: header names
+            - link "the Signature Agent Card":
+              - /url: https://www.mattpyle.com/.well-known/signature-agent-card
+            - text: ", which points at"
+            - link "the key directory":
+              - /url: https://www.mattpyle.com/.well-known/http-message-signatures-directory
+            - text: ". The pages a deep audit opens in Chrome are not signed: the browser's requests leave through an encrypted tunnel that Steward cannot add a header to."
         - row "Cost of one audit Roughly a dozen HTTP requests over a few seconds. A deep audit adds up to three of your pages opened in a real browser, which fetch their own subresources the way any visitor's browser does.":
           - rowheader "Cost of one audit"
           - cell "Roughly a dozen HTTP requests over a few seconds. A deep audit adds up to three of your pages opened in a real browser, which fetch their own subresources the way any visitor's browser does."
@@ -62,6 +74,12 @@
       - text: from
       - code: "/llms.txt"
       - text: that is really the site's HTML 404 page is a failure here — the most common way a site passes a presence check while giving an agent nothing.
+    - paragraph:
+      - text: "The code is open:"
+      - link "agents/steward":
+        - /url: https://github.com/mattpyle/mattpyle.com-website/tree/master/agents/steward
+        - code: agents/steward
+      - text: holds the workflows and a README on how they work.
     - text: /Fast tier \d+ checks over plain HTTP\. Seconds, and the report comes back in the call\. Deep tier Up to three pages opened in a real browser, reporting Lighthouse scores and axe-core violations\. Minutes, and capped far harder\./
   - region "What the audit checks":
     - heading "What the audit checks" [level=2]
@@ -93,6 +111,8 @@
         - code: ·
         - text: "· (weight: high )"
       - listitem: "A content page serves markdown when asked for it · (weight: high )"
+      - listitem: "The homepage's first 8,000 characters are measured for content share · (weight: medium )"
+      - listitem: "A content page's first 8,000 characters are measured for content share · (weight: medium )"
       - listitem:
         - text: The homepage advertises its alternates in a Link header ·
         - code: ·
@@ -205,12 +225,17 @@
           - cell "Everyone together"
           - cell /\d+/
           - cell "One UTC day"
+        - row /Read \(get_audit\) Per caller \d+ One minute/:
+          - cell "Read (get_audit)"
+          - cell "Per caller"
+          - cell /\d+/
+          - cell "One minute"
     - paragraph:
       - text: A refusal is a JSON-RPC error with a
       - code: Retry-After
       - text: header naming which limit was hit and how long to wait. The first fast audit of a site in each UTC hour spends a dozen requests at somebody else's origin under this site's name; later calls that hour get the same report and cost the site nothing. An unbounded endpoint would be an open relay with an honest User-Agent. The deep limits are two orders of magnitude smaller because a deep audit spends minutes of browser time on a machine somebody pays for. The counters hold a keyed hash of the caller's address with a lifetime no longer than the window, never the address itself. There is no key and no way to ask for more.
       - code: get_audit
-      - text: "is free: it reads a run you already paid for and makes no request at anybody's origin."
+      - text: spends no audit allowance and makes no request at anybody's origin, but reads are capped per caller per minute, shared by /mcp and /a2a.
   - region "Contact":
     - heading "Contact" [level=2]
     - paragraph:
