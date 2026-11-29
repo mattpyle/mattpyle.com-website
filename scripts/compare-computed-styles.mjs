@@ -33,9 +33,11 @@
  *     one line per longhand.
  *   - Forced `:hover` and `:focus-visible` differences print only when they differ from the
  *     resting values on that element.
- *   - Resolved layout geometry (`top`/`bottom`/`left`/`right`, `inset-*`, `width`/`height`,
- *     `inline-size`/`block-size`, `transform-origin`, `perspective-origin`, `grid-template-*`)
- *     is counted separately from authored properties by default; pass `--geometry` to list it.
+ *   - Resolved position and origin geometry (`top`, `right`, `bottom`, `left`, `inset-*`,
+ *     `transform-origin`, `perspective-origin`) is counted separately and omitted from the listing
+ *     by default (it still fails the run when non-zero); pass `--geometry` to list it. Box sizes
+ *     and grid tracks (`width`, `height`, `inline-size`, `block-size`, `grid-template-rows`,
+ *     `grid-template-columns`) stay in the authored listing and grouped summary.
  *
  * Exit 0 on zero differences, 1 on any style or DOM mismatch, 2 on usage or origin error.
  */
@@ -152,9 +154,10 @@ const FOCUS_VISIBLE_PROPERTIES = ['outline-style', 'outline-width', 'outline-col
 const HOVER_PROPERTIES = ['color'];
 
 /**
- * Resolved layout geometry properties that cascade down every box below a moved element.
- * Reported as a separate count by default so authored style changes stay reviewable; pass
- * `--geometry` to list these lines as well.
+ * Resolved position and origin properties that shift on every box below a moved element.
+ * Counted separately and omitted from output by default (still fails the run when non-zero);
+ * pass `--geometry` to list these lines as well. Box sizes and grid tracks stay in the authored
+ * listing and grouped summary because components set them deliberately.
  */
 const RESOLVED_GEOMETRY_PROPERTIES = new Set([
   'top',
@@ -165,14 +168,8 @@ const RESOLVED_GEOMETRY_PROPERTIES = new Set([
   'inset-block-end',
   'inset-inline-start',
   'inset-inline-end',
-  'width',
-  'height',
-  'inline-size',
-  'block-size',
   'transform-origin',
   'perspective-origin',
-  'grid-template-rows',
-  'grid-template-columns',
 ]);
 
 const FOCUS_VISIBLE_SELECTOR = 'a, button, input, select, summary, textarea, [tabindex]';
