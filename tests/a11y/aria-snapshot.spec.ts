@@ -40,10 +40,12 @@ import { installPageLoadCounter, gotoSettled } from './helpers/settle';
  * a golden may have gone stale without failing (they match as a subset, so an
  * ADDED element never fails one), then keep only the files you meant to move.
  *
- * Tagged @golden because these are the one family the per-PR guard in
- * .github/workflows/a11y.yml excludes: they match as a subset rather than an
- * exact tree, so they are a scorecard axis with a human reading the diff, not a
- * gate. The tag is the filter, so a new spec file joins the guard by default.
+ * Tagged @golden because the `guard` job in .github/workflows/a11y.yml drops
+ * this family and the `axe-playwright` job runs it, on every pull request that
+ * reaches the built site: a change that moves a golden updates it in the same
+ * pull request. They match as a subset rather than an exact tree, so an added
+ * element never fails one. The tag is the filter, so a new spec file joins the
+ * guard by default.
  */
 
 test.beforeEach(async ({ page }) => {

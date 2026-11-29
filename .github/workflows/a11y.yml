@@ -168,6 +168,7 @@ jobs:
         uses: actions/checkout@v5
 
       - name: Build and serve the site
+        id: serve
         uses: ./.github/actions/serve-built-site
         with:
           playwright: 'true'
@@ -203,11 +204,13 @@ jobs:
       # each moved by an intended change, and a real regression on those pages would have added
       # nothing to an issue that was already open.
       #
-      # `!cancelled()` so a failed axe scan above does not hide a moved golden. No continue-on-error:
+      # `!cancelled()` so a failed axe scan above does not hide a moved golden, and only after the
+      # site is served: with no server every golden fails, and on a push that would file a build
+      # failure as a drift. No continue-on-error:
       # the step's outcome is also the job output the golden-drift job reads on a push.
       - name: Run aria goldens
         id: golden
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.serve.outcome == 'success' }}
         env:
           A11Y_REUSE_SERVER: '1'
         run: npm run --silent a11y:run -- --grep @golden
