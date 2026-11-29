@@ -291,7 +291,7 @@ jobs:
           fi
           body="The @golden aria snapshots failed on ${SHA}: ${RUN_URL}
 
-          Read the diff in the run log. An intended page change gets a new golden with \`npm run a11y -- --update-snapshots --grep <template>\`; a regression gets a fix to the page."
+          Read the diff in the run log. An intended page change gets a new golden with \`npm run a11y:golden -- <template>\`; a regression gets a fix to the page."
           existing=$(gh issue list --state open --search "in:title \"$title\"" --json number --jq '.[0].number // empty')
           if [ -n "$existing" ]; then
             # One comment per 20 hours while the same drift persists. The issue already names the

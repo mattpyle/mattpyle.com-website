@@ -20,6 +20,7 @@
     "astro": "astro",
     "a11y": "npm run build && playwright test",
     "a11y:run": "playwright test",
+    "a11y:golden": "node scripts/update-golden.mjs",
     "a11y:axe": "axe",
     "validate:html": "node scripts/validate-html.mjs",
     "sweep:retro": "node scripts/retro-sweep.mjs",

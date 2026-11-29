@@ -74,6 +74,19 @@
         - status: not run yet
       - region "Output from describe_site": // Nothing has been called yet.
     - status
+  - region "Declared on a page":
+    - heading "Declared on a page" [level=2]
+    - paragraph:
+      - text: These are not registered in script. They are forms this site already had, carrying
+      - code: toolname
+      - text: and
+      - code: tooldescription
+      - text: attributes, and Chrome builds the tool — input schema included — from the form's own controls when it parses the page. So the tool an agent calls and the form a visitor fills in are the same thing, and each one exists only while its page is open.
+    - term:
+      - text: run_audit
+      - link "/audit/":
+        - /url: /audit/
+    - definition: The same form a visitor uses, running the same audit through the same rate limiter and the same 45-second budget as this site's /mcp and /a2a surfaces. It fetches the address given, about a dozen requests, obeying that site's robots.txt.
   - region "How an agent uses them":
     - heading "How an agent uses them" [level=2]
     - paragraph:
@@ -109,6 +122,9 @@
       - text: To do the same on a site you own, read
       - link "how to implement WebMCP on a website":
         - /url: /writing/how-to-implement-webmcp-on-a-website/
+      - text: . The code behind all six tools is in
+      - link "this site's repository":
+        - /url: https://github.com/mattpyle/mattpyle.com-website
       - text: .
   - region "Machine-readable resources":
     - heading "Machine-readable resources" [level=2]

@@ -1,4 +1,9 @@
+import { readFileSync, writeFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+
 import { test, expect } from '@playwright/test';
+
+import { mergeAriaGolden } from '../../scripts/lib/merge-aria-golden.mjs';
 import { PAGES, type PageSpec } from './helpers/pages';
 import { installPageLoadCounter, gotoSettled } from './helpers/settle';
 
@@ -26,19 +31,15 @@ import { installPageLoadCounter, gotoSettled } from './helpers/settle';
  * it: blanking the changelog pager's count fails `changelog-index`, which a
  * `·` redaction did not.
  *
- * Playwright writes some of those regexes itself when it regenerates, and it
- * writes them too tight — it turned the hero's date into `/\d+ Aug \d+/`, which
- * would fail the day the newest entry is not in August. Widen them by hand and
- * read every one.
+ * Update a golden with `npm run a11y:golden -- <template>`. It keeps every line that still
+ * matches the page and writes the changed and new lines as plain text (the rules are in
+ * scripts/lib/merge-aria-golden.mjs). Read the diff: a diff here means the accessibility tree
+ * changed shape, and a line it rewrote may want its pattern written again by hand. They match as
+ * a subset, so an ADDED element never fails one, and the command is what records it.
  *
- * Update deliberately: `npx playwright test aria-snapshot --update-snapshots`,
- * then read the diff. A diff here means the accessibility tree changed shape.
- *
- * A FORCED regeneration (`--update-snapshots=all`) rewrites all ten and
- * RELITERALISES hand-written regexes — it has turned `/\d+ audits/` into
- * `"2 audits"` in steward.aria.yml on every forced run so far. Force only when
- * a golden may have gone stale without failing (they match as a subset, so an
- * ADDED element never fails one), then keep only the files you meant to move.
+ * Avoid `--update-snapshots`. Playwright rewrites the file from its own rendering of the page: it
+ * replaces hand-written regexes with today's values, turns other numbers into `\d+`, and writes
+ * dates too tight, such as `/\d+ Aug \d+/`.
  *
  * Tagged @golden because the `guard` job in .github/workflows/a11y.yml drops
  * this family and the `axe-playwright` job runs it, on every pull request that
@@ -53,6 +54,32 @@ test.beforeEach(async ({ page }) => {
 });
 
 const REDACTED = '·';
+
+// Set by scripts/update-golden.mjs: the one template whose golden is merged instead of asserted.
+const UPDATE_GOLDEN = process.env.UPDATE_GOLDEN;
+
+/** The merge mode. Same page, same pruning and same tree the assertion reads. */
+async function updateGolden(page: import('@playwright/test').Page, name: string): Promise<void> {
+  const file = fileURLToPath(new URL(`./__snapshots__/${name}.aria.yml`, import.meta.url));
+  const result = mergeAriaGolden(readFileSync(file, 'utf8'), await page.locator('body').ariaSnapshot());
+  if (result.changed) writeFileSync(file, result.text);
+
+  const { omittedPart, noValue, emptyText } = result.loose;
+  console.log(
+    [
+      result.changed
+        ? `${name}.aria.yml: ${result.added.length} line(s) written, ${result.removed.length} removed.`
+        : `${name}.aria.yml: every line still matches the page. Not written.`,
+      ...result.removed.map(line => `  - ${line}`),
+      ...result.added.map(line => `  + ${line}`),
+      ...(result.slashed.length
+        ? [`Written with a /…/ value, which Playwright reads as a pattern: ${result.slashed.join(' | ')}`]
+        : []),
+      `${omittedPart + noValue + emptyText} line(s) kept under a looser form that does not check the whole line: ` +
+        `${omittedPart} with no name or attribute, ${noValue} with no value, ${emptyText} with empty text.`,
+    ].join('\n'),
+  );
+}
 
 async function prune(page: import('@playwright/test').Page, spec: PageSpec): Promise<void> {
   await page.evaluate(
@@ -103,6 +130,7 @@ for (const spec of PAGES) {
   test(`${spec.name} (${spec.path}): accessibility tree matches the golden`, { tag: '@golden' }, async ({ page }) => {
     await gotoSettled(page, spec.path);
     await prune(page, spec);
+    if (UPDATE_GOLDEN === spec.name) return updateGolden(page, spec.name);
     await expect(page.locator('body')).toMatchAriaSnapshot({
       name: `${spec.name}.aria.yml`,
     });
