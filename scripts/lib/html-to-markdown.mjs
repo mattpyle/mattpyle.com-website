@@ -133,7 +133,7 @@ const BLOCK_TAGS = new Set([
 // The writing rows and project cards have no heading: their titles are spans. Promote the
 // title span to an h3 carrying the link, and keep the rest of the card in a div so each card
 // stays its own block rather than running into the next one.
-const CARD_TITLE_SELECTOR = '.row-title, .card-name';
+const CARD_TITLE_SELECTOR = '.list-row-title, .card-name';
 
 function hoistTitleLink(anchor, href, document) {
   if (anchor.querySelector('h1, h2, h3, h4, h5, h6')) return false;

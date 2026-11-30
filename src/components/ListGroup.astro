@@ -1,0 +1,90 @@
+---
+/**
+ * Shared container for a dated list or one year group of `ListRow` items.
+ *
+ * Renders an optional `.list-group-head` (year and optional count), the rows passed via the
+ * default slot, and a closing `.list-rows-end` hairline. When `year` is omitted (`HomeWriting`),
+ * only the container, rows, and closing hairline render. When `filterable` is set (`ChangelogLog`),
+ * a single `:has()` selector hides the group when every `ListRow` inside it carries `[hidden]`,
+ * avoiding an inline script and CSP hash churn.
+ *
+ * Styled in `@layer components`, with one module-free Retro block in `@layer themes`
+ * (`src/styles/retro.css`).
+ */
+interface Props {
+  /** Optional year heading (omitted on the ungrouped homepage writing list). */
+  year?: string | number;
+  /** Optional count beside the year (used on `/writing`; omitted on filtered `/changelog`). */
+  count?: string;
+  /** Hide the whole group via CSS `:has()` when every `.list-row` inside it is `[hidden]`. */
+  filterable?: boolean;
+  /** Optional extra class forwarded to the root `.list-group` element. */
+  class?: string;
+}
+
+const { year, count, filterable = false, class: className } = Astro.props;
+const hasYear = year !== undefined && year !== '';
+---
+
+<div
+  class:list={['list-group', className]}
+  data-filterable={filterable ? '' : undefined}
+>
+  {hasYear && (
+    <div class="list-group-head">
+      <span class="list-group-year">{year}</span>
+      {count && <span class="list-group-count">{count}</span>}
+    </div>
+  )}
+  <slot />
+  {/* Closes the list or year group with the same hairline that opens each row. */}
+  <div class="list-rows-end"></div>
+</div>
+
+<style>
+  @layer components {
+    .list-group + .list-group {
+      margin-top: 56px;
+    }
+
+    /* Hide a year heading whose rows are all filtered out without an inline script.
+       `:global()` targets the slotted `ListRow` elements without attaching ListGroup's Astro cid. */
+    .list-group[data-filterable]:not(:has(:global(.list-row:not([hidden])))) {
+      display: none;
+    }
+
+    .list-group-head {
+      display: grid;
+      grid-template-columns: 150px minmax(0, 1fr);
+      gap: 36px;
+      padding-bottom: 8px;
+    }
+
+    .list-group-year {
+      font-family: var(--font-mono-plex);
+      font-size: 17px;
+      color: var(--ink-6);
+    }
+
+    .list-group-count {
+      font-size: 17px;
+      color: var(--ink-6);
+    }
+
+    .list-rows-end {
+      border-top: 1px solid var(--rule);
+    }
+
+    @media (max-width: 720px) {
+      .list-group + .list-group {
+        margin-top: 40px;
+      }
+
+      .list-group-head {
+        display: flex;
+        justify-content: space-between;
+        gap: 16px;
+      }
+    }
+  }
+</style>

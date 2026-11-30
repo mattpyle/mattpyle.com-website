@@ -19,6 +19,7 @@
  */
 import { Image } from 'astro:assets';
 import { formatSiteDate } from '../../lib/format-date.mjs';
+import EmptyState from '../EmptyState.astro';
 
 interface Project {
   id: string;
@@ -116,7 +117,7 @@ function cardHref(project: Project): { href: string; external: boolean } | null 
       })}
     </div>
   ) : (
-    <p class="empty">More projects coming soon.</p>
+    <EmptyState message="More projects coming soon." />
   )}
 </section>
 
@@ -202,12 +203,6 @@ function cardHref(project: Project): { href: string; external: boolean } | null 
     line-height: 1.55;
     color: var(--ink-5);
     text-wrap: pretty;
-  }
-
-  .empty {
-    margin: 0;
-    font-size: 17px;
-    color: var(--ink-5);
   }
 
   @media (max-width: 720px) {

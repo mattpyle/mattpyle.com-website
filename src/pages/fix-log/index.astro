@@ -8,7 +8,10 @@
  * America/Vancouver, and it is the field the order runs on: `fixTime` in src/lib/fix-log.ts. Each row opens the fix's own page.
  */
 import Layout from '../../layouts/Layout.astro';
+import EmptyState from '../../components/EmptyState.astro';
 import HeroAside from '../../components/HeroAside.astro';
+import ListGroup from '../../components/ListGroup.astro';
+import ListRow from '../../components/ListRow.astro';
 import { FIX_LOG, TYPE_LABEL, fixDate, fixUrl, fixTime, fixYear, getFixesNewest, type Fix } from '../../lib/fix-log';
 
 const fixes = await getFixesNewest();
@@ -46,108 +49,29 @@ const latest = fixes[0] && fixTime(fixes[0]);
 
   <section class="rd-section log" data-module="fixlog-log" aria-labelledby="fixlog-log-title">
     <h2 id="fixlog-log-title" class="sr-only">All fixes</h2>
-    {groups.map((g) => (
-      <div class="year-group">
-        <div class="year">{g.year}</div>
+    {groups.length > 0 ? groups.map((g) => (
+      <ListGroup year={g.year}>
         {g.items.map((fix) => (
-          <a href={fixUrl(fix)} class="row">
-            <time datetime={fixTime(fix).toISOString()} class="row-date">{fixDate(fixTime(fix))}</time>
-            <span class="row-body">
-              <span class="row-title">{fix.data.title}</span>
-              <span class="row-summary">{fix.data.lead}</span>
-            </span>
-            <span class="row-kind">{TYPE_LABEL[fix.data.type]}</span>
-          </a>
+          <ListRow
+            href={fixUrl(fix)}
+            date={fixTime(fix)}
+            dateLabel={fixDate(fixTime(fix))}
+            title={fix.data.title}
+            summary={fix.data.lead}
+            meta={TYPE_LABEL[fix.data.type]}
+          />
         ))}
-        <div class="rows-end"></div>
-      </div>
-    ))}
+      </ListGroup>
+    )) : (
+      <EmptyState message="No fixes logged yet." />
+    )}
   </section>
 </Layout>
 
 <style>
   .log { padding-top: 56px; padding-bottom: 96px; }
 
-  .year-group + .year-group { margin-top: 56px; }
-
-  .year {
-    padding-bottom: 8px;
-    font-family: var(--font-mono-plex);
-    font-size: 17px;
-    color: var(--ink-6);
-  }
-
-  .row {
-    display: grid;
-    grid-template-columns: 150px minmax(0, 1fr) max-content;
-    gap: 36px;
-    align-items: start;
-    padding: 28px 20px;
-    margin: 0 -20px;
-    border-top: 1px solid var(--rule);
-    color: var(--ink);
-    transition: background 240ms ease;
-  }
-
-  @media (hover: hover) {
-    .row:hover { background: var(--tint-writing); }
-  }
-
-  .rows-end { border-top: 1px solid var(--rule); }
-
-  .row-date {
-    padding-top: 7px;
-    font-family: var(--font-mono-plex);
-    font-size: 17px;
-    color: var(--ink-6);
-  }
-
-  .row-body { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
-
-  .row-title {
-    max-width: 26ch;
-    font-family: var(--font-display);
-    font-weight: 500;
-    font-size: 30px;
-    line-height: 1.16;
-    letter-spacing: -.025em;
-    overflow-wrap: anywhere;
-  }
-
-  .row-summary {
-    max-width: 64ch;
-    font-size: 17.5px;
-    line-height: 1.55;
-    color: var(--ink-5);
-    text-wrap: pretty;
-  }
-
-  .row-kind {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-    padding-top: 7px;
-    text-align: right;
-    font-family: var(--font-mono-plex);
-    font-size: 17px;
-    color: var(--ink-6);
-    white-space: nowrap;
-  }
-
   @media (max-width: 720px) {
     .log { padding-top: 40px; }
-
-    .row {
-      display: flex;
-      flex-direction: column;
-      gap: 10px;
-      padding: 22px 0;
-      margin: 0;
-    }
-
-    .row-date { padding-top: 0; font-size: 16px; }
-    .row-title { font-size: 25px; line-height: 1.2; }
-    .row-summary { font-size: 17px; }
-    .row-kind { flex-direction: row; gap: 14px; padding-top: 0; text-align: left; font-size: 16px; }
   }
 </style>

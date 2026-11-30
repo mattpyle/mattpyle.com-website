@@ -661,54 +661,89 @@ html[data-appearance='retro'] [data-module='home-hero'] .hero-statement {
   }
 }
 
-/* ── Writing rows ──────────────────────────────────────────────────────
-   The dashed separator the legacy recent-writing list wore, on the redesign's
-   two-column row. */
-html[data-appearance='retro'] [data-module='home-writing'] .row,
-html[data-appearance='retro'] [data-module='home-writing'] .rows-end {
-  border-top: 2px dashed var(--retro-frame-border);
-}
-
-/* The row's OWN colour, not just its children's. The component sets
-   `color: var(--ink)` on the row so its two spans inherit one ink; retro
-   repaints both spans and left the row itself in modern ink, which nothing
-   renders as text and everything inherits as `currentColor` — so every border
-   side and the focus outline stayed a cool grey inside a warm page. Same
-   correction on every card and row container below. */
-html[data-appearance='retro'] [data-module='home-writing'] .row {
-  color: var(--retro-ink);
-}
-
-@media (hover: hover) {
-  html[data-appearance='retro'] [data-module='home-writing'] .row:hover {
-    background: var(--retro-sidebar-bg);
+/* ── Shared dated list rows, year groups, and empty states ─────────────────
+   One module-free Retro block in `@layer themes` for `ListGroup.astro`,
+   `ListRow.astro`, and `EmptyState.astro`. `@layer themes` beats
+   `@layer components` at every viewport width without per-module prefixes.
+   Never declare `display` on `.list-row` here, so `.list-row[hidden]` in
+   `@layer components` still hides filtered rows on `/changelog`. */
+@layer themes {
+  html[data-appearance='retro'] .list-row,
+  html[data-appearance='retro'] .list-rows-end {
+    border-top: 2px dashed var(--retro-frame-border);
   }
-}
 
-html[data-appearance='retro'] [data-module='home-writing'] .row-date {
-  font-family: var(--retro-font-mono);
-  font-size: 12px;
-  color: var(--retro-ink-muted);
-}
+  /* The row's own colour, so `currentColor` on borders and outlines stays warm
+     sepia rather than inheriting Modern ink. */
+  html[data-appearance='retro'] .list-row {
+    color: var(--retro-ink);
+  }
 
-html[data-appearance='retro'] [data-module='home-writing'] .row-title {
-  font-family: var(--retro-font-body);
-  font-size: 20px;
-  font-weight: 700;
-  letter-spacing: normal;
-  color: var(--retro-link);
-}
+  @media (hover: hover) {
+    html[data-appearance='retro'] .list-row:hover {
+      background: var(--retro-sidebar-bg);
+    }
+  }
 
-@media (hover: hover) {
-  html[data-appearance='retro'] [data-module='home-writing'] .row:hover .row-title {
+  html[data-appearance='retro'] .list-row-date,
+  html[data-appearance='retro'] .list-row-meta,
+  html[data-appearance='retro'] .list-row-meta-secondary {
+    font-family: var(--retro-font-mono);
+    font-size: 12px;
+    color: var(--retro-ink-muted);
+  }
+
+  /* Changelog entry type stays maroon beside a muted significance word,
+     preserving the legacy ledger's visual split while read lengths and fix
+     kinds stay muted above. */
+  html[data-appearance='retro'] .list-row-meta-primary[data-meta-section='changelog'] {
     color: var(--retro-maroon);
   }
-}
 
-html[data-appearance='retro'] [data-module='home-writing'] .row-excerpt,
-html[data-appearance='retro'] [data-module='home-writing'] .empty {
-  font-family: var(--retro-font-body);
-  color: var(--retro-ink);
+  html[data-appearance='retro'] .list-row-title {
+    font-family: var(--retro-font-display);
+    font-size: 20px;
+    font-weight: normal;
+    letter-spacing: normal;
+    color: var(--retro-maroon);
+  }
+
+  @media (hover: hover) {
+    html[data-appearance='retro'] .list-row:hover .list-row-title {
+      color: var(--retro-link);
+    }
+  }
+
+  html[data-appearance='retro'] .list-row-summary,
+  html[data-appearance='retro'] .empty-state {
+    font-family: var(--retro-font-body);
+    color: var(--retro-ink);
+  }
+
+  /* Filed-drawer year header: bold mono year over a double rule. */
+  html[data-appearance='retro'] .list-group-head {
+    border-bottom: 3px double var(--retro-frame-border);
+    padding-bottom: 6px;
+  }
+
+  html[data-appearance='retro'] .list-group-year {
+    font-family: var(--retro-font-mono);
+    font-size: 15px;
+    font-weight: bold;
+    color: var(--retro-maroon);
+  }
+
+  html[data-appearance='retro'] .list-group-count {
+    font-family: var(--retro-font-mono);
+    font-size: 12px;
+    color: var(--retro-ink-muted);
+  }
+
+  /* The double rule under the year head already opens the group, so the first
+     row's dashed rule would draw a second line straight under it. */
+  html[data-appearance='retro'] .list-group-head + .list-row {
+    border-top: 0;
+  }
 }
 
 /* ── Project cards ─────────────────────────────────────────────────────
@@ -926,80 +961,6 @@ html[data-appearance='retro'] [data-module='writing-hero'] .hero-statement {
   font-weight: normal;
   letter-spacing: normal;
   color: var(--retro-ink);
-}
-
-/* The archive. The dashed rule is the one the legacy /writing list wore, moved
-   onto the redesign's row — the same move the homepage writing rows made in
-   phase 2, so the two lists still read as one site. */
-html[data-appearance='retro'] [data-module='writing-archive'] .row,
-html[data-appearance='retro'] [data-module='writing-archive'] .rows-end {
-  border-top: 2px dashed var(--retro-frame-border);
-}
-
-html[data-appearance='retro'] [data-module='writing-archive'] .row {
-  color: var(--retro-ink);
-}
-
-@media (hover: hover) {
-  html[data-appearance='retro'] [data-module='writing-archive'] .row:hover {
-    background: var(--retro-sidebar-bg);
-  }
-}
-
-html[data-appearance='retro'] [data-module='writing-archive'] .row-date,
-html[data-appearance='retro'] [data-module='writing-archive'] .row-length {
-  font-family: var(--retro-font-mono);
-  font-size: 12px;
-  color: var(--retro-ink-muted);
-}
-
-html[data-appearance='retro'] [data-module='writing-archive'] .row-title {
-  font-family: var(--retro-font-display);
-  font-size: 20px;
-  font-weight: normal;
-  letter-spacing: normal;
-  color: var(--retro-maroon);
-}
-
-@media (hover: hover) {
-  html[data-appearance='retro'] [data-module='writing-archive'] .row:hover .row-title {
-    color: var(--retro-link);
-  }
-}
-
-html[data-appearance='retro'] [data-module='writing-archive'] .row-excerpt,
-html[data-appearance='retro'] [data-module='writing-archive'] .empty {
-  font-family: var(--retro-font-body);
-  color: var(--retro-ink);
-}
-
-/* NET-NEW IN RETRO: the year headers. The legacy list had no grouping at all.
-   Built as a filed-drawer label — bold mono year over a double rule — which is
-   the register the rest of this file uses for a heading over a list. */
-html[data-appearance='retro'] [data-module='writing-archive'] .year-head {
-  border-bottom: 3px double var(--retro-frame-border);
-  padding-bottom: 6px;
-}
-
-html[data-appearance='retro'] [data-module='writing-archive'] .year {
-  font-family: var(--retro-font-mono);
-  font-size: 15px;
-  font-weight: bold;
-  color: var(--retro-maroon);
-}
-
-/* The double rule under the year head already opens the group, so the first
-   row's dashed rule would draw a second line straight under it. Two heavy
-   rules 8px apart read as a mistake; one hairline pair does not, which is why
-   modern keeps both. */
-html[data-appearance='retro'] [data-module='writing-archive'] .year-head + .row {
-  border-top: 0;
-}
-
-html[data-appearance='retro'] [data-module='writing-archive'] .year-count {
-  font-family: var(--retro-font-mono);
-  font-size: 12px;
-  color: var(--retro-ink-muted);
 }
 
 /* ── The post page ────────────────────────────────────────────────────────
@@ -1242,8 +1203,7 @@ html[data-appearance='retro'] [data-module='projects-board'] .card-name {
   }
 }
 
-html[data-appearance='retro'] [data-module='projects-board'] .card-blurb,
-html[data-appearance='retro'] [data-module='projects-board'] .empty {
+html[data-appearance='retro'] [data-module='projects-board'] .card-blurb {
   font-family: var(--retro-font-body);
   color: var(--retro-ink);
 }
@@ -1281,84 +1241,6 @@ html[data-appearance='retro'] [data-module='changelog-hero'] .hero-statement {
   font-weight: normal;
   letter-spacing: normal;
   color: var(--retro-ink);
-}
-
-/* The rows, in the archive's dashed treatment so /writing and /changelog read
-   the same. */
-html[data-appearance='retro'] [data-module='changelog-log'] .log-row,
-html[data-appearance='retro'] [data-module='changelog-log'] .rows-end {
-  border-top: 2px dashed var(--retro-frame-border);
-}
-
-html[data-appearance='retro'] [data-module='changelog-log'] .log-row {
-  color: var(--retro-ink);
-}
-
-@media (hover: hover) {
-  html[data-appearance='retro'] [data-module='changelog-log'] .log-row:hover {
-    background: var(--retro-sidebar-bg);
-  }
-}
-
-html[data-appearance='retro'] [data-module='changelog-log'] .row-date,
-html[data-appearance='retro'] [data-module='changelog-log'] .row-kind {
-  font-family: var(--retro-font-mono);
-  font-size: 12px;
-  color: var(--retro-ink-muted);
-}
-
-/* Type in maroon, significance left muted: the deleted ledger made the same
-   split, with the type in a gold pill and the significance in a legend the
-   redesign drops. */
-html[data-appearance='retro'] [data-module='changelog-log'] .row-type {
-  color: var(--retro-maroon);
-}
-
-/* Muted in this file's brown rather than in the component's grey. Leaving it
-   alone kept the modern token: "muted" was the intent, and `var(--ink-6)` was
-   the only thing saying it. */
-html[data-appearance='retro'] [data-module='changelog-log'] .row-sig {
-  color: var(--retro-ink-muted);
-}
-
-html[data-appearance='retro'] [data-module='changelog-log'] .row-title {
-  font-family: var(--retro-font-display);
-  font-size: 20px;
-  font-weight: normal;
-  letter-spacing: normal;
-  color: var(--retro-maroon);
-}
-
-@media (hover: hover) {
-  html[data-appearance='retro'] [data-module='changelog-log'] .log-row:hover .row-title {
-    color: var(--retro-link);
-  }
-}
-
-html[data-appearance='retro'] [data-module='changelog-log'] .row-summary,
-html[data-appearance='retro'] [data-module='changelog-log'] .empty {
-  font-family: var(--retro-font-body);
-  color: var(--retro-ink);
-}
-
-/* The year head as a filed-drawer label — bold mono year over a double rule —
-   which is what /writing's archive already does with the same markup. */
-html[data-appearance='retro'] [data-module='changelog-log'] .year-head {
-  border-bottom: 3px double var(--retro-frame-border);
-  padding-bottom: 6px;
-}
-
-html[data-appearance='retro'] [data-module='changelog-log'] .year {
-  font-family: var(--retro-font-mono);
-  font-size: 15px;
-  font-weight: bold;
-  color: var(--retro-maroon);
-}
-
-/* The double rule already opens the group, so the first row's dashed rule would
-   draw a second line straight under it. Same call as the writing archive. */
-html[data-appearance='retro'] [data-module='changelog-log'] .year-head + .log-row {
-  border-top: 0;
 }
 
 /* The pager, on the page rather than in a component, so it carries no module of
@@ -3944,61 +3826,6 @@ html[data-appearance='retro'] [data-module='fixlog-hero'] .rd-fill {
   background: none;
   color: var(--retro-maroon);
   padding: 0;
-}
-
-html[data-appearance='retro'] [data-module='fixlog-log'] .row,
-html[data-appearance='retro'] [data-module='fixlog-log'] .rows-end {
-  border-top: 2px dashed var(--retro-frame-border);
-}
-
-html[data-appearance='retro'] [data-module='fixlog-log'] .row {
-  color: var(--retro-ink);
-}
-
-@media (hover: hover) {
-  html[data-appearance='retro'] [data-module='fixlog-log'] .row:hover {
-    background: var(--retro-sidebar-bg);
-  }
-}
-
-html[data-appearance='retro'] [data-module='fixlog-log'] .row-date,
-html[data-appearance='retro'] [data-module='fixlog-log'] .row-kind {
-  font-family: var(--retro-font-mono);
-  font-size: 12px;
-  color: var(--retro-ink-muted);
-}
-
-html[data-appearance='retro'] [data-module='fixlog-log'] .row-title {
-  font-family: var(--retro-font-display);
-  font-size: 20px;
-  font-weight: normal;
-  letter-spacing: normal;
-  color: var(--retro-maroon);
-}
-
-@media (hover: hover) {
-  html[data-appearance='retro'] [data-module='fixlog-log'] .row:hover .row-title {
-    color: var(--retro-link);
-  }
-}
-
-html[data-appearance='retro'] [data-module='fixlog-log'] .row-summary {
-  font-family: var(--retro-font-body);
-  font-size: 15px;
-  color: var(--retro-ink);
-}
-
-html[data-appearance='retro'] [data-module='fixlog-log'] .year {
-  font-family: var(--retro-font-mono);
-  font-size: 15px;
-  font-weight: bold;
-  color: var(--retro-maroon);
-  border-bottom: 3px double var(--retro-frame-border);
-  padding-bottom: 6px;
-}
-
-html[data-appearance='retro'] [data-module='fixlog-log'] .year + .row {
-  border-top: 0;
 }
 
 /* The entry page. The head and foot take the changelog entry's rules above, and the rail takes

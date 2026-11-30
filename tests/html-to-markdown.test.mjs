@@ -97,7 +97,7 @@ test('a card-shaped link keeps its destination by moving onto the heading', () =
 
 test('span-only cards link their title alone, one card per block', () => {
   const row = (href, date, title, excerpt) =>
-    `<a href="${href}" class="row"><time>${date}</time><span class="row-body"><span class="row-title">${title}</span><span class="row-excerpt">${excerpt}</span></span><span class="row-length">10 min</span></a>`;
+    `<a href="${href}" class="list-row"><time>${date}</time><span class="list-row-body"><span class="list-row-title">${title}</span><span class="list-row-summary">${excerpt}</span></span><span class="list-row-meta">10 min</span></a>`;
   const card = (href, title) =>
     `<a href="${href}"><span class="card-meta"><span>live</span><time>07 Sep 2026</time></span><span class="card-name">${title}</span><span class="card-blurb">Blurb.</span></a>`;
   const markdown = pageToMarkdown(

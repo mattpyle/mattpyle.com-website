@@ -1,0 +1,31 @@
+---
+/**
+ * Shared empty-state line shown when a dated list or project grid has no entries.
+ *
+ * Styled in `@layer components`, with one module-free Retro override in `@layer themes`
+ * (`src/styles/retro.css`).
+ */
+interface Props {
+  /** Plain-text empty-state sentence. Omit to render custom content through the default slot. */
+  message?: string;
+  /** Optional extra class forwarded to `<p class="empty-state">`. */
+  class?: string;
+}
+
+const { message, class: className } = Astro.props;
+const hasSlot = Astro.slots.has('default');
+---
+
+<p class:list={['empty-state', className]}>
+  {hasSlot ? <slot /> : message}
+</p>
+
+<style>
+  @layer components {
+    .empty-state {
+      margin: 0;
+      font-size: 17px;
+      color: var(--ink-5);
+    }
+  }
+</style>

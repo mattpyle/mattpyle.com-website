@@ -1,0 +1,207 @@
+---
+/**
+ * Shared dated list row: one full-row `<a class="list-row">` carrying a date, a title and
+ * summary, and optional trailing metadata in a third column.
+ *
+ * Defaults to two columns (`150px minmax(0, 1fr)`) on the homepage (`HomeWriting.astro`), where
+ * constraints 2 and 4 omit the trailing metadata column. Passing `meta` sets `data-has-meta` and
+ * opens the third `max-content` column used on `/writing`, `/changelog`, and `/fix-log`.
+ *
+ * Styled in `@layer components`, with one module-free Retro block in `@layer themes`
+ * (`src/styles/retro.css`). `.list-row[hidden]` stays in `@layer components` and Retro sets no
+ * `display` on `.list-row`, so `FilterPills` hiding works in both appearances.
+ *
+ * `scripts/lib/html-to-markdown.mjs` hoists the row's anchor onto `.list-row-title` when building
+ * the site's `.md` twins; keep that class name and selector in sync.
+ */
+interface Props {
+  href: string;
+  date: Date;
+  /** Already formatted for display (e.g. `formatSiteDate` or `fixDate`). */
+  dateLabel: string;
+  title: string;
+  summary: string;
+  /** Optional trailing metadata in the third column. Omit for two-column homepage rows. */
+  meta?: string;
+  /** Semantic colour for `meta` in Modern appearance (and maroon for `changelog` in Retro). */
+  metaSection?: 'writing' | 'changelog';
+  /** Optional second trailing metadata line stacked below `meta` (e.g. changelog significance). */
+  metaSecondary?: string;
+  /** Optional `data-type` attribute read by `FilterPills` on `/changelog`. */
+  dataType?: string;
+  /** Optional extra class forwarded to the root `.list-row` anchor. */
+  class?: string;
+}
+
+const {
+  href,
+  date,
+  dateLabel,
+  title,
+  summary,
+  meta,
+  metaSection,
+  metaSecondary,
+  dataType,
+  class: className,
+} = Astro.props;
+
+const hasMeta = Boolean(meta);
+const hasSecondary = Boolean(metaSecondary);
+---
+
+<a
+  href={href}
+  class:list={['list-row', className]}
+  data-has-meta={hasMeta ? '' : undefined}
+  data-type={dataType}
+>
+  <time datetime={date.toISOString()} class="list-row-date">{dateLabel}</time>
+  <span class="list-row-body">
+    <span class="list-row-title">{title}</span>
+    <span class="list-row-summary">{summary}</span>
+  </span>
+  {hasMeta && (
+    hasSecondary ? (
+      <span class="list-row-meta">
+        <span class="list-row-meta-primary" data-meta-section={metaSection}>{meta}</span>
+        <span class="list-row-meta-secondary">{metaSecondary}</span>
+      </span>
+    ) : (
+      <span class="list-row-meta" data-meta-section={metaSection}>{meta}</span>
+    )
+  )}
+</a>
+
+<style>
+  @layer components {
+    /* The 20px padding with a matching negative margin lets the hover ground bleed past the text
+       without shifting it: the row keeps the section's left edge while its ground runs 20px wider
+       on each side. */
+    .list-row {
+      display: grid;
+      grid-template-columns: 150px minmax(0, 1fr);
+      gap: 36px;
+      align-items: start;
+      padding: 28px 20px;
+      margin: 0 -20px;
+      border-top: 1px solid var(--rule);
+      color: var(--ink);
+      transition: background 240ms ease;
+    }
+
+    .list-row[data-has-meta] {
+      grid-template-columns: 150px minmax(0, 1fr) max-content;
+    }
+
+    /* One hover ground for every dated list row across the site (`--tint-writing`), per spec. */
+    @media (hover: hover) {
+      .list-row:hover {
+        background: var(--tint-writing);
+      }
+    }
+
+    .list-row-date {
+      font-family: var(--font-mono-plex);
+      font-size: 17px;
+      color: var(--ink-6);
+      padding-top: 7px;
+    }
+
+    .list-row-body {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    /* `break-word` wraps an over-long unbroken token (such as a fix-log path) at narrow widths
+       without lowering the title's min-content width. */
+    .list-row-title {
+      font-family: var(--font-display);
+      font-weight: 500;
+      font-size: 30px;
+      line-height: 1.16;
+      letter-spacing: -.025em;
+      max-width: 26ch;
+      overflow-wrap: break-word;
+    }
+
+    .list-row-summary {
+      font-size: 17.5px;
+      line-height: 1.55;
+      color: var(--ink-5);
+      max-width: 64ch;
+      text-wrap: pretty;
+    }
+
+    .list-row-meta {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      text-align: right;
+      font-family: var(--font-mono-plex);
+      font-size: 17px;
+      color: var(--ink-6);
+      padding-top: 7px;
+      white-space: nowrap;
+    }
+
+    .list-row-meta[data-meta-section='writing'],
+    .list-row-meta-primary[data-meta-section='writing'] {
+      color: var(--writing);
+    }
+
+    .list-row-meta[data-meta-section='changelog'],
+    .list-row-meta-primary[data-meta-section='changelog'] {
+      color: var(--changelog);
+    }
+
+    .list-row-meta-secondary {
+      color: var(--ink-6);
+    }
+
+    @media (max-width: 720px) {
+      /* Stacked, and the bleed goes with it: at 20px of gutter there is nothing left to bleed into.
+         Trailing metadata falls to the foot of the stack in document order so visual order and
+         screen-reader order stay identical. */
+      .list-row,
+      .list-row[data-has-meta] {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        padding: 22px 0;
+        margin: 0;
+      }
+
+      .list-row-date {
+        padding-top: 0;
+        font-size: 16px;
+      }
+
+      .list-row-title {
+        font-size: 25px;
+        line-height: 1.2;
+      }
+
+      .list-row-summary {
+        font-size: 17px;
+      }
+
+      .list-row-meta {
+        flex-direction: row;
+        gap: 14px;
+        text-align: left;
+        padding-top: 0;
+        font-size: 16px;
+      }
+    }
+
+    /* Placed after the mobile display rules so `[hidden]` always hides filtered rows at every
+       width. Retro must never declare `display` on `.list-row` in `@layer themes`. */
+    .list-row[hidden],
+    .list-row[data-has-meta][hidden] {
+      display: none;
+    }
+  }
+</style>
