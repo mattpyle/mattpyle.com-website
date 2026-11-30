@@ -695,6 +695,10 @@
    class: a shared hook, so the next hero (the /audit page is the tenth) takes
    the rule instead of copying one. Retro selects the component's class, never
    this one, so its per-module treatments are untouched. */
+.rd-hero {
+  padding-top: 78px;
+}
+
 .rd-hero h1 {
   margin: 0;
   animation: riseIn .7s ease .05s both;
@@ -755,6 +759,8 @@
    stacks early has a band of widths to dress. A hero that stacks with the rest
    of the page does not. */
 @media (max-width: 720px) {
+  .rd-hero { padding-top: 40px; }
+
   .rd-hero .hero-row {
     flex-direction: column;
     align-items: stretch;
