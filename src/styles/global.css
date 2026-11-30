@@ -1070,9 +1070,12 @@ html:not([data-appearance='retro']) body.skin-redesign .prose thead th {
    shared and the two layouts genuinely differ. */
 [data-module="article"] .hero {
   max-width: 68ch;
-  margin-top: 40px;
   margin-bottom: 0;
-  /* THE FONT IS HERE TO SET THE MEASURE, not to style any text — the figure
+  /* `margin-top` and `margin-inline` live in `src/components/EntryBody.astro` inside
+     `@layer components` (`40px` without a rail on changelog entries, `0` inside a rail
+     grid on writing posts), so this unlayered rule never overrides them.
+
+     THE FONT IS HERE TO SET THE MEASURE, not to style any text — the figure
      holds an image and nothing else. `ch` resolves against the element's own
      font, so 68ch on a figure set in the page's base font is not the same length
      as 68ch on the prose beside it: the changelog's hero measured 668px against

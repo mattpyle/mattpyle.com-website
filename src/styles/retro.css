@@ -746,6 +746,87 @@ html[data-appearance='retro'] [data-module='home-hero'] .hero-statement {
   }
 }
 
+/* ── Shared entry head, draft banner, and entry body grid ──────────────────
+   One module-free Retro block in `@layer themes` for `EntryHead.astro`,
+   `DraftBanner.astro`, and `EntryBody.astro`. `@layer themes` beats
+   `@layer components` at every viewport width without `[data-module='article']`
+   prefixes, so `/design-system` showcases render the same rules too.
+
+   THE HEAD'S TWO CAPS ARE LENGTHS (`816px`), for the reason the prose measure
+   below is one. Modern caps the title at `24ch` and the lead at `40ch`, and
+   those resolve against Retro's smaller fonts to ~499px and ~364px, wrapping
+   far short of the `816px` reading column below. `816px` puts all three on one
+   right edge across `/writing/<slug>`, `/changelog/<slug>`, and `/fix-log/<slug>`.
+
+   THE TWO-COLUMN BODY IS KEPT in Retro on both `/writing/<slug>` and
+   `/fix-log/<slug>`, with both taking the `3px double` top border. */
+@layer themes {
+  html[data-appearance='retro'] .entry-header-title {
+    font-family: var(--retro-font-display);
+    font-size: 34px;
+    line-height: 1.15;
+    letter-spacing: normal;
+    color: var(--retro-maroon);
+    max-width: 816px;
+    animation: none;
+  }
+
+  html[data-appearance='retro'] .entry-header-lead {
+    font-family: var(--retro-font-body);
+    font-size: 18px;
+    font-style: italic;
+    font-weight: normal;
+    letter-spacing: normal;
+    color: var(--retro-ink-muted);
+    max-width: 816px;
+    animation: none;
+  }
+
+  html[data-appearance='retro'] .entry-header-back {
+    font-family: var(--retro-font-mono);
+    font-size: 12px;
+    color: var(--retro-link);
+    text-decoration: underline;
+  }
+
+  @media (hover: hover) {
+    html[data-appearance='retro'] .entry-header-back:hover {
+      color: var(--retro-maroon);
+    }
+  }
+
+  html[data-appearance='retro'] .entry-header-meta {
+    font-family: var(--retro-font-mono);
+    font-size: 12px;
+    color: var(--retro-ink-muted);
+  }
+
+  html[data-appearance='retro'] .entry-header-type {
+    color: var(--retro-maroon);
+  }
+
+  html[data-appearance='retro'] .entry-draft-banner {
+    font-family: var(--retro-font-mono);
+    color: var(--retro-maroon);
+    background: var(--retro-cream);
+    border: 2px inset var(--retro-frame-border);
+    border-radius: 0;
+  }
+
+  html[data-appearance='retro'] .entry-body[data-has-rail] {
+    border-top: 3px double var(--retro-frame-border);
+  }
+}
+
+/* Unlayered on purpose until `.rd-fill` in `src/styles/global.css` moves into a
+   layer: an unlayered `.rd-fill` rule beats `@layer themes` regardless of
+   specificity and would leak the Modern painted fill into Retro post titles. */
+html[data-appearance='retro'] .entry-header-title .rd-fill {
+  background: none;
+  color: var(--retro-maroon);
+  padding: 0;
+}
+
 /* ── Project cards ─────────────────────────────────────────────────────
    NET-NEW IN RETRO. Built from the ridge frame and hard drop shadow this file
    already gives /projects' legacy cards, so the two read as one site rather
@@ -968,59 +1049,10 @@ html[data-appearance='retro'] [data-module='writing-hero'] .hero-statement {
    `.retro-skin` header and footer and the ArticleActions section are deleted;
    the rail (PostRail.astro) carries the four actions in both appearances now.
 
-   THE TWO-COLUMN BODY IS KEPT, not flattened. A narrow left column of metadata
-   beside the article is a period layout, so retro dresses the rail as a
-   parchment sidebar panel rather than re-laying the page out. */
-
-html[data-appearance='retro'] [data-module='article'] .post-title {
-  font-family: var(--retro-font-display);
-  font-size: 34px;
-  line-height: 1.15;
-  letter-spacing: normal;
-  color: var(--retro-maroon);
-  animation: none;
-}
-
-html[data-appearance='retro'] [data-module='article'] .post-title .rd-fill {
-  background: none;
-  color: var(--retro-maroon);
-  padding: 0;
-}
-
-html[data-appearance='retro'] [data-module='article'] .post-lead {
-  font-family: var(--retro-font-body);
-  font-size: 18px;
-  font-style: italic;
-  font-weight: normal;
-  letter-spacing: normal;
-  color: var(--retro-ink-muted);
-  animation: none;
-}
-
-html[data-appearance='retro'] [data-module='article'] .post-back {
-  font-family: var(--retro-font-mono);
-  font-size: 12px;
-  color: var(--retro-link);
-  text-decoration: underline;
-}
-
-@media (hover: hover) {
-  html[data-appearance='retro'] [data-module='article'] .post-back:hover {
-    color: var(--retro-maroon);
-  }
-}
-
-html[data-appearance='retro'] [data-module='article'] .draft-banner {
-  font-family: var(--retro-font-mono);
-  color: var(--retro-maroon);
-  background: var(--retro-cream);
-  border: 2px inset var(--retro-frame-border);
-  border-radius: 0;
-}
-
-html[data-appearance='retro'] [data-module='article'] .post-body {
-  border-top: 3px double var(--retro-frame-border);
-}
+   The head, draft banner and two-column body rule live in the shared
+   `@layer themes` block above (`EntryHead.astro`, `DraftBanner.astro`,
+   `EntryBody.astro`). THE TWO-COLUMN BODY IS KEPT, not flattened, on both
+   writing posts and fix-log entries. */
 
 /* The optional hero on a post or an entry, framed the way this file frames every
    other image-sized block. The shared rule in global.css draws it in `--rule`, a
@@ -1277,55 +1309,6 @@ html[data-appearance='retro'] .log-pager .pager-count {
    and a post read alike once the chrome is off. The `.entry-*` scoping matters
    for a third reason: the guest book's rows use `.entry-lead` and `.entry-meta`
    too, and a bare selector would repaint them on the homepage. */
-
-/* THE HEAD'S TWO CAPS ARE LENGTHS, for the reason the prose measure above is
-   one. Modern caps the title at 24ch and the lead at 40ch, and those resolve
-   against retro's smaller fonts to about 500px and 370px, so both wrapped far
-   short of the 816px column below them. 816px puts all three on one right edge.
-   The text still wraps earlier when it is short enough to. */
-html[data-appearance='retro'] [data-module='article'] .entry-title {
-  font-family: var(--retro-font-display);
-  font-size: 34px;
-  line-height: 1.15;
-  letter-spacing: normal;
-  color: var(--retro-maroon);
-  max-width: 816px;
-  animation: none;
-}
-
-html[data-appearance='retro'] [data-module='article'] .entry-lead {
-  font-family: var(--retro-font-body);
-  font-size: 18px;
-  font-style: italic;
-  font-weight: normal;
-  letter-spacing: normal;
-  color: var(--retro-ink-muted);
-  max-width: 816px;
-  animation: none;
-}
-
-html[data-appearance='retro'] [data-module='article'] .entry-back {
-  font-family: var(--retro-font-mono);
-  font-size: 12px;
-  color: var(--retro-link);
-  text-decoration: underline;
-}
-
-@media (hover: hover) {
-  html[data-appearance='retro'] [data-module='article'] .entry-back:hover {
-    color: var(--retro-maroon);
-  }
-}
-
-html[data-appearance='retro'] [data-module='article'] .entry-meta {
-  font-family: var(--retro-font-mono);
-  font-size: 12px;
-  color: var(--retro-ink-muted);
-}
-
-html[data-appearance='retro'] [data-module='article'] .entry-type {
-  color: var(--retro-maroon);
-}
 
 /* The newer and older steps (src/components/EntryNav.astro) in the archive's dashed treatment,
    so the foot of a post, a changelog entry or a fix and the list it came from read the same.
@@ -3828,16 +3811,11 @@ html[data-appearance='retro'] [data-module='fixlog-hero'] .rd-fill {
   padding: 0;
 }
 
-/* The entry page. The head and foot take the changelog entry's rules above, and the rail takes
-   the post rail's (`.post-rail`, `.rail-block`, `.rail-meta`, `.rail-action`). What is left to
-   style is the body grid, the section headings, the facts, the pull request links, the
-   measures table and the changed lines. Like the writing post, retro flattens the grid to one
-   column, with the rail above the story. */
-html[data-appearance='retro'] [data-module='article'] .fix-body {
-  grid-template-columns: minmax(0, 1fr);
-  gap: 32px;
-}
-
+/* The entry page. The head and two-column body grid come from the shared `@layer themes`
+   block above (`EntryHead.astro`, `EntryBody.astro`), the foot from `EntryNav`, and the rail
+   from the post rail's rules (`.post-rail`, `.rail-block`, `.rail-meta`, `.rail-action`).
+   What is left to style is the section headings, the facts, the pull request links, the
+   measures table and the changed lines. */
 html[data-appearance='retro'] [data-module='article'] .fix-h {
   font-family: var(--retro-font-display);
   font-size: 24px;
