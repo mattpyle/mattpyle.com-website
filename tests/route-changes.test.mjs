@@ -9,6 +9,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { findBash } from './helpers/bash.mjs';
 
 const script = fileURLToPath(new URL('../scripts/route-changes.sh', import.meta.url));
 
@@ -33,7 +34,7 @@ function route(...files) {
   // The script fetches from `origin`; the repository is its own.
   git('remote', 'add', 'origin', dir);
   const output = join(dir, '.routing');
-  execFileSync('bash', [script, 'pull_request', base], {
+  execFileSync(findBash(), [script, 'pull_request', base], {
     cwd: dir,
     env: { ...process.env, GITHUB_OUTPUT: output, RUNNER_TEMP: mkdtempSync(join(tmpdir(), 'route-scratch-')) },
     stdio: 'ignore',
@@ -137,7 +138,7 @@ function branchWithMasterMergedIn(branchFile) {
 
 function routeIn(dir, args) {
   const output = join(dir, '.routing');
-  execFileSync('bash', [script, ...args], {
+  execFileSync(findBash(), [script, ...args], {
     cwd: dir,
     env: { ...process.env, GITHUB_OUTPUT: output, RUNNER_TEMP: mkdtempSync(join(tmpdir(), 'route-scratch-')) },
     stdio: 'ignore',
@@ -152,8 +153,9 @@ function routeIn(dir, args) {
 
 /** The exit code of vercel-ignore.sh in `dir`: 0 skips the build, 1 builds. */
 function ignoreExit(dir) {
+  const bash = findBash();
   try {
-    execFileSync('bash', [ignoreScript], { cwd: dir, env: { ...process.env, VERCEL_ENV: 'preview' }, stdio: 'ignore' });
+    execFileSync(bash, [ignoreScript], { cwd: dir, env: { ...process.env, VERCEL_ENV: 'preview' }, stdio: 'ignore' });
     return 0;
   } catch (err) {
     return err.status;

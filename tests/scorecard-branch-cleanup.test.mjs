@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { delimiter, join, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
+import { findBash } from './helpers/bash.mjs';
 
 // The workflow that deletes a closed scorecard PR's head branch. It is a
 // YAML file, so the checks read its text: the job guard that keeps it off
@@ -30,9 +31,6 @@ function stepScript() {
 
 const posix = (p) => p.split(sep).join('/');
 
-const bash = spawnSync('bash', ['-c', 'exit 0']);
-const hasBash = bash.status === 0;
-
 function runStep(headRef, ghBehaviour) {
   const dir = mkdtempSync(join(tmpdir(), 'scorecard-cleanup-'));
   try {
@@ -43,7 +41,7 @@ function runStep(headRef, ghBehaviour) {
     );
     chmodSync(join(dir, 'gh'), 0o755);
     writeFileSync(join(dir, 'step.sh'), stepScript());
-    const result = spawnSync('bash', [posix(join(dir, 'step.sh'))], {
+    const result = spawnSync(findBash(), [posix(join(dir, 'step.sh'))], {
       env: {
         ...process.env,
         PATH: `${dir}${delimiter}${process.env.PATH}`,
@@ -79,44 +77,28 @@ test('the token is scoped to contents: write', () => {
   assert.match(source, /^permissions:\n {2}contents: write\n/m);
 });
 
-test(
-  'a dated scorecard branch is deleted through the git refs API',
-  { skip: !hasBash && 'bash is not available' },
-  () => {
-    const r = runStep('steward/scorecard-2026-10-09', 'exit 0');
-    assert.equal(r.status, 0);
-    assert.equal(r.calls.trim(), 'api -X DELETE repos/owner/repo/git/refs/heads/steward/scorecard-2026-10-09');
-  },
-);
+test('a dated scorecard branch is deleted through the git refs API', () => {
+  const r = runStep('steward/scorecard-2026-10-09', 'exit 0');
+  assert.equal(r.status, 0);
+  assert.equal(r.calls.trim(), 'api -X DELETE repos/owner/repo/git/refs/heads/steward/scorecard-2026-10-09');
+});
 
-test(
-  'the archive branch and other names are left alone',
-  { skip: !hasBash && 'bash is not available' },
-  () => {
-    for (const ref of ['steward/scorecard-archive', 'steward/scorecard-2026-10-09-2', 'steward/scorecard-x']) {
-      const r = runStep(ref, 'exit 0');
-      assert.equal(r.status, 0, ref);
-      assert.equal(r.calls, '', `${ref} must not reach the API`);
-    }
-  },
-);
+test('the archive branch and other names are left alone', () => {
+  for (const ref of ['steward/scorecard-archive', 'steward/scorecard-2026-10-09-2', 'steward/scorecard-x']) {
+    const r = runStep(ref, 'exit 0');
+    assert.equal(r.status, 0, ref);
+    assert.equal(r.calls, '', `${ref} must not reach the API`);
+  }
+});
 
-test(
-  'a branch that is already gone is not an error',
-  { skip: !hasBash && 'bash is not available' },
-  () => {
-    const r = runStep('steward/scorecard-2026-10-09', 'echo "gh: Reference does not exist (HTTP 422)" >&2; exit 1');
-    assert.equal(r.status, 0);
-    assert.match(r.stdout, /already gone/);
-  },
-);
+test('a branch that is already gone is not an error', () => {
+  const r = runStep('steward/scorecard-2026-10-09', 'echo "gh: Reference does not exist (HTTP 422)" >&2; exit 1');
+  assert.equal(r.status, 0);
+  assert.match(r.stdout, /already gone/);
+});
 
-test(
-  'any other API failure fails the job',
-  { skip: !hasBash && 'bash is not available' },
-  () => {
-    const r = runStep('steward/scorecard-2026-10-09', 'echo "gh: Resource not accessible by integration (HTTP 403)" >&2; exit 1');
-    assert.equal(r.status, 1);
-    assert.match(r.stderr, /403/);
-  },
-);
+test('any other API failure fails the job', () => {
+  const r = runStep('steward/scorecard-2026-10-09', 'echo "gh: Resource not accessible by integration (HTTP 403)" >&2; exit 1');
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /403/);
+});
