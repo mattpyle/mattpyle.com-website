@@ -97,22 +97,107 @@ function lcsMatch(bItems, aItems, keyFn) {
   return pairs;
 }
 
+/** The tags below an element, nested. Classes, ids and text are left out. */
+function tagTree(node) {
+  return node.children.map((child) => `${child.tag}(${tagTree(child)})`).join('');
+}
+
+function classKey(node) {
+  return `${node.tag}|${node.classes.join('.')}`;
+}
+
+function identityKey(node) {
+  return `${classKey(node)}|${node.hint}|${tagTree(node)}`;
+}
+
+/**
+ * How far a bare element and a wrapper's child look like the same element, both without an id:
+ * `exact` classes and all, or `renamed`, which needs an element below them to vouch for it.
+ */
+const SAME_ELEMENT = {
+  exact: (x, y) => identityKey(x) === identityKey(y),
+  renamed: (x, y) =>
+    x.children.length > 0 && x.tag === y.tag && x.hint === y.hint && tagTree(x) === tagTree(y),
+};
+
+/**
+ * Find wrappers around elements with no id. `outer` is the side that has the wrapper, `inner` the
+ * side where the element stands bare: after and before for a wrapper added, the reverse for one
+ * removed. Only a match with one possible answer is returned; the rest stay removed and inserted.
+ * The parents are the paired elements whose children these are.
+ */
+function matchWrapped(inner, innerGap, outer, outerGap, innerParent, outerParent) {
+  const known = new Set(inner.map((n) => `${classKey(n)}|${tagTree(n)}`));
+  // Parents paired under different classes may be a wrapper paired with the element it holds.
+  // A child with the bare parent's classes is then that parent one level down, not a new wrapper.
+  const movedDown =
+    innerParent && classKey(innerParent) !== classKey(outerParent) ? classKey(innerParent) : null;
+  const children = [];
+  for (const wi of outerGap) {
+    if (classKey(outer[wi]) === movedDown) continue;
+    if (known.has(`${classKey(outer[wi])}|${tagTree(outer[wi])}`)) continue;
+    outer[wi].children.forEach((node, childIdx) => {
+      if (!node.id) children.push({ wi, childIdx, node });
+    });
+  }
+
+  const matches = [];
+  const taken = new Set();
+  const wrappers = new Set();
+  for (const same of [SAME_ELEMENT.exact, SAME_ELEMENT.renamed]) {
+    const bare = innerGap.filter((i) => !inner[i].id && !taken.has(i));
+    const free = children.filter((c) => !taken.has(c));
+    const found = [];
+    for (const i of bare) {
+      const candidates = free.filter((c) => same(inner[i], c.node));
+      if (candidates.length !== 1) continue;
+      const [c] = candidates;
+      if (bare.filter((j) => same(inner[j], c.node)).length !== 1) continue;
+      // Same tag and classes as the element: more likely that element, with a new element inside.
+      if (classKey(outer[c.wi]) === classKey(inner[i])) continue;
+      // A bare copy on the wrapper's side, that no other element explains, could be this one.
+      const rival = outerGap.some(
+        (oi) =>
+          oi !== c.wi &&
+          !wrappers.has(oi) &&
+          same(inner[i], outer[oi]) &&
+          !innerGap.some((j) => j !== i && identityKey(inner[j]) === identityKey(outer[oi])),
+      );
+      if (!rival) found.push({ i, c });
+    }
+    for (const { i, c } of found) {
+      taken.add(i);
+      taken.add(c);
+      wrappers.add(c.wi);
+      matches.push({ innerIdx: i, outerIdx: c.wi, childIdx: c.childIdx });
+    }
+  }
+  return matches;
+}
+
 /**
  * Align two sibling arrays `B` and `A` into ordered operations:
  * - `{ type: 'pair', bIdx, aIdx }`
- * - `{ type: 'wrap', bIdx, aIdx, aChildIdx }` (wrapper inserted around a matched `#id` child)
- * - `{ type: 'unwrap', bIdx, aIdx, bChildIdx }` (wrapper removed from around a matched `#id` child)
+ * - `{ type: 'wrap', aIdx, matches: [{ bIdx, aChildIdx }] }` (wrapper inserted around old elements)
+ * - `{ type: 'unwrap', bIdx, matches: [{ bChildIdx, aIdx }] }` (wrapper removed from around them)
  * - `{ type: 'remove', bIdx }`
  * - `{ type: 'insert', aIdx }`
  */
-export function alignChildren(B, A) {
+export function alignChildren(B, A, bParent, aParent) {
   const matchedAForB = new Map();
   const matchedBForA = new Map();
+
+  // Elements a wrapper operation holds; the class passes leave them alone.
+  const wrapped = new Set();
+  const claimedB = new Set();
+  const claimedA = new Set();
+  const wrapOps = [];
 
   function addAnchors(bStart, bEnd, aStart, aEnd, keyFn) {
     const bSlice = B.slice(bStart, bEnd);
     const aSlice = A.slice(aStart, aEnd);
-    for (const [bi, ai] of lcsMatch(bSlice, aSlice, keyFn)) {
+    const free = (node) => (wrapped.has(node) ? null : keyFn(node));
+    for (const [bi, ai] of lcsMatch(bSlice, aSlice, free)) {
       matchedAForB.set(bStart + bi, aStart + ai);
       matchedBForA.set(aStart + ai, bStart + bi);
     }
@@ -133,6 +218,56 @@ export function alignChildren(B, A) {
 
   // Pass A: exact tag#id matches.
   runInGaps((node) => (node.id ? `${node.tag}#${node.id}` : null));
+  // Wrapper pass: insert/remove around elements with no id, ahead of the class passes, which
+  // would otherwise pair a wrapped element with an unwrapped neighbour of the same class.
+  function claimWrapper(type, bIndexes, aIndexes, order, op) {
+    for (const bi of bIndexes) {
+      claimedB.add(bi);
+      wrapped.add(B[bi]);
+    }
+    for (const ai of aIndexes) {
+      claimedA.add(ai);
+      wrapped.add(A[ai]);
+    }
+    wrapOps.push({ order, type, reportExtras: true, ...op });
+  }
+
+  function runWrapperPass() {
+    const ids = [[-1, -1], ...[...matchedAForB.entries()].sort((x, y) => x[0] - y[0]), [B.length, A.length]];
+    for (let k = 0; k < ids.length - 1; k++) {
+      const range = (from, to) => Array.from({ length: Math.max(0, to - from - 1) }, (_, n) => from + 1 + n);
+      const bGap = range(ids[k][0], ids[k + 1][0]);
+      const aGap = range(ids[k][1], ids[k + 1][1]);
+
+      const added = Map.groupBy(matchWrapped(B, bGap, A, aGap, bParent, aParent), (m) => m.outerIdx);
+      for (const [ai, found] of added) {
+        const matches = found
+          .map((m) => ({ bIdx: m.innerIdx, aChildIdx: m.childIdx }))
+          .sort((x, y) => x.bIdx - y.bIdx);
+        claimWrapper('wrap', matches.map((m) => m.bIdx), [ai], matches[0].bIdx, { aIdx: ai, matches });
+      }
+
+      const removed = Map.groupBy(
+        matchWrapped(
+          A,
+          aGap.filter((ai) => !claimedA.has(ai)),
+          B,
+          bGap.filter((bi) => !claimedB.has(bi)),
+          aParent,
+          bParent,
+        ),
+        (m) => m.outerIdx,
+      );
+      for (const [bi, found] of removed) {
+        const matches = found
+          .map((m) => ({ bChildIdx: m.childIdx, aIdx: m.innerIdx }))
+          .sort((x, y) => x.bChildIdx - y.bChildIdx);
+        claimWrapper('unwrap', [bi], matches.map((m) => m.aIdx), bi, { bIdx: bi, matches });
+      }
+    }
+  }
+  runWrapperPass();
+
   // Pass B1: exact tag + classes + alignment hint (e.g. heading text or data-module).
   runInGaps((node) => (node.hint ? `${node.tag}|${node.classes.join('.')}|${node.hint}` : null));
   // Pass B2: exact tag + classes.
@@ -147,13 +282,17 @@ export function alignChildren(B, A) {
       ops.push({ type: 'pair', bIdx: anchors[k][0], aIdx: anchors[k][1] });
     }
     const bGap = [];
-    for (let bi = anchors[k][0] + 1; bi < anchors[k + 1][0]; bi++) bGap.push(bi);
+    for (let bi = anchors[k][0] + 1; bi < anchors[k + 1][0]; bi++) {
+      if (!claimedB.has(bi)) bGap.push(bi);
+    }
     const aGap = [];
-    for (let ai = anchors[k][1] + 1; ai < anchors[k + 1][1]; ai++) aGap.push(ai);
+    for (let ai = anchors[k][1] + 1; ai < anchors[k + 1][1]; ai++) {
+      if (!claimedA.has(ai)) aGap.push(ai);
+    }
 
     const usedB = new Set();
     const usedA = new Set();
-    const gapOps = [];
+    const gapOps = wrapOps.filter((op) => op.order > anchors[k][0] && op.order < anchors[k + 1][0]);
 
     // Pass C: wrapper insert/remove around a direct child with matching tag#id.
     for (const bi of bGap) {
@@ -164,7 +303,7 @@ export function alignChildren(B, A) {
         if (aChildIdx !== -1) {
           usedB.add(bi);
           usedA.add(ai);
-          gapOps.push({ order: bi, type: 'wrap', bIdx: bi, aIdx: ai, aChildIdx });
+          gapOps.push({ order: bi, type: 'wrap', aIdx: ai, matches: [{ bIdx: bi, aChildIdx }] });
           break;
         }
       }
@@ -177,7 +316,7 @@ export function alignChildren(B, A) {
         if (bChildIdx !== -1) {
           usedB.add(bi);
           usedA.add(ai);
-          gapOps.push({ order: bi, type: 'unwrap', bIdx: bi, aIdx: ai, bChildIdx });
+          gapOps.push({ order: bi, type: 'unwrap', bIdx: bi, matches: [{ bChildIdx, aIdx: ai }] });
           break;
         }
       }
@@ -225,6 +364,21 @@ export function diffTrees(beforeSnap, afterSnap, contextInfo) {
       after,
       isGeometry,
     });
+  }
+
+  /** One line for an element on one side only; its subtree is not compared. */
+  function recordElement(node, parentPath, siblings, before, after) {
+    const path = childPath(parentPath, node, siblings);
+    const label = classLabel(node);
+    const added = before === '<missing>';
+    record(
+      label ? `${path} [${label}]` : path,
+      elementKindLabel(added ? null : node, added ? node : null),
+      '<element>',
+      before,
+      after,
+      false,
+    );
   }
 
   function comparePair(bNode, aNode, structuralPath) {
@@ -313,7 +467,7 @@ export function diffTrees(beforeSnap, afterSnap, contextInfo) {
     }
 
     // 5. Align and recurse into children.
-    const ops = alignChildren(bNode.children, aNode.children);
+    const ops = alignChildren(bNode.children, aNode.children, bNode, aNode);
     for (const op of ops) {
       if (op.type === 'pair') {
         const bc = bNode.children[op.bIdx];
@@ -321,73 +475,35 @@ export function diffTrees(beforeSnap, afterSnap, contextInfo) {
         const nextPath = childPath(structuralPath, ac, aNode.children);
         comparePair(bc, ac, nextPath);
       } else if (op.type === 'wrap') {
-        const bc = bNode.children[op.bIdx];
         const wrapper = aNode.children[op.aIdx];
         const wrapPath = childPath(structuralPath, wrapper, aNode.children);
-        const wLabel = classLabel(wrapper);
-        record(
-          wLabel ? `${wrapPath} [${wLabel}]` : wrapPath,
-          elementKindLabel(null, wrapper),
-          '<element>',
-          '<missing>',
-          '<present> (wrapper)',
-          false,
-        );
-        const wrappedChild = wrapper.children[op.aChildIdx];
-        comparePair(bc, wrappedChild, childPath(wrapPath, wrappedChild, wrapper.children));
-        for (let ci = 0; ci < wrapper.children.length; ci++) {
-          if (ci === op.aChildIdx) continue;
-          const extra = wrapper.children[ci];
-          const ePath = childPath(wrapPath, extra, wrapper.children);
-          const eLabel = classLabel(extra);
-          record(
-            eLabel ? `${ePath} [${eLabel}]` : ePath,
-            elementKindLabel(null, extra),
-            '<element>',
-            '<missing>',
-            '<present>',
-            false,
-          );
+        recordElement(wrapper, structuralPath, aNode.children, '<missing>', '<present> (wrapper)');
+        for (const { bIdx, aChildIdx } of op.matches) {
+          const child = wrapper.children[aChildIdx];
+          comparePair(bNode.children[bIdx], child, childPath(wrapPath, child, wrapper.children));
         }
+        wrapper.children.forEach((extra, ci) => {
+          if (op.matches.some((m) => m.aChildIdx === ci)) return;
+          recordElement(extra, wrapPath, wrapper.children, '<missing>', '<present>');
+        });
       } else if (op.type === 'unwrap') {
         const wrapper = bNode.children[op.bIdx];
-        const ac = aNode.children[op.aIdx];
         const wrapPath = childPath(structuralPath, wrapper, bNode.children);
-        const wLabel = classLabel(wrapper);
-        record(
-          wLabel ? `${wrapPath} [${wLabel}]` : wrapPath,
-          elementKindLabel(wrapper, null),
-          '<element>',
-          '<present> (wrapper)',
-          '<missing>',
-          false,
-        );
-        const unwrappedChild = wrapper.children[op.bChildIdx];
-        comparePair(unwrappedChild, ac, childPath(structuralPath, ac, aNode.children));
+        recordElement(wrapper, structuralPath, bNode.children, '<present> (wrapper)', '<missing>');
+        for (const { bChildIdx, aIdx } of op.matches) {
+          const ac = aNode.children[aIdx];
+          comparePair(wrapper.children[bChildIdx], ac, childPath(structuralPath, ac, aNode.children));
+        }
+        if (op.reportExtras) {
+          wrapper.children.forEach((extra, ci) => {
+            if (op.matches.some((m) => m.bChildIdx === ci)) return;
+            recordElement(extra, wrapPath, wrapper.children, '<present>', '<missing>');
+          });
+        }
       } else if (op.type === 'remove') {
-        const bc = bNode.children[op.bIdx];
-        const bPath = childPath(structuralPath, bc, bNode.children);
-        const bLabel = classLabel(bc);
-        record(
-          bLabel ? `${bPath} [${bLabel}]` : bPath,
-          elementKindLabel(bc, null),
-          '<element>',
-          '<present>',
-          '<missing>',
-          false,
-        );
+        recordElement(bNode.children[op.bIdx], structuralPath, bNode.children, '<present>', '<missing>');
       } else if (op.type === 'insert') {
-        const ac = aNode.children[op.aIdx];
-        const aPath = childPath(structuralPath, ac, aNode.children);
-        const aLabel = classLabel(ac);
-        record(
-          aLabel ? `${aPath} [${aLabel}]` : aPath,
-          elementKindLabel(null, ac),
-          '<element>',
-          '<missing>',
-          '<present>',
-          false,
-        );
+        recordElement(aNode.children[op.aIdx], structuralPath, aNode.children, '<missing>', '<present>');
       }
     }
   }
