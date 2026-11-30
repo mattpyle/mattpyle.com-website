@@ -1,0 +1,183 @@
+---
+/**
+ * Shared head for the three entry page templates: `/writing/<slug>`, `/changelog/<slug>`, and
+ * `/fix-log/<slug>`.
+ *
+ * Renders the back link, entry headline (with an optional `.rd-fill` tail for writing posts),
+ * lead paragraph, and an optional mono metadata row (used by changelog entries).
+ *
+ * Styled in `@layer components`, with one module-free Retro block in `@layer themes`
+ * (`src/styles/retro.css`) plus one unlayered Retro `.rd-fill` reset until `.rd-fill` in
+ * `src/styles/global.css` moves into a layer.
+ */
+interface EntryMeta {
+  author: {
+    name: string;
+    href: string;
+  };
+  date: Date;
+  dateLabel: string;
+  type: string;
+  significance: string;
+  updated?: Date | null;
+  updatedLabel?: string | null;
+}
+
+interface Props {
+  /** Destination of the back link above the title. */
+  backHref: string;
+  /** Visible back-link text after the left arrow, for example `"all writing"`. */
+  backLabel: string;
+  /** Section accent for the back link in Modern mode. */
+  section: 'writing' | 'changelog';
+  /** Main title text (or leading text before `titleFill`). */
+  title: string;
+  /** Optional trailing phrase painted with `.rd-fill--writing` on writing posts. */
+  titleFill?: string | null;
+  /** Lead paragraph under the title. */
+  lead: string;
+  /** Optional changelog metadata row (author, date, type, significance, optional updated date). */
+  meta?: EntryMeta | null;
+  /** Heading element tag; defaults to `h1` and accepts a non-h1 tag for workbench previews. */
+  headingTag?: 'h1' | 'h2' | 'h3' | 'p';
+  /** Optional extra class forwarded to the root `.entry-header` element. */
+  class?: string;
+}
+
+const {
+  backHref,
+  backLabel,
+  section,
+  title,
+  titleFill = null,
+  lead,
+  meta = null,
+  headingTag = 'h1',
+  class: className,
+} = Astro.props;
+
+const Heading = headingTag;
+---
+
+<div class:list={['entry-header', 'rd-section', className]}>
+  <a href={backHref} class="entry-header-back" data-section={section}>&larr; {backLabel}</a>
+  <Heading class="entry-header-title">
+    {titleFill ? (
+      <>{title}{' '}<span class="rd-fill rd-fill--writing">{titleFill}</span></>
+    ) : title}
+  </Heading>
+  <p class="entry-header-lead">{lead}</p>
+  {meta && (
+    <p class="entry-header-meta">
+      <a href={meta.author.href} class="entry-header-author">{meta.author.name}</a>
+      <time datetime={meta.date.toISOString()}>{meta.dateLabel}</time>
+      <span class="entry-header-type">{meta.type}</span>
+      <span class="entry-header-sig">{meta.significance}</span>
+      {meta.updated && meta.updatedLabel && (
+        <span>updated <time datetime={meta.updated.toISOString()}>{meta.updatedLabel}</time></span>
+      )}
+    </p>
+  )}
+</div>
+
+<style>
+  @layer components {
+    .entry-header {
+      padding-top: 66px;
+    }
+
+    .entry-header-back {
+      --entry-back-color: var(--writing);
+      --entry-back-hover: var(--writing-hover);
+      font-family: var(--font-mono-plex);
+      font-size: 17px;
+      color: var(--entry-back-color);
+    }
+
+    .entry-header-back[data-section='changelog'] {
+      --entry-back-color: var(--changelog);
+      --entry-back-hover: var(--changelog-hover);
+    }
+
+    @media (hover: hover) {
+      .entry-header-back:hover {
+        color: var(--entry-back-hover);
+      }
+    }
+
+    .entry-header-title {
+      margin: 26px 0 0;
+      max-width: 24ch;
+      font-family: var(--font-display);
+      font-weight: 700;
+      font-size: clamp(48px, 5.6vw, 82px);
+      line-height: 1;
+      letter-spacing: -.035em;
+      color: var(--ink);
+      text-wrap: balance;
+      overflow-wrap: break-word;
+      animation: riseIn .7s ease .05s both;
+    }
+
+    .entry-header-lead {
+      margin: 30px 0 0;
+      max-width: 40ch;
+      font-family: var(--font-display);
+      font-weight: 500;
+      font-size: 27px;
+      line-height: 1.32;
+      letter-spacing: -.02em;
+      color: var(--ink-3);
+      text-wrap: pretty;
+      animation: riseIn .7s ease .12s both;
+    }
+
+    .entry-header-meta {
+      display: flex;
+      flex-wrap: wrap;
+      column-gap: 22px;
+      row-gap: 6px;
+      margin: 26px 0 0;
+      font-family: var(--font-mono-plex);
+      font-size: 17px;
+      color: var(--ink-6);
+    }
+
+    .entry-header-type {
+      color: var(--changelog);
+    }
+
+    @media (max-width: 720px) {
+      .entry-header {
+        padding-top: 34px;
+      }
+
+      .entry-header-back {
+        display: inline-flex;
+        align-items: center;
+        min-height: 44px;
+        padding: 10px 0;
+        font-size: 16px;
+      }
+
+      /* Smaller than the desktop clamp's own floor. The `.rd-fill` span cannot wrap,
+         so the H1 has to stay small enough that its longest unbreakable phrase still
+         fits a 320px viewport (see src/lib/title-fill.mjs). */
+      .entry-header-title {
+        margin-top: 20px;
+        font-size: clamp(34px, 9vw, 48px);
+        letter-spacing: -.03em;
+      }
+
+      .entry-header-lead {
+        margin-top: 22px;
+        font-size: 22px;
+      }
+
+      .entry-header-meta {
+        margin-top: 20px;
+        font-size: 16px;
+      }
+    }
+  }
+</style>

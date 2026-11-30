@@ -14,7 +14,10 @@
  * pages pay zero CSS overhead.
  */
 import Layout from '../layouts/Layout.astro';
+import DraftBanner from '../components/DraftBanner.astro';
 import EmptyState from '../components/EmptyState.astro';
+import EntryBody from '../components/EntryBody.astro';
+import EntryHead from '../components/EntryHead.astro';
 import EntryNav from '../components/EntryNav.astro';
 import FilterPills from '../components/FilterPills.astro';
 import HeroAside from '../components/HeroAside.astro';
@@ -453,6 +456,63 @@ const exceptions = [
       </div>
 
       <div class="ds-subgroup">
+        <h3>Entry head (<code>EntryHead.astro</code>)</h3>
+        <div class="ds-component-stage ds-component-stage--flush ds-entry-demos">
+          <EntryHead
+            backHref="#components"
+            backLabel="all writing"
+            section="writing"
+            title="Writing entry head with"
+            titleFill="painted tail"
+            lead="Shares the display headline, balanced measure, and section-coloured back link across all three entry templates."
+            headingTag="p"
+          />
+          <EntryHead
+            backHref="#components"
+            backLabel="all changelog"
+            section="changelog"
+            title="Changelog entry head with metadata"
+            lead="Accepts an optional mono metadata row for author, date, type, significance, and last-updated date."
+            meta={{
+              author: { name: 'Matt Pyle', href: '#components' },
+              date: new Date('2026-11-29T00:00:00Z'),
+              dateLabel: '29 Nov 2026',
+              type: 'feature',
+              significance: 'minor',
+            }}
+            headingTag="p"
+          />
+        </div>
+      </div>
+
+      <div class="ds-subgroup">
+        <h3>Draft banner (<code>DraftBanner.astro</code>)</h3>
+        <div class="ds-component-stage">
+          <DraftBanner />
+        </div>
+      </div>
+
+      <div class="ds-subgroup">
+        <h3>Entry body grid (<code>EntryBody.astro</code>)</h3>
+        <div class="ds-component-stage ds-component-stage--flush ds-entry-demos">
+          <EntryBody>
+            <aside slot="rail" class="ds-body-rail" aria-label="Example entry metadata rail">
+              <p class="ds-body-rail-label">Rail slot (210px)</p>
+              <p class="ds-body-rail-note">Two columns on writing posts and fix-log entries, collapsing at 900px.</p>
+            </aside>
+            <div class="prose">
+              <p>Body slot inside the two-column grid. In Retro, both rail pages keep two columns under a 3px double top rule.</p>
+            </div>
+          </EntryBody>
+          <EntryBody>
+            <div class="prose">
+              <p>Single-column variant without a rail slot (used by changelog entries inside the same shell).</p>
+            </div>
+          </EntryBody>
+        </div>
+      </div>
+
+      <div class="ds-subgroup">
         <h3>Entry step navigation (<code>EntryNav.astro</code>)</h3>
         <div class="ds-component-stage ds-component-stage--flush">
           <EntryNav
@@ -873,6 +933,55 @@ const exceptions = [
   .ds-component-stage--flush :global(.entry-nav) {
     margin-top: 24px;
     padding-inline: 0;
+  }
+
+  .ds-entry-demos {
+    display: flex;
+    flex-direction: column;
+    gap: 24px;
+  }
+
+  .ds-component-stage--flush :global(.entry-header) {
+    padding-top: 24px;
+    padding-inline: 0;
+  }
+
+  .ds-component-stage :global(.entry-draft-banner) {
+    margin-top: 0;
+    margin-inline: 0;
+  }
+
+  .ds-component-stage--flush :global(.entry-body) {
+    padding-inline: 0;
+  }
+
+  .ds-component-stage--flush :global(.entry-body[data-has-rail]) {
+    margin-top: 24px;
+  }
+
+  .ds-component-stage--flush :global(.entry-body:not([data-has-rail]) > .prose) {
+    margin-top: 0;
+  }
+
+  .ds-body-rail {
+    padding: 14px;
+    background: var(--ds-surface-code);
+    border: 1px solid var(--ds-border-subtle);
+    border-radius: var(--ds-radius-card);
+  }
+
+  .ds-body-rail-label {
+    margin: 0;
+    font-family: var(--ds-font-mono);
+    font-size: 13px;
+    color: var(--ds-text-primary);
+  }
+
+  .ds-body-rail-note {
+    margin: 8px 0 0;
+    font-size: 14px;
+    line-height: 1.45;
+    color: var(--ds-text-muted);
   }
 
   .ds-demo-list {

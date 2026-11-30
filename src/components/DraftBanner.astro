@@ -1,0 +1,47 @@
+---
+/**
+ * Shared status banner shown at the top of draft entry pages when `SHOW_DRAFTS=true`.
+ *
+ * Styled in `@layer components`, with one Retro override in `@layer themes`
+ * (`src/styles/retro.css`).
+ */
+interface Props {
+  /** Banner text shown when no default slot content is passed. */
+  message?: string;
+  /** Optional extra class forwarded to the root `.entry-draft-banner` element. */
+  class?: string;
+}
+
+const {
+  message = 'DRAFT — not published, preview only',
+  class: className,
+} = Astro.props;
+---
+
+<p class:list={['entry-draft-banner', className]} role="status">
+  <slot>{message}</slot>
+</p>
+
+<style>
+  @layer components {
+    .entry-draft-banner {
+      max-width: var(--shell);
+      margin: 24px auto 0;
+      /* The shell's gutter, so the banner lines up with the headline under it. */
+      margin-inline: max(calc((100% - var(--shell)) / 2 + var(--shell-gutter)), var(--shell-gutter));
+      font-family: var(--font-mono-plex);
+      font-size: 15px;
+      color: var(--agents);
+      background: var(--tint-agents);
+      border: 1px solid var(--agents);
+      border-radius: var(--radius);
+      padding: 10px 16px;
+    }
+
+    @media (max-width: 720px) {
+      .entry-draft-banner {
+        margin-inline: var(--shell-gutter-mobile);
+      }
+    }
+  }
+</style>

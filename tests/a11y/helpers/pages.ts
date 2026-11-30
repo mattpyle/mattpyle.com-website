@@ -150,8 +150,8 @@ export const PAGES: PageSpec[] = [
     // leaves the landmark's own name in the golden: the neighbour moves when a
     // post ships, the name "Writing entry navigation" does not.
     snapshotRedact: [
-      '.post-title',
-      '.post-lead',
+      '.entry-header-title',
+      '.entry-header-lead',
       '.rail-contents',
       '.entry-step',
     ],
@@ -168,9 +168,9 @@ export const PAGES: PageSpec[] = [
       // Prev/next links are recomputed every time an entry ships either side.
       '.entry-nav',
       // The head's own content-variable regions.
-      '.entry-title',
-      '.entry-lead',
-      '.entry-meta',
+      '.entry-header-title',
+      '.entry-header-lead',
+      '.entry-header-meta',
     ],
   },
   {
@@ -198,8 +198,8 @@ export const PAGES: PageSpec[] = [
     // Entry text is edited by hand and the neighbours move when a fix ships either side.
     snapshotRedact: [
       '.entry-nav',
-      '.entry-title',
-      '.entry-lead',
+      '.entry-header-title',
+      '.entry-header-lead',
       '.fix-rail',
       '.fix-measures',
       '.specimens',
@@ -213,8 +213,8 @@ export const PAGES: PageSpec[] = [
     // Entry text is edited by hand and the neighbours move when a fix ships either side.
     snapshotRedact: [
       '.entry-nav',
-      '.entry-title',
-      '.entry-lead',
+      '.entry-header-title',
+      '.entry-header-lead',
       '.fix-rail',
       '.fix-measures',
       '.specimens',
@@ -228,8 +228,8 @@ export const PAGES: PageSpec[] = [
     // Entry text is edited by hand and the neighbours move when a fix ships either side.
     snapshotRedact: [
       '.entry-nav',
-      '.entry-title',
-      '.entry-lead',
+      '.entry-header-title',
+      '.entry-header-lead',
       '.fix-rail',
       '.fix-measures',
       '.specimens',

@@ -2,6 +2,9 @@
 import { getCollection, render } from 'astro:content';
 import { Image } from 'astro:assets';
 import Layout from '../../layouts/Layout.astro';
+import DraftBanner from '../../components/DraftBanner.astro';
+import EntryHead from '../../components/EntryHead.astro';
+import EntryBody from '../../components/EntryBody.astro';
 import EntryNav from '../../components/EntryNav.astro';
 import { showDrafts } from '../../lib/show-drafts';
 import { compareChangelogEntries } from '../../lib/changelog-order';
@@ -70,36 +73,39 @@ const revisedOn = updated && updated.getTime() !== date.getTime() ? updated : nu
   <article data-module="article">
 
     {showDrafts && draft && (
-      <p class="draft-banner" role="status">DRAFT — not published, preview only</p>
+      <DraftBanner />
     )}
 
-    <div class="entry-head rd-section">
-      <a href="/changelog/" class="entry-back">&larr; all changelog</a>
-      <h1 class="entry-title">{title}</h1>
-      <p class="entry-lead">{summary}</p>
-      {/* Date, type and significance as plain mono words. The deleted legacy
-          header carried the same three as a time, a pill and a coloured dot;
-          constraints 4 and 7 rule both of those out. */}
-      <p class="entry-meta">
-        <a href="/about/" class="entry-author">Matt Pyle</a>
-        <time datetime={date.toISOString()}>{formatSiteDate(date)}</time>
-        <span class="entry-type">{type}</span>
-        <span class="entry-sig">{significance}</span>
-        {revisedOn && (
-          <span>updated <time datetime={revisedOn.toISOString()}>{formatSiteDate(revisedOn)}</time></span>
+    <EntryHead
+      backHref="/changelog/"
+      backLabel="all changelog"
+      section="changelog"
+      title={title}
+      lead={summary}
+      meta={{
+        author: { name: 'Matt Pyle', href: '/about/' },
+        date,
+        dateLabel: formatSiteDate(date),
+        type,
+        significance,
+        updated: revisedOn,
+        updatedLabel: revisedOn ? formatSiteDate(revisedOn) : null,
+      }}
+    />
+
+    <EntryBody>
+      <Fragment slot="hero">
+        {hero && (
+          <figure class="hero">
+            <Image src={hero} alt={heroAlt ?? ''} loading="eager" />
+          </figure>
         )}
-      </p>
-    </div>
+      </Fragment>
 
-    {hero && (
-      <figure class="hero">
-        <Image src={hero} alt={heroAlt ?? ''} loading="eager" />
-      </figure>
-    )}
-
-    <div class="prose">
-      <Content />
-    </div>
+      <div class="prose">
+        <Content />
+      </div>
+    </EntryBody>
 
     {/* Newer first, then older: the log reads newest-first, so this is the
         same direction the index runs in. `next` is the newer entry and
@@ -123,110 +129,9 @@ const revisedOn = updated && updated.getTime() !== date.getTime() ? updated : nu
 </Layout>
 
 <style>
-  /* ── The entry template ──────────────────────────────────────────────────
-     The post page's chrome at the changelog's scale and in its colour
-     (src/pages/writing/[slug].astro, whose comments carry the reasoning). No
-     rail: an entry is a paragraph or two and has no headings to build contents
-     from, so the two-column body would be a 210px empty column.
-
-     APPEARANCE-BLIND, with no `html:not([data-appearance='retro'])` guards. The
-     guards existed only to keep these rules off the legacy `.retro-skin` tree
-     while it shared this document; that tree is deleted, and retro now restyles
-     this markup from src/styles/retro.css. */
   [data-module="article"] {
     padding: 0 0 80px;
   }
-
-  .draft-banner {
-    max-width: var(--shell);
-    /* The shell's gutter, so the banner lines up with the headline under it. */
-    margin: 24px auto 0;
-    margin-inline: max(calc((100% - var(--shell)) / 2 + var(--shell-gutter)), var(--shell-gutter));
-    font-family: var(--font-mono-plex);
-    font-size: 15px;
-    color: var(--agents);
-    background: var(--tint-agents);
-    border: 1px solid var(--agents);
-    border-radius: var(--radius);
-    padding: 10px 16px;
-  }
-
-  .entry-head { padding-top: 66px; }
-
-  .entry-back {
-    font-family: var(--font-mono-plex);
-    font-size: 17px;
-    color: var(--changelog);
-  }
-
-  @media (hover: hover) {
-    .entry-back:hover { color: var(--changelog-hover); }
-  }
-
-  /* A 44px touch target on a phone, as the fix-log and writing entries have. */
-  @media (max-width: 720px) {
-    .entry-back { display: inline-flex; align-items: center; min-height: 44px; }
-  }
-
-  .entry-title {
-    margin: 26px 0 0;
-    max-width: 24ch;
-    font-family: var(--font-display);
-    font-weight: 700;
-    font-size: clamp(48px, 5.6vw, 82px);
-    line-height: 1;
-    letter-spacing: -.035em;
-    color: var(--ink);
-    text-wrap: balance;
-    animation: riseIn .7s ease .05s both;
-  }
-
-  .entry-lead {
-    margin: 30px 0 0;
-    max-width: 40ch;
-    font-family: var(--font-display);
-    font-weight: 500;
-    font-size: 27px;
-    line-height: 1.32;
-    letter-spacing: -.02em;
-    color: var(--ink-3);
-    text-wrap: pretty;
-    animation: riseIn .7s ease .12s both;
-  }
-
-  .entry-meta {
-    display: flex;
-    flex-wrap: wrap;
-    column-gap: 22px;
-    row-gap: 6px;
-    margin: 26px 0 0;
-    font-family: var(--font-mono-plex);
-    font-size: 17px;
-    color: var(--ink-6);
-  }
-
-  .entry-type { color: var(--changelog); }
-
-  /* `.prose` and `.hero` are placed rather than sized. The 68ch measure comes
-     from the redesign prose block in global.css and these rules deliberately set
-     no `max-width` on `.prose`, because the two ways of restoring the measure
-     after widening to the shell both fail: a `.prose > *` rule is Astro-SCOPED,
-     and the children here are rendered from markdown so they carry no
-     `data-astro-cid` attribute and the selector matches nothing (measured — the
-     paragraphs ran the full 1180px). The margin below is the shell's left gutter
-     as a length rather than `auto`, so the 68ch column starts where the headline
-     above it starts. Same call, and same reason, as `.post-body` on the post
-     page. */
-  .prose,
-  .hero {
-    margin-inline: max(calc((100% - var(--shell)) / 2 + var(--shell-gutter)), var(--shell-gutter));
-  }
-
-  .prose { margin-top: 56px; }
-
-  /* Sizing and the image treatment moved to the "Article hero" block in
-     src/styles/global.css on 2026-09-02, when the post page gained the same
-     figure. Only the placement above is this page's. */
 
   /* The prose overlay in global.css paints links and the blockquote rule in
      WRITING blue, because it was written for the post page and a link inside a
@@ -235,9 +140,8 @@ const revisedOn = updated && updated.getTime() !== date.getTime() ? updated : nu
 
      `:global(a)` because these nodes come from markdown and carry no
      `data-astro-cid` attribute — a bare `.prose a` here compiles to
-     `a[data-astro-cid-…]` and matches nothing, the same trap the `.prose`
-     comment above records. The underline stays: inside a paragraph, colour
-     alone does not distinguish a link (WCAG 1.4.1). */
+     `a[data-astro-cid-…]` and matches nothing. The underline stays: inside a
+     paragraph, colour alone does not distinguish a link (WCAG 1.4.1). */
   .prose :global(a) { color: var(--changelog); }
   @media (hover: hover) {
     .prose :global(a:hover) { color: var(--changelog-hover); }
@@ -246,30 +150,5 @@ const revisedOn = updated && updated.getTime() !== date.getTime() ? updated : nu
 
   @media (max-width: 720px) {
     [data-module="article"] { padding: 0 0 56px; }
-
-    .draft-banner { margin-inline: var(--shell-gutter-mobile); }
-
-    .entry-head { padding-top: 34px; }
-
-    .entry-title {
-      margin-top: 20px;
-      font-size: 40px;
-      letter-spacing: -.03em;
-    }
-
-    .entry-lead {
-      margin-top: 22px;
-      font-size: 22px;
-    }
-
-    .entry-meta {
-      margin-top: 20px;
-      font-size: 16px;
-    }
-
-    .prose,
-    .hero { margin-inline: var(--shell-gutter-mobile); }
-
-    .prose { margin-top: 36px; }
   }
 </style>

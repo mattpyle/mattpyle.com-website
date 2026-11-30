@@ -1,0 +1,115 @@
+---
+/**
+ * Shared body container and grid for the three entry page templates: `/writing/<slug>`,
+ * `/changelog/<slug>`, and `/fix-log/<slug>`.
+ *
+ * Holds both layouts in one shell container (`--shell` + `--shell-gutter`):
+ * - With a `rail` slot (`/writing/<slug>`, `/fix-log/<slug>`): two-column grid (`210px` rail
+ *   plus `minmax(0, 1fr)` content) separated by a top hairline rule, collapsing to one column
+ *   at `<=900px`. In Retro, both pages keep the two-column grid and repaint the top rule to
+ *   `3px double`.
+ * - Without a `rail` slot (`/changelog/<slug>`): single block column inside the same shell,
+ *   with no top rule.
+ *
+ * Styled in `@layer components`, with one Retro rule in `@layer themes` (`src/styles/retro.css`).
+ * Slotted children (`.post-rail`, `.hero`, `.prose`) use `:global()` because Astro does not
+ * attach this component's scope attribute to slotted nodes.
+ */
+interface Props {
+  /** Optional extra class forwarded to the root `.entry-body` element. */
+  class?: string;
+}
+
+const { class: className } = Astro.props as Props;
+const hasRail = Astro.slots.has('rail');
+const heroHtml = Astro.slots.has('hero') ? (await Astro.slots.render('hero')).trim() : '';
+const hasHero = heroHtml.length > 0;
+---
+
+<div
+  class:list={['entry-body', className]}
+  data-has-rail={hasRail ? '' : undefined}
+  data-has-hero={hasHero ? '' : undefined}
+>
+  <slot name="rail" />
+  {hasHero && <Fragment set:html={heroHtml} />}
+  <slot />
+</div>
+
+<style>
+  @layer components {
+    .entry-body {
+      max-width: var(--shell);
+      margin-inline: auto;
+      padding-inline: var(--shell-gutter);
+    }
+
+    .entry-body[data-has-rail] {
+      display: grid;
+      grid-template-columns: 210px minmax(0, 1fr);
+      gap: 56px;
+      align-items: start;
+      margin-top: 58px;
+      padding-top: 34px;
+      border-top: 1px solid var(--rule);
+    }
+
+    /* When a rail page also carries a hero figure, the rail spans both explicit grid
+       rows (`1 / 3`) so its sticky range stays the full height of the body, while the
+       hero sits in row 1 of column 2 and the prose in row 2. */
+    .entry-body[data-has-rail][data-has-hero] > :global(.post-rail) {
+      grid-row: 1 / 3;
+    }
+
+    /* Properties set on `.hero`: `grid-column`, `grid-row`, `margin-inline` (left/right),
+       and `margin-top`. None of these is set by the unlayered `[data-module="article"] .hero`
+       rule in src/styles/global.css (`max-width`, `margin-bottom`, `font-family`, `font-size`). */
+    .entry-body[data-has-rail][data-has-hero] > :global(.hero) {
+      grid-column: 2;
+      grid-row: 1;
+      margin-inline: 0;
+      margin-top: 0;
+    }
+
+    .entry-body[data-has-rail][data-has-hero] > :global(.prose) {
+      grid-column: 2;
+      grid-row: 2;
+    }
+
+    .entry-body:not([data-has-rail]) > :global(.hero) {
+      margin-inline: 0;
+      margin-top: 40px;
+    }
+
+    .entry-body:not([data-has-rail]) > :global(.prose) {
+      margin-top: 56px;
+    }
+
+    /* One column below 900px: 210px of rail plus 68ch of prose stops fitting well
+       before the 720px breakpoint the rest of the redesign uses. */
+    @media (max-width: 900px) {
+      .entry-body[data-has-rail] {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 32px;
+        margin-top: 44px;
+      }
+
+      .entry-body[data-has-rail][data-has-hero] > :global(.post-rail),
+      .entry-body[data-has-rail][data-has-hero] > :global(.hero),
+      .entry-body[data-has-rail][data-has-hero] > :global(.prose) {
+        grid-column: auto;
+        grid-row: auto;
+      }
+    }
+
+    @media (max-width: 720px) {
+      .entry-body {
+        padding-inline: var(--shell-gutter-mobile);
+      }
+
+      .entry-body:not([data-has-rail]) > :global(.prose) {
+        margin-top: 36px;
+      }
+    }
+  }
+</style>

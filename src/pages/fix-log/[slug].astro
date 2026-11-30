@@ -14,6 +14,8 @@
  */
 import { getCollection, render } from 'astro:content';
 import Layout from '../../layouts/Layout.astro';
+import EntryHead from '../../components/EntryHead.astro';
+import EntryBody from '../../components/EntryBody.astro';
 import FixRail from '../../components/fix-log/FixRail.astro';
 import FixBeforeAfter from '../../components/fix-log/FixBeforeAfter.astro';
 import EntryNav from '../../components/EntryNav.astro';
@@ -49,26 +51,26 @@ const markdownUrl = `${path.slice(0, -1)}.md`;
   ]}
 >
   <article data-module="article">
-    <div class="entry-head rd-section">
-      <a href={FIX_LOG.path} class="entry-back">&larr; all fixes</a>
-      <h1 class="entry-title">{title}</h1>
-      <p class="entry-lead">{lead}</p>
-    </div>
+    <EntryHead
+      backHref={FIX_LOG.path}
+      backLabel="all fixes"
+      section="changelog"
+      title={title}
+      lead={lead}
+    />
 
-    <div class="rd-section">
-      <div class="post-body fix-body">
-        <FixRail date={date} type={type} changes={changes} markdownUrl={markdownUrl} />
+    <EntryBody>
+      <FixRail slot="rail" date={date} type={type} changes={changes} markdownUrl={markdownUrl} />
 
-        <div class="fix-main">
-          <section aria-labelledby="fix-what-title">
-            <h2 id="fix-what-title" class="fix-h">What happened</h2>
-            <div class="prose"><Content /></div>
-          </section>
+      <div class="fix-main">
+        <section aria-labelledby="fix-what-title">
+          <h2 id="fix-what-title" class="fix-h">What happened</h2>
+          <div class="prose"><Content /></div>
+        </section>
 
-          <FixBeforeAfter measures={measures} text={text} />
-        </div>
+        <FixBeforeAfter measures={measures} text={text} />
       </div>
-    </div>
+    </EntryBody>
 
     <EntryNav
       label="Fix log entry navigation"
@@ -80,50 +82,6 @@ const markdownUrl = `${path.slice(0, -1)}.md`;
 
 <style>
   [data-module="article"] { padding: 0 0 80px; }
-
-  /* ── The head: the changelog entry's, with the back link in the accent ── */
-  .entry-head { padding-top: 66px; }
-
-  .entry-back { font-family: var(--font-mono-plex); font-size: 17px; color: var(--changelog); }
-  @media (hover: hover) {
-    .entry-back:hover { color: var(--changelog-hover); }
-  }
-
-  .entry-title {
-    margin: 26px 0 0;
-    max-width: 24ch;
-    font-family: var(--font-display);
-    font-weight: 700;
-    font-size: clamp(48px, 5.6vw, 82px);
-    line-height: 1;
-    letter-spacing: -.035em;
-    color: var(--ink);
-    text-wrap: balance;
-    overflow-wrap: anywhere;
-  }
-
-  .entry-lead {
-    margin: 30px 0 0;
-    max-width: 40ch;
-    font-family: var(--font-display);
-    font-weight: 500;
-    font-size: 27px;
-    line-height: 1.32;
-    letter-spacing: -.02em;
-    color: var(--ink-3);
-    text-wrap: pretty;
-  }
-
-  /* ── The body: the writing post's grid, a 210px rail and one column ── */
-  .fix-body {
-    display: grid;
-    grid-template-columns: 210px minmax(0, 1fr);
-    gap: 56px;
-    align-items: start;
-    margin-top: 58px;
-    padding-top: 34px;
-    border-top: 1px solid var(--rule);
-  }
 
   .fix-main { display: flex; flex-direction: column; gap: 64px; min-width: 0; }
 
@@ -137,16 +95,8 @@ const markdownUrl = `${path.slice(0, -1)}.md`;
     color: var(--ink);
   }
 
-  @media (max-width: 900px) {
-    .fix-body { grid-template-columns: minmax(0, 1fr); gap: 32px; margin-top: 44px; }
-  }
-
   @media (max-width: 720px) {
-    .entry-head { padding-top: 34px; }
-    .entry-title { margin-top: 12px; font-size: 40px; letter-spacing: -.03em; }
-    .entry-lead { margin-top: 22px; font-size: 22px; }
     .fix-main { gap: 48px; }
     .fix-h { font-size: 26px; margin-bottom: 18px; }
-    .entry-back { display: inline-flex; align-items: center; min-height: 44px; }
   }
 </style>
