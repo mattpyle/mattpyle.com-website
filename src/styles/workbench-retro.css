@@ -43,13 +43,6 @@ html[data-appearance='retro'] [data-module='design-system-hero'] .hero-statement
   color: var(--retro-ink);
 }
 
-html[data-appearance='retro'] [data-module='design-system-hero'] .ds-controls {
-  background: var(--retro-frame-bg);
-  border: 3px ridge var(--retro-frame-border);
-  padding: 14px 18px;
-  box-shadow: 4px 4px 0 rgba(90, 60, 20, .25);
-}
-
 html[data-appearance='retro'] [data-module='design-system-hero'] .ds-appearance-btn {
   font-family: var(--retro-font-ui);
   font-weight: bold;

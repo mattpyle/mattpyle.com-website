@@ -8,6 +8,7 @@
  * America/Vancouver, and it is the field the order runs on: `fixTime` in src/lib/fix-log.ts. Each row opens the fix's own page.
  */
 import Layout from '../../layouts/Layout.astro';
+import HeroAside from '../../components/HeroAside.astro';
 import { FIX_LOG, TYPE_LABEL, fixDate, fixUrl, fixTime, fixYear, getFixesNewest, type Fix } from '../../lib/fix-log';
 
 const fixes = await getFixesNewest();
@@ -35,11 +36,11 @@ const latest = fixes[0] && fixTime(fixes[0]);
   <div class="rd-section rd-hero fixlog-hero" data-module="fixlog-hero">
     <h1><span class="rd-fill rd-fill--changelog">{FIX_LOG.name}</span></h1>
     <div class="hero-row">
-      <div class="hero-aside hero-facts">
-        <span class="hero-facts-copy">
+      <HeroAside>
+        <Fragment slot="label">
           {fixes.length} fixes{latest && <>, latest <time datetime={latest.toISOString()}>{fixDate(latest)}</time></>}.
-        </span>
-      </div>
+        </Fragment>
+      </HeroAside>
     </div>
   </div>
 
@@ -65,8 +66,6 @@ const latest = fixes[0] && fixTime(fixes[0]);
 </Layout>
 
 <style>
-  .hero-facts-copy { font-size: 17px; color: var(--ink-5); }
-
   .log { padding-top: 56px; padding-bottom: 96px; }
 
   .year-group + .year-group { margin-top: 56px; }

@@ -583,32 +583,40 @@ html[data-appearance='retro'] [data-module='home-hero'] .hero-statement {
   color: var(--retro-ink);
 }
 
-/* The agent pointer becomes a framed notice, the construction this file already
-   uses for the counter and the guest book, rather than the redesign's hairline
-   rule to the left of it. */
-html[data-appearance='retro'] [data-module='home-hero'] .hero-agent {
-  background: var(--retro-frame-bg);
-  border: 3px ridge var(--retro-frame-border);
-  padding: 14px 18px;
-  box-shadow: 4px 4px 0 rgba(90, 60, 20, .25);
-}
+/* ── Shared hero side blocks ──────────────────────────────────────────────
+   One module-free Retro block in `@layer themes` for `HeroAside.astro`.
+   `@layer themes` beats `@layer components` at every viewport width, so every
+   page using the shared side block gets the same ridge-framed card, 15px serif
+   muted label, and 14px mono underlined link without per-module rules. */
+@layer themes {
+  html[data-appearance='retro'] .hero-aside {
+    background: var(--retro-frame-bg);
+    border: 3px ridge var(--retro-frame-border);
+    box-shadow: 4px 4px 0 rgba(90, 60, 20, .25);
+    padding: 14px 18px;
+  }
 
-html[data-appearance='retro'] [data-module='home-hero'] .hero-agent-copy {
-  font-family: var(--retro-font-ui);
-  font-size: 12px;
-  color: var(--retro-ink);
-}
+  html[data-appearance='retro'] .hero-aside-label {
+    font-family: var(--retro-font-body);
+    font-size: 15px;
+    color: var(--retro-ink-muted);
+  }
 
-html[data-appearance='retro'] [data-module='home-hero'] .hero-agent-link {
-  font-family: var(--retro-font-mono);
-  font-size: 15px;
-  color: var(--retro-link);
-  text-decoration: underline;
-}
+  html[data-appearance='retro'] .hero-aside-links {
+    font-family: var(--retro-font-mono);
+    font-size: 14px;
+  }
 
-@media (hover: hover) {
-  html[data-appearance='retro'] [data-module='home-hero'] .hero-agent-link:hover {
-    color: var(--retro-maroon);
+  html[data-appearance='retro'] .hero-aside-link {
+    font-size: 14px;
+    color: var(--retro-link);
+    text-decoration: underline;
+  }
+
+  @media (hover: hover) {
+    html[data-appearance='retro'] .hero-aside-link:hover {
+      color: var(--retro-maroon);
+    }
   }
 }
 
@@ -920,38 +928,6 @@ html[data-appearance='retro'] [data-module='writing-hero'] .hero-statement {
   color: var(--retro-ink);
 }
 
-/* The subscribe block, as a filed card: the same ridge frame and hard shadow
-   this file gives every other bordered panel, instead of the redesign's
-   hairline rule. */
-html[data-appearance='retro'] [data-module='writing-hero'] .hero-subscribe {
-  background: var(--retro-frame-bg);
-  border: 3px ridge var(--retro-frame-border);
-  box-shadow: 4px 4px 0 rgba(90, 60, 20, .25);
-  padding: 14px 18px;
-}
-
-html[data-appearance='retro'] [data-module='writing-hero'] .hero-subscribe-copy {
-  font-family: var(--retro-font-body);
-  font-size: 15px;
-  color: var(--retro-ink-muted);
-}
-
-html[data-appearance='retro'] [data-module='writing-hero'] .hero-subscribe-links {
-  font-family: var(--retro-font-mono);
-  font-size: 14px;
-}
-
-html[data-appearance='retro'] [data-module='writing-hero'] .hero-subscribe-links a {
-  color: var(--retro-link);
-  text-decoration: underline;
-}
-
-@media (hover: hover) {
-  html[data-appearance='retro'] [data-module='writing-hero'] .hero-subscribe-links a:hover {
-    color: var(--retro-maroon);
-  }
-}
-
 /* The archive. The dashed rule is the one the legacy /writing list wore, moved
    onto the redesign's row — the same move the homepage writing rows made in
    phase 2, so the two lists still read as one site. */
@@ -1209,32 +1185,6 @@ html[data-appearance='retro'] [data-module='projects-hero'] .hero-statement {
   color: var(--retro-ink);
 }
 
-/* The source block as a filed card, exactly as /writing dresses its subscribe
-   block: the ridge frame and hard shadow this file gives every bordered panel,
-   in place of the redesign's hairline rule. */
-html[data-appearance='retro'] [data-module='projects-hero'] .hero-source {
-  background: var(--retro-frame-bg);
-  border: 3px ridge var(--retro-frame-border);
-  box-shadow: 4px 4px 0 rgba(90, 60, 20, .25);
-  padding: 14px 18px;
-}
-
-html[data-appearance='retro'] [data-module='projects-hero'] .hero-source-links {
-  font-family: var(--retro-font-mono);
-  font-size: 14px;
-}
-
-html[data-appearance='retro'] [data-module='projects-hero'] .hero-source-links a {
-  color: var(--retro-link);
-  text-decoration: underline;
-}
-
-@media (hover: hover) {
-  html[data-appearance='retro'] [data-module='projects-hero'] .hero-source-links a:hover {
-    color: var(--retro-maroon);
-  }
-}
-
 /* The board. The card is the deleted grid's card: frame ground, ridge border,
    hard drop shadow — the same treatment the homepage project card already
    carries, so the two lists still read as one site. */
@@ -1331,37 +1281,6 @@ html[data-appearance='retro'] [data-module='changelog-hero'] .hero-statement {
   font-weight: normal;
   letter-spacing: normal;
   color: var(--retro-ink);
-}
-
-/* The facts block as a filed card, the same panel /writing and /projects give
-   the block beside their headline. */
-html[data-appearance='retro'] [data-module='changelog-hero'] .hero-facts {
-  background: var(--retro-frame-bg);
-  border: 3px ridge var(--retro-frame-border);
-  box-shadow: 4px 4px 0 rgba(90, 60, 20, .25);
-  padding: 14px 18px;
-}
-
-html[data-appearance='retro'] [data-module='changelog-hero'] .hero-facts-copy {
-  font-family: var(--retro-font-body);
-  font-size: 15px;
-  color: var(--retro-ink-muted);
-}
-
-html[data-appearance='retro'] [data-module='changelog-hero'] .hero-facts-links {
-  font-family: var(--retro-font-mono);
-  font-size: 14px;
-}
-
-html[data-appearance='retro'] [data-module='changelog-hero'] .hero-facts-links a {
-  color: var(--retro-link);
-  text-decoration: underline;
-}
-
-@media (hover: hover) {
-  html[data-appearance='retro'] [data-module='changelog-hero'] .hero-facts-links a:hover {
-    color: var(--retro-maroon);
-  }
 }
 
 /* The rows, in the archive's dashed treatment so /writing and /changelog read
@@ -1817,29 +1736,6 @@ html[data-appearance='retro'] [data-module='activity-hero'] .hero-statement {
   color: var(--retro-ink);
 }
 
-html[data-appearance='retro'] [data-module='activity-hero'] .hero-stamp {
-  border-left: 2px dotted var(--retro-frame-border);
-}
-
-html[data-appearance='retro'] [data-module='activity-hero'] .stamp-rendered {
-  font-family: var(--retro-font-mono);
-  font-size: 14px;
-  color: var(--retro-ink-muted);
-}
-
-/* The stacked hero: the rule moves to the top of the block, because the block is
-   under the lede rather than beside it, and the indent goes with it — the shared
-   16px is there to clear a left rule this block no longer has. 720px is the
-   shared hero collapse in global.css; it was 900px until 2026-09-05, when this
-   hero left its own grid. */
-@media (max-width: 720px) {
-  html[data-appearance='retro'] [data-module='activity-hero'] .hero-stamp {
-    border-left: 0;
-    padding-left: 0;
-    border-top: 2px dotted var(--retro-frame-border);
-  }
-}
-
 /* The three totals as the filed panel the legacy `.traffic-panel` was. */
 html[data-appearance='retro'] [data-module='activity-body'] .counts {
   background: var(--retro-frame-bg);
@@ -2079,38 +1975,6 @@ html[data-appearance='retro'] [data-module='about-hero'] .hero-statement {
   color: var(--retro-ink);
 }
 
-/* The agent block as a filed card, exactly as /writing and /projects dress the
-   block in the same slot: ridge frame and hard shadow in place of the
-   redesign's hairline rule. */
-html[data-appearance='retro'] [data-module='about-hero'] .hero-agents {
-  background: var(--retro-frame-bg);
-  border: 3px ridge var(--retro-frame-border);
-  box-shadow: 4px 4px 0 rgba(90, 60, 20, .25);
-  padding: 14px 18px;
-}
-
-html[data-appearance='retro'] [data-module='about-hero'] .hero-agents-copy {
-  font-family: var(--retro-font-body);
-  font-size: 15px;
-  color: var(--retro-ink-muted);
-}
-
-html[data-appearance='retro'] [data-module='about-hero'] .hero-agents-links {
-  font-family: var(--retro-font-mono);
-  font-size: 14px;
-}
-
-html[data-appearance='retro'] [data-module='about-hero'] .hero-agents-links a {
-  color: var(--retro-link);
-  text-decoration: underline;
-}
-
-@media (hover: hover) {
-  html[data-appearance='retro'] [data-module='about-hero'] .hero-agents-links a:hover {
-    color: var(--retro-maroon);
-  }
-}
-
 /* The body headings, given the `.prose h2` treatment the global block cannot
    reach — see the exposure note above. The ball bullet is repeated rather than
    added to that selector list, because the global rule is keyed on `.prose h2`
@@ -2291,35 +2155,6 @@ html[data-appearance='retro'] [data-module='not-found'] .hero-statement {
   color: var(--retro-ink);
 }
 
-html[data-appearance='retro'] [data-module='not-found'] .hero-agents {
-  background: var(--retro-frame-bg);
-  border: 3px ridge var(--retro-frame-border);
-  box-shadow: 4px 4px 0 rgba(90, 60, 20, .25);
-  padding: 14px 18px;
-}
-
-html[data-appearance='retro'] [data-module='not-found'] .hero-agents-copy {
-  font-family: var(--retro-font-body);
-  font-size: 15px;
-  color: var(--retro-ink-muted);
-}
-
-html[data-appearance='retro'] [data-module='not-found'] .hero-agents-links {
-  font-family: var(--retro-font-mono);
-  font-size: 14px;
-}
-
-html[data-appearance='retro'] [data-module='not-found'] .hero-agents-links a {
-  color: var(--retro-link);
-  text-decoration: underline;
-}
-
-@media (hover: hover) {
-  html[data-appearance='retro'] [data-module='not-found'] .hero-agents-links a:hover {
-    color: var(--retro-maroon);
-  }
-}
-
 html[data-appearance='retro'] [data-module='not-found'] h2 {
   font-family: var(--retro-font-display);
   font-size: 22px;
@@ -2400,34 +2235,6 @@ html[data-appearance='retro'] [data-module='steward-hero'] .hero-statement {
   font-weight: normal;
   letter-spacing: normal;
   color: var(--retro-ink);
-}
-
-/* The endpoint block as a filed card, the same slot and the same treatment
-   /about's agent block and /projects' source block take. */
-html[data-appearance='retro'] [data-module='steward-hero'] .hero-endpoint {
-  background: var(--retro-frame-bg);
-  border: 3px ridge var(--retro-frame-border);
-  box-shadow: 4px 4px 0 rgba(90, 60, 20, .25);
-  padding: 14px 18px;
-}
-
-html[data-appearance='retro'] [data-module='steward-hero'] .hero-endpoint-label {
-  font-family: var(--retro-font-body);
-  font-size: 15px;
-  color: var(--retro-ink-muted);
-}
-
-html[data-appearance='retro'] [data-module='steward-hero'] .hero-endpoint-link {
-  font-family: var(--retro-font-mono);
-  font-size: 14px;
-  color: var(--retro-link);
-  text-decoration: underline;
-}
-
-@media (hover: hover) {
-  html[data-appearance='retro'] [data-module='steward-hero'] .hero-endpoint-link:hover {
-    color: var(--retro-maroon);
-  }
 }
 
 html[data-appearance='retro'] [data-module='steward-body'] h3 {
@@ -2845,42 +2652,6 @@ html[data-appearance='retro'] [data-module='webmcp-hero'] .hero-statement {
   font-weight: normal;
   letter-spacing: normal;
   color: var(--retro-ink);
-}
-
-/* The "same tools, as data" rail as a filed card — the slot and the treatment
-   /steward's endpoint block already takes. The frame replaces the shared
-   hairline on every edge, at every width: the hero drew a left rule and swapped
-   it for a top rule below 900px until 2026-09-05, and the narrow-band
-   restatement that swap needed went with it. */
-html[data-appearance='retro'] [data-module='webmcp-hero'] .hero-data {
-  background: var(--retro-frame-bg);
-  border: 3px ridge var(--retro-frame-border);
-  box-shadow: 4px 4px 0 rgba(90, 60, 20, .25);
-  padding: 14px 18px;
-}
-
-
-html[data-appearance='retro'] [data-module='webmcp-hero'] .hero-data-label {
-  font-family: var(--retro-font-body);
-  font-size: 15px;
-  color: var(--retro-ink-muted);
-}
-
-html[data-appearance='retro'] [data-module='webmcp-hero'] .hero-data-link {
-  font-family: var(--retro-font-mono);
-  font-size: 15px;
-  color: var(--retro-link);
-  text-decoration: underline;
-}
-
-html[data-appearance='retro'] [data-module='webmcp-hero'] .hero-data-link:visited {
-  color: var(--retro-link-visited);
-}
-
-@media (hover: hover) {
-  html[data-appearance='retro'] [data-module='webmcp-hero'] .hero-data-link:hover {
-    color: var(--retro-maroon);
-  }
 }
 
 /* ── Shared band furniture ────────────────────────────────────────────── */
@@ -4173,19 +3944,6 @@ html[data-appearance='retro'] [data-module='fixlog-hero'] .rd-fill {
   background: none;
   color: var(--retro-maroon);
   padding: 0;
-}
-
-html[data-appearance='retro'] [data-module='fixlog-hero'] .hero-facts {
-  background: var(--retro-frame-bg);
-  border: 3px ridge var(--retro-frame-border);
-  box-shadow: 4px 4px 0 rgba(90, 60, 20, .25);
-  padding: 14px 18px;
-}
-
-html[data-appearance='retro'] [data-module='fixlog-hero'] .hero-facts-copy {
-  font-family: var(--retro-font-body);
-  font-size: 15px;
-  color: var(--retro-ink-muted);
 }
 
 html[data-appearance='retro'] [data-module='fixlog-log'] .row,

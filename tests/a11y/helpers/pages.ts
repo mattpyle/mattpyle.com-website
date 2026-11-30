@@ -187,7 +187,7 @@ export const PAGES: PageSpec[] = [
     snapshotRedact: [
       '[data-module="fixlog-log"] .row',
       '[data-module="fixlog-log"] .year',
-      '.hero-facts-copy',
+      '.hero-aside-label',
     ],
   },
   {
@@ -301,7 +301,7 @@ export const PAGES: PageSpec[] = [
       '.a2a-skill-table tbody tr',
     ],
     snapshotRedact: [
-      '.stamp-rendered',
+      '.hero-aside-label',
       '.count-number',
       '.chart-col',
       '.hour-table tbody tr',

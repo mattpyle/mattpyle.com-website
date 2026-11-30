@@ -8,11 +8,11 @@
  * band 6 opens with — stated twice on purpose, because an agent reading the top of the page
  * should not have to reach the bottom to find the manifest.
  *
- * THE HERO'S TYPE AND LAYOUT ARE `.rd-hero` IN global.css: the H1, the 32ch lede, the row, the
- * right block's hairline shell and the 720px collapse. The rail sat in a 320px grid column beside
- * the lede until 2026-09-05, with its own 900px stack and a left-rule-to-top-rule swap; it now
- * sits on the shell's right edge, where every page's right block sits.
+ * THE HERO'S TYPE AND LAYOUT ARE `.rd-hero` IN global.css: the H1, the 32ch lede, the row and
+ * the 720px collapse. The right block is the shared `HeroAside` component (`@layer components` /
+ * `@layer themes`).
  */
+import HeroAside from '../HeroAside.astro';
 ---
 
 {/*
@@ -29,39 +29,12 @@
     <p class="hero-statement">
       Six typed tools this page hands to an agent, and what they return.
     </p>
-    <div class="hero-aside hero-data">
-      <span class="hero-data-label">The same tools, as data</span>
-      <a class="hero-data-link" href="/webmcp/tools.json">webmcp/tools.json</a>
-      <a class="hero-data-link" href="/webmcp/index.json">webmcp/index.json</a>
-    </div>
+    <HeroAside
+      label="The same tools, as data"
+      links={[
+        { href: '/webmcp/tools.json', label: 'webmcp/tools.json', section: 'agents' },
+        { href: '/webmcp/index.json', label: 'webmcp/index.json', section: 'agents' },
+      ]}
+    />
   </div>
 </div>
-
-<style>
-  .hero-data { gap: 6px; }
-
-  .hero-data-label {
-    margin-bottom: 4px;
-    font-size: 18px;
-    color: var(--ink-6);
-  }
-
-  .hero-data-link {
-    font-family: var(--font-mono-plex);
-    font-size: 20px;
-    color: var(--agents);
-  }
-
-  @media (hover: hover) {
-    .hero-data-link:hover { color: var(--agents-hover); }
-  }
-
-  @media (max-width: 720px) {
-    /* 44px tap target on every small in-content link, per the mobile spec. */
-    .hero-data-link {
-      display: inline-flex;
-      align-items: center;
-      min-height: 44px;
-    }
-  }
-</style>

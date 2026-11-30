@@ -18,6 +18,7 @@
  * `html[data-appearance='retro'] [data-module='not-found']` in retro.css.
  */
 import Layout from '../layouts/Layout.astro';
+import HeroAside from '../components/HeroAside.astro';
 
 /** The ways back in, each in the colour of the section it leads to. */
 const WAYS_BACK = [
@@ -44,13 +45,13 @@ const WAYS_BACK = [
       <p class="hero-statement">
         This page does not exist. The link that brought you here is out of date or mistyped.
       </p>
-      <div class="hero-aside hero-agents">
-        <span class="hero-agents-copy">Reading this as an agent? Start from the map.</span>
-        <span class="hero-agents-links">
-          <a href="/llms.txt">llms.txt</a>
-          <a href="/agents.md">agents.md</a>
-        </span>
-      </div>
+      <HeroAside
+        label="Reading this as an agent? Start from the map."
+        links={[
+          { href: '/llms.txt', label: 'llms.txt', section: 'agents' },
+          { href: '/agents.md', label: 'agents.md', section: 'agents' },
+        ]}
+      />
     </div>
   </div>
 
@@ -68,25 +69,6 @@ const WAYS_BACK = [
 </Layout>
 
 <style>
-  .hero-agents { gap: 10px; }
-
-  .hero-agents-copy {
-    font-size: 17px;
-    color: var(--ink-5);
-  }
-
-  .hero-agents-links {
-    display: flex;
-    column-gap: 20px;
-    font-family: var(--font-mono-plex);
-    font-size: 19px;
-  }
-
-  .hero-agents-links a { color: var(--agents); }
-  @media (hover: hover) {
-    .hero-agents-links a:hover { color: var(--agents-hover); }
-  }
-
   .ways { padding-top: 72px; }
 
   h2 {
@@ -141,16 +123,6 @@ const WAYS_BACK = [
   }
 
   @media (max-width: 720px) {
-    /* 44px tap targets, per the mobile spec. */
-    .hero-agents-links a {
-      display: inline-flex;
-      align-items: center;
-      min-height: 44px;
-      padding: 10px 0;
-      font-size: 18px;
-      white-space: nowrap;
-    }
-
     .ways { padding-top: 48px; }
 
     h2 { font-size: 26px; }

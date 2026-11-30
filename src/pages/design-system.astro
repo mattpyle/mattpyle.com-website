@@ -16,6 +16,7 @@
 import Layout from '../layouts/Layout.astro';
 import EntryNav from '../components/EntryNav.astro';
 import FilterPills from '../components/FilterPills.astro';
+import HeroAside from '../components/HeroAside.astro';
 import SectionHeading from '../components/SectionHeading.astro';
 import designTokens from '../data/design-tokens.generated.json';
 import '../styles/workbench-swatches.css';
@@ -81,10 +82,9 @@ const exceptions = [
       <p class="hero-statement">
         Live baseline of tokens, scales, contrast pairs, and shared components across Modern and Retro appearances.
       </p>
-      <div class="hero-aside ds-controls">
-        <span class="ds-controls-copy">
-          Unlisted workbench &middot; {designTokens.modernColors.length} modern colours &middot; {designTokens.retroColors.length} retro colours
-        </span>
+      <HeroAside
+        label={`Unlisted workbench · ${designTokens.modernColors.length} modern colours · ${designTokens.retroColors.length} retro colours`}
+      >
         <span class="ds-controls-actions">
           <button
             type="button"
@@ -95,7 +95,7 @@ const exceptions = [
             Switch appearance
           </button>
         </span>
-      </div>
+      </HeroAside>
     </div>
 
     <nav class="ds-toc" aria-label="Design system sections">
@@ -359,6 +359,20 @@ const exceptions = [
       </div>
 
       <div class="ds-subgroup">
+        <h3>Hero aside (<code>HeroAside.astro</code>)</h3>
+        <div class="ds-component-stage ds-aside-demos">
+          <HeroAside
+            label="Subscribe or read it as data."
+            links={[
+              { href: '#components', label: 'rss.xml', section: 'writing' },
+              { href: '#components', label: 'llms.txt', section: 'agents' },
+            ]}
+          />
+          <HeroAside label="Rendered 29 Nov 2026, 12:00 UTC" />
+        </div>
+      </div>
+
+      <div class="ds-subgroup">
         <h3>Hero fill modifiers (<code>.rd-fill</code>)</h3>
         <div class="ds-fill-showcase">
           <span class="ds-fill-demo"><span class="rd-fill rd-fill--writing">Writing</span></span>
@@ -457,13 +471,6 @@ const exceptions = [
 </Layout>
 
 <style>
-  .ds-controls { gap: 12px; }
-
-  .ds-controls-copy {
-    font-size: 16px;
-    color: var(--ds-text-summary);
-  }
-
   .ds-appearance-btn {
     font-family: var(--ds-font-mono);
     font-size: 16px;
@@ -804,6 +811,13 @@ const exceptions = [
     background: var(--ds-surface-card);
     border: 1px solid var(--ds-border-subtle);
     border-radius: var(--ds-radius-card);
+  }
+
+  .ds-aside-demos {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 20px;
   }
 
   .ds-component-stage--flush {

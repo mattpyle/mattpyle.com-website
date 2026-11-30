@@ -17,6 +17,7 @@
  * page keeps ONE type override, the mobile H1 below, and it is measured.
  */
 import { formatSiteDate } from '../../lib/format-date.mjs';
+import HeroAside from '../HeroAside.astro';
 
 interface Props {
   /** Entries in the whole collection, not on this page. */
@@ -44,50 +45,28 @@ const countLabel = `${total} ${total === 1 ? 'entry' : 'entries'}`;
     <p class="hero-statement">
       What has shipped on this site — launches, features, and the occasional experiment.
     </p>
-    <div class="hero-aside hero-facts">
-      <span class="hero-facts-copy">
+    {/*
+      The WritingHero.astro pairing: the feed in the colour of the section it
+      serves, the agent surface in the agents colour. The head already
+      advertises this feed to a feed reader; this is the link a person can
+      click.
+    */}
+    <HeroAside
+      links={[
+        { href: '/changelog/rss.xml', label: 'rss.xml', section: 'changelog' },
+        { href: '/changelog.md', label: 'changelog.md', section: 'agents' },
+      ]}
+    >
+      <Fragment slot="label">
         {currentPage === 1 ? countLabel : `Page ${currentPage} of ${countLabel}`}{
           latest && <>, latest <time datetime={latest.toISOString()}>{formatSiteDate(latest)}</time></>
         }.
-      </span>
-      {/*
-        The WritingHero.astro pairing: the feed in the colour of the section it
-        serves, the agent surface in the agents colour. The head already
-        advertises this feed to a feed reader; this is the link a person can
-        click.
-      */}
-      <span class="hero-facts-links">
-        <a href="/changelog/rss.xml" class="link-changelog">rss.xml</a>
-        <a href="/changelog.md" class="link-agents">changelog.md</a>
-      </span>
-    </div>
+      </Fragment>
+    </HeroAside>
   </div>
 </div>
 
 <style>
-  .hero-facts { gap: 10px; }
-
-  .hero-facts-copy {
-    font-size: 17px;
-    color: var(--ink-5);
-  }
-
-  .hero-facts-links {
-    display: flex;
-    column-gap: 20px;
-    font-family: var(--font-mono-plex);
-    font-size: 19px;
-  }
-
-  .link-changelog { color: var(--changelog); }
-  @media (hover: hover) {
-    .link-changelog:hover { color: var(--changelog-hover); }
-  }
-  .link-agents { color: var(--agents); }
-  @media (hover: hover) {
-    .link-agents:hover { color: var(--agents-hover); }
-  }
-
   @media (max-width: 720px) {
     /* The one page that does not take the shared 68px. One word, and a long
        one: 68px overflows a 320px viewport where "Writing" and "Projects" fit.
@@ -101,16 +80,6 @@ const countLabel = `${total} ${total === 1 ? 'entry' : 'entries'}`;
     :global(html:not([data-appearance='retro'])) .changelog-hero h1 {
       font-size: 52px;
       line-height: .96;
-    }
-
-    /* 44px tap targets, per the mobile spec. */
-    .hero-facts-links a {
-      display: inline-flex;
-      align-items: center;
-      min-height: 44px;
-      padding: 10px 0;
-      font-size: 18px;
-      white-space: nowrap;
     }
   }
 </style>
