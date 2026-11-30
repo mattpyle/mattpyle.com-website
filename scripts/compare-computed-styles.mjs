@@ -25,10 +25,10 @@
  *     Faster when a change touches only `@layer base` element defaults.
  *
  * Tree alignment & reporting (the code is in `lib/style-diff.mjs`):
- *   - Children of each parent are aligned by `tag#id`, then LCS on `tag + classes + hint`, then
- *     `tag + classes`, then `#id` wrapper unwrap, then same-tag order. Inserted or removed
- *     elements are reported once without recursing into their subtrees; class names are printed
- *     as a display label only.
+ *   - Children of each parent are aligned by `tag#id`, then wrappers added or removed around
+ *     elements with no id, then LCS on `tag + classes + hint`, then `tag + classes`, then `#id`
+ *     wrapper unwrap, then same-tag order. Inserted or removed elements are reported once without
+ *     recursing into their subtrees; class names are printed as a display label only.
  *   - Appeared or removed `::before`/`::after` pseudo-elements print as a single line rather than
  *     one line per longhand.
  *   - Forced `:hover` and `:focus-visible` differences print only when they differ from the

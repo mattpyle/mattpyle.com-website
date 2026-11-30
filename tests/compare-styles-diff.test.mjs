@@ -11,14 +11,14 @@ const PROPERTIES = ['color', 'display'];
 const RESTING = { color: 'rgb(0, 0, 0)', display: 'block' };
 
 /** An element as the browser pass captures it. */
-function node(tag, { id = '', classes = [], style = {}, before = null, children = [] } = {}) {
+function node(tag, { id = '', classes = [], hint = '', style = {}, before = null, children = [] } = {}) {
   const values = { ...RESTING, ...style };
   return {
     domPath: tag,
     tag,
     id,
     classes,
-    hint: '',
+    hint,
     resting: PROPERTIES.map((p) => values[p]),
     pseudos: { '::before': before, '::after': null },
     selection: ['rgb(0, 0, 255)', 'rgb(255, 255, 255)', 'none'],
@@ -74,17 +74,160 @@ test('a wrapper around an element with an id is one line, and the element still 
   ]);
 });
 
-// A known limit, pinned so a change to it is deliberate: wrapper detection needs an id. Without one
-// the wrapper pairs with the old element by tag, and the element itself reads as inserted.
-test('a wrapper around an element with no id pairs the wrapper with the old element', () => {
+/** A `div` with no id and one `h3`, in one colour throughout. */
+const box = (name, color = 'rgb(0, 0, 0)') =>
+  node('div', { classes: [name], style: { color }, children: [node('h3', { style: { color } })] });
+const wrap = (...children) => node('div', { classes: ['wrap'], children });
+
+const RED = 'rgb(255, 0, 0)';
+const BLACK = 'rgb(0, 0, 0)';
+const added = (selector) => [selector, '<element>', '<missing>', '<present>'];
+const gone = (selector) => [selector, '<element>', '<present>', '<missing>'];
+const wrapperAdded = (selector) => [selector, '<element>', '<missing>', '<present> (wrapper)'];
+const wrapperGone = (selector) => [selector, '<element>', '<present> (wrapper)', '<missing>'];
+const recoloured = (selector) => [selector, 'color', BLACK, RED];
+
+test('a wrapper added around an element with no id is one line, and the element still pairs', () => {
+  assert.deepEqual(diff([box('card')], [wrap(box('card', RED))]), [
+    wrapperAdded('html > body > div [.wrap]'),
+    recoloured('html > body > div > div [.card]'),
+    recoloured('html > body > div > div > h3'),
+  ]);
+});
+
+test('a wrapper removed from around an element with no id is one line, and the element still pairs', () => {
+  assert.deepEqual(diff([wrap(box('card'))], [box('card', RED)]), [
+    wrapperGone('html > body > div [.wrap]'),
+    recoloured('html > body > div [.card]'),
+    recoloured('html > body > div > h3'),
+  ]);
+});
+
+test('a wrapper with a new second child lists that child, added or removed', () => {
+  assert.deepEqual(diff([box('card')], [wrap(box('card'), para('note'))]), [
+    wrapperAdded('html > body > div [.wrap]'),
+    added('html > body > div > p [.note]'),
+  ]);
+  assert.deepEqual(diff([wrap(box('card'), para('note'))], [box('card')]), [
+    wrapperGone('html > body > div [.wrap]'),
+    gone('html > body > div > p [.note]'),
+  ]);
+});
+
+test('one wrapper around two old elements is one line, and both pair', () => {
+  const bare = (color) => [box('card', color), node('ul', { style: { color }, children: [node('li')] })];
+  assert.deepEqual(diff(bare(BLACK), [wrap(...bare(RED))]), [
+    wrapperAdded('html > body > div [.wrap]'),
+    recoloured('html > body > div > div [.card]'),
+    recoloured('html > body > div > div > h3'),
+    recoloured('html > body > div > ul'),
+  ]);
+  assert.deepEqual(diff([wrap(...bare(BLACK))], bare(RED)), [
+    wrapperGone('html > body > div [.wrap]'),
+    recoloured('html > body > div [.card]'),
+    recoloured('html > body > div > h3'),
+    recoloured('html > body > ul'),
+  ]);
+});
+
+test('a wrapper beside a sibling of the same tag and class takes the right element', () => {
+  const list = (color) => node('div', { classes: ['card'], style: { color }, children: [node('ul')] });
+  assert.deepEqual(diff([box('card'), list(BLACK)], [wrap(box('card')), list(BLACK)]), [
+    wrapperAdded('html > body > div:nth-of-type(1) [.wrap]'),
+  ]);
+  assert.deepEqual(diff([wrap(box('card')), list(RED)], [box('card'), list(RED)]), [
+    wrapperGone('html > body > div:nth-of-type(1) [.wrap]'),
+  ]);
+});
+
+test('a wrapper that comes with a class rename pairs the element and labels the rename', () => {
+  assert.deepEqual(diff([box('card')], [wrap(box('tile', RED))]), [
+    wrapperAdded('html > body > div [.wrap]'),
+    recoloured('html > body > div > div [.card -> .tile]'),
+    recoloured('html > body > div > div > h3'),
+  ]);
+});
+
+test('a renamed leaf does not pair through a wrapper', () => {
+  assert.deepEqual(diff([para('old')], [wrap(para('new'))]), [
+    gone('html > body > p [.old]'),
+    added('html > body > div [.wrap]'),
+  ]);
+});
+
+test('an element replaced by a different one reads as removed and inserted', () => {
+  const other = node('section', { classes: ['promo'], children: [node('div', { children: [node('ul')] })] });
+  assert.deepEqual(diff([box('card')], [other]), [
+    gone('html > body > div [.card]'),
+    added('html > body > section [.promo]'),
+  ]);
+  // Different heading text, which the browser pass puts in the hint.
+  const titled = (hint) => node('div', { classes: ['card'], hint, children: [node('h3')] });
+  assert.deepEqual(diff([titled('h:One')], [node('section', { children: [titled('h:Two')] })]), [
+    gone('html > body > div [.card]'),
+    added('html > body > section'),
+  ]);
+});
+
+test('two identical elements, one wrapped, pair neither through the wrapper', () => {
+  assert.deepEqual(diff([box('card'), box('card')], [wrap(box('card')), box('card')]), [
+    gone('html > body > div:nth-of-type(1) > h3'),
+    added('html > body > div:nth-of-type(1) > div [.card]'),
+  ]);
+  // A copy added in a new wrapper beside the original is not the original wrapped.
+  assert.deepEqual(diff([box('card')], [box('card'), wrap(box('card'))]), [
+    added('html > body > div:nth-of-type(2) [.wrap]'),
+  ]);
+});
+
+test('a new element inside a card does not turn the card into a wrapper', () => {
   const card = (children) => node('div', { classes: ['card'], children });
-  const rows = diff(
-    [card([node('h3')])],
-    [node('div', { classes: ['wrap'], children: [card([node('h3')])] })],
-  );
-  assert.deepEqual(rows, [
-    ['html > body > div > h3', '<element>', '<present>', '<missing>'],
-    ['html > body > div > div [.card]', '<element>', '<missing>', '<present>'],
+  const heading = () => node('h3');
+  assert.deepEqual(diff([card([heading()])], [card([node('div', { children: [heading()] })])]), [
+    wrapperAdded('html > body > div > div'),
+  ]);
+});
+
+test('an existing element that gains a card is not a wrapper, and is still compared', () => {
+  const panel = (color, ...children) =>
+    node('div', { classes: ['panel'], style: { color }, children: [para('lead'), ...children] });
+  assert.deepEqual(diff([panel(BLACK), box('card')], [panel(RED, box('card'))]), [
+    recoloured('html > body > div [.panel]'),
+    added('html > body > div > div [.card]'),
+    gone('html > body > div:nth-of-type(2) [.card]'),
+  ]);
+});
+
+const byId = (id, color = BLACK) => node('div', { id, style: { color } });
+
+test('one wrapper around two elements with ids is one line, and both pair', () => {
+  assert.deepEqual(diff([byId('a'), byId('b')], [wrap(byId('a', RED), byId('b', RED))]), [
+    wrapperAdded('html > body > div [.wrap]'),
+    recoloured('div#a'),
+    recoloured('div#b'),
+  ]);
+  assert.deepEqual(diff([wrap(byId('a'), byId('b'))], [byId('a', RED), byId('b', RED)]), [
+    wrapperGone('html > body > div [.wrap]'),
+    recoloured('div#a'),
+    recoloured('div#b'),
+  ]);
+});
+
+test('a wrapper removed from around an element with an id lists its other children', () => {
+  assert.deepEqual(diff([wrap(byId('a'), para('note'))], [byId('a')]), [
+    wrapperGone('html > body > div [.wrap]'),
+    gone('html > body > div > p [.note]'),
+  ]);
+});
+
+test('a wrapper around one element with an id and one without pairs both', () => {
+  assert.deepEqual(diff([byId('a'), box('card')], [wrap(byId('a', RED), box('card'))]), [
+    wrapperAdded('html > body > div [.wrap]'),
+    recoloured('div#a'),
+  ]);
+  assert.deepEqual(diff([wrap(byId('a'), box('card'))], [byId('a', RED), box('card')]), [
+    wrapperGone('html > body > div [.wrap]'),
+    recoloured('div#a'),
   ]);
 });
 
