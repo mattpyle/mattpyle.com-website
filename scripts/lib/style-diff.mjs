@@ -128,6 +128,10 @@ const SAME_ELEMENT = {
  */
 function matchWrapped(inner, innerGap, outer, outerGap, innerParent, outerParent) {
   const known = new Set(inner.map((n) => `${classKey(n)}|${tagTree(n)}`));
+  // A wrapper is new only when its side has more elements of its tag and classes than the other.
+  // Otherwise it is an existing element that gained a child, and its own styles need comparing.
+  const count = (nodes, key) => nodes.filter((n) => classKey(n) === key).length;
+  const isExtra = (n) => count(outer, classKey(n)) > count(inner, classKey(n));
   // Parents paired under different classes may be a wrapper paired with the element it holds.
   // A child with the bare parent's classes is then that parent one level down, not a new wrapper.
   const movedDown =
@@ -135,7 +139,7 @@ function matchWrapped(inner, innerGap, outer, outerGap, innerParent, outerParent
   const children = [];
   for (const wi of outerGap) {
     if (classKey(outer[wi]) === movedDown) continue;
-    if (known.has(`${classKey(outer[wi])}|${tagTree(outer[wi])}`)) continue;
+    if (!isExtra(outer[wi]) || known.has(`${classKey(outer[wi])}|${tagTree(outer[wi])}`)) continue;
     outer[wi].children.forEach((node, childIdx) => {
       if (!node.id) children.push({ wi, childIdx, node });
     });

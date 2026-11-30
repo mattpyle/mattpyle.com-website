@@ -188,6 +188,16 @@ test('a new element inside a card does not turn the card into a wrapper', () => 
   ]);
 });
 
+test('an existing element that gains a card is not a wrapper, and is still compared', () => {
+  const panel = (color, ...children) =>
+    node('div', { classes: ['panel'], style: { color }, children: [para('lead'), ...children] });
+  assert.deepEqual(diff([panel(BLACK), box('card')], [panel(RED, box('card'))]), [
+    recoloured('html > body > div [.panel]'),
+    added('html > body > div > div [.card]'),
+    gone('html > body > div:nth-of-type(2) [.card]'),
+  ]);
+});
+
 const byId = (id, color = BLACK) => node('div', { id, style: { color } });
 
 test('one wrapper around two elements with ids is one line, and both pair', () => {
