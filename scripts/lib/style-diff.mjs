@@ -229,7 +229,7 @@ export function alignChildren(B, A, bParent, aParent) {
       claimedA.add(ai);
       wrapped.add(A[ai]);
     }
-    wrapOps.push({ order, type, reportExtras: true, ...op });
+    wrapOps.push({ order, type, ...op });
   }
 
   function runWrapperPass() {
@@ -294,32 +294,41 @@ export function alignChildren(B, A, bParent, aParent) {
     const usedA = new Set();
     const gapOps = wrapOps.filter((op) => op.order > anchors[k][0] && op.order < anchors[k + 1][0]);
 
-    // Pass C: wrapper insert/remove around a direct child with matching tag#id.
+    // Pass C: wrapper insert/remove around direct children with matching tag#id. A wrapper that
+    // already holds one element takes its siblings too.
+    const idChild = (wrapper, node) =>
+      wrapper.children.findIndex((c) => c.id === node.id && c.tag === node.tag);
+    function addWrapOp(op) {
+      wrapOps.push(op);
+      gapOps.push(op);
+    }
     for (const bi of bGap) {
       if (usedB.has(bi) || !B[bi].id) continue;
-      for (const ai of aGap) {
-        if (usedA.has(ai)) continue;
-        const aChildIdx = A[ai].children.findIndex((c) => c.id === B[bi].id && c.tag === B[bi].tag);
-        if (aChildIdx !== -1) {
-          usedB.add(bi);
-          usedA.add(ai);
-          gapOps.push({ order: bi, type: 'wrap', aIdx: ai, matches: [{ bIdx: bi, aChildIdx }] });
-          break;
-        }
+      const held = wrapOps.find((op) => op.type === 'wrap' && idChild(A[op.aIdx], B[bi]) !== -1);
+      if (held) {
+        usedB.add(bi);
+        held.matches.push({ bIdx: bi, aChildIdx: idChild(A[held.aIdx], B[bi]) });
+        continue;
       }
+      const ai = aGap.find((i) => !usedA.has(i) && idChild(A[i], B[bi]) !== -1);
+      if (ai === undefined) continue;
+      usedB.add(bi);
+      usedA.add(ai);
+      addWrapOp({ order: bi, type: 'wrap', aIdx: ai, matches: [{ bIdx: bi, aChildIdx: idChild(A[ai], B[bi]) }] });
     }
     for (const ai of aGap) {
       if (usedA.has(ai) || !A[ai].id) continue;
-      for (const bi of bGap) {
-        if (usedB.has(bi)) continue;
-        const bChildIdx = B[bi].children.findIndex((c) => c.id === A[ai].id && c.tag === A[ai].tag);
-        if (bChildIdx !== -1) {
-          usedB.add(bi);
-          usedA.add(ai);
-          gapOps.push({ order: bi, type: 'unwrap', bIdx: bi, matches: [{ bChildIdx, aIdx: ai }] });
-          break;
-        }
+      const held = wrapOps.find((op) => op.type === 'unwrap' && idChild(B[op.bIdx], A[ai]) !== -1);
+      if (held) {
+        usedA.add(ai);
+        held.matches.push({ bChildIdx: idChild(B[held.bIdx], A[ai]), aIdx: ai });
+        continue;
       }
+      const bi = bGap.find((i) => !usedB.has(i) && idChild(B[i], A[ai]) !== -1);
+      if (bi === undefined) continue;
+      usedB.add(bi);
+      usedA.add(ai);
+      addWrapOp({ order: bi, type: 'unwrap', bIdx: bi, matches: [{ bChildIdx: idChild(B[bi], A[ai]), aIdx: ai }] });
     }
 
     // Pass D: same-tag pairing in document order (handles class renames like .wm-sr-only -> .sr-only).
@@ -494,12 +503,10 @@ export function diffTrees(beforeSnap, afterSnap, contextInfo) {
           const ac = aNode.children[aIdx];
           comparePair(wrapper.children[bChildIdx], ac, childPath(structuralPath, ac, aNode.children));
         }
-        if (op.reportExtras) {
-          wrapper.children.forEach((extra, ci) => {
-            if (op.matches.some((m) => m.bChildIdx === ci)) return;
-            recordElement(extra, wrapPath, wrapper.children, '<present>', '<missing>');
-          });
-        }
+        wrapper.children.forEach((extra, ci) => {
+          if (op.matches.some((m) => m.bChildIdx === ci)) return;
+          recordElement(extra, wrapPath, wrapper.children, '<present>', '<missing>');
+        });
       } else if (op.type === 'remove') {
         recordElement(bNode.children[op.bIdx], structuralPath, bNode.children, '<present>', '<missing>');
       } else if (op.type === 'insert') {

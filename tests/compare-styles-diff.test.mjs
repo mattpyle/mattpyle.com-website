@@ -188,6 +188,39 @@ test('a new element inside a card does not turn the card into a wrapper', () => 
   ]);
 });
 
+const byId = (id, color = BLACK) => node('div', { id, style: { color } });
+
+test('one wrapper around two elements with ids is one line, and both pair', () => {
+  assert.deepEqual(diff([byId('a'), byId('b')], [wrap(byId('a', RED), byId('b', RED))]), [
+    wrapperAdded('html > body > div [.wrap]'),
+    recoloured('div#a'),
+    recoloured('div#b'),
+  ]);
+  assert.deepEqual(diff([wrap(byId('a'), byId('b'))], [byId('a', RED), byId('b', RED)]), [
+    wrapperGone('html > body > div [.wrap]'),
+    recoloured('div#a'),
+    recoloured('div#b'),
+  ]);
+});
+
+test('a wrapper removed from around an element with an id lists its other children', () => {
+  assert.deepEqual(diff([wrap(byId('a'), para('note'))], [byId('a')]), [
+    wrapperGone('html > body > div [.wrap]'),
+    gone('html > body > div > p [.note]'),
+  ]);
+});
+
+test('a wrapper around one element with an id and one without pairs both', () => {
+  assert.deepEqual(diff([byId('a'), box('card')], [wrap(byId('a', RED), box('card'))]), [
+    wrapperAdded('html > body > div [.wrap]'),
+    recoloured('div#a'),
+  ]);
+  assert.deepEqual(diff([wrap(byId('a'), box('card'))], [byId('a', RED), box('card')]), [
+    wrapperGone('html > body > div [.wrap]'),
+    recoloured('div#a'),
+  ]);
+});
+
 test('a renamed class is no difference, and labels one that is', () => {
   assert.deepEqual(
     diff([node('div', { classes: ['wm-sr-only'] })], [node('div', { classes: ['sr-only'] })]),
