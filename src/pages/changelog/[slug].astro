@@ -129,11 +129,10 @@ const revisedOn = updated && updated.getTime() !== date.getTime() ? updated : nu
 </Layout>
 
 <style>
-  [data-module="article"] {
-    padding: 0 0 80px;
-  }
+  /* Zero bottom padding on `[data-module="article"]`, matching writing and fix-log
+     entries: `EntryNav` ends all three and `SiteFooter` owns the 96px/56px footer gap.
 
-  /* The prose overlay in global.css paints links and the blockquote rule in
+     The prose overlay in global.css paints links and the blockquote rule in
      WRITING blue, because it was written for the post page and a link inside a
      post belongs to that section. Constraint 7 makes the colour a statement
      about the section, so on this page it is the changelog's.
@@ -147,8 +146,4 @@ const revisedOn = updated && updated.getTime() !== date.getTime() ? updated : nu
     .prose :global(a:hover) { color: var(--changelog-hover); }
   }
   .prose :global(blockquote) { border-left-color: var(--changelog); }
-
-  @media (max-width: 720px) {
-    [data-module="article"] { padding: 0 0 56px; }
-  }
 </style>
