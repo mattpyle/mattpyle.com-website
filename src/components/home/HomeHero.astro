@@ -7,16 +7,10 @@
  * whole page lives here.
  *
  * THE HERO'S TYPE AND LAYOUT ARE `.rd-hero` IN global.css, shared with the other
- * eight heroes: the H1, the 32ch lede, the row, the right block's hairline shell
- * and the 720px collapse. What stays here is this hero's own right-block
- * content — the agent pointer — and the padding above the headline.
- *
- * RETRO RESTYLES THIS SAME MARKUP under
- * `html[data-appearance='retro'] [data-module='home-hero']` in retro.css. The
- * module prefix there is what buys those rules the one extra attribute they
- * need to outweigh the Astro-scoped selectors below, whose
- * `[data-astro-cid-…]` counts as a class. Nothing here is appearance-aware.
+ * heroes: the H1, the 32ch lede, the row and the 720px collapse. The right block
+ * is the shared `HeroAside` component (`@layer components` / `@layer themes`).
  */
+import HeroAside from '../HeroAside.astro';
 ---
 
 <section class="rd-section rd-hero hero" data-module="home-hero">
@@ -35,53 +29,11 @@
       This site is an experiment in building the web for its newest readers, and publishing what
       they see.
     </p>
-    <div class="hero-aside hero-agent">
-      <span class="hero-agent-copy">Reading this as an agent?<br />Start here.</span>
-      <a href="/llms.txt" class="hero-agent-link">llms.txt</a>
-    </div>
+    <HeroAside
+      inlineMobile
+      links={[{ href: '/llms.txt', label: 'llms.txt', section: 'agents' }]}
+    >
+      <Fragment slot="label">Reading this as an agent?<br />Start here.</Fragment>
+    </HeroAside>
   </div>
 </section>
-
-<style>
-  .hero { padding-top: 78px; }
-
-  .hero-agent { gap: 10px; }
-
-  .hero-agent-copy {
-    font-size: 17px;
-    color: var(--ink-5);
-  }
-
-  .hero-agent-link {
-    font-family: var(--font-mono-plex);
-    font-size: 19px;
-    color: var(--agents);
-  }
-
-  @media (hover: hover) {
-    .hero-agent-link:hover { color: var(--agents-hover); }
-  }
-
-  @media (max-width: 720px) {
-    .hero { padding-top: 40px; }
-
-    /* One inline row on mobile, per the 390px prototype. The shared collapse
-       stacks the block's children in a column; this hero is the one that wants
-       its label and link on one line. */
-    .hero .hero-agent {
-      flex-direction: row;
-      align-items: baseline;
-      flex-wrap: wrap;
-      gap: 14px;
-    }
-
-    .hero-agent-link {
-      display: inline-flex;
-      align-items: center;
-      min-height: 44px;
-      padding: 10px 0;
-      font-size: 18px;
-      white-space: nowrap;
-    }
-  }
-</style>

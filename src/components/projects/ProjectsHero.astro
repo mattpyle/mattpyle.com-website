@@ -12,8 +12,10 @@
  * a count or a label to fill the slot, so nothing else goes here.
  *
  * THE HERO'S TYPE AND LAYOUT ARE `.rd-hero` IN global.css: the H1, the 32ch
- * lede, the row, the right block's hairline shell and the 720px collapse.
+ * lede, the row and the 720px collapse. The right block is the shared
+ * `HeroAside` component (`@layer components` / `@layer themes`).
  */
+import HeroAside from '../HeroAside.astro';
 ---
 
 {/*
@@ -28,47 +30,15 @@
     <p class="hero-statement">
       Software experiments, some built on Temporal and some not. Hobby projects, not a portfolio.
     </p>
-    <div class="hero-aside hero-source">
-      <span class="hero-source-links">
-        <a
-          href="https://github.com/mattpyle"
-          class="link-projects"
-          target="_blank"
-          rel="noopener noreferrer"
-        >github.com/mattpyle<span class="sr-only"> (opens in a new tab)</span></a>
-      </span>
-    </div>
+    <HeroAside
+      links={[
+        {
+          href: 'https://github.com/mattpyle',
+          label: 'github.com/mattpyle',
+          section: 'projects',
+          external: true,
+        },
+      ]}
+    />
   </div>
 </div>
-
-<style>
-  .projects-hero { padding-top: 78px; }
-
-  .hero-source { gap: 10px; }
-
-  .hero-source-links {
-    display: flex;
-    column-gap: 20px;
-    font-family: var(--font-mono-plex);
-    font-size: 19px;
-  }
-
-  .link-projects { color: var(--projects); }
-  @media (hover: hover) {
-    .link-projects:hover { color: var(--projects-hover); }
-  }
-
-  @media (max-width: 720px) {
-    .projects-hero { padding-top: 40px; }
-
-    /* 44px tap targets, per the mobile spec. */
-    .hero-source-links a {
-      display: inline-flex;
-      align-items: center;
-      min-height: 44px;
-      padding: 10px 0;
-      font-size: 18px;
-      white-space: nowrap;
-    }
-  }
-</style>

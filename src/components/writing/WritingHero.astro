@@ -9,15 +9,10 @@
  * magenta.
  *
  * THE HERO'S TYPE AND LAYOUT ARE `.rd-hero` IN global.css: the H1, the 32ch
- * lede, the row, the right block's hairline shell and the 720px collapse. What
- * stays here is the subscribe block's own content and colours.
- *
- * RETRO RESTYLES THIS SAME MARKUP under
- * `html[data-appearance='retro'] [data-module='writing-hero']` in retro.css. The
- * module prefix there is what buys those rules the one extra attribute they
- * need to outweigh the Astro-scoped selectors below, whose
- * `[data-astro-cid-…]` counts as a class. Nothing here is appearance-aware.
+ * lede, the row and the 720px collapse. The subscribe block is the shared
+ * `HeroAside` component (`@layer components` / `@layer themes`).
  */
+import HeroAside from '../HeroAside.astro';
 ---
 
 {/*
@@ -37,53 +32,12 @@
       The subscribe block. Two real endpoints, each in the colour of what it
       serves: the feed is a writing surface, /llms.txt is an agent surface.
     */}
-    <div class="hero-aside hero-subscribe">
-      <span class="hero-subscribe-copy">Subscribe or read it as data.</span>
-      <span class="hero-subscribe-links">
-        <a href="/rss.xml" class="link-writing">rss.xml</a>
-        <a href="/llms.txt" class="link-agents">llms.txt</a>
-      </span>
-    </div>
+    <HeroAside
+      label="Subscribe or read it as data."
+      links={[
+        { href: '/rss.xml', label: 'rss.xml', section: 'writing' },
+        { href: '/llms.txt', label: 'llms.txt', section: 'agents' },
+      ]}
+    />
   </div>
 </div>
-
-<style>
-  .writing-hero { padding-top: 78px; }
-
-  .hero-subscribe { gap: 10px; }
-
-  .hero-subscribe-copy {
-    font-size: 17px;
-    color: var(--ink-5);
-  }
-
-  .hero-subscribe-links {
-    display: flex;
-    column-gap: 20px;
-    font-family: var(--font-mono-plex);
-    font-size: 19px;
-  }
-
-  .link-writing { color: var(--writing); }
-  @media (hover: hover) {
-    .link-writing:hover { color: var(--writing-hover); }
-  }
-  .link-agents { color: var(--agents); }
-  @media (hover: hover) {
-    .link-agents:hover { color: var(--agents-hover); }
-  }
-
-  @media (max-width: 720px) {
-    .writing-hero { padding-top: 40px; }
-
-    /* 44px tap targets, per the mobile spec. */
-    .hero-subscribe-links a {
-      display: inline-flex;
-      align-items: center;
-      min-height: 44px;
-      padding: 10px 0;
-      font-size: 18px;
-      white-space: nowrap;
-    }
-  }
-</style>

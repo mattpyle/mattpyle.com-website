@@ -1,0 +1,149 @@
+---
+/**
+ * Shared hero side block: the bordered block beside a page hero's statement.
+ *
+ * Holds four shapes through one structure: a label with monospace links, links alone
+ * (`ProjectsHero`), text or a timestamp alone (`fix-log`, `ActivityHero`), or a label with custom
+ * workbench controls passed through the default slot (`design-system`).
+ *
+ * Styled in `@layer components`, with one module-free Retro card treatment in `@layer themes`
+ * (`src/styles/retro.css`). Both outrank `@layer base` in `src/styles/global.css`, and `@layer
+ * themes` outranks `@layer components` at every viewport width.
+ */
+export interface HeroAsideLink {
+  href: string;
+  label: string;
+  /** Semantic colour for the link in Modern appearance. Required, no default. */
+  section: 'writing' | 'projects' | 'agents' | 'changelog';
+  /** Opens in a new tab with screen-reader hint. Use only for external destinations. */
+  external?: boolean;
+}
+
+interface Props {
+  /** Plain-text label. Use the `label` slot instead when the label contains markup (`<br />`, `<time>`). */
+  label?: string;
+  /** Optional monospace links styled in their section's semantic colour. */
+  links?: HeroAsideLink[];
+  /** Keep the label and link on one wrapping row at <=720px (`HomeHero` 390px prototype). */
+  inlineMobile?: boolean;
+  /** Optional extra class forwarded to the root `.hero-aside` element. */
+  class?: string;
+}
+
+const { label, links, inlineMobile = false, class: className } = Astro.props;
+const hasLabelSlot = Astro.slots.has('label');
+const hasLabel = Boolean(label) || hasLabelSlot;
+---
+
+<div
+  class:list={['hero-aside', className]}
+  data-inline-mobile={inlineMobile ? '' : undefined}
+>
+  {hasLabel && (
+    <span class="hero-aside-label">
+      {hasLabelSlot ? <slot name="label" /> : label}
+    </span>
+  )}
+  {links && links.length > 0 && (
+    <span class="hero-aside-links">
+      {links.map((item) => (
+        <a
+          href={item.href}
+          class="hero-aside-link"
+          data-section={item.section}
+          target={item.external ? '_blank' : undefined}
+          rel={item.external ? 'noopener noreferrer' : undefined}
+        >
+          {item.label}
+          {item.external && <span class="sr-only"> (opens in a new tab)</span>}
+        </a>
+      ))}
+    </span>
+  )}
+  <slot />
+</div>
+
+<style>
+  @layer components {
+    .hero-aside {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      border-left: 1px solid var(--rule);
+      padding-left: 20px;
+    }
+
+    .hero-aside-label {
+      font-size: 17px;
+      color: var(--ink-5);
+    }
+
+    .hero-aside-links {
+      display: flex;
+      flex-wrap: wrap;
+      column-gap: 20px;
+      font-family: var(--font-mono-plex);
+      font-size: 19px;
+    }
+
+    /* `break-word` wraps long URLs (such as Steward's endpoint) at narrow widths without lowering
+       the link's min-content width, so short tokens like `llms.txt` stay intact. */
+    .hero-aside-link {
+      --hero-aside-link-color: var(--ink);
+      --hero-aside-link-hover: var(--ink);
+      color: var(--hero-aside-link-color);
+      overflow-wrap: break-word;
+    }
+
+    .hero-aside-link[data-section='writing'] {
+      --hero-aside-link-color: var(--writing);
+      --hero-aside-link-hover: var(--writing-hover);
+    }
+
+    .hero-aside-link[data-section='projects'] {
+      --hero-aside-link-color: var(--projects);
+      --hero-aside-link-hover: var(--projects-hover);
+    }
+
+    .hero-aside-link[data-section='agents'] {
+      --hero-aside-link-color: var(--agents);
+      --hero-aside-link-hover: var(--agents-hover);
+    }
+
+    .hero-aside-link[data-section='changelog'] {
+      --hero-aside-link-color: var(--changelog);
+      --hero-aside-link-hover: var(--changelog-hover);
+    }
+
+    @media (hover: hover) {
+      .hero-aside-link:hover {
+        color: var(--hero-aside-link-hover);
+      }
+    }
+
+    @media (max-width: 720px) {
+      .hero-aside {
+        padding-left: 16px;
+      }
+
+      /* One inline row on mobile, per the 390px prototype. The shared collapse stacks the block's
+         children in a column; HomeHero is the one that wants its label and link on one line.
+         Keeps gap: 14px and align-items: baseline. */
+      .hero-aside[data-inline-mobile] {
+        flex-direction: row;
+        align-items: baseline;
+        flex-wrap: wrap;
+        gap: 14px;
+      }
+
+      /* 44px tap targets on every small in-content link, per the mobile spec. */
+      .hero-aside-link {
+        display: inline-flex;
+        align-items: center;
+        min-height: 44px;
+        padding: 10px 0;
+        font-size: 18px;
+      }
+    }
+  }
+</style>

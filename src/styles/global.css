@@ -691,10 +691,12 @@
    land where a component's own two-class selector can still beat them — which
    is how ChangelogHero pins its 52px H1 and ScorecardHero its lede margin.
 
-   The right block is `.hero-aside` on every page, beside the component's own
-   class: a shared hook, so the next hero (the /audit page is the tenth) takes
-   the rule instead of copying one. Retro selects the component's class, never
-   this one, so its per-module treatments are untouched. */
+   The right block is rendered by `src/components/HeroAside.astro` (`@layer
+   components`, with its Retro treatment in `@layer themes` in `retro.css`). */
+.rd-hero {
+  padding-top: 78px;
+}
+
 .rd-hero h1 {
   margin: 0;
   animation: riseIn .7s ease .05s both;
@@ -738,31 +740,20 @@
   color: var(--ink-2);
 }
 
-/* The shell only: the hairline that separates the block from the lede and the
-   column it stacks its own content in. Gaps, type and colour stay with the
-   component, because the blocks are different things — a subscribe pair, a
-   rendered-at stamp, an endpoint. */
-.rd-hero .hero-aside {
-  display: flex;
-  flex-direction: column;
-  border-left: 1px solid var(--rule);
-  padding-left: 20px;
-}
-
 /* ONE collapse, at the sitewide 720px. The grid heroes stacked at 900px and
    1000px, which is why /activity and /webmcp needed a left-rule-to-top-rule
    swap and /about and /steward a second lede width: a two-column hero that
    stacks early has a band of widths to dress. A hero that stacks with the rest
    of the page does not. */
 @media (max-width: 720px) {
+  .rd-hero { padding-top: 40px; }
+
   .rd-hero .hero-row {
     flex-direction: column;
     align-items: stretch;
     gap: 28px;
     margin-top: 28px;
   }
-
-  .rd-hero .hero-aside { padding-left: 16px; }
 
   :where(html:not([data-appearance='retro'])) body.skin-redesign .rd-hero h1 {
     font-size: 68px;
