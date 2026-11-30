@@ -34,7 +34,7 @@ test.use({ hasTouch: true, isMobile: true, viewport: { width: 412, height: 839 }
 const ROWS = [
   { name: 'reach row', path: '/about/', selector: '.reach-card', holdsHover: true },
   { name: 'rail link', path: '/about/', selector: '.rail-value a', holdsHover: true },
-  { name: 'list row', path: '/writing/', selector: '.row', holdsHover: true },
+  { name: 'list row', path: '/writing/', selector: '.list-row', holdsHover: true },
   { name: 'entry step', path: `/changelog/${CHANGELOG_ENTRY}/`, selector: '.entry-step', holdsHover: true },
   { name: 'project card', path: '/projects/', selector: 'a.card', holdsHover: false },
 ];
@@ -88,7 +88,7 @@ function liveHoverRules(page: Page, selector: string) {
         } else if (rule instanceof CSSStyleRule) {
           if (!rule.selectorText.includes(':hover')) continue;
           // Hovering an ancestor of the row is not a tap on the row, so only the selector's last
-          // compound and the row's own subtree count: `.row:hover .row-title`, not `main:hover a`.
+          // compound and the row's own subtree count: `.list-row:hover .list-row-title`, not `main:hover a`.
           const resting = rule.selectorText.replaceAll(':hover', '');
           const applies = elements.some(el => {
             try {

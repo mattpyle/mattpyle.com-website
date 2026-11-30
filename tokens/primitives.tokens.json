@@ -320,8 +320,8 @@
       },
       "row-title": {
         "$type": "dimension",
-        "$value": "34px",
-        "$description": "Primary writing archive row titles (27px under 720px)."
+        "$value": "30px",
+        "$description": "Dated list row titles across /, /writing, /changelog, and /fix-log (25px under 720px)."
       },
       "entry-h1": {
         "$type": "dimension",

@@ -904,8 +904,8 @@
       "path": "font.size.row-title",
       "name": "row-title",
       "cssVar": "--font-size-row-title",
-      "value": "34px",
-      "description": "Primary writing archive row titles (27px under 720px)."
+      "value": "30px",
+      "description": "Dated list row titles across /, /writing, /changelog, and /fix-log (25px under 720px)."
     },
     {
       "path": "font.size.entry-h1",

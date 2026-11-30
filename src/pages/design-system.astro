@@ -14,9 +14,12 @@
  * pages pay zero CSS overhead.
  */
 import Layout from '../layouts/Layout.astro';
+import EmptyState from '../components/EmptyState.astro';
 import EntryNav from '../components/EntryNav.astro';
 import FilterPills from '../components/FilterPills.astro';
 import HeroAside from '../components/HeroAside.astro';
+import ListGroup from '../components/ListGroup.astro';
+import ListRow from '../components/ListRow.astro';
 import SectionHeading from '../components/SectionHeading.astro';
 import designTokens from '../data/design-tokens.generated.json';
 import '../styles/workbench-swatches.css';
@@ -369,6 +372,49 @@ const exceptions = [
             ]}
           />
           <HeroAside label="Rendered 29 Nov 2026, 12:00 UTC" />
+        </div>
+      </div>
+
+      <div class="ds-subgroup">
+        <h3>Dated list rows &amp; year groups (<code>ListGroup.astro</code> &amp; <code>ListRow.astro</code>)</h3>
+        <div class="ds-component-stage">
+          <ListGroup year="2026" count="2 entries">
+            <ListRow
+              href="#components"
+              date={new Date('2026-11-29T00:00:00Z')}
+              dateLabel="29 Nov 2026"
+              title="Three-column writing archive row"
+              summary="Date, title, summary, and semantic read-length metadata in the trailing column."
+              meta="6 min"
+              metaSection="writing"
+            />
+            <ListRow
+              href="#components"
+              date={new Date('2026-11-28T00:00:00Z')}
+              dateLabel="28 Nov 2026"
+              title="Three-column changelog row with stacked metadata"
+              summary="Primary type carries semantic colour in both appearances beside a muted significance line."
+              meta="launch"
+              metaSection="changelog"
+              metaSecondary="major"
+            />
+          </ListGroup>
+          <ListGroup>
+            <ListRow
+              href="#components"
+              date={new Date('2026-11-27T00:00:00Z')}
+              dateLabel="27 Nov 2026"
+              title="Two-column homepage writing row"
+              summary="Omits the year header and trailing metadata column for homepage excerpts."
+            />
+          </ListGroup>
+        </div>
+      </div>
+
+      <div class="ds-subgroup">
+        <h3>Empty state (<code>EmptyState.astro</code>)</h3>
+        <div class="ds-component-stage">
+          <EmptyState message="More writing coming soon." />
         </div>
       </div>
 
@@ -731,7 +777,7 @@ const exceptions = [
   .ds-specimen--heading-3 { font-family: var(--ds-font-heading); font-size: var(--font-size-heading-3); font-weight: 700; line-height: 1.25; }
   .ds-specimen--heading-2 { font-family: var(--ds-font-heading); font-size: var(--font-size-heading-2); font-weight: 700; line-height: 1.2; letter-spacing: -.02em; }
   .ds-specimen--prose-h2  { font-family: var(--ds-font-heading); font-size: var(--font-size-prose-h2); font-weight: 700; line-height: 1.2; letter-spacing: -.025em; }
-  .ds-specimen--row-title { font-family: var(--ds-font-heading); font-size: var(--font-size-row-title); font-weight: 500; line-height: 1.14; letter-spacing: -.025em; }
+  .ds-specimen--row-title { font-family: var(--ds-font-heading); font-size: var(--font-size-row-title); font-weight: 500; line-height: 1.16; letter-spacing: -.025em; }
   .ds-specimen--entry-h1  { font-family: var(--ds-font-heading); font-size: var(--font-size-entry-h1); font-weight: 700; line-height: 1.04; letter-spacing: -.035em; }
   .ds-specimen--stat      { font-family: var(--ds-font-heading); font-size: var(--font-size-stat); font-weight: 800; line-height: .9; font-variant-numeric: tabular-nums; }
   .ds-specimen--hero-h1   { font-family: var(--ds-font-heading); font-size: clamp(48px, 8vw, 110px); font-weight: 700; line-height: .95; letter-spacing: -.04em; }

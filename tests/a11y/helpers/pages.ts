@@ -58,9 +58,9 @@ export const PAGES: PageSpec[] = [
     // appearance-specific is retro-only FURNITURE — the marquee, the counter and
     // the guest book block — which is display: none in modern and so absent from
     // the tree these rows capture.
-    snapshotKeepFirst: ['.writing .row', '.projects .card', '.changelog .row'],
+    snapshotKeepFirst: ['.writing .list-row', '.projects .card', '.changelog .row'],
     snapshotRedact: [
-      '.writing .row',
+      '.writing .list-row',
       '.projects .card',
       '.changelog .row',
       // Every scorecard run rewrites these three, and /scorecard's own golden
@@ -92,9 +92,9 @@ export const PAGES: PageSpec[] = [
     // ONE TREE as of 2026-08-29 (one-dom phase 3): the legacy ArticleList and its
     // tag FilterPills radiogroup are deleted, so these selectors are the whole
     // page body in either appearance.
-    snapshotKeepFirst: ['.archive .row'],
+    snapshotKeepFirst: ['.archive .list-row'],
     // The year header carries a post COUNT, which every published post changes.
-    snapshotRedact: ['.archive .row', '.archive .year-head'],
+    snapshotRedact: ['.archive .list-row', '.archive .list-group-head'],
   },
   {
     name: 'projects-index',
@@ -116,8 +116,8 @@ export const PAGES: PageSpec[] = [
     // with them — including a stale `.year-rule` entry the ledger never
     // rendered under that name.
     snapshotKeepFirst: [
-      '[data-module="changelog-log"] .log-row',
-      '[data-module="changelog-log"] .year-group',
+      '[data-module="changelog-log"] .list-row',
+      '[data-module="changelog-log"] .list-group',
     ],
     // ONLY THE ROWS ARE REDACTED. Three regions on this page carry a COUNT that
     // every published entry changes — the hero's "N entries, latest …" line,
@@ -128,7 +128,7 @@ export const PAGES: PageSpec[] = [
     // steward.aria.yml holds its own counts. See the note in that golden's
     // sibling spec about what a forced regeneration does to them.
     snapshotRedact: [
-      '[data-module="changelog-log"] .log-row',
+      '[data-module="changelog-log"] .list-row',
       '.filter-status',
     ],
   },
@@ -178,15 +178,15 @@ export const PAGES: PageSpec[] = [
     path: '/fix-log',
     why: 'Index template: the year-grouped fix rows under the hero, read by both appearances',
     snapshotKeepFirst: [
-      '[data-module="fixlog-log"] .row',
-      '[data-module="fixlog-log"] .year-group',
+      '[data-module="fixlog-log"] .list-row',
+      '[data-module="fixlog-log"] .list-group',
     ],
     // Rows, year heads and the hero's "N fixes, latest ..." line change every time a fix ships.
     // The golden guards the template's shape (a link per row holding a date, a title and a
     // lead), not the log's contents.
     snapshotRedact: [
-      '[data-module="fixlog-log"] .row',
-      '[data-module="fixlog-log"] .year',
+      '[data-module="fixlog-log"] .list-row',
+      '[data-module="fixlog-log"] .list-group-year',
       '.hero-aside-label',
     ],
   },
