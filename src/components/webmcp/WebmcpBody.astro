@@ -45,6 +45,8 @@
  */
 import { ORIGIN_TRIAL_EXPIRY, WEBMCP_PAGE_TOOLS, WEBMCP_VERIFIED } from '../../data/webmcp-catalog.mjs';
 import SectionHeading from '../SectionHeading.astro';
+import CodePanel from '../CodePanel.astro';
+import DataTable from '../DataTable.astro';
 
 interface Field {
   name: string;
@@ -167,13 +169,7 @@ const IDLE_COMMENT = '// Nothing has been called yet.';
               pipeline puts around every prose table.
             */}
             {entry.fields.length > 0 && (
-              <div
-                class="schema-scroll"
-                role="region"
-                aria-label={`Inputs for ${entry.name}`}
-                tabindex="0"
-              >
-                <table class="schema-table">
+                <DataTable class="schema-table" scrollLabel={`Inputs for ${entry.name}`}>
                   <thead>
                     <tr>
                       <th scope="col" class="c-name">Input</th>
@@ -185,15 +181,14 @@ const IDLE_COMMENT = '// Nothing has been called yet.';
                   <tbody>
                     {entry.fields.map(field => (
                       <tr>
-                        <td class="c-name">{field.name}</td>
+                        <td class="c-name cell-lead">{field.name}</td>
                         <td class="c-type">{field.type}</td>
                         <td class="c-req">{field.required ? 'Yes' : 'No'}</td>
                         <td class="c-cons">{field.constraints}</td>
                       </tr>
                     ))}
                   </tbody>
-                </table>
-              </div>
+                </DataTable>
             )}
 
             <div class="tool-returns">
@@ -206,17 +201,7 @@ const IDLE_COMMENT = '// Nothing has been called yet.';
                 <span>How an agent calls it</span>
                 <button type="button" class="copy-button" data-copy={entry.snippet} disabled>Copy</button>
               </p>
-              {/* Focusable because it scrolls horizontally: the longer snippets overflow the
-                  column and must never wrap mid-token, so a keyboard user needs to be able to
-                  scroll it (axe: scrollable-region-focusable). */}
-              <div
-                class="snippet-body"
-                role="region"
-                aria-label={`Snippet: how an agent calls ${entry.name}`}
-                tabindex="0"
-              >
-                <pre><code>{entry.snippet}</code></pre>
-              </div>
+              <CodePanel><code>{entry.snippet}</code></CodePanel>
             </div>
           </div>
 
@@ -413,7 +398,7 @@ const IDLE_COMMENT = '// Nothing has been called yet.';
   }
 
   /* Code literals are the only place monospace appears in running text. */
-  code {
+  code:where(:not(.code-panel code)) {
     font-family: var(--font-mono-plex);
     font-size: .85em;
     background: var(--surface);
@@ -559,16 +544,9 @@ const IDLE_COMMENT = '// Nothing has been called yet.';
     text-wrap: pretty;
   }
 
-  .schema-scroll {
-    overflow-x: auto;
-    margin-top: 4px;
-  }
+  .tool-def :global(.data-table-scroll) { margin-top: 4px; }
 
-  .schema-table {
-    width: 100%;
-    border-collapse: collapse;
-    table-layout: fixed;
-  }
+  .schema-table { table-layout: fixed; }
 
   /* `overflow-wrap` on the header row as well as the body. With `table-layout:
      fixed` a column is exactly as wide as its percentage says, and "Constraints"
@@ -576,31 +554,10 @@ const IDLE_COMMENT = '// Nothing has been called yet.';
      out of their cells and past the page. Breaking a header word is ugly and is
      the last resort: the ≤720px block below hands the table back to auto layout
      first, so the break only happens if even that cannot fit. */
-  .schema-table th {
-    text-align: left;
-    font-weight: 400;
-    font-size: 17px;
-    color: var(--ink-6);
-    padding: 0 0 10px 20px;
-    border-bottom: 1px solid var(--rule);
-    overflow-wrap: anywhere;
-  }
+  .schema-table th,
+  .schema-table td { overflow-wrap: anywhere; }
 
-  .schema-table td {
-    font-size: 18px;
-    color: var(--ink-6);
-    padding: 12px 0 12px 20px;
-    border-bottom: 1px solid var(--track);
-    overflow-wrap: anywhere;
-  }
-
-  .schema-table .c-name {
-    padding-left: 0;
-    font-family: var(--font-mono-plex);
-    font-size: 17px;
-  }
-
-  .schema-table td.c-name { color: var(--ink); }
+  .schema-table .c-name { font-family: var(--font-mono-plex); }
 
   .schema-table .c-type,
   .schema-table .c-req { width: 16%; }
@@ -655,35 +612,6 @@ const IDLE_COMMENT = '// Nothing has been called yet.';
   .copy-button:disabled {
     color: var(--ink-6);
     cursor: default;
-  }
-
-  .snippet-body {
-    /* `scroll`, not the `auto` the rest of the site uses for code blocks: the snippet is rewritten
-       live from the controls, so with `auto` the scrollbar appears and disappears as you type and
-       the whole card jogs. Reserving the track keeps the panel a constant height. Costs nothing on
-       platforms with overlay scrollbars, where it never took space to begin with. Same call, and
-       the same reason, as the legacy console's snippet pane. */
-    overflow-x: scroll;
-    background: var(--surface);
-    border: 1px solid var(--rule);
-    border-radius: var(--radius);
-  }
-
-  .snippet-body pre {
-    margin: 0;
-    padding: 16px 18px;
-  }
-
-  .snippet-body code {
-    font-family: var(--font-mono-plex);
-    font-size: 15.5px;
-    line-height: 1.6;
-    color: var(--ink-2);
-    background: none;
-    border: 0;
-    border-radius: 0;
-    padding: 0;
-    white-space: pre;
   }
 
   /* ── Band 4: the demonstration column ───────────────────────────────────── */
@@ -841,10 +769,7 @@ const IDLE_COMMENT = '// Nothing has been called yet.';
     padding: 16px 18px;
   }
 
-  /* The two scrollable regions are focusable divs, so the redesign's blanket focus ring — which
-     reaches `a` and `button` — does not cover them. */
-  .output-body:focus-visible,
-  .snippet-body:focus-visible {
+  .output-body:focus-visible {
     outline: 2px solid var(--ink);
     outline-offset: 3px;
   }
@@ -1070,9 +995,7 @@ const IDLE_COMMENT = '// Nothing has been called yet.';
        width, where 16% of 460px is room enough for "Required"; at 320px the
        same 16% is 45px and the word does not fit at any padding. Auto layout
        sizes each column to what it holds, which is what makes the four columns
-       land inside 280px. `.c-name` is restated rather than left to specificity:
-       the flush-left first column is the alignment the mono identifiers read
-       against, and it should not depend on which of two rules wins. */
+       land inside 280px. */
     .schema-table { table-layout: auto; }
 
     /* Auto layout alone still squeezes: the table is `width: 100%` of a 265px card, and
@@ -1089,11 +1012,6 @@ const IDLE_COMMENT = '// Nothing has been called yet.';
     .schema-table .c-type,
     .schema-table .c-req,
     .schema-table .c-cons { width: auto; }
-
-    .schema-table th,
-    .schema-table td { padding-left: 10px; }
-
-    .schema-table .c-name { padding-left: 0; }
 
     /* 44px minimum on every run control and input, per the mobile spec. */
     .demo-input,

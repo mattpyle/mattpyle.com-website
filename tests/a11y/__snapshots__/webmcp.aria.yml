@@ -65,8 +65,7 @@
       - paragraph:
         - text: How an agent calls it
         - button "Copy"
-      - 'region "Snippet: how an agent calls describe_site"':
-        - code: "const tool = (await document.modelContext.getTools()).find(t => t.name === 'describe_site'); await document.modelContext.executeTool(tool, {});"
+      - code: "const tool = (await document.modelContext.getTools()).find(t => t.name === 'describe_site'); await document.modelContext.executeTool(tool, {});"
       - paragraph: No inputs. Call it as-is.
       - button "Run describe_site"
       - paragraph:

@@ -62,8 +62,7 @@
       - code: /robots.txt
       - text: is fetched without asking. Anything you disallow is reported as “not checked”, never as a finding against your site.
     - heading "How to refuse it" [level=3]
-    - region "How to refuse it":
-      - code: "User-agent: steward-audit Disallow: /"
+    - code: "User-agent: steward-audit Disallow: /"
     - paragraph: One audit then costs you one request — robots.txt, read once. Nothing else about how this site treats you changes.
   - region "What Steward is":
     - heading "What Steward is" [level=2]
@@ -181,55 +180,54 @@
         - text: .
       - text: Matt works at Temporal, so that is disclosure as much as it is a credit.
     - text: Fast audit
-    - region "Fast audit":
-      - code: "curl -sS https://www.mattpyle.com/mcp \\ -H 'Content-Type: application/json' \\ -H 'Accept: application/json, text/event-stream' \\ -d '{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\", \"params\":{\"name\":\"audit_site\",\"arguments\":{\"url\":\"example.com\"}}}'"
+    - code: "curl -sS https://www.mattpyle.com/mcp \\ -H 'Content-Type: application/json' \\ -H 'Accept: application/json, text/event-stream' \\ -d '{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\", \"params\":{\"name\":\"audit_site\",\"arguments\":{\"url\":\"example.com\"}}}'"
     - text: Deep audit
-    - region "Deep audit":
-      - code: "curl -sS https://www.mattpyle.com/mcp \\ -H 'Content-Type: application/json' \\ -H 'Accept: application/json, text/event-stream' \\ -d '{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\", \"params\":{\"name\":\"deep_audit\",\"arguments\":{\"url\":\"example.com\"}}}'"
+    - code: "curl -sS https://www.mattpyle.com/mcp \\ -H 'Content-Type: application/json' \\ -H 'Accept: application/json, text/event-stream' \\ -d '{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\", \"params\":{\"name\":\"deep_audit\",\"arguments\":{\"url\":\"example.com\"}}}'"
     - text: Rate limits
-    - table "Rate limits":
-      - rowgroup:
-        - row "Tier Scope Cap Window":
-          - columnheader "Tier"
-          - columnheader "Scope"
-          - columnheader "Cap"
-          - columnheader "Window"
-      - rowgroup:
-        - row /Fast Per caller \d+ One hour/:
-          - cell "Fast"
-          - cell "Per caller"
-          - cell /\d+/
-          - cell "One hour"
-        - row /Fast Everyone together \d+ One UTC day/:
-          - cell "Fast"
-          - cell "Everyone together"
-          - cell /\d+/
-          - cell "One UTC day"
-        - row /Deep Per caller \d+ One UTC day/:
-          - cell "Deep"
-          - cell "Per caller"
-          - cell /\d+/
-          - cell "One UTC day"
-        - row /Deep Everyone together \d+ One UTC day/:
-          - cell "Deep"
-          - cell "Everyone together"
-          - cell /\d+/
-          - cell "One UTC day"
-        - row /Consultant session Per caller \d+ One UTC day/:
-          - cell "Consultant session"
-          - cell "Per caller"
-          - cell /\d+/
-          - cell "One UTC day"
-        - row /Consultant session Everyone together \d+ One UTC day/:
-          - cell "Consultant session"
-          - cell "Everyone together"
-          - cell /\d+/
-          - cell "One UTC day"
-        - row /Read \(get_audit\) Per caller \d+ One minute/:
-          - cell "Read (get_audit)"
-          - cell "Per caller"
-          - cell /\d+/
-          - cell "One minute"
+    - region "Rate limits":
+      - table "Rate limits":
+        - rowgroup:
+          - row "Tier Scope Cap Window":
+            - columnheader "Tier"
+            - columnheader "Scope"
+            - columnheader "Cap"
+            - columnheader "Window"
+        - rowgroup:
+          - row /Fast Per caller \d+ One hour/:
+            - cell "Fast"
+            - cell "Per caller"
+            - cell /\d+/
+            - cell "One hour"
+          - row /Fast Everyone together \d+ One UTC day/:
+            - cell "Fast"
+            - cell "Everyone together"
+            - cell /\d+/
+            - cell "One UTC day"
+          - row /Deep Per caller \d+ One UTC day/:
+            - cell "Deep"
+            - cell "Per caller"
+            - cell /\d+/
+            - cell "One UTC day"
+          - row /Deep Everyone together \d+ One UTC day/:
+            - cell "Deep"
+            - cell "Everyone together"
+            - cell /\d+/
+            - cell "One UTC day"
+          - row /Consultant session Per caller \d+ One UTC day/:
+            - cell "Consultant session"
+            - cell "Per caller"
+            - cell /\d+/
+            - cell "One UTC day"
+          - row /Consultant session Everyone together \d+ One UTC day/:
+            - cell "Consultant session"
+            - cell "Everyone together"
+            - cell /\d+/
+            - cell "One UTC day"
+          - row /Read \(get_audit\) Per caller \d+ One minute/:
+            - cell "Read (get_audit)"
+            - cell "Per caller"
+            - cell /\d+/
+            - cell "One minute"
     - paragraph:
       - text: A refusal is a JSON-RPC error with a
       - code: Retry-After

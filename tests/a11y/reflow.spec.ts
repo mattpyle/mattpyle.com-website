@@ -8,7 +8,7 @@ import { installPageLoadCounter, gotoSettled } from './helpers/settle';
  *
  * The assertion is on the document, not on individual elements: a container that
  * scrolls horizontally on its own is explicitly allowed by 1.4.10 (and this site
- * relies on it — the /webmcp agent snippets must not wrap mid-token). What fails
+ * relies on it — the /webmcp schema tables scroll in their own wrapper). What fails
  * the criterion is the page itself scrolling sideways.
  *
  * Every page runs modern at 320 and 375, then retro at 320, 375, 442 and 456.

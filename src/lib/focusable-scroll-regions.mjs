@@ -22,9 +22,7 @@
  * table inside it stays a table. `tabindex` moves with the scrolling: it belongs on the
  * element that actually scrolls, so a keyboard user reaching it can move the content.
  *
- * No `role="region"` and no accessible name here. Those belong to the hand-written page
- * snippets that sit under a heading they can be labelled from (see
- * src/components/steward/StewardBody.astro); a prose block has no such name to give, and
+ * No `role="region"` and no accessible name here: a prose block has no such name to give, and
  * a region with no name is worse than no region. The focus ring is already site-wide: the
  * `[tabindex]:focus-visible` rules in global.css and retro.css cover a focused `pre` or
  * table wrapper in both appearances without a rule of their own.

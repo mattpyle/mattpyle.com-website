@@ -99,7 +99,7 @@ const READ_ACTIVE = () => {
   }
 
   // The focus ring is not always on the focused element. /webmcp's scrollable
-  // output and snippet panels null their own outline and paint it on the frame
+  // output panel nulls its own outline and paints it on the frame
   // via `:has(.output-body:focus-visible)`, because the ring has to land on
   // parchment rather than on the near-black LCD ground. So walk a few ancestors.
   let ring = false;

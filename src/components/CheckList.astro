@@ -1,0 +1,26 @@
+---
+/**
+ * The list that holds `CheckRow` items.
+ * Styled in `@layer components`, with the Retro rules in `src/styles/retro.css`.
+ */
+interface Props {
+  labelledby: string;
+}
+
+const { labelledby } = Astro.props;
+---
+
+<ul class="check-rows" role="list" aria-labelledby={labelledby}>
+  <slot />
+</ul>
+
+<style>
+  @layer components {
+    .check-rows {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      border-bottom: 1px solid var(--rule-2);
+    }
+  }
+</style>

@@ -1,0 +1,71 @@
+---
+/**
+ * A table with a header row. The page passes `thead` and `tbody`.
+ * Cell classes: `num` aligns right, `cell-lead` and `cell-second` set a stronger ink.
+ * `scrollLabel` or `scrollLabelledby` adds a named, focusable scroll wrapper.
+ * Column widths and layout stay with the page.
+ * Styled in `@layer components`, with the Retro rules in `src/styles/retro.css`.
+ */
+import type { HTMLAttributes } from 'astro/types';
+
+interface Props extends HTMLAttributes<'table'> {
+  scrollLabel?: string;
+  scrollLabelledby?: string;
+}
+
+const { scrollLabel, scrollLabelledby, class: className, ...attrs } = Astro.props;
+---
+
+{scrollLabel || scrollLabelledby ? (
+  <div class="data-table-scroll" role="region" tabindex="0" aria-label={scrollLabel} aria-labelledby={scrollLabelledby}>
+    <table class:list={['data-table', className]} {...attrs}>
+      <slot />
+    </table>
+  </div>
+) : (
+  <table class:list={['data-table', className]} {...attrs}>
+    <slot />
+  </table>
+)}
+
+<style>
+  @layer components {
+    .data-table-scroll { overflow-x: auto; }
+
+    .data-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .data-table :global(th) {
+      text-align: left;
+      font-weight: 400;
+      font-size: 17px;
+      color: var(--ink-6);
+      padding: 0 0 10px;
+      border-bottom: 1px solid var(--rule-2);
+    }
+
+    .data-table :global(td) {
+      font-size: 18px;
+      color: var(--ink-6);
+      padding: 12px 0;
+      border-bottom: 1px solid var(--track);
+    }
+
+    .data-table :global(th + th),
+    .data-table :global(td + td) { padding-left: 20px; }
+
+    .data-table :global(.num) { text-align: right; }
+
+    .data-table :global(td.cell-lead) { color: var(--ink); }
+
+    .data-table :global(td.cell-second) { color: var(--ink-2); }
+
+    @media (max-width: 720px) {
+      .data-table :global(th + th),
+      .data-table :global(td + td) { padding-left: 12px; }
+    }
+  }
+</style>

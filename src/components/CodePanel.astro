@@ -1,0 +1,35 @@
+---
+/**
+ * A wrapping panel for code and other literal text. The page passes its `<code>` or text.
+ * Styled in `@layer components`, with the Retro rules in `src/styles/retro.css`.
+ */
+---
+
+<pre class="code-panel"><slot /></pre>
+
+<style>
+  @layer components {
+    .code-panel {
+      margin: 0;
+      padding: 16px 18px;
+      background: var(--surface);
+      border: 1px solid var(--rule);
+      border-radius: var(--radius);
+      font-family: var(--font-mono-plex);
+      font-size: 15.5px;
+      line-height: 1.6;
+      color: var(--ink-2);
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+    }
+
+    .code-panel :global(code) {
+      font: inherit;
+      color: inherit;
+      background: none;
+      border: 0;
+      border-radius: 0;
+      padding: 0;
+    }
+  }
+</style>

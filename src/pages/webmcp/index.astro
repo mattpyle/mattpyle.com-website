@@ -298,7 +298,7 @@ const breadcrumbs = [
 
       // The snippet panel lives outside the console, in the same card.
       const card = root.closest('.tool-card');
-      const snippetCode = card?.querySelector('.snippet-body code') ?? null;
+      const snippetCode = card?.querySelector('.snippet-frame code') ?? null;
       const copyButton = card?.querySelector<HTMLButtonElement>('.copy-button') ?? null;
 
       // Idle state. The status word is only made a live region AFTER this swap, so the

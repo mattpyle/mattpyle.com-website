@@ -1,0 +1,99 @@
+---
+/**
+ * One audit check: its name, its description (the default slot) and its weight.
+ * The `status` slot holds a result mark and widens the right-hand column.
+ * Styled in `@layer components`, with the Retro rules in `src/styles/retro.css`.
+ */
+interface Props {
+  title: string;
+  severity: string;
+}
+
+const { title, severity } = Astro.props;
+const result = Astro.slots.has('status');
+---
+
+<li class:list={['check-row', { 'check-row--result': result }]}>
+  <span class="check-text">
+    <b class="check-name">{title}</b>
+    <span class="check-detail"><slot /></span>
+  </span>
+  {result ? (
+    <span class="check-verdict">
+      <slot name="status" />
+      <span class="check-weight"><span class="sr-only">(weight:</span> {severity}<span class="sr-only">)</span></span>
+    </span>
+  ) : (
+    <span class="check-weight"><span class="sr-only">(weight:</span> {severity}<span class="sr-only">)</span></span>
+  )}
+</li>
+
+<style>
+  @layer components {
+    .check-row {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 90px;
+      gap: 24px;
+      align-items: baseline;
+      padding: 16px 0;
+      border-top: 1px solid var(--track);
+    }
+
+    .check-row--result { grid-template-columns: minmax(0, 1fr) 170px; }
+
+    .check-text {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    .check-name {
+      font-weight: inherit;
+      font-size: 19px;
+      line-height: 1.4;
+      color: var(--ink);
+    }
+
+    .check-detail {
+      font-size: 18px;
+      line-height: 1.55;
+      color: var(--ink-6);
+      overflow-wrap: anywhere;
+    }
+
+    .check-detail :global(code) {
+      font-family: var(--font-mono-plex);
+      font-size: .85em;
+      background: var(--surface);
+      border: 1px solid var(--rule);
+      border-radius: 3px;
+      padding: 1px 5px;
+      color: var(--ink-2);
+    }
+
+    .check-weight {
+      font-family: var(--font-mono-plex);
+      font-size: 15px;
+      text-align: right;
+      color: var(--ink-6);
+    }
+
+    .check-verdict {
+      display: flex;
+      align-items: baseline;
+      justify-content: flex-end;
+      gap: 12px;
+    }
+
+    @media (max-width: 720px) {
+      .check-row {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 8px;
+      }
+
+      .check-weight { text-align: left; }
+
+      .check-verdict { justify-content: flex-start; }
+    }
+  }
+</style>

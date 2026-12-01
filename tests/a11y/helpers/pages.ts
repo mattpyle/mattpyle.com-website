@@ -320,7 +320,7 @@ export const PAGES: PageSpec[] = [
   {
     name: 'steward',
     path: '/steward',
-    why: 'Steward template: the check list, the log-identity and limits tables, and two focusable code blocks that must not wrap mid-token',
+    why: 'Steward template: the check list, the log-identity and limits tables, and the code panels',
     // ONE TREE as of 2026-08-29 (one-dom phase 5): the legacy PageHeader and the inline
     // `.steward-shell` are deleted, so the hero and the five bands below are the whole page in
     // either appearance. `.check-plain` was the legacy tree's gloss and went with it; the
