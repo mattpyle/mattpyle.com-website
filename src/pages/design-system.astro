@@ -14,6 +14,7 @@
  * pages pay zero CSS overhead.
  */
 import Layout from '../layouts/Layout.astro';
+import DataLinkBlock from '../components/DataLinkBlock.astro';
 import DraftBanner from '../components/DraftBanner.astro';
 import EmptyState from '../components/EmptyState.astro';
 import SideRail from '../components/SideRail.astro';
@@ -27,6 +28,7 @@ import ListRow from '../components/ListRow.astro';
 import LinkCards from '../components/LinkCards.astro';
 import ProjectCards from '../components/ProjectCards.astro';
 import SectionHeading from '../components/SectionHeading.astro';
+import StatTiles from '../components/StatTiles.astro';
 import designTokens from '../data/design-tokens.generated.json';
 import '../styles/workbench-swatches.css';
 import '../styles/workbench-retro.css';
@@ -465,6 +467,26 @@ const exceptions = [
               { href: '#components', path: '/', description: 'The homepage.', tone: 'home' },
             ]}
           />
+        </div>
+      </div>
+
+      <div class="ds-subgroup">
+        <h3>Stat tiles (<code>StatTiles.astro</code>)</h3>
+        <div class="ds-component-stage">
+          <StatTiles
+            tiles={[
+              { value: '20', label: 'Requests, last 24 hours' },
+              { value: '40', label: 'Requests, last 7 days' },
+              { value: '96', label: 'Requests recorded' },
+            ]}
+          />
+        </div>
+      </div>
+
+      <div class="ds-subgroup">
+        <h3>Data link block (<code>DataLinkBlock.astro</code>)</h3>
+        <div class="ds-component-stage">
+          <DataLinkBlock href="/scorecard.json" file="scorecard.json" />
         </div>
       </div>
 

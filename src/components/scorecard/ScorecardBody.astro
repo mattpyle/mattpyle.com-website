@@ -28,6 +28,8 @@
  * selectors below and that attribute counts as a class, so a retro rule without it loses silently.
  */
 import SectionHeading from '../SectionHeading.astro';
+import StatTiles from '../StatTiles.astro';
+import DataLinkBlock from '../DataLinkBlock.astro';
 import {
   SCORECARD,
   SCORECARD_HISTORY,
@@ -161,14 +163,7 @@ const previousRuns = SCORECARD_HISTORY.map(run => ({
       <p class="provenance">{provenance}</p>
     </SectionHeading>
 
-    <div class="gates">
-      {gates.map(gate => (
-        <div class="gate">
-          <span class="gate-score">{gate.score}</span>
-          <span class="gate-name">{sentenceCase(gate.label)}</span>
-        </div>
-      ))}
-    </div>
+    <StatTiles tiles={gates.map(gate => ({ value: gate.score, label: sentenceCase(gate.label) }))} />
 
     {findings && <p class="findings">{findings}</p>}
 
@@ -214,10 +209,7 @@ const previousRuns = SCORECARD_HISTORY.map(run => ({
         A <a href="https://temporal.io" target="_blank" rel="noopener noreferrer">Temporal<span class="sr-only"> (opens in a new tab)</span></a> workflow runs nightly, auditing every page for technical SEO, performance, accessibility, and agentic browsing standards.
       </p>
     </div>
-    <div class="as-data">
-      <span class="as-data-label">The same numbers, as data</span>
-      <a href="/scorecard.json" class="as-data-link">scorecard.json</a>
-    </div>
+    <DataLinkBlock href="/scorecard.json" file="scorecard.json" />
   </section>
 </div>
 
@@ -230,39 +222,6 @@ const previousRuns = SCORECARD_HISTORY.map(run => ({
     margin: 0;
     font-size: 19px;
     color: var(--ink-6);
-  }
-
-  .gates {
-    display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    border-top: 1px solid var(--rule-2);
-  }
-
-  .gate {
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-    padding: 34px 0 0;
-  }
-
-  .gate + .gate {
-    padding-left: 32px;
-    border-left: 1px solid var(--rule);
-  }
-
-  .gate-score {
-    font-family: var(--font-display);
-    font-weight: 700;
-    font-size: 84px;
-    line-height: .9;
-    letter-spacing: -.04em;
-    font-variant-numeric: tabular-nums;
-    color: var(--ink);
-  }
-
-  .gate-name {
-    font-size: 20px;
-    color: var(--ink-2);
   }
 
   .findings {
@@ -340,9 +299,8 @@ const previousRuns = SCORECARD_HISTORY.map(run => ({
   /* ── Band 4: how this gets here ─────────────────────────────────────────── */
   .band-how {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) 320px;
-    gap: 64px;
-    align-items: start;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 32px;
     /* No bottom padding beyond the spec's 96px: SiteFooter.astro opens with a 96px margin-top, so
        setting it here as well doubles the gap. Measured on the served build for /about and
        /steward, and the same correction applies to every band that closes a page. */
@@ -358,64 +316,7 @@ const previousRuns = SCORECARD_HISTORY.map(run => ({
     text-wrap: pretty;
   }
 
-  .as-data {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    border-left: 1px solid var(--rule);
-    padding-left: 26px;
-  }
-
-  .as-data-label {
-    font-size: 18px;
-    color: var(--ink-6);
-  }
-
-  .as-data-link {
-    font-size: 20px;
-    color: var(--agents);
-  }
-
-  @media (hover: hover) {
-    .as-data-link:hover { color: var(--agents-hover); }
-  }
-
   /* ── Responsive ─────────────────────────────────────────────────────────── */
-  @media (max-width: 900px) {
-    /* 2×2, keeping a rule between the cells in both directions. The `+ .gate` inset above would
-       put a left border on cell 3, which starts a row, so the borders are restated per position. */
-    .gates { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-
-    .gate,
-    .gate + .gate {
-      padding-left: 0;
-      border-left: 0;
-    }
-
-    .gate:nth-child(even) {
-      padding-left: 32px;
-      border-left: 1px solid var(--rule);
-    }
-
-    .gate:nth-child(n + 3) {
-      margin-top: 34px;
-      padding-top: 34px;
-      border-top: 1px solid var(--rule);
-    }
-
-    .band-how {
-      grid-template-columns: minmax(0, 1fr);
-      gap: 32px;
-    }
-
-    .as-data {
-      border-left: 0;
-      padding-left: 0;
-      border-top: 1px solid var(--rule);
-      padding-top: 20px;
-    }
-  }
-
   @media (max-width: 720px) {
     .band-latest { padding-top: 52px; }
     .band-previous { padding-top: 56px; }
@@ -423,29 +324,6 @@ const previousRuns = SCORECARD_HISTORY.map(run => ({
 
     .provenance,
     .cadence { font-size: 18px; }
-
-    /* One column, a top rule per gate, score at 64px. */
-    .gates {
-      grid-template-columns: minmax(0, 1fr);
-      border-top: 0;
-    }
-
-    .gate,
-    .gate + .gate,
-    .gate:nth-child(even),
-    .gate:nth-child(n + 3) {
-      gap: 8px;
-      margin-top: 0;
-      padding: 22px 0 0;
-      border-left: 0;
-      border-top: 1px solid var(--rule);
-    }
-
-    .gate:first-child { border-top: 1px solid var(--rule-2); }
-
-    .gate-score { font-size: 64px; }
-
-    .gate-name { font-size: 19px; }
 
     /* Two lines: date and gates on the first, the note beneath. */
     .run {

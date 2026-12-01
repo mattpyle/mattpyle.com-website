@@ -1000,6 +1000,54 @@ html[data-appearance='retro'] [data-module='home-agents'] .gate-bar::-moz-progre
   }
 }
 
+/* StatTiles.astro and DataLinkBlock.astro */
+@layer themes {
+  html[data-appearance='retro'] .stat-tiles {
+    background: var(--retro-frame-bg);
+    border: 4px ridge var(--retro-frame-border);
+    box-shadow: 6px 6px 0 rgba(90, 60, 20, .3);
+    padding: 0 18px 24px;
+  }
+
+  html[data-appearance='retro'] .stat {
+    border-color: var(--retro-frame-border);
+  }
+
+  html[data-appearance='retro'] .stat-figure {
+    font-family: var(--retro-font-display);
+    color: var(--retro-maroon);
+  }
+
+  html[data-appearance='retro'] .stat-label {
+    font-family: var(--retro-font-mono);
+    font-size: 15px;
+    color: var(--retro-ink);
+  }
+
+  html[data-appearance='retro'] .data-link-block {
+    border-top: 2px dotted var(--retro-frame-border);
+  }
+
+  html[data-appearance='retro'] .data-link-label {
+    font-family: var(--retro-font-body);
+    font-size: 15px;
+    color: var(--retro-ink-muted);
+  }
+
+  html[data-appearance='retro'] .data-link {
+    font-family: var(--retro-font-mono);
+    font-size: 16px;
+    color: var(--retro-link);
+    text-decoration: underline;
+  }
+
+  @media (hover: hover) {
+    html[data-appearance='retro'] .data-link:hover {
+      color: var(--retro-maroon);
+    }
+  }
+}
+
 /* ── Changelog rows ────────────────────────────────────────────────────
    The dotted rule the legacy activity log put between its entries, on the
    redesign's date/summary row. */
@@ -1418,47 +1466,6 @@ html[data-appearance='retro'] [data-module='scorecard-body'] .cadence {
   color: var(--retro-ink-muted);
 }
 
-/* The gate row as the filed panel the legacy latest-run box was: ridge frame and
-   hard shadow in place of the redesign's single hairline, with padding of its
-   own because the frame now draws an edge the numbers would otherwise touch. */
-html[data-appearance='retro'] [data-module='scorecard-body'] .gates {
-  background: var(--retro-frame-bg);
-  border: 4px ridge var(--retro-frame-border);
-  box-shadow: 6px 6px 0 rgba(90, 60, 20, .3);
-  padding: 0 18px 24px;
-}
-
-/* The dividers between cells, coloured on the ELEMENT rather than on the rule
-   that draws them. ScorecardBody redraws these borders three times — a left rule
-   at full width, a left rule on the even cell plus a top rule from the third at
-   900px, a top rule on every cell at 720px — and a retro rule that names only
-   `border-left-color` covers one of the three. Setting `border-color` on `.gate`
-   itself covers whichever edge is actually drawn at any width.
-
-   EVERY SHAPE THE COMPONENT WRITES IS RESTATED HERE, because Astro scopes EVERY
-   compound of a selector, not just the last one: `.gate + .gate` compiles to
-   `.gate[cid] + .gate[cid]`, four classes-worth, which beats a single-compound
-   retro rule. Measured on the served build — the cell divider kept modern's cool
-   grey inside a parchment panel until each shape got its own prefixed twin. */
-html[data-appearance='retro'] [data-module='scorecard-body'] .gate,
-html[data-appearance='retro'] [data-module='scorecard-body'] .gate + .gate,
-html[data-appearance='retro'] [data-module='scorecard-body'] .gate:first-child,
-html[data-appearance='retro'] [data-module='scorecard-body'] .gate:nth-child(even),
-html[data-appearance='retro'] [data-module='scorecard-body'] .gate:nth-child(n + 3) {
-  border-color: var(--retro-frame-border);
-}
-
-html[data-appearance='retro'] [data-module='scorecard-body'] .gate-score {
-  font-family: var(--retro-font-display);
-  color: var(--retro-maroon);
-}
-
-html[data-appearance='retro'] [data-module='scorecard-body'] .gate-name {
-  font-family: var(--retro-font-mono);
-  font-size: 15px;
-  color: var(--retro-ink);
-}
-
 html[data-appearance='retro'] [data-module='scorecard-body'] .findings,
 html[data-appearance='retro'] [data-module='scorecard-body'] .crosslink {
   font-family: var(--retro-font-body);
@@ -1526,40 +1533,6 @@ html[data-appearance='retro'] [data-module='scorecard-body'] .how-prose {
   color: var(--retro-ink);
 }
 
-html[data-appearance='retro'] [data-module='scorecard-body'] .as-data {
-  border-left-color: var(--retro-frame-border);
-  border-left-style: dotted;
-  border-left-width: 2px;
-}
-
-html[data-appearance='retro'] [data-module='scorecard-body'] .as-data-label {
-  font-family: var(--retro-font-body);
-  font-size: 15px;
-  color: var(--retro-ink-muted);
-}
-
-html[data-appearance='retro'] [data-module='scorecard-body'] .as-data-link {
-  font-family: var(--retro-font-mono);
-  font-size: 16px;
-  color: var(--retro-link);
-  text-decoration: underline;
-}
-
-@media (hover: hover) {
-  html[data-appearance='retro'] [data-module='scorecard-body'] .as-data-link:hover {
-    color: var(--retro-maroon);
-  }
-}
-
-/* The `.as-data` rail turns into a top rule below 900px, so the retro border has
-   to move with it or a dotted left edge is left hanging beside a stacked block. */
-@media (max-width: 900px) {
-  html[data-appearance='retro'] [data-module='scorecard-body'] .as-data {
-    border-left: 0;
-    border-top: 2px dotted var(--retro-frame-border);
-  }
-}
-
 /* ── /activity ────────────────────────────────────────────────────────────
    Retro styles the SAME page the modern appearance does — ActivityHero and
    ActivityBody. This page had no legacy counterpart of its own: the block
@@ -1603,40 +1576,6 @@ html[data-appearance='retro'] [data-module='activity-hero'] .hero-statement {
   font-size: 19px;
   font-weight: normal;
   letter-spacing: normal;
-  color: var(--retro-ink);
-}
-
-/* The three totals as the filed panel the legacy `.traffic-panel` was. */
-html[data-appearance='retro'] [data-module='activity-body'] .counts {
-  background: var(--retro-frame-bg);
-  border: 4px ridge var(--retro-frame-border);
-  box-shadow: 6px 6px 0 rgba(90, 60, 20, .3);
-  padding: 0 18px 24px;
-}
-
-/* Coloured on the element, not on the rule: the divider is a left border at full
-   width and a top border below 900px, and naming one edge leaves the other
-   modern. Same correction as `.gate` above, including its restatement of every
-   shape the component writes: Astro scopes both compounds of `.count + .count`,
-   so a single-compound retro rule loses to it. */
-html[data-appearance='retro'] [data-module='activity-body'] .count,
-html[data-appearance='retro'] [data-module='activity-body'] .count + .count,
-html[data-appearance='retro'] [data-module='activity-body'] .count:first-child {
-  border-color: var(--retro-frame-border);
-}
-
-/* All three totals maroon, including the 24-hour one the modern page paints
-   `--agents`. The component gives that number its own two-class rule, so it is
-   named here or it keeps the magenta inside a parchment panel. */
-html[data-appearance='retro'] [data-module='activity-body'] .count-number,
-html[data-appearance='retro'] [data-module='activity-body'] .count--agents .count-number {
-  font-family: var(--retro-font-display);
-  color: var(--retro-maroon);
-}
-
-html[data-appearance='retro'] [data-module='activity-body'] .count-label {
-  font-family: var(--retro-font-mono);
-  font-size: 15px;
   color: var(--retro-ink);
 }
 
@@ -1752,29 +1691,6 @@ html[data-appearance='retro'] [data-module='activity-body'] .band-empty--lead {
   box-shadow: 6px 6px 0 rgba(90, 60, 20, .3);
   padding: 20px 22px;
   color: var(--retro-ink);
-}
-
-html[data-appearance='retro'] [data-module='activity-body'] .as-data {
-  border-top: 2px dotted var(--retro-frame-border);
-}
-
-html[data-appearance='retro'] [data-module='activity-body'] .as-data-label {
-  font-family: var(--retro-font-body);
-  font-size: 15px;
-  color: var(--retro-ink-muted);
-}
-
-html[data-appearance='retro'] [data-module='activity-body'] .as-data-link {
-  font-family: var(--retro-font-mono);
-  font-size: 16px;
-  color: var(--retro-link);
-  text-decoration: underline;
-}
-
-@media (hover: hover) {
-  html[data-appearance='retro'] [data-module='activity-body'] .as-data-link:hover {
-    color: var(--retro-maroon);
-  }
 }
 
 @media (max-width: 900px) {
@@ -3743,12 +3659,6 @@ html[data-appearance='retro'] [data-module='article'] .fix-h {
   color: var(--retro-maroon);
 }
 
-html[data-appearance='retro'] [data-module='article'] .fix-main .fix-measures caption {
-  font-family: var(--retro-font-body);
-  font-size: 16px;
-  color: var(--retro-ink);
-}
-
 html[data-appearance='retro'] [data-module='article'] .fix-main .fix-measures td {
   border-top: 2px dashed var(--retro-frame-border);
 }
@@ -3761,14 +3671,6 @@ html[data-appearance='retro'] [data-module='article'] .fix-measures .side {
   font-family: var(--retro-font-mono);
   font-size: 12px;
   color: var(--retro-ink-muted);
-}
-
-html[data-appearance='retro'] [data-module='article'] .fix-measures .v-num {
-  font-family: var(--retro-font-display);
-  font-size: 48px;
-  font-weight: normal;
-  letter-spacing: normal;
-  color: var(--retro-maroon);
 }
 
 html[data-appearance='retro'] [data-module='article'] .fix-measures .v-words {
@@ -3800,10 +3702,4 @@ html[data-appearance='retro'] [data-module='article'] .spec figcaption {
 
 html[data-appearance='retro'] [data-module='article'] .spec-side {
   color: var(--retro-maroon);
-}
-
-@media (max-width: 720px) {
-  html[data-appearance='retro'] [data-module='article'] .fix-measures .v-num {
-    font-size: 40px;
-  }
 }

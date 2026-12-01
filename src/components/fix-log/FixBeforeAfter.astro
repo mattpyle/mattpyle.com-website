@@ -11,6 +11,7 @@
  * On a phone every pair stacks, Before above After, at full width. Nothing marks a change by
  * colour or strikethrough: position and the caption say which is which.
  */
+import StatTiles from '../StatTiles.astro';
 import { isWordedMeasure, type Fix } from '../../lib/fix-log';
 
 interface Props {
@@ -42,7 +43,7 @@ const lines = (specimen: Specimen): { text: string; added: boolean }[] =>
 
   {measure && (
     <table class="fix-measures">
-      <caption>{measure.label}</caption>
+      <StatTiles part="label" as="caption">{measure.label}</StatTiles>
       <thead class="sr-only">
         <tr><th scope="col">Before</th><th scope="col">After</th></tr>
       </thead>
@@ -51,7 +52,11 @@ const lines = (specimen: Specimen): { text: string; added: boolean }[] =>
           {[measure.before, measure.after].map((value, i) => (
             <td>
               <span class="cell">
-                <span class:list={[worded ? 'v-words' : 'v-num', !worded && long && 'v-num--long']}>{shown(value)}</span>
+                {worded ? (
+                  <span class="v-words">{shown(value)}</span>
+                ) : (
+                  <StatTiles part="figure" long={long}>{shown(value)}</StatTiles>
+                )}
                 <span class="side" aria-hidden="true">{sides[i].toLowerCase()}</span>
               </span>
             </td>
@@ -86,12 +91,10 @@ const lines = (specimen: Specimen): { text: string; added: boolean }[] =>
 
   .fix-measures { width: 100%; border-collapse: collapse; table-layout: fixed; }
 
-  .fix-measures caption {
+  .fix-measures :global(caption) {
     padding: 0 0 14px;
     text-align: left;
     caption-side: top;
-    font: 400 20px/1.4 var(--font-body);
-    color: var(--ink-2);
   }
 
   .fix-measures td {
@@ -105,18 +108,6 @@ const lines = (specimen: Specimen): { text: string; added: boolean }[] =>
   .cell { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 
   .side { font-family: var(--font-mono-plex); font-size: 15px; color: var(--ink-6); }
-
-  .v-num {
-    font-family: var(--font-display);
-    font-weight: 700;
-    font-size: 84px;
-    line-height: .9;
-    letter-spacing: -.04em;
-    font-variant-numeric: tabular-nums;
-    color: var(--ink);
-  }
-
-  .v-num--long { font-size: 64px; }
 
   .v-words {
     font-family: var(--font-display);
@@ -161,16 +152,10 @@ const lines = (specimen: Specimen): { text: string; added: boolean }[] =>
 
   @media (max-width: 720px) {
     .fix-h { font-size: 26px; margin-bottom: 18px; }
-    .fix-measures caption { font-size: 19px; }
     .fix-measures tr { display: grid; grid-template-columns: minmax(0, 1fr); }
     .fix-measures td { display: block; padding: 24px 0 0; }
     .fix-measures td + td { margin-top: 24px; padding-left: 0; border-left: 0; }
-    .v-num, .v-num--long { font-size: 64px; }
     .v-words { font-size: 24px; }
     .spec-frame { padding: 14px 16px; }
-  }
-
-  @media (max-width: 900px) and (min-width: 721px) {
-    .v-num--long { font-size: 56px; }
   }
 </style>
