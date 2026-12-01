@@ -519,6 +519,21 @@ const exceptions = [
       </div>
 
       <div class="ds-subgroup">
+        <h3>Side rail (<code>SideRail.astro</code>)</h3>
+        <div class="ds-component-stage ds-side-rail-stage">
+          <SideRail pin="static" aria-label="Example side rail">
+            <SideRail part="block" kind="meta">
+              <span>Example post</span>
+              <span>6 min read</span>
+            </SideRail>
+            <SideRail part="block">
+              <SideRail part="action" href="/writing/accessibility-and-ai.md" icon="markdown">view markdown</SideRail>
+            </SideRail>
+          </SideRail>
+        </div>
+      </div>
+
+      <div class="ds-subgroup">
         <h3>Entry step navigation (<code>EntryNav.astro</code>)</h3>
         <div class="ds-component-stage ds-component-stage--flush">
           <EntryNav
@@ -931,6 +946,8 @@ const exceptions = [
     align-items: flex-start;
     gap: 20px;
   }
+
+  .ds-side-rail-stage > :global(.side-rail) { max-inline-size: 210px; }
 
   .ds-component-stage--flush {
     padding: 0 24px 24px;
