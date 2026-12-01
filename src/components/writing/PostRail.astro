@@ -248,15 +248,6 @@ const contents = headings.filter(heading => heading.depth === 2);
 
 <style>
   @layer components {
-    .rail-author {
-      align-self: flex-start;
-      color: var(--ink);
-    }
-
-    @media (hover: hover) {
-      .rail-author:hover { color: var(--writing); }
-    }
-
     /* Above 900px the list is always shown and there is nothing to toggle. Two routes
        hide the summary. Once the script has opened the details, `[open]` hides it in
        every browser. Before the script, and with no JavaScript, the @supports block
@@ -337,13 +328,6 @@ const contents = headings.filter(heading => heading.depth === 2);
         display: grid;
         grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
         gap: 4px 24px;
-      }
-
-      /* 44px tap target, per the mobile spec. */
-      .rail-author {
-        min-height: 44px;
-        display: inline-flex;
-        align-items: center;
       }
 
       /* Block-level, so the whole row is the link inside its li. */

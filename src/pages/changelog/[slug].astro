@@ -5,6 +5,7 @@ import Layout from '../../layouts/Layout.astro';
 import DraftBanner from '../../components/DraftBanner.astro';
 import EntryHead from '../../components/EntryHead.astro';
 import EntryBody from '../../components/EntryBody.astro';
+import ChangelogRail from '../../components/changelog/ChangelogRail.astro';
 import EntryNav from '../../components/EntryNav.astro';
 import { showDrafts } from '../../lib/show-drafts';
 import { compareChangelogEntries } from '../../lib/changelog-order';
@@ -82,18 +83,11 @@ const revisedOn = updated && updated.getTime() !== date.getTime() ? updated : nu
       section="changelog"
       title={title}
       lead={summary}
-      meta={{
-        author: { name: 'Matt Pyle', href: '/about/' },
-        date,
-        dateLabel: formatSiteDate(date),
-        type,
-        significance,
-        updated: revisedOn,
-        updatedLabel: revisedOn ? formatSiteDate(revisedOn) : null,
-      }}
     />
 
     <EntryBody>
+      <ChangelogRail slot="rail" date={date} type={type} significance={significance} revisedOn={revisedOn} markdownUrl={markdownUrl} />
+
       <Fragment slot="hero">
         {hero && (
           <figure class="hero">

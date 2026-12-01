@@ -1,0 +1,55 @@
+---
+import SideRail from '../SideRail.astro';
+import { formatSiteDate } from '../../lib/format-date.mjs';
+
+interface Props {
+  date: Date;
+  type: string;
+  significance: string;
+  revisedOn: Date | null;
+  markdownUrl: string;
+}
+
+const { date, type, significance, revisedOn, markdownUrl } = Astro.props;
+---
+
+<SideRail pin="static" class="changelog-rail" aria-labelledby="changelog-rail-title">
+  <h2 id="changelog-rail-title" class="sr-only">About this change</h2>
+
+  <SideRail part="block" as="dl" kind="meta">
+    <div class="changelog-rail-fact">
+      <dt class="sr-only">Author</dt>
+      <dd><a href="/about/" class="rail-author" data-section="changelog">Matt Pyle</a></dd>
+    </div>
+    <div class="changelog-rail-fact">
+      <dt class="sr-only">Date</dt>
+      <dd><time datetime={date.toISOString()}>{formatSiteDate(date)}</time></dd>
+    </div>
+    <div class="changelog-rail-fact">
+      <dt class="sr-only">Type</dt>
+      <dd class="changelog-rail-type">{type}</dd>
+    </div>
+    <div class="changelog-rail-fact">
+      <dt class="sr-only">Significance</dt>
+      <dd>{significance}</dd>
+    </div>
+    {revisedOn && (
+      <div class="changelog-rail-fact">
+        <dt class="sr-only">Updated</dt>
+        <dd><span aria-hidden="true">updated</span>{' '}<time datetime={revisedOn.toISOString()}>{formatSiteDate(revisedOn)}</time></dd>
+      </div>
+    )}
+  </SideRail>
+
+  <SideRail part="block">
+    <SideRail part="action" href={markdownUrl} icon="markdown"><span>view markdown</span></SideRail>
+  </SideRail>
+</SideRail>
+
+<style>
+  @layer components {
+    .changelog-rail-fact { display: flex; flex-wrap: wrap; gap: 10px; }
+    .changelog-rail-fact dd { margin: 0; }
+    .changelog-rail-type { color: var(--changelog); }
+  }
+</style>

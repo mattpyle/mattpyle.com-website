@@ -4,15 +4,15 @@
  * `/changelog/<slug>`, and `/fix-log/<slug>`.
  *
  * Holds both layouts in one shell container (`--shell` + `--shell-gutter`):
- * - With a `rail` slot (`/writing/<slug>`, `/fix-log/<slug>`): two-column grid (`210px` rail
+ * - With a `rail` slot: two-column grid (`210px` rail
  *   plus `minmax(0, 1fr)` content) separated by a top hairline rule, collapsing to one column
- *   at `<=900px`. In Retro, both pages keep the two-column grid and repaint the top rule to
+ *   at `<=900px`. In Retro, the entry pages keep the two-column grid and repaint the top rule to
  *   `3px double`.
- * - Without a `rail` slot (`/changelog/<slug>`): single block column inside the same shell,
+ * - Without a `rail` slot: single block column inside the same shell,
  *   with no top rule.
  *
  * Styled in `@layer components`, with one Retro rule in `@layer themes` (`src/styles/retro.css`).
- * Slotted children (`.post-rail`, `.hero`, `.prose`) use `:global()` because Astro does not
+ * Slotted children (`.side-rail`, `.hero`, `.prose`) use `:global()` because Astro does not
  * attach this component's scope attribute to slotted nodes.
  */
 interface Props {
@@ -54,7 +54,7 @@ const hasHero = heroHtml.length > 0;
       border-top: 1px solid var(--rule);
     }
 
-    .entry-body[data-has-rail][data-has-hero] > :global(.post-rail) {
+    .entry-body[data-has-rail][data-has-hero] > :global(.side-rail) {
       grid-row: 1 / 3;
     }
 
@@ -91,7 +91,7 @@ const hasHero = heroHtml.length > 0;
         margin-top: 44px;
       }
 
-      .entry-body[data-has-rail][data-has-hero] > :global(.post-rail),
+      .entry-body[data-has-rail][data-has-hero] > :global(.side-rail),
       .entry-body[data-has-rail][data-has-hero] > :global(.hero),
       .entry-body[data-has-rail][data-has-hero] > :global(.prose) {
         grid-column: auto;
