@@ -572,8 +572,8 @@
      until /webmcp converted, because no redesigned surface had a form control or a
      focusable scroll region before it — so an input fell through to the base
      rule's oxblood ring, which is not in this palette. The spec says "every button
-     and input"; `[tabindex]` joins them because the two code panes on /webmcp are
-     focusable divs, and the next redesigned form inherits the ring rather than
+     and input"; `[tabindex]` joins them because the output pane on /webmcp is a
+     focusable div, and the next redesigned form inherits the ring rather than
      rediscovering the gap. `summary` joined on the same argument when the mobile
      nav's `more` control shipped — it is focusable without being a button, an
      input or a tabindex, so it was the one focusable element in the modern skin

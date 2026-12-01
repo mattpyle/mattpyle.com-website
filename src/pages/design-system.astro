@@ -14,7 +14,11 @@
  * pages pay zero CSS overhead.
  */
 import Layout from '../layouts/Layout.astro';
+import CheckList from '../components/CheckList.astro';
+import CheckRow from '../components/CheckRow.astro';
+import CodePanel from '../components/CodePanel.astro';
 import DataLinkBlock from '../components/DataLinkBlock.astro';
+import DataTable from '../components/DataTable.astro';
 import DraftBanner from '../components/DraftBanner.astro';
 import EmptyState from '../components/EmptyState.astro';
 import SideRail from '../components/SideRail.astro';
@@ -76,7 +80,7 @@ const constraints = [
 const exceptions = [
   { where: 'SiteHeader.astro (<= 720px and <= 374px)', rule: '15px type floor', reason: 'Mobile priority-plus nav steps down to 13px/12px so two or three links plus "more" fit at 320px without horizontal overflow.' },
   { where: 'SiteHeader.astro (<= 720px)', rule: 'No shadows anywhere', reason: 'Subtle sticky-header and overflow-panel drop shadows replace scroll-linked elevation without JavaScript.' },
-  { where: 'ActivityBody.astro (.tick) & FixBeforeAfter.astro (.spec-frame)', rule: '15px type floor', reason: 'Existing 14px chart ticks and 14.5px mobile code frames; candidates for alignment in Phase 3.' },
+  { where: 'ActivityBody.astro (.tick)', rule: '15px type floor', reason: 'Existing 14px chart ticks; a candidate for alignment in Phase 3.' },
 ];
 ---
 
@@ -158,8 +162,7 @@ const exceptions = [
       <p class="ds-lead">
         Components consume these <code>--ds-*</code> role tokens instead of raw primitives so Modern, Retro, and a future Dark appearance swap values cleanly inside <code>@layer tokens</code>.
       </p>
-      <div class="ds-table-scroll" role="region" tabindex="0" aria-label="Semantic role tokens table">
-        <table class="ds-table">
+      <DataTable class="ds-table" scrollLabel="Semantic role tokens table">
           <caption class="sr-only">Semantic tokens mapping Modern and Retro appearances</caption>
           <thead>
             <tr>
@@ -184,8 +187,7 @@ const exceptions = [
               </tr>
             ))}
           </tbody>
-        </table>
-      </div>
+      </DataTable>
     </section>
 
     <section class="rd-section ds-band" id="contrast" aria-labelledby="ds-contrast-heading">
@@ -193,8 +195,7 @@ const exceptions = [
       <p class="ds-lead">
         Verified automatically by <code>tests/design-tokens.test.mjs</code> on every test run.
       </p>
-      <div class="ds-table-scroll" role="region" tabindex="0" aria-label="WCAG AA contrast matrix table">
-        <table class="ds-table">
+      <DataTable class="ds-table" scrollLabel="WCAG AA contrast matrix table">
           <caption class="sr-only">Measured WCAG AA contrast ratios for Modern and Retro colour pairings</caption>
           <thead>
             <tr>
@@ -220,8 +221,7 @@ const exceptions = [
               </tr>
             ))}
           </tbody>
-        </table>
-      </div>
+      </DataTable>
     </section>
 
     <section class="rd-section ds-band" id="retro-palette" aria-labelledby="ds-retro-heading">
@@ -491,6 +491,46 @@ const exceptions = [
       </div>
 
       <div class="ds-subgroup">
+        <h3>Check rows (<code>CheckList.astro</code> &amp; <code>CheckRow.astro</code>)</h3>
+        <div class="ds-component-stage">
+          <h4 class="sr-only" id="ds-check-example">Example checks</h4>
+          <CheckList labelledby="ds-check-example">
+            <CheckRow title="robots.txt exists and parses" severity="medium">The description of the check.</CheckRow>
+            <CheckRow title="The links in llms.txt resolve" severity="high">
+              <span slot="status" class="ds-status-mark ds-status-mark--pass">Pass</span>What the run observed.
+            </CheckRow>
+          </CheckList>
+        </div>
+      </div>
+
+      <div class="ds-subgroup">
+        <h3>Code panel (<code>CodePanel.astro</code>)</h3>
+        <div class="ds-component-stage">
+          <CodePanel><code>{'User-agent: steward-audit\nDisallow: /'}</code></CodePanel>
+        </div>
+      </div>
+
+      <div class="ds-subgroup">
+        <h3>Data table (<code>DataTable.astro</code>)</h3>
+        <div class="ds-component-stage">
+          <DataTable scrollLabel="Example data table">
+            <thead>
+              <tr>
+                <th scope="col">Surface</th>
+                <th scope="col" class="num">7 days</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td class="cell-lead">llms.txt</td>
+                <td class="num">Example</td>
+              </tr>
+            </tbody>
+          </DataTable>
+        </div>
+      </div>
+
+      <div class="ds-subgroup">
         <h3>Hero fill modifiers (<code>.rd-fill</code>)</h3>
         <div class="ds-fill-showcase">
           <span class="ds-fill-demo"><span class="rd-fill rd-fill--writing">Writing</span></span>
@@ -632,8 +672,7 @@ const exceptions = [
 
       <div class="ds-subgroup">
         <h3>Explicit exceptions</h3>
-        <div class="ds-table-scroll" role="region" tabindex="0" aria-label="Documented design system exceptions">
-          <table class="ds-table">
+        <DataTable class="ds-table" scrollLabel="Documented design system exceptions">
             <caption class="sr-only">Explicitly documented exceptions to the design system rules</caption>
             <thead>
               <tr>
@@ -651,8 +690,7 @@ const exceptions = [
                 </tr>
               ))}
             </tbody>
-          </table>
-        </div>
+        </DataTable>
       </div>
     </section>
   </div>
@@ -786,38 +824,10 @@ const exceptions = [
     color: var(--ds-text-summary);
   }
 
-  .ds-table-scroll {
-    margin-top: 22px;
-    overflow-x: auto;
-    background: var(--ds-surface-card);
-    border: 1px solid var(--ds-border-subtle);
-    border-radius: var(--ds-radius-card);
-  }
+  .ds-body :global(.ds-band > .data-table-scroll),
+  .ds-subgroup :global(> .data-table-scroll) { margin-top: 22px; }
 
-  .ds-table {
-    width: 100%;
-    min-width: 600px;
-    border-collapse: collapse;
-    font-size: 15px;
-    line-height: 1.5;
-  }
-
-  .ds-table th,
-  .ds-table td {
-    text-align: left;
-    padding: 12px 16px;
-    border-bottom: 1px solid var(--ds-border-faint);
-    vertical-align: top;
-  }
-
-  .ds-table thead th {
-    font-family: var(--ds-font-mono);
-    font-weight: 400;
-    color: var(--ds-text-muted);
-    border-bottom-color: var(--ds-border-subtle);
-  }
-
-  .ds-table tbody tr:last-child td { border-bottom: 0; }
+  .ds-table { min-width: 600px; }
 
   .ds-inline-swatch-row {
     display: inline-flex;

@@ -1000,6 +1000,79 @@ html[data-appearance='retro'] [data-module='home-agents'] .gate-bar::-moz-progre
   }
 }
 
+/* CheckList.astro, CheckRow.astro, CodePanel.astro and DataTable.astro */
+@layer themes {
+  html[data-appearance='retro'] .check-rows {
+    border-bottom-color: var(--retro-frame-border);
+    border-bottom-style: dotted;
+  }
+
+  html[data-appearance='retro'] .check-row {
+    border-top-color: var(--retro-frame-border);
+    border-top-style: dotted;
+  }
+
+  html[data-appearance='retro'] .check-name,
+  html[data-appearance='retro'] .check-detail {
+    font-family: var(--retro-font-body);
+  }
+
+  html[data-appearance='retro'] .check-name { color: var(--retro-ink); }
+
+  html[data-appearance='retro'] .check-detail,
+  html[data-appearance='retro'] .check-weight {
+    color: var(--retro-ink-muted);
+  }
+
+  html[data-appearance='retro'] .check-weight { font-family: var(--retro-font-mono); }
+
+  html[data-appearance='retro'] .check-detail code {
+    font-family: var(--retro-font-mono);
+    background: var(--retro-cream);
+    border: 1px solid var(--retro-frame-border);
+    border-radius: 0;
+    color: var(--retro-maroon);
+  }
+
+  html[data-appearance='retro'] .code-panel {
+    font-family: var(--retro-font-mono);
+    background: var(--retro-cream);
+    border: 2px inset var(--retro-frame-border);
+    border-radius: 0;
+    color: var(--retro-ink);
+  }
+
+  html[data-appearance='retro'] .data-table {
+    font-family: var(--retro-font-body);
+    background: var(--retro-frame-bg);
+    border: 2px solid var(--retro-frame-border);
+  }
+
+  html[data-appearance='retro'] .data-table th:first-child,
+  html[data-appearance='retro'] .data-table td:first-child {
+    padding-left: 8px;
+  }
+
+  html[data-appearance='retro'] .data-table th:last-child,
+  html[data-appearance='retro'] .data-table td:last-child {
+    padding-right: 8px;
+  }
+
+  html[data-appearance='retro'] .data-table th {
+    font-family: var(--retro-font-mono);
+    font-size: 13px;
+    color: var(--retro-maroon);
+    border-bottom-color: var(--retro-frame-border);
+    border-bottom-style: dotted;
+  }
+
+  html[data-appearance='retro'] .data-table td {
+    color: var(--retro-ink);
+    border-bottom-color: var(--retro-frame-border);
+    border-bottom-style: dotted;
+  }
+}
+
 /* StatTiles.astro and DataLinkBlock.astro */
 @layer themes {
   html[data-appearance='retro'] .stat-tiles {
@@ -1610,53 +1683,9 @@ html[data-appearance='retro'] [data-module='activity-body'] .marker--agent {
   background: var(--retro-maroon);
 }
 
-/* The tables on the terms this file gives every retro table: a ruled grid on the
-   frame ground rather than the redesign's hairlines. The end cells get a little
-   padding so the text does not sit against the frame; nothing else moves,
-   because these tables are `table-layout: fixed` and a 320px viewport has no
-   room to give away. */
-html[data-appearance='retro'] [data-module='activity-body'] .grid-table {
-  font-family: var(--retro-font-body);
-  background: var(--retro-frame-bg);
-  border: 2px solid var(--retro-frame-border);
-}
-
-html[data-appearance='retro'] [data-module='activity-body'] .grid-table th:first-child,
-html[data-appearance='retro'] [data-module='activity-body'] .grid-table td:first-child {
-  padding-left: 8px;
-}
-
-html[data-appearance='retro'] [data-module='activity-body'] .grid-table th:last-child,
-html[data-appearance='retro'] [data-module='activity-body'] .grid-table td:last-child {
-  padding-right: 8px;
-}
-
-html[data-appearance='retro'] [data-module='activity-body'] .grid-table th {
-  font-family: var(--retro-font-mono);
-  font-size: 13px;
-  color: var(--retro-maroon);
-  border-bottom-color: var(--retro-frame-border);
-}
-
-html[data-appearance='retro'] [data-module='activity-body'] .grid-table td {
-  color: var(--retro-ink);
-  border-bottom-color: var(--retro-frame-border);
-  border-bottom-style: dotted;
-}
-
-/* The component rules these three override are two classes plus the scope
-   attribute, so the class has to be named here as well as the module. Without
-   it the cells keep modern's cool `--ink` inside a warm brown table. */
-html[data-appearance='retro'] [data-module='activity-body'] .grid-table td.c-client,
-html[data-appearance='retro'] [data-module='activity-body'] .grid-table td.c-lead,
-html[data-appearance='retro'] [data-module='activity-body'] .hour-table td.c-num {
-  color: var(--retro-ink);
-}
-
 html[data-appearance='retro'] [data-module='activity-body'] .grid-table td.c-path {
   font-family: var(--retro-font-mono);
   font-size: 15px;
-  color: var(--retro-ink);
 }
 
 html[data-appearance='retro'] [data-module='activity-body'] .family-note {
@@ -1668,7 +1697,6 @@ html[data-appearance='retro'] [data-module='activity-body'] .family-note {
 html[data-appearance='retro'] [data-module='activity-body'] .grid-table td.c-state {
   font-family: var(--retro-font-mono);
   font-size: 15px;
-  color: var(--retro-ink);
 }
 
 html[data-appearance='retro'] [data-module='activity-body'] .state-legend {
@@ -1701,6 +1729,7 @@ html[data-appearance='retro'] [data-module='activity-body'] .band-empty--lead {
      1280px, where neither rule applies. */
   html[data-appearance='retro'] [data-module='activity-body'] .hour-table thead tr {
     border-bottom-color: var(--retro-frame-border);
+    border-bottom-style: dotted;
   }
 
   html[data-appearance='retro'] [data-module='activity-body'] .hour-table tbody tr {
@@ -1910,10 +1939,7 @@ html[data-appearance='retro'] [data-module='not-found'] h2 {
 
    The whole block is net-new. Nothing here is a colour the file did not already
    have: the band head is the maroon-over-dotted-rule every retro heading wears,
-   the boxed elements are the ridge frame and hard shadow, and the code blocks
-   take the inset cream treatment the global `.prose pre` rule gives a snippet
-   elsewhere — repeated under this module because StewardBody carries no
-   `.prose` class at all, so that global rule does not reach it. */
+   and the boxed elements are the ridge frame and hard shadow. */
 
 html[data-appearance='retro'] [data-module='steward-hero'] h1 {
   font-size: 44px;
@@ -2006,74 +2032,37 @@ html[data-appearance='retro'] [data-module='steward-body'] a:visited {
   }
 }
 
-/* Inline code and the snippets. Repeated from the global `.prose` rules rather
-   than shared with them: this component carries no `.prose` class, so those
-   selectors do not reach it, and a page whose subject is a curl line is the
-   last one that should render its code in modern chrome. */
-html[data-appearance='retro'] [data-module='steward-body'] code {
+/* Inline code. Repeated from the global `.prose` rules rather than shared with
+   them: this component carries no `.prose` class, so those selectors do not
+   reach it. */
+html[data-appearance='retro'] [data-module='steward-body'] code:where(:not(.check-detail code, .code-panel code)) {
   font-family: var(--retro-font-mono);
   background: var(--retro-cream);
   border: 1px solid var(--retro-frame-border);
   color: var(--retro-maroon);
 }
 
-html[data-appearance='retro'] [data-module='steward-body'] pre {
-  font-family: var(--retro-font-mono);
-  background: var(--retro-cream);
-  border: 2px inset var(--retro-frame-border);
-  border-radius: 0;
-  color: var(--retro-ink);
-}
-
-html[data-appearance='retro'] [data-module='steward-body'] pre code {
-  background: none;
-  border: none;
-  color: var(--retro-ink);
-}
-
-/* The refusal card's snippet needs the class in the selector, not just the
-   module prefix. StewardBody inverts this one block on purpose — the card is
-   the surface, so the code takes the page ground — and Astro scopes that rule
-   as `.refusal pre[data-astro-cid-…]`, one class plus one attribute, which TIES
-   the module-prefixed rule above and then wins on source order. Measured on the
-   served build: the block kept the modern `--bg` (a cool blue-grey) inside an
-   otherwise parchment page. Naming `.refusal` buys the extra class. */
-html[data-appearance='retro'] [data-module='steward-body'] .refusal pre {
-  background: var(--retro-cream);
-}
-
 /* The log-identity table, on the terms this file gives every retro table: a
    ruled grid on the frame ground rather than the redesign's hairlines. The end
    cells get 8px so the text does not sit against the frame. */
-html[data-appearance='retro'] [data-module='steward-body'] .facts,
-html[data-appearance='retro'] [data-module='steward-body'] .limits-table {
+html[data-appearance='retro'] [data-module='steward-body'] .facts {
   font-family: var(--retro-font-body);
   background: var(--retro-frame-bg);
   border: 2px solid var(--retro-frame-border);
 }
 
 html[data-appearance='retro'] [data-module='steward-body'] .facts th:first-child,
-html[data-appearance='retro'] [data-module='steward-body'] .facts td:first-child,
-html[data-appearance='retro'] [data-module='steward-body'] .limits-table th:first-child,
-html[data-appearance='retro'] [data-module='steward-body'] .limits-table td:first-child {
+html[data-appearance='retro'] [data-module='steward-body'] .facts td:first-child {
   padding-left: 8px;
 }
 
 html[data-appearance='retro'] [data-module='steward-body'] .facts th:last-child,
-html[data-appearance='retro'] [data-module='steward-body'] .facts td:last-child,
-html[data-appearance='retro'] [data-module='steward-body'] .limits-table th:last-child,
-html[data-appearance='retro'] [data-module='steward-body'] .limits-table td:last-child {
+html[data-appearance='retro'] [data-module='steward-body'] .facts td:last-child {
   padding-right: 8px;
 }
 
-/* BOTH edges, not just the bottom. `.facts` rules its rows with `border-top`
-   and `.check-row` does the same, so a rule that set only `border-bottom` left
-   the modern hairline painting the edge that is actually drawn — measured on the
-   served build, a cool grey line across a parchment table. */
 html[data-appearance='retro'] [data-module='steward-body'] .facts th,
-html[data-appearance='retro'] [data-module='steward-body'] .facts td,
-html[data-appearance='retro'] [data-module='steward-body'] .limits-table th,
-html[data-appearance='retro'] [data-module='steward-body'] .limits-table td {
+html[data-appearance='retro'] [data-module='steward-body'] .facts td {
   border-top-color: var(--retro-frame-border);
   border-top-style: dotted;
   border-bottom-color: var(--retro-frame-border);
@@ -2081,15 +2070,10 @@ html[data-appearance='retro'] [data-module='steward-body'] .limits-table td {
   color: var(--retro-ink);
 }
 
-html[data-appearance='retro'] [data-module='steward-body'] .facts th,
-html[data-appearance='retro'] [data-module='steward-body'] .limits-table th {
+html[data-appearance='retro'] [data-module='steward-body'] .facts th {
   font-family: var(--retro-font-mono);
   font-size: 13px;
   color: var(--retro-maroon);
-}
-
-html[data-appearance='retro'] [data-module='steward-body'] .limits-table .dim {
-  color: var(--retro-ink-muted);
 }
 
 /* The refusal panel. It is the one boxed element the modern page keeps, for the
@@ -2148,9 +2132,6 @@ html[data-appearance='retro'] [data-module='steward-body'] .guarantees dd {
   color: var(--retro-ink);
 }
 
-/* The check rows. A dotted rule between entries, which is the separator this
-   file already puts between the homepage's writing rows and the legacy activity
-   log's entries. */
 html[data-appearance='retro'] [data-module='steward-body'] .category-head h3 {
   border-bottom: 2px dotted var(--retro-frame-border);
   padding-bottom: 4px;
@@ -2165,39 +2146,6 @@ html[data-appearance='retro'] [data-module='steward-body'] .category-purpose {
 html[data-appearance='retro'] [data-module='steward-body'] .category-count {
   font-family: var(--retro-font-mono);
   font-size: 13px;
-  color: var(--retro-ink-muted);
-}
-
-html[data-appearance='retro'] [data-module='steward-body'] .check-rows {
-  border-bottom-color: var(--retro-frame-border);
-  border-bottom-style: dotted;
-}
-
-html[data-appearance='retro'] [data-module='steward-body'] .check-row {
-  border-top-color: var(--retro-frame-border);
-  border-top-style: dotted;
-}
-
-html[data-appearance='retro'] [data-module='steward-body'] .check-name {
-  font-family: var(--retro-font-mono);
-  font-size: 14px;
-  color: var(--retro-ink);
-}
-
-html[data-appearance='retro'] [data-module='steward-body'] .check-detail {
-  font-family: var(--retro-font-body);
-  font-size: 15px;
-  color: var(--retro-ink-muted);
-}
-
-/* Weight stays a word in ink, never a coloured pill — the component's own
-   comment makes that call and retro keeps it. The frame is the only change. */
-html[data-appearance='retro'] [data-module='steward-body'] .check-weight {
-  font-family: var(--retro-font-mono);
-  font-size: 12px;
-  background: var(--retro-cream);
-  border: 1px solid var(--retro-frame-border);
-  border-radius: 0;
   color: var(--retro-ink-muted);
 }
 
@@ -2390,7 +2338,7 @@ html[data-appearance='retro'] [data-module='webmcp'] .band-prose a:visited {
 
 /* Inline code, repeated from the global `.prose code` rule for the same reason
    the headings are: this component is not `.prose`. */
-html[data-appearance='retro'] [data-module='webmcp'] code {
+html[data-appearance='retro'] [data-module='webmcp'] code:where(:not(.code-panel code)) {
   font-family: var(--retro-font-mono);
   background: var(--retro-cream);
   border: 1px solid var(--retro-frame-border);
@@ -2503,57 +2451,12 @@ html[data-appearance='retro'] [data-module='webmcp'] .tool-returns-line {
   color: var(--retro-ink);
 }
 
-/* The schema table as the dashed archive the legacy inputs table was. Header and
-   body are separate compounds in the component, so each takes its own rule. */
-html[data-appearance='retro'] [data-module='webmcp'] .schema-table {
-  font-family: var(--retro-font-mono);
-  color: var(--retro-ink);
-}
-
-html[data-appearance='retro'] [data-module='webmcp'] .schema-table th {
-  font-size: 14px;
-  color: var(--retro-maroon);
-  border-bottom: 2px dashed var(--retro-frame-border);
-}
-
-html[data-appearance='retro'] [data-module='webmcp'] .schema-table td {
-  font-size: 14px;
-  color: var(--retro-ink);
-  border-bottom: 1px dashed var(--retro-frame-border);
-}
-
 html[data-appearance='retro'] [data-module='webmcp'] .schema-table .c-name {
   font-family: var(--retro-font-mono);
-  font-size: 14px;
 }
 
 html[data-appearance='retro'] [data-module='webmcp'] .schema-table td.c-name {
-  color: var(--retro-maroon);
-}
-
-/* ── Band 4: the snippet panel ────────────────────────────────────────── */
-
-html[data-appearance='retro'] [data-module='webmcp'] .snippet-body {
-  background: var(--retro-cream);
-  border: 2px inset var(--retro-frame-border);
-  border-radius: 0;
-  color: var(--retro-ink);
-}
-
-/* The `pre` as well as the `code` inside it. The component sets the face on the
-   `code` alone, which renders correctly because the code fills the block — but
-   it leaves the `pre` itself resolving the UA's own monospace, which the
-   computed-style sweep reads as a non-retro font stack and which would surface
-   the moment anything else landed in that block. */
-html[data-appearance='retro'] [data-module='webmcp'] .snippet-body pre,
-html[data-appearance='retro'] [data-module='webmcp'] .snippet-body code {
-  font-family: var(--retro-font-mono);
-}
-
-html[data-appearance='retro'] [data-module='webmcp'] .snippet-body code {
-  background: none;
-  border: 0;
-  color: var(--retro-ink);
+  font-size: 15px;
 }
 
 /* Beveled = pressable, and retro badges are flat, so nothing here collides the
@@ -2737,8 +2640,7 @@ html[data-appearance='retro'] [data-module='webmcp'] .output-pre {
    --retro-link on the LCD itself is 2.4:1. Restated under the module rather than
    left to the `[tabindex]:focus-visible` rule near the top of this file, which
    the component's own `:focus-visible` pair outranks. */
-html[data-appearance='retro'] [data-module='webmcp'] .output-body:focus-visible,
-html[data-appearance='retro'] [data-module='webmcp'] .snippet-body:focus-visible {
+html[data-appearance='retro'] [data-module='webmcp'] .output-body:focus-visible {
   outline: 3px solid var(--retro-link);
   outline-offset: 3px;
 }
@@ -3492,13 +3394,11 @@ html[data-appearance='retro'] [data-module='audit'] .form-note a:visited { color
   html[data-appearance='retro'] [data-module='audit'] .form-note a:hover { color: var(--retro-maroon); }
 }
 
-/* ── Check rows and the counts grid ───────────────────────────────────────
+/* ── The counts grid ──────────────────────────────────────────────────────
    Georgia for what the page says about a site, Courier for what it states as a
-   machine fact — the severity word, the run stamp, the count columns. The
+   machine fact — the run stamp, the count columns. The
    hairlines between rows become the same dotted maroon the bands carry, so the
    page reads as one construction rather than as two. */
-html[data-appearance='retro'] [data-module='audit'] .check-name,
-html[data-appearance='retro'] [data-module='audit'] .check-detail,
 html[data-appearance='retro'] [data-module='audit'] .group-summary,
 html[data-appearance='retro'] [data-module='audit'] .all-caption,
 html[data-appearance='retro'] [data-module='audit'] .fixes-none,
@@ -3508,17 +3408,6 @@ html[data-appearance='retro'] [data-module='audit'] .agent-lines li {
   font-family: var(--retro-font-body);
 }
 
-/* A term set as code inside a check description, as /steward sets it. */
-html[data-appearance='retro'] [data-module='audit'] .check-detail code {
-  font-family: var(--retro-font-mono);
-  background: var(--retro-cream);
-  border: 1px solid var(--retro-frame-border);
-  border-radius: 0;
-  color: var(--retro-maroon);
-}
-
-html[data-appearance='retro'] [data-module='audit'] .check-name { color: var(--retro-ink); }
-
 /* ONE SIDE AT A TIME, ALWAYS. `border-style: dotted` on its own restyles all four
    sides, and a side whose width was never set resolves to the initial `medium` —
    3px — so an element carrying one hairline in modern grows a 3px dotted box on
@@ -3527,12 +3416,6 @@ html[data-appearance='retro'] [data-module='audit'] .check-name { color: var(--r
    that. The sweep reads colours and faces, the goldens read the accessibility
    tree, and axe reads contrast; a box that should not be there is none of those.
    So each rule below names the side modern actually draws. */
-html[data-appearance='retro'] [data-module='audit'] .check-rows {
-  border-bottom-color: var(--retro-frame-border);
-  border-bottom-style: dotted;
-}
-
-html[data-appearance='retro'] [data-module='audit'] .check-row,
 html[data-appearance='retro'] [data-module='audit'] .notes li,
 html[data-appearance='retro'] [data-module='audit'] .agent-lines li {
   border-top-color: var(--retro-frame-border);
@@ -3560,7 +3443,6 @@ html[data-appearance='retro'] [data-module='audit'] .fix {
   border-bottom-style: dotted;
 }
 
-html[data-appearance='retro'] [data-module='audit'] .check-weight,
 html[data-appearance='retro'] [data-module='audit'] .group-count,
 html[data-appearance='retro'] [data-module='audit'] .run-stamp,
 html[data-appearance='retro'] [data-module='audit'] .count-col dl,
@@ -3601,10 +3483,7 @@ html[data-appearance='retro'] [data-module='audit'] .mark--fail {
 }
 
 /* ── Fixes and their evidence ─────────────────────────────────────────────
-   The disclosure is a link, so it is link-blue and underlined; the excerpt is
-   the inset cream frame this file gives every snippet, repeated here because
-   AuditBody.astro carries no `.prose` class and the global rule cannot reach
-   it. */
+   The disclosure is a link, so it is link-blue and underlined. */
 html[data-appearance='retro'] [data-module='audit'] .fix-evidence summary {
   font-family: var(--retro-font-mono);
   color: var(--retro-link);
@@ -3613,14 +3492,6 @@ html[data-appearance='retro'] [data-module='audit'] .fix-evidence summary {
 
 @media (hover: hover) {
   html[data-appearance='retro'] [data-module='audit'] .fix-evidence summary:hover { color: var(--retro-maroon); }
-}
-
-html[data-appearance='retro'] [data-module='audit'] .evidence {
-  font-family: var(--retro-font-mono);
-  background: var(--retro-cream);
-  border: 2px inset var(--retro-frame-border);
-  border-radius: 0;
-  color: var(--retro-ink);
 }
 
 /* ── /fix-log ─────────────────────────────────────────────────────────────
@@ -3685,19 +3556,6 @@ html[data-appearance='retro'] [data-module='article'] .fix-measures .v-words {
   font-weight: normal;
   letter-spacing: normal;
   color: var(--retro-maroon);
-}
-
-html[data-appearance='retro'] [data-module='article'] .spec-frame {
-  background: var(--retro-frame-bg);
-  border: 2px inset var(--retro-frame-border);
-  border-radius: 0;
-  font-family: var(--retro-font-mono);
-  font-size: 12px;
-  color: var(--retro-ink-muted);
-}
-
-html[data-appearance='retro'] [data-module='article'] .spec-frame .added {
-  color: var(--retro-ink);
 }
 
 html[data-appearance='retro'] [data-module='article'] .spec figcaption {

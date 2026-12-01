@@ -11,6 +11,7 @@
  * On a phone every pair stacks, Before above After, at full width. Nothing marks a change by
  * colour or strikethrough: position and the caption say which is which.
  */
+import CodePanel from '../CodePanel.astro';
 import StatTiles from '../StatTiles.astro';
 import { isWordedMeasure, type Fix } from '../../lib/fix-log';
 
@@ -70,7 +71,7 @@ const lines = (specimen: Specimen): { text: string; added: boolean }[] =>
     <div class="specimens">
       {([['Before', text.before], ['After', text.after]] as const).map(([side, specimen]) => (
         <figure class="spec">
-          <pre class="spec-frame"><code>{lines(specimen).map((l) => <span class:list={[l.added && 'added']}>{l.text + NEWLINE}</span>)}</code></pre>
+          <CodePanel><code>{lines(specimen).map((l) => <span class:list={[l.added && 'added']}>{l.text + NEWLINE}</span>)}</code></CodePanel>
           <figcaption><span class="spec-side">{side}</span> &middot; {specimen.label}</figcaption>
         </figure>
       ))}
@@ -124,21 +125,7 @@ const lines = (specimen: Specimen): { text: string; added: boolean }[] =>
 
   .spec { margin: 0; min-width: 0; }
 
-  .spec-frame {
-    margin: 0;
-    padding: 18px 20px;
-    background: var(--surface);
-    border: 1px solid var(--rule);
-    border-radius: var(--radius);
-    font-family: var(--font-mono-plex);
-    font-size: 15.5px;
-    line-height: 1.6;
-    color: var(--ink-5);
-    white-space: pre-wrap;
-    overflow-wrap: anywhere;
-  }
-
-  .spec-frame .added { color: var(--ink); font-weight: 600; }
+  .added { font-weight: 600; }
 
   .spec figcaption {
     margin-top: 10px;
@@ -159,6 +146,5 @@ const lines = (specimen: Specimen): { text: string; added: boolean }[] =>
   @media (max-width: 720px) {
     .fix-h { font-size: 26px; margin-bottom: 18px; }
     .v-words { font-size: 24px; }
-    .spec-frame { padding: 14px 16px; }
   }
 </style>

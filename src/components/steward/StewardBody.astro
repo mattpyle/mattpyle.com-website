@@ -24,14 +24,13 @@
  * the legacy shell that lived inline in src/pages/steward.astro is deleted and
  * these five bands are the only /steward body, in both appearances. Retro restyles
  * them under that module prefix in src/styles/retro.css.
- *
- * NOTHING HERE CARRIES `.prose`, which is deliberate but has a cost the retro block
- * pays: retro's global `.prose code` / `.prose pre` rules do not reach these
- * snippets, so the module block repeats that treatment. Adding `.prose` to a band
- * would pull in the whole overlay, not just the code rules.
  */
 import { splitInlineCode } from '../../lib/inline-code.mjs';
 import SectionHeading from '../SectionHeading.astro';
+import CheckList from '../CheckList.astro';
+import CheckRow from '../CheckRow.astro';
+import CodePanel from '../CodePanel.astro';
+import DataTable from '../DataTable.astro';
 
 interface Props {
   userAgent: string;
@@ -104,11 +103,10 @@ const GUARANTEES = [
         </p>
 
         {/*
-          `tabindex` on both wide tables, not just on the snippets: the narrow-width rule
-          below makes each one `display: block; overflow-x: auto`, so each becomes a
-          scroll region of its own on a phone. Static rather than conditional, because
-          whether a table overflows is a viewport fact the build cannot know. No
-          `role="region"`: that would replace the table semantics a screen reader needs.
+          `tabindex` on the table: the narrow-width rule below makes it `display: block;
+          overflow-x: auto`, so it becomes a scroll region of its own on a phone. Static rather
+          than conditional, because whether a table overflows is a viewport fact the build cannot
+          know. No `role="region"`: that would replace the table semantics a screen reader needs.
         */}
         <table class="facts" tabindex="0">
           <caption class="sr-only">What one Steward request is</caption>
@@ -166,14 +164,7 @@ const GUARANTEES = [
       */}
       <div class="refusal">
         <h3 id="rd-refusal-label">How to refuse it</h3>
-        {/*
-          Focusable for the same reason the two snippets in the "Running one" band are:
-          the robots.txt block is wider than this box at a phone-narrow width and scrolls
-          inside it, so without a tab stop the end of the line is mouse-only (axe:
-          scrollable-region-focusable, serious, measured at 320px). Named by the heading
-          it sits under, which is the construction the other two use.
-        */}
-        <pre role="region" tabindex="0" aria-labelledby="rd-refusal-label"><code>{refusalSnippet}</code></pre>
+        <CodePanel><code>{refusalSnippet}</code></CodePanel>
         <p>
           One audit then costs you one request — robots.txt, read once. Nothing else about how this
           site treats you changes.
@@ -234,23 +225,11 @@ const GUARANTEES = [
             <p class="category-purpose">{category.summary}</p>
             <p class="category-count">{category.checks.length} checks</p>
           </div>
-          <ul class="check-rows" role="list" aria-labelledby={`rd-category-${category.id}`}>
+          <CheckList labelledby={`rd-category-${category.id}`}>
             {category.checks.map(check => (
-              <li class="check-row">
-                <span class="check-text">
-                  <b class="check-name">{check.title}</b>
-                  <span class="check-detail">{splitInlineCode(check.plain).map(part => (part.code ? <code>{part.text}</code> : part.text))}</span>
-                </span>
-                {/*
-                  Weight is a word in ink, never a coloured pill: severity is not
-                  one of the four semantic colours, and a magenta "high" would
-                  read as "agents".
-                  The hidden label gives the markdown sibling and screen readers a labelled weight.
-                */}
-                <span class="check-weight"><span class="sr-only">(weight:</span> {check.severity}<span class="sr-only">)</span></span>
-              </li>
+              <CheckRow title={check.title} severity={check.severity}>{splitInlineCode(check.plain).map(part => (part.code ? <code>{part.text}</code> : part.text))}</CheckRow>
             ))}
-          </ul>
+          </CheckList>
         </div>
       ))}
     </div>
@@ -311,25 +290,18 @@ const GUARANTEES = [
       </div>
 
       <div class="running-aside">
-        {/*
-          Focusable because they scroll horizontally — a curl line is longer than
-          the 480px column and must never wrap mid-token, so a keyboard user needs
-          to be able to scroll it (axe: scrollable-region-focusable, measured on
-          the served build). Same construction the /webmcp snippets use: a named
-          region with a tab stop, named by the label already above it.
-        */}
         <div class="snippet">
-          <span class="snippet-label" id="rd-snippet-fast">Fast audit</span>
-          <pre role="region" tabindex="0" aria-labelledby="rd-snippet-fast"><code>{callSnippet}</code></pre>
+          <span class="snippet-label">Fast audit</span>
+          <CodePanel><code>{callSnippet}</code></CodePanel>
         </div>
         <div class="snippet">
-          <span class="snippet-label" id="rd-snippet-deep">Deep audit</span>
-          <pre role="region" tabindex="0" aria-labelledby="rd-snippet-deep"><code>{deepCallSnippet}</code></pre>
+          <span class="snippet-label">Deep audit</span>
+          <CodePanel><code>{deepCallSnippet}</code></CodePanel>
         </div>
 
         <div class="limits">
           <span class="snippet-label" id="rd-limits-label">Rate limits</span>
-          <table class="limits-table" tabindex="0" aria-labelledby="rd-limits-label">
+          <DataTable class="limits-table" scrollLabelledby="rd-limits-label" aria-labelledby="rd-limits-label">
             <thead>
               <tr>
                 <th scope="col">Tier</th>
@@ -341,14 +313,14 @@ const GUARANTEES = [
             <tbody>
               {limitRows.map(row => (
                 <tr>
-                  <td>{row.tier}</td>
-                  <td class="dim">{row.scope}</td>
-                  <td class="num">{row.cap}</td>
-                  <td class="num dim">{row.window}</td>
+                  <td class="cell-lead">{row.tier}</td>
+                  <td>{row.scope}</td>
+                  <td class="num cell-lead">{row.cap}</td>
+                  <td class="num">{row.window}</td>
                 </tr>
               ))}
             </tbody>
-          </table>
+          </DataTable>
           <p class="limits-note">
             A refusal is a JSON-RPC error with a <code>Retry-After</code> header naming which limit
             was hit and how long to wait. The first fast audit of a site in each UTC hour spends a
@@ -480,7 +452,7 @@ const GUARANTEES = [
 
   /* The redesign's inline code treatment, matching the `.prose code` rule in
      global.css so the two surfaces cannot drift. */
-  code {
+  code:where(:not(.check-detail code, .code-panel code)) {
     font-family: var(--font-mono-plex);
     font-size: .85em;
     background: var(--surface);
@@ -488,34 +460,6 @@ const GUARANTEES = [
     border-radius: 3px;
     padding: 1px 5px;
     color: var(--ink-2);
-  }
-
-  pre {
-    margin: 0;
-    overflow-x: auto;
-    background: var(--surface);
-    border: 1px solid var(--rule);
-    border-radius: var(--radius);
-    padding: 16px 18px;
-    font-family: var(--font-mono-plex);
-    font-size: 15.5px;
-    line-height: 1.65;
-    color: var(--ink-2);
-  }
-
-  /* The two curl blocks are tab stops (they scroll), so they need a ring of their
-     own: the redesign's focus rule in global.css names `a` and `button` only. */
-  pre:focus-visible {
-    outline: 2px solid var(--ink);
-    outline-offset: 3px;
-  }
-
-  pre code {
-    font-size: 1em;
-    background: none;
-    border: 0;
-    padding: 0;
-    border-radius: 0;
   }
 
   /* `a[href]` compiles to (0,2,1): it outranks the global default
@@ -592,13 +536,6 @@ const GUARANTEES = [
 
   .refusal h3 { margin: 0; }
 
-  /* Inside the card, the code block inverts: the card is the surface, so the
-     block takes the page ground to stay legible against it. */
-  .refusal pre {
-    background: var(--bg);
-    line-height: 1.7;
-  }
-
   .refusal p {
     margin: 0;
     font-size: 19px;
@@ -665,49 +602,6 @@ const GUARANTEES = [
     color: var(--ink-6);
   }
 
-  .check-rows {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-    /* The group closes on the heavier rule, so a category reads as one block
-       rather than as rows that ran out. */
-    border-bottom: 1px solid var(--rule-2);
-  }
-
-  .check-row {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) 90px;
-    gap: 24px;
-    align-items: baseline;
-    padding: 16px 0;
-    border-top: 1px solid var(--track);
-  }
-
-  .check-text {
-    display: flex;
-    flex-direction: column;
-    gap: 5px;
-  }
-
-  .check-name {
-    font-weight: inherit;
-    font-size: 19px;
-    line-height: 1.4;
-    color: var(--ink);
-  }
-
-  .check-detail {
-    font-size: 18px;
-    line-height: 1.55;
-    color: var(--ink-6);
-  }
-
-  .check-weight {
-    font-size: 18px;
-    text-align: right;
-    color: var(--ink-6);
-  }
-
   /* ── Band 5: running one ──────────────────────────────────────────────────── */
 
   .guarantees {
@@ -756,34 +650,6 @@ const GUARANTEES = [
     font-size: 18px;
     color: var(--ink-6);
   }
-
-  .limits-table {
-    width: 100%;
-    border-collapse: collapse;
-    font-variant-numeric: tabular-nums;
-  }
-
-  .limits-table th {
-    text-align: left;
-    font-weight: 400;
-    font-size: 17px;
-    color: var(--ink-6);
-    padding: 0 0 10px;
-    border-bottom: 1px solid var(--rule-2);
-  }
-
-  .limits-table td {
-    font-size: 18px;
-    color: var(--ink);
-    padding: 12px 0;
-    border-bottom: 1px solid var(--track);
-  }
-
-  .limits-table th + th,
-  .limits-table td + td { padding-left: 20px; }
-
-  .limits-table .num { text-align: right; }
-  .limits-table .dim { color: var(--ink-6); }
 
   .limits-note {
     margin: 4px 0 0;
@@ -842,22 +708,14 @@ const GUARANTEES = [
 
     .refusal { padding: 20px 22px 22px; }
 
-    /* Both wide tables become their own scroll region rather than widening the
-       page, the way `.prose table` already does. */
-    .facts,
-    .limits-table {
+    /* The table becomes its own scroll region rather than widening the page, the way
+       `.prose table` already does. */
+    .facts {
       display: block;
       overflow-x: auto;
     }
 
     .facts th { width: auto; }
-
-    .check-row {
-      grid-template-columns: minmax(0, 1fr);
-      gap: 6px;
-    }
-
-    .check-weight { text-align: left; }
 
     /* 220px + 28px + 150px is wider than a 320px viewport, so this row stacks
        too — it was the one band that still pushed the document sideways. */

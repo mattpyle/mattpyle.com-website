@@ -73,8 +73,7 @@ html[data-appearance='retro'] [data-module='design-system'] .ds-band-head {
 html[data-appearance='retro'] [data-module='design-system'] .ds-swatch-card,
 html[data-appearance='retro'] [data-module='design-system'] .ds-info-card,
 html[data-appearance='retro'] [data-module='design-system'] .ds-component-stage,
-html[data-appearance='retro'] [data-module='design-system'] .ds-fill-showcase,
-html[data-appearance='retro'] [data-module='design-system'] .ds-table-scroll {
+html[data-appearance='retro'] [data-module='design-system'] .ds-fill-showcase {
   border: 3px ridge var(--retro-frame-border);
   box-shadow: 4px 4px 0 rgba(90, 60, 20, .2);
 }

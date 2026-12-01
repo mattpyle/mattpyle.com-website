@@ -64,6 +64,7 @@ import { MAX_TABLE_ROWS } from '../../lib/agent-traffic.mjs';
 // with, so the two can never disagree about what /about's markdown is called.
 import { markdownSiblingFor } from '../../lib/markdown-negotiation.mjs';
 import SectionHeading from '../SectionHeading.astro';
+import DataTable from '../DataTable.astro';
 import StatTiles from '../StatTiles.astro';
 import DataLinkBlock from '../DataLinkBlock.astro';
 
@@ -153,13 +154,13 @@ function mcpVersionNote(version: string): string | undefined {
         </SectionHeading>
 
         {activity.lastHour.rows.length > 0 ? (
-          <table class="grid-table hour-table">
+          <DataTable class="grid-table hour-table">
             <thead>
               <tr>
                 <th scope="col" class="c-marker"><span class="sr-only">bot or agent</span></th>
                 <th scope="col" class="c-client">Client</th>
                 <th scope="col" class="c-path">Asked for</th>
-                <th scope="col" class="c-num">Requests</th>
+                <th scope="col" class="c-num num">Requests</th>
               </tr>
             </thead>
             <tbody>
@@ -174,13 +175,13 @@ function mcpVersionNote(version: string): string | undefined {
                     the name as well would state it twice while failing anyone who cannot see the
                     difference.
                   */}
-                  <td class="c-client">{row.family}{familyNote(row.family) && <span class="family-note"> ({familyNote(row.family)})</span>}</td>
-                  <td class="c-path">{row.path}</td>
-                  <td class="c-num">{counts.format(row.count)}</td>
+                  <td class="c-client cell-lead">{row.family}{familyNote(row.family) && <span class="family-note"> ({familyNote(row.family)})</span>}</td>
+                  <td class="c-path cell-second">{row.path}</td>
+                  <td class="c-num num cell-lead">{counts.format(row.count)}</td>
                 </tr>
               ))}
             </tbody>
-          </table>
+          </DataTable>
         ) : (
           <p class="band-empty">Nothing has been counted in the hour so far.</p>
         )}
@@ -188,26 +189,26 @@ function mcpVersionNote(version: string): string | undefined {
 
       <section class="rd-section band-surfaces" aria-labelledby="activity-surfaces-title">
         <SectionHeading id="activity-surfaces-title" title="By surface" section="agents" />
-        <table class="grid-table surface-table">
+        <DataTable class="grid-table surface-table">
           <thead>
             <tr>
               <th scope="col" class="c-path">Surface</th>
-              <th scope="col" class="c-num c-wide">7 days</th>
-              <th scope="col" class="c-num c-wide">30 days</th>
-              <th scope="col" class="c-num c-wide">Recorded</th>
+              <th scope="col" class="c-num num c-wide">7 days</th>
+              <th scope="col" class="c-num num c-wide">30 days</th>
+              <th scope="col" class="c-num num c-wide">Recorded</th>
             </tr>
           </thead>
           <tbody>
             {activity.surfaces.rows.map(row => (
               <tr>
-                <td class="c-path">{row.path}</td>
-                <td class="c-num c-lead">{counts.format(row.week)}</td>
-                <td class="c-num">{counts.format(row.month)}</td>
-                <td class="c-num">{counts.format(row.total)}</td>
+                <td class="c-path cell-second">{row.path}</td>
+                <td class="c-num num cell-lead">{counts.format(row.week)}</td>
+                <td class="c-num num">{counts.format(row.month)}</td>
+                <td class="c-num num">{counts.format(row.total)}</td>
               </tr>
             ))}
           </tbody>
-        </table>
+        </DataTable>
         {activity.surfaces.omitted > 0 && (
           <p class="omitted">{activity.surfaces.omitted} further surface(s) below the top {MAX_TABLE_ROWS} are not shown.</p>
         )}
@@ -227,26 +228,26 @@ function mcpVersionNote(version: string): string | undefined {
       <section class="rd-section band-bot-pages" aria-labelledby="activity-bot-pages-title">
         <SectionHeading id="activity-bot-pages-title" title="Pages read by bots" section="agents" />
         {activity.botPages.rows.length > 0 ? (
-          <table class="grid-table bot-page-table">
+          <DataTable class="grid-table bot-page-table">
             <thead>
               <tr>
                 <th scope="col" class="c-path">Page</th>
-                <th scope="col" class="c-num c-wide">7 days</th>
-                <th scope="col" class="c-num c-wide">30 days</th>
-                <th scope="col" class="c-num c-wide">Recorded</th>
+                <th scope="col" class="c-num num c-wide">7 days</th>
+                <th scope="col" class="c-num num c-wide">30 days</th>
+                <th scope="col" class="c-num num c-wide">Recorded</th>
               </tr>
             </thead>
             <tbody>
               {activity.botPages.rows.map(row => (
                 <tr>
-                  <td class="c-path">{row.path}</td>
-                  <td class="c-num c-lead">{counts.format(row.week)}</td>
-                  <td class="c-num">{counts.format(row.month)}</td>
-                  <td class="c-num">{counts.format(row.total)}</td>
+                  <td class="c-path cell-second">{row.path}</td>
+                  <td class="c-num num cell-lead">{counts.format(row.week)}</td>
+                  <td class="c-num num">{counts.format(row.month)}</td>
+                  <td class="c-num num">{counts.format(row.total)}</td>
                 </tr>
               ))}
             </tbody>
-          </table>
+          </DataTable>
         ) : (
           <p class="band-empty">
             No named bot has fetched an ordinary page yet. Only clients this site can name by
@@ -271,14 +272,14 @@ function mcpVersionNote(version: string): string | undefined {
             findings. The state cell is blank for an ordinary visitor and for a hit counted before
             checks began, and the legend under the table says so.
           */}
-          <table class="grid-table client-table">
+          <DataTable class="grid-table client-table">
             <thead>
               <tr>
                 <th scope="col" class="c-marker"><span class="sr-only">bot or agent</span></th>
                 <th scope="col" class="c-client">Client</th>
                 <th scope="col" class="c-state">Verified</th>
-                <th scope="col" class="c-num">7 days</th>
-                <th scope="col" class="c-num">30 days</th>
+                <th scope="col" class="c-num num">7 days</th>
+                <th scope="col" class="c-num num">30 days</th>
               </tr>
             </thead>
             <tbody>
@@ -288,14 +289,14 @@ function mcpVersionNote(version: string): string | undefined {
                     <span class:list={['marker', row.kind === 'agent' && 'marker--agent']} aria-hidden="true"></span>
                     {row.kind === 'agent' && <span class="sr-only">bot or agent</span>}
                   </td>
-                  <td class="c-client">{row.family}{familyNote(row.family ?? '') && <span class="family-note"> ({familyNote(row.family ?? '')})</span>}</td>
-                  <td class="c-state">{verificationLabel(row.verification)}</td>
-                  <td class="c-num c-lead">{counts.format(row.week)}</td>
-                  <td class="c-num">{counts.format(row.month)}</td>
+                  <td class="c-client cell-lead">{row.family}{familyNote(row.family ?? '') && <span class="family-note"> ({familyNote(row.family ?? '')})</span>}</td>
+                  <td class="c-state cell-second">{verificationLabel(row.verification)}</td>
+                  <td class="c-num num cell-lead">{counts.format(row.week)}</td>
+                  <td class="c-num num">{counts.format(row.month)}</td>
                 </tr>
               ))}
             </tbody>
-          </table>
+          </DataTable>
           {activity.clients.omitted > 0 && (
             <p class="omitted">{activity.clients.omitted} further client(s) below the top {MAX_TABLE_ROWS} are not shown.</p>
           )}
@@ -305,24 +306,24 @@ function mcpVersionNote(version: string): string | undefined {
         <section class="table-half" aria-labelledby="activity-markdown-title">
           <SectionHeading id="activity-markdown-title" title="Markdown negotiation" section="agents" />
           {activity.pages.rows.length > 0 ? (
-            <table class="grid-table markdown-table">
+            <DataTable class="grid-table markdown-table">
               <thead>
                 <tr>
                   <th scope="col" class="c-path">Page</th>
-                  <th scope="col" class="c-num">7 days</th>
-                  <th scope="col" class="c-num">30 days</th>
+                  <th scope="col" class="c-num num">7 days</th>
+                  <th scope="col" class="c-num num">30 days</th>
                 </tr>
               </thead>
               <tbody>
                 {activity.pages.rows.map(row => (
                   <tr>
-                    <td class="c-path">{markdownSiblingFor(row.path ?? '') ?? row.path}</td>
-                    <td class="c-num c-lead">{counts.format(row.week)}</td>
-                    <td class="c-num">{counts.format(row.month)}</td>
+                    <td class="c-path cell-second">{markdownSiblingFor(row.path ?? '') ?? row.path}</td>
+                    <td class="c-num num cell-lead">{counts.format(row.week)}</td>
+                    <td class="c-num num">{counts.format(row.month)}</td>
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </DataTable>
           ) : (
             <p class="band-empty">
               No page has been served as Markdown yet. Every page here has a Markdown
@@ -350,24 +351,24 @@ function mcpVersionNote(version: string): string | undefined {
       <section class="rd-section band-signers" aria-labelledby="activity-signers-title">
         <SectionHeading id="activity-signers-title" title="Signers" section="agents" />
         {activity.signers.rows.length > 0 ? (
-          <table class="grid-table signer-table">
+          <DataTable class="grid-table signer-table">
             <thead>
               <tr>
                 <th scope="col" class="c-client">Host</th>
-                <th scope="col" class="c-num c-wide">7 days</th>
-                <th scope="col" class="c-num c-wide">30 days</th>
+                <th scope="col" class="c-num num c-wide">7 days</th>
+                <th scope="col" class="c-num num c-wide">30 days</th>
               </tr>
             </thead>
             <tbody>
               {activity.signers.rows.map(row => (
                 <tr>
-                  <td class="c-client">{row.host}{signerHostNote(row.host) && <span class="family-note"> ({signerHostNote(row.host)})</span>}</td>
-                  <td class="c-num c-lead">{counts.format(row.week)}</td>
-                  <td class="c-num">{counts.format(row.month)}</td>
+                  <td class="c-client cell-lead">{row.host}{signerHostNote(row.host) && <span class="family-note"> ({signerHostNote(row.host)})</span>}</td>
+                  <td class="c-num num cell-lead">{counts.format(row.week)}</td>
+                  <td class="c-num num">{counts.format(row.month)}</td>
                 </tr>
               ))}
             </tbody>
-          </table>
+          </DataTable>
         ) : (
           <p class="band-empty">
             No signature from a signer this site does not name has verified yet. A signer this site
@@ -395,26 +396,26 @@ function mcpVersionNote(version: string): string | undefined {
         <section class="table-half" aria-labelledby="activity-mcp-clients-title">
           <SectionHeading id="activity-mcp-clients-title" title="MCP clients" section="agents" />
           {activity.mcp.clients.rows.length > 0 ? (
-            <table class="grid-table mcp-client-table">
+            <DataTable class="grid-table mcp-client-table">
               <thead>
                 <tr>
                   <th scope="col" class="c-client">Client</th>
                   <th scope="col" class="c-version">Protocol version</th>
-                  <th scope="col" class="c-num">7 days</th>
-                  <th scope="col" class="c-num">30 days</th>
+                  <th scope="col" class="c-num num">7 days</th>
+                  <th scope="col" class="c-num num">30 days</th>
                 </tr>
               </thead>
               <tbody>
                 {activity.mcp.clients.rows.map(row => (
                   <tr>
-                    <td class="c-client">{row.name}{mcpClientNote(row.name ?? '') && <span class="family-note"> ({mcpClientNote(row.name ?? '')})</span>}</td>
-                    <td class="c-version">{row.protocolVersion}{mcpVersionNote(row.protocolVersion ?? '') && <span class="family-note"> ({mcpVersionNote(row.protocolVersion ?? '')})</span>}</td>
-                    <td class="c-num c-lead">{counts.format(row.week)}</td>
-                    <td class="c-num">{counts.format(row.month)}</td>
+                    <td class="c-client cell-lead">{row.name}{mcpClientNote(row.name ?? '') && <span class="family-note"> ({mcpClientNote(row.name ?? '')})</span>}</td>
+                    <td class="c-version cell-second">{row.protocolVersion}{mcpVersionNote(row.protocolVersion ?? '') && <span class="family-note"> ({mcpVersionNote(row.protocolVersion ?? '')})</span>}</td>
+                    <td class="c-num num cell-lead">{counts.format(row.week)}</td>
+                    <td class="c-num num">{counts.format(row.month)}</td>
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </DataTable>
           ) : (
             <p class="band-empty">
               No client has identified itself to the MCP endpoint yet. The first one fills
@@ -429,24 +430,24 @@ function mcpVersionNote(version: string): string | undefined {
 
         <section class="table-half" aria-labelledby="activity-mcp-methods-title">
           <SectionHeading id="activity-mcp-methods-title" title="MCP methods" section="agents" />
-          <table class="grid-table mcp-method-table">
+          <DataTable class="grid-table mcp-method-table">
             <thead>
               <tr>
                 <th scope="col" class="c-client">Method</th>
-                <th scope="col" class="c-num">7 days</th>
-                <th scope="col" class="c-num">30 days</th>
+                <th scope="col" class="c-num num">7 days</th>
+                <th scope="col" class="c-num num">30 days</th>
               </tr>
             </thead>
             <tbody>
               {activity.mcp.methods.rows.map(row => (
                 <tr>
-                  <td class="c-client">{row.method}</td>
-                  <td class="c-num c-lead">{counts.format(row.week)}</td>
-                  <td class="c-num">{counts.format(row.month)}</td>
+                  <td class="c-client cell-lead">{row.method}</td>
+                  <td class="c-num num cell-lead">{counts.format(row.week)}</td>
+                  <td class="c-num num">{counts.format(row.month)}</td>
                 </tr>
               ))}
             </tbody>
-          </table>
+          </DataTable>
           <p class="state-legend">{MCP_METHODS_LEGEND}</p>
         </section>
       </div>
@@ -460,49 +461,49 @@ function mcpVersionNote(version: string): string | undefined {
       <div class="rd-section band-tables band-mcp">
         <section class="table-half" aria-labelledby="activity-a2a-methods-title">
           <SectionHeading id="activity-a2a-methods-title" title="A2A methods" section="agents" />
-          <table class="grid-table a2a-method-table">
+          <DataTable class="grid-table a2a-method-table">
             <thead>
               <tr>
                 <th scope="col" class="c-client">Method</th>
-                <th scope="col" class="c-num">7 days</th>
-                <th scope="col" class="c-num">30 days</th>
+                <th scope="col" class="c-num num">7 days</th>
+                <th scope="col" class="c-num num">30 days</th>
               </tr>
             </thead>
             <tbody>
               {activity.a2a.methods.rows.map(row => (
                 <tr>
-                  <td class="c-client">{row.value}</td>
-                  <td class="c-num c-lead">{counts.format(row.week)}</td>
-                  <td class="c-num">{counts.format(row.month)}</td>
+                  <td class="c-client cell-lead">{row.value}</td>
+                  <td class="c-num num cell-lead">{counts.format(row.week)}</td>
+                  <td class="c-num num">{counts.format(row.month)}</td>
                 </tr>
               ))}
             </tbody>
-          </table>
+          </DataTable>
           <p class="state-legend">{A2A_METHODS_LEGEND}</p>
         </section>
 
         <section class="table-half" aria-labelledby="activity-a2a-skills-title">
           <SectionHeading id="activity-a2a-skills-title" title="A2A skills and tiers" section="agents" />
-          <table class="grid-table a2a-skill-table">
+          <DataTable class="grid-table a2a-skill-table">
             <thead>
               <tr>
                 <th scope="col" class="c-client">Value</th>
                 <th scope="col" class="c-version">Kind</th>
-                <th scope="col" class="c-num">7 days</th>
-                <th scope="col" class="c-num">30 days</th>
+                <th scope="col" class="c-num num">7 days</th>
+                <th scope="col" class="c-num num">30 days</th>
               </tr>
             </thead>
             <tbody>
               {[...activity.a2a.skills.rows, ...activity.a2a.tiers.rows].map(row => (
                 <tr>
-                  <td class="c-client">{row.value}</td>
-                  <td class="c-version">{row.kind}</td>
-                  <td class="c-num c-lead">{counts.format(row.week)}</td>
-                  <td class="c-num">{counts.format(row.month)}</td>
+                  <td class="c-client cell-lead">{row.value}</td>
+                  <td class="c-version cell-second">{row.kind}</td>
+                  <td class="c-num num cell-lead">{counts.format(row.week)}</td>
+                  <td class="c-num num">{counts.format(row.month)}</td>
                 </tr>
               ))}
             </tbody>
-          </table>
+          </DataTable>
           <p class="state-legend">{A2A_SKILLS_LEGEND}</p>
         </section>
       </div>
@@ -638,85 +639,25 @@ function mcpVersionNote(version: string): string | undefined {
      its two row groups out of table layout at ≤900px, which is what a grid row needs; the comment
      on that rule says why, and records that Chrome's accessibility tree keeps table, rowgroup,
      row, columnheader and cell through it. */
-  .grid-table {
-    width: 100%;
-    border-collapse: collapse;
-    font-variant-numeric: tabular-nums;
-    table-layout: fixed;
-  }
+  .grid-table { table-layout: fixed; }
 
-  .grid-table th {
-    text-align: left;
-    font-weight: 400;
-    font-size: 18px;
-    color: var(--ink-6);
-    padding: 0 0 12px;
-    border-bottom: 1px solid var(--rule-2);
-  }
+  .grid-table td { overflow-wrap: anywhere; }
 
-  .grid-table td {
-    font-size: 19px;
-    color: var(--ink-6);
-    padding: 14px 0;
-    border-bottom: 1px solid var(--track);
-    overflow-wrap: anywhere;
-  }
-
-  /* Ink is per column, never per position: the marker column is the first cell of two of these
-     tables, and a `td:first-of-type` rule spent the row's full ink on an empty 9px square while
-     the client name beside it stepped back. A client is full ink and a path steps back, in every
-     band, because that is the pair The last hour band already reads as. */
-  .grid-table td.c-client { color: var(--ink); }
-
-  .grid-table td.c-path { color: var(--ink-2); }
-
-  .grid-table .c-num {
-    text-align: right;
-    padding-left: 20px;
-    width: 96px;
-  }
-
-  /* Recency reads first: the 7-day column is full ink, the older columns step back. */
-  .grid-table td.c-lead { color: var(--ink); }
+  .grid-table .c-num { width: 96px; }
 
   .surface-table .c-wide,
   .bot-page-table .c-wide,
   .signer-table .c-wide { width: 130px; }
-
-  .surface-table td.c-num,
-  .bot-page-table td.c-num,
-  .signer-table td.c-num { padding-left: 24px; }
-
-  .surface-table td,
-  .bot-page-table td,
-  .signer-table td { padding: 15px 0; }
 
   .c-marker {
     width: 9px;
     padding-right: 0;
   }
 
-  .client-table th:nth-child(2),
-  .client-table td:nth-child(2) { padding-left: 16px; }
+  .grid-table .c-state { width: 118px; }
 
-  /* The verification state steps back like a path does: the client is the row's subject, and the
-     state is what the site could prove about it. */
-  .grid-table .c-state {
-    width: 118px;
-    padding-left: 16px;
-  }
-
-  .grid-table td.c-state { color: var(--ink-2); }
-
-  /* The protocol revision is the MCP Clients table's counterpart of the verification state: the
-     client is the row's subject and the revision steps back. A date such as 2025-06-18 needs 118px
-     at the desktop size. */
-  .grid-table .c-version {
-    width: 138px;
-    padding-left: 16px;
-  }
-
-  .grid-table td.c-version { color: var(--ink-2); }
+  /* A date such as 2025-06-18 needs 118px at the desktop size. */
+  .grid-table .c-version { width: 138px; }
 
   .state-legend {
     margin: 14px 0 0;
@@ -729,14 +670,6 @@ function mcpVersionNote(version: string): string | undefined {
   .hour-table .c-client { width: 220px; }
 
   .hour-table .c-num { width: 110px; }
-
-  .hour-table th,
-  .hour-table td { padding-left: 20px; }
-
-  .hour-table th.c-marker,
-  .hour-table td.c-marker { padding-left: 0; }
-
-  .hour-table td.c-num { color: var(--ink); }
 
   /* The marker cell has no baseline of its own, so it centres against the row instead. */
   .grid-table td.c-marker { vertical-align: middle; }
@@ -864,28 +797,18 @@ function mcpVersionNote(version: string): string | undefined {
 
     .tick { font-size: 14px; }
 
-    .grid-table th { font-size: 17px; }
-
-    .grid-table td { font-size: 17px; padding: 12px 0; }
-
-    .surface-table td,
-    .bot-page-table td,
-    .signer-table td { padding: 12px 0; }
-
     .grid-table .c-num,
     .surface-table .c-wide,
     .bot-page-table .c-wide,
-    .signer-table .c-wide { width: 68px; padding-left: 12px; }
+    .signer-table .c-wide { width: 68px; }
 
-    .surface-table td.c-num,
-    .bot-page-table td.c-num,
-    .signer-table td.c-num { padding-left: 12px; }
+    .hour-table tbody td.c-client { padding-left: 0; }
 
     .hour-table .c-num { width: 68px; }
 
-    .grid-table .c-state { width: 100px; padding-left: 12px; }
+    .grid-table .c-state { width: 100px; }
 
-    .grid-table .c-version { width: 112px; padding-left: 12px; }
+    .grid-table .c-version { width: 112px; }
 
     .state-legend { font-size: 16px; }
 
