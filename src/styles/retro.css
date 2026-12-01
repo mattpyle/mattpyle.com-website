@@ -3667,6 +3667,12 @@ html[data-appearance='retro'] [data-module='article'] .fix-main .fix-measures td
   border-left: 2px dashed var(--retro-frame-border);
 }
 
+@media (max-width: 1000px) {
+  html[data-appearance='retro'] [data-module='article'] .fix-main .fix-measures td + td {
+    border-left: 0;
+  }
+}
+
 html[data-appearance='retro'] [data-module='article'] .fix-measures .side {
   font-family: var(--retro-font-mono);
   font-size: 12px;
