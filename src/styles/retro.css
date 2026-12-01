@@ -818,46 +818,66 @@ html[data-appearance='retro'] .entry-header-title .rd-fill {
 }
 
 /* ── Project cards ─────────────────────────────────────────────────────
-   NET-NEW IN RETRO. Built from the ridge frame and hard drop shadow this file
-   already gives /projects' legacy cards, so the two read as one site rather
-   than as a section retro had not met before. */
-html[data-appearance='retro'] [data-module='home-projects'] .card {
-  background: var(--retro-frame-bg);
-  border: 3px ridge var(--retro-frame-border);
-  border-radius: 0;
-  box-shadow: 5px 5px 0 rgba(90, 60, 20, .25);
-  color: var(--retro-ink);
-}
-
-/* The lift is the redesign's, not the period's: a 1997 card does not float.
-   The frame goes maroon instead, which is the hover this file gives every
-   other bordered thing. */
-@media (hover: hover) {
-  html[data-appearance='retro'] [data-module='home-projects'] .card:hover {
-    border-color: var(--retro-maroon);
-    transform: none;
+   One module-free Retro block in `@layer themes` for `ProjectCards.astro`. */
+@layer themes {
+  html[data-appearance='retro'] .project-cards .card {
+    background: var(--retro-frame-bg);
+    border: 3px ridge var(--retro-frame-border);
+    border-radius: 0;
+    box-shadow: 4px 4px 0 rgba(90, 60, 20, .25);
+    color: var(--retro-ink);
   }
-}
 
-html[data-appearance='retro'] [data-module='home-projects'] .card-image {
-  border-bottom: 2px dashed var(--retro-frame-border);
-  background-image: repeating-linear-gradient(
-    -45deg,
-    var(--retro-parchment-dark) 0 8px,
-    var(--retro-parchment-light) 8px 16px
-  );
-}
+  /* The lift is the redesign's, not the period's: a 1997 card does not float.
+     The frame goes maroon instead, which is the hover this file gives every
+     other bordered thing. */
+  @media (hover: hover) {
+    html[data-appearance='retro'] .project-cards a.card:hover {
+      border-color: var(--retro-maroon);
+      transform: none;
+    }
+  }
 
-html[data-appearance='retro'] [data-module='home-projects'] .card-name {
-  font-family: var(--retro-font-display);
-  font-size: 18px;
-  letter-spacing: normal;
-  color: var(--retro-maroon);
-}
+  html[data-appearance='retro'] .project-cards .card-image {
+    border-bottom: 2px dashed var(--retro-frame-border);
+    background-image: repeating-linear-gradient(
+      -45deg,
+      var(--retro-parchment-dark) 0 8px,
+      var(--retro-parchment-light) 8px 16px
+    );
+  }
 
-html[data-appearance='retro'] [data-module='home-projects'] .card-blurb {
-  font-family: var(--retro-font-body);
-  color: var(--retro-ink);
+  html[data-appearance='retro'] .project-cards .card-meta {
+    font-family: var(--retro-font-mono);
+    font-size: 12px;
+  }
+
+  html[data-appearance='retro'] .project-cards .card-status {
+    color: var(--retro-maroon);
+  }
+
+  html[data-appearance='retro'] .project-cards .card-date {
+    color: var(--retro-ink-muted);
+  }
+
+  html[data-appearance='retro'] .project-cards .card-name {
+    font-family: var(--retro-font-display);
+    font-size: 20px;
+    font-weight: normal;
+    letter-spacing: normal;
+    color: var(--retro-maroon);
+  }
+
+  @media (hover: hover) {
+    html[data-appearance='retro'] .project-cards a.card:hover .card-name {
+      color: var(--retro-link);
+    }
+  }
+
+  html[data-appearance='retro'] .project-cards .card-blurb {
+    font-family: var(--retro-font-body);
+    color: var(--retro-ink);
+  }
 }
 
 /* ── Agent surfaces ────────────────────────────────────────────────────
@@ -948,33 +968,36 @@ html[data-appearance='retro'] [data-module='home-agents'] .gate-bar::-moz-progre
   border-radius: 0;
 }
 
-/* The three surfaces: the beveled parchment plate the `more` panel and the web
-   ring's buttons already use, one per row. */
-html[data-appearance='retro'] [data-module='home-agents'] .surface {
-  background: var(--retro-frame-bg);
-  border: 2px outset var(--retro-frame-border);
-  border-radius: 0;
-  box-shadow: 3px 3px 0 rgba(90, 60, 20, .25);
-  color: var(--retro-ink);
-}
-
-@media (hover: hover) {
-  html[data-appearance='retro'] [data-module='home-agents'] .surface:hover {
-    background: var(--retro-sidebar-bg);
-    border-color: var(--retro-maroon);
+/* ── Linked list cards ─────────────────────────────────────────────────
+   One module-free Retro block in `@layer themes` for `LinkCards.astro`: the
+   beveled parchment plate the `more` panel and the web ring's buttons use. */
+@layer themes {
+  html[data-appearance='retro'] .link-card {
+    background: var(--retro-frame-bg);
+    border: 2px outset var(--retro-frame-border);
+    border-radius: 0;
+    box-shadow: 3px 3px 0 rgba(90, 60, 20, .25);
+    color: var(--retro-ink);
   }
-}
 
-html[data-appearance='retro'] [data-module='home-agents'] .surface-path {
-  font-family: var(--retro-font-mono);
-  font-size: 13px;
-  color: var(--retro-link);
-  text-decoration: underline;
-}
+  @media (hover: hover) {
+    html[data-appearance='retro'] .link-card:hover {
+      background: var(--retro-sidebar-bg);
+      border-color: var(--retro-maroon);
+    }
+  }
 
-html[data-appearance='retro'] [data-module='home-agents'] .surface-desc {
-  font-family: var(--retro-font-body);
-  color: var(--retro-ink);
+  html[data-appearance='retro'] .link-card-path {
+    font-family: var(--retro-font-mono);
+    font-size: 13px;
+    color: var(--retro-link);
+    text-decoration: underline;
+  }
+
+  html[data-appearance='retro'] .link-card-desc {
+    font-family: var(--retro-font-body);
+    color: var(--retro-ink);
+  }
 }
 
 /* ── Changelog rows ────────────────────────────────────────────────────
@@ -1201,12 +1224,7 @@ html[data-appearance='retro'] [data-module='article'] .hero {
    ProjectsBoard. The legacy PageHeader/ProjectsGrid tree is deleted, and with it
    `.project-card`, `.card-desc`, `.status-label`, `.card-link`, `.no-link` and
    `.card-links`, which nothing else on the site used. The status filter went
-   with it: the redesigned board has none, and the modern tree's content wins.
-
-   The board's class names are the generic `.card-*` set the homepage cards also
-   use, so every rule here carries the `[data-module='projects-board']` prefix.
-   It is the fence as well as the specificity — the unscoped `.card-date` rule
-   the deleted grid shipped would otherwise have painted this board too. */
+   with it: the redesigned board has none, and the modern tree's content wins. */
 
 /* The hero, on the /writing hero's terms: the H1 in the display face and the
    maroon every retro headline wears, and the fill span — a modern device, a
@@ -1231,68 +1249,6 @@ html[data-appearance='retro'] [data-module='projects-hero'] .hero-statement {
   font-size: 19px;
   font-weight: normal;
   letter-spacing: normal;
-  color: var(--retro-ink);
-}
-
-/* The board. The card is the deleted grid's card: frame ground, ridge border,
-   hard drop shadow — the same treatment the homepage project card already
-   carries, so the two lists still read as one site. */
-html[data-appearance='retro'] [data-module='projects-board'] .card {
-  background: var(--retro-frame-bg);
-  border: 3px ridge var(--retro-frame-border);
-  border-radius: 0;
-  box-shadow: 4px 4px 0 rgba(90, 60, 20, .25);
-  color: var(--retro-ink);
-}
-
-@media (hover: hover) {
-  html[data-appearance='retro'] [data-module='projects-board'] a.card:hover {
-    border-color: var(--retro-maroon);
-    transform: none;
-  }
-}
-
-/* The hatch behind the image slot, repainted. It is diagonal machine ruling
-   either way; in projects green it is the one modern colour left on the page.
-   A project with a screenshot covers it; one without shows it alone. */
-html[data-appearance='retro'] [data-module='projects-board'] .card-image {
-  border-bottom: 2px dashed var(--retro-frame-border);
-  background-image: repeating-linear-gradient(
-    -45deg,
-    var(--retro-parchment-dark) 0 8px,
-    var(--retro-parchment-light) 8px 16px
-  );
-}
-
-html[data-appearance='retro'] [data-module='projects-board'] .card-meta {
-  font-family: var(--retro-font-mono);
-  font-size: 12px;
-}
-
-html[data-appearance='retro'] [data-module='projects-board'] .card-status {
-  color: var(--retro-maroon);
-}
-
-html[data-appearance='retro'] [data-module='projects-board'] .card-date {
-  color: var(--retro-ink-muted);
-}
-
-html[data-appearance='retro'] [data-module='projects-board'] .card-name {
-  font-family: var(--retro-font-display);
-  font-size: 20px;
-  font-weight: normal;
-  letter-spacing: normal;
-  color: var(--retro-maroon);
-}
-
-@media (hover: hover) {
-  html[data-appearance='retro'] [data-module='projects-board'] a.card:hover .card-name {
-    color: var(--retro-link);
-  }
-}
-
-html[data-appearance='retro'] [data-module='projects-board'] .card-blurb {
-  font-family: var(--retro-font-body);
   color: var(--retro-ink);
 }
 
@@ -1986,8 +1942,7 @@ html[data-appearance='retro'] [data-module='about-body'] .reach-note {
 
 /* ── The 404 page ─────────────────────────────────────────────────────────
    Retro styles the SAME markup src/pages/404.astro ships: the hero on the
-   /projects hero's terms, the agent block as a filed card, and the three ways
-   back as the outset cards the homepage's agent surfaces wear. Both the hero
+   /projects hero's terms and the agent block as a filed card. Both the hero
    and the link list carry `data-module='not-found'`. */
 html[data-appearance='retro'] [data-module='not-found'] h1 {
   font-size: 44px;
@@ -2019,33 +1974,6 @@ html[data-appearance='retro'] [data-module='not-found'] h2 {
   color: var(--retro-maroon);
   border-bottom: 2px dotted var(--retro-frame-border);
   padding-bottom: 4px;
-}
-
-html[data-appearance='retro'] [data-module='not-found'] .way {
-  background: var(--retro-frame-bg);
-  border: 2px outset var(--retro-frame-border);
-  border-radius: 0;
-  box-shadow: 3px 3px 0 rgba(90, 60, 20, .25);
-  color: var(--retro-ink);
-}
-
-@media (hover: hover) {
-  html[data-appearance='retro'] [data-module='not-found'] .way:hover {
-    background: var(--retro-sidebar-bg);
-    border-color: var(--retro-maroon);
-  }
-}
-
-html[data-appearance='retro'] [data-module='not-found'] .way .way-path {
-  font-family: var(--retro-font-mono);
-  font-size: 13px;
-  color: var(--retro-link);
-  text-decoration: underline;
-}
-
-html[data-appearance='retro'] [data-module='not-found'] .way-desc {
-  font-family: var(--retro-font-body);
-  color: var(--retro-ink);
 }
 
 /* ── /steward ─────────────────────────────────────────────────────────────

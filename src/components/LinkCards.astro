@@ -1,0 +1,87 @@
+---
+/**
+ * A stack of linked cards, each a path beside what it leads to: the homepage's agent surfaces
+ * (HomeAgents.astro) and the ways back on the 404 page.
+ *
+ * Styled in `@layer components`, with one module-free Retro block in `@layer themes`
+ * (`src/styles/retro.css`).
+ */
+interface Props {
+  links: ReadonlyArray<{
+    href: string;
+    path: string;
+    description: string;
+    /** The section the link leads to; it colours the path and the hover border. */
+    tone: 'agents' | 'writing' | 'changelog' | 'home';
+  }>;
+  /** Extra class on the list, for the caller's placement. */
+  class?: string;
+}
+
+const { links, class: className } = Astro.props;
+---
+
+<div class:list={[className, 'link-cards']}>
+  {links.map(link => (
+    <a href={link.href} class="link-card" data-tone={link.tone}>
+      <span class="link-card-path">{link.path}</span>
+      <span class="link-card-desc">{link.description}</span>
+    </a>
+  ))}
+</div>
+
+<style>
+  @layer components {
+    .link-cards {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    /* A fixed first column, not max-content: the descriptions have to align
+       down the stack, and a shared grid cannot do it across separate cards. */
+    .link-card {
+      --tone: var(--ink);
+
+      display: grid;
+      grid-template-columns: 118px minmax(0, 1fr);
+      gap: 20px;
+      align-items: baseline;
+      background: var(--surface);
+      border: 1px solid var(--rule);
+      border-radius: var(--radius);
+      padding: 20px 22px;
+      color: var(--ink);
+      transition: border-color 220ms ease, background 220ms ease;
+    }
+
+    .link-card[data-tone='agents'] { --tone: var(--agents); }
+    .link-card[data-tone='writing'] { --tone: var(--writing); }
+    .link-card[data-tone='changelog'] { --tone: var(--changelog); }
+
+    @media (hover: hover) {
+      .link-card:hover { border-color: var(--tone); }
+    }
+
+    .link-card-path {
+      font-family: var(--font-mono-plex);
+      font-size: 17px;
+      color: var(--tone);
+    }
+
+    .link-card-desc {
+      font-size: 17px;
+      line-height: 1.5;
+      color: var(--ink-3);
+    }
+
+    @media (max-width: 720px) {
+      .link-card {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        padding: 18px 20px;
+      }
+    }
+  }
+</style>

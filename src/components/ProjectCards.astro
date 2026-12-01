@@ -1,0 +1,214 @@
+---
+/**
+ * The project card grid, on the homepage (HomeProjects.astro) and /projects (ProjectsBoard.astro).
+ *
+ * The card top is the project's own screenshot when its frontmatter carries an `image`, and the
+ * placeholder hatch alone when it does not: the design would rather show an honest empty frame than
+ * a decorative one. The slot stays aria-hidden either way. The card's accessible name is the project
+ * title, so the image is decorative by construction and renders `alt=""`.
+ *
+ * Status and date are PLAIN MONO TEXT, not pills: constraint 4 bans pill and chip visuals.
+ *
+ * Styled in `@layer components`, with one module-free Retro block in `@layer themes`
+ * (`src/styles/retro.css`).
+ *
+ * `scripts/lib/html-to-markdown.mjs` hoists the card's anchor onto `.card-name` when building the
+ * site's `.md` twins; keep that class name and selector in sync.
+ */
+import { Image } from 'astro:assets';
+import { formatSiteDate } from '../lib/format-date.mjs';
+import EmptyState from './EmptyState.astro';
+
+interface Project {
+  id: string;
+  data: {
+    title: string;
+    description: string;
+    status?: 'live' | 'in-progress' | 'archived';
+    date?: Date;
+    github?: string;
+    live?: string;
+    image?: ImageMetadata;
+  };
+}
+
+interface Props {
+  projects: Project[];
+  /** Show each card's status and date. */
+  meta?: boolean;
+  /** Give each card the `project-<id>` fragment target that `llms.txt` advertises. */
+  anchors?: boolean;
+  /** Where a card with no destination of its own goes. Omit to render it as a card that is not a link. */
+  fallbackHref?: string;
+}
+
+const { projects, meta = false, anchors = false, fallbackHref } = Astro.props;
+
+const SITE_ORIGIN = Astro.site ? new URL(Astro.site).origin : 'https://www.mattpyle.com';
+
+const STATUS_LABELS: Record<string, string> = {
+  'live': 'live',
+  'in-progress': 'in progress',
+  'archived': 'archived',
+};
+
+/**
+ * Where a card goes. There are no per-project detail pages, so the useful
+ * destination is the project itself: its live URL, or its repository when the
+ * live URL is this very site. A live URL that is a page OF this site, such as
+ * /steward/, is the destination and opens in the same tab.
+ */
+function cardHref(project: Project): { href: string; external: boolean } | null {
+  const { live, github } = project.data;
+  if (live) {
+    const url = new URL(live);
+    if (url.origin !== SITE_ORIGIN) return { href: live, external: true };
+    if (url.pathname !== '/') return { href: url.pathname, external: false };
+  }
+  if (github) return { href: github, external: true };
+  return fallbackHref ? { href: fallbackHref, external: false } : null;
+}
+---
+
+{projects.length > 0 ? (
+  <div class="grid project-cards">
+    {projects.map(project => {
+      const link = cardHref(project);
+      const external = link?.external ?? false;
+      const Card = link ? 'a' : 'div';
+      const { status, date } = project.data;
+      return (
+        <Card
+          id={anchors ? `project-${project.id}` : undefined}
+          href={link?.href}
+          class="card"
+          target={external ? '_blank' : undefined}
+          rel={external ? 'noopener noreferrer' : undefined}
+        >
+          <span class="card-image" aria-hidden="true">
+            {project.data.image && (
+              <Image src={project.data.image} alt="" widths={[400, 800, 1200]} sizes="(max-width: 720px) 100vw, 50vw" />
+            )}
+          </span>
+          <span class="card-body">
+            {meta && status && date && (
+              <span class="card-meta">
+                <span class="card-status">{STATUS_LABELS[status]}</span>
+                <time datetime={date.toISOString()} class="card-date">
+                  {formatSiteDate(date)}
+                </time>
+              </span>
+            )}
+            <span class="card-name">{project.data.title}</span>
+            <span class="card-blurb">{project.data.description}</span>
+            {external && <span class="sr-only"> (opens in a new tab)</span>}
+          </span>
+        </Card>
+      );
+    })}
+  </div>
+) : (
+  <EmptyState message="More projects coming soon." />
+)}
+
+<style>
+  @layer components {
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 28px;
+    }
+
+    .card {
+      display: flex;
+      flex-direction: column;
+      background: var(--surface);
+      border: 1px solid var(--rule);
+      border-radius: var(--radius);
+      overflow: hidden;
+      color: var(--ink);
+      transition: border-color 240ms ease, transform 240ms ease;
+    }
+
+    /* Clears the sticky header when a `#project-…` fragment lands on a card. */
+    .card[id] {
+      scroll-margin-top: 110px;
+    }
+
+    @media (hover: hover) {
+      a.card:hover {
+        border-color: var(--projects);
+        transform: translateY(-3px);
+      }
+    }
+
+    .card-image {
+      display: block;
+      aspect-ratio: 16 / 9;
+      border-bottom: 1px solid var(--rule);
+      background-image: repeating-linear-gradient(
+        -45deg,
+        var(--hatch-projects-a) 0 8px,
+        var(--hatch-projects-b) 8px 16px
+      );
+    }
+
+    /* The image fills the slot edge to edge, so the hatch below it only shows for
+       a project that has no screenshot yet. `object-fit: cover` handles a source
+       whose ratio is not the slot's; the 16:9 crop means it has little to do. */
+    .card-image :global(img) {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+
+    .card-body {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      padding: 24px 26px 26px;
+    }
+
+    .card-meta {
+      display: flex;
+      flex-wrap: wrap;
+      column-gap: 18px;
+      row-gap: 4px;
+      font-family: var(--font-mono-plex);
+      font-size: 16px;
+    }
+
+    .card-status { color: var(--projects); }
+    .card-date { color: var(--ink-6); }
+
+    .card-name {
+      font-family: var(--font-display);
+      font-weight: 700;
+      font-size: 25px;
+      letter-spacing: -.02em;
+    }
+
+    .card-blurb {
+      font-size: 16.5px;
+      line-height: 1.55;
+      color: var(--ink-5);
+      text-wrap: pretty;
+    }
+
+    @media (max-width: 720px) {
+      .grid {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 20px;
+      }
+
+      .card-image { aspect-ratio: 16 / 10; }
+
+      .card-body { padding: 20px 20px 22px; }
+
+      .card-name { font-size: 24px; }
+
+      .card-blurb { font-size: 17px; }
+    }
+  }
+</style>

@@ -18,6 +18,7 @@
  */
 import { SCORECARD, passingGates, scorecardGates } from '../../data/scorecard';
 import { formatIsoDate } from '../../lib/format-date.mjs';
+import LinkCards from '../LinkCards.astro';
 import SectionHeading from '../SectionHeading.astro';
 
 // The gate derivation and the pass count are shared with /scorecard rather than kept here: the
@@ -39,21 +40,25 @@ const SURFACES = [
   {
     path: 'llms.txt',
     href: '/llms.txt',
+    tone: 'agents',
     description: 'The map of this site, written for machines and readable by anyone.',
   },
   {
     path: '/webmcp',
     href: '/webmcp/',
+    tone: 'agents',
     description: 'Tool definitions agents can call to search the writing and read the projects.',
   },
   {
     path: 'agents.md',
     href: '/agents.md',
+    tone: 'agents',
     description: 'How to use this site as an agent, including what not to assume.',
   },
   {
     path: '/audit',
     href: '/audit/',
+    tone: 'agents',
     description: 'Paste an address and see how ready that site is for agents.',
   },
 ] as const;
@@ -116,14 +121,7 @@ const SURFACES = [
       </div>
     </div>
 
-    <div class="surfaces">
-      {SURFACES.map(surface => (
-        <a href={surface.href} class="surface">
-          <span class="surface-path">{surface.path}</span>
-          <span class="surface-desc">{surface.description}</span>
-        </a>
-      ))}
-    </div>
+    <LinkCards links={SURFACES} class="surfaces" />
   </div>
 </section>
 
@@ -266,46 +264,6 @@ const SURFACES = [
     text-align: right;
   }
 
-  .surfaces {
-    display: flex;
-    flex-direction: column;
-    gap: 14px;
-  }
-
-  /* A fixed first column, not max-content: the three descriptions have to align
-     down the stack, and a shared grid cannot do it across three separate cards. */
-  .surface {
-    display: grid;
-    grid-template-columns: 118px minmax(0, 1fr);
-    gap: 20px;
-    align-items: baseline;
-    background: var(--surface);
-    border: 1px solid var(--rule);
-    border-radius: var(--radius);
-    padding: 20px 22px;
-    color: var(--ink);
-    transition: border-color 220ms ease, background 220ms ease;
-  }
-
-  @media (hover: hover) {
-    .surface:hover {
-      border-color: var(--agents);
-      background: var(--tint-agents);
-    }
-  }
-
-  .surface-path {
-    font-family: var(--font-mono-plex);
-    font-size: 16.5px;
-    color: var(--agents);
-  }
-
-  .surface-desc {
-    font-size: 17px;
-    line-height: 1.5;
-    color: var(--ink-3);
-  }
-
   @media (max-width: 900px) {
     .grid { grid-template-columns: minmax(0, 1fr); }
   }
@@ -349,15 +307,6 @@ const SURFACES = [
     .gate-name,
     .gate-score { font-size: 15px; }
 
-    .surfaces { margin-top: 16px; }
-
-    .surface {
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
-      padding: 18px 20px;
-    }
-
-    .surface-path { font-size: 17px; }
+    .agents :global(.surfaces) { margin-top: 16px; }
   }
 </style>

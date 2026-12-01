@@ -24,6 +24,8 @@ import FilterPills from '../components/FilterPills.astro';
 import HeroAside from '../components/HeroAside.astro';
 import ListGroup from '../components/ListGroup.astro';
 import ListRow from '../components/ListRow.astro';
+import LinkCards from '../components/LinkCards.astro';
+import ProjectCards from '../components/ProjectCards.astro';
 import SectionHeading from '../components/SectionHeading.astro';
 import designTokens from '../data/design-tokens.generated.json';
 import '../styles/workbench-swatches.css';
@@ -419,6 +421,50 @@ const exceptions = [
         <h3>Empty state (<code>EmptyState.astro</code>)</h3>
         <div class="ds-component-stage">
           <EmptyState message="More writing coming soon." />
+        </div>
+      </div>
+
+      <div class="ds-subgroup">
+        <h3>Project cards (<code>ProjectCards.astro</code>)</h3>
+        <div class="ds-component-stage">
+          <ProjectCards
+            meta
+            projects={[
+              {
+                id: 'example-linked',
+                data: {
+                  title: 'A linked project',
+                  description: 'The card is a link to the project. It carries its status and date.',
+                  status: 'live',
+                  date: new Date('2026-11-29T00:00:00Z'),
+                  live: 'https://www.mattpyle.com/design-system/',
+                },
+              },
+              {
+                id: 'example-unlinked',
+                data: {
+                  title: 'A project with no address',
+                  description: 'The card is not a link, so it has no hover.',
+                  status: 'in-progress',
+                  date: new Date('2026-11-28T00:00:00Z'),
+                },
+              },
+            ]}
+          />
+        </div>
+      </div>
+
+      <div class="ds-subgroup">
+        <h3>Linked list cards (<code>LinkCards.astro</code>)</h3>
+        <div class="ds-component-stage">
+          <LinkCards
+            links={[
+              { href: '#components', path: 'llms.txt', description: 'An agent surface.', tone: 'agents' },
+              { href: '#components', path: '/writing', description: 'The writing section.', tone: 'writing' },
+              { href: '#components', path: '/changelog', description: 'The changelog section.', tone: 'changelog' },
+              { href: '#components', path: '/', description: 'The homepage.', tone: 'home' },
+            ]}
+          />
         </div>
       </div>
 
