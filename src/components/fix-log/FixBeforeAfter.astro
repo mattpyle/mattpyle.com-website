@@ -150,11 +150,14 @@ const lines = (specimen: Specimen): { text: string; added: boolean }[] =>
 
   .spec-side { color: var(--ink); }
 
-  @media (max-width: 720px) {
-    .fix-h { font-size: 26px; margin-bottom: 18px; }
+  @media (max-width: 1000px) {
     .fix-measures tr { display: grid; grid-template-columns: minmax(0, 1fr); }
     .fix-measures td { display: block; padding: 24px 0 0; }
     .fix-measures td + td { margin-top: 24px; padding-left: 0; border-left: 0; }
+  }
+
+  @media (max-width: 720px) {
+    .fix-h { font-size: 26px; margin-bottom: 18px; }
     .v-words { font-size: 24px; }
     .spec-frame { padding: 14px 16px; }
   }
