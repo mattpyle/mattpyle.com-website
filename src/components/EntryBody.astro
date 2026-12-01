@@ -54,9 +54,7 @@ const hasHero = heroHtml.length > 0;
       border-top: 1px solid var(--rule);
     }
 
-    /* When a rail page also carries a hero figure, the rail spans both explicit grid
-       rows (`1 / 3`) so its sticky range stays the full height of the body, while the
-       hero sits in row 1 of column 2 and the prose in row 2. */
+    /* Span both implicit rows with 1 / 3. The grid declares no rows, so -1 resolves to row 1. */
     .entry-body[data-has-rail][data-has-hero] > :global(.post-rail) {
       grid-row: 1 / 3;
     }

@@ -73,12 +73,7 @@ const { head: titleHead, fill: titleFill } = splitTitleFill(title);
     (view markdown, copy markdown, ask ChatGPT, ask Claude, RSS feed) are the only
     copy of them on the page now, which is why it is no longer hidden in retro.
 
-    The guards below are `html:not([data-appearance='retro'])` on rules that
-    still SPLIT the two appearances — the wrapper's own width, and the
-    `.post-body` grid, which retro flattens to one column because a 210px sticky
-    rail beside a parchment column is a re-layout retro never had. Rules that no
-    longer differ carry no guard: there is no second tree left for them to
-    protect.
+    EntryBody supplies the shared two-column grid in both appearances.
   */}
   <article data-module="article" class="post">
 

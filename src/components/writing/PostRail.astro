@@ -13,13 +13,9 @@
  * Matt on 2026-08-20 along with the /writing "Steward is holding one draft"
  * panel; both would have to be driven from real review state.
  *
- * SHOWN IN BOTH APPEARANCES since 2026-08-29. Its five actions are the only
- * copy of them on the page now that the legacy ArticleActions section is
- * deleted, so it can no longer be hidden in retro. Retro restyles this same
- * markup under `html[data-appearance='retro'] [data-module='article']` in
- * retro.css; that prefix is what outweighs the Astro-scoped selectors below,
- * whose `[data-astro-cid-…]` counts as a class.
+ * SHOWN IN BOTH APPEARANCES since 2026-08-29. These are the only actions on the page.
  */
+import SideRail from '../SideRail.astro';
 import { formatSiteDate } from '../../lib/format-date.mjs';
 import { chatGptUrl, claudeUrl } from '../../lib/article-actions.mjs';
 
@@ -53,10 +49,10 @@ const revisedOn = updated && updated.getTime() !== date.getTime() ? updated : nu
 const contents = headings.filter(heading => heading.depth === 2);
 ---
 
-<aside class="post-rail" aria-labelledby="post-rail-title">
+<SideRail pin="fit" class="post-rail" aria-labelledby="post-rail-title">
   <h2 id="post-rail-title" class="sr-only">About this post</h2>
 
-  <div class="rail-block rail-meta">
+  <SideRail part="block" kind="meta">
     {/*
       The byline, first so it is the highest line of the rail. A reader who lands
       on a post from a search result otherwise meets the author's name only in
@@ -68,7 +64,7 @@ const contents = headings.filter(heading => heading.depth === 2);
     {revisedOn && (
       <span>updated <time datetime={revisedOn.toISOString()}>{formatSiteDate(revisedOn)}</time></span>
     )}
-  </div>
+  </SideRail>
 
   {contents.length > 0 && (
     <details class="rail-block rail-details" data-rail-details>
@@ -93,14 +89,8 @@ const contents = headings.filter(heading => heading.depth === 2);
     </details>
   )}
 
-  <div class="rail-block rail-actions">
-    <a href={markdownUrl} class="rail-action">
-      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
-        <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"></path>
-        <path d="M14 3v5h5"></path>
-      </svg>
-      <span>view markdown</span>
-    </a>
+  <SideRail part="block" class="rail-actions">
+    <SideRail part="action" href={markdownUrl} icon="markdown"><span>view markdown</span></SideRail>
 
     {/*
       Disabled in the markup and armed by the script below, so a visitor with no
@@ -123,38 +113,38 @@ const contents = headings.filter(heading => heading.depth === 2);
       <span data-rail-copy-label>copy markdown</span>
     </button>
 
-    <a href={chatGptUrl(canonicalUrl)} class="rail-action" target="_blank" rel="noopener noreferrer">
-      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+    <SideRail part="action" href={chatGptUrl(canonicalUrl)} target="_blank" rel="noopener noreferrer">
+      <svg slot="icon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
         <path d="M21 12a8 8 0 0 1-8 8H8l-5 3 1.5-5A8 8 0 1 1 21 12z"></path>
       </svg>
       <span>ask chatgpt<span class="sr-only"> (opens in a new tab)</span></span>
-    </a>
+    </SideRail>
 
-    <a href={claudeUrl(canonicalUrl)} class="rail-action" target="_blank" rel="noopener noreferrer">
-      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+    <SideRail part="action" href={claudeUrl(canonicalUrl)} target="_blank" rel="noopener noreferrer">
+      <svg slot="icon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
         <path d="M12 3v18"></path>
         <path d="M4.5 7.5l15 9"></path>
         <path d="M19.5 7.5l-15 9"></path>
       </svg>
       <span>ask claude<span class="sr-only"> (opens in a new tab)</span></span>
-    </a>
+    </SideRail>
 
     {/*
       The writing feed, at the point a reader has finished a post and wants the
       next one. Same tab, like "view markdown": it is this site's own endpoint.
     */}
-    <a href="/rss.xml" class="rail-action">
-      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+    <SideRail part="action" href="/rss.xml">
+      <svg slot="icon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
         <path d="M4 11a9 9 0 0 1 9 9"></path>
         <path d="M4 4a16 16 0 0 1 16 16"></path>
         <circle cx="5" cy="19" r="1"></circle>
       </svg>
       <span>rss feed</span>
-    </a>
+    </SideRail>
 
     <p id="rail-copy-status" class="sr-only" role="status" aria-live="polite"></p>
-  </div>
-</aside>
+  </SideRail>
+</SideRail>
 
 <script>
   /**
@@ -257,176 +247,111 @@ const contents = headings.filter(heading => heading.depth === 2);
 </script>
 
 <style>
-  .post-rail {
-    display: flex;
-    flex-direction: column;
-    gap: 26px;
-  }
-
-  /* Pinned only while the whole rail fits in the window, which the script above
-     decides (`is-pinned`). A pinned block taller than the window is a block whose
-     bottom you cannot reach, because sticky does not release until the article
-     ends; capping it with a scrollbar hid the last actions instead. So a rail
-     that does not fit, and any rail before the script runs, flows with the
-     article. 96px is the offset from the top. */
-  @media (min-width: 901px) {
-    .post-rail.is-pinned {
-      position: sticky;
-      top: 96px;
+  @layer components {
+    .rail-author {
+      align-self: flex-start;
+      color: var(--ink);
     }
-  }
 
-  .rail-block {
-    display: flex;
-    flex-direction: column;
-  }
+    @media (hover: hover) {
+      .rail-author:hover { color: var(--writing); }
+    }
 
-  .rail-block + .rail-block {
-    border-top: 1px solid var(--rule);
-    padding-top: 20px;
-  }
+    /* Above 900px the list is always shown and there is nothing to toggle. Two routes
+       hide the summary. Once the script has opened the details, `[open]` hides it in
+       every browser. Before the script, and with no JavaScript, the @supports block
+       does it where `::details-content` can show a closed details' content; a browser
+       without it keeps the summary until the script runs. */
+    @media (min-width: 901px) {
+      .rail-details[open] > summary { display: none; }
 
-  .rail-meta {
-    gap: 8px;
-    font-family: var(--font-mono-plex);
-    font-size: 17px;
-    color: var(--ink-6);
-  }
+      @supports selector(::details-content) {
+        .rail-details > summary { display: none; }
 
-  .rail-author {
-    align-self: flex-start;
-    color: var(--ink);
-  }
-
-  @media (hover: hover) {
-    .rail-author:hover { color: var(--writing); }
-  }
-
-  /* Above 900px the list is always shown and there is nothing to toggle. Two routes
-     hide the summary. Once the script has opened the details, `[open]` hides it in
-     every browser. Before the script, and with no JavaScript, the @supports block
-     does it where `::details-content` can show a closed details' content; a browser
-     without it keeps the summary until the script runs. */
-  @media (min-width: 901px) {
-    .rail-details[open] > summary { display: none; }
-
-    @supports selector(::details-content) {
-      .rail-details > summary { display: none; }
-
-      .rail-details::details-content {
-        content-visibility: visible;
-        display: block;
+        .rail-details::details-content {
+          content-visibility: visible;
+          display: block;
+        }
       }
     }
-  }
 
-  /* The list is real markup so a screen reader announces its length; the reset
-     keeps it looking like the bare column of links it replaced. */
-  .rail-contents ol {
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-    list-style: none;
-    margin: 0;
-    padding: 0;
-  }
-
-  .rail-contents a {
-    display: block;
-    font-size: 17px;
-    line-height: 1.4;
-    color: var(--ink-5);
-    text-wrap: pretty;
-  }
-
-  @media (hover: hover) {
-    .rail-contents a:hover { color: var(--writing); }
-  }
-
-  .rail-actions { gap: 14px; }
-
-  .rail-action {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    font-family: var(--font-mono-plex);
-    font-size: 16px;
-    color: var(--agents);
-    /* The button has to be told; the anchors inherit it. */
-    background: none;
-    border: 0;
-    padding: 0;
-    text-align: left;
-    cursor: pointer;
-    transition: color 240ms ease;
-  }
-
-  @media (hover: hover) {
-    .rail-action:hover:not(:disabled) { color: var(--agents-hover); }
-  }
-
-  .rail-action:disabled {
-    opacity: .55;
-    cursor: not-allowed;
-  }
-
-  .rail-action svg { flex: none; }
-
-  /* Below the two-column breakpoint the rail is no longer a rail: it sits above
-     the article as a block of metadata. `position: static` is the important half
-     — a sticky element in a single-column flow pins a tall block over the text
-     as you scroll past it, which is exactly the failure the short-viewport check
-     in the handoff is asking about. */
-  @media (max-width: 900px) {
-    .post-rail {
-      position: static;
-      gap: 20px;
-    }
-
-    .rail-meta {
-      flex-direction: row;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: 0 20px;
-    }
-
-    .rail-details > summary {
+    /* The list is real markup so a screen reader announces its length; the reset
+       keeps it looking like the bare column of links it replaced. */
+    .rail-contents ol {
       display: flex;
-      align-items: center;
-      min-height: 44px;
-      font-family: var(--font-mono-plex);
-      font-size: 16px;
+      flex-direction: column;
+      gap: 10px;
+      list-style: none;
+      margin: 0;
+      padding: 0;
+    }
+
+    .rail-contents a {
+      display: block;
+      font-size: 17px;
+      line-height: 1.4;
       color: var(--ink-5);
+      text-wrap: pretty;
+    }
+
+    @media (hover: hover) {
+      .rail-contents a:hover { color: var(--writing); }
+    }
+
+    :global(.side-rail[data-pin='fit'] .rail-actions) { gap: 14px; }
+
+    :global(.side-rail[data-pin='fit'] a.rail-action),
+    button.rail-action {
+      background: none;
+      border: 0;
+      padding: 0;
+      text-align: left;
       cursor: pointer;
     }
 
-    .rail-details[open] > summary { margin-bottom: 4px; }
-
-    .rail-actions {
-      flex-direction: row;
-      flex-wrap: wrap;
-      gap: 0 24px;
+    .rail-action:disabled {
+      opacity: .55;
+      cursor: not-allowed;
     }
 
-    .rail-contents ol {
-      display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
-      gap: 4px 24px;
-    }
+    @media (max-width: 900px) {
+      .rail-details > summary {
+        display: flex;
+        align-items: center;
+        min-height: 44px;
+        font-family: var(--font-mono-plex);
+        font-size: 16px;
+        color: var(--ink-5);
+        cursor: pointer;
+      }
 
-    /* 44px tap targets on every small link, per the mobile spec. */
-    .rail-author,
-    .rail-action {
-      min-height: 44px;
-      display: inline-flex;
-      align-items: center;
-    }
+      .rail-details[open] > summary { margin-bottom: 4px; }
 
-    /* Block-level, so the whole row is the link inside its li. */
-    .rail-contents a {
-      min-height: 44px;
-      display: flex;
-      align-items: center;
+      :global(.side-rail[data-pin='fit'] .rail-actions) {
+        flex-direction: row;
+        flex-wrap: wrap;
+        gap: 0 24px;
+      }
+
+      .rail-contents ol {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+        gap: 4px 24px;
+      }
+
+      /* 44px tap target, per the mobile spec. */
+      .rail-author {
+        min-height: 44px;
+        display: inline-flex;
+        align-items: center;
+      }
+
+      /* Block-level, so the whole row is the link inside its li. */
+      .rail-contents a {
+        min-height: 44px;
+        display: flex;
+        align-items: center;
+      }
     }
   }
 </style>

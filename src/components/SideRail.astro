@@ -1,0 +1,140 @@
+---
+type Pin = 'fit' | 'static' | 'viewport';
+
+interface ShellProps {
+  part?: 'shell';
+  pin: Pin;
+  class?: string;
+  'aria-label'?: string;
+  'aria-labelledby'?: string;
+}
+
+interface BlockProps {
+  part: 'block';
+  as?: 'div' | 'dl';
+  kind?: 'meta';
+  class?: string;
+}
+
+interface ActionProps {
+  part: 'action';
+  href: string;
+  target?: string;
+  rel?: string;
+  icon?: 'markdown';
+  class?: string;
+}
+
+type Props = ShellProps | BlockProps | ActionProps;
+
+const props = Astro.props as Props;
+const Block = props.part === 'block' ? (props.as ?? 'div') : 'div';
+---
+
+{props.part === 'block' ? (
+  <Block class:list={['rail-block', { 'rail-meta': props.kind === 'meta' }, props.class]}>
+    <slot />
+  </Block>
+) : props.part === 'action' ? (
+  <a href={props.href} class:list={['rail-action', props.class]} target={props.target} rel={props.rel}>
+    {props.icon === 'markdown' ? (
+      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+        <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"></path>
+        <path d="M14 3v5h5"></path>
+      </svg>
+    ) : <slot name="icon" />}
+    <slot />
+  </a>
+) : (
+  <aside
+    class:list={['side-rail', props.class]}
+    data-pin={props.pin}
+    aria-label={props['aria-label']}
+    aria-labelledby={props['aria-labelledby']}
+  >
+    <slot />
+  </aside>
+)}
+
+<style is:global>
+  @layer components {
+    .side-rail {
+      display: flex;
+      flex-direction: column;
+      gap: 26px;
+      min-width: 0;
+    }
+
+    .side-rail[data-pin='viewport'] { gap: 18px; }
+
+    @media (min-width: 901px) {
+      .side-rail[data-pin='fit'].is-pinned {
+        position: sticky;
+        top: 96px;
+      }
+    }
+
+    @media (min-width: 1001px) and (min-height: 773px) {
+      .side-rail[data-pin='viewport'] {
+        position: sticky;
+        top: 96px;
+      }
+    }
+
+    .side-rail .rail-block {
+      display: flex;
+      flex-direction: column;
+      margin: 0;
+    }
+
+    .side-rail .rail-block + .rail-block {
+      border-top: 1px solid var(--rule);
+      padding-top: 20px;
+    }
+
+    .side-rail .rail-meta {
+      gap: 8px;
+      font-family: var(--font-mono-plex);
+      font-size: 17px;
+      color: var(--ink-6);
+    }
+
+    .side-rail .rail-action {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-family: var(--font-mono-plex);
+      font-size: 16px;
+      color: var(--agents);
+      transition: color 240ms ease;
+    }
+
+    .side-rail .rail-action svg { flex: none; }
+
+    @media (hover: hover) {
+      .side-rail :is(a, button).rail-action:hover:not(:disabled) { color: var(--agents-hover); }
+    }
+
+    @media (min-width: 1001px) {
+      .side-rail[data-pin='viewport'] .rail-action { font-size: 17px; }
+    }
+
+    @media (max-width: 900px) {
+      .side-rail,
+      .side-rail[data-pin='viewport'] { gap: 20px; }
+
+      .side-rail .rail-meta {
+        flex-direction: row;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0 20px;
+      }
+
+      .side-rail :is(a, button).rail-action { min-height: 44px; }
+    }
+
+    @media (max-width: 720px) {
+      .side-rail .rail-meta { font-size: 16px; }
+    }
+  }
+</style>

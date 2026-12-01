@@ -16,6 +16,7 @@
 import Layout from '../layouts/Layout.astro';
 import DraftBanner from '../components/DraftBanner.astro';
 import EmptyState from '../components/EmptyState.astro';
+import SideRail from '../components/SideRail.astro';
 import EntryBody from '../components/EntryBody.astro';
 import EntryHead from '../components/EntryHead.astro';
 import EntryNav from '../components/EntryNav.astro';
@@ -496,10 +497,15 @@ const exceptions = [
         <h3>Entry body grid (<code>EntryBody.astro</code>)</h3>
         <div class="ds-component-stage ds-component-stage--flush ds-entry-demos">
           <EntryBody>
-            <aside slot="rail" class="ds-body-rail" aria-label="Example entry metadata rail">
-              <p class="ds-body-rail-label">Rail slot (210px)</p>
-              <p class="ds-body-rail-note">Two columns on writing posts and fix-log entries, collapsing at 900px.</p>
-            </aside>
+            <SideRail slot="rail" pin="static" aria-label="Example entry metadata rail">
+              <SideRail part="block" kind="meta">
+                <p class="ds-body-rail-label">Rail slot (210px)</p>
+                <p class="ds-body-rail-note">Two columns on writing posts and fix-log entries, collapsing at 900px.</p>
+              </SideRail>
+              <SideRail part="block">
+                <SideRail part="action" href="#components">View components</SideRail>
+              </SideRail>
+            </SideRail>
             <div class="prose">
               <p>Body slot inside the two-column grid. In Retro, both rail pages keep two columns under a 3px double top rule.</p>
             </div>
@@ -961,13 +967,6 @@ const exceptions = [
 
   .ds-component-stage--flush :global(.entry-body:not([data-has-rail]) > .prose) {
     margin-top: 0;
-  }
-
-  .ds-body-rail {
-    padding: 14px;
-    background: var(--ds-surface-code);
-    border: 1px solid var(--ds-border-subtle);
-    border-radius: var(--ds-radius-card);
   }
 
   .ds-body-rail-label {

@@ -1084,59 +1084,121 @@ html[data-appearance='retro'] [data-module='article'] .hero {
   max-width: 816px;
 }
 
-/* The rail as a sidebar panel. Same ridge frame and hard shadow as every other
-   bordered block in this file, on the sidebar ground the guest book uses. */
-html[data-appearance='retro'] [data-module='article'] .post-rail {
-  background: var(--retro-sidebar-bg);
-  border: 3px ridge var(--retro-frame-border);
-  box-shadow: 4px 4px 0 rgba(90, 60, 20, .25);
-  padding: 14px 16px;
-}
+@layer themes {
+  html[data-appearance='retro'] .side-rail {
+    background: var(--retro-sidebar-bg);
+    border: 3px ridge var(--retro-frame-border);
+    box-shadow: 4px 4px 0 rgba(90, 60, 20, .25);
+    padding: 14px 16px;
+  }
 
-html[data-appearance='retro'] [data-module='article'] .rail-block + .rail-block {
-  border-top: 2px dashed var(--retro-frame-border);
-}
+  html[data-appearance='retro'] .side-rail .rail-block + .rail-block {
+    border-top: 2px dashed var(--retro-frame-border);
+  }
 
-html[data-appearance='retro'] [data-module='article'] .rail-meta {
-  font-family: var(--retro-font-mono);
-  font-size: 12px;
-  color: var(--retro-ink-muted);
-}
+  html[data-appearance='retro'] .side-rail .rail-meta {
+    font-family: var(--retro-font-mono);
+    font-size: 12px;
+    color: var(--retro-ink-muted);
+  }
 
-html[data-appearance='retro'] [data-module='article'] .rail-author {
-  color: var(--retro-link);
-  text-decoration: underline;
-}
+  html[data-appearance='retro'] .side-rail .rail-author {
+    color: var(--retro-link);
+    text-decoration: underline;
+  }
 
-@media (hover: hover) {
-  html[data-appearance='retro'] [data-module='article'] .rail-author:hover {
+  @media (hover: hover) {
+    html[data-appearance='retro'] .side-rail .rail-author:hover {
+      color: var(--retro-maroon);
+    }
+  }
+
+  html[data-appearance='retro'] .side-rail .rail-contents a {
+    font-family: var(--retro-font-body);
+    font-size: 15px;
+    color: var(--retro-link);
+    text-decoration: underline;
+  }
+
+  @media (hover: hover) {
+    html[data-appearance='retro'] .side-rail .rail-contents a:hover {
+      color: var(--retro-maroon);
+    }
+  }
+
+  html[data-appearance='retro'] .side-rail .rail-action {
+    font-family: var(--retro-font-mono);
+    font-size: 12px;
+    color: var(--retro-link);
+    text-decoration: underline;
+  }
+
+  @media (hover: hover) {
+    html[data-appearance='retro'] .side-rail .rail-action:hover:not(:disabled) {
+      color: var(--retro-maroon);
+    }
+  }
+
+  @media (min-width: 1001px) {
+    html[data-appearance='retro'] .side-rail[data-pin='viewport'] { padding: 16px; }
+    html[data-appearance='retro'] .side-rail[data-pin='viewport'] .rail-action { font-size: 15px; }
+  }
+
+  html[data-appearance='retro'] [data-module='about-body'] .rail-divider {
+    background: none;
+    height: 0;
+    border-top: 2px dotted var(--retro-frame-border);
+  }
+
+  html[data-appearance='retro'] [data-module='about-body'] .rail-photo {
+    border: 4px ridge var(--retro-frame-border);
+    border-radius: 0;
+    background: var(--retro-frame-bg);
+  }
+
+  html[data-appearance='retro'] [data-module='about-body'] .rail-caption {
+    font-family: var(--retro-font-body);
+    font-size: 14px;
+    color: var(--retro-ink-muted);
+  }
+
+  html[data-appearance='retro'] [data-module='about-body'] .rail-label {
+    font-family: var(--retro-font-mono);
+    font-size: 13px;
     color: var(--retro-maroon);
   }
-}
 
-html[data-appearance='retro'] [data-module='article'] .rail-contents a {
-  font-family: var(--retro-font-body);
-  font-size: 15px;
-  color: var(--retro-link);
-  text-decoration: underline;
-}
+  html[data-appearance='retro'] [data-module='about-body'] .rail-value {
+    font-family: var(--retro-font-body);
+    font-size: 15px;
+    color: var(--retro-ink);
+  }
 
-@media (hover: hover) {
-  html[data-appearance='retro'] [data-module='article'] .rail-contents a:hover {
+  html[data-appearance='retro'] [data-module='about-body'] .rail-value a {
+    color: var(--retro-link);
+    text-decoration: underline;
+  }
+
+  @media (hover: hover) {
+    html[data-appearance='retro'] [data-module='about-body'] .rail-value a:hover {
+      color: var(--retro-maroon);
+    }
+  }
+
+  html[data-appearance='retro'] .side-rail.fix-rail .fact-type {
     color: var(--retro-maroon);
   }
-}
 
-html[data-appearance='retro'] [data-module='article'] .rail-action {
-  font-family: var(--retro-font-mono);
-  font-size: 12px;
-  color: var(--retro-link);
-  text-decoration: underline;
-}
+  html[data-appearance='retro'] .side-rail.fix-rail .change-title {
+    font-family: var(--retro-font-body);
+    font-size: 14px;
+    color: var(--retro-ink);
+  }
 
-@media (hover: hover) {
-  html[data-appearance='retro'] [data-module='article'] .rail-action:hover:not(:disabled) {
-    color: var(--retro-maroon);
+  @media (hover: hover) {
+    html[data-appearance='retro'] .side-rail.fix-rail .change:hover .rail-action {
+      color: var(--retro-maroon);
+    }
   }
 }
 
@@ -1301,14 +1363,7 @@ html[data-appearance='retro'] .log-pager .pager-count {
    `.retro-skin` header and footer are deleted, and with them the sig-chip, the
    type pill and the tag pills.
 
-   THE ENTRY AND THE POST SHARE `data-module='article'`, so every rule here is
-   scoped by an `.entry-*` class, none of which exists on the post page. It runs
-   the other way too: nothing above scoped to `.post-*`, `.rail-*` or
-   `.post-body` can reach this page. The two share the `.draft-banner` and
-   `.prose` rules in the post-page block above, which is the intent — an entry
-   and a post read alike once the chrome is off. The `.entry-*` scoping matters
-   for a third reason: the guest book's rows use `.entry-lead` and `.entry-meta`
-   too, and a bare selector would repaint them on the homepage. */
+   EntryHead and EntryBody share their Retro rules with writing and fix-log. */
 
 /* The newer and older steps (src/components/EntryNav.astro) in the archive's dashed treatment,
    so the foot of a post, a changelog entry or a fix and the list it came from read the same.
@@ -1879,8 +1934,7 @@ html[data-appearance='retro'] [data-module='about-body'] .about-aside {
   color: var(--retro-ink);
 }
 
-html[data-appearance='retro'] [data-module='about-body'] .about-divider,
-html[data-appearance='retro'] [data-module='about-body'] .rail-divider {
+html[data-appearance='retro'] [data-module='about-body'] .about-divider {
   background: none;
   height: 0;
   border-top: 2px dotted var(--retro-frame-border);
@@ -1934,63 +1988,6 @@ html[data-appearance='retro'] [data-module='about-body'] .reach-note {
   font-family: var(--retro-font-body);
   font-size: 15px;
   color: var(--retro-ink-muted);
-}
-
-/* The portrait rail as a sidebar panel — the same construction the post page's
-   rail wears, so the two rails on this site do not read as two ideas. */
-html[data-appearance='retro'] [data-module='about-body'] .rail {
-  background: var(--retro-sidebar-bg);
-  border: 3px ridge var(--retro-frame-border);
-  box-shadow: 4px 4px 0 rgba(90, 60, 20, .25);
-  padding: 16px;
-}
-
-html[data-appearance='retro'] [data-module='about-body'] .rail-photo {
-  border: 4px ridge var(--retro-frame-border);
-  border-radius: 0;
-  background: var(--retro-frame-bg);
-}
-
-html[data-appearance='retro'] [data-module='about-body'] .rail-caption {
-  font-family: var(--retro-font-body);
-  font-size: 14px;
-  color: var(--retro-ink-muted);
-}
-
-html[data-appearance='retro'] [data-module='about-body'] .rail-label {
-  font-family: var(--retro-font-mono);
-  font-size: 13px;
-  color: var(--retro-maroon);
-}
-
-html[data-appearance='retro'] [data-module='about-body'] .rail-value {
-  font-family: var(--retro-font-body);
-  font-size: 15px;
-  color: var(--retro-ink);
-}
-
-html[data-appearance='retro'] [data-module='about-body'] .rail-value a {
-  color: var(--retro-link);
-  text-decoration: underline;
-}
-
-@media (hover: hover) {
-  html[data-appearance='retro'] [data-module='about-body'] .rail-value a:hover {
-    color: var(--retro-maroon);
-  }
-}
-
-html[data-appearance='retro'] [data-module='about-body'] .rail-md {
-  font-family: var(--retro-font-mono);
-  font-size: 15px;
-  color: var(--retro-link);
-  text-decoration: underline;
-}
-
-@media (hover: hover) {
-  html[data-appearance='retro'] [data-module='about-body'] .rail-md:hover {
-    color: var(--retro-maroon);
-  }
 }
 
 /* ── The 404 page ─────────────────────────────────────────────────────────
@@ -3813,7 +3810,7 @@ html[data-appearance='retro'] [data-module='fixlog-hero'] .rd-fill {
 
 /* The entry page. The head and two-column body grid come from the shared `@layer themes`
    block above (`EntryHead.astro`, `EntryBody.astro`), the foot from `EntryNav`, and the rail
-   from the post rail's rules (`.post-rail`, `.rail-block`, `.rail-meta`, `.rail-action`).
+   from the shared SideRail rules.
    What is left to style is the section headings, the facts, the pull request links, the
    measures table and the changed lines. */
 html[data-appearance='retro'] [data-module='article'] .fix-h {
@@ -3822,22 +3819,6 @@ html[data-appearance='retro'] [data-module='article'] .fix-h {
   font-weight: normal;
   letter-spacing: normal;
   color: var(--retro-maroon);
-}
-
-html[data-appearance='retro'] [data-module='article'] .fix-rail .fact-type {
-  color: var(--retro-maroon);
-}
-
-html[data-appearance='retro'] [data-module='article'] .fix-rail .change-title {
-  font-family: var(--retro-font-body);
-  font-size: 14px;
-  color: var(--retro-ink);
-}
-
-@media (hover: hover) {
-  html[data-appearance='retro'] [data-module='article'] .fix-rail .change:hover .rail-action {
-    color: var(--retro-maroon);
-  }
 }
 
 html[data-appearance='retro'] [data-module='article'] .fix-main .fix-measures caption {

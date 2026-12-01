@@ -32,6 +32,8 @@
  * critical path and a CSP entry, for four 20px glyphs. They are `aria-hidden`
  * because the label beside each one is the accessible name.
  */
+import SideRail from '../SideRail.astro';
+
 interface Props {
   /** The page's markdown sibling, derived by the page from the negotiation map. */
   markdownUrl?: string;
@@ -200,7 +202,7 @@ const REACH = [
     </section>
   </div>
 
-  <aside class="rail" aria-label="Matt Pyle at a glance">
+  <SideRail pin="viewport" class="rail" aria-label="Matt Pyle at a glance">
     <img
       class="rail-photo"
       src="/matt-pyle-headshot.jpg"
@@ -211,7 +213,7 @@ const REACH = [
     />
     <p class="rail-caption">Growth by trade. Hobbyist builder otherwise.</p>
     <hr class="rail-divider" />
-    <div class="rail-facts">
+    <SideRail part="block" class="rail-facts">
       <div class="rail-fact">
         <span class="rail-label">day job</span>
         <span class="rail-value">Director of Growth, <a href="https://temporal.io/" target="_blank" rel="noopener noreferrer">Temporal Technologies<span class="sr-only"> (opens in a new tab)</span></a></span>
@@ -223,11 +225,11 @@ const REACH = [
       {markdownUrl && (
         <div class="rail-fact">
           <span class="rail-label">this page as data</span>
-          <a class="rail-md" href={markdownUrl}>about.md</a>
+          <SideRail part="action" class="rail-md" href={markdownUrl}>about.md</SideRail>
         </div>
       )}
-    </div>
-  </aside>
+    </SideRail>
+  </SideRail>
 </div>
 
 <style>
@@ -359,102 +361,76 @@ const REACH = [
     color: var(--ink-6);
   }
 
-  .rail {
-    display: flex;
-    flex-direction: column;
-    gap: 18px;
-  }
-
-  /* Pinned only while the whole rail fits in the window. A pinned block taller
-     than the window has a bottom that cannot be reached until the column ends
-     (PostRail.astro decides the same thing in script). 773px is the rail's
-     661px at these widths, where it is a fixed 300px wide, plus the 96px offset
-     and a 16px gutter; tests/a11y/about-rail.spec.ts fails if the rail outgrows it. */
-  @media (min-width: 1001px) and (min-height: 773px) {
-    .rail {
-      position: sticky;
-      /* Below the sticky header, which is 72px tall and paints over anything that
-         sticks higher. 96px is the offset PostRail.astro uses, so the site's two
-         rails stop at the same line. */
-      top: 96px;
+  @layer components {
+    .rail-photo {
+      display: block;
+      width: 100%;
+      height: auto;
+      aspect-ratio: 4 / 5;
+      object-fit: cover;
+      object-position: center 15%;
+      border: 1px solid var(--rule);
+      border-radius: var(--radius);
+      background: var(--paper);
     }
-  }
 
-  .rail-photo {
-    display: block;
-    width: 100%;
-    height: auto;
-    aspect-ratio: 4 / 5;
-    object-fit: cover;
-    object-position: center 15%;
-    border: 1px solid var(--rule);
-    border-radius: var(--radius);
-    background: var(--paper);
-  }
-
-  .rail-caption {
-    margin: 0;
-    font-family: var(--font-mono-plex);
-    font-size: 15px;
-    line-height: 1.5;
-    color: var(--ink-6);
-  }
-
-  .rail-divider {
-    height: 1px;
-    margin: 0;
-    border: 0;
-    background: var(--rule);
-  }
-
-  .rail-facts {
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-  }
-
-  .rail-fact {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-  }
-
-  .rail-label {
-    font-family: var(--font-mono-plex);
-    font-size: 15px;
-    color: var(--ink-6);
-  }
-
-  .rail-value {
-    font-size: 17px;
-    line-height: 1.5;
-    color: var(--ink);
-  }
-
-  /* The one link inside a line of rail text, so it carries the prose links'
-     underline: colour alone does not mark a link in running text (WCAG 1.4.1). */
-  .rail-value a {
-    color: var(--agents);
-    text-decoration: underline;
-    text-decoration-color: var(--rule);
-    text-underline-offset: 3px;
-  }
-
-  @media (hover: hover) {
-    .rail-value a:hover {
-      color: var(--agents-hover);
-      text-decoration-color: currentColor;
+    .rail-caption {
+      margin: 0;
+      font-family: var(--font-mono-plex);
+      font-size: 15px;
+      line-height: 1.5;
+      color: var(--ink-6);
     }
-  }
 
-  .rail-md {
-    font-family: var(--font-mono-plex);
-    font-size: 17px;
-    color: var(--agents);
-  }
+    .rail-divider {
+      height: 1px;
+      margin: 0;
+      border: 0;
+      background: var(--rule);
+    }
 
-  @media (hover: hover) {
-    .rail-md:hover { color: var(--agents-hover); }
+    .rail-fact {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .rail-label {
+      font-family: var(--font-mono-plex);
+      font-size: 15px;
+      color: var(--ink-6);
+    }
+
+    .rail-value {
+      font-size: 17px;
+      line-height: 1.5;
+      color: var(--ink);
+    }
+
+    /* The one link inside a line of rail text, so it carries the prose links'
+       underline: colour alone does not mark a link in running text (WCAG 1.4.1). */
+    .rail-value a {
+      color: var(--agents);
+      text-decoration: underline;
+      text-decoration-color: var(--rule);
+      text-underline-offset: 3px;
+    }
+
+    @media (hover: hover) {
+      .rail-value a:hover {
+        color: var(--agents-hover);
+        text-decoration-color: currentColor;
+      }
+    }
+
+    .about-body :global(.rail-facts) { gap: 12px; }
+
+    @media (max-width: 1000px) {
+      .about-body > :global(.side-rail) {
+        max-width: 300px;
+        order: -1;
+      }
+    }
   }
 
   /* The rail un-sticks and moves below the reading column at the same width the
@@ -465,12 +441,6 @@ const REACH = [
       grid-template-columns: minmax(0, 1fr);
       gap: 48px;
       padding-block: 48px 0;
-    }
-
-    .rail {
-      position: static;
-      max-width: 300px;
-      order: -1;
     }
 
     /* The single column puts the rail after the lede, not at the end: the
@@ -493,14 +463,5 @@ const REACH = [
     }
 
     .reach { grid-template-columns: 1fr; }
-
-    /* 44px tap targets, per the mobile spec. The cards already clear it; the
-       rail's one link does not. */
-    .rail-md {
-      display: inline-flex;
-      align-items: center;
-      min-height: 44px;
-      padding: 10px 0;
-    }
   }
 </style>

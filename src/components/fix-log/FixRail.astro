@@ -1,13 +1,13 @@
 ---
 /**
  * The fix entry's rail: facts, the pull requests that made the change, and the way to the
- * markdown twin. The writing post's rail (PostRail.astro) at a smaller scope, with its class
- * names, so retro dresses it from the rules the post rail already has.
+ * markdown twin.
  *
  * What differs from the post rail: no byline, read time, contents list or other actions. The
  * facts are a `dl` whose visible `dt` words name each value, and there is no status fact. Each
  * pull request link carries the GitHub mark, and its title sits under it.
  */
+import SideRail from '../SideRail.astro';
 import { FIX_TYPE_LABEL, FIX_DATE_LABEL, TYPE_LABEL, fixDate, prUrl, type Fix } from '../../lib/fix-log';
 
 interface Props {
@@ -21,15 +21,15 @@ interface Props {
 const { date, type, changes, markdownUrl } = Astro.props;
 ---
 
-<aside class="post-rail fix-rail" aria-labelledby="fix-rail-title">
+<SideRail pin="static" class="post-rail fix-rail" aria-labelledby="fix-rail-title">
   <h2 id="fix-rail-title" class="sr-only">About this fix</h2>
 
-  <dl class="rail-block rail-meta">
+  <SideRail part="block" as="dl" kind="meta">
     <div class="fact"><dt>{FIX_DATE_LABEL}</dt><dd><time datetime={date.toISOString()}>{fixDate(date)}</time></dd></div>
     <div class="fact"><dt>{FIX_TYPE_LABEL}</dt><dd class="fact-type">{TYPE_LABEL[type]}</dd></div>
-  </dl>
+  </SideRail>
 
-  <div class="rail-block rail-changes">
+  <SideRail part="block" class="rail-changes">
     {changes.map((change) => (
       <a href={prUrl(change.number)} class="change">
         <span class="rail-action">
@@ -42,87 +42,38 @@ const { date, type, changes, markdownUrl } = Astro.props;
         <span class="change-title">{change.title}</span>
       </a>
     ))}
-  </div>
+  </SideRail>
 
-  <div class="rail-block rail-actions">
-    <a href={markdownUrl} class="rail-action">
-      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
-        <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"></path>
-        <path d="M14 3v5h5"></path>
-      </svg>
-      <span>view markdown</span>
-    </a>
-  </div>
-</aside>
+  <SideRail part="block" class="rail-actions">
+    <SideRail part="action" href={markdownUrl} icon="markdown"><span>view markdown</span></SideRail>
+  </SideRail>
+</SideRail>
 
 <style>
-  .post-rail {
-    display: flex;
-    flex-direction: column;
-    gap: 26px;
-    min-width: 0;
-  }
+  @layer components {
+    .fact { display: flex; flex-wrap: wrap; gap: 10px; }
+    .fact dd { margin: 0; }
+    .fact-type { color: var(--changelog); }
 
-  .rail-block {
-    display: flex;
-    flex-direction: column;
-    margin: 0;
-  }
+    :global(.side-rail.fix-rail .rail-changes) { gap: 16px; }
 
-  .rail-block + .rail-block {
-    border-top: 1px solid var(--rule);
-    padding-top: 20px;
-  }
+    .change { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 
-  .rail-meta {
-    gap: 8px;
-    font-family: var(--font-mono-plex);
-    font-size: 17px;
-    color: var(--ink-6);
-  }
+    .change-title {
+      padding-left: 27px;
+      font-size: 16px;
+      line-height: 1.4;
+      color: var(--ink-5);
+      text-wrap: pretty;
+      overflow-wrap: anywhere;
+    }
 
-  .fact { display: flex; flex-wrap: wrap; gap: 10px; }
-  .fact dd { margin: 0; }
-  .fact-type { color: var(--changelog); }
+    @media (hover: hover) {
+      .change:hover .rail-action { color: var(--agents-hover); }
+    }
 
-  .rail-changes { gap: 16px; }
-
-  .change { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-
-  .change-title {
-    padding-left: 27px;
-    font-size: 16px;
-    line-height: 1.4;
-    color: var(--ink-5);
-    text-wrap: pretty;
-    overflow-wrap: anywhere;
-  }
-
-  .rail-action {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    font-family: var(--font-mono-plex);
-    font-size: 16px;
-    color: var(--agents);
-    transition: color 240ms ease;
-  }
-
-  @media (hover: hover) {
-    .change:hover .rail-action,
-    a.rail-action:hover { color: var(--agents-hover); }
-  }
-
-  .rail-action svg { flex: none; }
-
-  @media (max-width: 900px) {
-    .rail-meta { flex-direction: row; flex-wrap: wrap; gap: 4px 24px; }
-    a.rail-action { min-height: 44px; }
-  }
-
-  @media (max-width: 720px) {
-    .post-rail { gap: 20px; }
-    .rail-meta { font-size: 16px; }
-    .change-title { font-size: 15px; }
+    @media (max-width: 720px) {
+      .change-title { font-size: 15px; }
+    }
   }
 </style>
