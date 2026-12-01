@@ -3,23 +3,14 @@
  * The /projects card grid.
  *
  * The homepage's project cards at page scale (src/components/home/HomeProjects.astro),
- * which is where this page's layout comes from — no mockup covers /projects
- * (Matt, 2026-08-21). Same two-column grid, same image slot, same card-as-link.
- * A project with an `image` in its frontmatter fills that slot with the
- * optimised asset; one without keeps the placeholder hatch alone. What the page scale adds is the meta line each card carries:
- * status and date, which are the two fields the ordering is built on and were
- * only ever omitted on the homepage because the section shows a short excerpt.
- *
- * Status and date are PLAIN MONO TEXT, not pills — constraint 4 bans pill and
- * chip visuals, which is also why the legacy card's tag list has no counterpart
- * here.
+ * which is where this page's layout comes from. No mockup covers /projects
+ * (Matt, 2026-08-21). Both pages render ProjectCards.astro; the page scale adds
+ * the status and date on each card, the two fields the ordering is built on.
  *
  * Real collection entries only. Constraint 10 says leave the grid short rather
  * than invent an entry to fill it.
  */
-import { Image } from 'astro:assets';
-import { formatSiteDate } from '../../lib/format-date.mjs';
-import EmptyState from '../EmptyState.astro';
+import ProjectCards from '../ProjectCards.astro';
 
 interface Project {
   id: string;
@@ -39,33 +30,6 @@ interface Props {
 }
 
 const { projects } = Astro.props;
-
-const SITE_ORIGIN = Astro.site ? new URL(Astro.site).origin : 'https://www.mattpyle.com';
-
-const STATUS_LABELS: Record<string, string> = {
-  'live': 'live',
-  'in-progress': 'in progress',
-  'archived': 'archived',
-};
-
-/**
- * Where a card goes. There are no per-project detail pages, so the useful
- * destination is the project itself: its live URL, or its repository when the
- * live URL is this very site. A live URL that is a page OF this site, such as
- * /steward/, is the destination and opens in the same tab. A project with no
- * destination returns null and renders as a card that is not a link, because a
- * link to /projects would reload the page it sits on.
- */
-function cardHref(project: Project): { href: string; external: boolean } | null {
-  const { live, github } = project.data;
-  if (live) {
-    const url = new URL(live);
-    if (url.origin !== SITE_ORIGIN) return { href: live, external: true };
-    if (url.pathname !== '/') return { href: url.pathname, external: false };
-  }
-  if (github) return { href: github, external: true };
-  return null;
-}
 ---
 
 <section class="rd-section board" data-module="projects-board" aria-labelledby="projects-board-title">
@@ -76,149 +40,13 @@ function cardHref(project: Project): { href: string; external: boolean } | null 
   */}
   <h2 id="projects-board-title" class="sr-only">All projects</h2>
 
-  {projects.length > 0 ? (
-    <div class="grid">
-      {projects.map(project => {
-        const link = cardHref(project);
-        const external = link?.external ?? false;
-        const Card = link ? 'a' : 'div';
-        return (
-          /*
-            THE ANCHOR llms.txt ADVERTISES. `/projects/#project-<id>` is the
-            address a project has (src/pages/llms.txt.ts). This page ships one
-            card grid in both appearances, so the fragment now lands on a
-            displayed card whichever appearance the reader is in, link or not.
-          */
-          <Card
-            id={`project-${project.id}`}
-            href={link?.href}
-            class="card"
-            target={external ? '_blank' : undefined}
-            rel={external ? 'noopener noreferrer' : undefined}
-          >
-            <span class="card-image" aria-hidden="true">
-              {project.data.image && (
-                <Image src={project.data.image} alt="" widths={[400, 800, 1200]} sizes="(max-width: 720px) 100vw, 50vw" />
-              )}
-            </span>
-            <span class="card-body">
-              <span class="card-meta">
-                <span class="card-status">{STATUS_LABELS[project.data.status]}</span>
-                <time datetime={project.data.date.toISOString()} class="card-date">
-                  {formatSiteDate(project.data.date)}
-                </time>
-              </span>
-              <span class="card-name">{project.data.title}</span>
-              <span class="card-blurb">{project.data.description}</span>
-              {external && <span class="sr-only"> (opens in a new tab)</span>}
-            </span>
-          </Card>
-        );
-      })}
-    </div>
-  ) : (
-    <EmptyState message="More projects coming soon." />
-  )}
+  <ProjectCards projects={projects} meta anchors />
 </section>
 
 <style>
   .board { padding-top: 72px; }
 
-  .grid {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 28px;
-  }
-
-  /* `scroll-margin-top` clears the sticky header when a `#project-…` fragment
-     lands on a card, the same mechanism the post rail's contents links use. */
-  .card {
-    display: flex;
-    flex-direction: column;
-    background: var(--surface);
-    border: 1px solid var(--rule);
-    border-radius: var(--radius);
-    overflow: hidden;
-    color: var(--ink);
-    scroll-margin-top: 110px;
-    transition: border-color 240ms ease, transform 240ms ease;
-  }
-
-  @media (hover: hover) {
-    a.card:hover {
-      border-color: var(--projects);
-      transform: translateY(-3px);
-    }
-  }
-
-  .card-image {
-    display: block;
-    aspect-ratio: 16 / 9;
-    border-bottom: 1px solid var(--rule);
-    background-image: repeating-linear-gradient(
-      -45deg,
-      var(--hatch-projects-a) 0 8px,
-      var(--hatch-projects-b) 8px 16px
-    );
-  }
-
-  /* The image fills the slot edge to edge, so the hatch below it only shows for
-     a project that has no screenshot yet. `object-fit: cover` handles a source
-     whose ratio is not the slot's; the 16:9 crop means it has little to do. */
-  .card-image :global(img) {
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-    display: block;
-  }
-
-  .card-body {
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-    padding: 24px 26px 26px;
-  }
-
-  .card-meta {
-    display: flex;
-    flex-wrap: wrap;
-    column-gap: 18px;
-    row-gap: 4px;
-    font-family: var(--font-mono-plex);
-    font-size: 16px;
-  }
-
-  .card-status { color: var(--projects); }
-  .card-date { color: var(--ink-6); }
-
-  .card-name {
-    font-family: var(--font-display);
-    font-weight: 700;
-    font-size: 25px;
-    letter-spacing: -.02em;
-  }
-
-  .card-blurb {
-    font-size: 16.5px;
-    line-height: 1.55;
-    color: var(--ink-5);
-    text-wrap: pretty;
-  }
-
   @media (max-width: 720px) {
     .board { padding-top: 48px; }
-
-    .grid {
-      grid-template-columns: minmax(0, 1fr);
-      gap: 20px;
-    }
-
-    .card-image { aspect-ratio: 16 / 10; }
-
-    .card-body { padding: 20px 20px 22px; }
-
-    .card-name { font-size: 24px; }
-
-    .card-blurb { font-size: 17px; }
   }
 </style>
