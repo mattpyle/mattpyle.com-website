@@ -99,6 +99,13 @@ const Block = props.part === 'block' ? (props.as ?? 'div') : 'div';
       color: var(--ink-6);
     }
 
+    .side-rail .rail-author {
+      align-self: flex-start;
+      color: var(--ink);
+    }
+
+    .side-rail .rail-author[data-section='changelog'] { --rail-author-hover: var(--changelog-hover); }
+
     .side-rail .rail-action {
       display: flex;
       align-items: center;
@@ -112,6 +119,7 @@ const Block = props.part === 'block' ? (props.as ?? 'div') : 'div';
     .side-rail .rail-action svg { flex: none; }
 
     @media (hover: hover) {
+      .side-rail .rail-author:hover { color: var(--rail-author-hover, var(--writing)); }
       .side-rail :is(a, button).rail-action:hover:not(:disabled) { color: var(--agents-hover); }
     }
 
@@ -128,6 +136,12 @@ const Block = props.part === 'block' ? (props.as ?? 'div') : 'div';
         flex-wrap: wrap;
         align-items: center;
         gap: 0 20px;
+      }
+
+      .side-rail .rail-author {
+        min-height: 44px;
+        display: inline-flex;
+        align-items: center;
       }
 
       .side-rail :is(a, button).rail-action { min-height: 44px; }
