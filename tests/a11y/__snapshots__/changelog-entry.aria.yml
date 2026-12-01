@@ -21,12 +21,24 @@
       - /url: /changelog/
     - heading "·" [level=1]
     - paragraph: ·
-    - paragraph:
+    - complementary "About this change":
+      - heading "About this change" [level=2]
+      - term: Author
+      - definition:
+        - link "·":
+          - /url: "#"
+      - term: Date
+      - definition:
+        - time: ·
+      - term: Type
+      - definition: ·
+      - term: Significance
+      - definition: ·
+      - term: Updated
+      - definition:
+        - time: ·
       - link "·":
         - /url: "#"
-      - time: ·
-      - text: · · ·
-      - time: ·
     - navigation "·":
       - link "· ·":
         - /url: "#"

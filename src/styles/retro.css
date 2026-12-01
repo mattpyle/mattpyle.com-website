@@ -795,16 +795,6 @@ html[data-appearance='retro'] [data-module='home-hero'] .hero-statement {
     }
   }
 
-  html[data-appearance='retro'] .entry-header-meta {
-    font-family: var(--retro-font-mono);
-    font-size: 12px;
-    color: var(--retro-ink-muted);
-  }
-
-  html[data-appearance='retro'] .entry-header-type {
-    color: var(--retro-maroon);
-  }
-
   html[data-appearance='retro'] .entry-draft-banner {
     font-family: var(--retro-font-mono);
     color: var(--retro-maroon);
@@ -1183,6 +1173,10 @@ html[data-appearance='retro'] [data-module='article'] .hero {
     html[data-appearance='retro'] [data-module='about-body'] .rail-value a:hover {
       color: var(--retro-maroon);
     }
+  }
+
+  html[data-appearance='retro'] .side-rail.changelog-rail .changelog-rail-type {
+    color: var(--retro-maroon);
   }
 
   html[data-appearance='retro'] .side-rail.fix-rail .fact-type {

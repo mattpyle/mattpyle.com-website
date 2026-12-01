@@ -159,7 +159,7 @@ export const PAGES: PageSpec[] = [
   {
     name: 'changelog-entry',
     path: `/changelog/${CHANGELOG_ENTRY}`,
-    why: 'Changelog entry template: the head, the prose and the prev/next steps, all read by both appearances',
+    why: 'Changelog entry template: the head, the rail, the prose and the prev/next steps, all read by both appearances',
     // One tree since 2026-08-29. The legacy header and footer are deleted, and
     // with them the sig-chip, the type pill and the tag pills; their prune rules
     // go too.
@@ -170,7 +170,8 @@ export const PAGES: PageSpec[] = [
       // The head's own content-variable regions.
       '.entry-header-title',
       '.entry-header-lead',
-      '.entry-header-meta',
+      '.changelog-rail dd',
+      '.changelog-rail .rail-action',
     ],
   },
   {
