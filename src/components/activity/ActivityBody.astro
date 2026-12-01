@@ -64,6 +64,8 @@ import { MAX_TABLE_ROWS } from '../../lib/agent-traffic.mjs';
 // with, so the two can never disagree about what /about's markdown is called.
 import { markdownSiblingFor } from '../../lib/markdown-negotiation.mjs';
 import SectionHeading from '../SectionHeading.astro';
+import StatTiles from '../StatTiles.astro';
+import DataLinkBlock from '../DataLinkBlock.astro';
 
 interface Props {
   /** The `buildActivity()` result, or null when the store did not answer. */
@@ -103,25 +105,18 @@ function mcpVersionNote(version: string): string | undefined {
     <Fragment>
       <section class="rd-section band-counts" aria-labelledby="activity-counts-title">
         <h2 id="activity-counts-title" class="sr-only">Headline counts</h2>
-        <div class="counts">
-          <div class="count count--agents">
-            <span class="count-number">{counts.format(activity.totals.day)}</span>
-            <span class="count-label">Requests, last 24 hours</span>
-          </div>
-          <div class="count">
-            <span class="count-number">{counts.format(activity.totals.week)}</span>
-            <span class="count-label">Requests, last 7 days</span>
-          </div>
-          {/*
-            "Requests recorded", never "all time": collection began 21 Jul 2026, so the total is
-            barely older than the 30-day column. The label carries that on its own — the bundle is
-            explicit that no explanatory sentence goes with it.
-          */}
-          <div class="count">
-            <span class="count-number">{counts.format(activity.totals.total)}</span>
-            <span class="count-label">Requests recorded</span>
-          </div>
-        </div>
+        {/*
+          "Requests recorded", never "all time": collection began 21 Jul 2026, so the total is
+          barely older than the 30-day column. The label carries that on its own — the bundle is
+          explicit that no explanatory sentence goes with it.
+        */}
+        <StatTiles
+          tiles={[
+            { value: counts.format(activity.totals.day), label: 'Requests, last 24 hours' },
+            { value: counts.format(activity.totals.week), label: 'Requests, last 7 days' },
+            { value: counts.format(activity.totals.total), label: 'Requests recorded' },
+          ]}
+        />
       </section>
 
       <section class="rd-section band-chart" aria-labelledby="activity-chart-title">
@@ -520,10 +515,7 @@ function mcpVersionNote(version: string): string | undefined {
   )}
 
   <section class="rd-section band-how" aria-labelledby="activity-data-title">
-    <div class="as-data">
-      <h2 id="activity-data-title" class="as-data-label">The same numbers, as data</h2>
-      <a href="/activity.json" class="as-data-link">activity.json</a>
-    </div>
+    <DataLinkBlock href="/activity.json" file="activity.json" headingId="activity-data-title" />
   </section>
 </div>
 
@@ -553,43 +545,6 @@ function mcpVersionNote(version: string): string | undefined {
 
   /* ── Band 2: headline counts ────────────────────────────────────────────── */
   .band-counts { padding-top: 72px; }
-
-  .counts {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    border-top: 1px solid var(--rule-2);
-  }
-
-  .count {
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-    padding: 34px 0 0;
-  }
-
-  .count + .count {
-    padding-left: 32px;
-    border-left: 1px solid var(--rule);
-  }
-
-  .count-number {
-    font-family: var(--font-display);
-    font-weight: 700;
-    font-size: 84px;
-    line-height: .9;
-    letter-spacing: -.04em;
-    color: var(--ink);
-    font-variant-numeric: tabular-nums;
-  }
-
-  /* The 24-hour figure is the one coloured number on the page, for the same reason the agentic
-     browsing gate is the one coloured number on /scorecard: it is the number the page is about. */
-  .count--agents .count-number { color: var(--agents); }
-
-  .count-label {
-    font-size: 20px;
-    color: var(--ink-2);
-  }
 
   /* ── Band 3: the last day, hour by hour ─────────────────────────────────── */
   .band-chart { padding-top: 76px; }
@@ -807,44 +762,8 @@ function mcpVersionNote(version: string): string | undefined {
     padding-top: 76px;
   }
 
-  .as-data {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    border-top: 1px solid var(--rule);
-    padding-top: 20px;
-  }
-
-  /* An h2 set as the plain label it replaces. */
-  .as-data-label {
-    margin: 0;
-    font-size: 18px;
-    font-weight: 400;
-    color: var(--ink-6);
-  }
-
-  .as-data-link {
-    font-size: 20px;
-    color: var(--agents);
-  }
-
-  @media (hover: hover) {
-    .as-data-link:hover { color: var(--agents-hover); }
-  }
-
   /* ── Responsive ─────────────────────────────────────────────────────────── */
   @media (max-width: 900px) {
-    .counts { grid-template-columns: minmax(0, 1fr); }
-
-    .count,
-    .count + .count {
-      padding: 22px 0 0;
-      border-left: 0;
-      border-top: 1px solid var(--rule);
-    }
-
-    .count:first-child { border-top: 0; }
-
     .band-tables {
       grid-template-columns: minmax(0, 1fr);
       row-gap: 56px;
@@ -923,10 +842,6 @@ function mcpVersionNote(version: string): string | undefined {
     .band-tables,
     .band-signers,
     .band-how { padding-top: 56px; }
-
-    .count-number { font-size: 64px; }
-
-    .count-label { font-size: 19px; }
 
     /* 24 bars stay; the per-bar counts do not fit and go. The ticks remain, so the row is still
        readable as a day. Screen readers keep every hour AND every count: the hour label on each

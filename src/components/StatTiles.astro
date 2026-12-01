@@ -1,0 +1,121 @@
+---
+interface TilesProps {
+  part?: 'tiles';
+  tiles: { value: string | number; label: string }[];
+}
+
+interface FigureProps {
+  part: 'figure';
+  long?: boolean;
+}
+
+interface LabelProps {
+  part: 'label';
+  as?: 'span' | 'caption';
+}
+
+type Props = TilesProps | FigureProps | LabelProps;
+
+const props = Astro.props as Props;
+const Label = props.part === 'label' ? (props.as ?? 'span') : 'span';
+---
+
+{props.part === 'figure' ? (
+  <span class:list={['stat-figure', { 'stat-figure--long': props.long }]}><slot /></span>
+) : props.part === 'label' ? (
+  <Label class="stat-label"><slot /></Label>
+) : (
+  <div class="stat-tiles" data-count={props.tiles.length}>
+    {props.tiles.map((tile) => (
+      <div class="stat">
+        <span class="stat-figure">{tile.value}</span>
+        <span class="stat-label">{tile.label}</span>
+      </div>
+    ))}
+  </div>
+)}
+
+<style>
+  @layer components {
+    .stat-tiles {
+      display: grid;
+      border-top: 1px solid var(--rule-2);
+    }
+
+    .stat-tiles[data-count='3'] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .stat-tiles[data-count='4'] { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+
+    .stat {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      padding: 34px 0 0;
+    }
+
+    .stat + .stat {
+      padding-left: 32px;
+      border-left: 1px solid var(--rule);
+    }
+
+    .stat-figure {
+      font-family: var(--font-display);
+      font-weight: 700;
+      font-size: 84px;
+      line-height: .9;
+      letter-spacing: -.04em;
+      font-variant-numeric: tabular-nums;
+      color: var(--ink);
+    }
+
+    .stat-figure--long { font-size: 64px; }
+
+    .stat-label {
+      font-size: 20px;
+      color: var(--ink-2);
+    }
+
+    @media (max-width: 900px) and (min-width: 721px) {
+      .stat-tiles[data-count='4'] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+
+      .stat-tiles[data-count='4'] > .stat {
+        padding-left: 0;
+        border-left: 0;
+      }
+
+      .stat-tiles[data-count='4'] > .stat:nth-child(n + 3) {
+        margin-top: 34px;
+        padding-top: 34px;
+        border-top: 1px solid var(--rule);
+      }
+    }
+
+    @media (max-width: 900px) {
+      .stat-tiles[data-count='3'] { grid-template-columns: minmax(0, 1fr); }
+
+      .stat-tiles[data-count='3'] > .stat {
+        padding: 22px 0 0;
+        border-left: 0;
+        border-top: 1px solid var(--rule);
+      }
+
+      .stat-tiles[data-count='3'] > .stat:first-child { border-top: 0; }
+    }
+
+    @media (max-width: 720px) {
+      .stat-tiles[data-count='4'] { grid-template-columns: minmax(0, 1fr); }
+
+      .stat-tiles[data-count='4'] > .stat {
+        padding: 22px 0 0;
+        border-left: 0;
+        border-top: 1px solid var(--rule);
+      }
+
+      .stat-tiles[data-count='4'] > .stat:first-child { border-top: 0; }
+
+      .stat-figure,
+      .stat-figure--long { font-size: 64px; }
+
+      .stat-label { font-size: 19px; }
+    }
+  }
+</style>

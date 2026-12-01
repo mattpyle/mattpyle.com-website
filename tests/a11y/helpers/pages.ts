@@ -303,7 +303,7 @@ export const PAGES: PageSpec[] = [
     ],
     snapshotRedact: [
       '.hero-aside-label',
-      '.count-number',
+      '.stat-figure',
       '.chart-col',
       '.hour-table tbody tr',
       '.surface-table tbody tr',

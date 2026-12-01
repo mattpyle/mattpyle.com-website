@@ -1,0 +1,43 @@
+---
+interface Props {
+  href: string;
+  file: string;
+  headingId?: string;
+}
+
+const { href, file, headingId } = Astro.props;
+const Label = headingId ? 'h2' : 'span';
+---
+
+<div class="data-link-block">
+  <Label id={headingId} class="data-link-label">The same numbers, as data</Label>
+  <a href={href} class="data-link">{file}</a>
+</div>
+
+<style>
+  @layer components {
+    .data-link-block {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      border-top: 1px solid var(--rule);
+      padding-top: 20px;
+    }
+
+    .data-link-label {
+      margin: 0;
+      font-size: 18px;
+      font-weight: 400;
+      color: var(--ink-6);
+    }
+
+    .data-link {
+      font-size: 20px;
+      color: var(--agents);
+    }
+
+    @media (hover: hover) {
+      .data-link:hover { color: var(--agents-hover); }
+    }
+  }
+</style>
