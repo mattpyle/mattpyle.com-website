@@ -5,7 +5,14 @@ import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import { compileTokens } from '../scripts/build-tokens.mjs';
 import { ACCENTS, COLORS, THEME_COLOR } from '../scripts/lib/brand-tokens.mjs';
-import { contrastRatio, oklchToHex, parseOpaqueColor } from '../scripts/lib/oklch.mjs';
+import {
+  contrastRatio,
+  linearChannelToSrgb,
+  oklchToHex,
+  oklchToLinearRgb,
+  parseOpaqueColor,
+  srgbChannelToLinear,
+} from '../scripts/lib/oklch.mjs';
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
 const SRC_CODE_EXT = /\.(astro|css|html|svg|js|mjs|ts|tsx|jsx)$/i;
@@ -305,4 +312,45 @@ test('brand surfaces (brand-tokens.mjs, Layout theme-color, site.webmanifest) ag
   assert.equal(ACCENTS.projects, parseOpaqueColor(primitives.color.section.projects.$value).hex);
   assert.equal(ACCENTS.changelog, parseOpaqueColor(primitives.color.section.changelog.$value).hex);
   assert.equal(ACCENTS.agents, parseOpaqueColor(primitives.color.section.agents.$value).hex);
+});
+
+/** sRGB bytes and alpha of an `oklch(L C H)` or `oklch(L C H / A)` token value. */
+function parseOklch(value) {
+  const m = /^oklch\(\s*([\d.]+)\s+([\d.]+)\s+([\d.]+)(?:\s*\/\s*([\d.]+))?\s*\)$/.exec(String(value).trim());
+  assert.ok(m, `Expected oklch() colour, got ${value}`);
+  const rgb = oklchToLinearRgb(Number(m[1]), Number(m[2]), Number(m[3])).map(linearChannelToSrgb);
+  return { rgb, alpha: m[4] === undefined ? 1 : Number(m[4]) };
+}
+
+function compositeOver(top, backdropRgb) {
+  return top.rgb.map((channel, i) => Math.round(channel * top.alpha + backdropRgb[i] * (1 - top.alpha)));
+}
+
+function ratioBetween(rgbA, rgbB) {
+  const luminance = (rgb) => {
+    const [r, g, b] = rgb.map(srgbChannelToLinear);
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  };
+  const [lighter, darker] = [luminance(rgbA), luminance(rgbB)].sort((a, b) => b - a);
+  return Number(((lighter + 0.05) / (darker + 0.05)).toFixed(2));
+}
+
+test('nav colour tokens clear AA on the --header-panel-bg token composited over --ink (token values, not the rendered panel)', () => {
+  const { neutral, section } = readJson('tokens/primitives.tokens.json').color;
+  const panel = parseOklch(neutral['header-panel'].$value);
+  const ground = compositeOver(panel, parseOklch(neutral.ink.$value).rgb);
+  const navColours = {
+    '--writing': section.writing.$value,
+    '--projects': section.projects.$value,
+    '--changelog': section.changelog.$value,
+    '--agents': section.agents.$value,
+    '--ink': neutral.ink.$value,
+  };
+
+  const failures = Object.entries(navColours)
+    .map(([cssVar, value]) => [cssVar, ratioBetween(parseOklch(value).rgb, ground)])
+    .filter(([, ratio]) => ratio < 4.5)
+    .map(([cssVar, ratio]) => `${cssVar} on --header-panel-bg over --ink = ${ratio}:1 < 4.5:1`);
+
+  assert.deepEqual(failures, [], `Header panel contrast failures:\n  ${failures.join('\n  ')}`);
 });
