@@ -477,9 +477,15 @@ async function main() {
   const env = { ...process.env };
   delete env.SHOW_DRAFTS;
 
+  // npm sets npm_execpath to its own CLI script, which spares a shell on Windows.
+  if (!process.env.npm_execpath) {
+    console.log('Run this through npm: npm run look -- <path>.');
+    return finish(1);
+  }
+
   console.log(`Building the site without drafts${label ? ` (look labelled "${label}")` : ''}...`);
   const buildLog = join(folder, 'build.log');
-  if ((await run('npm', ['run', 'build'], env, buildLog)) !== 0) {
+  if ((await run(process.execPath, [process.env.npm_execpath, 'run', 'build'], env, buildLog)) !== 0) {
     console.log(`The build failed. Its last lines (all of it in ${buildLog}):\n${tail(buildLog)}`);
     return finish(1);
   }
