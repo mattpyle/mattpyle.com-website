@@ -118,3 +118,26 @@ test('the script exits 1 on a stale checkout and 0 on a good one', (t) => {
     assert.equal(run.status, status, run.stderr);
   }
 });
+
+test('the hook warning shows when core.hooksPath is not .githooks, and never under CI', (t) => {
+  const root = checkout(t);
+  mkdirSync(join(root, 'scripts'));
+  copyFileSync(SCRIPT, join(root, 'scripts/check-install.mjs'));
+  const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => name !== 'CI' && !name.startsWith('GIT_')));
+  Object.assign(env, { GIT_CONFIG_GLOBAL: join(root, 'no-global-config'), GIT_CONFIG_NOSYSTEM: '1' });
+  const git = (...args) => assert.equal(spawnSync('git', args, { cwd: root, env }).status, 0);
+  const run = (extra) => {
+    const result = spawnSync(process.execPath, [join(root, 'scripts/check-install.mjs')], { env: { ...env, ...extra }, encoding: 'utf8' });
+    assert.equal(result.status, 0, result.stderr);
+    return result.stderr.trim();
+  };
+  const warning = 'check-install warning: the pre-push lint hook is off. Fix: `git config core.hooksPath .githooks`';
+
+  git('init', '--quiet');
+  assert.equal(run(), warning);
+  assert.equal(run({ CI: 'true' }), '');
+  git('config', 'core.hooksPath', 'elsewhere');
+  assert.equal(run(), warning);
+  git('config', 'core.hooksPath', '.githooks');
+  assert.equal(run(), '');
+});

@@ -1,9 +1,3 @@
-/* Retro appearance rules for the unlisted /design-system workbench.
-   Imported ONLY by src/pages/design-system.astro so every other page pays
-   zero CSS cost for workbench rules. Semantic `--ds-*` tokens swap via
-   workbench-swatches.css; only period flourishes and the embedded EntryNav
-   stage live here. */
-
 html[data-appearance='retro'] [data-module='design-system-hero'] h1 {
   font-family: var(--retro-font-display);
   font-size: 52px;
@@ -41,15 +35,6 @@ html[data-appearance='retro'] [data-module='design-system-hero'] .hero-statement
   font-size: 21px;
   letter-spacing: normal;
   color: var(--retro-ink);
-}
-
-html[data-appearance='retro'] [data-module='design-system-hero'] .ds-appearance-btn {
-  font-family: var(--retro-font-ui);
-  font-weight: bold;
-  background: var(--retro-forest);
-  color: var(--retro-gold);
-  border: 2px outset var(--retro-frame-border);
-  border-radius: 0;
 }
 
 html[data-appearance='retro'] [data-module='design-system-hero'] .ds-toc a {

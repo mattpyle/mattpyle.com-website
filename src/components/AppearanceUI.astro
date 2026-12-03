@@ -1,14 +1,4 @@
 ---
-/**
- * Wires the human-facing appearance controls to src/lib/appearance.mjs:
- * the footer toggle button, the mode banner's "back to modern" button, and
- * a visually-hidden aria-live region that announces the change to screen
- * readers. All three ultimately call setAppearance() — no second
- * implementation of the toggle logic lives here.
- *
- * Astro <script> so security.csp in astro.config.mjs hashes it; registers
- * on astro:page-load like WebMCP.astro so it survives ClientRouter soft nav.
- */
 ---
 
 <div id="appearance-announcer" class="sr-only" role="status" aria-live="polite"></div>
@@ -54,7 +44,7 @@
 
       if (target.closest('#appearance-exit')) {
         setAppearance('modern');
-        // The banner hides outside retro, taking the focused button with it.
+        // hazard: move focus to <main> here; the banner hides outside retro and takes the focused button with it.
         document.getElementById('main')?.focus({ preventScroll: true });
       }
     });

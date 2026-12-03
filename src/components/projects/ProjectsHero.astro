@@ -1,28 +1,7 @@
 ---
-/**
- * The /projects headline.
- *
- * No mockup covers this page (Matt, 2026-08-21). It takes the site's hero shape
- * — H1, then a statement beside a bordered right-hand block — with the fill in
- * PROJECTS GREEN, because the spec's rule is that the fill always wears the
- * colour of the section it belongs to.
- *
- * The right-hand block is Matt's GitHub profile, which is a real destination
- * already linked from the footer and /about. Constraint 10 rules out inventing
- * a count or a label to fill the slot, so nothing else goes here.
- *
- * THE HERO'S TYPE AND LAYOUT ARE `.rd-hero` IN global.css: the H1, the 32ch
- * lede, the row and the 720px collapse. The right block is the shared
- * `HeroAside` component (`@layer components` / `@layer themes`).
- */
 import HeroAside from '../HeroAside.astro';
 ---
 
-{/*
-  A div, not a section — the same call WritingHero.astro made: `npm run
-  validate:html` names an h1 inside sectioning content, and an unnamed <section>
-  is not exposed as a region anyway.
-*/}
 <div class="rd-section rd-hero projects-hero" data-module="projects-hero">
   <h1><span class="rd-fill rd-fill--projects">Projects</span></h1>
 

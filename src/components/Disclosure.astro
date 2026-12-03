@@ -1,0 +1,105 @@
+---
+import type { HTMLAttributes } from 'astro/types';
+
+interface Props extends HTMLAttributes<'details'> {
+  summary: string;
+  section?: 'writing' | 'projects' | 'agents' | 'changelog' | 'ink';
+  openOnDesktop?: boolean;
+}
+
+const {
+  summary,
+  section = 'ink',
+  openOnDesktop = false,
+  class: className,
+  ...attrs
+} = Astro.props;
+---
+
+<details
+  class:list={['disclosure', className]}
+  data-section={section}
+  data-open-desktop={openOnDesktop ? '' : undefined}
+  {...attrs}
+>
+  <summary class="disclosure-summary">{summary}</summary>
+  <slot />
+</details>
+
+<style>
+  @layer components {
+    .disclosure {
+      --disclosure-color: var(--ink-5);
+      --disclosure-hover: var(--ink);
+    }
+
+    .disclosure[data-section='writing'] {
+      --disclosure-color: var(--writing);
+      --disclosure-hover: var(--writing-hover);
+    }
+
+    .disclosure[data-section='projects'] {
+      --disclosure-color: var(--projects);
+      --disclosure-hover: var(--projects-hover);
+    }
+
+    .disclosure[data-section='agents'] {
+      --disclosure-color: var(--agents);
+      --disclosure-hover: var(--agents-hover);
+    }
+
+    .disclosure[data-section='changelog'] {
+      --disclosure-color: var(--changelog);
+      --disclosure-hover: var(--changelog-hover);
+    }
+
+    .disclosure-summary {
+      display: list-item;
+      font-family: var(--font-mono-plex);
+      font-size: 16px;
+      color: var(--disclosure-color);
+      cursor: pointer;
+    }
+
+    @media (hover: hover) {
+      .disclosure-summary:hover {
+        color: var(--disclosure-hover);
+      }
+    }
+
+    .disclosure[open] > .disclosure-summary {
+      margin-bottom: 12px;
+    }
+
+    @media (max-width: 720px) {
+      .disclosure-summary {
+        padding-block: 10px;
+        min-height: 44px;
+      }
+    }
+
+    @media (max-width: 900px) {
+      .disclosure[data-open-desktop] > .disclosure-summary {
+        padding-block: 10px;
+        min-height: 44px;
+      }
+    }
+
+    @media (min-width: 901px) {
+      .disclosure[data-open-desktop][open] > .disclosure-summary {
+        display: none;
+      }
+
+      @supports selector(::details-content) {
+        .disclosure[data-open-desktop] > .disclosure-summary {
+          display: none;
+        }
+
+        .disclosure[data-open-desktop]::details-content {
+          content-visibility: visible;
+          display: block;
+        }
+      }
+    }
+  }
+</style>

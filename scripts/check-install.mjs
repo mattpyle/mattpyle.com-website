@@ -19,12 +19,15 @@
 //
 //   node scripts/check-install.mjs
 
+import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 export const INSTALL_FIX = 'npm ci';
 export const LINE_ENDING_FIX = 'node scripts/convert-checkout-to-lf.mjs';
+export const HOOKS_PATH = '.githooks';
+export const HOOKS_FIX = `git config core.hooksPath ${HOOKS_PATH}`;
 
 // One tracked text file stands for the checkout. LICENSE, because no change rewrites it: a file
 // that a later commit touches arrives as LF in an old checkout and would hide the rest.
@@ -62,6 +65,19 @@ function readIfPresent(path) {
     if (error.code === 'ENOENT') return null;
     throw error;
   }
+}
+
+/**
+ * The warning for a checkout whose git does not run the tracked hooks, or null.
+ * @param {string} root
+ * @param {NodeJS.ProcessEnv} [env]
+ * @returns {string | null}
+ */
+export function hooksWarning(root, env = process.env) {
+  if (env.CI) return null;
+  const run = spawnSync('git', ['config', '--get', 'core.hooksPath'], { cwd: root, env, encoding: 'utf8' });
+  if (run.stdout?.trim() === HOOKS_PATH) return null;
+  return `check-install warning: the pre-push lint hook is off. Fix: \`${HOOKS_FIX}\``;
 }
 
 /**
@@ -109,7 +125,10 @@ export function checkCheckout(root) {
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
-  const { ok, message } = checkCheckout(fileURLToPath(new URL('..', import.meta.url)));
+  const root = fileURLToPath(new URL('..', import.meta.url));
+  const { ok, message } = checkCheckout(root);
   (ok ? console.log : console.error)(message);
+  const warning = hooksWarning(root);
+  if (warning) console.warn(warning);
   if (!ok) process.exitCode = 1;
 }

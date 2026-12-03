@@ -19,8 +19,6 @@ export async function getStaticPaths() {
     params: { slug: entry.id },
     props: {
       entry,
-      // Entries are sorted newest-first: "previous" moves backward in the
-      // chronology (older), while "next" moves forward (newer).
       prev: entries[index + 1] ?? null,
       next: entries[index - 1] ?? null,
     },
@@ -32,7 +30,6 @@ const { Content } = await render(entry);
 
 const { title, summary, seoTitle, seoDescription, date, publishedAt, updated, type, significance, hero, heroAlt, draft } = entry.data;
 const markdownUrl = `/changelog/${entry.id}.md`;
-// Same rule as PostRail: shown only when `updated` says something `date` does not.
 const revisedOn = updated && updated.getTime() !== date.getTime() ? updated : null;
 ---
 
@@ -54,23 +51,6 @@ const revisedOn = updated && updated.getTime() !== date.getTime() ? updated : nu
     { name: title, url: `/changelog/${entry.id}/` },
   ]}
 >
-  {/*
-    ONE ENTRY TEMPLATE, BOTH APPEARANCES. This page used to ship its chrome
-    twice — a `.modern-skin` head and nav against a `.retro-skin` header and
-    footer — with CSS choosing between them. The legacy pair is deleted and both
-    appearances now style this one tree; retro's rules live under
-    `[data-module='article']` in src/styles/retro.css, scoped by the `.entry-*`
-    classes so the post page, which shares this module value, is untouched.
-
-    THE ENTRY BODY WAS NEVER DUPLICATED, for the reason
-    src/pages/writing/[slug].astro sets out in full: rendering <Content /> twice
-    would put every heading id in the document twice, which is invalid HTML and
-    gives an in-page anchor two targets. The two trees already shared this one
-    `.prose` node; now they share everything around it too.
-
-    What retro gave up to get here: the significance chip and dot, the type pill
-    and the tag pills. The modern tree's content wins wherever the two disagreed.
-  */}
   <article data-module="article">
 
     {showDrafts && draft && (
@@ -101,10 +81,6 @@ const revisedOn = updated && updated.getTime() !== date.getTime() ? updated : nu
       </div>
     </EntryBody>
 
-    {/* Newer first, then older: the log reads newest-first, so this is the
-        same direction the index runs in. `next` is the newer entry and
-        `prev` the older one — the names come from the chronology, not from
-        where they sit on the page (see getStaticPaths above). */}
     <EntryNav
       label="Changelog entry navigation"
       newer={next && {
@@ -123,18 +99,8 @@ const revisedOn = updated && updated.getTime() !== date.getTime() ? updated : nu
 </Layout>
 
 <style>
-  /* Zero bottom padding on `[data-module="article"]`, matching writing and fix-log
-     entries: `EntryNav` ends all three and `SiteFooter` owns the 96px/56px footer gap.
-
-     The prose overlay in global.css paints links and the blockquote rule in
-     WRITING blue, because it was written for the post page and a link inside a
-     post belongs to that section. Constraint 7 makes the colour a statement
-     about the section, so on this page it is the changelog's.
-
-     `:global(a)` because these nodes come from markdown and carry no
-     `data-astro-cid` attribute — a bare `.prose a` here compiles to
-     `a[data-astro-cid-…]` and matches nothing. The underline stays: inside a
-     paragraph, colour alone does not distinguish a link (WCAG 1.4.1). */
+  /* platform: markdown nodes carry no Astro scope attribute, so these selectors need :global(a). */
+  /* hazard: keep the underline; colour alone does not mark a link inside a paragraph (WCAG 1.4.1). */
   .prose :global(a) { color: var(--changelog); }
   @media (hover: hover) {
     .prose :global(a:hover) { color: var(--changelog-hover); }

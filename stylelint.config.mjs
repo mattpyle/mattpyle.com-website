@@ -1,3 +1,5 @@
+import { commentAllowListMessage, stylelintCommentPattern } from './lint/comment-allow-list.mjs';
+
 const formattingRulesOff = {
   'at-rule-empty-line-before': null,
   'comment-empty-line-before': null,
@@ -34,6 +36,7 @@ export default {
   rules: {
     ...formattingRulesOff,
     ...rulesOffForExistingViolations,
+    'comment-pattern': [stylelintCommentPattern, { message: commentAllowListMessage }],
     'selector-class-pattern': bemClassName,
     'selector-pseudo-class-no-unknown': [true, { ignorePseudoClasses: ['global'] }],
   },

@@ -1,16 +1,4 @@
 ---
-/**
- * Shared container for a dated list or one year group of `ListRow` items.
- *
- * Renders an optional `.list-group-head` (year and optional count), the rows passed via the
- * default slot, and a closing `.list-rows-end` hairline. When `year` is omitted (`HomeWriting`),
- * only the container, rows, and closing hairline render. When `filterable` is set (`ChangelogLog`),
- * a single `:has()` selector hides the group when every `ListRow` inside it carries `[hidden]`,
- * avoiding an inline script and CSP hash churn.
- *
- * Styled in `@layer components`, with one module-free Retro block in `@layer themes`
- * (`src/styles/retro.css`).
- */
 interface Props {
   /** Optional year heading (omitted on the ungrouped homepage writing list). */
   year?: string | number;
@@ -37,7 +25,6 @@ const hasYear = year !== undefined && year !== '';
     </div>
   )}
   <slot />
-  {/* Closes the list or year group with the same hairline that opens each row. */}
   <div class="list-rows-end"></div>
 </div>
 
@@ -47,8 +34,7 @@ const hasYear = year !== undefined && year !== '';
       margin-top: 56px;
     }
 
-    /* Hide a year heading whose rows are all filtered out without an inline script.
-       `:global()` targets the slotted `ListRow` elements without attaching ListGroup's Astro cid. */
+    /* platform: Astro puts no scope attribute on slotted ListRow elements, so this selector needs :global(). */
     .list-group[data-filterable]:not(:has(:global(.list-row:not([hidden])))) {
       display: none;
     }
