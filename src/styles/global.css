@@ -1,12 +1,4 @@
-/* ── Self-hosted fonts ───────────────────────────────────────────────────────
-   Variable woff2 subsets, self-hosted (were Google Fonts — the cross-origin
-   render-blocking stylesheet cost ~84–87 live Performance; see changelog Batch 9).
-   Files, weight ranges, and unicode-range values are exactly what
-   fonts.googleapis.com/css2 served to Chrome (JetBrains Mono v24 wght 400–600,
-   Source Serif 4 v14 opsz+wght 400–700), latin + latin-ext subsets only — the
-   other scripts (cyrillic, greek, vietnamese) were never downloadable on an
-   English-only site anyway thanks to unicode-range. If a font file changes,
-   rename it — /fonts/* is served with an immutable cache header (vercel.json). */
+/* hazard: rename a font file when its content changes; vercel.json serves /fonts/* with an immutable cache header. */
 @font-face {
   font-family: 'JetBrains Mono';
   font-style: normal;
@@ -43,11 +35,7 @@
   unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
 }
 
-/* ── Size-matched font fallbacks ─────────────────────────────────────────────
-   Metric-override fallbacks so the swap from the local font to the Google-Fonts
-   web font causes no reflow (the CLS budget on /writing and /projects is ≤ 0.1).
-   Values computed from @capsizecss/metrics: size-adjust matches average glyph
-   width; ascent/descent/line-gap overrides match vertical metrics. */
+/* hazard: these fallback metrics stop the swap to the web font shifting layout; recompute them when a font file changes. */
 @font-face {
   font-family: 'JetBrains Mono Fallback';
   src: local('Courier New');
@@ -66,11 +54,7 @@
   line-gap-override: 0%;
 }
 
-/* ── Design Tokens ───────────────────────────────────────────────────────── */
 :root {
-  /* Layout: two width tiers sharing one left edge. SHELL for structural
-     multi-column layouts (nav, footer, hero, grids); CONTENT for reading
-     columns (article prose, page headers, bio text) — see backlog.md. */
   --width-shell:   1080px;
   --width-content:  720px;
   --gutter:          40px;
@@ -89,25 +73,7 @@
   --color-accent-tint:      #f6e9e9;
   --color-surface-code:     #f0ebe0;
   --color-status-green: #5c7a53;
-  /* Failure only (the /webmcp console's error state). Deliberately NOT --color-accent: the
-     oxblood is the site's link/active/CTA colour, so painting failures in it would make an error
-     look like ordinary UI — and it can't distinguish a danger border from an accent border on the
-     same panel. Same hue family, hotter and darker: 6.1:1 on --color-bg, 5.6:1 on
-     --color-surface-code. Not for decoration. */
   --color-danger:       #b3261e;
-  /* ── JSON syntax colours (the /webmcp output panel) ────────────────────────
-     A code panel is the one place on this site where editor conventions beat the house palette:
-     people read JSON faster when it is coloured the way their editor colours it. This follows
-     VS Code's Light+ assignment — blue keys, red strings, green numbers, purple keywords, and a
-     three-step bracket ramp cycling by nesting depth (its bracket pair colorization).
-
-     Shifted where it had to be: VS Code's greens (#098658, #319331) are 3.9:1 and 3.3:1 on
-     --color-surface-code and fail AA at 12.5px, so both are darkened. Strings reuse the site's own
-     --color-accent rather than VS Code's #A31515 — same hue family, and it keeps one thread back to
-     the palette. Every value below is >= 4.9:1 on --color-surface-code.
-
-     Retro redefines these same variables (retro.css) instead of re-declaring the rules, which is
-     also how it dodges the Astro scoped-selector specificity trap. */
   --json-key:        #0451a5;
   --json-string:     var(--color-accent);
   --json-number:     #0b6e3f;
@@ -116,10 +82,6 @@
   --json-bracket-0:  #7b3814;
   --json-bracket-1:  #7d2a6b;
   --json-bracket-2:  #0431fa;
-  /* Changelog significance dots (see /changelog). major reuses the accent so the
-     palette stays two-hue; minor is amber, patch is a muted parchment grey.
-     minor doubles as the partial-status text colour on /scorecard, so it has to clear
-     AA as text and not only as a dot: 5.1:1 on --color-bg, 5.3:1 on retro's #fffdf5. */
   --color-sig-major: var(--color-accent);
   --color-sig-minor: #8a6320;
   --color-sig-patch: #b0a68f;
@@ -128,7 +90,6 @@
   --font-system: Helvetica, Arial, sans-serif;
 }
 
-/* ── Base Reset ──────────────────────────────────────────────────────────── */
 @layer base {
   *,
   *::before,
@@ -138,17 +99,7 @@
 
   html {
     -webkit-text-size-adjust: 100%;
-    /* Keep focused elements clear of the sticky header (48px mobile, 72px desktop)
-       when the browser scrolls them into view, e.g. on Shift+Tab (WCAG C43). */
     scroll-padding-top: 80px;
-    /* Reserve the scrollbar's width on every page, scrolling or not. Without it,
-       /writing is the one page short enough to fit the viewport, so it is the one
-       page with no scrollbar, and the centred shell sits ~7px further right there
-       than everywhere else — the nav wordmark visibly jumps when you navigate
-       into or out of it. Only shows on classic-scrollbar platforms (Windows,
-       Linux, and macOS set to always-show); overlay scrollbars take no space and
-       see no change either way. Sitewide rather than per-page: which pages happen
-       to fit the viewport changes every time content is added. */
     scrollbar-gutter: stable;
   }
 
@@ -180,12 +131,6 @@
     color: var(--color-bg);
   }
 
-  /* ── Focus visibility ──────────────────────────────────────────────────────
-     SITE-WIDE. This list previously reached only `a` and `.filter-pill`, which meant every other
-     focusable element — buttons, inputs, anything with a tabindex — fell back to the UA ring or, on
-     elements whose own styles reset the outline, to nothing. Extended when /webmcp shipped the
-     site's first form inputs and focusable panels, and again when the mobile nav shipped the site's
-     first `summary`: it is focusable without being any of the above, so it fell through the same gap. */
   a:focus-visible,
   button:focus-visible,
   input:focus-visible,
@@ -198,15 +143,6 @@
   }
 }
 
-/* ── Prose body ──────────────────────────────────────────────────────────────
-   Rendered-markdown styling shared by the writing article page
-   (src/pages/writing/[slug].astro) and the changelog entry page
-   (src/pages/changelog/[slug].astro). Lives in global.css — which Layout.astro
-   already loads on every page — specifically so sharing it between the two reading
-   surfaces adds NO extra render-blocking stylesheet request (the site's Performance
-   budget is sensitive to critical-CSS chain length; see changelog Batch 8). It was
-   previously a `:global()` block scoped to the writing page; the selectors were
-   already global, so this is byte-equivalent output. Edit prose treatment here. */
 .prose {
   font-family: var(--font-serif);
   font-size: 17.5px;
@@ -268,14 +204,7 @@
 .prose ol { margin: 0; padding-left: 24px; }
 .prose li { margin-bottom: 6px; }
 
-/* `overflow-wrap: break-word`, not `anywhere`: an inline identifier has no space
-   in it, so at 320px a long one is wider than the reading column and pushes the
-   whole document sideways — `await document.modelContext.getTools()` measured
-   300px in a 265px column, which is the WCAG 1.4.10 failure the reflow rows
-   catch. `break-word` breaks such a token only when it cannot fit; a token that
-   fits is left whole, which `anywhere` does not guarantee. A fenced block is a
-   different case and still scrolls rather than breaks: it is code to be copied,
-   and a line break inside it would be a lie about the source. */
+/* hazard: break-word lets a long inline token wrap inside the column at 320px; normal makes the page scroll sideways. */
 .prose code {
   font-family: var(--font-mono);
   font-size: .875em;
@@ -309,11 +238,6 @@
 
 .prose figure     { margin: 0; }
 .prose img        { display: block; max-width: 100%; height: auto; }
-/* Same treatment as an image, for the same reason: the <video> element carries
-   the file's intrinsic width, and 1574px would widen the document rather than
-   scale down. The reflow row of the a11y suite fails a horizontally scrolling
-   page. `height: auto` keeps the aspect ratio the width and height attributes
-   declare. */
 .prose video      { display: block; max-width: 100%; height: auto; }
 .prose figcaption {
   font-family: var(--font-mono);
@@ -323,23 +247,8 @@
   margin-top: 8px;
 }
 
-/* Every markdown table is wrapped in this at build time
-   (src/lib/focusable-scroll-regions.mjs), in BOTH appearances, and the wrapper is
-   what scrolls and what carries the tab stop. `overflow-x: auto` on the table
-   itself needs `display: block`, which stops it being a table for layout: the
-   columns lose their shared widths, which is what squeezed the WebMCP how-to's
-   Returns column to three characters a line at 320px while retro, which had no
-   rule at all, widened the whole document instead. */
 .prose-scroll { overflow-x: auto; }
 
-/* The table is as wide as it wants to be, floored at the wrapper and capped at
-   the width it already reads at. 38rem is the retro reading column at desktop —
-   the narrowest width either appearance renders a full-width table at today — so
-   a table that overflows a phone is laid out the way a desktop reader sees it and
-   scrolled, rather than re-flowed into columns three characters wide. A table
-   narrower than the wrapper is unaffected: `min-width` fills it out and nothing
-   scrolls. `min-width` beats `max-width` in CSS, which is what keeps the desktop
-   rendering byte-identical to the one this replaced. */
 .prose table {
   width: max-content;
   min-width: 100%;
@@ -366,11 +275,7 @@
   font-weight: normal;
 }
 
-/* ── Motion ────────────────────────────────────────────────────────────────
-   SITE-WIDE, and new: global.css had no prefers-reduced-motion block at all, so modern mode
-   honoured the preference only where an individual component happened to opt in (/scorecard did;
-   most did not). retro.css has always carried its equivalent. Kept broad rather than enumerated
-   because the alternative is a list that silently goes stale every time a transition is added. */
+/* hazard: this block clamps every animation and transition when the reader asks for reduced motion. */
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -382,61 +287,8 @@
   }
 }
 
-/* ════════════════════════════════════════════════════════════════════════════
-   REDESIGN — the design system for the rebuilt surfaces
-   ════════════════════════════════════════════════════════════════════════════
-   Spec: docs/projects/redesign/design-export/README.md. Everything below is
-   ADDITIVE: Layout.astro puts `skin-redesign` on <body> of every page, so the
-   block is live sitewide. It was per-route while the redesign converted one
-   surface at a time; the route flag that decided that is gone.
+/* hazard: every base rule below carries html:not([data-appearance='retro']) so retro wins by structure, not by specificity. */
 
-   The block does not simply redefine --color-bg / --font-serif / --font-mono
-   because the legacy tokens above are not dead. RETRO consumes them: retro.css
-   redefines none of them, the legacy @font-face blocks are retro's type (and
-   the same woff2 files feed the OG generator), and the legacy Nav/Footer are
-   retro's only chrome. All of that is coupled to retro's retirement, not to the
-   redesign. --font-mono-plex becomes --font-mono on the day retro goes, not
-   before.
-
-   The separable step this block IS waiting on: dropping `skin-redesign` means
-   rewriting ~110 `body.skin-redesign` selectors atomically while keeping each
-   one's html:not([data-appearance='retro']) guard verbatim.
-
-   Every base rule here is guarded with html:not([data-appearance='retro']).
-   Retro is a re-skin of the SAME document and has to be able to win on a page
-   carrying this flag; :not() makes that structural rather than a specificity
-   race. See src/styles/retro.css.
-   ──────────────────────────────────────────────────────────────────────────── */
-
-/* ── Redesign fonts ──────────────────────────────────────────────────────────
-   Self-hosted for the same reason the 2026-08-14 batch self-hosted the others:
-   a cross-origin render-blocking stylesheet cost the live Performance score.
-   Files, weight ranges and unicode-range values are exactly what
-   fonts.googleapis.com/css2 served to Chrome (Bricolage Grotesque v9,
-   IBM Plex Sans v23, IBM Plex Mono v20), latin + latin-ext only.
-
-   Bricolage Grotesque and IBM Plex Sans are variable — Google serves ONE file
-   per subset covering the whole weight range, so 400/500/700/800 cost one
-   request, not four. IBM Plex Mono is static per weight, and only 400 ships:
-   the README type scale uses mono at 400 and nowhere else, so the 500 file
-   would be dead weight on the critical path.
-
-   BRICOLAGE IS NO LONGER GOOGLE'S FILE. Its `opsz` axis is pinned at 96 and its
-   `wght` axis clipped to the 400-800 declared below, which takes the latin
-   subset from 77KB to 39KB — it gates the hero H1, the LCP element on every
-   redesigned page. It is still a variable font in `wght`, so the four weights
-   still cost one request. What it costs is optical sizing: every size now wears
-   the display cut instead of its own, which leaves the H1s identical (they were
-   already clamped to the axis maximum) and makes text between 22px and 34px
-   about 8% tighter. Regenerate with scripts/fonts/instance-bricolage.py, which
-   carries the full reasoning and the prerequisites.
-
-   The size-matched fallback below did NOT move with it: the pin is at the file's
-   own default instance, so the metrics capsize reads are the same numbers to the
-   unit. Verified, not assumed.
-
-   If a font file changes, rename it — /fonts/* is served with an immutable
-   cache header (vercel.json). */
 @font-face {
   font-family: 'Bricolage Grotesque';
   font-style: normal;
@@ -491,19 +343,7 @@
   unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
 }
 
-/* ── Size-matched fallbacks for the redesign fonts ───────────────────────────
-   Same technique and the same reason as the legacy pair above: font-display is
-   `swap`, so the fallback paints first and the swap must not reflow (the
-   homepage CLS budget is 0). Computed with @capsizecss/unpack + createFontStack
-   from the shipped woff2 files, against Arial (both sans faces) and Courier New
-   (the mono), which are the first real families in each stack below.
-
-   Known limit, carried on purpose: a variable font reports ONE average glyph
-   width, measured at its default instance (400). The hero H1 renders Bricolage
-   at 700, so its fallback is matched slightly loose. It costs nothing here
-   because every headline in the design sets a unitless line-height, which makes
-   the line box a multiple of font-size rather than of the metrics of the face —
-   the swap changes glyph widths, not the height of anything below it. */
+/* hazard: these fallback metrics stop the swap to the web font shifting layout; recompute them when a font file changes. */
 @font-face {
   font-family: 'Bricolage Grotesque Fallback';
   src: local('Arial'), local('ArialMT');
@@ -531,18 +371,6 @@
   line-gap-override: 0%;
 }
 
-/* ── Redesign tokens ─────────────────────────────────────────────────────────
-   Generated from tokens/primitives.tokens.json and tokens/semantic.tokens.json
-   into src/styles/tokens.css (`npm run tokens:build`), imported ahead of this
-   file by Layout.astro inside `@layer tokens`.
-
-   The four semantic colours CARRY MEANING — writing, projects, agents, changelog
-   — and nothing decorative may take one. A heading is coloured because of the
-   section it names, not because colour looked good there. */
-
-/* ── Redesign base ───────────────────────────────────────────────────────────
-   Applies only where Layout.astro set the flag, and only in modern: retro is a
-   re-skin of this same DOM and owns these properties in its own appearance. */
 @layer base {
   html:not([data-appearance='retro']) body.skin-redesign {
     background: var(--bg);
@@ -550,34 +378,12 @@
     font-family: var(--font-body);
   }
 
-  /* The legacy `a { color: var(--color-accent) }` is an oxblood that belongs to
-     the old palette. Inheriting instead makes every link in the redesign state its
-     own colour, which is the point of the semantic set.
-
-     THE GUARD IS IN `:where()` HERE, and nowhere else in this block, because this
-     rule is a DEFAULT that every component is expected to override. At the full
-     guard's specificity (0,2,3) it silently beat a component rule written on one
-     class — `.panel-link { color: var(--agents) }` compiles to
-     `.panel-link[data-astro-cid-…]`, which is (0,2,0) — and the panel links,
-     the hero llms.txt link and the post rail's actions all rendered in plain ink
-     instead of their semantic colour. Measured on the served build, not reasoned
-     about. `:where()` contributes nothing, so this lands at (0,1,2): still above
-     the bare `a` rule it exists to cancel, and below anything a component says. */
+  /* hazard: this guard sits in :where() because components override this default; the full guard outranks a one-class component rule. */
   :where(html:not([data-appearance='retro'])) body.skin-redesign a {
     color: inherit;
     transition: color 240ms ease;
   }
 
-  /* EVERY focusable thing, not only links and buttons. The list read `a, button`
-     until /webmcp converted, because no redesigned surface had a form control or a
-     focusable scroll region before it — so an input fell through to the base
-     rule's oxblood ring, which is not in this palette. The spec says "every button
-     and input"; `[tabindex]` joins them because the output pane on /webmcp is a
-     focusable div, and the next redesigned form inherits the ring rather than
-     rediscovering the gap. `summary` joined on the same argument when the mobile
-     nav's `more` control shipped — it is focusable without being a button, an
-     input or a tabindex, so it was the one focusable element in the modern skin
-     still wearing the browser's own ring. */
   html:not([data-appearance='retro']) body.skin-redesign a:focus-visible,
   html:not([data-appearance='retro']) body.skin-redesign button:focus-visible,
   html:not([data-appearance='retro']) body.skin-redesign input:focus-visible,
@@ -595,8 +401,6 @@
     text-shadow: none;
   }
 
-  /* The H1 carries the hero fill in the agents magenta, so a magenta selection on
-     top of it is unreadable. Ink instead — the spec calls this out explicitly. */
   html:not([data-appearance='retro']) body.skin-redesign h1 ::selection {
     background: var(--ink);
     color: var(--paper);
@@ -604,23 +408,6 @@
   }
 }
 
-/* ── Redesign motion ─────────────────────────────────────────────────────────
-   Two one-shot entry animations, declared here rather than in a component so the
-   keyframes exist once. The blanket prefers-reduced-motion rule above clamps
-   both to 0.01ms, which leaves the end state (`both` fill) intact — the content
-   is never left translated away or at scaleX(0).
-
-   TRANSFORM ONLY. The spec's riseIn also fades opacity 0 → 1, and the fade is
-   dropped on purpose: the hero H1 is the largest text on the site, and an
-   accessibility audit that samples during those 700ms reads its colour blended
-   with the page and reports a colour-contrast violation on a pair the page never
-   paints. Measured, not assumed — `npx axe http://localhost:4321/` failed on
-   `.hero > h1` three runs out of three with the fade in, and passes without it,
-   while @axe-core/playwright (which waits) saw no violation either way. Same
-   class of defect as docs/work/webmcp-axe-contrast-flake.md, and the same answer:
-   do not animate a property an audit reads.
-
-   A rise with no fade is still a rise. Nothing else about the entry changes. */
 @keyframes riseIn {
   from { transform: translateY(14px); }
   to   { transform: none; }
@@ -631,24 +418,12 @@
   to   { transform: scaleX(1); }
 }
 
-/* ── Redesign layout shell ───────────────────────────────────────────────────
-   The one container every redesigned section sits in: a 1180px column with a
-   40px gutter (20px on mobile). Global rather than per-component because five
-   components would otherwise each carry their own copy of the same three
-   declarations, and a shell that drifts between sections is a misalignment you
-   only see at one viewport width.
-
-   Not guarded against retro, and no longer because the markup is hidden there:
-   every surface ships one tree now, so retro wears this shell too and repaints
-   inside it. That is deliberate — the shell is layout, and
-   docs/work/one-dom-for-both-appearances is a re-skin, not a re-layout. */
 .rd-section {
   max-width: var(--shell);
   margin: 0 auto;
   padding-inline: var(--shell-gutter);
 }
 
-/* The sole definition of text for screen readers only. */
 .sr-only {
   position: absolute;
   width: 1px;
@@ -665,34 +440,7 @@
   .rd-section { padding-inline: var(--shell-gutter-mobile); }
 }
 
-/* ── The page hero ───────────────────────────────────────────────────────────
-   One rule set for every page's hero: the H1, the lede, the row that carries
-   the lede beside the page's right-hand block, and the one collapse.
-
-   Nine components carried nine copies of this until 2026-09-05, and the copies
-   had drifted into two layouts: four flex rows with the right block on the
-   shell's right edge, four grids that parked it 72px after the lede and left
-   the page's right third empty, and three collapse breakpoints between them. A
-   hero component now brings its markup, its own right-block content and that
-   content's own styles, and nothing else.
-
-   THE SPLIT DOWN THIS BLOCK IS DELIBERATE. Type and colour carry the retro
-   guard, because retro repaints every hero per module in retro.css and those
-   rules have to win structurally rather than by out-specifying this file.
-   Layout, spacing and the lede's measure do not carry it: retro is a re-skin of
-   the SAME DOM and shares one layout, exactly as `.rd-section` above is shared.
-   A hero's retro rules restyle what this block paints and inherit what it
-   measures.
-
-   THE GUARD IS IN `:where()`, for the reason the `a { color: inherit }` rule
-   above states: these are defaults a component is expected to override, and at
-   the full guard's specificity a rule written on one class inside a component
-   loses to them silently. `:where()` contributes nothing, so the type rules
-   land where a component's own two-class selector can still beat them — which
-   is how ChangelogHero pins its 52px H1 and ScorecardHero its lede margin.
-
-   The right block is rendered by `src/components/HeroAside.astro` (`@layer
-   components`, with its Retro treatment in `@layer themes` in `retro.css`). */
+/* hazard: the type and colour rules below put the retro guard in :where(); the layout rules take none, because retro shares the layout. */
 .rd-hero {
   padding-top: 78px;
 }
@@ -721,10 +469,6 @@
   animation: riseIn .7s ease .12s both;
 }
 
-/* 32ch is the value the four flex heroes already used, and it is now the one
-   measure on all nine: about eight to ten words a line at 30px. The three grid
-   heroes had no max-width at all — their column track was the measure — so this
-   is what replaces the track they lost. */
 .rd-hero .hero-statement {
   margin: 0;
   max-width: 32ch;
@@ -740,11 +484,6 @@
   color: var(--ink-2);
 }
 
-/* ONE collapse, at the sitewide 720px. The grid heroes stacked at 900px and
-   1000px, which is why /activity and /webmcp needed a left-rule-to-top-rule
-   swap and /about and /steward a second lede width: a two-column hero that
-   stacks early has a band of widths to dress. A hero that stacks with the rest
-   of the page does not. */
 @media (max-width: 720px) {
   .rd-hero { padding-top: 40px; }
 
@@ -764,12 +503,6 @@
   }
 }
 
-/* The skip link is Layout.astro's, and it is painted on every page — off-screen,
-   but painted — so its font-family decides whether a route downloads that face.
-   Left on the legacy --font-mono it would pull JetBrains Mono onto a redesigned
-   page for one hidden control and nothing else, which is 31KB for a link nobody
-   sees until they press Tab. The colours move with it: the legacy oxblood is not
-   in this palette. */
 html:not([data-appearance='retro']) body.skin-redesign .skip-link {
   font-family: var(--font-mono-plex);
   font-size: 15px;
@@ -777,28 +510,7 @@ html:not([data-appearance='retro']) body.skin-redesign .skip-link {
   color: var(--paper);
 }
 
-/* ── The hero fill ───────────────────────────────────────────────────────────
-   An underline that grows into a filled block on hover. It appears on three
-   headlines now — the homepage name, the /writing H1, the post H1 — and the
-   spec's rule is that it takes the colour of the SECTION it belongs to, so it
-   is one rule parameterised by `--fill` rather than three copies that can drift
-   apart in their geometry.
-
-   `--fill` is set by a class, never by an inline `style` attribute: the CSP
-   declares `style-src 'self'` with no `'unsafe-inline'`, and an inline style
-   (which is also what Astro's `define:vars` compiles to) is refused in
-   production.
-
-   The bottom padding is load-bearing and the matching negative margin is why it
-   costs no layout: together they extend the PAINT box below the baseline so a
-   descender stays inside the filled block and the reversed text stays legible.
-   Do not add the horizontal equivalent — it produced a visible sliver of colour
-   past the block when the text was selected.
-
-   Painted with a background-image sized to 0.07em and grown to 100%, rather
-   than with a pseudo-element or a scaleY: background-size animates on the
-   compositor and, unlike a transform, cannot be caught mid-flight looking like
-   a half-drawn rule. */
+/* hazard: set --fill with a class, never an inline style attribute; the CSP's style-src has no 'unsafe-inline'. */
 .rd-fill {
   --fill: var(--agents);
   white-space: nowrap;
@@ -814,23 +526,11 @@ html:not([data-appearance='retro']) body.skin-redesign .skip-link {
     color 380ms ease;
 }
 
-/* One modifier per section colour, named for the section rather than the token,
-   and matching the nav one-for-one: the five `[data-section=...]` rules in
-   SiteHeader.astro paint a section's nav item, and these paint the same
-   section's H1 fill. A page's colour runs from its nav item to its headline, so
-   a section page whose H1 wears a colour the nav does not is the tell that a
-   modifier is missing — which is exactly what /about did until 2026-08-23, on
-   the bare class and so on the `--agents` default.
-
-   The homepage is the deliberate exception: its name keeps the magenta default,
-   which is the approved homepage design and not a section colour. */
 .rd-fill--writing   { --fill: var(--writing); }
 .rd-fill--projects  { --fill: var(--projects); }
 .rd-fill--changelog { --fill: var(--changelog); }
 .rd-fill--ink       { --fill: var(--ink); }
 
-/* :active as well as :hover so the effect exists on touch, where there is no
-   hover state to enter. */
 @media (hover: hover) {
   .rd-fill:hover {
     background-size: 100% 100%;
@@ -843,29 +543,6 @@ html:not([data-appearance='retro']) body.skin-redesign .skip-link {
   color: var(--paper);
 }
 
-/* ── Redesign prose ──────────────────────────────────────────────────────────
-   The rendered-markdown scale for the redesigned post template
-   (docs/projects/redesign/design-export/README.md §4, "Article").
-
-   It is an OVERLAY on the `.prose` block further up this file rather than an
-   edit to it. Editing that block in place would move every surface sharing it,
-   at the exact type scale each was not designed for. Guarded by
-   `body.skin-redesign`, an unconverted one is byte-identical to what it was
-   before this branch.
-
-   THE CHANGELOG ENTRY PAGE CONVERTED WITH THIS OVERLAY (2026-08-21) AND THE
-   OVERLAY STAYS. The comment here used to say the two blocks merge the day the
-   changelog converts, on the belief that the post page and the changelog entry
-   were the only two consumers of `.prose`. They are not: /steward and /webmcp
-   both build sections out of it, both are un-redesigned, and both are out of
-   scope for that build. So the merge is not blocked by the changelog any more —
-   it is blocked by those two, and it happens on the same day the
-   `skin-redesign` flag is deleted rather than before it. `.prose` is now shared
-   by two redesigned surfaces and two legacy ones, which is exactly what the
-   guard is for.
-
-   Body headings start at h2 because the page template owns the h1 — CLAUDE.md's
-   rule, unchanged here. */
 html:not([data-appearance='retro']) body.skin-redesign .prose {
   max-width: 68ch;
   font-family: var(--font-body);
@@ -879,9 +556,6 @@ html:not([data-appearance='retro']) body.skin-redesign .prose p {
   text-wrap: pretty;
 }
 
-/* `scroll-margin-top` is what makes the rail's contents links land below the
-   sticky header, and it is the whole mechanism — the spec is explicit that
-   there is no JS behind those anchors. 110px clears the header at its tallest. */
 html:not([data-appearance='retro']) body.skin-redesign .prose h2 {
   margin: 14px 0 0;
   font-family: var(--font-display);
@@ -909,10 +583,6 @@ html:not([data-appearance='retro']) body.skin-redesign .prose strong {
   color: var(--ink);
 }
 
-/* Writing blue, because a link inside a writing post is part of that section.
-   The underline stays — inside a paragraph, colour alone does not distinguish a
-   link (WCAG 1.4.1), and the redesign's link colours are section labels rather
-   than link affordances. */
 html:not([data-appearance='retro']) body.skin-redesign .prose a {
   color: var(--writing);
   text-decoration: underline;
@@ -957,8 +627,6 @@ html:not([data-appearance='retro']) body.skin-redesign .prose li {
   margin-bottom: 0;
 }
 
-/* A nested list is a child of an <li>, and the flex column above would leave it
-   with no gap from the text it hangs under. */
 html:not([data-appearance='retro']) body.skin-redesign .prose li > ul,
 html:not([data-appearance='retro']) body.skin-redesign .prose li > ol {
   margin-top: 12px;
@@ -1008,8 +676,6 @@ html:not([data-appearance='retro']) body.skin-redesign .prose img {
   border-radius: var(--radius);
 }
 
-/* Type only. The scrolling and the sizing are on `.prose-scroll` and `.prose
-   table` above, shared by both appearances. */
 html:not([data-appearance='retro']) body.skin-redesign .prose table {
   font-family: var(--font-mono-plex);
   font-size: 15px;
@@ -1045,43 +711,10 @@ html:not([data-appearance='retro']) body.skin-redesign .prose thead th {
   }
 }
 
-/* ── Article hero ────────────────────────────────────────────────────────────
-   The optional `hero` figure a changelog entry and a writing post both render
-   from the same optional `hero`/`heroAlt` pair in src/content.config.ts. One
-   copy of the sizing and the image treatment, so the two pages cannot drift.
-
-   HERE RATHER THAN IN EITHER PAGE'S SCOPED <style>. An Astro-scoped rule
-   compiles to `.hero[data-astro-cid-…]` with a cid unique to the file it was
-   written in, so a rule authored on one of these two pages can never reach the
-   other. Sharing it means a stylesheet both pages already load, and every page
-   already loads this one — the same argument the `.prose` block above makes.
-
-   SCOPED TO `[data-module="article"]`, not a bare `.hero`:
-   src/components/home/HomeHero.astro uses that class for the homepage hero
-   section, which is neither a figure nor an image and must not take a 68ch cap.
-
-   APPEARANCE-BLIND, like the `.prose` block it sits beside. Retro overrides the
-   border colour only (src/styles/retro.css); the measure and the block image
-   are the same in both appearances, because a full-width unconstrained image is
-   a horizontal scrollbar at 320px in either one.
-
-   Each page still PLACES the figure itself — the changelog against the shell
-   gutter, the post inside its two-column body grid — because only the sizing is
-   shared and the two layouts genuinely differ. */
 [data-module="article"] .hero {
   max-width: 68ch;
   margin-bottom: 0;
-  /* `margin-top` and `margin-inline` live in `src/components/EntryBody.astro` inside
-     `@layer components` (`40px` without a rail on changelog entries, `0` inside a rail
-     grid on writing posts), so this unlayered rule never overrides them.
-
-     THE FONT IS HERE TO SET THE MEASURE, not to style any text — the figure
-     holds an image and nothing else. `ch` resolves against the element's own
-     font, so 68ch on a figure set in the page's base font is not the same length
-     as 68ch on the prose beside it: the changelog's hero measured 668px against
-     its prose's 609px in retro, and 653px against 816px in modern. The pair
-     below is the base `.prose` block's own pair, and the redesign overlay
-     further down bumps this figure exactly where it bumps `.prose`. */
+  /* hazard: this rule is unlayered, so it must never set margin-top or margin-inline; EntryBody.astro sets them in @layer components. */
   font-family: var(--font-serif);
   font-size: 17.5px;
 }
@@ -1094,8 +727,6 @@ html:not([data-appearance='retro']) body.skin-redesign .prose thead th {
   border-radius: var(--radius);
 }
 
-/* The redesign's half of the measure, mirroring the `.prose` overlay above line
-   for line, so the two keep agreeing. */
 html:not([data-appearance='retro']) body.skin-redesign [data-module="article"] .hero {
   font-family: var(--font-body);
   font-size: 20px;
