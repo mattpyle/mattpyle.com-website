@@ -1,18 +1,4 @@
 ---
-/**
- * Unlisted Design System Workbench (noindex).
- *
- * Renders the live token catalogue, contrast matrix, typography and spacing
- * scales, and real shared components in both Modern and Retro appearances from
- * `src/data/design-tokens.generated.json` (compiled by Style Dictionary from
- * `tokens/*.tokens.json`).
- *
- * Strict CSP compliance: zero inline `style="..."` attributes and zero
- * `define:vars`. Catalogue properties, swatches, spacing bars, and retro
- * flourishes come from `src/styles/workbench-swatches.css` and
- * `src/styles/workbench-retro.css`, imported only by this route so normal
- * pages pay zero CSS overhead.
- */
 import Layout from '../layouts/Layout.astro';
 import Button from '../components/Button.astro';
 import CheckList from '../components/CheckList.astro';
@@ -65,8 +51,6 @@ const demoItems = [
   { id: '3', kind: 'component', title: 'FilterPills radiogroup', detail: 'Accessible keyboard-navigable filter with roving tabindex and live status.' },
 ];
 
-// Hand-kept summary of the ten editorial and design constraints. The design
-// reference kept outside this repository holds the same ten as the source of truth.
 const constraints = [
   'No job title in any headline.',
   'No eyebrows, kickers, caveats, or parenthetical asides.',
@@ -776,8 +760,6 @@ const exceptions = [
 
   .ds-band { padding-top: 72px; }
 
-  /* Workbench bands draw a full-width divider directly beneath each section heading;
-     keep only that border and its padding here while SectionHeading owns all heading styles. */
   .ds-band :global(.ds-band-head) {
     padding-bottom: 16px;
     border-bottom: 1px solid var(--ds-border-subtle);

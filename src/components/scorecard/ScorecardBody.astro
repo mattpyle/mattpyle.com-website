@@ -1,32 +1,4 @@
 ---
-/**
- * The three data bands of /scorecard
- * (docs/projects/redesign/design-export-remaining/design_handoff_scorecard, bands 2–4): the latest
- * run as four large numbers, every previous run as a row, and one paragraph on how the data
- * arrives.
- *
- * EVERY VALUE IS DERIVED, NOTHING IS WRITTEN OUT. The numbers come from
- * src/data/scorecard-runs.json through `scorecardGates()` in src/data/scorecard.ts — the same
- * derivation the homepage panel calls, which is what the bundle means by "must not duplicate that
- * logic; share it". The mockup's figures match the run of 20 Aug 2026 because that is the run it
- * was drawn against.
- *
- * The design was reduced across several rounds and the cuts are load-bearing. No per-check
- * accordions, no progress bars for the four gates, no performance-over-time chart, no per-run
- * detail pages — the rows here are deliberately not links, because there is nothing to link to.
- * The bundle lists all of them; do not reintroduce one without asking.
- *
- * COLOUR CARRIES NO STATE ANYWHERE ON THIS PAGE. Magenta means "agents" on this site, not "bad",
- * so a run that scored 3 of 4 looks exactly like one that scored 4. No score is coloured either:
- * the bundle painted the agentic-browsing gate magenta as the one gate the site exists to move,
- * and Matt overrode that at the PR #163 review (design-export-remaining/README.md) because one
- * differently coloured number among four reads as unexplained emphasis rather than as meaning.
- *
- * IT CARRIES `data-module='scorecard-body'` AND NO `.modern-skin`, since 2026-08-29: this is the
- * only /scorecard body in the document and retro restyles it in place, under that module prefix in
- * src/styles/retro.css. The prefix is load-bearing — Astro appends a `[data-astro-cid-…]` to the
- * selectors below and that attribute counts as a class, so a retro rule without it loses silently.
- */
 import SectionHeading from '../SectionHeading.astro';
 import StatTiles from '../StatTiles.astro';
 import DataLinkBlock from '../DataLinkBlock.astro';
@@ -40,15 +12,6 @@ import {
 
 const gates = scorecardGates();
 
-/**
- * The run's provenance line: when it ran, how it was entered, and what it covered.
- *
- * Composed from three formatters rather than one because no single `Intl` pattern produces the
- * bundle's string — en-GB writes the date the right way round but names the zone "GMT-7", and
- * en-US names it "PDT" but writes "August 20, 2026". The zone is America/Vancouver because that is
- * the clock a person reads dates on in this repo (CLAUDE.md); a run recorded at another offset is
- * shown at the same instant in this one, which is a relabelling rather than a claim.
- */
 const RUN_ZONE = 'America/Vancouver';
 const runDate = new Intl.DateTimeFormat('en-GB', {
   day: 'numeric',
@@ -70,15 +33,7 @@ const runDateUtc = new Intl.DateTimeFormat('en-GB', {
   timeZone: 'UTC',
 });
 
-/**
- * A run with an exact instant prints it in the run zone; a run that only has a calendar date
- * prints that date as written.
- *
- * The date-only branch formats in UTC, NOT in the run zone. `2026-08-20` is a calendar date with
- * no instant in it, and reading it as midnight UTC and then re-formatting it in America/Vancouver
- * moves it to the evening of the 19th — which is exactly the off-by-one this branch shipped for
- * one build. A date with no time attached is not a thing that can be converted.
- */
+// hazard: format a date-only run in UTC; formatting it in America/Vancouver prints the day before.
 function runStamp(timestamp: string | undefined, isoDate: string): string {
   if (!timestamp) return runDateUtc.format(new Date(`${isoDate}T00:00:00.000Z`));
   const at = new Date(timestamp);
@@ -87,8 +42,6 @@ function runStamp(timestamp: string | undefined, isoDate: string): string {
 }
 
 const provenance = [
-  // The instant comes from the run record; `SCORECARD.verified` carries the calendar date the
-  // sitemap shares and nothing finer.
   runStamp(SCORECARD_TIMESTAMP, SCORECARD.verified.iso),
   SCORECARD.entry,
   SCORECARD.scope,
@@ -96,27 +49,8 @@ const provenance = [
   .filter(Boolean)
   .join(' · ');
 
-/**
- * What THIS run found, in the run's own words.
- *
- * The bundle derives this line from the failing gates and appends each gate's `description`, and
- * that description is a STANDING explanation — the same sentence every run — which is exactly the
- * filler the bundle itself bans. Matt's call at the PR #163 review
- * (design-export-remaining/README.md) was to render the run's `commentary` instead: it is written
- * per run, so it satisfies the ban by construction, and it is the same field the previous-runs
- * rows already print. A run with no commentary renders nothing at all here.
- */
 const findings = SCORECARD.commentary.trim();
 
-/**
- * The reading budget, one sentence, rendered only on a run that measured it.
- *
- * Not a fifth gate, so it does not join the grid: the study it follows (Peec AI, June 2026)
- * found an agent reads about 8,000 characters of a page at most and gives no target for how
- * much of that should be content. The sentence names the page where the share is lowest, which
- * is the one fact a layout decision needs. The number of pages is the run's own, not the
- * scope string's, because a page whose fetch failed carries no figure.
- */
 function pathOf(url: string): string {
   try {
     return new URL(url).pathname;
@@ -133,11 +67,6 @@ const readingBudget = budget
     `, across ${budget.pages} page${budget.pages === 1 ? '' : 's'}.`
   : '';
 
-/**
- * "Agentic Browsing" as the design writes it, "Agentic browsing", without turning "SEO" into
- * "Seo". Only a word that is already plain Capitalised is lowered; an all-caps acronym is left
- * alone, and the first word always is.
- */
 function sentenceCase(name: string): string {
   return name
     .split(' ')
@@ -147,7 +76,6 @@ function sentenceCase(name: string): string {
     .join(' ');
 }
 
-/** Every previous run as a row: date, gates passing, and the run's own commentary. */
 const previousRuns = SCORECARD_HISTORY.map(run => ({
   id: run.id,
   iso: run.verified.timestamp ?? run.verified.iso,
@@ -169,28 +97,16 @@ const previousRuns = SCORECARD_HISTORY.map(run => ({
 
     {readingBudget && <p class="findings reading-budget">{readingBudget}</p>}
 
-    {/*
-      Where the Agent traffic block used to be. It moved to /activity in the same change — this
-      page is audit results, that one is traffic — and the nav is full, so this cross-link plus the
-      footer link and the homepage panel's pointer are how a reader reaches it.
-    */}
     <p class="crosslink">Agent traffic moved to <a href="/activity/">/activity</a>.</p>
   </section>
 
   <section class="rd-section band-previous" aria-labelledby="scorecard-previous-title">
     <SectionHeading id="scorecard-previous-title" title="Previous runs" section="agents">
-      {/*
-        Why the dates below have gaps. The rule is `decidePublish` in
-        agents/steward/src/lib/scorecard-aggregate.ts: "enough to matter" stands for its Performance
-        band of 3, and the week is `maxAgeDays`. Change that rule and this sentence follows it.
-      */}
+      {/* hazard: this sentence restates decidePublish in agents/steward/src/lib/scorecard-aggregate.ts; change both. */}
       <p class="cadence">Measured every night. Every scheduled run is logged. A manual run is logged only when a score moves enough to matter or the last log is over a week old.</p>
     </SectionHeading>
 
-    {/*
-      A list, not a table: three cells of which only one is a value, and no column a reader would
-      compare down. `role="list"` because `list-style: none` makes Safari drop list semantics.
-    */}
+    {/* platform: Safari drops list semantics under list-style: none, so keep role="list". */}
     <ul class="runs" role="list">
       {previousRuns.map(run => (
         <li class="run">
@@ -214,7 +130,6 @@ const previousRuns = SCORECARD_HISTORY.map(run => ({
 </div>
 
 <style>
-  /* ── Band 2: latest run ─────────────────────────────────────────────────── */
   .band-latest { padding-top: 76px; }
 
   .provenance,
@@ -257,7 +172,6 @@ const previousRuns = SCORECARD_HISTORY.map(run => ({
     }
   }
 
-  /* ── Band 3: previous runs ──────────────────────────────────────────────── */
   .band-previous { padding-top: 80px; }
 
   .runs {
@@ -266,7 +180,6 @@ const previousRuns = SCORECARD_HISTORY.map(run => ({
     margin: 0;
     padding: 0;
     list-style: none;
-    /* The closing rule of the group, heavier than the row rules above it. */
     border-bottom: 1px solid var(--rule-2);
   }
 
@@ -296,14 +209,11 @@ const previousRuns = SCORECARD_HISTORY.map(run => ({
     text-wrap: pretty;
   }
 
-  /* ── Band 4: how this gets here ─────────────────────────────────────────── */
   .band-how {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     gap: 32px;
-    /* No bottom padding beyond the spec's 96px: SiteFooter.astro opens with a 96px margin-top, so
-       setting it here as well doubles the gap. Measured on the served build for /about and
-       /steward, and the same correction applies to every band that closes a page. */
+    /* hazard: add no bottom padding; SiteFooter's top margin is the gap, and padding here doubles it. */
     padding-top: 80px;
   }
 
@@ -316,7 +226,6 @@ const previousRuns = SCORECARD_HISTORY.map(run => ({
     text-wrap: pretty;
   }
 
-  /* ── Responsive ─────────────────────────────────────────────────────────── */
   @media (max-width: 720px) {
     .band-latest { padding-top: 52px; }
     .band-previous { padding-top: 56px; }
@@ -325,7 +234,6 @@ const previousRuns = SCORECARD_HISTORY.map(run => ({
     .provenance,
     .cadence { font-size: 18px; }
 
-    /* Two lines: date and gates on the first, the note beneath. */
     .run {
       grid-template-columns: 160px minmax(0, 1fr);
       gap: 8px 28px;
@@ -338,8 +246,7 @@ const previousRuns = SCORECARD_HISTORY.map(run => ({
   }
 
   @media (max-width: 380px) {
-    /* The 160px date column plus the gates column overflows a 320px viewport once the shell's
-       20px gutters are taken off. Stacking is the only thing left that does not truncate a date. */
+    /* hazard: keep one column here; the date and gates columns overflow a 320px viewport. */
     .run { grid-template-columns: minmax(0, 1fr); }
   }
 </style>

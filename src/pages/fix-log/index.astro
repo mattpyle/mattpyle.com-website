@@ -1,12 +1,4 @@
 ---
-/**
- * The fix log index: every fix the site's agents made, newest first.
- *
- * Taken from what /changelog has: its hero and its year-grouped rows. Each row is a date,
- * a title with its one-sentence lead, and the fix's kind at the end. The date is the day
- * the fix was confirmed on production (until then, the day its fix pull request opened), in
- * America/Vancouver, and it is the field the order runs on: `fixTime` in src/lib/fix-log.ts. Each row opens the fix's own page.
- */
 import Layout from '../../layouts/Layout.astro';
 import EmptyState from '../../components/EmptyState.astro';
 import HeroAside from '../../components/HeroAside.astro';
@@ -35,7 +27,6 @@ const latest = fixes[0] && fixTime(fixes[0]);
     { name: FIX_LOG.name, url: FIX_LOG.path },
   ]}
 >
-  {/* A div, not a section: validate:html names an h1 inside sectioning content. */}
   <div class="rd-section rd-hero fixlog-hero" data-module="fixlog-hero">
     <h1><span class="rd-fill rd-fill--changelog">{FIX_LOG.name}</span></h1>
     <div class="hero-row">

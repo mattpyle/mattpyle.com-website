@@ -5,10 +5,6 @@ import ProjectsHero from '../../components/projects/ProjectsHero.astro';
 import ProjectsBoard from '../../components/projects/ProjectsBoard.astro';
 import { markdownSiblingFor } from '../../lib/markdown-negotiation.mjs';
 
-// The page's markdown sibling, declared in the head by Layout. Derived from the negotiation map
-// rather than written out, so this link and the sibling the middleware would actually serve
-// cannot drift; the map returns null for a path it does not negotiate, and Layout wants the prop
-// absent rather than null.
 const markdownUrl = markdownSiblingFor('/projects/') ?? undefined;
 
 const allProjects = await getCollection('projects');
@@ -25,18 +21,6 @@ const projects = allProjects.sort((a, b) => {
   description="Side projects and software experiments, some built on Temporal and some not. Hobby projects from a growth marketer, not a corporate portfolio."
   markdownAlternate={markdownUrl}
 >
-  {/*
-    ONE GRID, BOTH APPEARANCES. This page used to ship its content twice — the
-    two sections below for modern, a PageHeader plus ProjectsGrid tree marked
-    `.retro-skin` for retro — and CSS chose between them. Both appearances now
-    style this one tree, and the legacy component is deleted.
-
-    What retro gave up to get here: the status FilterPills row and the per-card
-    tag pills. Neither is in the redesigned card, and the modern tree's content
-    wins wherever the two disagreed. Retro's rules live under
-    `[data-module='projects-hero']` and `[data-module='projects-board']` in
-    src/styles/retro.css.
-  */}
   <ProjectsHero />
   <ProjectsBoard projects={projects} />
 </Layout>

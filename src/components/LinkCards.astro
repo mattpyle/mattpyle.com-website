@@ -1,17 +1,9 @@
 ---
-/**
- * A stack of linked cards, each a path beside what it leads to: the homepage's agent surfaces
- * (HomeAgents.astro) and the ways back on the 404 page.
- *
- * Styled in `@layer components`, with one module-free Retro block in `@layer themes`
- * (`src/styles/retro.css`).
- */
 interface Props {
   links: ReadonlyArray<{
     href: string;
     path: string;
     description: string;
-    /** The section the link leads to; it colours the path and the hover border. */
     tone: 'agents' | 'writing' | 'changelog' | 'home';
   }>;
   /** Extra class on the list, for the caller's placement. */
@@ -38,8 +30,7 @@ const { links, class: className } = Astro.props;
       gap: 14px;
     }
 
-    /* A fixed first column, not max-content: the descriptions have to align
-       down the stack, and a shared grid cannot do it across separate cards. */
+    /* hazard: keep the first column fixed; max-content misaligns the descriptions from card to card. */
     .link-card {
       --tone: var(--ink);
 

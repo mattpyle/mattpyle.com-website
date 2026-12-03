@@ -1,16 +1,4 @@
 ---
-/**
- * The "Before and after" section of a fix entry: exactly one of three forms.
- *
- * 1. A measurement: a table named by its caption, the label, whose two cells hold the values
- *    as large figures (the Scorecard gate's figure style).
- * 2. A pair of words: the same table, with the values set as words.
- * 3. Changed lines: two figures, Before then After, each a `pre` with a caption.
- *
- * The heading is the page's third `h2`. A measure's label is a table header, never a heading.
- * On a phone every pair stacks, Before above After, at full width. Nothing marks a change by
- * colour or strikethrough: position and the caption say which is which.
- */
 import CodePanel from '../CodePanel.astro';
 import StatTiles from '../StatTiles.astro';
 import { isWordedMeasure, type Fix } from '../../lib/fix-log';
@@ -25,7 +13,7 @@ const measure = measures?.[0];
 const sides = measure?.sides ?? ['before', 'after'];
 const worded = measure ? isWordedMeasure(measure) : false;
 const shown = (value: string) => (measure?.quoted ? `“${value}”` : value);
-// A figure of more than six characters, such as "16 of 16", is set a step smaller so it fits half the column.
+// hazard: a figure over six characters, such as "16 of 16", is set smaller so it fits half the column.
 const long = measure ? Math.max(measure.before.length, measure.after.length) > 6 : false;
 
 const NEWLINE = String.fromCharCode(10);

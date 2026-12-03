@@ -11,6 +11,22 @@ export const HAZARDS = [
   'hazard: the type and colour rules below put the retro guard in :where(); the layout rules take none, because retro shares the layout.',
   "hazard: set --fill with a class, never an inline style attribute; the CSP's style-src has no 'unsafe-inline'.",
   'hazard: this rule is unlayered, so it must never set margin-top or margin-inline; EntryBody.astro sets them in @layer components.',
+  'hazard: move focus to <main> here; the banner hides outside retro and takes the focused button with it.',
+  'hazard: this layered rule loses to the unlayered article .hero rule; never set max-width, margin-bottom or font here.',
+  'hazard: overflow-wrap lets a long path in a fix title wrap; without it the row is wider than a phone.',
+  `hazard: "all" must restore the server's count text; on a paginated page this script cannot recompute it.`,
+  'hazard: keep the first column fixed; max-content misaligns the descriptions from card to card.',
+  'hazard: a figure over six characters, such as "16 of 16", is set smaller so it fits half the column.',
+  'hazard: format a date-only run in UTC; formatting it in America/Vancouver prints the day before.',
+  'hazard: this sentence restates decidePublish in agents/steward/src/lib/scorecard-aggregate.ts; change both.',
+  "hazard: add no bottom padding; SiteFooter's top margin is the gap, and padding here doubles it.",
+  'hazard: keep one column here; the date and gates columns overflow a 320px viewport.',
+  "hazard: .is-pinned must not change the rail's height; this test measures the height before pinning.",
+  'hazard: open the details on wide screens; it is what shows the list where ::details-content is unsupported.',
+  'hazard: pass one clock to every read, so the windows, the chart and the stamp agree.',
+  'hazard: keep the underline; colour alone does not mark a link inside a paragraph (WCAG 1.4.1).',
+  'hazard: keep syncUrlParam; without it every /changelog/?type= link opens unfiltered.',
+  'hazard: keep the Ready flags; each astro:page-load run would otherwise bind a second listener.',
 ];
 
 const PREFIXES = ['platform:', '@ts-', 'page-load-exempt:'];

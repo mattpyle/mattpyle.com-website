@@ -1,5 +1,5 @@
 ---
-// Production redirects to the trailing-slash form; the dev server answers the slash-less URL as it is.
+// platform: the Astro dev server serves the slash-less URL as it is; production's middleware redirects it.
 function withTrailingSlash(pathname: string): string {
   return pathname.endsWith('/') ? pathname : `${pathname}/`;
 }
@@ -94,8 +94,7 @@ const panelItems = mobileOrder.slice(LINKS_ALWAYS_IN_ROW).map(markCollapsible);
 <script>
   function wire(more: HTMLDetailsElement) {
     const close = () => { more.open = false; };
-    // ClientRouter swaps the header on soft nav; document/window listeners outlive the old
-    // element, so they drop themselves once it is detached.
+    // platform: ClientRouter replaces the header on soft nav, but document and window listeners outlive it.
     const onClick = (e: Event) => {
       if (!more.isConnected) return document.removeEventListener('click', onClick);
       if (more.open && !more.contains(e.target as Node)) close();
@@ -106,7 +105,7 @@ const panelItems = mobileOrder.slice(LINKS_ALWAYS_IN_ROW).map(markCollapsible);
     };
     document.addEventListener('click', onClick);
     window.addEventListener('scroll', onScroll, { passive: true });
-    // WebKit does not focus a tapped link, so relatedTarget is null; closing on null swallows the tap.
+    // platform: WebKit does not focus a tapped link, so relatedTarget is null; closing on null swallows the tap.
     const focusLandedOutside = (e: FocusEvent) =>
       e.relatedTarget instanceof Node && !more.contains(e.relatedTarget);
     more.addEventListener('focusout', (e) => {
