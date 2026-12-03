@@ -17,6 +17,7 @@
  * button and this one stay in sync with each other and with localStorage.
  */
 import { FIX_LOG } from '../lib/fix-log-name';
+import Button from './Button.astro';
 ---
 
 <footer data-module="site-footer">
@@ -52,14 +53,15 @@ import { FIX_LOG } from '../lib/fix-log-name';
         <a href="/activity/">activity</a>
         <a href={FIX_LOG.path}>{FIX_LOG.name.toLowerCase()}</a>
         <a href="/webmcp/">webmcp</a>
-        <button
-          type="button"
+        <Button
+          variant="link"
+          tone="muted"
           class="appearance-toggle"
           data-appearance-toggle
           aria-label="Switch to retro mode"
         >
           Retro mode
-        </button>
+        </Button>
       </nav>
     </div>
 
@@ -140,30 +142,14 @@ import { FIX_LOG } from '../lib/fix-log-name';
     font-size: 16px;
   }
 
-  .footer-links a,
-  .appearance-toggle {
+  .footer-links a {
     color: var(--ink-6);
   }
 
   @media (hover: hover) {
-    .footer-links a:hover,
-    .appearance-toggle:hover {
+    .footer-links a:hover {
       color: var(--agents);
     }
-  }
-
-  /* A button that reads as a link: the control is a real <button> because it
-     performs an action rather than navigating, and the design gives it the same
-     weight as its neighbours. Font, size and colour are inherited from the row
-     so it cannot drift from them. */
-  .appearance-toggle {
-    font: inherit;
-    text-transform: lowercase;
-    background: none;
-    border: 0;
-    padding: 0;
-    cursor: pointer;
-    transition: color 240ms ease;
   }
 
   .footer-wink {
@@ -192,8 +178,7 @@ import { FIX_LOG } from '../lib/fix-log-name';
     .footer-wink { text-align: left; }
 
     /* 44px tap targets, per the mobile spec. */
-    .footer-links a,
-    .appearance-toggle {
+    .footer-links a {
       display: inline-flex;
       align-items: center;
       min-height: 44px;

@@ -1,0 +1,226 @@
+---
+import type { HTMLAttributes } from 'astro/types';
+
+interface Props extends HTMLAttributes<'button'> {
+  variant?: 'primary' | 'secondary' | 'choice' | 'filter' | 'link';
+  tone?: 'agents' | 'ink' | 'muted' | 'inverse';
+}
+
+const {
+  variant = 'primary',
+  tone = 'agents',
+  type = 'button',
+  class: className,
+  ...attrs
+} = Astro.props;
+---
+
+<button
+  type={type}
+  class:list={['btn', `btn--${variant}`, tone !== 'agents' && `btn--${tone}`, className]}
+  {...attrs}
+><slot /></button>
+
+<style>
+  @layer components {
+    .btn {
+      cursor: pointer;
+      border-radius: var(--radius);
+    }
+
+    .btn :global(svg) {
+      flex: none;
+    }
+
+    .btn:disabled {
+      cursor: default;
+    }
+
+    .btn--primary {
+      font-family: var(--font-display);
+      font-weight: 700;
+      font-size: 17px;
+      line-height: 1.4;
+      padding: 12px 22px;
+      min-height: 44px;
+      color: var(--paper);
+      background: var(--agents);
+      border: 1px solid var(--agents);
+      overflow-wrap: anywhere;
+    }
+
+    @media (hover: hover) {
+      .btn--primary:hover:not(:disabled) {
+        background: var(--agents-hover);
+        border-color: var(--agents-hover);
+      }
+    }
+
+    .btn--primary:active:not(:disabled),
+    .btn--primary[data-running] {
+      background: var(--agents-pressed);
+      border-color: var(--agents-pressed);
+      color: var(--paper);
+    }
+
+    .btn--primary:disabled:not([data-running]) {
+      background: var(--surface);
+      border-color: var(--control-border);
+      border-style: dashed;
+      color: var(--ink-6);
+    }
+
+    .btn--primary.btn--ink {
+      background: var(--ink);
+      border-color: var(--ink);
+    }
+
+    @media (hover: hover) {
+      .btn--primary.btn--ink:hover:not(:disabled) {
+        background: var(--ink-3);
+        border-color: var(--ink-3);
+      }
+    }
+
+    .btn--primary.btn--ink:active:not(:disabled),
+    .btn--primary.btn--ink[data-running] {
+      background: var(--ink-2);
+      border-color: var(--ink-2);
+    }
+
+    .btn--secondary {
+      font-family: var(--font-body);
+      font-size: 17px;
+      line-height: 1.4;
+      padding: 10px 16px;
+      min-height: 44px;
+      color: var(--ink);
+      background: var(--surface);
+      border: 1px solid var(--control-border);
+    }
+
+    @media (hover: hover) {
+      .btn--secondary:hover:not(:disabled) {
+        border-color: var(--agents);
+        color: var(--agents);
+      }
+    }
+
+    .btn--secondary:disabled {
+      color: var(--ink-6);
+      border-style: dashed;
+    }
+
+    .btn--choice {
+      font: inherit;
+      font-size: 18px;
+      padding: 10px 18px;
+      color: var(--ink);
+      background: var(--surface);
+      border: 1px solid var(--control-border);
+    }
+
+    .btn--choice.is-active,
+    .btn--choice[aria-pressed='true'] {
+      border-color: var(--agents);
+      background: var(--tint-agents);
+      color: var(--agents);
+    }
+
+    @media (hover: hover) {
+      .btn--choice:hover:not(:disabled) {
+        border-color: var(--agents);
+      }
+    }
+
+    .btn--choice:disabled {
+      border-style: dashed;
+    }
+
+    .btn--choice.is-active:disabled,
+    .btn--choice[aria-pressed='true']:disabled {
+      border-style: solid;
+    }
+
+    .btn--filter {
+      font-family: var(--font-mono-plex);
+      font-size: 17px;
+      letter-spacing: 0;
+      color: var(--ink-6);
+      background: transparent;
+      border: 0;
+      border-bottom: 2px solid transparent;
+      border-radius: 0;
+      padding: 2px 0 6px;
+      transition: color 240ms ease, border-color 240ms ease;
+    }
+
+    @media (hover: hover) {
+      .btn--filter:hover {
+        color: var(--changelog);
+        border-color: transparent;
+      }
+    }
+
+    .btn--filter.is-active,
+    .btn--filter[aria-checked='true'] {
+      color: var(--changelog);
+      background: transparent;
+      border-color: var(--changelog);
+    }
+
+    .btn--link {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      font-family: var(--font-mono-plex);
+      font-size: 16px;
+      color: var(--agents);
+      background: none;
+      border: 0;
+      border-radius: 0;
+      padding: 0;
+      text-align: left;
+      transition: color 240ms ease;
+    }
+
+    @media (hover: hover) {
+      .btn--link:hover:not(:disabled) {
+        color: var(--agents-hover);
+      }
+    }
+
+    .btn--link:disabled {
+      opacity: .55;
+    }
+
+    .btn--link.btn--muted {
+      color: var(--ink-6);
+      text-transform: lowercase;
+    }
+
+    @media (hover: hover) {
+      .btn--link.btn--muted:hover:not(:disabled) {
+        color: var(--agents);
+      }
+    }
+
+    @media (max-width: 720px) {
+      .btn--choice {
+        min-height: 44px;
+      }
+
+      .btn--filter {
+        display: inline-flex;
+        align-items: center;
+        min-height: 44px;
+        padding: 10px 0;
+        font-size: 16px;
+      }
+
+      .btn--link {
+        min-height: 44px;
+      }
+    }
+  }
+</style>

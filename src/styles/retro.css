@@ -319,18 +319,6 @@ html[data-appearance='retro'] .retro-mode-banner {
   border-bottom: 3px double var(--retro-maroon);
 }
 
-html[data-appearance='retro'] .retro-mode-banner button {
-  background: none;
-  border: none;
-  color: var(--retro-gold);
-  font-family: inherit;
-  font-size: inherit;
-  font-weight: bold;
-  text-decoration: underline;
-  cursor: pointer;
-  padding: 0;
-}
-
 /* ── Homepage furniture: marquee, construction banner, dividers ────────
    Decorative, behavior-free, aria-hidden. Furniture concentrates on the
    homepage per design-brief.md §2 — other pages get typographic skin only. */
@@ -460,29 +448,6 @@ html[data-appearance='retro'] [data-module='site-footer'] .footer-links a {
 @media (hover: hover) {
   html[data-appearance='retro'] [data-module='site-footer'] .footer-links a:hover {
     color: var(--retro-gold);
-  }
-}
-
-/* The legacy retro footer put the appearance control in a pill, and the pill is
-   what reads as a 1997 button; the redesign's plain-link treatment keeps modern.
-   MECHANICS untouched - still the one <button data-appearance-toggle> that
-   AppearanceUI.astro drives, restyled and nothing more. */
-html[data-appearance='retro'] [data-module='site-footer'] .appearance-toggle {
-  font-family: var(--retro-font-ui);
-  font-weight: bold;
-  font-size: 13px;
-  text-transform: none;
-  color: var(--retro-cream);
-  background: none;
-  border: 1px solid var(--retro-cream-soft);
-  border-radius: 999px;
-  padding: 3px 10px;
-}
-
-@media (hover: hover) {
-  html[data-appearance='retro'] [data-module='site-footer'] .appearance-toggle:hover {
-    color: var(--retro-gold);
-    border-color: var(--retro-gold);
   }
 }
 
@@ -1216,6 +1181,203 @@ html[data-appearance='retro'] [data-module='article'] .hero img {
 html[data-appearance='retro'] [data-module='article'] .prose,
 html[data-appearance='retro'] [data-module='article'] .hero {
   max-width: 816px;
+}
+
+/* Button.astro, TextField.astro and Disclosure.astro */
+@layer themes {
+  html[data-appearance='retro'] .btn {
+    border-radius: 0;
+  }
+
+  html[data-appearance='retro'] .btn--primary {
+    font-family: var(--retro-font-ui);
+    font-weight: 700;
+    font-size: 15px;
+    letter-spacing: 0;
+    background: var(--retro-forest);
+    color: var(--retro-cream);
+    border: 3px outset var(--retro-forest-hover);
+    box-shadow: 3px 3px 0 rgba(90, 60, 20, .3);
+  }
+
+  @media (hover: hover) {
+    html[data-appearance='retro'] .btn--primary:hover:not(:disabled) {
+      background: var(--retro-forest);
+      color: var(--retro-gold);
+      border-color: var(--retro-forest-hover);
+    }
+  }
+
+  html[data-appearance='retro'] .btn--primary:active:not(:disabled),
+  html[data-appearance='retro'] .btn--primary[data-running] {
+    background: var(--retro-forest);
+    color: var(--retro-cream);
+    border-style: inset;
+    box-shadow: none;
+    transform: translate(1px, 1px);
+  }
+
+  html[data-appearance='retro'] .btn--primary:disabled:not([data-running]) {
+    background: transparent;
+    color: var(--retro-ink-muted);
+    border: 2px dashed var(--retro-frame-border);
+    box-shadow: none;
+  }
+
+  html[data-appearance='retro'] .btn--secondary {
+    font-family: var(--retro-font-ui);
+    font-weight: 700;
+    font-size: 14px;
+    padding: 6px 12px;
+    min-height: auto;
+    color: var(--retro-maroon);
+    background: var(--retro-frame-bg);
+    border: 3px outset var(--retro-frame-border);
+  }
+
+  @media (hover: hover) {
+    html[data-appearance='retro'] .btn--secondary:hover:not(:disabled) {
+      background: var(--retro-sidebar-bg);
+      color: var(--retro-maroon);
+      border-color: var(--retro-maroon);
+    }
+  }
+
+  html[data-appearance='retro'] .btn--secondary:active:not(:disabled) {
+    border-style: inset;
+    transform: translate(1px, 1px);
+  }
+
+  html[data-appearance='retro'] .btn--secondary:disabled {
+    color: var(--retro-ink-muted);
+    border: 2px dashed var(--retro-frame-border);
+  }
+
+  html[data-appearance='retro'] .btn--choice,
+  html[data-appearance='retro'] .btn--filter {
+    font-family: var(--retro-font-mono);
+    font-size: 14px;
+    letter-spacing: 0;
+    padding: 6px 14px;
+    border: 2px outset var(--retro-frame-border);
+    background: var(--retro-frame-bg);
+    color: var(--retro-ink);
+    transition: none;
+  }
+
+  @media (hover: hover) {
+    html[data-appearance='retro'] .btn--choice:hover:not(:disabled, .is-active, [aria-pressed='true']),
+    html[data-appearance='retro'] .btn--filter:hover:not(:disabled, .is-active, [aria-checked='true']) {
+      background: var(--retro-frame-bg);
+      color: var(--retro-maroon);
+      border-color: var(--retro-maroon);
+    }
+  }
+
+  html[data-appearance='retro'] .btn--choice.is-active,
+  html[data-appearance='retro'] .btn--choice[aria-pressed='true'],
+  html[data-appearance='retro'] .btn--filter.is-active,
+  html[data-appearance='retro'] .btn--filter[aria-checked='true'] {
+    background: var(--retro-maroon);
+    color: var(--retro-cream);
+    border-color: var(--retro-maroon);
+    border-style: inset;
+  }
+
+  html[data-appearance='retro'] .btn--choice:disabled,
+  html[data-appearance='retro'] .btn--filter:disabled {
+    color: var(--retro-ink-muted);
+    border-style: dashed;
+  }
+
+  html[data-appearance='retro'] .btn--choice.is-active:disabled,
+  html[data-appearance='retro'] .btn--choice[aria-pressed='true']:disabled {
+    background: var(--retro-maroon);
+    color: var(--retro-cream);
+    border: 2px dashed var(--retro-maroon);
+  }
+
+  @media (max-width: 720px) {
+    html[data-appearance='retro'] .btn--secondary {
+      min-height: 44px;
+      padding: 10px 14px;
+    }
+
+    html[data-appearance='retro'] .btn--choice,
+    html[data-appearance='retro'] .btn--filter {
+      min-height: 44px;
+      padding: 10px 14px;
+    }
+  }
+
+  html[data-appearance='retro'] .btn--link {
+    font-family: var(--retro-font-mono);
+    font-size: 14px;
+    color: var(--retro-link);
+    text-decoration: underline;
+  }
+
+  @media (hover: hover) {
+    html[data-appearance='retro'] .btn--link:hover:not(:disabled) {
+      color: var(--retro-maroon);
+    }
+  }
+
+  html[data-appearance='retro'] .btn--link.btn--muted,
+  html[data-appearance='retro'] .btn--link.btn--inverse {
+    font-family: var(--retro-font-ui);
+    font-weight: 700;
+    font-size: 13px;
+    text-transform: none;
+    color: var(--retro-gold);
+    text-decoration: underline;
+  }
+
+  @media (hover: hover) {
+    html[data-appearance='retro'] .btn--link.btn--muted:hover:not(:disabled),
+    html[data-appearance='retro'] .btn--link.btn--inverse:hover:not(:disabled) {
+      color: var(--retro-cream);
+    }
+  }
+
+  html[data-appearance='retro'] .text-field {
+    font-family: var(--retro-font-mono);
+    font-size: 15px;
+    color: var(--retro-ink);
+    background: var(--retro-cream);
+    border: 2px inset var(--retro-frame-border);
+    border-radius: 0;
+  }
+
+  html[data-appearance='retro'] .text-field::placeholder {
+    color: var(--retro-ink-muted);
+  }
+
+  html[data-appearance='retro'] .text-field:disabled {
+    color: var(--retro-ink-muted);
+    border-style: dashed;
+  }
+
+  html[data-appearance='retro'] .text-field[aria-invalid='true'] {
+    border: 2px solid var(--retro-maroon);
+  }
+
+  html[data-appearance='retro'] .disclosure-summary {
+    font-family: var(--retro-font-mono);
+    color: var(--retro-link);
+    text-decoration: underline;
+  }
+
+  @media (hover: hover) {
+    html[data-appearance='retro'] .disclosure-summary:hover {
+      color: var(--retro-maroon);
+    }
+  }
+
+  html[data-appearance='retro'] .disclosure-summary:focus-visible {
+    outline: 3px solid var(--retro-link);
+    outline-offset: 2px;
+  }
 }
 
 @layer themes {
@@ -2194,42 +2356,6 @@ html[data-appearance='retro'] [data-module='steward-body'] .contact-note {
   color: var(--retro-ink-muted);
 }
 
-/* ── Filter pills ─────────────────────────────────────────────────────────
-   Two consumers, both of them net-new since this block was written as "shared":
-   FilterPills.astro's one surviving instance, the type filter on /changelog, and
-   /webmcp's demo choice buttons, which wear the same `.filter-pill` class
-   without importing the component. The /writing and /projects groups these rules
-   were also written for are both deleted.
-
-   Unscoped ON PURPOSE, and confirmed so on 2026-08-30 when /webmcp's legacy tree
-   went and these rules re-aimed from that page's local radiogroup onto
-   WebmcpBody's `.demo-choice` buttons: the two consumers want the identical
-   control, so the inheritance is the point rather than an accident. The /webmcp
-   block below restates the three states where the component's own rules carry
-   more compounds than an unscoped rule can beat. */
-
-html[data-appearance='retro'] .filter-pill {
-  font-family: var(--retro-font-mono);
-  border-radius: 0;
-  border: 2px outset var(--retro-frame-border);
-  background: var(--retro-frame-bg);
-  color: var(--retro-ink);
-}
-
-@media (hover: hover) {
-  html[data-appearance='retro'] .filter-pill:hover {
-    color: var(--retro-maroon);
-    border-color: var(--retro-maroon);
-  }
-}
-
-html[data-appearance='retro'] .filter-pill.is-active {
-  background: var(--retro-maroon);
-  color: var(--retro-cream);
-  border-color: var(--retro-maroon);
-  border-style: inset;
-}
-
 /* ── /webmcp ──────────────────────────────────────────────────────────────
    Retro styles the SAME page the modern appearance does — WebmcpHero and
    WebmcpBody. The legacy `.webmcp-shell` that lived inline in
@@ -2459,44 +2585,6 @@ html[data-appearance='retro'] [data-module='webmcp'] .schema-table td.c-name {
   font-size: 15px;
 }
 
-/* Beveled = pressable, and retro badges are flat, so nothing here collides the
-   way the modern bordered chip did. */
-html[data-appearance='retro'] [data-module='webmcp'] .copy-button {
-  font-family: var(--retro-font-mono);
-  font-weight: bold;
-  font-size: 14px;
-  padding: 4px 10px;
-  color: var(--retro-maroon);
-  background: var(--retro-frame-bg);
-  border: 2px outset var(--retro-frame-border);
-  border-radius: 0;
-  text-decoration: none;
-}
-
-@media (hover: hover) {
-  html[data-appearance='retro'] [data-module='webmcp'] .copy-button:hover:not(:disabled) {
-    background: var(--retro-sidebar-bg);
-    color: var(--retro-maroon);
-    border-color: var(--retro-maroon);
-  }
-}
-
-html[data-appearance='retro'] [data-module='webmcp'] .copy-button[data-state='copied'] {
-  border-style: inset;
-  color: var(--retro-forest);
-}
-
-html[data-appearance='retro'] [data-module='webmcp'] .copy-button[data-state='failed'] {
-  border-style: inset;
-  color: var(--retro-maroon);
-}
-
-html[data-appearance='retro'] [data-module='webmcp'] .copy-button:disabled {
-  color: var(--retro-ink-muted);
-  border-style: dashed;
-  box-shadow: none;
-}
-
 /* ── Band 4: the demonstration column ─────────────────────────────────── */
 
 html[data-appearance='retro'] [data-module='webmcp'] .demo-lede,
@@ -2512,92 +2600,6 @@ html[data-appearance='retro'] [data-module='webmcp'] .demo-label {
   font-weight: bold;
   font-size: 14px;
   color: var(--retro-ink);
-}
-
-/* The Win95/IE4 sunken field: the exact inverse of the outset bevel the buttons
-   wear. */
-html[data-appearance='retro'] [data-module='webmcp'] .demo-input {
-  font-family: var(--retro-font-mono);
-  font-size: 15px;
-  color: var(--retro-ink);
-  background: var(--retro-cream);
-  border: 2px inset var(--retro-frame-border);
-  border-radius: 0;
-}
-
-html[data-appearance='retro'] [data-module='webmcp'] .demo-input:disabled {
-  color: var(--retro-ink-muted);
-  border-style: dashed;
-}
-
-/* The choice buttons take the unscoped `.filter-pill` treatment above: they wear
-   the class and they want the identical control, which is why that block is
-   unscoped in the first place. Three states the component rules for reach
-   further than the unscoped rule can and are restated here — its hover, its
-   disabled, and the pressed-and-disabled pair all compile to more compounds
-   than `html[…] .filter-pill:hover` carries. */
-html[data-appearance='retro'] [data-module='webmcp'] .demo-choice {
-  font-family: var(--retro-font-mono);
-  font-size: 14px;
-}
-
-@media (hover: hover) {
-  html[data-appearance='retro'] [data-module='webmcp'] .demo-choice:hover:not(:disabled) {
-    background: var(--retro-frame-bg);
-    color: var(--retro-maroon);
-    border-color: var(--retro-maroon);
-  }
-}
-
-html[data-appearance='retro'] [data-module='webmcp'] .demo-choice:disabled {
-  color: var(--retro-ink-muted);
-  border-style: dashed;
-}
-
-/* The PRESSED pill keeps its maroon fill even when disabled, so the muted brown
-   above would leave its label at 1.2:1 — invisible. axe never catches this
-   (disabled controls are exempt from the contrast rule), but this is the pill
-   that shows the current appearance in the no-JS state, so its label is the one
-   that most needs reading. The dashed border still carries "disabled". */
-html[data-appearance='retro'] [data-module='webmcp'] .demo-choice[aria-pressed='true']:disabled {
-  background: var(--retro-maroon);
-  color: var(--retro-cream);
-  border: 2px dashed var(--retro-maroon);
-}
-
-/* The one filled button on the site, in retro's forest green with a hard shadow
-   and a press that actually moves. No transition — see the block comment. */
-html[data-appearance='retro'] [data-module='webmcp'] .run-button {
-  font-family: var(--retro-font-ui);
-  font-weight: bold;
-  font-size: 14px;
-  border-radius: 0;
-  background: var(--retro-forest);
-  color: var(--retro-cream);
-  border: 3px outset var(--retro-forest-hover);
-  box-shadow: 3px 3px 0 rgba(90, 60, 20, .3);
-}
-
-@media (hover: hover) {
-  html[data-appearance='retro'] [data-module='webmcp'] .run-button:hover:not(:disabled) {
-    background: var(--retro-forest);
-    color: var(--retro-gold);
-    border-color: var(--retro-forest-hover);
-  }
-}
-
-html[data-appearance='retro'] [data-module='webmcp'] .run-button:active,
-html[data-appearance='retro'] [data-module='webmcp'] .run-button[data-running] {
-  border-style: inset;
-  box-shadow: none;
-  transform: translate(1px, 1px);
-}
-
-html[data-appearance='retro'] [data-module='webmcp'] .run-button:disabled:not([data-running]) {
-  background: transparent;
-  color: var(--retro-ink-muted);
-  border: 2px dashed var(--retro-frame-border);
-  box-shadow: none;
 }
 
 html[data-appearance='retro'] [data-module='webmcp'] .demo-status {
@@ -2897,27 +2899,6 @@ html[data-appearance='retro'] [data-module='guestbook'] .gb-label {
   color: var(--retro-ink);
 }
 
-html[data-appearance='retro'] [data-module='guestbook'] .gb-input,
-html[data-appearance='retro'] [data-module='webmaster-note'] .wm-input {
-  font-family: var(--retro-font-mono);
-  color: var(--retro-ink);
-  background: var(--retro-cream);
-  border: 2px inset var(--retro-frame-border);
-  border-radius: 0;
-}
-
-html[data-appearance='retro'] [data-module='guestbook'] .gb-input:disabled,
-html[data-appearance='retro'] [data-module='webmaster-note'] .wm-input:disabled {
-  border-style: dashed;
-}
-
-/* Error is carried by three cues, none of them colour alone: the word ERROR, the border STYLE
-   flipping from bevel to flat, and the counter's weight change. */
-html[data-appearance='retro'] [data-module='guestbook'] .gb-input[aria-invalid='true'],
-html[data-appearance='retro'] [data-module='webmaster-note'] .wm-input[aria-invalid='true'] {
-  border: 2px solid var(--retro-maroon);
-}
-
 html[data-appearance='retro'] [data-module='guestbook'] .gb-hint,
 html[data-appearance='retro'] [data-module='webmaster-note'] .wm-hint {
   font-family: var(--retro-font-ui);
@@ -2939,38 +2920,6 @@ html[data-appearance='retro'] [data-module='guestbook'] .gb-error,
 html[data-appearance='retro'] [data-module='webmaster-note'] .wm-error {
   font-family: var(--retro-font-ui);
   color: var(--retro-maroon);
-}
-
-html[data-appearance='retro'] [data-module='guestbook'] .gb-submit,
-html[data-appearance='retro'] [data-module='webmaster-note'] .wm-submit {
-  font-family: var(--retro-font-ui);
-  color: var(--retro-cream);
-  background: var(--retro-forest);
-  border: 3px outset var(--retro-forest-hover);
-  border-radius: 0;
-  box-shadow: 3px 3px 0 rgba(90, 60, 20, .3);
-}
-
-@media (hover: hover) {
-  html[data-appearance='retro'] [data-module='guestbook'] .gb-submit:hover:not(:disabled),
-  html[data-appearance='retro'] [data-module='webmaster-note'] .wm-submit:hover:not(:disabled) {
-    color: var(--retro-gold);
-  }
-}
-
-html[data-appearance='retro'] [data-module='guestbook'] .gb-submit:active,
-html[data-appearance='retro'] [data-module='webmaster-note'] .wm-submit:active {
-  border-style: inset;
-  box-shadow: none;
-  transform: translate(1px, 1px);
-}
-
-html[data-appearance='retro'] [data-module='guestbook'] .gb-submit:disabled,
-html[data-appearance='retro'] [data-module='webmaster-note'] .wm-submit:disabled {
-  background: transparent;
-  color: var(--retro-ink-muted);
-  border: 2px dashed var(--retro-frame-border);
-  box-shadow: none;
 }
 
 html[data-appearance='retro'] [data-module='guestbook'] .gb-nojs,
@@ -3138,33 +3087,6 @@ html[data-appearance='retro'] [data-module='web-ring'] .ring-visit a {
 
 html[data-appearance='retro'] [data-module='web-ring'] .ring-visit a:visited {
   color: var(--retro-link-visited);
-}
-
-/* The « Prev · Random · Next » row, in the period's own bold maroon. Beveled because these are
-   the only pressable things in the panel. */
-html[data-appearance='retro'] [data-module='web-ring'] .ring-button {
-  font-family: var(--retro-font-ui);
-  color: var(--retro-maroon);
-  background: var(--retro-frame-bg);
-  border: 3px outset var(--retro-frame-border);
-  border-radius: 0;
-}
-
-@media (hover: hover) {
-  html[data-appearance='retro'] [data-module='web-ring'] .ring-button:hover:not(:disabled) {
-    background: var(--retro-sidebar-bg);
-    border-color: var(--retro-maroon);
-  }
-}
-
-html[data-appearance='retro'] [data-module='web-ring'] .ring-button:active {
-  border-style: inset;
-  transform: translate(1px, 1px);
-}
-
-html[data-appearance='retro'] [data-module='web-ring'] .ring-button:disabled {
-  color: var(--retro-ink-muted);
-  border: 2px dashed var(--retro-frame-border);
 }
 
 html[data-appearance='retro'] [data-module='web-ring'] .ring-sep {
@@ -3340,37 +3262,9 @@ html[data-appearance='retro'] [data-module='audit'] .callout p {
   color: var(--retro-ink);
 }
 
-/* ── The two controls ─────────────────────────────────────────────────────
-   Verdana, the UI face every other retro button and field wears; the remap
-   above would otherwise leave the button in Comic Sans and the label in
-   Courier. Outset for a button and inset for a field is the period grammar for
-   "press this" and "type here", and it is doing the work the modern radius and
-   fill do. */
-html[data-appearance='retro'] [data-module='audit'] .audit-form label,
-html[data-appearance='retro'] [data-module='audit'] .audit-form input,
-html[data-appearance='retro'] [data-module='audit'] .audit-form button,
-html[data-appearance='retro'] [data-module='audit'] .rerun button {
+html[data-appearance='retro'] [data-module='audit'] .audit-form label {
   font-family: var(--retro-font-ui);
   font-size: 15px;
-}
-
-html[data-appearance='retro'] [data-module='audit'] .audit-form button,
-html[data-appearance='retro'] [data-module='audit'] .rerun button {
-  border: 2px outset var(--retro-frame-border);
-  color: var(--retro-gold);
-}
-
-/* The running state, in the retro grammar: a pressed button is inset, which is
-   the same thing the modern rule says with a darker fill. Both halves of the
-   script's one visible effect ship with it in both appearances. */
-html[data-appearance='retro'] [data-module='audit'] .audit-form button[disabled],
-html[data-appearance='retro'] [data-module='audit'] .rerun button[disabled] {
-  border-style: inset;
-  color: var(--retro-cream);
-}
-
-html[data-appearance='retro'] [data-module='audit'] .audit-form input {
-  border: 2px inset var(--retro-frame-border);
 }
 
 html[data-appearance='retro'] [data-module='audit'] .run-status {
@@ -3480,18 +3374,6 @@ html[data-appearance='retro'] [data-module='audit'] .mark--fail {
   background: var(--retro-maroon);
   border-color: var(--retro-maroon);
   color: var(--retro-gold);
-}
-
-/* ── Fixes and their evidence ─────────────────────────────────────────────
-   The disclosure is a link, so it is link-blue and underlined. */
-html[data-appearance='retro'] [data-module='audit'] .fix-evidence summary {
-  font-family: var(--retro-font-mono);
-  color: var(--retro-link);
-  text-decoration: underline;
-}
-
-@media (hover: hover) {
-  html[data-appearance='retro'] [data-module='audit'] .fix-evidence summary:hover { color: var(--retro-maroon); }
 }
 
 /* ── /fix-log ─────────────────────────────────────────────────────────────

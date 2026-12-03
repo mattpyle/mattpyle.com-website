@@ -5,9 +5,10 @@
  * default and revealed only in retro. The bulletproof exit back to modern —
  * always present, always one click away, on every retro page.
  */
+import Button from './Button.astro';
 ---
 
 <div class="retro-mode-banner" role="region" aria-label="Appearance mode notice">
   You are in <strong>retro mode</strong>.
-  <button type="button" id="appearance-exit">Back to modern</button>
+  <Button variant="link" tone="inverse" id="appearance-exit">Back to modern</Button>
 </div>

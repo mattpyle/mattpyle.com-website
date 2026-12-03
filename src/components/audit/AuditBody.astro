@@ -61,6 +61,9 @@ import SectionHeading from '../SectionHeading.astro';
 import CheckList from '../CheckList.astro';
 import CheckRow from '../CheckRow.astro';
 import CodePanel from '../CodePanel.astro';
+import Button from '../Button.astro';
+import Disclosure from '../Disclosure.astro';
+import TextField from '../TextField.astro';
 
 interface CheckRow {
   id: string;
@@ -178,7 +181,7 @@ const { address, failure, report, byGroup } = Astro.props;
         >
           <label for="audit-url">{FORM.label}</label>
           <div class="field-row">
-            <input
+            <TextField
               id="audit-url"
               name="url"
               type="text"
@@ -189,11 +192,11 @@ const { address, failure, report, byGroup } = Astro.props;
               required
               placeholder={FORM.placeholder}
               value={address}
-              aria-invalid={failure ? "true" : undefined}
+              invalid={Boolean(failure)}
               aria-describedby={failure ? "audit-error-body" : undefined}
               toolparamdescription={TOOL.param}
             />
-            <button type="submit" data-audit-submit>{FORM.button}</button>
+            <Button type="submit" data-audit-submit>{FORM.button}</Button>
           </div>
           {/*
             Present and empty from first paint. The script writes FORM.runningStatus here on
@@ -249,7 +252,7 @@ const { address, failure, report, byGroup } = Astro.props;
             {report.aged && (
               <form method="post" action="/audit/" class="rerun" data-astro-reload data-audit-form>
                 <input type="hidden" name="url" value={report.origin} />
-                <button type="submit" data-audit-submit>{REPORT.rerun}</button>
+                <Button type="submit" data-audit-submit>{REPORT.rerun}</Button>
                 {/*
                   The same empty live region the form on the other shape carries, for the same
                   reason: this is the identical POST, and a visitor who runs it from here is owed
@@ -304,8 +307,7 @@ const { address, failure, report, byGroup } = Astro.props;
                   </div>
                   {fix.evidence.length > 0 && (
                     <div class="fix-evidence">
-                      <details>
-                        <summary>{SECTIONS.evidence(fix.evidence.length)}</summary>
+                      <Disclosure summary={SECTIONS.evidence(fix.evidence.length)} section="agents">
                         {fix.evidence.map(entry => (
                           <CodePanel>{[
                             entry.url,
@@ -315,7 +317,7 @@ const { address, failure, report, byGroup } = Astro.props;
                             entry.note,
                           ].filter(Boolean).join('\n')}</CodePanel>
                         ))}
-                      </details>
+                      </Disclosure>
                     </div>
                   )}
                 </li>
@@ -454,56 +456,7 @@ const { address, failure, report, byGroup } = Astro.props;
     gap: 12px;
   }
 
-  .audit-form input {
-    flex: 1;
-    min-width: 0;
-    padding: 14px;
-    font-family: var(--font-body);
-    font-size: 18px;
-    color: var(--ink);
-    background: var(--surface);
-    /* NOT --rule: on white it is under 3:1 and fails non-text contrast for a
-       control boundary. --control-border is --ink-6, which clears it. */
-    border: 1px solid var(--control-border);
-    border-radius: var(--radius);
-  }
-
-  .audit-form input::placeholder { color: var(--ink-6); }
-
-  .audit-form button,
-  .rerun button {
-    padding: 14px 22px;
-    font-family: var(--font-display);
-    font-weight: 700;
-    font-size: 17px;
-    color: var(--paper);
-    background: var(--agents);
-    border: 1px solid var(--agents);
-    border-radius: var(--radius);
-    cursor: pointer;
-    transition: background-color 240ms ease;
-  }
-
-  @media (hover: hover) {
-    .audit-form button:hover,
-    .rerun button:hover {
-      background: var(--agents-hover);
-      border-color: var(--agents-hover);
-    }
-  }
-
-  /* The in-flight treatment, one step darker than the agents colour.
-     THE SCRIPT SETS `disabled` AND NOTHING ELSE. It never writes a `style`
-     attribute: `style-src` in vercel.json carries no `unsafe-inline`, so an
-     inline style is refused in production and the button would stay on
-     `--agents` while reading "Running…". The attribute is the whole signal and
-     this rule is the whole paint. */
-  .audit-form button[disabled],
-  .rerun button[disabled] {
-    background: var(--agents-pressed);
-    border-color: var(--agents-pressed);
-    cursor: default;
-  }
+  .field-row :global(.text-field) { flex: 1; }
 
   /* Reserved from first paint so the line appearing does not move the page.
      No transition and no animation: text that fades in is text the axe CLI can
@@ -748,18 +701,7 @@ const { address, failure, report, byGroup } = Astro.props;
     color: var(--ink-6);
   }
 
-  .fix-evidence summary {
-    font-family: var(--font-mono-plex);
-    font-size: 15px;
-    color: var(--agents);
-    cursor: pointer;
-  }
-
-  @media (hover: hover) {
-    .fix-evidence summary:hover { color: var(--agents-hover); }
-  }
-
-  .fix-evidence :global(.code-panel) { margin-top: 12px; }
+  .fix-evidence :global(.code-panel + .code-panel) { margin-top: 12px; }
 
   /* ── Notes, the agent block and the footer line ───────────────────────────── */
   .notes,
@@ -810,11 +752,9 @@ const { address, failure, report, byGroup } = Astro.props;
     /* The input and the button stack full width, both past the 44px tap target. */
     .field-row { flex-direction: column; }
 
-    .audit-form input,
-    .audit-form button,
-    .rerun button {
+    .audit-form :global(.btn),
+    .rerun :global(.btn) {
       width: 100%;
-      min-height: 48px;
     }
 
     .group {

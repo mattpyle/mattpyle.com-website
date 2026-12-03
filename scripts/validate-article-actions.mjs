@@ -30,7 +30,7 @@ assert.ok(railHtml.includes(`href="${htmlAttribute(claudeUrl(canonicalUrl))}"`),
 assert.match(railHtml, /<a href="\/rss\.xml"[^>]*class="rail-action"/, 'expected RSS action to the writing feed');
 assert.equal((railHtml.match(/target="_blank"/g) ?? []).length, 2, 'expected exactly two new-tab links');
 assert.equal((railHtml.match(/rel="noopener noreferrer"/g) ?? []).length, 2, 'expected safe rel on both new-tab links');
-assert.match(railHtml, /<button[^>]*class="rail-action"[^>]*disabled[^>]*data-rail-copy/);
+assert.match(railHtml, /<button[^>]*class="[^"]*\brail-action\b[^"]*"[^>]*disabled[^>]*data-rail-copy/);
 assert.match(railHtml, /id="rail-copy-status"[^>]*role="status"[^>]*aria-live="polite"/);
 
 // The rail is shown in BOTH appearances now, so nothing may hide it from one of

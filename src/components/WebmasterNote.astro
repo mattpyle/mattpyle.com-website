@@ -14,6 +14,8 @@
  * restores the form.
  */
 import { NOTE_MAX } from '../lib/webmaster-notes.mjs';
+import Button from './Button.astro';
+import TextField from './TextField.astro';
 ---
 
 <section class="wm-panel" data-module="webmaster-note" id="webmaster-note" aria-labelledby="webmaster-heading">
@@ -29,16 +31,18 @@ import { NOTE_MAX } from '../lib/webmaster-notes.mjs';
         is filled.
       */}
       <label class="sr-only" for="wm-msg">Your note to the webmaster</label>
-      <textarea
+      <TextField
+        multiline
         class="wm-input"
         id="wm-msg"
         name="note"
-        rows="4"
+        rows={4}
         maxlength={NOTE_MAX}
         aria-describedby="wm-msg-hint"
         aria-required="true"
         data-wm-input
-        disabled></textarea>
+        disabled
+      />
 
       <div class="wm-underline">
         <span class="wm-hint" id="wm-msg-hint">Required. Up to {NOTE_MAX} characters.</span>
@@ -48,7 +52,7 @@ import { NOTE_MAX } from '../lib/webmaster-notes.mjs';
       <p class="wm-error" id="wm-msg-error" data-wm-error hidden></p>
 
       <div class="wm-actions">
-        <button class="wm-submit" type="submit" data-wm-submit disabled>SEND IT</button>
+        <Button class="wm-submit" type="submit" data-wm-submit disabled>SEND IT</Button>
         <p class="wm-nojs" data-wm-nojs>Disabled. Needs JavaScript.</p>
       </div>
     </form>
@@ -109,15 +113,6 @@ import { NOTE_MAX } from '../lib/webmaster-notes.mjs';
     margin: 0;
   }
 
-  .wm-input {
-    width: 100%;
-    height: 92px;
-    padding: 8px 10px;
-    font-size: 13px;
-    line-height: 1.5;
-    resize: vertical;
-  }
-
   .wm-underline {
     display: flex;
     justify-content: space-between;
@@ -142,16 +137,6 @@ import { NOTE_MAX } from '../lib/webmaster-notes.mjs';
     gap: 14px;
     margin-top: 10px;
   }
-
-  .wm-submit {
-    padding: 9px 18px;
-    font-size: 11px;
-    font-weight: 700;
-    letter-spacing: .04em;
-    cursor: pointer;
-  }
-
-  .wm-submit:disabled { cursor: default; }
 
   .wm-nojs { margin: 0; font-size: 10.5px; }
 
@@ -185,8 +170,6 @@ import { NOTE_MAX } from '../lib/webmaster-notes.mjs';
   @media (max-width: 600px) {
     .wm-header { padding: 12px 14px; }
     .wm-body { padding: 16px 12px 18px; min-height: 250px; }
-    .wm-input { height: 104px; }
-    .wm-submit { min-height: 44px; padding: 12px 18px; }
   }
 </style>
 

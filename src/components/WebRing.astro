@@ -14,6 +14,7 @@
  * When the ring has real members the controls can go back to being anchors.
  */
 import { WEB_RING, WEB_RING_NAME, WEB_RING_DESCRIPTION } from '../lib/web-ring.mjs';
+import Button from './Button.astro';
 
 const first = WEB_RING[0];
 ---
@@ -36,11 +37,11 @@ const first = WEB_RING[0];
     </div>
 
     <div class="ring-controls">
-      <button type="button" class="ring-button" data-ring-prev disabled>&laquo; Prev</button>
+      <Button variant="secondary" class="ring-button" data-ring-prev disabled>&laquo; Prev</Button>
       <span class="ring-sep" aria-hidden="true">&middot;</span>
-      <button type="button" class="ring-button" data-ring-random disabled>Random</button>
+      <Button variant="secondary" class="ring-button" data-ring-random disabled>Random</Button>
       <span class="ring-sep" aria-hidden="true">&middot;</span>
-      <button type="button" class="ring-button" data-ring-next disabled>Next &raquo;</button>
+      <Button variant="secondary" class="ring-button" data-ring-next disabled>Next &raquo;</Button>
     </div>
 
     <p class="ring-nojs" data-ring-nojs>Cycling the ring needs JavaScript. The first site is shown above.</p>
@@ -109,22 +110,12 @@ const first = WEB_RING[0];
     gap: 10px;
   }
 
-  .ring-button {
-    padding: 6px 12px;
-    font-size: 12.5px;
-    font-weight: 700;
-    cursor: pointer;
-  }
-
-  .ring-button:disabled { cursor: default; }
-
   .ring-nojs { margin: 0; text-align: center; font-size: 10.5px; }
 
   @media (max-width: 600px) {
     .ring-header { padding: 12px 14px; }
     .ring-body { padding: 16px 12px 18px; }
     .ring-member { min-height: 190px; }
-    .ring-button { min-height: 44px; padding: 12px 14px; }
   }
 </style>
 

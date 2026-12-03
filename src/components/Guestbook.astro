@@ -17,6 +17,8 @@
  * is excluded from CLS. Putting the list above the form would move the form on every signature.
  */
 import { SEED_ENTRIES, NAME_MAX, MESSAGE_MAX, formatEntryNumber } from '../lib/guestbook.mjs';
+import Button from './Button.astro';
+import TextField from './TextField.astro';
 ---
 
 <section class="gb-panel" data-module="guestbook" aria-labelledby="guestbook-heading">
@@ -29,7 +31,7 @@ import { SEED_ENTRIES, NAME_MAX, MESSAGE_MAX, formatEntryNumber } from '../lib/g
       <div class="gb-fields">
         <div class="gb-field gb-field--name">
           <label class="gb-label" for="gb-name">Your name</label>
-          <input
+          <TextField
             class="gb-input"
             id="gb-name"
             name="name"
@@ -50,16 +52,18 @@ import { SEED_ENTRIES, NAME_MAX, MESSAGE_MAX, formatEntryNumber } from '../lib/g
 
         <div class="gb-field gb-field--message">
           <label class="gb-label" for="gb-message">Message</label>
-          <textarea
+          <TextField
+            multiline
             class="gb-input gb-textarea"
             id="gb-message"
             name="message"
-            rows="4"
+            rows={4}
             maxlength={MESSAGE_MAX}
             aria-describedby="gb-message-hint"
             aria-required="true"
             data-gb-message
-            disabled></textarea>
+            disabled
+          />
           <div class="gb-underline">
             <span class="gb-hint" id="gb-message-hint">Required. Up to {MESSAGE_MAX} characters.</span>
             <span class="gb-count" data-gb-message-count aria-hidden="true">0 / {MESSAGE_MAX}</span>
@@ -69,7 +73,7 @@ import { SEED_ENTRIES, NAME_MAX, MESSAGE_MAX, formatEntryNumber } from '../lib/g
       </div>
 
       <div class="gb-actions">
-        <button class="gb-submit" type="submit" data-gb-submit disabled>SIGN THE BOOK</button>
+        <Button class="gb-submit" type="submit" data-gb-submit disabled>SIGN THE BOOK</Button>
         <p class="gb-nojs" data-gb-nojs>Disabled. Needs JavaScript.</p>
       </div>
 
@@ -158,20 +162,6 @@ import { SEED_ENTRIES, NAME_MAX, MESSAGE_MAX, formatEntryNumber } from '../lib/g
     font-weight: 700;
   }
 
-  .gb-input {
-    width: 100%;
-    padding: 8px 10px;
-    font-size: 13px;
-    line-height: 1.5;
-  }
-
-  .gb-field--name .gb-input { height: 36px; }
-
-  .gb-textarea {
-    height: 92px;
-    resize: vertical;
-  }
-
   .gb-underline {
     display: flex;
     justify-content: space-between;
@@ -205,16 +195,6 @@ import { SEED_ENTRIES, NAME_MAX, MESSAGE_MAX, formatEntryNumber } from '../lib/g
     flex-wrap: wrap;
     gap: 14px;
   }
-
-  .gb-submit {
-    padding: 9px 18px;
-    font-size: 11px;
-    font-weight: 700;
-    letter-spacing: .04em;
-    cursor: pointer;
-  }
-
-  .gb-submit:disabled { cursor: default; }
 
   .gb-nojs {
     margin: 0;
@@ -306,8 +286,6 @@ import { SEED_ENTRIES, NAME_MAX, MESSAGE_MAX, formatEntryNumber } from '../lib/g
     .gb-header { padding: 12px 14px; }
     .gb-body { padding: 16px 12px 18px; }
     .gb-field--name { flex: 1 1 100%; }
-    .gb-textarea { height: 104px; }
-    .gb-submit { min-height: 44px; padding: 12px 18px; }
     [data-module='guestbook'] :global(.gb-entry) { padding: 13px 12px; }
   }
 </style>

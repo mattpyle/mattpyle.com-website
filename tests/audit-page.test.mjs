@@ -128,7 +128,7 @@ function blockedRun(observed) {
  * ever starts reading layout — which is the one thing this script must never do.
  */
 function fakeForm({ value = '', label = 'Run the audit', withStatus = true } = {}) {
-  const button = { disabled: false, textContent: label };
+  const button = { disabled: false, textContent: label, dataset: {} };
   const status = withStatus ? { textContent: '' } : null;
   const field = { value };
   const listeners = new Map();
@@ -151,10 +151,11 @@ function fakeForm({ value = '', label = 'Run the audit', withStatus = true } = {
   };
 }
 
-test('a submit sets the label, the disabled attribute and the live region, and nothing else', () => {
-  // The three effects the design names, in one press. The button's background is deliberately not
-  // among them: the script sets `disabled` and the stylesheet paints it, because `style-src` in
-  // vercel.json has no `unsafe-inline` and an inline style would be refused in production only.
+test('a submit sets the label, the disabled attribute, data-running and the live region, and nothing else', () => {
+  // The effects the design names, in one press. The button's background is deliberately not
+  // among them: the script sets `disabled` and `data-running` and the stylesheet paints it, because
+  // `style-src` in vercel.json has no `unsafe-inline` and an inline style would be refused in
+  // production only.
   const form = fakeForm({ value: '  https://www.mattpyle.com  ' });
   wireRunningState(form, { addEventListener() {} });
 
@@ -162,6 +163,7 @@ test('a submit sets the label, the disabled attribute and the live region, and n
 
   assert.equal(form.button.textContent, FORM.running);
   assert.equal(form.button.disabled, true);
+  assert.equal(form.button.dataset.running, 'true');
   assert.equal(form.status.textContent, 'Auditing https://www.mattpyle.com. This takes a few seconds.');
 });
 
@@ -174,6 +176,7 @@ test('the live region names what the form is about to send, not what the page wa
 
   assert.equal(rerun.status.textContent, FORM.runningStatus('https://example.org'));
   assert.equal(rerun.button.textContent, FORM.running);
+  assert.equal(rerun.button.dataset.running, 'true');
 });
 
 test('coming back to a restored page puts the form back to idle', () => {
@@ -188,6 +191,7 @@ test('coming back to a restored page puts the form back to idle', () => {
   restore({ persisted: true });
 
   assert.equal(form.button.disabled, false);
+  assert.equal(form.button.dataset.running, undefined);
   assert.equal(form.button.textContent, REPORT.rerun);
   assert.equal(form.status.textContent, '');
 
@@ -195,6 +199,7 @@ test('coming back to a restored page puts the form back to idle', () => {
   form.fire('submit');
   restore({ persisted: false });
   assert.equal(form.button.disabled, true);
+  assert.equal(form.button.dataset.running, 'true');
 });
 
 test('a form with no live region is left alone rather than half-wired', () => {
