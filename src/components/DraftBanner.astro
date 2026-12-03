@@ -1,10 +1,4 @@
 ---
-/**
- * Shared status banner shown at the top of draft entry pages when `SHOW_DRAFTS=true`.
- *
- * Styled in `@layer components`, with one Retro override in `@layer themes`
- * (`src/styles/retro.css`).
- */
 interface Props {
   /** Banner text shown when no default slot content is passed. */
   message?: string;
@@ -27,7 +21,6 @@ const {
     .entry-draft-banner {
       max-width: var(--shell);
       margin: 24px auto 0;
-      /* The shell's gutter, so the banner lines up with the headline under it. */
       margin-inline: max(calc((100% - var(--shell)) / 2 + var(--shell-gutter)), var(--shell-gutter));
       font-family: var(--font-mono-plex);
       font-size: 15px;

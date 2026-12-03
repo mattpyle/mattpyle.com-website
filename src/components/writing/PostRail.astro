@@ -1,20 +1,4 @@
 ---
-/**
- * The post page's sticky rail (docs/projects/redesign/design-export/README.md §4).
- *
- * Three blocks separated by hairlines: the author, date and read time, the
- * in-page contents built from the article's own h2s, and five actions.
- *
- * The contents links are plain anchors — the spec is explicit that the landing
- * position comes from `scroll-margin-top` on the headings, not from JS. The one
- * script here is the copy button, which cannot be anything else.
- *
- * NOT SHIPPED: the spec's provenance panel at the foot of the article. Cut by
- * Matt on 2026-08-20 along with the /writing "Steward is holding one draft"
- * panel; both would have to be driven from real review state.
- *
- * SHOWN IN BOTH APPEARANCES since 2026-08-29. These are the only actions on the page.
- */
 import SideRail from '../SideRail.astro';
 import Button from '../Button.astro';
 import Disclosure from '../Disclosure.astro';
@@ -29,7 +13,7 @@ interface Heading {
 
 interface Props {
   date: Date;
-  /** The post's `updated:` frontmatter, when it carries one. Rendered as a third meta line only when it differs from `date` — see the `.rail-meta` block below. */
+  /** The post's updated date; the rail shows it only when it differs from date. */
   updated?: Date;
   readingLabel: string;
   headings: Heading[];
@@ -39,15 +23,8 @@ interface Props {
 
 const { date, updated, readingLabel, headings, markdownUrl, canonicalUrl } = Astro.props;
 
-// `updated:` already feeds JSON-LD `dateModified` and the sitemap's `lastmod`, so
-// a returning reader was the only visitor the site did not tell. Shown only when
-// it says something the publish date does not: an entry whose `updated` equals
-// its `date` has not been revised, and a third line reading the same day twice is
-// noise.
 const revisedOn = updated && updated.getTime() !== date.getTime() ? updated : null;
 
-// h2 only. h3s would make the rail a nested outline, and the design's rail is a
-// flat list of the article's sections.
 const contents = headings.filter(heading => heading.depth === 2);
 ---
 
@@ -55,11 +32,6 @@ const contents = headings.filter(heading => heading.depth === 2);
   <h2 id="post-rail-title" class="sr-only">About this post</h2>
 
   <SideRail part="block" kind="meta">
-    {/*
-      The byline, first so it is the highest line of the rail. A reader who lands
-      on a post from a search result otherwise meets the author's name only in
-      the footer, a full article below.
-    */}
     <a href="/about/" class="rail-author">Matt Pyle</a>
     <time datetime={date.toISOString()}>{formatSiteDate(date)}</time>
     <span>{readingLabel}</span>
@@ -89,12 +61,6 @@ const contents = headings.filter(heading => heading.depth === 2);
   <SideRail part="block" class="rail-actions">
     <SideRail part="action" href={markdownUrl} icon="markdown"><span>view markdown</span></SideRail>
 
-    {/*
-      Disabled in the markup and armed by the script below, so a visitor with no
-      JS is never offered a control that cannot work. The status paragraph is the
-      failure path: the label swap alone is invisible to a screen reader that has
-      moved on from the button.
-    */}
     <Button
       variant="link"
       class="rail-action"
@@ -126,10 +92,6 @@ const contents = headings.filter(heading => heading.depth === 2);
       <span>ask claude<span class="sr-only"> (opens in a new tab)</span></span>
     </SideRail>
 
-    {/*
-      The writing feed, at the point a reader has finished a post and wants the
-      next one. Same tab, like "view markdown": it is this site's own endpoint.
-    */}
     <SideRail part="action" href="/rss.xml">
       <svg slot="icon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
         <path d="M4 11a9 9 0 0 1 9 9"></path>
@@ -144,24 +106,13 @@ const contents = headings.filter(heading => heading.depth === 2);
 </SideRail>
 
 <script>
-  /**
-   * The copy button. It fetches the post's markdown sibling rather than scraping
-   * the rendered article, so what lands on the clipboard is the same bytes an
-   * agent gets from `Accept: text/markdown` — the point of the action.
-   *
-   * Re-armed on `astro:page-load` because the ClientRouter swaps documents
-   * without re-running module scripts, and guarded by a dataset flag so a second
-   * run does not bind a second click listener to the same button.
-   */
   const CONFIRM_MS = 1800;
   const PIN_TOP = 96;
   const PIN_GUTTER = 16;
 
   const rails = new Set<HTMLElement>();
 
-  // Pin (`.is-pinned`) only when the whole rail fits under the 96px offset with a
-  // gutter below it. The rail is unpinned until this runs, so its height here is
-  // the same as it will have pinned.
+  // hazard: .is-pinned must not change the rail's height; this test measures the height before pinning.
   function updateRailPin() {
     rails.forEach(rail => {
       if (!rail.isConnected) {
@@ -174,6 +125,7 @@ const contents = headings.filter(heading => heading.depth === 2);
 
   window.addEventListener('resize', updateRailPin);
 
+  // hazard: keep the Ready flags; each astro:page-load run would otherwise bind a second listener.
   function initializePostRail() {
     document.querySelectorAll<HTMLElement>('.post-rail').forEach(rail => rails.add(rail));
     updateRailPin();
@@ -181,11 +133,7 @@ const contents = headings.filter(heading => heading.depth === 2);
     document.querySelectorAll<HTMLDetailsElement>('[data-rail-details]').forEach(details => {
       if (details.dataset.railDetailsReady === 'true') return;
       details.dataset.railDetailsReady = 'true';
-      // On a wide screen, open the element so its state matches what is shown:
-      // find-in-page, anchor jumps and assistive technology see an open details.
-      // Where `::details-content` works the list is already visible, so this
-      // moves nothing; elsewhere it is what shows the list. A phone keeps the
-      // markup's state.
+      // hazard: open the details on wide screens; it is what shows the list where ::details-content is unsupported.
       if (window.matchMedia('(min-width: 901px)').matches) details.open = true;
     });
 
@@ -245,8 +193,6 @@ const contents = headings.filter(heading => heading.depth === 2);
 
 <style>
   @layer components {
-    /* The list is real markup so a screen reader announces its length; the reset
-       keeps it looking like the bare column of links it replaced. */
     .rail-contents ol {
       display: flex;
       flex-direction: column;
@@ -283,7 +229,6 @@ const contents = headings.filter(heading => heading.depth === 2);
         gap: 4px 24px;
       }
 
-      /* Block-level, so the whole row is the link inside its li. */
       .rail-contents a {
         min-height: 44px;
         display: flex;

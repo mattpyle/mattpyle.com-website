@@ -1,22 +1,6 @@
 ---
-/**
- * The newer and older steps at the foot of an entry page: a writing post, a changelog entry and a
- * fix. One copy of the markup and the styles, so a change lands on all three pages.
- *
- * The page works out its own neighbours and passes plain values: writing and the changelog order
- * by `date`, the fix log by `verified`, and each builds its hrefs its own way. Each page also
- * passes its own landmark label, so the three navigations have different names.
- *
- * Newer first, then older: the indexes read newest-first, so this runs the same way. A missing
- * side is not rendered, and with neither side there is no landmark at all.
- *
- * The class names are the ones `src/styles/retro.css` dresses under `[data-module='article']`.
- * Scoping adds an attribute to these elements and leaves the class names alone, so those global
- * rules still match. `tests/a11y/helpers/pages.ts` redacts by the same names.
- */
 interface Step {
   href: string;
-  /** Already formatted for display, for example "20 Nov 2026". */
   date: string;
   title: string;
 }
@@ -73,10 +57,7 @@ const { label, newer = null, older = null } = Astro.props;
     color: var(--ink-6);
   }
 
-  /* No width cap: the title takes the column, and `text-wrap: balance` evens out the lines of
-     one that wraps, so it does not end on a single short word. A browser without it wraps as
-     usual. `overflow-wrap` is for a fix title that holds a long unbroken token, a path or a
-     file name, which would otherwise push the row wider than a phone. */
+  /* hazard: overflow-wrap lets a long path in a fix title wrap; without it the row is wider than a phone. */
   .entry-step-title {
     font-family: var(--font-display);
     font-weight: 500;
@@ -87,7 +68,6 @@ const { label, newer = null, older = null } = Astro.props;
     overflow-wrap: anywhere;
   }
 
-  /* One column from 900px, where the entry pages' own rail-and-prose grids collapse. */
   @media (max-width: 900px) {
     .entry-step {
       grid-template-columns: minmax(0, 1fr);

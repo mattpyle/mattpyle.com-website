@@ -1,17 +1,4 @@
 ---
-/**
- * One fix on its own URL. The head is the changelog entry's (src/pages/changelog/[slug].astro),
- * the body grid is the writing post's (src/pages/writing/[slug].astro): a 210px rail on the left
- * and one reading column, then the newer and older rows. It shares `data-module="article"` and
- * the `.entry-*`, `.post-*` and `.rail-*` class names with those pages, so retro dresses it from
- * the rules it already has.
- *
- * The heading outline is the same on every entry: the title, a visually hidden "About this fix"
- * that names the rail, "What happened" and "Before and after". A measure's label is a table
- * header and not a heading. Nothing on the page shows a status; `status` stays in the data.
- *
- * Times show in America/Vancouver.
- */
 import { getCollection, render } from 'astro:content';
 import Layout from '../../layouts/Layout.astro';
 import EntryHead from '../../components/EntryHead.astro';
@@ -25,7 +12,6 @@ export async function getStaticPaths() {
   const fixes = (await getCollection('fixes')).sort(compareFixes);
   return fixes.map((fix, index) => ({
     params: { slug: fix.data.slug },
-    // Newest first: `newer` sits before an entry in the list and `older` after it.
     props: { fix, newer: fixes[index - 1] ?? null, older: fixes[index + 1] ?? null },
   }));
 }

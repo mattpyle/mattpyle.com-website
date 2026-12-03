@@ -16,10 +16,6 @@ export async function getStaticPaths() {
   const articles = (await getCollection('writing', ({ data }) => showDrafts || !data.draft))
     .sort((a, b) => b.data.date.getTime() - a.data.date.getTime());
 
-  // The template ends on a newer/older pair along the same reverse-chronological
-  // list the index shows. `nextArticle` is the next post DOWN the list (older),
-  // `newerArticle` the one above it. The newest post has no newer and the oldest
-  // no older; a missing side is not rendered rather than being rendered empty.
   return articles.map((article, index) => ({
     params: { slug: article.id },
     props: {
@@ -39,8 +35,6 @@ const canonicalUrl = new URL(`/writing/${article.id}/`, Astro.site).toString();
 const articleBody = article.body ?? '';
 const readingLabel = readingTimeLabel(articleBody);
 
-// The trailing phrase that wears the hero fill. See src/lib/title-fill.mjs for
-// the rule and for why it has an upper bound.
 const { head: titleHead, fill: titleFill } = splitTitleFill(title);
 ---
 
@@ -62,19 +56,6 @@ const { head: titleHead, fill: titleFill } = splitTitleFill(title);
     { name: title, url: `/writing/${article.id}/` },
   ]}
 >
-  {/*
-    ONE POST TEMPLATE, styled by both appearances.
-
-    The head, the rail, the prose and the next-post row below are the page's
-    whole body. Retro restyles this same markup under
-    `html[data-appearance='retro'] [data-module='article']` in
-    src/styles/retro.css — the legacy `.retro-skin` header and footer, and the
-    ArticleActions section they carried, are deleted. The rail's five actions
-    (view markdown, copy markdown, ask ChatGPT, ask Claude, RSS feed) are the only
-    copy of them on the page now, which is why it is no longer hidden in retro.
-
-    EntryBody supplies the shared two-column grid in both appearances.
-  */}
   <article data-module="article" class="post">
 
     {showDrafts && article.data.draft && (
@@ -132,9 +113,6 @@ const { head: titleHead, fill: titleFill } = splitTitleFill(title);
 </Layout>
 
 <style>
-  /* The wrapper is full-bleed and each block carries the shell itself.
-     Head, draft banner and body grid styles live in EntryHead.astro,
-     DraftBanner.astro and EntryBody.astro; prose lives in global.css. */
   [data-module="article"] {
     max-width: none;
     margin: 0;

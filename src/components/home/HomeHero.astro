@@ -1,26 +1,10 @@
 ---
-/**
- * The hero (docs/projects/redesign/design-export/README.md §1, "Hero").
- *
- * The H1 is the name and nothing else — no job title in a headline (constraint
- * 1), no eyebrow above it (constraint 2). The only decorative motion on the
- * whole page lives here.
- *
- * THE HERO'S TYPE AND LAYOUT ARE `.rd-hero` IN global.css, shared with the other
- * heroes: the H1, the 32ch lede, the row and the 720px collapse. The right block
- * is the shared `HeroAside` component (`@layer components` / `@layer themes`).
- */
 import HeroAside from '../HeroAside.astro';
 ---
 
 <section class="rd-section rd-hero hero" data-module="home-hero">
   <h1>
     Matt{' '}
-    {/*
-      THE HERO FILL — `.rd-fill` in global.css, shared with the /writing and
-      post headlines. It defaults to the agents magenta, which is the colour
-      this headline wants; the two writing surfaces add `.rd-fill--writing`.
-    */}
     <span class="rd-fill">Pyle</span>
   </h1>
 

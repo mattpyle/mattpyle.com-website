@@ -1,27 +1,7 @@
 ---
-/**
- * The /webmcp headline (docs/projects/redesign/design-export-remaining/design_handoff_webmcp,
- * band 1).
- *
- * The right block is the page's "same tools, as data" rail: the two JSON endpoints the catalog
- * below is generated from. They are the only links in the hero, and they are the same two rows
- * band 6 opens with — stated twice on purpose, because an agent reading the top of the page
- * should not have to reach the bottom to find the manifest.
- *
- * THE HERO'S TYPE AND LAYOUT ARE `.rd-hero` IN global.css: the H1, the 32ch lede, the row and
- * the 720px collapse. The right block is the shared `HeroAside` component (`@layer components` /
- * `@layer themes`).
- */
 import HeroAside from '../HeroAside.astro';
 ---
 
-{/*
-  A div, not a section — the same call every other redesigned hero made: `npm run validate:html`
-  names an h1 inside sectioning content, and an unnamed <section> is not exposed as a region.
-
-  `data-module` is retro.css's hook, per the hero/body split every other converted surface uses:
-  retro restyles this markup rather than being handed a hero of its own.
-*/}
 <div class="rd-section rd-hero webmcp-hero" data-module="webmcp-hero">
   <h1><span class="rd-fill">WebMCP</span></h1>
 

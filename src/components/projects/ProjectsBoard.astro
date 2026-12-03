@@ -1,15 +1,4 @@
 ---
-/**
- * The /projects card grid.
- *
- * The homepage's project cards at page scale (src/components/home/HomeProjects.astro),
- * which is where this page's layout comes from. No mockup covers /projects
- * (Matt, 2026-08-21). Both pages render ProjectCards.astro; the page scale adds
- * the status and date on each card, the two fields the ordering is built on.
- *
- * Real collection entries only. Constraint 10 says leave the grid short rather
- * than invent an entry to fill it.
- */
 import ProjectCards from '../ProjectCards.astro';
 
 interface Project {
@@ -33,11 +22,6 @@ const { projects } = Astro.props;
 ---
 
 <section class="rd-section board" data-module="projects-board" aria-labelledby="projects-board-title">
-  {/*
-    The grid needs a name in the accessibility tree and the design has no
-    visible heading for it — the H1 above is the page's only headline. Same
-    answer as WritingArchive.astro: a visually-hidden h2.
-  */}
   <h2 id="projects-board-title" class="sr-only">All projects</h2>
 
   <ProjectCards projects={projects} meta anchors />

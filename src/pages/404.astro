@@ -1,27 +1,8 @@
 ---
-/**
- * The page a missed URL gets.
- *
- * Without this file Astro serves its own stock 404: no header, no footer and no
- * link back into the site. This one wears the site's chrome through Layout, says
- * plainly that the page does not exist, and offers the three places a lost
- * reader most often wanted.
- *
- * The right-hand block is for the site's other readers. An agent that follows a
- * stale link lands here too, and `/llms.txt` and `/agents.md` are the two
- * documents that tell it where everything is.
- *
- * `noindex`: this is an error response, not a page of the site, so it stays out
- * of the search index. The sitemap integration leaves it out by itself.
- *
- * RETRO RESTYLES THIS SAME MARKUP under
- * `html[data-appearance='retro'] [data-module='not-found']` in retro.css.
- */
 import Layout from '../layouts/Layout.astro';
 import HeroAside from '../components/HeroAside.astro';
 import LinkCards from '../components/LinkCards.astro';
 
-/** The ways back in, each in the colour of the section it leads to. */
 const WAYS_BACK = [
   { path: '/', href: '/', tone: 'home', description: 'The homepage: what this site is and what is new on it.' },
   { path: '/writing', href: '/writing/', tone: 'writing', description: 'Every post, newest first.' },
@@ -34,11 +15,6 @@ const WAYS_BACK = [
   description="This page does not exist. Start again from the homepage, the writing or the changelog."
   noindex
 >
-  {/*
-    A div, not a section — the same call WritingHero.astro made: `npm run
-    validate:html` names an h1 inside sectioning content, and an unnamed <section>
-    is not exposed as a region anyway.
-  */}
   <div class="rd-section rd-hero notfound-hero" data-module="not-found">
     <h1><span class="rd-fill">Not found</span></h1>
 

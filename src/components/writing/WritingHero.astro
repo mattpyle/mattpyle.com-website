@@ -1,26 +1,7 @@
 ---
-/**
- * The /writing headline (docs/projects/redesign/design-export/README.md §3).
- *
- * The same hero shape as every other page — H1, then a statement beside a
- * bordered right-hand block — with the fill in WRITING BLUE. The spec's rule is
- * that the fill always takes the colour of the section it belongs to, which is
- * why `.rd-fill` (global.css) is parameterised rather than hard-coded to
- * magenta.
- *
- * THE HERO'S TYPE AND LAYOUT ARE `.rd-hero` IN global.css: the H1, the 32ch
- * lede, the row and the 720px collapse. The subscribe block is the shared
- * `HeroAside` component (`@layer components` / `@layer themes`).
- */
 import HeroAside from '../HeroAside.astro';
 ---
 
-{/*
-  A div, not a section. `npm run validate:html` names an h1 inside sectioning
-  content ("Consider using the h1 element as a top-level heading only"), and an
-  unnamed <section> is not exposed as a region anyway — so the element was
-  carrying the warning and nothing else.
-*/}
 <div class="rd-section rd-hero writing-hero" data-module="writing-hero">
   <h1><span class="rd-fill rd-fill--writing">Writing</span></h1>
 
@@ -28,10 +9,6 @@ import HeroAside from '../HeroAside.astro';
     <p class="hero-statement">
       Notes on accessibility, agents, and building a site that tells the truth about itself.
     </p>
-    {/*
-      The subscribe block. Two real endpoints, each in the colour of what it
-      serves: the feed is a writing surface, /llms.txt is an agent surface.
-    */}
     <HeroAside
       label="Subscribe or read it as data."
       links={[
