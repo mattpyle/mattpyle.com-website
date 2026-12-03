@@ -203,6 +203,9 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Lint
+        run: npm run lint
+
       # `astro check` needs the generated types under .astro/, which `astro
       # sync` writes. `npm ci` alone does not produce them on a fresh clone.
       - name: Generate content collection types
@@ -277,6 +280,9 @@ jobs:
 
       - name: Install dependencies
         run: npm ci
+
+      - name: Lint
+        run: npm run lint
 
       - name: Run site tests
         run: npm test
