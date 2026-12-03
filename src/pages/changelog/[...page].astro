@@ -9,13 +9,6 @@ import { compareChangelogEntries } from '../../lib/changelog-order';
 import { markdownSiblingFor } from '../../lib/markdown-negotiation.mjs';
 
 export const getStaticPaths = (async ({ paginate }) => {
-  // Entries per ledger page. The year grouping is the visual scaffold; this is the
-  // scaling one. Page 1 lives at /changelog (the rest param is undefined there);
-  // older pages are /changelog/2, /changelog/3, … Tune this one number to taste —
-  // nothing else needs to change. Kept high so the archive stays a single page until
-  // the log actually grows (see CLAUDE.md "The /changelog collection"). Defined inside
-  // getStaticPaths because Astro runs it in an isolated scope that can't see module
-  // frontmatter consts.
   const PAGE_SIZE = 20;
   const entries = (await getCollection('changelog', ({ data }) => showDrafts || !data.draft))
     .sort(compareChangelogEntries);
@@ -25,9 +18,7 @@ export const getStaticPaths = (async ({ paginate }) => {
 type Entry = Awaited<ReturnType<typeof getCollection<'changelog'>>>[number];
 const { page } = Astro.props as { page: Page<Entry> };
 
-// Matches the `type` enum in src/content.config.ts. Fixed list (not derived from
-// the current page's entries) so the filter and its definitions stay stable across
-// pagination, even if a given page happens not to contain every type.
+// hazard: this list restates the type enum in src/content.config.ts; change both.
 const typeDefinitions = [
   { type: 'launch',     description: 'a new page, section, or capability going live' },
   { type: 'feature',    description: 'an enhancement to something that already existed' },
@@ -36,9 +27,6 @@ const typeDefinitions = [
   { type: 'experiment', description: 'a deliberate test — outcome not guaranteed' },
 ] as const;
 
-// Lower-cased labels. Nothing in the redesign is set in caps — its mono is the
-// nav's, the dates' and the paths', all of them lower — so an upper-cased row of
-// filter labels would read as the small caps eyebrow constraint 2 removes.
 const typePills = [
   { value: 'all', label: 'all' },
   ...typeDefinitions.map(({ type, description }) => ({
@@ -48,27 +36,16 @@ const typePills = [
   })),
 ];
 
-// "showing X of Y": cumulative count through the current page. page.end is a
-// 0-indexed inclusive index into the full list, so +1 is the running total shown.
 const shownThrough = page.end + 1;
 const isFirst = page.currentPage === 1;
 
-// The newest entry in the WHOLE log, for the redesigned hero. Page one's first
-// row is that entry, and every later page is a slice of the same sorted list, so
-// page one is where it can be read off without a second getCollection call.
-// `page.data[0]` on /changelog/2 is the newest entry on that page, not the log's.
+// hazard: read latest on page one only; page.data[0] on a later page is that page's newest entry.
 const latest = isFirst ? (page.data[0]?.data.date ?? null) : null;
 
 const description = "What's shipped on this site — launches, features, and the occasional experiment.";
-// Meta-only. `description` above is the visible header subtitle and stays as written;
-// this is the SERP-length variant (see the seoDescription prop in Layout.astro).
 const seoDescription = 'Everything shipped on this site, newest first: launches, features, infrastructure work, and the occasional experiment that did not pan out.';
 const breadcrumbUrl = isFirst ? '/changelog/' : `/changelog/${page.currentPage}/`;
 
-// The page's markdown sibling, declared in the head by Layout. Derived from this page's own
-// canonical path rather than a literal, so a paginated page advertises its own sibling and not
-// page one's. If a second page ever exists, scripts/validate-markdown-siblings.mjs fails the
-// build unless that sibling is emitted too, so this link cannot point at a 404 quietly.
 const markdownUrl = markdownSiblingFor(breadcrumbUrl) ?? undefined;
 ---
 
@@ -80,20 +57,7 @@ const markdownUrl = markdownSiblingFor(breadcrumbUrl) ?? undefined;
   markdownAlternate={markdownUrl}
   feedAlternate={{ href: '/changelog/rss.xml', title: 'Matt Pyle — Changelog' }}
 >
-  {/*
-    ONE LEDGER, BOTH APPEARANCES. This page used to ship its content twice — the
-    three blocks below for modern, a `.changelog-shell.retro-skin` tree holding a
-    legacy header, a significance legend, its own FilterPills instance and
-    ChangelogLedger for retro — and CSS chose between them. Both appearances now
-    style this one tree, and the legacy component is deleted.
-
-    What retro gave up to get here: the significance legend, the per-row
-    significance dots and the tag pills. None of them is in the redesigned log,
-    and the modern tree's content wins wherever the two disagreed. The type
-    filter survives as the one filter both appearances share. Retro's rules live
-    under `[data-module='changelog-hero']` and `[data-module='changelog-log']` in
-    src/styles/retro.css.
-  */}
+  {/* hazard: retro.css restyles this markup under its data-module; rename the attribute and the retro styles stop matching. */}
   <ChangelogHero total={page.total} latest={latest} currentPage={page.currentPage} />
   <ChangelogLog entries={page.data} pills={typePills} />
 
@@ -102,25 +66,11 @@ const markdownUrl = markdownSiblingFor(breadcrumbUrl) ?? undefined;
       {page.url.prev && <a href={page.url.prev} class="pager-link">&larr; newer entries</a>}
       {page.url.next && <a href={page.url.next} class="pager-link">older entries &rarr;</a>}
     </div>
-    {/*
-      `.pager-shown` is the number FilterPills rewrites while a type filter is
-      active (the `countSelector` prop in ChangelogLog.astro), so this line and
-      the rows above it never disagree. With no filter it is the running total
-      rendered here.
-    */}
     <span class="pager-count">showing <span class="pager-shown">{shownThrough}</span> of {page.total}</span>
   </nav>
 </Layout>
 
 <style>
-  /* ── The pager ───────────────────────────────────────────────────────────
-     The list's own hairline closes on `.rows-end`, so this row opens with no
-     border of its own; it is a footer to the log rather than another row.
-
-     Appearance-blind, like the two components above it: this page ships one
-     tree now, and retro restyles it from src/styles/retro.css under
-     `[data-module='changelog-log']` rather than wearing a second pager of its
-     own. */
   .log-pager {
     display: flex;
     align-items: baseline;
@@ -152,11 +102,9 @@ const markdownUrl = markdownSiblingFor(breadcrumbUrl) ?? undefined;
     color: var(--ink-6);
   }
 
-  /* 720px: the redesign's own breakpoint, which every rd- component shares. */
   @media (max-width: 720px) {
     .log-pager { padding-top: 20px; }
 
-    /* 44px tap targets, per the mobile spec. */
     .pager-link {
       display: inline-flex;
       align-items: center;

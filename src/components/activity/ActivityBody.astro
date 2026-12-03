@@ -1,51 +1,4 @@
 ---
-/**
- * The data bands of /activity
- * (docs/projects/redesign/design-export-remaining/design_handoff_activity, bands 2-6): headline
- * counts, the last day hour by hour, the last hour, the tables, and one paragraph on how the
- * counting works. The bot-pages table is the one band the export does not have — it renders the
- * `page` event class, added to the counter after the export was drawn.
- *
- * EVERY FIGURE COMES FROM ONE `buildActivity()` CALL, made by the page and handed in whole. The
- * JSON endpoint at /activity.json calls the same function on the same read, so the two surfaces
- * cannot report different numbers for the same instant. Nothing is computed here beyond
- * formatting.
- *
- * HOUR-HONEST EVERYWHERE. The store keeps counts per UTC hour bucket and never individual
- * requests, so no band shows a minute, a relative time or a single request. The "last hour" rows
- * and the newest bar of the chart above them are the same bucket rendered twice, which is what
- * makes them agree by construction rather than by luck.
- *
- * THE BAND-6 PARAGRAPH IS NOT THE EXPORT'S. The revised export claims "Every request to this site
- * is logged at the edge"; design-export-remaining/README.md says that must not ship, because page
- * views are not counted. The wording here states the two event classes that are.
- *
- * THREE DEVIATIONS FROM THE BUNDLE, the first two because the alternative would be a page that
- * lies:
- *
- * 1. The bundle says "No text beside or beneath any table". A table here is capped at
- *    MAX_TABLE_ROWS rows (src/lib/agent-traffic.mjs), so a row past the cap is dropped — and
- *    dropping rows silently would make a truncated table read as a complete one. The omitted count
- *    prints only when it is not zero, which is never with today's bounded key space.
- * 2. The bundle has no empty or unavailable state, because the mockup always has numbers. This
- *    page reads a live store per request, so it has three states, and the two without numbers say
- *    which one they are.
- * 3. Below 500px the 30-day column is dropped from the tables that have one. The bundle
- *    keeps every column at every width; a 320px viewport cannot hold four, and the 30-day figure
- *    is the one a reader needs least because every table here is sorted on another column. The
- *    rule and its reasoning are at the 500px breakpoint at the foot of this file.
- *
- * NO INLINE STYLE ANYWHERE, INCLUDING THE BARS. The site's CSP declares `style-src 'self'` with no
- * `'unsafe-inline'`, so a computed `height` on a bar — and Astro's `define:vars`, which compiles to
- * the same thing — is refused in production. The bar heights are a ladder of classes at the foot of
- * this file instead: one rule per whole percent the geometry can produce. Same constraint that made
- * the homepage scorecard panel use a real `<progress>` element rather than a div with a width.
- *
- * IT CARRIES `data-module='activity-body'` AND NO `.modern-skin`, since 2026-08-29: this is the
- * only /activity body in the document and retro restyles it in place, under that module prefix in
- * src/styles/retro.css. The prefix is load-bearing — Astro appends a `[data-astro-cid-…]` to the
- * selectors below and that attribute counts as a class, so a retro rule without it loses silently.
- */
 import {
   A2A_METHODS_LEGEND,
   A2A_SKILLS_LEGEND,
@@ -59,9 +12,6 @@ import {
   verificationLabel,
 } from '../../lib/activity-summary.mjs';
 import { MAX_TABLE_ROWS } from '../../lib/agent-traffic.mjs';
-// The store counts the page path a client asked for; the table shows the URL that answered, so a
-// row reads as the markdown document it was. Same function the middleware derives the sibling
-// with, so the two can never disagree about what /about's markdown is called.
 import { markdownSiblingFor } from '../../lib/markdown-negotiation.mjs';
 import SectionHeading from '../SectionHeading.astro';
 import DataTable from '../DataTable.astro';
@@ -81,17 +31,14 @@ const counts = new Intl.NumberFormat('en-GB');
 
 const hasData = Boolean(activity && activity.counted);
 
-/** A client family with its gloss, for the two places a family name is printed. */
 function familyNote(family: string): string | undefined {
   return FAMILY_NOTES[family as keyof typeof FAMILY_NOTES];
 }
 
-/** The one Signers row that is a bucket rather than a host gets the same kind of gloss. */
 function signerHostNote(host: string): string | undefined {
   return SIGNER_HOST_NOTES[host as keyof typeof SIGNER_HOST_NOTES];
 }
 
-/** The MCP Clients rows that are a bucket rather than a name or a revision a client gave. */
 function mcpClientNote(name: string): string | undefined {
   return MCP_CLIENT_NOTES[name as keyof typeof MCP_CLIENT_NOTES];
 }
@@ -101,16 +48,12 @@ function mcpVersionNote(version: string): string | undefined {
 }
 ---
 
+{/* hazard: retro.css restyles this markup under its data-module; rename the attribute and the retro styles stop matching. */}
 <div data-module="activity-body">
   {hasData && activity ? (
     <Fragment>
       <section class="rd-section band-counts" aria-labelledby="activity-counts-title">
         <h2 id="activity-counts-title" class="sr-only">Headline counts</h2>
-        {/*
-          "Requests recorded", never "all time": collection began 21 Jul 2026, so the total is
-          barely older than the 30-day column. The label carries that on its own — the bundle is
-          explicit that no explanatory sentence goes with it.
-        */}
         <StatTiles
           tiles={[
             { value: counts.format(activity.totals.day), label: 'Requests, last 24 hours' },
@@ -123,12 +66,6 @@ function mcpVersionNote(version: string): string | undefined {
       <section class="rd-section band-chart" aria-labelledby="activity-chart-title">
         <SectionHeading id="activity-chart-title" title="The last day, hour by hour" section="agents" />
 
-        {/*
-          A list of 24 columns, each naming its own hour to a screen reader. All 24 bars are the
-          same colour: an earlier draft highlighted the peak hour, which read as "the current hour"
-          and was wrong. The tick row below is aria-hidden because every column already says which
-          hour it is.
-        */}
         <ul class="chart" role="list">
           {activity.hours.map(hour => (
             <li class="chart-col">
@@ -148,8 +85,6 @@ function mcpVersionNote(version: string): string | undefined {
 
       <section class="rd-section band-hour" aria-labelledby="activity-hour-title">
         <SectionHeading id="activity-hour-title" title="The last hour" section="agents">
-          {/* One source line: a line break beside an inline tag loses its space in the built
-              HTML (scripts/check-inline-tag-wrapping.mjs). */}
           <span class="legend"><span class="legend-swatch" aria-hidden="true"></span> bot/agent</span>
         </SectionHeading>
 
@@ -170,11 +105,6 @@ function mcpVersionNote(version: string): string | undefined {
                     <span class:list={['marker', row.kind === 'agent' && 'marker--agent']} aria-hidden="true"></span>
                     {row.kind === 'agent' && <span class="sr-only">bot or agent</span>}
                   </td>
-                  {/*
-                    Plain ink, never a colour: the marker carries the classification, and colouring
-                    the name as well would state it twice while failing anyone who cannot see the
-                    difference.
-                  */}
                   <td class="c-client cell-lead">{row.family}{familyNote(row.family) && <span class="family-note"> ({familyNote(row.family)})</span>}</td>
                   <td class="c-path cell-second">{row.path}</td>
                   <td class="c-num num cell-lead">{counts.format(row.count)}</td>
@@ -214,17 +144,6 @@ function mcpVersionNote(version: string): string | undefined {
         )}
       </section>
 
-      {/*
-        Pages read by bots — the `page` event class. It sits beside By surface rather than in the
-        two-column band below because it is the same shape as that table (a path and three window
-        columns) and answers the matching question: what the discovery documents are to an agent
-        that is looking around, an ordinary post is to one that is reading.
-
-        No marker column and no legend here, unlike the two client tables. Every row of this table
-        is a bot by construction — the write path refuses the class for a browser, an unrecognised
-        client and an absent user agent — so a marker that was always filled in would state the
-        table's own heading once per row.
-      */}
       <section class="rd-section band-bot-pages" aria-labelledby="activity-bot-pages-title">
         <SectionHeading id="activity-bot-pages-title" title="Pages read by bots" section="agents" />
         {activity.botPages.rows.length > 0 ? (
@@ -262,16 +181,8 @@ function mcpVersionNote(version: string): string | undefined {
       <div class="rd-section band-tables">
         <section class="table-half" aria-labelledby="activity-clients-title">
           <SectionHeading id="activity-clients-title" title="By client" section="agents">
-            {/* One source line, and the same legend The last hour band carries: a swatch beside a
-                column name explains nothing, the label is what explains the swatch. */}
             <span class="legend"><span class="legend-swatch" aria-hidden="true"></span> bot/agent</span>
           </SectionHeading>
-          {/*
-            One row per client AND verification state, since 2026-10-17 (src/lib/web-bot-auth.mjs):
-            googlebot from its published ranges and googlebot by user agent alone are different
-            findings. The state cell is blank for an ordinary visitor and for a hit counted before
-            checks began, and the legend under the table says so.
-          */}
           <DataTable class="grid-table client-table">
             <thead>
               <tr>
@@ -337,17 +248,6 @@ function mcpVersionNote(version: string): string | undefined {
         </section>
       </div>
 
-      {/*
-        Signers, since 2026-10-22: the key-directory hosts behind verified signatures from signers
-        the site does not name (src/lib/web-bot-auth.mjs, signerHostFor). A signer in KNOWN_SIGNERS
-        is named through its family and appears in By client, never here; this table is the queue
-        of operators the site has verified but not yet named, and the legend under it says what a
-        row proves. The same shape as the Markdown table beside it (a name and two window columns),
-        and a full-width band because it has no pair.
-
-        No marker column: every row here is a signer by construction, and a marker that was always
-        filled in would restate the heading once per row, the same reasoning Pages read by bots gives.
-      */}
       <section class="rd-section band-signers" aria-labelledby="activity-signers-title">
         <SectionHeading id="activity-signers-title" title="Signers" section="agents" />
         {activity.signers.rows.length > 0 ? (
@@ -381,17 +281,6 @@ function mcpVersionNote(version: string): string | undefined {
         <p class="state-legend">{SIGNERS_LEGEND}</p>
       </section>
 
-      {/*
-        The MCP census, since 2026-10-23: what clients send the /mcp endpoint, counted in the route
-        itself (src/pages/mcp.ts) because the middleware does not see it. Two halves in the same
-        two-column band By client and Markdown negotiation share. Clients is every initialize, by
-        the name the client gave and the revision it asked for; Methods is every POST, by method,
-        with a row for each counted method so a method nobody sent reads as zero and not as absent.
-
-        No marker column: a client name is what a piece of software calls itself, and the marker
-        means a bot this site has classified, which is a different claim. Each half carries its own
-        legend, and the same constants feed activity.md and activity.json.
-      */}
       <div class="rd-section band-tables band-mcp">
         <section class="table-half" aria-labelledby="activity-mcp-clients-title">
           <SectionHeading id="activity-mcp-clients-title" title="MCP clients" section="agents" />
@@ -452,12 +341,6 @@ function mcpVersionNote(version: string): string | undefined {
         </section>
       </div>
 
-      {/*
-        The A2A census, since 2026-11-12: what agents send the /a2a endpoint, counted in the route
-        (src/pages/a2a.ts) for the reason /mcp is. The MCP band's markup and classes, unchanged.
-        Like MCP methods it shows a row for every counted value, so a value nobody has sent reads
-        as zero and not as absent. Skills and tiers share one table, told apart by the Kind column.
-      */}
       <div class="rd-section band-tables band-mcp">
         <section class="table-half" aria-labelledby="activity-a2a-methods-title">
           <SectionHeading id="activity-a2a-methods-title" title="A2A methods" section="agents" />
@@ -521,7 +404,6 @@ function mcpVersionNote(version: string): string | undefined {
 </div>
 
 <style>
-  /* ── Shared band furniture ──────────────────────────────────────────────── */
   .band-empty {
     margin: 0;
     max-width: 62ch;
@@ -544,10 +426,8 @@ function mcpVersionNote(version: string): string | undefined {
     color: var(--ink-6);
   }
 
-  /* ── Band 2: headline counts ────────────────────────────────────────────── */
   .band-counts { padding-top: 72px; }
 
-  /* ── Band 3: the last day, hour by hour ─────────────────────────────────── */
   .band-chart { padding-top: 76px; }
 
   .chart {
@@ -594,8 +474,7 @@ function mcpVersionNote(version: string): string | undefined {
     font-size: 16px;
     color: var(--ink-6);
     font-variant-numeric: tabular-nums;
-    /* An empty tick still has to hold its column open, or the four labelled ones stop lining up
-       with their bars. */
+    /* hazard: an empty tick keeps its column open; without min-height the labelled ticks drift off their bars. */
     min-height: 1em;
   }
 
@@ -605,7 +484,6 @@ function mcpVersionNote(version: string): string | undefined {
     color: var(--ink-6);
   }
 
-  /* ── Band 4: the last hour ──────────────────────────────────────────────── */
   .band-hour { padding-top: 76px; }
 
   .legend {
@@ -633,12 +511,7 @@ function mcpVersionNote(version: string): string | undefined {
 
   .marker--agent { background: var(--agents); }
 
-  /* ── Bands 4-5: the tables ──────────────────────────────────────────────── */
-  /* Real tables, styled as tables: the responsive rules below restructure ROWS, never cells, so
-     the markup stays the four-column table the goldens assert. The hour table takes its table and
-     its two row groups out of table layout at ≤900px, which is what a grid row needs; the comment
-     on that rule says why, and records that Chrome's accessibility tree keeps table, rowgroup,
-     row, columnheader and cell through it. */
+  /* hazard: the responsive rules restructure rows, never cells, so the markup stays a four-column table. */
   .grid-table { table-layout: fixed; }
 
   .grid-table td { overflow-wrap: anywhere; }
@@ -656,7 +529,6 @@ function mcpVersionNote(version: string): string | undefined {
 
   .grid-table .c-state { width: 118px; }
 
-  /* A date such as 2025-06-18 needs 118px at the desktop size. */
   .grid-table .c-version { width: 138px; }
 
   .state-legend {
@@ -671,7 +543,6 @@ function mcpVersionNote(version: string): string | undefined {
 
   .hour-table .c-num { width: 110px; }
 
-  /* The marker cell has no baseline of its own, so it centres against the row instead. */
   .grid-table td.c-marker { vertical-align: middle; }
 
   .family-note { color: var(--ink-6); }
@@ -688,41 +559,18 @@ function mcpVersionNote(version: string): string | undefined {
     padding-top: 76px;
   }
 
-  /* ── Band 6: the data link ──────────────────────────────────────────────── */
   .band-how {
-    /* No bottom padding: SiteFooter.astro opens with the spec's 96px margin-top, and setting it
-       here as well doubles the gap. Measured on the served build for /about and /steward. */
+    /* hazard: add no bottom padding; SiteFooter's top margin is the gap, and padding here doubles it. */
     padding-top: 76px;
   }
 
-  /* ── Responsive ─────────────────────────────────────────────────────────── */
   @media (max-width: 900px) {
     .band-tables {
       grid-template-columns: minmax(0, 1fr);
       row-gap: 56px;
     }
 
-    /* The middle column goes to a second line rather than squeezing: client and count on the
-       first, the path beneath.
-
-       The rows are grids, and a grid box is not a table row: inside a `table-row-group` CSS
-       wraps each one in an anonymous table-row and an anonymous table-cell, which puts the
-       whole row in column ONE. Measured on production on 2026-09-03: the row box was 9px, the
-       grid columns resolved to `9px 0px 68px`, and the 0px client cell plus the
-       `overflow-wrap: anywhere` above rendered `curl` as four stacked characters. Taking the
-       table and its two row groups out of table layout removes the anonymous wrapping, and the
-       grid rows then size against the table's own width.
-
-       `display: block` on the table itself is what the block above says drops table semantics
-       from Chrome's accessibility tree. It no longer does: with these three rules applied at
-       375px, `Accessibility.getFullAXTree` reports the same table, rowgroup, row, columnheader
-       and cell nodes as the desktop layout, counted through CDP rather than through Playwright's
-       DOM-derived aria snapshot, which cannot see the difference either way. The rows still
-       restructure rather than the cells, so the markup the goldens assert is untouched.
-
-       The header row becomes the same grid as the body rows so the two agree on where a column
-       starts, and it carries its own rule: a `border-bottom` on the cells would be broken by the
-       20px column gap, which is why the body rows already draw theirs on the `tr`. */
+    /* platform: a grid row inside a table-row-group gets an anonymous table cell, so the table and its row groups need display: block. */
     .hour-table,
     .hour-table thead,
     .hour-table tbody { display: block; }
@@ -750,10 +598,6 @@ function mcpVersionNote(version: string): string | undefined {
       padding-bottom: 4px;
     }
 
-    /* Explicit placement, all four cells. Auto-placement reads the DOM order — marker,
-       client, path, count — and a path that spans columns 2 to 3 takes a row of its own, which
-       pushed the count onto a third row below it. The row is two lines: client and count on the
-       first, path across the second. */
     .hour-table tbody td.c-marker { grid-area: 1 / 1; }
 
     .hour-table tbody td.c-client { grid-area: 1 / 2; }
@@ -776,12 +620,9 @@ function mcpVersionNote(version: string): string | undefined {
     .band-signers,
     .band-how { padding-top: 56px; }
 
-    /* 24 bars stay; the per-bar counts do not fit and go. The ticks remain, so the row is still
-       readable as a day. Screen readers keep every hour AND every count: the hour label on each
-       column is visually-hidden text, and the count that disappears here is only hidden visually
-       — see the .chart-count rule below, which is `sr-only`, not `display: none`. */
     .chart { height: 140px; gap: 3px; }
 
+    /* hazard: hide the per-bar counts with these sr-only rules, never display: none; screen readers still read each count. */
     .chart-count {
       position: absolute;
       width: 1px;
@@ -818,9 +659,7 @@ function mcpVersionNote(version: string): string | undefined {
   }
 
   @media (max-width: 500px) {
-    /* The 30-day column is the first thing a 320px viewport cannot hold, and it is the column a
-       reader needs least — every table here is sorted by the 7-day one. The hour table has no
-       30-day column, so its last cell is the request count and stays. */
+    /* hazard: without this rule the page scrolls sideways at 320px. */
     .surface-table th:last-child,
     .surface-table td:last-child,
     .bot-page-table th:last-child,
@@ -841,11 +680,7 @@ function mcpVersionNote(version: string): string | undefined {
     .a2a-skill-table td:last-child { display: none; }
   }
 
-  /* ── The bar-height ladder ──────────────────────────────────────────────── */
-  /* One rule per whole percent hourlySeries() can produce: 0 for an hour with nothing in it, and 4
-     to 82 for every other hour (the floor keeps a single request visible, the ceiling leaves room
-     for the count label above the bar). A ladder rather than a computed height because the CSP
-     refuses an inline style attribute in production; see the docblock at the top of this file. */
+  /* hazard: this ladder has one class per percent hourlySeries() returns, 0 and 4 to 82; change both. */
   .bar--h0 { height: 0; }
   .bar--h4 { height: 4%; }
   .bar--h5 { height: 5%; }

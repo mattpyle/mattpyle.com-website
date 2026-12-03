@@ -1,54 +1,4 @@
 {
-  "src/components/EntryHead.astro": {
-    "comment-pattern": {
-      "count": 1
-    }
-  },
-  "src/components/Guestbook.astro": {
-    "comment-pattern": {
-      "count": 7
-    }
-  },
-  "src/components/HeroAside.astro": {
-    "comment-pattern": {
-      "count": 3
-    }
-  },
-  "src/components/ListRow.astro": {
-    "comment-pattern": {
-      "count": 5
-    }
-  },
-  "src/components/ProjectCards.astro": {
-    "comment-pattern": {
-      "count": 2
-    }
-  },
-  "src/components/RetroHomeFurniture.astro": {
-    "comment-pattern": {
-      "count": 1
-    }
-  },
-  "src/components/SectionHeading.astro": {
-    "comment-pattern": {
-      "count": 3
-    }
-  },
-  "src/components/SiteFooter.astro": {
-    "comment-pattern": {
-      "count": 2
-    }
-  },
-  "src/components/WebmasterNote.astro": {
-    "comment-pattern": {
-      "count": 2
-    }
-  },
-  "src/components/WebRing.astro": {
-    "comment-pattern": {
-      "count": 1
-    }
-  },
   "src/styles/retro.css": {
     "comment-pattern": {
       "count": 135
@@ -59,39 +9,9 @@
       "count": 15
     }
   },
-  "src/components/activity/ActivityBody.astro": {
-    "comment-pattern": {
-      "count": 18
-    }
-  },
-  "src/components/changelog/ChangelogHero.astro": {
-    "comment-pattern": {
-      "count": 1
-    }
-  },
-  "src/components/home/HomeAgents.astro": {
-    "comment-pattern": {
-      "count": 4
-    }
-  },
-  "src/components/steward/StewardBody.astro": {
-    "comment-pattern": {
-      "count": 15
-    }
-  },
   "src/components/webmcp/WebmcpBody.astro": {
     "comment-pattern": {
       "count": 26
-    }
-  },
-  "src/components/about/AboutBody.astro": {
-    "comment-pattern": {
-      "count": 5
-    }
-  },
-  "src/pages/changelog/[...page].astro": {
-    "comment-pattern": {
-      "count": 3
     }
   }
 }

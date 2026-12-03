@@ -1,15 +1,4 @@
 ---
-/**
- * Shared head for the three entry page templates: `/writing/<slug>`, `/changelog/<slug>`, and
- * `/fix-log/<slug>`.
- *
- * Renders the back link, entry headline (with an optional `.rd-fill` tail for writing posts),
- * and lead paragraph.
- *
- * Styled in `@layer components`, with one module-free Retro block in `@layer themes`
- * (`src/styles/retro.css`) plus one unlayered Retro `.rd-fill` reset until `.rd-fill` in
- * `src/styles/global.css` moves into a layer.
- */
 interface Props {
   /** Destination of the back link above the title. */
   backHref: string;
@@ -118,9 +107,7 @@ const Heading = headingTag;
         font-size: 16px;
       }
 
-      /* Smaller than the desktop clamp's own floor. The `.rd-fill` span cannot wrap,
-         so the H1 has to stay small enough that its longest unbreakable phrase still
-         fits a 320px viewport (see src/lib/title-fill.mjs). */
+      /* hazard: FILL_MAX_CHARS in src/lib/title-fill.mjs assumes this 34px floor at 320px; change both. */
       .entry-header-title {
         margin-top: 20px;
         font-size: clamp(34px, 9vw, 48px);

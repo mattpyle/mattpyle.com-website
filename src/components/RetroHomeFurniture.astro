@@ -1,27 +1,7 @@
 ---
-/**
- * Retro furniture for the homepage only (design-brief.md §2: furniture concentrates on the
- * homepage hero/sidebar and the global footer, not the reading column). Exists in the DOM in both
- * modes; hidden by default via the .retro-furniture rule in src/styles/retro.css and revealed
- * only in retro.
- *
- * The marquee, divider and construction banner are aria-hidden: period flavor, not information.
- * The advertisement block below them is NOT — it carries a real link and a real number, and the
- * caption under the counter is a claim about how the site works.
- *
- * THE ADVERTISEMENT BLOCK IS A DEVIATION from design-brief §4, approved by Matt 2026-08-02.
- * §4 specs two beveled buttons, "Sign the Guestbook" and "Email the Webmaster". Both now jump to
- * panels on this same page, and two jumps to one destination you can already see is not
- * navigation. It collapses to what it always was in 1997: an advertisement — the counter, a
- * label, and one anchor. The webmaster note sits directly under the guest book and needs no
- * second jump. The control is an <a>, not a <button>: anchor semantics, no JavaScript, cannot
- * shift layout, and the hero already ships beveled anchors.
- */
 import { VISIT_DIGITS } from '../lib/visit-counter.mjs';
 
-// Zero-padded to the same width the script will write, so replacing it on load cannot reflow the
-// box. A visitor with JavaScript off reads their first visit, which is all a static host could
-// ever have known about them anyway.
+// hazard: this keeps the box's size when the script runs, so the page cannot shift under the reader.
 const initialCount = '1'.padStart(VISIT_DIGITS, '0');
 ---
 
@@ -53,7 +33,6 @@ const initialCount = '1'.padStart(VISIT_DIGITS, '0');
 </div>
 
 <style>
-  /* Layout only; the skin is in src/styles/retro.css with the rest of the furniture. */
   .retro-ad { margin: 20px 0; }
 
   .retro-ad-inner {
@@ -119,14 +98,7 @@ const initialCount = '1'.padStart(VISIT_DIGITS, '0');
 <script>
   import { formatVisits, recordVisit } from '../lib/visit-counter.mjs';
 
-  /**
-   * The digits are aria-hidden and a plain sentence carries the same number to assistive tech —
-   * "000004" read aloud is six digits, not a count (design-brief §4 asks for an aria-label with
-   * the plain value; a sibling sentence does the same job without an aria-label on a text node).
-   *
-   * Counted once per document load, not per soft nav: astro:page-load fires on every ClientRouter
-   * navigation, and counting those would inflate the number against its own caption.
-   */
+  // hazard: count once per document load; astro:page-load also fires on every soft navigation.
   let counted = false;
 
   document.addEventListener('astro:page-load', () => {

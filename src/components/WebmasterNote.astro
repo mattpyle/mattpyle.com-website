@@ -1,18 +1,4 @@
 ---
-/**
- * Component B of the guest book bundle: "Email the Webmaster", a joke that admits it.
- *
- * The 1997 gesture is intact — a note field, a SEND IT button, a confirmation — and the
- * confirmation is where the bit lands: the note was filed in this browser and nowhere else. Under
- * it, the one real channel. No mailto, no backend; the `contact-form` card still owns a real form.
- *
- * Retro-only furniture on the same terms as Guestbook.astro: same DOM in both modes, hidden in
- * modern by `.retro-furniture`, layout here and skin in src/styles/retro.css.
- *
- * FILED IS TERMINAL FOR THE SESSION. There is no "write another" control: the panel has just said
- * the note went nowhere, and offering a second empty form turns the joke into a chore. A reload
- * restores the form.
- */
 import { NOTE_MAX } from '../lib/webmaster-notes.mjs';
 import Button from './Button.astro';
 import TextField from './TextField.astro';
@@ -25,11 +11,6 @@ import TextField from './TextField.astro';
 
   <div class="wm-body">
     <form class="wm-form" data-wm-form novalidate>
-      {/*
-        Visually hidden, never dropped: the panel heading names the task, but the field still needs
-        a real accessible name, and a placeholder is not one — it disappears exactly when the field
-        is filled.
-      */}
       <label class="sr-only" for="wm-msg">Your note to the webmaster</label>
       <TextField
         multiline
@@ -57,10 +38,7 @@ import TextField from './TextField.astro';
       </div>
     </form>
 
-    {/*
-      The filing card replaces the form inside the body's reserved height. Dashed and cream, not
-      solid maroon: it must not be readable as the error state.
-    */}
+    {/* hazard: keep the filing card dashed and cream; solid maroon reads as the error state. */}
     <div class="wm-filed" data-wm-filed hidden>
       <p class="wm-filed-copy" data-wm-filed-copy tabindex="-1"></p>
       <p class="wm-linkedin">
@@ -68,11 +46,7 @@ import TextField from './TextField.astro';
       </p>
     </div>
 
-    {/*
-      A separate, always-present announcer rather than making the card itself live: a live region
-      that is `hidden` at first paint is not reliably announced when it is revealed, and the card
-      carries a link that has no business being read out as a status message.
-    */}
+    {/* platform: screen readers do not reliably announce a live region that is created or unhidden as it changes. */}
     <p class="sr-only" data-wm-announce role="status" aria-live="polite"></p>
   </div>
 </section>
@@ -94,10 +68,7 @@ import TextField from './TextField.astro';
     line-height: 1.2;
   }
 
-  /* The idle form's own natural height. Reserving the taller filed state instead left a band of
-     blank parchment under the button in the state every visitor sees first; the two states are
-     within ~40px of each other, and that growth is below the button the visitor just pressed,
-     inside 500ms of their own click. Re-measure both if the copy changes. */
+  /* hazard: this is the idle form's height; measure both states again when the copy changes. */
   .wm-body {
     display: flex;
     flex-direction: column;
@@ -147,9 +118,7 @@ import TextField from './TextField.astro';
     padding: 16px 16px 18px;
   }
 
-  /* `display: flex` on a class beats the UA's `[hidden] { display: none }`, which is how the
-     filing card would otherwise sit open under the form at rest, and how the form would stay on
-     screen under it after a submit. Both of these swap on `hidden`, so both need it back. */
+  /* platform: display on a class outranks the UA's [hidden] { display: none }, so each [hidden] state sets it again. */
   .wm-form[hidden],
   .wm-filed[hidden] { display: none; }
 
@@ -223,8 +192,6 @@ import TextField from './TextField.astro';
       filedCopy!.textContent = copy;
       form.hidden = true;
       filed!.hidden = false;
-      // Focus is the announcement: a screen reader reads the confirmation as it lands on it, so
-      // writing it to the announcer as well would speak it twice.
       filedCopy!.focus();
     });
   }

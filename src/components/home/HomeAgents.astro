@@ -1,41 +1,13 @@
 ---
-/**
- * The Agent surfaces section (docs/projects/redesign/design-export/README.md §1,
- * "Agent surfaces"): the live conformance scorecard beside the surfaces an
- * agent can actually fetch, and the one page where a person can run the audit.
- *
- * Every number here comes from src/data/scorecard-runs.json through the same
- * SCORECARD derivation /scorecard renders, so the panel and the page can never
- * disagree about the latest run. Nothing is hardcoded — the mockup's numbers
- * happen to match the run of 20 Aug 2026 because that is the run it was drawn
- * against, not because they were copied.
- *
- * RETRO RESTYLES THIS SAME MARKUP under
- * `html[data-appearance='retro'] [data-module='home-agents']` in retro.css. The
- * module prefix there is what buys those rules the one extra attribute they
- * need to outweigh the Astro-scoped selectors below, whose
- * `[data-astro-cid-…]` counts as a class. Nothing here is appearance-aware.
- */
 import { SCORECARD, passingGates, scorecardGates } from '../../data/scorecard';
 import { formatIsoDate } from '../../lib/format-date.mjs';
 import LinkCards from '../LinkCards.astro';
 import SectionHeading from '../SectionHeading.astro';
 
-// The gate derivation and the pass count are shared with /scorecard rather than kept here: the
-// page is the expansion of this panel, and the two must not be able to disagree about a run. Both
-// live in src/data/scorecard.ts, next to the run-log they derive from.
 const gates = scorecardGates();
 const passing = passingGates();
 const verifiedDate = formatIsoDate(SCORECARD.verified.iso);
 
-/**
- * The first three surfaces are the design's, in its order and with its copy.
- * Real routes: the llms.txt and agents.md files are generated/served at the site
- * root and /webmcp is a page.
- *
- * /audit is the fourth, added because nothing else on the homepage led to it.
- * It is the same audit the MCP endpoint runs, behind a form a person can use.
- */
 const SURFACES = [
   {
     path: 'llms.txt',
@@ -64,14 +36,8 @@ const SURFACES = [
 ] as const;
 ---
 
+{/* hazard: retro.css restyles this markup under its data-module; rename the attribute and the retro styles stop matching. */}
 <section class="rd-section agents" data-module="home-agents" aria-labelledby="home-agents-title">
-  {/*
-    The pointer to /activity, which is off the header nav on purpose (the nav is
-    full — Matt, 2026-08-21) and reaches readers from here, the footer and a
-    cross-link on /scorecard instead. `SectionHeading`'s optional right-margin link
-    matches the writing, projects and changelog rows above it rather than inventing
-    a third kind of link.
-  */}
   <SectionHeading
     id="home-agents-title"
     title="Agent surfaces"
@@ -91,28 +57,12 @@ const SURFACES = [
         <span class="headline-caption">gates passing &middot; {verifiedDate}</span>
       </p>
 
-      {/*
-        ONE grid for all four rows, with the three spans of each row as direct
-        grid children. Per-row grids made the bars incomparable: each row sized
-        its own track, so a 99 and a 100 could draw the same length. This is the
-        whole point of the panel, so it is worth the flatter markup.
-      */}
+      {/* hazard: keep one grid for all rows; per-row grids size their own tracks, so a 99 and a 100 draw the same length. */}
       <div class="gates">
         {gates.map(gate => (
           <>
             <span class="gate-name">{gate.name}</span>
-            {/*
-              A real <progress>, not a div with a width: this site's CSP declares
-              style-src 'self' with no 'unsafe-inline', so an inline style
-              attribute — which is what a computed bar width and Astro's
-              define:vars both come out as — is refused in production. An element
-              whose length is driven by its own value/max attributes needs no
-              inline style at all.
-
-              aria-hidden because the score is printed beside it in text. Left
-              audible it would announce the same number twice, once as "99" and
-              once as "99 percent".
-            */}
+            {/* hazard: keep <progress>; a width in a style attribute is refused by the CSP's style-src in production. */}
             <progress class="gate-bar" max={gate.maximum} value={gate.value} aria-hidden="true"
             ></progress>
             <span class="gate-score">{gate.score}</span>
@@ -209,9 +159,7 @@ const SURFACES = [
     color: var(--ink-3);
   }
 
-  /* The two engines expose a progress bar through different pseudo-elements and
-     neither tolerates the other in a selector list — one unknown pseudo drops the
-     whole rule — so the fill is declared twice on purpose. */
+  /* platform: one unknown pseudo-element drops a whole selector list, so each engine's progress fill gets its own rule. */
   .gate-bar {
     appearance: none;
     -webkit-appearance: none;
@@ -229,7 +177,6 @@ const SURFACES = [
     border-radius: 999px;
   }
 
-  /* One-shot on mount, never looping. `both` holds the end state. */
   .gate-bar::-webkit-progress-value {
     background: var(--agents);
     border-radius: 999px;
@@ -244,11 +191,7 @@ const SURFACES = [
     animation: barGrow 900ms cubic-bezier(.2, .8, .2, 1) both;
   }
 
-  /* The blanket prefers-reduced-motion rule in global.css reaches `*`,
-     `*::before` and `*::after` — and a progress bar's fill is none of the three.
-     Without these two rules the bar would keep growing for 900ms under a
-     preference that asks it not to, and no row in tests/a11y would see it: the
-     reduced-motion spec reads computed style on the same three pseudo-elements. */
+  /* hazard: global.css's reduced-motion block misses a progress bar's fill; these rules stop its animation. */
   @media (prefers-reduced-motion: reduce) {
     .gate-bar::-webkit-progress-value { animation: none; }
   }
@@ -290,12 +233,7 @@ const SURFACES = [
 
     .headline-caption { font-size: 16px; }
 
-    /* minmax(0, max-content), not max-content: a bare max-content track never
-       shrinks below the longest label, and "agentic browsing" plus a 60px track
-       plus the score column ran 36px past the panel at 320px. Letting the label
-       wrap keeps all four bars on one shared track, which is the entire point of
-       the panel — a per-row grid would fit, and would make a 99 and a 100 draw
-       the same length. */
+    /* hazard: without this rule the page scrolls sideways at 320px. */
     .gates {
       grid-template-columns: minmax(0, max-content) minmax(40px, 1fr) max-content;
       column-gap: 12px;
