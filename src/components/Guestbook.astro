@@ -1,21 +1,4 @@
 ---
-/**
- * Component A of the guest book bundle: the localStorage guest book.
- *
- * RETRO-ONLY FURNITURE, NOT A RETRO-ONLY FEATURE. The markup ships in both modes and is hidden
- * in modern by the existing `.retro-furniture` rule, so nothing is injected, revealed or
- * reordered at toggle time. Layout lives in this component's scoped styles; every retro
- * difference is colour / type / border / background and lives in src/styles/retro.css.
- *
- * PROGRESSIVE ENHANCEMENT. The five seeded entries are server-rendered from
- * src/lib/guestbook.mjs, so with JavaScript off the book still reads. The form's controls ship
- * `disabled` with a note beside them, and the script enables them — a JS failure degrades to a
- * readable book, never to a dead form.
- *
- * ORDER IS DELIBERATE: form first, entries below. A new entry is prepended, so a signature moves
- * only content below the button the visitor just pressed, inside 500ms of their own click, which
- * is excluded from CLS. Putting the list above the form would move the form on every signature.
- */
 import { SEED_ENTRIES, NAME_MAX, MESSAGE_MAX, formatEntryNumber } from '../lib/guestbook.mjs';
 import Button from './Button.astro';
 import TextField from './TextField.astro';
@@ -27,6 +10,8 @@ import TextField from './TextField.astro';
   </div>
 
   <div class="gb-body">
+    {/* hazard: the controls ship disabled and the script enables them, so with JavaScript off the form looks unusable. */}
+    {/* hazard: keep the form above the entries; a new entry is prepended, and above the form it would move the form. */}
     <form class="gb-form" data-gb-form novalidate>
       <div class="gb-fields">
         <div class="gb-field gb-field--name">
@@ -77,11 +62,7 @@ import TextField from './TextField.astro';
         <p class="gb-nojs" data-gb-nojs>Disabled. Needs JavaScript.</p>
       </div>
 
-      {/*
-        In the DOM from first paint and empty until a submit, per the bundle: a live region
-        created at submit time is not reliably announced. This one sentence is where the
-        client-local guarantee is stated, so screen-reader users get it with everyone else.
-      */}
+      {/* platform: screen readers do not reliably announce a live region that is created or unhidden as it changes. */}
       <p class="gb-confirm" data-gb-confirm role="status" aria-live="polite"></p>
     </form>
 
@@ -109,9 +90,6 @@ import TextField from './TextField.astro';
 </section>
 
 <style>
-  /* Layout only. Colour, type, borders and backgrounds are in src/styles/retro.css — this
-     component is invisible in modern, so what is here is the structure a modern skin would
-     inherit if one is ever written. */
   .gb-panel { display: block; }
 
   .gb-header {
@@ -186,9 +164,7 @@ import TextField from './TextField.astro';
     line-height: 1.45;
   }
 
-  /* The no-JS note sits BESIDE the button, never under it: hiding it on enable then changes the
-     row's width and not its height, so the enable swap cannot shift the page. Same construction
-     as .actions-row on /webmcp. */
+  /* hazard: this keeps the box's size when the script runs, so the page cannot shift under the reader. */
   .gb-actions {
     display: flex;
     align-items: center;
@@ -208,8 +184,7 @@ import TextField from './TextField.astro';
     line-height: 1.6;
   }
 
-  /* An empty confirmation must occupy no space at all, or the resting panel carries a blank
-     band it never explains. :empty is exact here — the script writes textContent only. */
+  /* hazard: an empty confirmation takes no space; the script writes textContent only, so :empty is exact. */
   .gb-confirm:empty { display: none; }
 
   .gb-entries {
@@ -218,17 +193,9 @@ import TextField from './TextField.astro';
     padding: 0;
   }
 
-  /* EVERY ENTRY RULE BELOW IS :global(), ON PURPOSE, AND MUST STAY THAT WAY.
-     buildEntry() in the script below constructs entry rows with createElement, which cannot carry
-     Astro's scoping attribute. A scoped rule therefore styles the five server-rendered seeds and
-     nothing a visitor or an agent writes — and the moment this browser has one entry of its own the
-     script replaces the whole list, so the layout vanished for exactly the people who had used the
-     book. The `[data-module='guestbook']` prefix keeps the reach as narrow as scoping did: it is the
-     panel's own attribute, it is server-rendered, and it is the same handle retro.css uses. */
+  /* platform: Astro puts no scope attribute on nodes a script builds with createElement, so entry rules need :global(). */
   [data-module='guestbook'] :global(.gb-entry) { padding: 14px 16px; }
 
-  /* Row gap stays small and column gap does the separating: when the date wraps under the lead at
-     narrow widths the header must read as one block, not as two. */
   [data-module='guestbook'] :global(.gb-entry-meta) {
     display: flex;
     justify-content: space-between;
@@ -261,8 +228,6 @@ import TextField from './TextField.astro';
     white-space: pre-line;
   }
 
-  /* The badge is the entry's footnote, on its own row after the message. Beside the name it
-     pushed the date onto a second line at 390px. */
   [data-module='guestbook'] :global(.gb-entry-provenance) {
     display: flex;
     align-items: center;
@@ -271,8 +236,6 @@ import TextField from './TextField.astro';
     margin: 12px 0 0;
   }
 
-  /* The tracking puts a .14em space after the closing bracket that the opening bracket does not
-     get, so the right padding is short by exactly that much to keep the box optically centred. */
   [data-module='guestbook'] :global(.gb-badge) {
     padding: 3px calc(8px - .14em) 3px 8px;
     font-size: 10.5px;
@@ -312,10 +275,6 @@ import TextField from './TextField.astro';
     source: string;
   };
 
-  /**
-   * Session-only, per the bundle: [JUST ADDED] marks what happened while you were looking, and
-   * is gone on reload when the entry number and the date do the job instead.
-   */
   let justAdded: number | null = null;
 
   function buildEntry(entry: Entry): HTMLLIElement {
@@ -334,7 +293,7 @@ import TextField from './TextField.astro';
 
     const name = document.createElement('span');
     name.className = 'gb-entry-name';
-    // textContent, never innerHTML: every string below is visitor- or agent-supplied.
+    // hazard: textContent, never innerHTML; every entry string is visitor- or agent-supplied.
     name.textContent = entry.name;
 
     lead.append(number, name);
@@ -422,9 +381,6 @@ import TextField from './TextField.astro';
     nojs.textContent = '';
     nojs.hidden = true;
 
-    // Only re-render when this browser has entries of its own. With empty storage the server
-    // already rendered exactly what readEntries() would produce, so skipping the swap keeps the
-    // common load path free of any DOM churn at all.
     if (readStoredEntries().length > 0) renderEntries(entries);
 
     function syncCounts() {
@@ -444,8 +400,7 @@ import TextField from './TextField.astro';
       const name = clampName(nameField.value);
       const message = clampMessage(messageField.value);
 
-      // maxlength stops most over-runs at the keyboard, so this mainly catches paste. It is kept
-      // because sign_guestbook clamps too, and the visible rule has to match the tool's.
+      // hazard: keep this over-length check; sign_guestbook clamps to MESSAGE_MAX too, so the form refuses what the tool would cut.
       const nameProblem = !name ? 'Add a name so the entry has a signature. Anything you like.' : null;
       const overBy = messageField.value.length - MESSAGE_MAX;
       const messageProblem = !message
@@ -462,8 +417,6 @@ import TextField from './TextField.astro';
         return;
       }
 
-      // 'human' is hardcoded here and 'agent' is hardcoded in the tool. Neither path reads the
-      // provenance off a field, which is the only reason the badge means anything.
       const result = addEntry({ name, message }, 'human');
       if (!result.ok) return;
 
@@ -480,8 +433,6 @@ import TextField from './TextField.astro';
         'browsing data wipes it.';
     });
 
-    // An agent can call sign_guestbook while the visitor is looking at the book. Re-render so
-    // the entry appears where the tool's confirmation says it did.
     document.addEventListener(GUESTBOOK_CHANGE_EVENT, ((event: CustomEvent<{ entry: Entry }>) => {
       if (event.detail?.entry?.source !== 'agent') return;
       justAdded = event.detail.entry.number;
@@ -489,8 +440,7 @@ import TextField from './TextField.astro';
     }) as EventListener);
   }
 
-  // Per-element flag rather than a window global: ClientRouter re-runs this script on every soft
-  // nav, and the panel it wired may have been replaced by a fresh one.
+  // hazard: keep the wired flag; each astro:page-load run would otherwise bind a second listener.
   document.addEventListener('astro:page-load', () => {
     document.querySelectorAll<HTMLElement>('[data-module="guestbook"]').forEach((panel) => {
       if (panel.dataset.wired) return;

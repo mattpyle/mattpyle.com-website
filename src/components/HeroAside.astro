@@ -1,21 +1,8 @@
 ---
-/**
- * Shared hero side block: the bordered block beside a page hero's statement.
- *
- * Holds four shapes through one structure: a label with monospace links, links alone
- * (`ProjectsHero`), text or a timestamp alone (`fix-log`, `ActivityHero`), or a label with custom
- * workbench controls passed through the default slot (`design-system`).
- *
- * Styled in `@layer components`, with one module-free Retro card treatment in `@layer themes`
- * (`src/styles/retro.css`). Both outrank `@layer base` in `src/styles/global.css`, and `@layer
- * themes` outranks `@layer components` at every viewport width.
- */
 export interface HeroAsideLink {
   href: string;
   label: string;
-  /** Semantic colour for the link in Modern appearance. Required, no default. */
   section: 'writing' | 'projects' | 'agents' | 'changelog';
-  /** Opens in a new tab with screen-reader hint. Use only for external destinations. */
   external?: boolean;
 }
 
@@ -86,8 +73,7 @@ const hasLabel = Boolean(label) || hasLabelSlot;
       font-size: 19px;
     }
 
-    /* `break-word` wraps long URLs (such as Steward's endpoint) at narrow widths without lowering
-       the link's min-content width, so short tokens like `llms.txt` stay intact. */
+    /* hazard: break-word lets a long inline token wrap inside the column at 320px; normal makes the page scroll sideways. */
     .hero-aside-link {
       --hero-aside-link-color: var(--ink);
       --hero-aside-link-hover: var(--ink);
@@ -126,9 +112,6 @@ const hasLabel = Boolean(label) || hasLabelSlot;
         padding-left: 16px;
       }
 
-      /* One inline row on mobile, per the 390px prototype. The shared collapse stacks the block's
-         children in a column; HomeHero is the one that wants its label and link on one line.
-         Keeps gap: 14px and align-items: baseline. */
       .hero-aside[data-inline-mobile] {
         flex-direction: row;
         align-items: baseline;
@@ -136,7 +119,6 @@ const hasLabel = Boolean(label) || hasLabelSlot;
         gap: 14px;
       }
 
-      /* 44px tap targets on every small in-content link, per the mobile spec. */
       .hero-aside-link {
         display: inline-flex;
         align-items: center;

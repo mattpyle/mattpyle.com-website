@@ -1,14 +1,4 @@
 ---
-/**
- * Shared section heading row: one `<h2>` in its section's semantic colour, optional inline
- * metadata via the default slot (legends, provenance, notes), and an optional right-aligned
- * section link (`all … →`).
- *
- * First shared component styled in `@layer components`, with its single module-free Retro
- * override in `@layer themes` (`src/styles/retro.css`). Both outrank `@layer base` in
- * `src/styles/global.css`, and `@layer themes` outranks `@layer components` without needing
- * `[data-module='…']` specificity hacks.
- */
 interface Link {
   href: string;
   label: string;
@@ -37,8 +27,7 @@ const { id, title, section, link, class: className } = Astro.props;
 
 <style>
   @layer components {
-    /* Wraps rather than shortening: at 320px an un-wrapped heading row with a named section link
-       overflows the page, and a link that names its destination is worth one more line. */
+    /* hazard: without this rule the page scrolls sideways at 320px. */
     .section-heading {
       --section-heading-color: var(--ink);
       --section-heading-hover: var(--ink);
@@ -74,8 +63,7 @@ const { id, title, section, link, class: className } = Astro.props;
       --section-heading-hover: var(--ink);
     }
 
-    /* `overflow-wrap: anywhere` keeps an arbitrary external origin in `/audit` from overflowing a
-       narrow viewport while leaving normal headings unchanged. */
+    /* hazard: without this rule the page scrolls sideways at 320px. */
     .section-heading h2 {
       margin: 0;
       font-family: var(--font-display);
@@ -103,7 +91,6 @@ const { id, title, section, link, class: className } = Astro.props;
     @media (max-width: 720px) {
       .section-heading h2 { font-size: 26px; }
 
-      /* 44px tap target on every small in-content link, per the mobile spec. */
       .section-heading-link {
         display: inline-flex;
         align-items: center;

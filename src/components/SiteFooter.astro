@@ -1,25 +1,9 @@
 ---
-/**
- * The redesigned footer (docs/projects/redesign/design-export/README.md §1, "Footer").
- *
- * The ONLY footer on every route, in both appearances. Retro restyles this same
- * markup under `html[data-appearance='retro'] [data-module='site-footer']` in
- * retro.css; the legacy Footer.astro it used to render beside is deleted. Every
- * rule below is therefore in a specificity contest with a retro rule that has to
- * win — see the note in SiteHeader.astro for how those retro selectors are built.
- *
- * The appearance toggle lives here as a mono link in the link row rather than as
- * the legacy pill button (Matt, 2026-08-20): the design has no appearance
- * control of its own, and the wink block sets the register for this corner of
- * the page. The MECHANICS are untouched — it is still a <button> carrying
- * `data-appearance-toggle`, and AppearanceUI.astro drives every toggle on the
- * page through one delegated listener and a querySelectorAll, so the legacy
- * button and this one stay in sync with each other and with localStorage.
- */
 import { FIX_LOG } from '../lib/fix-log-name';
 import Button from './Button.astro';
 ---
 
+{/* hazard: retro.css restyles this markup under its data-module; rename the attribute and the retro styles stop matching. */}
 <footer data-module="site-footer">
   <div class="footer-inner">
     <div class="footer-bio">
@@ -30,12 +14,6 @@ import Button from './Button.astro';
       </p>
       <nav aria-label="Footer" class="footer-links">
         <a href="/rss.xml">rss</a>
-        {/*
-          The three links that leave the site say so. Same visually-hidden
-          suffix the legacy footer and ArticleActions use, so the whole site
-          announces a new tab the same way. No visual arrow: the design's link
-          row is plain words, and an arrow on half of them reads as decoration.
-        */}
         <a href="https://github.com/mattpyle" target="_blank" rel="noopener noreferrer">
           github<span class="sr-only"> (opens in a new tab)</span>
         </a>
@@ -45,11 +23,6 @@ import Button from './Button.astro';
         <a href="https://bsky.app/profile/mattpyle.com" target="_blank" rel="noopener noreferrer">
           bluesky<span class="sr-only"> (opens in a new tab)</span>
         </a>
-        {/*
-          Footer only — the header nav deliberately stays at five links, and /activity is off it
-          for the same reason (Matt, 2026-08-21). This link, the homepage agent panel's pointer and
-          the cross-link on /scorecard are how /activity is reached.
-        */}
         <a href="/activity/">activity</a>
         <a href={FIX_LOG.path}>{FIX_LOG.name.toLowerCase()}</a>
         <a href="/webmcp/">webmcp</a>
@@ -65,24 +38,12 @@ import Button from './Button.astro';
       </nav>
     </div>
 
-    {/*
-      Retro-only furniture, on the same terms as the header's flourish and
-      RetroHomeFurniture.astro: decorative, aria-hidden, behaviour-free, and
-      `display: none` in modern through a rule in retro.css. Retro content, not a
-      duplicate of anything the modern footer renders.
-    */}
     <p class="retro-footer-badges" aria-hidden="true">
       <span>[ Handcrafted ]</span>
       <span>[ No framework ]</span>
       <span>[ Human + agent readable ]</span>
     </p>
 
-    {/*
-      The wink. Real text rather than an aria-hidden flourish: it is three short
-      lines and it is the only place the footer says anything in the site's own
-      voice. A div of spans, not a list — these are three lines of one joke, not
-      three items.
-    */}
     <div class="footer-wink">
       <span>if (agent) goto /webmcp</span>
       <span>else &#123; coffee(); read('/writing'); &#125;</span>
@@ -173,11 +134,8 @@ import Button from './Button.astro';
       padding: 34px var(--shell-gutter-mobile) 40px;
     }
 
-    /* Left-aligned on a narrow screen: a right-aligned block under a
-       left-aligned one reads as two unrelated columns once they stack. */
     .footer-wink { text-align: left; }
 
-    /* 44px tap targets, per the mobile spec. */
     .footer-links a {
       display: inline-flex;
       align-items: center;

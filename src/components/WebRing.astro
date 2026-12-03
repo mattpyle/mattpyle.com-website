@@ -1,18 +1,4 @@
 ---
-/**
- * The curated web ring, the third piece of retro furniture.
- *
- * ONE ARRAY, TWO SURFACES. This box and the `list_related_sites` WebMCP tool both read
- * src/lib/web-ring.mjs, so what an agent is told about the ring is definitionally what is on the
- * page. Ring UI for humans, tool for agents, no second copy.
- *
- * A DEVIATION FROM design-brief §4, which specs the classic « Prev · Random · Next » as three
- * links out to neighbouring sites. The ring ships with open slots (Matt picks the membership),
- * and three anchors pointing at nothing is worse furniture than none, so the controls cycle the
- * member on display inside a fixed-height panel instead. Same gesture, same three words, and it
- * degrades honestly: with JavaScript off the buttons ship disabled and the first member reads.
- * When the ring has real members the controls can go back to being anchors.
- */
 import { WEB_RING, WEB_RING_NAME, WEB_RING_DESCRIPTION } from '../lib/web-ring.mjs';
 import Button from './Button.astro';
 
@@ -79,8 +65,7 @@ const first = WEB_RING[0];
     line-height: 1.6;
   }
 
-  /* Fixed height so cycling a member cannot move the controls under the pointer, and so the
-     longest description in the array sets the box once rather than per member. */
+  /* hazard: this keeps the box's size when the script runs, so the page cannot shift under the reader. */
   .ring-member {
     display: flex;
     flex-direction: column;
@@ -164,8 +149,7 @@ const first = WEB_RING[0];
     prev.addEventListener('click', () => show(index - 1));
     next.addEventListener('click', () => show(index + 1));
     random.addEventListener('click', () => {
-      // A ring of one would loop forever here, and "random" that returns where you already are
-      // reads as a broken button either way.
+      // hazard: keep the length check; with one member the loop below never ends.
       if (ring.length < 2) return;
       let pick = index;
       while (pick === index) pick = Math.floor(Math.random() * ring.length);

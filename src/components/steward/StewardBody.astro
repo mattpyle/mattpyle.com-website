@@ -1,30 +1,4 @@
 ---
-/**
- * The five bands below the /steward hero
- * (docs/projects/redesign/design-export-remaining/design_handoff_steward).
- *
- * A RESKIN, NOT A REWRITE. Every section of the legacy page survives here and the
- * order holds — did Steward just fetch your site, what Steward is, what the audit
- * checks, running one yourself, contact — because that order is load-bearing: the
- * stranger who arrived from a log line gets what visited, what it cost, and how to
- * refuse it before the page explains itself. Copy is tightened; no claim is
- * dropped.
- *
- * NOTHING HERE IS A NUMBER TYPED OUT. The check list, its categories, the counts,
- * the User-Agent, the token and the four rate-limit rows all arrive as props from
- * the page, which resolves them through the limiter's own resolvers and the check
- * data file. A version or a cap written into this markup would be the one error on
- * this page that actively wastes somebody's time.
- *
- * RULE CONVENTION: every h2 is followed by one full-width hairline, then its
- * content at 26px. No exceptions on this page — `.band-body` carries both, so a
- * new band cannot forget.
- *
- * IT CARRIES `data-module='steward-body'` AND NO `.modern-skin`, since 2026-08-29:
- * the legacy shell that lived inline in src/pages/steward.astro is deleted and
- * these five bands are the only /steward body, in both appearances. Retro restyles
- * them under that module prefix in src/styles/retro.css.
- */
 import { splitInlineCode } from '../../lib/inline-code.mjs';
 import SectionHeading from '../SectionHeading.astro';
 import CheckList from '../CheckList.astro';
@@ -70,7 +44,6 @@ const {
   signatureDirectoryUrl,
 } = Astro.props;
 
-/** The deep tier's three promises, as label/value rows. */
 const GUARANTEES = [
   {
     label: 'Queued means queued',
@@ -91,6 +64,7 @@ const GUARANTEES = [
 ];
 ---
 
+{/* hazard: retro.css restyles this markup under its data-module; rename the attribute and the retro styles stop matching. */}
 <div class="steward-body" data-module="steward-body">
   <section class="rd-section band" aria-labelledby="rd-steward-logs">
     <SectionHeading id="rd-steward-logs" title="Did Steward just fetch your site?" section="agents" />
@@ -102,12 +76,7 @@ const GUARANTEES = [
           and it does not come back on a schedule.
         </p>
 
-        {/*
-          `tabindex` on the table: the narrow-width rule below makes it `display: block;
-          overflow-x: auto`, so it becomes a scroll region of its own on a phone. Static rather
-          than conditional, because whether a table overflows is a viewport fact the build cannot
-          know. No `role="region"`: that would replace the table semantics a screen reader needs.
-        */}
+        {/* hazard: keep tabindex on the table; below 720px it is a scroll region a keyboard must reach. */}
         <table class="facts" tabindex="0">
           <caption class="sr-only">What one Steward request is</caption>
           <tbody>
@@ -158,10 +127,6 @@ const GUARANTEES = [
         </p>
       </div>
 
-      {/*
-        The only boxed element on the page, and it is boxed because it is the
-        thing an annoyed stranger came for.
-      */}
       <div class="refusal">
         <h3 id="rd-refusal-label">How to refuse it</h3>
         <CodePanel><code>{refusalSnippet}</code></CodePanel>
@@ -245,14 +210,6 @@ const GUARANTEES = [
           report comes back in the call, with nothing to poll. With no client to hand, <a href="/audit/">the audit page</a> runs
           the same fast checks from a form.
         </p>
-        {/*
-          NO LINE BREAK MAY TOUCH AN INLINE TAG in the two paragraphs below. Astro's
-          `compressHTML` drops the whitespace either side of an element boundary
-          when it contains a newline, so a source line starting with `<code>`
-          renders glued to the word before it ("call open, sodeep_audit(url)").
-          Measured on the built page. Every break here falls between two plain
-          words, which is why some of these lines run long.
-        */}
         <p class="secondary">
           Two renderings ship in one response: the canonical JSON in <code>structuredContent</code>,
           one entry per check with its evidence, and the same report as a markdown summary in the
@@ -348,7 +305,6 @@ const GUARANTEES = [
       </p>
       <div class="contact-aside">
         <a class="contact-link" href={issuesUrl} rel="noopener">Open an issue</a>
-        {/* The page's last courtesy. It stays. */}
         <span class="contact-note">
           Steward is an experiment on a personal site, not a supported service. It may change or be
           withdrawn without notice.
@@ -359,19 +315,14 @@ const GUARANTEES = [
 </div>
 
 <style>
+  /* hazard: add no bottom padding; SiteFooter's top margin is the gap, and padding here doubles it. */
   .band { padding-top: 76px; }
-
-  /* The last band carries NO bottom padding: SiteFooter.astro already opens with a
-     96px margin-top, which is the spec's page bottom. Setting it here as well
-     doubled the gap — measured on the served build. */
 
   .band-note {
     font-size: 19px;
     color: var(--ink-6);
   }
 
-  /* The rule convention, in one place: the hairline and the 26px below it belong
-     to every band, so a new one cannot forget either. */
   .band-body {
     border-top: 1px solid var(--rule-2);
     padding-top: 26px;
@@ -450,8 +401,6 @@ const GUARANTEES = [
     color: var(--ink);
   }
 
-  /* The redesign's inline code treatment, matching the `.prose code` rule in
-     global.css so the two surfaces cannot drift. */
   code:where(:not(.check-detail code, .code-panel code)) {
     font-family: var(--font-mono-plex);
     font-size: .85em;
@@ -462,20 +411,13 @@ const GUARANTEES = [
     color: var(--ink-2);
   }
 
-  /* `a[href]` compiles to (0,2,1): it outranks the global default
-     `:where(html:not([data-appearance='retro'])) body.skin-redesign a` (0,1,2)
-     and stays below the Retro rule `html[data-appearance='retro']
-     [data-module='steward-body'] a` in retro.css (0,2,2). A parent class like
-     `.steward-body a` would compile to (0,3,1) and override Retro. */
+  /* hazard: this selector's weight is set against the retro rules in retro.css; adding or removing a class flips which one wins. */
   a[href] { color: var(--agents); }
   @media (hover: hover) {
     a:hover { color: var(--agents-hover); }
   }
 
-  /* Prose links keep the hairline underline: inside a paragraph, colour alone
-     does not distinguish a link (WCAG 1.4.1). `.facts a` carries the modern
-     guard so Retro's `table.facts` links stay untouched by modern `--rule`
-     underline tokens and transitions. */
+  /* hazard: keep the underline; colour alone does not mark a link inside a paragraph (WCAG 1.4.1). */
   .lead a,
   .secondary a,
   .limits-note a,
@@ -493,8 +435,6 @@ const GUARANTEES = [
     .limits-note a:hover,
     :global(html:not([data-appearance='retro'])) .facts a:hover { text-decoration-color: currentColor; }
   }
-
-  /* ── Band 2: the facts table and the refusal card ─────────────────────────── */
 
   .facts {
     width: 100%;
@@ -520,8 +460,7 @@ const GUARANTEES = [
     border-top: 1px solid var(--track);
   }
 
-  /* The User-Agent is one long unbreakable token and it must wrap rather than
-     push the document sideways at 320px — see tests/a11y/reflow.spec.ts. */
+  /* hazard: without this rule the page scrolls sideways at 320px. */
   .facts code { overflow-wrap: anywhere; }
 
   .refusal {
@@ -542,8 +481,6 @@ const GUARANTEES = [
     line-height: 1.6;
     color: var(--ink-2);
   }
-
-  /* ── Band 3: the two tiers ────────────────────────────────────────────────── */
 
   .tiers {
     display: grid;
@@ -578,8 +515,6 @@ const GUARANTEES = [
     color: var(--ink-2);
   }
 
-  /* ── Band 4: the check categories ─────────────────────────────────────────── */
-
   .category {
     display: grid;
     grid-template-columns: 300px minmax(320px, 1fr);
@@ -601,8 +536,6 @@ const GUARANTEES = [
     font-size: 18px;
     color: var(--ink-6);
   }
-
-  /* ── Band 5: running one ──────────────────────────────────────────────────── */
 
   .guarantees {
     margin: 0;
@@ -658,8 +591,6 @@ const GUARANTEES = [
     color: var(--ink-6);
   }
 
-  /* ── Band 6: contact ──────────────────────────────────────────────────────── */
-
   .contact-aside {
     display: flex;
     flex-direction: column;
@@ -676,9 +607,6 @@ const GUARANTEES = [
     color: var(--ink-6);
   }
 
-  /* Every two-column band stacks in source order, which puts the refusal card
-     directly under the facts table and the curl examples under the prose that
-     introduces them. */
   @media (max-width: 1000px) {
     .band { padding-top: 56px; }
 
@@ -708,8 +636,7 @@ const GUARANTEES = [
 
     .refusal { padding: 20px 22px 22px; }
 
-    /* The table becomes its own scroll region rather than widening the page, the way
-       `.prose table` already does. */
+    /* hazard: without this rule the page scrolls sideways at 320px. */
     .facts {
       display: block;
       overflow-x: auto;
@@ -717,8 +644,7 @@ const GUARANTEES = [
 
     .facts th { width: auto; }
 
-    /* 220px + 28px + 150px is wider than a 320px viewport, so this row stacks
-       too — it was the one band that still pushed the document sideways. */
+    /* hazard: without this rule the page scrolls sideways at 320px. */
     .guarantee {
       grid-template-columns: minmax(0, 1fr);
       gap: 6px;
@@ -731,7 +657,6 @@ const GUARANTEES = [
       padding-top: 20px;
     }
 
-    /* 44px tap targets, per the mobile spec. */
     .contact-link {
       display: inline-flex;
       align-items: center;

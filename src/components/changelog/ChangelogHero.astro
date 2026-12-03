@@ -1,21 +1,4 @@
 ---
-/**
- * The /changelog headline.
- *
- * No mockup covers this page (Matt, 2026-08-21); it dresses like the writing
- * index, so this is the site's hero shape with the fill in CHANGELOG AMBER.
- *
- * The right-hand block reports what the ledger holds — a real count off the
- * collection, not an invented one — and links the log's own feed and the
- * machine-readable form of the same log. All are live endpoints.
- *
- * A paginated page says which page it is, in place of the count: page 2 showing
- * "37 entries" would be reporting the whole log while listing twenty of it.
- *
- * THE HERO'S TYPE AND LAYOUT ARE `.rd-hero` IN global.css: the H1, the 32ch
- * lede, the row, the right block's hairline shell and the 720px collapse. This
- * page keeps ONE type override, the mobile H1 below, and it is measured.
- */
 import { formatSiteDate } from '../../lib/format-date.mjs';
 import HeroAside from '../HeroAside.astro';
 
@@ -33,11 +16,6 @@ const { total, latest, currentPage } = Astro.props;
 const countLabel = `${total} ${total === 1 ? 'entry' : 'entries'}`;
 ---
 
-{/*
-  A div, not a section — the same call WritingHero.astro made: `npm run
-  validate:html` names an h1 inside sectioning content, and an unnamed <section>
-  is not exposed as a region anyway.
-*/}
 <div class="rd-section rd-hero changelog-hero" data-module="changelog-hero">
   <h1><span class="rd-fill rd-fill--changelog">Changelog</span></h1>
 
@@ -45,12 +23,6 @@ const countLabel = `${total} ${total === 1 ? 'entry' : 'entries'}`;
     <p class="hero-statement">
       What has shipped on this site — launches, features, and the occasional experiment.
     </p>
-    {/*
-      The WritingHero.astro pairing: the feed in the colour of the section it
-      serves, the agent surface in the agents colour. The head already
-      advertises this feed to a feed reader; this is the link a person can
-      click.
-    */}
     <HeroAside
       links={[
         { href: '/changelog/rss.xml', label: 'rss.xml', section: 'changelog' },
@@ -68,15 +40,8 @@ const countLabel = `${total} ${total === 1 ? 'entry' : 'entries'}`;
 
 <style>
   @media (max-width: 720px) {
-    /* The one page that does not take the shared 68px. One word, and a long
-       one: 68px overflows a 320px viewport where "Writing" and "Projects" fit.
-       Measured, not guessed.
-
-       IT CARRIES THE RETRO GUARD, in `:global()` because Astro would otherwise
-       append its scoping attribute to `html` and the selector would never
-       match. Without the guard this rule outranks retro's own 44px H1 and
-       repaints it; with it, it only ever applies in modern, where it beats the
-       shared `.rd-hero` rule the way that rule's `:where()` guard intends. */
+    /* hazard: this selector's weight is set against the retro rules in retro.css; adding or removing a class flips which one wins. */
+    /* hazard: without this rule the page scrolls sideways at 320px. */
     :global(html:not([data-appearance='retro'])) .changelog-hero h1 {
       font-size: 52px;
       line-height: .96;

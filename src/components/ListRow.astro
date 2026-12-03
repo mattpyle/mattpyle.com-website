@@ -1,19 +1,4 @@
 ---
-/**
- * Shared dated list row: one full-row `<a class="list-row">` carrying a date, a title and
- * summary, and optional trailing metadata in a third column.
- *
- * Defaults to two columns (`150px minmax(0, 1fr)`) on the homepage (`HomeWriting.astro`), where
- * constraints 2 and 4 omit the trailing metadata column. Passing `meta` sets `data-has-meta` and
- * opens the third `max-content` column used on `/writing`, `/changelog`, and `/fix-log`.
- *
- * Styled in `@layer components`, with one module-free Retro block in `@layer themes`
- * (`src/styles/retro.css`). `.list-row[hidden]` stays in `@layer components` and Retro sets no
- * `display` on `.list-row`, so `FilterPills` hiding works in both appearances.
- *
- * `scripts/lib/html-to-markdown.mjs` hoists the row's anchor onto `.list-row-title` when building
- * the site's `.md` twins; keep that class name and selector in sync.
- */
 interface Props {
   href: string;
   date: Date;
@@ -58,6 +43,7 @@ const hasSecondary = Boolean(metaSecondary);
 >
   <time datetime={date.toISOString()} class="list-row-date">{dateLabel}</time>
   <span class="list-row-body">
+    {/* hazard: scripts/lib/html-to-markdown.mjs selects this class to build the .md twins; rename both. */}
     <span class="list-row-title">{title}</span>
     <span class="list-row-summary">{summary}</span>
   </span>
@@ -75,9 +61,6 @@ const hasSecondary = Boolean(metaSecondary);
 
 <style>
   @layer components {
-    /* The 20px padding with a matching negative margin lets the hover ground bleed past the text
-       without shifting it: the row keeps the section's left edge while its ground runs 20px wider
-       on each side. */
     .list-row {
       display: grid;
       grid-template-columns: 150px minmax(0, 1fr);
@@ -94,7 +77,6 @@ const hasSecondary = Boolean(metaSecondary);
       grid-template-columns: 150px minmax(0, 1fr) max-content;
     }
 
-    /* One hover ground for every dated list row across the site (`--tint-writing`), per spec. */
     @media (hover: hover) {
       .list-row:hover {
         background: var(--tint-writing);
@@ -115,8 +97,7 @@ const hasSecondary = Boolean(metaSecondary);
       min-width: 0;
     }
 
-    /* `break-word` wraps an over-long unbroken token (such as a fix-log path) at narrow widths
-       without lowering the title's min-content width. */
+    /* hazard: break-word lets a long inline token wrap inside the column at 320px; normal makes the page scroll sideways. */
     .list-row-title {
       font-family: var(--font-display);
       font-weight: 500;
@@ -162,9 +143,6 @@ const hasSecondary = Boolean(metaSecondary);
     }
 
     @media (max-width: 720px) {
-      /* Stacked, and the bleed goes with it: at 20px of gutter there is nothing left to bleed into.
-         Trailing metadata falls to the foot of the stack in document order so visual order and
-         screen-reader order stay identical. */
       .list-row,
       .list-row[data-has-meta] {
         display: flex;
@@ -197,8 +175,7 @@ const hasSecondary = Boolean(metaSecondary);
       }
     }
 
-    /* Placed after the mobile display rules so `[hidden]` always hides filtered rows at every
-       width. Retro must never declare `display` on `.list-row` in `@layer themes`. */
+    /* hazard: keep this rule after the display rules, and set no display on .list-row in retro.css, or filtered rows stay visible. */
     .list-row[hidden],
     .list-row[data-has-meta][hidden] {
       display: none;
