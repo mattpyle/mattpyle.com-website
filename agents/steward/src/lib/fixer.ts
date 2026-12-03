@@ -329,7 +329,7 @@ export interface RepoCommand {
 export const REPO_COMMANDS: RepoCommand[] = [
   { command: 'npm run build', binary: 'npm', args: ['run', 'build'], about: 'the production site build, with its validators.' },
   { command: 'npm test', binary: 'npm', args: ['test'], about: 'the site tests under `tests/`.' },
-  { command: 'npm run check', binary: 'npm', args: ['run', 'check'], about: '`astro check`, then `npm run lint` (ESLint and Stylelint over `src/`).' },
+  { command: 'npm run check', binary: 'npm', args: ['run', 'check'], about: '`astro check`.' },
   { command: 'npm run a11y', binary: 'npm', args: ['run', 'a11y'], about: 'the build, then the Playwright accessibility suite.' },
   {
     command: 'npm test -w @mattpyle/steward',
