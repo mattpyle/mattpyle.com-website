@@ -1,0 +1,12 @@
+#!/bin/sh
+lint=
+while read -r _ local_oid _; do
+  case $local_oid in *[!0]*) lint=yes ;; esac
+done
+[ -n "$lint" ] || exit 0
+
+if [ ! -f node_modules/.package-lock.json ]; then
+  echo 'pre-push: this worktree has no install. Run `npm ci`, then push again.' >&2
+  exit 1
+fi
+exec npm run lint
