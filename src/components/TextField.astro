@@ -1,0 +1,86 @@
+---
+import type { HTMLAttributes } from 'astro/types';
+
+type InputProps = {
+  multiline?: false;
+  invalid?: boolean;
+} & HTMLAttributes<'input'>;
+
+type TextareaProps = {
+  multiline: true;
+  invalid?: boolean;
+} & HTMLAttributes<'textarea'>;
+
+type Props = InputProps | TextareaProps;
+
+const props = Astro.props as Props;
+const { multiline = false, invalid = false, class: className } = props;
+const ariaInvalid = invalid ? 'true' : props['aria-invalid'];
+
+function attrsOf<T extends Record<string, unknown>>(
+  raw: T,
+): Omit<T, 'multiline' | 'invalid' | 'class' | 'aria-invalid'> {
+  const out = { ...raw };
+  delete out.multiline;
+  delete out.invalid;
+  delete out.class;
+  delete out['aria-invalid'];
+  return out;
+}
+---
+
+{multiline ? (
+  <textarea
+    class:list={['text-field', 'text-field--multiline', className]}
+    aria-invalid={ariaInvalid}
+    {...attrsOf(props as TextareaProps)}
+  ></textarea>
+) : (
+  <input
+    class:list={['text-field', className]}
+    aria-invalid={ariaInvalid}
+    {...attrsOf(props as InputProps)}
+  />
+)}
+
+<style>
+  @layer components {
+    .text-field {
+      width: 100%;
+      min-width: 0;
+      min-height: 44px;
+      padding: 12px 14px;
+      font-family: var(--font-body);
+      font-size: 18px;
+      line-height: 1.5;
+      color: var(--ink);
+      background: var(--surface);
+      border: 1px solid var(--control-border);
+      border-radius: var(--radius);
+    }
+
+    .text-field::placeholder {
+      color: var(--ink-6);
+    }
+
+    .text-field:disabled {
+      color: var(--ink-6);
+      border-style: dashed;
+    }
+
+    .text-field[aria-invalid='true'] {
+      border: 2px solid var(--ink);
+    }
+
+    .text-field--multiline {
+      min-height: 92px;
+      resize: vertical;
+    }
+
+    @media (max-width: 720px) {
+      .text-field--multiline {
+        min-height: 104px;
+      }
+    }
+  }
+</style>

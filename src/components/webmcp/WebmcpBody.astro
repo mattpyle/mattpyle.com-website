@@ -47,6 +47,8 @@ import { ORIGIN_TRIAL_EXPIRY, WEBMCP_PAGE_TOOLS, WEBMCP_VERIFIED } from '../../d
 import SectionHeading from '../SectionHeading.astro';
 import CodePanel from '../CodePanel.astro';
 import DataTable from '../DataTable.astro';
+import Button from '../Button.astro';
+import TextField from '../TextField.astro';
 
 interface Field {
   name: string;
@@ -199,7 +201,7 @@ const IDLE_COMMENT = '// Nothing has been called yet.';
             <div class="snippet-frame">
               <p class="tool-label snippet-bar">
                 <span>How an agent calls it</span>
-                <button type="button" class="copy-button" data-copy={entry.snippet} disabled>Copy</button>
+                <Button variant="link" class="copy-button" data-copy={entry.snippet} disabled>Copy</Button>
               </p>
               <CodePanel><code>{entry.snippet}</code></CodePanel>
             </div>
@@ -229,22 +231,22 @@ const IDLE_COMMENT = '// Nothing has been called yet.';
                       aria-describedby={`${field.id}-hint`}
                     >
                       {field.options.map(option => (
-                        <button
-                          type="button"
+                        <Button
+                          variant="choice"
                           class:list={['filter-pill', 'demo-choice', { 'is-active': option === field.value }]}
                           aria-pressed={option === field.value ? 'true' : 'false'}
                           data-value={option}
                           disabled
                         >
                           {option}
-                        </button>
+                        </Button>
                       ))}
                     </div>
                   </>
                 ) : (
                   <>
                     <label class="demo-label" for={field.id}>{field.label}</label>
-                    <input
+                    <TextField
                       class="field-input demo-input"
                       id={field.id}
                       type={field.control === 'number' ? 'number' : 'text'}
@@ -253,6 +255,7 @@ const IDLE_COMMENT = '// Nothing has been called yet.';
                       max={field.maximum}
                       step={field.control === 'number' ? 1 : undefined}
                       aria-describedby={`${field.id}-hint`}
+                      aria-required={field.required ? 'true' : undefined}
                       data-field={field.name}
                       data-kind={field.control}
                       disabled
@@ -264,7 +267,7 @@ const IDLE_COMMENT = '// Nothing has been called yet.';
             ))}
 
             <div class="demo-run">
-              <button type="button" class="run-button" data-run disabled>Run {entry.name}</button>
+              <Button class="run-button" data-run disabled>Run {entry.name}</Button>
               <p class="demo-note" data-note>Disabled — needs JavaScript.</p>
             </div>
 
@@ -594,25 +597,7 @@ const IDLE_COMMENT = '// Nothing has been called yet.';
     gap: 16px;
   }
 
-  .copy-button {
-    margin-left: auto;
-    font: inherit;
-    font-size: 18px;
-    color: var(--agents);
-    background: none;
-    border: 0;
-    padding: 0;
-    cursor: pointer;
-  }
-
-  @media (hover: hover) {
-    .copy-button:hover:not(:disabled) { color: var(--agents-hover); }
-  }
-
-  .copy-button:disabled {
-    color: var(--ink-6);
-    cursor: default;
-  }
+  .snippet-bar :global(.btn) { margin-left: auto; }
 
   /* ── Band 4: the demonstration column ───────────────────────────────────── */
   .tool-demo {
@@ -642,55 +627,11 @@ const IDLE_COMMENT = '// Nothing has been called yet.';
     color: var(--ink-2);
   }
 
-  .demo-input {
-    font: inherit;
-    font-size: 19px;
-    color: var(--ink);
-    background: var(--surface);
-    border: 1px solid var(--rule);
-    border-radius: var(--radius);
-    padding: 11px 14px;
-    min-width: 0;
-  }
-
-  .demo-input:disabled {
-    color: var(--ink-6);
-    border-style: dashed;
-  }
-
   .demo-choices {
     display: flex;
     flex-wrap: wrap;
     gap: 10px;
   }
-
-  .demo-choice {
-    font: inherit;
-    font-size: 19px;
-    padding: 10px 18px;
-    border-radius: var(--radius);
-    border: 1px solid var(--rule);
-    background: var(--surface);
-    color: var(--ink);
-    cursor: pointer;
-  }
-
-  .demo-choice[aria-pressed='true'] {
-    border-color: var(--agents);
-    background: var(--tint-agents);
-    color: var(--agents);
-  }
-
-  @media (hover: hover) {
-    .demo-choice:hover:not(:disabled) { border-color: var(--agents); }
-  }
-
-  .demo-choice:disabled {
-    border-style: dashed;
-    cursor: default;
-  }
-
-  .demo-choice[aria-pressed='true']:disabled { border-style: solid; }
 
   .demo-run {
     display: flex;
@@ -698,34 +639,6 @@ const IDLE_COMMENT = '// Nothing has been called yet.';
     align-items: flex-start;
     gap: 8px;
     margin-top: 4px;
-  }
-
-  /* The one filled button in the system. It exists because this is the one page
-     where something executes. */
-  .run-button {
-    font: inherit;
-    font-size: 19px;
-    color: var(--paper);
-    background: var(--agents);
-    border: 1px solid var(--agents);
-    border-radius: var(--radius);
-    padding: 12px 22px;
-    cursor: pointer;
-    overflow-wrap: anywhere;
-  }
-
-  @media (hover: hover) {
-    .run-button:hover:not(:disabled) {
-      background: var(--agents-hover);
-      border-color: var(--agents-hover);
-    }
-  }
-
-  .run-button:disabled {
-    background: var(--surface);
-    border-style: dashed;
-    color: var(--ink-6);
-    cursor: default;
   }
 
   .demo-note {
@@ -1012,17 +925,6 @@ const IDLE_COMMENT = '// Nothing has been called yet.';
     .schema-table .c-type,
     .schema-table .c-req,
     .schema-table .c-cons { width: auto; }
-
-    /* 44px minimum on every run control and input, per the mobile spec. */
-    .demo-input,
-    .demo-choice,
-    .run-button { min-height: 44px; }
-
-    .copy-button {
-      display: inline-flex;
-      align-items: center;
-      min-height: 44px;
-    }
 
     .resource-row,
     .page-tool {

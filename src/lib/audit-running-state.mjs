@@ -49,11 +49,13 @@ export function runningState(form) {
     start() {
       const field = form.querySelector('input[name="url"]');
       button.disabled = true;
+      if (button.dataset) button.dataset.running = 'true';
       button.textContent = FORM.running;
       status.textContent = FORM.runningStatus((field?.value ?? '').trim());
     },
     reset() {
       button.disabled = false;
+      if (button.dataset) delete button.dataset.running;
       button.textContent = idle;
       status.textContent = '';
     },

@@ -14,11 +14,13 @@
  * pages pay zero CSS overhead.
  */
 import Layout from '../layouts/Layout.astro';
+import Button from '../components/Button.astro';
 import CheckList from '../components/CheckList.astro';
 import CheckRow from '../components/CheckRow.astro';
 import CodePanel from '../components/CodePanel.astro';
 import DataLinkBlock from '../components/DataLinkBlock.astro';
 import DataTable from '../components/DataTable.astro';
+import Disclosure from '../components/Disclosure.astro';
 import DraftBanner from '../components/DraftBanner.astro';
 import EmptyState from '../components/EmptyState.astro';
 import SideRail from '../components/SideRail.astro';
@@ -33,6 +35,7 @@ import LinkCards from '../components/LinkCards.astro';
 import ProjectCards from '../components/ProjectCards.astro';
 import SectionHeading from '../components/SectionHeading.astro';
 import StatTiles from '../components/StatTiles.astro';
+import TextField from '../components/TextField.astro';
 import designTokens from '../data/design-tokens.generated.json';
 import '../styles/workbench-swatches.css';
 import '../styles/workbench-retro.css';
@@ -101,14 +104,14 @@ const exceptions = [
         label={`Unlisted workbench · ${designTokens.modernColors.length} modern colours · ${designTokens.retroColors.length} retro colours`}
       >
         <span class="ds-controls-actions">
-          <button
-            type="button"
+          <Button
+            tone="ink"
             class="ds-appearance-btn"
             data-appearance-toggle
             aria-label="Switch to retro mode"
           >
             Switch appearance
-          </button>
+          </Button>
         </span>
       </HeroAside>
     </div>
@@ -531,6 +534,58 @@ const exceptions = [
       </div>
 
       <div class="ds-subgroup">
+        <h3>Button (<code>Button.astro</code>)</h3>
+        <div class="ds-component-stage ds-control-rows">
+          <div class="ds-control-row">
+            <Button>Primary</Button>
+            <Button tone="ink">Primary ink</Button>
+            <Button variant="secondary">Secondary</Button>
+            <Button variant="link">Link action</Button>
+            <Button disabled>Disabled primary</Button>
+          </div>
+          <div class="ds-control-row">
+            <Button variant="choice" aria-pressed="true">Choice active</Button>
+            <Button variant="choice" aria-pressed="false">Choice idle</Button>
+            <div class="ds-control-row" role="radiogroup" aria-label="Example filter buttons">
+              <Button variant="filter" class="is-active" role="radio" aria-checked="true">Filter active</Button>
+              <Button variant="filter" role="radio" aria-checked="false">Filter idle</Button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="ds-subgroup">
+        <h3>Text field (<code>TextField.astro</code>)</h3>
+        <div class="ds-component-stage ds-field-grid">
+          <div class="ds-field-pair">
+            <label class="ds-field-label" for="ds-field-default">Single-line field</label>
+            <TextField id="ds-field-default" type="text" placeholder="example.com" />
+          </div>
+          <div class="ds-field-pair">
+            <label class="ds-field-label" for="ds-field-invalid">Invalid field</label>
+            <TextField id="ds-field-invalid" type="text" value="invalid input" invalid />
+          </div>
+          <div class="ds-field-pair">
+            <label class="ds-field-label" for="ds-field-disabled">Disabled field</label>
+            <TextField id="ds-field-disabled" type="text" value="Disabled" disabled />
+          </div>
+          <div class="ds-field-pair">
+            <label class="ds-field-label" for="ds-field-multiline">Multiline field</label>
+            <TextField id="ds-field-multiline" multiline rows={3} placeholder="Write a note..." />
+          </div>
+        </div>
+      </div>
+
+      <div class="ds-subgroup">
+        <h3>Disclosure (<code>Disclosure.astro</code>)</h3>
+        <div class="ds-component-stage">
+          <Disclosure summary="Example evidence (1)" section="agents">
+            <CodePanel><code>{'GET https://example.com/llms.txt\n200 OK'}</code></CodePanel>
+          </Disclosure>
+        </div>
+      </div>
+
+      <div class="ds-subgroup">
         <h3>Hero fill modifiers (<code>.rd-fill</code>)</h3>
         <div class="ds-fill-showcase">
           <span class="ds-fill-demo"><span class="rd-fill rd-fill--writing">Writing</span></span>
@@ -697,23 +752,6 @@ const exceptions = [
 </Layout>
 
 <style>
-  .ds-appearance-btn {
-    font-family: var(--ds-font-mono);
-    font-size: 16px;
-    color: var(--ds-text-on-fill);
-    background: var(--ds-surface-inverse);
-    border: 1px solid var(--ds-surface-inverse);
-    border-radius: var(--ds-radius-card);
-    padding: 10px 16px;
-    min-height: 44px;
-    cursor: pointer;
-    transition: opacity var(--duration-base) ease;
-  }
-
-  @media (hover: hover) {
-    .ds-appearance-btn:hover { opacity: .86; }
-  }
-
   .ds-toc {
     display: flex;
     flex-wrap: wrap;
@@ -1019,6 +1057,37 @@ const exceptions = [
   }
 
   .ds-side-rail-stage > :global(.side-rail) { max-inline-size: 210px; }
+
+  .ds-control-rows {
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+  }
+
+  .ds-control-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 14px;
+  }
+
+  .ds-field-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr));
+    gap: 18px;
+  }
+
+  .ds-field-pair {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .ds-field-label {
+    font-family: var(--ds-font-mono);
+    font-size: 16px;
+    color: var(--ds-text-primary);
+  }
 
   .ds-component-stage--flush {
     padding: 0 24px 24px;

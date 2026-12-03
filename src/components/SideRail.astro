@@ -120,7 +120,7 @@ const Block = props.part === 'block' ? (props.as ?? 'div') : 'div';
 
     @media (hover: hover) {
       .side-rail .rail-author:hover { color: var(--rail-author-hover, var(--writing)); }
-      .side-rail :is(a, button).rail-action:hover:not(:disabled) { color: var(--agents-hover); }
+      .side-rail :is(a, .btn).rail-action:hover:not(:disabled) { color: var(--agents-hover); }
     }
 
     @media (min-width: 1001px) {
@@ -144,7 +144,7 @@ const Block = props.part === 'block' ? (props.as ?? 'div') : 'div';
         align-items: center;
       }
 
-      .side-rail :is(a, button).rail-action { min-height: 44px; }
+      .side-rail :is(a, .btn).rail-action { min-height: 44px; }
     }
 
     @media (max-width: 720px) {

@@ -1,4 +1,6 @@
 ---
+import Button from './Button.astro';
+
 interface Pill {
   value: string;
   label: string;
@@ -45,10 +47,9 @@ const { pills, groupLabel, itemSelector, itemDataAttr, matchMode, noun, nounPlur
   data-count-selector={countSelector}
 >
   {pills.map((pill, i) => (
-    <button
-      type="button"
-      class="filter-pill"
-      class:list={{ 'is-active': i === 0 }}
+    <Button
+      variant="filter"
+      class:list={['filter-pill', { 'is-active': i === 0 }]}
       role="radio"
       aria-checked={i === 0 ? 'true' : 'false'}
       tabindex={i === 0 ? 0 : -1}
@@ -56,7 +57,7 @@ const { pills, groupLabel, itemSelector, itemDataAttr, matchMode, noun, nounPlur
       title={pill.title}
     >
       {pill.label}
-    </button>
+    </Button>
   ))}
 </div>
 <p class="filter-status sr-only" aria-live="polite"></p>
@@ -182,77 +183,8 @@ const { pills, groupLabel, itemSelector, itemDataAttr, matchMode, noun, nounPlur
     gap: 8px;
   }
 
-  .filter-pill {
-    font-family: var(--font-mono);
-    font-size: 11px;
-    letter-spacing: .1em;
-    color: var(--color-muted);
-    border: 1px solid var(--color-border);
-    background: transparent;
-    padding: 5px 12px;
-    border-radius: 999px;
-    cursor: pointer;
-    transition: background .15s ease, color .15s ease, border-color .15s ease;
-  }
-
-  @media (hover: hover) {
-    .filter-pill:hover { color: var(--color-accent); border-color: var(--color-accent); }
-  }
-  .filter-pill.is-active { background: var(--color-accent); color: var(--color-bg); border-color: var(--color-accent); }
-
-  /* ── Redesign: the same radiogroup as text links ────────────────────────
-     Constraint 4 of docs/projects/redesign/design-export/README.md bans the pill
-     VISUAL, not the filtering. Stripped of its border, its ground and its pill
-     radius, this control is mono text with a 2px bottom border under the active
-     item — which is the marker the design already uses for the current section
-     in the nav, so it needs no new idiom.
-
-     Guarded, so retro keeps the pills above. This component now has exactly one
-     instance on the site — the changelog's type filter — and it is in a page
-     that ships one tree, so the guard is what separates the two appearances
-     rather than a `.retro-skin` wrapper. The /writing tag filter and the
-     /projects status filter both went with the legacy trees they sat in. */
   html:not([data-appearance='retro']) body.skin-redesign .filter-pills {
     gap: 8px 26px;
-  }
-
-  html:not([data-appearance='retro']) body.skin-redesign .filter-pill {
-    font-family: var(--font-mono-plex);
-    font-size: 17px;
-    letter-spacing: 0;
-    color: var(--ink-6);
-    background: transparent;
-    border: 0;
-    /* Transparent rather than absent, so the active state adds colour instead of
-       adding height: a border appearing under one item would shift the row. */
-    border-bottom: 2px solid transparent;
-    border-radius: 0;
-    padding: 2px 0 6px;
-    transition: color 240ms ease, border-color 240ms ease;
-  }
-
-  @media (hover: hover) {
-    html:not([data-appearance='retro']) body.skin-redesign .filter-pill:hover {
-      color: var(--changelog);
-      border-color: transparent;
-    }
-  }
-
-  html:not([data-appearance='retro']) body.skin-redesign .filter-pill.is-active {
-    color: var(--changelog);
-    background: transparent;
-    border-color: var(--changelog);
-  }
-
-  /* 44px tap targets, per the mobile spec. */
-  @media (max-width: 720px) {
-    html:not([data-appearance='retro']) body.skin-redesign .filter-pill {
-      display: inline-flex;
-      align-items: center;
-      min-height: 44px;
-      padding: 10px 0;
-      font-size: 16px;
-    }
   }
 
   .filter-status.sr-only {
