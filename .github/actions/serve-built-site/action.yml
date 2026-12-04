@@ -8,6 +8,9 @@ inputs:
   java:
     description: 'true to install the JRE the Nu HTML Checker needs'
     default: 'false'
+  playwright:
+    description: "true to restore or download Playwright's headless shell"
+    default: 'false'
 
 runs:
   using: composite
@@ -41,6 +44,25 @@ runs:
       env:
         DETECT_CHROMEDRIVER_VERSION: 'true'
       run: npm ci
+
+    - name: Resolve Playwright version
+      if: inputs.playwright == 'true'
+      id: playwright-version
+      shell: bash
+      run: echo "version=$(node -p "require('@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
+
+    - name: Cache the headless shell
+      if: inputs.playwright == 'true'
+      id: playwright-cache
+      uses: actions/cache@v4
+      with:
+        path: ~/.cache/ms-playwright
+        key: ${{ runner.os }}-playwright-shell-${{ steps.playwright-version.outputs.version }}
+
+    - name: Download the headless shell
+      if: inputs.playwright == 'true' && steps.playwright-cache.outputs.cache-hit != 'true'
+      shell: bash
+      run: npx playwright install --only-shell chromium
 
     - name: Build site
       shell: bash

@@ -88,9 +88,8 @@ Other scripts:
 | `npm run test` | Node's built-in test runner over `tests/*.test.mjs`. |
 | `npm run validate:sitemap` | Checks the generated sitemap against the content collections. |
 
-The a11y suite runs on the installed Google Chrome, through Playwright's `chrome` channel.
-`npm run look`, `npm run sweep:retro` and `npm run compare:styles` use Playwright's own Chromium,
-which needs `npx playwright install chromium` once per machine.
+The a11y suite runs on Playwright's headless shell. It needs that browser once per machine:
+`npx playwright install chromium`.
 
 `npm run build` also runs five guard scripts after `astro build`: no draft content in the output, a
 valid sitemap, article action wiring, CSP hashes, and a conformant A2A Agent Card.
