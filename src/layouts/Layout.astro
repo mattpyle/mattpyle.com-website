@@ -212,7 +212,6 @@ const jsonLd = { '@context': 'https://schema.org', '@graph': jsonLdGraph };
     <a href="#main" class="skip-link">Skip to content</a>
     <AppearanceBanner />
     <SiteHeader />
-    {/* hazard: tabindex="-1" lets the skip link move focus into <main>; without it the browser only scrolls. */}
     <main class="site-main" id="main" tabindex="-1">
       <slot />
     </main>

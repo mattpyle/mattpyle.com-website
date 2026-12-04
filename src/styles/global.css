@@ -204,7 +204,6 @@
 .prose ol { margin: 0; padding-left: 24px; }
 .prose li { margin-bottom: 6px; }
 
-/* hazard: break-word lets a long inline token wrap inside the column at 320px; normal makes the page scroll sideways. */
 .prose code {
   font-family: var(--font-mono);
   font-size: .875em;
@@ -275,7 +274,6 @@
   font-weight: normal;
 }
 
-/* hazard: this block clamps every animation and transition when the reader asks for reduced motion. */
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
