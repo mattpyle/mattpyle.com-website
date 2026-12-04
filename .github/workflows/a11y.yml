@@ -179,6 +179,15 @@ jobs:
         with:
           playwright: 'true'
 
+      - name: Probe the headless shell
+        run: |
+          shell=$(find ~/.cache/ms-playwright -type f \( -name chrome-headless-shell -o -name headless_shell \) | head -1)
+          echo "PROBE binary: $shell"
+          echo "PROBE ldd resolved: $(ldd "$shell" | grep -c '=>')"
+          ldd "$shell" | grep 'not found' | sed 's/^/PROBE MISSING /' || true
+          echo "PROBE ldd missing: $(ldd "$shell" | grep -c 'not found' || true)"
+          DEBUG=pw:browser node -e "require('@playwright/test').chromium.launch().then(async (b) => { console.log('PROBE launched version ' + b.version()); await b.close(); })" 2>&1 | grep -E '<launching>|PROBE' | cut -c1-200
+
       # The CLI job audits what the server sends, which is always modern. The site's second
       # appearance — the one carrying the guest book, the webmaster note and the web ring, all
       # `display: none` in modern — is audited here instead, by @axe-core/playwright, same
@@ -242,6 +251,15 @@ jobs:
         uses: ./.github/actions/serve-built-site
         with:
           playwright: 'true'
+
+      - name: Probe the headless shell
+        run: |
+          shell=$(find ~/.cache/ms-playwright -type f \( -name chrome-headless-shell -o -name headless_shell \) | head -1)
+          echo "PROBE binary: $shell"
+          echo "PROBE ldd resolved: $(ldd "$shell" | grep -c '=>')"
+          ldd "$shell" | grep 'not found' | sed 's/^/PROBE MISSING /' || true
+          echo "PROBE ldd missing: $(ldd "$shell" | grep -c 'not found' || true)"
+          DEBUG=pw:browser node -e "require('@playwright/test').chromium.launch().then(async (b) => { console.log('PROBE launched version ' + b.version()); await b.close(); })" 2>&1 | grep -E '<launching>|PROBE' | cut -c1-200
 
       # The deterministic WCAG checks axe and Lighthouse defer to manual review:
       # keyboard order, focus visibility, ClientRouter focus, 320px reflow,
