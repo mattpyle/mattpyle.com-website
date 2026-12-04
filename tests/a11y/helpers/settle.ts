@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test';
+import type { Page, Response } from '@playwright/test';
 
 /**
  * Every interactive component on this site wires itself up inside an
@@ -27,11 +27,12 @@ export async function installPageLoadCounter(page: Page): Promise<void> {
 }
 
 /** Navigate and wait for the site's own hydration signal. */
-export async function gotoSettled(page: Page, path: string): Promise<void> {
-  await page.goto(path, { waitUntil: 'load' });
+export async function gotoSettled(page: Page, path: string): Promise<Response | null> {
+  const response = await page.goto(path, { waitUntil: 'load' });
   await page.waitForFunction(() => (window.__a11yPageLoads ?? 0) > 0);
   // Fonts affect layout, and the reflow check reads scrollWidth.
   await page.evaluate(() => document.fonts.ready);
+  return response;
 }
 
 /** Wait for the counter to advance past a value captured before a soft nav. */
