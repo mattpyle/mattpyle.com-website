@@ -119,7 +119,6 @@ const { address, failure, report, byGroup } = Astro.props;
             />
             <Button type="submit" data-audit-submit>{FORM.button}</Button>
           </div>
-          {/* hazard: ship the status region empty in the markup; a region inserted late is not announced. */}
           <p class="run-status" role="status" aria-live="polite" data-audit-status></p>
         </form>
 
@@ -371,7 +370,6 @@ const { address, failure, report, byGroup } = Astro.props;
     color: var(--ink-6);
   }
 
-  /* hazard: keep the underline; colour alone does not mark a link inside a paragraph (WCAG 1.4.1). */
   .form-note a {
     color: var(--agents);
     text-decoration: underline;
