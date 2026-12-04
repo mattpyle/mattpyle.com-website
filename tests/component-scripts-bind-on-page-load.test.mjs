@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
+import { sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 
-// Every authored <script> block in a component or layout must bind on `astro:page-load`.
+// Every authored <script> block in an .astro file must bind on `astro:page-load`.
 //
 // The site uses Astro's ClientRouter, which re-renders the header and the body on every in-site
 // navigation. A script that binds once at first load keeps its listeners on a node the router has
@@ -76,13 +77,11 @@ function violation(body) {
 }
 
 const ROOT = new URL('../', import.meta.url);
-const files = ['src/components', 'src/layouts'].flatMap((dir) =>
-  readdirSync(new URL(`${dir}/`, ROOT))
-    .filter((name) => name.endsWith('.astro'))
-    .map((name) => `${dir}/${name}`)
-);
+const files = readdirSync(new URL('src/', ROOT), { recursive: true })
+  .filter((name) => name.endsWith('.astro'))
+  .map((name) => `src/${name.split(sep).join('/')}`);
 
-test('every script block in src/components and src/layouts binds on astro:page-load', () => {
+test('every script block in every .astro file under src, at any depth, binds on astro:page-load', () => {
   const failures = [];
   let blocks = 0;
   for (const file of files) {

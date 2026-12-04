@@ -62,7 +62,6 @@ const SURFACES = [
         {gates.map(gate => (
           <>
             <span class="gate-name">{gate.name}</span>
-            {/* hazard: keep <progress>; a width in a style attribute is refused by the CSP's style-src in production. */}
             <progress class="gate-bar" max={gate.maximum} value={gate.value} aria-hidden="true"
             ></progress>
             <span class="gate-score">{gate.score}</span>

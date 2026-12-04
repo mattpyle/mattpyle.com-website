@@ -200,7 +200,6 @@ const breadcrumbs = [
         const span = document.createElement('span');
         span.className =
           token.kind === 'bracket' ? `json-bracket json-bracket-${token.depth}` : `json-${token.kind}`;
-        // hazard: textContent, never innerHTML; a tool result must not inject markup.
         span.textContent = token.text;
         pre.append(span);
       }

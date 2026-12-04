@@ -510,7 +510,6 @@ html:not([data-appearance='retro']) body.skin-redesign .skip-link {
   color: var(--paper);
 }
 
-/* hazard: set --fill with a class, never an inline style attribute; the CSP's style-src has no 'unsafe-inline'. */
 .rd-fill {
   --fill: var(--agents);
   white-space: nowrap;

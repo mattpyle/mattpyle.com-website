@@ -1,5 +1,5 @@
 // Fails the build if any inline <script> in dist/ is missing from its own page's
-// CSP script-src.
+// CSP script-src, or if any element in a built page has a style attribute.
 //
 // Astro hashes the scripts it bundles and nothing else. An is:inline script is
 // emitted untouched, hash list included, so it needs a hash declared by hand in
@@ -139,8 +139,31 @@ export function findUnhashedScripts(dist = distDir) {
   return { failures, pageCount: files.length, scriptCount };
 }
 
+function elementsUnder(node) {
+  const parent = node.localName === 'template' ? node.content : node;
+  return Array.from(parent.childNodes)
+    .filter((child) => child.nodeType === 1)
+    .flatMap((child) => [child, ...elementsUnder(child)]);
+}
+
+export function findStyleAttributes(dist = distDir) {
+  return htmlFilesIn(dist).flatMap((file) => {
+    const document = domino.createDocument(readFileSync(file, 'utf-8'), true);
+    return elementsUnder(document)
+      .filter((element) => element.hasAttribute('style'))
+      .map((element) => `${file.slice(dist.length)}: <${element.localName} style="${element.getAttribute('style')}">`);
+  });
+}
+
 export function main() {
   const { failures, pageCount, scriptCount } = findUnhashedScripts();
+  const styled = findStyleAttributes();
+
+  if (styled.length > 0) {
+    console.error('validate-csp-hashes: the CSP would refuse style attribute(s) in this build:\n');
+    for (const found of styled) console.error(`  - ${found}`);
+    console.error("\nstyle-src has no 'unsafe-inline'. Set the style with a class.");
+  }
 
   if (failures.length > 0) {
     console.error('validate-csp-hashes: the CSP would refuse script(s) in this build:\n');
@@ -151,11 +174,12 @@ export function main() {
     }
     console.error('\nAdd the hash to security.csp.scriptDirective.hashes in astro.config.mjs,');
     console.error('derived from the same constant the template renders. Never paste a literal.');
-    return 1;
   }
 
+  if (styled.length > 0 || failures.length > 0) return 1;
+
   console.log(
-    `validate-csp-hashes: ${scriptCount} inline script(s) across ${pageCount} page(s) are hashed in script-src.`
+    `validate-csp-hashes: ${scriptCount} inline script(s) across ${pageCount} page(s) are hashed in script-src, and no element has a style attribute.`
   );
   return 0;
 }
