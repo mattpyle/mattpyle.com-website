@@ -149,7 +149,8 @@ name: CI (tests & typecheck)
 # A skipped job is skipped by a job-level `if`, not by `on.paths`, so it shows
 # as skipped on the PR instead of vanishing, and a skipped job counts as
 # passing. The ruleset `protect-master` requires `site`, `site-windows`,
-# `steward` and `consultant` by their check names.
+# `steward` and `consultant` by their check names, and `changes` too: a failed
+# `changes` would otherwise skip every suite into a pass.
 
 on:
   push:
