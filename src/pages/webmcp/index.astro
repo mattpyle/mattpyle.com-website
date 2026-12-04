@@ -234,10 +234,6 @@ const breadcrumbs = [
       status.setAttribute('role', 'status');
       status.setAttribute('aria-live', 'polite');
 
-      void runButton.offsetHeight;
-
-      requestAnimationFrame(() => requestAnimationFrame(() => (root.dataset.settled = 'true')));
-
       function readArgs(): Record<string, unknown> {
         const args: Record<string, unknown> = {};
         for (const input of inputs) {
@@ -366,6 +362,7 @@ const breadcrumbs = [
             };
             sync();
             document.addEventListener(APPEARANCE_CHANGE_EVENT, sync);
+            document.addEventListener('astro:before-swap', () => document.removeEventListener(APPEARANCE_CHANGE_EVENT, sync), { once: true });
           });
           wireConsole(root, tool);
         });

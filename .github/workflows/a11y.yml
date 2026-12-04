@@ -180,11 +180,13 @@ jobs:
       # is a real axe run, it is just driven by a browser that can set localStorage before the
       # first paint.
       #
-      # @axe selects two specs, not one. tests/a11y/scrollable-region.spec.ts joined the tag on
+      # @axe selects three specs. tests/a11y/scrollable-region.spec.ts joined the tag on
       # 2026-09-03: it asserts axe's `scrollable-region-focusable` (serious) at 320px, the width
       # the CLI never audits, by measuring scrollWidth against clientWidth rather than by
-      # injecting axe. Same class of finding, same gate. Both are dropped from the `guard` job by
-      # its --grep-invert, so each scan runs once per workflow.
+      # injecting axe. Same class of finding, same gate. tests/a11y/page-listeners.spec.ts is not
+      # an axe check: it carries the tag so that a listener leak across soft navigations fails
+      # this job. All three are dropped from the `guard` job by its --grep-invert, so each runs
+      # once per workflow.
       #
       # a11y:run, not a11y: the build above is this commit's build, already served on 4321.
       # A11Y_REUSE_SERVER tells playwright.config.ts to use that server rather than start a second
