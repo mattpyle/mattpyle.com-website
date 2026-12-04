@@ -147,10 +147,9 @@ name: CI (tests & typecheck)
 # src/data/ runs the site suite and the Steward tests that read that folder.
 #
 # A skipped job is skipped by a job-level `if`, not by `on.paths`, so it shows
-# as skipped on the PR instead of vanishing. The only required check on
-# `master` is "Private paths not tracked" (ruleset `protect-master`), so a
-# skipped job blocks no merge. Whoever makes `site` or `steward` required must
-# first give the PR an always-reporting check that sits beneath this routing.
+# as skipped on the PR instead of vanishing, and a skipped job counts as
+# passing. The ruleset `protect-master` requires `site`, `site-windows`,
+# `steward` and `consultant` by their check names.
 
 on:
   push:
