@@ -1,0 +1,109 @@
+name: Look measurement (throwaway)
+
+on:
+  pull_request:
+    branches: [master]
+
+permissions:
+  contents: read
+
+jobs:
+  measure:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    env:
+      AIM_PATHS: / /writing/accessibility-and-ai/
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+
+      - run: npm ci
+
+      - run: npx astro sync
+
+      - name: Resolve Playwright version
+        id: playwright-version
+        run: echo "version=$(node -p "require('@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
+
+      - name: Cache the headless shell
+        id: playwright-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: ${{ runner.os }}-playwright-shell-${{ steps.playwright-version.outputs.version }}
+
+      - name: Download the headless shell
+        if: steps.playwright-cache.outputs.cache-hit != 'true'
+        run: npx playwright install --only-shell chromium
+
+      - name: Time a cold download into an empty folder
+        run: PLAYWRIGHT_BROWSERS_PATH="$RUNNER_TEMP/cold" npx playwright install --only-shell chromium
+
+      - name: State with no system package
+        run: |
+          mkdir -p evidence
+          fc-list : family file | sort > evidence/fc-list-before.txt
+          dpkg-query -W -f='${Package} ${Version}\n' | sort > evidence/dpkg-before.txt
+          ls ~/.cache/ms-playwright
+          shell=$(find ~/.cache/ms-playwright -name chrome-headless-shell -type f)
+          echo "$shell"
+          "$shell" --version
+          ldd "$shell" | tee evidence/ldd-before.txt
+          echo "missing libraries: $(grep -c 'not found' evidence/ldd-before.txt || true)"
+
+      - name: Look A, no system package
+        run: |
+          DEBUG=pw:browser npm run look -- --label a-nodeps / /writing/accessibility-and-ai/ \
+            /writing/accessibility-and-ai/ --find '← aria-current="true"' \
+            /writing/accessibility-and-ai/ --find '← the live region firing' 2>&1 | tee evidence/look-a.log
+
+      - name: Fonts A
+        run: node scripts/stw731-fonts.mjs evidence/fonts-a.json $AIM_PATHS
+
+      - name: Look A2, the same again
+        run: |
+          npm run look -- --label a2-nodeps / /writing/accessibility-and-ai/ \
+            /writing/accessibility-and-ai/ --find '← aria-current="true"' \
+            /writing/accessibility-and-ai/ --find '← the live region firing' 2>&1 | tee evidence/look-a2.log
+
+      - name: install-deps
+        run: time npx playwright install-deps chromium 2>&1 | tee evidence/install-deps.log
+
+      - name: State after install-deps
+        run: |
+          fc-list : family file | sort > evidence/fc-list-after.txt
+          dpkg-query -W -f='${Package} ${Version}\n' | sort > evidence/dpkg-after.txt
+          diff evidence/dpkg-before.txt evidence/dpkg-after.txt || true
+
+      - name: Look B, after install-deps
+        run: |
+          DEBUG=pw:browser npm run look -- --label b-deps / /writing/accessibility-and-ai/ \
+            /writing/accessibility-and-ai/ --find '← aria-current="true"' \
+            /writing/accessibility-and-ai/ --find '← the live region firing' 2>&1 | tee evidence/look-b.log
+
+      - name: Fonts B
+        run: node scripts/stw731-fonts.mjs evidence/fonts-b.json $AIM_PATHS
+
+      - name: Keep the pictures
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: look
+          path: .look/
+          include-hidden-files: true
+
+      - name: Keep the evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: evidence
+          path: evidence/
