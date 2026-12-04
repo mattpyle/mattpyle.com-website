@@ -151,6 +151,7 @@ async function gotoAppearance(
     await expect(page.locator('html')).not.toHaveAttribute('data-appearance', 'retro');
   }
   await page.evaluate(async () => {
+    for (const img of document.images) img.loading = 'eager';
     await Promise.all(
       Array.from(document.images, img =>
         img.complete

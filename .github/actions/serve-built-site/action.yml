@@ -8,9 +8,6 @@ inputs:
   java:
     description: 'true to install the JRE the Nu HTML Checker needs'
     default: 'false'
-  playwright:
-    description: 'true to install the Playwright Chromium system dependencies'
-    default: 'false'
 
 runs:
   using: composite
@@ -45,58 +42,9 @@ runs:
         DETECT_CHROMEDRIVER_VERSION: 'true'
       run: npm ci
 
-    # Playwright downloads a pinned Chromium build per release, so the cache
-    # key has to be the resolved @playwright/test version, not the range in
-    # package.json. A bump to a release with a newer Chromium must miss the
-    # cache, or the guard runs against a browser the runner's Playwright does
-    # not support and fails for a reason that has nothing to do with the PR.
-    - name: Resolve Playwright version
-      if: inputs.playwright == 'true'
-      id: playwright-version
+    - name: Build site
       shell: bash
-      run: echo "version=$(node -p "require('@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
-
-    - name: Cache Playwright browsers
-      if: inputs.playwright == 'true'
-      id: playwright-cache
-      uses: actions/cache@v4
-      with:
-        path: ~/.cache/ms-playwright
-        key: ${{ runner.os }}-playwright-${{ steps.playwright-version.outputs.version }}
-
-    # The browser binary is cached; the system libraries it links against are
-    # not, because they land in /usr/lib and are not ours to cache. On a hit,
-    # install-deps alone; on a miss, both.
-    #
-    # The Playwright install is an apt run that takes about 10 seconds and the build is CPU work
-    # that takes about 11, and neither needs the other, so they share one step and run together.
-    # The step waits for both and fails if either failed.
-    - name: Build site (and install Playwright system dependencies beside it)
-      shell: bash
-      env:
-        PLAYWRIGHT: ${{ inputs.playwright }}
-        BROWSER_CACHED: ${{ steps.playwright-cache.outputs.cache-hit }}
-      run: |
-        deps_pid=
-        if [ "$PLAYWRIGHT" = 'true' ]; then
-          if [ "$BROWSER_CACHED" = 'true' ]; then
-            npx playwright install-deps chromium >"$RUNNER_TEMP/playwright-deps.log" 2>&1 &
-          else
-            npx playwright install --with-deps chromium >"$RUNNER_TEMP/playwright-deps.log" 2>&1 &
-          fi
-          deps_pid=$!
-        fi
-
-        status=0
-        npm run build || status=$?
-
-        if [ -n "$deps_pid" ]; then
-          wait "$deps_pid" || { echo "::error::Playwright dependency install failed"; status=1; }
-          echo "::group::Playwright dependency install"
-          cat "$RUNNER_TEMP/playwright-deps.log"
-          echo "::endgroup::"
-        fi
-        exit "$status"
+      run: npm run build
 
     # The Vercel adapter (added for the on-demand /writing/<slug>.md route)
     # puts astro build into hybrid "server" mode, which nests prerendered

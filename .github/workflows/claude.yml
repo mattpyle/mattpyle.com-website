@@ -47,7 +47,7 @@ jobs:
         run: npx astro sync
 
       # `npm run look` opens the built pages in Playwright's Chromium. The browser is cached by
-      # the resolved @playwright/test version, as in .github/actions/serve-built-site; the
+      # the resolved @playwright/test version, so a bump that brings a newer Chromium misses; the
       # system libraries land in /usr/lib and are not ours to cache, so a hit installs those alone.
       - name: Resolve Playwright version
         id: playwright-version
