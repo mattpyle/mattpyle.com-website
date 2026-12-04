@@ -463,6 +463,51 @@ for (const appearance of ['modern', 'retro'] as const) {
       expect(panelBackdrop).toBe(expectedPanel);
     },
   );
+
+  test(
+    `${appearance}: desktop nav links share one text baseline on /writing/`,
+    { tag: '@axe' },
+    async ({ page }) => {
+      await page.setViewportSize({ width: 1280, height: 900 });
+      await gotoAppearance(page, '/writing/', appearance);
+
+      const links = await page.locator('.nav-wide .header-link').evaluateAll(els =>
+        els.map(el => {
+          const range = document.createRange();
+          const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+          const rects: { top: number; bottom: number }[] = [];
+          let n: Node | null;
+          while ((n = walker.nextNode())) {
+            if (!n.textContent?.trim()) continue;
+            range.selectNodeContents(n);
+            const r = range.getBoundingClientRect();
+            rects.push({ top: r.top, bottom: r.bottom });
+          }
+          return {
+            text: el.textContent?.trim() ?? '',
+            current: el.getAttribute('aria-current'),
+            top: Math.min(...rects.map(r => r.top)),
+            bottom: Math.max(...rects.map(r => r.bottom)),
+          };
+        }),
+      );
+
+      expect(links.length).toBeGreaterThan(1);
+      expect(links.filter(l => l.current === 'page').length).toBe(1);
+      const firstTop = links[0].top;
+      const firstBottom = links[0].bottom;
+      for (const link of links) {
+        expect(
+          Math.abs(link.top - firstTop),
+          `${appearance}: ${link.text} top ${link.top} differs from ${firstTop}`,
+        ).toBeLessThanOrEqual(0.5);
+        expect(
+          Math.abs(link.bottom - firstBottom),
+          `${appearance}: ${link.text} bottom ${link.bottom} differs from ${firstBottom}`,
+        ).toBeLessThanOrEqual(0.5);
+      }
+    },
+  );
 }
 
 test(

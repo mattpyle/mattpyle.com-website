@@ -55,7 +55,7 @@ const panelItems = mobileOrder.slice(LINKS_ALWAYS_IN_ROW).map(markCollapsible);
             data-section={section}
             aria-current={ariaCurrent(href)}
           >
-            <span aria-hidden="true">/</span>{label}
+            <span class="nav-mark"><span aria-hidden="true">/</span>{label}</span>
           </a>
         ))}
       </div>
@@ -199,7 +199,6 @@ const panelItems = mobileOrder.slice(LINKS_ALWAYS_IN_ROW).map(markCollapsible);
     [data-section="ink"]:hover       { color: var(--ink-4); }
   }
 
-  .header-link[aria-current],
   [aria-current] .nav-mark {
     border-bottom: 2px solid currentColor;
     padding-bottom: 3px;
