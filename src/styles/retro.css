@@ -2155,8 +2155,6 @@ html[data-appearance='retro'] [data-module='steward-body'] .facts th,
 html[data-appearance='retro'] [data-module='steward-body'] .facts td {
   border-top-color: var(--retro-frame-border);
   border-top-style: dotted;
-  border-bottom-color: var(--retro-frame-border);
-  border-bottom-style: dotted;
   color: var(--retro-ink);
 }
 
