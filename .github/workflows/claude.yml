@@ -46,29 +46,24 @@ jobs:
       - name: Generate content collection types
         run: npx astro sync
 
-      # `npm run look` opens the built pages in Playwright's Chromium. The browser is cached by
-      # the resolved @playwright/test version, so a bump that brings a newer Chromium misses; the
-      # system libraries land in /usr/lib and are not ours to cache, so a hit installs those alone.
+      # `npm run look` opens the built pages in Playwright's headless shell. The shell is cached by
+      # the resolved @playwright/test version, under the key the accessibility jobs use, and
+      # downloaded on a miss. No system package is installed, so the shell runs on the libraries
+      # and fonts the runner image has.
       - name: Resolve Playwright version
         id: playwright-version
         run: echo "version=$(node -p "require('@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
 
-      - name: Cache Playwright browsers
+      - name: Cache the headless shell
         id: playwright-cache
         uses: actions/cache@v4
         with:
           path: ~/.cache/ms-playwright
-          key: ${{ runner.os }}-playwright-${{ steps.playwright-version.outputs.version }}
+          key: ${{ runner.os }}-playwright-shell-${{ steps.playwright-version.outputs.version }}
 
-      - name: Install Playwright Chromium
-        env:
-          BROWSER_CACHED: ${{ steps.playwright-cache.outputs.cache-hit }}
-        run: |
-          if [ "$BROWSER_CACHED" = 'true' ]; then
-            npx playwright install-deps chromium
-          else
-            npx playwright install --with-deps chromium
-          fi
+      - name: Download the headless shell
+        if: steps.playwright-cache.outputs.cache-hit != 'true'
+        run: npx playwright install --only-shell chromium
 
       - name: Run Claude Code
         id: claude
