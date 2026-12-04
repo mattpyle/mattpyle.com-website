@@ -40,6 +40,7 @@ interface Props {
     seconds: string;
     passed: number;
     total: number;
+    errored: number;
     aged: boolean;
     groups: Array<{
       id: string;
@@ -192,7 +193,9 @@ const { address, failure, report, byGroup } = Astro.props;
         <SectionHeading id="audit-fixes" title={SECTIONS.fixes} section="agents" />
         <div class="band-body">
           {report.fixes.length === 0 ? (
-            <p class="fixes-none">{SECTIONS.fixesNone}</p>
+            <p class="fixes-none">
+              {report.errored > 0 ? SECTIONS.fixesNoneUnjudged(report.errored) : SECTIONS.fixesNone}
+            </p>
           ) : (
             <ol class="fixes" role="list">
               {report.fixes.map(fix => (

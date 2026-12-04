@@ -281,6 +281,7 @@ export function reportView(audit, now) {
     seconds: formatSeconds(audit.durationMs ?? 0),
     passed: checks.filter((check) => check.status === 'pass').length,
     total: checks.length,
+    errored: checks.filter((check) => check.status === 'error').length,
     aged: isAged(finishedAt, now),
     groups,
     fixes,

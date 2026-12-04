@@ -494,7 +494,12 @@ export function renderHtmlReport(audit: AuditResult): string {
   out.push('<section aria-labelledby="fixes">');
   out.push('<h2 id="fixes">Fixes, most important first</h2>');
   if (fixes.length === 0) {
-    out.push('<p>Nothing failed. Every applicable check passed.</p>');
+    const errored = audit.checks.filter((c) => c.status === 'error').length;
+    out.push(
+      errored === 0
+        ? '<p>Nothing failed. Every applicable check passed.</p>'
+        : `<p>Nothing failed. ${errored} ${errored === 1 ? 'check' : 'checks'} could not be judged.</p>`,
+    );
   } else {
     out.push('<ol class="fixes">');
     fixes.forEach((check, i) => out.push(fixHtml(check, i)));

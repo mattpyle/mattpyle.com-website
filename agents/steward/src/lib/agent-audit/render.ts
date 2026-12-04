@@ -149,7 +149,12 @@ export function renderMarkdownSummary(audit: AuditResult): string {
   out.push('## Fixes, most important first');
   out.push('');
   if (fixes.length === 0) {
-    out.push('Nothing failed. Every applicable check passed.');
+    const errored = audit.checks.filter((c) => c.status === 'error').length;
+    out.push(
+      errored === 0
+        ? 'Nothing failed. Every applicable check passed.'
+        : `Nothing failed. ${errored} ${errored === 1 ? 'check' : 'checks'} could not be judged.`,
+    );
     out.push('');
   } else {
     fixes.forEach((check, i) => {

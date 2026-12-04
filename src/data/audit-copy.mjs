@@ -98,6 +98,8 @@ export const SECTIONS = {
   checks: 'What the audit checks',
   fixes: 'Fixes, most important first',
   fixesNone: 'Nothing failed. Every applicable check passed.',
+  fixesNoneUnjudged: (count) =>
+    `Nothing failed. ${count} ${count === 1 ? 'check' : 'checks'} could not be judged.`,
   fixObserved: 'What was found:',
   fixDo: 'Fix:',
   evidence: (count) => `Evidence (${count})`,

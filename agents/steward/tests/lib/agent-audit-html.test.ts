@@ -214,6 +214,16 @@ test('a clean audit says so instead of printing an empty fix list', () => {
   assert.match(html, /Nothing failed\. Every applicable check passed\./);
 });
 
+test('an audit with errored checks and no failures does not say every check passed', () => {
+  const html = renderHtmlReport(
+    fixture([check({ id: 'a', status: 'pass' }), check({ id: 'b', status: 'error' }), check({ id: 'c', status: 'error' })]),
+  );
+  assert.match(html, /Nothing failed\. 2 checks could not be judged\./);
+  assert.doesNotMatch(html, /Every applicable check passed/);
+  const one = renderHtmlReport(fixture([check({ id: 'b', status: 'error' })]));
+  assert.match(one, /Nothing failed\. 1 check could not be judged\./);
+});
+
 test('every check is listed with a status word, not only a colour', () => {
   const checks = [
     check({ id: 'a', status: 'pass' }),

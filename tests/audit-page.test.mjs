@@ -558,6 +558,7 @@ test('the counts, the headline and the fix list all come from one tally', () => 
 
   assert.equal(view.total, 15);
   assert.equal(view.passed, 5);
+  assert.equal(view.errored, 2);
 
   // Checked is the applicable count, exactly as Steward's own report uses it, so Failed is
   // Checked minus Passed and the two reports cannot disagree about what a column means.
@@ -636,6 +637,8 @@ test('every string the page says in its own voice is the inventory’s, verbatim
   assert.equal(SECTIONS.checks, 'What the audit checks');
   assert.equal(SECTIONS.fixes, 'Fixes, most important first');
   assert.equal(SECTIONS.fixesNone, 'Nothing failed. Every applicable check passed.');
+  assert.equal(SECTIONS.fixesNoneUnjudged(6), 'Nothing failed. 6 checks could not be judged.');
+  assert.equal(SECTIONS.fixesNoneUnjudged(1), 'Nothing failed. 1 check could not be judged.');
   assert.equal(SECTIONS.fixObserved, 'What was found:');
   assert.equal(SECTIONS.fixDo, 'Fix:');
   assert.equal(SECTIONS.evidence(2), 'Evidence (2)');
@@ -695,6 +698,7 @@ test('the components take their words from the copy module rather than writing t
     'SECTIONS.checks',
     'SECTIONS.fixes',
     'SECTIONS.fixesNone',
+    'SECTIONS.fixesNoneUnjudged',
     'SECTIONS.fixObserved',
     'SECTIONS.fixDo',
     'SECTIONS.evidence',

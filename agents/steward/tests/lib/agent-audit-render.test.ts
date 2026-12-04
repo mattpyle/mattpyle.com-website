@@ -128,6 +128,16 @@ test('a clean audit says so instead of printing an empty fix list', () => {
   assert.match(md, /Nothing failed\. Every applicable check passed\./);
 });
 
+test('an audit with errored checks and no failures does not say every check passed', () => {
+  const md = renderMarkdownSummary(
+    fixture([check({ id: 'a', status: 'pass' }), check({ id: 'b', status: 'error' }), check({ id: 'c', status: 'error' })]),
+  );
+  assert.match(md, /Nothing failed\. 2 checks could not be judged\./);
+  assert.doesNotMatch(md, /Every applicable check passed/);
+  const one = renderMarkdownSummary(fixture([check({ id: 'b', status: 'error' })]));
+  assert.match(one, /Nothing failed\. 1 check could not be judged\./);
+});
+
 test('every check is listed with its status, whatever the verdict', () => {
   const checks = [
     check({ id: 'a', status: 'pass' }),
