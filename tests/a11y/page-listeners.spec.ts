@@ -59,21 +59,17 @@ const CASES = [
 ];
 
 for (const { path, event, expected, why } of CASES) {
-  test(
-    `${path}: soft navigations do not pile up ${event} listeners on document`,
-    { tag: '@axe' },
-    async ({ page }) => {
-      await installPageLoadCounter(page);
-      await trackDocumentListeners(page);
-      await gotoSettled(page, path);
+  test(`${path}: soft navigations do not pile up ${event} listeners on document`, async ({ page }) => {
+    await installPageLoadCounter(page);
+    await trackDocumentListeners(page);
+    await gotoSettled(page, path);
 
-      for (let trip = 0; trip < ROUND_TRIPS; trip += 1) await leaveAndReturn(page);
+    for (let trip = 0; trip < ROUND_TRIPS; trip += 1) await leaveAndReturn(page);
 
-      expect(await readPageLoads(page), 'a full reload would empty the listener count').toBe(
-        1 + ROUND_TRIPS * 2,
-      );
-      const live = await page.evaluate(name => window.__liveListeners![name].size, event);
-      expect(live, `expected ${expected}: ${why}`).toBe(expected);
-    },
-  );
+    expect(await readPageLoads(page), 'a full reload would empty the listener count').toBe(
+      1 + ROUND_TRIPS * 2,
+    );
+    const live = await page.evaluate(name => window.__liveListeners![name].size, event);
+    expect(live, `expected ${expected}: ${why}`).toBe(expected);
+  });
 }

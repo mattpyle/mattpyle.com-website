@@ -13,6 +13,8 @@ name: Built-site checks (axe-core, HTML validity, llms.txt)
 #                   aria goldens
 #   guard           the Playwright guard checks, in two shards on two runners
 #
+# A fourth job, guard-summary, audits nothing: it reports the guard's result as one check.
+#
 # They were one job running the three audits in sequence: 127 seconds on master, 63 of them the
 # audits (17, 16 and 30). Starting the three as concurrent processes in that one job was tried first
 # and measured: together they took 35, 35 and 52 seconds, so the step saved 11 seconds and the job
@@ -24,9 +26,9 @@ name: Built-site checks (axe-core, HTML validity, llms.txt)
 # After, on site-only pull requests: the longest job took 61, 74 and 81 seconds over three runs, and
 # the shortest 42.
 #
-# Which jobs gate: `axe-cli` and `axe-playwright`, the axe runs, the audit-url report scan and the
-# aria goldens. The guard, the HTML validity run and the llms.txt assertion are advisory — red on
-# the PR, deploys proceed — in the same spirit as spellcheck.
+# Which jobs gate: `axe-cli`, `axe-playwright` and the guard. The guard gates through
+# `guard-summary`. The HTML validity run and the llms.txt assertion gate too: they are steps of
+# `axe-cli` with no `continue-on-error`.
 #
 # Routing. On a pull request, the three jobs run only when the change can reach the built site. The
 # `changes` job asks `scripts/route-changes.sh`, the script `ci.yml` calls for its own suites,
@@ -36,8 +38,10 @@ name: Built-site checks (axe-core, HTML validity, llms.txt)
 # run. Both workflows share the one script because two copies of the table drifted apart once.
 #
 # The jobs are skipped by a job-level `if`, not by `on.paths`, so they show as skipped on the pull
-# request instead of vanishing. The only required check on `master` is "Private paths not
-# tracked" (ruleset `protect-master`), so a skipped job blocks no merge.
+# request instead of vanishing, and a skipped job counts as passing. For the guard, the ruleset
+# `protect-master` requires the summary job, "Playwright accessibility guard", not the shard names.
+# A skipped matrix reports one check with the matrix expression unexpanded in its name, never
+# "(1/2)" or "(2/2)", so a required shard name would stay unreported and block the merge.
 
 on:
   push:
@@ -137,8 +141,8 @@ jobs:
         run: npm run --silent check:html-report -w @mattpyle/steward
 
       # The Nu HTML Checker over every route of the build served above, prerendered pages and the
-      # on-demand /activity alike. Advisory: malformed HTML degrades the accessibility tree that
-      # agents read, which is why it is checked, but it is not a reason to hold a deploy.
+      # on-demand /activity alike. Gating, as a step of this job: malformed HTML degrades the
+      # accessibility tree that agents read.
       #
       # `--transport jar` is explicit rather than inferred. The script falls back to POSTing each
       # document to validator.w3.org when no JRE is on PATH, which is right on a laptop and wrong
@@ -151,7 +155,7 @@ jobs:
       # /llms.txt still conforms to llmstxt.org (v2), and every page still advertises it. The file
       # is generated from the content collections, so a generator change can break its format
       # without breaking the build; the nightly scorecard would catch that a day later, against
-      # production, as a degraded metric. Advisory here, and pre-deploy.
+      # production, as a degraded metric. Gating here, and pre-deploy.
       - name: Validate llms.txt conformance
         if: always()
         run: npm run --silent validate:llms-txt
@@ -180,13 +184,11 @@ jobs:
       # is a real axe run, it is just driven by a browser that can set localStorage before the
       # first paint.
       #
-      # @axe selects three specs. tests/a11y/scrollable-region.spec.ts joined the tag on
+      # @axe selects two specs, not one. tests/a11y/scrollable-region.spec.ts joined the tag on
       # 2026-09-03: it asserts axe's `scrollable-region-focusable` (serious) at 320px, the width
       # the CLI never audits, by measuring scrollWidth against clientWidth rather than by
-      # injecting axe. Same class of finding, same gate. tests/a11y/page-listeners.spec.ts is not
-      # an axe check: it carries the tag so that a listener leak across soft navigations fails
-      # this job. All three are dropped from the `guard` job by its --grep-invert, so each runs
-      # once per workflow.
+      # injecting axe. Same class of finding, same gate. Both are dropped from the `guard` job by
+      # its --grep-invert, so each scan runs once per workflow.
       #
       # a11y:run, not a11y: the build above is this commit's build, already served on 4321.
       # A11Y_REUSE_SERVER tells playwright.config.ts to use that server rather than start a second
@@ -247,12 +249,28 @@ jobs:
       # --grep-invert drops two families. @golden is the aria snapshots, which the axe-playwright
       # job runs as a gate; they match their golden as a subset, so an added element never fails
       # one. @axe is the retro scan and the 320px scroll-region check,
-      # which run as their own gating job; leaving them in would scan every retro route twice and
-      # report a real axe violation as an advisory one.
+      # which run in the axe-playwright job; leaving them in would scan every retro route twice.
       - name: Run accessibility guard checks (Playwright)
         env:
           A11Y_REUSE_SERVER: '1'
         run: npm run --silent a11y:run -- --grep-invert "@golden|@axe" --shard=${{ matrix.shard }}/2
+
+  # The one guard check the ruleset requires. See the routing paragraph in the header. `changes` is
+  # checked too: when it fails, the guard is skipped, and a skip alone would read as a pass.
+  guard-summary:
+    name: Playwright accessibility guard
+    needs: [changes, guard]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Report the guard result
+        env:
+          CHANGES: ${{ needs.changes.result }}
+          GUARD: ${{ needs.guard.result }}
+        run: |
+          echo "changes: $CHANGES, guard: $GUARD"
+          [ "$CHANGES" = success ] && { [ "$GUARD" = success ] || [ "$GUARD" = skipped ]; }
 
   # The backstop for a pull request merged with its golden red. Files a failed master golden run
   # as one open issue, and comments on it at most once per 20 hours while later merges keep
