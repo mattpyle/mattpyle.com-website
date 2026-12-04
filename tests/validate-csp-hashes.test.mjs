@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join, sep } from 'node:path';
 import {
   declaredScriptHashes,
+  findStyleAttributes,
   findUnhashedScripts,
   inlineScripts,
   sha256,
@@ -134,4 +135,28 @@ test('a type with surrounding whitespace is still executable', () => {
 test('the pre-paint appearance script reads the storage key from appearance.mjs', () => {
   assert.match(PRE_PAINT_APPEARANCE_SCRIPT, /"mattpyle:appearance"/);
   assert.match(PRE_PAINT_APPEARANCE_SCRIPT, /\["retro"\]/);
+});
+
+test('a style attribute is reported with the page that holds it', () => {
+  const dist = distWith({
+    'index.html': page([]),
+    'writing/post/index.html': page([]).replace('<body>', '<body><p style="color:red">x</p>'),
+  });
+  assert.deepEqual(findStyleAttributes(dist), ['writing/post/index.html: <p style="color:red">']);
+});
+
+test('a style attribute inside a template is reported', () => {
+  const dist = distWith({
+    'index.html': page([]).replace('<body>', '<body><template><i style="a:b"></i></template>'),
+  });
+  assert.deepEqual(findStyleAttributes(dist), ['index.html: <i style="a:b">']);
+});
+
+test('a style element, and text that spells a style attribute, are not style attributes', () => {
+  const dist = distWith({
+    'index.html': page([])
+      .replace('</head>', '<style>p{color:red}</style></head>')
+      .replace('<body>', '<body><code>&lt;p style="a:b"&gt;</code>'),
+  });
+  assert.deepEqual(findStyleAttributes(dist), []);
 });

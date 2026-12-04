@@ -19,6 +19,20 @@ export default defineConfig([
     rules: { 'no-undef': 'off' },
   },
   {
+    files: ['**/*.astro'],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        ...['JSXAttribute[name.name="style"]', 'JSXAttribute[name.namespace.name="define"][name.name.name="vars"]'].map(
+          (selector) => ({
+            selector,
+            message: "The CSP's style-src has no 'unsafe-inline', so production refuses a style attribute. Use a class.",
+          }),
+        ),
+      ],
+    },
+  },
+  {
     files: ['**/*.astro', '**/*.astro/*.ts', '**/*.astro/*.js'],
     plugins: { comments: commentsPlugin },
     rules: { 'comments/comment-allow-list': 'error' },
