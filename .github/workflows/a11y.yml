@@ -78,6 +78,7 @@ jobs:
     needs: changes
     if: github.event_name == 'push' || needs.changes.outputs.site == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - name: Checkout
         uses: actions/checkout@v5
@@ -165,6 +166,7 @@ jobs:
     needs: changes
     if: github.event_name == 'push' || needs.changes.outputs.site == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     outputs:
       golden: ${{ steps.golden.outcome }}
     steps:
@@ -224,6 +226,7 @@ jobs:
     needs: changes
     if: github.event_name == 'push' || needs.changes.outputs.site == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     # Two shards, each on its own runner: the 212 specs take 33 to 41 seconds on one, which made
     # this the slowest of the three jobs. Playwright splits the tests between the shards, and no
     # spec depends on another.
