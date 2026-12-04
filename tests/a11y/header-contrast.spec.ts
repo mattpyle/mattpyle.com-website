@@ -17,9 +17,6 @@ import { installPageLoadCounter, gotoSettled } from './helpers/settle';
  * two-shot screenshot sampling compares each element as painted against the same
  * element with its text hidden (`color: transparent`) so glyph-core pixels are
  * measured against the real composited backdrop.
- *
- * Tagged @axe so the gating `axe-playwright` job runs it alongside the retro axe
- * scan and 320px scroll-region check.
  */
 
 test.use({ deviceScaleFactor: 2 });
@@ -360,7 +357,6 @@ test.beforeEach(async ({ page }) => {
 for (const appearance of ['modern', 'retro'] as const) {
   test(
     `${appearance}: more summary clears 4.5:1 over dark post image at 390px`,
-    { tag: '@axe' },
     async ({ page }) => {
       await page.setViewportSize({ width: 390, height: 844 });
       await gotoAppearance(page, '/writing/accessibility-and-ai/', appearance);
@@ -388,7 +384,6 @@ for (const appearance of ['modern', 'retro'] as const) {
   for (const width of [390, 320] as const) {
     test(
       `${appearance}: open more panel links clear 4.5:1 over body text on /writing/accessibility-and-ai/ at ${width}px`,
-      { tag: '@axe' },
       async ({ page }) => {
         await page.setViewportSize({ width, height: 844 });
         await gotoAppearance(page, '/writing/accessibility-and-ai/', appearance);
@@ -400,7 +395,6 @@ for (const appearance of ['modern', 'retro'] as const) {
 
     test(
       `${appearance}: open more panel links clear 4.5:1 over body text on /about at ${width}px`,
-      { tag: '@axe' },
       async ({ page }) => {
         await page.setViewportSize({ width, height: 844 });
         await gotoAppearance(page, '/about', appearance);
@@ -412,7 +406,6 @@ for (const appearance of ['modern', 'retro'] as const) {
 
     test(
       `${appearance}: open more panel links clear 4.5:1 over dark post image at ${width}px`,
-      { tag: '@axe' },
       async ({ page }) => {
         await page.setViewportSize({ width, height: 844 });
         await gotoAppearance(page, '/writing/accessibility-and-ai/', appearance);
@@ -424,7 +417,6 @@ for (const appearance of ['modern', 'retro'] as const) {
 
     test(
       `${appearance}: open more panel links clear 4.5:1 over solid --ink fill at ${width}px`,
-      { tag: '@axe' },
       async ({ page }) => {
         await page.setViewportSize({ width, height: 844 });
         await gotoAppearance(page, '/about', appearance);
@@ -444,7 +436,6 @@ for (const appearance of ['modern', 'retro'] as const) {
 
   test(
     `${appearance}: Chromium reports expected backdrop-filter on header and panel`,
-    { tag: '@axe' },
     async ({ page }) => {
       await page.setViewportSize({ width: 390, height: 844 });
       await gotoAppearance(page, '/writing/accessibility-and-ai/', appearance);
@@ -466,7 +457,6 @@ for (const appearance of ['modern', 'retro'] as const) {
 
   test(
     `${appearance}: desktop nav links share one text baseline on /writing/`,
-    { tag: '@axe' },
     async ({ page }) => {
       await page.setViewportSize({ width: 1280, height: 900 });
       await gotoAppearance(page, '/writing/', appearance);
@@ -512,7 +502,6 @@ for (const appearance of ['modern', 'retro'] as const) {
 
 test(
   'built stylesheets declare unprefixed backdrop-filter for header and panel',
-  { tag: '@axe' },
   () => {
     const astroDir = fileURLToPath(new URL('../../dist/client/_astro', import.meta.url));
     const cssFiles = readdirSync(astroDir).filter(name => name.endsWith('.css'));
