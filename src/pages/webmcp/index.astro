@@ -1,15 +1,4 @@
 ---
-/**
- * /webmcp — the human-facing brief for this site's WebMCP tool surface.
- *
- * Route is `webmcp/index.astro`, not a sibling `webmcp.astro`: src/pages/webmcp/ already holds
- * index.json.ts and tools.json.ts.
- *
- * THE CATALOG IS GENERATED, NEVER HAND-WRITTEN. Names, descriptions, and input schemas are read
- * off the real tool objects createTools() returns (src/lib/webmcp-tools.mjs); only the editorial
- * layer — kind / returns / example — comes from src/data/webmcp-catalog.mjs. The page therefore
- * cannot document a tool the site doesn't register, or miss one it does.
- */
 import Layout from '../../layouts/Layout.astro';
 import WebmcpHero from '../../components/webmcp/WebmcpHero.astro';
 import WebmcpBody from '../../components/webmcp/WebmcpBody.astro';
@@ -19,33 +8,17 @@ import { formatVerifiedLabel } from '../../data/sitemap-lastmod.mjs';
 import { buildToolSnippet } from '../../lib/webmcp-snippet.mjs';
 import { markdownSiblingFor } from '../../lib/markdown-negotiation.mjs';
 
-// The page's markdown sibling, declared in the head by Layout. Derived from the negotiation map
-// rather than written out, so this link and the sibling the middleware would actually serve
-// cannot drift; the map returns null for a path it does not negotiate, and Layout wants the prop
-// absent rather than null.
 const markdownUrl = markdownSiblingFor('/webmcp/') ?? undefined;
 
-// createTools only touches getIndex inside a handler's execute(), so building the definitions at
-// build time never fetches anything. Throw rather than stub a value, so that stops being true loudly.
 const throwingGetIndex = () => {
   throw new Error('/webmcp reads tool definitions only; it must never execute a handler at build');
 };
 
-/** Sentence case, so a field label never reads as a section heading (both are mono). */
 function fieldLabel(name: string, required: boolean): string {
   const base = name.charAt(0).toUpperCase() + name.slice(1);
   return required ? base : `${base} (optional)`;
 }
 
-/**
- * The line the redesigned demo column opens with, DERIVED rather than written down.
- *
- * The mockup carries four of these as hand-authored strings ("No inputs. Call it as-is.", "Both
- * inputs are optional.", "One required input.", "Writes to this browser only."). Each one is a
- * restatement of something the tool object already says, so a seventh tool — or a schema change on
- * an existing one — would leave a hand-written copy behind saying the wrong thing. Same reason the
- * catalog itself is generated.
- */
 function tryLabel(kind: string, fields: { required: boolean }[]): string {
   if (kind === 'write') return 'Writes to this browser only.';
   if (fields.length === 0) return 'No inputs. Call it as-is.';
@@ -54,7 +27,6 @@ function tryLabel(kind: string, fields: { required: boolean }[]): string {
   return required === 1 ? 'One required input.' : `${required} required inputs.`;
 }
 
-/** The inputs table's `constraints` column, derived from the schema rather than restated. */
 function constraintText(schema: any): string {
   const parts: string[] = [];
   if (Array.isArray(schema.enum)) parts.push(schema.enum.join(' | '));
@@ -82,18 +54,13 @@ const catalog = tools.map((tool: any) => {
       label: fieldLabel(name, required.has(name)),
       required: required.has(name),
       type: schema.type as string,
-      // The schema's own `description` is the field hint — one string, no second copy to drift.
       hint: (schema.description as string) ?? '',
       constraints: constraintText(schema),
       control: isEnum ? 'pills' : schema.type === 'integer' || schema.type === 'number' ? 'number' : 'text',
       options: (schema.enum ?? []) as string[],
       minimum: schema.minimum as number | undefined,
       maximum: schema.maximum as number | undefined,
-      // Text/number fields prefill from the documented example so Run works on first press.
-      // A pill group is different: it also DISPLAYS the current state, and the script re-syncs it
-      // from getAppearance() on load. Ship the schema default (or the first option) rather than the
-      // example, because with JavaScript fully off the pills never sync and the page is always in
-      // the default appearance — pre-selecting `retro` there would be a visible lie.
+      // hazard: ship pills at the schema default; with JavaScript off the example value shows a false state.
       value: isEnum
         ? String(schema.default ?? schema.enum[0])
         : example[name] === undefined
@@ -109,13 +76,9 @@ const catalog = tools.map((tool: any) => {
     returns: notes.returns,
     tryLabel: tryLabel(notes.kind, fields),
     fields,
-    // The initial snippet. The client script rewrites it from the live control values, so what the
-    // panel shows is always the call the Run button would make — see src/lib/webmcp-snippet.mjs for
-    // the (measured) calling convention.
     snippet: buildToolSnippet(
       tool.name,
-      // Mirror what the controls actually ship with: pill groups render their schema default rather
-      // than the example, so a snippet built from the example alone would contradict the pills.
+      // hazard: ship pills at the schema default; with JavaScript off the example value shows a false state.
       Object.fromEntries(
         fields.filter(field => field.value !== '').map(field => [
           field.name,
@@ -128,7 +91,7 @@ const catalog = tools.map((tool: any) => {
 
 const title = 'WebMCP';
 const seoTitle = 'WebMCP tools this site gives to AI agents';
-// 120-155 characters: long enough to survive a SERP, short enough not to be truncated in one.
+// hazard: keep this description between 120 and 155 characters.
 const description =
   'Six live WebMCP tools on a personal site: four that read, two that write. Runnable ' +
   'examples, a tool manifest, and what Chrome actually does.';
@@ -137,9 +100,6 @@ const canonical = new URL(Astro.url.pathname, Astro.site).toString();
 const personId = `${new URL('/', Astro.site).toString()}#person`;
 const expiryLabel = formatVerifiedLabel(ORIGIN_TRIAL_EXPIRY);
 
-// The date the tools were last driven end to end, shown beside the Chrome build it was done on.
-// public/agents.md cites an earlier build (150.0.7871.182, 2026-07-24) for the calling convention;
-// these are two measurements on two dates, and undated the pair reads as one of them being a typo.
 const verifiedLabel = formatVerifiedLabel(WEBMCP_VERIFIED.iso);
 
 const extraJsonLd = [
@@ -171,7 +131,6 @@ const extraJsonLd = [
 
 const breadcrumbs = [
   { name: 'Home', url: '/' },
-  // Explicit, because the route-derived default humanizes the segment to "Webmcp".
   { name: 'WebMCP', url: '/webmcp/' },
 ];
 ---
@@ -185,55 +144,23 @@ const breadcrumbs = [
   extraJsonLd={extraJsonLd}
   markdownAlternate={markdownUrl}
 >
-  {/*
-    ONE /webmcp PAGE. The hero and the five bands below are the whole page in either appearance;
-    retro restyles this markup in src/styles/retro.css rather than being handed a second tree.
-    The `.retro-skin` shell that used to sit here — a PageHeader plus an inline `.webmcp-shell`
-    saying the same facts in different words — is deleted, along with the ~500-line scoped
-    stylesheet that dressed it.
-
-    THE SCRIPT AT THE FOOT OF THIS FILE DRIVES THE ONE TREE. It still reads its status vocabulary,
-    its idle comment and its run-button label off the DOM rather than hard-coding them, because
-    those strings are WebmcpBody's editorial copy and belong beside the markup that shows them.
-  */}
   <WebmcpHero />
   <WebmcpBody catalog={catalog} expiryLabel={expiryLabel} verifiedLabel={verifiedLabel} />
 
   <script>
-    /**
-     * The try-it controls.
-     *
-     * Imports the SAME createTools + memoized /webmcp/index.json fetch that WebMCP.astro registers
-     * with, so pressing Run executes the identical function an agent reaches through executeTool.
-     * That is the claim the intro copy makes, and this is what makes it true.
-     *
-     * Everything ships disabled in the HTML and is enabled here, so a JS failure degrades to the
-     * honest no-JS state rather than to dead controls.
-     */
+    // hazard: ship every control disabled; if the script fails, no control looks live and does nothing.
     import { createTools } from '../../lib/webmcp-tools.mjs';
     import { getAppearance, APPEARANCE_CHANGE_EVENT } from '../../lib/appearance.mjs';
     import { formatJson } from '../../lib/format-json.mjs';
     import { buildToolSnippet } from '../../lib/webmcp-snippet.mjs';
 
-    /** Fired by a choice group when its selection changes; the console listens to re-sync the snippet. */
     const FIELD_CHANGE_EVENT = 'webmcp:fieldchange';
 
-    // Memoized so N tool runs share one fetch, exactly as in WebMCP.astro.
-    // connect-src 'self' permits this same-origin request.
     let pending: Promise<any> | undefined;
     const getIndex = () => (pending ??= fetch('/webmcp/index.json').then((r) => r.json()));
 
-    /** The fallback idle comment, printed only if a console root ever ships without its own. */
     const IDLE_LINES = '// Nothing has been called yet.';
 
-    /**
-     * The words a console prints for each state, read off the console root.
-     *
-     * DATA, NOT A CODE PATH. WebmcpBody supplies all five as `data-*` attributes, so the wording
-     * a visitor reads lives beside the markup that shows it rather than in this script. The
-     * fallbacks are what a console renders if an attribute is ever dropped, not a second tree's
-     * vocabulary.
-     */
     function vocabulary(root: HTMLElement) {
       return {
         idle: root.dataset.statusIdle ?? 'not run yet',
@@ -254,8 +181,6 @@ const breadcrumbs = [
       output.replaceChildren(pre);
     }
 
-    /** The blinking block is the only animated cue, and the only one reduced motion removes —
-        the status word, the button label, and the held-pressed button are all static. */
     function setRunning(output: HTMLElement, name: string) {
       setPlain(output, `Calling ${name}… `, true);
       const cursor = document.createElement('span');
@@ -273,10 +198,9 @@ const breadcrumbs = [
           continue;
         }
         const span = document.createElement('span');
-        // Brackets carry their nesting depth so opener and closer land on the same colour.
         span.className =
           token.kind === 'bracket' ? `json-bracket json-bracket-${token.depth}` : `json-${token.kind}`;
-        // textContent, never innerHTML — a string inside a result can't inject markup this way.
+        // hazard: textContent, never innerHTML; a tool result must not inject markup.
         span.textContent = token.text;
         pre.append(span);
       }
@@ -292,17 +216,12 @@ const breadcrumbs = [
       const inputs = Array.from(root.querySelectorAll<HTMLInputElement>('.field-input'));
       const groups = Array.from(root.querySelectorAll<HTMLElement>('.mode-pills'));
       const words = vocabulary(root);
-      // Read back rather than hard-coded: the label is "Run <tool_name>", so the restore after a
-      // call has to put back this button's own words rather than a string kept in the script.
       const runLabel = runButton.textContent ?? 'Run tool';
 
-      // The snippet panel lives outside the console, in the same card.
       const card = root.closest('.tool-card');
       const snippetCode = card?.querySelector('.snippet-frame code') ?? null;
       const copyButton = card?.querySelector<HTMLButtonElement>('.copy-button') ?? null;
 
-      // Idle state. The status word is only made a live region AFTER this swap, so the
-      // Unavailable -> Ready transition on load isn't announced four times over.
       inputs.forEach((input) => (input.disabled = false));
       groups.forEach((group) =>
         group.querySelectorAll<HTMLButtonElement>('.filter-pill').forEach((pill) => (pill.disabled = false))
@@ -312,17 +231,12 @@ const breadcrumbs = [
       note.hidden = true;
       status.textContent = words.idle;
       setPlain(output, words.idleLines, true);
+      // hazard: add role="status" after the idle text is set, or the load swap is announced.
       status.setAttribute('role', 'status');
       status.setAttribute('aria-live', 'polite');
 
-      // Force a layout flush after the enable swap, so the enabled styles are the ones that paint.
-      // On its own this was not enough: the `background` transition still ran for 150ms afterwards,
-      // and axe sampling inside that window scored the button against a blend the page never rests
-      // on. The transition is suppressed in CSS until `data-settled`, set below.
       void runButton.offsetHeight;
 
-      // Two frames: the first schedules the paint of the enabled state, the second runs after it.
-      // Re-enabling transitions any earlier would put them back inside the load swap.
       requestAnimationFrame(() => requestAnimationFrame(() => (root.dataset.settled = 'true')));
 
       function readArgs(): Record<string, unknown> {
@@ -332,8 +246,7 @@ const breadcrumbs = [
           if (!value) continue;
           if (input.dataset.kind === 'number') {
             const parsed = Number(value);
-            // Skip rather than pass NaN: JSON.stringify would render it `null` in the snippet, which
-            // is not a call anyone could paste.
+            // hazard: skip a non-finite number; the snippet would print null, which nobody can paste.
             if (!Number.isFinite(parsed)) continue;
             args[input.dataset.field!] = parsed;
           } else {
@@ -341,17 +254,12 @@ const breadcrumbs = [
           }
         }
         for (const group of groups) {
-          // The choice buttons are toggle buttons, so `aria-pressed` is the selection contract.
           const active = group.querySelector<HTMLButtonElement>('.filter-pill[aria-pressed="true"]');
           if (active) args[group.dataset.field!] = active.dataset.value;
         }
         return args;
       }
 
-      // Keep the snippet honest: it shows the call the Run button would actually make right now, not
-      // a frozen example. Without this the write tool's snippet still said mode "modern" after you
-      // picked "retro" — the one card where the mismatch is most obvious, since the pills also
-      // display the live appearance.
       function syncSnippet() {
         const snippet = buildToolSnippet(tool.name, readArgs());
         if (snippetCode) snippetCode.textContent = snippet;
@@ -382,7 +290,6 @@ const breadcrumbs = [
           const message = error instanceof Error ? `${error.name}: ${error.message}` : String(error);
           status.textContent = words.failed;
           frame.dataset.state = 'error';
-          // Rendered in the panel as prefixed text, never thrown or dialogged.
           setPlain(output, `ERROR  ${tool.name}\n\n${message}`);
         } finally {
           frame.removeAttribute('aria-busy');
@@ -395,14 +302,6 @@ const breadcrumbs = [
       });
     }
 
-    /**
-     * The `set_appearance` choice control: a group of `aria-pressed` toggle buttons.
-     *
-     * NOT A RADIOGROUP, deliberately. Every button is its own tab stop, so there is no roving
-     * tabindex to move and no arrow-key contract to keep — which is also why nothing here takes
-     * focus away from where the visitor put it. The roving-tabindex radiogroup this function used
-     * to carry as a second contract belonged to the legacy tree and went with it.
-     */
     function wirePillGroup(group: HTMLElement) {
       const pills = Array.from(group.querySelectorAll<HTMLButtonElement>('.filter-pill'));
 
@@ -412,8 +311,6 @@ const breadcrumbs = [
           candidate.classList.toggle('is-active', active);
           candidate.setAttribute('aria-pressed', active ? 'true' : 'false');
         });
-        // Bubbles to the console root, which rebuilds the snippet. Covers both ways the selection
-        // moves: a click, and an appearance change from somewhere else on the page.
         group.dispatchEvent(new CustomEvent(FIELD_CHANGE_EVENT, { bubbles: true }));
       }
 
@@ -431,7 +328,6 @@ const breadcrumbs = [
           await navigator.clipboard.writeText(snippet);
           copied = true;
         } catch {
-          // Insecure context, denied permission, or no Clipboard API — say so rather than lie.
           copied = false;
         }
         button.textContent = copied ? 'Copied' : 'Copy failed';
@@ -446,21 +342,15 @@ const breadcrumbs = [
     }
 
     document.addEventListener('astro:page-load', () => {
-      // querySelectorAll rather than querySelector: the loop is what makes the wiring independent
-      // of how many consoles a shell holds and of how many shells a document holds, and it costs
-      // nothing to keep now that the page ships one.
       const shells = document.querySelectorAll<HTMLElement>('[data-module="webmcp"]');
       if (shells.length === 0) return;
 
       const tools = new Map<string, any>(createTools(getIndex).map((tool: any) => [tool.name, tool]));
 
       shells.forEach((shell) => {
-        // The shell's own live region. Found by attribute rather than by id, so the announcement
-        // lands inside the shell being wired whatever the markup around it is called.
         const announcer = shell.querySelector<HTMLElement>('[data-copy-status]');
 
-        // Per-element flags rather than a window global: ClientRouter re-runs this script on every
-        // soft navigation, and returning to /webmcp gives a fresh DOM that must be wired again.
+        // hazard: flag each element, never window; a soft navigation back brings fresh DOM to wire.
         shell.querySelectorAll<HTMLElement>('.tool-console').forEach((root) => {
           if (root.dataset.wired) return;
           const tool = tools.get(root.dataset.tool!);
@@ -469,9 +359,7 @@ const breadcrumbs = [
           root.querySelectorAll<HTMLElement>('.mode-pills').forEach((group) => {
             const { pills, select } = wirePillGroup(group);
 
-            // The mode pills are a STATE DISPLAY as well as an input: the footer toggle and an agent
-            // calling set_appearance both change the appearance without touching them. Initialize from
-            // the real value and re-sync on the change event, or they will show the wrong mode.
+            // hazard: keep the appearance listener; the footer toggle and agents change the mode without the pills.
             const sync = () => {
               const current = getAppearance();
               const match = pills.find((pill) => pill.dataset.value === current);

@@ -57,6 +57,21 @@ export const HAZARDS = [
   'hazard: scripts/lib/html-to-markdown.mjs selects this class to build the .md twins; rename both.',
   'hazard: keep this over-length check; sign_guestbook clamps to MESSAGE_MAX too, so the form refuses what the tool would cut.',
   'hazard: keep the form above the entries; a new entry is prepended, and above the form it would move the form.',
+  'hazard: keep the registered flag; each astro:page-load run would otherwise register the tools again.',
+  'hazard: ship pills at the schema default; with JavaScript off the example value shows a false state.',
+  'hazard: keep this description between 120 and 155 characters.',
+  'hazard: ship every control disabled; if the script fails, no control looks live and does nothing.',
+  'hazard: textContent, never innerHTML; a tool result must not inject markup.',
+  'hazard: add role="status" after the idle text is set, or the load swap is announced.',
+  'hazard: skip a non-finite number; the snippet would print null, which nobody can paste.',
+  'hazard: flag each element, never window; a soft navigation back brings fresh DOM to wire.',
+  'hazard: keep the appearance listener; the footer toggle and agents change the mode without the pills.',
+  "hazard: the page's script finds these controls by class and data- attribute; rename both together.",
+  'hazard: keep scrollLabel on this table; it makes the wrapper a keyboard-reachable scroll region.',
+  'hazard: keep these two --json overrides; the shipped values were tuned for a different ground.',
+  'hazard: keep overflow-wrap on th too; fixed columns otherwise spill header words past the page.',
+  'hazard: keep tabindex on the output pane; its max-height makes it a scroll region.',
+  'hazard: keep auto layout and max-content below 720px; without them cell words break at 320px.',
 ];
 
 const PREFIXES = ['platform:', '@ts-', 'page-load-exempt:'];

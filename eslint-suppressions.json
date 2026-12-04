@@ -4,11 +4,6 @@
       "count": 1
     }
   },
-  "src/components/WebMCP.astro": {
-    "comments/comment-allow-list": {
-      "count": 6
-    }
-  },
   "src/components/audit/AuditBody.astro": {
     "comments/comment-allow-list": {
       "count": 8
@@ -20,11 +15,6 @@
   "src/components/audit/AuditHero.astro": {
     "comments/comment-allow-list": {
       "count": 2
-    }
-  },
-  "src/components/webmcp/WebmcpBody.astro": {
-    "comments/comment-allow-list": {
-      "count": 6
     }
   },
   "src/lib/agent-traffic.mjs": {
@@ -45,9 +35,6 @@
   "src/pages/webmcp/index.astro": {
     "@typescript-eslint/no-explicit-any": {
       "count": 7
-    },
-    "comments/comment-allow-list": {
-      "count": 69
     },
     "no-useless-assignment": {
       "count": 1
