@@ -1,67 +1,4 @@
 ---
-/**
- * /audit — the first door onto the agent-readiness audit that a person can walk through.
- *
- * Every other way to run this audit is agent-shaped: a CLI, an MCP client, an A2A client. This is
- * a form. A visitor pastes an address, the server runs the fast tier, and the browser lands on a
- * report at a URL they can share.
- *
- * **A GET never visits the target.** That is the load-bearing property of the whole design and the
- * reason the POST answers with a 303 rather than rendering the report itself: the URL that carries
- * a report is a URL strangers will paste into chat clients, and every link-preview bot that
- * follows one must cost the audited site nothing. A GET reads a pointer from the store and reads
- * the run back; it opens no connection to the origin it is reporting on, whoever asks and however
- * often.
- *
- * **It is an on-demand route that imports the Steward workspace, and the rule
- * (root CLAUDE.md, Steward section) says such a route has to say why.** Here is why: this page
- * runs the same audit `/mcp` runs, through the same `agent-audit/fast` entry, with the same
- * budget, the same standalone-activity path and the same in-function fallback
- * (src/lib/fast-audit.mjs). The card's decision 3 settles it — the route is a further consumer of
- * the existing entry and no new entry is added. The alternative would be a second auditor on the
- * site, which is the one thing this page must not be: a report a person reads here and a report an
- * agent reads through `/mcp` have to be the same document from the same run, or the page is a
- * demo rather than a door.
- *
- * **It is in `config.matcher` in middleware.ts as a negotiable page, and as nothing else.** The
- * matcher is a closed whitelist — every entry has to be a negotiable page, an on-demand path, an
- * agent surface or a retired URL, and a test holds that. This page was outside it entirely until
- * the markdown twin shipped on 2026-09-06, because joining as a negotiable page would have had the
- * middleware fetch an `/audit.md` sibling that did not exist; src/pages/audit.md.ts is that
- * sibling, so `/audit` and `/audit/` are both in `NEGOTIABLE_PAGE_MATCHER` now and `/audit.md` is
- * in `CURATED_SIBLINGS`.
- *
- * The other two ways in are still refused, and both refusals are load-bearing. As an *on-demand
- * path* it would be worse than useless: `canonicalOnDemandPath` exists to strip the query string,
- * and this page's query string is the report, so every report URL would 308 to the empty form.
- * And **the slash normalisation the matcher brings would 308 a form POST**, which is survivable
- * here only because both forms in AuditBody.astro post to `/audit/` with the slash already on it —
- * a POST to `/audit` would be redirected, and a client that does not re-issue a POST after a 308
- * would lose the submission. The page is still reachable at both shapes (the adapter registers
- * `^/audit/?$` for every on-demand page) and the slash form is still the canonical one, in the
- * sitemap and in the `<link rel="canonical">` Layout emits.
- *
- * **The three states, and what decides each.**
- *
- * | Request | What happens |
- * |---|---|
- * | `GET /audit/` | the form, empty |
- * | `GET /audit/?url=…` | the remembered report, or the form with the address in it and no message |
- * | `POST /audit/` | count it, run it, remember it, 303 to the report |
- *
- * A GET that finds nothing renders no message at all, by decision (Matt, 2026-09-05): the page
- * states no retention period, no expiry, and nothing about other callers' runs. Over-surfacing is
- * a security question as well as a noise one.
- *
- * **The four error states each answer with their own status code**, with the page as the body:
- * 429 with `Retry-After` when the limiter refuses, 400 for an address that cannot be audited, 502
- * when the site did not answer, 504 when the run spent its budget. A 200 carrying an apology would
- * be a lie to every non-browser client that ever fetches one of these URLs.
- *
- * The script that swaps the button to "Running…" is build 2's, and the page is built so that it is
- * an enhancement rather than a repair: the live region is in the markup from first paint, empty,
- * and without any script at all the browser's own loading indicator is the whole story.
- */
 import Layout from '../layouts/Layout.astro';
 import AuditHero from '../components/audit/AuditHero.astro';
 import AuditBody from '../components/audit/AuditBody.astro';
@@ -84,12 +21,7 @@ import { markdownSiblingFor } from '../lib/markdown-negotiation.mjs';
 
 export const prerender = false;
 
-/**
- * One line per request, with the outcome as a token rather than as prose — the same shape the
- * `[mcp]`, `[a2a]` and `[agent-surface]` lines take, so whatever eventually reads these never has
- * to parse a sentence. No IP: the limiter holds a keyed hash of one for an hour and nothing else
- * on this site records one at all.
- */
+// hazard: never log the caller's IP address.
 function log(fields: Record<string, string | number>) {
   console.log(
     `[audit] ${Object.entries(fields)
@@ -100,27 +32,10 @@ function log(fields: Record<string, string | number>) {
 
 const runAudit = createSiteFastAudit({ log: (fields) => log(fields) });
 
-/**
- * The prose fragments `classifyRunFailure` matches a finished run on, from the auditor that wrote
- * them. See src/lib/audit-report.mjs for why they are handed over rather than imported there.
- */
 const FAILURE_MARKERS = { ...RUN_FAILURE_MARKERS, ...BLOCKED_REASON_MARKERS };
 
-/** How long a read of a finished activity's result may take before the page gives up on it. */
 const RESULT_DEADLINE_MS = 5_000;
 
-/**
- * The finished result of a standalone activity, or `null`.
- *
- * `client.activity.getHandle(id).result()` is the same read src/lib/mcp-fast-standalone.mjs makes
- * when a start is refused because the hour's ID already completed — the dedup read, used here for
- * a second purpose: this page's pointer names an activity, and the activity holds the document.
- *
- * Every failure is a null and the visitor sees the form with their address in it. A namespace that
- * has aged the run out, a connection that will not open, a deployment with no Temporal at all: all
- * of them are "there is no report to show", which is the one thing the page can say about any of
- * them without inventing a fact about retention.
- */
 async function readActivityResult(activityId: string) {
   try {
     const client = await getClient();
@@ -138,7 +53,6 @@ async function readActivityResult(activityId: string) {
 const now = new Date();
 const method = Astro.request.method;
 
-/** The whole of what the template renders, filled in by whichever branch below runs. */
 let address = '';
 let markdownQuery = '';
 let report: ReturnType<typeof reportView> | null = null;
@@ -148,11 +62,7 @@ if (method === 'POST') {
   const form = await Astro.request.formData();
   address = String(form.get('url') ?? '').trim();
 
-  // Before the audit, never after: a refused caller must cost this site nothing at the target's
-  // origin, and a caller cannot hold ten slow audits open by never letting one finish. Same key,
-  // same caps and the same shared counters as /mcp — a visitor here and an agent there are the
-  // same caller spending the same budget, which is the only honest arrangement when both run the
-  // same auditor from the same addresses.
+  // hazard: rate-limit before the audit; a refused caller must cost the target site nothing.
   const verdict = await checkRateLimit({ ip: clientIpFrom(Astro.request.headers), tier: 'fast' });
   if (!verdict.allowed) {
     const retryAt = new Date(now.getTime() + verdict.retryAfterSeconds * 1000);
@@ -191,16 +101,7 @@ if (method === 'POST') {
       if (kind) {
         failure = errorView(kind, { origin });
       } else {
-        // Which half of the envelope is written depends on where the run happened, and the two are
-        // not interchangeable: an activity's result can be read back from the namespace, and an
-        // in-function run exists nowhere but in this request. See src/lib/audit-pointer.mjs.
-        //
-        // THE ACTIVITY ID IS THE RUNNER'S OWN, carried out on `tool.activityId`. Rebuilding it here
-        // from the origin and this request's clock gave the same answer as the runner for every
-        // request but the one that matters: a run that starts at 13:59 and finishes at 14:00 is
-        // named for the 13:00 bucket and was remembered under the 14:00 one, so the redirect landed
-        // on a report that read back as nothing. A value threaded out of the one place that built
-        // it cannot be wrong about which hour it belongs to.
+        // hazard: keep the runner's tool.activityId; a rebuilt one names the wrong hour across a boundary.
         const activityId = audit.tool?.activityId;
         const remembered =
           activityId && (toolPath === 'standalone' || toolPath === 'standalone-shared')
@@ -214,22 +115,11 @@ if (method === 'POST') {
     }
   }
 } else {
+  // hazard: a GET never visits the audited site; link-preview bots follow report URLs.
   const asked = Astro.url.searchParams.get('url');
 
   if (!asked) {
-    // THE BARE FORM IS BUILD-TIME DATA IN AN ON-DEMAND ROUTE, so the edge may keep it.
-    //
-    // Nothing on this shape is per-request: the H1, the statement, the empty field, the note line
-    // and the fifteen check rows all come from src/data/audit-copy.mjs and
-    // src/data/steward-audit-checks.mjs, both compiled into the bundle. It answered
-    // `max-age=0, must-revalidate` until 2026-09-06, which made every visit to the form a function
-    // invocation for a page that could not differ between two of them.
-    //
-    // An hour rather than a day, because a deployment is the only thing that changes this page and
-    // an hour bounds how long a stale check list can outlive one. It is set HERE and not on the
-    // three other shapes deliberately: a filled form and the four error states are all answers
-    // about one address, and two of them carry a status code that must never be held at the edge
-    // for a second visitor.
+    // hazard: cache the bare form here only; a filled form and the error states must not be held at the edge.
     Astro.response.headers.set('Cache-Control', 'public, s-maxage=3600, stale-while-revalidate=60');
   }
 
@@ -240,19 +130,12 @@ if (method === 'POST') {
     try {
       origin = originFor(asked, normaliseTarget);
     } catch {
-      // A GET can carry an unauditable address too — a shared link, a typed URL, a crawler
-      // guessing. It is the same answer as on a POST and it costs the same nothing: this branch
-      // opens no connection either.
       failure = errorView('bad-address');
       log({ path: '/audit', http: 'GET', outcome: 'bad-address', status: 400 });
     }
 
     if (origin) {
-      // The fixture is the accessibility suite's and local preview's, and `!process.env.VERCEL` is
-      // what makes "never a deployment's" structural rather than a promise about who sets which
-      // variable. Vercel sets VERCEL=1 on every deployment, preview and production alike, so a
-      // stray AUDIT_REPORT_FIXTURE in a project's environment store cannot make this site publish
-      // an invented report about somebody else's origin. See src/lib/audit-fixture.mjs.
+      // hazard: keep the VERCEL check; a deployment must never publish the invented fixture report.
       const audit =
         process.env.AUDIT_REPORT_FIXTURE === '1' && !process.env.VERCEL
           ? fixtureAudit({ now, origin })
@@ -264,35 +147,30 @@ if (method === 'POST') {
 
       if (audit) {
         report = reportView(audit, now);
-        // The report is immutable for the rest of its hour and gains a Run again button at the top
-        // of the next one, so the edge may hold it exactly that long. This is what bounds the store
-        // reads a shared link can cost: the second and every later visitor inside the hour is
-        // served by the CDN.
+        // hazard: cache a report only to the end of its hour; Run again appears then.
         Astro.response.headers.set(
           'Cache-Control',
           `public, s-maxage=${secondsLeftInHour(now)}, stale-while-revalidate=60`
         );
         log({ path: '/audit', http: 'GET', outcome: 'report', origin });
       } else {
+        // hazard: a GET that finds nothing renders no message about retention, expiry or other callers.
         log({ path: '/audit', http: 'GET', outcome: 'no-report', origin });
       }
     }
   }
 }
 
+// hazard: each failure answers with its own status code, never 200.
 if (failure) Astro.response.status = failure.status;
 
-/** The check catalogue for the empty page, grouped the way the report groups its rows. */
 const byGroup = GROUPS.map((group) => ({
   ...group,
   checks: STEWARD_FAST_CHECKS.filter((check) => check.category === group.id),
 }));
 
-// From the copy module rather than written here, so this page and src/pages/audit.md.ts cannot
-// come to describe the same URL differently.
 const title = PAGE_TITLE;
-// The `<title>` is what a full-page form post announces, so it names the answer: the audited host
-// on a report, the failure's own heading on a failure, the form's title otherwise.
+// hazard: the title names the outcome; a screen reader announces it after the form post.
 const seoTitle = report
   ? `Audit of ${new URL(report.origin).host}`
   : failure
@@ -300,19 +178,11 @@ const seoTitle = report
     : PAGE_SEO_TITLE;
 const description = PAGE_DESCRIPTION;
 
-// The head link names the document negotiation would serve for this same URL. The path comes from
-// the negotiation map, so the link and the sibling the middleware serves cannot drift; on this page
-// the query string is the report, so it rides along. Layout wants the prop absent rather than null.
+// hazard: keep the query on the markdown link; on this page the query is the report.
 const markdownSibling = markdownSiblingFor('/audit/');
 const markdownUrl = markdownSibling ? `${markdownSibling}${markdownQuery}` : undefined;
 
-/**
- * A rendered report is `noindex`, the bare page is not.
- *
- * The report is about somebody else's site and it is true of one hour; indexing it would put this
- * site's name on a verdict about a stranger's, at a URL that outlives the run behind it. The form
- * is the page worth finding.
- */
+// hazard: keep a report noindex; it is a verdict on somebody else's site.
 const noindex = Boolean(report);
 ---
 

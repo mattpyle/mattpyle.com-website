@@ -1,52 +1,4 @@
 ---
-/**
- * Everything below the /audit hero: the form, the four error callouts, and the report
- * (design_handoff_audit/README.md, "Screens"; every string from
- * docs/projects/audit-page/content-inventory.md).
- *
- * TWO SHAPES, ONE COMPONENT. With a report it renders the report; without one it renders the form,
- * with the address in the field if there is one and with a callout above it if the run failed. The
- * two shapes share the H1 in the hero and nothing else, and they are one component because they
- * are one page: a visitor arrives at the form, submits it, and lands back here with the report,
- * and a second component would be a second copy of the page furniture that surrounds both.
- *
- * NOTHING HERE WRITES A SENTENCE. The page's own words are src/data/audit-copy.mjs, which is the
- * content inventory as code and is what makes "the page says what the inventory says" a test
- * rather than a promise. Everything a run contributes — check titles, observed lines, fixes,
- * evidence, notes — comes off the result document through src/lib/audit-report.mjs and is never
- * touched here.
- *
- * THREE STATUS WORDS. Pass, Fail, N/A, with `not-applicable` and `not-judged` merged on the page
- * and kept apart in the JSON (Matt, 2026-09-05). THE WORD IS ALWAYS PRESENT and the fill repeats
- * it: colour reinforces a status here and never carries it, which is the one place this site
- * departs from /scorecard's stricter "colour carries no state at all" rule, by decision.
- *
- * THE ERROR CALLOUT IS NOT A RED FIELD. Surface ground, a 1px rule and a 3px `--agents` left
- * border — the site's existing callout idiom (`global.css`, the blockquote block) — with the title
- * in ink at h2 size and the body at 20px. No red, no icon, no exclamation. The register is the
- * scorecard's: an instrument, courteous where it talks about somebody else's site.
- *
- * THE LIVE REGION IS IN THE MARKUP FROM FIRST PAINT, EMPTY, on both forms. The script at the foot
- * of this file writes into it while a request is in flight; until then it is an empty
- * `role="status"` line reserving its own height, because a live region inserted at the moment it
- * has something to say is a live region a screen reader has not been watching. The report's Run
- * again button carries its own, because it is the identical POST and a visitor who runs it from
- * there is owed the identical announcement.
- *
- * THE FORM SITS ON THE PAGE GROUND WITH NO CARD and a white input (card decision 11). The input's
- * border is `--control-border` rather than `--rule`: `--rule` on white is under 3:1 and fails
- * non-text contrast for a control boundary, and this is the site's first modern text input.
- *
- * THE ADDRESS FORM IS A WEBMCP TOOL, DECLARED IN MARKUP. Three attributes and no script; see the
- * comment above the form for what Chrome does with them and what was measured.
- *
- * RETRO IS A FULL RE-SKIN as of 2026-09-06 (src/styles/retro.css, the /audit block): Comic Sans
- * display with no rule under the H1, maroon headings over dotted rules, Georgia body, Verdana for
- * the two controls, Courier for machine facts, ridge and outset frames, no radii. It changes
- * colour, type, borders and backgrounds only — every box, row and breakpoint below is shared, and
- * `npm run sweep:retro` is what proves no element of this page still resolves a modern colour
- * token or a modern face.
- */
 import {
   AGENT,
   COUNTS,
@@ -122,6 +74,7 @@ interface Props {
 const { address, failure, report, byGroup } = Astro.props;
 ---
 
+{/* hazard: retro.css restyles this markup under its data-module; rename the attribute and the retro styles stop matching. */}
 <div class="audit-body" data-module="audit">
   {failure && (
     <section class="rd-section band band--callout" aria-labelledby="audit-error">
@@ -134,42 +87,10 @@ const { address, failure, report, byGroup } = Astro.props;
 
   {!report && (
     <>
-      {/*
-        A div, not a section: this band carries no heading, and an unnamed <section> is a region
-        with no name, which is worse for a screen reader than no region at all. The same call every
-        hero on this site makes.
-      */}
       <div class="rd-section band band--form">
-        {/*
-          DECLARED AS A WEBMCP TOOL, IN MARKUP AND NOTHING ELSE.
-
-          `toolname` and `tooldescription` on the form and `toolparamdescription` on the input are
-          the whole registration: measured on Chrome 152.0.7977.76 against production on
-          2026-09-06, Chrome reads them, builds the input schema from the form's own controls
-          (`required` on the field becomes `required` in the schema, `toolparamdescription` becomes
-          the property's description) and lists the tool from `document.modelContext.getTools()`
-          beside the six the site registers imperatively. A form with no `toolname` registers
-          nothing, and removing the form deregisters the tool.
-
-          So there is no script here, and that is the point: this is the site's first tool that is
-          a page rather than a function, and a browser without the API sees an ordinary form —
-          which is the same form the visitor uses, running the same audit through the same limiter
-          and the same budget. There is no second door.
-
-          It exists only on this page and only on this shape. A rendered report carries the Run
-          again form instead, which is deliberately not declared: its address field is a hidden
-          input with one fixed value, so a tool built from it would advertise a parameter that
-          cannot honestly be set.
-
-          A FULL-PAGE POST, NOT A ROUTER ONE. `data-astro-reload` keeps the ClientRouter out of
-          this submit. Handled by the router, the POST and its 303 go by fetch and leave a history
-          entry that Chrome 152 with WebMCP on refuses on back: the renderer is killed for a
-          malformed IPC (`RESULT_CODE_KILLED_BAD_MESSAGE`), reproduced 2026-09-11, and the tab has
-          to be closed. A real navigation is also what src/lib/audit-running-state.mjs was written
-          for — its `pageshow` undo of the "Running…" button only fires when the browser restores
-          this document from the back/forward cache, which a router-driven back never does. The
-          cost is the view transition on this one navigation, which the page does not need.
-        */}
+        {/* hazard: post to /audit/ with the slash; the middleware's slash redirect can lose a POST. */}
+        {/* hazard: these tool attributes register a WebMCP tool; leave the Run again form without them. */}
+        {/* hazard: keep data-astro-reload; after a router submit, back can kill a Chrome tab with WebMCP. */}
         <form
           class="audit-form"
           method="post"
@@ -198,11 +119,6 @@ const { address, failure, report, byGroup } = Astro.props;
             />
             <Button type="submit" data-audit-submit>{FORM.button}</Button>
           </div>
-          {/*
-            Present and empty from first paint. The script writes FORM.runningStatus here on
-            submit; with no script this line reserves its height and says nothing, and the
-            browser's own loading indicator is the whole story.
-          */}
           <p class="run-status" role="status" aria-live="polite" data-audit-status></p>
         </form>
 
@@ -242,23 +158,13 @@ const { address, failure, report, byGroup } = Astro.props;
             <p class="run-stamp">
               {REPORT.ran(report.ranDate, report.ranTime)} · {REPORT.took(report.requests, report.seconds)}
             </p>
-            {/*
-              A report run inside the current UTC hour is the report a fresh run would return —
-              the hour is the deduplication bucket the standalone activity ID uses — so Run again
-              is offered only outside it. Its own form, posting the origin, so it is the same
-              request the field above makes — and `data-astro-reload` for the same reason the
-              address form carries it, in the docblock above that form.
-            */}
+            {/* hazard: post to /audit/ with the slash; the middleware's slash redirect can lose a POST. */}
+            {/* hazard: keep data-astro-reload; after a router submit, back can kill a Chrome tab with WebMCP. */}
             {report.aged && (
               <form method="post" action="/audit/" class="rerun" data-astro-reload data-audit-form>
                 <input type="hidden" name="url" value={report.origin} />
                 <Button type="submit" data-audit-submit>{REPORT.rerun}</Button>
-                {/*
-                  The same empty live region the form on the other shape carries, for the same
-                  reason: this is the identical POST, and a visitor who runs it from here is owed
-                  the identical announcement. A region inserted at the moment it has something to
-                  say is a region no screen reader has been watching.
-                */}
+                {/* hazard: ship the status region empty in the markup; a region inserted late is not announced. */}
                 <p class="run-status" role="status" aria-live="polite" data-audit-status></p>
               </form>
             )}
@@ -368,11 +274,6 @@ const { address, failure, report, byGroup } = Astro.props;
           <ul class="agent-lines" role="list">
             <li>{AGENT.mcp(report.origin)}</li>
             <li>{AGENT.a2a(report.origin)}</li>
-            {/*
-              True since src/pages/audit.md.ts shipped, and rendered for the first time in the same
-              change. Build 1 left it out rather than print a claim about markdown on the page whose
-              subject is whether a site keeps that kind of claim.
-            */}
             <li>{AGENT.markdown}</li>
           </ul>
           <p class="report-generated">
@@ -385,9 +286,6 @@ const { address, failure, report, byGroup } = Astro.props;
 </div>
 
 <style>
-  /* ── Shared band furniture ─────────────────────────────────────────────────
-     The same convention /steward uses: every h2 is followed by one full-width
-     hairline, carried by `.band-body` so a new band cannot forget it. */
   .band { padding-top: 76px; }
 
   .band--callout,
@@ -407,9 +305,6 @@ const { address, failure, report, byGroup } = Astro.props;
     padding-top: 26px;
   }
 
-  /* ── The error callout ─────────────────────────────────────────────────────
-     The site's existing callout idiom: surface ground, 1px rule, 3px coloured
-     left border. No red field and no icon — the word is the whole message. */
   .callout {
     max-width: 640px;
     padding: 22px 26px;
@@ -436,8 +331,6 @@ const { address, failure, report, byGroup } = Astro.props;
     color: var(--ink-2);
   }
 
-  /* ── The form ──────────────────────────────────────────────────────────────
-     No card: it sits on the page ground with a white input (card decision 11). */
   .audit-form {
     display: flex;
     flex-direction: column;
@@ -458,12 +351,10 @@ const { address, failure, report, byGroup } = Astro.props;
 
   .field-row :global(.text-field) { flex: 1; }
 
-  /* Reserved from first paint so the line appearing does not move the page.
-     No transition and no animation: text that fades in is text the axe CLI can
-     read mid-fade and fail for contrast, and this line is announced rather than
-     revealed. */
+  /* hazard: never animate this line; the axe CLI reads text mid-fade and fails contrast. */
   .run-status {
     margin: 0;
+    /* hazard: this keeps the box's size when the script runs, so the page cannot shift under the reader. */
     min-height: 15px;
     font-family: var(--font-mono-plex);
     font-size: 15px;
@@ -479,11 +370,6 @@ const { address, failure, report, byGroup } = Astro.props;
     color: var(--ink-6);
   }
 
-  /* UNDERLINED, and it has to be. This is the page's one link inside a run of
-     text, and `--agents` against the `--ink-6` around it is under 3:1 — which
-     is axe's `link-in-text-block` and the design system's own rule that colour
-     never carries state alone. The treatment is `.prose a`'s: a hairline
-     underline that darkens to the link's own colour on hover. */
   .form-note a {
     color: var(--agents);
     text-decoration: underline;
@@ -500,7 +386,6 @@ const { address, failure, report, byGroup } = Astro.props;
     }
   }
 
-  /* ── Group grids: the check catalogue and the report's own rows ───────────── */
   .band-body--groups {
     display: flex;
     flex-direction: column;
@@ -537,9 +422,6 @@ const { address, failure, report, byGroup } = Astro.props;
     color: var(--ink-6);
   }
 
-  /* ── The status mark ───────────────────────────────────────────────────────
-     The WORD is the status. The fill repeats it, and is deliberately none of
-     the four section colours so a status can never read as a section. */
   .mark {
     display: inline-block;
     padding: 3px 9px;
@@ -564,8 +446,6 @@ const { address, failure, report, byGroup } = Astro.props;
     color: var(--paper);
   }
 
-  /* ── The report header ─────────────────────────────────────────────────────
-     The run line, the optional Run again button, the passed count. */
   .run-line {
     display: flex;
     flex-wrap: wrap;
@@ -581,8 +461,6 @@ const { address, failure, report, byGroup } = Astro.props;
     color: var(--ink-4);
   }
 
-  /* A column, so the live region under the button takes its own line rather
-     than stretching the run line's centred row. */
   .rerun {
     display: flex;
     flex-direction: column;
@@ -601,8 +479,6 @@ const { address, failure, report, byGroup } = Astro.props;
     border-bottom: 1px solid var(--rule-2);
   }
 
-  /* ── The counts grid ───────────────────────────────────────────────────────
-     Three columns with a left rule each, inside a rule top and bottom. */
   .counts {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -644,9 +520,6 @@ const { address, failure, report, byGroup } = Astro.props;
     font-variant-numeric: tabular-nums;
   }
 
-  /* ── Fixes ─────────────────────────────────────────────────────────────────
-     Ranked high to low, each row the fix on the left and its evidence on the
-     right, with a rule under it. */
   .fixes-none {
     margin: 0;
     font-size: 19px;
@@ -703,7 +576,6 @@ const { address, failure, report, byGroup } = Astro.props;
 
   .fix-evidence :global(.code-panel + .code-panel) { margin-top: 12px; }
 
-  /* ── Notes, the agent block and the footer line ───────────────────────────── */
   .notes,
   .agent-lines {
     list-style: none;
@@ -740,7 +612,6 @@ const { address, failure, report, byGroup } = Astro.props;
     color: var(--ink-6);
   }
 
-  /* ── One collapse, at the sitewide 720px ─────────────────────────────────── */
   @media (max-width: 720px) {
     .band { padding-top: 56px; }
 
@@ -749,7 +620,6 @@ const { address, failure, report, byGroup } = Astro.props;
 
     .callout h2 { font-size: 24px; }
 
-    /* The input and the button stack full width, both past the 44px tap target. */
     .field-row { flex-direction: column; }
 
     .audit-form :global(.btn),
@@ -775,7 +645,6 @@ const { address, failure, report, byGroup } = Astro.props;
       border-top: 0;
     }
 
-    /* The disclosure moves under the fix. */
     .fix {
       grid-template-columns: minmax(0, 1fr);
       gap: 18px;
@@ -785,18 +654,10 @@ const { address, failure, report, byGroup } = Astro.props;
 <script>
   import { wireRunningState } from '../../lib/audit-running-state.mjs';
 
-  /**
-   * The running state (src/lib/audit-running-state.mjs, which is where the reasoning lives).
-   *
-   * AN ASTRO <script>, NEVER A RAW INLINE ONE — the rule WebMCP.astro states: security.csp in
-   * astro.config.mjs hashes this file into the meta CSP script-src, and an inline script carries
-   * no hash and is blocked.
-   *
-   * Per-element rather than a window flag: ClientRouter re-runs this script on every soft
-   * navigation, and the form it wired may have been replaced by a fresh one.
-   */
+  // hazard: author this as a bundled Astro script; the CSP blocks an unhashed inline one.
   document.addEventListener('astro:page-load', () => {
     document.querySelectorAll<HTMLFormElement>('[data-audit-form]').forEach((form) => {
+      // hazard: flag each element, never window; a soft navigation back brings fresh DOM to wire.
       if (form.dataset.wired) return;
       form.dataset.wired = 'true';
       wireRunningState(form, window);

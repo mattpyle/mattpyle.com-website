@@ -8,7 +8,7 @@ mattpyle.com is a personal site and a testbed for emerging web standards (WebMCP
 
 ## Rules
 
-- No prerendered page imports from the Steward workspace. An on-demand route that does says why in its docblock, and a third exports entry needs its own argument and a packaging test.
+- No prerendered page imports from the Steward workspace. `tests/steward-importers.test.mjs` holds that and names the on-demand pages that do; a new one needs its own argument in the pull request. A third exports entry needs its own argument and a packaging test.
 - The CSP lives in `vercel.json` and `astro.config.mjs` together. `default-src` belongs only in the Astro policy; the reason is the comment in `astro.config.mjs`.
 - A new private path goes into `.gitignore` and the `private-paths` job of `.github/workflows/security-scan.yml` in one change.
 - PR bodies and commit messages are public and short: what changed, why in the code's own terms, the check evidence. No references to private files, no process narrative.

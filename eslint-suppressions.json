@@ -5,16 +5,8 @@
     }
   },
   "src/components/audit/AuditBody.astro": {
-    "comments/comment-allow-list": {
-      "count": 8
-    },
     "no-redeclare": {
       "count": 1
-    }
-  },
-  "src/components/audit/AuditHero.astro": {
-    "comments/comment-allow-list": {
-      "count": 2
     }
   },
   "src/lib/agent-traffic.mjs": {
@@ -25,11 +17,6 @@
   "src/lib/markdown-images.mjs": {
     "no-useless-escape": {
       "count": 5
-    }
-  },
-  "src/pages/audit.astro": {
-    "comments/comment-allow-list": {
-      "count": 55
     }
   },
   "src/pages/webmcp/index.astro": {
