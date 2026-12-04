@@ -75,6 +75,12 @@ jobs:
             /writing/accessibility-and-ai/ --find '← aria-current="true"' \
             /writing/accessibility-and-ai/ --find '← the live region firing' 2>&1 | tee evidence/look-a2.log
 
+      - name: More passes, no system package
+        run: |
+          for i in $(seq 3 8); do
+            npm run look -- --label a$i-nodeps / /writing/accessibility-and-ai/               /writing/accessibility-and-ai/ --find '← aria-current="true"'               /writing/accessibility-and-ai/ --find '← the live region firing'
+          done
+
       - name: install-deps
         run: time npx playwright install-deps chromium 2>&1 | tee evidence/install-deps.log
 
@@ -92,6 +98,12 @@ jobs:
 
       - name: Fonts B
         run: node scripts/stw731-fonts.mjs evidence/fonts-b.json $AIM_PATHS
+
+      - name: More passes, after install-deps
+        run: |
+          for i in $(seq 2 6); do
+            npm run look -- --label b$i-deps / /writing/accessibility-and-ai/               /writing/accessibility-and-ai/ --find '← aria-current="true"'               /writing/accessibility-and-ai/ --find '← the live region firing'
+          done
 
       - name: Keep the pictures
         if: always()
