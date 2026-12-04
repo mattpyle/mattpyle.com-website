@@ -68,7 +68,6 @@ export const HAZARDS = [
   'hazard: keep tabindex on the output pane; its max-height makes it a scroll region.',
   'hazard: keep auto layout and max-content below 720px; without them cell words break at 320px.',
   'hazard: a GET never visits the audited site; link-preview bots follow report URLs.',
-  'hazard: never add /audit to the on-demand paths; they strip the query string, which is the report.',
   'hazard: a GET that finds nothing renders no message about retention, expiry or other callers.',
   'hazard: each failure answers with its own status code, never 200.',
   "hazard: never log the caller's IP address.",

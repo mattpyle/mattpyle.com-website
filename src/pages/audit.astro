@@ -19,7 +19,6 @@ import { STEWARD_FAST_CHECKS } from '../data/steward-audit-checks.mjs';
 import { GROUPS } from '../lib/audit-report.mjs';
 import { markdownSiblingFor } from '../lib/markdown-negotiation.mjs';
 
-// hazard: never add /audit to the on-demand paths; they strip the query string, which is the report.
 export const prerender = false;
 
 // hazard: never log the caller's IP address.
