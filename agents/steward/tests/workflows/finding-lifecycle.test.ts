@@ -622,6 +622,7 @@ test('a check fails on production: the run parks at verify, says so once on the 
     assert.equal(mocks.seen.verification?.verification.status, 'reopened', 'the child wrote the file reopened');
     const memo = (await handle.describe()).memo as Record<string, unknown> | undefined;
     assert.match(String(memo?.waitsFor), /^parked at verify \(checks failed\): Production at m1 failed/);
+    await untilRecorded(() => mocks.seen.comments.length > 0, 'the park comment');
     assert.equal(mocks.seen.comments.length, 1, 'one comment on the PR');
     assert.equal(mocks.seen.comments[0].prUrl, PR_1);
     assert.match(mocks.seen.comments[0].body, /^Steward verified this fix on production, and a check failed\./);
@@ -644,6 +645,7 @@ test('a check fails on production: the run parks at verify, says so once on the 
   });
 
   assert.equal(result.outcome, 'resolved');
+  assert.equal(mocks.seen.comments.length, 1, 'neither resume added a comment');
   assert.equal(mocks.calls.at(-1), 'writeFindingVerification:resolved');
   assert.equal(mocks.calls.filter((c) => c === 'openFixIssue').length, 1, 'no second fix was opened by the run');
 });
@@ -709,6 +711,7 @@ test('a broken check parks the run, and a fix Update starts a second attempt in 
     const handle = await startApproved('broken');
     const parked = await untilState(handle, (s) => s.step === 'parked', 'parked');
     assert.equal(parked.parked?.kind, 'checks-broken');
+    await untilRecorded(() => mocks.seen.comments.length > 0, 'the park comment');
     assert.match(mocks.seen.comments[0].body, /^Steward could not verify this fix: a check of the finding is broken or invalid\./);
 
     broken = false;
@@ -1052,6 +1055,15 @@ async function untilState(
     if (ready(state)) return state;
     if (Date.now() > deadline) assert.fail(`the run never reached ${what}; it is at ${state.step}`);
     await new Promise((r) => setTimeout(r, everyMs));
+  }
+}
+
+/** Polls until a mock has recorded `what`: a state query can answer before the activity of that step has run. */
+async function untilRecorded(recorded: () => boolean, what: string, limitMs = 30_000): Promise<void> {
+  const deadline = Date.now() + limitMs;
+  while (!recorded()) {
+    if (Date.now() > deadline) assert.fail(`no mock recorded ${what} within ${limitMs / 1000} s`);
+    await new Promise((r) => setTimeout(r, 20));
   }
 }
 
@@ -1602,6 +1614,7 @@ test('a park comment that failed is posted at the next park of its kind, and one
       (s) => s.step === 'parked' && mocks.calls.filter((c) => c === 'writeFindingVerification:reopened').length === 3,
       'parked a third time',
     );
+    await idle(handle);
     await handle.terminate('test over');
   });
   assert.equal(comments, 2, 'tried twice, posted once');
