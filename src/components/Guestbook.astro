@@ -432,11 +432,13 @@ import TextField from './TextField.astro';
         'browsing data wipes it.';
     });
 
-    document.addEventListener(GUESTBOOK_CHANGE_EVENT, ((event: CustomEvent<{ entry: Entry }>) => {
+    const onAgentEntry = ((event: CustomEvent<{ entry: Entry }>) => {
       if (event.detail?.entry?.source !== 'agent') return;
       justAdded = event.detail.entry.number;
       renderEntries(entries!);
-    }) as EventListener);
+    }) as EventListener;
+    document.addEventListener(GUESTBOOK_CHANGE_EVENT, onAgentEntry);
+    document.addEventListener('astro:before-swap', () => document.removeEventListener(GUESTBOOK_CHANGE_EVENT, onAgentEntry), { once: true });
   }
 
   // hazard: keep the wired flag; each astro:page-load run would otherwise bind a second listener.
