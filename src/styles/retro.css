@@ -505,16 +505,16 @@ html[data-appearance='retro'] .retro-footer-badges span {
    written against the inner class alone ties and loses. Drop the prefix from
    any rule below and the component's modern value silently comes back. */
 
-/* ── Hero ──────────────────────────────────────────────────────────────
-   The redesign's 176px Bricolage name in the display face at a period size.
-   `h1` already takes --retro-font-display from the base block above; the size,
-   tracking and leading are set here because the component's clamp() and its
-   -.045em tracking were drawn for a grotesque, not for Comic Sans. */
-html[data-appearance='retro'] [data-module='home-hero'] h1 {
-  font-size: 52px;
-  line-height: 1.08;
-  letter-spacing: normal;
-  color: var(--retro-ink);
+@layer themes {
+  html[data-appearance='retro'] .rd-hero h1 {
+    font-size: 44px;
+    line-height: 1.1;
+    letter-spacing: normal;
+    color: var(--retro-maroon);
+  }
+}
+
+html[data-appearance='retro'] .rd-hero h1 {
   animation: none;
 }
 
@@ -1117,18 +1117,6 @@ html[data-appearance='retro'] [data-module='home-changelog'] .row-text {
    styles, so every rule here carries the `[data-module='writing-archive']`
    prefix. It is the fence as well as the specificity. */
 
-/* The hero. The H1 takes the display face the rest of retro gives a headline;
-   the fill span is a modern device — a painted phrase in writing blue — and in
-   retro it is simply the maroon the page's other headings wear, so the headline
-   reads as one word rather than as two colours. */
-html[data-appearance='retro'] [data-module='writing-hero'] h1 {
-  font-size: 44px;
-  line-height: 1.1;
-  letter-spacing: normal;
-  color: var(--retro-maroon);
-  animation: none;
-}
-
 html[data-appearance='retro'] [data-module='writing-hero'] .rd-fill {
   background: none;
   color: var(--retro-maroon);
@@ -1509,18 +1497,6 @@ html[data-appearance='retro'] [data-module='article'] .hero {
    `.card-links`, which nothing else on the site used. The status filter went
    with it: the redesigned board has none, and the modern tree's content wins. */
 
-/* The hero, on the /writing hero's terms: the H1 in the display face and the
-   maroon every retro headline wears, and the fill span — a modern device, a
-   painted phrase in projects green — flattened to that same maroon so the
-   headline reads as one word rather than as two colours. */
-html[data-appearance='retro'] [data-module='projects-hero'] h1 {
-  font-size: 44px;
-  line-height: 1.1;
-  letter-spacing: normal;
-  color: var(--retro-maroon);
-  animation: none;
-}
-
 html[data-appearance='retro'] [data-module='projects-hero'] .rd-fill {
   background: none;
   color: var(--retro-maroon);
@@ -1547,14 +1523,6 @@ html[data-appearance='retro'] [data-module='projects-hero'] .hero-statement {
    and writing rows also use, so every rule here carries the
    `[data-module='changelog-log']` prefix. It is the fence as well as the
    specificity. */
-
-html[data-appearance='retro'] [data-module='changelog-hero'] h1 {
-  font-size: 44px;
-  line-height: 1.1;
-  letter-spacing: normal;
-  color: var(--retro-maroon);
-  animation: none;
-}
 
 html[data-appearance='retro'] [data-module='changelog-hero'] .rd-fill {
   background: none;
@@ -1660,14 +1628,6 @@ html[data-appearance='retro'] [data-module='article'] .entry-step-title {
    two classes-worth plus one element — which ties a bare
    `[data-module='scorecard-body'] a` and then wins on source order. Matching
    the component's class buys the extra one. */
-
-html[data-appearance='retro'] [data-module='scorecard-hero'] h1 {
-  font-size: 44px;
-  line-height: 1.1;
-  letter-spacing: normal;
-  color: var(--retro-maroon);
-  animation: none;
-}
 
 /* The fill span flattened to the headline's own maroon, so the H1 reads as one
    word rather than as two colours. Every other module closes this gap for
@@ -1791,14 +1751,6 @@ html[data-appearance='retro'] [data-module='scorecard-body'] .how-prose {
    prefix plus the component's own class does the same job here, so the id is not
    reintroduced; nothing in the repo links to the fragment, and /agent-traffic
    redirects to /activity/ rather than to an anchor. */
-
-html[data-appearance='retro'] [data-module='activity-hero'] h1 {
-  font-size: 44px;
-  line-height: 1.1;
-  letter-spacing: normal;
-  color: var(--retro-maroon);
-  animation: none;
-}
 
 html[data-appearance='retro'] [data-module='activity-hero'] .rd-fill {
   background: none;
@@ -1926,14 +1878,6 @@ html[data-appearance='retro'] [data-module='activity-body'] .band-empty--lead {
    block DOES reach is this page's prose paragraphs, lists and links, which is
    the wanted half and needs no rule. */
 
-html[data-appearance='retro'] [data-module='about-hero'] h1 {
-  font-size: 44px;
-  line-height: 1.1;
-  letter-spacing: normal;
-  color: var(--retro-maroon);
-  animation: none;
-}
-
 /* The fill span flattened to the headline's own maroon, so the H1 reads as one
    word rather than as two colours. Same call /projects, /writing and /changelog
    made; it is named in the handoff as the one gap every module has to close for
@@ -2051,14 +1995,6 @@ html[data-appearance='retro'] [data-module='about-body'] .reach-note {
    Retro styles the SAME markup src/pages/404.astro ships: the hero on the
    /projects hero's terms and the agent block as a filed card. Both the hero
    and the link list carry `data-module='not-found'`. */
-html[data-appearance='retro'] [data-module='not-found'] h1 {
-  font-size: 44px;
-  line-height: 1.1;
-  letter-spacing: normal;
-  color: var(--retro-maroon);
-  animation: none;
-}
-
 html[data-appearance='retro'] [data-module='not-found'] .rd-fill {
   background: none;
   color: var(--retro-maroon);
@@ -2102,14 +2038,6 @@ html[data-appearance='retro'] [data-module='not-found'] h2 {
    The whole block is net-new. Nothing here is a colour the file did not already
    have: the band head is the maroon-over-dotted-rule every retro heading wears,
    and the boxed elements are the ridge frame and hard shadow. */
-
-html[data-appearance='retro'] [data-module='steward-hero'] h1 {
-  font-size: 44px;
-  line-height: 1.1;
-  letter-spacing: normal;
-  color: var(--retro-maroon);
-  animation: none;
-}
 
 html[data-appearance='retro'] [data-module='steward-hero'] .rd-fill {
   background: none;
@@ -2399,14 +2327,6 @@ html[data-appearance='retro'] [data-module='steward-body'] .contact-note {
    restates it. */
 
 /* ── The hero ─────────────────────────────────────────────────────────── */
-
-html[data-appearance='retro'] [data-module='webmcp-hero'] h1 {
-  font-size: 44px;
-  line-height: 1.1;
-  letter-spacing: normal;
-  color: var(--retro-maroon);
-  animation: none;
-}
 
 /* The fill span flattened to the headline's own maroon, so the H1 reads as one
    word rather than as two colours. */
@@ -3168,19 +3088,6 @@ html[data-appearance='retro'] [data-module='audit'] {
   --radius: 0;
 }
 
-/* ── The hero ─────────────────────────────────────────────────────────────
-   Comic Sans at the modern clamp is a wall of text, and the H1 carries no rule
-   in retro: /scorecard draws none, and the fill this page's `.rd-fill` paints
-   in modern IS the rule (card decision 11), so leaving it on would be the one
-   piece of the redesign still showing through. */
-html[data-appearance='retro'] [data-module='audit-hero'] h1 {
-  font-size: 40px;
-  line-height: 1.1;
-  letter-spacing: normal;
-  color: var(--retro-maroon);
-  animation: none;
-}
-
 html[data-appearance='retro'] [data-module='audit-hero'] .rd-fill {
   background: none;
   color: var(--retro-maroon);
@@ -3193,10 +3100,6 @@ html[data-appearance='retro'] [data-module='audit-hero'] .hero-statement {
   font-weight: normal;
   letter-spacing: normal;
   animation: none;
-}
-
-@media (max-width: 720px) {
-  html[data-appearance='retro'] [data-module='audit-hero'] h1 { font-size: 30px; }
 }
 
 /* ── Band furniture ───────────────────────────────────────────────────────
@@ -3384,14 +3287,6 @@ html[data-appearance='retro'] [data-module='audit'] .mark--fail {
    `data-module='article'` and the `.entry-*` classes with the changelog entry, so
    its head and foot take the rules above; only the `.fix-*` parts are styled
    here. */
-
-html[data-appearance='retro'] [data-module='fixlog-hero'] h1 {
-  font-size: 44px;
-  line-height: 1.1;
-  letter-spacing: normal;
-  color: var(--retro-maroon);
-  animation: none;
-}
 
 html[data-appearance='retro'] [data-module='fixlog-hero'] .rd-fill {
   background: none;
