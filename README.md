@@ -134,3 +134,5 @@ Why it exists: the site's own limiter (`src/lib/mcp-rate-limit.mjs`) can tell an
 
 The code is released under the [MIT License](LICENSE). The writing under `src/content/` is not
 covered by it and stays all rights reserved. Third-party files, such as the fonts in public/fonts/, keep their own licences.
+
+Throwaway line for a CI proof.
