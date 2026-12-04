@@ -78,6 +78,7 @@ jobs:
     needs: changes
     if: github.event_name == 'push' || needs.changes.outputs.site == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - name: Checkout
         uses: actions/checkout@v5
@@ -165,6 +166,7 @@ jobs:
     needs: changes
     if: github.event_name == 'push' || needs.changes.outputs.site == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     outputs:
       golden: ${{ steps.golden.outcome }}
     steps:
@@ -174,8 +176,9 @@ jobs:
       - name: Build and serve the site
         id: serve
         uses: ./.github/actions/serve-built-site
-        with:
-          playwright: 'true'
+
+      - name: Print Chrome version
+        run: google-chrome-stable --version
 
       # The CLI job audits what the server sends, which is always modern. The site's second
       # appearance — the one carrying the guest book, the webmaster note and the web ring, all
@@ -224,6 +227,7 @@ jobs:
     needs: changes
     if: github.event_name == 'push' || needs.changes.outputs.site == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     # Two shards, each on its own runner: the 212 specs take 33 to 41 seconds on one, which made
     # this the slowest of the three jobs. Playwright splits the tests between the shards, and no
     # spec depends on another.
@@ -237,8 +241,9 @@ jobs:
 
       - name: Build and serve the site
         uses: ./.github/actions/serve-built-site
-        with:
-          playwright: 'true'
+
+      - name: Print Chrome version
+        run: google-chrome-stable --version
 
       # The deterministic WCAG checks axe and Lighthouse defer to manual review:
       # keyboard order, focus visibility, ClientRouter focus, 320px reflow,
