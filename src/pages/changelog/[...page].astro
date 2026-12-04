@@ -18,18 +18,17 @@ export const getStaticPaths = (async ({ paginate }) => {
 type Entry = Awaited<ReturnType<typeof getCollection<'changelog'>>>[number];
 const { page } = Astro.props as { page: Page<Entry> };
 
-// hazard: this list restates the type enum in src/content.config.ts; change both.
-const typeDefinitions = [
-  { type: 'launch',     description: 'a new page, section, or capability going live' },
-  { type: 'feature',    description: 'an enhancement to something that already existed' },
-  { type: 'content',    description: 'a post, page, or other written artifact' },
-  { type: 'infra',      description: 'tooling, performance, or engineering-only work' },
-  { type: 'experiment', description: 'a deliberate test — outcome not guaranteed' },
-] as const;
+const typeDefinitions = {
+  launch:     'a new page, section, or capability going live',
+  feature:    'an enhancement to something that already existed',
+  content:    'a post, page, or other written artifact',
+  infra:      'tooling, performance, or engineering-only work',
+  experiment: 'a deliberate test — outcome not guaranteed',
+} satisfies Record<Entry['data']['type'], string>;
 
 const typePills = [
   { value: 'all', label: 'all' },
-  ...typeDefinitions.map(({ type, description }) => ({
+  ...Object.entries(typeDefinitions).map(([type, description]) => ({
     value: type,
     label: type,
     title: description,

@@ -46,7 +46,6 @@ export const HAZARDS = [
   'hazard: keep the wired flag; each astro:page-load run would otherwise bind a second listener.',
   'hazard: count once per document load; astro:page-load also fires on every soft navigation.',
   'hazard: keep the length check; with one member the loop below never ends.',
-  'hazard: this list restates the type enum in src/content.config.ts; change both.',
   "hazard: read latest on page one only; page.data[0] on a later page is that page's newest entry.",
   "hazard: keep these h2s outside the .prose divs; inside one, retro's .prose h2 rule styles them twice.",
   'hazard: keep tabindex on the table; below 720px it is a scroll region a keyboard must reach.',
