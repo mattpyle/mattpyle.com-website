@@ -1,48 +1,4 @@
 ---
-/**
- * The five bands under the /webmcp hero
- * (docs/projects/redesign/design-export-remaining/design_handoff_webmcp, bands 2-6): where the
- * standard stands, what WebMCP is, the tool catalog, how an agent uses them beside how to test
- * them, and the machine-readable resources.
- *
- * THE CATALOG IS HANDED IN, NEVER READ HERE. src/pages/webmcp/index.astro builds it off the real
- * tool objects createTools() returns, and both appearances render from that one array — so this
- * component cannot describe a tool the site does not register. It only lays the array out.
- *
- * THE SCRIPT HOOKS BELONG TO THE PAGE, NOT TO THIS COMPONENT. `.tool-card`, `.tool-console`,
- * `[data-run]`, `[data-note]`, `[data-status]`, `[data-frame]`, `[data-output]`, `.field-input`,
- * `.mode-pills`, `.filter-pill` and `.copy-button` are the names the wiring script at the foot of
- * index.astro queries for; renaming one here breaks the run controls with nothing failing at build.
- * The wording a console prints is supplied as `data-*` attributes on the console root rather than
- * living in the script, and the run button's label is read back from the DOM for the same reason:
- * the editorial copy belongs beside the markup that shows it.
- *
- * THE CONTROL IDS ARE THE TOOL AND FIELD NAME, UNPREFIXED. They carried an `rd-` prefix while the
- * page shipped a second, legacy tree in the same document, where a shared id would have been a
- * duplicate `npm run validate:html` fails on and a `<label for>` pointing into a hidden subtree.
- * One tree ships now, so the prefix named nothing. The band headings keep their own `rd-` ids: they
- * are just names, and renaming a fragment target buys nothing.
- *
- * THE CHOICE BUTTONS ARE `aria-pressed` TOGGLE BUTTONS, NOT A RADIOGROUP. That is the bundle's
- * call: every button keeps its own tab stop, so there is no roving tabindex and no arrow-key
- * contract, and `aria-pressed` is the selection the script reads.
- *
- * TWO DEVIATIONS FROM THE BUNDLE.
- *
- * The first asks for the schema tables to scroll inside their own box
- * below 720px (`display: block; overflow-x: auto`, as the redesign's `.prose table` does). They do
- * not: `display: block` on a `<table>` drops the table out of the accessibility tree, and a
- * scrollable box with no focusable content inside it is an axe `scrollable-region-focusable`
- * finding unless it takes a tab stop of its own — six new tab stops for six tables of four short
- * cells each. The cells wrap with `overflow-wrap: anywhere` instead, which fits 320px and keeps
- * the schema a table.
- *
- * The second is the output pane's ceiling. The bundle gives the pane a floor and no ceiling, which
- * was right for a mockup printing canned five-line results and wrong for a page printing what the
- * handler returns: `describe_site` alone comes back forty lines, and one uncapped card would be
- * taller than the rest of the page. The floor stays and a `max-height` joins it, which costs
- * nothing because the pane is already a focusable region.
- */
 import { ORIGIN_TRIAL_EXPIRY, WEBMCP_PAGE_TOOLS, WEBMCP_VERIFIED } from '../../data/webmcp-catalog.mjs';
 import SectionHeading from '../SectionHeading.astro';
 import CodePanel from '../CodePanel.astro';
@@ -78,20 +34,11 @@ interface CatalogEntry {
 interface Props {
   catalog: CatalogEntry[];
   expiryLabel: string;
-  /**
-   * When the tools were last driven end to end, rendered beside the Chrome build they were driven
-   * on. Dated because agents.md cites a different, earlier build for the calling convention: two
-   * measurements on two dates, which without the dates reads as one of them being a typo.
-   */
   verifiedLabel: string;
 }
 
 const { catalog, expiryLabel, verifiedLabel } = Astro.props;
 
-/**
- * The five machine-readable surfaces band 6 lists. Editorial copy, so it lives beside the layout
- * that prints it; the two JSON endpoints are the same pair the hero rail links.
- */
 const RESOURCES = [
   {
     path: '/webmcp/tools.json',
@@ -110,7 +57,6 @@ const RESOURCES = [
   { path: '/agents.md', description: 'How to read and cite this site, including what not to assume.' },
 ];
 
-/** The static comment the output pane holds before anything has been called. */
 const IDLE_COMMENT = '// Nothing has been called yet.';
 ---
 
@@ -148,6 +94,7 @@ const IDLE_COMMENT = '// Nothing has been called yet.';
   <section class="rd-section band-catalog" aria-labelledby="rd-catalog-title">
     <SectionHeading id="rd-catalog-title" title="The tool catalog" section="agents" />
 
+    {/* hazard: the page's script finds these controls by class and data- attribute; rename both together. */}
     <div class="tool-list">
       {catalog.map((entry, index) => (
         <article class="tool-card">
@@ -160,16 +107,7 @@ const IDLE_COMMENT = '// Nothing has been called yet.';
 
             <p class="tool-desc">{entry.description}</p>
 
-            {/*
-              The wrapper scrolls, not the table. Four columns of identifiers, types and
-              constraints do not fit a 320px card at any type size, and the alternative to
-              scrolling is the mid-word break the `.schema-table th` rule below calls its last
-              resort — "Requi / red", "intege / r". `tabindex="0"` because a region that
-              scrolls has to be reachable by keyboard (WCAG 2.1.1, axe's
-              `scrollable-region-focusable`); the site-wide `[tabindex]:focus-visible` rules
-              draw the ring in both appearances. Same shape as the wrapper the markdown
-              pipeline puts around every prose table.
-            */}
+            {/* hazard: keep scrollLabel on this table; it makes the wrapper a keyboard-reachable scroll region. */}
             {entry.fields.length > 0 && (
                 <DataTable class="schema-table" scrollLabel={`Inputs for ${entry.name}`}>
                   <thead>
@@ -296,12 +234,6 @@ const IDLE_COMMENT = '// Nothing has been called yet.';
     <p class="sr-only" data-copy-status role="status" aria-live="polite"></p>
   </section>
 
-  {/*
-    Band 6a: the tools that are not in the catalog above, because they are not registered the same
-    way. Short by design — a card each would say the same three fields twice — and a section rather
-    than a footnote on the catalog, because "registered on every page" and "exists only while one
-    page is open" is the distinction a client has to act on.
-  */}
   <section class="rd-section band-page-tools" aria-labelledby="rd-page-tools-title">
     <SectionHeading id="rd-page-tools-title" title="Declared on a page" section="agents" />
     <div class="band-prose">
@@ -354,11 +286,6 @@ const IDLE_COMMENT = '// Nothing has been called yet.';
 </div>
 
 <style>
-  /* ── Shared band furniture ──────────────────────────────────────────────────
-     The rule convention, applied to every band: one H2, then exactly one
-     full-width hairline, then the content. In the tabular bands that hairline is
-     the first row's `border-top`; in the prose bands it is a `border-top` on the
-     prose container. */
   .band-prose {
     display: flex;
     flex-direction: column;
@@ -381,10 +308,7 @@ const IDLE_COMMENT = '// Nothing has been called yet.';
     color: var(--ink);
   }
 
-  /* Prose links need their own rule for the same reason `.standard-cell a` does:
-     the redesign's site-wide `a { color: inherit }` guard cancels the base accent
-     colour, so a link with no component rule renders as plain ink and reads as
-     body text. */
+  /* hazard: keep the underline; colour alone does not mark a link inside a paragraph (WCAG 1.4.1). */
   .band-prose a {
     color: var(--agents);
     text-decoration: underline;
@@ -400,7 +324,6 @@ const IDLE_COMMENT = '// Nothing has been called yet.';
     }
   }
 
-  /* Code literals are the only place monospace appears in running text. */
   code:where(:not(.code-panel code)) {
     font-family: var(--font-mono-plex);
     font-size: .85em;
@@ -416,7 +339,6 @@ const IDLE_COMMENT = '// Nothing has been called yet.';
     color: var(--ink-6);
   }
 
-  /* ── Band 2: where the standard stands ──────────────────────────────────── */
   .band-standard { padding-top: 72px; }
 
   .standard-grid {
@@ -469,18 +391,10 @@ const IDLE_COMMENT = '// Nothing has been called yet.';
     }
   }
 
-  /* ── Band 3: what WebMCP is ─────────────────────────────────────────────── */
   .band-what { padding-top: 76px; }
 
-  /* ── Band 4: the tool catalog ───────────────────────────────────────────── */
   .band-catalog {
-    /* The catalog is where the page's colours live, so its JSON panes redefine the
-       three --json-* tokens whose shipped values were tuned against the legacy
-       --color-surface-code cream and reach for the legacy palette. Keys, numbers,
-       keywords and the bracket ramp are unchanged and all clear 6.3:1 on the white
-       --surface ground; strings take --agents in place of the legacy oxblood, the
-       same thread back to the palette the oxblood was, at 7.5:1; punctuation takes
-       --ink-6 at 8.8:1. Measured against oklch(1 0 0), not assumed. */
+    /* hazard: keep these two --json overrides; the shipped values were tuned for a different ground. */
     --json-string: var(--agents);
     --json-punctuation: var(--ink-6);
     padding-top: 76px;
@@ -489,7 +403,6 @@ const IDLE_COMMENT = '// Nothing has been called yet.';
   .tool-list {
     display: flex;
     flex-direction: column;
-    /* Closes the last card, so the group reads as bounded rather than trailing off. */
     border-bottom: 1px solid var(--rule-2);
   }
 
@@ -515,8 +428,6 @@ const IDLE_COMMENT = '// Nothing has been called yet.';
     gap: 8px 16px;
   }
 
-  /* An identifier, so mono is correct — and a real heading, because the catalog's
-     hierarchy is semantics the design must not flatten. */
   .tool-name {
     margin: 0;
     font-family: var(--font-mono-plex);
@@ -526,7 +437,6 @@ const IDLE_COMMENT = '// Nothing has been called yet.';
     overflow-wrap: anywhere;
   }
 
-  /* A plain word, never a pill or a badge. */
   .tool-kind,
   .tool-index {
     font-size: 18px;
@@ -551,12 +461,7 @@ const IDLE_COMMENT = '// Nothing has been called yet.';
 
   .schema-table { table-layout: fixed; }
 
-  /* `overflow-wrap` on the header row as well as the body. With `table-layout:
-     fixed` a column is exactly as wide as its percentage says, and "Constraints"
-     and "Required" are wider than 16% of a 280px table — without this they spill
-     out of their cells and past the page. Breaking a header word is ugly and is
-     the last resort: the ≤720px block below hands the table back to auto layout
-     first, so the break only happens if even that cannot fit. */
+  /* hazard: keep overflow-wrap on th too; fixed columns otherwise spill header words past the page. */
   .schema-table th,
   .schema-table td { overflow-wrap: anywhere; }
 
@@ -599,7 +504,6 @@ const IDLE_COMMENT = '// Nothing has been called yet.';
 
   .snippet-bar :global(.btn) { margin-left: auto; }
 
-  /* ── Band 4: the demonstration column ───────────────────────────────────── */
   .tool-demo {
     display: flex;
     flex-direction: column;
@@ -667,11 +571,7 @@ const IDLE_COMMENT = '// Nothing has been called yet.';
     text-align: right;
   }
 
-  /* The bundle's `min-height: 120px` and no ceiling, plus a ceiling. The mockup's panes printed
-     canned five-line results; these print what the handler returns, and `describe_site` alone is
-     forty lines — an uncapped pane would make one card taller than the rest of the page. Scrolling
-     costs nothing here because the pane is already a focusable region, which is why the legacy
-     console's pane is one too. */
+  /* hazard: keep tabindex on the output pane; its max-height makes it a scroll region. */
   .output-body {
     overflow: auto;
     min-height: 120px;
@@ -687,9 +587,7 @@ const IDLE_COMMENT = '// Nothing has been called yet.';
     outline-offset: 3px;
   }
 
-  /* The panes are rebuilt by the page's script, so their nodes carry no scoping
-     attribute — `:global()` under the component's own root is what reaches them
-     (learnings, 2026-08-22). */
+  /* platform: script-built nodes carry no Astro scope attribute; only :global() reaches them. */
   .webmcp-modern :global(.output-pre) {
     margin: 0;
     font-family: var(--font-mono-plex);
@@ -700,8 +598,6 @@ const IDLE_COMMENT = '// Nothing has been called yet.';
     overflow-wrap: anywhere;
   }
 
-  /* Editor-conventional JSON colouring, the same tokens the legacy console prints
-     through — the tokenizer is shared and only the ground changes. */
   .webmcp-modern :global(.json-key) { color: var(--json-key); }
   .webmcp-modern :global(.json-string) { color: var(--json-string); }
   .webmcp-modern :global(.json-number) { color: var(--json-number); }
@@ -712,26 +608,15 @@ const IDLE_COMMENT = '// Nothing has been called yet.';
   .webmcp-modern :global(.json-bracket-1) { color: var(--json-bracket-1); }
   .webmcp-modern :global(.json-bracket-2) { color: var(--json-bracket-2); }
 
-  /* A thrown handler prints as prefixed text, never as a dialog. `--json-dim` is
-     not reused for it: an error is not a comment. */
   .demo-output[data-state='error'] :global(.output-pre) { color: var(--agents-hover); }
 
-  /* The blinking block is the only animated cue on the page, and the only thing
-     reduced motion removes; the status word and the button label are static.
-
-     THE COLOUR IS SET HERE, not inherited: the script builds this element, so it
-     carries no scoping attribute and nothing but a `:global()` rule under this
-     root reaches it. `--ink-6` is the same ink the dim "Calling …" line the
-     cursor sits on already uses, at 8.8:1 on the pane's white ground.
-
-     Astro scopes selectors, not at-rule names, so a keyframe name is global to
-     the document however it is declared here. This one stays distinct on that
-     ground alone. */
+  /* platform: script-built nodes carry no Astro scope attribute; only :global() reaches them. */
   .webmcp-modern :global(.output-cursor) {
     color: var(--ink-6);
     animation: webmcp-modern-blink 1s steps(1, end) infinite;
   }
 
+  /* platform: Astro does not scope keyframe names; keep this one unique. */
   @keyframes webmcp-modern-blink {
     0%, 49% { opacity: 1; }
     50%, 100% { opacity: 0; }
@@ -741,7 +626,6 @@ const IDLE_COMMENT = '// Nothing has been called yet.';
     .webmcp-modern :global(.output-cursor) { animation: none; }
   }
 
-  /* ── Band 5: the two prose columns ──────────────────────────────────────── */
   .band-columns {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -750,11 +634,6 @@ const IDLE_COMMENT = '// Nothing has been called yet.';
     padding-top: 76px;
   }
 
-  /* ── Band 6a: tools declared on a page ──────────────────────────────────────
-     The resource list's row shape, borrowed rather than reinvented: a name in
-     mono on the left, a sentence on the right, one hairline per row. It is a
-     <dl> rather than a list of links because the name is the term and the
-     sentence defines it; the page it lives on is a link inside the term. */
   .band-page-tools { padding-top: 76px; }
 
   .page-tool-list {
@@ -811,10 +690,8 @@ const IDLE_COMMENT = '// Nothing has been called yet.';
     text-wrap: pretty;
   }
 
-  /* ── Band 6: machine-readable resources ─────────────────────────────────── */
   .band-resources {
-    /* No bottom padding: SiteFooter.astro opens with the spec's 96px margin-top,
-       and setting it here as well doubles the gap. */
+    /* hazard: add no bottom padding; SiteFooter's top margin is the gap, and padding here doubles it. */
     padding-top: 76px;
   }
 
@@ -852,9 +729,7 @@ const IDLE_COMMENT = '// Nothing has been called yet.';
     .resource-row:hover .resource-desc { color: var(--agents-hover); }
   }
 
-  /* ── Responsive ─────────────────────────────────────────────────────────── */
   @media (max-width: 1000px) {
-    /* Each tool card stacks: the definition, then the demonstration. */
     .tool-card {
       grid-template-columns: minmax(0, 1fr);
       gap: 34px;
@@ -864,8 +739,6 @@ const IDLE_COMMENT = '// Nothing has been called yet.';
   @media (max-width: 900px) {
     .standard-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 
-    /* In a 2x2 the third and fourth cells open a new row, so the left-hand rule
-       belongs to the even cells only and each row's own hairline comes back. */
     .standard-cell {
       padding: 22px 22px 22px 0;
       border-left: 0;
@@ -904,19 +777,10 @@ const IDLE_COMMENT = '// Nothing has been called yet.';
       white-space: normal;
     }
 
-    /* Auto layout below 720px. The percentage columns are right at the design
-       width, where 16% of 460px is room enough for "Required"; at 320px the
-       same 16% is 45px and the word does not fit at any padding. Auto layout
-       sizes each column to what it holds, which is what makes the four columns
-       land inside 280px. */
+    /* hazard: keep auto layout and max-content below 720px; without them cell words break at 320px. */
     .schema-table { table-layout: auto; }
 
-    /* Auto layout alone still squeezes: the table is `width: 100%` of a 265px card, and
-       four columns of min-content do not fit it, so the cells break words instead.
-       Measured on production on 2026-09-03 at 320px: "Required" wanted 69px in modern and
-       67px in retro, and had 54px and 48px. `max-content` is the width every word stays
-       whole at — 331px at the widest of the four tables — and the wrapper scrolls the
-       difference. */
+    /* hazard: keep auto layout and max-content below 720px; without them cell words break at 320px. */
     .schema-table {
       width: max-content;
       min-width: 100%;

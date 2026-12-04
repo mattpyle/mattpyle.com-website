@@ -323,6 +323,7 @@ test("a settings read refused for good in the fix wait parks at settings and pos
       const fix = await refusal(handle.executeUpdate(requestFixUpdate, { args: [FIX] }));
       const resumed = await handle.executeUpdate(resumeUpdate, { args: [RESUME] });
       const back = await until(handle, (s) => s.step === 'waiting-fix', 'the fix wait again');
+      await waitFor(() => reads === 4, 'the settings read after the resume');
       await handle.terminate('test over');
       return { parked, fix, resumed, back };
     },

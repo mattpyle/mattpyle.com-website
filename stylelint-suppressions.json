@@ -3,15 +3,5 @@
     "comment-pattern": {
       "count": 135
     }
-  },
-  "src/components/audit/AuditBody.astro": {
-    "comment-pattern": {
-      "count": 15
-    }
-  },
-  "src/components/webmcp/WebmcpBody.astro": {
-    "comment-pattern": {
-      "count": 26
-    }
   }
 }
