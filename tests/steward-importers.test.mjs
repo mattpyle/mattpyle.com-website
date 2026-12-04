@@ -16,24 +16,25 @@ const ON_DEMAND_IMPORTERS = [
 
 const RESOLUTIONS = ['', '.ts', '.mjs', '.js', '.astro', '/index.ts', '/index.mjs', '/index.js'];
 const CODE = /\.(?:ts|mjs|js|astro)$/;
+const SCRIPT = /<script\b(?:[^>"'{}]|"[^"]*"|'[^']*'|\{[^}]*\})*?(?:\/>|>([\s\S]*?)<\/script[^>]*>)/gi;
 
 const NEW_IMPORTER =
   'A new importer of the Steward workspace needs its own argument in the pull request; then add it to ON_DEMAND_IMPORTERS.';
 
 const relative = (file) => path.relative(repoRoot, file).split(path.sep).join('/');
 
-function parsedModules(file) {
-  const source = readFileSync(file, 'utf8');
+function parsedModules(file, source = readFileSync(file, 'utf8')) {
+  const frontmatter = file.endsWith('.astro') ? source.match(/^---\r?\n([\s\S]*?)\r?\n---/) : null;
   const parts = file.endsWith('.astro')
     ? [
-        source.match(/^---\r?\n([\s\S]*?)\r?\n---/)?.[1] ?? '',
-        ...[...source.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/g)].map((match) => match[1]),
+        frontmatter?.[1] ?? '',
+        ...[...source.slice(frontmatter?.[0].length ?? 0).matchAll(SCRIPT)].map((match) => match[1] ?? ''),
       ]
     : [source];
   return parts.map((part) => ts.createSourceFile(file, part, ts.ScriptTarget.ESNext, true, ts.ScriptKind.TS));
 }
 
-function valueSpecifiers(file) {
+function valueSpecifiers(file, source) {
   const found = [];
   const visit = (node) => {
     if (ts.isImportDeclaration(node) && !node.importClause?.isTypeOnly) found.push(node.moduleSpecifier.text);
@@ -45,7 +46,7 @@ function valueSpecifiers(file) {
     }
     ts.forEachChild(node, visit);
   };
-  parsedModules(file).forEach(visit);
+  parsedModules(file, source).forEach(visit);
   return found;
 }
 
@@ -99,6 +100,18 @@ test('no prerendered page reaches the Steward workspace', () => {
 test('the pages that reach the Steward workspace are the ones named here', () => {
   const found = reaching.map(({ file }) => relative(file)).sort();
   assert.deepEqual(found, ON_DEMAND_IMPORTERS, `${NEW_IMPORTER}\n${reaching.map(({ chain }) => chain.join(' -> ')).join('\n')}`);
+});
+
+test('an import in an upper-case script block after a self-closing script tag is found', () => {
+  const source = [
+    '---',
+    '---',
+    '<script is:inline set:html={a > b} />',
+    '<SCRIPT>',
+    "  import '@mattpyle/steward/agent-audit/fast';",
+    '</SCRIPT >',
+  ].join('\n');
+  assert.deepEqual(valueSpecifiers('page.astro', source), ['@mattpyle/steward/agent-audit/fast']);
 });
 
 test('the walk follows an import through a second module', () => {
