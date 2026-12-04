@@ -176,8 +176,9 @@ jobs:
       - name: Build and serve the site
         id: serve
         uses: ./.github/actions/serve-built-site
-        with:
-          playwright: 'true'
+
+      - name: Print Chrome version
+        run: google-chrome-stable --version
 
       # The CLI job audits what the server sends, which is always modern. The site's second
       # appearance — the one carrying the guest book, the webmaster note and the web ring, all
@@ -240,8 +241,9 @@ jobs:
 
       - name: Build and serve the site
         uses: ./.github/actions/serve-built-site
-        with:
-          playwright: 'true'
+
+      - name: Print Chrome version
+        run: google-chrome-stable --version
 
       # The deterministic WCAG checks axe and Lighthouse defer to manual review:
       # keyboard order, focus visibility, ClientRouter focus, 320px reflow,
