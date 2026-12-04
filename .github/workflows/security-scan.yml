@@ -1,18 +1,15 @@
 name: Security scan (gitleaks + dependency audit)
 
-# The repo-side half of the security guardrails. GitHub's own controls (secret
-# scanning with push protection, Dependabot, CodeQL, the protect-master
-# ruleset) are the gate that actually stops a secret landing; this is the
-# second opinion that runs on every change and once a month, so "would I know
-# if a key leaked" has an answer that does not depend on remembering to look.
+# The repo-side half of the security guardrails, beside GitHub's own controls
+# (secret scanning with push protection, Dependabot, CodeQL). It runs on every
+# change and once a month, so "would I know if a key leaked" has an answer that
+# does not depend on remembering to look.
 #
-# Advisory on pull requests, in the posture spellcheck.yml established: a
-# finding turns the check red, and nothing in protect-master requires this
-# check, so it never blocks a merge. Deliberately NOT continue-on-error — that
-# would make the job green on a finding, which is the one outcome that would
-# make this workflow worthless. On the scheduled run the same red is the whole
-# point, since a scheduled run nobody is waiting on is only ever noticed when
-# it fails.
+# The protect-master ruleset requires both jobs, so a finding turns the check
+# red and blocks the merge. Deliberately NOT continue-on-error — that would make
+# the job green on a finding, which is the one outcome that would make this
+# workflow worthless. On the scheduled run the same red is the whole point,
+# since a scheduled run nobody is waiting on is only ever noticed when it fails.
 #
 # No third-party actions, matching the other three workflows: gitleaks arrives
 # as a pinned release binary with its checksum verified, not as
@@ -40,6 +37,7 @@ jobs:
   secrets:
     name: Secret scan (full history)
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     env:
       GITLEAKS_VERSION: '8.30.1'
       # sha256 of gitleaks_8.30.1_linux_x64.tar.gz
@@ -189,11 +187,12 @@ jobs:
   # the repo by .gitignore alone, and nothing else would notice a bad ignore
   # edit or a stray `git add -A` publishing it. This job is that noticing.
   #
-  # Same advisory posture as the job above: red on a hit, never
-  # continue-on-error, nothing in protect-master requires it.
+  # Same posture as the job above: red on a hit, never continue-on-error, and
+  # required by protect-master.
   private-paths:
     name: Private paths not tracked
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       # Shallow is fine, unlike the job above: `git ls-files` reads the index,
       # not history, so one commit is all this needs.
