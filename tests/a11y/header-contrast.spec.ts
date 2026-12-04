@@ -316,6 +316,7 @@ async function measureElementContrast(
   ratios.sort((u, v) => u - v);
   const p = (q: number) => ratios[Math.min(ratios.length - 1, Math.floor(ratios.length * q))];
   const mean = ratios.reduce((s, v) => s + v, 0) / ratios.length;
+  console.log(`CONTRAST|${test.info().title}|${(await locator.textContent())?.trim()}|${p(0.5).toFixed(2)}`);
   return {
     pixels: ratios.length,
     min: Number(ratios[0].toFixed(2)),
