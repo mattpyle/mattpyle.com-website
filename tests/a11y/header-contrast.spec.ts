@@ -1,5 +1,9 @@
 import { test, expect, type Locator, type Page } from '@playwright/test';
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { inflateSync } from 'node:zlib';
+import postcss from 'postcss';
 import { installPageLoadCounter, gotoSettled } from './helpers/settle';
 
 /**
@@ -437,4 +441,62 @@ for (const appearance of ['modern', 'retro'] as const) {
       },
     );
   }
+
+  test(
+    `${appearance}: Chromium reports expected backdrop-filter on header and panel`,
+    { tag: '@axe' },
+    async ({ page }) => {
+      await page.setViewportSize({ width: 390, height: 844 });
+      await gotoAppearance(page, '/writing/accessibility-and-ai/', appearance);
+      await openMorePanel(page);
+
+      const headerBackdrop = await page
+        .locator('[data-module="site-header"]')
+        .evaluate(el => getComputedStyle(el).backdropFilter);
+      const panelBackdrop = await page
+        .locator('.nav-panel')
+        .evaluate(el => getComputedStyle(el).backdropFilter);
+
+      const expectedHeader = appearance === 'modern' ? 'blur(8px)' : 'none';
+      const expectedPanel = appearance === 'modern' ? 'blur(14px)' : 'none';
+      expect(headerBackdrop).toBe(expectedHeader);
+      expect(panelBackdrop).toBe(expectedPanel);
+    },
+  );
 }
+
+test(
+  'built stylesheets declare unprefixed backdrop-filter for header and panel',
+  { tag: '@axe' },
+  () => {
+    const astroDir = fileURLToPath(new URL('../../dist/client/_astro', import.meta.url));
+    const cssFiles = readdirSync(astroDir).filter(name => name.endsWith('.css'));
+    expect(cssFiles.length, 'dist/client/_astro must contain built CSS files').toBeGreaterThan(0);
+
+    const unprefixedValues = new Set<string>();
+    const webkitOnly: string[] = [];
+
+    for (const file of cssFiles) {
+      const css = readFileSync(join(astroDir, file), 'utf8');
+      const root = postcss.parse(css);
+      root.walkRules(rule => {
+        const props = new Map<string, string>();
+        rule.each(node => {
+          if (node.type === 'decl') props.set(node.prop, node.value);
+        });
+        const unprefixed = props.get('backdrop-filter');
+        if (unprefixed !== undefined) {
+          unprefixedValues.add(unprefixed);
+        } else if (props.has('-webkit-backdrop-filter')) {
+          webkitOnly.push(`${file}: ${rule.selector}`);
+        }
+      });
+    }
+
+    expect(
+      webkitOnly,
+      `Rules declaring -webkit-backdrop-filter without backdrop-filter:\n${webkitOnly.join('\n')}`,
+    ).toEqual([]);
+    expect([...unprefixedValues].sort()).toEqual(['blur(14px)', 'blur(8px)', 'none']);
+  },
+);

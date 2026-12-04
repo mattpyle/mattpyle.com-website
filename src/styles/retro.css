@@ -119,8 +119,8 @@ html[data-appearance='retro'] .prose pre code {
 html[data-appearance='retro'] [data-module='site-header'] {
   background: var(--retro-forest);
   border-bottom: 4px solid var(--retro-maroon);
-  backdrop-filter: none;
   -webkit-backdrop-filter: none;
+  backdrop-filter: none;
   /* The redesign's mobile drop-shadow stands in for a scroll-linked one. Retro's
      border is a hard 4px rule and a soft shadow under it reads as a smudge. */
   box-shadow: none;
@@ -273,8 +273,8 @@ html[data-appearance='retro'] [data-module='site-header'] .nav-panel {
   background: var(--retro-navbar-bg);
   border: 2px outset var(--retro-frame-border);
   border-radius: 0;
-  backdrop-filter: none;
   -webkit-backdrop-filter: none;
+  backdrop-filter: none;
   box-shadow: 3px 3px 0 rgba(90, 60, 20, .3);
 }
 
