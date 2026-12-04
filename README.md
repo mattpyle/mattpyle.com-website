@@ -91,8 +91,8 @@ Other scripts:
 The a11y suite runs on Playwright's headless shell. It needs that browser once per machine:
 `npx playwright install chromium`.
 
-`npm run build` also runs five guard scripts after `astro build`: no draft content in the output, a
-valid sitemap, article action wiring, CSP hashes, and a conformant A2A Agent Card.
+`npm run build` also runs a chain of guard scripts after `astro build`, covering drafts, the sitemap,
+CSP hashes and the agent surfaces. The `build` script in `package.json` is the list.
 
 ### Previewing drafts
 
