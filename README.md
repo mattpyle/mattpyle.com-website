@@ -80,7 +80,7 @@ Other scripts:
 
 | Command | Purpose |
 | --- | --- |
-| `npm run a11y` | Builds, serves `dist/client`, and runs the Playwright accessibility suite in `tests/a11y/`: keyboard order, focus visibility, ClientRouter focus, 320px reflow, reduced motion, the retro-mode checks, and a committed aria-tree golden per template. A tagged axe subset and the aria goldens gate PRs in CI; the rest is advisory and stays out of the `build` chain. |
+| `npm run a11y` | Builds, serves `dist/client`, and runs the Playwright accessibility suite in `tests/a11y/`: keyboard order, focus visibility, ClientRouter focus, 320px reflow, reduced motion, the retro-mode checks, and a committed aria-tree golden per template. CI runs all of it on every PR that reaches the built site, and a red spec blocks the merge. It stays out of the `build` chain. |
 | `npm run a11y:run` | The same suite against whatever is already in `dist/client`. The fast loop. |
 | `npm run a11y:golden -- <template>` | Builds, then updates that template's aria golden, keeping every line that still matches the page. `--no-build` reuses `dist/client`. |
 | `npm run a11y:axe` | Runs `axe` against a running build. |

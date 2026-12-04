@@ -23,8 +23,8 @@ import { RETRO_ROUTES } from '../../scripts/lib/retro-routes.mjs';
  * returning visitor arrives — and asserted before anything is scanned, because a retro row that
  * silently rendered modern would pass while checking nothing.
  *
- * Tagged @axe so the workflow can run this as its own gating step and grep it out of the advisory
- * guard step, rather than scanning everything twice in one job.
+ * Tagged @axe so the axe-playwright job runs it and the guard greps it out, rather than scanning
+ * everything twice.
  */
 
 /**

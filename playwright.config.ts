@@ -3,7 +3,7 @@ import { defineConfig, devices } from '@playwright/test';
 /**
  * Playwright config for the deterministic accessibility suite (`npm run a11y`).
  *
- * Advisory, like spellcheck: never in the `build` chain, runnable on demand.
+ * Never in the `build` chain, and runnable on demand. In CI a red spec blocks the merge.
  *
  * The suite targets a SERVED PRODUCTION BUILD, not `astro dev`. Dev renders CSS,
  * fonts and images differently (see CLAUDE.md, Authoring content), and half of

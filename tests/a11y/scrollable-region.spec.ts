@@ -28,10 +28,8 @@ import { RETRO_ROUTES } from '../../scripts/lib/retro-routes.mjs';
  * and the reverse. Retro is selected the way a visitor selects it, through the persisted
  * preference, before the first paint.
  *
- * Tagged @axe so it joins the workflow's GATING step rather than the advisory guard. It
- * asserts a serious WCAG failure with a deterministic measurement, and the failure it
- * was written for blocks Steward's own review gate — an advisory red would be a second
- * report of a problem already known rather than a stop.
+ * Tagged @axe so it runs with the other axe checks in the axe-playwright job, and the
+ * guard greps it out.
  */
 
 /**
