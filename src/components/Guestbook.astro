@@ -293,7 +293,6 @@ import TextField from './TextField.astro';
 
     const name = document.createElement('span');
     name.className = 'gb-entry-name';
-    // hazard: textContent, never innerHTML; every entry string is visitor- or agent-supplied.
     name.textContent = entry.name;
 
     lead.append(number, name);

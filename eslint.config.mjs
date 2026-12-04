@@ -19,6 +19,18 @@ export default defineConfig([
     rules: { 'no-undef': 'off' },
   },
   {
+    files: ['src/**'],
+    rules: {
+      'no-restricted-properties': [
+        'error',
+        ...['innerHTML', 'outerHTML', 'insertAdjacentHTML'].map((property) => ({
+          property,
+          message: 'Use textContent, so a visitor or agent string never becomes markup.',
+        })),
+      ],
+    },
+  },
+  {
     files: ['**/*.astro'],
     rules: {
       'no-restricted-syntax': [
