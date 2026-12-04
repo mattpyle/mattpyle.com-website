@@ -8,6 +8,7 @@ import {
   findStyleAttributes,
   findUnhashedScripts,
   inlineScripts,
+  main,
   sha256,
 } from '../scripts/validate-csp-hashes.mjs';
 import { PRE_PAINT_APPEARANCE_SCRIPT } from '../src/lib/pre-paint-appearance.mjs';
@@ -23,14 +24,12 @@ function distWith(files) {
 }
 
 /** A page whose CSP meta declares exactly the hashes it is given. */
-function page(scripts, { hashes = scripts.map((s) => sha256(s)), inHead = true, extra = '' } = {}) {
+function page(scripts, { hashes = scripts.map((s) => sha256(s)), extra = '' } = {}) {
   const meta = `<meta http-equiv="content-security-policy" content="script-src 'self' ${hashes
     .map((h) => `'${h}'`)
     .join(' ')}${extra}; style-src 'self';">`;
   const body = scripts.map((s) => `<script>${s}</script>`).join('');
-  return inHead
-    ? `<!doctype html><html><head>${meta}${body}</head><body></body></html>`
-    : `<!doctype html><html><head>${body}</head><body>${meta}</body></html>`;
+  return `<!doctype html><html><head>${meta}${body}</head><body></body></html>`;
 }
 
 test('a page whose inline scripts are all hashed passes', () => {
@@ -87,13 +86,35 @@ test("'unsafe-inline' is reported — it voids every hash in the directive", () 
   assert.match(failures[0], /unsafe-inline/);
 });
 
-test('a CSP meta outside <head> is reported — Chrome ignores it there', () => {
-  // The 2026-07-19 head trap: a custom element in <head> closed it early and
-  // pushed the meta into the body, silently disabling script-src sitewide.
-  const { failures } = findUnhashedScripts(
-    distWith({ 'index.html': page(['alert(1)'], { inHead: false }) })
-  );
-  assert.ok(failures.some((f) => /outside <head>/.test(f)));
+const withCustomElement = (html) => html.replace('<head>', '<head><vercel-speed-insights></vercel-speed-insights>');
+
+test('a custom element before the meta in <head> fails and names the page', (t) => {
+  const printed = t.mock.method(console, 'error', () => {});
+  const dist = distWith({
+    'index.html': page(['alert(1)']),
+    'writing/post/index.html': withCustomElement(page(['alert(1)'])),
+  });
+  assert.deepEqual(findUnhashedScripts(dist).failures.map((f) => f.replaceAll('\\', '/')), [
+    'writing/post/index.html: CSP <meta> is outside <head>, so Chrome ignores it',
+  ]);
+  assert.equal(main(dist), 1);
+  const output = printed.mock.calls.map((call) => call.arguments.join(' ')).join('\n').replaceAll('\\', '/');
+  assert.match(output, /outside <head>.*\(1 page\(s\), first: writing\/post\/index\.html\)/);
+  assert.doesNotMatch(output, /Add the hash/);
+});
+
+test('a clean head passes', (t) => {
+  t.mock.method(console, 'log', () => {});
+  assert.equal(main(distWith({ 'index.html': page(['alert(1)']) })), 0);
+});
+
+test('a problem on several pages is printed once, with the count and the first page', (t) => {
+  const printed = t.mock.method(console, 'error', () => {});
+  const html = page(['alert(1)'], { hashes: [] });
+  assert.equal(main(distWith({ 'a.html': html, 'b.html': html })), 1);
+  const lines = printed.mock.calls.map((call) => call.arguments.join(' ')).filter((line) => /not in script-src/.test(line));
+  assert.equal(lines.length, 1);
+  assert.match(lines[0], /\(2 page\(s\), first: a\.html\)/);
 });
 
 test('a page with no CSP meta at all is reported', () => {

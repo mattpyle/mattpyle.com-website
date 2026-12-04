@@ -28,6 +28,8 @@ const distDir = `${root}dist/client/`;
 // and correctly unaffected — including it here would fail every page.
 const EXECUTABLE_TYPES = new Set(['', 'text/javascript', 'module', 'application/javascript']);
 
+const OUTSIDE_HEAD = 'CSP <meta> is outside <head>, so Chrome ignores it';
+
 /** Every .html file under a directory, as absolute paths. */
 export function htmlFilesIn(dir) {
   const found = [];
@@ -87,15 +89,15 @@ export function inlineScripts(html) {
  * @param {string} html
  */
 export function declaredScriptHashes(html) {
-  const meta = html.match(/<meta[^>]*http-equiv=["']content-security-policy["'][^>]*>/i)?.[0];
-  // Match the closing quote by backreference. The content attribute is double
-  // quoted and every source inside it is single quoted, so a naive [^"'] class
-  // stops dead at 'self' and reports the whole hash list as missing.
-  const content = meta?.match(/content=(["'])([\s\S]*?)\1/i)?.[2];
+  const document = domino.createDocument(html, true);
+  const meta = Array.from(document.querySelectorAll('meta[http-equiv]')).find(
+    (element) => element.getAttribute('http-equiv').toLowerCase() === 'content-security-policy'
+  );
+  const content = meta?.getAttribute('content');
   const scriptSrc = content?.split(';').find((directive) => directive.trim().startsWith('script-src'));
   return {
     hasMeta: Boolean(meta),
-    inHead: Boolean(meta) && html.indexOf(meta) < html.indexOf('</head>'),
+    inHead: meta?.parentNode === document.head,
     unsafeInline: Boolean(scriptSrc?.includes("'unsafe-inline'")),
     hashes: new Set([...(scriptSrc ?? '').matchAll(/'(sha(?:256|384|512)-[^']+)'/g)].map((m) => m[1])),
   };
@@ -120,7 +122,7 @@ export function findUnhashedScripts(dist = distDir) {
       continue;
     }
     if (!inHead) {
-      failures.push(`${page}: CSP <meta> is outside <head>, so Chrome ignores it`);
+      failures.push(`${page}: ${OUTSIDE_HEAD}`);
     }
     if (unsafeInline) {
       failures.push(`${page}: script-src contains 'unsafe-inline', which voids every hash`);
@@ -155,9 +157,20 @@ export function findStyleAttributes(dist = distDir) {
   });
 }
 
-export function main() {
-  const { failures, pageCount, scriptCount } = findUnhashedScripts();
-  const styled = findStyleAttributes();
+function onePerProblem(failures) {
+  const pages = new Map();
+  for (const failure of failures) {
+    const [, page, problem] = failure.match(/^([^:]*): (.*)$/);
+    pages.set(problem, (pages.get(problem) ?? new Set()).add(page));
+  }
+  return [...pages].map(([problem, found]) => `${problem} (${found.size} page(s), first: ${[...found][0]})`);
+}
+
+export function main(dist = distDir) {
+  const { failures, pageCount, scriptCount } = findUnhashedScripts(dist);
+  const styled = findStyleAttributes(dist);
+  const misplaced = failures.filter((failure) => failure.endsWith(OUTSIDE_HEAD));
+  const refused = failures.filter((failure) => !failure.endsWith(OUTSIDE_HEAD));
 
   if (styled.length > 0) {
     console.error('validate-csp-hashes: the CSP would refuse style attribute(s) in this build:\n');
@@ -165,13 +178,15 @@ export function main() {
     console.error("\nstyle-src has no 'unsafe-inline'. Set the style with a class.");
   }
 
-  if (failures.length > 0) {
+  if (misplaced.length > 0) {
+    console.error('validate-csp-hashes: the browser would drop the whole policy in this build:\n');
+    for (const line of onePerProblem(misplaced)) console.error(`  - ${line}`);
+    console.error('\nSomething above the <meta>, such as a custom element, closes <head> early. Move it into <body>.');
+  }
+
+  if (refused.length > 0) {
     console.error('validate-csp-hashes: the CSP would refuse script(s) in this build:\n');
-    // One line per distinct problem: an unhashed sitewide script otherwise
-    // repeats itself once per page and buries anything else.
-    for (const failure of [...new Set(failures.map((f) => f.replace(/^[^:]*: /, '')))]) {
-      console.error(`  - ${failure}`);
-    }
+    for (const line of onePerProblem(refused)) console.error(`  - ${line}`);
     console.error('\nAdd the hash to security.csp.scriptDirective.hashes in astro.config.mjs,');
     console.error('derived from the same constant the template renders. Never paste a literal.');
   }
