@@ -1,6 +1,6 @@
 /**
  * A shim for one incompatibility between `@temporalio/agent-harness` 0.5.0 and the Temporal SDK
- * 1.25.0 this repository pins.
+ * 1.27.0 this repository pins.
  *
  * The harness imports `@temporalio/common/lib/time.js` at runtime in two places, and as a type in
  * two more. From 1.25.0, `@temporalio/common` maps `./lib/*` to `./lib/*.js`, so that specifier
