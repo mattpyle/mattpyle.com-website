@@ -60,6 +60,8 @@ export const PUBLIC_ROLE_REFUSED_CREDENTIALS: readonly string[] = [
   'GH_TOKEN',
   // The reviewer's model.
   'ANTHROPIC_API_KEY',
+  // The fix experiment's Claude subscription (STW-753).
+  'CLAUDE_CODE_OAUTH_TOKEN',
   // Temporal keys with other jobs: Cloud usage sampling and the read-only console.
   'TEMPORAL_METRICS_API_KEY',
   'TEMPORAL_READ_ONLY_API_KEY',

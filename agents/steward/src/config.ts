@@ -318,6 +318,14 @@ export const QUEUE_FINDINGS_WATCH = 'steward-findings-watch';
 export const QUEUE_FINDINGS_CHECKS = 'steward-findings-checks';
 
 /**
+ * The fix experiment's queue (STW-753): `runFixExperiment` alone, one at a
+ * time, on the hosted worker. No workflow bundle: `fixExperimentWorkflow` runs
+ * on `steward-findings` and schedules its one activity here, so a fix that runs
+ * for half an hour never holds a findings slot.
+ */
+export const QUEUE_FIX_EXPERIMENT = 'steward-fix-experiment';
+
+/**
  * The agent-readiness audit's own queue (always-on-audit-worker card).
  *
  * The split is by **locality**, which is what task queues are for. `reviewPost`
@@ -443,6 +451,13 @@ export const HOSTED_FINDINGS_CHECKS_ACTIVITY_CONCURRENCY = 2;
  * backlog is the jitter.
  */
 export const HOSTED_FINDINGS_WATCH_ACTIVITY_CONCURRENCY = 1;
+
+/**
+ * How many fix experiments the hosted worker runs at once. One: the clone, its
+ * install and its checks share one directory and one `fixer` user, and the
+ * cleanup stops every `fixer` process.
+ */
+export const HOSTED_FIX_EXPERIMENT_ACTIVITY_CONCURRENCY = 1;
 
 /**
  * The exact line the worker logs once both queues are polling. `steward up`

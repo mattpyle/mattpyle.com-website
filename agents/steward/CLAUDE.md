@@ -18,10 +18,10 @@ Steward is the editorial agent and audit runner for mattpyle.com, a TypeScript a
 ## Where things run
 
 1. Temporal Cloud when `TEMPORAL_API_KEY` is set, the local dev server when it is empty. `resolveTemporalConnection` in `src/config.ts` decides for both the CLI and the workers.
-2. The hosted worker is `src/worker-hosted.ts`, built by `agents/steward/Dockerfile` and run as a Railway container. It serves `steward-audit`, `steward-audit-fast`, `steward-findings`, `steward-findings-watch` and `steward-findings-checks`. `src/hosted-registry.ts` holds each queue's activity map, workflow-bundle flag and concurrency cap, and the entry point builds its workers from it.
+2. The hosted worker is `src/worker-hosted.ts`, built by `agents/steward/Dockerfile` and run as a Railway container. It serves `steward-audit`, `steward-audit-fast`, `steward-findings`, `steward-findings-watch`, `steward-findings-checks` and `steward-fix-experiment`. `src/hosted-registry.ts` holds each queue's activity map, workflow-bundle flag and concurrency cap, and the entry point builds its workers from it.
 3. The local worker is `src/worker.ts`, started by `steward up` beside the working copy. It serves `steward-light` and `steward-heavy`, and `steward-audit` and `steward-audit-fast` only against the local dev server, where no hosted worker exists.
-4. `steward-findings`, `steward-findings-watch` and `steward-findings-checks` have the hosted worker alone. `tests/lib/hosted-worker-registry.test.ts` builds the real registry and pins the hosted queue list and each queue's activities; its local-worker test pins the local list.
-5. The fixer is `claude-code-action`, run by `.github/workflows/claude.yml` on an issue that `openFixIssue` opens. The custom fixer (`fixFindingWorkflow`, `src/activities/fixer.ts`, `src/lib/fixer.ts`) is frozen: it exists so that older lifecycle runs replay.
+4. `steward-findings`, `steward-findings-watch`, `steward-findings-checks` and `steward-fix-experiment` have the hosted worker alone. `tests/lib/hosted-worker-registry.test.ts` builds the real registry and pins the hosted queue list and each queue's activities; its local-worker test pins the local list.
+5. The fixer is `claude-code-action`, run by `.github/workflows/claude.yml` on an issue that `openFixIssue` opens. The fix experiment (`fixExperimentWorkflow`, `src/activities/fix-experiment.ts`, STW-753) runs one fix as an activity on the hosted worker, started by hand; its agent and checks run as the image's `fixer` user, because a process running as `node` can read the worker's secrets in `/proc/<pid>/environ`. The custom fixer (`fixFindingWorkflow`, `src/activities/fixer.ts`, `src/lib/fixer.ts`) is frozen: it exists so that older lifecycle runs replay.
 
 ## Determinism rules
 

@@ -31,6 +31,7 @@ import {
   writeFindingVerification,
 } from './activities/findings.js';
 import { runFindingChecks } from './activities/verify-finding.js';
+import { runFixExperiment } from './activities/fix-experiment.js';
 import { readRecheckBlock, readSiteHosts, readWatchRun, writeFindingRecheck } from './activities/findings-recheck.js';
 import { writeFindingVerdictMeasure } from './activities/findings-verdict-measure.js';
 import { watchFinding } from './activities/findings-watch.js';
@@ -53,15 +54,17 @@ import {
   HOSTED_FINDINGS_ACTIVITY_CONCURRENCY,
   HOSTED_FINDINGS_CHECKS_ACTIVITY_CONCURRENCY,
   HOSTED_FINDINGS_WATCH_ACTIVITY_CONCURRENCY,
+  HOSTED_FIX_EXPERIMENT_ACTIVITY_CONCURRENCY,
   QUEUE_AUDIT,
   QUEUE_AUDIT_FAST,
   QUEUE_FINDINGS,
   QUEUE_FINDINGS_CHECKS,
   QUEUE_FINDINGS_WATCH,
+  QUEUE_FIX_EXPERIMENT,
 } from './config.js';
 
 /**
- * The hosted worker's registry: for each of its five queues, the task queue,
+ * The hosted worker's registry: for each of its six queues, the task queue,
  * the activities it registers, whether it carries the workflow bundle, and its
  * concurrency cap. Data only.
  *
@@ -208,8 +211,16 @@ const watchActivities = { watchFinding };
 const checksActivities = { runFindingChecks };
 
 /**
- * The five queues, in the order the ready line lists them: audit, fast,
- * findings, watch, checks. A fresh object each call, so a caller cannot mutate the shared one.
+ * The fix experiment's queue (STW-753): `runFixExperiment` alone, one at a
+ * time. It breaks the "nothing local" rule on purpose: it clones the site into
+ * the container and runs Claude Code, the install and the checks there, as the
+ * image's `fixer` user.
+ */
+const fixExperimentActivities = { runFixExperiment };
+
+/**
+ * The six queues, in the order the ready line lists them: audit, fast,
+ * findings, watch, checks, fix experiment. A fresh object each call, so a caller cannot mutate the shared one.
  *
  * The audit queue's cap of one is a correctness rule about Lighthouse
  * (`config.ts`'s `HOSTED_ACTIVITY_CONCURRENCY`); the fast queue's four is a
@@ -223,7 +234,7 @@ const checksActivities = { runFindingChecks };
  * launches Chromium, and its cap of two keeps browser checks off the findings
  * queue, so a verdict write never waits behind one.
  */
-export function hostedRegistry(): readonly [HostedQueue, HostedQueue, HostedQueue, HostedQueue, HostedQueue] {
+export function hostedRegistry(): readonly [HostedQueue, HostedQueue, HostedQueue, HostedQueue, HostedQueue, HostedQueue] {
   return [
     {
       taskQueue: QUEUE_AUDIT,
@@ -254,6 +265,12 @@ export function hostedRegistry(): readonly [HostedQueue, HostedQueue, HostedQueu
       activities: checksActivities,
       carriesWorkflows: false,
       maxConcurrentActivityTaskExecutions: HOSTED_FINDINGS_CHECKS_ACTIVITY_CONCURRENCY,
+    },
+    {
+      taskQueue: QUEUE_FIX_EXPERIMENT,
+      activities: fixExperimentActivities,
+      carriesWorkflows: false,
+      maxConcurrentActivityTaskExecutions: HOSTED_FIX_EXPERIMENT_ACTIVITY_CONCURRENCY,
     },
   ];
 }
