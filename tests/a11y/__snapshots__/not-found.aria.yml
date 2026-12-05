@@ -1,7 +1,7 @@
 - link "Skip to content":
   - /url: "#main"
 - banner:
-  - link "Matt Pyle — home":
+  - link "Matt Pyle — home, mp":
     - /url: /
     - text: mp/
   - navigation "Main navigation":

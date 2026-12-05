@@ -184,11 +184,6 @@ html[data-appearance='retro'] .nav-flourish-word {
    (Matt, 2026-08-28). CSS cannot change text, so the glyphs are zeroed and the
    name is painted as pseudo-content instead.
 
-   APPEARANCE ONLY. The anchor carries aria-label='Matt Pyle - home', so its
-   accessible name is the same string in both appearances and does not come from
-   the text this rule hides. tests/a11y/__snapshots__/*.aria.yml hold that: a
-   golden that moves for this change is a defect, not an update.
-
    font-size: 0 rather than a clip: the anchor is a flex item in a row measured
    at 320px, and a clipped-but-laid-out wordmark would still take its width. The
    ::after sets its own px size for the same reason - an em here would resolve
