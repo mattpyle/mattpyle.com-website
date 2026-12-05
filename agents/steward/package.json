@@ -28,14 +28,14 @@
   },
   "dependencies": {
     "@anthropic-ai/sdk": "0.112.3",
-    "@axe-core/cli": "4.12.1",
+    "@axe-core/cli": "4.14.1",
     "@modelcontextprotocol/sdk": "1.32.2",
     "@temporalio/activity": "1.27.0",
     "@temporalio/client": "1.27.0",
     "@temporalio/common": "1.27.0",
     "@temporalio/worker": "1.27.0",
     "@temporalio/workflow": "1.27.0",
-    "axe-core": "4.12.1",
+    "axe-core": "4.14.1",
     "chrome-launcher": "1.2.3",
     "commander": "15.1.0",
     "cspell-lib": "10.6.0",
@@ -50,7 +50,7 @@
     "@temporalio/testing": "1.27.0",
     "@types/node": "24.19.4",
     "marked": "18.4.0",
-    "playwright": "1.62.1",
+    "playwright": "1.65.2",
     "tsx": "4.23.15",
     "typescript": "5.9.3"
   }
