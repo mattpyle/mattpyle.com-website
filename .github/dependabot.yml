@@ -1,0 +1,108 @@
+version: 2
+updates:
+  # npm: the site and both workspaces
+  - package-ecosystem: "npm"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    ignore:
+      - dependency-name: "@types/node"
+        update-types:
+          - "version-update:semver-major"
+    groups:
+      temporal:
+        patterns:
+          - "@temporalio/*"
+        update-types:
+          - "minor"
+          - "patch"
+      temporal-major:
+        patterns:
+          - "@temporalio/*"
+        update-types:
+          - "major"
+      astro:
+        patterns:
+          - "astro"
+          - "@astrojs/*"
+        update-types:
+          - "minor"
+          - "patch"
+      playwright:
+        patterns:
+          - "playwright"
+          - "@playwright/test"
+          - "axe-core"
+          - "@axe-core/*"
+        update-types:
+          - "minor"
+          - "patch"
+      playwright-major:
+        patterns:
+          - "playwright"
+          - "@playwright/test"
+        update-types:
+          - "major"
+      axe-major:
+        patterns:
+          - "axe-core"
+          - "@axe-core/*"
+        update-types:
+          - "major"
+      minor-and-patch:
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
+          - "patch"
+
+  # GitHub Actions: the workflows and the composite actions
+  - package-ecosystem: "github-actions"
+    directories:
+      - "/"
+      - "/.github/actions/*"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    groups:
+      minor-and-patch:
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
+          - "patch"
+
+  # uv: the agent-task benchmark
+  - package-ecosystem: "uv"
+    directory: "/agents/benchmark"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    groups:
+      minor-and-patch:
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
+          - "patch"
+
+  # Docker: the Steward and consultant images
+  - package-ecosystem: "docker"
+    directories:
+      - "/agents/steward"
+      - "/agents/consultant"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    ignore:
+      - dependency-name: "node"
+        update-types:
+          - "version-update:semver-major"
+    groups:
+      minor-and-patch:
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
+          - "patch"
