@@ -556,7 +556,7 @@ test('the counts, the headline and the fix list all come from one tally', () => 
   const now = new Date('2026-09-05T13:30:00.000Z');
   const view = reportView(fixtureAudit({ now, minutesAgo: 3 }), now);
 
-  assert.equal(view.total, 15);
+  assert.equal(view.total, 9);
   assert.equal(view.passed, 5);
   assert.equal(view.errored, 2);
 
@@ -573,7 +573,7 @@ test('the counts, the headline and the fix list all come from one tally', () => 
   );
   assert.equal(summed.passed, view.passed);
   assert.equal(summed.checked, summed.passed + summed.failed);
-  assert.equal(summed.checked + summed.na, view.total);
+  assert.equal(summed.checked, view.total);
   assert.equal(view.fixes.length, summed.failed);
 });
 
@@ -630,7 +630,7 @@ test('every string the page says in its own voice is the inventory’s, verbatim
   assert.equal(REPORT.ran('05 Sep 2026', '13:12'), 'Run 05 Sep 2026 at 13:12 UTC');
   assert.equal(REPORT.took(15, '2.4'), '15 requests in 2.4 seconds');
   assert.equal(REPORT.rerun, 'Run again');
-  assert.equal(REPORT.summary(5, 13), '5 of 13 checks passed');
+  assert.equal(REPORT.summary(5, 13), '5 of 13 applicable checks passed');
 
   assert.deepEqual(COUNTS, { checked: 'Checked', passed: 'Passed', failed: 'Failed', na: 'N/A' });
 
