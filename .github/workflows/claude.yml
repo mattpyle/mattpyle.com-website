@@ -31,6 +31,7 @@ jobs:
         with:
           # The fixer reads git log for dates the tree does not hold.
           fetch-depth: 0
+          persist-credentials: false
 
       # The same preparation as the "Site tests & astro check" job in ci.yml, so the
       # checks Claude runs before it pushes are the checks CI runs after.
