@@ -26,9 +26,16 @@ updates:
         patterns:
           - "astro"
           - "@astrojs/*"
+          - "satteri"
         update-types:
           - "minor"
           - "patch"
+      satteri-major:
+        patterns:
+          - "satteri"
+          - "@astrojs/markdown-satteri"
+        update-types:
+          - "major"
       playwright:
         patterns:
           - "playwright"
