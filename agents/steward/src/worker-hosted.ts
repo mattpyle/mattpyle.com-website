@@ -15,7 +15,7 @@ import { assertPublicRoleEnvironment, parseWorkerRole } from './worker-role.js';
 import { assertLighthouseMatchesLock } from './lib/install-state.js';
 import { APP_ID_ENV, APP_KEY_ENV, describeGitHubBoot, resolveGitHubAppForBoot } from './lib/github.js';
 import { log } from './lib/logger.js';
-import { FIX_EXPERIMENT_TOKEN_ENV } from './lib/fix-experiment.js';
+import { FIX_EXPERIMENT_KEY_ENV } from './lib/fix-experiment.js';
 import { longRetryAlarm } from './lib/long-retry.js';
 import {
   createLastFailureGauge,
@@ -378,8 +378,8 @@ async function main() {
           findingsActivityConcurrency: findings.maxConcurrentActivityTaskExecutions,
           ...(watch ? { watchActivityConcurrency: watch.maxConcurrentActivityTaskExecutions } : {}),
           ...(checks ? { checksActivityConcurrency: checks.maxConcurrentActivityTaskExecutions } : {}),
-          // Whether the fix experiment's agent has a subscription to run on. A yes or no, never the value.
-          claudeSubscriptionToken: process.env[FIX_EXPERIMENT_TOKEN_ENV] ? 'yes' : 'no',
+          // Whether the fix experiment's Claude Code has Steward's model key to run on. A yes or no, never the value.
+          fixExperimentApiKey: process.env[FIX_EXPERIMENT_KEY_ENV] ? 'yes' : 'no',
           // In the ready line because the operator reads this line after every
           // deploy, and "alerting is off" is precisely the fact a deploy can change
           // by accident (a variable dropped from the Variables tab) and that nothing
