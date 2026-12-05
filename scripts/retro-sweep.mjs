@@ -24,7 +24,7 @@
  *
  * Usage:
  *   npm run build
- *   node scripts/serve-built-site.mjs --port 4321 &
+ *   node scripts/serve-built-site.mjs --fixtures --port 4321 &
  *   npm run sweep:retro [-- --base http://localhost:4321] [--routes /steward,/projects]
  *
  * Exit 1 on any finding, 2 on a usage or environment error.
