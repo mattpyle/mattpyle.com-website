@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { BACKFILL_BRANCH, BRIEF_PATH, runFixLogBackfill, type BackfillGitHub, type PullRequestFacts } from '../../src/lib/fix-log-backfill.js';
 import { backfillCredentialRefusal } from '../../src/lib/fix-log-backfill-github.js';
-import { GOOD, acceptingReviewer, findingText, problems, reply, scriptedModel } from './fix-log-fixtures.js';
+import { SPELLING_FILES, GOOD, acceptingReviewer, findingText, problems, reply, scriptedModel } from './fix-log-fixtures.js';
 
 const SITE = 'mattpyle/mattpyle.com-website';
 const ARGUS = 'mattpyle/argus';
@@ -25,6 +25,7 @@ interface World {
 function world(findings: Array<{ key: string; slug: string; status: string; pr: number; merged: boolean; verified?: boolean }>): World {
   const w: World = { files: new Map(), branches: new Set(['master']), prs: new Map(), writes: [], opened: [], reads: [] };
   w.files.set(`${SITE}@master:${BRIEF_PATH}`, '# Writing a fix log entry\n\nThe brief on master.');
+  for (const [file, text] of Object.entries(SPELLING_FILES)) w.files.set(`${SITE}@master:${file}`, text);
   w.files.set(
     `${SITE}@master:src/content/fixes/mp-1.md`,
     '---\nkey: MP-1\ntitle: "An older entry on another page"\nslug: "an-older-entry-on-another-page"\n---\nBody.\n',

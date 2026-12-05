@@ -15,6 +15,15 @@ export function findingText(key: string, options: { status?: string; pr?: number
   return `---\nkey: synthetic-${key.toLowerCase()}\nkey_short: ${key}\nstatus: ${status}\nkind: defect\ntype: content\nfirst_seen: 2026-11-18\nverdict_at: 2026-11-19T03:04:05.678Z\nverify:\n  - url: "${ORIGIN}/about/"\n    kind: text\nlinks:\n  pr: https://github.com/mattpyle/mattpyle.com-website/pull/${options.pr ?? 900}\n---\n\n# A synthetic finding\n\n## What happened\n\n- URL: ${ORIGIN}/about/\n${verification}`;
 }
 
+/** A small spell check configuration in the site's shape: `cspell.json` importing the dictionary. */
+export const SPELLING = {
+  config: '{ "version": "0.2", "import": ["./cspell.shared.yaml"] }\n',
+  words: 'version: "0.2"\nlanguage: en-GB\nwords:\n  - webmcp\n',
+};
+
+/** {@link SPELLING} as files of a repository. */
+export const SPELLING_FILES = { 'cspell.json': SPELLING.config, 'cspell.shared.yaml': SPELLING.words };
+
 export const GOOD = {
   title: 'The about page still named a section it had removed',
   lead: 'A reader looking for that section found nothing under the heading the page promised.',
