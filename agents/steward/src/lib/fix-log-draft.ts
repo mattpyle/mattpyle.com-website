@@ -14,12 +14,14 @@ import {
   type RuleFailure,
   type Taken,
 } from './fix-log-rules.js';
+import { listWords, unknownWords, type SpellingConfig, type UnknownWord } from './fix-log-spelling.js';
 import { stripFences, type FixLogSend } from './llm.js';
 
 /**
  * Drafts one fix log entry with the model, checks it against Steward's copy of the
- * entry rules (`fix-log-rules.ts`), sends a failing draft back with its reasons, and
- * has a second, independent model call review the passing draft against its sources.
+ * entry rules (`fix-log-rules.ts`) and the site's spell check (`fix-log-spelling.ts`),
+ * sends a failing draft back with its reasons, and has a second, independent model call
+ * review the passing draft against its sources.
  *
  * SHAPED AS AN ACTIVITY. Slice 3 of the fix log writer runs this as `draftFixLogEntry`
  * in `findingWorkflow`; today only `steward fix-log backfill` calls it. So: plain JSON
@@ -49,8 +51,15 @@ import { stripFences, type FixLogSend } from './llm.js';
  * pass them, the last one that did is returned with the problems that prompted the
  * correction.
  *
- * The brief is the caller's to read, from `master` only: the fixer must not steer what
- * Steward publishes by editing the brief in its own pull request.
+ * SPELLING. A word the site's spell check does not know fails the draft, so no entry
+ * with one is returned. The writer is sent the words of its own fields. A word in a
+ * fact, such as the pull request's title, is not the writer's to mend: once every
+ * unknown word is in a fact, the round ends at once and the error names the words,
+ * their fields and the remedies.
+ *
+ * The brief and the spell check's configuration are the caller's to read, from `master`
+ * only: the fixer must not steer what Steward publishes by editing either in its own
+ * pull request.
  */
 
 /** Writer turns within one round: the first draft and two mechanical corrections. */
@@ -65,6 +74,8 @@ export interface DraftFixLogEntryInput {
   pr: { number: number; title: string; body: string; diff: string; opened: string; merged: string | null };
   /** `agents/steward/briefs/fix-log.md`, as `master` holds it. */
   brief: string;
+  /** The site's spell check configuration, as `master` holds it. */
+  spelling: SpellingConfig;
   /** The titles and slugs every other entry holds. */
   taken: Taken;
   /** Today, as an ISO date or time. Defaults to now; the brief's tense rule reads it. */
@@ -114,6 +125,8 @@ export interface DraftDeps {
   onAttempt?: (attempt: number) => void;
   /** Called before each review; an activity heartbeats here. */
   onReview?: (round: number) => void;
+  /** Called when the spell check fails a draft, with the words it does not know. */
+  onSpelling?: (attempt: number, words: string[]) => void;
 }
 
 /** The answer the model gives: the text fields, as JSON. */
@@ -295,6 +308,21 @@ function reviewCorrection(problems: ReviewProblem[]): string {
   ].join('\n');
 }
 
+/** Whether the writer can change an unknown word: it is in the story or a field the writer wrote. */
+const writers = (w: UnknownWord): boolean => w.field === 'story' || WRITER_FIELDS.has(w.field);
+
+const writerSpelling = (words: UnknownWord[]): RuleFailure => ({
+  rule: 'spelling',
+  reason: `the site's spell check does not know ${listWords(words)}. Use words it knows; backticks do not exempt a word`,
+});
+
+const factSpelling = (words: UnknownWord[]): RuleFailure => ({
+  rule: 'spelling',
+  reason: `the site's spell check does not know ${listWords(words)}, which the writer cannot change. ${
+    words.some((w) => w.field === 'changes') ? 'Retitle the pull request, or add' : 'Add'
+  } the word with \`steward dict-add\` and merge the dictionary to master`,
+});
+
 /** The reply as writing, or the reasons it is not. */
 function parseWriting(raw: string): { writing: ModelWriting } | { failures: RuleFailure[] } {
   let json: unknown;
@@ -375,9 +403,12 @@ const addUsage = (into: TokenUsage, u: TokenUsage): void => {
 };
 
 /**
- * One entry, drafted, checked and reviewed. Throws `ApplicationFailure.nonRetryable` with
- * type `FixLogEntryInvalid` when the first round's last draft still fails the checks, and
- * `FindingNotInLog` when the finding has no fix pull request or names another one.
+ * One entry, drafted, checked and reviewed. The returned text passes `checkEntry` and the
+ * site's spell check. Throws `ApplicationFailure.nonRetryable` with type
+ * `FixLogEntryInvalid` when the first round's last draft still fails either, or when a
+ * word the writer cannot change fails the spell check; `FixLogSpellingUnreadable` when the
+ * spelling configuration does not load; and `FindingNotInLog` when the finding has no fix
+ * pull request or names another one.
  */
 export async function draftFixLogEntry(input: DraftFixLogEntryInput, deps: DraftDeps): Promise<DraftFixLogEntryResult> {
   const facts = findingFacts(input.finding.text);
@@ -398,9 +429,14 @@ export async function draftFixLogEntry(input: DraftFixLogEntryInput, deps: Draft
   const usage: DraftUsage = { writer: { inputTokens: 0, outputTokens: 0 }, reviewer: { inputTokens: 0, outputTokens: 0 } };
   let attempts = 0;
 
-  /** Up to FIX_LOG_MAX_ATTEMPTS writer turns, from the conversation as it stands, until a draft passes the checks. */
-  const writeRound = async (): Promise<{ passed: Passed } | { failures: RuleFailure[] }> => {
+  /**
+   * Up to FIX_LOG_MAX_ATTEMPTS writer turns, from the conversation as it stands, until a
+   * draft passes the checks. `unmendable` ends the round early: no turn could pass.
+   */
+  const writeRound = async (): Promise<{ passed: Passed } | { failures: RuleFailure[]; unmendable?: boolean }> => {
     let failures: RuleFailure[] = [];
+    /** The spell check's failure on facts, kept out of the correction turn. */
+    let inFacts: RuleFailure[] = [];
     for (let turn = 1; turn <= FIX_LOG_MAX_ATTEMPTS; turn++) {
       attempts++;
       deps.onAttempt?.(attempts);
@@ -422,13 +458,21 @@ export async function draftFixLogEntry(input: DraftFixLogEntryInput, deps: Draft
         });
         const text = entryFileText(data, w.story);
         failures = checkEntry(text, input.taken, { newEntry: true });
+        const unknown = await unknownWords(entryPath(facts.key), text, input.spelling);
+        if (unknown.length > 0) deps.onSpelling?.(attempts, [...new Set(unknown.map((u) => u.word))]);
+        const mine = unknown.filter(writers);
+        const fixed = unknown.filter((u) => !writers(u));
+        inFacts = fixed.length > 0 ? [factSpelling(fixed)] : [];
+        if (mine.length > 0) failures.push(writerSpelling(mine));
+        else if (fixed.length > 0) return { failures: [...failures, ...inFacts], unmendable: true };
         if (failures.length === 0) return { passed: { writing: w, text, facts: factsOf(data) } };
       } else {
         failures = read.failures;
+        inFacts = [];
       }
       if (turn < FIX_LOG_MAX_ATTEMPTS) messages.push({ role: 'user', content: correction(failures) });
     }
-    return { failures };
+    return { failures: [...failures, ...inFacts] };
   };
 
   const done = (p: Passed, reviewRounds: number, reviewNotes: ReviewProblem[]): DraftFixLogEntryResult => ({
@@ -445,8 +489,9 @@ export async function draftFixLogEntry(input: DraftFixLogEntryInput, deps: Draft
 
   const first = await writeRound();
   if ('failures' in first) {
+    const why = first.unmendable ? 'the draft cannot pass' : `the draft still fails after ${FIX_LOG_MAX_ATTEMPTS} attempts`;
     throw ApplicationFailure.nonRetryable(
-      `${facts.key}: the draft still fails after ${FIX_LOG_MAX_ATTEMPTS} attempts: ${first.failures.map((f) => `${f.rule}: ${f.reason}`).join('; ')}`,
+      `${facts.key}: ${why}: ${first.failures.map((f) => `${f.rule}: ${f.reason}`).join('; ')}`,
       'FixLogEntryInvalid',
       { attempts, usage, failures: first.failures },
     );

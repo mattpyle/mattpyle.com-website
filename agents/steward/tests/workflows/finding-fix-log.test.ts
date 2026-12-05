@@ -9,7 +9,7 @@ import { workflowBundle } from '../helpers/workflow-bundle.js';
 import { skipVerdictMeasure } from '../helpers/verdict-measure.js';
 import { installFakeGitHub, type FakeGitHub } from '../helpers/fake-github.js';
 import { DEFECT_FINDING, DEFECT_KEY, ORIGIN } from '../helpers/finding-fixtures.js';
-import { GOOD, acceptingReviewer, reply } from '../lib/fix-log-fixtures.js';
+import { SPELLING_FILES, GOOD, acceptingReviewer, reply } from '../lib/fix-log-fixtures.js';
 import { findingStateQuery, findingWorkflow, fixSignal, verdictSignal, type FindingState, type FindingWorkflowInput } from '../../src/workflows/finding.js';
 import {
   awaitPrPreview,
@@ -129,6 +129,7 @@ async function stage(finding = WITH_BLOCK, text = FAILING): Promise<FakeGitHub> 
   const gh = installFakeGitHub({
     seed: {
       [BRIEF_PATH]: '# Writing a fix log entry\n\nThe brief on master.',
+      ...SPELLING_FILES,
       'src/content/fixes/mp-1.md': '---\nkey: MP-1\ntitle: An earlier fix\nslug: an-earlier-fix\n---\n\nStory.\n',
     },
   });

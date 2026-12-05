@@ -324,11 +324,6 @@ function writtenStrings(data: Record<string, any>, story: string): string[] {
   return out;
 }
 
-/**
- * The checks of one entry file against the schema and the brief's rules. Empty means it
- * passes. `taken` holds the titles and slugs of every other entry; `newEntry` adds the
- * checks that hold only for an entry Steward writes, such as the slug it derives.
- */
 /** A site path in prose: a slash, then a name, such as `/about/` or `/rss.xml`. */
 const SITE_PATH = /(^|[\s(“"'‘])(\/[A-Za-z0-9_.-][^\s,;:)”"'’]*)/g;
 /** A repository path with a folder and a file, such as `src/pages/about.astro`. The first part has no dot, so a host is not one. */
@@ -353,6 +348,15 @@ export function bareStoryPaths(story: string): string[] {
   return [...found];
 }
 
+/**
+ * The checks of one entry file against the schema and the brief's rules. Empty means it
+ * passes. `taken` holds the titles and slugs of every other entry; `newEntry` adds the
+ * checks that hold only for an entry Steward writes, such as the slug it derives.
+ *
+ * Spelling is not checked here: the site's spell check needs its configuration and runs
+ * asynchronously. A draft gets it beside these checks, in `draftFixLogEntry`
+ * (`fix-log-spelling.ts`).
+ */
 export function checkEntry(fileText: string, taken: Taken, options: { newEntry?: boolean } = {}): RuleFailure[] {
   const failures: RuleFailure[] = [];
   const fail = (rule: string, reason: string): void => {

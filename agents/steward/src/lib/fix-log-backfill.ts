@@ -8,6 +8,7 @@ import {
 } from './fix-log-draft.js';
 import { findingPath, findingsIndexPath, parseFindingsIndex } from './findings.js';
 import { ENTRIES_PATH, entryFile, entryPath, findingFacts } from './fix-log-rules.js';
+import { SPELLING_CONFIG_PATH, SPELLING_WORDS_PATH, type SpellingConfig } from './fix-log-spelling.js';
 import { parseFrontmatter } from './frontmatter.js';
 import type { FixLogSend } from './llm.js';
 
@@ -120,6 +121,16 @@ interface Candidate {
   confirmed: boolean;
 }
 
+/** The site's spell check configuration at `ref`: the two files a draft is checked with. */
+export async function readSpellingConfig(github: BackfillGitHub, repo: string, ref: string): Promise<SpellingConfig> {
+  const read = async (file: string): Promise<string> => {
+    const text = await github.readFile(repo, file, ref);
+    if (!text) throw ApplicationFailure.nonRetryable(`${file} is not on ${ref} in ${repo}.`, 'FixLogSpellingMissing');
+    return text;
+  };
+  return { config: await read(SPELLING_CONFIG_PATH), words: await read(SPELLING_WORDS_PATH) };
+}
+
 /** The titles and slugs of every entry on `master` and on the branch, and the file names on each. */
 export async function readEntries(github: BackfillGitHub, repo: string, refs: string[]) {
   const titles: string[] = [];
@@ -219,9 +230,10 @@ export async function runFixLogBackfill(options: BackfillOptions, deps: Backfill
     notTried: [],
   };
 
-  // The brief from master only, never from a pull request's head.
+  // The brief and the spell check's configuration from master only, never from a pull request's head.
   const brief = await github.readFile(options.siteRepo, BRIEF_PATH, BASE);
   if (!brief) throw new Error(`${BRIEF_PATH} is not on ${BASE} in ${options.siteRepo}.`);
+  const spelling = await readSpellingConfig(github, options.siteRepo, BASE);
 
   const branchHead = await github.branchSha(options.siteRepo, BACKFILL_BRANCH);
   const refs = branchHead ? [BACKFILL_BRANCH, BASE] : [BASE];
@@ -277,7 +289,7 @@ export async function runFixLogBackfill(options: BackfillOptions, deps: Backfill
     try {
       const diff = await github.pullRequestDiff(options.siteRepo, c.pr.number);
       draft = await draftFixLogEntry(
-        { finding: { key: c.key, text: c.text }, pr: { ...c.pr, diff }, brief, taken },
+        { finding: { key: c.key, text: c.text }, pr: { ...c.pr, diff }, brief, spelling, taken },
         { send: deps.send!, ...(deps.review ? { review: deps.review } : {}) },
       );
     } catch (err) {

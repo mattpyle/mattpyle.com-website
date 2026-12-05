@@ -7,7 +7,7 @@
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, test } from 'node:test';
 import { installFakeGitHub, type FakeGitHub } from '../helpers/fake-github.js';
-import { GOOD, acceptingReviewer, findingText, reply, scriptedModel } from '../lib/fix-log-fixtures.js';
+import { GOOD, SPELLING_FILES, acceptingReviewer, findingText, reply, scriptedModel } from '../lib/fix-log-fixtures.js';
 import { PR_HEAD_SETTLE, commitFixLogEntry, draftFixLogEntryWith, fixLogNotesMarker } from '../../src/activities/fix-log.js';
 import { BRIEF_PATH } from '../../src/lib/fix-log-backfill.js';
 import { branchSha, ensureBranch } from '../../src/lib/github-contents.js';
@@ -29,6 +29,7 @@ beforeEach(async () => {
   gh = installFakeGitHub({
     seed: {
       [BRIEF_PATH]: '# Writing a fix log entry\n\nThe brief on master.',
+      ...SPELLING_FILES,
       'src/content/fixes/mp-1.md': entry('MP-1', 'An earlier fix on master'),
     },
   });
@@ -88,6 +89,14 @@ test('the draft reads the brief from master and the titles from master and every
     assert.equal(out.path, ENTRY_PATH);
     assert.doesNotMatch(out.text, /^(verified|merged):/m, 'an entry written before the merge holds neither');
   }
+});
+
+test("the spell check's configuration is read from master, never from the PR branch", async () => {
+  // The fixer's own dictionary admits the word.
+  gh.push(BRANCH, 'cspell.shared.yaml', `${SPELLING_FILES['cspell.shared.yaml']}  - unpassed\n`, 'the fixer adds a word');
+  const model = scriptedModel([reply({ ...GOOD, story: 'Six were unpassed.' }), reply(GOOD)]);
+  const out = await draftFixLogEntryWith(draftInput, { send: model.send, review: acceptingReviewer().send });
+  assert.equal(out.state === 'drafted' && out.attempts, 2);
 });
 
 test('the draft makes no model call when the entry is already on the PR branch', async () => {

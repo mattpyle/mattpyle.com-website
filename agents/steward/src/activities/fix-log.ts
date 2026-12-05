@@ -1,6 +1,6 @@
 import { ApplicationFailure, Context } from '@temporalio/activity';
 import { draftFixLogEntry as draftEntry, type DraftUsage, type ReviewProblem } from '../lib/fix-log-draft.js';
-import { BRIEF_PATH, noteText, readEntries } from '../lib/fix-log-backfill.js';
+import { BRIEF_PATH, noteText, readEntries, readSpellingConfig } from '../lib/fix-log-backfill.js';
 import { backfillGitHub, diffOf } from '../lib/fix-log-backfill-github.js';
 import { entryFile, entryPath, findingFacts } from '../lib/fix-log-rules.js';
 import { parsePrUrl } from '../lib/findings.js';
@@ -15,11 +15,13 @@ import { commentOnFixPr, readFinding } from './findings.js';
  * writer): two activities on `steward-findings`, run on the hosted worker.
  *
  * `draftFixLogEntry` reads everything the draft needs and makes the model calls
- * through `lib/fix-log-draft.ts`. It reads the brief from `master` and the titles
- * and slugs of every entry on `master` and on each open fix branch, never from the
- * fix PR's own head, so a fixer cannot steer what Steward publishes by editing the
- * brief in its PR. When the entry is already on the PR's branch it makes no model
- * call and says so.
+ * through `lib/fix-log-draft.ts`. It reads the brief and the site's spell check
+ * configuration from `master`, and the titles and slugs of every entry on `master`
+ * and on each open fix branch, never from the fix PR's own head, so a fixer cannot
+ * steer what Steward publishes by editing them in its PR. A drafted entry passes the
+ * entry rules and the site's spell check. Its log line carries `spelling`: the
+ * attempts the spell check failed and their words, empty when it failed none. When
+ * the entry is already on the PR's branch it makes no model call and says so.
  *
  * `commitFixLogEntry` commits the one file to the PR's branch, on top of the head it
  * read, and moves the branch without force: a fixer push in between makes GitHub
@@ -32,7 +34,8 @@ import { commentOnFixPr, readFinding } from './findings.js';
  * Both are shaped for the workflow's bound: the draft heartbeats and passes the
  * activity's cancellation to each model call, and its permanent failures are
  * non-retryable (`ModelKeyMissing`, `ModelRequestRefused`, `FixLogEntryInvalid`,
- * `FindingNotInLog`, and the GitHub refusals).
+ * `FixLogSpellingMissing`, `FixLogSpellingUnreadable`, `FindingNotInLog`, and the
+ * GitHub refusals).
  */
 
 const BASE = 'master';
@@ -130,10 +133,11 @@ export async function draftFixLogEntryWith(
     return { state: 'exists', key: facts.key, path };
   }
 
-  // The brief and every other entry's title, from master and the open fix branches only.
+  // The brief, the spell check's configuration and every other entry's title, from master and the open fix branches only.
   const github = backfillGitHub();
   const brief = await github.readFile(pull.repo, BRIEF_PATH, BASE);
   if (!brief) throw ApplicationFailure.nonRetryable(`${BRIEF_PATH} is not on ${BASE} in ${pull.repo}.`, 'FixLogBriefMissing');
+  const spelling = await readSpellingConfig(github, pull.repo, BASE);
   const refs = [BASE, ...(await openFixBranches(pull.repo, pull.branch))];
   const entries = await readEntries(github, pull.repo, refs);
   const diff = await diffOf(pull.repo, pull.number);
@@ -141,12 +145,14 @@ export async function draftFixLogEntryWith(
   const context = activityContext();
   const beat = (details?: unknown) => context?.heartbeat(details);
   const timer = context ? setInterval(() => beat(), HEARTBEAT_MS) : undefined;
+  const misspelt: Array<{ attempt: number; words: string[] }> = [];
   try {
     const draft = await draftEntry(
       {
         finding: { key: facts.key, text: finding.text },
         pr: { number: pull.number, title: pull.title, body: pull.body, diff, opened: pull.opened, merged: pull.merged },
         brief,
+        spelling,
         taken: { titles: entries.titles, slugs: entries.slugs },
       },
       {
@@ -155,13 +161,19 @@ export async function draftFixLogEntryWith(
         ...(context ? { signal: context.cancellationSignal } : {}),
         onAttempt: (attempt) => beat({ attempt }),
         onReview: (round) => beat({ review: round }),
+        onSpelling: (attempt, words) => misspelt.push({ attempt, words }),
       },
     );
     log.info(
-      { activity: 'draftFixLogEntry', key: input.key, pr: input.prUrl, attempts: draft.attempts, reviewRounds: draft.reviewRounds, notes: draft.reviewNotes.length },
+      { activity: 'draftFixLogEntry', key: input.key, pr: input.prUrl, attempts: draft.attempts, reviewRounds: draft.reviewRounds, notes: draft.reviewNotes.length, spelling: misspelt },
       'fix log entry drafted',
     );
     return { state: 'drafted', ...draft };
+  } catch (err) {
+    if (misspelt.length > 0) {
+      log.warn({ activity: 'draftFixLogEntry', key: input.key, pr: input.prUrl, spelling: misspelt }, 'fix log entry not drafted');
+    }
+    throw err;
   } finally {
     if (timer) clearInterval(timer);
   }

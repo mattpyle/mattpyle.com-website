@@ -10,13 +10,14 @@ import { ApplicationFailure } from '@temporalio/activity';
 import { FIX_LOG_MAX_ATTEMPTS, draftFixLogEntry, type DraftFixLogEntryInput } from '../../src/lib/fix-log-draft.js';
 import { bareStoryPaths, checkEntry, entryData, entryFileText, findingFacts } from '../../src/lib/fix-log-rules.js';
 import { classifyModelError, fixLogSend } from '../../src/lib/llm.js';
-import { GOOD, acceptingReviewer, findingText, problems, reply, scriptedModel } from './fix-log-fixtures.js';
+import { GOOD, SPELLING, acceptingReviewer, findingText, problems, reply, scriptedModel } from './fix-log-fixtures.js';
 
 function input(overrides: Partial<DraftFixLogEntryInput> = {}): DraftFixLogEntryInput {
   return {
     finding: { key: 'MP-950', text: findingText('MP-950') },
     pr: { number: 900, title: 'fix: about sections', body: 'Removes the stale section name.', diff: '--- src/pages/about.astro\n-old\n+new', opened: '2026-11-19T04:00:00Z', merged: '2026-11-19T05:00:00Z' },
     brief: '# Writing a fix log entry\n\nThe brief.',
+    spelling: SPELLING,
     taken: { titles: [], slugs: [] },
     ...overrides,
   };
@@ -107,6 +108,63 @@ test('a finding without a fix pull request, or with another one, is refused befo
   const noPr = findingText('MP-950').replace(/^links:\n.*\n/m, 'links: {}\n');
   await assert.rejects(draftFixLogEntry(input({ finding: { key: 'MP-950', text: noPr } }), { send: model.send, review: acceptingReviewer().send }), /no fix pull request/);
   assert.equal(model.calls.length, 0);
+});
+
+// ── The site's spell check ──────────────────────────────────────────────────
+
+/** The sentence Steward committed to pull request 931, which turned `Spell check (cspell)` red (STW-748). */
+const FROM_931 = 'The headline counted the six as unpassed.';
+const MISSPELT = { ...GOOD, story: `${GOOD.story}\n\n${FROM_931}` };
+
+test('a word the spell check does not know goes back to the writer, named, and the corrected draft passes', async () => {
+  const model = scriptedModel([reply(MISSPELT), reply(GOOD)]);
+  const spelt: Array<[number, string[]]> = [];
+  const out = await draftFixLogEntry(input(), { send: model.send, review: acceptingReviewer().send, onSpelling: (n, words) => spelt.push([n, words]) });
+  assert.equal(out.attempts, 2);
+  assert.doesNotMatch(out.text, /unpassed/);
+  assert.match(lastUserTurn(model.calls[1].messages), /- spelling: the site's spell check does not know "unpassed" \(story\)/);
+  assert.deepEqual(spelt, [[1, ['unpassed']]]);
+});
+
+test('a draft that keeps the unknown word is never returned', async () => {
+  const model = scriptedModel(Array.from({ length: FIX_LOG_MAX_ATTEMPTS }, () => reply(MISSPELT)));
+  await assert.rejects(draftFixLogEntry(input(), { send: model.send, review: acceptingReviewer().send }), (err: unknown) => {
+    assert.ok(err instanceof ApplicationFailure);
+    assert.equal(err.type, 'FixLogEntryInvalid');
+    assert.match(err.message, /still fails after 3 attempts: spelling: .*"unpassed" \(story\)/);
+    return true;
+  });
+});
+
+test('a corrected draft with an unknown word is dropped for the last one that passed', async () => {
+  const model = scriptedModel([reply(GOOD), reply(MISSPELT), reply(MISSPELT), reply(MISSPELT)]);
+  const review = scriptedModel([problems([{ quote: 'One of them had been removed.', rule: 'The story', reason: 'No source says when.' }])]);
+  const out = await draftFixLogEntry(input(), { send: model.send, review: review.send });
+  assert.doesNotMatch(out.text, /unpassed/);
+  assert.equal(out.reviewNotes.length, 1);
+});
+
+const misTitled = () => input({ pr: { ...input().pr, title: 'fix: the unpassed sections' } });
+
+test('an unknown word the writer cannot change ends the draft at once, with its field and the remedies', async () => {
+  const model = scriptedModel([reply(GOOD)]);
+  await assert.rejects(draftFixLogEntry(misTitled(), { send: model.send, review: acceptingReviewer().send }), (err: unknown) => {
+    assert.ok(err instanceof ApplicationFailure);
+    assert.equal(err.type, 'FixLogEntryInvalid');
+    assert.match(err.message, /cannot pass: spelling: .*"unpassed" \(changes: the pull request's title\)/);
+    assert.match(err.message, /Retitle the pull request, or add the word with `steward dict-add`/);
+    return true;
+  });
+  assert.equal(model.calls.length, 1);
+});
+
+test("words in the writer's fields and the title take the writer's turns first", async () => {
+  const model = scriptedModel([reply({ ...GOOD, story: `${GOOD.story}\n\nThe zzqword stayed.` }), reply(GOOD)]);
+  await assert.rejects(draftFixLogEntry(misTitled(), { send: model.send, review: acceptingReviewer().send }), /cannot pass: spelling: .*"unpassed"/);
+  assert.equal(model.calls.length, 2);
+  const turn = lastUserTurn(model.calls[1].messages);
+  assert.match(turn, /"zzqword" \(story\)/);
+  assert.doesNotMatch(turn, /unpassed/, 'the writer is not sent a word it cannot change');
 });
 
 // ── Each check, failing alone ────────────────────────────────────────────────
