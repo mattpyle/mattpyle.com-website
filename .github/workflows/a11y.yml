@@ -64,7 +64,7 @@ jobs:
       site: ${{ steps.route.outputs.site }}
     steps:
       - name: Checkout
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
 
       - name: Sort changed files into site, steward and browser
         id: route
@@ -81,7 +81,7 @@ jobs:
     timeout-minutes: 10
     steps:
       - name: Checkout
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
 
       # Java for the Nu HTML Checker below. No Playwright: this job drives Chrome through
       # @axe-core/cli and chromedriver.
@@ -171,7 +171,7 @@ jobs:
       golden: ${{ steps.golden.outcome }}
     steps:
       - name: Checkout
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
 
       - name: Build and serve the site
         id: serve
@@ -236,7 +236,7 @@ jobs:
         shard: [1, 2]
     steps:
       - name: Checkout
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
 
       - name: Build and serve the site
         uses: ./.github/actions/serve-built-site
