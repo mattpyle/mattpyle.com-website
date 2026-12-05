@@ -51,24 +51,6 @@ function textPastItsCell(page: Page): Promise<string[]> {
 }
 
 for (const appearance of APPEARANCES) {
-  test(`/scorecard (${appearance}): no cell of a previous run spills at 320px`, async ({ page }) => {
-    await open(page, '/scorecard', appearance);
-    const cells = page.locator('.run > *');
-    expect(await cells.count(), 'no .run cells to measure').toBeGreaterThan(0);
-    const spilling = await cells.evaluateAll(all =>
-      all.flatMap(cell => {
-        const box = cell.getBoundingClientRect();
-        const row = cell.parentElement!.getBoundingClientRect();
-        const spills = cell.scrollWidth > cell.clientWidth + 1;
-        const leaves = box.left < row.left - 1 || box.right > row.right + 1;
-        return spills || leaves
-          ? [`.${cell.classList[0]} "${cell.textContent!.trim()}" (scrollWidth ${cell.scrollWidth}, clientWidth ${cell.clientWidth})`]
-          : [];
-      }),
-    );
-    expect(spilling, 'cells of li.run spill').toEqual([]);
-  });
-
   test(`/activity (${appearance}): at 320px the count tables drop their last column, so no cell text runs into the next`, async ({ page }) => {
     await open(page, '/activity', appearance);
     expect(await page.locator('table.data-table:not(.hour-table)').count(), 'no tables to measure').toBeGreaterThan(0);

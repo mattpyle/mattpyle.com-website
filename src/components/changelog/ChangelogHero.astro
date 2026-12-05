@@ -41,7 +41,6 @@ const countLabel = `${total} ${total === 1 ? 'entry' : 'entries'}`;
 <style>
   @media (max-width: 720px) {
     /* hazard: this selector's weight is set against the retro rules in retro.css; adding or removing a class flips which one wins. */
-    /* hazard: without this rule the page scrolls sideways at 320px. */
     :global(html:not([data-appearance='retro'])) .changelog-hero h1 {
       font-size: 52px;
       line-height: .96;
