@@ -13,7 +13,7 @@ import { checkRateLimit, clientIpFrom } from '../lib/mcp-rate-limit.mjs';
 import { getClient, withDeadline } from '../lib/mcp-temporal.mjs';
 import { readPointer, writePointer } from '../lib/audit-pointer.mjs';
 import { classifyRunFailure, formatTime, reportView, secondsLeftInHour } from '../lib/audit-report.mjs';
-import { fixtureAudit } from '../lib/audit-fixture.mjs';
+import { reportFixture } from '../lib/audit-fixture.mjs';
 import { PAGE_DESCRIPTION, PAGE_SEO_TITLE, PAGE_TITLE, errorView } from '../data/audit-copy.mjs';
 import { STEWARD_FAST_CHECKS } from '../data/steward-audit-checks.mjs';
 import { GROUPS } from '../lib/audit-report.mjs';
@@ -135,15 +135,13 @@ if (method === 'POST') {
     }
 
     if (origin) {
-      // hazard: keep the VERCEL check; a deployment must never publish the invented fixture report.
       const audit =
-        process.env.AUDIT_REPORT_FIXTURE === '1' && !process.env.VERCEL
-          ? fixtureAudit({ now, origin })
-          : await (async () => {
-              const pointer = await readPointer({ origin: runKeyFor(asked, normaliseTarget) });
-              if (!pointer) return null;
-              return pointer.report ?? (await readActivityResult(pointer.activityId!));
-            })();
+        reportFixture({ env: process.env, now, origin }) ??
+        (await (async () => {
+          const pointer = await readPointer({ origin: runKeyFor(asked, normaliseTarget) });
+          if (!pointer) return null;
+          return pointer.report ?? (await readActivityResult(pointer.activityId!));
+        })());
 
       if (audit) {
         report = reportView(audit, now);

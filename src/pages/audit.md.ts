@@ -9,7 +9,7 @@ import { originFor } from '../lib/mcp-audit-server.mjs';
 import { readPointer } from '../lib/audit-pointer.mjs';
 import { classifyRunFailure } from '../lib/audit-report.mjs';
 import { CANONICAL, auditMarkdownDocument } from '../lib/audit-markdown.mjs';
-import { fixtureAudit } from '../lib/audit-fixture.mjs';
+import { reportFixture } from '../lib/audit-fixture.mjs';
 import { getClient, withDeadline } from '../lib/mcp-temporal.mjs';
 
 /**
@@ -87,20 +87,17 @@ export const GET: APIRoute = async ({ url }) => {
     }
   }
 
-  // The fixture is the accessibility suite's and local preview's, gated exactly as the HTML
-  // route's is: `!process.env.VERCEL` makes "never a deployment's" structural rather than a
-  // promise about who sets which variable. It is read here too so both representations of one URL
-  // agree in every environment — a served build showing a report at /audit/?url= and none at
-  // /audit.md?url= would be a site whose own markdown negotiation contradicts it.
+  // The fixture is read here too so both representations of one URL agree in every environment —
+  // a served build showing a report at /audit/?url= and none at /audit.md?url= would be a site
+  // whose own markdown negotiation contradicts it.
   const audit = !origin
     ? null
-    : process.env.AUDIT_REPORT_FIXTURE === '1' && !process.env.VERCEL
-      ? fixtureAudit({ now, origin })
-      : await (async () => {
-          const pointer = await readPointer({ origin });
-          if (!pointer) return null;
-          return pointer.report ?? (await readActivityResult(pointer.activityId!));
-        })();
+    : (reportFixture({ env: process.env, now, origin }) ??
+      (await (async () => {
+        const pointer = await readPointer({ origin });
+        if (!pointer) return null;
+        return pointer.report ?? (await readActivityResult(pointer.activityId!));
+      })()));
 
   const { body, maxAge } = auditMarkdownDocument({
     asked,

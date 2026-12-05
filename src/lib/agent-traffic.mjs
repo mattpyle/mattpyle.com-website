@@ -717,10 +717,13 @@ async function pipeline(store, commands, fetchImpl) {
  *
  * The fixture branch is for the accessibility suite and local preview: no store exists there, and
  * a section that only ever renders its unavailable state is a section whose tables were never
- * audited by axe, never reflowed at 320px, and never in the aria golden. Opt-in by env var, never
- * set in production, and it produces its buckets relative to `now` so every window is populated.
+ * audited by axe, never reflowed at 320px, and never in the aria golden. Opt-in by env var, refused
+ * on a Vercel deployment, and it produces its buckets relative to `now` so every window is
+ * populated. `fixture: 'empty'` asks that branch for a store with nothing counted, and does nothing
+ * outside it.
  *
- * @param {{ env?: Record<string, string | undefined>, fetchImpl?: typeof fetch, now?: Date }} options
+ * @param {{ env?: Record<string, string | undefined>, fetchImpl?: typeof fetch, now?: Date,
+ *           fixture?: string | null }} options
  * @returns {Promise<{ ok: true,
  *                     dayHashes: Array<{ day: string, version: string, fields: Record<string, string> }>,
  *                     monthHashes: Array<{ month: string, version: string, fields: Record<string, string> }>,
@@ -729,9 +732,12 @@ async function pipeline(store, commands, fetchImpl) {
  *                     a2aHashes: Array<{ day: string, fields: Record<string, string> }> }
  *                  | { ok: false, reason: string }>}
  */
-export async function readAgentTraffic({ env = process.env, fetchImpl = fetch, now = new Date() } = {}) {
+export async function readAgentTraffic({ env = process.env, fetchImpl = fetch, now = new Date(), fixture = null } = {}) {
   try {
-    if (env.AGENT_TRAFFIC_FIXTURE === '1') {
+    if (env.AGENT_TRAFFIC_FIXTURE === '1' && !env.VERCEL) {
+      if (fixture === 'empty') {
+        return { ok: true, dayHashes: [], monthHashes: [], signerHashes: [], mcpHashes: [], a2aHashes: [] };
+      }
       return {
         ok: true,
         dayHashes: fixtureDayHashes(now),

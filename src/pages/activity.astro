@@ -14,7 +14,7 @@ Astro.response.headers.set('Cache-Control', 'public, s-maxage=300, stale-while-r
 
 // hazard: pass one clock to every read, so the windows, the chart and the stamp agree.
 const renderedAt = new Date();
-const traffic = await readAgentTraffic({ now: renderedAt });
+const traffic = await readAgentTraffic({ now: renderedAt, fixture: Astro.url.searchParams.get('fixture') });
 const activity = traffic.ok
   ? buildActivity(flattenTraffic(traffic), renderedAt, {
       signers: flattenSignerHashes(traffic.signerHashes),
