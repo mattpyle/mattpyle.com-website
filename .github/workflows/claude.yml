@@ -27,7 +27,7 @@ jobs:
       actions: read # Required for Claude to read CI results on PRs
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           # The fixer reads git log for dates the tree does not hold.
           fetch-depth: 0
@@ -35,7 +35,7 @@ jobs:
       # The same preparation as the "Site tests & astro check" job in ci.yml, so the
       # checks Claude runs before it pushes are the checks CI runs after.
       - name: Setup Node
-        uses: actions/setup-node@v5
+        uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: npm
@@ -56,7 +56,7 @@ jobs:
 
       - name: Cache the headless shell
         id: playwright-cache
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.cache/ms-playwright
           key: ${{ runner.os }}-playwright-shell-${{ steps.playwright-version.outputs.version }}
@@ -97,7 +97,7 @@ jobs:
       # inclusion because `.look/` starts with a dot.
       - name: Keep the look pictures
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: look-${{ github.run_id }}-${{ github.run_attempt }}
           path: .look/

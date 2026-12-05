@@ -176,7 +176,7 @@ jobs:
       consultant: ${{ steps.route.outputs.consultant }}
     steps:
       - name: Checkout
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
 
       - name: Sort changed files into site, steward, browser and the Steward test rule
         id: route
@@ -193,10 +193,10 @@ jobs:
     timeout-minutes: 10
     steps:
       - name: Checkout
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
 
       - name: Setup Node
-        uses: actions/setup-node@v5
+        uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: npm
@@ -268,10 +268,10 @@ jobs:
     timeout-minutes: 15
     steps:
       - name: Checkout
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
 
       - name: Setup Node
-        uses: actions/setup-node@v5
+        uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: npm
@@ -296,10 +296,10 @@ jobs:
     timeout-minutes: 15
     steps:
       - name: Checkout
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
 
       - name: Setup Node
-        uses: actions/setup-node@v5
+        uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: npm
@@ -348,7 +348,7 @@ jobs:
       # it; the key carries the lockfile hash so an SDK bump re-downloads.
       - name: Restore Temporal test server binary
         if: steps.select.outputs.tests != ''
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.cache/steward/temporal-test-server
           key: temporal-test-server-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
@@ -359,7 +359,7 @@ jobs:
       # server's entry would never store this binary.
       - name: Restore Temporal dev server binary
         if: steps.select.outputs.tests != ''
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.cache/steward/temporal-dev-server
           key: temporal-dev-server-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
@@ -401,10 +401,10 @@ jobs:
     timeout-minutes: 15
     steps:
       - name: Checkout
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
 
       - name: Setup Node
-        uses: actions/setup-node@v5
+        uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: npm
@@ -416,7 +416,7 @@ jobs:
       # model and a stub site: no model call and no site call. The dev server
       # binary is the one Steward's suites use, from the same cache entry.
       - name: Restore Temporal dev server binary
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.cache/steward/temporal-dev-server
           key: temporal-dev-server-${{ runner.os }}-${{ hashFiles('package-lock.json') }}

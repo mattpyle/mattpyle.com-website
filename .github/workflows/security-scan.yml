@@ -46,7 +46,7 @@ jobs:
       # fetch-depth: 0 or the full-history claim is a lie — the default shallow
       # clone gives gitleaks exactly one commit to scan and it reports clean.
       - name: Checkout (full history, all refs)
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
@@ -197,7 +197,7 @@ jobs:
       # Shallow is fine, unlike the job above: `git ls-files` reads the index,
       # not history, so one commit is all this needs.
       - name: Checkout
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
 
       - name: Assert no gitignored-by-design path is tracked
         run: |
