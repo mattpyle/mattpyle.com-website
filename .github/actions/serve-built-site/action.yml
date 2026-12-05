@@ -54,7 +54,7 @@ runs:
     - name: Cache the headless shell
       if: inputs.playwright == 'true'
       id: playwright-cache
-      uses: actions/cache@v4
+      uses: actions/cache@v6
       with:
         path: ~/.cache/ms-playwright
         key: ${{ runner.os }}-playwright-shell-${{ steps.playwright-version.outputs.version }}
