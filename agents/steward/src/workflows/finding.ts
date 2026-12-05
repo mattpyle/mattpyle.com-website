@@ -224,7 +224,8 @@ import { verifyFindingWorkflow } from './verify-finding.js';
  * - `request-fix` starts a new attempt in the same run, at every stage but an
  *   unmerged PR's. It is accepted only where the run honours it: at a park,
  *   and at `waiting-fix`. The `fix` Signal keeps its old acceptance for older
- *   callers. The attempt's issue supersedes the last one, its gate reads the
+ *   callers. The attempt comments on the last issue while it is open, or
+ *   opens a new one (STW-742), its gate reads the
  *   earlier PR's `reopened` or `fixing` file as approved (`afterPr`), and
  *   `writeFindingFix` records the earlier PR under `## Fix attempts`
  *   (`earlier`). The run never opens a second fix by itself, except after
@@ -714,27 +715,30 @@ import { verifyFindingWorkflow } from './verify-finding.js';
  *    and taken as the wait's own, and no second issue opens. The run holds its
  *    slot through the look: while GitHub is down no other fix on those paths
  *    could go on either.
- * 2. **The issue again.** When the look finds none, the catch releases the
+ * 2. **The fixer again.** When the look finds none, the catch releases the
  *    slot and the next attempt starts with no `fix`, as after a conflict's
- *    re-cut: a slot, `openFixIssue` closing the old issue with its reason,
- *    and a new issue, which triggers the Action again.
+ *    re-cut: a slot, then `openFixIssue`. Since STW-742 that call comments
+ *    on the open issue with the reason, and the comment triggers the Action
+ *    again; only a closed issue gets a new one. Until then it closed the old
+ *    issue and opened a copy, and a stale read of GitHub's list could hand
+ *    the closed issue back, so no Action started.
  * 3. **Either issue's PR.** Each PR wait, and the look, match a PR from this
  *    attempt's issue or from any earlier issue of this run whose wait ran out
  *    (`earlierIssueNumbers`). A late PR from the first Action run is then the
  *    fix, not a stray.
- * 4. **Three issues, then a person.** The second issue opens at once. The
- *    third opens one day ({@link REOPEN_REST}) after the second bound: the run
- *    rests at `waiting-fix` with no slot, and `lastFixError` names the time.
- *    After the third bound it waits for a person as before, and
- *    `lastFixError` says three issues in a row got no PR. A person's `fix`,
+ * 4. **Three attempts, then a person.** The second attempt starts at once.
+ *    The third starts one day ({@link REOPEN_REST}) after the second bound:
+ *    the run rests at `waiting-fix` with no slot, and `lastFixError` names
+ *    the time. After the third bound it waits for a person as before, and
+ *    `lastFixError` says three attempts in a row got no PR. A person's `fix`,
  *    in the rest or after, starts the count again, and so does an attempt that
  *    got a PR.
  * 5. **A permanent failure** of the look, the gate or the issue parks the run
- *    at once with its reason, as before: only a look that found nothing opens
- *    the issue again.
+ *    at once with its reason, as before: only a look that found nothing asks
+ *    the fixer again.
  *
  * The run cannot tell an Action that never started from one that failed. It
- * opens the issue again in both cases. A run whose job started finished
+ * asks the fixer again in both cases. A run whose job started finished
  * within the job's 30-minute limit, so at the 60-minute bound it is over.
  *
  * **Versioned with `patched`.** {@link FIXER_REOPEN_PATCH} is read in the PR
@@ -751,6 +755,26 @@ import { verifyFindingWorkflow } from './verify-finding.js';
  * marker) and `finding-pr-bound-reopen.bin` (the look, the issue again, and a
  * PR from the first issue) in `tests/workflows/replay.test.ts`. Rollback: a
  * run with the marker cannot replay on code without it.
+ *
+ * **One issue while it is open** (STW-742, 2026-12-04). Each attempt still
+ * schedules `openFixIssue` and then `awaitFixPr`, in the same order; the
+ * comment in place of the close and the copy happens inside the activity. The
+ * workflow's changes are activity input (`attemptKey`, `excludePrUrls`) and
+ * state (`issueAttempt`, `issueCommented`). Replay matches an activity by
+ * type and ID and does not compare its input, and no branch reads any of these
+ * fields or the result's `commented` to choose a command. A history recorded
+ * before this change returns no `commented` and replays down the same path.
+ * So it carries no marker. The fixtures that replay a second attempt,
+ * `finding-pr-bound-reopen.bin` (after a silent fixer) and
+ * `finding-park-request-fix.bin` (a person's fix from a park), pass
+ * unchanged.
+ * `attemptKey` is `<runId>/<fixAttempts>` from `wf.workflowInfo()`: a
+ * reset gives the run a new ID, so an attempt redone after a reset comments
+ * once more.
+ *
+ * One issue across attempts means one branch prefix, so the PR wait passes
+ * over every PR the run has already taken (`excludePrUrls`): GitHub's list
+ * can show a PR open after it closed.
  */
 
 // Duplicated from config.ts rather than imported, for the reason
@@ -1009,6 +1033,14 @@ export interface FindingState {
   prUrl?: string | null;
   /** The fix issue of the current or last attempt. Absent from a worker older than the issue path. */
   issueUrl?: string | null;
+  /**
+   * The attempt that last opened `issueUrl` or commented on it (STW-742), so a
+   * watcher reports an attempt whose issue URL did not change. State only: no
+   * branch reads it. Absent from a worker older than STW-742.
+   */
+  issueAttempt?: number;
+  /** True when that attempt commented on the open issue rather than opening it. */
+  issueCommented?: boolean;
   /** How many fixes have started, so a watcher tells its own attempt from an earlier one. */
   fixAttempts?: number;
   /** Why the last fix failed, while the run waits for the next `fix`. */
@@ -1339,7 +1371,7 @@ const awaitingPr = wf.proxyActivities<Pick<typeof activities, 'awaitFixPr'>>({
 });
 
 // The look at that wait's bound (STW-704): one read under the durable policy,
-// so an outage is waited out before the run opens the issue again. A rejected
+// so an outage is waited out before the run asks the fixer again. A rejected
 // credential is retried, as in the wait.
 const looking = wf.proxyActivities<Pick<typeof activities, 'findFixPr'>>({
   taskQueue: QUEUE_FINDINGS,
@@ -1604,16 +1636,17 @@ function nowIso(): string {
 
 /**
  * What a run whose PR wait found nothing does next, for `lastFixError` after
- * the wait's own sentence (STW-704). `bounds` counts the issues in a row that
- * got no PR; the time is the workflow clock's, so a replay writes the same.
+ * the wait's own sentence (STW-704). `bounds` counts the attempts in a row
+ * that got no PR; the time is the workflow clock's, so a replay writes the
+ * same. The next attempt comments on the issue while it is open (STW-742).
  */
 function reopenLine(bounds: number, now: number = Date.now()): string {
-  if (bounds >= REOPEN_LIMIT) return `${REOPEN_LIMIT} fix issues in a row got no PR, so the run waits for a person's fix.`;
+  if (bounds >= REOPEN_LIMIT) return `${REOPEN_LIMIT} fix attempts in a row got no PR, so the run waits for a person's fix.`;
   if (bounds === REOPEN_LIMIT - 1) {
     const at = new Date(now + REOPEN_REST_MS).toISOString().slice(0, 16).replace('T', ' ');
-    return `${bounds} fix issues in a row got no PR, so a third opens at ${at} UTC.`;
+    return `${bounds} fix attempts in a row got no PR, so a third starts at ${at} UTC.`;
   }
-  return 'The run opens the issue again now.';
+  return 'The run asks the fixer again now.';
 }
 
 export async function findingWorkflow(input: FindingWorkflowInput): Promise<FindingWorkflowResult> {
@@ -3143,8 +3176,11 @@ async function lifecycle(
       autoFix = await durable(() => writing.readSiteAutoFix({ repo: input.repo, site: input.site }));
     }
 
-    // The last attempt's issue, and why it ended: the next attempt closes it with that.
+    // The last attempt's issue, and why it ended: the next attempt comments it there while the issue is open.
     let lastIssue: { url: string; reason: string } | null = null;
+    // Every PR this run has taken (STW-742). Attempts share an open issue, so
+    // the PR wait passes these over. Activity input only: no branch reads it.
+    const takenPrs: string[] = [];
     /** A person's `request-fix` from a park (STW-653): the next attempt names why the last one ended. */
     const askedAgain = (prUrl: string, why: string): void => {
       if (lastIssue) lastIssue.reason = why;
@@ -3200,6 +3236,9 @@ async function lifecycle(
           viaIssue = true;
           const supersedes = lastIssue;
           const afterPr = reattempt ? { afterPr: reattempt.prUrl } : {};
+          if (reattempt && !takenPrs.includes(reattempt.prUrl)) takenPrs.push(reattempt.prUrl);
+          // The comment's marker (STW-742): one comment per attempt, however often the call runs.
+          const attemptKey = `${wf.workflowInfo().runId}/${fixAttempts}`;
           const issue: FixIssue = await durable(() =>
             writing.openFixIssue({
               repo: input.repo,
@@ -3207,14 +3246,23 @@ async function lifecycle(
               key: input.key,
               findingPath: input.findingPath,
               supersedes,
+              attemptKey,
               // A person's new attempt from a park (STW-653): the earlier PR's file passes the gate.
               ...afterPr,
             }),
           );
           state.issueUrl = issue.url;
+          state.issueAttempt = fixAttempts;
+          state.issueCommented = issue.commented === true;
           lastIssue = { url: issue.url, reason: '' };
-          // A late PR from an earlier issue of this run is this attempt's fix (STW-704).
-          const wait = { repo: issue.repo, issueNumber: issue.number, earlierIssueNumbers: unanswered.filter((n) => n !== issue.number) };
+          // A late PR from an earlier issue of this run is this attempt's fix (STW-704);
+          // a PR this run already took never is (STW-742).
+          const wait = {
+            repo: issue.repo,
+            issueNumber: issue.number,
+            earlierIssueNumbers: unanswered.filter((n) => n !== issue.number),
+            excludePrUrls: [...takenPrs],
+          };
           let found: string | null;
           try {
             found = (await awaitingPr.awaitFixPr(wait)).prUrl;
@@ -3234,6 +3282,7 @@ async function lifecycle(
             }
           }
           prUrl = found;
+          takenPrs.push(prUrl);
           // Known before the write, which can retry for days: the PR is open from here.
           state.prUrl = prUrl;
           // The custom fixer wrote this from inside its child; the Action cannot.

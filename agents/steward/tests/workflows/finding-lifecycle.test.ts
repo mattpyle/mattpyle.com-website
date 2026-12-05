@@ -479,7 +479,10 @@ test('merged, deployed and every check passes: resolved, with one execution carr
   assert.equal(mocks.mergePolls()[PR_1], 4, 'three open polls, then the merge');
   assert.equal(mocks.deployPolls(), 2, 'the old deploy, then the merge commit');
   assert.deepEqual(mocks.seen.deploy[0], { repo: SITE_REPO, mergeSha: 'm1', environment: 'Production' });
-  assert.deepEqual(mocks.seen.issues[0], {
+  // One comment per attempt (STW-742): the run's ID and the attempt.
+  const { attemptKey, ...firstIssue } = mocks.seen.issues[0];
+  assert.match(attemptKey ?? '', /^[\w-]+\/1$/);
+  assert.deepEqual(firstIssue, {
     repo: 'mattpyle/argus',
     site: 'mattpyle-com',
     key: DEFECT_KEY,
@@ -769,6 +772,9 @@ test('a PR closed unmerged writes approved back, and the next fix closes the fir
     mocks.seen.issues.map((i) => i.supersedes),
     [null, { url: ISSUE_1, reason: `${PR_1} closed unmerged` }],
   );
+  // The closed PR is never the next attempt's, whatever GitHub's list says (STW-742).
+  assert.deepEqual(mocks.seen.waits.at(-1)?.excludePrUrls, [PR_1]);
+  assert.match(mocks.seen.issues[1].attemptKey ?? '', /^[\w-]+\/2$/);
   assert.deepEqual(
     mocks.calls.filter((c) => c.startsWith('await') || c.startsWith('write') || c === 'openFixIssue'),
     [
@@ -804,12 +810,12 @@ test('a fixer that never answers: at the bound the run looks once, then opens a 
     assert.equal(state.step, 'fixing');
     assert.equal(state.fixAttempts, 2, 'no fix signal started the second attempt');
     assert.equal(state.issueUrl, ISSUE_2);
-    assert.equal(state.lastFixError, `${NO_PR(ISSUE_1)} The run opens the issue again now.`);
+    assert.equal(state.lastFixError, `${NO_PR(ISSUE_1)} The run asks the fixer again now.`);
     // One look, at the bound, with the same match as the wait.
-    assert.deepEqual(mocks.seen.looks, [{ repo: SITE_REPO, issueNumber: 101, earlierIssueNumbers: [] }]);
+    assert.deepEqual(mocks.seen.looks, [{ repo: SITE_REPO, issueNumber: 101, earlierIssueNumbers: [], excludePrUrls: [] }]);
     assert.deepEqual(mocks.seen.issues[1].supersedes, { url: ISSUE_1, reason: NO_PR(ISSUE_1) });
     // The second wait also takes a late PR from the first issue.
-    assert.deepEqual(mocks.seen.waits.at(-1), { repo: SITE_REPO, issueNumber: 102, earlierIssueNumbers: [101] });
+    assert.deepEqual(mocks.seen.waits.at(-1), { repo: SITE_REPO, issueNumber: 102, earlierIssueNumbers: [101], excludePrUrls: [] });
     const polls = mocks.prPolls()[101];
     assert.ok(polls >= 55 && polls <= 61, `polled ${polls} times`);
     assert.ok(!mocks.calls.includes('writeFindingFix'), 'the finding is marked fixing only when a PR exists');
@@ -860,7 +866,7 @@ test('three bounds, the rest: after the second the run holds no slot and says wh
     assert.equal(state.fixAttempts, 2);
     assert.equal(state.issueUrl, ISSUE_2);
     const rest = state.lastFixError ?? '';
-    const said = `${NO_PR(ISSUE_2)} 2 fix issues in a row got no PR, so a third opens at `;
+    const said = `${NO_PR(ISSUE_2)} 2 fix attempts in a row got no PR, so a third starts at `;
     assert.ok(rest.startsWith(said), rest);
     assert.match(rest.slice(said.length), /^\d{4}-\d\d-\d\d \d\d:\d\d UTC\.$/);
     assert.equal(mocks.seen.issues.length, 2, 'the third issue waits for the rest');
@@ -884,7 +890,7 @@ test('three bounds: the third issue opens a day after the second bound, and afte
     assert.equal(state.step, 'waiting-fix');
     assert.equal(state.fixAttempts, 3);
     assert.equal(state.issueUrl, issue3);
-    assert.equal(state.lastFixError, `${NO_PR(issue3)} 3 fix issues in a row got no PR, so the run waits for a person's fix.`);
+    assert.equal(state.lastFixError, `${NO_PR(issue3)} 3 fix attempts in a row got no PR, so the run waits for a person's fix.`);
     assert.equal(mocks.seen.issues.length, 3, 'no fourth issue without a person');
     assert.equal(mocks.calls.filter((c) => c === 'findFixPr').length, 3);
     assert.deepEqual(mocks.seen.issues[2].supersedes, { url: ISSUE_2, reason: NO_PR(ISSUE_2) });
@@ -912,7 +918,7 @@ test('a person\'s fix in the rest starts the third attempt at once and the count
   await withWorkers(mocks, async () => {
     const handle = await startApproved('fix-in-rest');
     await env.sleep('3 hours');
-    assert.match((await handle.query(findingStateQuery)).lastFixError ?? '', /so a third opens at/);
+    assert.match((await handle.query(findingStateQuery)).lastFixError ?? '', /so a third starts at/);
     await handle.signal(fixSignal, { ...FIX, at: '2026-11-26T20:00:00Z' });
     // The third attempt starts without the rest's day: in real time, with the clock locked.
     await untilState(handle, (s) => s.fixAttempts === 3 && s.issueUrl === issue(103), 'the third attempt');
