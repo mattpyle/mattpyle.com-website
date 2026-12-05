@@ -21,7 +21,7 @@
   - region "https://example.com":
     - heading "https://example.com" [level=2]
     - paragraph: ·
-    - paragraph: 5 of 15 checks passed
+    - paragraph: 5 of 9 applicable checks passed
     - heading "Crawlability" [level=3]
     - term: Checked
     - definition: "4"
