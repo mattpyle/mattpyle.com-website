@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect, type Page } from '@playwright/test';
 import { PAGES } from './helpers/pages';
 import { installPageLoadCounter, gotoSettled } from './helpers/settle';
 
@@ -93,3 +93,45 @@ test('retro mode homepage honours reduced motion', async ({ page }) => {
     `Retro homepage still animates under prefers-reduced-motion:\n${offenders.map(o => `  ${o}`).join('\n')}`,
   ).toEqual([]);
 });
+
+async function progressFillAnimations(page: Page): Promise<string[]> {
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('DOM.enable');
+  await cdp.send('CSS.enable');
+  const { root } = await cdp.send('DOM.getDocument', { depth: -1, pierce: true });
+  const fills: number[] = [];
+  const walk = (node: typeof root) => {
+    const attributes = node.attributes ?? [];
+    const pseudo = attributes.indexOf('pseudo');
+    if (pseudo >= 0 && attributes[pseudo + 1] === '-webkit-progress-value') fills.push(node.nodeId);
+    for (const child of [...(node.children ?? []), ...(node.shadowRoots ?? [])]) walk(child);
+  };
+  walk(root);
+  return Promise.all(
+    fills.map(async nodeId => {
+      const { computedStyle } = await cdp.send('CSS.getComputedStyleForNode', { nodeId });
+      return computedStyle.find(property => property.name === 'animation-name')!.value;
+    }),
+  );
+}
+
+for (const appearance of ['modern', 'retro']) {
+  test(`/ (${appearance}): the gate bar fills hold still under reduced motion, which the blanket * rule cannot reach`, async ({ page }) => {
+    await page.addInitScript(mode => {
+      try {
+        localStorage.setItem('mattpyle:appearance', mode);
+      } catch {
+        /* ignore */
+      }
+    }, appearance);
+    await gotoSettled(page, '/');
+    await assertEmulationApplied(page);
+
+    const bars = await page.locator('progress.gate-bar').count();
+    expect(bars, 'no progress.gate-bar on /').toBeGreaterThan(0);
+    expect(
+      await progressFillAnimations(page),
+      'progress.gate-bar::-webkit-progress-value still animates',
+    ).toEqual(Array(bars).fill('none'));
+  });
+}

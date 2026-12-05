@@ -76,7 +76,6 @@ const GUARANTEES = [
           and it does not come back on a schedule.
         </p>
 
-        {/* hazard: keep tabindex on the table; below 720px it is a scroll region a keyboard must reach. */}
         <table class="facts" tabindex="0">
           <caption class="sr-only">What one Steward request is</caption>
           <tbody>
@@ -460,7 +459,6 @@ const GUARANTEES = [
     border-top: 1px solid var(--track);
   }
 
-  /* hazard: without this rule the page scrolls sideways at 320px. */
   .facts code { overflow-wrap: anywhere; }
 
   .refusal {

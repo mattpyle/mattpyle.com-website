@@ -44,7 +44,6 @@
 
       if (target.closest('#appearance-exit')) {
         setAppearance('modern');
-        // hazard: move focus to <main> here; the banner hides outside retro and takes the focused button with it.
         document.getElementById('main')?.focus({ preventScroll: true });
       }
     });

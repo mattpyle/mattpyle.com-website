@@ -118,3 +118,33 @@ for (const spec of PAGES) {
     });
   });
 }
+
+test('retro: "Back to modern" moves focus to <main>, because its banner hides with the focused button', async ({ page }) => {
+  await page.addInitScript(() => {
+    try {
+      localStorage.setItem('mattpyle:appearance', 'retro');
+    } catch {
+      /* ignore */
+    }
+  });
+  await gotoSettled(page, '/about');
+  await expect(page.locator('html')).toHaveAttribute('data-appearance', 'retro');
+
+  await page.getByRole('button', { name: 'Back to modern' }).focus();
+  await page.keyboard.press('Enter');
+
+  await expect(page.locator('html')).not.toHaveAttribute('data-appearance', 'retro');
+  await expect(page.locator('main#main'), 'focus did not move to main#main').toBeFocused();
+});
+
+test('/steward at 320px: Tab reaches table.facts, so a keyboard can scroll it when a cell outgrows the phone', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 720 });
+  await gotoSettled(page, '/steward');
+  const facts = page.locator('table.facts');
+
+  await facts.focus();
+  await page.keyboard.press('Shift+Tab');
+  await page.keyboard.press('Tab');
+
+  await expect(facts, 'table.facts is not a Tab stop').toBeFocused();
+});

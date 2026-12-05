@@ -27,7 +27,6 @@ const { id, title, section, link, class: className } = Astro.props;
 
 <style>
   @layer components {
-    /* hazard: without this rule the page scrolls sideways at 320px. */
     .section-heading {
       --section-heading-color: var(--ink);
       --section-heading-hover: var(--ink);
