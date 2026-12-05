@@ -46,7 +46,8 @@ test('a proposed or approved defect with a cause and a measure is taken; any oth
   assert.equal(fixExperimentRefusal(parseFrontmatter(DEFECT_FINDING).data, DEFECT_FINDING), null);
   for (const status of ['resolved', 'rejected', 'fixing']) {
     const text = DEFECT_FINDING.replace(/^status: .*$/m, `status: ${status}`);
-    assert.match(fixExperimentRefusal(parseFrontmatter(text).data, text) ?? '', new RegExp(`status is ${status}`));
+    const refusal = fixExperimentRefusal(parseFrontmatter(text).data, text) ?? '';
+    assert.ok(refusal.includes(`status is ${status}`), refusal);
   }
   const noCause = DEFECT_FINDING.replace(/^- Cause, from the source:.*$/m, '- Note: none.');
   assert.match(fixExperimentRefusal(parseFrontmatter(noCause).data, noCause) ?? '', /names no cause/);

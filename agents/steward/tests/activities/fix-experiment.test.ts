@@ -155,7 +155,7 @@ test('a fix runs as fixer, commits through the API as the App and opens a draft 
   assert.equal(pull.head, result.branch);
   assert.match(pull.title, /^Experiment: /);
   assert.match(pull.body, /^Experiment, not for merge\./);
-  assert.match(pull.body, new RegExp(`\\| \`npm test\` \\| 0 \\|`));
+  assert.ok(pull.body.includes('| `npm test` | 0 |'), pull.body);
 
   // The agent and its checks ran as fixer, in the clone, after the sudo check.
   assert.equal(calls[0], 'true');
@@ -256,7 +256,7 @@ test('a changed file that holds the subscription token is refused, and the value
   const { fake, blobs } = github();
   const { deps: d } = deps({ text: `const leaked = '${TOKEN}';\n` });
   const err = await rejectsNonRetryable(run(d), 'UnsupportedChange');
-  assert.match(err.message, new RegExp(`${CHANGED_PATH.replace(/[./]/g, '\\$&')} contains the subscription token`));
+  assert.ok(err.message.includes(`${CHANGED_PATH} contains the subscription token`), err.message);
   for (const part of [TOKEN, TOKEN.slice(0, 8), TOKEN.slice(-8)]) {
     assert.ok(!err.message.includes(part), 'no part of the value is in the message');
     assert.ok(!JSON.stringify(err).includes(part), 'no part of the value is in the failure');
