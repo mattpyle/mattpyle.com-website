@@ -35,7 +35,7 @@ jobs:
       # The same preparation as the "Site tests & astro check" job in ci.yml, so the
       # checks Claude runs before it pushes are the checks CI runs after.
       - name: Setup Node
-        uses: actions/setup-node@v5
+        uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: npm
