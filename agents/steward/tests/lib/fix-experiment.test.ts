@@ -71,6 +71,13 @@ test('porcelain -z: modified and added paths, a rename counted once, and the uns
   assert.deepEqual(parsePorcelainZ(''), []);
 });
 
+test('any change under .github/ is unsupported, whatever its status or case', () => {
+  assert.match(unsupportedChange([{ status: ' M', path: '.github/workflows/ci.yml' }]) ?? '', /under \.github\//);
+  assert.match(unsupportedChange([{ status: '??', path: '.GitHub/x.yml' }]) ?? '', /under \.github\//);
+  assert.equal(unsupportedChange([{ status: ' M', path: 'docs/.github/x.md' }]), null, 'only the top-level folder runs workflows');
+  assert.equal(unsupportedChange([{ status: ' M', path: '.githubx/a.md' }]), null);
+});
+
 test('the isolation probe prints booleans and names, and its line is parsed', () => {
   const script = isolationProbeScript(42);
   assert.match(script, /\/proc\/42\/environ/);

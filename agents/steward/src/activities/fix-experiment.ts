@@ -322,6 +322,10 @@ export async function fixExperiment(input: FixExperimentInput, deps: FixExperime
     if (unsupported) throw failure('UnsupportedChange', `Cannot commit the fix: ${unsupported}.`);
     const files: Array<{ path: string; text: string }> = [];
     for (const change of changes) {
+      // `cat` follows a link, and the target's text would reach a public pull request.
+      const link = await asFixer('test', ['-L', change.path], { cwd: dir });
+      if (signal.aborted) throw new CancelledFailure(`cancelled while checking ${change.path}`);
+      if (link.exitCode === 0) throw failure('UnsupportedChange', `Cannot commit the fix: ${change.path} is a symbolic link.`);
       const read = await mustSucceed(`reading ${change.path}`, 'ChangesUnreadable', asFixer('cat', ['--', change.path], { cwd: dir }));
       if (read.stdout.includes('\0')) throw failure('UnsupportedChange', `Cannot commit the fix: ${change.path} is binary.`);
       files.push({ path: change.path, text: read.stdout });

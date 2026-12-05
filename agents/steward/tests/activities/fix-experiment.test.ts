@@ -68,6 +68,8 @@ interface Scripted {
   porcelain?: string;
   /** A file's text as `cat` prints it. */
   text?: string;
+  /** Changed paths that are symbolic links. */
+  links?: string[];
 }
 
 /** Stand-ins for `sudo` and Claude Code that record each call. */
@@ -87,6 +89,9 @@ function deps(script: Scripted = {}, env: NodeJS.ProcessEnv = { [FIX_EXPERIMENT_
         return ok(JSON.stringify({ envNames: ['HOME', 'PATH'], pid1Environ: false, workerEnviron: false }));
       }
       if (command === 'git' && args[0] === 'status') return ok(agentRan ? script.porcelain ?? ` M ${CHANGED_PATH}\0` : '');
+      if (command === 'test' && args[0] === '-L') {
+        return { exitCode: script.links?.includes(args[1]) ? 0 : 1, stdout: '', output: '', timedOut: false };
+      }
       if (command === 'cat') return ok(script.text ?? CHANGED_TEXT);
       if (command === 'npm' && (args[0] === 'test' || args[1] === 'check')) {
         const exitCode = script.checks?.[line] ?? 0;
@@ -224,6 +229,27 @@ test('a deleted file is not committed', async () => {
   github();
   const { deps: d } = deps({ porcelain: ` D ${CHANGED_PATH}\0` });
   await rejectsNonRetryable(run(d), 'UnsupportedChange');
+});
+
+test('a change under .github/ is refused before any file is read, and opens no pull request', async () => {
+  const { fake } = github();
+  const workflow = '.github/workflows/ci.yml';
+  const { deps: d, calls } = deps({ porcelain: ` M ${CHANGED_PATH}\0?? ${workflow}\0` });
+  const err = await rejectsNonRetryable(run(d), 'UnsupportedChange');
+  assert.match(err.message, /\.github\/workflows\/ci\.yml under \.github\//);
+  assert.ok(!calls.some((line) => line.startsWith('cat ')), 'nothing was read');
+  assert.ok(!calls.includes('npm test'), 'no check ran');
+  assert.equal(fake.pulls.length, 0);
+});
+
+test('a changed path that is a symbolic link is refused before cat follows it', async () => {
+  const { fake } = github();
+  const { deps: d, calls } = deps({ porcelain: `?? notes.md\0`, links: ['notes.md'] });
+  const err = await rejectsNonRetryable(run(d), 'UnsupportedChange');
+  assert.match(err.message, /notes\.md is a symbolic link/);
+  assert.ok(calls.includes('test -L notes.md'), 'the check ran as fixer');
+  assert.ok(!calls.includes('cat -- notes.md'), 'the link was never read');
+  assert.equal(fake.pulls.length, 0);
 });
 
 test('a resolved finding is refused before anything runs; a proposed one is taken', async () => {

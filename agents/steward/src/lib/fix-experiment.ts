@@ -92,7 +92,7 @@ export function fixExperimentSystemPrompt(): string {
     'The working directory is a fresh clone of the site at the base commit, with dependencies installed. Make every change here.',
     'The directories docs/ and steward/ do not exist here. Skip any instruction that needs them, and write no card, note or changelog entry.',
     'Leave your changes uncommitted. The activity commits them and opens the pull request.',
-    'Delete, rename and binary files cannot be committed by the activity. Edit or add text files only.',
+    'The activity commits added and edited text files only. It refuses a deleted, renamed or binary file, a symbolic link, and any change under .github/.',
     'Stop any server you started before you finish.',
   ].join('\n');
 }
@@ -117,8 +117,24 @@ export function parsePorcelainZ(output: string): ChangedPath[] {
   return out;
 }
 
-/** Why the activity cannot commit these changes, or null. It commits added and modified text files. */
+/**
+ * True for a path under `.github/`. A workflow file changed there would run on
+ * the pull request with the repository's secrets, and the agent works from a
+ * finding nobody may have approved.
+ */
+export function isGitHubPath(path: string): boolean {
+  return path.split('/')[0].toLowerCase() === '.github';
+}
+
+/**
+ * Why the activity cannot commit these changes, or null. It commits added and
+ * modified text files outside `.github/`.
+ */
 export function unsupportedChange(changes: ChangedPath[]): string | null {
+  const github = changes.filter((change) => isGitHubPath(change.path));
+  if (github.length > 0) {
+    return `the agent changed ${github.map((change) => change.path).join(', ')} under .github/, which the experiment never commits`;
+  }
   const bad = changes.filter((change) => /[DRCU]/.test(change.status));
   if (bad.length === 0) return null;
   return `the agent deleted, renamed or left conflicted ${bad.map((change) => `${change.path} (${change.status.trim()})`).join(', ')}, which the experiment does not commit`;
