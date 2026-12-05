@@ -252,6 +252,19 @@ test('a changed path that is a symbolic link is refused before cat follows it', 
   assert.equal(fake.pulls.length, 0);
 });
 
+test('a changed file that holds the subscription token is refused, and the value appears nowhere in the failure', async () => {
+  const { fake, blobs } = github();
+  const { deps: d } = deps({ text: `const leaked = '${TOKEN}';\n` });
+  const err = await rejectsNonRetryable(run(d), 'UnsupportedChange');
+  assert.match(err.message, new RegExp(`${CHANGED_PATH.replace(/[./]/g, '\\$&')} contains the subscription token`));
+  for (const part of [TOKEN, TOKEN.slice(0, 8), TOKEN.slice(-8)]) {
+    assert.ok(!err.message.includes(part), 'no part of the value is in the message');
+    assert.ok(!JSON.stringify(err).includes(part), 'no part of the value is in the failure');
+  }
+  assert.deepEqual(blobs, [], 'nothing was committed');
+  assert.equal(fake.pulls.length, 0);
+});
+
 test('a resolved finding is refused before anything runs; a proposed one is taken', async () => {
   github(DEFECT_FINDING.replace(/^status: .*$/m, 'status: resolved'));
   const refused = deps();

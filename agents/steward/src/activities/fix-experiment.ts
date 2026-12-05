@@ -2,7 +2,7 @@ import fs from 'node:fs/promises';
 import { ApplicationFailure, CancelledFailure, Context } from '@temporalio/activity';
 import { GITHUB_REPO } from '../config.js';
 import { runClaude, type ClaudeOutcome, type ClaudeRunOptions } from '../lib/claude-runner.js';
-import { claudeArgs, checkOutputTail, FINAL_MESSAGE_MAX } from '../lib/fixer.js';
+import { claudeArgs, checkOutputTail, FINAL_MESSAGE_MAX, redactSecrets } from '../lib/fixer.js';
 import { findingPath } from '../lib/findings.js';
 import { branchSha, commitFiles, defaultBranch, openOrUpdatePr, resetBranch } from '../lib/github-contents.js';
 import { gh } from '../lib/github.js';
@@ -238,7 +238,8 @@ export async function fixExperiment(input: FixExperimentInput, deps: FixExperime
       return done({ prUrl, reused: true, commitSha: pushed });
     }
 
-    if (!deps.env[FIX_EXPERIMENT_TOKEN_ENV]) {
+    const token = deps.env[FIX_EXPERIMENT_TOKEN_ENV];
+    if (!token) {
       throw failure('TokenMissing', `${FIX_EXPERIMENT_TOKEN_ENV} is not set on this worker, so Claude Code has no subscription to run on.`);
     }
 
@@ -284,7 +285,7 @@ export async function fixExperiment(input: FixExperimentInput, deps: FixExperime
       timeoutMs: CLAUDE_TIMEOUT_MS,
       stallMs: CLAUDE_STALL_MS,
       onActivity: (activity) => {
-        phase = `claude -p: ${activity}`;
+        phase = `claude -p: ${redactSecrets(activity, deps.env)}`;
       },
     });
     timingsMs.claude = Date.now() - claudeStarted;
@@ -328,6 +329,11 @@ export async function fixExperiment(input: FixExperimentInput, deps: FixExperime
       if (link.exitCode === 0) throw failure('UnsupportedChange', `Cannot commit the fix: ${change.path} is a symbolic link.`);
       const read = await mustSucceed(`reading ${change.path}`, 'ChangesUnreadable', asFixer('cat', ['--', change.path], { cwd: dir }));
       if (read.stdout.includes('\0')) throw failure('UnsupportedChange', `Cannot commit the fix: ${change.path} is binary.`);
+      // Compared here as node, so the value never reaches a message, a log line or a heartbeat.
+      if (read.stdout.includes(token) || change.path.includes(token)) {
+        const named = change.path.includes(token) ? 'a changed path' : change.path;
+        throw failure('UnsupportedChange', `Cannot commit the fix: ${named} contains the subscription token.`);
+      }
       files.push({ path: change.path, text: read.stdout });
     }
 
