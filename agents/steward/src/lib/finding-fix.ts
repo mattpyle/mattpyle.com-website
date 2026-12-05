@@ -119,7 +119,10 @@ export interface FixRequested {
   replacedVerdictRun: boolean;
   /** The run's `fixAttempts` before the signal, so {@link followFix} knows the new attempt. */
   priorAttempts: number;
-  /** The run's issue before the signal, so a reused one is not reported as new. */
+  /**
+   * The run's issue before the signal. On a worker older than STW-742, which
+   * sets no `issueAttempt`, an unchanged URL is the last attempt's issue.
+   */
   priorIssueUrl: string | null;
   /** The run's PR before the signal, so the last attempt's is never taken for this one's. */
   priorPrUrl?: string | null;
@@ -362,7 +365,7 @@ export interface FixFollowed {
  */
 export async function followFix(
   requested: FixRequested,
-  onIssue: (issueUrl: string) => void,
+  onIssue: (issueUrl: string, commented: boolean) => void,
   opts: { waitMs?: number; pollMs?: number; slotGraceMs?: number } = {},
 ): Promise<FixFollowed> {
   const waitMs = opts.waitMs ?? 65 * 60_000;
@@ -376,9 +379,15 @@ export async function followFix(
   for (;;) {
     const state = await queryState(requested.lifecycle, deadline, pollMs);
     if ((state.fixAttempts ?? 0) > requested.priorAttempts) {
-      if (state.issueUrl && state.issueUrl !== reported && state.issueUrl !== requested.priorIssueUrl) {
+      // Since STW-742 a new attempt can comment on the same issue, so the
+      // attempt that last posted to it tells this attempt's issue from the last.
+      const ours =
+        state.issueAttempt === undefined
+          ? state.issueUrl !== requested.priorIssueUrl
+          : state.issueAttempt === state.fixAttempts;
+      if (state.issueUrl && state.issueUrl !== reported && ours) {
         reported = state.issueUrl;
-        onIssue(state.issueUrl);
+        onIssue(state.issueUrl, state.issueCommented === true);
       }
       // Back at the fix wait with no error: the PR opened, and has closed since.
       if (state.step === 'waiting-fix' && state.lastFixError) {

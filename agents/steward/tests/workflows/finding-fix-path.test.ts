@@ -17,7 +17,7 @@ import {
   type FindingState,
   type FindingWorkflowInput,
 } from '../../src/workflows/finding.js';
-import type { FixIssue, FixPrOutcome, OpenFixIssueInput, WriteFindingReturnedInput } from '../../src/activities/findings.js';
+import type { AwaitFixPrInput, FixIssue, FixPrOutcome, OpenFixIssueInput, WriteFindingReturnedInput } from '../../src/activities/findings.js';
 
 /**
  * `steward finding fix`, the one fix path, against the time-skipping server:
@@ -33,6 +33,7 @@ const REPO = 'mattpyle/argus';
 const ORIGIN = 'https://www.mattpyle.com';
 const CLOSED_PR = 'https://github.com/mattpyle/mattpyle.com-website/pull/338';
 const ACTION_PR = 'https://github.com/mattpyle/mattpyle.com-website/pull/501';
+const NEXT_PR = 'https://github.com/mattpyle/mattpyle.com-website/pull/502';
 
 let env: TestWorkflowEnvironment;
 // A plain client: the time-skipping one lets the server skip time while it
@@ -64,13 +65,16 @@ function fixingFile(prUrl: string): Record<string, unknown> {
 
 /**
  * `file` is the frontmatter the deps hand back; `text` is the body the gate
- * parses, by default the fixtures' defect with a cause and a measure.
+ * parses, by default the fixtures' defect with a cause and a measure. With
+ * `sameIssue`, a new attempt comments on the last issue, as it does while
+ * that issue is open (STW-742); without it, each attempt opens a new one.
  */
 function harness(
   key: string,
   file: Record<string, unknown>,
   prs: Record<string, 'open' | 'merged' | 'closed'> = {},
   text: string = DEFECT_FINDING,
+  opts: { sameIssue?: boolean } = {},
 ) {
   const files: Record<string, Record<string, unknown>> = { [findingPath(SITE, key)]: file };
   const said: string[] = [];
@@ -107,11 +111,20 @@ function harness(
     requestFixSlot: async () => ({ paths: [], dispatched: false }),
     openFixIssue: async (input: OpenFixIssueInput): Promise<FixIssue> => {
       issues.push(input);
+      if (opts.sameIssue && input.supersedes) {
+        const number = Number(input.supersedes.url.split('/').pop());
+        activityCalls.push(`openFixIssue:${number}`);
+        return { repo: 'mattpyle/mattpyle.com-website', number, url: input.supersedes.url, reused: true, commented: true };
+      }
       const number = 100 + issues.length;
       activityCalls.push(`openFixIssue:${number}`);
       return { repo: 'mattpyle/mattpyle.com-website', number, url: `https://github.com/mattpyle/mattpyle.com-website/issues/${number}`, reused: false };
     },
-    awaitFixPr: async () => ({ prUrl: ACTION_PR, branch: 'claude/issue-101-x' }),
+    // The Action's PR; once the run has taken it, the next one from the same issue.
+    awaitFixPr: async (input: AwaitFixPrInput) =>
+      input.excludePrUrls?.includes(ACTION_PR)
+        ? { prUrl: NEXT_PR, branch: `claude/issue-${input.issueNumber}-y` }
+        : { prUrl: ACTION_PR, branch: 'claude/issue-101-x' },
     // The preview test reads the finding's checks first; this one has none, so the step is skipped.
     readFinding: async (_repo: string, findingFile: string) => ({
       path: findingFile,
@@ -333,13 +346,36 @@ test('an open lifecycle run waiting for a fix is signalled, not replaced', async
     assert.equal(second.lifecycle.workflowId, first.lifecycle.workflowId);
     const reported: string[] = [];
     const again = await followFix(second, (url) => reported.push(url), { pollMs: 50 });
-    assert.equal(again.prUrl, ACTION_PR);
-    // The second attempt opens a second issue and closes the first, naming the PR.
+    assert.equal(again.prUrl, NEXT_PR, 'never the PR the last attempt took');
+    // The second attempt's issue is reported, and it names why the last one ended.
     assert.deepEqual(reported, ['https://github.com/mattpyle/mattpyle.com-website/issues/102']);
     assert.deepEqual(h.issues[1].supersedes, {
       url: 'https://github.com/mattpyle/mattpyle.com-website/issues/101',
       reason: `${ACTION_PR} closed unmerged`,
     });
+    await closeRun(key);
+  });
+});
+
+test('a new attempt that comments on the same issue is reported as a comment, though the issue URL does not change', async () => {
+  const key = 'one-fix-path-same-issue--page';
+  const h = harness(key, approvedFile(), {}, DEFECT_FINDING, { sameIssue: true });
+  await withWorkers(h.activities, async () => {
+    const first = await requestFix(h.deps, SITE, key);
+    await followFix(first, () => undefined, { pollMs: 50 });
+    while ((await first.lifecycle.query(findingStateQuery)).step !== 'waiting-fix') {
+      await new Promise((r) => setTimeout(r, 50));
+    }
+    const second = await requestFix(h.deps, SITE, key);
+    assert.equal(second.priorIssueUrl, 'https://github.com/mattpyle/mattpyle.com-website/issues/101');
+    const reported: [string, boolean][] = [];
+    const again = await followFix(second, (url, commented) => reported.push([url, commented]), { pollMs: 50 });
+    assert.deepEqual(reported, [['https://github.com/mattpyle/mattpyle.com-website/issues/101', true]]);
+    assert.equal(again.issueUrl, 'https://github.com/mattpyle/mattpyle.com-website/issues/101');
+    assert.equal(again.prUrl, NEXT_PR, 'never the PR the last attempt took');
+    const state: FindingState = await second.lifecycle.query(findingStateQuery);
+    assert.equal(state.issueAttempt, 2);
+    assert.equal(state.issueCommented, true);
     await closeRun(key);
   });
 });

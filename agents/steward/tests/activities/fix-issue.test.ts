@@ -6,7 +6,6 @@ import { DEFECT_FINDING, DEFECT_KEY, OPPORTUNITY_FINDING, OPPORTUNITY_KEY } from
 import {
   awaitFixPr,
   findFixPr,
-  SUPERSEDED_MARKER,
   openFixIssue,
   readFindingSettings,
   readSiteAutoFix,
@@ -17,7 +16,8 @@ import {
 import {
   FIX_ISSUE_HEADER,
   fixIssueBody,
-  fixIssueClosingComment,
+  fixAttemptMarker,
+  fixIssueRetryComment,
   fixIssueMarker,
   fixIssueTitle,
   fixIssueVerdictLine,
@@ -49,8 +49,25 @@ function seed(finding: string = DEFECT_FINDING, extra: Record<string, string> = 
   return fake;
 }
 
-const open = (supersedes: { url: string; reason: string } | null = null) =>
-  openFixIssue({ repo: REPO, site: SITE, key: DEFECT_KEY, findingPath: FINDING, supersedes });
+const open = (supersedes: { url: string; reason: string } | null = null, attemptKey: string | null = null) =>
+  openFixIssue({ repo: REPO, site: SITE, key: DEFECT_KEY, findingPath: FINDING, supersedes, attemptKey });
+
+/**
+ * GitHub's open-issue list as it read one second after a close (STW-742): it
+ * still holds every issue, closed ones included. Every other call goes to the
+ * fake as it stands.
+ */
+function staleIssueList(gh: FakeGitHub): void {
+  const fakeFetch = globalThis.fetch;
+  globalThis.fetch = (async (req: string | URL | Request, init?: RequestInit) => {
+    const url = new URL(typeof req === 'string' ? req : req instanceof URL ? req.href : req.url);
+    if ((init?.method ?? 'GET') === 'GET' && url.pathname.endsWith('/issues') && url.searchParams.get('state') === 'open') {
+      const listed = gh.issues.map((i) => ({ number: i.number, html_url: `https://github.com/${SITE_REPO}/issues/${i.number}`, body: i.body }));
+      return new Response(JSON.stringify(url.searchParams.get('page') === '1' ? listed : []), { status: 200 });
+    }
+    return fakeFetch(req, init);
+  }) as typeof fetch;
+}
 
 test('the issue body is the six-line header, the finding without its frontmatter, the verdict under the H1, and the marker last', () => {
   const body = fixIssueBody(SITE, DEFECT_KEY, DEFECT_FINDING, 'Approved by Matt via steward finding approve.');
@@ -209,7 +226,7 @@ test('the title is the H1, cut to GitHub\'s 256 characters', () => {
 test('openFixIssue opens one issue in the site repository and returns its number and URL', async () => {
   const gh = seed();
   const issue = await open();
-  assert.deepEqual(issue, { repo: SITE_REPO, number: 101, url: `https://github.com/${SITE_REPO}/issues/101`, reused: false });
+  assert.deepEqual(issue, { repo: SITE_REPO, number: 101, url: `https://github.com/${SITE_REPO}/issues/101`, reused: false, commented: false });
   assert.equal(gh.issues.length, 1);
   assert.equal(gh.issues[0].title, fixIssueTitle(DEFECT_FINDING));
   assert.equal(gh.issues[0].body, fixIssueBody(SITE, DEFECT_KEY, DEFECT_FINDING, 'Approved by Matt via steward finding approve.'));
@@ -230,35 +247,36 @@ test('a retried openFixIssue reuses the open issue that carries the key, and a P
   assert.equal(gh.issues.length, 1, 'one finding, one issue');
 });
 
-test('a closed issue is never reused, and the second attempt closes the first with a comment naming the PR', async () => {
+test('a new attempt on an open issue comments there once, and no issue closes or opens', async () => {
   const gh = seed();
   const first = await open();
   const prUrl = `https://github.com/${SITE_REPO}/pull/402`;
-  const second = await open({ url: first.url, reason: `${prUrl} closed unmerged` });
+  const supersedes = { url: first.url, reason: `${prUrl} closed unmerged` };
+  const second = await open(supersedes, 'run-1/2');
 
-  assert.equal(second.reused, false);
-  assert.notEqual(second.number, first.number);
-  assert.equal(gh.issues[0].state, 'closed');
-  assert.equal(gh.issues[0].stateReason, 'not_planned');
-  assert.deepEqual(gh.issues[0].comments, [
-    `Closed by Steward: ${prUrl} closed unmerged. The next fix attempt opens a new issue.\n\n${SUPERSEDED_MARKER}`,
-  ]);
-  assert.equal(gh.issues[1].state, 'open');
+  assert.deepEqual(second, { repo: SITE_REPO, number: first.number, url: first.url, reused: true, commented: true });
+  assert.equal(gh.issues.length, 1, 'one finding, one issue');
+  assert.equal(gh.issues[0].state, 'open');
+  assert.deepEqual(gh.issues[0].comments, [`@claude ${prUrl} closed unmerged. Fix the finding in this issue again.\n\n${fixAttemptMarker('run-1/2')}`]);
+  assert.equal(gh.calls.filter((c) => c.startsWith('PATCH')).length, 0, 'nothing closes the issue');
 
-  // A retry of that second call: the old issue is already closed, so no second comment.
-  const retry = await open({ url: first.url, reason: `${prUrl} closed unmerged` });
-  assert.equal(retry.number, second.number);
-  assert.equal(retry.reused, true);
+  // A retry of that call: the attempt's marker is there, so no second comment.
+  assert.deepEqual(await open(supersedes, 'run-1/2'), second);
   assert.equal(gh.issues[0].comments.length, 1);
+
+  // The next attempt comments once more, under its own marker.
+  await open({ url: first.url, reason: 'No PR within 60 minutes.' }, 'run-1/3');
+  assert.equal(gh.issues[0].comments.length, 2);
+  assert.equal(gh.issues.length, 1);
 });
 
-test('a close that fails after the comment leaves one comment, however many times the activity runs', async () => {
+test('a comment that fails to post is posted once by the retry that follows', async () => {
   const gh = seed();
   const first = await open();
   const fakeFetch = globalThis.fetch;
   let refused = 0;
   globalThis.fetch = (async (req: string | URL | Request, init?: RequestInit) => {
-    if (init?.method === 'PATCH' && refused < 2) {
+    if (init?.method === 'POST' && String(req instanceof Request ? req.url : req).endsWith('/comments') && refused < 2) {
       refused++;
       return new Response(JSON.stringify({ message: 'Server Error' }), { status: 500 });
     }
@@ -266,17 +284,34 @@ test('a close that fails after the comment leaves one comment, however many time
   }) as typeof fetch;
   const supersedes = { url: first.url, reason: 'No PR within 60 minutes' };
 
-  await assert.rejects(open(supersedes), /GitHub 500/);
-  await assert.rejects(open(supersedes), /GitHub 500/);
-  await open(supersedes);
+  await assert.rejects(open(supersedes, 'run-1/2'), /GitHub 500/);
+  await assert.rejects(open(supersedes, 'run-1/2'), /GitHub 500/);
+  await open(supersedes, 'run-1/2');
 
-  assert.equal(gh.issues[0].state, 'closed');
+  assert.equal(gh.issues[0].state, 'open');
   assert.equal(gh.issues[0].comments.length, 1);
 });
 
-test('the closing comment reads as one sentence whatever the reason ends with', () => {
-  assert.equal(fixIssueClosingComment('No PR from x within 60 minutes.'), 'Closed by Steward: No PR from x within 60 minutes. The next fix attempt opens a new issue.');
-  assert.equal(fixIssueClosingComment(''), 'Closed by Steward: the attempt ended without a merged fix. The next fix attempt opens a new issue.');
+test('a new attempt whose last issue is closed opens a new one, while GitHub\'s list still shows the closed issue open', async () => {
+  const gh = seed();
+  const first = await open();
+  // A person closed it; the list read after that still holds it (STW-742).
+  gh.issues[0].state = 'closed';
+  staleIssueList(gh);
+
+  const second = await open({ url: first.url, reason: `No PR from ${first.url} within 60 minutes.` }, 'run-1/2');
+
+  assert.equal(second.reused, false, 'the closed issue is never reused');
+  assert.equal(second.commented, false);
+  assert.notEqual(second.number, first.number);
+  assert.equal(gh.issues.length, 2);
+  assert.equal(gh.issues[1].state, 'open');
+  assert.deepEqual(gh.issues[0].comments, [], 'a closed issue gets no comment');
+});
+
+test('the retry comment opens with @claude and reads as one sentence whatever the reason ends with', () => {
+  assert.equal(fixIssueRetryComment('No PR from x within 60 minutes.'), '@claude No PR from x within 60 minutes. Fix the finding in this issue again.');
+  assert.equal(fixIssueRetryComment(''), '@claude The last attempt ended without a merged fix. Fix the finding in this issue again.');
 });
 
 test('a finding the fixer would refuse opens no issue', async () => {
@@ -337,6 +372,23 @@ test('awaitFixPr and findFixPr take a PR from an earlier issue of the run, and f
   assert.deepEqual(await awaitFixPr(wait), late);
   // Without the earlier issue, the same read matches nothing: the field is the whole widening.
   assert.equal(await findFixPr({ repo: SITE_REPO, issueNumber: 102 }), null);
+});
+
+test('the PR wait never takes a PR the run already took on the same issue, while GitHub\'s list still shows it open', async () => {
+  const gh = seed();
+  // The last attempt's PR from issue 101, closed unmerged. GitHub's list
+  // still returns it, as the fake's list does for every PR.
+  gh.pulls.push({ number: 1, head: 'claude/issue-101-20261204-0510', base: 'master', title: 'a', body: '', draft: false, state: 'closed' });
+  const wait = { repo: SITE_REPO, issueNumber: 101, excludePrUrls: [`https://github.com/${SITE_REPO}/pull/1`] };
+
+  assert.equal(await findFixPr(wait), null);
+  await assert.rejects(awaitFixPr(wait), (err: unknown) => err instanceof ApplicationFailure && err.type === 'FixPrNotOpen');
+
+  // The Action's PR from the comment on the same issue.
+  gh.pulls.push({ number: 2, head: 'claude/issue-101-20261204-0620', base: 'master', title: 'b', body: '', draft: false });
+  const next = { prUrl: `https://github.com/${SITE_REPO}/pull/2`, branch: 'claude/issue-101-20261204-0620' };
+  assert.deepEqual(await awaitFixPr(wait), next);
+  assert.deepEqual(await findFixPr(wait), next);
 });
 
 test('auto_fix is the literal true at the top of the site config, and a site with no config has none', async () => {

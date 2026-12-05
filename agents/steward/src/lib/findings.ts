@@ -634,12 +634,19 @@ export function fixIssueBody(site: string, key: string, text: string, verdictRea
 }
 
 /**
- * The comment on an issue a second fix attempt closes: why the last attempt
- * ended, which names the PR when one closed unmerged (the card's rule 2).
+ * The comment a new fix attempt posts on the finding's open issue (STW-742):
+ * why the last attempt ended, which names the PR when one closed unmerged. It
+ * opens with `@claude`, which the `issue_comment` trigger in
+ * `.github/workflows/claude.yml` needs to start the Action.
  */
-export function fixIssueClosingComment(reason: string): string {
-  const why = reason.trim().replace(/\.$/, '') || 'the attempt ended without a merged fix';
-  return `Closed by Steward: ${why}. The next fix attempt opens a new issue.`;
+export function fixIssueRetryComment(reason: string): string {
+  const why = reason.trim().replace(/\.$/, '') || 'The last attempt ended without a merged fix';
+  return `@claude ${why}. Fix the finding in this issue again.`;
+}
+
+/** The hidden line that ties a retry comment to its attempt, so a retried activity posts it once. */
+export function fixAttemptMarker(attemptKey: string): string {
+  return `<!-- steward-attempt: ${attemptKey} -->`;
 }
 
 /** The head branch prefix `claude-code-action` gives the PR it opens from issue `n`. */

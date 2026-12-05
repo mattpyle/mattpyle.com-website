@@ -2314,7 +2314,9 @@ finding
       const elapsed = () => paint(`${Math.round((Date.now() - started) / 1000)}s`.padStart(6), DIM);
       let fixed;
       try {
-        fixed = await followFix(requested, (issueUrl) => console.log(`  ${elapsed()}  issue ${issueUrl}`));
+        fixed = await followFix(requested, (issueUrl, commented) =>
+          console.log(`  ${elapsed()}  ${commented ? 'comment on issue' : 'issue'} ${issueUrl}`),
+        );
       } catch (err) {
         await c.connection.close();
         fail(err instanceof Error ? err.message : String(err));
@@ -2322,7 +2324,7 @@ finding
       if (fixed.queued) {
         console.log(`  ${elapsed()}  queued: another fix on the same path is in flight`);
         console.log('');
-        console.log(`  The issue opens once that fix is live. \`steward finding status ${key}\` names the path and the fix.`);
+        console.log(`  The attempt goes to the fixer once that fix is live. \`steward finding status ${key}\` names the path and the fix.`);
         console.log('');
         return;
       }

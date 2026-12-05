@@ -8,7 +8,8 @@ import { log } from '../lib/logger.js';
 import {
   compareContains,
   fixIssueBody,
-  fixIssueClosingComment,
+  fixAttemptMarker,
+  fixIssueRetryComment,
   fixIssueMarker,
   fixIssueTitle,
   failedChecks,
@@ -782,10 +783,17 @@ export interface OpenFixIssueInput {
   /** `sites/<site>/findings/<key>.md` */
   findingPath: string;
   /**
-   * The previous attempt's issue and why it ended, closed with a comment saying
-   * so before the new one opens. Null on a first attempt.
+   * The previous attempt's issue and why it ended. While that issue is open,
+   * the new attempt comments on it with the reason (STW-742). Null on a first
+   * attempt.
    */
   supersedes?: { url: string; reason: string } | null;
+  /**
+   * `<runId>/<fixAttempts>` from the workflow: the comment's marker, so each
+   * attempt comments once. Absent on an activity scheduled before the field
+   * existed, which keys on its own activity ID instead.
+   */
+  attemptKey?: string | null;
   /**
    * A new attempt a person asked for from a run parked after its fix PR
    * (STW-653): the gate reads a `reopened` or `fixing` file whose `links.pr`
@@ -802,9 +810,18 @@ export interface FixIssue {
   url: string;
   /** True when an open issue for this finding already existed and is returned as it is. */
   reused: boolean;
+  /**
+   * True when this attempt commented on the last attempt's open issue, which
+   * starts the Action again. Absent from results recorded before STW-742.
+   */
+  commented?: boolean;
 }
 
-/** The open issue in `repo` whose body carries `marker`, or undefined. Pull requests are skipped. */
+/**
+ * The open issue in `repo` whose body carries `marker`, or undefined. Pull
+ * requests are skipped. GitHub's list can lag a write (STW-742), so each hit
+ * is read again by number, and one that read says is closed does not count.
+ */
 async function findOpenIssue(repo: string, marker: string): Promise<{ number: number; html_url: string } | undefined> {
   for (let page = 1; ; page++) {
     const items = (await gh(`/repos/${repo}/issues?state=open&per_page=100&page=${page}`)) as {
@@ -813,28 +830,53 @@ async function findOpenIssue(repo: string, marker: string): Promise<{ number: nu
       body?: string | null;
       pull_request?: unknown;
     }[];
-    const hit = items.find((item) => !item.pull_request && (item.body ?? '').includes(marker));
-    if (hit) return hit;
+    for (const item of items) {
+      if (item.pull_request || !(item.body ?? '').includes(marker)) continue;
+      if (await issueIsOpen(repo, item.number)) return item;
+    }
     if (items.length < 100) return undefined;
   }
 }
 
-/** The hidden marker on the closing comment of a superseded fix issue, so a retry does not post it twice. */
-export const SUPERSEDED_MARKER = '<!-- steward:superseded -->';
+/** One issue read by number, which does not lag a write the way the list does. */
+async function issueIsOpen(repo: string, number: number): Promise<boolean> {
+  const issue = (await gh(`/repos/${repo}/issues/${number}`)) as { state?: string };
+  return issue.state === 'open';
+}
 
-/** Posts the closing comment on a superseded issue, unless a comment already carries the marker. */
-async function commentSuperseded(repo: string, number: number, reason: string): Promise<void> {
+/**
+ * The attempt's marker key: the workflow's, or, for an activity scheduled
+ * before `attemptKey` existed, its own run and activity ID, which its retries
+ * share.
+ */
+function attemptKeyOf(input: OpenFixIssueInput): string {
+  if (input.attemptKey) return input.attemptKey;
+  try {
+    const info = Context.current().info;
+    return `${info.workflowExecution?.runId ?? info.activityRunId ?? 'standalone'}/activity-${info.activityId}`;
+  } catch {
+    return 'unkeyed';
+  }
+}
+
+/**
+ * Posts the attempt's comment on the open issue, unless a comment already
+ * carries its marker. The comment list is read before the post, never after.
+ */
+async function commentRetry(repo: string, number: number, reason: string, attemptKey: string): Promise<boolean> {
+  const marker = fixAttemptMarker(attemptKey);
   for (let page = 1; ; page++) {
     const comments = (await gh(`/repos/${repo}/issues/${number}/comments?per_page=100&page=${page}`)) as {
       body?: string | null;
     }[];
-    if (comments.some((c) => (c.body ?? '').includes(SUPERSEDED_MARKER))) return;
+    if (comments.some((c) => (c.body ?? '').includes(marker))) return false;
     if (comments.length < 100) break;
   }
   await gh(`/repos/${repo}/issues/${number}/comments`, {
     method: 'POST',
-    body: JSON.stringify({ body: `${fixIssueClosingComment(reason)}\n\n${SUPERSEDED_MARKER}` }),
+    body: JSON.stringify({ body: `${fixIssueRetryComment(reason)}\n\n${marker}` }),
   });
+  return true;
 }
 
 /**
@@ -849,17 +891,33 @@ async function commentSuperseded(repo: string, number: number, reason: string): 
  * becomes the body's `Verdict:` line, the scope the
  * Action is told to keep to.
  *
- * **Idempotent on the finding key.** The body ends with a hidden marker naming
- * the finding, and an open issue that carries it is returned instead of a
- * second one. Only open issues count (the card's rule 2), so after
- * `supersedes` closes the last attempt's issue a new one opens. The comment on
- * that closed issue carries {@link SUPERSEDED_MARKER}, so it is posted once
- * however many times the activity runs.
+ * **One issue while it is open** (STW-742, 2026-12-04). A new attempt reads the
+ * last attempt's issue (`supersedes`) by number. While it is open, the attempt
+ * posts one comment on it, `@claude` and the reason the last attempt ended,
+ * and the comment starts the Action again. Nothing closes the issue and no copy
+ * opens. Until this change the attempt closed the issue, then listed the open
+ * issues to look for its own: one second after the close, GitHub's list still
+ * held the closed issue, the run reused it, and no Action started.
+ *
+ * **Each attempt comments once.** The comment ends with a hidden marker naming
+ * the attempt (`attemptKey`), and a comment that carries it is not posted
+ * again however many times the activity runs. A retry whose read of the
+ * comments lags an earlier try's post could still post twice; that gap is
+ * accepted.
+ *
+ * **A new issue otherwise.** On a first attempt, or when the last issue is
+ * closed, the body's hidden marker naming the finding finds an open issue for
+ * it, which is returned as it is. Each hit in the list is read again by number,
+ * and one that read says is closed is passed over. With none, a new issue opens.
+ *
+ * Every decision here rests on a read made before this call's only write.
  *
  * Created with the worker's installation token, so the issue's author is the
  * GitHub App's bot login. The Action's write-access check passes a `[bot]`
  * actor, and its human-actor check passes it only when `allowed_bots` in
- * `.github/workflows/claude.yml` names the app (the card's rule 1).
+ * `.github/workflows/claude.yml` names the app (the card's rule 1). The same
+ * holds for the comment, which reaches the job through its `issue_comment`
+ * trigger.
  */
 export async function openFixIssue(input: OpenFixIssueInput): Promise<FixIssue> {
   const siteRepo = siteRepository(input.site);
@@ -877,16 +935,15 @@ export async function openFixIssue(input: OpenFixIssueInput): Promise<FixIssue> 
   }
 
   if (input.supersedes) {
-    const old = parseIssueUrl(input.supersedes.url);
-    if (!old) throw ApplicationFailure.nonRetryable(`${input.supersedes.url} is not an issue URL.`, 'FindingMalformed');
-    const current = await gh(`/repos/${old.repo}/issues/${old.number}`);
-    if (current.state === 'open') {
-      await commentSuperseded(old.repo, old.number, input.supersedes.reason);
-      await gh(`/repos/${old.repo}/issues/${old.number}`, {
-        method: 'PATCH',
-        body: JSON.stringify({ state: 'closed', state_reason: 'not_planned' }),
-      });
-      log.info({ activity: 'openFixIssue', key: input.key, closed: input.supersedes.url }, 'previous fix issue closed');
+    const last = parseIssueUrl(input.supersedes.url);
+    if (!last) throw ApplicationFailure.nonRetryable(`${input.supersedes.url} is not an issue URL.`, 'FindingMalformed');
+    if (await issueIsOpen(last.repo, last.number)) {
+      const posted = await commentRetry(last.repo, last.number, input.supersedes.reason, attemptKeyOf(input));
+      log.info(
+        { activity: 'openFixIssue', key: input.key, issue: input.supersedes.url, posted },
+        posted ? 'fix issue commented for a new attempt' : 'fix issue already commented for this attempt',
+      );
+      return { repo: last.repo, number: last.number, url: input.supersedes.url, reused: true, commented: true };
     }
   }
 
@@ -894,7 +951,7 @@ export async function openFixIssue(input: OpenFixIssueInput): Promise<FixIssue> 
   const open = await findOpenIssue(siteRepo, marker);
   if (open) {
     log.info({ activity: 'openFixIssue', key: input.key, issue: open.html_url }, 'fix issue already open');
-    return { repo: siteRepo, number: open.number, url: open.html_url, reused: true };
+    return { repo: siteRepo, number: open.number, url: open.html_url, reused: true, commented: false };
   }
   const created = await gh(`/repos/${siteRepo}/issues`, {
     method: 'POST',
@@ -904,7 +961,7 @@ export async function openFixIssue(input: OpenFixIssueInput): Promise<FixIssue> 
     }),
   });
   log.info({ activity: 'openFixIssue', key: input.key, issue: created.html_url }, 'fix issue opened');
-  return { repo: siteRepo, number: created.number as number, url: created.html_url as string, reused: false };
+  return { repo: siteRepo, number: created.number as number, url: created.html_url as string, reused: false, commented: false };
 }
 
 export interface AwaitFixPrInput {
@@ -917,6 +974,14 @@ export interface AwaitFixPrInput {
    * the field existed, which matched its own issue alone.
    */
   earlierIssueNumbers?: number[];
+  /**
+   * The PRs this run has already taken (STW-742). Attempts share one issue
+   * while it is open, so an earlier attempt's PR has this attempt's branch
+   * prefix, and GitHub's list can still show it open after it closed. None of
+   * them is ever this attempt's. Absent on an attempt scheduled before the
+   * field existed, whose issue was its own.
+   */
+  excludePrUrls?: string[];
 }
 
 export interface FixPr {
@@ -940,6 +1005,10 @@ export interface FixPr {
  * Since STW-704 a PR from an earlier issue of the same run matches too
  * (`earlierIssueNumbers`): an Action run that an outage held up can open its
  * PR after the run opened the next issue.
+ *
+ * Since STW-742 a new attempt can share its issue with earlier ones, so a PR
+ * the run already took is passed over (`excludePrUrls`), whatever GitHub's
+ * list says of its state.
  */
 export async function awaitFixPr(input: AwaitFixPrInput): Promise<FixPr> {
   const found = await matchFixPr(input);
@@ -954,7 +1023,7 @@ export async function awaitFixPr(input: AwaitFixPrInput): Promise<FixPr> {
 /**
  * The look at the PR wait's bound (STW-704): the same read once, with the same
  * match, and null in place of "not yet". The workflow runs it under the
- * durable policy, so an outage is waited out, and opens the issue again only
+ * durable policy, so an outage is waited out, and asks the fixer again only
  * on a null. A rejected credential is retried, as in the wait.
  */
 export async function findFixPr(input: AwaitFixPrInput): Promise<FixPr | null> {
@@ -963,14 +1032,18 @@ export async function findFixPr(input: AwaitFixPrInput): Promise<FixPr | null> {
   return found;
 }
 
-/** One read of the open PRs: the first whose head branch is the Action's for this issue or an earlier one. */
+/**
+ * One read of the open PRs: the first whose head branch is the Action's for
+ * this issue or an earlier one, and that the run has not taken before.
+ */
 async function matchFixPr(input: AwaitFixPrInput): Promise<FixPr | null> {
   const prefixes = [input.issueNumber, ...(input.earlierIssueNumbers ?? [])].map(fixPrBranchPrefix);
+  const taken = new Set(input.excludePrUrls ?? []);
   const pulls = (await authRetryable(() => gh(`/repos/${input.repo}/pulls?state=open&per_page=100`))) as {
     html_url: string;
     head?: { ref?: string };
   }[];
-  const match = pulls.find((pr) => prefixes.some((prefix) => pr.head?.ref?.startsWith(prefix)));
+  const match = pulls.find((pr) => !taken.has(pr.html_url) && prefixes.some((prefix) => pr.head?.ref?.startsWith(prefix)));
   return match ? { prUrl: match.html_url, branch: match.head?.ref as string } : null;
 }
 
