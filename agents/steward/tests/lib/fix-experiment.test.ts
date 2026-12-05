@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { DEFECT_FINDING } from '../helpers/finding-fixtures.js';
 import {
-  FIX_EXPERIMENT_TOKEN_ENV,
+  FIX_EXPERIMENT_KEY_ENV,
   fixerArgv,
   fixerSudoEnv,
   fixExperimentBranch,
@@ -25,12 +25,13 @@ test('every command runs as fixer through sudo -n, in the clone when a directory
   assert.deepEqual(fixerArgv('true', []), ['-n', '-u', 'fixer', '-H', '--', 'env', 'true']);
 });
 
-test('sudo is started with PATH alone, and with the token only when asked', () => {
-  const worker = { PATH: '/x', [FIX_EXPERIMENT_TOKEN_ENV]: TOKEN, STEWARD_GITHUB_APP_PRIVATE_KEY: 'k', TEMPORAL_API_KEY: 't' };
-  assert.deepEqual(Object.keys(fixerSudoEnv(worker, { token: false })), ['PATH']);
-  assert.deepEqual(fixerSudoEnv(worker, { token: true })[FIX_EXPERIMENT_TOKEN_ENV], TOKEN);
-  assert.deepEqual(Object.keys(fixerSudoEnv(worker, { token: true })).sort(), [FIX_EXPERIMENT_TOKEN_ENV, 'PATH']);
-  assert.deepEqual(Object.keys(fixerSudoEnv({ PATH: '/x' }, { token: true })), ['PATH'], 'no empty token variable');
+test('sudo is started with PATH alone, and with the model key only when asked', () => {
+  const worker = { PATH: '/x', [FIX_EXPERIMENT_KEY_ENV]: TOKEN, CLAUDE_CODE_OAUTH_TOKEN: 'o', STEWARD_GITHUB_APP_PRIVATE_KEY: 'k', TEMPORAL_API_KEY: 't' };
+  assert.equal(FIX_EXPERIMENT_KEY_ENV, 'ANTHROPIC_API_KEY');
+  assert.deepEqual(Object.keys(fixerSudoEnv(worker, { key: false })), ['PATH']);
+  assert.deepEqual(fixerSudoEnv(worker, { key: true })[FIX_EXPERIMENT_KEY_ENV], TOKEN);
+  assert.deepEqual(Object.keys(fixerSudoEnv(worker, { key: true })).sort(), [FIX_EXPERIMENT_KEY_ENV, 'PATH'], 'the subscription token is no longer passed');
+  assert.deepEqual(Object.keys(fixerSudoEnv({ PATH: '/x' }, { key: true })), ['PATH'], 'no empty key variable');
 });
 
 test('the branch comes from the workflow ID, so a retry finds the same one', () => {

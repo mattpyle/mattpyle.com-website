@@ -11,8 +11,11 @@ import { defectFixRefusal, parseFindingBody } from './findings.js';
  * an allowlisted environment alone does not keep a child from them.
  */
 
-/** The variable the worker and Claude Code read the subscription token from. */
-export const FIX_EXPERIMENT_TOKEN_ENV = 'CLAUDE_CODE_OAUTH_TOKEN';
+/**
+ * Steward's model key, which the worker already holds. Claude Code, run as
+ * `fixer`, bills it (Matt, 2026-12-05): no subscription token and no new secret.
+ */
+export const FIX_EXPERIMENT_KEY_ENV = 'ANTHROPIC_API_KEY';
 
 /** The image's unprivileged user for the agent and its checks (`agents/steward/Dockerfile`). */
 export const FIXER_USER = 'fixer';
@@ -37,12 +40,12 @@ export function fixerArgv(command: string, args: string[], cwd?: string): string
 
 /**
  * The environment `sudo` is started with. `sudo` resets it and keeps only the
- * token, by the sudoers `env_keep` line, so the token reaches the one command
+ * model key, by the sudoers `env_keep` line, so the key reaches the one command
  * that is given it here: Claude Code.
  */
-export function fixerSudoEnv(env: NodeJS.ProcessEnv, opts: { token: boolean }): NodeJS.ProcessEnv {
+export function fixerSudoEnv(env: NodeJS.ProcessEnv, opts: { key: boolean }): NodeJS.ProcessEnv {
   const out: NodeJS.ProcessEnv = { PATH: FIXER_PATH };
-  if (opts.token && env[FIX_EXPERIMENT_TOKEN_ENV]) out[FIX_EXPERIMENT_TOKEN_ENV] = env[FIX_EXPERIMENT_TOKEN_ENV];
+  if (opts.key && env[FIX_EXPERIMENT_KEY_ENV]) out[FIX_EXPERIMENT_KEY_ENV] = env[FIX_EXPERIMENT_KEY_ENV];
   return out;
 }
 

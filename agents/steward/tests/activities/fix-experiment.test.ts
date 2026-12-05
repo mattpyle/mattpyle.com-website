@@ -6,7 +6,7 @@ import { installFakeGitHub, type FakeGitHub } from '../helpers/fake-github.js';
 import { DEFECT_FINDING, DEFECT_KEY } from '../helpers/finding-fixtures.js';
 import { initialClaudeRunState } from '../../src/lib/fixer.js';
 import type { ClaudeOutcome, ClaudeRunOptions } from '../../src/lib/claude-runner.js';
-import { FIX_EXPERIMENT_TOKEN_ENV, fixExperimentBranch } from '../../src/lib/fix-experiment.js';
+import { FIX_EXPERIMENT_KEY_ENV, fixExperimentBranch } from '../../src/lib/fix-experiment.js';
 import {
   fixExperiment,
   type FixExperimentDeps,
@@ -29,7 +29,7 @@ const INPUT: FixExperimentInput = { repo: 'mattpyle/argus', site: SITE, key: DEF
 const CHANGED_PATH = 'agents/steward/src/workflows/scorecard-audit.ts';
 const CHANGED_TEXT = 'export const fixed = true;\n';
 // Built at run time: the gitleaks job scans full history for token-shaped literals.
-const TOKEN = ['stand', 'in', 'subscription', 'token', 'value'].join('-');
+const TOKEN = ['stand', 'in', 'model', 'key', 'value'].join('-');
 
 let fake: FakeGitHub | undefined;
 let restoreFetch: (() => void) | undefined;
@@ -73,7 +73,7 @@ interface Scripted {
 }
 
 /** Stand-ins for `sudo` and Claude Code that record each call. */
-function deps(script: Scripted = {}, env: NodeJS.ProcessEnv = { [FIX_EXPERIMENT_TOKEN_ENV]: TOKEN }) {
+function deps(script: Scripted = {}, env: NodeJS.ProcessEnv = { [FIX_EXPERIMENT_KEY_ENV]: TOKEN }) {
   const calls: string[] = [];
   const claudeRuns: ClaudeRunOptions[] = [];
   let agentRan = false;
@@ -107,7 +107,7 @@ function deps(script: Scripted = {}, env: NodeJS.ProcessEnv = { [FIX_EXPERIMENT_
         cancelled: false,
         timedOut: false,
         stalled: false,
-        state: { ...initialClaudeRunState(), finalMessage: 'Fixed the commentary.', model: 'claude-test', numTurns: 4 },
+        state: { ...initialClaudeRunState(), finalMessage: 'Fixed the commentary.', model: 'claude-test', numTurns: 4, costUsd: 0.42 },
         stderrTail: '',
       };
     },
@@ -164,7 +164,9 @@ test('a fix runs as fixer, commits through the API as the App and opens a draft 
   assert.equal(claudeRuns.length, 1);
   assert.equal(claudeRuns[0].command, 'sudo');
   assert.deepEqual(claudeRuns[0].argv.slice(0, 9), ['-n', '-u', 'fixer', '-H', '--', 'env', '-C', '/tmp/steward-fix-experiment', 'claude']);
-  assert.deepEqual(claudeRuns[0].env, { PATH: claudeRuns[0].env.PATH, [FIX_EXPERIMENT_TOKEN_ENV]: TOKEN }, 'the token and PATH, nothing else');
+  assert.deepEqual(claudeRuns[0].env, { PATH: claudeRuns[0].env.PATH, [FIX_EXPERIMENT_KEY_ENV]: TOKEN }, 'the model key and PATH, nothing else');
+  assert.deepEqual(result.agentEnvNames, [FIX_EXPERIMENT_KEY_ENV, 'PATH'], 'the result says Claude Code held the model key');
+  assert.equal(result.claude?.costUsd, 0.42, 'the result carries the cost Claude Code reported');
   // The clone is removed at the end.
   assert.equal(calls[calls.length - 1], 'rm -rf /tmp/steward-fix-experiment');
 });
@@ -203,10 +205,10 @@ test('sudo refused: the activity fails with the reason and runs nothing else as 
   assert.equal(claudeRuns.length, 0);
 });
 
-test('no subscription token: the activity fails before sudo', async () => {
+test('no model key: the activity fails before sudo', async () => {
   github();
   const { deps: d, calls } = deps({}, {});
-  await rejectsNonRetryable(run(d), 'TokenMissing');
+  await rejectsNonRetryable(run(d), 'KeyMissing');
   assert.deepEqual(calls, []);
 });
 
@@ -252,11 +254,11 @@ test('a changed path that is a symbolic link is refused before cat follows it', 
   assert.equal(fake.pulls.length, 0);
 });
 
-test('a changed file that holds the subscription token is refused, and the value appears nowhere in the failure', async () => {
+test('a changed file that holds the model key is refused, and the value appears nowhere in the failure', async () => {
   const { fake, blobs } = github();
   const { deps: d } = deps({ text: `const leaked = '${TOKEN}';\n` });
   const err = await rejectsNonRetryable(run(d), 'UnsupportedChange');
-  assert.ok(err.message.includes(`${CHANGED_PATH} contains the subscription token`), err.message);
+  assert.ok(err.message.includes(`${CHANGED_PATH} contains Steward's model key`), err.message);
   for (const part of [TOKEN, TOKEN.slice(0, 8), TOKEN.slice(-8)]) {
     assert.ok(!err.message.includes(part), 'no part of the value is in the message');
     assert.ok(!JSON.stringify(err).includes(part), 'no part of the value is in the failure');

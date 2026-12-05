@@ -9,7 +9,7 @@ import { gh } from '../lib/github.js';
 import { log } from '../lib/logger.js';
 import { runCancellable } from '../lib/proc.js';
 import {
-  FIX_EXPERIMENT_TOKEN_ENV,
+  FIX_EXPERIMENT_KEY_ENV,
   FIX_EXPERIMENT_WORKDIR,
   fixerArgv,
   fixerSudoEnv,
@@ -31,7 +31,7 @@ import { readFinding } from './findings.js';
 /**
  * The fix experiment's one activity (STW-753), on `steward-fix-experiment` on
  * the hosted worker. It reads the finding, clones the site as `fixer`, runs
- * Claude Code on the finding with the subscription token, runs `npm test` and
+ * Claude Code on the finding with Steward's model key, runs `npm test` and
  * `npm run check`, and opens a draft pull request through the GitHub API as the
  * App. The App token never reaches git, the disk or a `fixer` process.
  *
@@ -82,6 +82,8 @@ export interface FixExperimentResult {
   files: string[];
   checks: FixExperimentCheck[];
   isolation: IsolationProbe | null;
+  /** The variable names Claude Code was given as `fixer`: `PATH` and Steward's model key. */
+  agentEnvNames: string[];
   claude: {
     exitCode: number;
     timedOut: boolean;
@@ -104,7 +106,7 @@ export interface ShellResult {
 /** What the activity reaches outside itself, so a test can stand in for `sudo` and Claude Code. */
 export interface FixExperimentDeps {
   env: NodeJS.ProcessEnv;
-  /** One command as `fixer`, in `cwd` when given. `token` passes the subscription token through `sudo`. */
+  /** One command as `fixer`, in `cwd` when given, with no key. */
   fixer(command: string, args: string[], opts: { cwd?: string; signal: AbortSignal; timeoutMs: number }): Promise<ShellResult>;
   claude(options: ClaudeRunOptions): Promise<ClaudeOutcome>;
   /** The container's memory in bytes, or null. */
@@ -121,7 +123,7 @@ function liveDeps(): FixExperimentDeps {
       const limit = AbortSignal.timeout(opts.timeoutMs);
       try {
         const res = await runCancellable('sudo', fixerArgv(command, args, opts.cwd), {
-          exactEnv: fixerSudoEnv(process.env, { token: false }),
+          exactEnv: fixerSudoEnv(process.env, { key: false }),
           signal: AbortSignal.any([opts.signal, limit]),
         });
         return { exitCode: res.exitCode, stdout: res.stdout, output: res.output, timedOut: limit.aborted };
@@ -238,9 +240,9 @@ export async function fixExperiment(input: FixExperimentInput, deps: FixExperime
       return done({ prUrl, reused: true, commitSha: pushed });
     }
 
-    const token = deps.env[FIX_EXPERIMENT_TOKEN_ENV];
-    if (!token) {
-      throw failure('TokenMissing', `${FIX_EXPERIMENT_TOKEN_ENV} is not set on this worker, so Claude Code has no subscription to run on.`);
+    const key = deps.env[FIX_EXPERIMENT_KEY_ENV];
+    if (!key) {
+      throw failure('KeyMissing', `${FIX_EXPERIMENT_KEY_ENV} is not set on this worker, so Claude Code has no model key to run on.`);
     }
 
     // --- 3. The second user ---------------------------------------------------
@@ -275,12 +277,16 @@ export async function fixExperiment(input: FixExperimentInput, deps: FixExperime
 
     // --- 5. Claude Code -------------------------------------------------------
     step('claude -p: starting');
+    // Claude Code, as `fixer`, holds Steward's model key for its whole run.
+    const agentEnv = fixerSudoEnv(deps.env, { key: true });
+    const agentEnvNames = Object.keys(agentEnv).sort();
+    log.info({ activity: 'runFixExperiment', key: input.key, agentEnvNames }, 'fix experiment: Claude Code runs as fixer with these variables');
     const claudeStarted = Date.now();
     const run = await deps.claude({
       command: 'sudo',
       argv: fixerArgv('claude', claudeArgs({ prompt: fixExperimentPrompt(finding.text), systemPrompt: fixExperimentSystemPrompt() }), dir),
       cwd: '/',
-      env: fixerSudoEnv(deps.env, { token: true }),
+      env: agentEnv,
       signal,
       timeoutMs: CLAUDE_TIMEOUT_MS,
       stallMs: CLAUDE_STALL_MS,
@@ -330,9 +336,9 @@ export async function fixExperiment(input: FixExperimentInput, deps: FixExperime
       const read = await mustSucceed(`reading ${change.path}`, 'ChangesUnreadable', asFixer('cat', ['--', change.path], { cwd: dir }));
       if (read.stdout.includes('\0')) throw failure('UnsupportedChange', `Cannot commit the fix: ${change.path} is binary.`);
       // Compared here as node, so the value never reaches a message, a log line or a heartbeat.
-      if (read.stdout.includes(token) || change.path.includes(token)) {
-        const named = change.path.includes(token) ? 'a changed path' : change.path;
-        throw failure('UnsupportedChange', `Cannot commit the fix: ${named} contains the subscription token.`);
+      if (read.stdout.includes(key) || change.path.includes(key)) {
+        const named = change.path.includes(key) ? 'a changed path' : change.path;
+        throw failure('UnsupportedChange', `Cannot commit the fix: ${named} contains Steward's model key.`);
       }
       files.push({ path: change.path, text: read.stdout });
     }
@@ -366,7 +372,7 @@ export async function fixExperiment(input: FixExperimentInput, deps: FixExperime
       body: fixExperimentPrBody({ key: input.key, keyShort, workflowId: input.workflowId, files: files.map((file) => file.path), checks }),
       draft: true,
     });
-    return done({ prUrl, reused: false, commitSha, files: files.map((file) => file.path), checks, isolation, claude });
+    return done({ prUrl, reused: false, commitSha, files: files.map((file) => file.path), checks, isolation, agentEnvNames, claude });
   } finally {
     clearInterval(pump);
     if (sudoWorks) await cleanUp(deps).catch(() => {});
@@ -382,12 +388,14 @@ export async function fixExperiment(input: FixExperimentInput, deps: FixExperime
         files: [],
         checks: [],
         isolation: null,
+        agentEnvNames: [],
         claude: null,
         ...part,
         resources,
         timingsMs,
       };
-      log.info({ activity: 'runFixExperiment', key: input.key, ...result, claude: undefined }, 'fix experiment: pull request ready');
+      const { model = null, costUsd = null } = result.claude ?? {};
+      log.info({ activity: 'runFixExperiment', key: input.key, ...result, claude: undefined, model, costUsd }, 'fix experiment: pull request ready');
       return result;
     })();
   }
