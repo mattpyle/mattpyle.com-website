@@ -9,16 +9,18 @@ import {
   HOSTED_FINDINGS_ACTIVITY_CONCURRENCY,
   HOSTED_FINDINGS_CHECKS_ACTIVITY_CONCURRENCY,
   HOSTED_FINDINGS_WATCH_ACTIVITY_CONCURRENCY,
+  HOSTED_FIX_EXPERIMENT_ACTIVITY_CONCURRENCY,
   QUEUE_AUDIT,
   QUEUE_AUDIT_FAST,
   QUEUE_FINDINGS,
   QUEUE_FINDINGS_CHECKS,
   QUEUE_FINDINGS_WATCH,
+  QUEUE_FIX_EXPERIMENT,
 } from '../../src/config.js';
 import { hostedRegistry } from '../../src/hosted-registry.js';
 
 /**
- * The hosted container runs five workers, and `src/hosted-registry.ts` is the
+ * The hosted container runs six workers, and `src/hosted-registry.ts` is the
  * one list of what each of them is: its queue, its activities, whether it
  * carries the workflow bundle, and its cap. `worker-hosted.ts` builds its
  * `Worker.create` calls from that list and declares nothing of its own, so these
@@ -154,6 +156,7 @@ test('each queue takes its own cap from the registry, never the SDK default of 1
       [QUEUE_FINDINGS, HOSTED_FINDINGS_ACTIVITY_CONCURRENCY],
       [QUEUE_FINDINGS_WATCH, HOSTED_FINDINGS_WATCH_ACTIVITY_CONCURRENCY],
       [QUEUE_FINDINGS_CHECKS, HOSTED_FINDINGS_CHECKS_ACTIVITY_CONCURRENCY],
+      [QUEUE_FIX_EXPERIMENT, HOSTED_FIX_EXPERIMENT_ACTIVITY_CONCURRENCY],
     ],
   );
   assert.equal(HOSTED_FINDINGS_WATCH_ACTIVITY_CONCURRENCY, 1, 'one watch attempt at a time: each can launch Chromium');
@@ -181,10 +184,21 @@ test('the local worker serves two queues on Cloud, four on the local dev server,
   assert.doesNotMatch(local, /QUEUE_FINDINGS/, 'the ready line lists the queues the local worker serves');
 });
 
-test('the registry serves five distinct queues, audit then fast then findings then watch then checks', () => {
-  const queues = [QUEUE_AUDIT, QUEUE_AUDIT_FAST, QUEUE_FINDINGS, QUEUE_FINDINGS_WATCH, QUEUE_FINDINGS_CHECKS];
+test('the registry serves six distinct queues, audit then fast then findings then watch then checks then the fix experiment', () => {
+  const queues = [QUEUE_AUDIT, QUEUE_AUDIT_FAST, QUEUE_FINDINGS, QUEUE_FINDINGS_WATCH, QUEUE_FINDINGS_CHECKS, QUEUE_FIX_EXPERIMENT];
   assert.deepEqual(hostedRegistry().map((each) => each.taskQueue), queues);
-  assert.equal(new Set(queues).size, 5, 'sharing a queue would be sharing the cap');
+  assert.equal(new Set(queues).size, 6, 'sharing a queue would be sharing the cap');
+});
+
+test('the fix experiment queue registers runFixExperiment alone, one at a time, and the workflow schedules it there', async () => {
+  assert.equal(QUEUE_FIX_EXPERIMENT, 'steward-fix-experiment');
+  assert.deepEqual(names(QUEUE_FIX_EXPERIMENT), ['runFixExperiment']);
+  assert.equal(HOSTED_FIX_EXPERIMENT_ACTIVITY_CONCURRENCY, 1, 'one clone directory and one fixer user');
+  assert.equal(entryFor(QUEUE_FIX_EXPERIMENT).carriesWorkflows, false);
+  for (const entry of hostedRegistry().filter((each) => each.taskQueue !== QUEUE_FIX_EXPERIMENT)) {
+    assert.ok(!('runFixExperiment' in entry.activities), `${entry.taskQueue} must not run a fix`);
+  }
+  assert.deepEqual(await proxiesIn('fix-experiment.ts'), [{ activities: ['runFixExperiment'], queue: QUEUE_FIX_EXPERIMENT }]);
 });
 
 test('runFindingChecks is registered on the checks queue and, for a check scheduled before the move, on steward-findings', async () => {
@@ -251,6 +265,7 @@ test('the audit and findings queues carry the workflow bundle; the fast queue ne
       [QUEUE_FINDINGS, true],
       [QUEUE_FINDINGS_WATCH, false],
       [QUEUE_FINDINGS_CHECKS, false],
+      [QUEUE_FIX_EXPERIMENT, false],
     ],
     'the fast queue is activities only, so it can never be given a deep audit',
   );

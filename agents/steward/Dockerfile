@@ -1,7 +1,8 @@
 # Steward's hosted audit worker (always-on-audit-worker card, leg 2b).
 #
 # One process polling `steward-audit`, `steward-audit-fast` and
-# `steward-findings`, with a browser and no checkout of the site. Runs
+# `steward-findings`, with a browser. Only the fix experiment (STW-753) checks
+# out the site, as the `fixer` user. Runs
 # `src/worker-hosted.ts`; `src/worker.ts` — the local worker `steward up`
 # starts, which serves `steward-light` and `steward-heavy`, and the audit queues
 # only against the local dev server — is deliberately not what this runs.
@@ -68,7 +69,8 @@ ENV CHROME_PATH=/usr/bin/chromium
 # /app/node_modules and may need agents/steward/node_modules, and a directory
 # `COPY` creates on the way is not guaranteed to be `node`'s.
 #
-# Anything that must be root (the apt layer above) stays above this line.
+# Anything that must be root (the apt layer above) stays above this line. The
+# fix experiment's root layer below is the exception: it writes nothing in /app.
 RUN mkdir -p /app/agents/steward \
   && chown node:node /app /app/agents /app/agents/steward
 
@@ -124,6 +126,27 @@ RUN chromium_major="$(chromium --version | grep -oE '[0-9]+' | head -n 1)" \
   && echo "chromium major: ${chromium_major:-unreadable}, chromedriver major: ${driver_major:-unreadable}" \
   && test -n "$chromium_major" \
   && test "$chromium_major" = "$driver_major"
+
+# The fix experiment (STW-753), below the layers above so it reuses their cache.
+# `git` clones the site. `sudo` runs the agent, the install and the checks as
+# `fixer`: any process running as `node` can read the worker's secrets in
+# `/proc/<pid>/environ`, and `fixer` cannot. `node` may run commands as `fixer`
+# and nothing else, and `sudo` keeps only the subscription token from `node`'s
+# environment. Claude Code is pinned, and the build stops if it cannot start.
+USER root
+RUN apt-get update \
+  && apt-get install -y --no-install-recommends git sudo \
+  && rm -rf /var/lib/apt/lists/* \
+  && useradd --create-home --shell /bin/bash fixer \
+  && printf '%s\n' \
+     'Defaults:node env_keep += "CLAUDE_CODE_OAUTH_TOKEN"' \
+     'node ALL=(fixer) NOPASSWD: ALL' \
+     > /etc/sudoers.d/fixer \
+  && chmod 0440 /etc/sudoers.d/fixer \
+  && visudo -cf /etc/sudoers.d/fixer \
+  && npm install -g @anthropic-ai/claude-code@2.1.337 \
+  && claude --version
+USER node
 
 COPY --chown=node:node agents/steward/ ./agents/steward/
 

@@ -146,6 +146,8 @@ import {
 } from './lib/recheck-schedule.js';
 import { recheckWorkflowId, summariseRecheck } from './lib/findings-recheck.js';
 import { recheckFindingsWorkflow } from './workflows/recheck-findings.js';
+import { fixExperimentWorkflow } from './workflows/fix-experiment.js';
+import { fixExperimentWorkflowId } from './lib/fix-experiment.js';
 import { findingStateQuery, type FindingState, type FindingWorkflowResult } from './workflows/finding.js';
 import { dispatchStateQuery } from './workflows/fix-dispatch.js';
 import { dispatchWorkflowId, slotBlocker, waitingSlotLine, type DispatchState } from './lib/fix-dispatch.js';
@@ -2278,6 +2280,32 @@ finding
       console.log(`  ${outcome.scheduleId}`);
       for (const line of outcome.lines) console.log(`  ${line}`);
       console.log('');
+    } finally {
+      await c.connection.close();
+    }
+  });
+
+finding
+  .command('fix-experiment')
+  .argument('<key>', KEY_HELP, parseKeyArgument)
+  .option('--site <site>', 'site slug', parseFindingSlug('site'), FINDINGS_DEFAULT_SITE)
+  .description(
+    'Experiment (STW-753): fix one proposed or approved defect as an activity on the hosted worker, and open a draft PR. Writes nothing to the finding and runs beside its lifecycle workflow',
+  )
+  .action(async (typed: string, opts: { site: string }) => {
+    const key = await fullKey(opts.site, typed);
+    const c = await client();
+    try {
+      const workflowId = fixExperimentWorkflowId(opts.site, key, verifyStamp(new Date().toISOString()));
+      await c.workflow.start(fixExperimentWorkflow, {
+        workflowId,
+        taskQueue: QUEUE_FINDINGS,
+        args: [{ repo: ARGUS_REPO, site: opts.site, key }],
+      });
+      console.log(`
+  started ${workflowId}
+  ${WEB_UI}/namespaces/${NAMESPACE}/workflows/${encodeURIComponent(workflowId)}
+`);
     } finally {
       await c.connection.close();
     }
