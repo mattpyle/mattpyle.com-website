@@ -3,6 +3,9 @@ dist/
 .astro/
 .vercel/
 
+# Chrome writes this at the repository root.
+/debug.log
+
 # Dependencies
 node_modules/
 

@@ -19,7 +19,7 @@
  * page lost its stylesheet, not like a stale server.
  *
  * Usage:
- *   node scripts/serve-built-site.mjs [--port 4321] [--root dist/client] [--host 127.0.0.1]
+ *   node scripts/serve-built-site.mjs [--fixtures] [--port 4321] [--root dist/client] [--host 127.0.0.1]
  *
  * /build-stamp.txt is the build stamp as it was when THIS process started, not the file as it is
  * now. After a rebuild the file on disk is new while this process still holds the old render
@@ -27,8 +27,10 @@
  * what a server answers with the file on disk (tests/a11y/global-setup.ts). 404 when the build had
  * no stamp at startup.
  *
- * AGENT_TRAFFIC_FIXTURE=1 makes the traffic section render canned numbers instead of its
- * unavailable state, so the audits see the tables. See src/lib/agent-traffic.mjs.
+ * --fixtures sets AGENT_TRAFFIC_FIXTURE=1 and AUDIT_REPORT_FIXTURE=1 for this process, so
+ * /activity renders canned traffic tables and /audit?url=... renders a canned report. Without the
+ * flag, whatever the environment holds applies. See src/lib/agent-traffic.mjs and
+ * src/lib/audit-fixture.mjs.
  */
 
 import { createServer } from 'node:http';
@@ -37,6 +39,12 @@ import { extname, join, normalize, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 const args = process.argv.slice(2);
+
+const fixtures = args.includes('--fixtures');
+if (fixtures) {
+  process.env.AGENT_TRAFFIC_FIXTURE = '1';
+  process.env.AUDIT_REPORT_FIXTURE = '1';
+}
 
 /** @param {string} flag @param {string} fallback */
 function option(flag, fallback) {
@@ -235,5 +243,5 @@ const server = createServer(async (request, response) => {
 // draft, so the wildcard bind hands the whole set to anyone scanning the subnet for the port.
 // --host exists for the rare case where a LAN device (a phone on the same wifi) must reach it.
 server.listen(port, host, () => {
-  console.log(`serve-built-site: ${root} on http://${host}:${port} (on-demand routes rendered)`);
+  console.log(`serve-built-site: ${root} on http://${host}:${port} (on-demand routes rendered${fixtures ? ', fixtures on' : ''})`);
 });
