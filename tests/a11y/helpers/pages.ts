@@ -355,7 +355,7 @@ export const PAGES: PageSpec[] = [
     // AUDIT_REPORT_FIXTURE=1 (see playwright.config.ts), which is what makes the counts, the
     // verdicts and the fix ranking deterministic and therefore worth pinning.
     //
-    // THE COUNTS AND VERDICTS ARE NOT REDACTED and must not be: `5 of 15 checks passed`, the four
+    // THE COUNTS AND VERDICTS ARE NOT REDACTED and must not be: `5 of 9 applicable checks passed`, the four
     // rows of each count column and the Pass/Fail/N/A word on every row are the whole point of
     // this page, and `·` would assert nothing about any of them.
     //

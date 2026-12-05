@@ -84,7 +84,7 @@ export const REPORT = {
   ran: (date, time) => `Run ${date} at ${time} UTC`,
   took: (requests, seconds) => `${requests} requests in ${seconds} seconds`,
   rerun: 'Run again',
-  summary: (passed, total) => `${passed} of ${total} checks passed`,
+  summary: (passed, total) => `${passed} of ${total} applicable checks passed`,
 };
 
 export const COUNTS = {
