@@ -37,7 +37,7 @@ jobs:
         uses: actions/checkout@v5
 
       - name: Set up Buildx
-        uses: docker/setup-buildx-action@v3
+        uses: docker/setup-buildx-action@v4
 
       # The context is the repo root, as the Dockerfile header says. The apt and
       # `npm ci` layers are the slow ones; the layer cache is what spares them.
