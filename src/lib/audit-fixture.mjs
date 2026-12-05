@@ -8,13 +8,12 @@
  * page — the counts grid, the fix rows, the evidence disclosures, the check tables — and none of
  * it renders without a run behind it.
  *
- * **Opt-in by `AUDIT_REPORT_FIXTURE=1`, and refused outright on a Vercel deployment.** The GET
- * branch of src/pages/audit.astro reads it in exactly one place, and the condition there is
- * `AUDIT_REPORT_FIXTURE === '1' && !process.env.VERCEL`. Vercel sets `VERCEL=1` on every
- * deployment, preview and production alike, so the second half is what makes "never a deployment's"
- * a property of the code rather than a promise about who sets which variable in a project's
- * environment store. The failure it forecloses is the bad one: this site publishing an invented
- * report about a stranger's origin, at a shareable URL, under its own name.
+ * **Opt-in by `AUDIT_REPORT_FIXTURE=1`, and refused outright on a Vercel deployment.**
+ * `reportFixture` below holds that condition, and both representations of /audit ask it. Vercel
+ * sets `VERCEL=1` on every deployment, preview and production alike, so the refusal is what makes
+ * "never a deployment's" a property of the code rather than a promise about who sets which variable
+ * in a project's environment store. The failure it forecloses is the bad one: this site publishing
+ * an invented report about a stranger's origin, at a shareable URL, under its own name.
  *
  * It short-circuits the pointer read only. A POST still runs a real audit whatever either variable
  * says, because a fixture that answered a POST would make the page's whole reason for existing
@@ -35,6 +34,12 @@ import { STEWARD_FAST_CHECKS } from '../data/steward-audit-checks.mjs';
 
 /** The origin the fixture reports on. Reserved by RFC 2606, so it is nobody's real site. */
 export const FIXTURE_ORIGIN = 'https://example.com';
+
+/** Asking about this origin gets a report from an earlier hour, so it offers Run again. */
+export const AGED_ORIGIN = 'https://aged.example.com';
+
+/** Asking about this origin gets a report with no fixes and some checks not judged. */
+export const NO_FIXES_ORIGIN = 'https://no-fixes.example.com';
 
 /**
  * What each check did in the fixture run.
@@ -142,12 +147,17 @@ const EVIDENCE = {
  *
  * @param {{ now?: Date, minutesAgo?: number, origin?: string }} options
  */
-export function fixtureAudit({ now = new Date(), minutesAgo = 3, origin = FIXTURE_ORIGIN } = {}) {
+export function fixtureAudit({
+  now = new Date(),
+  origin = FIXTURE_ORIGIN,
+  minutesAgo = origin === AGED_ORIGIN ? 60 : 3,
+} = {}) {
   const finished = new Date(now.getTime() - minutesAgo * 60_000);
   const started = new Date(finished.getTime() - 2400);
 
   const checks = STEWARD_FAST_CHECKS.map((check) => {
-    const status = OUTCOMES[check.id] ?? 'error';
+    const outcome = OUTCOMES[check.id] ?? 'error';
+    const status = origin === NO_FIXES_ORIGIN && outcome === 'fail' ? 'pass' : outcome;
     return {
       id: check.id,
       title: check.title,
@@ -175,4 +185,14 @@ export function fixtureAudit({ now = new Date(), minutesAgo = 3, origin = FIXTUR
         'category is empty rather than clean.',
     ],
   };
+}
+
+/**
+ * The fixture report for a request, or `null` when this server may not show one.
+ *
+ * @param {{ env: Record<string, string | undefined>, now: Date, origin: string }} options
+ */
+export function reportFixture({ env, now, origin }) {
+  if (env.AUDIT_REPORT_FIXTURE !== '1' || env.VERCEL) return null;
+  return fixtureAudit({ now, origin });
 }

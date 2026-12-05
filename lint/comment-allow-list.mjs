@@ -72,7 +72,6 @@ export const HAZARDS = [
   'hazard: rate-limit before the audit; a refused caller must cost the target site nothing.',
   "hazard: keep the runner's tool.activityId; a rebuilt one names the wrong hour across a boundary.",
   'hazard: cache the bare form here only; a filled form and the error states must not be held at the edge.',
-  'hazard: keep the VERCEL check; a deployment must never publish the invented fixture report.',
   'hazard: cache a report only to the end of its hour; Run again appears then.',
   'hazard: the title names the outcome; a screen reader announces it after the form post.',
   'hazard: keep the query on the markdown link; on this page the query is the report.',
