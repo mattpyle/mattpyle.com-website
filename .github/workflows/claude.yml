@@ -97,7 +97,7 @@ jobs:
       # inclusion because `.look/` starts with a dot.
       - name: Keep the look pictures
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: look-${{ github.run_id }}-${{ github.run_attempt }}
           path: .look/
