@@ -66,12 +66,9 @@ updates:
       interval: "weekly"
       day: "monday"
     groups:
-      minor-and-patch:
+      all-actions:
         patterns:
           - "*"
-        update-types:
-          - "minor"
-          - "patch"
 
   # uv: the agent-task benchmark
   - package-ecosystem: "uv"
