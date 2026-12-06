@@ -1205,6 +1205,8 @@ export type FindingParkKind = 'checks-failed' | 'checks-broken' | 'error' | FixP
  * Each is the fix child's outcome with a `fix-` prefix, so none reuses
  * `checks-failed`, which means a check on production. No workflow parks with
  * one yet: the build that makes `findingWorkflow` start the child does.
+ * `fix-base-red` (STW-765) is the one kind whose notice is for the site, not
+ * for the attempt; `fix-cancelled` is the one kind that opens no notice.
  */
 export const FIX_PARK_KINDS = [
   'fix-checks-failed',
@@ -1214,6 +1216,7 @@ export const FIX_PARK_KINDS = [
   'fix-publish-refused',
   'fix-failed',
   'fix-cancelled',
+  'fix-base-red',
 ] as const;
 export type FixParkKind = (typeof FIX_PARK_KINDS)[number];
 
@@ -1226,6 +1229,7 @@ const FIX_PARK_WHAT: Record<FixParkKind, string> = {
   'fix-publish-refused': 'GitHub refused the pull request',
   'fix-failed': 'the fix attempt hit a fault',
   'fix-cancelled': 'a person cancelled the fix',
+  'fix-base-red': 'CI is red on master, so no fix can start',
 };
 
 /** True for a kind of the `fix` park. */
@@ -1238,9 +1242,11 @@ export function isFixParkKind(kind: string): kind is FixParkKind {
  * Where a parked run stopped. `verdict` and `settings` (STW-689) are a verdict
  * write and a settings read that failed in a way no retry mends. `fix` is a
  * fix attempt that ended with no pull request: it holds no PR, and it has no
- * step to run again.
+ * step to run again. `record` (STW-765) is a fix pull request whose fix record
+ * could not be written: it names the open pull request, refuses `request-fix`,
+ * and `resume` writes the record again. No workflow parks there yet.
  */
-export type FindingParkStage = 'merge' | 'returned' | 'deploy' | 'verify' | 'verdict' | 'settings' | 'fix';
+export type FindingParkStage = 'merge' | 'returned' | 'deploy' | 'verify' | 'verdict' | 'settings' | 'fix' | 'record';
 
 /** A parked run's own account of itself, in its `state` query. */
 export interface FindingPark {
@@ -1260,10 +1266,11 @@ export interface FindingPark {
 
 /**
  * True when a parked run at this stage takes a `request-fix`: every stage but
- * an unmerged PR's, an unwritten verdict's and an unread settings file's.
+ * an unmerged PR's, an unwritten verdict's, an unread settings file's and an
+ * unwritten fix record's.
  */
 export function parkTakesFix(stage: FindingParkStage): boolean {
-  return stage !== 'merge' && stage !== 'verdict' && stage !== 'settings';
+  return stage !== 'merge' && stage !== 'verdict' && stage !== 'settings' && stage !== 'record';
 }
 
 /** The sentence a park's `moves` holds, naming the CLI verbs that send each Update. */
@@ -1272,8 +1279,11 @@ export function parkMoves(key: string, stage: FindingParkStage): string {
     return `\`steward finding resume ${key}\` writes the verdict again; a new \`steward finding approve ${key}\` or \`steward finding reject ${key}\` replaces it.`;
   }
   if (stage === 'settings') return `\`steward finding resume ${key}\` reads the site's settings again.`;
+  if (stage === 'record') {
+    return `\`steward finding resume ${key}\` writes the fix record again and then goes on.`;
+  }
   if (stage === 'fix') {
-    return `\`steward finding fix ${key}\` starts a new fix attempt; \`steward finding reject ${key}\` ends the run. \`resume\` has no step to run again here.`;
+    return `\`steward finding fix ${key}\` starts a new fix attempt; \`steward finding reject ${key}\` ends the run. \`resume\` has no step to run again here. The run closes by itself when the finding file is decided.`;
   }
   const resume =
     stage === 'verify'
@@ -1336,7 +1346,9 @@ export function parkComment(park: Pick<FindingPark, 'kind' | 'stage' | 'reason' 
     '',
     park.reason,
     '',
-    `The finding's run \`${workflowId}\` is parked and stays open. Nothing happens on a clock: ${park.moves}`,
+    park.stage === 'fix'
+      ? `The finding's run \`${workflowId}\` is parked and stays open. It closes by itself when the finding file is decided: ${park.moves}`
+      : `The finding's run \`${workflowId}\` is parked and stays open. Nothing happens on a clock: ${park.moves}`,
   ].join('\n');
 }
 
@@ -1345,14 +1357,14 @@ export function parkComment(park: Pick<FindingPark, 'kind' | 'stage' | 'reason' 
 // ---------------------------------------------------------------------------
 
 /**
- * `@claude` with a zero-width space after the `@`, wherever it appears and in
- * any case. `.github/workflows/claude.yml` starts the Action on an issue whose
- * title or body contains `@claude`, and GitHub's `contains` ignores case. A
- * finding's title and a changed path are written by the site and the agent, so
- * both can carry the words.
+ * Every `@handle` with a zero-width space after the `@`, wherever it appears and
+ * in any case. `.github/workflows/claude.yml` starts the Action on an issue whose
+ * title or body contains `@claude`, and GitHub's `contains` ignores case; any
+ * other `@handle` would notify a person. A finding's title, a changed path and
+ * the agent's reason are written by the site and the agent, so all can carry them.
  */
 export function breakMentions(text: string): string {
-  return text.replace(/@(?=claude)/gi, '@\u200B');
+  return text.replace(/@(?=[A-Za-z0-9_])/g, '@\u200B');
 }
 
 /** The hidden line that ties a notice to one fix attempt, so a retried `openFixNotice` finds its own issue. */
@@ -1400,6 +1412,58 @@ export function fixNoticeBody(args: {
     '',
   ].join('\n');
   return `${breakMentions(body)}\n${fixNoticeMarker(args.site, args.key, args.attemptKey)}\n`;
+}
+
+/** The hidden line of the comment that closes an Action fix issue, so a retry posts it once. */
+export function fixIssueClosedMarker(site: string, key: string): string {
+  return `<!-- steward-fix-issue-closed ${site}/${key} -->`;
+}
+
+/**
+ * The plain comment that closes an Action fix issue (STW-765, card point 5.10).
+ * It holds no `@handle`, so it starts no Action and notifies no one.
+ */
+export function fixIssueClosedComment(site: string, key: string): string {
+  return [
+    'Steward now runs this fix itself, so it closes this issue. A pull request that arrives from this issue after this comment is not Steward\'s fix.',
+    '',
+    fixIssueClosedMarker(site, key),
+  ].join('\n');
+}
+
+/**
+ * The marker of the notice for a red `master` (STW-765, card point 5.7): one for
+ * the site, so it holds no finding key and no attempt. Every finding parked with
+ * `fix-base-red` finds the same open issue.
+ */
+export function fixBaseRedNoticeMarker(site: string): string {
+  return `<!-- steward-fix-park ${site} fix-base-red -->`;
+}
+
+/** `Steward parked fixes: master is red on <site>`, broken for mentions and cut to GitHub's title limit. */
+export function fixBaseRedNoticeTitle(site: string): string {
+  const title = breakMentions(`Steward parked fixes: master is red on ${site}`);
+  return title.length <= ISSUE_TITLE_MAX ? title : `${title.slice(0, ISSUE_TITLE_MAX - 1)}…`;
+}
+
+/**
+ * The body of the notice for a red `master`: public and short. It names no
+ * finding. The reason sits on its own line, one line cut to
+ * {@link FIX_NOTICE_REASON_MAX} characters, and it names the red check and its
+ * commit when the caller knows them. Every mention in it is broken.
+ */
+export function fixBaseRedNoticeBody(args: { site: string; reason: string }): string {
+  const oneLine = args.reason.replace(/\s+/g, ' ').trim();
+  const reason = oneLine.length <= FIX_NOTICE_REASON_MAX ? oneLine : `${oneLine.slice(0, FIX_NOTICE_REASON_MAX - 1)}…`;
+  const body = [
+    'Steward could not start fixes for this site, because CI is red on `master`. This issue starts nothing.',
+    '',
+    `Reason: ${reason}`,
+    '',
+    'Each finding parked for it needs its own `steward finding fix <key>` once `master` is green. Close this issue when `master` is green again.',
+    '',
+  ].join('\n');
+  return `${breakMentions(body)}\n${fixBaseRedNoticeMarker(args.site)}\n`;
 }
 
 /** The PR comment a run posts once when its merge or deploy wait first runs out its bound and goes on waiting. */
