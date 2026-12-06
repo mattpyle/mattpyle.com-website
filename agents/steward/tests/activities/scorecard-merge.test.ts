@@ -273,6 +273,62 @@ test('the check rules: failure beats pending, skipped is not a failure, the requ
   assert.equal(evaluateScorecardChecks([]).state, 'pending');
 });
 
+test('a run with a conclusion is finished, whatever its status says', () => {
+  const required = { name: REQUIRED_SCORECARD_CHECK, status: 'completed', conclusion: 'success' };
+  const stuck = { name: 'Secret scan (full history)', status: 'in_progress', conclusion: 'success' };
+  const passing = evaluateScorecardChecks([required, stuck]);
+  assert.equal(passing.state, 'passing');
+  assert.deepEqual(passing.pending, []);
+  assert.equal(evaluateScorecardChecks([{ ...required, status: 'in_progress' }]).state, 'passing');
+  assert.equal(evaluateScorecardChecks([required, { name: 'Secret scan (full history)', status: 'in_progress', conclusion: 'failure' }]).state, 'failing');
+});
+
+test('a run with no conclusion is pending, null or absent, whatever its status says', () => {
+  const required = { name: REQUIRED_SCORECARD_CHECK, status: 'completed', conclusion: 'success' };
+  const open = evaluateScorecardChecks([required, { name: 'a', status: 'in_progress', conclusion: null }]);
+  assert.equal(open.state, 'pending');
+  assert.deepEqual(open.pending, ['a']);
+  const absent = evaluateScorecardChecks([required, { name: 'b', status: 'completed' }]);
+  assert.equal(absent.state, 'pending');
+  assert.deepEqual(absent.pending, ['b']);
+  assert.equal(evaluateScorecardChecks([{ name: REQUIRED_SCORECARD_CHECK, status: 'completed' }]).state, 'pending');
+});
+
+test('the check runs on the head of pull request 895, as GitHub reported them, read passing', () => {
+  // `gh api repos/<repo>/commits/c1cb312ee44a7910cfb82797429d0f1b3b820762/check-runs`, read 2026-12-06:
+  // 21 runs. "Secret scan (full history)" (run 144861767972) read in_progress with success, 20 hours after it finished.
+  const done = (name: string, conclusion: string) => ({ name, status: 'completed', conclusion });
+  const runs = [
+    done('delete-branch', 'skipped'),
+    done('Playwright accessibility guard', 'success'),
+    done('golden-drift', 'skipped'),
+    done('Vercel Preview Comments', 'success'),
+    done('CodeQL', 'success'),
+    done('Audit consultant tests & tsc', 'skipped'),
+    done('Playwright accessibility guard (2/2)', 'success'),
+    done('Playwright accessibility guard (1/2)', 'success'),
+    done('axe-core CLI audit and validators', 'success'),
+    done('axe-core Playwright audit and goldens', 'success'),
+    done('Site tests (Windows)', 'success'),
+    done('Steward tests & tsc', 'success'),
+    done('Site tests & astro check', 'success'),
+    done('Route by changed paths (built site)', 'success'),
+    done('Private paths not tracked', 'success'),
+    { name: 'Secret scan (full history)', status: 'in_progress', conclusion: 'success' },
+    done('Route by changed paths', 'success'),
+    done('cspell', 'success'),
+    done('Analyze (javascript-typescript)', 'success'),
+    done('Analyze (actions)', 'success'),
+    done('Analyze (python)', 'success'),
+  ];
+  assert.equal(runs.length, 21);
+  const result = evaluateScorecardChecks(runs);
+  assert.equal(result.state, 'passing');
+  assert.equal(result.requiredPassed, true);
+  assert.deepEqual(result.pending, []);
+  assert.deepEqual(result.failing, []);
+});
+
 test('the pull request number is the last segment of its URL', () => {
   assert.equal(pullNumberFromUrl('https://github.com/mattpyle/mattpyle.com-website/pull/812'), 812);
   assert.equal(pullNumberFromUrl('https://github.com/o/r/issues/3'), undefined);

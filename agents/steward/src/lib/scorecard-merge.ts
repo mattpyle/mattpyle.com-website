@@ -22,7 +22,8 @@ const FAILED_CONCLUSIONS = new Set(['failure', 'timed_out', 'cancelled', 'action
 export interface CheckRunLike {
   name: string;
   status: string;
-  conclusion: string | null;
+  /** Null while the run is open. A field GitHub left out reads the same way. */
+  conclusion?: string | null;
 }
 
 export type ScorecardChecksState = 'passing' | 'pending' | 'failing';
@@ -39,12 +40,17 @@ export interface ScorecardChecksResult {
  * Passing means: the required check is present and successful, no run is
  * pending, and none failed. A failure wins over pending, because waiting cannot
  * clear it.
+ *
+ * A run is pending only while it has no conclusion, whatever its `status` says.
+ * GitHub can leave a run at `in_progress` after it concluded: check run
+ * 144861767972 on pull request 895 read `in_progress` with `success` for twenty
+ * hours. A missing conclusion (null or absent) is pending, never finished.
  */
 export function evaluateScorecardChecks(runs: CheckRunLike[]): ScorecardChecksResult {
-  const failing = runs.filter((r) => r.conclusion !== null && FAILED_CONCLUSIONS.has(r.conclusion)).map((r) => r.name);
-  const pending = runs.filter((r) => r.status !== 'completed').map((r) => r.name);
+  const failing = runs.filter((r) => r.conclusion != null && FAILED_CONCLUSIONS.has(r.conclusion)).map((r) => r.name);
+  const pending = runs.filter((r) => r.conclusion == null).map((r) => r.name);
   const requiredPassed = runs.some(
-    (r) => r.name === REQUIRED_SCORECARD_CHECK && r.status === 'completed' && r.conclusion === 'success',
+    (r) => r.name === REQUIRED_SCORECARD_CHECK && r.conclusion === 'success',
   );
   if (failing.length > 0) return { state: 'failing', failing, pending, requiredPassed };
   if (pending.length > 0 || !requiredPassed) {
