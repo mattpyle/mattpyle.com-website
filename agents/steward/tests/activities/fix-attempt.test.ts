@@ -39,6 +39,7 @@ const MODEL = 'claude-fix-test';
 // Built at run time: the gitleaks job scans full history for token-shaped literals.
 const TOKEN = ['stand', 'in', 'model', 'key', 'value'].join('-');
 const CLEANUP_LAST = `rm -rf ${FIX_WORKDIR}`;
+const KILL_ALL = "node -e try { process.kill(-1, 'SIGKILL') } catch {}";
 
 let fake: FakeGitHub | undefined;
 let restoreFetch: (() => void) | undefined;
@@ -206,6 +207,12 @@ test('Work runs as fixer, writes the commit and its branch as the App, opens no 
   // Checks before refusals: the files are read after the checks passed.
   assert.ok(calls.indexOf(`cat -- ${CHANGED_PATH}`) > calls.indexOf('npm run check'));
   assert.equal(calls[calls.length - 1], CLEANUP_LAST, 'the clone is removed at the end');
+  // The key's life ends with the agent part: every fixer process is stopped before the tree is read.
+  const sync = calls.indexOf('npx astro sync');
+  const status = calls.indexOf('git status --porcelain=v1 -z --untracked-files=all');
+  const stops = calls.map((line, i) => (line === KILL_ALL ? i : -1)).filter((i) => i >= 0);
+  assert.ok(stops.some((i) => i > sync && i < status), `a stop between the agent and git status: ${calls.join(' | ')}`);
+  assert.equal(stops.length, 3, 'at the start, after the agent, and at the end');
 
   // The agent: as fixer, on the configured model, with the image's Chromium for look.
   assert.equal(claudeRuns.length, 1);
@@ -294,7 +301,31 @@ test('a refusal is the outcome refused, after the checks and before anything is 
   fake = undefined;
 });
 
-test('the faults are not retried: no key, sudo refused, a refused key, unreadable changes, a finding that cannot be fixed', async () => {
+test('a finding the gate refuses is the outcome refused, not a fault, and nothing runs as fixer', async () => {
+  github(DEFECT_FINDING.replace(/^status: .*$/m, 'status: resolved'));
+  const { deps: d, calls, claudeRuns } = deps();
+  assert.match(outcomeOf(await run(d), 'refused').reason, /status is resolved/);
+  assert.deepEqual(calls, []);
+  assert.equal(claudeRuns.length, 0);
+});
+
+test('a check the kernel kills is a retry, not checks-failed; a check stopped at its own bound is checks-failed', async () => {
+  github();
+  for (const code of [-1, 137]) {
+    const killed = deps({ exits: { 'npm test': code } });
+    await rejects(run(killed.deps), 'CheckKilled', false);
+    assert.equal(killed.calls[killed.calls.length - 1], CLEANUP_LAST);
+  }
+  const bounded = deps();
+  const inner = bounded.deps.fixer;
+  bounded.deps.fixer = async (command, args, opts) => {
+    if (command === 'npm' && args[0] === 'test') return { exitCode: -1, stdout: '', output: 'stopped', timedOut: true };
+    return inner(command, args, opts);
+  };
+  assert.equal(outcomeOf(await run(bounded.deps), 'checks-failed').timedOut, true);
+});
+
+test('the faults are not retried: no key, sudo refused, a refused key, unreadable changes', async () => {
   github();
   const noKey = deps({}, {});
   await rejects(run(noKey.deps), 'KeyMissing', true);
@@ -310,13 +341,6 @@ test('the faults are not retried: no key, sudo refused, a refused key, unreadabl
 
   const status = deps({ exits: { 'git status --porcelain=v1 -z --untracked-files=all': 128 } });
   await rejects(run(status.deps), 'ChangesUnreadable', true);
-
-  restoreFetch?.();
-  fake?.restore();
-  github(DEFECT_FINDING.replace(/^status: .*$/m, 'status: resolved'));
-  const resolved = deps();
-  await rejects(run(resolved.deps), 'FindingRefused', true);
-  assert.deepEqual(resolved.calls, []);
 });
 
 test('the retried failures: the clone, the install, the model API and a killed agent', async () => {

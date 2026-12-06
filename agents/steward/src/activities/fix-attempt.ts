@@ -55,9 +55,12 @@ import { readFinding } from './findings.js';
  * 1. Outcomes, returned and never retried: checks failed, refused, no change,
  *    agent failed. The workflow returns them; a person decides what follows.
  * 2. Retried, three attempts: the clone or the install fails, the model API
- *    fails, the worker is lost or stops, the kernel kills the agent.
+ *    fails, the worker is lost or stops, the kernel kills the agent or a check.
  * 3. Faults, not retried: the key is missing or refused, `sudo` is refused,
- *    the changes cannot be read, the finding cannot be fixed by hand.
+ *    the changes cannot be read.
+ *
+ * A finding the hand-start gate refuses is the outcome `refused` too: a key
+ * typed wrong is not a fault of the system, and a fault fails the workflow.
  * 4. A cancel requested by a person: Work cleans up, then ends cancelled.
  *
  * Work heartbeats `{ part, step }` every five seconds, so Temporal's page for
@@ -98,7 +101,7 @@ export const FIX_CHECKS: ReadonlyArray<{ command: string; args: string[] }> = [
 ];
 
 /** The faults Work raises itself. None is retried, and the workflow's policy names each. */
-export const WORK_FAULT_TYPES = ['FindingRefused', 'KeyMissing', 'KeyRejected', 'SudoRefused', 'ChangesUnreadable'] as const;
+export const WORK_FAULT_TYPES = ['KeyMissing', 'KeyRejected', 'SudoRefused', 'ChangesUnreadable'] as const;
 
 export interface FixWorkInput {
   /** `owner/name` of the findings repository. */
@@ -307,7 +310,7 @@ export async function work(input: FixWorkInput, deps: FixWorkDeps): Promise<FixW
     enter('prepare', 'reading the finding');
     const finding = await readFinding(input.repo, findingPath(input.site, input.key));
     const refusal = fixProofRefusal(finding.data, finding.text);
-    if (refusal) throw fault('FindingRefused', `${input.key} cannot be fixed by hand: ${refusal}.`);
+    if (refusal) return await finish({ kind: 'refused', reason: `${input.key} cannot be fixed by hand: ${refusal}` });
     const keyShort = typeof finding.data.key_short === 'string' ? finding.data.key_short : null;
     const pr = (files: string[]): PullRequestText => ({
       title: fixProofPrTitle(finding.text),
@@ -382,6 +385,12 @@ export async function work(input: FixWorkInput, deps: FixWorkDeps): Promise<FixW
         step = `claude -p: ${redactFixSecrets(activity, deps.env)}`;
       },
     });
+    // The model key's life ends with the agent part. A process the agent
+    // started inherits the key and can outlive it: through the checks, holding
+    // a server or a browser open, or swapping a changed file for a link
+    // between `test -L` and `cat`. Stop them all before anything reads the tree.
+    at('stopping what the agent started');
+    await stopFixerProcesses(deps.fixer);
     const finalMessage = run.state.finalMessage ? tail(run.state.finalMessage).slice(0, FINAL_MESSAGE_MAX) : null;
     claude = {
       exitCode: run.exitCode,
@@ -423,6 +432,12 @@ export async function work(input: FixWorkInput, deps: FixWorkDeps): Promise<FixW
       if (signal.aborted) throw stopped(signal);
       checks.push({ command, exitCode: res.exitCode, durationMs: deps.now() - began, timedOut: res.timedOut });
       await sample();
+      if ((res.exitCode === -1 || res.exitCode === 137) && !res.timedOut) {
+        // Killed by a signal nobody here sent: the kernel, when the container
+        // runs out of memory. The memory case the three attempts exist for,
+        // not a check the agent's change failed.
+        throw retry('CheckKilled', `${command} was killed (exit ${res.exitCode}), as the kernel does when the container runs out of memory.`);
+      }
       if (res.exitCode !== 0) {
         return await finish({ kind: 'checks-failed', check: command, exitCode: res.exitCode, timedOut: res.timedOut, tail: tail(res.output) });
       }
@@ -481,10 +496,14 @@ export async function work(input: FixWorkInput, deps: FixWorkDeps): Promise<FixW
  * worker and its queue runs one attempt at a time.
  */
 async function cleanUp(fixer: FixWorkDeps['fixer']): Promise<void> {
-  // Its own signal: cleanup runs after a cancellation too.
-  const opts = { signal: new AbortController().signal, timeoutMs: SHORT_TIMEOUT_MS };
-  await fixer('node', ['-e', "try { process.kill(-1, 'SIGKILL') } catch {}"], opts);
-  await fixer('rm', ['-rf', FIX_WORKDIR], opts);
+  await stopFixerProcesses(fixer);
+  await fixer('rm', ['-rf', FIX_WORKDIR], { signal: new AbortController().signal, timeoutMs: SHORT_TIMEOUT_MS });
+}
+
+/** Stops every `fixer` process, the one that sends the signal included. */
+async function stopFixerProcesses(fixer: FixWorkDeps['fixer']): Promise<void> {
+  // Its own signal: this runs after a cancellation too.
+  await fixer('node', ['-e', "try { process.kill(-1, 'SIGKILL') } catch {}"], { signal: new AbortController().signal, timeoutMs: SHORT_TIMEOUT_MS });
 }
 
 /**

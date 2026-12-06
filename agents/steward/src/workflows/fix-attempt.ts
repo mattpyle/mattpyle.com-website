@@ -32,7 +32,7 @@ const QUEUE_FIX = 'steward-fix';
 const QUEUE_FINDINGS = 'steward-findings';
 
 /** Duplicated from `WORK_FAULT_TYPES` in `activities/fix-attempt.ts`; a test pins the two together. */
-const WORK_FAULT_TYPES = ['FindingRefused', 'KeyMissing', 'KeyRejected', 'SudoRefused', 'ChangesUnreadable'];
+const WORK_FAULT_TYPES = ['KeyMissing', 'KeyRejected', 'SudoRefused', 'ChangesUnreadable'];
 
 /**
  * Work's options. Each value's basis (the STW-757 read-back, accepted on
