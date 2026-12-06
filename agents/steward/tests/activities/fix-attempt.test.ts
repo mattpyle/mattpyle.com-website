@@ -517,7 +517,7 @@ test("in the loop's mode, where an earlier attempt wrote the branch, the body li
   const outcome = outcomeOf(await mock().env.run(() => work(LOOP, d)), 'branch');
   assert.equal(outcome.reused, true);
   assert.deepEqual(outcome.files, [CHANGED_PATH]);
-  assert.match(outcome.pr.body, new RegExp(`- \`${CHANGED_PATH.replace(/[[\]]/g, '\\$&')}\``));
+  assert.ok(outcome.pr.body.includes(`- \`${CHANGED_PATH}\``), outcome.pr.body);
   assert.match(outcome.pr.body, /checks are not known/);
   assert.equal(outcome.pr.ready, true);
   assert.deepEqual(calls, []);
