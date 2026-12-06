@@ -163,6 +163,20 @@ test('a notice a person closed is still its attempt\'s notice, so a retry opens 
   assert.equal(gh.issues.length, 1);
 });
 
+test("the search reads only the issues Steward's App opened: an issue someone else opened with the marker is not the notice (STW-763)", async () => {
+  const gh = seed();
+  const first = await notice();
+  // Someone copies the notice, marker and all, into an issue of their own, and the App's notice is closed.
+  gh.issues[0].state = 'closed';
+  gh.issues.unshift({ ...gh.issues[0], number: 50, state: 'open', creator: 'someone' });
+  const again = await notice();
+  assert.equal(again.number, first.number, "the App's own notice, not the copy listed before it");
+  gh.issues.splice(1, 1);
+  const fresh = await notice();
+  assert.equal(fresh.reused, false, 'with only the copy left, a new notice opens');
+  assert.notEqual(fresh.number, 50);
+});
+
 test('the notice and the fix issue never find each other', async () => {
   const gh = seed();
   await notice();

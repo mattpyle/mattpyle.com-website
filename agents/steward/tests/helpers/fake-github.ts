@@ -96,6 +96,8 @@ export interface FakeGitHub {
     state: 'open' | 'closed';
     stateReason: string | null;
     comments: string[];
+    /** Who opened it. Absent reads as Steward's App, which opens every issue the fake creates. */
+    creator?: string;
   }>;
   /** Every ref update, in order. `force` is what the request asked for. */
   refUpdates: Array<{ branch: string; sha: string; force: boolean }>;
@@ -392,10 +394,14 @@ export function installFakeGitHub(options: FakeGitHubOptions = {}): FakeGitHub {
     if (method === 'GET' && route === '/issues') {
       if (Number(url.searchParams.get('page') ?? '1') > 1) return response(200, []);
       const everyState = url.searchParams.get('state') === 'all';
+      // `creator` filters by who opened it, as GitHub does; the fake's pull requests are the App's.
+      const creator = url.searchParams.get('creator');
+      const bot = `${FAKE_APP_SLUG}[bot]`;
       return response(200, [
-        ...pulls.map((p) => ({ number: p.number, html_url: prUrl(p.number), body: p.body, pull_request: {} })),
+        ...pulls.filter(() => creator === null || creator === bot).map((p) => ({ number: p.number, html_url: prUrl(p.number), body: p.body, pull_request: {} })),
         ...issues
           .filter((i) => everyState || i.state === 'open')
+          .filter((i) => creator === null || (i.creator ?? bot) === creator)
           .map((i) => ({ number: i.number, html_url: issueUrl(i.number), body: i.body })),
       ]);
     }
@@ -504,7 +510,10 @@ export function installFakeGitHub(options: FakeGitHubOptions = {}): FakeGitHub {
     // GET /commits/{sha}/check-runs
     const checkRunsRoute = /^\/commits\/([^/]+)\/check-runs$/.exec(route);
     if (method === 'GET' && checkRunsRoute) {
-      return response(200, { check_runs: checkRuns.get(decodeURIComponent(checkRunsRoute[1])) ?? [] });
+      // `check_name` filters by the run's name, as GitHub does.
+      const name = url.searchParams.get('check_name');
+      const runs = checkRuns.get(decodeURIComponent(checkRunsRoute[1])) ?? [];
+      return response(200, { check_runs: name === null ? runs : runs.filter((run) => run.name === name) });
     }
 
     // GET /pulls/{n}/files

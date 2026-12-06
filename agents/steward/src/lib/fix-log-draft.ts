@@ -16,6 +16,7 @@ import {
 } from './fix-log-rules.js';
 import { listWords, unknownWords, type SpellingConfig, type UnknownWord } from './fix-log-spelling.js';
 import { stripFences, type FixLogSend } from './llm.js';
+import { withoutAgentSection } from './fix-attempt.js';
 
 /**
  * Drafts one fix log entry with the model, checks it against Steward's copy of the
@@ -233,7 +234,8 @@ function sources(input: DraftFixLogEntryInput): string[] {
     '',
     `## The fix pull request: #${input.pr.number} ${input.pr.title}`,
     '',
-    input.pr.body.trim() || '(no body)',
+    // The agent's own account is not evidence for a public entry (STW-763): both prompts read the body through here.
+    withoutAgentSection(input.pr.body).trim() || '(no body)',
     '',
     '## Its diff',
     '',

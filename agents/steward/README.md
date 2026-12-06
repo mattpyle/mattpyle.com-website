@@ -132,12 +132,18 @@ that's the property being dogfooded here, on a low-stakes, real target.
   `unverifiable` and writes nothing. No command from a list is ever spawned.
 - **`fixAttemptWorkflow`**: one fix attempt for one finding (`fix-attempt/<site>/<key>/<stamp>`, on
   `steward-findings`), started by hand with `steward finding fix-proof <key>` while the lifecycle does not
-  start it yet. Two activities. Work (`fixWork`, on `steward-fix`) clones the site, runs Claude Code on the
+  start it yet. Three activities. First the base check (`fixBaseCheck`, on `steward-findings`, STW-763) runs
+  Work's gate, then asks GitHub whether the `site` job of `ci.yml` ("Site tests & astro check") passed on the
+  head of `master`; Temporal retries it every ten minutes for up to three days while `master` is red or has no
+  result, and at that bound the attempt ends `base-red`. Then Work (`fixWork`, on `steward-fix`) clones the
+  commit the base check found green, writes its commit on that commit, and runs Claude Code on the
   finding (with `npm run look` before and after its edit), runs `npm test` and `npm run check`, refuses what a
   fix never commits, and writes the commit and its branch through the API as the App. Publish (`fixPublish`, on
-  `steward-findings`) opens the draft pull request, retrying fast and then slowly with no limit. The result
-  names its outcome: `pull-request`, `checks-failed`, `refused`, `no-change`, `agent-failed` or
-  `publish-refused`. A fault fails the workflow; a cancel waits for Work's cleanup. Work's result gives each
+  `steward-findings`) opens the draft pull request, retrying fast and then slowly with no limit. The pull
+  request body holds Steward's lines, then the agent's final message in a fenced block between two comment
+  markers, which the fix log's sources cut out. The result names its outcome: `pull-request`,
+  `checks-failed`, `refused`, `no-change`, `agent-failed`, `publish-refused` or `base-red`, and its `base`
+  says what the base check read. A fault fails the workflow; a cancel waits for Work's cleanup. Work's result gives each
   part's time and peak memory, process memory apart from page cache, shared memory (part of the cache, which
   the kernel cannot drop) apart again, and each `look` the agent ran.
 
@@ -168,7 +174,7 @@ Eight queues, split by **locality** — which worker is allowed to do the work, 
 | `steward-heavy` | `buildAndAuditDraft`, and the frozen custom fixer: `fixFindingWorkflow` with its activities, which only a lifecycle run that started that child before the issue path replays, and a `verifyFindingWorkflow` child started before the verifier moved to `steward-findings` | Same working copy, plus a browser; the fixer also needs this machine's Claude Code login and git credentials |
 | `steward-audit` | `auditSiteWorkflow` and `scorecardAuditWorkflow`, with all of their activities | Depends on nothing local: it reaches the site over HTTP and the repository over the GitHub API |
 | `steward-audit-fast` | `auditSiteFast` alone, started as a standalone activity by the public audit tool | Nothing local, and its own dispatch budget so a caller never waits behind a page render |
-| `steward-findings` | `findingWorkflow`, `verifyFindingWorkflow`, `recheckFindingsWorkflow` and `fixDispatchWorkflow`, with their activities, including the lifecycle's merge and deploy waits and the fix log entry's model draft. No browser. Hosted only | Nothing local: the findings repository, the fixer's PR and the site's deployments over the GitHub API, the model's API, and Temporal through the worker's client |
+| `steward-findings` | `findingWorkflow`, `verifyFindingWorkflow`, `recheckFindingsWorkflow` and `fixDispatchWorkflow`, with their activities, including the lifecycle's merge and deploy waits and the fix log entry's model draft, and a fix attempt's base check and Publish. No browser. Hosted only | Nothing local: the findings repository, the fixer's PR and the site's deployments over the GitHub API, the model's API, and Temporal through the worker's client |
 | `steward-findings-watch` | `watchFinding` alone, the daily measurement of a watching finding run, one at a time. Hosted only | Nothing local, as `steward-findings`; its own cap of one so a burst of watchers never holds the slots a verdict write needs |
 | `steward-findings-checks` | `runFindingChecks` alone: the preview test, the measurement at the verdict, the verify and the daily recheck, two at a time. Hosted only | Nothing local: production or a preview over HTTP and the image's Chromium; its own cap of two so a browser check never holds a slot a verdict write needs. `steward-findings` still registers `runFindingChecks` for a check scheduled there before the move |
 | `steward-fix` | `fixWork` alone, one at a time: a fix attempt's Work, which `fixAttemptWorkflow` on `steward-findings` schedules. Hosted only | The one hosted queue that checks out the site: it clones it, runs Claude Code on Steward's model key (`ANTHROPIC_API_KEY`) and the model `STEWARD_FIX_MODEL` names, `npm test` and `npm run check` as the image's `fixer` user, and writes the commit and branch through the GitHub API as the App. Its cap of one is what makes its cleanup, which stops every `fixer` process, safe; the worker runs the same cleanup before the queue polls |

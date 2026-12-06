@@ -32,7 +32,7 @@ import {
   writeFindingVerification,
 } from './activities/findings.js';
 import { runFindingChecks } from './activities/verify-finding.js';
-import { fixPublish, fixWork } from './activities/fix-attempt.js';
+import { fixBaseCheck, fixPublish, fixWork } from './activities/fix-attempt.js';
 import { readRecheckBlock, readSiteHosts, readWatchRun, writeFindingRecheck } from './activities/findings-recheck.js';
 import { writeFindingVerdictMeasure } from './activities/findings-verdict-measure.js';
 import { watchFinding } from './activities/findings-watch.js';
@@ -196,6 +196,8 @@ const findingsActivities = {
   mergeFixLogConfirmation,
   // A fix attempt's Publish (STW-756): GitHub API calls that open the pull request for Work's branch.
   fixPublish,
+  // A fix attempt's base check (STW-763): Work's gate, then CI's result on the head of master, read through the API.
+  fixBaseCheck,
 };
 
 /**

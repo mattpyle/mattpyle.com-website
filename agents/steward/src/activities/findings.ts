@@ -1005,7 +1005,8 @@ export interface FixNotice {
  * **One issue for each attempt, found again on a retry.** The body's last line
  * is a marker of its own made from `attemptKey` ({@link fixNoticeMarker}), not
  * the fix issue's marker, so `openFixIssue` and `awaitFixPr` never see a
- * notice. A call looks for the marker among the site's issues, open or closed,
+ * notice. A call looks for the marker among the site's issues that Steward's
+ * App opened (STW-763), open or closed,
  * and returns the one it finds. A person who closed the notice has still been
  * told, so a closed hit counts and the re-read by number that `findOpenIssue`
  * does for an open check has nothing to add. GitHub's issue list can lag a
@@ -1054,10 +1055,15 @@ export async function openFixNotice(input: OpenFixNoticeInput): Promise<FixNotic
   return { repo: siteRepo, number: created.number as number, url: created.html_url as string, reused: false };
 }
 
-/** The first issue of `repo`, open or closed, whose body carries `marker`. */
+/**
+ * The first issue of `repo`, open or closed, that Steward's App opened and
+ * whose body carries `marker`. Only the App's own issues are searched
+ * (`creator`, STW-763): anyone can open an issue that quotes a marker.
+ */
 async function findIssueByMarker(repo: string, marker: string): Promise<{ number: number; html_url: string } | undefined> {
+  const creator = encodeURIComponent(await stewardBotLogin());
   for (let page = 1; ; page++) {
-    const items = (await gh(`/repos/${repo}/issues?state=all&per_page=100&page=${page}`)) as {
+    const items = (await gh(`/repos/${repo}/issues?state=all&creator=${creator}&per_page=100&page=${page}`)) as {
       number: number;
       html_url: string;
       body?: string | null;

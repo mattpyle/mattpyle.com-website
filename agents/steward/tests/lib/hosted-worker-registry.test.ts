@@ -97,6 +97,7 @@ const FINDINGS_ACTIVITIES = [
   'readFixLogConfirmationChecks',
   'mergeFixLogConfirmation',
   'fixPublish',
+  'fixBaseCheck',
 ];
 
 /** The registry entry for a queue, found by name so a test names the queue it is about. */
@@ -201,11 +202,14 @@ test('the fix queue registers fixWork alone, one at a time; Publish runs on stew
     assert.ok(!('fixWork' in entry.activities), `${entry.taskQueue} must not run a fix`);
   }
   assert.ok(names(QUEUE_FINDINGS).includes('fixPublish'));
+  // The base check (STW-763) reads GitHub only: steward-findings, and no other queue.
+  assert.deepEqual(hostedRegistry().filter((entry) => 'fixBaseCheck' in entry.activities).map((entry) => entry.taskQueue), [QUEUE_FINDINGS]);
   // Determinism rule 9: the workflow duplicates both queue names.
   const workflow = await fs.readFile(path.join(SRC, 'workflows', 'fix-attempt.ts'), 'utf8');
   assert.match(workflow, new RegExp(`const QUEUE_FIX = '${QUEUE_FIX}';`));
   assert.match(workflow, new RegExp(`const QUEUE_FINDINGS = '${QUEUE_FINDINGS}';`));
-  const { FIX_WORK_OPTIONS, FIX_PUBLISH_FAST_OPTIONS, FIX_PUBLISH_SLOW_OPTIONS } = await import('../../src/workflows/fix-attempt.js');
+  const { FIX_BASE_CHECK_OPTIONS, FIX_WORK_OPTIONS, FIX_PUBLISH_FAST_OPTIONS, FIX_PUBLISH_SLOW_OPTIONS } = await import('../../src/workflows/fix-attempt.js');
+  assert.equal(FIX_BASE_CHECK_OPTIONS.taskQueue, QUEUE_FINDINGS);
   assert.equal(FIX_WORK_OPTIONS.taskQueue, QUEUE_FIX);
   assert.equal(FIX_PUBLISH_FAST_OPTIONS.taskQueue, QUEUE_FINDINGS);
   assert.equal(FIX_PUBLISH_SLOW_OPTIONS.taskQueue, QUEUE_FINDINGS);
@@ -284,7 +288,7 @@ test('each queue registers exactly its own activities, by name', () => {
     `${QUEUE_FINDINGS}: the findings activities, plus reportRunHealth`,
   );
   assert.equal(names(QUEUE_AUDIT).length, 14);
-  assert.equal(names(QUEUE_FINDINGS).length, 38);
+  assert.equal(names(QUEUE_FINDINGS).length, 39);
 });
 
 test('every registered activity is a function', () => {

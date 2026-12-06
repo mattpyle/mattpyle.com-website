@@ -92,4 +92,4 @@ export { writeFindingLook } from './findings-look.js';
 export { draftFixLogEntry, commitFixLogEntry } from './fix-log.js';
 export { openFixLogConfirmation, readFixLogConfirmationChecks, mergeFixLogConfirmation } from './fix-log-confirm.js';
 // A fix attempt (STW-756): Work on `steward-fix` and Publish on `steward-findings`, hosted only.
-export { fixWork, fixPublish } from './fix-attempt.js';
+export { fixBaseCheck, fixWork, fixPublish } from './fix-attempt.js';

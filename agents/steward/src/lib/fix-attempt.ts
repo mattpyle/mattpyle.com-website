@@ -116,12 +116,16 @@ export function fixLoopRefusal(data: Record<string, unknown>, text: string, afte
 }
 
 /** The prompt: the rules, then the finding file as it is. */
-export function fixAttemptPrompt(findingText: string): string {
+export function fixAttemptPrompt(findingText: string, opts: { baseChecked?: boolean } = {}): string {
   return [
     'Fix the finding below in this checkout.',
     '',
     'Rules: one finding, one fix. Change every place that states the fact the finding names, and nothing that is not this fact. Search the whole tree for the old words. Run `npm test` and `npm run check` before you finish and leave both passing. Leave `src/content/fixes/` alone.',
     '',
+    // STW-763: the base check read CI's result on this commit before Work cloned it.
+    ...(opts.baseChecked === true
+      ? ['CI ran `npm test` and `npm run check` on this commit, and both passed. A failure after your edit is your own to fix.', '']
+      : []),
     '---',
     '',
     findingText.trim(),
@@ -492,6 +496,50 @@ export function fixCommitMessage(args: { title: string; key: string; workflowId:
   return `${args.title}\n\nFinding: ${args.key}\nWorkflow: ${args.workflowId}`;
 }
 
+/** The comment markers around the agent's section of a pull request body. The fix log cuts what lies between them. */
+export const AGENT_SECTION_START = '<!-- steward:agent-message -->';
+export const AGENT_SECTION_END = '<!-- /steward:agent-message -->';
+/** The word both markers share. Inside the agent's message it is broken with a zero-width space, so the message cannot end the section early. */
+const AGENT_MARKER_WORD = /steward:agent-message/gi;
+
+/** What the pull request says about the agent: its final message, or that an earlier attempt ran it. */
+export type AgentAccount = { kind: 'message'; text: string | null } | { kind: 'reused' };
+
+/**
+ * The agent's section of a pull request body (card STW-756, point 5.17): a
+ * heading, then the agent's final message as Work kept it (cut and redacted),
+ * in a fenced code block whose fence is longer than any run of backticks in it,
+ * so GitHub renders no mention, reference or closing keyword from it. Two
+ * comment markers wrap the section. Where an earlier attempt wrote the branch,
+ * the section says that attempt ran the agent and its message was not kept.
+ */
+export function agentSection(account: AgentAccount): string[] {
+  const lines = [AGENT_SECTION_START, '', "### The agent's final message", ''];
+  if (account.kind === 'reused') {
+    lines.push('An earlier attempt of this workflow ran the agent and wrote this branch. Its message was not kept.');
+  } else if (account.text === null || !account.text.trim()) {
+    lines.push('The agent ended with no final message.');
+  } else {
+    const text = account.text.replace(AGENT_MARKER_WORD, (word) => `${word.slice(0, 13)}\u200b${word.slice(13)}`).trimEnd();
+    const longest = Math.max(0, ...[...text.matchAll(/`+/g)].map((run) => run[0].length));
+    const fence = '`'.repeat(Math.max(3, longest + 1));
+    lines.push(`${fence}text`, text, fence);
+  }
+  lines.push('', AGENT_SECTION_END, '');
+  return lines;
+}
+
+/** A pull request body without the agent's section: the fix log's sources hold none of the agent's words. */
+export function withoutAgentSection(body: string): string {
+  let out = body;
+  for (;;) {
+    const start = out.indexOf(AGENT_SECTION_START);
+    if (start === -1) return out;
+    const end = out.indexOf(AGENT_SECTION_END, start);
+    out = end === -1 ? out.slice(0, start) : out.slice(0, start) + out.slice(end + AGENT_SECTION_END.length);
+  }
+}
+
 /**
  * The loop's pull request body: public and short. It names the finding and the
  * workflow, lists the files, and gives the checks Work ran. Where an earlier
@@ -504,6 +552,8 @@ export function fixPrBody(args: {
   workflowId: string;
   files: string[];
   checks: FixCheck[] | null;
+  /** What the agent said, or that an earlier attempt ran it (STW-763). */
+  agent: AgentAccount;
 }): string {
   const name = args.keyShort ? `${args.keyShort} (\`${args.key}\`)` : `\`${args.key}\``;
   return [
@@ -525,6 +575,7 @@ export function fixPrBody(args: {
           ...args.checks.map((check) => `| \`${check.command}\` | ${check.exitCode}${check.timedOut ? ' (timed out)' : ''} | ${Math.round(check.durationMs / 1000)} |`),
           '',
         ]),
+    ...agentSection(args.agent),
   ].join('\n');
 }
 
@@ -535,6 +586,8 @@ export function fixProofPrBody(args: {
   workflowId: string;
   files: string[];
   checks: FixCheck[];
+  /** What the agent said, or that an earlier attempt ran it (STW-763). */
+  agent: AgentAccount;
 }): string {
   const name = args.keyShort ? `${args.keyShort} (\`${args.key}\`)` : `\`${args.key}\``;
   return [
@@ -552,5 +605,6 @@ export function fixProofPrBody(args: {
     '|---|---|---|',
     ...args.checks.map((check) => `| \`${check.command}\` | ${check.exitCode}${check.timedOut ? ' (timed out)' : ''} | ${Math.round(check.durationMs / 1000)} |`),
     '',
+    ...agentSection(args.agent),
   ].join('\n');
 }
