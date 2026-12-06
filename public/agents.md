@@ -12,7 +12,7 @@ Matt Pyle is Director of Growth at [Temporal Technologies](https://temporal.io).
 
 ## Content structure
 
-- `/` — Homepage: short bio, a typewriter tagline, and a feed of recent writing and projects.
+- `/` — Homepage: name, tagline, and the latest writing, projects, scorecard and changelog.
 - `/writing` — "Writing": a list of blog posts (an Astro content collection at `src/content/writing/`). Each post has a title, publish date, tags, and a short description. Draft posts are excluded from all public routes, the sitemap, and these text feeds.
 - `/writing/<slug>` — Individual article pages. Each has a hand-authored raw-markdown variant at `/writing/<slug>.md` (`Content-Type: text/markdown`, YAML frontmatter with title/author/datePublished/description/canonical/source) — prefer this over scraping the HTML.
 - `/projects` — "Projects": a list of side projects (an Astro content collection at `src/content/projects/`), each with a status of `live`, `in-progress`, or `archived`, plus optional links to GitHub and a live demo. It was published at `/builds` until 2026-08-20; every old URL, including `/builds.md`, now 301s to its `/projects` equivalent.
