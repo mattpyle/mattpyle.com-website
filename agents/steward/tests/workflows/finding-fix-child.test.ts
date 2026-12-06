@@ -456,7 +456,7 @@ test('a writeFindingFix that meets FindingMoved on a decided file ends closed, a
   });
   const result = out as FindingWorkflowResult;
   assert.equal(result.outcome, 'closed');
-  assert.match(result.note ?? '', new RegExp(PR1.replace(/[.]/g, '\\.')));
+  assert.ok((result.note ?? '').includes(PR1), `the note names the open pull request: ${result.note}`);
 });
 
 // ---------------------------------------------------------------------------

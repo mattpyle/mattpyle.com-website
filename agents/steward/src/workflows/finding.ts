@@ -3586,10 +3586,15 @@ async function lifecycle(
       if (child) {
         // Every ending without a pull request parks at `fix` (points 5.6 to 5.8).
         if (child.kind === 'park') {
-          const moved = await park({ kind: child.parkKind, stage: 'fix', reason: child.reason });
-          if (typeof moved === 'object') return moved;
-          // A person's `request-fix`; `resume` is refused at this stage. The attempt it follows is kept.
-          continue attempts;
+          // Only a person's `request-fix` leaves this park for a new attempt; the attempt it follows is kept.
+          // `resume` is refused here by its validator. Should one ever arrive, the run parks again: a
+          // `continue` from it would reach the fix wait, where `auto_fix` starts a paid child with no person.
+          for (;;) {
+            const moved = await park({ kind: child.parkKind, stage: 'fix', reason: child.reason });
+            if (typeof moved === 'object') return moved;
+            if (moved === 'fix') continue attempts;
+            wf.log.warn('a resume reached a fix park; parking again', { key: input.key });
+          }
         }
         prUrl = child.prUrl;
         takenPrs.push(prUrl);
