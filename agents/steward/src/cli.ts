@@ -2290,7 +2290,7 @@ finding
   .argument('<key>', KEY_HELP, parseKeyArgument)
   .option('--site <site>', 'site slug', parseFindingSlug('site'), FINDINGS_DEFAULT_SITE)
   .description(
-    'Proof (STW-756): fix one proposed or approved defect with a fix attempt on the hosted worker, ending in a draft PR named as a proof. Writes nothing to the finding and runs beside its lifecycle workflow',
+    'Proof (STW-756): fix one proposed or approved defect with a fix attempt on the hosted worker, ending in a draft PR named as a proof. Starts the fix child with its proof flag. Writes nothing to the finding and runs beside its lifecycle workflow',
   )
   .action(async (typed: string, opts: { site: string }) => {
     const key = await fullKey(opts.site, typed);
@@ -2300,7 +2300,7 @@ finding
       await c.workflow.start(fixAttemptWorkflow, {
         workflowId,
         taskQueue: QUEUE_FINDINGS,
-        args: [{ repo: ARGUS_REPO, site: opts.site, key }],
+        args: [{ repo: ARGUS_REPO, site: opts.site, key, proof: true }],
       });
       console.log(`
   started ${workflowId}

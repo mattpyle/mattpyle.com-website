@@ -84,7 +84,9 @@ export function parkHoldLine(run: Pick<FindingRunView, 'open' | 'step' | 'parked
         ? 'Parked before its verdict was written'
         : run.parked.stage === 'settings'
           ? "Parked at the site's settings read"
-          : `Parked at ${run.parked.stage}`;
+          : run.parked.stage === 'fix'
+            ? 'Parked at its fix attempt, which ended with no pull request'
+            : `Parked at ${run.parked.stage}`;
     return `${where}: ${run.parked.reason} ${run.parked.moves}`;
   }
   if (run.waitNote) return `Waiting past its bound: ${run.waitNote}`;

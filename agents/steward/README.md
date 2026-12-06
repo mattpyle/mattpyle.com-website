@@ -138,7 +138,25 @@ that's the property being dogfooded here, on a low-stakes, real target.
   `steward-findings`) opens the draft pull request, retrying fast and then slowly with no limit. The result
   names its outcome: `pull-request`, `checks-failed`, `refused`, `no-change`, `agent-failed` or
   `publish-refused`. A fault fails the workflow; a cancel waits for Work's cleanup. Work's result gives each
-  part's time and peak memory, process memory apart from page cache, and each `look` the agent ran.
+  part's time and peak memory, process memory apart from page cache, shared memory (part of the cache, which
+  the kernel cannot drop) apart again, and each `look` the agent ran.
+
+  Two modes, by its input (STW-760). With `proof: true`, which `fix-proof` sets, Work takes a proposed or
+  approved defect and Publish opens a draft pull request named as a proof. Without it, the child is the loop's
+  fixer: Work's gate is the one `openFixIssue` has (an approved defect or opportunity, or a finding an earlier
+  merged fix did not mend, when the input's `afterPr` names that fix's pull request), the pull request is ready
+  for review with the finding's title, and where an earlier attempt wrote the branch the body lists the files
+  from the commit and says the checks are not known. **No workflow starts the loop's mode yet:** the next
+  build makes `findingWorkflow` start it. Until then it runs only through a test or a hand-made start with no
+  `proof` flag.
+
+  Also in place and not yet used by any workflow: the park stage `fix` with its seven kinds (`fix-checks-failed`,
+  `fix-refused`, `fix-no-change`, `fix-agent-failed`, `fix-publish-refused`, `fix-failed`, `fix-cancelled`),
+  their texts, a refusal of `resume` at that park and a rejection text that names no pull request; and the
+  activity `openFixNotice` (on `steward-findings`), which opens one GitHub issue on the site's repository for
+  each attempt that ended with no pull request, found again on a retry by its own marker. The notice holds the
+  finding's key and title, the kind and one line of reason, a link to the finding file and the verbs that move
+  the run. It breaks every `@claude`, so it cannot start the Action.
 
 ### Task queues and workers
 

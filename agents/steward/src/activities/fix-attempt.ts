@@ -4,7 +4,7 @@ import { FIX_MODEL, GITHUB_REPO } from '../config.js';
 import { runClaude, type ClaudeOutcome, type ClaudeRunOptions } from '../lib/claude-runner.js';
 import { claudeArgs, checkOutputTail, FINAL_MESSAGE_MAX } from '../lib/fixer.js';
 import { findingPath } from '../lib/findings.js';
-import { branchSha, commitFiles, defaultBranch, openOrUpdatePr, resetBranch } from '../lib/github-contents.js';
+import { branchSha, commitFilePaths, commitFiles, defaultBranch, openOrUpdatePr, resetBranch } from '../lib/github-contents.js';
 import { log } from '../lib/logger.js';
 import { runCancellable } from '../lib/proc.js';
 import {
@@ -17,8 +17,12 @@ import {
   fixAttemptBranch,
   fixAttemptPrompt,
   fixAttemptSystemPrompt,
+  fixCommitMessage,
   fixerArgv,
   fixerSudoEnv,
+  fixLoopRefusal,
+  fixPrBody,
+  fixPrTitle,
   fixProofPrBody,
   fixProofPrTitle,
   fixProofRefusal,
@@ -59,9 +63,19 @@ import { readFinding } from './findings.js';
  * 3. Faults, not retried: the key is missing or refused, `sudo` is refused,
  *    the changes cannot be read.
  *
- * A finding the hand-start gate refuses is the outcome `refused` too: a key
- * typed wrong is not a fault of the system, and a fault fails the workflow.
+ * A finding the gate refuses is the outcome `refused` too: a key typed wrong is
+ * not a fault of the system, and a fault fails the workflow.
  * 4. A cancel requested by a person: Work cleans up, then ends cancelled.
+ *
+ * **Two modes** (STW-760), by `input.loop`. Absent, Work is what the first
+ * build made it: the hand-start gate (`fixProofRefusal`), a draft pull request
+ * named as a proof, and no files listed where an earlier attempt wrote the
+ * branch. With `loop: true` it is the loop's fixer: the gate is `openFixIssue`'s
+ * (`attemptRefusal`, with `afterPr`), the pull request is ready for review and
+ * is titled with the finding, nothing in its title, body or commit says
+ * "Proof", and where an earlier attempt wrote the branch the body lists the
+ * files, read from the commit, and says the checks are not known. The workflow
+ * sets `loop` when its own input has no `proof` flag.
  *
  * Work heartbeats `{ part, step }` every five seconds, so Temporal's page for
  * the run names the part that is running. Its result gives each part's time
@@ -110,11 +124,22 @@ export interface FixWorkInput {
   key: string;
   /** The workflow's ID, which names the branch. */
   workflowId: string;
+  /**
+   * True when the workflow runs as the loop's fixer (no `proof` flag on its
+   * input): the gate is the loop's, the pull request is ready for review and
+   * names no proof. Absent reads as a fix started by hand, so a Work input that
+   * an earlier build recorded keeps its behaviour.
+   */
+  loop?: true;
+  /** The earlier fix's pull request when this is a new attempt after a merged one. Loop mode only. */
+  afterPr?: string;
 }
 
 export interface PullRequestText {
   title: string;
   body: string;
+  /** True for a pull request ready for review. Absent opens a draft, as every Publish input did before the loop's mode. */
+  ready?: true;
 }
 
 /** How Work ended. Only `branch` goes on to Publish. */
@@ -309,13 +334,17 @@ export async function work(input: FixWorkInput, deps: FixWorkDeps): Promise<FixW
     // --- Prepare -----------------------------------------------------------
     enter('prepare', 'reading the finding');
     const finding = await readFinding(input.repo, findingPath(input.site, input.key));
-    const refusal = fixProofRefusal(finding.data, finding.text);
-    if (refusal) return await finish({ kind: 'refused', reason: `${input.key} cannot be fixed by hand: ${refusal}` });
+    const loop = input.loop === true;
+    const refusal = loop ? fixLoopRefusal(finding.data, finding.text, input.afterPr) : fixProofRefusal(finding.data, finding.text);
+    if (refusal) {
+      return await finish({ kind: 'refused', reason: loop ? `${input.key} does not go to the fixer: ${refusal}` : `${input.key} cannot be fixed by hand: ${refusal}` });
+    }
     const keyShort = typeof finding.data.key_short === 'string' ? finding.data.key_short : null;
-    const pr = (files: string[]): PullRequestText => ({
-      title: fixProofPrTitle(finding.text),
-      body: fixProofPrBody({ key: input.key, keyShort, workflowId: input.workflowId, files, checks }),
-    });
+    const title = loop ? fixPrTitle(finding.text) : fixProofPrTitle(finding.text);
+    const pr = (files: string[], checked: boolean): PullRequestText =>
+      loop
+        ? { title, ready: true, body: fixPrBody({ key: input.key, keyShort, workflowId: input.workflowId, files, checks: checked ? checks : null }) }
+        : { title, body: fixProofPrBody({ key: input.key, keyShort, workflowId: input.workflowId, files, checks }) };
 
     at('looking for an earlier attempt');
     const pushed = await branchSha(branch).catch((err: unknown) => {
@@ -326,7 +355,9 @@ export async function work(input: FixWorkInput, deps: FixWorkDeps): Promise<FixW
       // An earlier attempt wrote the branch and stopped before it returned.
       // Its checks passed and its refusals held, or it would not have written it.
       log.info({ activity: 'fixWork', key: input.key, branch }, 'fix work: an earlier attempt wrote the branch');
-      return await finish({ kind: 'branch', branch, commitSha: pushed, files: [], reused: true, pr: pr([]) });
+      // The loop's pull request lists its files, read from the commit; a fix started by hand lists none.
+      const earlier = loop ? await commitFilePaths(pushed) : [];
+      return await finish({ kind: 'branch', branch, commitSha: pushed, files: earlier, reused: true, pr: pr(earlier, false) });
     }
 
     const key = deps.env[FIX_KEY_ENV];
@@ -471,12 +502,12 @@ export async function work(input: FixWorkInput, deps: FixWorkDeps): Promise<FixW
     const paths = files.map((file) => file.path);
     const commitSha = await commitFiles({
       parent: baseSha,
-      message: `${fixProofPrTitle(finding.text)}\n\nFinding: ${input.key}\nWorkflow: ${input.workflowId}`,
+      message: fixCommitMessage({ title, key: input.key, workflowId: input.workflowId }),
       files,
     });
     at('writing the branch');
     await resetBranch(branch, commitSha);
-    return await finish({ kind: 'branch', branch, commitSha, files: paths, reused: false, pr: pr(paths) });
+    return await finish({ kind: 'branch', branch, commitSha, files: paths, reused: false, pr: pr(paths, true) });
   } catch (err) {
     if (signal.aborted) throw stopped(signal);
     throw err;
@@ -524,8 +555,9 @@ export interface FixPublishInput {
 }
 
 /**
- * Publish: opens the draft pull request for Work's branch, or returns the one
- * already open against it (`openOrUpdatePr`), so a repeat opens nothing new.
+ * Publish: opens the pull request for Work's branch, a draft unless Work marked
+ * the text `ready` (the loop's mode), or returns the one already open against
+ * it (`openOrUpdatePr`), so a repeat opens nothing new.
  * Every GitHub request takes the installation token through `github.ts`, which
  * mints a new one five minutes before the cached one expires and once more on
  * a 401, so an attempt in the slow phase never uses a stale token. A rate limit
@@ -538,7 +570,7 @@ export async function fixPublish(input: FixPublishInput): Promise<{ prUrl: strin
     base: await defaultBranch(),
     title: input.pr.title,
     body: input.pr.body,
-    draft: true,
+    draft: input.pr.ready !== true,
   });
   log.info({ activity: 'fixPublish', branch: input.branch, prUrl }, 'fix publish: pull request open');
   return { prUrl };

@@ -10,8 +10,13 @@ import {
   fixAttemptPrompt,
   fixAttemptSystemPrompt,
   fixAttemptWorkflowId,
+  fixCommitMessage,
   fixerArgv,
   fixerSudoEnv,
+  fixLoopRefusal,
+  fixPrBody,
+  fixPrTitle,
+  fixProofPrTitle,
   fixProofRefusal,
   isolationProbeScript,
   parseIsolationProbe,
@@ -21,6 +26,7 @@ import {
   unsupportedChange,
   type AgentExit,
 } from '../../src/lib/fix-attempt.js';
+import { attemptRefusal, parseFindingBody } from '../../src/lib/findings.js';
 import { checkOutputTail } from '../../src/lib/fixer.js';
 import { parseFrontmatter } from '../../src/lib/frontmatter.js';
 
@@ -127,26 +133,117 @@ test('a plain word in a secret-named variable is not redacted; the guarded crede
   assert.equal(checkOutputTail(text, env), `www.[redacted].com [redacted] [redacted] bypass [redacted]`, 'the fixer keeps its own rule');
 });
 
-test('memory.stat gives anon apart from file, and the meter keeps each part\'s time and peaks', () => {
-  assert.deepEqual(parseMemoryStat('anon 100\nfile 250\nkernel 3\n'), { anon: 100, file: 250 });
+test('memory.stat gives anon, file and shared memory apart, and the meter keeps each part\'s time and peaks', () => {
+  assert.deepEqual(parseMemoryStat('anon 100\nfile 250\nshmem 40\nkernel 3\n'), { anon: 100, file: 250, shmem: 40 });
+  assert.deepEqual(parseMemoryStat('anon 100\nfile 250\nkernel 3\n'), { anon: 100, file: 250, shmem: null }, 'a file with no shmem line still gives anon and file');
   assert.equal(parseMemoryStat('anon 100\n'), null);
+  // `shmem_thp` and `file_mapped` are other lines: the reading is of `shmem` alone.
+  assert.equal(parseMemoryStat('anon 1\nfile 2\nshmem_thp 9\nshmem 5\n')?.shmem, 5);
 
   let now = 0;
   const meter = new PartMeter(() => now);
-  meter.sample({ current: 9, anon: 9, file: 9 });
+  meter.sample({ current: 9, anon: 9, file: 9, shmem: 9 });
   meter.start('prepare');
-  meter.sample({ current: 300, anon: 100, file: 200 });
-  meter.sample({ current: 250, anon: 150, file: 100 });
+  meter.sample({ current: 300, anon: 100, file: 200, shmem: 20 });
+  meter.sample({ current: 250, anon: 150, file: 100, shmem: 50 });
   now = 33_000;
   meter.start('agent');
-  meter.sample({ current: 900, anon: 700, file: 200 });
+  meter.sample({ current: 900, anon: 700, file: 200, shmem: 120 });
+  meter.sample({ current: 800, anon: 650, file: 150, shmem: null });
   now = 131_000;
   meter.end();
   assert.deepEqual(meter.records(), [
-    { part: 'prepare', ms: 33_000, peakCurrent: 300, peakAnon: 150, peakFile: 200 },
-    { part: 'agent', ms: 98_000, peakCurrent: 900, peakAnon: 700, peakFile: 200 },
+    { part: 'prepare', ms: 33_000, peakCurrent: 300, peakAnon: 150, peakFile: 200, peakShmem: 50 },
+    { part: 'agent', ms: 98_000, peakCurrent: 900, peakAnon: 700, peakFile: 200, peakShmem: 120 },
   ]);
   assert.equal(meter.part, null);
+});
+
+/** The defect finding with the status and the links the test sets. */
+function findingWith(status: string, links?: string): string {
+  const text = DEFECT_FINDING.replace(/^status: .*$/m, `status: ${status}`);
+  return links === undefined ? text : text.replace(/^status: .*$/m, `status: ${status}\nlinks:\n  pr: ${links}`);
+}
+const PR_ONE = 'https://github.com/mattpyle/mattpyle.com-website/pull/12';
+const PR_TWO = 'https://github.com/mattpyle/mattpyle.com-website/pull/99';
+
+test("the loop's gate is openFixIssue's: approved passes; reopened passes with its afterPr and is refused without it; proposed is refused", () => {
+  const gate = (text: string, afterPr?: string) => fixLoopRefusal(parseFrontmatter(text).data, text, afterPr);
+  assert.equal(gate(findingWith('approved')), null);
+  assert.equal(gate(findingWith('reopened', PR_ONE), PR_ONE), null, 'a new attempt after its merged fix');
+  assert.equal(gate(findingWith('fixing', PR_ONE), PR_ONE), null);
+  assert.match(gate(findingWith('reopened', PR_ONE)) ?? '', /status is reopened, not approved/);
+  assert.match(gate(findingWith('reopened', PR_ONE), PR_TWO) ?? '', /status is reopened, not approved/, 'another fix\'s pull request is not this finding\'s earlier one');
+  assert.match(gate(findingWith('proposed')) ?? '', /status is proposed, not approved/);
+  assert.match(gate(findingWith('proposed'), PR_ONE) ?? '', /status is proposed, not approved/);
+  assert.match(gate(findingWith('resolved')) ?? '', /status is resolved/);
+});
+
+const OPPORTUNITY = `---
+key: example-opportunity
+status: approved
+kind: opportunity
+verify:
+  - url: /changelog/
+    text: "Updated"
+---
+# Say when the page changed
+
+## What would serve them
+
+A date near the title.
+
+## How to measure
+
+The page shows its date.
+`;
+
+test('an approved opportunity passes the loop\'s gate, which the hand-start gate refuses', () => {
+  const data = parseFrontmatter(OPPORTUNITY).data;
+  assert.equal(fixLoopRefusal(data, OPPORTUNITY, undefined), null);
+  assert.match(fixProofRefusal(data, OPPORTUNITY) ?? '', /kind is opportunity, not defect/);
+});
+
+test("the loop's gate, openFixIssue's and the table agree on one set of cases", () => {
+  const cases: Array<{ name: string; text: string; afterPr?: string; refused: boolean }> = [
+    { name: 'approved defect', text: findingWith('approved'), refused: false },
+    { name: 'approved opportunity', text: OPPORTUNITY, refused: false },
+    { name: 'reopened with its afterPr', text: findingWith('reopened', PR_ONE), afterPr: PR_ONE, refused: false },
+    { name: 'reopened with no afterPr', text: findingWith('reopened', PR_ONE), refused: true },
+    { name: 'reopened with another pull request', text: findingWith('reopened', PR_ONE), afterPr: PR_TWO, refused: true },
+    { name: 'proposed', text: findingWith('proposed'), refused: true },
+    { name: 'rejected', text: findingWith('rejected'), refused: true },
+  ];
+  for (const each of cases) {
+    const data = parseFrontmatter(each.text).data;
+    const viaLoop = fixLoopRefusal(data, each.text, each.afterPr);
+    const viaIssue = attemptRefusal(data, parseFindingBody(each.text), each.afterPr);
+    assert.equal(viaLoop, viaIssue, each.name);
+    assert.equal(viaLoop !== null, each.refused, each.name);
+  }
+});
+
+test("the loop's pull request names the finding by its title, and nothing in its title, body or commit says Proof", () => {
+  const files = ['src/pages/changelog/[slug].astro'];
+  const checks = [{ command: 'npm test', exitCode: 0, durationMs: 21_000, timedOut: false }];
+  const title = fixPrTitle(DEFECT_FINDING);
+  assert.equal(title, parseFindingBody(DEFECT_FINDING).title);
+  const body = fixPrBody({ key: 'a-key', keyShort: 'MP-1', workflowId: 'fix-attempt/x/a-key/2026', files, checks });
+  const message = fixCommitMessage({ title, key: 'a-key', workflowId: 'fix-attempt/x/a-key/2026' });
+  for (const text of [title, body, message]) assert.doesNotMatch(text, /proof/i);
+  assert.match(body, /MP-1 \(`a-key`\)/);
+  assert.match(body, /- `src\/pages\/changelog\/\[slug\]\.astro`/);
+  assert.match(body, /\| `npm test` \| 0 \| 21 \|/);
+  assert.match(message, /^.+\n\nFinding: a-key\nWorkflow: fix-attempt\/x\/a-key\/2026$/);
+  assert.match(fixProofPrTitle(DEFECT_FINDING), /^Proof: /, 'the hand-started fix keeps its title');
+});
+
+test('where an earlier attempt wrote the branch, the body lists the files and says the checks are not known', () => {
+  const body = fixPrBody({ key: 'a-key', keyShort: null, workflowId: 'w', files: ['a.md', 'b.md'], checks: null });
+  assert.match(body, /- `a\.md`\n- `b\.md`/);
+  assert.match(body, /checks are not known/);
+  assert.doesNotMatch(body, /\| Command \|/);
+  assert.doesNotMatch(body, /proof/i);
 });
 
 test('the look watcher records each npm run look the agent ran, its label, outcome and time, and nothing else', () => {

@@ -242,6 +242,17 @@ export async function commitFiles(input: CommitFilesInput): Promise<string> {
 }
 
 /**
+ * The paths a commit changes, as `GET /commits/{sha}` lists them. A fix attempt
+ * that finds the branch an earlier attempt wrote reads its file list here,
+ * from the commit, rather than from a clone it no longer has. GitHub lists up
+ * to 300 files in this answer, far more than a fix commits.
+ */
+export async function commitFilePaths(sha: string, repo: string = GITHUB_REPO): Promise<string[]> {
+  const commit = (await gh(`/repos/${repo}/commits/${sha}`)) as { files?: Array<{ filename?: string }> };
+  return (commit.files ?? []).map((file) => String(file.filename ?? '')).filter((name) => name !== '');
+}
+
+/**
  * Moves `branch` to `sha` without `force`, so GitHub refuses unless `sha` is a
  * descendant of the current head. Returns false when it refuses for that reason
  * (the branch moved since the caller read it) and throws on any other failure.

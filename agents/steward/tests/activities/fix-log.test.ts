@@ -16,6 +16,8 @@ const SITE_REPO = 'mattpyle/mattpyle.com-website';
 const PR = `https://github.com/${SITE_REPO}/pull/900`;
 const BRANCH = 'claude/issue-77-about';
 const OTHER = 'claude/issue-78-other';
+/** A fix attempt's branch (STW-756): its open pull request holds an entry too. */
+const ATTEMPT = 'steward/fix-attempt/mattpyle-com/a-key/2026-12-05T091200Z';
 const FINDING_PATH = 'sites/mattpyle-com/findings/synthetic-mp-950.md';
 const ENTRY_PATH = 'src/content/fixes/mp-950.md';
 const NOTE = { quote: 'One of them had been removed.', rule: 'The story', reason: 'The finding does not say when.' };
@@ -40,8 +42,11 @@ beforeEach(async () => {
   gh.push(BRANCH, BRIEF_PATH, '# A brief the fixer wrote', 'the fixer edits the brief');
   await ensureBranch(OTHER, 'seed', SITE_REPO);
   gh.push(OTHER, 'src/content/fixes/mp-2.md', entry('MP-2', 'Another open fix'), 'another fix with its entry');
+  await ensureBranch(ATTEMPT, 'seed', SITE_REPO);
+  gh.push(ATTEMPT, 'src/content/fixes/mp-3.md', entry('MP-3', 'A fix attempt in flight'), 'a fix attempt with its entry');
   gh.pulls.push({ number: 900, head: BRANCH, base: 'master', title: 'fix: about sections', body: 'Removes the stale section name.', draft: false });
   gh.pulls.push({ number: 901, head: OTHER, base: 'master', title: 'fix: other', body: '', draft: false });
+  gh.pulls.push({ number: 902, head: ATTEMPT, base: 'master', title: 'A fix attempt', body: '', draft: false });
 });
 
 const settle = { ...PR_HEAD_SETTLE };
@@ -84,6 +89,7 @@ test('the draft reads the brief from master and the titles from master and every
   const prompt = String(model.calls[0].messages[0].content);
   assert.match(prompt, /- An earlier fix on master/);
   assert.match(prompt, /- Another open fix/);
+  assert.match(prompt, /- A fix attempt in flight/, "a fix attempt's open branch counts for the taken titles and slugs (STW-760)");
   assert.match(prompt, /Removes the stale section name/, 'the PR body');
   if (out.state === 'drafted') {
     assert.equal(out.path, ENTRY_PATH);

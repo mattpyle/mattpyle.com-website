@@ -126,8 +126,72 @@ test('Work\'s branch goes to Publish, and the result is the pull request; Work g
     });
     assert.equal(result?.outcome, 'pull-request');
     assert.equal(result?.prUrl, PR_URL);
-    assert.deepEqual(inputs, [{ ...INPUT, workflowId: WORKFLOW_ID }]);
+    assert.deepEqual(inputs, [{ ...INPUT, workflowId: WORKFLOW_ID, loop: true }], 'with no proof flag, Work is told it is the loop\'s fixer');
     assert.deepEqual(published, [{ branch: BRANCH, pr: { title: 'Proof: t', body: 'b' } }]);
+  } finally {
+    await env.teardown();
+  }
+});
+
+/** The commands a run issued, as its history shows them: each event's type, and each scheduled activity's name, queue and policy. */
+function commandsOf(history: { events?: proto.temporal.api.history.v1.IHistoryEvent[] | null }): string[] {
+  return (history.events ?? []).map((event) => {
+    const type = proto.temporal.api.enums.v1.EventType[event.eventType ?? 0];
+    const scheduled = event.activityTaskScheduledEventAttributes;
+    if (!scheduled) return type;
+    const retry = scheduled.retryPolicy;
+    return `${type} ${scheduled.activityType?.name} on ${scheduled.taskQueue?.name} start-to-close ${scheduled.startToCloseTimeout?.seconds} heartbeat ${scheduled.heartbeatTimeout?.seconds} attempts ${retry?.maximumAttempts}`;
+  });
+}
+
+test('both modes issue the same commands: the proof flag changes what the two activities are told, and nothing else', async () => {
+  env = await createTestEnv();
+  try {
+    const inputs: FixWorkInput[] = [];
+    const bundle = await workflowBundle();
+    const findings = await Worker.create({
+      connection: env.nativeConnection,
+      taskQueue: QUEUE_FINDINGS,
+      workflowBundle: bundle,
+      activities: { fixPublish: async () => ({ prUrl: PR_URL }) },
+    });
+    const fix = await Worker.create({
+      connection: env.nativeConnection,
+      taskQueue: QUEUE_FIX,
+      activities: {
+        fixWork: async (input: FixWorkInput) => {
+          inputs.push(input);
+          return workResult(BRANCH_OUTCOME);
+        },
+      },
+    });
+    const start = (workflowId: string, args: unknown) =>
+      env.client.workflow.execute('fixAttemptWorkflow', { taskQueue: QUEUE_FINDINGS, workflowId, args: [args] });
+    const [proofId, loopId, afterId] = ['proof', 'loop', 'after'].map((name) => `fix-attempt/mattpyle-com/a-key/${name}`);
+    const earlier = 'https://github.com/o/r/pull/7';
+    await fix.runUntil(
+      findings.runUntil(
+        bounded(
+          (async () => {
+            await start(proofId, { ...INPUT, proof: true });
+            await start(loopId, INPUT);
+            await start(afterId, { ...INPUT, afterPr: earlier });
+          })(),
+        ),
+      ),
+    );
+    const histories = await Promise.all([proofId, loopId, afterId].map((id) => env.client.workflow.getHandle(id).fetchHistory()));
+    const [proof, loop, after] = histories.map(commandsOf);
+    assert.deepEqual(loop, proof, "the loop's mode schedules the same activities, in the same order, with the same options");
+    assert.deepEqual(after, proof);
+    assert.ok(proof.some((line) => line.startsWith('EVENT_TYPE_ACTIVITY_TASK_SCHEDULED fixWork on steward-fix')), proof.join('\n'));
+    assert.ok(proof.some((line) => line.startsWith('EVENT_TYPE_ACTIVITY_TASK_SCHEDULED fixPublish on steward-findings')), proof.join('\n'));
+
+    // What the mode changes is Work's input alone.
+    const byId = (id: string) => inputs.find((input) => input.workflowId === id);
+    assert.deepEqual(byId(proofId), { ...INPUT, workflowId: proofId }, 'a proof run sends Work no loop flag, so Work behaves as it did');
+    assert.deepEqual(byId(loopId), { ...INPUT, workflowId: loopId, loop: true });
+    assert.deepEqual(byId(afterId), { ...INPUT, workflowId: afterId, loop: true, afterPr: earlier });
   } finally {
     await env.teardown();
   }
