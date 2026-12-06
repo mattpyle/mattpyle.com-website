@@ -97,6 +97,7 @@ import { workflowBundle } from '../helpers/workflow-bundle.js';
  * | `verifyFindingWorkflow` | `verify-finding-blockless.bin`, `verify-finding-checks-pre-heartbeat.bin`, `verify-finding-slow-phase.bin` | The checks path ending reopened. The slow phase of the blockless read and of the write. The blockless confirm by deploy (`readProductionDeploy`). The refusals (`FindingNotVerifiable`, `FixNotMerged`, `FixNotLive`). |
  * | `fixDispatchWorkflow` | `fix-dispatch-grant-after-release.bin` | The hourly sweep (`runningWorkflowIds`). A grant whose signal fails. A re-sent request for a held ticket. The idle close. The continue-as-new rollover is a test in `fix-dispatch.test.ts`, not a replay. |
  * | `recheckFindingsWorkflow` | `recheck-findings-pre-heartbeat.bin`, `recheck-findings-watch-pre.bin`, `recheck-findings-watching.bin` | A recheck that throws (`reportRunHealth` before the rethrow). A site with no approved finding. On a watch site, a `skipped` row (the same commands as `no run`). |
+ * | `fixAttemptWorkflow` | `fix-attempt-proof-pre-base-check.bin` | The loop's mode, which no run has taken. Every ending but a pull request. A run with the base check (`fix-attempt-base-check`): `tests/workflows/fix-attempt.test.ts` holds its commands. |
  *
  * `tests/lib/finding-report.test.ts` also reads `finding-resolved-action.bin`.
  * It reports on that history and does not replay it.
@@ -2004,4 +2005,42 @@ test('a run parked at its settings read replays through its resume', { timeout: 
     await fs.readFile(fileURLToPath(new URL('../fixtures/histories/finding-settings-parked.bin', import.meta.url))),
   );
   await Worker.runReplayHistory({ workflowBundle: await workflowBundle() }, history, 'finding/mattpyle-com/gate-park-fixture-settings-parked');
+});
+
+/**
+ * A fix attempt from before the base check (STW-763): `fixAttemptWorkflow` in
+ * proof mode as `steward finding fix-proof` started it, with Work returning a
+ * branch and Publish opening the pull request. 17 events. It is the shape of
+ * the closed proof runs in the namespace, which replay this code until they
+ * leave its retention. New code must go straight to Work on such a history,
+ * which it does because the base check sits behind `fix-attempt-base-check`
+ * and the history has no marker. `findingWorkflow` does not start the child,
+ * so no finding run replays it.
+ *
+ * Recorded on 2026-12-05 from the pre-change `fix-attempt.ts` (origin/master at
+ * 3ff850d, before any edit of this change) against the time-skipping server
+ * with stub activities, so it holds no real finding text and no agent's words.
+ * A history exported from Temporal Cloud would hold them, so none is kept here.
+ *
+ * Probe (2026-12-05): replacing `wf.patched(FIX_BASE_CHECK_PATCH)` with `true`,
+ * so the base check runs on every history, made this replay fail with
+ *
+ * ```
+ * [TMPRL1100] Nondeterminism error: Activity type of scheduled event 'fixWork'
+ * does not match activity type of activity command 'fixBaseCheck'
+ * ```
+ *
+ * The guard was restored and the replay re-ran green.
+ */
+const fixAttemptPreBaseCheckHistoryPath = fileURLToPath(
+  new URL('../fixtures/histories/fix-attempt-proof-pre-base-check.bin', import.meta.url),
+);
+
+test('a proof fix attempt from before the base check replays straight to Work', { timeout: 120_000 }, async () => {
+  const history = proto.temporal.api.history.v1.History.decode(await fs.readFile(fixAttemptPreBaseCheckHistoryPath));
+  await Worker.runReplayHistory(
+    { workflowBundle: await workflowBundle() },
+    history,
+    'fix-attempt/mattpyle-com/proof-example--steward/2026-12-05T120000Z',
+  );
 });

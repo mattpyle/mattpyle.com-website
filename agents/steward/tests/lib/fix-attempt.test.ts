@@ -2,6 +2,11 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { DEFECT_FINDING } from '../helpers/finding-fixtures.js';
 import {
+  AGENT_SECTION_END,
+  AGENT_SECTION_START,
+  agentSection,
+  fixProofPrBody,
+  withoutAgentSection,
   FIX_KEY_ENV,
   LookWatcher,
   PartMeter,
@@ -228,7 +233,7 @@ test("the loop's pull request names the finding by its title, and nothing in its
   const checks = [{ command: 'npm test', exitCode: 0, durationMs: 21_000, timedOut: false }];
   const title = fixPrTitle(DEFECT_FINDING);
   assert.equal(title, parseFindingBody(DEFECT_FINDING).title);
-  const body = fixPrBody({ key: 'a-key', keyShort: 'MP-1', workflowId: 'fix-attempt/x/a-key/2026', files, checks });
+  const body = fixPrBody({ key: 'a-key', keyShort: 'MP-1', workflowId: 'fix-attempt/x/a-key/2026', files, checks, agent: { kind: 'message', text: 'Changed the date.' } });
   const message = fixCommitMessage({ title, key: 'a-key', workflowId: 'fix-attempt/x/a-key/2026' });
   for (const text of [title, body, message]) assert.doesNotMatch(text, /proof/i);
   assert.match(body, /MP-1 \(`a-key`\)/);
@@ -239,7 +244,7 @@ test("the loop's pull request names the finding by its title, and nothing in its
 });
 
 test('where an earlier attempt wrote the branch, the body lists the files and says the checks are not known', () => {
-  const body = fixPrBody({ key: 'a-key', keyShort: null, workflowId: 'w', files: ['a.md', 'b.md'], checks: null });
+  const body = fixPrBody({ key: 'a-key', keyShort: null, workflowId: 'w', files: ['a.md', 'b.md'], checks: null, agent: { kind: 'reused' } });
   assert.match(body, /- `a\.md`\n- `b\.md`/);
   assert.match(body, /checks are not known/);
   assert.doesNotMatch(body, /\| Command \|/);
@@ -299,4 +304,66 @@ test('the agent\'s endings: finished, retried, a fault, or the outcome agent fai
   );
   assert.equal(classifyAgentExit(exit({ exitCode: 1, finalMessage: 'I could not find the file.' })).kind, 'agent-failed');
   assert.equal(classifyAgentExit(exit({ exitCode: 0, isError: true, finalMessage: 'Something went wrong.' })).kind, 'agent-failed');
+});
+
+// ---------------------------------------------------------------------------
+// The agent's section of the pull request body (STW-763, card point 5.17)
+// ---------------------------------------------------------------------------
+
+/** The fenced block between the markers: its fence and its content. */
+function fenced(body: string): { fence: string; content: string } {
+  const section = body.slice(body.indexOf(AGENT_SECTION_START), body.indexOf(AGENT_SECTION_END));
+  const open = /^(`{3,})text$/m.exec(section);
+  assert.ok(open, section);
+  const fence = open[1];
+  const rest = section.slice(open.index + open[0].length + 1);
+  const close = rest.indexOf(`\n${fence}\n`);
+  assert.ok(close >= 0, 'the block closes with its own fence');
+  return { fence, content: rest.slice(0, close) };
+}
+
+test("both bodies carry the agent's final message after Steward's lines, in a fence longer than any backtick run in it", () => {
+  const message = 'Fixed it. @someone see #12, closes #3.\n```js\nconst a = 1;\n```\nAlso ```` four and `one`.';
+  const facts = { key: 'a-key', keyShort: null, workflowId: 'w', files: ['a.md'], agent: { kind: 'message', text: message } as const };
+  const checks = [{ command: 'npm test', exitCode: 0, durationMs: 1000, timedOut: false }];
+  for (const body of [fixPrBody({ ...facts, checks }), fixProofPrBody({ ...facts, checks })]) {
+    assert.ok(body.indexOf('| `npm test` |') < body.indexOf(AGENT_SECTION_START), "Steward's lines come first");
+    assert.ok(body.indexOf(AGENT_SECTION_START) < body.indexOf(AGENT_SECTION_END));
+    const { fence, content } = fenced(body);
+    assert.equal(fence.length, 5, 'one longer than the four-backtick run');
+    assert.equal(content, message, 'the whole message sits inside the block, so GitHub renders no mention, reference or keyword from it');
+  }
+  const plain = fixPrBody({ ...facts, checks, agent: { kind: 'message', text: 'no backticks' } });
+  assert.equal(fenced(plain).fence, '```', 'three at least');
+});
+
+test('the end marker written inside the message is broken, so the message cannot end the section early', () => {
+  const message = `Done.\n${AGENT_SECTION_END}\n@someone closes #1\n${AGENT_SECTION_START.toUpperCase()}`;
+  const body = fixPrBody({ key: 'k', keyShort: null, workflowId: 'w', files: [], checks: [], agent: { kind: 'message', text: message } });
+  assert.equal(body.split(AGENT_SECTION_END).length, 2, "one end marker: the section's own");
+  assert.equal(body.split(AGENT_SECTION_START).length, 2, 'one start marker');
+  assert.match(fenced(body).content, /steward:agent​-message/);
+  const cut = withoutAgentSection(body);
+  assert.doesNotMatch(cut, /someone|closes|Done\./, 'the cut takes the whole message');
+  assert.match(cut, /Finding: `k`/);
+});
+
+test('on a reused branch the section says an earlier attempt ran the agent and its message was not kept; no message says so', () => {
+  const reused = agentSection({ kind: 'reused' }).join('\n');
+  assert.match(reused, /An earlier attempt of this workflow ran the agent and wrote this branch\. Its message was not kept\./);
+  assert.doesNotMatch(reused, /```/);
+  assert.match(agentSection({ kind: 'message', text: null }).join('\n'), /no final message/);
+  const proof = fixProofPrBody({ key: 'k', keyShort: null, workflowId: 'w', files: [], checks: [], agent: { kind: 'reused' } });
+  assert.match(proof, /Its message was not kept/, 'the hand-started fix says it too');
+});
+
+test('withoutAgentSection leaves a body with no section as it is, and cuts an unclosed section to the end', () => {
+  assert.equal(withoutAgentSection('plain body'), 'plain body');
+  assert.equal(withoutAgentSection(`head\n${AGENT_SECTION_START}\ntail`), 'head\n');
+});
+
+test('the prompt says CI passed both checks on the commit only when the base check found it green', () => {
+  const told = fixAttemptPrompt(DEFECT_FINDING, { baseChecked: true });
+  assert.match(told, /CI ran `npm test` and `npm run check` on this commit, and both passed\. A failure after your edit is your own to fix\./);
+  assert.doesNotMatch(fixAttemptPrompt(DEFECT_FINDING), /CI ran/, 'a Work input with no base commit is told nothing new');
 });

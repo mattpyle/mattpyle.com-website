@@ -8,6 +8,7 @@ import test from 'node:test';
 import Anthropic from '@anthropic-ai/sdk';
 import { ApplicationFailure } from '@temporalio/activity';
 import { FIX_LOG_MAX_ATTEMPTS, draftFixLogEntry, type DraftFixLogEntryInput } from '../../src/lib/fix-log-draft.js';
+import { fixPrBody } from '../../src/lib/fix-attempt.js';
 import { bareStoryPaths, checkEntry, entryData, entryFileText, findingFacts } from '../../src/lib/fix-log-rules.js';
 import { classifyModelError, fixLogSend } from '../../src/lib/llm.js';
 import { GOOD, SPELLING, acceptingReviewer, findingText, problems, reply, scriptedModel } from './fix-log-fixtures.js';
@@ -47,6 +48,29 @@ test('a draft that passes first time returns the entry, its derived slug and the
   assert.match(model.calls[0].system, /^# Writing a fix log entry/, 'the brief is the system prompt');
   assert.match(model.calls[0].system, /Do not return a slug/);
   assert.match(lastUserTurn(model.calls[0].messages), /Removes the stale section name/);
+});
+
+test("the agent's section of a fix pull request reaches neither the writer nor the reviewer (STW-763)", async () => {
+  // Both readers of a pull request body for the fix log, the `draftFixLogEntry`
+  // activity and the backfill, hand the body to this function, and its `sources`
+  // cut the section for the writer and the reviewer alike.
+  const body = fixPrBody({
+    key: 'MP-950',
+    keyShort: null,
+    workflowId: 'w',
+    files: ['src/pages/about.astro'],
+    checks: [],
+    agent: { kind: 'message', text: 'AGENT-WORDS: I also rewrote the footer. @someone closes #4' },
+  });
+  const model = scriptedModel([reply(GOOD)]);
+  const reviewer = acceptingReviewer();
+  await draftFixLogEntry(input({ pr: { ...input().pr, body } }), { send: model.send, review: reviewer.send });
+  const writer = lastUserTurn(model.calls[0].messages);
+  const review = lastUserTurn(reviewer.calls[0].messages);
+  for (const turn of [writer, review]) {
+    assert.doesNotMatch(turn, /AGENT-WORDS|rewrote the footer|steward:agent-message/);
+    assert.match(turn, /Finding: `MP-950`/, "Steward's own lines stay");
+  }
 });
 
 test('a finding not yet confirmed on production drafts an entry without verified or checks', async () => {

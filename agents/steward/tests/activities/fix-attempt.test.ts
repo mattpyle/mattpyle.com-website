@@ -7,13 +7,20 @@ import { installFakeGitHub, type FakeGitHub } from '../helpers/fake-github.js';
 import { DEFECT_FINDING, DEFECT_KEY } from '../helpers/finding-fixtures.js';
 import { initialClaudeRunState } from '../../src/lib/fixer.js';
 import type { ClaudeOutcome, ClaudeRunOptions } from '../../src/lib/claude-runner.js';
-import { FIX_KEY_ENV, FIX_WORKDIR, fixAttemptBranch } from '../../src/lib/fix-attempt.js';
+import { AGENT_SECTION_END, AGENT_SECTION_START, FIX_KEY_ENV, FIX_WORKDIR, fixAttemptBranch } from '../../src/lib/fix-attempt.js';
 import {
   AGENT_STALL_MS,
+  BASE_CHECK_NAME,
+  BASE_NOT_KNOWN,
+  BASE_RED,
   PART_BOUNDS_MS,
   cleanUpFixer,
+  fixBaseCheck,
   fixPublish,
   work,
+  type BaseNotKnownDetails,
+  type BaseRedDetails,
+  type FixBaseCheckInput,
   type FixWorkDeps,
   type FixWorkInput,
   type FixWorkResult,
@@ -547,4 +554,179 @@ test('Publish opens a draft pull request for the branch, and a repeat finds the 
   assert.equal(fake.pulls.length, 1);
   assert.equal(fake.pulls[0].draft, true);
   assert.equal(fake.pulls[0].head, BRANCH);
+});
+
+// ---------------------------------------------------------------------------
+// The base check (STW-763, card point 5.16)
+// ---------------------------------------------------------------------------
+
+const BASE_INPUT: FixBaseCheckInput = { repo: 'mattpyle/argus', site: SITE, key: DEFECT_KEY };
+
+/** The fake GitHub, with the requests to the check-runs route and each commit's parents recorded. */
+function githubWithReads(finding: string = DEFECT_FINDING, path: string = FINDING_PATH) {
+  const setup = github(finding, path);
+  const checkReads: URL[] = [];
+  const parents: string[][] = [];
+  const inner = globalThis.fetch;
+  globalThis.fetch = (async (input: any, init?: RequestInit) => {
+    const url = new URL(typeof input === 'string' ? input : input.url);
+    if (url.pathname.endsWith('/check-runs')) checkReads.push(url);
+    if (url.pathname.endsWith('/git/commits') && init?.method === 'POST' && init.body) parents.push(JSON.parse(String(init.body)).parents);
+    return inner(input, init);
+  }) as typeof fetch;
+  const restoreInner = restoreFetch;
+  restoreFetch = () => {
+    globalThis.fetch = inner;
+    restoreInner?.();
+  };
+  return { ...setup, checkReads, parents };
+}
+
+const masterHead = async (): Promise<string> => {
+  const { branchSha } = await import('../../src/lib/github-contents.js');
+  return branchSha('master');
+};
+
+const baseCheck = (input: FixBaseCheckInput = BASE_INPUT) => mock().env.run(() => fixBaseCheck(input));
+
+test("the base check returns the head of master when its CI job passed there, in one read of that job by name with filter=latest", async () => {
+  const { fake, checkReads } = githubWithReads();
+  const head = await masterHead();
+  fake.checkRuns.set(head, [
+    { name: 'Site tests (Windows)', status: 'completed', conclusion: 'failure' },
+    { name: BASE_CHECK_NAME, status: 'completed', conclusion: 'success' },
+  ]);
+  assert.deepEqual(await baseCheck(), { kind: 'green', sha: head }, 'no other check counts');
+  assert.equal(checkReads.length, 1);
+  assert.ok(checkReads[0].pathname.endsWith(`/commits/${head}/check-runs`), 'read by the commit, not by the branch name');
+  assert.equal(checkReads[0].searchParams.get('check_name'), BASE_CHECK_NAME);
+  assert.equal(checkReads[0].searchParams.get('filter'), 'latest');
+});
+
+test('a failed or timed-out job on the head of master is a retryable BaseRed with the check and the commit', async () => {
+  for (const conclusion of ['failure', 'timed_out']) {
+    const { fake } = githubWithReads();
+    const head = await masterHead();
+    fake.checkRuns.set(head, [{ name: BASE_CHECK_NAME, status: 'completed', conclusion }]);
+    const err = await rejects(baseCheck(), BASE_RED, false);
+    assert.deepEqual((err.details as BaseRedDetails[])[0], { check: BASE_CHECK_NAME, sha: head, conclusion, url: null });
+    restoreFetch?.();
+    restoreFetch = undefined;
+    fake.restore();
+  }
+});
+
+test('a job not completed, any other conclusion, or no run at all is a retryable BaseNotKnown with the state and the commit', async () => {
+  const cases: Array<{ run?: { status: string; conclusion: string | null }; status: string | null; conclusion: string | null }> = [
+    { run: { status: 'queued', conclusion: null }, status: 'queued', conclusion: null },
+    { run: { status: 'in_progress', conclusion: null }, status: 'in_progress', conclusion: null },
+    { run: { status: 'waiting', conclusion: null }, status: 'waiting', conclusion: null },
+    ...['cancelled', 'skipped', 'neutral', 'action_required', 'stale', 'startup_failure'].map((conclusion) => ({
+      run: { status: 'completed', conclusion },
+      status: 'completed',
+      conclusion,
+    })),
+    { status: null, conclusion: null },
+  ];
+  for (const each of cases) {
+    const { fake } = githubWithReads();
+    const head = await masterHead();
+    fake.checkRuns.set(head, each.run ? [{ name: BASE_CHECK_NAME, ...each.run }] : [{ name: 'Steward tests & tsc', status: 'completed', conclusion: 'success' }]);
+    const err = await rejects(baseCheck(), BASE_NOT_KNOWN, false);
+    assert.deepEqual((err.details as BaseNotKnownDetails[])[0], { sha: head, status: each.status, conclusion: each.conclusion }, JSON.stringify(each));
+    restoreFetch?.();
+    restoreFetch = undefined;
+    fake.restore();
+  }
+});
+
+test("the base check runs Work's gate first, by the same function and mode, and a refused finding never reads CI", async () => {
+  const { checkReads } = githubWithReads(DEFECT_FINDING.replace(/^status: .*$/m, 'status: resolved'));
+  const refused = await baseCheck();
+  assert.equal(refused.kind, 'refused');
+  const byWork = outcomeOf(await run(deps().deps), 'refused');
+  assert.equal(refused.kind === 'refused' && refused.reason, byWork.reason, 'the same reason as Work gives');
+  assert.equal(checkReads.length, 0);
+
+  // The mode reaches the gate: the loop takes an approved opportunity the hand-start gate refuses.
+  restoreFetch?.();
+  restoreFetch = undefined;
+  fake?.restore();
+  const path = `sites/${SITE}/findings/${OPPORTUNITY_KEY}.md`;
+  const second = githubWithReads(OPPORTUNITY, path);
+  second.fake.checkRuns.set(await masterHead(), [{ name: BASE_CHECK_NAME, status: 'completed', conclusion: 'success' }]);
+  const input = { ...BASE_INPUT, key: OPPORTUNITY_KEY };
+  assert.equal((await baseCheck({ ...input, loop: true })).kind, 'green');
+  const byHand = await baseCheck(input);
+  assert.ok(byHand.kind === 'refused' && /kind is opportunity, not defect/.test(byHand.reason));
+});
+
+test("a credential GitHub refuses ends the base check at once: gh's AuthError is not retried", async () => {
+  githubWithReads();
+  const inner = globalThis.fetch;
+  globalThis.fetch = (async (input: any, init?: RequestInit) => {
+    const url = new URL(typeof input === 'string' ? input : input.url);
+    if (url.pathname.endsWith('/check-runs')) return new Response(JSON.stringify({ message: 'Resource not accessible by integration' }), { status: 403 });
+    return inner(input, init);
+  }) as typeof fetch;
+  const restoreInner = restoreFetch;
+  restoreFetch = () => {
+    globalThis.fetch = inner;
+    restoreInner?.();
+  };
+  await rejects(baseCheck(), 'AuthError', true);
+});
+
+test('Work clones the commit the base check returned and writes its commit on it, though master moved in between', async () => {
+  const { fake, parents } = githubWithReads();
+  const checked = await masterHead();
+  fake.push('master', 'README.md', 'a later commit\n', 'someone else merged');
+  const moved = await masterHead();
+  assert.notEqual(moved, checked);
+  const { deps: d, calls, claudeRuns } = deps();
+  const result = await mock().env.run(() => work({ ...INPUT, baseSha: checked }, d));
+  outcomeOf(result, 'branch');
+  assert.ok(calls.includes(`git fetch -q --depth 1 origin ${checked}`), calls.join('\n'));
+  assert.deepEqual(parents, [[checked]], 'the commit is parented on the green commit, not the new head');
+  assert.match(String(claudeRuns[0].argv.join(' ')), /CI ran `npm test` and `npm run check` on this commit, and both passed/);
+});
+
+test('a Work input with no base commit reads the head of master itself and tells the agent nothing about CI, as before', async () => {
+  const { parents } = githubWithReads();
+  const head = await masterHead();
+  const { deps: d, calls, claudeRuns } = deps();
+  outcomeOf(await run(d), 'branch');
+  assert.ok(calls.includes(`git fetch -q --depth 1 origin ${head}`));
+  assert.deepEqual(parents, [[head]]);
+  assert.doesNotMatch(String(claudeRuns[0].argv.join(' ')), /CI ran/);
+});
+
+test("Work's pull request body carries the agent's final message in its section, and a reused branch says it was not kept", async () => {
+  github();
+  const outcome = outcomeOf(await mock().env.run(() => work(LOOP, deps().deps)), 'branch');
+  const section = outcome.pr.body.slice(outcome.pr.body.indexOf(AGENT_SECTION_START));
+  assert.match(section, /```text\nFixed the dates\.\n```/);
+  assert.ok(section.includes(AGENT_SECTION_END));
+
+  restoreFetch?.();
+  restoreFetch = undefined;
+  fake?.restore();
+  const again = github();
+  again.fake.branches.set(BRANCH, new Map());
+  again.fake.push(BRANCH, CHANGED_PATH, CHANGED_TEXT, 'the earlier attempt');
+  for (const input of [LOOP, INPUT]) {
+    const reused = outcomeOf(await mock().env.run(() => work(input, deps().deps)), 'branch');
+    assert.equal(reused.reused, true);
+    assert.match(reused.pr.body, /An earlier attempt of this workflow ran the agent and wrote this branch\. Its message was not kept\./);
+  }
+});
+
+test("the base check reads the job by the name it has in ci.yml: a rename there fails here", async () => {
+  const { readFile } = await import('node:fs/promises');
+  const ci = await readFile(new URL('../../../../.github/workflows/ci.yml', import.meta.url), 'utf8');
+  // The `site` job: every push to master runs it, and it runs npm test and npm run check.
+  const job = /^  site:\n    name: (.+)$/m.exec(ci);
+  assert.ok(job, 'ci.yml has a site job with a name');
+  assert.equal(job[1].trim(), BASE_CHECK_NAME);
+  assert.match(ci.slice(job.index, ci.indexOf('\n  site-windows:')), /npm run check[\s\S]*npm test|npm test[\s\S]*npm run check/, 'the job runs both checks');
 });
