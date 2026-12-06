@@ -301,7 +301,14 @@ test('two findings naming different paths start their fixes within the same PR p
     const children = [];
     for (const handle of [first, second]) {
       const s = await until(handle, (x) => x.step === 'fixing' && Boolean(x.fixWorkflowId));
-      children.push(client.workflow.getHandle(s.fixWorkflowId as string));
+      // The run names its child just before the start: wait until the child exists.
+      const child = client.workflow.getHandle(s.fixWorkflowId as string);
+      for (const deadline = Date.now() + 20_000; ; ) {
+        if (await child.describe().then(() => true, () => false)) break;
+        if (Date.now() > deadline) assert.fail(`${s.fixWorkflowId} never started`);
+        await new Promise((r) => setTimeout(r, 50));
+      }
+      children.push(child);
     }
     // Both children reach Publish, each in its own retry backoff: both fixes are in flight at once.
     for (const child of children) await untilBetweenAttempts(child, 'fixPublish');

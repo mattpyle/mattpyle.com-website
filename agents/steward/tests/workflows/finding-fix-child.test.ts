@@ -307,6 +307,8 @@ async function childStarts(handle: Handle): Promise<number> {
 }
 
 const parkedAtFix = (s: FindingState) => s.step === 'parked' && s.parked?.stage === 'fix';
+/** Parked at `fix` with the notice's outcome known: the park sets its step before the notice call returns. */
+const noticed = (s: FindingState) => parkedAtFix(s) && Boolean(s.parked?.noticeUrl || s.parked?.noticeError);
 
 /** Until Work has started: the run names its child just before the start. */
 async function untilWorking(m: { calls: string[] }, handle: Handle): Promise<FindingState> {
@@ -466,7 +468,7 @@ test('a writeFindingFix that meets FindingMoved on a decided file ends closed, a
 
 test('a fix park issues no command from the shared catch: the notice is the first activity after the child', async () => {
   const { m, out } = await run({ steps: ['fault'] }, async (_m, handle) => {
-    const s = await until(handle, parkedAtFix, 'the fix park');
+    const s = await until(handle, noticed, 'the fix park and its notice');
     const history = await handle.fetchHistory();
     await handle.terminate('test over');
     return { s, history };
@@ -623,7 +625,7 @@ for (const how of ['the daily close', 'a rejection'] as const) {
 
 test('a notice that cannot be opened is kept as the park error, and the park waits', async () => {
   const { out } = await run({ steps: ['no-change'], noticeFails: 'UnprocessableRequest' }, async (_m, handle) => {
-    const s = await until(handle, parkedAtFix, 'the fix park');
+    const s = await until(handle, noticed, 'the fix park and its failed notice');
     await handle.terminate('test over');
     return s;
   });

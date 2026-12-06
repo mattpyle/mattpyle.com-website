@@ -115,7 +115,20 @@ async function until(handle: WorkflowHandle, done: (state: FindingState) => bool
   throw new Error(`the run did not reach ${what}`);
 }
 
-async function run<T>(scene: Scene, key: string, body: (handle: WorkflowHandle) => Promise<T>) {
+/**
+ * Until the fix child has called its base check. The run names its child just
+ * before the start, so a test that stops at `fixWorkflowId` alone can end the run
+ * before the child's first activity.
+ */
+async function untilChildStarted(called: string[]): Promise<void> {
+  const deadline = Date.now() + 30_000;
+  while (!called.includes('fixBaseCheck')) {
+    if (Date.now() > deadline) assert.fail('the fix child never called its base check');
+    await new Promise((r) => setTimeout(r, 50));
+  }
+}
+
+async function run<T>(scene: Scene, key: string, body: (handle: WorkflowHandle, called: string[]) => Promise<T>) {
   const m = mocks(scene);
   const worker = await createFindingsWorkers({
     connection: env.nativeConnection,
@@ -132,7 +145,7 @@ async function run<T>(scene: Scene, key: string, body: (handle: WorkflowHandle) 
           args: [input(key)],
         });
         await handle.signal(verdictSignal, APPROVE);
-        return await body(handle);
+        return await body(handle, m.called);
       })(),
     ),
   );
@@ -140,10 +153,11 @@ async function run<T>(scene: Scene, key: string, body: (handle: WorkflowHandle) 
 }
 
 test('a failing check is written as the before, and the fix goes on as before', async () => {
-  const { called, writes, checksRan, out } = await run({}, `${DEFECT_KEY}-a`, async (handle) => {
+  const { called, writes, checksRan, out } = await run({}, `${DEFECT_KEY}-a`, async (handle, called) => {
     const parked = await until(handle, (s) => s.step === 'waiting-fix', 'waiting-fix');
     await handle.signal(fixSignal, { source: 'cli', at: '2026-11-11T09:05:00Z' });
     const fixing = await until(handle, (s) => s.step === 'fixing' && Boolean(s.fixWorkflowId), 'the fix child');
+    await untilChildStarted(called);
     await handle.terminate('test over');
     return { parked, fixing };
   });
@@ -187,8 +201,9 @@ test('every check passing resolves the finding at the verdict: no slot, no issue
 });
 
 test('a finding with no checks records why and goes on to its fix', async () => {
-  const { called, writes, out } = await run({ checks: [], autoFix: true }, `${DEFECT_KEY}-c`, async (handle) => {
+  const { called, writes, out } = await run({ checks: [], autoFix: true }, `${DEFECT_KEY}-c`, async (handle, called) => {
     const state = await until(handle, (s) => s.step === 'fixing' && Boolean(s.fixWorkflowId), 'the fix child');
+    await untilChildStarted(called);
     await handle.terminate('test over');
     return state;
   });
@@ -208,8 +223,9 @@ test('production not answering records why and goes on to the fix', async () => 
       autoFix: true,
     },
     `${DEFECT_KEY}-d`,
-    async (handle) => {
+    async (handle, called) => {
       const state = await until(handle, (s) => s.step === 'fixing' && Boolean(s.fixWorkflowId), 'the fix child');
+      await untilChildStarted(called);
       await handle.terminate('test over');
       return state;
     },
@@ -254,8 +270,9 @@ test('a write that fails for another reason does not stop the fix', async () => 
       autoFix: true,
     },
     `${DEFECT_KEY}-f`,
-    async (handle) => {
+    async (handle, called) => {
       const state = await until(handle, (s) => s.step === 'fixing' && Boolean(s.fixWorkflowId), 'the fix child');
+      await untilChildStarted(called);
       await handle.terminate('test over');
       return state;
     },
