@@ -2,13 +2,8 @@ import { test, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { installFakeGitHub, type FakeGitHub } from '../helpers/fake-github.js';
 import { GOOD, findingText } from '../lib/fix-log-fixtures.js';
-import {
-  confirmFixLogEntryNow,
-  mergeFixLogConfirmation,
-  openFixLogConfirmation,
-  type OpenFixLogConfirmationResult,
-} from '../../src/activities/fix-log-confirm.js';
-import { confirmationDiffRefusal } from '../../src/lib/fix-log-confirm.js';
+import { mergeFixLogConfirmation, openFixLogConfirmation, type OpenFixLogConfirmationResult } from '../../src/activities/fix-log-confirm.js';
+import { addAttemptChange, confirmationDiffRefusal } from '../../src/lib/fix-log-confirm.js';
 import { entryData, entryFileText, entryPath, findingFacts } from '../../src/lib/fix-log-rules.js';
 import { parseFrontmatter } from '../../src/lib/frontmatter.js';
 import { branchSha, ensureBranch } from '../../src/lib/github-contents.js';
@@ -209,13 +204,28 @@ test('two confirmations opened at the same minute both merge: each touches its o
   assert.ok(data(gh.file('master', entryPath(other))?.text).verified);
 });
 
-test('the CLI path runs the open, two passing reads and the merge', async () => {
-  const gh = await stage();
-  gh.checkRuns.get = () => PASSING;
-  const lines: string[] = [];
-  const line = await confirmFixLogEntryNow(input(), { pollMs: 1, print: (l) => lines.push(l) });
-  assert.match(line, /^src\/content\/fixes\/mp-950\.md confirmed in https:\/\/github\.com\/.+\/pull\/2, merged as merge-2$/);
-  assert.match(lines[0], /^Opened /);
+test('a later attempt adds its PR to changes and nothing else, which the diff rule accepts (STW-768)', () => {
+  const base = draftEntry();
+  const later = { number: 931, title: 'fix: the about page again', opened: '2026-12-05T06:28:00Z' };
+  const added = addAttemptChange(base, later);
+  assert.equal(added.state, 'added');
+  if (added.state !== 'added') return;
+  const before = data(base);
+  const after = data(added.text);
+  assert.deepEqual(after.changes, [...before.changes, later]);
+  assert.deepEqual(Object.keys(after), Object.keys(before), 'every key keeps its place');
+  for (const key of Object.keys(before).filter((k) => k !== 'changes')) assert.deepEqual(after[key], before[key], key);
+  assert.equal(parseFrontmatter(added.text).content.trim(), GOOD.story.trim(), 'the story is as it was');
+  assert.equal(confirmationDiffRefusal(base, added.text), null);
+  assert.deepEqual(addAttemptChange(added.text, later), { state: 'listed' }, 'a second pass adds nothing');
+  assert.deepEqual(addAttemptChange(base, { ...later, number: 900 }), { state: 'listed' }, "the attempt's own entry");
+});
+
+test('an entry with no changes list gets one', () => {
+  const text = '---\nkey: MP-950\ntitle: A title\nslug: a-title\n---\n\nStory.\n';
+  const added = addAttemptChange(text, { number: 931, title: 't', opened: '2026-12-05T06:28:00Z' });
+  assert.equal(added.state === 'added' && confirmationDiffRefusal(text, added.text), null);
+  assert.deepEqual(added.state === 'added' && data(added.text).changes, [{ number: 931, title: 't', opened: '2026-12-05T06:28:00Z' }]);
 });
 
 test('the diff rule: merge times and a new PR pass; a removed PR, a changed story and a changed title do not', () => {

@@ -11,6 +11,8 @@ import { installFakeGitHub, type FakeGitHub } from '../helpers/fake-github.js';
 import { GOOD, SPELLING_FILES, acceptingReviewer, findingText, problems, reply, scriptedModel } from '../lib/fix-log-fixtures.js';
 import { PR_HEAD_SETTLE, commitFixLogEntry, draftFixLogEntryWith } from '../../src/activities/fix-log.js';
 import { BRIEF_PATH } from '../../src/lib/fix-log-backfill.js';
+import { confirmationDiffRefusal } from '../../src/lib/fix-log-confirm.js';
+import { parseFrontmatter } from '../../src/lib/frontmatter.js';
 import { branchSha, ensureBranch } from '../../src/lib/github-contents.js';
 
 const SITE_REPO = 'mattpyle/mattpyle.com-website';
@@ -107,12 +109,57 @@ test("the spell check's configuration is read from master, never from the PR bra
   assert.equal(out.state === 'drafted' && out.attempts, 2);
 });
 
-test('the draft makes no model call when the entry is already on the PR branch', async () => {
-  gh.push(BRANCH, ENTRY_PATH, entry('MP-950', 'Written before'), 'an entry already there');
+/** An entry that lists these PRs in `changes`, as the writer writes it. */
+const listing = (title: string, ...numbers: number[]) =>
+  `---\nkey: MP-950\ntitle: ${title}\nslug: ${title.toLowerCase().replace(/ /g, '-')}\nstatus: fixed\nchanges:\n${numbers
+    .map((n) => `  - number: ${n}\n    title: fix ${n}\n    opened: '2026-11-19T04:00:00Z'\n`)
+    .join('')}---\n\nStory.\n`;
+
+test('the draft makes no model call when the entry on the PR branch lists the PR', async () => {
+  gh.push(BRANCH, ENTRY_PATH, listing('Written before', 900), 'an entry already there');
   const model = scriptedModel([]);
   const out = await draftFixLogEntryWith(draftInput, { send: model.send });
   assert.deepEqual(out, { state: 'exists', key: 'MP-950', path: ENTRY_PATH });
   assert.equal(model.calls.length, 0);
+});
+
+test('a later attempt: the entry from master gets this PR in changes, with no model call (STW-768)', async () => {
+  gh.push(BRANCH, ENTRY_PATH, listing('Fixed before', 870), 'the entry from master');
+  const model = scriptedModel([]);
+  const out = await draftFixLogEntryWith(draftInput, { send: model.send });
+  assert.equal(model.calls.length, 0);
+  assert.equal(out.state, 'update');
+  if (out.state !== 'update') return;
+  assert.equal(out.path, ENTRY_PATH);
+  assert.equal(out.title, 'Fixed before');
+  assert.deepEqual(out.removed, []);
+  const changes = parseFrontmatter(out.text).data.changes as Array<Record<string, unknown>>;
+  assert.deepEqual(changes.map((c) => c.number), [870, 900]);
+  assert.deepEqual(changes[1], { number: 900, title: 'fix: about sections', opened: '2026-11-27T17:00:00Z' });
+  assert.equal(confirmationDiffRefusal(listing('Fixed before', 870), out.text), null);
+});
+
+test('the commit lands the update over the entry on the branch, and posts no comment', async () => {
+  gh.push(BRANCH, ENTRY_PATH, listing('Fixed before', 870), 'the entry from master');
+  const update = await draftFixLogEntryWith(draftInput, { send: scriptedModel([]).send });
+  assert.equal(update.state, 'update');
+  if (update.state !== 'update') return;
+  const out = await commitFixLogEntry({ prUrl: PR, key: 'MP-950', path: ENTRY_PATH, text: update.text });
+  assert.equal(out.state, 'committed');
+  assert.equal(gh.file(BRANCH, ENTRY_PATH)?.text, update.text);
+  assert.equal(gh.history(BRANCH).at(-1), 'Fix log: list #900 in the entry for MP-950');
+  assert.equal(gh.pulls[0].comments?.length ?? 0, 0);
+  const again = await commitFixLogEntry({ prUrl: PR, key: 'MP-950', path: ENTRY_PATH, text: update.text });
+  assert.equal(again.state, 'exists', 'a retry commits nothing');
+});
+
+test('the commit never lands a change to the writer’s fields over an entry on the branch', async () => {
+  gh.push(BRANCH, ENTRY_PATH, listing('Fixed before', 870), 'the entry from master');
+  const commits = gh.history(BRANCH).length;
+  const out = await commitFixLogEntry({ prUrl: PR, key: 'MP-950', path: ENTRY_PATH, text: listing('A new title', 870, 900) });
+  assert.equal(out.state, 'exists');
+  assert.equal(gh.history(BRANCH).length, commits);
+  assert.equal(gh.file(BRANCH, ENTRY_PATH)?.text, listing('Fixed before', 870));
 });
 
 const commitInput = () => ({ prUrl: PR, key: 'MP-950', path: ENTRY_PATH, text: entry('MP-950', 'The entry') });

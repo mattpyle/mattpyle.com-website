@@ -2,6 +2,8 @@ import { ApplicationFailure, Context } from '@temporalio/activity';
 import { draftFixLogEntry as draftEntry, type DraftUsage, type RemovedSentence } from '../lib/fix-log-draft.js';
 import { BRIEF_PATH, readEntries, readSpellingConfig } from '../lib/fix-log-backfill.js';
 import { backfillGitHub, diffOf } from '../lib/fix-log-backfill-github.js';
+import { addAttemptChange, confirmationDiffRefusal } from '../lib/fix-log-confirm.js';
+import { parseFrontmatter } from '../lib/frontmatter.js';
 import { entryFile, entryPath, findingFacts } from '../lib/fix-log-rules.js';
 import { parsePrUrl } from '../lib/findings.js';
 import { branchSha, commitFiles, fastForwardBranch, readRepoFile } from '../lib/github-contents.js';
@@ -27,10 +29,16 @@ import { readFinding } from './findings.js';
  * it, the activity throws the non-retryable `FixLogEntryWithheld` (STW-752). No person
  * is asked to mend a line, and no comment goes on the PR.
  *
+ * When the entry is on the branch but does not list this PR (a later attempt on a
+ * reopened finding, STW-768), the draft answers `update`: the PR added to `changes`,
+ * nothing else changed, and no model call.
+ *
  * `commitFixLogEntry` commits the one file to the PR's branch, on top of the head it
  * read, and moves the branch without force: a fixer push in between makes GitHub
  * refuse, and the activity reports `moved` rather than hide that push from the
- * retest. It does nothing when the file is already on the branch.
+ * retest. When the file is already on the branch it commits only a change that
+ * `confirmationDiffRefusal` accepts, the `update` above, and otherwise does
+ * nothing.
  *
  * Both are shaped for the workflow's bound: the draft heartbeats and passes the
  * activity's cancellation to each model call, and its permanent failures are
@@ -57,7 +65,12 @@ export interface DraftFixLogEntryActivityInput {
 export type DraftFixLogEntryActivityResult =
   | { state: 'exists'; key: string; path: string }
   | {
-      state: 'drafted';
+      /**
+       * `drafted`: the model wrote a new entry. `update` (STW-768): the entry is on
+       * the branch already, and `text` is that entry with this PR added to
+       * `changes`, made by code with no model call. The workflow commits both alike.
+       */
+      state: 'drafted' | 'update';
       key: string;
       path: string;
       text: string;
@@ -127,10 +140,8 @@ export async function draftFixLogEntryWith(
   }
   const pull = await readPull(input.prUrl);
   const path = entryPath(facts.key);
-  if (await readRepoFile(path, pull.branch, pull.repo)) {
-    log.info({ activity: 'draftFixLogEntry', key: input.key, pr: input.prUrl }, 'the entry is already on the PR branch');
-    return { state: 'exists', key: facts.key, path };
-  }
+  const onBranch = await readRepoFile(path, pull.branch, pull.repo);
+  if (onBranch) return entryOnBranch(input, pull, facts.key, path, onBranch.text);
 
   // The brief, the spell check's configuration and every other entry's title, from master and the open fix branches only.
   const github = backfillGitHub();
@@ -178,6 +189,46 @@ export async function draftFixLogEntryWith(
   }
 }
 
+const NO_USAGE = { inputTokens: 0, outputTokens: 0 };
+
+/**
+ * The draft when the entry is on the PR's branch already. The attempt's own entry,
+ * which lists this PR, is `exists`. A later attempt on a reopened finding, whose
+ * branch was cut from a `master` that holds the entry, gets `update`: the entry
+ * with this PR added to `changes`, facts only, and no model call (STW-768).
+ */
+function entryOnBranch(
+  input: DraftFixLogEntryActivityInput,
+  pull: PullFacts,
+  key: string,
+  path: string,
+  text: string,
+): DraftFixLogEntryActivityResult {
+  const added = addAttemptChange(text, { number: pull.number, title: pull.title, opened: pull.opened });
+  if (added.state === 'listed') {
+    log.info({ activity: 'draftFixLogEntry', key: input.key, pr: input.prUrl }, 'the entry is already on the PR branch');
+    return { state: 'exists', key, path };
+  }
+  const refusal = confirmationDiffRefusal(text, added.text);
+  if (refusal) {
+    throw ApplicationFailure.nonRetryable(`The update of ${path} for PR ${pull.number} changes more than its facts: ${refusal}.`, 'FixLogEntryInvalid');
+  }
+  const data = parseFrontmatter(text.replace(/\r\n/g, '\n')).data as Record<string, unknown>;
+  log.info({ activity: 'draftFixLogEntry', key: input.key, pr: input.prUrl }, 'the entry is on the PR branch; this PR is added to its changes');
+  return {
+    state: 'update',
+    key,
+    path,
+    text: added.text,
+    title: String(data.title ?? ''),
+    slug: String(data.slug ?? ''),
+    attempts: 0,
+    reviewRounds: 0,
+    removed: [],
+    usage: { writer: { ...NO_USAGE }, reviewer: { ...NO_USAGE } },
+  };
+}
+
 /** The activity's context, or undefined when called outside an activity (a unit test). */
 function activityContext(): Context | undefined {
   try {
@@ -218,14 +269,23 @@ export interface CommitFixLogEntryResult {
 /** `commitFixLogEntry`, the activity. */
 export async function commitFixLogEntry(input: CommitFixLogEntryInput): Promise<CommitFixLogEntryResult> {
   const pull = await readPull(input.prUrl);
-  if (await readRepoFile(input.path, pull.branch, pull.repo)) {
-    return { state: 'exists', sha: null, parent: null };
+  const onBranch = await readRepoFile(input.path, pull.branch, pull.repo);
+  let message = `Fix log: add the entry for ${input.key}`;
+  if (onBranch) {
+    // A later attempt's facts (STW-768): only a change to `changes` lands over an entry on the branch.
+    const same = onBranch.text.replace(/\r\n/g, '\n') === input.text.replace(/\r\n/g, '\n');
+    const refusal = same ? 'it is the same text' : confirmationDiffRefusal(onBranch.text, input.text);
+    if (refusal) {
+      if (!same) log.warn({ activity: 'commitFixLogEntry', pr: input.prUrl, refusal }, 'the entry on the PR branch is left as it is');
+      return { state: 'exists', sha: null, parent: null };
+    }
+    message = `Fix log: list #${pull.number} in the entry for ${input.key}`;
   }
   const parent = await branchSha(pull.branch, pull.repo);
   const sha = await commitFiles({
     repo: pull.repo,
     parent,
-    message: `Fix log: add the entry for ${input.key}`,
+    message,
     files: [{ path: input.path, text: input.text }],
   });
   if (!(await fastForwardBranch(pull.branch, sha, pull.repo))) {

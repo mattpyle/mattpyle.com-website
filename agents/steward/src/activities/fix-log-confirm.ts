@@ -19,7 +19,15 @@ import { readFinding } from './findings.js';
 /**
  * The fix log confirmation (STW-712, slice 4 of the fix log writer): three
  * activities on `steward-findings`, run on the hosted worker after a fix's verify
- * answers, and called in-process by `steward fix-log confirm <key>`.
+ * answers.
+ *
+ * **Kept for replay only** (STW-768). A new `findingWorkflow` run records
+ * `fix-log-no-confirm` and schedules none of them; a history that recorded
+ * `fix-log-confirm` replays them, so they stay registered. They can go when no
+ * open run carries that marker: `WorkflowType = 'findingWorkflow' AND
+ * ExecutionStatus = 'Running' AND TemporalChangeVersion = 'fix-log-confirm'`
+ * lists none. Then `FIX_LOG_NO_CONFIRM_PATCH` in `finding.ts` becomes
+ * `deprecatePatch` and the old branch goes with these three.
  *
  * `openFixLogConfirmation` completes the entry on `master` from the finding after
  * the verify (`lib/fix-log-confirm.ts`), commits it on `master`'s head to its own
@@ -238,46 +246,4 @@ export async function mergeFixLogConfirmation(input: MergeFixLogConfirmationInpu
   const message = String(res.body?.message ?? `HTTP ${res.status}`);
   if (res.status === 409 && /head branch was modified/i.test(message)) return { merged: false, condition: 'head-moved', detail: message };
   return { merged: false, condition: 'github-refused', detail: `GitHub ${res.status}: ${message}` };
-}
-
-export interface ConfirmNowOptions {
-  /** The poll interval and the bound, as the workflow keeps them. Tests shorten them. */
-  pollMs?: number;
-  boundMs?: number;
-  print?: (line: string) => void;
-}
-
-/**
- * The whole confirmation in-process, for `steward fix-log confirm <key>`: an entry
- * whose run was past its verify when the workflow step shipped. The same three
- * activities and the same rules as `confirmFixLogEntry` in `findingWorkflow`:
- * checks passing on two reads in a row, one poll a minute, no poll after 30
- * minutes. Returns the line the workflow would hold in `fixLogConfirm`.
- */
-export async function confirmFixLogEntryNow(input: FixLogConfirmInput, options: ConfirmNowOptions = {}): Promise<string> {
-  const pollMs = options.pollMs ?? 60_000;
-  const deadline = Date.now() + (options.boundMs ?? 30 * 60_000);
-  const print = options.print ?? (() => undefined);
-  const opened = await openFixLogConfirmation(input);
-  if (opened.state === 'skipped') return `skipped: ${opened.reason}`;
-  if (opened.state === 'merged') return `${opened.path} confirmed in ${opened.prUrl}, merged as ${opened.mergeSha.slice(0, 7)}`;
-  print(`${opened.reused ? 'Found' : 'Opened'} ${opened.prUrl}; waiting for its checks.`);
-  let passing = 0;
-  for (;;) {
-    const checks = await readFixLogConfirmationChecks({ repo: opened.repo, headSha: opened.headSha });
-    if (checks.state === 'failing') return `left open: ${opened.prUrl}: checks failed: ${checks.failing.join(', ')}`;
-    passing = checks.state === 'passing' ? passing + 1 : 0;
-    if (passing >= 2) break;
-    if (Date.now() + pollMs > deadline) return `left open: ${opened.prUrl}: the checks did not pass twice in a row in time`;
-    await new Promise((resolve) => setTimeout(resolve, pollMs));
-  }
-  const merged = await mergeFixLogConfirmation({
-    repo: opened.repo,
-    prNumber: opened.prNumber,
-    branch: opened.branch,
-    expectedHeadSha: opened.headSha,
-    path: opened.path,
-  });
-  if (!merged.merged) return `left open: ${opened.prUrl}: ${merged.condition}: ${merged.detail}`;
-  return `${opened.path} confirmed in ${opened.prUrl}, merged as ${merged.mergeSha.slice(0, 7)}`;
 }
