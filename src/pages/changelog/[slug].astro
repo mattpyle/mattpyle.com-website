@@ -8,7 +8,7 @@ import EntryBody from '../../components/EntryBody.astro';
 import ChangelogRail from '../../components/changelog/ChangelogRail.astro';
 import EntryNav from '../../components/EntryNav.astro';
 import { showDrafts } from '../../lib/show-drafts';
-import { compareChangelogEntries } from '../../lib/changelog-order';
+import { changelogRevisedOn, compareChangelogEntries } from '../../lib/changelog-order';
 import { formatSiteDate } from '../../lib/format-date.mjs';
 
 export async function getStaticPaths() {
@@ -30,7 +30,7 @@ const { Content } = await render(entry);
 
 const { title, summary, seoTitle, seoDescription, date, publishedAt, updated, type, significance, hero, heroAlt, draft } = entry.data;
 const markdownUrl = `/changelog/${entry.id}.md`;
-const revisedOn = updated && updated.getTime() !== date.getTime() ? updated : null;
+const revisedOn = changelogRevisedOn({ date, publishedAt, updated });
 ---
 
 <Layout
@@ -41,7 +41,7 @@ const revisedOn = updated && updated.getTime() !== date.getTime() ? updated : nu
   type="article"
   image={`/og/changelog/${entry.id}.png`}
   publishedTime={publishedAt ?? date}
-  modifiedTime={updated}
+  modifiedTime={revisedOn ?? undefined}
   noindex={draft}
   markdownAlternate={markdownUrl}
   feedAlternate={{ href: '/changelog/rss.xml', title: 'Matt Pyle — Changelog' }}

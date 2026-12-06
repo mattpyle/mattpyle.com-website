@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { compareChangelogEntries } from '../src/lib/changelog-order.ts';
+import { changelogRevisedOn, compareChangelogEntries } from '../src/lib/changelog-order.ts';
 
 function entry({
   id,
@@ -66,4 +66,16 @@ test('falls back to significance, launch type, title, then id', () => {
     'minor-zulu',
     'patch',
   ]);
+});
+
+test('counts updated as a revision only when it is later than the publication moment', () => {
+  const date = new Date('2026-07-24T00:00:00.000Z');
+  const publishedAt = new Date('2026-08-03T05:45:00.000Z');
+  const later = new Date('2026-08-07T00:00:00.000Z');
+  assert.equal(changelogRevisedOn({ date, publishedAt, updated: new Date('2026-08-02T00:00:00.000Z') }), null);
+  assert.equal(changelogRevisedOn({ date, publishedAt, updated: new Date('2026-08-03T00:00:00.000Z') }), null);
+  assert.equal(changelogRevisedOn({ date, publishedAt, updated: later }), later);
+  assert.equal(changelogRevisedOn({ date, publishedAt }), null);
+  assert.equal(changelogRevisedOn({ date, updated: date }), null);
+  assert.equal(changelogRevisedOn({ date, updated: later }), later);
 });

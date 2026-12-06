@@ -57,3 +57,20 @@ export function compareChangelogEntries(
 
   return a.id.localeCompare(b.id, 'en', { sensitivity: 'base' });
 }
+
+/**
+ * The entry's revision date, or null when it has none.
+ *
+ * `updated` is a date-only value read as UTC midnight. It counts as a revision
+ * only when it is later than the moment the entry was published (`publishedAt`,
+ * else the ship `date`), so `dateModified` is never earlier than `datePublished`
+ * and the day an entry was written is not shown as an update.
+ */
+export function changelogRevisedOn(data: {
+  date: Date;
+  publishedAt?: Date;
+  updated?: Date;
+}): Date | null {
+  const published = data.publishedAt ?? data.date;
+  return data.updated && data.updated.getTime() > published.getTime() ? data.updated : null;
+}
