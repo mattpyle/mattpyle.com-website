@@ -41,3 +41,23 @@ test("the last attempt's PR at fixing is not this attempt's: the follow waits, a
     /has no PR after 0 minutes/,
   );
 });
+
+// STW-762: the fix child can wait three days on a red master. At the wait's
+// end with this attempt's child still at work, the follow says so as a state.
+const CHILD = 'fix-attempt/mattpyle-com/k/2026-12-06T081551Z-2';
+
+test("this attempt's child still at work at the wait's end is a state, not a failure, and names the child", async () => {
+  const fixed = await followFix(
+    { ...requested([state({ fixWorkflowId: CHILD, fixResult: null })], null), priorFixWorkflowId: 'fix-attempt/mattpyle-com/k/2026-12-05T090000Z-1' },
+    () => undefined,
+    { pollMs: 1, waitMs: 50 },
+  );
+  assert.deepEqual(fixed, { issueUrl: null, prUrl: null, running: { fixWorkflowId: CHILD } });
+});
+
+test("the last attempt's child is never reported as running for this one: the follow fails at its bound", async () => {
+  await assert.rejects(
+    followFix({ ...requested([state({ fixWorkflowId: CHILD })], null), priorFixWorkflowId: CHILD }, () => undefined, { pollMs: 1, waitMs: 50 }),
+    /has no PR after 0 minutes/,
+  );
+});

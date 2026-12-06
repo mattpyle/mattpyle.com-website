@@ -18,6 +18,7 @@ import {
   requestFixUpdate,
   resumeUpdate,
   verdictSignal,
+  verdictUpdate,
   type FindingState,
   type FindingWorkflowInput,
   type FindingWorkflowResult,
@@ -546,7 +547,7 @@ test('a terminated child parks with fix-failed and one notice, and starts no sec
   }
 });
 
-test('the fix park request-fix starts a new child with the earlier attempt kept, and a rejection there ends the run naming no PR', async () => {
+test('the fix park request-fix starts a new child, one notice for each attempt, and resume is refused there', async () => {
   const { m, out } = await run({ steps: ['checks-failed', 'no-change'] }, async (_m, handle) => {
     await until(handle, parkedAtFix, 'the first fix park');
     const resumed = await handle.executeUpdate(resumeUpdate, { args: [ASK] }).then(
@@ -594,6 +595,31 @@ test('the fix park closes the run when the daily read finds the file decided', a
   assert.equal(result.outcome, 'closed');
   assert.match(result.note ?? '', /Closed at its fix park: the finding file says resolved\. Its notice .*issues\/701/);
 });
+
+// R4: a fix park holds no PR, though an earlier attempt's PR is still in `state.prUrl`.
+// Attempt 1's PR closes unmerged; attempt 2 parks at fix; each ending names no PR.
+for (const how of ['the daily close', 'a rejection'] as const) {
+  test(`a fix park after an earlier attempt's PR ends by ${how} with no PR in the result`, async () => {
+    const scene: Scene = { steps: ['branch', 'no-change'], merges: ['closed'] };
+    const { out } = await run(scene, async (_m, handle) => {
+      await until(handle, (x) => x.step === 'waiting-fix' && x.fixClosedUnmerged === true, 'the wait after the close');
+      await handle.executeUpdate(requestFixUpdate, { args: [ASK] });
+      const s = await until(handle, (x) => parkedAtFix(x) && x.fixAttempts === 2, 'the fix park');
+      if (how === 'a rejection') {
+        await handle.executeUpdate(verdictUpdate, { args: [{ status: 'rejected', reason: 'Not worth a fix.', source: 'cli', at: '2026-12-05T11:00:00.000Z' }] });
+      } else {
+        scene.now = settings({ autoFix: true, status: 'rejected' });
+      }
+      const result = await env.client.workflow.getHandle<typeof findingWorkflow>(handle.workflowId).result();
+      return { s, result };
+    });
+    assert.equal(out.s.prUrl, PR1, 'the state still names the earlier PR');
+    assert.equal(out.s.parked?.prUrl, null);
+    assert.equal(out.result.outcome, how === 'a rejection' ? 'rejected' : 'closed');
+    assert.equal(out.result.prUrl, null, 'the result names no PR');
+    assert.ok(!(out.result.note ?? '').includes(PR1), out.result.note);
+  });
+}
 
 test('a notice that cannot be opened is kept as the park error, and the park waits', async () => {
   const { out } = await run({ steps: ['no-change'], noticeFails: 'UnprocessableRequest' }, async (_m, handle) => {

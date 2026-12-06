@@ -335,8 +335,14 @@ export async function requestFix(deps: FindingFixDeps, site: string, key: string
 
 export interface FixFollowed {
   issueUrl: string | null;
-  /** Null only when `queued` is true. */
+  /** Null only when `queued` or `running` is set. */
   prUrl: string | null;
+  /**
+   * The fix child still running at the wait's end (STW-762), with its ID. Not a
+   * failure: the base check can wait three days for a green `master`, and Work
+   * up to three hours. `steward finding status` follows it from here.
+   */
+  running?: { fixWorkflowId: string };
   /**
    * True when the attempt sat at `waiting-slot` past the grace period: another
    * fix on the same path is in flight, and this one opens its issue once that
@@ -424,6 +430,11 @@ export async function followFix(
       }
     }
     if (Date.now() > deadline) {
+      // This attempt's child is still at work: a state, not a failure.
+      const child = state.fixWorkflowId ?? null;
+      if ((state.fixAttempts ?? 0) > requested.priorAttempts && state.step === 'fixing' && child && child !== (requested.priorFixWorkflowId ?? null)) {
+        return { issueUrl: null, prUrl: null, running: { fixWorkflowId: child } };
+      }
       throw new Error(`${id} has no PR after ${Math.round(waitMs / 60_000)} minutes. \`steward finding status\` shows the step.`);
     }
     await sleep(pollMs);

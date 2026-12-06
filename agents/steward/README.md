@@ -96,7 +96,7 @@ that's the property being dogfooded here, on a low-stakes, real target.
   the reason and goes on to its fix. `steward finding status` prints the result as `measured at verdict:`.
   Each new fix attempt starts `fixAttemptWorkflow` as a child (STW-762), in place of the Action issue; an
   attempt an older history recorded on the issue replays as it ran. A run that still holds an open Action
-  issue closes it with a comment before its first child. A child that ends with no pull request parks the
+  issue closes it with a comment before its first child; an Action job already running on it can still open a PR, which the run does not take. A child that ends with no pull request parks the
   run at stage `fix`, with one notice issue on the site's repository (none for a cancel by a person); the
   park takes `steward finding fix` or a rejection, reads the finding once a day, and ends `closed` when the
   file is decided. Nothing starts a new attempt by itself. A child's PR closed unmerged waits for

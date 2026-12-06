@@ -794,7 +794,9 @@ import { verifyFindingWorkflow } from './verify-finding.js';
  *
  * 1. **The start.** After the slot is taken, an open Action issue of the run is
  *    closed with `closeFixIssue`, on a bounded policy, and `state.issueUrl` is
- *    cleared; a failed close is kept in `state.issueClose`. The child's ID names
+ *    cleared; a failed close is kept in `state.issueClose`. No new Action job
+ *    starts on a closed issue, but one already running can still open a PR,
+ *    which the run no longer sees as its own. The child's ID names
  *    the site, the finding, the time on the workflow's clock and the attempt
  *    (`fixAttemptWorkflowId`). Replay matches a child start on its ID, so a
  *    change to the ID's form needs a marker. Its parent close policy is `REQUEST_CANCEL` and
@@ -2524,6 +2526,10 @@ function requestFixRefusal(state: FindingState, asks: ParkAsks, request: FixUpda
       return null;
     case 'parked':
       if (state.parked?.stage === 'settings') return "The run cannot read its site's settings: send resume so it reads them again.";
+      // STW-762: the child's PR is open and its fix record unwritten.
+      if (state.parked?.stage === 'record') {
+        return `${pr} is open, but its fix record is not written: send resume so the run writes it and goes on, or reject the finding.`;
+      }
       if (state.parked && !parkTakesFix(state.parked.stage)) {
         return `${pr} is not merged and may still be open: close it, then send resume so the run reads it closed.`;
       }
@@ -2545,7 +2551,11 @@ function requestFixRefusal(state: FindingState, asks: ParkAsks, request: FixUpda
       return `${pr} is verified, and the run is completing its fix log entry: ask again once it parks.`;
     case 'waiting-slot':
     case 'fixing':
-      return `A fix is in flight: the run is at ${state.step}${state.issueUrl ? ` with ${state.issueUrl}` : ''}${state.step === 'fixing' && state.fixWorkflowId ? `, child ${state.fixWorkflowId}; cancel it to stop the fix` : ''}.`;
+      // The child has ended and the run writes its fix record (STW-762): there is nothing left to cancel.
+      if (state.step === 'fixing' && state.fixResult && state.prUrl) {
+        return `${state.prUrl} is open, and the run is writing its fix record: once it waits on the merge, close the PR and the run goes back to waiting for a fix.`;
+      }
+      return `A fix is in flight: the run is at ${state.step}${state.issueUrl ? ` with ${state.issueUrl}` : ''}${state.step === 'fixing' && state.fixWorkflowId && !state.fixResult ? `, child ${state.fixWorkflowId}; cancel it to stop the fix` : ''}.`;
     case 'done':
       return 'The run has ended.';
     default:
@@ -3228,6 +3238,8 @@ async function lifecycle(
       'closed',
       `Closed at its fix park: the finding file says ${settings.status}.` +
         (parked.noticeUrl ? ` Its notice ${parked.noticeUrl} is left as it is.` : ''),
+      // A fix park holds no PR: `state.prUrl` can be an earlier attempt's.
+      { prUrl: null },
     );
   };
 
@@ -3267,7 +3279,8 @@ async function lifecycle(
     rejection.verdict = null;
     // The waiting Update returns before the run closes.
     await wf.condition(wf.allHandlersFinished);
-    return end('rejected', rejectedAtParkLine(parkedAt, state.prUrl), { verdict, commitSha });
+    // A fix park holds no PR: the result names none, though `state.prUrl` can be an earlier attempt's.
+    return end('rejected', rejectedAtParkLine(parkedAt, state.prUrl), { verdict, commitSha, ...(parkedAt === 'fix' ? { prUrl: null } : {}) });
   };
 
   /**
@@ -3345,7 +3358,8 @@ async function lifecycle(
    * catch never sees it.
    */
   const runFixChild = async (afterPr: string | null): Promise<FixChildEnding> => {
-    // An open Action issue is closed first, so a late Action PR cannot arrive beside the child's (point 5.10).
+    // An open Action issue is closed first (point 5.10), so no new Action job starts on it. A job already
+    // running can still open a PR; the run no longer knows the issue, so it never takes that PR as its own.
     if (state.issueUrl) {
       const issueUrl = state.issueUrl;
       try {
@@ -3730,7 +3744,9 @@ async function lifecycle(
       if (merge.state === 'conflicting') {
         await release('conflict');
         recut = true;
-        recutFrom = prUrl;
+        // The child path's alone (STW-762): an Action re-cut keeps its old gate, and a stale value would
+        // give a later child a false `afterPr` and a false `## Fix attempts` line.
+        if (child) recutFrom = prUrl;
         continue;
       }
 

@@ -2341,6 +2341,24 @@ finding
         console.log('');
         return;
       }
+      if (fixed.running) {
+        // STW-762: the child outlived the wait. Say what it waits for, from its pending activity.
+        const childId = fixed.running.fixWorkflowId;
+        const pending = (await c.workflow.getHandle(childId).describe()).raw.pendingActivities ?? [];
+        const names = pending.map((a) => a.activityType?.name ?? '');
+        const what = names.includes('fixBaseCheck')
+          ? 'the base check waits for CI to pass on the head of master (up to three days)'
+          : names.includes('fixWork')
+            ? 'Work is running the agent and the checks'
+            : names.includes('fixPublish')
+              ? 'Publish is opening the pull request'
+              : 'it is between steps';
+        console.log(`  ${elapsed()}  still running: fix child ${childId}`);
+        console.log('');
+        console.log(`  Not a failure: ${what}. \`steward finding status ${key}\` follows it; cancelling the child stops the fix.`);
+        console.log('');
+        return;
+      }
       console.log(`  ${elapsed()}  PR ${fixed.prUrl}`);
       console.log('');
       if (fixed.recording) {
