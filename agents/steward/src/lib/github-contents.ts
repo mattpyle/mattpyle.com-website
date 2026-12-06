@@ -253,26 +253,47 @@ export async function commitFilePaths(sha: string, repo: string = GITHUB_REPO): 
 }
 
 /**
+ * How {@link fastForwardBranch} waits for GitHub to see a commit it has just
+ * made. Mutable so a test can shorten it.
+ *
+ * Why: on 2026-12-05 (finding MP-172) GitHub answered 422 "Object does not exist"
+ * to a ref update whose commit `commitFiles` had created in the same second.
+ * `gh` maps every 422 to a non-retryable failure, so the activity failed for
+ * good on a lag that clears by itself.
+ */
+export const REF_UPDATE_SETTLE = { tries: 10, intervalMs: 1000 };
+
+/**
  * Moves `branch` to `sha` without `force`, so GitHub refuses unless `sha` is a
  * descendant of the current head. Returns false when it refuses for that reason
  * (the branch moved since the caller read it) and throws on any other failure.
+ *
+ * A 422 "Object does not exist" is GitHub not yet seeing the commit: the request
+ * is sent again, up to {@link REF_UPDATE_SETTLE} tries, then the error is thrown
+ * as retryable, so Temporal's retry policy runs the activity again. Every other
+ * 422 is thrown as before.
  */
 export async function fastForwardBranch(
   branch: string,
   sha: string,
   repo: string = GITHUB_REPO,
 ): Promise<boolean> {
-  try {
-    await gh(`/repos/${repo}/git/refs/heads/${encodeURIComponent(branch)}`, {
-      method: 'PATCH',
-      body: JSON.stringify({ sha, force: false }),
-    });
-    return true;
-  } catch (err) {
-    if (err instanceof ApplicationFailure && err.type === 'UnprocessableRequest' && /fast.?forward/i.test(err.message)) {
-      return false;
+  for (let i = 1; ; i++) {
+    try {
+      await gh(`/repos/${repo}/git/refs/heads/${encodeURIComponent(branch)}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ sha, force: false }),
+      });
+      return true;
+    } catch (err) {
+      const unprocessable = err instanceof ApplicationFailure && err.type === 'UnprocessableRequest';
+      if (unprocessable && /fast.?forward/i.test(err.message)) return false;
+      if (!unprocessable || !/object does not exist/i.test(err.message)) throw err;
+      if (i >= REF_UPDATE_SETTLE.tries) {
+        throw new Error(`GitHub did not see ${sha} after ${i} tries to move ${branch}: ${err.message}`);
+      }
+      await new Promise((resolve) => setTimeout(resolve, REF_UPDATE_SETTLE.intervalMs));
     }
-    throw err;
   }
 }
 

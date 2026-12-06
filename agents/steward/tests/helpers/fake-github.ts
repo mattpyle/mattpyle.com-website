@@ -101,6 +101,12 @@ export interface FakeGitHub {
   }>;
   /** Every ref update, in order. `force` is what the request asked for. */
   refUpdates: Array<{ branch: string; sha: string; force: boolean }>;
+  /**
+   * GitHub's lag after a Git Data write: the next `unseen` fast-forwards to a
+   * commit the fake holds answer 422 "Object does not exist", as the real API
+   * did on 2026-12-05.
+   */
+  refLag: { unseen: number };
   /** Commit messages per branch, oldest first, one per commit that landed. */
   history(branch: string): string[];
   /** Simulates another writer: one commit on `branch` that sets `path`. */
@@ -175,6 +181,7 @@ export function installFakeGitHub(options: FakeGitHubOptions = {}): FakeGitHub {
   const repos: string[] = [];
   const tree: FakeGitHub['tree'] = { truncated: new Set() };
   const refUpdates: FakeGitHub['refUpdates'] = [];
+  const refLag: FakeGitHub['refLag'] = { unseen: 0 };
 
   // Git Data model: a head per branch, and a snapshot of the tree behind every
   // commit sha, so a ref update can be checked for being a fast forward.
@@ -267,6 +274,10 @@ export function installFakeGitHub(options: FakeGitHubOptions = {}): FakeGitHub {
       }
       const target = snapshots.get(String(body.sha));
       if (!target || !branches.has(branch)) return response(422, { message: 'Object does not exist' });
+      if (refLag.unseen > 0) {
+        refLag.unseen--;
+        return response(422, { message: 'Object does not exist' });
+      }
       if (target.parent !== heads.get(branch)) {
         return response(422, { message: 'Update is not a fast forward' });
       }
@@ -637,6 +648,7 @@ export function installFakeGitHub(options: FakeGitHubOptions = {}): FakeGitHub {
     calls,
     repos,
     refUpdates,
+    refLag,
     history: (branch) => history.get(branch) ?? [],
     push(branch, path, text, message = `external push to ${path}`) {
       branches.get(branch)!.set(path, { text, sha: shaOf(text) });
