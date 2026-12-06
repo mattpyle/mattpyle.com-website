@@ -169,7 +169,7 @@ function commandsOf(history: { events?: proto.temporal.api.history.v1.IHistoryEv
   });
 }
 
-test('both modes issue the same commands: the proof flag changes what the activities are told, and nothing else', async () => {
+test(`a closed proof run's input and the loop's issue the same commands, and both are read as the loop's`, async () => {
   env = await createTestEnv();
   try {
     const inputs: FixWorkInput[] = [];
@@ -226,13 +226,13 @@ test('both modes issue the same commands: the proof flag changes what the activi
     assert.ok(scheduled[1].startsWith('EVENT_TYPE_ACTIVITY_TASK_SCHEDULED fixWork on steward-fix'), proof.join('\n'));
     assert.ok(proof.some((line) => line.startsWith('EVENT_TYPE_ACTIVITY_TASK_SCHEDULED fixPublish on steward-findings')), proof.join('\n'));
 
-    // What the mode changes is Work's input alone.
+    // The proof mode is gone (STW-762): a closed proof run's input is read as the loop's.
     const byId = (id: string) => inputs.find((input) => input.workflowId === id);
-    assert.deepEqual(byId(proofId), { ...INPUT, workflowId: proofId, baseSha: BASE_SHA }, 'a proof run sends Work no loop flag, so Work behaves as it did');
+    assert.deepEqual(byId(proofId), { ...INPUT, workflowId: proofId, loop: true, baseSha: BASE_SHA }, 'a proof input is read past');
     assert.deepEqual(byId(loopId), { ...INPUT, workflowId: loopId, loop: true, baseSha: BASE_SHA });
     assert.deepEqual(byId(afterId), { ...INPUT, workflowId: afterId, loop: true, afterPr: earlier, baseSha: BASE_SHA });
     // The base check takes the mode exactly as Work does, so both gates take the same branch.
-    assert.deepEqual(checks, [{ ...INPUT }, { ...INPUT, loop: true }, { ...INPUT, loop: true, afterPr: earlier }]);
+    assert.deepEqual(checks, [{ ...INPUT, loop: true }, { ...INPUT, loop: true }, { ...INPUT, loop: true, afterPr: earlier }]);
   } finally {
     await env.teardown();
   }

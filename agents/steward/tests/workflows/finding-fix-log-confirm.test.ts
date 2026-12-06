@@ -7,6 +7,7 @@ import { bounded, createTestEnv } from '../helpers/test-env.js';
 import { createFindingsWorkers } from '../helpers/findings-workers.js';
 import { workflowBundle } from '../helpers/workflow-bundle.js';
 import { skipVerdictMeasure } from '../helpers/verdict-measure.js';
+import { fixChildActivities } from '../helpers/fix-child.js';
 import { installFakeGitHub, type FakeGitHub } from '../helpers/fake-github.js';
 import { ORIGIN } from '../helpers/finding-fixtures.js';
 import { GOOD, findingText } from '../lib/fix-log-fixtures.js';
@@ -20,7 +21,7 @@ import {
   type FindingWorkflowInput,
   type FindingWorkflowResult,
 } from '../../src/workflows/finding.js';
-import { readFinding, readFixPr, type FixIssue, type FixPrOutcome, type WriteFindingVerificationInput } from '../../src/activities/findings.js';
+import { readFinding, readFixPr, type FixPrOutcome, type WriteFindingVerificationInput } from '../../src/activities/findings.js';
 import { mergeFixLogConfirmation, openFixLogConfirmation, readFixLogConfirmationChecks } from '../../src/activities/fix-log-confirm.js';
 import { entryData, entryFileText, entryPath, findingFacts } from '../../src/lib/fix-log-rules.js';
 import { findingWorkflowId, type FindingVerdict } from '../../src/lib/findings.js';
@@ -108,8 +109,7 @@ function activities(gh: FakeGitHub, production: { passes: boolean }, over: Recor
     readFixPr,
     readSiteAutoFix: async () => false,
     requestFixSlot: async () => ({ paths: [], dispatched: false }),
-    openFixIssue: async (): Promise<FixIssue> => ({ repo: SITE_REPO, number: 101, url: `https://github.com/${SITE_REPO}/issues/101`, reused: false }),
-    awaitFixPr: async () => ({ prUrl: PR, branch: 'claude/issue-101-x' }),
+    ...fixChildActivities({ prFor: () => PR }),
     writeFindingFix: async () => none,
     writeFindingVerdict: async () => none,
     writeFindingReturned: async () => none,

@@ -132,21 +132,24 @@ test('the console says where a fix park is; the resumed line says there is nothi
   assert.match(resumedLine(KEY, { stage: 'returned', attempt: 0 }), /writes the closed PR back again/);
 });
 
-test('findingWorkflow reaches the fix park only through these pure helpers, and nothing in it parks with a fix kind yet', async () => {
+test('findingWorkflow reaches the fix park only through these pure helpers, and parks at fix with the child kinds (STW-762)', async () => {
   const source = await fs.readFile(path.join(SRC, 'workflows', 'finding.ts'), 'utf8');
   assert.match(source, /fixParkResumeRefusal\(state\.parked\.stage\)/, 'resumeRefusal asks the helper');
   assert.match(source, /rejectedAtParkLine\(parkedAt, state\.prUrl\)/, 'rejectAtPark asks the helper');
-  assert.doesNotMatch(source, /stage: 'fix'/, 'no park call names the fix stage');
-  assert.doesNotMatch(source, /kind: 'fix-/, 'no park call names a fix kind');
-  assert.doesNotMatch(source, /openFixNotice|fixAttemptWorkflow/, 'the workflow calls neither the notice nor the child');
+  assert.match(source, /stage: 'fix'/, 'the child path parks at the fix stage');
+  assert.match(source, /executeChild\(fixAttemptWorkflow,/, 'the workflow starts the child');
 });
 
-test('no workflow file schedules the notice activity, and the notice is not in the activity index until one does', async () => {
+test('only findingWorkflow schedules the notice and the issue close, through proxies typed from their own module (STW-762)', async () => {
   const files = await fs.readdir(path.join(SRC, 'workflows'));
-  for (const file of files.filter((name) => name.endsWith('.ts'))) {
+  for (const file of files.filter((name) => name.endsWith('.ts') && name !== 'finding.ts')) {
     const text = await fs.readFile(path.join(SRC, 'workflows', file), 'utf8');
     assert.doesNotMatch(text, /openFixNotice|closeFixIssue/, file);
   }
+  const finding = await fs.readFile(path.join(SRC, 'workflows', 'finding.ts'), 'utf8');
+  assert.match(finding, /Pick<typeof findingsActivities, 'openFixNotice'>/);
+  assert.match(finding, /Pick<typeof findingsActivities, 'closeFixIssue'>/);
+  // The index does not export them; the proxies are typed from `activities/findings.ts` (record STW-766).
   const index = await fs.readFile(path.join(SRC, 'activities', 'index.ts'), 'utf8');
   assert.doesNotMatch(index, /openFixNotice|closeFixIssue/);
 });

@@ -22,12 +22,11 @@ import {
   closeConflictingFixPr,
   runningWorkflowIds,
   sendSlotRequest,
-  type AwaitFixPrInput,
-  type FixIssue,
   type FixPrOutcome,
-  type OpenFixIssueInput,
   type RequestFixSlotInput,
 } from '../../src/activities/findings.js';
+import type { FixBaseCheckInput, FixBaseCheckResult, FixPublishInput, FixWorkInput } from '../../src/activities/fix-attempt.js';
+import { workResult } from '../helpers/fix-child.js';
 import { dispatchWorkflowId, slotBlocker, type DispatchState } from '../../src/lib/fix-dispatch.js';
 import { parseFrontmatter } from '../../src/lib/frontmatter.js';
 import type { FindingVerdict } from '../../src/lib/findings.js';
@@ -99,15 +98,17 @@ interface Script {
 }
 
 /**
- * The activities. Issues are numbered from 101 in the order they open, and
- * issue n's PR is n + 300. `log` holds `issue:<key>`, `pr:<key>` and
- * `live:<key>` in the order they happened.
+ * The activities. Fix attempts are numbered from 101 in the order their fix
+ * child starts (STW-762), and attempt n's PR is n + 300. `log` holds
+ * `issue:<key>` when an attempt's child starts its base check, `pr:<key>` when
+ * Publish opens its PR, and `live:<key>`, in the order they happened.
  */
 function mocks(script: Script) {
   const log: string[] = [];
-  const issues: (OpenFixIssueInput & { number: number })[] = [];
-  const keyOfIssue = new Map<number, string>();
+  const issues: (FixBaseCheckInput & { number: number })[] = [];
   const keyOfPr = new Map<number, string>();
+  const numberOfBranch = new Map<string, number>();
+  const lastNumberOfKey = new Map<string, number>();
   const mergePolls: Record<number, number> = {};
   const prPolls: Record<number, number> = {};
 
@@ -129,21 +130,30 @@ function mocks(script: Script) {
       return { paths, dispatched: true };
     },
     runningWorkflowIds,
-    openFixIssue: async (input: OpenFixIssueInput): Promise<FixIssue> => {
-      const number = 101 + issues.length;
-      issues.push({ ...input, number });
-      keyOfIssue.set(number, input.key);
-      log.push(`issue:${input.key}`);
-      return { repo: SITE_REPO, number, url: `https://github.com/${SITE_REPO}/issues/${number}`, reused: false };
+    // The fix child (STW-762): the base check starts an attempt, Work writes its branch, Publish opens its PR.
+    fixBaseCheck: async (input: FixBaseCheckInput): Promise<FixBaseCheckResult> => {
+      if (Context.current().info.attempt === 1) {
+        const number = 101 + issues.length;
+        issues.push({ ...input, number });
+        lastNumberOfKey.set(input.key, number);
+        log.push(`issue:${input.key}`);
+      }
+      return { kind: 'green', sha: 'greensha' };
     },
-    awaitFixPr: async (input: AwaitFixPrInput) => {
-      const n = (prPolls[input.issueNumber] = (prPolls[input.issueNumber] ?? 0) + 1);
+    fixWork: async (input: FixWorkInput) => {
+      const branch = `steward/${input.workflowId}`;
+      numberOfBranch.set(branch, lastNumberOfKey.get(input.key) as number);
+      return workResult({ kind: 'branch', branch, commitSha: 'c', files: ['src/x.ts'], reused: false, pr: { title: 't', body: 'b' } });
+    },
+    fixPublish: async (input: FixPublishInput) => {
+      const attempt = numberOfBranch.get(input.branch) as number;
+      const n = (prPolls[attempt] = (prPolls[attempt] ?? 0) + 1);
       if (n <= (script.prPolls ?? 0)) throw ApplicationFailure.retryable('No PR yet.', 'FixPrNotOpen');
-      const number = input.issueNumber + 300;
-      const key = keyOfIssue.get(input.issueNumber) as string;
+      const number = attempt + 300;
+      const key = issues.find((i) => i.number === attempt)?.key as string;
       keyOfPr.set(number, key);
       log.push(`pr:${key}`);
-      return { prUrl: `https://github.com/${SITE_REPO}/pull/${number}`, branch: `claude/issue-${input.issueNumber}-x` };
+      return { prUrl: `https://github.com/${SITE_REPO}/pull/${number}` };
     },
     awaitFixPrMerge: script.realMerge
       ? awaitFixPrMerge
@@ -244,7 +254,7 @@ async function dispatchSignals(site: string): Promise<string[]> {
     });
 }
 
-test('two findings naming one path: the second waits at waiting-slot, and its issue opens after the first is live', async () => {
+test('two findings naming one path: the second waits at waiting-slot, and its fix starts after the first is live', async () => {
   const site = 'seq-site';
   const [a, b] = ['content-first--page', 'content-second--page'];
   const m = mocks({ paths: { [a]: ['src/shared.ts'], [b]: ['src/other.ts', 'src/shared.ts'] }, openPolls: { 401: 2 } });
@@ -256,7 +266,7 @@ test('two findings naming one path: the second waits at waiting-slot, and its is
     const waiting = await until(second, (s) => s.step === 'waiting-slot' && (s.slotPaths?.length ?? 0) > 0);
     assert.deepEqual(waiting.slotPaths, ['src/other.ts', 'src/shared.ts']);
     assert.deepEqual(slotBlocker(await dispatchState(site), second.workflowId), { key: a, path: 'src/shared.ts', held: true });
-    assert.deepEqual(m.log, [`issue:${a}`, `pr:${a}`], 'no issue for the second fix while the first is in flight');
+    assert.deepEqual(m.log, [`issue:${a}`, `pr:${a}`], 'no fix child for the second finding while the first is in flight');
 
     // One await through the time-skipping client, which lets the merge polls
     // run (see the file's docblock). The second run is granted only once the
@@ -278,27 +288,39 @@ test('two findings naming one path: the second waits at waiting-slot, and its is
   ]);
 });
 
-test('two findings naming different paths open their issues within the same PR poll', async () => {
+test('two findings naming different paths start their fixes within the same PR poll', async () => {
   const site = 'par-site';
   const [a, b] = ['content-left--page', 'content-right--page'];
-  // The PR wait retries every minute in real time here, so no PR opens during the test.
+  // Publish retries in real time here, so no PR opens during the test.
   const m = mocks({ paths: { [a]: ['src/left.ts'], [b]: ['src/right.ts'] }, prPolls: 1_000 });
 
   await withWorker(m.activities, async () => {
     const first = await startApproved(site, a);
     const second = await startApproved(site, b);
     const started = Date.now();
-    await until(first, (s) => Boolean(s.issueUrl));
-    await until(second, (s) => Boolean(s.issueUrl));
+    const children = [];
+    for (const handle of [first, second]) {
+      const s = await until(handle, (x) => x.step === 'fixing' && Boolean(x.fixWorkflowId));
+      // The run names its child just before the start: wait until the child exists.
+      const child = client.workflow.getHandle(s.fixWorkflowId as string);
+      for (const deadline = Date.now() + 20_000; ; ) {
+        if (await child.describe().then(() => true, () => false)) break;
+        if (Date.now() > deadline) assert.fail(`${s.fixWorkflowId} never started`);
+        await new Promise((r) => setTimeout(r, 50));
+      }
+      children.push(child);
+    }
+    // Both children reach Publish, each in its own retry backoff: both fixes are in flight at once.
+    for (const child of children) await untilBetweenAttempts(child, 'fixPublish');
     assert.ok(Date.now() - started < 20_000);
     assert.deepEqual([...m.log].sort(), [`issue:${a}`, `issue:${b}`]);
     assert.equal((await dispatchState(site)).holders.length, 2);
 
-    // A run that ends some other way gives its slot back. Cancelled between PR
-    // polls: a run closed mid-attempt stops the test server's time skipping
+    // A run that ends some other way gives its slot back, and cancels its child. Cancelled between
+    // Publish attempts: a run closed mid-attempt stops the test server's time skipping
     // for every later test (`untilBetweenAttempts`).
-    for (const handle of [first, second]) {
-      await untilBetweenAttempts(handle, 'awaitFixPr');
+    for (const [i, handle] of [first, second].entries()) {
+      await untilBetweenAttempts(children[i]!, 'fixPublish');
       await handle.cancel();
       await handle.result().catch(() => undefined);
     }
@@ -307,7 +329,7 @@ test('two findings naming different paths open their issues within the same PR p
   assert.deepEqual(signals.filter((s) => s.startsWith('slot-release')).sort(), [`slot-release ${a}#1 ended`, `slot-release ${b}#1 ended`]);
 });
 
-test('a PR GitHub answers as conflicting is closed naming the sibling, its slot released, and a second issue opens', async () => {
+test('a PR GitHub answers as conflicting is closed naming the sibling, its slot released, and a second fix child starts', async () => {
   const site = 'conflict-site';
   const key = 'agent-readiness-descriptor-read-only--mcp';
   const realFetch = globalThis.fetch;
@@ -357,11 +379,9 @@ test('a PR GitHub answers as conflicting is closed naming the sibling, its slot 
   assert.equal(posted.length, 1);
   assert.match(posted[0], /since https:\/\/github\.com\/.+\/pull\/390 merged, on `public\/\.well-known\/mcp-server`\./);
   assert.equal(m.issues.length, 2);
-  assert.equal(m.issues[0].supersedes, null);
-  assert.deepEqual(m.issues[1].supersedes, {
-    url: `https://github.com/${SITE_REPO}/issues/101`,
-    reason: `https://github.com/${SITE_REPO}/pull/401 conflicted with https://github.com/${SITE_REPO}/pull/390 and was closed; the fix is re-cut from the new master`,
-  });
+  assert.equal(m.issues[0].afterPr, undefined);
+  // The re-cut's child is given the closed conflicting PR, so its gate reads the file's `fixing` as approved.
+  assert.equal(m.issues[1].afterPr, `https://github.com/${SITE_REPO}/pull/401`);
   assert.equal(result.outcome, 'resolved');
   assert.equal(result.prUrl, `https://github.com/${SITE_REPO}/pull/402`);
   assert.equal(result.fixAttempts, 2, 'the re-cut is a second attempt, with no fix signal');

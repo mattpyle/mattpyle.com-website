@@ -6,7 +6,9 @@ import { fileURLToPath } from 'node:url';
 import type { TestWorkflowEnvironment } from '@temporalio/testing';
 import { Client, WorkflowNotFoundError } from '@temporalio/client';
 import { Worker } from '@temporalio/worker';
+import { QUEUE_FIX } from '../../src/config.js';
 import { bounded, createTestEnv } from '../helpers/test-env.js';
+import { fixChildActivities } from '../helpers/fix-child.js';
 import { workflowBundle } from '../helpers/workflow-bundle.js';
 import { skipVerdictMeasure } from '../helpers/verdict-measure.js';
 import { DEFECT_FINDING } from '../helpers/finding-fixtures.js';
@@ -17,12 +19,13 @@ import {
   type FindingState,
   type FindingWorkflowInput,
 } from '../../src/workflows/finding.js';
-import type { AwaitFixPrInput, FixIssue, FixPrOutcome, OpenFixIssueInput, WriteFindingReturnedInput } from '../../src/activities/findings.js';
+import type { FixPrOutcome, WriteFindingReturnedInput } from '../../src/activities/findings.js';
 
 /**
  * `steward finding fix`, the one fix path, against the time-skipping server:
  * the real `findingWorkflow` on `steward-findings` with mocked activities,
- * whose fix issue gets its PR at the first poll. The finding file and GitHub
+ * whose fix child (STW-762) opens its PR at once: the real
+ * `fixAttemptWorkflow` with the activities of `tests/helpers/fix-child.ts`. The finding file and GitHub
  * are in-memory maps behind `requestFix`'s deps.
  */
 
@@ -65,16 +68,13 @@ function fixingFile(prUrl: string): Record<string, unknown> {
 
 /**
  * `file` is the frontmatter the deps hand back; `text` is the body the gate
- * parses, by default the fixtures' defect with a cause and a measure. With
- * `sameIssue`, a new attempt comments on the last issue, as it does while
- * that issue is open (STW-742); without it, each attempt opens a new one.
+ * parses, by default the fixtures' defect with a cause and a measure.
  */
 function harness(
   key: string,
   file: Record<string, unknown>,
   prs: Record<string, 'open' | 'merged' | 'closed'> = {},
   text: string = DEFECT_FINDING,
-  opts: { sameIssue?: boolean } = {},
 ) {
   const files: Record<string, Record<string, unknown>> = { [findingPath(SITE, key)]: file };
   const said: string[] = [];
@@ -102,29 +102,14 @@ function harness(
     pollMs: 50,
   };
 
-  // The run's own activities: each issue's PR opens at the first poll and
+  // The run's own activities: each attempt's child opens its PR at once, and it
   // closes at the first merge poll, so the run returns to `waiting-fix`.
-  const issues: OpenFixIssueInput[] = [];
   const activities = {
     readSiteAutoFix: async () => false,
     // A cause with no path: the activity grants, and no dispatcher runs.
     requestFixSlot: async () => ({ paths: [], dispatched: false }),
-    openFixIssue: async (input: OpenFixIssueInput): Promise<FixIssue> => {
-      issues.push(input);
-      if (opts.sameIssue && input.supersedes) {
-        const number = Number(input.supersedes.url.split('/').pop());
-        activityCalls.push(`openFixIssue:${number}`);
-        return { repo: 'mattpyle/mattpyle.com-website', number, url: input.supersedes.url, reused: true, commented: true };
-      }
-      const number = 100 + issues.length;
-      activityCalls.push(`openFixIssue:${number}`);
-      return { repo: 'mattpyle/mattpyle.com-website', number, url: `https://github.com/mattpyle/mattpyle.com-website/issues/${number}`, reused: false };
-    },
-    // The Action's PR; once the run has taken it, the next one from the same issue.
-    awaitFixPr: async (input: AwaitFixPrInput) =>
-      input.excludePrUrls?.includes(ACTION_PR)
-        ? { prUrl: NEXT_PR, branch: `claude/issue-${input.issueNumber}-y` }
-        : { prUrl: ACTION_PR, branch: 'claude/issue-101-x' },
+    // The first attempt's PR, then the next one's.
+    ...fixChildActivities({ prFor: (n) => (n === 1 ? ACTION_PR : NEXT_PR), calls: activityCalls }),
     // The preview test reads the finding's checks first; this one has none, so the step is skipped.
     readFinding: async (_repo: string, findingFile: string) => ({
       path: findingFile,
@@ -151,7 +136,7 @@ function harness(
     },
   };
 
-  return { deps, said, returned, activityCalls, activities, issues };
+  return { deps, said, returned, activityCalls, activities };
 }
 
 async function withWorkers<T>(activities: object, fn: () => Promise<T>): Promise<T> {
@@ -161,7 +146,13 @@ async function withWorkers<T>(activities: object, fn: () => Promise<T>): Promise
     activities: skipVerdictMeasure(activities),
     taskQueue: FINDINGS,
   });
-  return await findingsWorker.runUntil(bounded(fn()));
+  // The fix child's Work, on its own queue as the hosted container runs it.
+  const fixWorker = await Worker.create({
+    connection: env.nativeConnection,
+    activities: { fixWork: (activities as { fixWork: unknown }).fixWork },
+    taskQueue: QUEUE_FIX,
+  });
+  return await fixWorker.runUntil(findingsWorker.runUntil(bounded(fn())));
 }
 
 async function closeRun(key: string): Promise<void> {
@@ -177,7 +168,7 @@ async function startedInput(key: string): Promise<FindingWorkflowInput> {
   return JSON.parse(Buffer.from(payload?.data as Uint8Array).toString('utf8')) as FindingWorkflowInput;
 }
 
-test('an approved finding with no lifecycle run gets one, with the verdict from the file, and its fix opens an issue', async () => {
+test('an approved finding with no lifecycle run gets one, with the verdict from the file, and its fix starts a child', async () => {
   const key = 'one-fix-path-approved--page';
   const h = harness(key, approvedFile());
   await withWorkers(h.activities, async () => {
@@ -191,17 +182,25 @@ test('an approved finding with no lifecycle run gets one, with the verdict from 
     assert.equal(input.branch, `fix/finding-${key}`);
 
     const reported: string[] = [];
-    const fixed = await followFix(requested, (url) => reported.push(url), { pollMs: 50 });
+    const children: string[] = [];
+    const fixed = await followFix(requested, (url) => reported.push(url), { pollMs: 50, onChild: (id) => children.push(id) });
     assert.equal(fixed.prUrl, ACTION_PR);
-    assert.equal(fixed.issueUrl, 'https://github.com/mattpyle/mattpyle.com-website/issues/101');
-    assert.deepEqual(reported, [fixed.issueUrl]);
+    assert.equal(fixed.issueUrl, null, 'the child path opens no issue');
+    assert.deepEqual(reported, []);
+    assert.equal(children.length, 1);
+    assert.match(children[0]!, /^fix-attempt\/mattpyle-com\/one-fix-path-approved--page\//);
 
     const state: FindingState = await requested.lifecycle.query(findingStateQuery);
     assert.equal(state.verdict?.source, 'file');
     assert.equal(state.verdict?.reason, 'Approved by Matt via steward finding approve.');
     // A verdict from the file writes nothing.
     assert.equal(h.activityCalls.includes('writeFindingVerdict'), false);
-    assert.deepEqual(h.activityCalls.slice(0, 2), ['openFixIssue:101', 'writeFindingFix']);
+    // `followFix` returns the PR as soon as the run holds it, before its record is written.
+    for (const deadline = Date.now() + 20_000; !h.activityCalls.includes('writeFindingFix'); ) {
+      if (Date.now() > deadline) assert.fail(`the fix record was never written: ${h.activityCalls.join(', ')}`);
+      await new Promise((r) => setTimeout(r, 50));
+    }
+    assert.deepEqual(h.activityCalls.slice(0, 4), ['fixBaseCheck', 'fixWork', 'fixPublish', 'writeFindingFix']);
     await closeRun(key);
   });
   assert.match(h.said.join('\n'), /started finding\/mattpyle-com\/one-fix-path-approved--page \(stop after resolved\)/);
@@ -344,38 +343,16 @@ test('an open lifecycle run waiting for a fix is signalled, not replaced', async
     const second = await requestFix(h.deps, SITE, key);
     assert.equal(second.started, false);
     assert.equal(second.lifecycle.workflowId, first.lifecycle.workflowId);
-    const reported: string[] = [];
-    const again = await followFix(second, (url) => reported.push(url), { pollMs: 50 });
-    assert.equal(again.prUrl, NEXT_PR, 'never the PR the last attempt took');
-    // The second attempt's issue is reported, and it names why the last one ended.
-    assert.deepEqual(reported, ['https://github.com/mattpyle/mattpyle.com-website/issues/102']);
-    assert.deepEqual(h.issues[1].supersedes, {
-      url: 'https://github.com/mattpyle/mattpyle.com-website/issues/101',
-      reason: `${ACTION_PR} closed unmerged`,
-    });
-    await closeRun(key);
-  });
-});
-
-test('a new attempt that comments on the same issue is reported as a comment, though the issue URL does not change', async () => {
-  const key = 'one-fix-path-same-issue--page';
-  const h = harness(key, approvedFile(), {}, DEFECT_FINDING, { sameIssue: true });
-  await withWorkers(h.activities, async () => {
-    const first = await requestFix(h.deps, SITE, key);
-    await followFix(first, () => undefined, { pollMs: 50 });
-    while ((await first.lifecycle.query(findingStateQuery)).step !== 'waiting-fix') {
-      await new Promise((r) => setTimeout(r, 50));
-    }
-    const second = await requestFix(h.deps, SITE, key);
-    assert.equal(second.priorIssueUrl, 'https://github.com/mattpyle/mattpyle.com-website/issues/101');
-    const reported: [string, boolean][] = [];
-    const again = await followFix(second, (url, commented) => reported.push([url, commented]), { pollMs: 50 });
-    assert.deepEqual(reported, [['https://github.com/mattpyle/mattpyle.com-website/issues/101', true]]);
-    assert.equal(again.issueUrl, 'https://github.com/mattpyle/mattpyle.com-website/issues/101');
+    const children: string[] = [];
+    const again = await followFix(second, () => undefined, { pollMs: 50, onChild: (id) => children.push(id) });
     assert.equal(again.prUrl, NEXT_PR, 'never the PR the last attempt took');
     const state: FindingState = await second.lifecycle.query(findingStateQuery);
-    assert.equal(state.issueAttempt, 2);
-    assert.equal(state.issueCommented, true);
+    assert.ok(second.priorFixWorkflowId, 'the first attempt named its child');
+    assert.equal(state.fixAttempts, 2);
+    // The attempt number in the ID keeps two attempts in one second apart (STW-762).
+    assert.deepEqual(children, [state.fixWorkflowId]);
+    assert.notEqual(state.fixWorkflowId, second.priorFixWorkflowId, 'the second child is reported, never the first');
+    assert.match(state.fixWorkflowId ?? '', /-2$/);
     await closeRun(key);
   });
 });

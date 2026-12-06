@@ -126,6 +126,8 @@ export interface FixRequested {
   priorIssueUrl: string | null;
   /** The run's PR before the signal, so the last attempt's is never taken for this one's. */
   priorPrUrl?: string | null;
+  /** The run's fix child before the signal (STW-762), so the last attempt's is never reported for this one's. */
+  priorFixWorkflowId?: string | null;
 }
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -327,13 +329,20 @@ export async function requestFix(deps: FindingFixDeps, site: string, key: string
     priorAttempts: state.fixAttempts ?? 0,
     priorIssueUrl: state.issueUrl ?? null,
     priorPrUrl: state.prUrl ?? null,
+    priorFixWorkflowId: state.fixWorkflowId ?? null,
   };
 }
 
 export interface FixFollowed {
   issueUrl: string | null;
-  /** Null only when `queued` is true. */
+  /** Null only when `queued` or `running` is set. */
   prUrl: string | null;
+  /**
+   * The fix child still running at the wait's end (STW-762), with its ID. Not a
+   * failure: the base check can wait three days for a green `master`, and Work
+   * up to three hours. `steward finding status` follows it from here.
+   */
+  running?: { fixWorkflowId: string };
   /**
    * True when the attempt sat at `waiting-slot` past the grace period: another
    * fix on the same path is in flight, and this one opens its issue once that
@@ -366,7 +375,7 @@ export interface FixFollowed {
 export async function followFix(
   requested: FixRequested,
   onIssue: (issueUrl: string, commented: boolean) => void,
-  opts: { waitMs?: number; pollMs?: number; slotGraceMs?: number } = {},
+  opts: { waitMs?: number; pollMs?: number; slotGraceMs?: number; onChild?: (fixWorkflowId: string) => void } = {},
 ): Promise<FixFollowed> {
   const waitMs = opts.waitMs ?? 65 * 60_000;
   const pollMs = opts.pollMs ?? 5000;
@@ -374,6 +383,7 @@ export async function followFix(
   const id = requested.lifecycle.workflowId;
   const deadline = Date.now() + waitMs;
   let reported: string | null = null;
+  let reportedChild: string | null = null;
   let slotSince: number | null = null;
 
   for (;;) {
@@ -389,6 +399,12 @@ export async function followFix(
         reported = state.issueUrl;
         onIssue(state.issueUrl, state.issueCommented === true);
       }
+      // The fix child of this attempt (STW-762), once the run names a new one.
+      const child = state.fixWorkflowId ?? null;
+      if (child && child !== (requested.priorFixWorkflowId ?? null) && child !== reportedChild) {
+        reportedChild = child;
+        opts.onChild?.(child);
+      }
       // Back at the fix wait with no error: the PR opened, and has closed since.
       if (state.step === 'waiting-fix' && state.lastFixError) {
         throw new Error(`The fix failed: ${state.lastFixError}`);
@@ -398,6 +414,11 @@ export async function followFix(
         if (Date.now() - slotSince > slotGraceMs) return { issueUrl: null, prUrl: null, queued: true };
         await sleep(pollMs);
         continue;
+      }
+      // The fix child's attempt parked with no pull request (STW-762): `state.prUrl` can be an earlier attempt's.
+      if (state.step === 'parked' && state.parked?.stage === 'fix') {
+        const notice = state.parked.noticeUrl ? ` Its notice: ${state.parked.noticeUrl}.` : '';
+        throw new Error(`The fix parked (${state.parked.kind}): ${state.parked.reason}${notice} The fix child was ${state.fixWorkflowId ?? 'not named'}.`);
       }
       if (state.step !== 'fixing') {
         if (!state.prUrl) throw new Error(`${id} is ${state.step} with no PR.`);
@@ -409,6 +430,11 @@ export async function followFix(
       }
     }
     if (Date.now() > deadline) {
+      // This attempt's child is still at work: a state, not a failure.
+      const child = state.fixWorkflowId ?? null;
+      if ((state.fixAttempts ?? 0) > requested.priorAttempts && state.step === 'fixing' && child && child !== (requested.priorFixWorkflowId ?? null)) {
+        return { issueUrl: null, prUrl: null, running: { fixWorkflowId: child } };
+      }
       throw new Error(`${id} has no PR after ${Math.round(waitMs / 60_000)} minutes. \`steward finding status\` shows the step.`);
     }
     await sleep(pollMs);

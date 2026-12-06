@@ -10,6 +10,7 @@ import { bounded, createLocalEnv } from '../helpers/test-env.js';
 import { createFindingsWorkers } from '../helpers/findings-workers.js';
 import { workflowBundle } from '../helpers/workflow-bundle.js';
 import { skipVerdictMeasure } from '../helpers/verdict-measure.js';
+import { fixChildActivities } from '../helpers/fix-child.js';
 import { installFakeGitHub, type FakeGitHub } from '../helpers/fake-github.js';
 import { DEFECT_FINDING, DEFECT_KEY, ORIGIN } from '../helpers/finding-fixtures.js';
 import {
@@ -26,7 +27,6 @@ import {
   readVerifyBlock,
   reportPreviewChecks,
   type AwaitFixPrMergeOptions,
-  type FixIssue,
   type FixPrOutcome,
 } from '../../src/activities/findings.js';
 import { BYPASS_SECRET_ENV, runFindingChecks } from '../../src/activities/verify-finding.js';
@@ -181,8 +181,7 @@ const activities = {
   reportPreviewChecks,
   readSiteAutoFix: async () => false,
   requestFixSlot: async () => ({ paths: [], dispatched: false }),
-  openFixIssue: async (): Promise<FixIssue> => ({ repo: SITE_REPO, number: 101, url: `https://github.com/${SITE_REPO}/issues/101`, reused: false }),
-  awaitFixPr: async () => ({ prUrl: PR, branch: 'claude/issue-101-x' }),
+  ...fixChildActivities({ prFor: () => PR }),
   writeFindingFix: async () => none,
   writeFindingVerdict: async () => none,
   writeFindingReturned: async () => none,
@@ -565,8 +564,10 @@ test('a PR merged over a failed last test hands that result to the verify child'
     gh.pulls[0].mergeSha = 'merge-501';
     await until(handle, 'the end of the verify', (s) => s.step === 'done' || s.step === 'parked');
     const history = await handle.fetchHistory();
-    const start = history.events?.find((e) => e.startChildWorkflowExecutionInitiatedEventAttributes)
-      ?.startChildWorkflowExecutionInitiatedEventAttributes;
+    // The fix child starts first (STW-762); the verify child is the one this reads.
+    const start = history.events?.find(
+      (e) => e.startChildWorkflowExecutionInitiatedEventAttributes?.workflowType?.name === 'verifyFindingWorkflow',
+    )?.startChildWorkflowExecutionInitiatedEventAttributes;
     const args = defaultPayloadConverter.fromPayload<{ previewAtMerge?: string }>(start?.input?.payloads?.[0] as any);
     assert.equal(args.previewAtMerge, 'check 2 of 2 fails on the preview; PR marked draft, at aaaaaaa');
   });

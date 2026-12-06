@@ -146,8 +146,6 @@ import {
 } from './lib/recheck-schedule.js';
 import { recheckWorkflowId, summariseRecheck } from './lib/findings-recheck.js';
 import { recheckFindingsWorkflow } from './workflows/recheck-findings.js';
-import { fixAttemptWorkflow } from './workflows/fix-attempt.js';
-import { fixAttemptWorkflowId } from './lib/fix-attempt.js';
 import { findingStateQuery, type FindingState, type FindingWorkflowResult } from './workflows/finding.js';
 import { dispatchStateQuery } from './workflows/fix-dispatch.js';
 import { dispatchWorkflowId, slotBlocker, waitingSlotLine, type DispatchState } from './lib/fix-dispatch.js';
@@ -2125,7 +2123,18 @@ finding
         console.log(`${at}parked at ${state.parked.stage} since ${state.parked.since} (${state.parked.kind}): ${state.parked.reason}`);
         console.log(`${at}moves it: ${state.parked.moves}`);
         if (state.parked.commentError) console.log(`${at}the PR comment was not posted: ${state.parked.commentError}`);
+        // The fix park (STW-762): its notice, and what stopped the notice or the daily read.
+        if (state.parked.noticeUrl) console.log(`${at}notice: ${state.parked.noticeUrl}`);
+        if (state.parked.noticeError) console.log(`${at}the notice was not opened: ${state.parked.noticeError}`);
+        if (state.parked.readError) console.log(`${at}the last daily read failed: ${state.parked.readError}`);
       }
+      // The fix child (STW-762): a person finds and cancels it here.
+      if (state.fixWorkflowId && (state.step === 'fixing' || state.step === 'parked' || state.step === 'waiting-fix')) {
+        const how = state.step === 'fixing' && !state.fixResult ? '  (running; cancel it to stop the fix)' : '';
+        console.log(`${at}fix child: ${state.fixWorkflowId}${how}`);
+        if (state.fixResult) console.log(`${at}fix child ended: ${state.fixResult}`);
+      }
+      if (state.issueClose) console.log(`${at}old fix issue: ${state.issueClose}`);
       if (state.waitNote) console.log(`${at}waiting past its bound: ${state.waitNote}`);
       if (state.verifyWorkflowId && (state.step === 'verifying' || state.step === 'parked')) {
         console.log(`${at}verify: ${state.verifyWorkflowId}`);
@@ -2286,37 +2295,11 @@ finding
   });
 
 finding
-  .command('fix-proof')
-  .argument('<key>', KEY_HELP, parseKeyArgument)
-  .option('--site <site>', 'site slug', parseFindingSlug('site'), FINDINGS_DEFAULT_SITE)
-  .description(
-    'Proof (STW-756): fix one proposed or approved defect with a fix attempt on the hosted worker, ending in a draft PR named as a proof. Starts the fix child with its proof flag. Writes nothing to the finding and runs beside its lifecycle workflow',
-  )
-  .action(async (typed: string, opts: { site: string }) => {
-    const key = await fullKey(opts.site, typed);
-    const c = await client();
-    try {
-      const workflowId = fixAttemptWorkflowId(opts.site, key, verifyStamp(new Date().toISOString()));
-      await c.workflow.start(fixAttemptWorkflow, {
-        workflowId,
-        taskQueue: QUEUE_FINDINGS,
-        args: [{ repo: ARGUS_REPO, site: opts.site, key, proof: true }],
-      });
-      console.log(`
-  started ${workflowId}
-  ${WEB_UI}/namespaces/${NAMESPACE}/workflows/${encodeURIComponent(workflowId)}
-`);
-    } finally {
-      await c.connection.close();
-    }
-  });
-
-finding
   .command('fix')
   .argument('<key>', KEY_HELP, parseKeyArgument)
   .option('--site <site>', 'site slug', parseFindingSlug('site'), FINDINGS_DEFAULT_SITE)
   .description(
-    'Fix an approved defect under its lifecycle workflow: it opens a GitHub issue, and claude-code-action answers with one PR. For sites without auto_fix, and for a retry',
+    'Fix an approved defect under its lifecycle workflow: it starts a fix child on the hosted worker, which opens one PR, or parks with one notice. For sites without auto_fix, and for a retry',
   )
   .action(async (typed: string, opts: { site: string }) => {
     const key = await fullKey(opts.site, typed);
@@ -2342,8 +2325,10 @@ finding
       const elapsed = () => paint(`${Math.round((Date.now() - started) / 1000)}s`.padStart(6), DIM);
       let fixed;
       try {
-        fixed = await followFix(requested, (issueUrl, commented) =>
-          console.log(`  ${elapsed()}  ${commented ? 'comment on issue' : 'issue'} ${issueUrl}`),
+        fixed = await followFix(
+          requested,
+          (issueUrl, commented) => console.log(`  ${elapsed()}  ${commented ? 'comment on issue' : 'issue'} ${issueUrl}`),
+          { onChild: (childId) => console.log(`  ${elapsed()}  fix child ${childId}`) },
         );
       } catch (err) {
         await c.connection.close();
@@ -2353,6 +2338,24 @@ finding
         console.log(`  ${elapsed()}  queued: another fix on the same path is in flight`);
         console.log('');
         console.log(`  The attempt goes to the fixer once that fix is live. \`steward finding status ${key}\` names the path and the fix.`);
+        console.log('');
+        return;
+      }
+      if (fixed.running) {
+        // STW-762: the child outlived the wait. Say what it waits for, from its pending activity.
+        const childId = fixed.running.fixWorkflowId;
+        const pending = (await c.workflow.getHandle(childId).describe()).raw.pendingActivities ?? [];
+        const names = pending.map((a) => a.activityType?.name ?? '');
+        const what = names.includes('fixBaseCheck')
+          ? 'the base check waits for CI to pass on the head of master (up to three days)'
+          : names.includes('fixWork')
+            ? 'Work is running the agent and the checks'
+            : names.includes('fixPublish')
+              ? 'Publish is opening the pull request'
+              : 'it is between steps';
+        console.log(`  ${elapsed()}  still running: fix child ${childId}`);
+        console.log('');
+        console.log(`  Not a failure: ${what}. \`steward finding status ${key}\` follows it; cancelling the child stops the fix.`);
         console.log('');
         return;
       }

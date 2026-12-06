@@ -6,6 +6,7 @@ import { bounded, createTestEnv } from '../helpers/test-env.js';
 import { createFindingsWorkers } from '../helpers/findings-workers.js';
 import { workflowBundle } from '../helpers/workflow-bundle.js';
 import { skipVerdictMeasure } from '../helpers/verdict-measure.js';
+import { fixChildActivities } from '../helpers/fix-child.js';
 import { installFakeGitHub, type FakeGitHub } from '../helpers/fake-github.js';
 import { DEFECT_FINDING, DEFECT_KEY, ORIGIN } from '../helpers/finding-fixtures.js';
 import {
@@ -21,7 +22,6 @@ import {
   readFinding,
   readVerifyBlock,
   reportPreviewChecks,
-  type FixIssue,
   type FixPrOutcome,
 } from '../../src/activities/findings.js';
 import { BYPASS_SECRET_ENV, runFindingChecks } from '../../src/activities/verify-finding.js';
@@ -142,16 +142,10 @@ const activities = {
   awaitPrPreview,
   runFindingChecks,
   reportPreviewChecks,
-  // The mocked rest: an issue, its PR, and a PR that closes unmerged.
+  // The mocked rest: the fix child, its PR, and a PR that closes unmerged.
   readSiteAutoFix: async () => false,
   requestFixSlot: async () => ({ paths: [], dispatched: false }),
-  openFixIssue: async (): Promise<FixIssue> => ({
-    repo: SITE_REPO,
-    number: 101,
-    url: `https://github.com/${SITE_REPO}/issues/101`,
-    reused: false,
-  }),
-  awaitFixPr: async () => ({ prUrl: PR, branch: 'claude/issue-101-x' }),
+  ...fixChildActivities({ prFor: () => PR }),
   writeFindingFix: async () => none,
   writeFindingVerdict: async () => none,
   writeFindingReturned: async () => none,

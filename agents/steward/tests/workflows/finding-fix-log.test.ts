@@ -7,6 +7,7 @@ import { bounded, createLocalEnv } from '../helpers/test-env.js';
 import { createFindingsWorkers } from '../helpers/findings-workers.js';
 import { workflowBundle } from '../helpers/workflow-bundle.js';
 import { skipVerdictMeasure } from '../helpers/verdict-measure.js';
+import { fixChildActivities } from '../helpers/fix-child.js';
 import { installFakeGitHub, type FakeGitHub } from '../helpers/fake-github.js';
 import { DEFECT_FINDING, DEFECT_KEY, ORIGIN } from '../helpers/finding-fixtures.js';
 import { SPELLING_FILES, GOOD, acceptingReviewer, reply } from '../lib/fix-log-fixtures.js';
@@ -17,7 +18,6 @@ import {
   readVerifyBlock,
   reportPreviewChecks,
   type AwaitFixPrMergeOptions,
-  type FixIssue,
   type FixPrOutcome,
 } from '../../src/activities/findings.js';
 import { PR_HEAD_SETTLE, commitFixLogEntry, draftFixLogEntryWith, type DraftFixLogEntryActivityInput } from '../../src/activities/fix-log.js';
@@ -191,8 +191,7 @@ function activities(model: { send: FixLogSend }, over: Record<string, unknown> =
     reportPreviewChecks,
     readSiteAutoFix: async () => false,
     requestFixSlot: async () => ({ paths: [], dispatched: false }),
-    openFixIssue: async (): Promise<FixIssue> => ({ repo: SITE_REPO, number: 101, url: `https://github.com/${SITE_REPO}/issues/101`, reused: false }),
-    awaitFixPr: async () => ({ prUrl: PR, branch: BRANCH }),
+    ...fixChildActivities({ prFor: () => PR }),
     writeFindingFix: async () => none,
     writeFindingVerdict: async () => none,
     writeFindingReturned: async () => none,

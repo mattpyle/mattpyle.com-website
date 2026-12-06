@@ -21,6 +21,8 @@ import {
 import type { FindingVerdict } from '../../src/lib/findings.js';
 import { parseFrontmatter } from '../../src/lib/frontmatter.js';
 import { DEFECT_FINDING, DEFECT_KEY, ORIGIN } from '../helpers/finding-fixtures.js';
+import { fixChildActivities } from '../helpers/fix-child.js';
+import { QUEUE_FIX } from '../../src/config.js';
 
 /**
  * A failure no retry mends parks a finding run (STW-689): the gate's verdict
@@ -75,7 +77,10 @@ function input(id: string, over: Partial<FindingWorkflowInput> = {}): FindingWor
 
 async function withWorker<T>(activities: Record<string, unknown>, fn: () => Promise<T>): Promise<T> {
   const worker = await Worker.create({ connection: env.nativeConnection, workflowBundle: await workflowBundle(), activities: { ...FIX_LOG_ENTRY_PRESENT, ...activities }, taskQueue: FINDINGS });
-  return await worker.runUntil(bounded(fn()));
+  // The fix child's Work (STW-762) runs on its own queue, as on the hosted worker.
+  if (!activities.fixWork) return await worker.runUntil(bounded(fn()));
+  const fix = await Worker.create({ connection: env.nativeConnection, activities: { fixWork: activities.fixWork }, taskQueue: QUEUE_FIX });
+  return await fix.runUntil(worker.runUntil(bounded(fn())));
 }
 
 function start(id: string, over: Partial<FindingWorkflowInput> = {}): Promise<Handle> {
@@ -303,8 +308,7 @@ test("a settings read refused for good in the fix wait parks at settings and pos
       readVerifyBlock: async () => ({ handoff: null, hasBlock: false, checks: [], source: 'finding' as const }),
       writeFindingVerdictMeasure: async () => ({ commitSha: null }),
       requestFixSlot: async () => ({ paths: [], dispatched: false }),
-      openFixIssue: async () => ({ repo: SITE_REPO, number: 102, url: `https://github.com/${SITE_REPO}/issues/102`, reused: false }),
-      awaitFixPr: async () => ({ prUrl: PR, branch: 'claude/issue-102-20261125-0000' }),
+      ...fixChildActivities({ prFor: () => PR }),
       writeFindingFix: async () => commit,
       awaitFixPrMerge: async () => ({ prUrl: PR, state: 'closed' as const }),
       writeFindingReturned: async () => commit,
@@ -316,7 +320,8 @@ test("a settings read refused for good in the fix wait parks at settings and pos
     async () => {
       const handle = await start('settings-lifecycle', { stopAfter: 'resolved', handoffPath: 'h.md', branch: 'fix/x', origin: ORIGIN });
       await handle.executeUpdate(verdictUpdate, { args: [APPROVE] });
-      await until(handle, (s) => s.step === 'waiting-fix' && s.issueUrl !== null && (s.fixAttempts ?? 0) === 1, 'the fix wait after the closed PR');
+      // A child's PR closed unmerged waits for a person, as an Action PR did (STW-762).
+      await until(handle, (s) => s.step === 'waiting-fix' && s.fixClosedUnmerged === true && (s.fixAttempts ?? 0) === 1, 'the fix wait after the closed PR');
       // The one time-skipping await: past the parked run's one-day read.
       await env.sleep('25 hours');
       const parked = await until(handle, (s) => s.step === 'parked', 'the park');
@@ -369,7 +374,7 @@ test('a durable call that ends on its bound is issued again, and the run does no
   assert.ok(markers(out.history).includes(FAILURE_PARKS_PATCH));
 });
 
-test('a durable call refused for good never reads the marker: the fix issue sends the run back to its fix wait', async () => {
+test('a durable call refused for good never reads the marker: the fix record write parks the run at record', async () => {
   let reads = 0;
   const out = await withWorker(
     {
@@ -379,20 +384,24 @@ test('a durable call refused for good never reads the marker: the fix issue send
       readVerifyBlock: async () => ({ handoff: null, hasBlock: false, checks: [], source: 'finding' as const }),
       writeFindingVerdictMeasure: async () => ({ commitSha: null }),
       requestFixSlot: async () => ({ paths: [], dispatched: false }),
-      openFixIssue: async () => {
+      ...fixChildActivities({ prFor: () => PR }),
+      // The child's PR is open; its record, a durable write, is refused for good (STW-762).
+      writeFindingFix: async () => {
         throw notFound();
       },
+      commentOnFixPr: async () => ({ posted: true }),
     },
     async () => {
       const handle = await start('permanent-durable', { stopAfter: 'resolved', handoffPath: 'h.md', branch: 'fix/x', origin: ORIGIN });
       await handle.executeUpdate(verdictUpdate, { args: [APPROVE] });
-      const state = await until(handle, (s) => s.step === 'waiting-fix' && (s.fixAttempts ?? 0) === 1, 'the fix wait');
+      const state = await until(handle, (s) => s.step === 'parked' && s.parked?.stage === 'record', 'the record park');
       const history = await handle.fetchHistory();
       await handle.terminate('test over');
       return { state, history };
     },
   );
-  assert.match(out.state.lastFixError ?? '', /404/);
+  assert.match(out.state.parked?.reason ?? '', /404/);
+  assert.equal(out.state.parked?.prUrl, PR);
   // Probe (2026-11-25): a `durable` that read the marker before testing the
   // bound recorded it here, and this line failed; reverted.
   assert.ok(!markers(out.history).includes(FAILURE_PARKS_PATCH), 'no failure-parks marker');
