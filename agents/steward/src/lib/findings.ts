@@ -1352,7 +1352,7 @@ export function parkComment(park: Pick<FindingPark, 'kind' | 'stage' | 'reason' 
  * both can carry the words.
  */
 export function breakMentions(text: string): string {
-  return text.replace(/@(?=claude)/gi, '@​');
+  return text.replace(/@(?=claude)/gi, '@\u200B');
 }
 
 /** The hidden line that ties a notice to one fix attempt, so a retried `openFixNotice` finds its own issue. */

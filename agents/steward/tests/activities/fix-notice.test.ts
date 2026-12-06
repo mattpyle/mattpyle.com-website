@@ -1,5 +1,8 @@
 import { test, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { ApplicationFailure } from '@temporalio/activity';
 import { installFakeGitHub, type FakeGitHub } from '../helpers/fake-github.js';
 import { DEFECT_FINDING, DEFECT_KEY } from '../helpers/finding-fixtures.js';
@@ -23,7 +26,8 @@ import {
 const REPO = 'mattpyle/argus';
 const SITE = 'mattpyle-com';
 const FINDING = `sites/${SITE}/findings/${DEFECT_KEY}.md`;
-const ZWSP = '​';
+const ZWSP = '\u200B';
+const SRC = fileURLToPath(new URL('../../src', import.meta.url));
 
 let fake: FakeGitHub | undefined;
 afterEach(() => {
@@ -90,6 +94,17 @@ test('@claude in a finding\'s title, a reason or a path comes out broken, in any
   assert.ok(issue.body.includes(`docs/@${ZWSP}claude-notes.md`), 'a changed path in the reason is broken too');
   assert.ok(issue.body.includes(`src/@${ZWSP}CLAUDE.md`));
   assert.ok(!/\n\s*and then/.test(issue.body.split('What happened:')[1]?.split('\n')[0] ?? ''), 'the reason is one line');
+});
+
+test('the zero-width space is written as an escape in the source and in this test, never as the invisible character', async () => {
+  // One character keeps a notice from starting the Action, and an editor or a formatter can drop a literal one without a visible diff.
+  const literal = String.fromCharCode(0x200b);
+  for (const file of [path.join(SRC, 'lib', 'findings.ts'), fileURLToPath(import.meta.url)]) {
+    const text = await fs.readFile(file, 'utf8');
+    assert.ok(!text.includes(literal), `${path.basename(file)} holds a literal U+200B`);
+  }
+  const source = await fs.readFile(path.join(SRC, 'lib', 'findings.ts'), 'utf8');
+  assert.ok(source.includes("'@\\u200B'"), 'breakMentions writes the escape');
 });
 
 test('breakMentions breaks every @claude and leaves other mentions and text alone', () => {
