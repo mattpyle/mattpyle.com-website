@@ -30,6 +30,8 @@ const BROWSER_ACTIVITIES = [
   // Not a browser: a model turn, which hangs the same way and for longer.
   ['../../src/workflows/fix-finding.ts', 'runFixer'],
   ['../../src/workflows/fix-finding.ts', 'generateHandoff'],
+  // A fix attempt's Work: the agent, its look's browser, and the checks.
+  ['../../src/workflows/fix-attempt.ts', 'fixWork'],
 ] as const;
 
 /**

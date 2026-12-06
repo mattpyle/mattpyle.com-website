@@ -1,0 +1,427 @@
+import { test, afterEach } from 'node:test';
+import assert from 'node:assert/strict';
+import { ApplicationFailure, CancelledFailure } from '@temporalio/activity';
+import { ActivityCancellationDetails } from '@temporalio/common';
+import { MockActivityEnvironment } from '@temporalio/testing';
+import { installFakeGitHub, type FakeGitHub } from '../helpers/fake-github.js';
+import { DEFECT_FINDING, DEFECT_KEY } from '../helpers/finding-fixtures.js';
+import { initialClaudeRunState } from '../../src/lib/fixer.js';
+import type { ClaudeOutcome, ClaudeRunOptions } from '../../src/lib/claude-runner.js';
+import { FIX_KEY_ENV, FIX_WORKDIR, fixAttemptBranch } from '../../src/lib/fix-attempt.js';
+import {
+  AGENT_STALL_MS,
+  PART_BOUNDS_MS,
+  cleanUpFixer,
+  fixPublish,
+  work,
+  type FixWorkDeps,
+  type FixWorkInput,
+  type FixWorkResult,
+  type ShellResult,
+  type WorkOutcome,
+} from '../../src/activities/fix-attempt.js';
+
+/**
+ * A fix attempt's activities (STW-756) against the fake GitHub, with `sudo` and
+ * Claude Code stood in for. Work's path to a branch, each outcome it returns,
+ * each failure it retries, each fault it does not, its cleanup on every
+ * ending, its heartbeat and its records; then Publish.
+ */
+
+const SITE = 'mattpyle-com';
+const FINDING_PATH = `sites/${SITE}/findings/${DEFECT_KEY}.md`;
+const WORKFLOW_ID = `fix-attempt/${SITE}/${DEFECT_KEY}/2026-12-05T091200Z`;
+const INPUT: FixWorkInput = { repo: 'mattpyle/argus', site: SITE, key: DEFECT_KEY, workflowId: WORKFLOW_ID };
+const BRANCH = fixAttemptBranch(WORKFLOW_ID);
+const CHANGED_PATH = 'src/pages/changelog/[slug].astro';
+const CHANGED_TEXT = 'const fixed = true;\n';
+const MODEL = 'claude-fix-test';
+// Built at run time: the gitleaks job scans full history for token-shaped literals.
+const TOKEN = ['stand', 'in', 'model', 'key', 'value'].join('-');
+const CLEANUP_LAST = `rm -rf ${FIX_WORKDIR}`;
+const KILL_ALL = "node -e try { process.kill(-1, 'SIGKILL') } catch {}";
+
+let fake: FakeGitHub | undefined;
+let restoreFetch: (() => void) | undefined;
+afterEach(() => {
+  restoreFetch?.();
+  restoreFetch = undefined;
+  fake?.restore();
+  fake = undefined;
+});
+
+/** The fake GitHub with the finding on the findings repository's `main`, and every blob text written. */
+function github(finding: string = DEFECT_FINDING): { fake: FakeGitHub; blobs: string[] } {
+  fake = installFakeGitHub({ seed: { 'README.md': 'site\n' } });
+  fake.branches.set('main', new Map([[FINDING_PATH, { text: finding, sha: 'finding-sha' }]]));
+  const blobs: string[] = [];
+  const inner = globalThis.fetch;
+  globalThis.fetch = (async (input: any, init?: RequestInit) => {
+    const url = new URL(typeof input === 'string' ? input : input.url);
+    if (url.pathname.endsWith('/git/blobs') && init?.body) {
+      blobs.push(Buffer.from(JSON.parse(String(init.body)).content, 'base64').toString('utf8'));
+    }
+    return inner(input, init);
+  }) as typeof fetch;
+  restoreFetch = () => {
+    globalThis.fetch = inner;
+  };
+  return { fake, blobs };
+}
+
+interface Scripted {
+  /** Exit code of `sudo -n -u fixer true`. */
+  sudo?: number;
+  /** Exit code of one command, by its line, such as `npm ci` or `npm run check`. */
+  exits?: Record<string, number>;
+  /** What the agent leaves in the tree, as porcelain `-z` output. Empty means nothing. */
+  porcelain?: string;
+  /** A file's text as `cat` prints it. */
+  text?: string;
+  /** Changed paths that are symbolic links. */
+  links?: string[];
+  /** The agent's outcome, over a clean finish. */
+  agent?: Partial<Omit<ClaudeOutcome, 'state'>> & { state?: Partial<ClaudeOutcome['state']> };
+  /** The agent waits for its signal, as a long run would. */
+  agentWaits?: boolean;
+}
+
+/** Stand-ins for `sudo` and Claude Code that record each call. */
+function deps(script: Scripted = {}, env: NodeJS.ProcessEnv = { [FIX_KEY_ENV]: TOKEN }) {
+  const calls: string[] = [];
+  const claudeRuns: ClaudeRunOptions[] = [];
+  let agentRan = false;
+  let reading = 0;
+  let agentStarted!: () => void;
+  const agentRunning = new Promise<void>((resolve) => (agentStarted = resolve));
+  const ok = (stdout = ''): ShellResult => ({ exitCode: 0, stdout, output: stdout, timedOut: false });
+  const d: FixWorkDeps = {
+    env,
+    model: MODEL,
+    workerPid: 4321,
+    now: () => Date.now(),
+    async fixer(command, args) {
+      const line = [command, ...args].join(' ');
+      calls.push(line);
+      if (command === 'true') return { exitCode: script.sudo ?? 0, stdout: '', output: script.sudo ? 'sudo: a password is required' : '', timedOut: false };
+      if (command === 'node' && args[1]?.includes('envNames')) {
+        return ok(JSON.stringify({ envNames: ['HOME', 'PATH'], pid1Environ: false, workerEnviron: false }));
+      }
+      const scripted = script.exits?.[line];
+      if (scripted !== undefined && scripted !== 0) return { exitCode: scripted, stdout: '', output: `${line} failed here`, timedOut: false };
+      if (command === 'git' && args[0] === 'status') return ok(agentRan ? script.porcelain ?? ` M ${CHANGED_PATH}\0` : '');
+      if (command === 'test' && args[0] === '-L') return { exitCode: script.links?.includes(args[1]) ? 0 : 1, stdout: '', output: '', timedOut: false };
+      if (command === 'cat') return ok(script.text ?? CHANGED_TEXT);
+      return ok();
+    },
+    async claude(options): Promise<ClaudeOutcome> {
+      claudeRuns.push(options);
+      agentRan = true;
+      agentStarted();
+      const useLook = (id: string, label: string) =>
+        JSON.stringify({ type: 'assistant', message: { content: [{ type: 'tool_use', id, name: 'Bash', input: { command: `npm run look -- --label ${label} /changelog/` } }] } });
+      const looked = (id: string) => JSON.stringify({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: id, is_error: false, content: 'ok' }] } });
+      options.onLine?.(useLook('l1', 'before'));
+      options.onLine?.(looked('l1'));
+      options.onLine?.(useLook('l2', 'after'));
+      options.onLine?.(looked('l2'));
+      options.onActivity?.(`Bash npm test ${TOKEN}`);
+      if (script.agentWaits) {
+        await new Promise<void>((resolve) => {
+          if (options.signal.aborted) resolve();
+          else options.signal.addEventListener('abort', () => resolve(), { once: true });
+        });
+        return { exitCode: -1, cancelled: true, timedOut: false, stalled: false, state: initialClaudeRunState(), stderrTail: '' };
+      }
+      const { state, ...rest } = script.agent ?? {};
+      return {
+        exitCode: 0,
+        cancelled: false,
+        timedOut: false,
+        stalled: false,
+        stderrTail: '',
+        ...rest,
+        state: { ...initialClaudeRunState(), finalMessage: 'Fixed the dates.', isError: false, model: MODEL, numTurns: 4, costUsd: 0.42, ...state },
+      };
+    },
+    async memory() {
+      reading += 1;
+      return { current: 1_000_000 * reading, anon: 600_000 * reading, file: 400_000 * reading };
+    },
+  };
+  return { deps: d, calls, claudeRuns, agentRunning };
+}
+
+function mock(): { env: MockActivityEnvironment; beats: unknown[] } {
+  const env = new MockActivityEnvironment();
+  const beats: unknown[] = [];
+  env.on('heartbeat', (details: unknown) => beats.push(details));
+  return { env, beats };
+}
+
+const run = (d: FixWorkDeps): Promise<FixWorkResult> => mock().env.run(() => work(INPUT, d));
+
+async function rejects(promise: Promise<unknown>, type: string, nonRetryable: boolean): Promise<ApplicationFailure> {
+  const err = await promise.then(
+    () => assert.fail(`expected ${type}`),
+    (e: unknown) => e,
+  );
+  assert.ok(err instanceof ApplicationFailure, `expected an ApplicationFailure, got ${String(err)}`);
+  assert.equal(err.type, type);
+  assert.equal(err.nonRetryable, nonRetryable, `${type} ${nonRetryable ? 'must not' : 'must'} be retried`);
+  return err;
+}
+
+function outcomeOf<K extends WorkOutcome['kind']>(result: FixWorkResult, kind: K): Extract<WorkOutcome, { kind: K }> {
+  assert.equal(result.outcome.kind, kind, JSON.stringify(result.outcome));
+  return result.outcome as Extract<WorkOutcome, { kind: K }>;
+}
+
+test('Work runs as fixer, writes the commit and its branch as the App, opens no pull request, and cleans up', async () => {
+  const { fake, blobs } = github();
+  const { deps: d, calls, claudeRuns } = deps();
+  const { env, beats } = mock();
+  const result = await env.run(() => work(INPUT, d));
+
+  const outcome = outcomeOf(result, 'branch');
+  assert.equal(outcome.branch, BRANCH);
+  assert.equal(outcome.reused, false);
+  assert.deepEqual(outcome.files, [CHANGED_PATH]);
+  assert.match(outcome.pr.title, /^Proof: /);
+  assert.match(outcome.pr.body, /^Proof, not for merge\./);
+  assert.ok(outcome.pr.body.includes('| `npm test` | 0 |'), outcome.pr.body);
+  assert.deepEqual(blobs, [CHANGED_TEXT], 'the commit holds the text the agent left');
+  assert.ok(fake.branches.has(BRANCH), 'the branch is written');
+  assert.equal(fake.pulls.length, 0, 'Publish opens the pull request, not Work');
+  assert.ok(!JSON.stringify(result).includes(CHANGED_TEXT), "no file's content is in the result");
+
+  assert.deepEqual(result.checks.map((check) => [check.command, check.exitCode]), [['npm test', 0], ['npm run check', 0]]);
+  assert.equal(result.model, MODEL);
+  assert.equal(result.claude?.costUsd, 0.42);
+  assert.deepEqual(result.agentEnvNames, [FIX_KEY_ENV, 'PATH']);
+
+  // The clone: git config core.fileMode false before the install (record STW-755).
+  const init = calls.indexOf('git init -q');
+  const fileMode = calls.indexOf('git config core.fileMode false');
+  assert.ok(init >= 0 && fileMode > init && calls.indexOf('npm ci') > fileMode, calls.join('\n'));
+  // Checks before refusals: the files are read after the checks passed.
+  assert.ok(calls.indexOf(`cat -- ${CHANGED_PATH}`) > calls.indexOf('npm run check'));
+  assert.equal(calls[calls.length - 1], CLEANUP_LAST, 'the clone is removed at the end');
+  // The key's life ends with the agent part: every fixer process is stopped before the tree is read.
+  const sync = calls.indexOf('npx astro sync');
+  const status = calls.indexOf('git status --porcelain=v1 -z --untracked-files=all');
+  const stops = calls.map((line, i) => (line === KILL_ALL ? i : -1)).filter((i) => i >= 0);
+  assert.ok(stops.some((i) => i > sync && i < status), `a stop between the agent and git status: ${calls.join(' | ')}`);
+  assert.equal(stops.length, 3, 'at the start, after the agent, and at the end');
+
+  // The agent: as fixer, on the configured model, with the image's Chromium for look.
+  assert.equal(claudeRuns.length, 1);
+  const argv = claudeRuns[0].argv;
+  assert.deepEqual(argv.slice(0, 10), ['-n', '-u', 'fixer', '-H', '--', 'env', '-C', FIX_WORKDIR, 'CHROME_PATH=/usr/bin/chromium', 'claude']);
+  assert.equal(argv[argv.indexOf('--model') + 1], MODEL);
+  assert.deepEqual(Object.keys(claudeRuns[0].env).sort(), [FIX_KEY_ENV, 'PATH']);
+  assert.equal(claudeRuns[0].timeoutMs, PART_BOUNDS_MS.agent);
+  assert.equal(claudeRuns[0].stallMs, AGENT_STALL_MS);
+
+  // The records: both looks, and each part's time and peaks, anon apart from file.
+  assert.deepEqual(result.looks.map((look) => [look.label, look.ok]), [['before', true], ['after', true]]);
+  assert.deepEqual(result.parts.map((part) => part.part), ['prepare', 'agent', 'checks', 'refusals', 'commit']);
+  for (const part of result.parts.slice(0, 3)) {
+    assert.ok(part.peakAnon !== null && part.peakFile !== null && part.peakCurrent !== null, `${part.part} has its peaks`);
+    assert.ok(part.peakAnon! < part.peakCurrent!, 'process memory is apart from page cache');
+  }
+
+  // The heartbeat names the part, and never the key.
+  const parts = new Set(beats.map((beat) => (beat as { part: string }).part));
+  for (const part of ['prepare', 'agent', 'checks', 'refusals', 'commit']) assert.ok(parts.has(part), `a heartbeat named ${part}`);
+  assert.ok(!JSON.stringify(beats).includes(TOKEN), 'no heartbeat holds the key');
+});
+
+test('every bound of a part ends before Work\'s 60-minute start-to-close timeout', () => {
+  const sum = PART_BOUNDS_MS.clone + PART_BOUNDS_MS.install + PART_BOUNDS_MS.sync + PART_BOUNDS_MS.agent + 2 * PART_BOUNDS_MS.check;
+  assert.equal(sum, 59 * 60_000);
+});
+
+test('a retry after an earlier attempt wrote the branch returns it, and runs nothing as fixer', async () => {
+  const { fake } = github();
+  fake.branches.set(BRANCH, new Map());
+  fake.push(BRANCH, CHANGED_PATH, CHANGED_TEXT, 'the earlier attempt');
+  const { deps: d, calls, claudeRuns } = deps();
+  const outcome = outcomeOf(await run(d), 'branch');
+  assert.equal(outcome.reused, true);
+  assert.deepEqual(calls, []);
+  assert.equal(claudeRuns.length, 0);
+});
+
+test('a failed check is the outcome checks-failed, with the check named, and nothing is committed', async () => {
+  const { fake, blobs } = github();
+  const { deps: d, calls } = deps({ exits: { 'npm run check': 1 } });
+  const outcome = outcomeOf(await run(d), 'checks-failed');
+  assert.equal(outcome.check, 'npm run check');
+  assert.match(outcome.tail, /npm run check failed here/);
+  assert.deepEqual(blobs, []);
+  assert.ok(!fake.branches.has(BRANCH));
+  assert.equal(calls[calls.length - 1], CLEANUP_LAST);
+});
+
+test('an agent that changed nothing is the outcome no-change, and no check runs', async () => {
+  github();
+  const { deps: d, calls } = deps({ porcelain: '' });
+  outcomeOf(await run(d), 'no-change');
+  assert.ok(!calls.includes('npm test'));
+});
+
+test('a stalled agent is the outcome agent-failed, not a retry', async () => {
+  github();
+  const { deps: d } = deps({ agent: { exitCode: -1, stalled: true } });
+  assert.match(outcomeOf(await run(d), 'agent-failed').reason, /said nothing/);
+});
+
+test('a refusal is the outcome refused, after the checks and before anything is committed', async () => {
+  const cases: Array<{ name: string; script: Scripted; reason: RegExp }> = [
+    { name: 'a change under .github/', script: { porcelain: ` M ${CHANGED_PATH}\0?? .github/workflows/ci.yml\0` }, reason: /under \.github\// },
+    { name: 'a deleted file', script: { porcelain: ` D ${CHANGED_PATH}\0` }, reason: /deleted, renamed/ },
+    { name: 'a symbolic link', script: { porcelain: '?? notes.md\0', links: ['notes.md'] }, reason: /notes\.md is a symbolic link/ },
+    { name: 'a binary file', script: { text: 'a\0b' }, reason: /is binary/ },
+    { name: 'the model key in a file', script: { text: `const leaked = '${TOKEN}';\n` }, reason: /contains Steward's model key/ },
+  ];
+  for (const each of cases) {
+    const { blobs } = github();
+    const { deps: d, calls } = deps(each.script);
+    const result = await run(d);
+    assert.match(outcomeOf(result, 'refused').reason, each.reason, each.name);
+    assert.ok(calls.includes('npm run check'), `${each.name}: the checks ran first`);
+    assert.deepEqual(blobs, [], `${each.name}: nothing was committed`);
+    assert.ok(!JSON.stringify(result).includes(TOKEN), `${each.name}: no part of the key is in the result`);
+    assert.equal(calls[calls.length - 1], CLEANUP_LAST);
+    restoreFetch?.();
+    fake?.restore();
+  }
+  restoreFetch = undefined;
+  fake = undefined;
+});
+
+test('a finding the gate refuses is the outcome refused, not a fault, and nothing runs as fixer', async () => {
+  github(DEFECT_FINDING.replace(/^status: .*$/m, 'status: resolved'));
+  const { deps: d, calls, claudeRuns } = deps();
+  assert.match(outcomeOf(await run(d), 'refused').reason, /status is resolved/);
+  assert.deepEqual(calls, []);
+  assert.equal(claudeRuns.length, 0);
+});
+
+test('a check the kernel kills is a retry, not checks-failed; a check stopped at its own bound is checks-failed', async () => {
+  github();
+  for (const code of [-1, 137]) {
+    const killed = deps({ exits: { 'npm test': code } });
+    await rejects(run(killed.deps), 'CheckKilled', false);
+    assert.equal(killed.calls[killed.calls.length - 1], CLEANUP_LAST);
+  }
+  const bounded = deps();
+  const inner = bounded.deps.fixer;
+  bounded.deps.fixer = async (command, args, opts) => {
+    if (command === 'npm' && args[0] === 'test') return { exitCode: -1, stdout: '', output: 'stopped', timedOut: true };
+    return inner(command, args, opts);
+  };
+  assert.equal(outcomeOf(await run(bounded.deps), 'checks-failed').timedOut, true);
+});
+
+test('the faults are not retried: no key, sudo refused, a refused key, unreadable changes', async () => {
+  github();
+  const noKey = deps({}, {});
+  await rejects(run(noKey.deps), 'KeyMissing', true);
+  assert.deepEqual(noKey.calls, []);
+
+  const sudo = deps({ sudo: 1 });
+  assert.match((await rejects(run(sudo.deps), 'SudoRefused', true)).message, /a password is required/);
+  assert.deepEqual(sudo.calls, ['true']);
+
+  const key = deps({ agent: { exitCode: 1, state: { isError: true, finalMessage: 'Invalid API key · Please run /login' } } });
+  await rejects(run(key.deps), 'KeyRejected', true);
+  assert.equal(key.calls[key.calls.length - 1], CLEANUP_LAST);
+
+  const status = deps({ exits: { 'git status --porcelain=v1 -z --untracked-files=all': 128 } });
+  await rejects(run(status.deps), 'ChangesUnreadable', true);
+});
+
+test('the retried failures: the clone, the install, the model API and a killed agent', async () => {
+  github();
+  const clone = deps();
+  const inner = clone.deps.fixer;
+  clone.deps.fixer = async (command, args, opts) => {
+    if (command === 'git' && args[0] === 'fetch') return { exitCode: 128, stdout: '', output: 'fatal: unable to access', timedOut: false };
+    return inner(command, args, opts);
+  };
+  await rejects(run(clone.deps), 'CloneFailed', false);
+  assert.equal(clone.calls[clone.calls.length - 1], CLEANUP_LAST);
+
+  const install = deps({ exits: { 'npm ci': 1 } });
+  await rejects(run(install.deps), 'InstallFailed', false);
+  assert.equal(install.calls[install.calls.length - 1], CLEANUP_LAST);
+
+  const api = deps({ agent: { exitCode: 1, state: { isError: true, finalMessage: 'API Error: 529 {"type":"overloaded_error"}' } } });
+  await rejects(run(api.deps), 'ModelApiFailed', false);
+
+  const killed = deps({ agent: { exitCode: -1 } });
+  await rejects(run(killed.deps), 'AgentKilled', false);
+  assert.equal(killed.calls[killed.calls.length - 1], CLEANUP_LAST);
+});
+
+test('a cancel a person requested stops the agent, cleans up, and ends Work cancelled', async () => {
+  github();
+  const { deps: d, calls, agentRunning } = deps({ agentWaits: true });
+  const { env } = mock();
+  const running = env.run(() => work(INPUT, d));
+  await agentRunning;
+  env.cancel('CANCELLED', new ActivityCancellationDetails({ cancelRequested: true }));
+  const err = await running.then(
+    () => assert.fail('expected a cancellation'),
+    (e: unknown) => e,
+  );
+  assert.ok(err instanceof CancelledFailure, String(err));
+  assert.ok(calls.includes(CLEANUP_LAST));
+  assert.equal(calls[calls.length - 1], CLEANUP_LAST);
+  assert.equal(calls[calls.length - 2], "node -e try { process.kill(-1, 'SIGKILL') } catch {}", 'every fixer process is stopped first');
+});
+
+test('a worker that stops during Work cleans up and fails the attempt as a retry', async () => {
+  github();
+  const { deps: d, calls, agentRunning } = deps({ agentWaits: true });
+  const { env } = mock();
+  const running = env.run(() => work(INPUT, d));
+  await agentRunning;
+  env.cancel('WORKER_SHUTDOWN', new ActivityCancellationDetails({ workerShutdown: true }));
+  const err = await rejects(running, 'WorkStopped', false);
+  assert.match(err.message, /WORKER_SHUTDOWN/);
+  assert.equal(calls[calls.length - 1], CLEANUP_LAST);
+});
+
+test('the worker\'s startup cleanup stops fixer processes and removes the clone, and does nothing where fixer is absent', async () => {
+  const seen: string[] = [];
+  const fixer: FixWorkDeps['fixer'] = async (command, args) => {
+    seen.push([command, ...args].join(' '));
+    return { exitCode: 0, stdout: '', output: '', timedOut: false };
+  };
+  assert.equal(await cleanUpFixer(fixer), 'cleaned');
+  assert.deepEqual(seen, ['true', "node -e try { process.kill(-1, 'SIGKILL') } catch {}", CLEANUP_LAST]);
+
+  const absent: string[] = [];
+  const refused: FixWorkDeps['fixer'] = async (command, args) => {
+    absent.push([command, ...args].join(' '));
+    return { exitCode: 1, stdout: '', output: 'sudo: unknown user fixer', timedOut: false };
+  };
+  assert.equal(await cleanUpFixer(refused), 'no fixer user');
+  assert.deepEqual(absent, ['true']);
+});
+
+test('Publish opens a draft pull request for the branch, and a repeat finds the open one', async () => {
+  const { fake } = github();
+  fake.branches.set(BRANCH, new Map());
+  fake.push(BRANCH, CHANGED_PATH, CHANGED_TEXT, 'Work');
+  const input = { branch: BRANCH, pr: { title: 'Proof: a title', body: 'Proof, not for merge.' } };
+  const first = await new MockActivityEnvironment().run(() => fixPublish(input));
+  const second = await new MockActivityEnvironment().run(() => fixPublish(input));
+  assert.equal(first.prUrl, second.prUrl);
+  assert.equal(fake.pulls.length, 1);
+  assert.equal(fake.pulls[0].draft, true);
+  assert.equal(fake.pulls[0].head, BRANCH);
+});

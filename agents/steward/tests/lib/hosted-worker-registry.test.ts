@@ -9,13 +9,13 @@ import {
   HOSTED_FINDINGS_ACTIVITY_CONCURRENCY,
   HOSTED_FINDINGS_CHECKS_ACTIVITY_CONCURRENCY,
   HOSTED_FINDINGS_WATCH_ACTIVITY_CONCURRENCY,
-  HOSTED_FIX_EXPERIMENT_ACTIVITY_CONCURRENCY,
+  HOSTED_FIX_ACTIVITY_CONCURRENCY,
   QUEUE_AUDIT,
   QUEUE_AUDIT_FAST,
   QUEUE_FINDINGS,
   QUEUE_FINDINGS_CHECKS,
   QUEUE_FINDINGS_WATCH,
-  QUEUE_FIX_EXPERIMENT,
+  QUEUE_FIX,
 } from '../../src/config.js';
 import { hostedRegistry } from '../../src/hosted-registry.js';
 
@@ -95,6 +95,7 @@ const FINDINGS_ACTIVITIES = [
   'openFixLogConfirmation',
   'readFixLogConfirmationChecks',
   'mergeFixLogConfirmation',
+  'fixPublish',
 ];
 
 /** The registry entry for a queue, found by name so a test names the queue it is about. */
@@ -156,7 +157,7 @@ test('each queue takes its own cap from the registry, never the SDK default of 1
       [QUEUE_FINDINGS, HOSTED_FINDINGS_ACTIVITY_CONCURRENCY],
       [QUEUE_FINDINGS_WATCH, HOSTED_FINDINGS_WATCH_ACTIVITY_CONCURRENCY],
       [QUEUE_FINDINGS_CHECKS, HOSTED_FINDINGS_CHECKS_ACTIVITY_CONCURRENCY],
-      [QUEUE_FIX_EXPERIMENT, HOSTED_FIX_EXPERIMENT_ACTIVITY_CONCURRENCY],
+      [QUEUE_FIX, HOSTED_FIX_ACTIVITY_CONCURRENCY],
     ],
   );
   assert.equal(HOSTED_FINDINGS_WATCH_ACTIVITY_CONCURRENCY, 1, 'one watch attempt at a time: each can launch Chromium');
@@ -184,21 +185,58 @@ test('the local worker serves two queues on Cloud, four on the local dev server,
   assert.doesNotMatch(local, /QUEUE_FINDINGS/, 'the ready line lists the queues the local worker serves');
 });
 
-test('the registry serves six distinct queues, audit then fast then findings then watch then checks then the fix experiment', () => {
-  const queues = [QUEUE_AUDIT, QUEUE_AUDIT_FAST, QUEUE_FINDINGS, QUEUE_FINDINGS_WATCH, QUEUE_FINDINGS_CHECKS, QUEUE_FIX_EXPERIMENT];
+test('the registry serves six distinct queues, audit then fast then findings then watch then checks then fix', () => {
+  const queues = [QUEUE_AUDIT, QUEUE_AUDIT_FAST, QUEUE_FINDINGS, QUEUE_FINDINGS_WATCH, QUEUE_FINDINGS_CHECKS, QUEUE_FIX];
   assert.deepEqual(hostedRegistry().map((each) => each.taskQueue), queues);
   assert.equal(new Set(queues).size, 6, 'sharing a queue would be sharing the cap');
 });
 
-test('the fix experiment queue registers runFixExperiment alone, one at a time, and the workflow schedules it there', async () => {
-  assert.equal(QUEUE_FIX_EXPERIMENT, 'steward-fix-experiment');
-  assert.deepEqual(names(QUEUE_FIX_EXPERIMENT), ['runFixExperiment']);
-  assert.equal(HOSTED_FIX_EXPERIMENT_ACTIVITY_CONCURRENCY, 1, 'one clone directory and one fixer user');
-  assert.equal(entryFor(QUEUE_FIX_EXPERIMENT).carriesWorkflows, false);
-  for (const entry of hostedRegistry().filter((each) => each.taskQueue !== QUEUE_FIX_EXPERIMENT)) {
-    assert.ok(!('runFixExperiment' in entry.activities), `${entry.taskQueue} must not run a fix`);
+test('the fix queue registers fixWork alone, one at a time; Publish runs on steward-findings; the workflow schedules each there', async () => {
+  assert.equal(QUEUE_FIX, 'steward-fix');
+  assert.deepEqual(names(QUEUE_FIX), ['fixWork']);
+  assert.equal(HOSTED_FIX_ACTIVITY_CONCURRENCY, 1, 'one clone directory and one fixer user: the cap is what makes "stop every fixer process" safe');
+  assert.equal(entryFor(QUEUE_FIX).carriesWorkflows, false);
+  for (const entry of hostedRegistry().filter((each) => each.taskQueue !== QUEUE_FIX)) {
+    assert.ok(!('fixWork' in entry.activities), `${entry.taskQueue} must not run a fix`);
   }
-  assert.deepEqual(await proxiesIn('fix-experiment.ts'), [{ activities: ['runFixExperiment'], queue: QUEUE_FIX_EXPERIMENT }]);
+  assert.ok(names(QUEUE_FINDINGS).includes('fixPublish'));
+  // Determinism rule 9: the workflow duplicates both queue names.
+  const workflow = await fs.readFile(path.join(SRC, 'workflows', 'fix-attempt.ts'), 'utf8');
+  assert.match(workflow, new RegExp(`const QUEUE_FIX = '${QUEUE_FIX}';`));
+  assert.match(workflow, new RegExp(`const QUEUE_FINDINGS = '${QUEUE_FINDINGS}';`));
+  const { FIX_WORK_OPTIONS, FIX_PUBLISH_FAST_OPTIONS, FIX_PUBLISH_SLOW_OPTIONS } = await import('../../src/workflows/fix-attempt.js');
+  assert.equal(FIX_WORK_OPTIONS.taskQueue, QUEUE_FIX);
+  assert.equal(FIX_PUBLISH_FAST_OPTIONS.taskQueue, QUEUE_FINDINGS);
+  assert.equal(FIX_PUBLISH_SLOW_OPTIONS.taskQueue, QUEUE_FINDINGS);
+  const { BROWSER_ACTIVITY_TYPES } = await import('../../src/lib/recycle-policy.js');
+  assert.ok(BROWSER_ACTIVITY_TYPES.has('fixWork'), "the agent's npm run look launches Chromium, so Work arms the recycle");
+});
+
+/** Every `.ts` file under `src/`, as a path relative to it with forward slashes. */
+async function sourceFiles(dir = SRC): Promise<string[]> {
+  const out: string[] = [];
+  for (const entry of await fs.readdir(dir, { withFileTypes: true })) {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) out.push(...(await sourceFiles(full)));
+    else if (entry.name.endsWith('.ts')) out.push(path.relative(SRC, full).split(path.sep).join('/'));
+  }
+  return out;
+}
+
+test('only Work runs as fixer: sudo and the fixer argv are reached from the fix attempt files alone', async () => {
+  const files = await sourceFiles();
+  const reaching = async (pattern: RegExp) => {
+    const hits: string[] = [];
+    for (const file of files) if (pattern.test(await fs.readFile(path.join(SRC, file), 'utf8'))) hits.push(file);
+    return hits.sort();
+  };
+  assert.deepEqual(await reaching(/'sudo'/), ['activities/fix-attempt.ts'], 'one file starts sudo');
+  assert.deepEqual(await reaching(/\bfixerArgv\(/), ['activities/fix-attempt.ts', 'lib/fix-attempt.ts']);
+  assert.deepEqual(await reaching(/\b(runAsFixer|cleanUpFixer)\b/),['activities/fix-attempt.ts', 'worker-hosted.ts'], 'the worker calls the startup cleanup, nothing else');
+  // In the activity file, only Work and the cleanup touch fixer: Publish is GitHub API calls.
+  const activity = await fs.readFile(path.join(SRC, 'activities', 'fix-attempt.ts'), 'utf8');
+  const publish = activity.slice(activity.indexOf('export async function fixPublish'));
+  assert.doesNotMatch(publish, /fixer|sudo|claude/i);
 });
 
 test('runFindingChecks is registered on the checks queue and, for a check scheduled before the move, on steward-findings', async () => {
@@ -245,7 +283,7 @@ test('each queue registers exactly its own activities, by name', () => {
     `${QUEUE_FINDINGS}: the findings activities, plus reportRunHealth`,
   );
   assert.equal(names(QUEUE_AUDIT).length, 14);
-  assert.equal(names(QUEUE_FINDINGS).length, 36);
+  assert.equal(names(QUEUE_FINDINGS).length, 37);
 });
 
 test('every registered activity is a function', () => {
@@ -265,7 +303,7 @@ test('the audit and findings queues carry the workflow bundle; the fast queue ne
       [QUEUE_FINDINGS, true],
       [QUEUE_FINDINGS_WATCH, false],
       [QUEUE_FINDINGS_CHECKS, false],
-      [QUEUE_FIX_EXPERIMENT, false],
+      [QUEUE_FIX, false],
     ],
     'the fast queue is activities only, so it can never be given a deep audit',
   );

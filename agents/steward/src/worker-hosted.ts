@@ -8,6 +8,7 @@ import {
   REPO_ROOT,
   TEMPORAL_ADDRESS,
   WORKER_READY_LOG,
+  FIX_MODEL,
   temporalConnectionOptions,
 } from './config.js';
 import { hostedRegistry, publicRegistry, type HostedQueue } from './hosted-registry.js';
@@ -15,7 +16,8 @@ import { assertPublicRoleEnvironment, parseWorkerRole } from './worker-role.js';
 import { assertLighthouseMatchesLock } from './lib/install-state.js';
 import { APP_ID_ENV, APP_KEY_ENV, describeGitHubBoot, resolveGitHubAppForBoot } from './lib/github.js';
 import { log } from './lib/logger.js';
-import { FIX_EXPERIMENT_KEY_ENV } from './lib/fix-experiment.js';
+import { FIX_KEY_ENV } from './lib/fix-attempt.js';
+import { cleanUpFixer } from './activities/fix-attempt.js';
 import { longRetryAlarm } from './lib/long-retry.js';
 import {
   createLastFailureGauge,
@@ -31,7 +33,7 @@ import {
 } from './lib/recycle-policy.js';
 
 /**
- * The **hosted** worker: one process, six queues, and a checkout only for the fix experiment.
+ * The **hosted** worker: one process, six queues, and a checkout only for a fix attempt's Work.
  *
  * `STEWARD_WORKER_ROLE=public` starts the same image as the uncredentialed public-audit
  * worker instead: two queues, one workflow, no GitHub credential (`worker-role.ts`, STW-610).
@@ -272,7 +274,7 @@ async function main() {
   const alarmedQueues: string[] = [];
 
   const entries: HostedQueue[] = isPublic ? [...publicRegistry()] : [...hostedRegistry()];
-  const [audit, fast, findings, watch, checks, fixExperiment] = entries;
+  const [audit, fast, findings, watch, checks, fix] = entries;
   const queues = () => entries.map((entry) => entry.taskQueue);
 
   /**
@@ -344,9 +346,12 @@ async function main() {
   // no workflow bundle, so a browser check never holds a findings slot. The
   // public role has none.
   const checksWorker = checks ? await createWorker(checks) : undefined;
-  // The fix experiment's queue (STW-753): `runFixExperiment` alone, capped at
-  // one, with no workflow bundle. The public role has none.
-  const fixExperimentWorker = fixExperiment ? await createWorker(fixExperiment) : undefined;
+  // The fix queue (STW-756): `fixWork` alone, capped at one, with no workflow
+  // bundle. The public role has none. Before it polls, the cleanup Work runs at
+  // its end: a worker process that died can leave Claude Code running as
+  // `fixer` with the model key, and its clone on the disk.
+  const fixCleanup = fix ? await cleanUpFixer().catch((err: unknown) => `failed: ${err instanceof Error ? err.message : String(err)}`) : undefined;
+  const fixWorker = fix ? await createWorker(fix) : undefined;
 
   const common = {
     // Both roles say which they are, so a log reader never infers it from the queue list.
@@ -378,8 +383,11 @@ async function main() {
           findingsActivityConcurrency: findings.maxConcurrentActivityTaskExecutions,
           ...(watch ? { watchActivityConcurrency: watch.maxConcurrentActivityTaskExecutions } : {}),
           ...(checks ? { checksActivityConcurrency: checks.maxConcurrentActivityTaskExecutions } : {}),
-          // Whether the fix experiment's Claude Code has Steward's model key to run on. A yes or no, never the value.
-          fixExperimentApiKey: process.env[FIX_EXPERIMENT_KEY_ENV] ? 'yes' : 'no',
+          // Whether a fix's Claude Code has Steward's model key to run on. A yes or no, never the value.
+          fixApiKey: process.env[FIX_KEY_ENV] ? 'yes' : 'no',
+          // The model a fix runs on (`STEWARD_FIX_MODEL`), and what the startup cleanup did.
+          fixModel: FIX_MODEL,
+          fixCleanup,
           // In the ready line because the operator reads this line after every
           // deploy, and "alerting is off" is precisely the fact a deploy can change
           // by accident (a variable dropped from the Variables tab) and that nothing
@@ -395,7 +403,7 @@ async function main() {
   // rather than a race: a worker that stops on its own (a SIGTERM from a deploy,
   // a fatal error) has to take the other one down with it, or the container
   // would sit half-serving a queue with nobody watching.
-  const workers = [worker, fastWorker, findingsWorker, watchWorker, checksWorker, fixExperimentWorker].filter((each): each is Worker => each !== undefined);
+  const workers = [worker, fastWorker, findingsWorker, watchWorker, checksWorker, fixWorker].filter((each): each is Worker => each !== undefined);
   const running = Promise.all(workers.map((each) => each.run()));
   const stopAll = () => {
     for (const each of workers) if (each.getState() === 'RUNNING') each.shutdown();
