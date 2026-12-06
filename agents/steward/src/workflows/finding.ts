@@ -1,5 +1,6 @@
 import * as wf from '@temporalio/workflow';
 import type * as activities from '../activities/index.js';
+import type * as findingsActivities from '../activities/findings.js';
 import type { AwaitFixPrMergeOptions, FindingSettings, FixIssue, FixPrOutcome, ProductionDeploy } from '../activities/findings.js';
 import type { WatchFindingResult } from '../activities/findings-watch.js';
 // Pure, no imports of its own: the ID, the paths and the verdict types are the
@@ -7,10 +8,12 @@ import type { WatchFindingResult } from '../activities/findings-watch.js';
 import {
   PREVIEW_SKIPPED_LINE,
   findingHandoffPath,
+  fixAttemptWorkflowId,
   fixBranch,
   fixParkResumeRefusal,
   fixWorkflowId,
   isFindingVerdict,
+  isFixParkKind,
   parkComment,
   parkCommentMarker,
   parkLine,
@@ -23,11 +26,13 @@ import {
   verdictMeasureLine,
   verdictMeasurePassed,
   verdictSourceWrites,
+  verifyStamp,
   verifyWorkflowId,
   type FindingPark,
   type FindingParkKind,
   type FindingParkStage,
   type FindingVerdict,
+  type FixParkKind,
   type VerdictMeasure,
   type Verification,
   type PreviewChecksReport,
@@ -37,6 +42,7 @@ import {
 import { dispatchWorkflowId } from '../lib/fix-dispatch.js';
 import { isArgusRunId, type LookResolvedBy } from '../lib/finding-look.js';
 import { SLOW_INTERVAL, slowPhaseFor } from '../lib/retry-phases.js';
+import { fixAttemptWorkflow, type FixAttemptResult } from './fix-attempt.js';
 import { fixFindingWorkflow } from './fix-finding.js';
 import { releaseSlotSignal, slotGrantSignal } from './fix-dispatch.js';
 import { verifyFindingWorkflow } from './verify-finding.js';
@@ -206,7 +212,9 @@ import { verifyFindingWorkflow } from './verify-finding.js';
  *    file as it was. The slot is released first. One comment goes on the PR
  *    per park; a park of the same kind at the same stage in the same attempt
  *    adds none once one was posted (`parkCommentMarker`), and one that failed
- *    is tried again at that next park. Nothing runs on a clock while parked.
+ *    is tried again at that next park. Only a `fix` park runs on a clock: it
+ *    reads the finding once a day ("The fix child" below); every other park
+ *    issues nothing until a message comes.
  *    `state.waitNote`, `state.parked` and the memo's `waitsFor` change
  *    together: back into a wait the wait's line returns, into a new attempt
  *    both go.
@@ -252,7 +260,8 @@ import { verifyFindingWorkflow } from './verify-finding.js';
  * the probe. The two Update handlers issue no command. Rollback: a run with
  * the marker cannot replay on code without it.
  *
- * No Continue-As-New: nothing here loops on a clock, so a run's history grows
+ * No Continue-As-New: only the `fix` park reads on a clock, about ten events a
+ * day for a run nobody moves, so a run's history grows
  * only with a person's messages and each wait's one expiry.
  *
  * **A PR closed unmerged** writes `status: approved` back with a note, and the
@@ -777,6 +786,55 @@ import { verifyFindingWorkflow } from './verify-finding.js';
  * One issue across attempts means one branch prefix, so the PR wait passes
  * over every PR the run has already taken (`excludePrUrls`): GitHub's list
  * can show a PR open after it closed.
+ *
+ * **The fix child** (STW-762, card STW-756 point 5). Each new attempt starts
+ * `fixAttemptWorkflow` as a child on `steward-findings`, in place of the Action
+ * issue and the PR poll. The child runs the base check, Work on `steward-fix`
+ * and Publish, and returns a pull request or the named reason it could not.
+ *
+ * 1. **The start.** After the slot is taken, an open Action issue of the run is
+ *    closed with `closeFixIssue`, on a bounded policy, and `state.issueUrl` is
+ *    cleared; a failed close is kept in `state.issueClose`. The child's ID names
+ *    the site, the finding, the time on the workflow's clock and the attempt
+ *    (`fixAttemptWorkflowId`). Replay matches a child start on its ID, so a
+ *    change to the ID's form needs a marker. Its parent close policy is `REQUEST_CANCEL` and
+ *    its cancellation type `WAIT_CANCELLATION_COMPLETED`. It is given `afterPr`
+ *    after a merged fix, and after a conflict the closed conflicting PR, so the
+ *    gate reads the file's `fixing` as approved.
+ * 2. **Its own `try`.** The child call never throws into the attempt's shared
+ *    catch, which the Action path's histories replay through: every ending,
+ *    a fault, a termination and a cancel of the child alone included, comes
+ *    back as an ending (`runFixChild`), and the run parks after the `try`. Only
+ *    a cancel of the run itself is rethrown.
+ * 3. **A pull request** sets `state.prUrl`, writes `fixing` with
+ *    `writeFindingFix` (a write that fails parks at stage `record`, where
+ *    `resume` writes again), and then takes every step an Action PR takes: the
+ *    preview test, the fix log entry, the merge wait, the verify and the fix log
+ *    confirmation. The run reads five fields of the child's result
+ *    (`fixChildEnding`) and keeps a one-line summary and the child's ID, never
+ *    `work`.
+ * 4. **Every other ending parks at `fix`**, with the kind `fix-` and the
+ *    outcome's name, `fix-failed` for a fault or a termination and
+ *    `fix-cancelled` for a cancel of the child alone. The park holds no PR,
+ *    releases the slot, and opens one notice issue (`openFixNotice`, bounded)
+ *    unless a person cancelled. `request-fix` starts a new attempt, a rejection
+ *    ends the run, and `resume` is refused. Once a day it reads the finding's
+ *    settings on a bounded policy (`parkReading`), and ends `closed` when the
+ *    file says `resolved` or `rejected`; a read that fails is kept as the park's
+ *    error. No path starts a new attempt by itself.
+ * 5. **A child's PR closed unmerged** is a person's "no": the run waits for a
+ *    `fix` through `state.fixClosedUnmerged`, as it does after an Action PR.
+ *
+ * **Versioned with `patched`, per attempt.** {@link FIX_CHILD_PATCH} is read
+ * right after the slot is taken, before the Action marker: an attempt
+ * recorded before it replays the issue or the first fixer's child, and a run
+ * that waits for its slot when the code deploys takes the child. The
+ * TypeScript SDK does not keep a false answer on replay, so the read is safe in
+ * the loop. The guards are the Action fixtures that reach this place and three
+ * recorded before it (`finding-waiting-slot-pre.bin`,
+ * `finding-await-fix-pr-pending-pre.bin`, `finding-fix-wait-no-issue-pre.bin`);
+ * `finding-crossing-attempt.bin` holds an Action attempt and then a child in
+ * one history. Rollback: a run with the marker cannot replay on code without it.
  */
 
 // Duplicated from config.ts rather than imported, for the reason
@@ -862,6 +920,15 @@ export const FIX_LOG_ENTRY_PATCH = 'fix-log-entry';
  * there and ends or parks as it did.
  */
 export const FIX_LOG_CONFIRM_PATCH = 'fix-log-confirm';
+
+/**
+ * The `patched` marker of the fix child (STW-762, card STW-756 point 5.1), the
+ * fourteenth here. Read once per attempt, right after the slot is taken: with it
+ * the attempt starts `fixAttemptWorkflow`; without it the attempt replays the
+ * Action issue, or the first fixer's child. See "The fix child" in the module
+ * docblock.
+ */
+export const FIX_CHILD_PATCH = 'fix-child';
 
 /** How many fix issues in a row may get no PR before the run waits for a person (STW-704). */
 const REOPEN_LIMIT = 3;
@@ -1099,6 +1166,22 @@ export interface FindingState {
    * before the step ran.
    */
   fixLogConfirm?: string | null;
+  /**
+   * The fix child of the current or last attempt (STW-762), so a person can find
+   * and cancel it: `steward finding status` prints it. Absent from a run whose
+   * attempts all took the Action.
+   */
+  fixWorkflowId?: string | null;
+  /** How the current or last fix child ended, in one line. Never the child's `work`. */
+  fixResult?: string | null;
+  /**
+   * True on the child path while the run waits after its fix pull request closed
+   * unmerged (STW-762, point 5.5): a person closed it, so the run waits for a
+   * person's `fix`. Cleared when an attempt starts.
+   */
+  fixClosedUnmerged?: boolean;
+  /** What closing the run's old Action fix issue did before its first child (point 5.10), in one line. */
+  issueClose?: string | null;
 }
 
 /**
@@ -1310,6 +1393,43 @@ const commenting = wf.proxyActivities<Pick<typeof activities, 'commentOnFixPr'>>
     initialInterval: '2 seconds',
     backoffCoefficient: 2,
     nonRetryableErrorTypes: WRITE_PERMANENT,
+  },
+});
+
+// The fix child's park and its first attempt (STW-762). Each keeps a bounded
+// policy, as `commenting` does: the notice and the daily read sit in a park
+// that waits for a person's message, and the issue close sits between the slot
+// and the child. None of them may hold the run through an outage; whatever
+// stops one is kept in the state, and the run goes on. `openFixNotice` and
+// `closeFixIssue` are typed from their own module: `activities/index.ts` does
+// not export them.
+const BOUNDED = {
+  taskQueue: QUEUE_FINDINGS,
+  startToCloseTimeout: '1 minute',
+  retry: { maximumAttempts: 5, initialInterval: '2 seconds', backoffCoefficient: 2 },
+} as const;
+const noticing = wf.proxyActivities<Pick<typeof findingsActivities, 'openFixNotice'>>({
+  ...BOUNDED,
+  retry: { ...BOUNDED.retry, nonRetryableErrorTypes: [...WRITE_PERMANENT, 'FixNoticeInvalid'] },
+});
+const closingIssue = wf.proxyActivities<Pick<typeof findingsActivities, 'closeFixIssue'>>({
+  ...BOUNDED,
+  retry: { ...BOUNDED.retry, nonRetryableErrorTypes: WRITE_PERMANENT },
+});
+// The `fix` park's daily read (point 5.8): not `settling`, whose 30-day bound
+// would hold a `request-fix` or a rejection accepted during an outage.
+const parkReading = wf.proxyActivities<Pick<typeof activities, 'readFindingSettings'>>({
+  ...BOUNDED,
+  retry: { ...BOUNDED.retry, nonRetryableErrorTypes: GITHUB_PERMANENT_FOR_WAITS },
+});
+// The fix record's slow phase (point 5.2), as `slowWriting` is the returned write's.
+const slowFixWriting = wf.proxyActivities<Pick<typeof activities, 'writeFindingFix'>>({
+  taskQueue: QUEUE_FINDINGS,
+  startToCloseTimeout: '1 minute',
+  retry: {
+    initialInterval: SLOW_INTERVAL,
+    backoffCoefficient: 1,
+    nonRetryableErrorTypes: [...GITHUB_PERMANENT_FOR_WAITS, 'FindingMissing', 'FindingMalformed', 'FindingMoved', 'FindingNotFixable'],
   },
 });
 
@@ -2425,7 +2545,7 @@ function requestFixRefusal(state: FindingState, asks: ParkAsks, request: FixUpda
       return `${pr} is verified, and the run is completing its fix log entry: ask again once it parks.`;
     case 'waiting-slot':
     case 'fixing':
-      return `A fix is in flight: the run is at ${state.step}${state.issueUrl ? ` with ${state.issueUrl}` : ''}.`;
+      return `A fix is in flight: the run is at ${state.step}${state.issueUrl ? ` with ${state.issueUrl}` : ''}${state.step === 'fixing' && state.fixWorkflowId ? `, child ${state.fixWorkflowId}; cancel it to stop the fix` : ''}.`;
     case 'done':
       return 'The run has ended.';
     default:
@@ -2912,9 +3032,11 @@ async function lifecycle(
    */
   const waitAtUse = async (held: boolean): Promise<FindingWorkflowResult | null> => {
     if (fix.requested) return null;
-    if (state.issueUrl || slot.active) {
+    // A person's to retry: an Action issue's attempt, or a child's pull request a person closed (STW-762).
+    const personsTurn = Boolean(state.issueUrl) || state.fixClosedUnmerged === true;
+    if (personsTurn || slot.active) {
       // Read at each park with an issue. A park recorded before the marker waits for `fix` alone.
-      if (state.issueUrl && !slot.active && wf.patched(PARKED_ISSUE_REREAD_PATCH)) {
+      if (personsTurn && !slot.active && wf.patched(PARKED_ISSUE_REREAD_PATCH)) {
         for (;;) {
           if (await wf.condition(() => fix.requested, PARKED_REREAD)) return null;
           const read = await settingsAtUse();
@@ -2923,8 +3045,8 @@ async function lifecycle(
           if (settings.status === 'resolved' || settings.status === 'rejected') {
             return end(
               'closed',
-              `Closed while it waited for a fix: the finding file says ${settings.status}. ` +
-                `Its fix issue ${state.issueUrl} is left as it is.`,
+              `Closed while it waited for a fix: the finding file says ${settings.status}.` +
+                (state.issueUrl ? ` Its fix issue ${state.issueUrl} is left as it is.` : ''),
             );
           }
           if (fix.requested) return null;
@@ -3014,27 +3136,58 @@ async function lifecycle(
    * Parks the run until a person's `resume`, `request-fix` or `rejected`
    * verdict: Temporal's Resumable Activity pattern. The slot goes back first,
    * the PR gets one comment, and the memo carries the line `steward finding
-   * list` prints. Nothing runs on a clock while parked. A rejection is written
+   * list` prints. Only a `fix` park runs on a clock, its daily read. A rejection is written
    * here and ends the run, as a rejection at the gate does; a write that fails
    * answers the Update with the failure and the run stays parked.
    *
-   * The stage `fix` and its seven kinds (STW-756, STW-760) exist in
-   * `lib/findings.ts` with their texts, and `resume` is refused at that stage.
-   * Nothing here parks with them yet: the build that starts the fix child does,
-   * and it will skip the PR comment at that stage, as the settings stage does.
+   * The stage `fix` (STW-762) holds no PR and posts no PR comment: it opens one
+   * notice issue, except for `fix-cancelled`, and reads the finding once a day
+   * ({@link PARKED_REREAD}), ending `closed` when the file is decided. `resume`
+   * is refused there. Every other stage waits for a message alone.
    */
   const park = async (p: { kind: FindingParkKind; stage: FindingParkStage; reason: string }): Promise<'resume' | 'fix' | FindingWorkflowResult> => {
     await release(`parked at ${p.stage}`);
-    const parked: FindingPark = { ...p, since: nowIso(), moves: parkMoves(input.key, p.stage), prUrl: state.prUrl ?? null, commentError: null };
+    // A fix park holds no pull request (STW-762): `state.prUrl` can be an earlier attempt's.
+    const atFix = p.stage === 'fix';
+    const parked: FindingPark = { ...p, since: nowIso(), moves: parkMoves(input.key, p.stage), prUrl: atFix ? null : (state.prUrl ?? null), commentError: null };
     resume.requested = false;
     state.parked = parked;
     state.step = 'parked';
     syncMemo();
     // A settings park is about the findings repository, not the PR: `state.prUrl` can be an earlier, closed one (STW-689).
-    if (p.stage !== 'settings') parked.commentError = await tell(`park-${p.kind}-${p.stage}`, parkComment(parked, workflowId));
+    if (p.stage !== 'settings' && !atFix) parked.commentError = await tell(`park-${p.kind}-${p.stage}`, parkComment(parked, workflowId));
+    // A fix park tells Matt by one notice, in the place of the PR comment (point 5.7). A cancel was a person's: none.
+    if (atFix && isFixParkKind(p.kind) && p.kind !== 'fix-cancelled') {
+      try {
+        const notice = await noticing.openFixNotice({
+          repo: input.repo,
+          site: input.site,
+          key: input.key,
+          findingPath: input.findingPath,
+          kind: p.kind,
+          reason: p.reason,
+          attemptKey: `${wf.workflowInfo().runId}/${fixAttempts}`,
+        });
+        parked.noticeUrl = notice.url;
+      } catch (err) {
+        if (wf.isCancellation(err)) throw err;
+        // Kept as the park's error; the park waits all the same.
+        parked.noticeError = describeError(err);
+      }
+    }
     wf.log.info('parked', { key: input.key, kind: p.kind, stage: p.stage });
+    const asked = (): boolean => resume.requested || fix.requested || rejection.verdict !== null;
     for (;;) {
-      await wf.condition(() => resume.requested || fix.requested || rejection.verdict !== null);
+      if (atFix) {
+        // The fix park alone reads the finding once a day (point 5.8), so a finding decided elsewhere closes its run.
+        if (!(await wf.condition(asked, PARKED_REREAD))) {
+          const closed = await readAtFixPark(parked);
+          if (closed) return closed;
+          continue;
+        }
+      } else {
+        await wf.condition(asked);
+      }
       if (rejection.verdict) {
         const rejected = await rejectAtPark(rejection.verdict);
         if (rejected) return rejected;
@@ -3049,6 +3202,33 @@ async function lifecycle(
     if (moved === 'fix') state.waitNote = null;
     syncMemo();
     return moved;
+  };
+
+  /**
+   * The `fix` park's daily read (STW-762, point 5.8). Bounded, so a message
+   * accepted during it waits minutes at most; not `settingsAtUse`, which opens a
+   * park of its own on a failure. A read that fails is kept in the park as its
+   * error and tried again the next day. The run's result when the file says
+   * `resolved` or `rejected`; null otherwise, and when a message came first.
+   */
+  const readAtFixPark = async (parked: FindingPark): Promise<FindingWorkflowResult | null> => {
+    let settings: FindingSettings;
+    try {
+      settings = await parkReading.readFindingSettings({ repo: input.repo, site: input.site, key: input.key, findingPath: input.findingPath });
+    } catch (err) {
+      if (wf.isCancellation(err)) throw err;
+      parked.readError = describeError(err);
+      return null;
+    }
+    parked.readError = null;
+    if (resume.requested || fix.requested || rejection.verdict !== null) return null;
+    if (settings.status !== 'resolved' && settings.status !== 'rejected') return null;
+    state.parked = null;
+    return end(
+      'closed',
+      `Closed at its fix park: the finding file says ${settings.status}.` +
+        (parked.noticeUrl ? ` Its notice ${parked.noticeUrl} is left as it is.` : ''),
+    );
   };
 
   /** Writes a `rejected` verdict a park accepted; the run's result, or null when the write failed. */
@@ -3157,6 +3337,59 @@ async function lifecycle(
     return await park({ kind: 'error', stage, reason: `${what}: ${describeError(failure)}.` });
   };
 
+  /**
+   * One fix attempt as a child (STW-762, card STW-756 points 5.1, 5.9 and 5.10).
+   * Never throws but for the run's own cancellation: every other ending,
+   * a fault, a termination and a cancel of the child alone included, comes back
+   * as an ending, so the caller parks after the attempt's `try` and the shared
+   * catch never sees it.
+   */
+  const runFixChild = async (afterPr: string | null): Promise<FixChildEnding> => {
+    // An open Action issue is closed first, so a late Action PR cannot arrive beside the child's (point 5.10).
+    if (state.issueUrl) {
+      const issueUrl = state.issueUrl;
+      try {
+        const closed = await closingIssue.closeFixIssue({ site: input.site, key: input.key, issueUrl });
+        state.issueClose = closed.closed ? `${issueUrl} closed before the first fix child` : `${issueUrl} left as it is: ${closed.reason}`;
+      } catch (err) {
+        if (wf.isCancellation(err)) throw err;
+        state.issueClose = `${issueUrl} not closed: ${describeError(err)}`;
+        wf.log.warn('the old fix issue was not closed; the fix goes on', { key: input.key, error: state.issueClose });
+      }
+      // No later step reads a closed issue as its own.
+      state.issueUrl = null;
+    }
+    // The ID names the time on the workflow's clock (point 5.1): an attempt number alone repeats when a run is
+    // started again. The stamp is to the second, so the attempt number follows it: two attempts of one run in
+    // the same second would otherwise share the ID and the branch.
+    const childId = fixAttemptWorkflowId(input.site, input.key, `${verifyStamp(nowIso())}-${fixAttempts}`);
+    state.fixWorkflowId = childId;
+    state.fixResult = null;
+    try {
+      const result = await wf.executeChild(fixAttemptWorkflow, {
+        workflowId: childId,
+        taskQueue: QUEUE_FINDINGS,
+        // The default terminates the child, and a terminated child cannot stop its agent.
+        parentClosePolicy: wf.ParentClosePolicy.REQUEST_CANCEL,
+        // The default, written so a reader sees it: the run waits for Work to clean up.
+        cancellationType: wf.ChildWorkflowCancellationType.WAIT_CANCELLATION_COMPLETED,
+        args: [{ repo: input.repo, site: input.site, key: input.key, ...(afterPr ? { afterPr } : {}) }],
+      });
+      const ending = fixChildEnding(result);
+      state.fixResult = ending.summary;
+      return ending;
+    } catch (err) {
+      if (wf.isCancellation(err)) {
+        // The run itself was cancelled: the child was asked to cancel and has cleaned up. End.
+        if (wf.CancellationScope.current().consideredCancelled) throw err;
+        state.fixResult = 'cancelled by a person';
+        return { kind: 'park', parkKind: 'fix-cancelled', reason: `A person cancelled the fix ${childId}.`, summary: state.fixResult };
+      }
+      state.fixResult = `failed: ${describeError(err)}`;
+      return { kind: 'park', parkKind: 'fix-failed', reason: fullStop(`The fix ${childId} failed: ${describeError(err)}`), summary: state.fixResult };
+    }
+  };
+
   try {
     return await fixLoop();
   } finally {
@@ -3199,6 +3432,10 @@ async function lifecycle(
     };
     // Set when a conflicting PR was closed: the next attempt starts without a `fix`.
     let recut = false;
+    // That closed PR, kept until a later fix record is written (STW-762, point 5.5): the
+    // child's gate reads the file's `fixing` as approved only with it as `afterPr`.
+    // Read on the child path alone; the Action path keeps its old re-cut.
+    let recutFrom: string | null = null;
     // The fixer does not answer (STW-704). Every issue of this run whose PR
     // wait ran out with nothing found, for the wider match; how many did so in
     // a row since a person's `fix` or a PR; and whether the next attempt opens
@@ -3229,6 +3466,7 @@ async function lifecycle(
       recut = false;
       reopen = false;
       state.waitsForPerson = false;
+      state.fixClosedUnmerged = false;
       fix.requested = false;
       fixAttempts++;
       state.fixAttempts = fixAttempts;
@@ -3236,14 +3474,18 @@ async function lifecycle(
       // Per attempt: an attempt recorded before the dispatcher replays without it.
       const dispatched = wf.patched(FIX_DISPATCH_PATCH);
       state.step = dispatched ? 'waiting-slot' : 'fixing';
-      let prUrl: string;
+      let prUrl!: string;
       let viaIssue = false;
+      // The child's ending (STW-762), carried out of the `try`: the run parks after it, never in the shared catch.
+      let child: FixChildEnding | null = null;
       try {
         if (dispatched) {
           await takeSlot(fixAttempts);
           state.step = 'fixing';
         }
-        if (wf.patched(ACTION_ADAPTER_PATCH)) {
+        if (wf.patched(FIX_CHILD_PATCH)) {
+          child = await runFixChild(reattempt?.prUrl ?? recutFrom);
+        } else if (wf.patched(ACTION_ADAPTER_PATCH)) {
           viaIssue = true;
           const supersedes = lastIssue;
           const afterPr = reattempt ? { afterPr: reattempt.prUrl } : {};
@@ -3339,6 +3581,51 @@ async function lifecycle(
         wf.log.warn('the fix failed; waiting for the next fix signal', { key: input.key, error: state.lastFixError });
         await release('fix failed');
         continue;
+      }
+
+      if (child) {
+        // Every ending without a pull request parks at `fix` (points 5.6 to 5.8).
+        if (child.kind === 'park') {
+          const moved = await park({ kind: child.parkKind, stage: 'fix', reason: child.reason });
+          if (typeof moved === 'object') return moved;
+          // A person's `request-fix`; `resume` is refused at this stage. The attempt it follows is kept.
+          continue attempts;
+        }
+        prUrl = child.prUrl;
+        takenPrs.push(prUrl);
+        state.prUrl = prUrl;
+        // A new attempt after a merged fix, or a re-cut after a conflict: the file's `## Fix attempts` names it.
+        const earlier =
+          reattempt ??
+          (recutFrom ? { prUrl: recutFrom, at: nowIso(), note: `${recutFrom} conflicted with master and was closed; the fix was re-cut.` } : null);
+        const record = {
+          repo: input.repo,
+          site: input.site,
+          key: input.key,
+          findingPath: input.findingPath,
+          indexPath: input.indexPath,
+          prUrl,
+          ...(earlier ? { earlier } : {}),
+        };
+        // Without the record the verify refuses (point 5.4). A write that fails parks at `record` (point 5.2).
+        for (;;) {
+          state.step = 'fixing';
+          try {
+            await durable(() => writing.writeFindingFix(record));
+            break;
+          } catch (err) {
+            if (wf.isCancellation(err)) throw err;
+            const settled = await slowOrPark('record', err, () => slowFixWriting.writeFindingFix(record), `${prUrl} is open, but its fix record was not written`);
+            if (settled === 'done') break;
+            // `resume` writes again; `request-fix` is refused at this stage.
+            if (settled === 'resume' || settled === 'fix') continue;
+            return settled;
+          }
+        }
+        reattempt = null;
+        recutFrom = null;
+        // The child's pull request takes every step an Action pull request takes (point 5.4).
+        viaIssue = true;
       }
       state.prUrl = prUrl;
       state.lastFixError = null;
@@ -3438,6 +3725,7 @@ async function lifecycle(
       if (merge.state === 'conflicting') {
         await release('conflict');
         recut = true;
+        recutFrom = prUrl;
         continue;
       }
 
@@ -3473,6 +3761,8 @@ async function lifecycle(
             if (settled !== 'resume') return settled;
           }
         }
+        // A person closed the child's pull request: a "no". The run waits for a person (point 5.5).
+        if (child) state.fixClosedUnmerged = true;
         continue;
       }
 
@@ -3615,4 +3905,48 @@ function failedChecksLine(checks: { n: number; url: string | string[]; kind: str
     return `check ${check.n} (${check.kind} on ${url}) expected ${check.expected} and measured ${check.measured}`;
   });
   return `Production at ${liveSha.slice(0, 7)} failed ${rows.length > 0 ? rows.join('; ') : 'its checks'}. The finding is reopened.`;
+}
+
+/**
+ * What the run keeps of a fix child's result (STW-762, card STW-756 point 5.4):
+ * the outcome, the pull request, the branch, the reason and the base, and a
+ * one-line summary. Never `work`, which holds the agent's words and the check
+ * output, and would reach the `state` query. A new outcome fails to compile here.
+ */
+export type FixChildEnding =
+  | { kind: 'pull-request'; prUrl: string; branch: string | null; summary: string }
+  | { kind: 'park'; parkKind: FixParkKind; reason: string; summary: string };
+
+export function fixChildEnding(result: FixAttemptResult): FixChildEnding {
+  const { outcome, prUrl, branch, reason, base } = result;
+  const on = base?.sha ? ` on ${base.sha.slice(0, 7)}` : '';
+  const park = (parkKind: FixParkKind): FixChildEnding => ({
+    kind: 'park',
+    parkKind,
+    reason: fullStop(`The fix ended ${outcome}${on}: ${reason ?? 'no reason given'}`),
+    summary: `${outcome}${on}: ${reason ?? 'no reason given'}`,
+  });
+  switch (outcome) {
+    case 'pull-request':
+      if (!prUrl) {
+        return { kind: 'park', parkKind: 'fix-failed', reason: 'The fix answered pull-request with no pull request.', summary: 'pull-request with no URL' };
+      }
+      return { kind: 'pull-request', prUrl, branch, summary: `pull-request${on}: ${prUrl}` };
+    case 'checks-failed':
+      return park('fix-checks-failed');
+    case 'refused':
+      return park('fix-refused');
+    case 'no-change':
+      return park('fix-no-change');
+    case 'agent-failed':
+      return park('fix-agent-failed');
+    case 'publish-refused':
+      return park('fix-publish-refused');
+    case 'base-red':
+      return park('fix-base-red');
+    default: {
+      const unknown: never = outcome;
+      throw wf.ApplicationFailure.nonRetryable(`The fix child answered an unknown outcome: ${String(unknown)}.`, 'FixOutcomeUnknown');
+    }
+  }
 }

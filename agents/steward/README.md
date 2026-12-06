@@ -94,7 +94,14 @@ that's the property being dogfooded here, on a low-stakes, real target.
   section: the before. When every check passes, the same commit resolves the finding and the run
   ends `resolved` with no fix. A finding with no checks, or one that could not be measured, records
   the reason and goes on to its fix. `steward finding status` prints the result as `measured at verdict:`.
-  The fix issue carries the finding's `verify:` block verbatim. Once the Action's PR is open, the run
+  Each new fix attempt starts `fixAttemptWorkflow` as a child (STW-762), in place of the Action issue; an
+  attempt an older history recorded on the issue replays as it ran. A run that still holds an open Action
+  issue closes it with a comment before its first child. A child that ends with no pull request parks the
+  run at stage `fix`, with one notice issue on the site's repository (none for a cancel by a person); the
+  park takes `steward finding fix` or a rejection, reads the finding once a day, and ends `closed` when the
+  file is decided. Nothing starts a new attempt by itself. A child's PR closed unmerged waits for
+  `steward finding fix`; a conflicting one is closed and re-cut, the new child given the closed PR.
+  `steward finding status` names the child, which a person cancels to stop a fix. Once the fix PR is open, the run
   reads the block and, at step `testing-preview`, waits up to 30 minutes for the PR head's Vercel
   `Preview` deployment, runs the checks against it with the bypass secret, and posts the expected
   and measured values as one PR comment. A failed check also makes the PR a draft, and the comment
@@ -131,8 +138,8 @@ that's the property being dogfooded here, on a low-stakes, real target.
   `reopened` with the measured values. A finding with no `verify` key, or an empty list, ends
   `unverifiable` and writes nothing. No command from a list is ever spawned.
 - **`fixAttemptWorkflow`**: one fix attempt for one finding (`fix-attempt/<site>/<key>/<stamp>`, on
-  `steward-findings`), started by hand with `steward finding fix-proof <key>` while the lifecycle does not
-  start it yet. Three activities. First the base check (`fixBaseCheck`, on `steward-findings`, STW-763) runs
+  `steward-findings`), started as a child of `findingWorkflow` for each fix attempt (STW-762), or by hand
+  with `steward finding fix-proof <key>`. Three activities. First the base check (`fixBaseCheck`, on `steward-findings`, STW-763) runs
   Work's gate, then asks GitHub whether the `site` job of `ci.yml` ("Site tests & astro check") passed on the
   head of `master`; Temporal retries it every ten minutes for up to three days while `master` is red or has no
   result, and at that bound the attempt ends `base-red`. Then Work (`fixWork`, on `steward-fix`) clones the
@@ -152,17 +159,15 @@ that's the property being dogfooded here, on a low-stakes, real target.
   fixer: Work's gate is the one `openFixIssue` has (an approved defect or opportunity, or a finding an earlier
   merged fix did not mend, when the input's `afterPr` names that fix's pull request), the pull request is ready
   for review with the finding's title, and where an earlier attempt wrote the branch the body lists the files
-  from the commit and says the checks are not known. **No workflow starts the loop's mode yet:** the next
-  build makes `findingWorkflow` start it. Until then it runs only through a test or a hand-made start with no
-  `proof` flag.
+  from the commit and says the checks are not known. `findingWorkflow` starts it in the loop's mode.
 
-  Also in place and not yet used by any workflow: the park stage `fix` with its seven kinds (`fix-checks-failed`,
-  `fix-refused`, `fix-no-change`, `fix-agent-failed`, `fix-publish-refused`, `fix-failed`, `fix-cancelled`),
-  their texts, a refusal of `resume` at that park and a rejection text that names no pull request; and the
-  activity `openFixNotice` (on `steward-findings`), which opens one GitHub issue on the site's repository for
-  each attempt that ended with no pull request, found again on a retry by its own marker. The notice holds the
-  finding's key and title, the kind and one line of reason, a link to the finding file and the verbs that move
-  the run. It breaks every `@claude`, so it cannot start the Action.
+  The park stage `fix` has eight kinds (`fix-checks-failed`, `fix-refused`, `fix-no-change`,
+  `fix-agent-failed`, `fix-publish-refused`, `fix-failed`, `fix-cancelled`, `fix-base-red`). `openFixNotice`
+  (on `steward-findings`) opens one GitHub issue on the site's repository for each attempt that parked, found
+  again on a retry by its own marker; for `fix-base-red` it opens one for the site, however many findings wait.
+  The notice holds the finding's key and title, the kind and one line of reason, a link to the finding file
+  and the verbs that move the run. It breaks every `@handle`, so it cannot start the Action. A fix record that
+  cannot be written parks the run at stage `record`, where `steward finding resume` writes it again.
 
 ### Task queues and workers
 

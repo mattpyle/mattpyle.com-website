@@ -1,4 +1,5 @@
 import { test } from 'node:test';
+import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { Worker } from '@temporalio/worker';
@@ -2042,5 +2043,103 @@ test('a proof fix attempt from before the base check replays straight to Work', 
     { workflowBundle: await workflowBundle() },
     history,
     'fix-attempt/mattpyle-com/proof-example--steward/2026-12-05T120000Z',
+  );
+});
+
+/**
+ * The fix child (STW-762, card STW-756 points 5.1 and 5.11): `FIX_CHILD_PATCH`
+ * in `finding.ts`, read once per attempt right after the slot is taken.
+ *
+ * Three histories were recorded on 2026-12-05 from the workflow code of
+ * origin/master at 1a386cf, before any edit of this change, against the
+ * time-skipping server with stub activities (a one-off script, as the fixtures
+ * above were made). Their keys are the script's, so they hold no real finding
+ * text. Each stands for a run that reaches the marker's place after the deploy:
+ *
+ * - `finding-waiting-slot-pre.bin`: a run at `waiting-slot`, its grant not yet
+ *   come, ending on the `SLOT_RESEND` timer. On the new code it takes the child
+ *   when the grant comes.
+ * - `finding-await-fix-pr-pending-pre.bin`: `openFixIssue` done and
+ *   `awaitFixPr` scheduled and pending, ending on that schedule. It replays the
+ *   Action attempt it began.
+ * - `finding-fix-wait-no-issue-pre.bin`: a run whose first attempt failed at
+ *   the gate before any issue, resting in `waitAtUse` on its daily timer.
+ *
+ * Two were recorded on the branch's code: `finding-child-attempt-preview.bin`,
+ * a child attempt through the preview test with one check and the fix log entry
+ * to the merge wait, and `finding-fix-park-request-fix.bin`, a child that ended
+ * `checks-failed`, the `fix` park with its notice, `request-fix`, and a second
+ * child to its merge wait. `finding-crossing-attempt.bin` holds both codes in
+ * one history: attempt 1 ran on 1a386cf's bundle to a PR closed unmerged and
+ * the fix wait with its issue; a worker on the branch's bundle then took
+ * `request-fix`, recorded the marker, closed the old issue and ran the child
+ * to its merge wait.
+ *
+ * Probes (2026-12-05), each reverted and the 67 replays re-run green:
+ *
+ * 1. `wf.patched(FIX_CHILD_PATCH)` replaced by `true` failed 29 of 67, among
+ *    them `finding-await-fix-pr-pending-pre.bin`, `finding-crossing-attempt.bin`
+ *    and the Action guards `finding-pr-bound-reopen.bin`,
+ *    `finding-park-request-fix.bin`, `finding-opportunity-auto-fix-attempt.bin`,
+ *    `finding-pr-closed-before-dispatch.bin` and
+ *    `finding-pr-closed-before-preview-test.bin`, with `[TMPRL1100]
+ *    Nondeterminism error: Non-deprecated patch marker encountered for change
+ *    fixer-action-adapter, but there is no corresponding change command!`, or
+ *    the child ID `fix/...` against `fix-attempt/...` for a first-fixer child.
+ * 2. `wf.sleep('1 second')` before `takeSlot` failed 25, among them
+ *    `finding-waiting-slot-pre.bin`: `Timer machine does not handle this event:
+ *    HistoryEvent(id: 20, ActivityTaskScheduled)`.
+ * 3. `wf.sleep('1 second')` in `waitAtUse`, before the rest of a run with no
+ *    issue, failed 10, among them `finding-fix-wait-no-issue-pre.bin`.
+ * 4. `wf.sleep('1 second')` before the child start failed exactly the three
+ *    histories that start one: `finding-child-attempt-preview.bin`,
+ *    `finding-fix-park-request-fix.bin` and `finding-crossing-attempt.bin`
+ *    (`Timer machine does not handle this event: HistoryEvent(id: 51,
+ *    StartChildWorkflowExecutionInitiated)`).
+ * 5. `wf.sleep('1 second')` before `openFixNotice` failed exactly
+ *    `finding-fix-park-request-fix.bin` (`HistoryEvent(id: 61,
+ *    ActivityTaskScheduled)`).
+ */
+const fixChildFixtures = [
+  { file: 'finding-waiting-slot-pre.bin', id: 'finding/mattpyle-com/fixture-waiting-slot--page', what: 'a run waiting for its slot before the fix child' },
+  { file: 'finding-await-fix-pr-pending-pre.bin', id: 'finding/mattpyle-com/fixture-await-fix-pr--page', what: 'a run with awaitFixPr pending before the fix child' },
+  { file: 'finding-fix-wait-no-issue-pre.bin', id: 'finding/mattpyle-com/fixture-fix-wait-no-issue--page', what: 'a run resting at the fix wait with no issue before the fix child' },
+  { file: 'finding-crossing-attempt.bin', id: 'finding/mattpyle-com/fixture-crossing--page', what: 'an Action attempt then a fix child in one run' },
+  { file: 'finding-child-attempt-preview.bin', id: 'finding/mattpyle-com/fixture-child-preview--page', what: 'a fix child attempt through the preview test' },
+  { file: 'finding-fix-park-request-fix.bin', id: 'finding/mattpyle-com/fixture-fix-park--page', what: 'a fix park and its request-fix' },
+];
+
+for (const { file, id, what } of fixChildFixtures) {
+  test(`${what} replays`, { timeout: 120_000 }, async () => {
+    const history = proto.temporal.api.history.v1.History.decode(
+      await fs.readFile(fileURLToPath(new URL(`../fixtures/histories/${file}`, import.meta.url))),
+    );
+    await Worker.runReplayHistory({ workflowBundle: await workflowBundle() }, history, id);
+  });
+}
+
+test('the crossing history closes the old Action issue after the slot and before the first child, with the run\'s own issue', async () => {
+  const history = proto.temporal.api.history.v1.History.decode(
+    await fs.readFile(fileURLToPath(new URL('../fixtures/histories/finding-crossing-attempt.bin', import.meta.url))),
+  );
+  const events = history.events ?? [];
+  const E = proto.temporal.api.enums.v1.EventType;
+  const scheduled = (name: string) =>
+    events.findIndex((e) => e.eventType === E.EVENT_TYPE_ACTIVITY_TASK_SCHEDULED && e.activityTaskScheduledEventAttributes?.activityType?.name === name);
+  const lastScheduled = (name: string) =>
+    events.findLastIndex((e) => e.eventType === E.EVENT_TYPE_ACTIVITY_TASK_SCHEDULED && e.activityTaskScheduledEventAttributes?.activityType?.name === name);
+  const close = scheduled('closeFixIssue');
+  const child = events.findIndex((e) => e.eventType === E.EVENT_TYPE_START_CHILD_WORKFLOW_EXECUTION_INITIATED);
+  assert.ok(close > 0, 'closeFixIssue is scheduled');
+  assert.ok(lastScheduled('requestFixSlot') < close, 'after the slot');
+  assert.ok(close < child, 'before the child');
+  assert.equal(scheduled('openFixIssue') < close, true, 'attempt 1 opened the issue on the old code');
+  const payload = events[close]!.activityTaskScheduledEventAttributes?.input?.payloads?.[0]?.data;
+  const closeInput = JSON.parse(Buffer.from(payload as Uint8Array).toString('utf8')) as { issueUrl: string };
+  assert.equal(closeInput.issueUrl, 'https://github.com/mattpyle/mattpyle.com-website/issues/101');
+  assert.equal(events[child]!.startChildWorkflowExecutionInitiatedEventAttributes?.workflowType?.name, 'fixAttemptWorkflow');
+  assert.equal(
+    events[child]!.startChildWorkflowExecutionInitiatedEventAttributes?.parentClosePolicy,
+    proto.temporal.api.enums.v1.ParentClosePolicy.PARENT_CLOSE_POLICY_REQUEST_CANCEL,
   );
 });

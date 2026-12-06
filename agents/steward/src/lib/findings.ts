@@ -724,6 +724,17 @@ export function verifyWorkflowId(site: string, key: string, at: string): string 
 }
 
 /**
+ * `fix-attempt/<site>/<key>/<stamp>`: a new ID per start, so a second run for
+ * one finding is its own execution. Not `fix/...`: the first fixer's ID is
+ * `fix/<site>/<key>`, which would be a prefix of this one. Here, with no imports,
+ * so `findingWorkflow` can name its fix child (STW-762); `lib/fix-attempt.ts`
+ * re-exports it.
+ */
+export function fixAttemptWorkflowId(site: string, key: string, stamp: string): string {
+  return `fix-attempt/${site}/${key}/${stamp}`;
+}
+
+/**
  * Why a finding cannot be verified, or null when it can: the verifier takes
  * `fixing` findings, the ones a merged fixer PR left behind, and `reopened`
  * ones. A `reopened` finding still names the PR whose fix its checks failed
@@ -1203,8 +1214,8 @@ export type FindingParkKind = 'checks-failed' | 'checks-broken' | 'error' | FixP
 /**
  * Why a fix attempt ended without a pull request (card STW-756, point 5.6).
  * Each is the fix child's outcome with a `fix-` prefix, so none reuses
- * `checks-failed`, which means a check on production. No workflow parks with
- * one yet: the build that makes `findingWorkflow` start the child does.
+ * `checks-failed`, which means a check on production. `findingWorkflow` parks
+ * with them when its fix child ends without a pull request (STW-762).
  * `fix-base-red` (STW-765) is the one kind whose notice is for the site, not
  * for the attempt; `fix-cancelled` is the one kind that opens no notice.
  */
@@ -1244,7 +1255,7 @@ export function isFixParkKind(kind: string): kind is FixParkKind {
  * fix attempt that ended with no pull request: it holds no PR, and it has no
  * step to run again. `record` (STW-765) is a fix pull request whose fix record
  * could not be written: it names the open pull request, refuses `request-fix`,
- * and `resume` writes the record again. No workflow parks there yet.
+ * and `resume` writes the record again. `findingWorkflow` parks at both (STW-762).
  */
 export type FindingParkStage = 'merge' | 'returned' | 'deploy' | 'verify' | 'verdict' | 'settings' | 'fix' | 'record';
 
@@ -1262,6 +1273,12 @@ export interface FindingPark {
   prUrl: string | null;
   /** Why the park's PR comment was not posted, when it was not. */
   commentError?: string | null;
+  /** At stage `fix` (STW-762): the notice issue the park opened, or null when it opened none. */
+  noticeUrl?: string | null;
+  /** At stage `fix`: why the notice could not be opened. The park waits all the same. */
+  noticeError?: string | null;
+  /** At stage `fix`: why the last daily read of the finding's settings failed. It is read again a day later. */
+  readError?: string | null;
 }
 
 /**

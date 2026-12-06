@@ -6,6 +6,8 @@ import { Worker } from '@temporalio/worker';
 import { ApplicationFailure, Context } from '@temporalio/activity';
 import { ApplicationFailureCategory } from '@temporalio/common';
 import { bounded, createTestEnv } from '../helpers/test-env.js';
+import { fixChildActivities } from '../helpers/fix-child.js';
+import { QUEUE_FIX } from '../../src/config.js';
 import { workflowBundle } from '../helpers/workflow-bundle.js';
 import { STOPS_AT_VERDICT, settings } from '../helpers/verdict-measure.js';
 import {
@@ -55,7 +57,6 @@ afterEach(async () => {
 const down = () => ApplicationFailure.create({ message: 'GitHub answered 500.', type: 'GitHubUnavailable', category: ApplicationFailureCategory.BENIGN });
 const attempt = () => Context.current().info.attempt;
 const commit = { findingCommitSha: 'c-1', indexCommitSha: 'c-2', commitSha: 'c-2' };
-const issue = { repo: SITE_REPO, number: 101, url: `https://github.com/${SITE_REPO}/issues/101`, reused: false };
 
 /** A site that fixes findings, a finding with no checks, and a PR that stays open. */
 function activities(over: Record<string, unknown> = {}): Record<string, unknown> {
@@ -66,8 +67,9 @@ function activities(over: Record<string, unknown> = {}): Record<string, unknown>
     readVerifyBlock: async () => ({ handoff: null, hasBlock: false, checks: [], source: 'finding' as const }),
     writeFindingVerdictMeasure: async () => ({ commitSha: null }),
     requestFixSlot: async () => ({ paths: [], dispatched: false }),
-    openFixIssue: async () => issue,
-    awaitFixPr: async () => ({ prUrl: PR, branch: 'claude/issue-101-20261125-0000' }),
+    // The fix child (STW-762): its PR opens at once.
+    ...fixChildActivities({ prFor: () => PR }),
+    openFixNotice: async () => ({ repo: SITE_REPO, number: 701, url: `https://github.com/${SITE_REPO}/issues/701`, reused: false }),
     writeFindingFix: async () => commit,
     commentOnFixPr: async () => ({ posted: true }),
     awaitFixPrMerge: async () => {
@@ -84,7 +86,9 @@ async function withWorker<T>(mocks: Record<string, unknown>, fn: () => Promise<T
     activities: mocks,
     taskQueue: QUEUE,
   });
-  return await worker.runUntil(bounded(fn()));
+  // The fix child's Work, on its own queue as the hosted container runs it.
+  const fixWorker = await Worker.create({ connection: env.nativeConnection, activities: { fixWork: mocks.fixWork }, taskQueue: QUEUE_FIX });
+  return await fixWorker.runUntil(worker.runUntil(bounded(fn())));
 }
 
 function start(id: string, stopAfter: 'verdict' | 'resolved' = 'resolved') {
@@ -143,20 +147,14 @@ test('a verdict write that gets 5xx for an hour then succeeds: the run stays ope
   assert.equal(late?.state.status, 'writing');
 });
 
-test('a fix issue and a fix write that get 5xx are waited out, and the run knows its PR while the write retries', async () => {
-  let issueAttempts = 0;
-  let atIssue: { status: string; state: FindingState } | undefined;
+test('a fix write that gets 5xx is waited out, and the run knows its PR while the write retries', async () => {
+  let writeAttempts = 0;
   let atWrite: { status: string; state: FindingState } | undefined;
   const mocks = activities({
-    openFixIssue: async () => {
-      issueAttempts = attempt();
-      if (issueAttempts === AFTER_AN_HOUR - 1) atIssue = await seenFromActivity();
-      if (issueAttempts < AFTER_AN_HOUR) throw down();
-      return issue;
-    },
     writeFindingFix: async () => {
-      if (attempt() === 6) atWrite = await seenFromActivity();
-      if (attempt() < 7) throw down();
+      writeAttempts = attempt();
+      if (writeAttempts === AFTER_AN_HOUR - 1) atWrite = await seenFromActivity();
+      if (writeAttempts < AFTER_AN_HOUR) throw down();
       return commit;
     },
   });
@@ -170,30 +168,27 @@ test('a fix issue and a fix write that get 5xx are waited out, and the run knows
     assert.equal(state.lastFixError, null);
     await handle.terminate('test over');
   });
-  assert.equal(issueAttempts, AFTER_AN_HOUR);
-  assert.equal(atIssue?.status, 'RUNNING');
-  assert.equal(atIssue?.state.step, 'fixing');
+  assert.equal(writeAttempts, AFTER_AN_HOUR);
+  assert.equal(atWrite?.status, 'RUNNING');
   assert.equal(atWrite?.state.step, 'fixing');
   assert.equal(atWrite?.state.prUrl, PR);
 });
 
-test('a fix issue that is refused for good is tried once and sends the run back to its fix wait', async () => {
-  let calls = 0;
+test('a fix the child gate refuses is tried once and parks the run at fix', async () => {
+  const calls: string[] = [];
   const mocks = activities({
-    openFixIssue: async () => {
-      calls++;
-      throw ApplicationFailure.nonRetryable('The finding is not fixable.', 'FindingNotFixable');
-    },
+    ...fixChildActivities({ prFor: () => PR, calls, refuse: () => 'The finding is not fixable.' }),
   });
   await withWorker(mocks, async () => {
     const handle = await start('issue-refused');
     await handle.signal(verdictSignal, APPROVE);
     await handle.signal(fixSignal, { source: 'cli', at: '2026-11-25T18:05:00Z' });
-    const state = await untilState(handle, (s) => s.step === 'waiting-fix' && Boolean(s.lastFixError), 'waiting-fix');
-    assert.match(state.lastFixError ?? '', /not fixable/);
+    const state = await untilState(handle, (s) => s.step === 'parked' && s.parked?.stage === 'fix', 'the fix park');
+    assert.equal(state.parked?.kind, 'fix-refused');
+    assert.match(state.parked?.reason ?? '', /not fixable/);
     await handle.terminate('test over');
   });
-  assert.equal(calls, 1);
+  assert.deepEqual(calls, ['fixBaseCheck'], 'tried once; Work never ran');
 });
 
 test('the reads of the measurement at the verdict outlast more than their old three attempts', async () => {

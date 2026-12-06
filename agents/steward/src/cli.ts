@@ -2125,7 +2125,18 @@ finding
         console.log(`${at}parked at ${state.parked.stage} since ${state.parked.since} (${state.parked.kind}): ${state.parked.reason}`);
         console.log(`${at}moves it: ${state.parked.moves}`);
         if (state.parked.commentError) console.log(`${at}the PR comment was not posted: ${state.parked.commentError}`);
+        // The fix park (STW-762): its notice, and what stopped the notice or the daily read.
+        if (state.parked.noticeUrl) console.log(`${at}notice: ${state.parked.noticeUrl}`);
+        if (state.parked.noticeError) console.log(`${at}the notice was not opened: ${state.parked.noticeError}`);
+        if (state.parked.readError) console.log(`${at}the last daily read failed: ${state.parked.readError}`);
       }
+      // The fix child (STW-762): a person finds and cancels it here.
+      if (state.fixWorkflowId && (state.step === 'fixing' || state.step === 'parked' || state.step === 'waiting-fix')) {
+        const how = state.step === 'fixing' && !state.fixResult ? '  (running; cancel it to stop the fix)' : '';
+        console.log(`${at}fix child: ${state.fixWorkflowId}${how}`);
+        if (state.fixResult) console.log(`${at}fix child ended: ${state.fixResult}`);
+      }
+      if (state.issueClose) console.log(`${at}old fix issue: ${state.issueClose}`);
       if (state.waitNote) console.log(`${at}waiting past its bound: ${state.waitNote}`);
       if (state.verifyWorkflowId && (state.step === 'verifying' || state.step === 'parked')) {
         console.log(`${at}verify: ${state.verifyWorkflowId}`);
@@ -2316,7 +2327,7 @@ finding
   .argument('<key>', KEY_HELP, parseKeyArgument)
   .option('--site <site>', 'site slug', parseFindingSlug('site'), FINDINGS_DEFAULT_SITE)
   .description(
-    'Fix an approved defect under its lifecycle workflow: it opens a GitHub issue, and claude-code-action answers with one PR. For sites without auto_fix, and for a retry',
+    'Fix an approved defect under its lifecycle workflow: it starts a fix child on the hosted worker, which opens one PR, or parks with one notice. For sites without auto_fix, and for a retry',
   )
   .action(async (typed: string, opts: { site: string }) => {
     const key = await fullKey(opts.site, typed);
@@ -2342,8 +2353,10 @@ finding
       const elapsed = () => paint(`${Math.round((Date.now() - started) / 1000)}s`.padStart(6), DIM);
       let fixed;
       try {
-        fixed = await followFix(requested, (issueUrl, commented) =>
-          console.log(`  ${elapsed()}  ${commented ? 'comment on issue' : 'issue'} ${issueUrl}`),
+        fixed = await followFix(
+          requested,
+          (issueUrl, commented) => console.log(`  ${elapsed()}  ${commented ? 'comment on issue' : 'issue'} ${issueUrl}`),
+          { onChild: (childId) => console.log(`  ${elapsed()}  fix child ${childId}`) },
         );
       } catch (err) {
         await c.connection.close();

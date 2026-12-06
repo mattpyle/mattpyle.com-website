@@ -76,14 +76,8 @@ export function fixerSudoEnv(env: NodeJS.ProcessEnv, opts: { key: boolean }): No
   return out;
 }
 
-/**
- * `fix-attempt/<site>/<key>/<stamp>`: a new ID per start, so a second run for
- * one finding is its own execution. Not `fix/...`: the first fixer's ID is
- * `fix/<site>/<key>`, which would be a prefix of this one.
- */
-export function fixAttemptWorkflowId(site: string, key: string, stamp: string): string {
-  return `fix-attempt/${site}/${key}/${stamp}`;
-}
+/** The fix child's workflow ID; it lives in `lib/findings.ts`, which the workflow bundle imports. */
+export { fixAttemptWorkflowId } from './findings.js';
 
 /**
  * The branch, from the workflow ID: a retried Work finds the branch an earlier

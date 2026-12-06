@@ -23,14 +23,13 @@ import {
   type FindingWorkflowResult,
 } from '../../src/workflows/finding.js';
 import type {
-  AwaitFixPrInput,
   AwaitPrPreviewInput,
   AwaitProductionDeployInput,
+  CloseFixIssueInput,
   FindingSettings,
-  FixIssue,
-  FixPr,
   FixPrOutcome,
   OpenFixIssueInput,
+  OpenFixNoticeInput,
   RequestFixSlotInput,
   PrPreview,
   ProductionDeploy,
@@ -45,6 +44,8 @@ import type {
 } from '../../src/activities/findings.js';
 import { runningWorkflowIds, sendSlotRequest } from '../../src/activities/findings.js';
 import type { RunFindingChecksInput } from '../../src/activities/verify-finding.js';
+import type { FixBaseCheckInput } from '../../src/activities/fix-attempt.js';
+import { fixChildActivities } from '../helpers/fix-child.js';
 import {
   compareContains,
   failedChecks,
@@ -58,16 +59,17 @@ import { parseFrontmatter } from '../../src/lib/frontmatter.js';
 import type { VerifyCheck } from '../../src/lib/verify-checks.js';
 import { DEFECT_FINDING, DEFECT_KEY, FIXING_FINDING, FIX_PR, ORIGIN } from '../helpers/finding-fixtures.js';
 import { ResumeRefused, parkedRun, requestResume } from '../../src/lib/finding-resume.js';
-import { dispatchStateQuery } from '../../src/workflows/fix-dispatch.js';
-import { dispatchWorkflowId } from '../../src/lib/fix-dispatch.js';
 
 /**
  * `findingWorkflow` started with `stopAfter: 'resolved'`, end to end on the
  * time-skipping server: the verdict, the `fix` signal or `auto_fix`, the fix
- * issue and the PR wait, the merge and deploy waits, and
- * `verifyFindingWorkflow` as a real child. Every activity is mocked. One
- * worker on `steward-findings`, as on the hosted container: the parent, the
- * verify child and every activity of both (design decision 29).
+ * child (STW-762: `fixAttemptWorkflow`, real, with its three activities mocked
+ * by `tests/helpers/fix-child.ts`), the merge and deploy waits, and
+ * `verifyFindingWorkflow` as a real child. Every activity is mocked. A worker
+ * on `steward-findings`, as on the hosted container: the parent, both
+ * children and every activity of theirs but Work (design decision 29), which
+ * has its own worker on `steward-fix`. The Action issue path is replayed by
+ * the fixtures in `replay.test.ts`; no new run takes it.
  *
  * The waits are scripted per attempt, so a test reads as the sequence of polls
  * GitHub would answer. The retry intervals are the real ones (1, 5 and 2
@@ -103,8 +105,6 @@ const FINDINGS = 'steward-findings';
 const SITE_REPO = 'mattpyle/mattpyle.com-website';
 const PR_1 = `https://github.com/${SITE_REPO}/pull/401`;
 const PR_2 = `https://github.com/${SITE_REPO}/pull/402`;
-const ISSUE_1 = `https://github.com/${SITE_REPO}/issues/101`;
-const ISSUE_2 = `https://github.com/${SITE_REPO}/issues/102`;
 const PREVIEW = 'https://mattpyle-com-website-abc123-mattpyles-projects.vercel.app';
 const CHECK: VerifyCheck = { url: `${ORIGIN}/scorecard/`, kind: 'text', expect: { contains: '1 axe violation (Fail)' } };
 
@@ -141,14 +141,14 @@ interface Script {
   autoFix?: boolean;
   /** What `readFindingSettings` answers, over a site that fixes findings; each read is in `calls`. Absent: the helper's default. */
   settings?: Partial<FindingSettings>;
-  /** Per attempt: how many PR polls answer "not yet" before its PR opens. Default 2. */
+  /** Per attempt: the reason the fix child's gate refuses it, or null. The attempt then parks at `fix`. */
+  refuse?: (string | null)[];
+  /**
+   * Kept for the three skipped tests of the Action path's rest (STW-704), which
+   * no new run reaches; the child path reads none of them.
+   */
   prPolls?: number[];
-  /** Per attempt: a non-retryable failure type the PR wait throws instead, or null. */
-  prFail?: (string | null)[];
-  /** Per attempt: whether the look at the PR wait's bound finds that attempt's PR (STW-704). Default: it finds none. */
   look?: boolean[];
-  /** A PR from issue 101 that the wait of a later issue sees after this many of its polls (STW-704). */
-  latePr?: { afterPolls: number };
   /** Slot requests go to the real dispatcher with these paths, so every grant and release is in the history. */
   slotPaths?: string[];
   /** Per PR: how many polls answer "still open", then the outcome. */
@@ -180,12 +180,15 @@ interface Script {
 function lifecycle(script: Script) {
   const calls: string[] = [];
   let finding = DEFECT_FINDING;
-  const issues: FixIssue[] = [];
-  const prPolls: Record<number, number> = {};
   const mergePolls: Record<string, number> = {};
   let deployPolls = 0;
   let liveReads = 0;
   const seen: {
+    /** Each fix child's base check input: the attempt's `afterPr` (STW-762). */
+    children: FixBaseCheckInput[];
+    notices: OpenFixNoticeInput[];
+    closes: CloseFixIssueInput[];
+    /** Always empty on the child path; kept for the three skipped tests of the Action path's rest. */
     issues: OpenFixIssueInput[];
     returned: WriteFindingReturnedInput[];
     deploy: AwaitProductionDeployInput[];
@@ -195,10 +198,11 @@ function lifecycle(script: Script) {
     verification?: WriteFindingVerificationInput;
     comments: CommentOnFixPrInput[];
     fixes: WriteFindingFixInput[];
-    waits: AwaitFixPrInput[];
-    looks: AwaitFixPrInput[];
     slots: number[];
   } = {
+    children: [],
+    notices: [],
+    closes: [],
     issues: [],
     returned: [],
     deploy: [],
@@ -207,8 +211,6 @@ function lifecycle(script: Script) {
     reports: [],
     comments: [],
     fixes: [],
-    waits: [],
-    looks: [],
     slots: [],
   };
   const previewPolls: Record<string, number> = {};
@@ -245,37 +247,22 @@ function lifecycle(script: Script) {
           },
         }
       : {}),
-    openFixIssue: async (input: OpenFixIssueInput): Promise<FixIssue> => {
-      calls.push('openFixIssue');
-      seen.issues.push(input);
-      const number = 101 + issues.length;
-      const issue = { repo: SITE_REPO, number, url: `https://github.com/${SITE_REPO}/issues/${number}`, reused: false };
-      issues.push(issue);
-      return issue;
+    // The fix child (STW-762): attempt 1 opens PR_1, every later attempt PR_2.
+    ...fixChildActivities({
+      prFor: (attempt) => (attempt === 1 ? PR_1 : PR_2),
+      calls,
+      refuse: (attempt) => script.refuse?.[attempt - 1] ?? null,
+      inputs: seen.children,
+    }),
+    openFixNotice: async (input: OpenFixNoticeInput) => {
+      calls.push('openFixNotice');
+      seen.notices.push(input);
+      return { repo: SITE_REPO, number: 701, url: `https://github.com/${SITE_REPO}/issues/701`, reused: false };
     },
-    awaitFixPr: async (input: AwaitFixPrInput): Promise<FixPr> => {
-      seen.waits.push(input);
-      const attempt = input.issueNumber - 101;
-      const n = (prPolls[input.issueNumber] = (prPolls[input.issueNumber] ?? 0) + 1);
-      const fail = script.prFail?.[attempt];
-      if (fail) throw ApplicationFailure.nonRetryable('GitHub rejected the credential (403).', fail);
-      if (script.latePr && attempt > 0 && input.earlierIssueNumbers?.includes(101) && n > script.latePr.afterPolls) {
-        calls.push('awaitFixPr');
-        return { prUrl: PR_1, branch: 'claude/issue-101-20261126-0410' };
-      }
-      if (n <= (script.prPolls?.[attempt] ?? 2)) {
-        throw notYet(`No open PR from claude/issue-${input.issueNumber}- yet.`, 'FixPrNotOpen');
-      }
-      calls.push('awaitFixPr');
-      return { prUrl: attempt === 0 ? PR_1 : PR_2, branch: `claude/issue-${input.issueNumber}-20261016-0338` };
-    },
-    // The look at the bound (STW-704): issue 101's PR or 102's, as the script says, else none.
-    findFixPr: async (input: AwaitFixPrInput): Promise<FixPr | null> => {
-      calls.push('findFixPr');
-      seen.looks.push(input);
-      const attempt = input.issueNumber - 101;
-      if (!script.look?.[attempt]) return null;
-      return { prUrl: attempt === 0 ? PR_1 : PR_2, branch: `claude/issue-${input.issueNumber}-20261126-0338` };
+    closeFixIssue: async (input: CloseFixIssueInput) => {
+      calls.push('closeFixIssue');
+      seen.closes.push(input);
+      return { closed: true, reason: null };
     },
     writeFindingFix: async (input: WriteFindingFixInput) => {
       calls.push('writeFindingFix');
@@ -402,7 +389,6 @@ function lifecycle(script: Script) {
     calls,
     seen,
     file: () => finding,
-    prPolls: () => prPolls,
     mergePolls: () => mergePolls,
     deployPolls: () => deployPolls,
     liveReads: () => liveReads,
@@ -468,35 +454,27 @@ test('merged, deployed and every check passes: resolved, with one execution carr
     return done;
   })) as FindingWorkflowResult;
 
-  assert.deepEqual(childQueues, [FINDINGS], 'the verify child starts on steward-findings');
+  assert.deepEqual(childQueues, [FINDINGS, FINDINGS], 'the fix child and the verify child start on steward-findings');
   assert.equal(result.outcome, 'resolved');
   assert.equal(result.prUrl, PR_1);
   assert.equal(result.mergeSha, 'm1');
   assert.equal(result.liveSha, 'm1');
   assert.equal(result.fixAttempts, 1);
   assert.match(result.verifyWorkflowId ?? '', new RegExp(`^verify/mattpyle-com/${DEFECT_KEY}/`));
-  assert.equal(mocks.prPolls()[101], 3, 'two "not yet" polls, then the PR');
   assert.equal(mocks.mergePolls()[PR_1], 4, 'three open polls, then the merge');
   assert.equal(mocks.deployPolls(), 2, 'the old deploy, then the merge commit');
   assert.deepEqual(mocks.seen.deploy[0], { repo: SITE_REPO, mergeSha: 'm1', environment: 'Production' });
-  // One comment per attempt (STW-742): the run's ID and the attempt.
-  const { attemptKey, ...firstIssue } = mocks.seen.issues[0];
-  assert.match(attemptKey ?? '', /^[\w-]+\/1$/);
-  assert.deepEqual(firstIssue, {
-    repo: 'mattpyle/argus',
-    site: 'mattpyle-com',
-    key: DEFECT_KEY,
-    findingPath: `sites/mattpyle-com/findings/${DEFECT_KEY}.md`,
-    supersedes: null,
-  });
+  // The child runs the loop's gate, with no earlier PR on a first attempt.
+  assert.deepEqual(mocks.seen.children[0], { repo: 'mattpyle/argus', site: 'mattpyle-com', key: DEFECT_KEY, loop: true });
   // The verdict measurement's reads (STW-589) come first; `skipVerdictMeasure` leaves it unmeasured.
   // The `fix` arrived before the fix wait, so the run asks nothing about `auto_fix` (STW-645).
   assert.deepEqual(mocks.calls, [
     'writeFindingVerdict',
     'readFinding',
     'readVerifyBlock',
-    'openFixIssue',
-    'awaitFixPr',
+    'fixBaseCheck',
+    'fixWork',
+    'fixPublish',
     'writeFindingFix',
     'readFinding',
     'readVerifyBlock',
@@ -517,13 +495,20 @@ test('merged, deployed and every check passes: resolved, with one execution carr
   assert.equal(mocks.seen.reports[0].results?.every((row) => row.pass), true);
 });
 
-test('auto_fix: the approved verdict goes to the issue with no fix signal, and the run waits on the PR', async () => {
+test('auto_fix: the approved verdict starts the fix child with no fix signal, and the run waits on the PR', async () => {
   const mocks = lifecycle({
     autoFix: true,
-    prPolls: [3],
     merge: { [PR_1]: { openPolls: 0, outcome: merged(PR_1, 'm1') } },
     deploys: [[{ id: 2, sha: 'm1', state: 'success' }]],
   });
+  // Work holds until the test has read the state, as the PR wait's polls once did.
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => (release = resolve));
+  const work = mocks.findings.fixWork as unknown as (input: never) => Promise<unknown>;
+  mocks.findings.fixWork = async (input: never) => {
+    await held;
+    return work(input);
+  };
   const result = await withWorkers(mocks, async () => {
     const handle = await client.workflow.start(findingWorkflow, {
       workflowId: 'finding/mattpyle-com/lifecycle-auto-fix',
@@ -531,19 +516,21 @@ test('auto_fix: the approved verdict goes to the issue with no fix signal, and t
       args: [input('auto-fix')],
     });
     await handle.signal(verdictSignal, APPROVE);
-    const waiting = await untilState(handle, (s) => s.step === 'fixing' && Boolean(s.issueUrl), 'fixing with an issue');
-    assert.equal(waiting.issueUrl, ISSUE_1, 'the issue is in the state while the run waits for the PR');
-    assert.equal(waiting.prUrl, null);
+    const waiting = await untilState(handle, (s) => s.step === 'fixing' && Boolean(s.fixWorkflowId), 'fixing with a child');
+    assert.match(waiting.fixWorkflowId ?? '', new RegExp(`^fix-attempt/mattpyle-com/${DEFECT_KEY}/`), 'the child is in the state while it runs');
+    assert.equal(waiting.issueUrl ?? null, null, 'no issue');
+    assert.equal(waiting.prUrl ?? null, null, 'no PR while Work runs');
+    release();
     return skipResult(handle);
   });
 
   assert.equal(result.outcome, 'resolved');
   assert.equal(result.prUrl, PR_1);
   assert.equal(result.fixAttempts, 1);
-  assert.deepEqual(mocks.calls.slice(0, 7), ['writeFindingVerdict', 'readFinding', 'readVerifyBlock', 'readSiteAutoFix', 'openFixIssue', 'awaitFixPr', 'writeFindingFix']);
+  assert.deepEqual(mocks.calls.slice(0, 8), ['writeFindingVerdict', 'readFinding', 'readVerifyBlock', 'readSiteAutoFix', 'fixBaseCheck', 'fixWork', 'fixPublish', 'writeFindingFix']);
 });
 
-test('without auto_fix the approved run waits at waiting-fix and opens no issue', async () => {
+test('without auto_fix the approved run waits at waiting-fix and starts no fix', async () => {
   const mocks = lifecycle({ autoFix: false, merge: {} });
   await withWorkers(mocks, async () => {
     const handle = await client.workflow.start(findingWorkflow, {
@@ -581,14 +568,14 @@ test('auto_fix on, a finding the gate refuses: the approved run parks at waiting
     assert.deepEqual(
       mocks.calls,
       ['writeFindingVerdict', 'readFindingSettings', 'readFinding', 'readVerifyBlock', 'readFindingSettings'],
-      'no slot was asked for and no openFixIssue was scheduled',
+      'no slot was asked for and no fix child was started',
     );
     await handle.terminate('test over');
   });
 });
 
 test('a fix signal on the parked finding runs the attempt, and the waiting reason clears', async () => {
-  const mocks = lifecycle({ settings: DIRECTION, prPolls: [3], merge: {} });
+  const mocks = lifecycle({ settings: DIRECTION, merge: {} });
   await withWorkers(mocks, async () => {
     const handle = await client.workflow.start(findingWorkflow, {
       workflowId: 'finding/mattpyle-com/lifecycle-opportunity-fix-signal',
@@ -598,10 +585,10 @@ test('a fix signal on the parked finding runs the attempt, and the waiting reaso
     await handle.signal(verdictSignal, APPROVE);
     await untilState(handle, (s) => s.step === 'waiting-fix' && s.waitsForPerson === true, 'parked');
     await handle.signal(fixSignal, FIX);
-    const fixing = await untilState(handle, (s) => s.step === 'fixing' && Boolean(s.issueUrl), 'fixing with an issue');
-    assert.equal(fixing.fixAttempts, 1);
+    const fixing = await untilState(handle, (s) => (s.fixAttempts ?? 0) === 1 && Boolean(s.fixWorkflowId), 'the attempt with its child');
     assert.equal(fixing.waitsForPerson, false);
-    assert.deepEqual(mocks.calls.slice(0, 6), ['writeFindingVerdict', 'readFindingSettings', 'readFinding', 'readVerifyBlock', 'readFindingSettings', 'openFixIssue']);
+    await untilRecorded(() => mocks.calls.includes('fixBaseCheck'), 'the base check');
+    assert.deepEqual(mocks.calls.slice(0, 6), ['writeFindingVerdict', 'readFindingSettings', 'readFinding', 'readVerifyBlock', 'readFindingSettings', 'fixBaseCheck']);
     await handle.terminate('test over');
   });
 });
@@ -609,7 +596,6 @@ test('a fix signal on the parked finding runs the attempt, and the waiting reaso
 test('a check fails on production: the run parks at verify, says so once on the PR, and a resume that passes ends it resolved', async () => {
   // No timer before the park: one PR poll, an open-free merge and a live deploy, so it runs in real time.
   const script: Script = {
-    prPolls: [0],
     merge: { [PR_1]: { openPolls: 0, outcome: merged(PR_1, 'm1') } },
     deploys: [[{ id: 2, sha: 'm1', state: 'success' }]],
     passes: false,
@@ -650,7 +636,7 @@ test('a check fails on production: the run parks at verify, says so once on the 
   assert.equal(result.outcome, 'resolved');
   assert.equal(mocks.seen.comments.length, 1, 'neither resume added a comment');
   assert.equal(mocks.calls.at(-1), 'writeFindingVerification:resolved');
-  assert.equal(mocks.calls.filter((c) => c === 'openFixIssue').length, 1, 'no second fix was opened by the run');
+  assert.equal(mocks.calls.filter((c) => c === 'fixBaseCheck').length, 1, 'no second fix was started by the run');
 });
 
 test('merged and deployed, and the finding has no verify block: confirmed by the deploy, written resolved', async () => {
@@ -694,7 +680,6 @@ test('no verify block, and production does not yet contain the fix: the verify r
 
 test('a broken check parks the run, and a fix Update starts a second attempt in the same run that records the first', async () => {
   const script: Script = {
-    prPolls: [0, 0],
     merge: {
       [PR_1]: { openPolls: 0, outcome: merged(PR_1, 'm1') },
       [PR_2]: { openPolls: 0, outcome: merged(PR_2, 'm2') },
@@ -726,11 +711,10 @@ test('a broken check parks the run, and a fix Update starts a second attempt in 
   assert.equal(result.outcome, 'resolved');
   assert.equal(result.fixAttempts, 2);
   assert.equal(result.prUrl, PR_2);
-  assert.equal(mocks.calls.filter((c) => c === 'openFixIssue').length, 2);
-  assert.equal(mocks.seen.issues[1].afterPr, PR_1, 'the gate reads the earlier PR\'s file as approved');
-  assert.equal(mocks.seen.issues[1].supersedes?.url, ISSUE_1);
-  assert.match(mocks.seen.issues[1].supersedes?.reason ?? '', /^https:\/\/github\.com\/.+\/pull\/401 merged at m1, and The verify verify\/.+ failed: check 1: the selector does not parse\.$/);
+  assert.equal(mocks.calls.filter((c) => c === 'fixBaseCheck').length, 2);
+  assert.equal(mocks.seen.children[1].afterPr, PR_1, 'the gate reads the earlier PR\'s file as approved');
   assert.equal(mocks.seen.fixes[1].earlier?.prUrl, PR_1);
+  assert.match(mocks.seen.fixes[1].earlier?.note ?? '', /^https:\/\/github\.com\/.+\/pull\/401 merged at m1, and The verify verify\/.+ failed: check 1: the selector does not parse\. A new fix was asked for\.$/);
   // The file holds both attempts: the new PR in links, the earlier one under `## Fix attempts`.
   const file = mocks.file();
   assert.match(file, new RegExp(`^  pr: ${PR_2}$`, 'm'));
@@ -738,11 +722,10 @@ test('a broken check parks the run, and a fix Update starts a second attempt in 
   assert.match(file, new RegExp(`^- .+: ${PR_1} merged at m1, and The verify .+ A new fix was asked for\\.$`, 'm'));
 });
 
-test('a PR closed unmerged writes approved back, and the next fix closes the first issue naming the PR and opens a second', async () => {
+test('a PR closed unmerged writes approved back, waits for a person, and the next fix starts a second child with no earlier PR', async () => {
   // No timer anywhere: the run reaches both of its waiting-fix states in real
   // time, so the test needs no time skipping and the plain client finishes it.
   const mocks = lifecycle({
-    prPolls: [0, 0],
     merge: {
       [PR_1]: { openPolls: 0, outcome: { prUrl: PR_1, state: 'closed', mergeSha: null, at: '2026-10-13T19:00:00Z' } },
       [PR_2]: { openPolls: 0, outcome: merged(PR_2, 'm2') },
@@ -759,7 +742,8 @@ test('a PR closed unmerged writes approved back, and the next fix closes the fir
     );
     const waiting = await handle.query(findingStateQuery);
     assert.equal(waiting.prUrl, PR_1, 'the closed PR is still the last one');
-    assert.equal(waiting.issueUrl, ISSUE_1);
+    assert.equal(waiting.issueUrl ?? null, null);
+    assert.equal(waiting.fixClosedUnmerged, true, 'a person closed it: the run waits for a person (STW-762)');
     await handle.signal(fixSignal, { ...FIX, at: '2026-10-13T19:30:00Z' });
     return handle.result();
   });
@@ -768,25 +752,23 @@ test('a PR closed unmerged writes approved back, and the next fix closes the fir
   assert.equal(result.prUrl, PR_2);
   assert.equal(result.fixAttempts, 2);
   assert.equal(mocks.seen.returned[0].prUrl, PR_1);
+  // The file went back to approved, so the next child needs no earlier PR to pass the gate.
+  assert.equal(mocks.seen.children[1].afterPr, undefined);
+  assert.equal(mocks.seen.fixes[1].earlier, undefined);
   assert.deepEqual(
-    mocks.seen.issues.map((i) => i.supersedes),
-    [null, { url: ISSUE_1, reason: `${PR_1} closed unmerged` }],
-  );
-  // The closed PR is never the next attempt's, whatever GitHub's list says (STW-742).
-  assert.deepEqual(mocks.seen.waits.at(-1)?.excludePrUrls, [PR_1]);
-  assert.match(mocks.seen.issues[1].attemptKey ?? '', /^[\w-]+\/2$/);
-  assert.deepEqual(
-    mocks.calls.filter((c) => c.startsWith('await') || c.startsWith('write') || c === 'openFixIssue'),
+    mocks.calls.filter((c) => c.startsWith('await') || c.startsWith('write') || c.startsWith('fix')),
     [
       'writeFindingVerdict',
-      'openFixIssue',
-      'awaitFixPr',
+      'fixBaseCheck',
+      'fixWork',
+      'fixPublish',
       'writeFindingFix',
       'awaitPrPreview',
       'awaitFixPrMerge:closed',
       'writeFindingReturned',
-      'openFixIssue',
-      'awaitFixPr',
+      'fixBaseCheck',
+      'fixWork',
+      'fixPublish',
       'writeFindingFix',
       'awaitPrPreview',
       'awaitFixPrMerge:merged',
@@ -798,149 +780,15 @@ test('a PR closed unmerged writes approved back, and the next fix closes the fir
 
 // ---- The fixer does not answer (STW-704) -----------------------------------
 
-const NO_PR = (issue: string) => `No PR from ${issue} within 60 minutes.`;
+// The bound, the look, the late PR from the first issue and the rest before a
+// third issue are the Action path's alone, and no new attempt takes that path
+// (STW-762). `finding-pr-bound-reopen.bin` in `replay.test.ts` holds the first
+// three; the rest has no fixture, and no open run was in it when the child
+// path shipped.
 
-test('a fixer that never answers: at the bound the run looks once, then opens a second issue by itself that closes the first with the reason', async () => {
-  const mocks = lifecycle({ prPolls: [Number.POSITIVE_INFINITY, Number.POSITIVE_INFINITY], merge: {} });
-  await withWorkers(mocks, async () => {
-    const handle = await startApproved('never-answers');
-    // The test's one time-skipping await: past the first bound, inside the second wait.
-    await env.sleep('70 minutes');
-    const state = await handle.query(findingStateQuery);
-    assert.equal(state.step, 'fixing');
-    assert.equal(state.fixAttempts, 2, 'no fix signal started the second attempt');
-    assert.equal(state.issueUrl, ISSUE_2);
-    assert.equal(state.lastFixError, `${NO_PR(ISSUE_1)} The run asks the fixer again now.`);
-    // One look, at the bound, with the same match as the wait.
-    assert.deepEqual(mocks.seen.looks, [{ repo: SITE_REPO, issueNumber: 101, earlierIssueNumbers: [], excludePrUrls: [] }]);
-    assert.deepEqual(mocks.seen.issues[1].supersedes, { url: ISSUE_1, reason: NO_PR(ISSUE_1) });
-    // The second wait also takes a late PR from the first issue.
-    assert.deepEqual(mocks.seen.waits.at(-1), { repo: SITE_REPO, issueNumber: 102, earlierIssueNumbers: [101], excludePrUrls: [] });
-    const polls = mocks.prPolls()[101];
-    assert.ok(polls >= 55 && polls <= 61, `polled ${polls} times`);
-    assert.ok(!mocks.calls.includes('writeFindingFix'), 'the finding is marked fixing only when a PR exists');
-    await handle.terminate('test over');
-  });
-});
-
-test('a PR that appears only at the look is taken: one issue, and the run goes on to resolved', async () => {
+test('an attempt that parks at fix is retried by request-fix, then runs to resolved', async () => {
   const mocks = lifecycle({
-    prPolls: [Number.POSITIVE_INFINITY],
-    look: [true],
-    merge: { [PR_1]: { openPolls: 0, outcome: merged(PR_1, 'm1') } },
-    deploys: [[{ id: 2, sha: 'm1', state: 'success' }]],
-  });
-  const result = (await withWorkers(mocks, async () => skipResult(await startApproved('look-finds')))) as FindingWorkflowResult;
-  assert.equal(result.outcome, 'resolved');
-  assert.equal(result.prUrl, PR_1);
-  assert.equal(result.fixAttempts, 1);
-  assert.equal(mocks.seen.issues.length, 1, 'no second issue');
-  assert.equal(mocks.calls.filter((c) => c === 'findFixPr').length, 1);
-  assert.equal(mocks.seen.fixes[0].prUrl, PR_1);
-});
-
-test('a PR from the first issue that opens during the second wait is the fix', async () => {
-  const mocks = lifecycle({
-    prPolls: [Number.POSITIVE_INFINITY, Number.POSITIVE_INFINITY],
-    latePr: { afterPolls: 3 },
-    merge: { [PR_1]: { openPolls: 0, outcome: merged(PR_1, 'm1') } },
-    deploys: [[{ id: 2, sha: 'm1', state: 'success' }]],
-  });
-  const result = (await withWorkers(mocks, async () => skipResult(await startApproved('late-pr')))) as FindingWorkflowResult;
-  assert.equal(result.outcome, 'resolved');
-  assert.equal(result.prUrl, PR_1);
-  assert.equal(result.fixAttempts, 2);
-  assert.equal(mocks.seen.issues.length, 2);
-  assert.deepEqual(mocks.seen.fixes.map((f) => f.prUrl), [PR_1]);
-  assert.equal(mocks.calls.filter((c) => c === 'findFixPr').length, 1, 'the second wait took it; no look');
-});
-
-test('three bounds, the rest: after the second the run holds no slot and says when the third issue opens', async () => {
-  const mocks = lifecycle({ prPolls: Array(3).fill(Number.POSITIVE_INFINITY), slotPaths: ['src/pages/scorecard.astro'], merge: {} });
-  await withWorkers(mocks, async () => {
-    const handle = await startApproved('three-bounds-rest');
-    // Two bounds and their looks, then three hours into the one-day rest.
-    await env.sleep('5 hours');
-    const state = await handle.query(findingStateQuery);
-    assert.equal(state.step, 'waiting-fix');
-    assert.equal(state.fixAttempts, 2);
-    assert.equal(state.issueUrl, ISSUE_2);
-    const rest = state.lastFixError ?? '';
-    const said = `${NO_PR(ISSUE_2)} 2 fix attempts in a row got no PR, so a third starts at `;
-    assert.ok(rest.startsWith(said), rest);
-    assert.match(rest.slice(said.length), /^\d{4}-\d\d-\d\d \d\d:\d\d UTC\.$/);
-    assert.equal(mocks.seen.issues.length, 2, 'the third issue waits for the rest');
-    // The slot went back to the dispatcher before the rest: it holds nobody.
-    assert.deepEqual(mocks.seen.slots, [1, 2]);
-    const dispatch = await client.workflow.getHandle(dispatchWorkflowId('mattpyle-com')).query(dispatchStateQuery);
-    assert.deepEqual(dispatch.holders, []);
-    assert.deepEqual(dispatch.waiters, []);
-    await handle.terminate('test over');
-  });
-});
-
-test('three bounds: the third issue opens a day after the second bound, and after its bound the run waits for a person with the reason', async () => {
-  const mocks = lifecycle({ prPolls: Array(3).fill(Number.POSITIVE_INFINITY), merge: {} });
-  await withWorkers(mocks, async () => {
-    const handle = await startApproved('three-bounds');
-    // About 1 + 1 + 24 + 1 hours of waits and rest, and then some.
-    await env.sleep('30 hours');
-    const state = await handle.query(findingStateQuery);
-    const issue3 = `https://github.com/${SITE_REPO}/issues/103`;
-    assert.equal(state.step, 'waiting-fix');
-    assert.equal(state.fixAttempts, 3);
-    assert.equal(state.issueUrl, issue3);
-    assert.equal(state.lastFixError, `${NO_PR(issue3)} 3 fix attempts in a row got no PR, so the run waits for a person's fix.`);
-    assert.equal(mocks.seen.issues.length, 3, 'no fourth issue without a person');
-    assert.equal(mocks.calls.filter((c) => c === 'findFixPr').length, 3);
-    assert.deepEqual(mocks.seen.issues[2].supersedes, { url: ISSUE_2, reason: NO_PR(ISSUE_2) });
-    // The rest is one day long, between the second issue's bound and the third issue.
-    const events = (await handle.fetchHistory()).events ?? [];
-    const kind = proto.temporal.api.enums.v1.EventType;
-    const opens = events.filter(
-      (e) => e.eventType === kind.EVENT_TYPE_ACTIVITY_TASK_SCHEDULED && e.activityTaskScheduledEventAttributes?.activityType?.name === 'openFixIssue',
-    );
-    const rest = events.find((e) => e.eventType === kind.EVENT_TYPE_TIMER_STARTED && Number(e.timerStartedEventAttributes?.startToFireTimeout?.seconds) === 86_400);
-    assert.ok(rest, 'a one-day timer');
-    assert.ok(Number(opens[1].eventId) < Number(rest.eventId) && Number(rest.eventId) < Number(opens[2].eventId), 'the rest sits between the second and third issues');
-    await handle.terminate('test over');
-  });
-});
-
-test('a person\'s fix in the rest starts the third attempt at once and the count again, so its bound opens a fourth issue by itself', async () => {
-  // The fourth issue's look finds its PR, so the run settles in the merge wait.
-  const mocks = lifecycle({
-    prPolls: Array(4).fill(Number.POSITIVE_INFINITY),
-    look: [false, false, false, true],
-    merge: { [PR_2]: { openPolls: Number.POSITIVE_INFINITY, outcome: merged(PR_2, 'm2') } },
-  });
-  const issue = (n: number) => `https://github.com/${SITE_REPO}/issues/${n}`;
-  await withWorkers(mocks, async () => {
-    const handle = await startApproved('fix-in-rest');
-    await env.sleep('3 hours');
-    assert.match((await handle.query(findingStateQuery)).lastFixError ?? '', /so a third starts at/);
-    await handle.signal(fixSignal, { ...FIX, at: '2026-11-26T20:00:00Z' });
-    // The third attempt starts without the rest's day: in real time, with the clock locked.
-    await untilState(handle, (s) => s.fixAttempts === 3 && s.issueUrl === issue(103), 'the third attempt');
-    // The one result() of the test: the clock runs on to the third bound. A
-    // count that did not start again would park there for a person; it opens
-    // a fourth issue at once instead.
-    const done = skipResult(handle).catch(() => undefined);
-    const merging = await untilState(handle, (s) => s.step === 'waiting-merge', 'the fourth attempt\'s merge wait');
-    assert.equal(merging.fixAttempts, 4);
-    assert.equal(merging.issueUrl, issue(104));
-    assert.equal(merging.prUrl, PR_2);
-    assert.equal(mocks.seen.issues.length, 4);
-    assert.deepEqual(mocks.seen.issues[3].supersedes, { url: issue(103), reason: NO_PR(issue(103)) });
-    await handle.terminate('test over').catch(() => undefined);
-    await done;
-  });
-});
-
-test('a failed attempt is retried by fix: the next issue supersedes the first with the failure, then runs to resolved', async () => {
-  const mocks = lifecycle({
-    prFail: ['AuthError'],
-    prPolls: [0, 0],
+    refuse: ['the fixer refused it'],
     merge: { [PR_2]: { openPolls: 0, outcome: merged(PR_2, 'm2') } },
     deploys: [[{ id: 3, sha: 'm2', state: 'success' }]],
   });
@@ -948,9 +796,10 @@ test('a failed attempt is retried by fix: the next issue supersedes the first wi
   // on this run in the test harness, though the run reaches `done`.
   const state = await withWorkers(mocks, async () => {
     const handle = await startApproved('pr-failed');
-    const waiting = await untilState(handle, (s) => s.step === 'waiting-fix' && Boolean(s.lastFixError), 'waiting-fix after the failure');
-    assert.equal(waiting.lastFixError, 'GitHub rejected the credential (403).');
-    await handle.signal(fixSignal, { ...FIX, at: '2026-10-13T20:00:00Z' });
+    const parked = await untilState(handle, (s) => s.step === 'parked' && s.parked?.stage === 'fix', 'the fix park');
+    assert.equal(parked.parked?.kind, 'fix-refused');
+    assert.match(parked.parked?.reason ?? '', /the fixer refused it/);
+    await handle.executeUpdate(requestFixUpdate, { args: [{ source: 'cli', at: '2026-10-13T20:00:00Z' }] });
     const deadline = Date.now() + 30_000;
     for (;;) {
       const s = await handle.query(findingStateQuery);
@@ -962,16 +811,16 @@ test('a failed attempt is retried by fix: the next issue supersedes the first wi
 
   assert.equal(state.prUrl, PR_2);
   assert.equal(state.fixAttempts, 2);
-  assert.equal(state.issueUrl, ISSUE_2);
+  assert.equal(state.issueUrl ?? null, null);
   assert.equal(state.lastFixError, null);
-  assert.deepEqual(mocks.seen.issues[1].supersedes, { url: ISSUE_1, reason: 'GitHub rejected the credential (403).' });
+  assert.equal(mocks.seen.notices.length, 1, 'one notice for the parked attempt');
+  assert.equal(mocks.seen.notices[0].kind, 'fix-refused');
   assert.equal(mocks.calls.filter((c) => c === 'writeFindingFix').length, 1);
   assert.equal(mocks.calls.at(-1), 'writeFindingVerification:resolved');
 });
 
 test('a deploy that never serves the merge commit: after 24 hours the run says so once and keeps waiting, every 15 minutes', async () => {
   const mocks = lifecycle({
-    prPolls: [0],
     merge: { [PR_1]: { openPolls: 0, outcome: merged(PR_1, 'm1') } },
     deploys: [[{ id: 1, sha: 'old', state: 'success' }]],
   });
@@ -998,7 +847,6 @@ test('a deploy that never serves the merge commit: after 24 hours the run says s
 
 test('a PR nobody merges or closes: after 30 days the run says so once and keeps waiting on the merge', { timeout: 300_000 }, async () => {
   const mocks = lifecycle({
-    prPolls: [0],
     merge: { [PR_1]: { openPolls: Number.POSITIVE_INFINITY, outcome: merged(PR_1, 'never') } },
   });
   await withWorkers(
@@ -1088,7 +936,7 @@ test('a fix sent before the verdict is dropped', async () => {
     await handle.signal(fixSignal, FIX);
     await handle.signal(verdictSignal, APPROVE);
     await untilState(handle, (state) => state.step === 'waiting-fix', 'waiting-fix');
-    assert.ok(!mocks.calls.includes('openFixIssue'), 'the early fix started nothing');
+    assert.ok(!mocks.calls.includes('fixBaseCheck'), 'the early fix started nothing');
     await handle.terminate('test over');
   });
 });
@@ -1224,7 +1072,6 @@ test('a returned write that fails non-retryably parks the run, where SDK 1.25.0 
   // `@temporalio/workflow/src/internals.ts`). On the code before STW-653 this
   // test read FAILED; the history of that is commit 6c00ebc.
   const mocks = lifecycle({
-    prPolls: [0],
     merge: { [PR_1]: { openPolls: 0, outcome: { prUrl: PR_1, state: 'closed', mergeSha: null, at: '2026-10-13T19:00:00Z' } } },
   });
   mocks.findings.writeFindingReturned = async () => {
@@ -1243,7 +1090,6 @@ test('a returned write that fails non-retryably parks the run, where SDK 1.25.0 
 
 test('a returned write refused because the file was decided elsewhere ends the run closed', async () => {
   const mocks = lifecycle({
-    prPolls: [0],
     merge: { [PR_1]: { openPolls: 0, outcome: { prUrl: PR_1, state: 'closed', mergeSha: null, at: '2026-10-13T19:00:00Z' } } },
   });
   let decided = false;
@@ -1263,7 +1109,6 @@ test('a returned write refused because the file was decided elsewhere ends the r
 /** A run whose PR closes at once, and each `writeFindingReturned` call's `retryAuth`; `fail` throws or returns. */
 function returnedWrite(fail: (input: WriteFindingReturnedInput, call: number) => void) {
   const mocks = lifecycle({
-    prPolls: [0],
     merge: { [PR_1]: { openPolls: 0, outcome: { prUrl: PR_1, state: 'closed', mergeSha: null, at: '2026-10-13T19:00:00Z' } } },
   });
   const attempts: (boolean | undefined)[] = [];
@@ -1319,7 +1164,6 @@ test('a returned write still failing at its 7-day bound goes on in the slow phas
 
 test('a merge wait that fails for good parks at merge: a fix is refused with the reason, and resume waits on the merge again', async () => {
   const mocks = lifecycle({
-    prPolls: [0],
     merge: { [PR_1]: { openPolls: 0, outcome: merged(PR_1, 'm1') } },
     deploys: [[{ id: 2, sha: 'm1', state: 'success' }]],
   });
@@ -1407,7 +1251,6 @@ test('the verifier cannot reach production or GitHub: its slow phase retries unt
 /** The script of a run that merges, deploys and parks at its verify on a failed check, with no timer on the way. */
 function parksAtVerify(): Script {
   return {
-    prPolls: [0, 0],
     merge: { [PR_1]: { openPolls: 0, outcome: merged(PR_1, 'm1') }, [PR_2]: { openPolls: 0, outcome: merged(PR_2, 'm2') } },
     deploys: [[{ id: 2, sha: 'm1', state: 'success' }], [{ id: 3, sha: 'm2', state: 'success' }]],
     passes: false,
@@ -1530,7 +1373,7 @@ test('a parked run takes a rejected verdict: it writes it and ends rejected, and
   assert.equal(result.outcome, 'rejected');
   assert.equal(result.verdict.status, 'rejected');
   assert.deepEqual(written, ['approved', 'rejected']);
-  assert.equal(mocks.calls.filter((c) => c === 'openFixIssue').length, 1);
+  assert.equal(mocks.calls.filter((c) => c === 'fixBaseCheck').length, 1);
 });
 
 test('the other verdict is still refused away from a park', async () => {

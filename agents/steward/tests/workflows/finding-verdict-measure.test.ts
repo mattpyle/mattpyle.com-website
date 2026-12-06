@@ -2,7 +2,7 @@ import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import type { TestWorkflowEnvironment } from '@temporalio/testing';
 import { Client, type WorkflowHandle } from '@temporalio/client';
-import { ApplicationFailure } from '@temporalio/activity';
+import { ApplicationFailure, Context } from '@temporalio/activity';
 import { bounded, createTestEnv } from '../helpers/test-env.js';
 import { createFindingsWorkers } from '../helpers/findings-workers.js';
 import { workflowBundle } from '../helpers/workflow-bundle.js';
@@ -15,7 +15,6 @@ import {
   type FindingWorkflowInput,
   type FindingWorkflowResult,
 } from '../../src/workflows/finding.js';
-import type { FixIssue } from '../../src/activities/findings.js';
 import type { WriteFindingVerdictMeasureInput } from '../../src/activities/findings-verdict-measure.js';
 import type { RunFindingChecksInput } from '../../src/activities/verify-finding.js';
 import type { FindingVerdict, VerificationRow } from '../../src/lib/findings.js';
@@ -35,7 +34,6 @@ import { settings } from '../helpers/verdict-measure.js';
 
 const FINDINGS = 'steward-findings';
 const SITE = 'mattpyle-com';
-const SITE_REPO = 'mattpyle/mattpyle.com-website';
 const CHECK: VerifyCheck = { url: `${ORIGIN}/llms.txt`, kind: 'status', expect: 200 } as VerifyCheck;
 const ROW = (pass: boolean): VerificationRow => ({ n: 1, url: CHECK.url, kind: 'status', pass, expected: '200', measured: pass ? '200' : '404' });
 
@@ -84,13 +82,11 @@ function mocks(scene: Scene) {
     // The stop point before the measurement and the decision after it (STW-645).
     readFindingSettings: async () => (note('readFindingSettings'), settings({ autoFix: scene.autoFix ?? false })),
     requestFixSlot: async () => (note('requestFixSlot'), { paths: [], dispatched: false }),
-    openFixIssue: async (): Promise<FixIssue> => {
-      note('openFixIssue');
-      return { repo: SITE_REPO, number: 101, url: `https://github.com/${SITE_REPO}/issues/101`, reused: false };
-    },
-    // The PR never comes in these tests: the run sits in the PR wait.
-    awaitFixPr: async () => {
-      throw ApplicationFailure.retryable('no PR yet', 'NoPrYet');
+    // The fix child (STW-762) never gets past its base check in these tests: CI has no result for
+    // master, so the run sits at `fixing` with its child named.
+    fixBaseCheck: async () => {
+      if (Context.current().info.attempt === 1) note('fixBaseCheck');
+      throw ApplicationFailure.retryable('no result for master yet', 'BaseNotKnown');
     },
   };
   return { activities, called, writes, checksRan };
@@ -147,7 +143,7 @@ test('a failing check is written as the before, and the fix goes on as before', 
   const { called, writes, checksRan, out } = await run({}, `${DEFECT_KEY}-a`, async (handle) => {
     const parked = await until(handle, (s) => s.step === 'waiting-fix', 'waiting-fix');
     await handle.signal(fixSignal, { source: 'cli', at: '2026-11-11T09:05:00Z' });
-    const fixing = await until(handle, (s) => s.step === 'fixing' && Boolean(s.issueUrl), 'the fix issue');
+    const fixing = await until(handle, (s) => s.step === 'fixing' && Boolean(s.fixWorkflowId), 'the fix child');
     await handle.terminate('test over');
     return { parked, fixing };
   });
@@ -169,7 +165,7 @@ test('a failing check is written as the before, and the fix goes on as before', 
     'writeFindingVerdictMeasure',
     'readFindingSettings',
   ]);
-  assert.ok(called.includes('openFixIssue'), 'the fix started');
+  assert.ok(called.includes('fixBaseCheck'), 'the fix started');
   assert.equal(called.filter((name) => name === 'runFindingChecks').length, 1);
 });
 
@@ -186,13 +182,13 @@ test('every check passing resolves the finding at the verdict: no slot, no issue
   assert.equal(writes[0]?.verification?.status, 'resolved');
   assert.equal(writes[0]?.verification?.atVerdict, true);
   assert.deepEqual(writes[0]?.verification?.rows, [ROW(true)]);
-  for (const name of ['requestFixSlot', 'openFixIssue']) assert.ok(!called.includes(name), `${name} was not called`);
+  for (const name of ['requestFixSlot', 'fixBaseCheck']) assert.ok(!called.includes(name), `${name} was not called`);
   assert.equal(called.filter((name) => name === 'readFindingSettings').length, 1, 'the stop point was read, the decision was not');
 });
 
 test('a finding with no checks records why and goes on to its fix', async () => {
   const { called, writes, out } = await run({ checks: [], autoFix: true }, `${DEFECT_KEY}-c`, async (handle) => {
-    const state = await until(handle, (s) => s.step === 'fixing' && Boolean(s.issueUrl), 'the fix issue');
+    const state = await until(handle, (s) => s.step === 'fixing' && Boolean(s.fixWorkflowId), 'the fix child');
     await handle.terminate('test over');
     return state;
   });
@@ -200,7 +196,7 @@ test('a finding with no checks records why and goes on to its fix', async () => 
   assert.equal(writes[0]?.measure.rows, null);
   assert.equal(writes[0]?.measure.reason, 'the finding has no checks');
   assert.ok(!called.includes('runFindingChecks'));
-  assert.ok(called.includes('openFixIssue'), 'the automatic attempt went on');
+  assert.ok(called.includes('fixBaseCheck'), 'the automatic attempt went on');
 });
 
 test('production not answering records why and goes on to the fix', async () => {
@@ -213,14 +209,14 @@ test('production not answering records why and goes on to the fix', async () => 
     },
     `${DEFECT_KEY}-d`,
     async (handle) => {
-      const state = await until(handle, (s) => s.step === 'fixing' && Boolean(s.issueUrl), 'the fix issue');
+      const state = await until(handle, (s) => s.step === 'fixing' && Boolean(s.fixWorkflowId), 'the fix child');
       await handle.terminate('test over');
       return state;
     },
   );
   assert.match(out.verdictMeasure ?? '', /^unmeasured: the checks did not run on production: .*answered 503$/);
   assert.equal(writes[0]?.measure.rows, null);
-  assert.ok(called.includes('openFixIssue'));
+  assert.ok(called.includes('fixBaseCheck'));
 });
 
 test('a finding moved while it was measured opens no fix: the run holds at waiting-fix with the reason', async () => {
@@ -246,7 +242,7 @@ test('a finding moved while it was measured opens no fix: the run holds at waiti
   assert.equal(out.after.fixAttempts, 0, 'auto_fix did not start an attempt');
   assert.equal(out.after.lastFixError, moved);
   assert.equal(out.after.verdictMeasure, 'check 1 of 1 fails on production (not written: the finding moved)');
-  assert.ok(!called.includes('requestFixSlot') && !called.includes('openFixIssue'));
+  assert.ok(!called.includes('requestFixSlot') && !called.includes('fixBaseCheck'));
 });
 
 test('a write that fails for another reason does not stop the fix', async () => {
@@ -259,13 +255,13 @@ test('a write that fails for another reason does not stop the fix', async () => 
     },
     `${DEFECT_KEY}-f`,
     async (handle) => {
-      const state = await until(handle, (s) => s.step === 'fixing' && Boolean(s.issueUrl), 'the fix issue');
+      const state = await until(handle, (s) => s.step === 'fixing' && Boolean(s.fixWorkflowId), 'the fix child');
       await handle.terminate('test over');
       return state;
     },
   );
   assert.equal(out.verdictMeasure, 'check 1 of 1 fails on production (not written: Bad credentials)');
-  assert.ok(called.includes('openFixIssue'));
+  assert.ok(called.includes('fixBaseCheck'));
 });
 
 test('every check passing but the resolve write failing opens no fix: the run holds at waiting-fix with the reason', async () => {
@@ -292,5 +288,5 @@ test('every check passing but the resolve write failing opens no fix: the run ho
   assert.equal(out.fixAttempts, 0, 'auto_fix did not start an attempt');
   assert.equal(out.lastFixError, 'Every check passed at the verdict, but the resolve was not written: Bad credentials');
   assert.equal(out.verdictMeasure, '1 of 1 checks pass on production (not written: Bad credentials)');
-  assert.ok(!called.includes('requestFixSlot') && !called.includes('openFixIssue'));
+  assert.ok(!called.includes('requestFixSlot') && !called.includes('fixBaseCheck'));
 });

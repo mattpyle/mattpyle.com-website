@@ -1,5 +1,5 @@
 import { Worker, type WorkerOptions } from '@temporalio/worker';
-import { QUEUE_FINDINGS_CHECKS } from '../../src/config.js';
+import { QUEUE_FINDINGS_CHECKS, QUEUE_FIX } from '../../src/config.js';
 import { bounded } from './test-env.js';
 
 /**
@@ -12,10 +12,15 @@ import { bounded } from './test-env.js';
  * test's mock serves both queues. A map without it gets no checks worker.
  * `runUntil` runs both and stops both when the promise settles, bounded like
  * every other `runUntil` in the suite.
+ *
+ * A map with `fixWork` (the fix child's Work, STW-762) also gets a worker on
+ * `steward-fix`, as the hosted container runs it; `tests/helpers/fix-child.ts`
+ * builds the child's three activities.
  */
 export interface FindingsWorkers {
   readonly findings: Worker;
   readonly checks: Worker | undefined;
+  readonly fix: Worker | undefined;
   runUntil<T>(promise: Promise<T>): Promise<T>;
 }
 
@@ -31,10 +36,24 @@ export async function createFindingsWorkers(options: WorkerOptions): Promise<Fin
         activities: { runFindingChecks },
       })
     : undefined;
+  const fixWork = activities?.fixWork;
+  const fix = fixWork
+    ? await Worker.create({
+        connection: options.connection,
+        ...(options.namespace ? { namespace: options.namespace } : {}),
+        taskQueue: QUEUE_FIX,
+        activities: { fixWork },
+        ...(options.maxHeartbeatThrottleInterval ? { maxHeartbeatThrottleInterval: options.maxHeartbeatThrottleInterval } : {}),
+      })
+    : undefined;
   return {
     findings,
     checks,
-    runUntil: <T>(promise: Promise<T>) =>
-      checks ? checks.runUntil(findings.runUntil(bounded(promise))) : findings.runUntil(bounded(promise)),
+    fix,
+    runUntil: <T>(promise: Promise<T>) => {
+      if (fix && checks) return fix.runUntil(checks.runUntil(findings.runUntil(bounded(promise))));
+      if (fix) return fix.runUntil(findings.runUntil(bounded(promise)));
+      return checks ? checks.runUntil(findings.runUntil(bounded(promise))) : findings.runUntil(bounded(promise));
+    },
   };
 }
