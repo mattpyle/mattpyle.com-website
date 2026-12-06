@@ -32,7 +32,7 @@ Set `slug` once, when you first write the title: the title in lower case, words 
 
 ## The lead
 
-One sentence under the title, under 25 words. Say whom the problem let down and how, or give the cause in plain words. Add what the title leaves out; do not repeat it.
+One sentence under the title, under 20 words. Say whom the problem let down and how, or give the cause in plain words. Add what the title leaves out; do not repeat it.
 
 ## The before and after
 

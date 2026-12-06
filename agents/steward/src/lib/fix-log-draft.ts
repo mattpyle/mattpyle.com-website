@@ -8,6 +8,7 @@ import {
   entryPath,
   findingFacts,
   measureSchema,
+  sentences,
   slugFromTitle,
   textPairSchema,
   type FindingFacts,
@@ -46,11 +47,18 @@ import { withoutAgentSection } from './fix-attempt.js';
  * accept or a list of problems. A problem that quotes only a fact is dropped, since no
  * correction can change a fact. The rest go back as one correction turn, and the new
  * draft runs the checks and the review again: at most {@link FIX_LOG_REVIEW_ROUNDS}
- * reviews. A draft the reviewer still objects to at the bound is returned with the
- * problems as `reviewNotes`, because a person mends one sentence faster than a fourth
- * try. A returned draft never fails a mechanical check: if the corrected draft cannot
- * pass them, the last one that did is returned with the problems that prompted the
- * correction.
+ * reviews.
+ *
+ * WHAT THE REVIEWER STILL OBJECTS TO (STW-752). No person mends an entry afterwards. A
+ * draft the reviewer still objects to at the bound, or the last passing draft when the
+ * corrected one cannot pass the checks, goes to {@link removeObjected}: code deletes each
+ * whole sentence of a prose field that holds a problem's quote verbatim. Code, not a model
+ * turn, because a model asked only to remove can still drop a "not". Each quote must be
+ * gone afterwards, and the draft runs `checkEntry` and the spell check again. A draft that
+ * passes returns with `removed` naming each sentence. Anything else throws
+ * `FixLogEntryWithheld`, non-retryable, with the notes in its details: a quote not in the
+ * text verbatim or only in a field that quotes the site, a removal that empties a field, a
+ * draft that then fails a check, and a review that could not be read.
  *
  * SPELLING. A word the site's spell check does not know fails the draft, so no entry
  * with one is returned. The writer is sent the words of its own fields. A word in a
@@ -101,6 +109,18 @@ export interface ReviewProblem {
   reason: string;
 }
 
+/** One sentence code deleted because the reviewer still objected to it. */
+export interface RemovedSentence {
+  /** The prose field it stood in: `title`, `lead`, `story` or `measure label`. */
+  field: string;
+  /** The whole sentence, as it stood. */
+  sentence: string;
+  /** The reviewer's problem that named it. */
+  quote: string;
+  rule: string;
+  reason: string;
+}
+
 export interface DraftFixLogEntryResult {
   key: string;
   /** Repository-relative: `src/content/fixes/<key>.md`. */
@@ -112,10 +132,13 @@ export interface DraftFixLogEntryResult {
   attempts: number;
   /** Reviews run: 1 or 2. */
   reviewRounds: number;
-  /** The reviewer's problems a person must read before merging. Empty when it accepted. */
-  reviewNotes: ReviewProblem[];
+  /** The sentences code removed after the last review. Empty when the reviewer accepted. */
+  removed: RemovedSentence[];
   usage: DraftUsage;
 }
+
+/** The error type of an entry Steward writes no file for: the review's objections cannot be removed. */
+export const FIX_LOG_WITHHELD = 'FixLogEntryWithheld';
 
 export interface DraftDeps {
   send: FixLogSend;
@@ -163,7 +186,7 @@ const OUTPUT_CONTRACT = `## What you return
 Return one JSON object and nothing else: no prose and no code fences. Its fields:
 
 - "title": the title. Aim for 40 to 65 characters.
-- "lead": the lead, one sentence under 25 words.
+- "lead": the lead, one sentence under 20 words. Every sentence in every field is under 20 words: count them.
 - "visual": true when something visible on a page changed.
 - "screen": "phone" or "desktop", only when "visual" is true.
 - "measure": the one measure, as {"label", "before", "after", "quoted"?, "sides"?}. Leave it out when you use "text".
@@ -386,6 +409,81 @@ export function mendable(problems: ReviewProblem[], writing: ModelWriting, facts
   });
 }
 
+const collapse = (s: string): string => s.replace(/\s+/g, ' ').trim();
+
+/** `text` without the given ranges and the blanks after each, with no blank line left where a paragraph went. */
+function cutRanges(text: string, ranges: ReadonlyArray<readonly [number, number]>): string {
+  let out = text;
+  for (const [start, end] of [...ranges].sort((a, b) => b[0] - a[0])) {
+    let to = end;
+    while (to < out.length && /[ \t]/.test(out[to])) to++;
+    out = out.slice(0, start) + out.slice(to);
+  }
+  return out.replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+}
+
+export type Removal = { writing: ModelWriting; removed: RemovedSentence[] } | { withheld: string };
+
+/**
+ * Removes every whole sentence of the writer's prose fields (title, lead, story and the
+ * measure's label) that holds a problem's quote verbatim, as one run of words: the quote
+ * and the sentence are compared with their white space collapsed, and in nothing else.
+ * Nothing is reworded, so no word of a kept sentence changes. Returns the writing without
+ * them and each sentence removed, or why no removal can serve:
+ *
+ * 1. A quote that no sentence of a prose field holds. It may be nowhere in the entry, only
+ *    in a field that quotes the site (a measure's value, a specimen), or across two sentences.
+ * 2. A removal that leaves a field empty, such as the title or the lead.
+ * 3. A quote still in any writer field afterwards, such as one that stood in two fields.
+ */
+export function removeObjected(writing: ModelWriting, notes: ReviewProblem[]): Removal {
+  const next: ModelWriting = structuredClone(writing);
+  const fields: Array<{ field: string; get: () => string; set: (s: string) => void }> = [
+    { field: 'title', get: () => next.title, set: (s) => (next.title = s) },
+    { field: 'lead', get: () => next.lead, set: (s) => (next.lead = s) },
+    { field: 'story', get: () => next.story, set: (s) => (next.story = s) },
+  ];
+  const measure = next.measure;
+  if (measure) fields.push({ field: 'measure label', get: () => measure.label, set: (s) => (measure.label = s) });
+
+  const quotes = notes.map((n) => collapse(n.quote));
+  const empty = quotes.findIndex((q) => q === '');
+  if (empty >= 0) return { withheld: `a problem quotes no text: ${notes[empty].reason}` };
+
+  const matched = new Set<number>();
+  const removed: RemovedSentence[] = [];
+  for (const { field, get, set } of fields) {
+    const text = get();
+    const ranges: Array<[number, number]> = [];
+    for (const sentence of sentences(text)) {
+      const held = quotes.findIndex((q) => collapse(sentence.text).includes(q));
+      if (held < 0) continue;
+      quotes.forEach((q, i) => collapse(sentence.text).includes(q) && matched.add(i));
+      ranges.push([sentence.start, sentence.end]);
+      removed.push({ field, sentence: sentence.text, quote: notes[held].quote, rule: notes[held].rule, reason: notes[held].reason });
+    }
+    if (ranges.length === 0) continue;
+    const kept = cutRanges(text, ranges);
+    if (kept === '') return { withheld: `removing the sentence of the ${field} that the reviewer objects to leaves the ${field} empty` };
+    set(kept);
+  }
+
+  for (const [i, note] of notes.entries()) {
+    if (!matched.has(i)) {
+      const elsewhere = collapse(strings(writing).join('\n')).includes(quotes[i]);
+      return {
+        withheld: `no one sentence of the title, lead, story or measure label holds the quote "${note.quote}"${
+          elsewhere ? ' (it is in a field that quotes the site, or runs across two sentences)' : ' (it is not in the entry)'
+        }`,
+      };
+    }
+  }
+  const remaining = collapse(strings(next).join('\n'));
+  const left = quotes.findIndex((q) => remaining.includes(q));
+  if (left >= 0) return { withheld: `the quote "${notes[left].quote}" is still in the entry after the removal` };
+  return { writing: next, removed };
+}
+
 /** The fields of an entry's data that the writer wrote; every other field is a fact. */
 const WRITER_FIELDS = new Set(['title', 'slug', 'lead', 'visual', 'screen', 'measures', 'text']);
 
@@ -407,7 +505,8 @@ const addUsage = (into: TokenUsage, u: TokenUsage): void => {
 /**
  * One entry, drafted, checked and reviewed. The returned text passes `checkEntry` and the
  * site's spell check. Throws `ApplicationFailure.nonRetryable` with type
- * `FixLogEntryInvalid` when the first round's last draft still fails either, or when a
+ * `FixLogEntryWithheld` when the reviewer's objections cannot be removed (see the file's
+ * docblock), with type `FixLogEntryInvalid` when the first round's last draft still fails either, or when a
  * word the writer cannot change fails the spell check; `FixLogSpellingUnreadable` when the
  * spelling configuration does not load; and `FindingNotInLog` when the finding has no fix
  * pull request or names another one.
@@ -431,6 +530,20 @@ export async function draftFixLogEntry(input: DraftFixLogEntryInput, deps: Draft
   const usage: DraftUsage = { writer: { inputTokens: 0, outputTokens: 0 }, reviewer: { inputTokens: 0, outputTokens: 0 } };
   let attempts = 0;
 
+  /** The entry's data and file text for the writer's fields. */
+  const build = (w: ModelWriting): { data: Record<string, unknown>; text: string } => {
+    const data = entryData(facts, pr, {
+      title: w.title.trim(),
+      lead: w.lead.trim(),
+      visual: w.visual,
+      ...(w.screen ? { screen: w.screen } : {}),
+      ...(w.measure ? { measures: [{ ...w.measure, quoted: w.measure.quoted ?? false }] } : {}),
+      ...(w.text ? { text: w.text } : {}),
+      story: w.story,
+    });
+    return { data, text: entryFileText(data, w.story) };
+  };
+
   /**
    * Up to FIX_LOG_MAX_ATTEMPTS writer turns, from the conversation as it stands, until a
    * draft passes the checks. `unmendable` ends the round early: no turn could pass.
@@ -449,16 +562,7 @@ export async function draftFixLogEntry(input: DraftFixLogEntryInput, deps: Draft
       const read = parseWriting(reply.text);
       if ('writing' in read) {
         const w = read.writing;
-        const data = entryData(facts, pr, {
-          title: w.title.trim(),
-          lead: w.lead.trim(),
-          visual: w.visual,
-          ...(w.screen ? { screen: w.screen } : {}),
-          ...(w.measure ? { measures: [{ ...w.measure, quoted: w.measure.quoted ?? false }] } : {}),
-          ...(w.text ? { text: w.text } : {}),
-          story: w.story,
-        });
-        const text = entryFileText(data, w.story);
+        const { data, text } = build(w);
         failures = checkEntry(text, input.taken, { newEntry: true });
         const unknown = await unknownWords(entryPath(facts.key), text, input.spelling);
         if (unknown.length > 0) deps.onSpelling?.(attempts, [...new Set(unknown.map((u) => u.word))]);
@@ -477,7 +581,7 @@ export async function draftFixLogEntry(input: DraftFixLogEntryInput, deps: Draft
     return { failures: [...failures, ...inFacts] };
   };
 
-  const done = (p: Passed, reviewRounds: number, reviewNotes: ReviewProblem[]): DraftFixLogEntryResult => ({
+  const done = (p: Passed, reviewRounds: number, removed: RemovedSentence[]): DraftFixLogEntryResult => ({
     key: facts.key,
     path: entryPath(facts.key),
     text: p.text,
@@ -485,9 +589,41 @@ export async function draftFixLogEntry(input: DraftFixLogEntryInput, deps: Draft
     slug: slugFromTitle(p.writing.title.trim()),
     attempts,
     reviewRounds,
-    reviewNotes,
+    removed,
     usage,
   });
+
+  /** Throws the withheld entry: Steward commits nothing, and the notes ride in the details. */
+  function withhold(reason: string, notes: ReviewProblem[], reviewRounds: number): never {
+    throw ApplicationFailure.nonRetryable(`${facts!.key}: the entry is withheld: ${reason}`, FIX_LOG_WITHHELD, {
+      reason,
+      notes,
+      attempts,
+      reviewRounds,
+      usage,
+    });
+  }
+
+  /**
+   * The draft after the last review. With no problems, it is the result. Otherwise code
+   * removes the sentences the problems quote, and the draft passes the checks and the spell
+   * check again or the entry is withheld. An unreadable review withholds it at once.
+   */
+  const finish = async (p: Passed, reviewRounds: number, notes: ReviewProblem[]): Promise<DraftFixLogEntryResult> => {
+    if (notes.length === 0) return done(p, reviewRounds, []);
+    const unreadable = notes.filter((n) => n.rule === UNREAD_REVIEW_RULE);
+    if (unreadable.length > 0) withhold(`the review could not be read: ${unreadable.map((n) => n.reason).join('; ')}`, notes, reviewRounds);
+    const removal = removeObjected(p.writing, notes);
+    if ('withheld' in removal) withhold(removal.withheld, notes, reviewRounds);
+    const { data, text } = build(removal.writing);
+    const failures = checkEntry(text, input.taken, { newEntry: true });
+    const unknown = await unknownWords(entryPath(facts.key), text, input.spelling);
+    if (unknown.length > 0) failures.push(writerSpelling(unknown));
+    if (failures.length > 0) {
+      withhold(`the draft fails after the removal: ${failures.map((f) => `${f.rule}: ${f.reason}`).join('; ')}`, notes, reviewRounds);
+    }
+    return done({ writing: removal.writing, text, facts: factsOf(data) }, reviewRounds, removal.removed);
+  };
 
   const first = await writeRound();
   if ('failures' in first) {
@@ -511,14 +647,14 @@ export async function draftFixLogEntry(input: DraftFixLogEntryInput, deps: Draft
     const unreadable = problems.filter((p) => p.rule === UNREAD_REVIEW_RULE);
     // Accepted, or every problem quoted a fact the writer cannot change.
     if (toMend.length === 0 && unreadable.length === 0) return done(current, round, []);
-    if (round >= FIX_LOG_REVIEW_ROUNDS) return done(current, round, [...unreadable, ...toMend]);
+    if (round >= FIX_LOG_REVIEW_ROUNDS) return finish(current, round, [...unreadable, ...toMend]);
     // An unreadable review and nothing to mend: the next round reviews the same draft.
     if (toMend.length === 0) continue;
 
     messages.push({ role: 'user', content: reviewCorrection(toMend) });
     const next = await writeRound();
-    // The corrected draft cannot pass the checks: keep the last one that did, with the problems it had.
-    if ('failures' in next) return done(current, round, toMend);
+    // The corrected draft cannot pass the checks: the last one that did, without the sentences its problems quote.
+    if ('failures' in next) return finish(current, round, toMend);
     current = next.passed;
   }
 }

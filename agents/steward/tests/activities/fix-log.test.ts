@@ -1,14 +1,15 @@
 /**
  * The fix log entry's two activities (STW-710) against the fake GitHub, with an
  * injected model: what the draft reads and from where, the draft that makes no
- * model call when the entry is on the branch, and the commit's three outcomes
- * with the review notes on each. No network.
+ * model call when the entry is on the branch, the commit's three outcomes, and
+ * what the draft returns when its reviewer still objects (STW-752): the removed
+ * sentences, or a withheld entry, and never a comment on the pull request. No network.
  */
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, test } from 'node:test';
 import { installFakeGitHub, type FakeGitHub } from '../helpers/fake-github.js';
-import { GOOD, SPELLING_FILES, acceptingReviewer, findingText, reply, scriptedModel } from '../lib/fix-log-fixtures.js';
-import { PR_HEAD_SETTLE, commitFixLogEntry, draftFixLogEntryWith, fixLogNotesMarker } from '../../src/activities/fix-log.js';
+import { GOOD, SPELLING_FILES, acceptingReviewer, findingText, problems, reply, scriptedModel } from '../lib/fix-log-fixtures.js';
+import { PR_HEAD_SETTLE, commitFixLogEntry, draftFixLogEntryWith } from '../../src/activities/fix-log.js';
 import { BRIEF_PATH } from '../../src/lib/fix-log-backfill.js';
 import { branchSha, ensureBranch } from '../../src/lib/github-contents.js';
 
@@ -21,6 +22,7 @@ const ATTEMPT = 'steward/fix-attempt/mattpyle-com/a-key/2026-12-05T091200Z';
 const FINDING_PATH = 'sites/mattpyle-com/findings/synthetic-mp-950.md';
 const ENTRY_PATH = 'src/content/fixes/mp-950.md';
 const NOTE = { quote: 'One of them had been removed.', rule: 'The story', reason: 'The finding does not say when.' };
+const NO_COMMENTS = 'no comment ever goes on the pull request';
 
 const entry = (key: string, title: string) => `---\nkey: ${key}\ntitle: ${title}\nslug: ${title.toLowerCase().replace(/ /g, '-')}\n---\n\nStory.\n`;
 
@@ -113,31 +115,54 @@ test('the draft makes no model call when the entry is already on the PR branch',
   assert.equal(model.calls.length, 0);
 });
 
-const commitInput = (notes = [NOTE]) => ({ prUrl: PR, key: 'MP-950', path: ENTRY_PATH, text: entry('MP-950', 'The entry'), notes });
+const commitInput = () => ({ prUrl: PR, key: 'MP-950', path: ENTRY_PATH, text: entry('MP-950', 'The entry') });
 
-test('the commit lands on the branch head it read, and the notes become one PR comment', async () => {
+test('the draft removes what its reviewer still objects to, and the commit posts no comment', async () => {
+  lagPrHead(0);
+  const model = scriptedModel([reply(GOOD), reply(GOOD)]);
+  const review = scriptedModel([problems([NOTE]), problems([NOTE])]);
+  const drafted = await draftFixLogEntryWith(draftInput, { send: model.send, review: review.send });
+  assert.equal(drafted.state, 'drafted');
+  if (drafted.state !== 'drafted') return;
+  assert.deepEqual(drafted.removed.map((r) => r.sentence), [NOTE.quote]);
+  assert.equal('reviewNotes' in drafted, false);
+  assert.doesNotMatch(drafted.text, /One of them had been removed/);
+  const out = await commitFixLogEntry({ prUrl: PR, key: drafted.key, path: drafted.path, text: drafted.text });
+  assert.equal(out.state, 'committed');
+  assert.doesNotMatch(gh.file(BRANCH, ENTRY_PATH)?.text ?? '', /One of them had been removed/);
+  assert.equal((gh.pulls[0].comments ?? []).length, 0, NO_COMMENTS);
+});
+
+test('a draft whose objection code cannot remove throws FixLogEntryWithheld, and nothing is committed or commented', async () => {
+  const ghost = { quote: 'a sentence nobody wrote', rule: 'unsupported', reason: 'No source.' };
+  const model = scriptedModel([reply(GOOD), reply(GOOD)]);
+  const review = scriptedModel([problems([ghost]), problems([ghost])]);
+  await assert.rejects(draftFixLogEntryWith(draftInput, { send: model.send, review: review.send }), (err: unknown) => {
+    assert.equal((err as { type?: string }).type, 'FixLogEntryWithheld');
+    assert.equal((err as { nonRetryable?: boolean }).nonRetryable, true);
+    assert.deepEqual(((err as { details?: Array<{ notes: unknown }> }).details ?? [])[0].notes, [ghost]);
+    return true;
+  });
+  assert.equal(gh.file(BRANCH, ENTRY_PATH), undefined);
+  assert.equal((gh.pulls[0].comments ?? []).length, 0, NO_COMMENTS);
+});
+
+test('the commit lands on the branch head it read', async () => {
   lagPrHead(0);
   const before = await branchSha(BRANCH, SITE_REPO);
   const out = await commitFixLogEntry(commitInput());
   assert.equal(out.state, 'committed');
   assert.equal(out.parent, before);
   assert.equal(out.sha, await branchSha(BRANCH, SITE_REPO));
-  assert.equal(out.notes, 'posted');
   assert.equal(gh.file(BRANCH, ENTRY_PATH)?.text, entry('MP-950', 'The entry'));
   assert.deepEqual(gh.refUpdates.at(-1), { branch: BRANCH, sha: out.sha, force: false }, 'a fast forward, never a force');
-  const comments = gh.pulls[0].comments ?? [];
-  assert.equal(comments.length, 1);
-  assert.match(comments[0], /1\. "One of them had been removed\." \(The story\): The finding does not say when\./);
-  assert.ok(comments[0].includes(fixLogNotesMarker('MP-950')));
+  assert.equal((gh.pulls[0].comments ?? []).length, 0, NO_COMMENTS);
 });
 
-test('a retry that finds the file commits nothing and still posts the notes, once', async () => {
-  await commitFixLogEntry(commitInput([]));
+test('a retry that finds the file commits nothing', async () => {
+  await commitFixLogEntry(commitInput());
   const again = await commitFixLogEntry(commitInput());
-  assert.deepEqual(again, { state: 'exists', sha: null, parent: null, notes: 'posted' });
-  const third = await commitFixLogEntry(commitInput());
-  assert.equal(third.notes, 'none', 'the marker keeps it to one comment');
-  assert.equal(gh.pulls[0].comments?.length, 1);
+  assert.deepEqual(again, { state: 'exists', sha: null, parent: null });
   assert.equal(gh.history(BRANCH).filter((m) => m === 'Fix log: add the entry for MP-950').length, 1);
 });
 
@@ -151,25 +176,8 @@ test('a branch that moves while the commit is built is left alone', async () => 
   }) as typeof fetch;
   try {
     const out = await commitFixLogEntry(commitInput());
-    assert.deepEqual(out, { state: 'moved', sha: null, parent: null, notes: 'none' });
+    assert.deepEqual(out, { state: 'moved', sha: null, parent: null });
     assert.equal(gh.file(BRANCH, ENTRY_PATH), undefined);
-  } finally {
-    globalThis.fetch = realFetch;
-  }
-});
-
-test('a notes comment that fails is reported, not thrown, so the commit is not repeated', async () => {
-  lagPrHead(0);
-  const realFetch = globalThis.fetch;
-  globalThis.fetch = (async (input: any, init?: RequestInit) => {
-    const url = String(input instanceof Request ? input.url : input);
-    if (init?.method === 'POST' && url.endsWith('/issues/900/comments')) return new Response(JSON.stringify({ message: 'Not Found' }), { status: 404 });
-    return realFetch(input, init);
-  }) as typeof fetch;
-  try {
-    const out = await commitFixLogEntry(commitInput());
-    assert.equal(out.state, 'committed');
-    assert.match(out.notes, /^the comment failed: /);
   } finally {
     globalThis.fetch = realFetch;
   }
@@ -180,7 +188,7 @@ test('a notes comment that fails is reported, not thrown, so the commit is not r
 test('the commit waits until the PR shows it as head, so the merge wait does not read a stale head as a push', async () => {
   PR_HEAD_SETTLE.intervalMs = 0;
   const seen = lagPrHead(1);
-  const out = await commitFixLogEntry(commitInput([]));
+  const out = await commitFixLogEntry(commitInput());
   assert.equal(out.state, 'committed');
   assert.equal(out.headSeen, true);
   assert.equal(seen.reads, 2, 'one stale read, then the new head');
@@ -189,7 +197,7 @@ test('the commit waits until the PR shows it as head, so the merge wait does not
 test('a PR head that never shows the commit ends the wait after its tries, and the commit stands', async () => {
   Object.assign(PR_HEAD_SETTLE, { tries: 3, intervalMs: 0 });
   const seen = lagPrHead(Number.POSITIVE_INFINITY);
-  const out = await commitFixLogEntry(commitInput([]));
+  const out = await commitFixLogEntry(commitInput());
   assert.equal(out.state, 'committed');
   assert.equal(out.headSeen, false);
   assert.equal(seen.reads, 3);

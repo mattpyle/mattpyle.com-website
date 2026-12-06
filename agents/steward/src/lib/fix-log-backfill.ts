@@ -1,8 +1,10 @@
 import { ApplicationFailure } from '@temporalio/activity';
 import {
+  FIX_LOG_WITHHELD,
   draftFixLogEntry,
   type DraftFixLogEntryResult,
   type DraftUsage,
+  type RemovedSentence,
   type ReviewProblem,
   type TokenUsage,
 } from './fix-log-draft.js';
@@ -27,9 +29,11 @@ import type { FixLogSend } from './llm.js';
  * decided is listed and skipped; the step in `findingWorkflow` covers it later. The facts
  * are as they are after the merge, so a confirmed fix carries `verified` and its checks.
  *
- * THE REVIEW. Each draft is reviewed by a second model pass (`fix-log-draft.ts`). A
- * draft the reviewer still objects to is committed with its notes, and the pull request
- * body lists them per entry, so a person reads only those.
+ * THE REVIEW. Each draft is reviewed by a second model pass (`fix-log-draft.ts`). What
+ * the reviewer still objects to, code removes sentence by sentence, and the pull request
+ * body lists each removed sentence per entry. When code cannot remove it, the entry is
+ * withheld (STW-752): nothing is committed for it, the run goes on, and the report and
+ * the pull request body list it. A second run drafts a withheld entry again.
  *
  * A CREDENTIAL FAILURE STOPS THE RUN. A missing model key or a 401 fails every entry the
  * same way, so the run stops at the first, says so, and lists the entries not tried.
@@ -88,7 +92,8 @@ export interface BackfillDrafted {
   slug: string;
   attempts: number;
   reviewRounds: number;
-  reviewNotes: ReviewProblem[];
+  /** The sentences code removed because the reviewer still objected to them. */
+  removed: RemovedSentence[];
   usage: DraftUsage;
   commit?: string;
 }
@@ -98,6 +103,8 @@ export interface BackfillReport {
   wanted: string[];
   drafted: BackfillDrafted[];
   failed: Array<{ key: string; reason: string; usage?: DraftUsage }>;
+  /** Entries Steward wrote no file for: the reviewer's objections could not be removed. */
+  withheld: Array<{ key: string; reason: string; notes: ReviewProblem[]; usage?: DraftUsage }>;
   /** Merged fixes whose finding is not yet `resolved` or `reopened`. */
   undecided: string[];
   /** Fixes that already have an entry on `master` or the branch. */
@@ -183,14 +190,14 @@ export function isCredentialFailure(err: unknown): boolean {
 /** Note text on one line, with its backslashes escaped first and then its pipes, so markdown shows it as written. */
 export const noteText = (s: string): string => s.replace(/\r?\n/g, ' ').replace(/\\/g, '\\\\').replace(/\|/g, '\\|');
 
-/** The reviewer's objections a person reads before merging, per entry. */
-function reviewNotesSection(drafted: BackfillDrafted[]): string[] {
-  const noted = drafted.filter((d) => d.reviewNotes.length > 0);
+/** The sentences code removed because the reviewer still objected to them, per entry. */
+function removedSection(drafted: BackfillDrafted[]): string[] {
+  const noted = drafted.filter((d) => d.removed.length > 0);
   if (noted.length === 0) return [];
-  const lines = ['## Review notes', '', 'The reviewer still objected to these after its last round. Read and mend each before merging.', ''];
+  const lines = ['## Removed sentences', '', 'The reviewer still objected to these after its last round, so Steward removed each whole sentence.', ''];
   for (const d of noted) {
     lines.push(`### \`${entryFile(d.key)}\``, '');
-    for (const n of d.reviewNotes) lines.push(`1. "${noteText(n.quote)}" (${noteText(n.rule)}): ${noteText(n.reason)}`);
+    for (const r of d.removed) lines.push(`1. "${noteText(r.sentence)}" (${noteText(r.rule)}): ${noteText(r.reason)}`);
     lines.push('');
   }
   return lines;
@@ -200,14 +207,17 @@ function prBody(report: BackfillReport): string {
   return [
     'The fix log entries for merged fixes that had none, drafted by Steward from each finding and its fix pull request, under `agents/steward/briefs/fix-log.md`.',
     '',
-    '| Entry | Writer turns | Reviews | Review notes | Writer tokens | Reviewer tokens |',
+    '| Entry | Writer turns | Reviews | Sentences removed | Writer tokens | Reviewer tokens |',
     '| --- | --- | --- | --- | --- | --- |',
     ...report.drafted.map(
-      (d) => `| \`${entryFile(d.key)}\` | ${d.attempts} | ${d.reviewRounds} | ${d.reviewNotes.length} | ${tokens(d.usage.writer)} | ${tokens(d.usage.reviewer)} |`,
+      (d) => `| \`${entryFile(d.key)}\` | ${d.attempts} | ${d.reviewRounds} | ${d.removed.length} | ${tokens(d.usage.writer)} | ${tokens(d.usage.reviewer)} |`,
     ),
     '',
-    ...reviewNotesSection(report.drafted),
+    ...removedSection(report.drafted),
     ...(report.undecided.length ? [`Not drafted, the finding not yet resolved: ${report.undecided.join(', ')}.`, ''] : []),
+    ...(report.withheld.length
+      ? [`Withheld, the reviewer's objections could not be removed: ${report.withheld.map((w) => w.key).join(', ')}.`, '']
+      : []),
     ...(report.failed.length ? [`Not drafted, the draft failed: ${report.failed.map((f) => f.key).join(', ')}.`, ''] : []),
     ...(report.stopped ? [`The run stopped early: ${report.stopped}`, ''] : []),
     ...(report.notTried.length ? [`Not tried: ${report.notTried.join(', ')}.`, ''] : []),
@@ -223,6 +233,7 @@ export async function runFixLogBackfill(options: BackfillOptions, deps: Backfill
     wanted: [],
     drafted: [],
     failed: [],
+    withheld: [],
     undecided: [],
     existing: [],
     usage: { writer: { inputTokens: 0, outputTokens: 0 }, reviewer: { inputTokens: 0, outputTokens: 0 } },
@@ -299,6 +310,12 @@ export async function runFixLogBackfill(options: BackfillOptions, deps: Backfill
         report.correctionTurns += (details.attempts ?? 1) - 1;
       }
       const reason = err instanceof Error ? err.message : String(err);
+      if (err instanceof ApplicationFailure && err.type === FIX_LOG_WITHHELD) {
+        const held = err.details?.[0] as { notes?: ReviewProblem[] } | undefined;
+        report.withheld.push({ key: c.key, reason, notes: held?.notes ?? [], ...(details?.usage ? { usage: details.usage } : {}) });
+        print(`  ${c.key}: withheld. ${reason}`);
+        continue;
+      }
       report.failed.push({ key: c.key, reason, ...(details?.usage ? { usage: details.usage } : {}) });
       print(`  ${c.key}: failed. ${reason}`);
       if (isCredentialFailure(err)) {
@@ -328,13 +345,13 @@ export async function runFixLogBackfill(options: BackfillOptions, deps: Backfill
       slug: draft.slug,
       attempts: draft.attempts,
       reviewRounds: draft.reviewRounds,
-      reviewNotes: draft.reviewNotes,
+      removed: draft.removed,
       usage: draft.usage,
       commit,
     });
     addUsage(report.usage, draft.usage);
     report.correctionTurns += draft.attempts - 1;
-    const notes = draft.reviewNotes.length ? `, ${draft.reviewNotes.length} review note${draft.reviewNotes.length === 1 ? '' : 's'}` : '';
+    const notes = draft.removed.length ? `, ${draft.removed.length} sentence${draft.removed.length === 1 ? '' : 's'} removed` : '';
     print(
       `  ${c.key}: ${draft.path}, ${draft.attempts} writer turn${draft.attempts === 1 ? '' : 's'}, ${draft.reviewRounds} review${draft.reviewRounds === 1 ? '' : 's'}${notes}, ${splitTokens(draft.usage)} tokens.`,
     );
