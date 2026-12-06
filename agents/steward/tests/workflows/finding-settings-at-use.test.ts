@@ -473,7 +473,8 @@ test('a settings read that fails is retried, a rejected credential included: the
     assert.equal(reading.fixAttempts, 0);
     assert.ok(!m.called.includes('readFinding') && !m.called.includes('fixBaseCheck'), 'nothing runs on a guess');
     await env.sleep('10 minutes');
-    const state = await until(handle, (s) => s.step === 'waiting-fix', 'waiting-fix');
+    // `waitsForPerson` is set from the decision read, so the fifth read has answered.
+    const state = await until(handle, (s) => s.step === 'waiting-fix' && s.waitsForPerson === false, 'the decision at waiting-fix');
     const status = (await handle.describe()).status.name;
     await handle.terminate('test over');
     return { state, status };

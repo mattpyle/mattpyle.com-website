@@ -558,7 +558,8 @@ test('auto_fix on, a finding the gate refuses: the approved run parks at waiting
       args: [input('opportunity-parks')],
     });
     await handle.signal(verdictSignal, APPROVE);
-    await untilState(handle, (s) => s.step === 'waiting-fix', 'waiting-fix');
+    // `waiting-fix` is set before the decision read; `waitsForPerson` is set from its answer.
+    await untilState(handle, (s) => s.step === 'waiting-fix' && s.waitsForPerson === true, 'the decision at waiting-fix');
     await env.sleep('10 minutes');
     const state = await handle.query(findingStateQuery);
     assert.equal(state.step, 'waiting-fix');
@@ -935,7 +936,9 @@ test('a fix sent before the verdict is dropped', async () => {
     await untilState(handle, (state) => state.step === 'waiting-verdict', 'waiting-verdict');
     await handle.signal(fixSignal, FIX);
     await handle.signal(verdictSignal, APPROVE);
-    await untilState(handle, (state) => state.step === 'waiting-fix', 'waiting-fix');
+    // `waiting-fix` is set before the decision read; `waitsForPerson` is set from its answer, so by then an
+    // early fix that counted would already have started the attempt.
+    await untilState(handle, (state) => state.step === 'waiting-fix' && state.waitsForPerson === false, 'the decision at waiting-fix');
     assert.ok(!mocks.calls.includes('fixBaseCheck'), 'the early fix started nothing');
     await handle.terminate('test over');
   });

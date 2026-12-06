@@ -1,5 +1,6 @@
 import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
+import proto from '@temporalio/proto';
 import type { TestWorkflowEnvironment } from '@temporalio/testing';
 import { Client, type WorkflowHandle } from '@temporalio/client';
 import { ApplicationFailure, Context } from '@temporalio/activity';
@@ -128,6 +129,22 @@ async function untilChildStarted(called: string[]): Promise<void> {
   }
 }
 
+/** Until the run has started its one-day timer at the fix wait: its decision at the verdict is made. */
+async function untilDailyTimer(handle: WorkflowHandle): Promise<void> {
+  const deadline = Date.now() + 30_000;
+  for (;;) {
+    const events = (await handle.fetchHistory()).events ?? [];
+    const started = events.some(
+      (e) =>
+        e.eventType === proto.temporal.api.enums.v1.EventType.EVENT_TYPE_TIMER_STARTED &&
+        Number(e.timerStartedEventAttributes?.startToFireTimeout?.seconds ?? 0) === 86_400,
+    );
+    if (started) return;
+    if (Date.now() > deadline) assert.fail('the run never started its daily timer at the fix wait');
+    await new Promise((r) => setTimeout(r, 50));
+  }
+}
+
 async function run<T>(scene: Scene, key: string, body: (handle: WorkflowHandle, called: string[]) => Promise<T>) {
   const m = mocks(scene);
   const worker = await createFindingsWorkers({
@@ -247,8 +264,8 @@ test('a finding moved while it was measured opens no fix: the run holds at waiti
     `${DEFECT_KEY}-e`,
     async (handle) => {
       const state = await until(handle, (s) => s.step === 'waiting-fix', 'waiting-fix');
-      // Settled: the automatic attempt would have started by now.
-      await new Promise((resolve) => setTimeout(resolve, 1000));
+      // The wait has read its settings and decided: it sleeps a day only once no attempt starts.
+      await untilDailyTimer(handle);
       const after: FindingState = await handle.query(findingStateQuery);
       await handle.terminate('test over');
       return { state, after };
@@ -293,8 +310,8 @@ test('every check passing but the resolve write failing opens no fix: the run ho
     `${DEFECT_KEY}-g`,
     async (handle) => {
       await until(handle, (s) => s.step === 'waiting-fix', 'waiting-fix');
-      // Settled: the automatic attempt would have started by now.
-      await new Promise((resolve) => setTimeout(resolve, 1000));
+      // The wait has read its settings and decided: it sleeps a day only once no attempt starts.
+      await untilDailyTimer(handle);
       const after: FindingState = await handle.query(findingStateQuery);
       await handle.terminate('test over');
       return after;

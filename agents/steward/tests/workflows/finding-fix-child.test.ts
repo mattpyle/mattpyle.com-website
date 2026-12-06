@@ -310,6 +310,35 @@ const parkedAtFix = (s: FindingState) => s.step === 'parked' && s.parked?.stage 
 /** Parked at `fix` with the notice's outcome known: the park sets its step before the notice call returns. */
 const noticed = (s: FindingState) => parkedAtFix(s) && Boolean(s.parked?.noticeUrl || s.parked?.noticeError);
 
+/**
+ * Until the run's history holds `count` one-day timers started after its last
+ * child closed: the fix park's daily read, or the wait's, has begun. The park
+ * opens its notice, if any, before it starts that timer, so every call the park
+ * makes before it waits is on the stubs' records by then.
+ */
+async function untilDailyTimers(handle: Handle, count = 1): Promise<void> {
+  const deadline = Date.now() + 60_000;
+  const closed = new Set([
+    E.EVENT_TYPE_CHILD_WORKFLOW_EXECUTION_COMPLETED,
+    E.EVENT_TYPE_CHILD_WORKFLOW_EXECUTION_FAILED,
+    E.EVENT_TYPE_CHILD_WORKFLOW_EXECUTION_CANCELED,
+    E.EVENT_TYPE_CHILD_WORKFLOW_EXECUTION_TERMINATED,
+  ]);
+  for (;;) {
+    const events = (await handle.fetchHistory()).events ?? [];
+    let from = -1;
+    events.forEach((e, i) => {
+      if (closed.has(e.eventType as number)) from = i;
+    });
+    const timers = events
+      .slice(from + 1)
+      .filter((e) => e.eventType === E.EVENT_TYPE_TIMER_STARTED && Number(e.timerStartedEventAttributes?.startToFireTimeout?.seconds ?? 0) === 86_400).length;
+    if (from >= 0 && timers >= count) return;
+    if (Date.now() > deadline) assert.fail(`the run never started ${count} daily timer(s) after its child; it has ${timers}`);
+    await new Promise((r) => setTimeout(r, 50));
+  }
+}
+
 /** Until Work has started: the run names its child just before the start. */
 async function untilWorking(m: { calls: string[] }, handle: Handle): Promise<FindingState> {
   const deadline = Date.now() + 60_000;
@@ -414,6 +443,8 @@ test('closed unmerged: no second child starts by itself in two days', async () =
   const { m, out } = await run({ steps: ['branch'], merges: ['closed'] }, async (_m, handle) => {
     const s = await until(handle, (x) => x.step === 'waiting-fix' && x.fixClosedUnmerged === true, 'the wait after the close');
     await env.sleep('2 days');
+    // Two days hold two daily reads; each starts the next day's timer once it has answered.
+    await untilDailyTimers(handle, 3);
     const after = await handle.query(findingStateQuery);
     const starts = await childStarts(handle);
     await handle.terminate('test over');
@@ -532,8 +563,9 @@ test('a terminated child parks with fix-failed and one notice, and starts no sec
       async (mm, handle) => {
         const running = await untilWorking(mm, handle);
         await plain.workflow.getHandle(running.fixWorkflowId!).terminate('a person ended it');
-        const s = await until(handle, parkedAtFix, 'the fix park');
-        await new Promise((r) => setTimeout(r, 2000));
+        const s = await until(handle, noticed, 'the fix park and its notice');
+        // The park has begun to wait: any start it would make by itself would come before this timer.
+        await untilDailyTimers(handle);
         const starts = await childStarts(handle);
         await handle.terminate('test over');
         return { s, starts };
@@ -557,7 +589,7 @@ test('the fix park request-fix starts a new child, one notice for each attempt, 
       (err: Error) => String(err.cause ?? err),
     );
     await handle.executeUpdate(requestFixUpdate, { args: [ASK] });
-    const second = await until(handle, (x) => parkedAtFix(x) && x.fixAttempts === 2, 'the second fix park');
+    const second = await until(handle, (x) => noticed(x) && x.fixAttempts === 2, 'the second fix park and its notice');
     const starts = await childStarts(handle);
     return { resumed, second, starts };
   });
@@ -647,6 +679,8 @@ test('a cancel of the child alone parks the run with fix-cancelled and no notice
         const running = await untilWorking(mm, handle);
         await plain.workflow.getHandle(running.fixWorkflowId!).cancel();
         const s = await until(handle, parkedAtFix, 'the fix park');
+        // The park has decided on its notice (none) and begun to wait, so `notices` is final.
+        await untilDailyTimers(handle);
         const starts = await childStarts(handle);
         await handle.terminate('test over');
         return { s, starts };

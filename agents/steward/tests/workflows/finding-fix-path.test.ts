@@ -195,6 +195,11 @@ test('an approved finding with no lifecycle run gets one, with the verdict from 
     assert.equal(state.verdict?.reason, 'Approved by Matt via steward finding approve.');
     // A verdict from the file writes nothing.
     assert.equal(h.activityCalls.includes('writeFindingVerdict'), false);
+    // `followFix` returns the PR as soon as the run holds it, before its record is written.
+    for (const deadline = Date.now() + 20_000; !h.activityCalls.includes('writeFindingFix'); ) {
+      if (Date.now() > deadline) assert.fail(`the fix record was never written: ${h.activityCalls.join(', ')}`);
+      await new Promise((r) => setTimeout(r, 50));
+    }
     assert.deepEqual(h.activityCalls.slice(0, 4), ['fixBaseCheck', 'fixWork', 'fixPublish', 'writeFindingFix']);
     await closeRun(key);
   });
