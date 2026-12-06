@@ -10,6 +10,9 @@ import { openFixIssue, openFixNotice, type OpenFixNoticeInput } from '../../src/
 import {
   FIX_PARK_KINDS,
   breakMentions,
+  fixBaseRedNoticeBody,
+  fixBaseRedNoticeMarker,
+  fixBaseRedNoticeTitle,
   fixIssueMarker,
   fixNoticeBody,
   fixNoticeMarker,
@@ -107,10 +110,11 @@ test('the zero-width space is written as an escape in the source and in this tes
   assert.ok(source.includes("'@\\u200B'"), 'breakMentions writes the escape');
 });
 
-test('breakMentions breaks every @claude and leaves other mentions and text alone', () => {
+test('breakMentions breaks every @handle, @claude in any case among them, and leaves other text alone', () => {
   assert.equal(breakMentions('@claude'), `@${ZWSP}claude`);
   assert.equal(breakMentions('@@claude @Claude x@claude'), `@@${ZWSP}claude @${ZWSP}Claude x@${ZWSP}claude`);
-  assert.equal(breakMentions('@claudette @someone claude'), `@${ZWSP}claudette @someone claude`, 'a longer name that starts with claude is broken too: the break is cheap, a miss is not');
+  assert.equal(breakMentions('@claudette @someone claude'), `@${ZWSP}claudette @${ZWSP}someone claude`, 'every handle is broken: the break is cheap, a miss is not');
+  assert.equal(breakMentions('a lone @ and mail@ x'), 'a lone @ and mail@ x');
   assert.equal(breakMentions('no mention'), 'no mention');
   for (const text of ['@claude', '@@CLAUDE', 'a @Claude b']) assert.ok(!startsTheAction(breakMentions(text)), text);
 });
@@ -210,4 +214,93 @@ test('the title is cut to GitHub\'s limit after the break', () => {
   const title = fixNoticeTitle(long);
   assert.ok(title.length <= 256, `${title.length}`);
   assert.ok(!startsTheAction(title));
+});
+
+// ---------------------------------------------------------------------------
+// fix-cancelled opens no notice; fix-base-red opens one for the site (STW-765)
+// ---------------------------------------------------------------------------
+
+const baseRed = (over: Partial<OpenFixNoticeInput> = {}) =>
+  notice({ kind: 'fix-base-red', attemptKey: '', reason: 'CI is red on master: Site tests at abc1234', ...over });
+
+test('fix-cancelled opens no notice: it is refused without a retry, and nothing is written', async () => {
+  const gh = seed();
+  const err = await notice({ kind: 'fix-cancelled' }).then(
+    () => assert.fail('expected FixNoticeInvalid'),
+    (e: unknown) => e,
+  );
+  assert.ok(err instanceof ApplicationFailure, String(err));
+  assert.equal(err.type, 'FixNoticeInvalid');
+  assert.equal(err.nonRetryable, true);
+  assert.match(err.message, /fix-cancelled opens no notice/);
+  assert.equal(gh.issues.length, 0);
+});
+
+test('fix-base-red opens one issue for the site: a marker from the site alone, a title and body that name no finding', async () => {
+  const gh = seed();
+  const result = await baseRed();
+  assert.equal(result.reused, false);
+  assert.equal(gh.issues.length, 1);
+  const issue = gh.issues[0];
+  assert.equal(issue.title, `Steward parked fixes: master is red on ${SITE}`);
+  assert.ok(issue.body.trimEnd().endsWith(`<!-- steward-fix-park ${SITE} fix-base-red -->`), 'the marker is the last line, with no key and no attempt');
+  assert.match(issue.body, /^Reason: CI is red on master: Site tests at abc1234$/m, 'the reason is its own line');
+  assert.match(issue.body, /steward finding fix <key>/);
+  assert.match(issue.body, /Close this issue when `master` is green again\./);
+  assert.ok(!issue.body.includes(DEFECT_KEY) && !issue.title.includes(DEFECT_KEY), 'it names no finding');
+  assert.ok(!startsTheAction(issue.title + issue.body));
+});
+
+test('fix-base-red needs no finding and no attempt key, and every finding of the site finds the same open issue', async () => {
+  const gh = seed();
+  const first = await baseRed();
+  const other = await baseRed({ key: 'another-finding', findingPath: `sites/${SITE}/findings/another-finding.md`, attemptKey: 'run-zzz/9' });
+  assert.equal(other.reused, true);
+  assert.equal(other.number, first.number);
+  assert.equal(gh.issues.length, 1, 'one red master, one notice');
+});
+
+test('fix-base-red counts open issues only: a closed notice means master was mended, so the next red base opens a new one', async () => {
+  const gh = seed();
+  const first = await baseRed();
+  gh.issues[0].state = 'closed';
+  const next = await baseRed();
+  assert.equal(next.reused, false);
+  assert.notEqual(next.number, first.number);
+  assert.equal(gh.issues.length, 2);
+  // Every other kind still counts a closed notice.
+  await notice();
+  gh.issues.at(-1)!.state = 'closed';
+  assert.equal((await notice()).reused, true);
+});
+
+test("the site notice's search reads only Steward's App's issues, and it is not the fix issue or an attempt's notice", async () => {
+  const gh = seed();
+  gh.issues.push({ number: 50, title: 'copy', body: `x
+${fixBaseRedNoticeMarker(SITE)}
+`, state: 'open', stateReason: null, comments: [], creator: 'someone' });
+  const first = await baseRed();
+  assert.equal(first.reused, false, 'a copy by someone else is not the notice');
+  await notice();
+  assert.equal((await baseRed()).number, first.number, "an attempt's notice is not the site's");
+});
+
+test('a reason that holds @claude or another @handle is broken in the site notice, and the reason stays one line', async () => {
+  const gh = seed();
+  await baseRed({ reason: 'check @claude-check failed at @Matt\nand @everyone saw\nmore' });
+  const body = gh.issues[0].body;
+  assert.ok(!startsTheAction(body), body);
+  assert.ok(body.includes(`@${ZWSP}claude-check`));
+  assert.ok(body.includes(`@${ZWSP}Matt`), 'another handle is broken too');
+  assert.ok(body.includes(`@${ZWSP}everyone`));
+  assert.ok(!/@(?=\w)/.test(body), 'no handle is left whole');
+  assert.equal(body.split('\n').filter((l) => l.startsWith('Reason: ')).length, 1);
+  assert.ok(!body.includes('\nmore'));
+});
+
+test('the site notice texts are pure functions of the lib, and its reason is cut to 300 characters', () => {
+  const body = fixBaseRedNoticeBody({ site: SITE, reason: 'word '.repeat(200) });
+  const reason = (body.split('\n').find((l) => l.startsWith('Reason: ')) ?? '').slice('Reason: '.length);
+  assert.ok(reason.length <= 300 && reason.endsWith('…'), String(reason.length));
+  assert.ok(fixBaseRedNoticeTitle('x'.repeat(400)).length <= 256);
 });

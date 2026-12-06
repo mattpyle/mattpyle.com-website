@@ -22,14 +22,14 @@ import {
 
 /**
  * The `fix` park's parts (STW-760, card STW-756 point 5.6 to 5.8): the stage,
- * the seven kinds and their texts, the refusal of `resume`, and the end text of
+ * the eight kinds and their texts, the refusal of `resume`, and the end text of
  * a rejection that names no pull request. No workflow parks with them yet.
  */
 
 const KEY = 'a-key';
 const SRC = path.join(fileURLToPath(new URL('../../src', import.meta.url)));
 
-test('the seven kinds are the child\'s outcomes with a fix- prefix, and none reuses checks-failed', () => {
+test('the eight kinds are the child\'s outcomes with a fix- prefix, and none reuses checks-failed', () => {
   assert.deepEqual([...FIX_PARK_KINDS], [
     'fix-checks-failed',
     'fix-refused',
@@ -38,6 +38,7 @@ test('the seven kinds are the child\'s outcomes with a fix- prefix, and none reu
     'fix-publish-refused',
     'fix-failed',
     'fix-cancelled',
+    'fix-base-red',
   ]);
   for (const kind of FIX_PARK_KINDS) assert.ok(isFixParkKind(kind), kind);
   for (const kind of ['checks-failed', 'checks-broken', 'error', 'fix', '']) assert.ok(!isFixParkKind(kind), kind);
@@ -62,12 +63,32 @@ test('a fix park takes request-fix and a rejection, and resume has nothing to ru
   assert.ok(moves.includes(`steward finding fix ${KEY}`));
   assert.ok(moves.includes(`steward finding reject ${KEY}`));
   assert.match(moves, /resume\` has no step to run again/);
+  assert.match(moves, /closes by itself when the finding file is decided/);
+  assert.doesNotMatch(moves, /clock/);
   assert.equal(fixParkResumeRefusal('fix'), FIX_PARK_RESUME_REFUSAL);
   assert.match(FIX_PARK_RESUME_REFUSAL, /parked at its fix/);
   assert.match(FIX_PARK_RESUME_REFUSAL, /request-fix/);
-  for (const stage of ['merge', 'returned', 'deploy', 'verify', 'verdict', 'settings'] as FindingParkStage[]) {
+  for (const stage of ['merge', 'returned', 'deploy', 'verify', 'verdict', 'settings', 'record'] as FindingParkStage[]) {
     assert.equal(fixParkResumeRefusal(stage), null, `${stage} has a step to run again`);
   }
+});
+
+test('the park stage record refuses request-fix, and its moves say that resume writes the fix record again', () => {
+  assert.equal(parkTakesFix('record'), false);
+  const moves = parkMoves(KEY, 'record');
+  assert.ok(moves.includes(`steward finding resume ${KEY}\` writes the fix record again`));
+  assert.doesNotMatch(moves, /steward finding fix /, 'it offers no new attempt');
+  assert.equal(parkTakesFix('fix'), true, 'the fix park still takes one');
+});
+
+test('no text of the fix stage says that nothing runs on a clock, and the comment says the run closes by itself', () => {
+  for (const kind of FIX_PARK_KINDS) {
+    const comment = parkComment({ kind, stage: 'fix', reason: 'because', moves: parkMoves(KEY, 'fix') }, 'w');
+    assert.doesNotMatch(comment, /clock/, kind);
+    assert.match(comment, /closes by itself when the finding file is decided/, kind);
+  }
+  const record = parkComment({ kind: 'error', stage: 'record', reason: 'r', moves: parkMoves(KEY, 'record') }, 'w');
+  assert.match(record, /Nothing happens on a clock/, 'other stages keep their text');
 });
 
 test('a rejection at a fix park names no pull request; every other stage keeps its text', () => {
@@ -124,8 +145,8 @@ test('no workflow file schedules the notice activity, and the notice is not in t
   const files = await fs.readdir(path.join(SRC, 'workflows'));
   for (const file of files.filter((name) => name.endsWith('.ts'))) {
     const text = await fs.readFile(path.join(SRC, 'workflows', file), 'utf8');
-    assert.doesNotMatch(text, /openFixNotice/, file);
+    assert.doesNotMatch(text, /openFixNotice|closeFixIssue/, file);
   }
   const index = await fs.readFile(path.join(SRC, 'activities', 'index.ts'), 'utf8');
-  assert.doesNotMatch(index, /openFixNotice/);
+  assert.doesNotMatch(index, /openFixNotice|closeFixIssue/);
 });

@@ -13,6 +13,11 @@ import {
   fixIssueRetryComment,
   fixIssueMarker,
   fixIssueTitle,
+  fixBaseRedNoticeBody,
+  fixBaseRedNoticeMarker,
+  fixBaseRedNoticeTitle,
+  fixIssueClosedComment,
+  fixIssueClosedMarker,
   fixNoticeBody,
   fixNoticeMarker,
   fixNoticeTitle,
@@ -1013,6 +1018,13 @@ export interface FixNotice {
  * write (STW-742): a retry whose first create succeeded can miss its own issue
  * and open a second. That gap is accepted.
  *
+ * **Two kinds differ** (STW-765, point 5.7). `fix-cancelled` opens no notice:
+ * a person caused it, so the activity refuses it (`FixNoticeInvalid`).
+ * `fix-base-red` is for the site: its marker is made from the site alone
+ * ({@link fixBaseRedNoticeMarker}), only an open issue counts as found, and the
+ * title and body name no finding. So one red `master` gives one notice, however
+ * many findings park for it; a person closes it when `master` is mended.
+ *
  * No workflow calls this activity yet (STW-760): the build that makes
  * `findingWorkflow` start the fix child does. An issue that cannot be opened is
  * that caller's to record; it must not block the wait.
@@ -1024,6 +1036,28 @@ export async function openFixNotice(input: OpenFixNoticeInput): Promise<FixNotic
   }
   if (!isFixParkKind(input.kind)) {
     throw ApplicationFailure.nonRetryable(`${String(input.kind)} is not a kind of fix park.`, 'FixNoticeInvalid');
+  }
+  if (input.kind === 'fix-cancelled') {
+    throw ApplicationFailure.nonRetryable('fix-cancelled opens no notice: a person cancelled the fix.', 'FixNoticeInvalid');
+  }
+  if (input.kind === 'fix-base-red') {
+    // One notice for the site: a marker from the site alone, and only an open
+    // issue counts, so a closed one (master was mended) lets the next red base open a new one.
+    const baseMarker = fixBaseRedNoticeMarker(input.site);
+    const open = await findIssueByMarker(siteRepo, baseMarker, true);
+    if (open) {
+      log.info({ activity: 'openFixNotice', site: input.site, issue: open.html_url }, 'base-red notice already open');
+      return { repo: siteRepo, number: open.number, url: open.html_url, reused: true };
+    }
+    const made = await gh(`/repos/${siteRepo}/issues`, {
+      method: 'POST',
+      body: JSON.stringify({
+        title: fixBaseRedNoticeTitle(input.site),
+        body: fixBaseRedNoticeBody({ site: input.site, reason: input.reason }),
+      }),
+    });
+    log.info({ activity: 'openFixNotice', site: input.site, issue: made.html_url }, 'base-red notice opened');
+    return { repo: siteRepo, number: made.number as number, url: made.html_url as string, reused: false };
   }
   if (!input.attemptKey.trim()) {
     throw ApplicationFailure.nonRetryable('A fix notice needs the attempt key that makes its marker.', 'FixNoticeInvalid');
@@ -1056,14 +1090,20 @@ export async function openFixNotice(input: OpenFixNoticeInput): Promise<FixNotic
 }
 
 /**
- * The first issue of `repo`, open or closed, that Steward's App opened and
- * whose body carries `marker`. Only the App's own issues are searched
- * (`creator`, STW-763): anyone can open an issue that quotes a marker.
+ * The first issue of `repo`, open or closed (open only with `openOnly`), that
+ * Steward's App opened and whose body carries `marker`. Only the App's own
+ * issues are searched (`creator`, STW-763): anyone can open an issue that
+ * quotes a marker.
  */
-async function findIssueByMarker(repo: string, marker: string): Promise<{ number: number; html_url: string } | undefined> {
+async function findIssueByMarker(
+  repo: string,
+  marker: string,
+  openOnly = false,
+): Promise<{ number: number; html_url: string } | undefined> {
   const creator = encodeURIComponent(await stewardBotLogin());
+  const state = openOnly ? 'open' : 'all';
   for (let page = 1; ; page++) {
-    const items = (await gh(`/repos/${repo}/issues?state=all&creator=${creator}&per_page=100&page=${page}`)) as {
+    const items = (await gh(`/repos/${repo}/issues?state=${state}&creator=${creator}&per_page=100&page=${page}`)) as {
       number: number;
       html_url: string;
       body?: string | null;
@@ -1074,6 +1114,85 @@ async function findIssueByMarker(repo: string, marker: string): Promise<{ number
     }
     if (items.length < 100) return undefined;
   }
+}
+
+export interface CloseFixIssueInput {
+  site: string;
+  key: string;
+  /** The URL of the run's own Action fix issue, as its state holds it. */
+  issueUrl: string;
+}
+
+export interface CloseFixIssueResult {
+  /** True when this call closed the issue. */
+  closed: boolean;
+  /** Why nothing was closed, when nothing was. */
+  reason: string | null;
+}
+
+/**
+ * Closes the run's own Action fix issue with one plain comment (card STW-756,
+ * point 5.10), so a late Action pull request cannot arrive beside the child's.
+ * No workflow calls it yet (STW-765): the build that makes `findingWorkflow`
+ * start the child does.
+ *
+ * **Only Steward's own fix issue.** An activity that closes any issue by URL is
+ * too wide, so this one reads the issue first and closes it only when it is in
+ * the site's repository, is an issue and not a pull request, was opened by
+ * Steward's App, and carries this finding's {@link fixIssueMarker}. Anything
+ * else is a no-op with a reason. A closed issue is a no-op too.
+ *
+ * **Idempotent.** The comment carries a hidden marker and is posted once; the
+ * comment list is read before the post. The close is a PATCH with
+ * `state_reason: not_planned`.
+ */
+export async function closeFixIssue(input: CloseFixIssueInput): Promise<CloseFixIssueResult> {
+  const siteRepo = siteRepository(input.site);
+  if (!siteRepo) {
+    throw ApplicationFailure.nonRetryable(`Steward knows no site repository for ${input.site}.`, 'UnknownSite');
+  }
+  const parsed = parseIssueUrl(input.issueUrl);
+  if (!parsed) throw ApplicationFailure.nonRetryable(`${input.issueUrl} is not an issue URL.`, 'FindingMalformed');
+  const skip = (reason: string): CloseFixIssueResult => {
+    log.info({ activity: 'closeFixIssue', key: input.key, issue: input.issueUrl, reason }, 'fix issue left as it is');
+    return { closed: false, reason };
+  };
+  if (parsed.repo !== siteRepo) return skip('the issue is not in the site repository');
+  const issue = (await gh(`/repos/${parsed.repo}/issues/${parsed.number}`)) as {
+    state?: string;
+    body?: string | null;
+    pull_request?: unknown;
+    user?: { login?: string } | null;
+  };
+  if (issue.pull_request) return skip('the number is a pull request');
+  if (issue.state !== 'open') return skip('the issue is already closed');
+  if (issue.user?.login !== (await stewardBotLogin())) return skip("Steward's App did not open the issue");
+  if (!(issue.body ?? '').includes(fixIssueMarker(input.site, input.key))) return skip("the issue is not this finding's fix issue");
+
+  const marker = fixIssueClosedMarker(input.site, input.key);
+  let commented = false;
+  for (let page = 1; ; page++) {
+    const comments = (await gh(`/repos/${parsed.repo}/issues/${parsed.number}/comments?per_page=100&page=${page}`)) as {
+      body?: string | null;
+    }[];
+    if (comments.some((c) => (c.body ?? '').includes(marker))) {
+      commented = true;
+      break;
+    }
+    if (comments.length < 100) break;
+  }
+  if (!commented) {
+    await gh(`/repos/${parsed.repo}/issues/${parsed.number}/comments`, {
+      method: 'POST',
+      body: JSON.stringify({ body: fixIssueClosedComment(input.site, input.key) }),
+    });
+  }
+  await gh(`/repos/${parsed.repo}/issues/${parsed.number}`, {
+    method: 'PATCH',
+    body: JSON.stringify({ state: 'closed', state_reason: 'not_planned' }),
+  });
+  log.info({ activity: 'closeFixIssue', key: input.key, issue: input.issueUrl }, 'fix issue closed');
+  return { closed: true, reason: null };
 }
 
 export interface AwaitFixPrInput {
