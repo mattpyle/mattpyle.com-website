@@ -1,6 +1,7 @@
 import type { APIRoute } from 'astro';
 import { getCollection } from 'astro:content';
 import { compareChangelogEntries } from '../../lib/changelog-order';
+import { changelogRevisedOn } from '../../lib/changelog-revision';
 import {
   SITE_DESCRIPTION,
   SITE_NAME,
@@ -70,18 +71,22 @@ export const GET: APIRoute = async ({ site }) => {
     })),
     // `description` mirrors `summary` so search_content's shared matcher (which reads
     // .title/.description/.tags) covers changelog entries with no special-casing.
-    changelog: changelog.map((entry) => ({
-      title: entry.data.title,
-      slug: entry.id,
-      url: `${base}/changelog/${entry.id}/`,
-      date: entry.data.date.toISOString(),
-      ...(entry.data.publishedAt ? { publishedAt: entry.data.publishedAt.toISOString() } : {}),
-      ...(entry.data.updated ? { updated: entry.data.updated.toISOString() } : {}),
-      type: entry.data.type,
-      significance: entry.data.significance,
-      tags: entry.data.tags,
-      description: entry.data.summary,
-    })),
+    // `updated` appears only for a revision after publication (see changelogRevisedOn).
+    changelog: changelog.map((entry) => {
+      const revisedOn = changelogRevisedOn(entry.data);
+      return {
+        title: entry.data.title,
+        slug: entry.id,
+        url: `${base}/changelog/${entry.id}/`,
+        date: entry.data.date.toISOString(),
+        ...(entry.data.publishedAt ? { publishedAt: entry.data.publishedAt.toISOString() } : {}),
+        ...(revisedOn ? { updated: revisedOn.toISOString() } : {}),
+        type: entry.data.type,
+        significance: entry.data.significance,
+        tags: entry.data.tags,
+        description: entry.data.summary,
+      };
+    }),
   };
 
   return new Response(JSON.stringify(index, null, 2), {
