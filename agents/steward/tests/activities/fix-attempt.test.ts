@@ -51,22 +51,26 @@ afterEach(() => {
 });
 
 /** The fake GitHub with the finding on the findings repository's `main`, and every blob text written. */
-function github(finding: string = DEFECT_FINDING): { fake: FakeGitHub; blobs: string[] } {
+function github(finding: string = DEFECT_FINDING, path: string = FINDING_PATH): { fake: FakeGitHub; blobs: string[]; commits: string[] } {
   fake = installFakeGitHub({ seed: { 'README.md': 'site\n' } });
-  fake.branches.set('main', new Map([[FINDING_PATH, { text: finding, sha: 'finding-sha' }]]));
+  fake.branches.set('main', new Map([[path, { text: finding, sha: 'finding-sha' }]]));
   const blobs: string[] = [];
+  const commits: string[] = [];
   const inner = globalThis.fetch;
   globalThis.fetch = (async (input: any, init?: RequestInit) => {
     const url = new URL(typeof input === 'string' ? input : input.url);
     if (url.pathname.endsWith('/git/blobs') && init?.body) {
       blobs.push(Buffer.from(JSON.parse(String(init.body)).content, 'base64').toString('utf8'));
     }
+    if (url.pathname.endsWith('/git/commits') && init?.method === 'POST' && init.body) {
+      commits.push(String(JSON.parse(String(init.body)).message));
+    }
     return inner(input, init);
   }) as typeof fetch;
   restoreFetch = () => {
     globalThis.fetch = inner;
   };
-  return { fake, blobs };
+  return { fake, blobs, commits };
 }
 
 interface Scripted {
@@ -146,7 +150,7 @@ function deps(script: Scripted = {}, env: NodeJS.ProcessEnv = { [FIX_KEY_ENV]: T
     },
     async memory() {
       reading += 1;
-      return { current: 1_000_000 * reading, anon: 600_000 * reading, file: 400_000 * reading };
+      return { current: 1_000_000 * reading, anon: 600_000 * reading, file: 400_000 * reading, shmem: 100_000 * reading };
     },
   };
   return { deps: d, calls, claudeRuns, agentRunning };
@@ -229,7 +233,10 @@ test('Work runs as fixer, writes the commit and its branch as the App, opens no 
   for (const part of result.parts.slice(0, 3)) {
     assert.ok(part.peakAnon !== null && part.peakFile !== null && part.peakCurrent !== null, `${part.part} has its peaks`);
     assert.ok(part.peakAnon! < part.peakCurrent!, 'process memory is apart from page cache');
+    assert.ok(part.peakShmem !== null && part.peakShmem! > 0, `${part.part} has its shared memory, apart from the file cache it is part of`);
+    assert.ok(part.peakShmem! < part.peakFile!, 'shared memory is a part of the file figure');
   }
+  assert.ok(result.memoryBefore && result.memoryBefore.shmem !== null, 'the reading before holds shared memory');
 
   // The heartbeat names the part, and never the key.
   const parts = new Set(beats.map((beat) => (beat as { part: string }).part));
@@ -412,6 +419,122 @@ test('the worker\'s startup cleanup stops fixer processes and removes the clone,
   assert.equal(await cleanUpFixer(refused), 'no fixer user');
   assert.deepEqual(absent, ['true']);
 });
+
+// ---------------------------------------------------------------------------
+// The loop's mode (STW-760)
+// ---------------------------------------------------------------------------
+
+const LOOP: FixWorkInput = { ...INPUT, loop: true };
+const PR_ONE = 'https://github.com/mattpyle/mattpyle.com-website/pull/12';
+const OPPORTUNITY_KEY = 'ux-changelog-dates--writing';
+const OPPORTUNITY = [
+  '---',
+  `key: ${OPPORTUNITY_KEY}`,
+  'status: approved',
+  'kind: opportunity',
+  'verify:',
+  '  - url: /changelog/',
+  '    text: "Updated"',
+  '---',
+  '',
+  '# Say when a changelog entry was updated',
+  '',
+  '## What would serve them',
+  '',
+  'A date near the title.',
+  '',
+  '## How to measure',
+  '',
+  'The page shows the date.',
+  '',
+].join('\n');
+
+/** The defect as a finding that a merged fix did not mend, with that fix's pull request in `links.pr`. */
+const reopened = (status: string) => DEFECT_FINDING.replace(/^status: .*$/m, `status: ${status}\nlinks:\n  pr: ${PR_ONE}`);
+
+test("the loop's Work takes an approved opportunity, which the hand-start gate refuses, and commits as a ready pull request's text", async () => {
+  const path = `sites/${SITE}/findings/${OPPORTUNITY_KEY}.md`;
+  github(OPPORTUNITY, path);
+  const { deps: d } = deps();
+  const input: FixWorkInput = { ...LOOP, key: OPPORTUNITY_KEY, workflowId: WORKFLOW_ID };
+  const outcome = outcomeOf(await mock().env.run(() => work(input, d)), 'branch');
+  assert.equal(outcome.pr.title, 'Say when a changelog entry was updated');
+  assert.equal(outcome.pr.ready, true);
+
+  restoreFetch?.();
+  fake?.restore();
+  github(OPPORTUNITY, path);
+  const byHand = deps();
+  const refused = outcomeOf(await mock().env.run(() => work({ ...input, loop: undefined }, byHand.deps)), 'refused');
+  assert.match(refused.reason, /kind is opportunity, not defect/);
+});
+
+test("the loop's Work takes a finding a merged fix did not mend only with that fix's pull request as afterPr", async () => {
+  github(reopened('reopened'));
+  const withPr = deps();
+  outcomeOf(await mock().env.run(() => work({ ...LOOP, afterPr: PR_ONE }, withPr.deps)), 'branch');
+
+  restoreFetch?.();
+  fake?.restore();
+  github(reopened('reopened'));
+  const without = deps();
+  const refused = outcomeOf(await mock().env.run(() => work(LOOP, without.deps)), 'refused');
+  assert.match(refused.reason, /does not go to the fixer: its status is reopened, not approved/);
+  assert.deepEqual(without.calls, [], 'nothing ran as fixer');
+
+  restoreFetch?.();
+  fake?.restore();
+  github(DEFECT_FINDING.replace(/^status: .*$/m, 'status: proposed'));
+  const proposed = deps();
+  assert.match(outcomeOf(await mock().env.run(() => work(LOOP, proposed.deps)), 'refused').reason, /status is proposed, not approved/);
+  assert.deepEqual(proposed.calls, []);
+});
+
+test("the loop's pull request is ready for review, is titled with the finding, and nothing it holds says Proof", async () => {
+  const { fake: gh, commits } = github();
+  const { deps: d } = deps();
+  const result = await mock().env.run(() => work(LOOP, d));
+  const outcome = outcomeOf(result, 'branch');
+  assert.equal(outcome.pr.title, parseFindingTitle(DEFECT_FINDING));
+  assert.equal(outcome.pr.ready, true);
+  assert.ok(outcome.pr.body.includes('| `npm test` | 0 |'), outcome.pr.body);
+  assert.equal(commits.length, 1);
+  const commit = commits[0];
+  assert.ok(commit.startsWith(outcome.pr.title));
+  for (const text of [outcome.pr.title, outcome.pr.body, commit]) assert.doesNotMatch(text, /proof/i, text);
+  assert.ok(commit.endsWith(`\n\nFinding: ${DEFECT_KEY}\nWorkflow: ${WORKFLOW_ID}`), commit);
+
+  const publishing = await new MockActivityEnvironment().run(() => fixPublish({ branch: BRANCH, pr: outcome.pr }));
+  assert.ok(publishing.prUrl);
+  assert.equal(gh.pulls.at(-1)?.draft, false, 'Publish opens it ready for review');
+});
+
+test("in the loop's mode, where an earlier attempt wrote the branch, the body lists the files from the commit and says the checks are not known", async () => {
+  const { fake } = github();
+  fake.branches.set(BRANCH, new Map());
+  fake.push(BRANCH, CHANGED_PATH, CHANGED_TEXT, 'the earlier attempt');
+  const { deps: d, calls, claudeRuns } = deps();
+  const outcome = outcomeOf(await mock().env.run(() => work(LOOP, d)), 'branch');
+  assert.equal(outcome.reused, true);
+  assert.deepEqual(outcome.files, [CHANGED_PATH]);
+  assert.ok(outcome.pr.body.includes(`- \`${CHANGED_PATH}\``), outcome.pr.body);
+  assert.match(outcome.pr.body, /checks are not known/);
+  assert.equal(outcome.pr.ready, true);
+  assert.deepEqual(calls, []);
+  assert.equal(claudeRuns.length, 0);
+});
+
+test('a Publish input with no ready flag opens a draft, as every input did before the loop\'s mode', async () => {
+  const { fake } = github();
+  fake.branches.set(BRANCH, new Map());
+  fake.push(BRANCH, CHANGED_PATH, CHANGED_TEXT, 'Work');
+  await new MockActivityEnvironment().run(() => fixPublish({ branch: BRANCH, pr: { title: 'a title', body: 'a body' } }));
+  assert.equal(fake.pulls[0].draft, true);
+});
+
+function parseFindingTitle(text: string): string {
+  return /^# (.+)$/m.exec(text)?.[1] ?? '';
+}
 
 test('Publish opens a draft pull request for the branch, and a repeat finds the open one', async () => {
   const { fake } = github();

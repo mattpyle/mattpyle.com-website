@@ -6,12 +6,17 @@ import { readRepoFile, writeRepoFile } from '../lib/github-contents.js';
 import { authRetryable, convertPrToDraft, gh, lastDraftedBy, markPrReady, stewardBotLogin } from '../lib/github.js';
 import { log } from '../lib/logger.js';
 import {
+  attemptRefusal,
   compareContains,
   fixIssueBody,
   fixAttemptMarker,
   fixIssueRetryComment,
   fixIssueMarker,
   fixIssueTitle,
+  fixNoticeBody,
+  fixNoticeMarker,
+  fixNoticeTitle,
+  isFixParkKind,
   failedChecks,
   fixPrBranchPrefix,
   fixPrUrl,
@@ -36,6 +41,7 @@ import {
   siteConfigPath,
   type FindingVerdictSource,
   type FindingVerdictStatus,
+  type FixParkKind,
   type FindingsIndexLine,
   type OpenFindingWorkflow,
   type PreviewChecksReport,
@@ -925,11 +931,7 @@ export async function openFixIssue(input: OpenFixIssueInput): Promise<FixIssue> 
     throw ApplicationFailure.nonRetryable(`Steward knows no site repository for ${input.site}.`, 'UnknownSite');
   }
   const finding = await readFinding(input.repo, input.findingPath);
-  const reattempt =
-    !!input.afterPr &&
-    (finding.data.status === 'reopened' || finding.data.status === 'fixing') &&
-    fixPrUrl(finding.data) === input.afterPr;
-  const refusal = fixRefusal(reattempt ? { ...finding.data, status: 'approved' } : finding.data, parseFindingBody(finding.text));
+  const refusal = attemptRefusal(finding.data, parseFindingBody(finding.text), input.afterPr);
   if (refusal) {
     throw ApplicationFailure.nonRetryable(`${input.key} does not go to the fixer: ${refusal}.`, 'FindingNotFixable');
   }
@@ -962,6 +964,110 @@ export async function openFixIssue(input: OpenFixIssueInput): Promise<FixIssue> 
   });
   log.info({ activity: 'openFixIssue', key: input.key, issue: created.html_url }, 'fix issue opened');
   return { repo: siteRepo, number: created.number as number, url: created.html_url as string, reused: false, commented: false };
+}
+
+export interface OpenFixNoticeInput {
+  /** `owner/name` of the findings repository. */
+  repo: string;
+  site: string;
+  key: string;
+  findingPath: string;
+  /** Why the fix attempt ended with no pull request. */
+  kind: FixParkKind;
+  /** One line: the outcome's own reason. Cut to 300 characters in the issue. */
+  reason: string;
+  /** The run and the attempt, as `<runId>/<fixAttempts>`: the notice's marker is made from it. */
+  attemptKey: string;
+}
+
+export interface FixNotice {
+  /** `owner/name` of the site repository, where the issue is. */
+  repo: string;
+  number: number;
+  url: string;
+  /** True when this call found the attempt's issue already open. */
+  reused: boolean;
+}
+
+/**
+ * The notice of a parked fix (card STW-756, point 5.7; decision 4): one GitHub
+ * issue for each fix attempt that ended with no pull request, on the site's
+ * repository. Matt reads it on a phone, where he cannot run a CLI verb, so it
+ * names the finding, what happened and the verbs that move the run.
+ *
+ * **It starts nothing.** `claude.yml` starts the Action on an issue whose title
+ * or body contains `@claude`, in any case. The finding's title and the reason
+ * (which can hold a path the agent changed) can carry those words, so
+ * {@link fixNoticeTitle} and {@link fixNoticeBody} break every one of them. The
+ * body holds no finding body, no check output and none of the agent's words
+ * beyond the reason: the issue is on a public repository.
+ *
+ * **One issue for each attempt, found again on a retry.** The body's last line
+ * is a marker of its own made from `attemptKey` ({@link fixNoticeMarker}), not
+ * the fix issue's marker, so `openFixIssue` and `awaitFixPr` never see a
+ * notice. A call looks for the marker among the site's issues, open or closed,
+ * and returns the one it finds. A person who closed the notice has still been
+ * told, so a closed hit counts and the re-read by number that `findOpenIssue`
+ * does for an open check has nothing to add. GitHub's issue list can lag a
+ * write (STW-742): a retry whose first create succeeded can miss its own issue
+ * and open a second. That gap is accepted.
+ *
+ * No workflow calls this activity yet (STW-760): the build that makes
+ * `findingWorkflow` start the fix child does. An issue that cannot be opened is
+ * that caller's to record; it must not block the wait.
+ */
+export async function openFixNotice(input: OpenFixNoticeInput): Promise<FixNotice> {
+  const siteRepo = siteRepository(input.site);
+  if (!siteRepo) {
+    throw ApplicationFailure.nonRetryable(`Steward knows no site repository for ${input.site}.`, 'UnknownSite');
+  }
+  if (!isFixParkKind(input.kind)) {
+    throw ApplicationFailure.nonRetryable(`${String(input.kind)} is not a kind of fix park.`, 'FixNoticeInvalid');
+  }
+  if (!input.attemptKey.trim()) {
+    throw ApplicationFailure.nonRetryable('A fix notice needs the attempt key that makes its marker.', 'FixNoticeInvalid');
+  }
+  const finding = await readFinding(input.repo, input.findingPath);
+  const marker = fixNoticeMarker(input.site, input.key, input.attemptKey);
+  const found = await findIssueByMarker(siteRepo, marker);
+  if (found) {
+    log.info({ activity: 'openFixNotice', key: input.key, issue: found.html_url }, 'fix notice already open');
+    return { repo: siteRepo, number: found.number, url: found.html_url, reused: true };
+  }
+  const created = await gh(`/repos/${siteRepo}/issues`, {
+    method: 'POST',
+    body: JSON.stringify({
+      title: fixNoticeTitle(finding.text),
+      body: fixNoticeBody({
+        repo: input.repo,
+        site: input.site,
+        key: input.key,
+        findingPath: input.findingPath,
+        title: parseFindingBody(finding.text).title,
+        kind: input.kind,
+        reason: input.reason,
+        attemptKey: input.attemptKey,
+      }),
+    }),
+  });
+  log.info({ activity: 'openFixNotice', key: input.key, kind: input.kind, issue: created.html_url }, 'fix notice opened');
+  return { repo: siteRepo, number: created.number as number, url: created.html_url as string, reused: false };
+}
+
+/** The first issue of `repo`, open or closed, whose body carries `marker`. */
+async function findIssueByMarker(repo: string, marker: string): Promise<{ number: number; html_url: string } | undefined> {
+  for (let page = 1; ; page++) {
+    const items = (await gh(`/repos/${repo}/issues?state=all&per_page=100&page=${page}`)) as {
+      number: number;
+      html_url: string;
+      body?: string | null;
+      pull_request?: unknown;
+    }[];
+    for (const item of items) {
+      if (!item.pull_request && (item.body ?? '').includes(marker)) return item;
+    }
+    if (items.length < 100) return undefined;
+  }
 }
 
 export interface AwaitFixPrInput {

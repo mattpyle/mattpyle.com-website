@@ -16,6 +16,7 @@ import {
   readProductionDeploy,
   listOpenFindingWorkflows,
   openFixIssue,
+  openFixNotice,
   readFinding,
   readFindingsIndex,
   readFixPr,
@@ -154,6 +155,9 @@ const findingsActivities = {
   readSiteAutoFix,
   readFindingSettings,
   openFixIssue,
+  // The notice of a parked fix (STW-760). No workflow schedules it yet, and it
+  // is not in `activities/index.ts` until one does.
+  openFixNotice,
   awaitFixPr,
   findFixPr,
   writeFindingFix,

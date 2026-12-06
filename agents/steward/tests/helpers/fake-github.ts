@@ -288,6 +288,20 @@ export function installFakeGitHub(options: FakeGitHubOptions = {}): FakeGitHub {
       trees.set(treeSha, snap.files);
       return response(200, { sha: getCommit[1], tree: { sha: treeSha } });
     }
+    // GET /commits/{sha}: the files the commit changes against its parent.
+    const commitRoute = /^\/commits\/([^/]+)$/.exec(route);
+    if (method === 'GET' && commitRoute) {
+      const snap = snapshots.get(commitRoute[1]);
+      if (!snap) return response(404, { message: 'Not Found' });
+      const was = (snap.parent ? snapshots.get(snap.parent)?.files : undefined) ?? new Map<string, FakeRepoFile>();
+      const files: Array<{ filename: string; status: string }> = [];
+      for (const [path, file] of snap.files) {
+        const before = was.get(path);
+        if (!before) files.push({ filename: path, status: 'added' });
+        else if (before.text !== file.text) files.push({ filename: path, status: 'modified' });
+      }
+      return response(200, { sha: commitRoute[1], files });
+    }
     if (method === 'POST' && route === '/git/trees') {
       const files = new Map(trees.get(String(body.base_tree)));
       for (const entry of body.tree as Array<{ path: string; sha: string }>) {
@@ -374,12 +388,15 @@ export function installFakeGitHub(options: FakeGitHubOptions = {}): FakeGitHub {
     }
 
     // GET /issues?state=open: open issues, and every PR as GitHub lists them,
-    // with `pull_request` set. One page.
+    // with `pull_request` set. `state=all` adds the closed issues. One page.
     if (method === 'GET' && route === '/issues') {
       if (Number(url.searchParams.get('page') ?? '1') > 1) return response(200, []);
+      const everyState = url.searchParams.get('state') === 'all';
       return response(200, [
         ...pulls.map((p) => ({ number: p.number, html_url: prUrl(p.number), body: p.body, pull_request: {} })),
-        ...issues.filter((i) => i.state === 'open').map((i) => ({ number: i.number, html_url: issueUrl(i.number), body: i.body })),
+        ...issues
+          .filter((i) => everyState || i.state === 'open')
+          .map((i) => ({ number: i.number, html_url: issueUrl(i.number), body: i.body })),
       ]);
     }
 

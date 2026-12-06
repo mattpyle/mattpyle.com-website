@@ -39,8 +39,8 @@ import { commentOnFixPr, readFinding } from './findings.js';
  */
 
 const BASE = 'master';
-/** The head branches of the Action's fix PRs. */
-const FIX_BRANCH_PREFIX = 'claude/issue-';
+/** The head branches of the fix PRs: the Action's, and a fix attempt's (STW-756). */
+export const FIX_BRANCH_PREFIXES = ['claude/issue-', 'steward/fix-attempt/'] as const;
 /** How often the draft heartbeats while a model turn runs. */
 const HEARTBEAT_MS = 30_000;
 
@@ -103,7 +103,7 @@ async function openFixBranches(repo: string, except: string): Promise<string[]> 
     const pulls = (await gh(`/repos/${repo}/pulls?state=open&per_page=100&page=${page}`)) as Array<{ head?: { ref?: string } }>;
     for (const p of pulls) {
       const ref = p.head?.ref;
-      if (ref && ref.startsWith(FIX_BRANCH_PREFIX) && ref !== except) branches.push(ref);
+      if (ref && FIX_BRANCH_PREFIXES.some((prefix) => ref.startsWith(prefix)) && ref !== except) branches.push(ref);
     }
     if (pulls.length < 100) break;
   }

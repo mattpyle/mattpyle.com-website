@@ -1,4 +1,4 @@
-import { defectFixRefusal, parseFindingBody } from './findings.js';
+import { attemptRefusal, defectFixRefusal, parseFindingBody } from './findings.js';
 import { redactSecrets } from './fixer.js';
 import { TEST_GUARDED_VARIABLES } from './test-credential-guard.js';
 
@@ -40,6 +40,9 @@ export const FIXER_CHROME_PATH = '/usr/bin/chromium';
 
 /** The statuses a finding may have for a fix started by hand: no verdict yet, or approved. */
 const PROOF_STATUSES = new Set(['proposed', 'approved']);
+
+/** What the first line of a pull request or commit says of its workflow, in loop mode. No "Proof". */
+const LOOP_LEAD = "Steward's fix attempt made this change on its hosted worker.";
 
 /**
  * `sudo`'s argv for one command as `fixer` in `cwd`. `-n` makes a refusal an
@@ -100,6 +103,16 @@ export function fixProofRefusal(data: Record<string, unknown>, text: string): st
   const status = String(data.status ?? 'unset');
   if (!PROOF_STATUSES.has(status)) return `its status is ${status}, not proposed or approved`;
   return defectFixRefusal({ ...data, status: 'approved' }, parseFindingBody(text));
+}
+
+/**
+ * Why the finding cannot go to the loop's fixer, or null when it can:
+ * {@link attemptRefusal}, the gate `openFixIssue` has. An approved defect or
+ * opportunity passes; a finding that an earlier merged fix did not mend passes
+ * when `afterPr` names that fix's pull request; a proposed finding does not.
+ */
+export function fixLoopRefusal(data: Record<string, unknown>, text: string, afterPr: string | null | undefined): string | null {
+  return attemptRefusal(data, parseFindingBody(text), afterPr);
 }
 
 /** The prompt: the rules, then the finding file as it is. */
@@ -255,19 +268,25 @@ export interface MemorySample {
   current: number;
   /** `memory.stat` `anon`: process memory, which the kernel cannot drop. */
   anon: number;
-  /** `memory.stat` `file`: page cache, which the kernel drops under pressure. */
+  /** `memory.stat` `file`: page cache, which the kernel drops under pressure. Shared memory is part of it. */
   file: number;
+  /**
+   * `memory.stat` `shmem`: shared memory, such as the browser's, which is part
+   * of `file` and which the kernel cannot drop. Null when the file has no such
+   * line. `file` less `shmem` is what the kernel can drop.
+   */
+  shmem: number | null;
 }
 
-/** `anon` and `file` from cgroup v2 `memory.stat`, or null when either is missing. */
-export function parseMemoryStat(text: string): { anon: number; file: number } | null {
+/** `anon`, `file` and `shmem` from cgroup v2 `memory.stat`, or null when `anon` or `file` is missing. */
+export function parseMemoryStat(text: string): { anon: number; file: number; shmem: number | null } | null {
   const read = (name: string) => {
     const match = text.match(new RegExp(`^${name} (\\d+)$`, 'm'));
     return match ? Number(match[1]) : null;
   };
   const anon = read('anon');
   const file = read('file');
-  return anon === null || file === null ? null : { anon, file };
+  return anon === null || file === null ? null : { anon, file, shmem: read('shmem') };
 }
 
 /** One part's time and peaks. Peaks are null where the container has no cgroup v2 memory files. */
@@ -277,6 +296,8 @@ export interface PartRecord {
   peakCurrent: number | null;
   peakAnon: number | null;
   peakFile: number | null;
+  /** Peak shared memory, apart from the file cache it is part of. Absent in a record written before STW-760. */
+  peakShmem?: number | null;
 }
 
 /** Keeps each part's time and its peak memory readings. */
@@ -293,7 +314,7 @@ export class PartMeter {
   /** Ends the running part, if any, and starts `part`. */
   start(part: FixPart): void {
     this.end();
-    const record: PartRecord = { part, ms: 0, peakCurrent: null, peakAnon: null, peakFile: null };
+    const record: PartRecord = { part, ms: 0, peakCurrent: null, peakAnon: null, peakFile: null, peakShmem: null };
     this.#records.push(record);
     this.#current = { record, startedAt: this.now() };
   }
@@ -305,6 +326,7 @@ export class PartMeter {
     record.peakCurrent = Math.max(record.peakCurrent ?? 0, sample.current);
     record.peakAnon = Math.max(record.peakAnon ?? 0, sample.anon);
     record.peakFile = Math.max(record.peakFile ?? 0, sample.file);
+    if (sample.shmem !== null) record.peakShmem = Math.max(record.peakShmem ?? 0, sample.shmem);
   }
 
   end(): void {
@@ -457,6 +479,53 @@ export interface FixCheck {
 export function fixProofPrTitle(findingText: string): string {
   const title = `Proof: ${parseFindingBody(findingText).title}`;
   return title.length <= 256 ? title : `${title.slice(0, 255)}…`;
+}
+
+/** The loop's pull request title: the finding's H1, cut to GitHub's limit. Nothing in it says "Proof". */
+export function fixPrTitle(findingText: string): string {
+  const title = parseFindingBody(findingText).title;
+  return title.length <= 256 ? title : `${title.slice(0, 255)}…`;
+}
+
+/** The commit message: the title, then the finding and the workflow. In proof mode the title is the proof's. */
+export function fixCommitMessage(args: { title: string; key: string; workflowId: string }): string {
+  return `${args.title}\n\nFinding: ${args.key}\nWorkflow: ${args.workflowId}`;
+}
+
+/**
+ * The loop's pull request body: public and short. It names the finding and the
+ * workflow, lists the files, and gives the checks Work ran. Where an earlier
+ * attempt wrote the branch (`checks` is null), the files come from the commit
+ * and the body says the checks are not known.
+ */
+export function fixPrBody(args: {
+  key: string;
+  keyShort: string | null;
+  workflowId: string;
+  files: string[];
+  checks: FixCheck[] | null;
+}): string {
+  const name = args.keyShort ? `${args.keyShort} (\`${args.key}\`)` : `\`${args.key}\``;
+  return [
+    LOOP_LEAD,
+    '',
+    `Finding: ${name}. Workflow: \`${args.workflowId}\`.`,
+    '',
+    'Changed:',
+    '',
+    ...args.files.map((file) => `- \`${file}\``),
+    '',
+    ...(args.checks === null
+      ? ['An earlier attempt of this workflow wrote this branch. Its checks are not known here.', '']
+      : [
+          'Checks, run on the worker after the agent finished:',
+          '',
+          '| Command | Exit | Seconds |',
+          '|---|---|---|',
+          ...args.checks.map((check) => `| \`${check.command}\` | ${check.exitCode}${check.timedOut ? ' (timed out)' : ''} | ${Math.round(check.durationMs / 1000)} |`),
+          '',
+        ]),
+  ].join('\n');
 }
 
 /** The pull request's body: public and short. */

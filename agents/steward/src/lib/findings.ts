@@ -476,6 +476,21 @@ export function fixRefusal(data: Record<string, unknown>, parsed: ParsedFinding)
 }
 
 /**
+ * Why a finding cannot go to a new fix attempt after `afterPr`, or null when it
+ * can: {@link fixRefusal}, with one rule for a later attempt. A finding that a
+ * merged fix did not mend reads `reopened`, or `fixing` with that fix's PR in
+ * `links.pr`, and counts as approved when `afterPr` names that same PR. Without
+ * `afterPr`, or with another PR, its status is judged as it stands.
+ *
+ * `openFixIssue` (the Action path) and the fix attempt's Work (STW-756) both
+ * call it, so the two gates are one rule.
+ */
+export function attemptRefusal(data: Record<string, unknown>, parsed: ParsedFinding, afterPr: string | null | undefined): string | null {
+  const reattempt = !!afterPr && (data.status === 'reopened' || data.status === 'fixing') && fixPrUrl(data) === afterPr;
+  return fixRefusal(reattempt ? { ...data, status: 'approved' } : data, parsed);
+}
+
+/**
  * The finding file with `status: fixing` and `links.pr` set and every other
  * byte kept: the same line edit as {@link setFrontmatterVerdict}, for the two
  * fields the fixer owns. `links` is a block mapping, so a later writer (the
@@ -1183,14 +1198,49 @@ function addFixAttemptLine(lines: string[], close: number, note: string): string
  * Why a run is parked: a check ran on production and failed, a check is
  * broken or invalid, or any other failure a retry does not mend.
  */
-export type FindingParkKind = 'checks-failed' | 'checks-broken' | 'error';
+export type FindingParkKind = 'checks-failed' | 'checks-broken' | 'error' | FixParkKind;
+
+/**
+ * Why a fix attempt ended without a pull request (card STW-756, point 5.6).
+ * Each is the fix child's outcome with a `fix-` prefix, so none reuses
+ * `checks-failed`, which means a check on production. No workflow parks with
+ * one yet: the build that makes `findingWorkflow` start the child does.
+ */
+export const FIX_PARK_KINDS = [
+  'fix-checks-failed',
+  'fix-refused',
+  'fix-no-change',
+  'fix-agent-failed',
+  'fix-publish-refused',
+  'fix-failed',
+  'fix-cancelled',
+] as const;
+export type FixParkKind = (typeof FIX_PARK_KINDS)[number];
+
+/** What each fix park kind says, in a phrase that fits "parked at fix (…)". */
+const FIX_PARK_WHAT: Record<FixParkKind, string> = {
+  'fix-checks-failed': 'a check failed on the fix',
+  'fix-refused': 'the fix changed what a fix may not',
+  'fix-no-change': 'the agent changed nothing',
+  'fix-agent-failed': 'the agent could not finish',
+  'fix-publish-refused': 'GitHub refused the pull request',
+  'fix-failed': 'the fix attempt hit a fault',
+  'fix-cancelled': 'a person cancelled the fix',
+};
+
+/** True for a kind of the `fix` park. */
+export function isFixParkKind(kind: string): kind is FixParkKind {
+  return (FIX_PARK_KINDS as readonly string[]).includes(kind);
+}
 
 /** The step a parked run runs again on `resume`. */
 /**
  * Where a parked run stopped. `verdict` and `settings` (STW-689) are a verdict
- * write and a settings read that failed in a way no retry mends.
+ * write and a settings read that failed in a way no retry mends. `fix` is a
+ * fix attempt that ended with no pull request: it holds no PR, and it has no
+ * step to run again.
  */
-export type FindingParkStage = 'merge' | 'returned' | 'deploy' | 'verify' | 'verdict' | 'settings';
+export type FindingParkStage = 'merge' | 'returned' | 'deploy' | 'verify' | 'verdict' | 'settings' | 'fix';
 
 /** A parked run's own account of itself, in its `state` query. */
 export interface FindingPark {
@@ -1222,6 +1272,9 @@ export function parkMoves(key: string, stage: FindingParkStage): string {
     return `\`steward finding resume ${key}\` writes the verdict again; a new \`steward finding approve ${key}\` or \`steward finding reject ${key}\` replaces it.`;
   }
   if (stage === 'settings') return `\`steward finding resume ${key}\` reads the site's settings again.`;
+  if (stage === 'fix') {
+    return `\`steward finding fix ${key}\` starts a new fix attempt; \`steward finding reject ${key}\` ends the run. \`resume\` has no step to run again here.`;
+  }
   const resume =
     stage === 'verify'
       ? `\`steward finding resume ${key}\` verifies again`
@@ -1235,8 +1288,33 @@ export function parkMoves(key: string, stage: FindingParkStage): string {
 
 /** The one line `steward finding list` prints for a parked run, kept in its memo as `waitsFor`. */
 export function parkLine(park: Pick<FindingPark, 'kind' | 'stage' | 'reason'>): string {
-  const what = park.kind === 'checks-failed' ? 'checks failed' : park.kind === 'checks-broken' ? 'a check is broken' : 'error';
+  const what = isFixParkKind(park.kind)
+    ? FIX_PARK_WHAT[park.kind]
+    : park.kind === 'checks-failed'
+      ? 'checks failed'
+      : park.kind === 'checks-broken'
+        ? 'a check is broken'
+        : 'error';
   return `parked at ${park.stage} (${what}): ${park.reason}`;
+}
+
+/** What `resume` is told at a `fix` park: the run has no step to run again. */
+export const FIX_PARK_RESUME_REFUSAL =
+  'The run is parked at its fix, so resume has nothing to run again: send a new fix attempt (request-fix), or reject the finding.';
+
+/** The refusal of a `resume` at a park of this stage, or null when the stage has a step to run again. */
+export function fixParkResumeRefusal(stage: FindingParkStage): string | null {
+  return stage === 'fix' ? FIX_PARK_RESUME_REFUSAL : null;
+}
+
+/**
+ * The result text of a run that a rejection ended at a park. A `fix` park holds
+ * no pull request, so its text names none; every other stage keeps the text
+ * `rejectAtPark` always wrote.
+ */
+export function rejectedAtParkLine(stage: FindingParkStage | null, prUrl: string | null | undefined): string {
+  if (stage === 'fix') return 'Rejected at its fix park, where no fix pull request was open.';
+  return `Rejected after its fix PR ${prUrl ?? ''}, where it was parked.`;
 }
 
 /** The hidden line that tells a park's PR comment from every other, so a retried post is not doubled. */
@@ -1246,8 +1324,9 @@ export function parkCommentMarker(site: string, key: string, attempt: number, wh
 
 /** The PR comment a parked run posts once. */
 export function parkComment(park: Pick<FindingPark, 'kind' | 'stage' | 'reason' | 'moves'>, workflowId: string): string {
-  const head =
-    park.kind === 'checks-failed'
+  const head = isFixParkKind(park.kind)
+    ? `Steward's fix attempt ended with no pull request: ${FIX_PARK_WHAT[park.kind]}.`
+    : park.kind === 'checks-failed'
       ? 'Steward verified this fix on production, and a check failed.'
       : park.kind === 'checks-broken'
         ? 'Steward could not verify this fix: a check of the finding is broken or invalid.'
@@ -1259,6 +1338,68 @@ export function parkComment(park: Pick<FindingPark, 'kind' | 'stage' | 'reason' 
     '',
     `The finding's run \`${workflowId}\` is parked and stays open. Nothing happens on a clock: ${park.moves}`,
   ].join('\n');
+}
+
+// ---------------------------------------------------------------------------
+// The notice of a parked fix (card STW-756, point 5.7)
+// ---------------------------------------------------------------------------
+
+/**
+ * `@claude` with a zero-width space after the `@`, wherever it appears and in
+ * any case. `.github/workflows/claude.yml` starts the Action on an issue whose
+ * title or body contains `@claude`, and GitHub's `contains` ignores case. A
+ * finding's title and a changed path are written by the site and the agent, so
+ * both can carry the words.
+ */
+export function breakMentions(text: string): string {
+  return text.replace(/@(?=claude)/gi, '@\u200B');
+}
+
+/** The hidden line that ties a notice to one fix attempt, so a retried `openFixNotice` finds its own issue. */
+export function fixNoticeMarker(site: string, key: string, attemptKey: string): string {
+  return `<!-- steward-fix-park ${site}/${key} ${attemptKey} -->`;
+}
+
+/** `Steward parked a fix: <finding title>`, broken for `@claude` and cut to GitHub's title limit. */
+export function fixNoticeTitle(findingText: string): string {
+  const title = breakMentions(`Steward parked a fix: ${parseFindingBody(findingText).title}`);
+  return title.length <= ISSUE_TITLE_MAX ? title : `${title.slice(0, ISSUE_TITLE_MAX - 1)}…`;
+}
+
+/** The longest reason a notice holds. */
+const FIX_NOTICE_REASON_MAX = 300;
+
+/**
+ * The notice's body: public and short, on the site's repository. It holds the
+ * finding's key and title, what happened, a link to the finding file and the
+ * verbs that move the run. It holds no finding body, no check output and none
+ * of the agent's words beyond the reason, which is one line cut to
+ * {@link FIX_NOTICE_REASON_MAX} characters. It starts nothing: it has no
+ * `@claude`, and every mention in it is broken.
+ */
+export function fixNoticeBody(args: {
+  repo: string;
+  site: string;
+  key: string;
+  findingPath: string;
+  title: string;
+  kind: FixParkKind;
+  reason: string;
+  attemptKey: string;
+}): string {
+  const oneLine = args.reason.replace(/\s+/g, ' ').trim();
+  const reason = oneLine.length <= FIX_NOTICE_REASON_MAX ? oneLine : `${oneLine.slice(0, FIX_NOTICE_REASON_MAX - 1)}…`;
+  const body = [
+    'Steward could not fix this finding, and its run is parked. This issue starts nothing.',
+    '',
+    `Finding: \`${args.key}\`, ${args.title.replace(/\s+/g, ' ').trim()}`,
+    `What happened: ${FIX_PARK_WHAT[args.kind]}. ${reason}`,
+    `Finding file: https://github.com/${args.repo}/blob/HEAD/${args.findingPath}`,
+    '',
+    `To go on, run \`steward finding fix ${args.key}\` for a new attempt, or \`steward finding reject ${args.key}\` to end the run. A rejection sent through Argus ends the run too.`,
+    '',
+  ].join('\n');
+  return `${breakMentions(body)}\n${fixNoticeMarker(args.site, args.key, args.attemptKey)}\n`;
 }
 
 /** The PR comment a run posts once when its merge or deploy wait first runs out its bound and goes on waiting. */

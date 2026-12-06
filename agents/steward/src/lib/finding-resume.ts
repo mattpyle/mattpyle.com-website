@@ -98,6 +98,8 @@ export function resumedLine(key: string, accepted: ResumeAccepted): string {
         ? 'waits on the merge again'
         : accepted.stage === 'deploy'
           ? 'waits on the deploy again'
-          : 'writes the closed PR back again';
+          : accepted.stage === 'fix'
+            ? 'has nothing to run again at its fix park'
+            : 'writes the closed PR back again';
   return `The run ${what}. \`steward finding status ${key}\` shows the step.`;
 }

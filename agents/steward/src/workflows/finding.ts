@@ -8,6 +8,7 @@ import {
   PREVIEW_SKIPPED_LINE,
   findingHandoffPath,
   fixBranch,
+  fixParkResumeRefusal,
   fixWorkflowId,
   isFindingVerdict,
   parkComment,
@@ -17,6 +18,7 @@ import {
   parkTakesFix,
   parsePrUrl,
   previewResultLine,
+  rejectedAtParkLine,
   waitExpiredComment,
   verdictMeasureLine,
   verdictMeasurePassed,
@@ -2369,6 +2371,9 @@ function resumeRefusal(state: FindingState, asks: ParkAsks, request: ResumeReque
   }
   if (state.step !== 'parked' || !state.parked) return `The run is not parked: it is at ${state.step ?? 'an unknown step'}.`;
   if (asks.resume.requested) return 'A resume is already asked for.';
+  // A fix park (STW-760) has no step to run again; `request-fix` and a rejection move it.
+  const atFix = fixParkResumeRefusal(state.parked.stage);
+  if (atFix) return atFix;
   // At a park before the lifecycle (STW-689), a resume is the only message besides a new verdict.
   return otherAsk(asks, 'resume');
 }
@@ -3012,6 +3017,11 @@ async function lifecycle(
    * list` prints. Nothing runs on a clock while parked. A rejection is written
    * here and ends the run, as a rejection at the gate does; a write that fails
    * answers the Update with the failure and the run stays parked.
+   *
+   * The stage `fix` and its seven kinds (STW-756, STW-760) exist in
+   * `lib/findings.ts` with their texts, and `resume` is refused at that stage.
+   * Nothing here parks with them yet: the build that starts the fix child does,
+   * and it will skip the PR comment at that stage, as the settings stage does.
    */
   const park = async (p: { kind: FindingParkKind; stage: FindingParkStage; reason: string }): Promise<'resume' | 'fix' | FindingWorkflowResult> => {
     await release(`parked at ${p.stage}`);
@@ -3043,6 +3053,7 @@ async function lifecycle(
 
   /** Writes a `rejected` verdict a park accepted; the run's result, or null when the write failed. */
   const rejectAtPark = async (verdict: FindingVerdict): Promise<FindingWorkflowResult | null> => {
+    const parkedAt = state.parked?.stage ?? null;
     let commitSha: string | null = null;
     try {
       if (verdictSourceWrites(verdict.source)) {
@@ -3076,7 +3087,7 @@ async function lifecycle(
     rejection.verdict = null;
     // The waiting Update returns before the run closes.
     await wf.condition(wf.allHandlersFinished);
-    return end('rejected', `Rejected after its fix PR ${state.prUrl ?? ''}, where it was parked.`, { verdict, commitSha });
+    return end('rejected', rejectedAtParkLine(parkedAt, state.prUrl), { verdict, commitSha });
   };
 
   /**
