@@ -342,7 +342,7 @@ test('the end marker written inside the message is broken, so the message cannot
   const body = fixPrBody({ key: 'k', keyShort: null, workflowId: 'w', files: [], checks: [], agent: { kind: 'message', text: message } });
   assert.equal(body.split(AGENT_SECTION_END).length, 2, "one end marker: the section's own");
   assert.equal(body.split(AGENT_SECTION_START).length, 2, 'one start marker');
-  assert.match(fenced(body).content, /steward:agent​-message/);
+  assert.match(fenced(body).content, /steward:agent\u200b-message/);
   const cut = withoutAgentSection(body);
   assert.doesNotMatch(cut, /someone|closes|Done\./, 'the cut takes the whole message');
   assert.match(cut, /Finding: `k`/);

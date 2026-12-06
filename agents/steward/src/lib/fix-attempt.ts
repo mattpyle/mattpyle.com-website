@@ -520,7 +520,7 @@ export function agentSection(account: AgentAccount): string[] {
   } else if (account.text === null || !account.text.trim()) {
     lines.push('The agent ended with no final message.');
   } else {
-    const text = account.text.replace(AGENT_MARKER_WORD, (word) => `${word.slice(0, 13)}​${word.slice(13)}`).trimEnd();
+    const text = account.text.replace(AGENT_MARKER_WORD, (word) => `${word.slice(0, 13)}\u200b${word.slice(13)}`).trimEnd();
     const longest = Math.max(0, ...[...text.matchAll(/`+/g)].map((run) => run[0].length));
     const fence = '`'.repeat(Math.max(3, longest + 1));
     lines.push(`${fence}text`, text, fence);
