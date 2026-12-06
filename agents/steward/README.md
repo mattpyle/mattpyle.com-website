@@ -130,6 +130,15 @@ that's the property being dogfooded here, on a low-stakes, real target.
   production with Steward's own fetch and the hosted worker's Chromium, and writes `resolved` or
   `reopened` with the measured values. A finding with no `verify` key, or an empty list, ends
   `unverifiable` and writes nothing. No command from a list is ever spawned.
+- **`fixAttemptWorkflow`**: one fix attempt for one finding (`fix-attempt/<site>/<key>/<stamp>`, on
+  `steward-findings`), started by hand with `steward finding fix-proof <key>` while the lifecycle does not
+  start it yet. Two activities. Work (`fixWork`, on `steward-fix`) clones the site, runs Claude Code on the
+  finding (with `npm run look` before and after its edit), runs `npm test` and `npm run check`, refuses what a
+  fix never commits, and writes the commit and its branch through the API as the App. Publish (`fixPublish`, on
+  `steward-findings`) opens the draft pull request, retrying fast and then slowly with no limit. The result
+  names its outcome: `pull-request`, `checks-failed`, `refused`, `no-change`, `agent-failed` or
+  `publish-refused`. A fault fails the workflow; a cancel waits for Work's cleanup. Work's result gives each
+  part's time and peak memory, process memory apart from page cache, and each `look` the agent ran.
 
 ### Task queues and workers
 
@@ -144,11 +153,11 @@ Eight queues, split by **locality** — which worker is allowed to do the work, 
 | `steward-findings` | `findingWorkflow`, `verifyFindingWorkflow`, `recheckFindingsWorkflow` and `fixDispatchWorkflow`, with their activities, including the lifecycle's merge and deploy waits and the fix log entry's model draft. No browser. Hosted only | Nothing local: the findings repository, the fixer's PR and the site's deployments over the GitHub API, the model's API, and Temporal through the worker's client |
 | `steward-findings-watch` | `watchFinding` alone, the daily measurement of a watching finding run, one at a time. Hosted only | Nothing local, as `steward-findings`; its own cap of one so a burst of watchers never holds the slots a verdict write needs |
 | `steward-findings-checks` | `runFindingChecks` alone: the preview test, the measurement at the verdict, the verify and the daily recheck, two at a time. Hosted only | Nothing local: production or a preview over HTTP and the image's Chromium; its own cap of two so a browser check never holds a slot a verdict write needs. `steward-findings` still registers `runFindingChecks` for a check scheduled there before the move |
-| `steward-fix-experiment` | `runFixExperiment` alone, one at a time: the fix experiment (STW-753), which `fixExperimentWorkflow` on `steward-findings` schedules. Hosted only | The one hosted queue that checks out the site: it clones it, runs Claude Code on Steward's model key (`ANTHROPIC_API_KEY`), `npm test` and `npm run check` as the image's `fixer` user, and opens a draft PR through the GitHub API as the App |
+| `steward-fix` | `fixWork` alone, one at a time: a fix attempt's Work, which `fixAttemptWorkflow` on `steward-findings` schedules. Hosted only | The one hosted queue that checks out the site: it clones it, runs Claude Code on Steward's model key (`ANTHROPIC_API_KEY`) and the model `STEWARD_FIX_MODEL` names, `npm test` and `npm run check` as the image's `fixer` user, and writes the commit and branch through the GitHub API as the App. Its cap of one is what makes its cleanup, which stops every `fixer` process, safe; the worker runs the same cleanup before the queue polls |
 
 Two workers claim them, and never compete. The **local worker** (`steward up`, `src/worker.ts`)
 polls `steward-light` and `steward-heavy` on Temporal Cloud, and the two audit queues as well only against the local dev server, where no hosted worker exists. It never polls a findings queue. The **hosted worker** (`src/worker-hosted.ts`, the Railway container) registers
-the five queues that depend on nothing local, and the fix experiment's queue, each with a hand-written activity map: a worker that
+the five queues that depend on nothing local, and the fix queue, each with a hand-written activity map: a worker that
 claimed `snapshotDraft` would fail it, because the container has no drafts, and a failed task is
 worse than an unclaimed one. The three findings queues have the hosted worker alone: with a second poller on
 matt-pc, an old-code local worker could take a hosted run's workflow task after a merge and fail it
@@ -269,7 +278,7 @@ steward finding list             # open finding workflows, one per line; a run w
 steward finding status <key>     # opens with `run: open`, or how and when a closed run ended (and its outcome); a closed run's step, gate and verdict follow under `last state:`
 steward finding approve <key>    # send the verdict as an Update; the workflow writes it into the file and answers
 steward finding reject <key> --reason "why"
-steward finding fix-experiment <key>  # experiment (STW-753): fix a proposed or approved defect as an activity on the hosted worker, ending in a draft PR; writes nothing to the finding
+steward finding fix-proof <key>  # proof (STW-756): fix a proposed or approved defect with a fix attempt on the hosted worker, ending in a draft PR named as a proof; writes nothing to the finding
 steward finding fix <key>        # ask the finding's lifecycle for a fix attempt (a `request-fix` Update; refused with the reason), or start it for an approved finding
 steward finding resume <key>     # a parked run runs its stage again: the verdict write, the settings read, the verify, the merge or deploy wait, or the returned write
 steward finding retest <key>     # test the open fix PR's head on its preview again (a Workflow Update; refused with the reason when there is no open fix PR)

@@ -31,7 +31,7 @@ import {
   writeFindingVerification,
 } from './activities/findings.js';
 import { runFindingChecks } from './activities/verify-finding.js';
-import { runFixExperiment } from './activities/fix-experiment.js';
+import { fixPublish, fixWork } from './activities/fix-attempt.js';
 import { readRecheckBlock, readSiteHosts, readWatchRun, writeFindingRecheck } from './activities/findings-recheck.js';
 import { writeFindingVerdictMeasure } from './activities/findings-verdict-measure.js';
 import { watchFinding } from './activities/findings-watch.js';
@@ -54,13 +54,13 @@ import {
   HOSTED_FINDINGS_ACTIVITY_CONCURRENCY,
   HOSTED_FINDINGS_CHECKS_ACTIVITY_CONCURRENCY,
   HOSTED_FINDINGS_WATCH_ACTIVITY_CONCURRENCY,
-  HOSTED_FIX_EXPERIMENT_ACTIVITY_CONCURRENCY,
+  HOSTED_FIX_ACTIVITY_CONCURRENCY,
   QUEUE_AUDIT,
   QUEUE_AUDIT_FAST,
   QUEUE_FINDINGS,
   QUEUE_FINDINGS_CHECKS,
   QUEUE_FINDINGS_WATCH,
-  QUEUE_FIX_EXPERIMENT,
+  QUEUE_FIX,
 } from './config.js';
 
 /**
@@ -190,6 +190,8 @@ const findingsActivities = {
   openFixLogConfirmation,
   readFixLogConfirmationChecks,
   mergeFixLogConfirmation,
+  // A fix attempt's Publish (STW-756): GitHub API calls that open the pull request for Work's branch.
+  fixPublish,
 };
 
 /**
@@ -211,16 +213,17 @@ const watchActivities = { watchFinding };
 const checksActivities = { runFindingChecks };
 
 /**
- * The fix experiment's queue (STW-753): `runFixExperiment` alone, one at a
- * time. It breaks the "nothing local" rule on purpose: it clones the site into
- * the container and runs Claude Code, the install and the checks there, as the
- * image's `fixer` user.
+ * The fix queue (STW-756): `fixWork` alone, one at a time. It breaks the
+ * "nothing local" rule on purpose: it clones the site into the container and
+ * runs Claude Code, the install and the checks there, as the image's `fixer`
+ * user. Work is the only activity that runs as `fixer`, and the cap of one is
+ * what makes its cleanup safe. Publish runs on the findings queue.
  */
-const fixExperimentActivities = { runFixExperiment };
+const fixActivities = { fixWork };
 
 /**
  * The six queues, in the order the ready line lists them: audit, fast,
- * findings, watch, checks, fix experiment. A fresh object each call, so a caller cannot mutate the shared one.
+ * findings, watch, checks, fix. A fresh object each call, so a caller cannot mutate the shared one.
  *
  * The audit queue's cap of one is a correctness rule about Lighthouse
  * (`config.ts`'s `HOSTED_ACTIVITY_CONCURRENCY`); the fast queue's four is a
@@ -267,10 +270,10 @@ export function hostedRegistry(): readonly [HostedQueue, HostedQueue, HostedQueu
       maxConcurrentActivityTaskExecutions: HOSTED_FINDINGS_CHECKS_ACTIVITY_CONCURRENCY,
     },
     {
-      taskQueue: QUEUE_FIX_EXPERIMENT,
-      activities: fixExperimentActivities,
+      taskQueue: QUEUE_FIX,
+      activities: fixActivities,
       carriesWorkflows: false,
-      maxConcurrentActivityTaskExecutions: HOSTED_FIX_EXPERIMENT_ACTIVITY_CONCURRENCY,
+      maxConcurrentActivityTaskExecutions: HOSTED_FIX_ACTIVITY_CONCURRENCY,
     },
   ];
 }

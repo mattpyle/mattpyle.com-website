@@ -36,6 +36,8 @@ export interface ClaudeRunOptions {
   timeoutMs: number;
   stallMs: number;
   onActivity?: (activity: string) => void;
+  /** Each raw line of the event stream, for a caller that reads more than the run state holds. */
+  onLine?: (line: string) => void;
   /** Written to the child's stdin, which is then closed. Absent means stdin is closed from the start. */
   stdin?: string;
 }
@@ -88,6 +90,7 @@ export async function runClaude(options: ClaudeRunOptions): Promise<ClaudeOutcom
   createInterface({ input: child.stdout! }).on('line', (line) => {
     touch();
     state = reduceClaudeEvent(state, line);
+    options.onLine?.(line);
     options.onActivity?.(state.lastActivity);
   });
   child.stderr!.on('data', (c: Buffer) => {

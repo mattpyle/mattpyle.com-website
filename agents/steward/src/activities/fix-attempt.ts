@@ -1,0 +1,526 @@
+import fs from 'node:fs/promises';
+import { ApplicationFailure, CancelledFailure, Context } from '@temporalio/activity';
+import { FIX_MODEL, GITHUB_REPO } from '../config.js';
+import { runClaude, type ClaudeOutcome, type ClaudeRunOptions } from '../lib/claude-runner.js';
+import { claudeArgs, checkOutputTail, FINAL_MESSAGE_MAX } from '../lib/fixer.js';
+import { findingPath } from '../lib/findings.js';
+import { branchSha, commitFiles, defaultBranch, openOrUpdatePr, resetBranch } from '../lib/github-contents.js';
+import { log } from '../lib/logger.js';
+import { runCancellable } from '../lib/proc.js';
+import {
+  FIX_KEY_ENV,
+  FIX_WORKDIR,
+  FIXER_CHROME_PATH,
+  LookWatcher,
+  PartMeter,
+  classifyAgentExit,
+  fixAttemptBranch,
+  fixAttemptPrompt,
+  fixAttemptSystemPrompt,
+  fixerArgv,
+  fixerSudoEnv,
+  fixProofPrBody,
+  fixProofPrTitle,
+  fixProofRefusal,
+  isolationProbeScript,
+  parseIsolationProbe,
+  parseMemoryStat,
+  parsePorcelainZ,
+  redactFixSecrets,
+  unsupportedChange,
+  type FixCheck,
+  type FixPart,
+  type IsolationProbe,
+  type LookRun,
+  type MemorySample,
+  type PartRecord,
+} from '../lib/fix-attempt.js';
+import { readFinding } from './findings.js';
+
+/**
+ * A fix attempt's two activities (STW-756). `workflows/fix-attempt.ts` runs
+ * them: Work on `steward-fix`, one at a time, then Publish on
+ * `steward-findings`.
+ *
+ * **Work** (`fixWork`) holds the parts that share the clone: prepare, agent,
+ * checks, refusals and commit. It clones the site as `fixer`, runs Claude Code
+ * on the finding with Steward's model key, runs `npm test` and `npm run check`,
+ * refuses what a fix never commits, and writes the commit and its branch
+ * through the GitHub API as the App. The App token never reaches git, the disk
+ * or a `fixer` process. Work returns the branch, or the outcome that stopped
+ * it. No file's content leaves the activity: the commit holds the files.
+ *
+ * Every ending has a class (card STW-756, point 3):
+ *
+ * 1. Outcomes, returned and never retried: checks failed, refused, no change,
+ *    agent failed. The workflow returns them; a person decides what follows.
+ * 2. Retried, three attempts: the clone or the install fails, the model API
+ *    fails, the worker is lost or stops, the kernel kills the agent.
+ * 3. Faults, not retried: the key is missing or refused, `sudo` is refused,
+ *    the changes cannot be read, the finding cannot be fixed by hand.
+ * 4. A cancel requested by a person: Work cleans up, then ends cancelled.
+ *
+ * Work heartbeats `{ part, step }` every five seconds, so Temporal's page for
+ * the run names the part that is running. Its result gives each part's time
+ * and peak memory, process memory (`anon`) apart from page cache (`file`).
+ *
+ * Work stops every `fixer` process and removes the clone when it ends, fails
+ * or is cancelled. That is safe only because its queue's cap is one and only
+ * Work runs as `fixer`; `tests/lib/hosted-worker-registry.test.ts` pins both.
+ * The worker runs the same cleanup at start ({@link cleanUpFixer}).
+ *
+ * **Publish** (`fixPublish`) opens the draft pull request for Work's branch,
+ * or finds the one already open, so a repeat opens nothing new.
+ */
+
+const HEARTBEAT_MS = 5_000;
+
+/**
+ * Each part's own bound. Their sum, 59 minutes, sits under Work's 60-minute
+ * start-to-close timeout, so a part that runs long ends with its own name
+ * first. The agent's bound includes both `look` runs.
+ */
+export const PART_BOUNDS_MS = {
+  clone: 5 * 60_000,
+  install: 10 * 60_000,
+  sync: 3 * 60_000,
+  agent: 25 * 60_000,
+  check: 8 * 60_000,
+} as const;
+/** The agent is stopped after this long with nothing on its stream. */
+export const AGENT_STALL_MS = 10 * 60_000;
+const SHORT_TIMEOUT_MS = 2 * 60_000;
+
+/** The site's checks, run after the agent's turn on the tree it left. */
+export const FIX_CHECKS: ReadonlyArray<{ command: string; args: string[] }> = [
+  { command: 'npm', args: ['test'] },
+  { command: 'npm', args: ['run', 'check'] },
+];
+
+/** The faults Work raises itself. None is retried, and the workflow's policy names each. */
+export const WORK_FAULT_TYPES = ['FindingRefused', 'KeyMissing', 'KeyRejected', 'SudoRefused', 'ChangesUnreadable'] as const;
+
+export interface FixWorkInput {
+  /** `owner/name` of the findings repository. */
+  repo: string;
+  site: string;
+  key: string;
+  /** The workflow's ID, which names the branch. */
+  workflowId: string;
+}
+
+export interface PullRequestText {
+  title: string;
+  body: string;
+}
+
+/** How Work ended. Only `branch` goes on to Publish. */
+export type WorkOutcome =
+  | { kind: 'branch'; branch: string; commitSha: string | null; files: string[]; reused: boolean; pr: PullRequestText }
+  | { kind: 'checks-failed'; check: string; exitCode: number; timedOut: boolean; tail: string }
+  | { kind: 'refused'; reason: string }
+  | { kind: 'no-change'; finalMessage: string | null }
+  | { kind: 'agent-failed'; reason: string; finalMessage: string | null };
+
+export interface FixWorkResult {
+  outcome: WorkOutcome;
+  /** The model Work asked for (`STEWARD_FIX_MODEL`). `claude.model` is the one Claude Code reports. */
+  model: string;
+  claude: {
+    exitCode: number;
+    timedOut: boolean;
+    model: string | null;
+    numTurns: number | null;
+    costUsd: number | null;
+    finalMessage: string | null;
+  } | null;
+  /** Each `npm run look` the agent ran: label, outcome and time. */
+  looks: LookRun[];
+  checks: FixCheck[];
+  /** Each part's time and its peak memory readings. */
+  parts: PartRecord[];
+  memoryBefore: MemorySample | null;
+  memoryAfter: MemorySample | null;
+  isolation: IsolationProbe | null;
+  /** The variable names Claude Code was given as `fixer`. */
+  agentEnvNames: string[];
+  totalMs: number;
+}
+
+export interface ShellResult {
+  exitCode: number;
+  stdout: string;
+  output: string;
+  timedOut: boolean;
+}
+
+/** What Work reaches outside itself, so a test can stand in for `sudo` and Claude Code. */
+export interface FixWorkDeps {
+  env: NodeJS.ProcessEnv;
+  model: string;
+  /** One command as `fixer`, in `cwd` when given, with no key. */
+  fixer(command: string, args: string[], opts: { cwd?: string; signal: AbortSignal; timeoutMs: number }): Promise<ShellResult>;
+  claude(options: ClaudeRunOptions): Promise<ClaudeOutcome>;
+  /** The container's memory, or null where it has no cgroup v2 files. */
+  memory(): Promise<MemorySample | null>;
+  workerPid: number;
+  now(): number;
+}
+
+/** `sudo` as `fixer`, with no key: the one way Work and the startup cleanup run a command as `fixer`. */
+export async function runAsFixer(
+  command: string,
+  args: string[],
+  opts: { cwd?: string; signal: AbortSignal; timeoutMs: number },
+): Promise<ShellResult> {
+  const limit = AbortSignal.timeout(opts.timeoutMs);
+  try {
+    const res = await runCancellable('sudo', fixerArgv(command, args, opts.cwd), {
+      exactEnv: fixerSudoEnv(process.env, { key: false }),
+      signal: AbortSignal.any([opts.signal, limit]),
+    });
+    return { exitCode: res.exitCode, stdout: res.stdout, output: res.output, timedOut: limit.aborted };
+  } catch (err) {
+    // `sudo` could not be started at all, such as on an image without it.
+    const message = err instanceof Error ? err.message : String(err);
+    return { exitCode: 127, stdout: '', output: message, timedOut: false };
+  }
+}
+
+/** The container's cgroup v2 memory, or null. */
+export async function readContainerMemory(): Promise<MemorySample | null> {
+  const [current, stat] = await Promise.all([
+    fs.readFile('/sys/fs/cgroup/memory.current', 'utf8').catch(() => null),
+    fs.readFile('/sys/fs/cgroup/memory.stat', 'utf8').catch(() => null),
+  ]);
+  const bytes = current === null ? Number.NaN : Number(current.trim());
+  const parsed = stat === null ? null : parseMemoryStat(stat);
+  if (!Number.isFinite(bytes) || !parsed) return null;
+  return { current: bytes, ...parsed };
+}
+
+function liveDeps(): FixWorkDeps {
+  return {
+    env: process.env,
+    model: FIX_MODEL,
+    fixer: runAsFixer,
+    claude: runClaude,
+    memory: readContainerMemory,
+    workerPid: process.pid,
+    now: Date.now,
+  };
+}
+
+export async function fixWork(input: FixWorkInput): Promise<FixWorkResult> {
+  return work(input, liveDeps());
+}
+
+function fault(type: (typeof WORK_FAULT_TYPES)[number], message: string): ApplicationFailure {
+  return ApplicationFailure.create({ type, message, nonRetryable: true });
+}
+
+function retry(type: string, message: string): ApplicationFailure {
+  return ApplicationFailure.create({ type, message, nonRetryable: false });
+}
+
+/**
+ * What Work throws once its signal has aborted, after the cleanup. A cancel a
+ * person requested ends the activity cancelled. A worker that is stopping
+ * (a deploy, a restart) or an attempt the server timed out is a retry: the
+ * attempt failed, and the next one starts again from Prepare.
+ */
+function stopped(signal: AbortSignal): Error {
+  const details = Context.current().cancellationDetails;
+  if (details?.cancelRequested) return new CancelledFailure('cancelled by request');
+  const reason = signal.reason instanceof Error ? signal.reason.message : String(signal.reason ?? 'unknown');
+  return retry('WorkStopped', `Work stopped before it finished (${reason}); the next attempt starts again.`);
+}
+
+/** Work with its dependencies given. Exported for the tests. */
+export async function work(input: FixWorkInput, deps: FixWorkDeps): Promise<FixWorkResult> {
+  const ctx = Context.current();
+  const signal = ctx.cancellationSignal;
+  const started = deps.now();
+  const branch = fixAttemptBranch(input.workflowId);
+  const meter = new PartMeter(deps.now);
+  const looks = new LookWatcher(deps.now);
+  const checks: FixCheck[] = [];
+  const memoryBefore = await deps.memory();
+  let claude: FixWorkResult['claude'] = null;
+  let isolation: IsolationProbe | null = null;
+  let agentEnvNames: string[] = [];
+
+  let step = 'starting';
+  const beat = () => ctx.heartbeat({ part: meter.part, step });
+  const pump = setInterval(() => {
+    beat();
+    void deps.memory().then((sample) => meter.sample(sample));
+  }, HEARTBEAT_MS);
+  const enter = (part: FixPart, first: string) => {
+    meter.start(part);
+    step = first;
+    beat();
+  };
+  const at = (name: string) => {
+    step = name;
+    beat();
+  };
+  const sample = async () => meter.sample(await deps.memory());
+
+  const asFixer = (command: string, args: string[], opts: { cwd?: string; timeoutMs?: number } = {}) =>
+    deps.fixer(command, args, { cwd: opts.cwd, signal, timeoutMs: opts.timeoutMs ?? SHORT_TIMEOUT_MS });
+  const tail = (output: string) => checkOutputTail(output, deps.env, redactFixSecrets);
+  /** A step of Prepare: a non-zero exit is a retry, since a clone or an install can fail for a moment. */
+  const prepareStep = async (what: string, type: string, res: Promise<ShellResult>): Promise<void> => {
+    const done = await res;
+    if (signal.aborted) throw stopped(signal);
+    if (done.exitCode !== 0) {
+      throw retry(type, `${what} failed as fixer (exit ${done.exitCode}${done.timedOut ? ', timed out' : ''}):\n${tail(done.output)}`);
+    }
+  };
+
+  const finish = async (outcome: WorkOutcome): Promise<FixWorkResult> => {
+    meter.end();
+    const result: FixWorkResult = {
+      outcome,
+      model: deps.model,
+      claude,
+      looks: looks.runs(),
+      checks,
+      parts: meter.records(),
+      memoryBefore,
+      memoryAfter: await deps.memory(),
+      isolation,
+      agentEnvNames,
+      totalMs: deps.now() - started,
+    };
+    log.info(
+      { activity: 'fixWork', key: input.key, outcome: outcome.kind, parts: result.parts, looks: result.looks, model: claude?.model ?? null, costUsd: claude?.costUsd ?? null },
+      'fix work: done',
+    );
+    return result;
+  };
+
+  let sudoWorks = false;
+  try {
+    // --- Prepare -----------------------------------------------------------
+    enter('prepare', 'reading the finding');
+    const finding = await readFinding(input.repo, findingPath(input.site, input.key));
+    const refusal = fixProofRefusal(finding.data, finding.text);
+    if (refusal) throw fault('FindingRefused', `${input.key} cannot be fixed by hand: ${refusal}.`);
+    const keyShort = typeof finding.data.key_short === 'string' ? finding.data.key_short : null;
+    const pr = (files: string[]): PullRequestText => ({
+      title: fixProofPrTitle(finding.text),
+      body: fixProofPrBody({ key: input.key, keyShort, workflowId: input.workflowId, files, checks }),
+    });
+
+    at('looking for an earlier attempt');
+    const pushed = await branchSha(branch).catch((err: unknown) => {
+      if (err instanceof ApplicationFailure && err.type === 'NotFound') return null;
+      throw err;
+    });
+    if (pushed) {
+      // An earlier attempt wrote the branch and stopped before it returned.
+      // Its checks passed and its refusals held, or it would not have written it.
+      log.info({ activity: 'fixWork', key: input.key, branch }, 'fix work: an earlier attempt wrote the branch');
+      return await finish({ kind: 'branch', branch, commitSha: pushed, files: [], reused: true, pr: pr([]) });
+    }
+
+    const key = deps.env[FIX_KEY_ENV];
+    if (!key) throw fault('KeyMissing', `${FIX_KEY_ENV} is not set on this worker, so Claude Code has no model key to run on.`);
+
+    at('checking sudo');
+    const probeSudo = await asFixer('true', []);
+    if (probeSudo.exitCode !== 0) {
+      throw fault('SudoRefused', `sudo could not run a command as fixer (exit ${probeSudo.exitCode}), so nothing ran. Output: ${probeSudo.output.trim() || '(none)'}`);
+    }
+    sudoWorks = true;
+    at('stopping what an earlier attempt left');
+    await cleanUp(deps.fixer);
+    at('probing isolation');
+    isolation = parseIsolationProbe((await asFixer('node', ['-e', isolationProbeScript(deps.workerPid)])).stdout);
+    log.info({ activity: 'fixWork', key: input.key, isolation }, 'fix work: what fixer can read');
+
+    const base = await defaultBranch();
+    const baseSha = await branchSha(base);
+    const dir = FIX_WORKDIR;
+    at('cloning');
+    const clone = PART_BOUNDS_MS.clone;
+    await prepareStep('mkdir', 'CloneFailed', asFixer('mkdir', ['-m', '700', dir]));
+    await prepareStep('git init', 'CloneFailed', asFixer('git', ['init', '-q'], { cwd: dir }));
+    // `npm ci` sets the executable bit on a script, and git would list the mode as a change (record STW-755).
+    await prepareStep('git config', 'CloneFailed', asFixer('git', ['config', 'core.fileMode', 'false'], { cwd: dir }));
+    await prepareStep('git remote add', 'CloneFailed', asFixer('git', ['remote', 'add', 'origin', `https://github.com/${GITHUB_REPO}.git`], { cwd: dir }));
+    await prepareStep('git fetch', 'CloneFailed', asFixer('git', ['fetch', '-q', '--depth', '1', 'origin', baseSha], { cwd: dir, timeoutMs: clone }));
+    await prepareStep('git checkout', 'CloneFailed', asFixer('git', ['checkout', '-q', '--detach', 'FETCH_HEAD'], { cwd: dir }));
+    at('npm ci');
+    await prepareStep('npm ci', 'InstallFailed', asFixer('npm', ['ci'], { cwd: dir, timeoutMs: PART_BOUNDS_MS.install }));
+    at('astro sync');
+    await prepareStep('npx astro sync', 'InstallFailed', asFixer('npx', ['astro', 'sync'], { cwd: dir, timeoutMs: PART_BOUNDS_MS.sync }));
+    await sample();
+
+    // --- Agent -------------------------------------------------------------
+    enter('agent', 'claude -p: starting');
+    // Claude Code, as `fixer`, holds Steward's model key for its whole run.
+    const agentEnv = fixerSudoEnv(deps.env, { key: true });
+    agentEnvNames = Object.keys(agentEnv).sort();
+    const run = await deps.claude({
+      command: 'sudo',
+      argv: fixerArgv(
+        'claude',
+        claudeArgs({ prompt: fixAttemptPrompt(finding.text), systemPrompt: fixAttemptSystemPrompt(), model: deps.model }),
+        dir,
+        { CHROME_PATH: FIXER_CHROME_PATH },
+      ),
+      cwd: '/',
+      env: agentEnv,
+      signal,
+      timeoutMs: PART_BOUNDS_MS.agent,
+      stallMs: AGENT_STALL_MS,
+      onLine: (line) => looks.line(line),
+      onActivity: (activity) => {
+        step = `claude -p: ${redactFixSecrets(activity, deps.env)}`;
+      },
+    });
+    const finalMessage = run.state.finalMessage ? tail(run.state.finalMessage).slice(0, FINAL_MESSAGE_MAX) : null;
+    claude = {
+      exitCode: run.exitCode,
+      timedOut: run.timedOut,
+      model: run.state.model,
+      numTurns: run.state.numTurns,
+      costUsd: run.state.costUsd,
+      finalMessage,
+    };
+    log.info({ activity: 'fixWork', key: input.key, ...claude, finalMessage: undefined, stalled: run.stalled, looks: looks.runs() }, 'fix work: claude -p exited');
+    if (run.cancelled || signal.aborted) throw stopped(signal);
+    await sample();
+    const ending = classifyAgentExit({
+      exitCode: run.exitCode,
+      timedOut: run.timedOut,
+      stalled: run.stalled,
+      isError: run.state.isError,
+      finalMessage: run.state.finalMessage,
+      stderrTail: run.stderrTail,
+    });
+    if (ending.kind === 'retry') throw retry(ending.type, ending.message);
+    if (ending.kind === 'fault') throw fault(ending.type, ending.message);
+    if (ending.kind === 'agent-failed') return await finish({ kind: 'agent-failed', reason: ending.reason, finalMessage });
+
+    at('reading the changes');
+    const status = await asFixer('git', ['status', '--porcelain=v1', '-z', '--untracked-files=all'], { cwd: dir });
+    if (signal.aborted) throw stopped(signal);
+    if (status.exitCode !== 0) throw fault('ChangesUnreadable', `git status failed as fixer (exit ${status.exitCode}):\n${tail(status.output)}`);
+    const changes = parsePorcelainZ(status.stdout);
+    if (changes.length === 0) return await finish({ kind: 'no-change', finalMessage });
+
+    // --- Checks ------------------------------------------------------------
+    for (const check of FIX_CHECKS) {
+      const command = [check.command, ...check.args].join(' ');
+      if (meter.part === 'checks') at(command);
+      else enter('checks', command);
+      const began = deps.now();
+      const res = await asFixer(check.command, check.args, { cwd: dir, timeoutMs: PART_BOUNDS_MS.check });
+      if (signal.aborted) throw stopped(signal);
+      checks.push({ command, exitCode: res.exitCode, durationMs: deps.now() - began, timedOut: res.timedOut });
+      await sample();
+      if (res.exitCode !== 0) {
+        return await finish({ kind: 'checks-failed', check: command, exitCode: res.exitCode, timedOut: res.timedOut, tail: tail(res.output) });
+      }
+    }
+
+    // --- Refusals ----------------------------------------------------------
+    // Run on the tree the checks passed, so what is committed is what was checked.
+    enter('refusals', 'reading the changed files');
+    const unsupported = unsupportedChange(changes);
+    if (unsupported) return await finish({ kind: 'refused', reason: unsupported });
+    const files: Array<{ path: string; text: string }> = [];
+    for (const change of changes) {
+      // `cat` follows a link, and the target's text would reach a public pull request.
+      const link = await asFixer('test', ['-L', change.path], { cwd: dir });
+      if (signal.aborted) throw stopped(signal);
+      if (link.exitCode === 0) return await finish({ kind: 'refused', reason: `${change.path} is a symbolic link` });
+      const read = await asFixer('cat', ['--', change.path], { cwd: dir });
+      if (signal.aborted) throw stopped(signal);
+      if (read.exitCode !== 0) throw fault('ChangesUnreadable', `reading ${change.path} failed as fixer (exit ${read.exitCode}):\n${tail(read.output)}`);
+      if (read.stdout.includes('\0')) return await finish({ kind: 'refused', reason: `${change.path} is binary` });
+      // Compared here as node, so the value never reaches a message, a log line or a heartbeat.
+      if (read.stdout.includes(key) || change.path.includes(key)) {
+        const named = change.path.includes(key) ? 'a changed path' : change.path;
+        return await finish({ kind: 'refused', reason: `${named} contains Steward's model key` });
+      }
+      files.push({ path: change.path, text: read.stdout });
+    }
+
+    // --- Commit ------------------------------------------------------------
+    enter('commit', 'committing through the API');
+    const paths = files.map((file) => file.path);
+    const commitSha = await commitFiles({
+      parent: baseSha,
+      message: `${fixProofPrTitle(finding.text)}\n\nFinding: ${input.key}\nWorkflow: ${input.workflowId}`,
+      files,
+    });
+    at('writing the branch');
+    await resetBranch(branch, commitSha);
+    return await finish({ kind: 'branch', branch, commitSha, files: paths, reused: false, pr: pr(paths) });
+  } catch (err) {
+    if (signal.aborted) throw stopped(signal);
+    throw err;
+  } finally {
+    clearInterval(pump);
+    if (sudoWorks) {
+      step = 'cleaning up';
+      await cleanUp(deps.fixer).catch(() => {});
+    }
+  }
+}
+
+/**
+ * Stops every `fixer` process and removes the clone. A killed `sudo` does not
+ * pass SIGKILL on, and `node` cannot signal `fixer`'s processes, so `fixer`
+ * signals them itself. Safe because Work is the only `fixer` work on the
+ * worker and its queue runs one attempt at a time.
+ */
+async function cleanUp(fixer: FixWorkDeps['fixer']): Promise<void> {
+  // Its own signal: cleanup runs after a cancellation too.
+  const opts = { signal: new AbortController().signal, timeoutMs: SHORT_TIMEOUT_MS };
+  await fixer('node', ['-e', "try { process.kill(-1, 'SIGKILL') } catch {}"], opts);
+  await fixer('rm', ['-rf', FIX_WORKDIR], opts);
+}
+
+/**
+ * The worker's cleanup at start, before the fix queue polls: a worker process
+ * that died can leave Claude Code running as `fixer`, holding the model key.
+ * On a machine with no `fixer` user, `sudo` refuses and nothing happens.
+ */
+export async function cleanUpFixer(fixer: FixWorkDeps['fixer'] = runAsFixer): Promise<'cleaned' | 'no fixer user'> {
+  const probe = await fixer('true', [], { signal: new AbortController().signal, timeoutMs: SHORT_TIMEOUT_MS });
+  if (probe.exitCode !== 0) return 'no fixer user';
+  await cleanUp(fixer);
+  return 'cleaned';
+}
+
+export interface FixPublishInput {
+  branch: string;
+  pr: PullRequestText;
+}
+
+/**
+ * Publish: opens the draft pull request for Work's branch, or returns the one
+ * already open against it (`openOrUpdatePr`), so a repeat opens nothing new.
+ * Every GitHub request takes the installation token through `github.ts`, which
+ * mints a new one five minutes before the cached one expires and once more on
+ * a 401, so an attempt in the slow phase never uses a stale token. A rate limit
+ * (a 429, or a 403 that says so) is retried; any other 401, 403, 404 or 422 is
+ * non-retryable, and the workflow names it "publish refused".
+ */
+export async function fixPublish(input: FixPublishInput): Promise<{ prUrl: string }> {
+  const prUrl = await openOrUpdatePr({
+    branch: input.branch,
+    base: await defaultBranch(),
+    title: input.pr.title,
+    body: input.pr.body,
+    draft: true,
+  });
+  log.info({ activity: 'fixPublish', branch: input.branch, prUrl }, 'fix publish: pull request open');
+  return { prUrl };
+}

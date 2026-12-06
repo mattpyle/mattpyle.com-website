@@ -124,10 +124,12 @@ export function fixerSystemPrompt(args: { branch: string; base: string }): strin
   ].join('\n');
 }
 
-export function claudeArgs(args: { prompt: string; systemPrompt: string }): string[] {
+export function claudeArgs(args: { prompt: string; systemPrompt: string; model?: string }): string[] {
   return [
     '-p',
     args.prompt,
+    // Absent for the custom fixer, which runs on Claude Code's own default.
+    ...(args.model ? ['--model', args.model] : []),
     // `stream-json` rather than `json`: one event per turn is what lets the
     // heartbeat say what the model is doing, and what leaves something to read
     // when the run is killed before it prints a result.
@@ -594,10 +596,14 @@ export function redactSecrets(text: string, env: NodeJS.ProcessEnv): string {
  * most {@link CHECK_OUTPUT_TAIL_CHARS} characters from the end. The redaction
  * runs before the character cap, so the cap never leaves half a secret behind.
  */
-export function checkOutputTail(output: string, env: NodeJS.ProcessEnv): string {
+export function checkOutputTail(
+  output: string,
+  env: NodeJS.ProcessEnv,
+  redact: (text: string, env: NodeJS.ProcessEnv) => string = redactSecrets,
+): string {
   const lines = output.replace(ANSI, '').replace(/\r\n?/g, '\n').split('\n');
   while (lines.length > 0 && lines[lines.length - 1].trim() === '') lines.pop();
-  let tail = redactSecrets(lines.slice(-CHECK_OUTPUT_TAIL_LINES).join('\n'), env);
+  let tail = redact(lines.slice(-CHECK_OUTPUT_TAIL_LINES).join('\n'), env);
   if (tail.length > CHECK_OUTPUT_TAIL_CHARS) {
     tail = tail.slice(-CHECK_OUTPUT_TAIL_CHARS);
     // Start on a whole line, unless the last line alone is over the cap.

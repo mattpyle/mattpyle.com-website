@@ -91,5 +91,5 @@ export { writeFindingLook } from './findings-look.js';
 // The fix log entry (STW-710), on `steward-findings`: the model draft and one commit to the fix PR.
 export { draftFixLogEntry, commitFixLogEntry } from './fix-log.js';
 export { openFixLogConfirmation, readFixLogConfirmationChecks, mergeFixLogConfirmation } from './fix-log-confirm.js';
-// The fix experiment (STW-753), on `steward-fix-experiment`, hosted only.
-export { runFixExperiment } from './fix-experiment.js';
+// A fix attempt (STW-756): Work on `steward-fix` and Publish on `steward-findings`, hosted only.
+export { fixWork, fixPublish } from './fix-attempt.js';

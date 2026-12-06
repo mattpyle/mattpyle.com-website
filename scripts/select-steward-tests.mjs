@@ -106,6 +106,7 @@ export const DIRECTORY_READERS = {
   'tests/lib/steward-update.test.ts': ['src/workflows/'],
   'tests/workflows/finding-fix-path.test.ts': ['src/'],
   'tests/lib/worker-role.test.ts': ['src/'],
+  'tests/lib/hosted-worker-registry.test.ts': ['src/'],
   'tests/workflows/bounded-workers.test.ts': ['tests/'],
 };
 

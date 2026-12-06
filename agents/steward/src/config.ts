@@ -195,6 +195,14 @@ export const MODEL = process.env.STEWARD_MODEL ?? 'claude-sonnet-4-6';
  */
 export const FIX_LOG_MODEL = process.env.STEWARD_FIX_LOG_MODEL || 'claude-sonnet-5-5';
 
+/**
+ * The model Claude Code runs a fix on (`activities/fix-attempt.ts`). Its own
+ * setting, not `MODEL`, which is the review model. It defaults to
+ * `claude-opus-5-5`, the model record STW-755 measured a fix on. Work reads it
+ * when it runs, and its result records the model Claude Code reports.
+ */
+export const FIX_MODEL = process.env.STEWARD_FIX_MODEL || 'claude-opus-5-5';
+
 export const TEMPORAL_ADDRESS = process.env.TEMPORAL_ADDRESS ?? 'localhost:7233';
 export const NAMESPACE = process.env.TEMPORAL_NAMESPACE ?? 'default';
 
@@ -318,12 +326,12 @@ export const QUEUE_FINDINGS_WATCH = 'steward-findings-watch';
 export const QUEUE_FINDINGS_CHECKS = 'steward-findings-checks';
 
 /**
- * The fix experiment's queue (STW-753): `runFixExperiment` alone, one at a
- * time, on the hosted worker. No workflow bundle: `fixExperimentWorkflow` runs
- * on `steward-findings` and schedules its one activity here, so a fix that runs
- * for half an hour never holds a findings slot.
+ * The fix queue (STW-756): `fixWork` alone, one at a time, on the hosted
+ * worker. No workflow bundle: `fixAttemptWorkflow` runs on `steward-findings`
+ * and schedules Work here, so a fix that runs for many minutes never holds a
+ * findings slot. Publish runs on `steward-findings`.
  */
-export const QUEUE_FIX_EXPERIMENT = 'steward-fix-experiment';
+export const QUEUE_FIX = 'steward-fix';
 
 /**
  * The agent-readiness audit's own queue (always-on-audit-worker card).
@@ -453,11 +461,12 @@ export const HOSTED_FINDINGS_CHECKS_ACTIVITY_CONCURRENCY = 2;
 export const HOSTED_FINDINGS_WATCH_ACTIVITY_CONCURRENCY = 1;
 
 /**
- * How many fix experiments the hosted worker runs at once. One: the clone, its
- * install and its checks share one directory and one `fixer` user, and the
- * cleanup stops every `fixer` process.
+ * How many fixes the hosted worker runs at once. One: the clone, its install
+ * and its checks share one directory and one `fixer` user, and Work's cleanup
+ * stops every `fixer` process. The cap is what makes that cleanup safe
+ * (card STW-756, point 2).
  */
-export const HOSTED_FIX_EXPERIMENT_ACTIVITY_CONCURRENCY = 1;
+export const HOSTED_FIX_ACTIVITY_CONCURRENCY = 1;
 
 /**
  * The exact line the worker logs once both queues are polling. `steward up`
