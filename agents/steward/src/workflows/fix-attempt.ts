@@ -29,24 +29,23 @@ import type {
  * 2. **Publish** (`fixPublish`) on `steward-findings`: it opens the pull
  *    request for that branch. A failed Publish never runs Work again.
  *
- * **Two modes, chosen by the input** (STW-760). With `proof: true`, set by
- * `steward finding fix-proof`, the fix behaves as the first build made it: the
- * hand-start gate, and a draft pull request named as a proof. Without the flag
- * it is the loop's fixer: Work's gate is the loop's (`attemptRefusal`, with
- * `afterPr` for a new attempt after a merged fix), and the pull request is
- * ready for review with the finding's title.
- *
- * The mode changes what the activities are told and nothing else. Both
- * modes schedule the same activities, the base check, Work, then Publish, in
- * the same order with the same options, so a closed proof run replays the same commands
- * whichever way the code now reads its input. `tests/workflows/fix-attempt.test.ts`
- * holds that with one test that runs both modes. The mode reaches Work as
- * `loop: true` and Publish as `ready: true` on the text, so an activity input
+ * **The loop's fixer** (STW-762). `findingWorkflow` starts it for each fix
+ * attempt. Work's gate is the loop's (`attemptRefusal`, with `afterPr` for a new
+ * attempt after a merged fix or a re-cut), and the pull request is ready for
+ * review with the finding's title. The mode reaches Work and the base check as
+ * `loop: true`, and Publish as `ready: true` on the text, so an activity input
  * that an earlier build recorded, which has neither field, keeps its meaning
  * (determinism rule 3).
  *
- * `findingWorkflow` does not start the child yet, so no open finding run
- * replays through it. The closed proof runs in the namespace do: they have no
+ * **The proof mode is gone** (card STW-756, point 5.18). The `fix-proof` verb
+ * set `proof: true` on the input, which gave the hand-start gate and a draft
+ * pull request named as a proof. The closed proof runs still hold that field;
+ * this code reads past it. Both modes scheduled the same activities, the base
+ * check, Work, then Publish, in the same order with the same options, so those
+ * runs replay the same commands. `tests/workflows/fix-attempt.test.ts` holds
+ * that with a proof input beside a loop input.
+ *
+ * The closed proof runs in the namespace replay here: they have no
  * base check, so it sits behind {@link FIX_BASE_CHECK_PATCH} until they leave
  * the namespace's retention (determinism rule 6). The marker is in this
  * workflow, and `findingWorkflow` carries nothing for it. The fixture
@@ -163,8 +162,6 @@ export interface FixAttemptInput {
   repo: string;
   site: string;
   key: string;
-  /** True for a fix started by hand (`steward finding fix-proof`). Absent is the loop's fixer. */
-  proof?: true;
   /** The earlier fix's pull request, when this is a new attempt after a merged fix. Read in the loop's mode only. */
   afterPr?: string;
 }
@@ -261,7 +258,7 @@ export function baseRedAtBound(err: unknown): { reason: string; base: FixAttempt
 /** The workflow's body. Exported for the stub in `tests/helpers/fix-attempt-stub.ts`. */
 export async function runFixAttempt(input: FixAttemptInput, steps: FixAttemptSteps): Promise<FixAttemptResult> {
   const workflowId = wf.workflowInfo().workflowId;
-  const mode = input.proof === true ? {} : { loop: true as const, ...(input.afterPr ? { afterPr: input.afterPr } : {}) };
+  const mode = { loop: true as const, ...(input.afterPr ? { afterPr: input.afterPr } : {}) };
 
   // The base check (STW-763). A history from before it has no marker and goes straight to Work.
   let base: FixAttemptBase | null = null;

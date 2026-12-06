@@ -146,8 +146,6 @@ import {
 } from './lib/recheck-schedule.js';
 import { recheckWorkflowId, summariseRecheck } from './lib/findings-recheck.js';
 import { recheckFindingsWorkflow } from './workflows/recheck-findings.js';
-import { fixAttemptWorkflow } from './workflows/fix-attempt.js';
-import { fixAttemptWorkflowId } from './lib/fix-attempt.js';
 import { findingStateQuery, type FindingState, type FindingWorkflowResult } from './workflows/finding.js';
 import { dispatchStateQuery } from './workflows/fix-dispatch.js';
 import { dispatchWorkflowId, slotBlocker, waitingSlotLine, type DispatchState } from './lib/fix-dispatch.js';
@@ -2291,32 +2289,6 @@ finding
       console.log(`  ${outcome.scheduleId}`);
       for (const line of outcome.lines) console.log(`  ${line}`);
       console.log('');
-    } finally {
-      await c.connection.close();
-    }
-  });
-
-finding
-  .command('fix-proof')
-  .argument('<key>', KEY_HELP, parseKeyArgument)
-  .option('--site <site>', 'site slug', parseFindingSlug('site'), FINDINGS_DEFAULT_SITE)
-  .description(
-    'Proof (STW-756): fix one proposed or approved defect with a fix attempt on the hosted worker, ending in a draft PR named as a proof. Starts the fix child with its proof flag. Writes nothing to the finding and runs beside its lifecycle workflow',
-  )
-  .action(async (typed: string, opts: { site: string }) => {
-    const key = await fullKey(opts.site, typed);
-    const c = await client();
-    try {
-      const workflowId = fixAttemptWorkflowId(opts.site, key, verifyStamp(new Date().toISOString()));
-      await c.workflow.start(fixAttemptWorkflow, {
-        workflowId,
-        taskQueue: QUEUE_FINDINGS,
-        args: [{ repo: ARGUS_REPO, site: opts.site, key, proof: true }],
-      });
-      console.log(`
-  started ${workflowId}
-  ${WEB_UI}/namespaces/${NAMESPACE}/workflows/${encodeURIComponent(workflowId)}
-`);
     } finally {
       await c.connection.close();
     }

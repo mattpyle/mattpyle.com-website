@@ -138,15 +138,14 @@ that's the property being dogfooded here, on a low-stakes, real target.
   `reopened` with the measured values. A finding with no `verify` key, or an empty list, ends
   `unverifiable` and writes nothing. No command from a list is ever spawned.
 - **`fixAttemptWorkflow`**: one fix attempt for one finding (`fix-attempt/<site>/<key>/<stamp>`, on
-  `steward-findings`), started as a child of `findingWorkflow` for each fix attempt (STW-762), or by hand
-  with `steward finding fix-proof <key>`. Three activities. First the base check (`fixBaseCheck`, on `steward-findings`, STW-763) runs
+  `steward-findings`), started as a child of `findingWorkflow` for each fix attempt (STW-762). Three activities. First the base check (`fixBaseCheck`, on `steward-findings`, STW-763) runs
   Work's gate, then asks GitHub whether the `site` job of `ci.yml` ("Site tests & astro check") passed on the
   head of `master`; Temporal retries it every ten minutes for up to three days while `master` is red or has no
   result, and at that bound the attempt ends `base-red`. Then Work (`fixWork`, on `steward-fix`) clones the
   commit the base check found green, writes its commit on that commit, and runs Claude Code on the
   finding (with `npm run look` before and after its edit), runs `npm test` and `npm run check`, refuses what a
   fix never commits, and writes the commit and its branch through the API as the App. Publish (`fixPublish`, on
-  `steward-findings`) opens the draft pull request, retrying fast and then slowly with no limit. The pull
+  `steward-findings`) opens the pull request, retrying fast and then slowly with no limit. The pull
   request body holds Steward's lines, then the agent's final message in a fenced block between two comment
   markers, which the fix log's sources cut out. The result names its outcome: `pull-request`,
   `checks-failed`, `refused`, `no-change`, `agent-failed`, `publish-refused` or `base-red`, and its `base`
@@ -154,12 +153,11 @@ that's the property being dogfooded here, on a low-stakes, real target.
   part's time and peak memory, process memory apart from page cache, shared memory (part of the cache, which
   the kernel cannot drop) apart again, and each `look` the agent ran.
 
-  Two modes, by its input (STW-760). With `proof: true`, which `fix-proof` sets, Work takes a proposed or
-  approved defect and Publish opens a draft pull request named as a proof. Without it, the child is the loop's
-  fixer: Work's gate is the one `openFixIssue` has (an approved defect or opportunity, or a finding an earlier
-  merged fix did not mend, when the input's `afterPr` names that fix's pull request), the pull request is ready
-  for review with the finding's title, and where an earlier attempt wrote the branch the body lists the files
-  from the commit and says the checks are not known. `findingWorkflow` starts it in the loop's mode.
+  Work's gate is the one `openFixIssue` has (an approved defect or opportunity, or a finding an earlier merged
+  fix did not mend, when the input's `afterPr` names that fix's pull request), the pull request is ready for
+  review with the finding's title, and where an earlier attempt wrote the branch the body lists the files from
+  the commit and says the checks are not known. The proof mode and its `fix-proof` verb are gone (STW-762); a
+  closed proof run's `proof` flag is read past, and the run replays the same commands.
 
   The park stage `fix` has eight kinds (`fix-checks-failed`, `fix-refused`, `fix-no-change`,
   `fix-agent-failed`, `fix-publish-refused`, `fix-failed`, `fix-cancelled`, `fix-base-red`). `openFixNotice`
@@ -307,7 +305,6 @@ steward finding list             # open finding workflows, one per line; a run w
 steward finding status <key>     # opens with `run: open`, or how and when a closed run ended (and its outcome); a closed run's step, gate and verdict follow under `last state:`
 steward finding approve <key>    # send the verdict as an Update; the workflow writes it into the file and answers
 steward finding reject <key> --reason "why"
-steward finding fix-proof <key>  # proof (STW-756): fix a proposed or approved defect with a fix attempt on the hosted worker, ending in a draft PR named as a proof; writes nothing to the finding
 steward finding fix <key>        # ask the finding's lifecycle for a fix attempt (a `request-fix` Update; refused with the reason), or start it for an approved finding
 steward finding resume <key>     # a parked run runs its stage again: the verdict write, the settings read, the verify, the merge or deploy wait, or the returned write
 steward finding retest <key>     # test the open fix PR's head on its preview again (a Workflow Update; refused with the reason when there is no open fix PR)
