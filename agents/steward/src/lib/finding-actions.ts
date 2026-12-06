@@ -77,7 +77,8 @@ export function requestFindingFix(
 }
 
 /** What the CLI prints after `fix` has named the run. */
-export const FIX_NEXT_STEP = 'It opens an issue for claude-code-action, then waits for its PR, the merge, the deploy and the verify.';
+export const FIX_NEXT_STEP =
+  'It starts a fix child on the hosted worker, which opens one PR or parks with one notice, then waits for the merge, the deploy and the verify.';
 
 export interface FixStarted {
   workflowId: string;

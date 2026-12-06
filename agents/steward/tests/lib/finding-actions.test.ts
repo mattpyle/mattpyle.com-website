@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { fixOffered, verifyOffered } from '../../src/lib/finding-actions.js';
+import { FIX_NEXT_STEP, fixOffered, verifyOffered } from '../../src/lib/finding-actions.js';
 
 /**
  * The shared half of `steward finding fix|verify` and the console's buttons, against fakes: the gates
@@ -54,4 +54,10 @@ test('Verify is offered for a fixing finding with a PR that is merged, and the P
   assert.equal(await verifyOffered({ site: 'mattpyle-com', data: { status: 'approved', links: { pr: PR } } }, merged), false, 'approved');
   assert.equal(await verifyOffered({ site: 'temporal-io', data: fixing }, merged), false, 'a site with no production origin');
   assert.deepEqual(asked, [PR, PR]);
+});
+
+test('the next step after a fix names the fix child, not an issue for the Action', () => {
+  // Every new attempt starts the fix child (STW-762); no new attempt opens an issue for claude-code-action.
+  assert.match(FIX_NEXT_STEP, /fix child/);
+  assert.doesNotMatch(FIX_NEXT_STEP, /issue|claude-code-action/i);
 });

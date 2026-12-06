@@ -346,7 +346,7 @@
   function driftRemedy(r, line, state) {
     const ran = state.ran[idOf(r)];
     if (line === 'approved with no open run' && r.actions && r.actions.fix && !(ran && ran.workflowId)) {
-      return `<button class="btn" type="button" data-act="fix" title="Opens the fix issue, or comments on the open one, and waits for its PR"${state.foot.sending ? ' disabled' : ''}>Fix</button>`;
+      return `<button class="btn" type="button" data-act="fix" title="Starts a fix on the hosted worker, which opens one PR or parks with one notice"${state.foot.sending ? ' disabled' : ''}>Fix</button>`;
     }
     return '';
   }
@@ -405,7 +405,7 @@
     const busy = f.sending ? ' disabled' : '';
     const buttons = [
       (s === 'fixing' || s === 'resolved') && pr ? `<a class="btn" href="${pr}" target="_blank" rel="noopener noreferrer">Open PR #${esc(prNum(r.prUrl))}</a>` : '',
-      !started && s === 'approved' && can.fix ? `<button class="btn btn-fill" type="button" data-act="fix" title="Opens the fix issue, or comments on the open one, and waits for its PR"${busy}>Fix</button>` : '',
+      !started && s === 'approved' && can.fix ? `<button class="btn btn-fill" type="button" data-act="fix" title="Starts a fix on the hosted worker, which opens one PR or parks with one notice"${busy}>Fix</button>` : '',
       !started && s === 'fixing' && can.verify ? `<button class="btn btn-fill" type="button" data-act="verify" title="Measures the finding's checks on production"${busy}>Verify</button>` : '',
     ].filter(Boolean);
     const note = ranHTML(ran, link || ((id) => `<code>${esc(id)}</code>`));
