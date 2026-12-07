@@ -1,11 +1,3 @@
-/**
- * Pure sRGB and WCAG contrast maths for oklch() design tokens.
- *
- * Kept dependency-free under scripts/lib/ so OG card and brand-asset scripts
- * can convert colours without importing Style Dictionary.
- */
-
-/** Convert `oklch(L C H)` to linear sRGB channels [r, g, b] in [0, 1]. */
 export function oklchToLinearRgb(lightness, chroma, hueDegrees) {
   const hue = (hueDegrees * Math.PI) / 180;
   const a = chroma * Math.cos(hue);
@@ -34,13 +26,11 @@ export function srgbChannelToLinear(byte) {
   return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
 }
 
-/** Convert `oklch(L C H)` to `#rrggbb`. */
 export function oklchToHex(lightness, chroma, hueDegrees) {
   const linear = oklchToLinearRgb(lightness, chroma, hueDegrees);
   return `#${linear.map((c) => linearChannelToSrgb(c).toString(16).padStart(2, '0')).join('')}`;
 }
 
-/** Parse `#rrggbb` or `oklch(L C H)` (opaque) into `{ hex, luminance }` or `null` if translucent. */
 export function parseOpaqueColor(cssValue) {
   if (typeof cssValue !== 'string') return null;
   const trimmed = cssValue.trim();
@@ -67,7 +57,6 @@ export function parseOpaqueColor(cssValue) {
   return null;
 }
 
-/** WCAG 2.1 contrast ratio between two opaque CSS colours (`#rrggbb` or `oklch(L C H)`). */
 export function contrastRatio(colorA, colorB) {
   const a = parseOpaqueColor(colorA);
   const b = parseOpaqueColor(colorB);

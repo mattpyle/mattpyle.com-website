@@ -1,22 +1,3 @@
-/**
- * The redesign identity, shared by every generated brand surface: the per-entry
- * OG cards, the two hand-off fallback cards, and the favicon set.
- *
- * Colours are the `global.css` redesign tokens converted to sRGB hex, because
- * neither resvg nor the ICO/PNG surfaces understand oklch. `oklchToHex` below is
- * the converter that produced them, kept next to its output so a token change
- * can be re-resolved rather than eyeballed.
- *
- * Two rules bind everything that imports this file, and both come from the OG
- * pipeline (see docs/reference/content-pipeline.md):
- *   1. Text is emitted as glyph paths, never `<text>`. Native resvg ignores the
- *      WASM-only `fontBuffers` option, so a `<text>` node silently rasterises in
- *      whatever font the host has — which is not the same font on Vercel's Linux
- *      builder as on a Windows laptop.
- *   2. The mark is vector. It was a data-URI `<image>` once and disappeared on
- *      Vercel.
- */
-
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -29,7 +10,6 @@ const root = dirname(fileURLToPath(new URL('../../package.json', import.meta.url
 
 export { ACCENTS, COLORS, oklchToHex };
 
-/** The site's own wordmark, re-cut as a chip. `SiteHeader.astro` sets the same string. */
 export const MARK_TEXT = 'mp/';
 
 function loadWoff2(publicPath) {
@@ -39,18 +19,6 @@ function loadWoff2(publicPath) {
 
 export { loadWoff2 as loadVariableFont };
 
-/**
- * The two faces every brand surface draws with.
- *
- * `wawoff2.decompress` reuses one shared WASM output buffer, so the two loads
- * must run sequentially — `Promise.all` interleaves them and corrupts the first
- * result.
- *
- * IBM Plex Mono ships here as a static weight-400 file (the `@font-face` in
- * `global.css` declares 400, not a range), so it has no variation axes and
- * `getVariation` must not be called on it. Bricolage is variable over 400–800
- * and is asked for 700, the weight the site's own headings render at.
- */
 export async function loadBrandFonts() {
   const displayTtf = await loadWoff2('fonts/bricolage-grotesque-opsz96-latin.woff2');
   const monoTtf = await loadWoff2('fonts/ibm-plex-mono-400-latin.woff2');
@@ -61,7 +29,10 @@ export async function loadBrandFonts() {
   };
 }
 
-/** @param {import('fontkit').Font} instance @param {number} fontSize */
+/**
+ * @param {import('fontkit').Font} instance
+ * @param {number} fontSize
+ */
 export function metrics(instance, fontSize) {
   const scale = fontSize / instance.unitsPerEm;
   return {
@@ -74,7 +45,6 @@ export function metrics(instance, fontSize) {
   };
 }
 
-/** Vertical centering for a single-line text box within a row of height `rowHeight`, top at `rowTop`. */
 export function centeredBaseline(rowTop, rowHeight, instance, fontSize) {
   const { ascent, descent } = metrics(instance, fontSize);
   return rowTop + (rowHeight - (ascent + descent)) / 2 + ascent;
@@ -88,10 +58,6 @@ export function escapeXml(text) {
     .replace(/"/g, '&quot;');
 }
 
-/**
- * Convert shaped glyphs to SVG paths using the same font instance used for
- * measurement, for the reason in this file's header.
- */
 export function renderTextPath(instance, text, { x, baseline, fontSize, fill, letterSpacing = 0, role }) {
   const run = instance.layout(text);
   const scale = fontSize / instance.unitsPerEm;
@@ -112,7 +78,6 @@ export function renderTextPath(instance, text, { x, baseline, fontSize, fill, le
     </g>`;
 }
 
-/** Greedy word-wrap using real glyph advances so lines never exceed maxWidth. */
 export function wrapText(instance, text, fontSize, maxWidth, letterSpacing = 0) {
   const { widthOf } = metrics(instance, fontSize);
   const words = text.split(/\s+/);
@@ -132,7 +97,6 @@ export function wrapText(instance, text, fontSize, maxWidth, letterSpacing = 0) 
   return lines;
 }
 
-/** Union bounding box of a mark string's drawn outlines, in px at `fontSize`. */
 function markInkBox(mono, text, fontSize) {
   const scale = fontSize / mono.unitsPerEm;
   const run = mono.layout(text);
@@ -160,14 +124,6 @@ function markInkBox(mono, text, fontSize) {
   };
 }
 
-/**
- * The `mp/` chip: a rounded ink plate with the wordmark set in IBM Plex Mono.
- * The plate is sized from the measured advance width rather than from a
- * constant, so the three glyphs sit on an optically even margin at any height.
- *
- * `minWidth` lets the icon surfaces widen the plate to a full square, where the
- * canvas is the plate; the OG card leaves it at its natural width.
- */
 export function renderMark(mono, {
   x,
   y,
@@ -184,11 +140,7 @@ export function renderMark(mono, {
   const width = Math.max(minWidth, advanceWidth + padding * 2);
   const radius = height * radiusRatio;
 
-  // Centre on the INK, not on the advance box and not on the font's
-  // ascent/descent. A mono face reserves the same generous vertical band for
-  // every glyph, so centering `mp/` by metrics leaves it visibly low on the
-  // plate; the three glyphs here are two x-height letters, one descender and a
-  // slash, and the eye centres what it can see.
+  // hazard: centre the mark on its ink; centred on font metrics, it sits visibly low.
   const ink = markInkBox(mono, text, fontSize);
   const textX = x + (width - ink.width) / 2 - ink.left;
   const baseline = y + (height - ink.height) / 2 + ink.top;

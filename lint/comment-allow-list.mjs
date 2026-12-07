@@ -82,6 +82,16 @@ export const HAZARDS = [
   "hazard: reinstate the approval policy here; a starter's config could otherwise leave deep_audit ungated.",
   'hazard: throw a fixed message on a transport failure; the underlying one can carry server text.',
   'hazard: keep these fields optional; a result recorded before they existed must still parse on replay.',
+  'hazard: keep this module free of top-level side effects; builds and tests import it.',
+  'hazard: throw on a line this reader cannot parse; a skipped field leaves content out of the generated digest.',
+  'hazard: match the exact name first; a case-sensitive disk can hold both spellings.',
+  'hazard: skip PRE and CODE; whitespace there is content.',
+  'hazard: implement a keyword in validate() before you list it here; a listed one no longer throws.',
+  'hazard: keep the +1 for equal depth; it breaks a tie between two old lines that both match.',
+  'hazard: centre the mark on its ink; centred on font metrics, it sits visibly low.',
+  'hazard: pair through a wrapper only on a single candidate; leave the rest removed and inserted.',
+  "hazard: skip a wrapper with the element's own tag and classes; it is more likely that element with a new child.",
+  'hazard: leave box sizes and grid tracks out of this set; components set them on purpose.',
 ];
 
 const PREFIXES = ['platform:', '@ts-', 'page-load-exempt:'];
