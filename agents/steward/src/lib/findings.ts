@@ -1218,6 +1218,9 @@ export type FindingParkKind = 'checks-failed' | 'checks-broken' | 'error' | FixP
  * with them when its fix child ends without a pull request (STW-762).
  * `fix-base-red` (STW-765) is the one kind whose notice is for the site, not
  * for the attempt; `fix-cancelled` is the one kind that opens no notice.
+ * `fix-recut-cap` (STW-773) is the one kind that follows a pull request: the
+ * third conflict of one person's word closes it, writes the finding back and
+ * parks, so no fourth paid attempt starts by itself.
  */
 export const FIX_PARK_KINDS = [
   'fix-checks-failed',
@@ -1228,6 +1231,7 @@ export const FIX_PARK_KINDS = [
   'fix-failed',
   'fix-cancelled',
   'fix-base-red',
+  'fix-recut-cap',
 ] as const;
 export type FixParkKind = (typeof FIX_PARK_KINDS)[number];
 
@@ -1241,6 +1245,7 @@ const FIX_PARK_WHAT: Record<FixParkKind, string> = {
   'fix-failed': 'the fix attempt hit a fault',
   'fix-cancelled': 'a person cancelled the fix',
   'fix-base-red': 'CI is red on master, so no fix can start',
+  'fix-recut-cap': 'the fix conflicted with master after two re-cuts',
 };
 
 /** True for a kind of the `fix` park. */
@@ -1252,8 +1257,9 @@ export function isFixParkKind(kind: string): kind is FixParkKind {
 /**
  * Where a parked run stopped. `verdict` and `settings` (STW-689) are a verdict
  * write and a settings read that failed in a way no retry mends. `fix` is a
- * fix attempt that ended with no pull request: it holds no PR, and it has no
- * step to run again. `record` (STW-765) is a fix pull request whose fix record
+ * fix attempt that ended with no pull request, or whose conflicting one was
+ * closed and not re-cut (`fix-recut-cap`, STW-773): it holds no PR, and it has
+ * no step to run again. `record` (STW-765) is a fix pull request whose fix record
  * could not be written: it names the open pull request, refuses `request-fix`,
  * and `resume` writes the record again. `findingWorkflow` parks at both (STW-762).
  */
@@ -1352,7 +1358,9 @@ export function parkCommentMarker(site: string, key: string, attempt: number, wh
 /** The PR comment a parked run posts once. */
 export function parkComment(park: Pick<FindingPark, 'kind' | 'stage' | 'reason' | 'moves'>, workflowId: string): string {
   const head = isFixParkKind(park.kind)
-    ? `Steward's fix attempt ended with no pull request: ${FIX_PARK_WHAT[park.kind]}.`
+    ? park.kind === 'fix-recut-cap'
+      ? `Steward's fix attempt ended with its pull request closed and no new one: ${FIX_PARK_WHAT[park.kind]}.`
+      : `Steward's fix attempt ended with no pull request: ${FIX_PARK_WHAT[park.kind]}.`
     : park.kind === 'checks-failed'
       ? 'Steward verified this fix on production, and a check failed.'
       : park.kind === 'checks-broken'

@@ -48,6 +48,8 @@ const SITE = 'mattpyle-com';
 const SITE_REPO = 'mattpyle/mattpyle.com-website';
 const PR1 = `https://github.com/${SITE_REPO}/pull/601`;
 const PR2 = `https://github.com/${SITE_REPO}/pull/602`;
+/** The pull request Publish opens for each attempt: 601, 602, 603 and on. */
+const prOf = (n: number) => `https://github.com/${SITE_REPO}/pull/${600 + n}`;
 const NOTICE = `https://github.com/${SITE_REPO}/issues/701`;
 const APPROVE = { status: 'approved' as const, reason: 'In the file.', source: 'file' as const, at: '2026-12-05T09:00:00.000Z' };
 const ASK = { source: 'cli' as const, at: '2026-12-05T10:00:00.000Z' };
@@ -109,6 +111,7 @@ function mocks(scene: Scene) {
   const fixWrites: WriteFindingFixInput[] = [];
   const notices: OpenFixNoticeInput[] = [];
   const closes: CloseFixIssueInput[] = [];
+  const closeCalls: { prUrl: string; mode: string | undefined }[] = [];
   const order: string[] = [];
   let attempt = 0;
   let merges = 0;
@@ -149,7 +152,7 @@ function mocks(scene: Scene) {
     },
     fixPublish: async () => {
       if (step() === 'publish-refused') throw ApplicationFailure.nonRetryable('Validation Failed', 'UnprocessableRequest');
-      return { prUrl: attempt === 1 ? PR1 : PR2 };
+      return { prUrl: prOf(attempt) };
     },
     writeFindingFix: async (input: WriteFindingFixInput) => {
       calls.push('writeFindingFix');
@@ -168,7 +171,9 @@ function mocks(scene: Scene) {
       file.status = 'approved';
       return { findingCommitSha: null, indexCommitSha: null, commitSha: null };
     },
-    closeConflictingFixPr: async () => (calls.push('closeConflictingFixPr'), { closed: true, siblings: [] }),
+    closeConflictingFixPr: async (prUrl: string, mode?: string) => (
+      calls.push('closeConflictingFixPr'), closeCalls.push({ prUrl, mode }), { closed: true, siblings: [] }
+    ),
     awaitFixPrMerge: async (prUrl: string) => {
       const script = scene.merges ?? ['open'];
       const state = script[Math.min(merges, script.length - 1)]!;
@@ -229,7 +234,7 @@ function mocks(scene: Scene) {
   };
 
   const count = (name: string) => calls.filter((c) => c === name || c.startsWith(`${name}:`)).length;
-  return { findings, fix, calls, childInputs, fixWrites, notices, closes, order, count, file };
+  return { findings, fix, calls, childInputs, fixWrites, notices, closes, closeCalls, order, count, file };
 }
 
 /** An input that holds identity only, as a start sends now: the run reads its settings at the verdict. */
@@ -437,6 +442,51 @@ test('a conflict re-cut passes the closed pull request as afterPr and earlier, a
   const fixing = { ...fileData(), status: 'fixing', links: { pr: PR1 } };
   assert.match(fixGateRefusal({ key: DEFECT_KEY, loop: true }, { data: fixing, text: DEFECT_FINDING }) ?? '', /does not go to the fixer/);
   assert.equal(fixGateRefusal({ key: DEFECT_KEY, loop: true, afterPr: PR1 }, { data: fixing, text: DEFECT_FINDING }), null);
+});
+
+test('the third conflict for one word closes the PR with the cap, writes the finding back and parks; request-fix passes the real gate and counts again (STW-773)', async () => {
+  // Conflicts on attempts 1, 2 and 3 (two re-cuts, then the cap); the person's attempt 4 conflicts once and re-cuts.
+  const { m, out } = await run({ steps: ['branch'], merges: ['conflicting', 'conflicting', 'conflicting', 'conflicting', 'open'] }, async (_m, handle) => {
+    const parked = await until(handle, noticed, 'the cap park and its notice');
+    const starts = await childStarts(handle);
+    const answer = await handle.executeUpdate(requestFixUpdate, { args: [ASK] });
+    const s = await until(handle, (x) => x.step === 'waiting-merge' && x.prUrl === prOf(5), 'the merge wait of the fifth attempt');
+    await handle.terminate('test over');
+    return { parked, starts, answer, s };
+  });
+  // Two re-cuts, then the cap: three paid children, never a fourth by itself.
+  assert.equal(out.starts, 3);
+  assert.deepEqual(m.closeCalls.slice(0, 3), [
+    { prUrl: prOf(1), mode: 'recut' },
+    { prUrl: prOf(2), mode: 'recut' },
+    { prUrl: prOf(3), mode: 'cap' },
+  ]);
+  assert.equal(out.parked.parked?.kind, 'fix-recut-cap');
+  assert.equal(out.parked.parked?.stage, 'fix');
+  assert.equal(out.parked.parked?.prUrl, null);
+  assert.equal(out.parked.fixAttempts, 3);
+  for (const n of [1, 2, 3]) assert.ok(out.parked.parked?.reason.includes(prOf(n)), `the reason names ${prOf(n)}`);
+  assert.equal(m.notices[0]!.kind, 'fix-recut-cap');
+  assert.equal(m.notices.length, 1, 'one notice');
+  // The re-cuts are numbered at the conflict.
+  assert.match(m.fixWrites[1]!.earlier?.note ?? '', /re-cut 1 of 2\.$/);
+  assert.match(m.fixWrites[2]!.earlier?.note ?? '', /re-cut 2 of 2\.$/);
+  assert.equal(m.fixWrites[2]!.earlier?.prUrl, prOf(2));
+  // The write-back ran once for the cap; the real gate then accepts the person's attempt with no afterPr.
+  assert.equal(m.count('writeFindingReturned'), 1);
+  const closeAt = m.calls.flatMap((c, i) => (c === 'closeConflictingFixPr' ? [i] : []));
+  assert.ok(m.calls.indexOf('writeFindingReturned') > closeAt[2]!, 'the third close came first');
+  assert.ok(m.calls.indexOf('writeFindingReturned') < closeAt[3]!, 'and the write-back before the next attempt');
+  assert.ok(m.calls.indexOf('writeFindingReturned') < m.calls.indexOf('openFixNotice'), 'the write-back before the notice');
+  assert.equal(out.answer.attempt, 4);
+  assert.equal(m.childInputs[3]!.afterPr, undefined, 'a request-fix after the cap names no closed PR');
+  assert.equal(m.fixWrites[3]!.prUrl, prOf(4));
+  assert.equal(m.fixWrites[3]!.earlier, undefined, 'a person\'s word is not a re-cut');
+  // A person's word starts the count again: attempt 4 conflicts and is re-cut, not capped.
+  assert.deepEqual(m.closeCalls[3], { prUrl: prOf(4), mode: 'recut' });
+  assert.equal(m.childInputs[4]!.afterPr, prOf(4));
+  assert.match(m.fixWrites[4]!.earlier?.note ?? '', /re-cut 1 of 2\.$/, 'the count restarted at the person\'s word');
+  assert.equal(out.s.fixAttempts, 5);
 });
 
 test('closed unmerged: no second child starts by itself in two days', async () => {
