@@ -26,7 +26,7 @@
   },
   "scripts/check-updated-date.mjs": {
     "comments/comment-allow-list": {
-      "count": 23
+      "count": 21
     }
   },
   "scripts/compare-computed-styles.mjs": {
@@ -91,12 +91,12 @@
   },
   "scripts/lib/content-frontmatter.mjs": {
     "comments/comment-allow-list": {
-      "count": 15
+      "count": 14
     }
   },
   "scripts/lib/content-references.mjs": {
     "comments/comment-allow-list": {
-      "count": 14
+      "count": 13
     }
   },
   "scripts/lib/empty-srcset.mjs": {
@@ -106,12 +106,12 @@
   },
   "scripts/lib/fix-metadata.mjs": {
     "comments/comment-allow-list": {
-      "count": 5
+      "count": 4
     }
   },
   "scripts/lib/html-to-markdown.mjs": {
     "comments/comment-allow-list": {
-      "count": 65
+      "count": 64
     }
   },
   "scripts/lib/json-schema.mjs": {
@@ -121,7 +121,7 @@
   },
   "scripts/lib/merge-aria-golden.mjs": {
     "comments/comment-allow-list": {
-      "count": 16
+      "count": 11
     }
   },
   "scripts/lib/oklch.mjs": {
@@ -146,12 +146,12 @@
   },
   "scripts/lib/writing-metadata.mjs": {
     "comments/comment-allow-list": {
-      "count": 8
+      "count": 5
     }
   },
   "scripts/look.mjs": {
     "comments/comment-allow-list": {
-      "count": 34
+      "count": 29
     }
   },
   "scripts/new-post.mjs": {
@@ -216,7 +216,7 @@
   },
   "scripts/validate-csp-hashes.mjs": {
     "comments/comment-allow-list": {
-      "count": 27
+      "count": 26
     }
   },
   "scripts/validate-fix-log-twins.mjs": {
@@ -397,7 +397,7 @@
   },
   "src/data/sitemap-lastmod.mjs": {
     "comments/comment-allow-list": {
-      "count": 12
+      "count": 8
     }
   },
   "src/data/steward-audit-checks.mjs": {
@@ -452,17 +452,17 @@
   },
   "src/lib/activity-summary.mjs": {
     "comments/comment-allow-list": {
-      "count": 37
+      "count": 33
     }
   },
   "src/lib/agent-hits.mjs": {
     "comments/comment-allow-list": {
-      "count": 131
+      "count": 126
     }
   },
   "src/lib/agent-skills.mjs": {
     "comments/comment-allow-list": {
-      "count": 19
+      "count": 16
     }
   },
   "src/lib/agent-surfaces.mjs": {
@@ -475,17 +475,12 @@
       "count": 1
     },
     "comments/comment-allow-list": {
-      "count": 78
+      "count": 66
     }
   },
   "src/lib/appearance.mjs": {
     "comments/comment-allow-list": {
-      "count": 10
-    }
-  },
-  "src/lib/article-actions.mjs": {
-    "comments/comment-allow-list": {
-      "count": 3
+      "count": 8
     }
   },
   "src/lib/audit-fixture.mjs": {
@@ -575,22 +570,22 @@
   },
   "src/lib/format-json.mjs": {
     "comments/comment-allow-list": {
-      "count": 14
+      "count": 13
     }
   },
   "src/lib/guestbook.mjs": {
     "comments/comment-allow-list": {
-      "count": 24
+      "count": 22
     }
   },
   "src/lib/inline-code.mjs": {
     "comments/comment-allow-list": {
-      "count": 6
+      "count": 4
     }
   },
   "src/lib/markdown-images.mjs": {
     "comments/comment-allow-list": {
-      "count": 25
+      "count": 17
     },
     "no-useless-escape": {
       "count": 5
@@ -598,7 +593,7 @@
   },
   "src/lib/markdown-negotiation.mjs": {
     "comments/comment-allow-list": {
-      "count": 56
+      "count": 53
     }
   },
   "src/lib/mcp-audit-server.mjs": {
@@ -663,27 +658,27 @@
   },
   "src/lib/video-embed.mjs": {
     "comments/comment-allow-list": {
-      "count": 15
+      "count": 13
     }
   },
   "src/lib/visit-counter.mjs": {
     "comments/comment-allow-list": {
-      "count": 6
+      "count": 5
     }
   },
   "src/lib/web-bot-auth.mjs": {
     "comments/comment-allow-list": {
-      "count": 49
+      "count": 48
     }
   },
   "src/lib/web-ring.mjs": {
     "comments/comment-allow-list": {
-      "count": 4
+      "count": 3
     }
   },
   "src/lib/webmaster-notes.mjs": {
     "comments/comment-allow-list": {
-      "count": 8
+      "count": 7
     }
   },
   "src/lib/webmcp-snippet.mjs": {
@@ -693,7 +688,7 @@
   },
   "src/lib/webmcp-tools.mjs": {
     "comments/comment-allow-list": {
-      "count": 35
+      "count": 33
     }
   },
   "src/pages/.well-known/agent-skills/[skill]/SKILL.md.ts": {

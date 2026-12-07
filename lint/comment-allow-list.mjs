@@ -89,7 +89,48 @@ const DETERMINISM = 'determinism:';
 const LINK = /https?:\/\/\S+/;
 const escape = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
-const KINDS = 'a `platform:` line, a link to an issue or spec, a tool directive';
+const TYPE_TAG = /^@(type|returns?|param|typedef|template|property|callback|import)(?![\w-])/;
+const IDENTIFIER = String.raw`[A-Za-z_$][\w$]*`;
+const NAME = String.raw`${IDENTIFIER}(?:(?:\[\])?\.${IDENTIFIER})*`;
+const DEFAULT = String.raw`(?:'[^']*'|"[^"]*"|\[\]|\{\}|[^\s\]'"]+)`;
+const TAG_NAME = new RegExp(String.raw`^(?:${NAME}|\[${NAME}(?:=${DEFAULT})?\])$`);
+const IMPORT = new RegExp(String.raw`^(?:\{[^{}]*\}|\*\s+as\s+${IDENTIFIER}|${IDENTIFIER})\s+from\s+(['"])[^'"\s]+\1$`);
+const NAMELESS = ['type', 'return', 'returns'];
+const BRACELESS = ['template', 'callback'];
+
+function closingBrace(text) {
+  let depth = 0;
+  for (let index = 0; index < text.length; index += 1) {
+    if (text[index] === '{') depth += 1;
+    if (text[index] === '}') depth -= 1;
+    if (depth === 0) return index;
+  }
+  return -1;
+}
+
+function isTypeTagLine(line) {
+  const tag = line.match(TYPE_TAG)?.[1];
+  if (!tag) return false;
+  const rest = line.slice(tag.length + 1).trim();
+  if (tag === 'import') return IMPORT.test(rest);
+  if (!rest.startsWith('{')) return BRACELESS.includes(tag) && TAG_NAME.test(rest);
+  const end = closingBrace(rest);
+  if (end === -1) return false;
+  const name = rest.slice(end + 1).trim();
+  return name === '' || (!NAMELESS.includes(tag) && TAG_NAME.test(name));
+}
+
+function isTypeOnlyJsDoc(comment) {
+  if (comment.type !== 'Block' || !comment.value.startsWith('*')) return false;
+  const lines = comment.value
+    .slice(1)
+    .split('\n')
+    .map((line) => line.replace(/^\s*\*?/, '').trim())
+    .filter(Boolean);
+  return lines.length > 0 && lines.every(isTypeTagLine);
+}
+
+const KINDS = 'a `platform:` line, a link to an issue or spec, a tool directive, a type-only JSDoc block in a .js or .mjs file';
 const ENDING = 'Put the reason in a name, a type or a test.';
 
 export const commentAllowListMessage = `Comments are limited to: ${KINDS}, or a \`hazard:\` line listed in lint/comment-allow-list.mjs. ${ENDING}`;
@@ -118,10 +159,12 @@ const commentAllowList = {
     const { sourceCode } = context;
     const options = { determinism: context.options[0]?.determinism === true };
     const messageId = options.determinism ? 'notAllowedDeterminism' : 'notAllowed';
+    const typedByJsDoc = /\.m?js$/.test(context.physicalFilename);
     return {
       Program() {
         for (const comment of sourceCode.getAllComments()) {
           if (comment.type === 'Shebang') continue;
+          if (typedByJsDoc && isTypeOnlyJsDoc(comment)) continue;
           const text = comment.type === 'Block' ? comment.value.replace(/^\*/, '') : comment.value;
           if (isAllowedText(text, options)) continue;
           context.report({ loc: comment.loc, messageId });

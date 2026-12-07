@@ -66,6 +66,69 @@ for (const [folder, file] of TYPED) {
   });
 }
 
+const SCRIPTS = ['src/lib/probe.mjs', 'src/lib/probe.js', 'scripts/probe.mjs'];
+
+const TYPE_ONLY = [
+  '/**',
+  " * @import { Font } from 'fontkit'",
+  ' * @typedef {Object} Row',
+  ' * @property {string} name',
+  ' *',
+  ' * @template T',
+  ' * @callback Read',
+  ' * @param {Map<string, { a: number }>} rows',
+  ' * @param {string} [directory]',
+  " * @param {number} [limit=10]",
+  ' * @param {string} options.name',
+  ' * @returns {string[]}',
+  ' */',
+  'export const a = 1;',
+  '',
+].join('\n');
+
+const block = (...lines) => ['/**', ...lines.map((line) => ` * ${line}`), ' */', 'export const a = 1;', ''].join('\n');
+
+for (const file of SCRIPTS) {
+  test(`${file}: a type-only JSDoc block passes`, async () => {
+    assert.equal((await violations(file, TYPE_ONLY)).length, 0);
+  });
+
+  test(`${file}: a one-line JSDoc type passes`, async () => {
+    const source = "/** @type {string | null} */\nexport let a = null;\nexport const b = /** @type {any[]} */ ([]);\n";
+    assert.equal((await violations(file, source)).length, 0);
+  });
+
+  test(`${file}: prose beside a type tag fails`, async () => {
+    for (const line of [
+      '@param {string} source The whole file.',
+      '@returns {string[]} sorted',
+      '@type {string} the fence',
+      'The file. @param {string} source',
+      '@param {string} root @param {string} absolute',
+      '@param source',
+      '@deprecated',
+    ]) {
+      assert.equal((await violations(file, block(line))).length, 1, line);
+    }
+  });
+
+  test(`${file}: a line of prose in a block of type tags fails`, async () => {
+    assert.equal((await violations(file, block('Reads one file.', '@param {string} source'))).length, 1);
+  });
+
+  test(`${file}: a type tag outside a JSDoc block fails`, async () => {
+    for (const source of ['// @type {string}\nexport const a = 1;\n', '/* @type {string} */\nexport const a = 1;\n', '/** */\nexport const a = 1;\n']) {
+      assert.equal((await violations(file, source)).length, 1, source);
+    }
+  });
+}
+
+for (const [folder, file] of TYPED) {
+  test(`${folder}: a type-only JSDoc block fails in a TypeScript file`, async () => {
+    assert.equal((await violations(file, '/** @type {number} */\nexport const a = 1;\n')).length, 1);
+  });
+}
+
 test('a hazard line that is not listed fails', async () => {
   assert.equal((await violations('src/lib/probe.mjs', '// hazard: an invented line.\nexport const a = 1;\n')).length, 1);
 });
