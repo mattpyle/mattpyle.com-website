@@ -139,6 +139,115 @@ test('a custom-fixer attempt whose PR closed unmerged is a row with gaps, not an
   assert.equal(row.outcome, 'open');
 });
 
+/**
+ * A `findingWorkflow` history built in memory: approved at 20:00:00 UTC on
+ * 2026-12-06, then each child attempt as the parent records it, the start and
+ * the end with the whole result. A recorded child fixture holds `work.claude:
+ * null`, so a cost needs a built one.
+ */
+const T0 = Date.UTC(2026, 11, 6, 20, 0, 0) / 1000;
+const payload = (value: unknown) => ({ payloads: [defaultPayloadConverter.toPayload(value)] });
+const at = (id: number) => ({ eventId: id, eventTime: { seconds: T0 + id * 60, nanos: 0 } });
+const childHistory = (attempts: { type?: string; result?: unknown; end?: 'completed' | 'failed' | 'open' }[]) => {
+  const events: Record<string, unknown>[] = [
+    { ...at(1), workflowExecutionStartedEventAttributes: { input: payload({ site: 'mattpyle-com', key: 'k' }) } },
+    {
+      eventId: 2,
+      eventTime: { seconds: T0, nanos: 0 },
+      workflowExecutionSignaledEventAttributes: {
+        signalName: 'verdict',
+        input: payload({ status: 'approved', reason: 'Real.', source: 'cli', at: '2026-12-06T20:00:00.000Z' }),
+      },
+    },
+  ];
+  let id = 10;
+  for (const a of attempts) {
+    const workflowType = { name: a.type ?? 'fixAttemptWorkflow' };
+    events.push({ ...at(id++), startChildWorkflowExecutionInitiatedEventAttributes: { workflowType } });
+    if (a.end === 'open') continue;
+    if (a.end === 'failed') {
+      events.push({ ...at(id++), childWorkflowExecutionFailedEventAttributes: { workflowType } });
+    } else {
+      events.push({ ...at(id++), childWorkflowExecutionCompletedEventAttributes: { workflowType, result: payload(a.result) } });
+    }
+  }
+  return { events } as never;
+};
+const work = (costUsd: number | null) => ({ outcome: { kind: 'committed' }, claude: costUsd === null ? null : { exitCode: 0, costUsd } });
+const childPr = (n: number, costUsd: number | null) => ({
+  outcome: 'pull-request',
+  prUrl: `https://github.com/${REPO}/pull/${n}`,
+  branch: 'b',
+  reason: null,
+  work: work(costUsd),
+});
+const NO_GITHUB: RunGitHub = { issueCreatedAt: null, prCreatedAt: null, mergedAt: null, deployedAt: null, humanComments: null, costUsd: null };
+
+test('a fix child attempt gives the run its PR and the cost from Work in the child result', () => {
+  const history = childHistory([{ result: childPr(701, 0.53) }]);
+  const facts = readRunHistory(history);
+  assert.equal(facts.viaChild, true);
+  assert.equal(facts.childInFlight, false);
+  assert.equal(facts.prUrl, `https://github.com/${REPO}/pull/701`);
+  assert.equal(facts.issueUrl, null);
+  assert.equal(facts.childCostUsd, 0.53);
+
+  // The PR opened 12 minutes after the approve; the Action's cost is not asked for.
+  const github: RunGitHub = {
+    ...NO_GITHUB,
+    prCreatedAt: '2026-12-06T20:12:00Z',
+    mergedAt: '2026-12-06T20:30:00Z',
+    humanComments: 1,
+    costUsd: 9.99,
+  };
+  const row = buildReportRow(history, github) as ReportRow;
+  assert.deepEqual(row.steps, { issue: null, pr: 12, merge: 18, deploy: null, resolved: null });
+  assert.equal(row.costUsd, 0.53);
+  assert.equal(row.humanComments, 1);
+});
+
+test('a fix child that ends with no PR leaves no PR, and the next child replaces its facts', () => {
+  const failed = childHistory([{ result: { outcome: 'checks-failed', prUrl: null, branch: null, reason: 'npm test exited 1', work: work(0.4) } }]);
+  const first = readRunHistory(failed);
+  assert.equal(first.prUrl, null);
+  assert.equal(first.childCostUsd, 0.4);
+
+  const second = readRunHistory(
+    childHistory([
+      { result: { outcome: 'checks-failed', prUrl: null, branch: null, reason: 'npm test exited 1', work: work(0.4) } },
+      { result: childPr(702, 0.2) },
+    ]),
+  );
+  assert.equal(second.prUrl, `https://github.com/${REPO}/pull/702`);
+  assert.equal(second.childCostUsd, 0.2);
+
+  // Base red: Work never ran, so there is no agent run and no cost.
+  const red = readRunHistory(childHistory([{ result: { outcome: 'base-red', prUrl: null, branch: null, reason: 'red', work: null } }]));
+  assert.equal(red.childCostUsd, null);
+});
+
+test('a fix child in flight reads as open, a parked one as waiting-fix, and a failed child is not in flight', () => {
+  const now = new Date('2026-12-09T20:00:00.000Z');
+  const row = (attempts: Parameters<typeof childHistory>[0]) => {
+    const history = childHistory(attempts);
+    return buildReportRow(history, NO_GITHUB, readRunHistory(history), now) as ReportRow;
+  };
+  assert.equal(readRunHistory(childHistory([{ end: 'open' }])).childInFlight, true);
+  assert.equal(row([{ end: 'open' }]).outcome, 'open');
+  assert.equal(row([{ result: { outcome: 'no-change', prUrl: null, branch: null, reason: 'x', work: work(0.1) } }]).outcome, 'waiting-fix 3d');
+  assert.equal(row([{ end: 'failed' }]).outcome, 'waiting-fix 3d');
+});
+
+test('a custom-fixer child keeps its row as before: no PR minutes, no cost', () => {
+  const history = childHistory([{ type: 'fixFindingWorkflow', result: { prUrl: `https://github.com/${REPO}/pull/703` } }]);
+  const facts = readRunHistory(history);
+  assert.equal(facts.viaChild, false);
+  assert.equal(facts.childInFlight, false);
+  const row = buildReportRow(history, { ...NO_GITHUB, prCreatedAt: '2026-12-06T20:12:00Z', costUsd: null }) as ReportRow;
+  assert.equal(row.steps.pr, null);
+  assert.equal(row.costUsd, null);
+});
+
 test('an open approved run with no issue reads waiting-fix and the days since approve', () => {
   const none: RunGitHub = {
     issueCreatedAt: null,
@@ -156,6 +265,9 @@ test('an open approved run with no issue reads waiting-fix and the days since ap
     verdictAt: '2026-10-13T18:00:05.000Z',
     issueUrl: null,
     prUrl: null,
+    viaChild: false,
+    childInFlight: false,
+    childCostUsd: null,
     deploymentId: null,
     ranAt: null,
     outcome: 'open',
@@ -306,6 +418,9 @@ const facts = (over: Partial<RunFacts>): RunFacts => ({
   verdictAt: '2026-10-11T06:26:32.301Z',
   issueUrl: null,
   prUrl: null,
+  viaChild: false,
+  childInFlight: false,
+  childCostUsd: null,
   deploymentId: null,
   ranAt: null,
   outcome: 'verdict',
