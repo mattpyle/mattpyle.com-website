@@ -61,7 +61,7 @@
   },
   "devDependencies": {
     "@astrojs/check": "^0.9.12",
-    "@astrojs/react": "^6.0.4",
+    "@astrojs/react": "^7.1.9",
     "@axe-core/cli": "^4.14.1",
     "@axe-core/playwright": "^4.14.1",
     "@eslint/js": "^10.0.1",
