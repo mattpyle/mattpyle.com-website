@@ -180,3 +180,14 @@ test('Vercel skips a preview for a Steward-only branch that merged master in', (
   const { dir } = branchWithMasterMergedIn('agents/steward/src/lib/another-steward-file.ts');
   assert.equal(ignoreExit(dir), 0);
 });
+
+test('the comment rule and its config run the Steward and consultant lints', () => {
+  for (const file of ['lint/comment-allow-list.mjs', 'eslint.config.mjs']) {
+    const out = route(file);
+    assert.equal(out.steward, 'true', file);
+    assert.equal(out.consultant, 'true', file);
+    assert.equal(out.site, 'true', file);
+    assert.equal(out.steward_tests, 'select', file);
+    assert.equal(out.browser, 'false', file);
+  }
+});

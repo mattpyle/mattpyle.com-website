@@ -30,7 +30,7 @@
     "generate": "node scripts/generate-a2a-digest.mjs && node scripts/generate-agent-skills-index.mjs && node scripts/generate-page-paths.mjs",
     "precheck": "node scripts/check-install.mjs && npm run generate",
     "check": "astro check && npm run lint",
-    "lint": "eslint src && stylelint \"src/**/*.{css,astro}\" && node scripts/check-stylelint-suppressions.mjs",
+    "lint": "eslint src scripts && stylelint \"src/**/*.{css,astro}\" && node scripts/check-stylelint-suppressions.mjs",
     "new-post": "node scripts/new-post.mjs",
     "brand:assets": "node scripts/generate-brand-assets.mjs",
     "tokens:build": "node scripts/build-tokens.mjs",
@@ -41,6 +41,7 @@
     "test:steward": "npm test --workspace @mattpyle/steward",
     "check:steward": "npm run typecheck --workspace @mattpyle/steward",
     "lint:steward": "npm run lint --workspace @mattpyle/steward",
+    "lint:consultant": "npm run lint --workspace @mattpyle/consultant",
     "validate:sitemap": "node scripts/validate-sitemap.mjs",
     "validate:content": "node scripts/validate-content-references.mjs"
   },

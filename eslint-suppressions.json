@@ -1,22 +1,779 @@
 {
+  "scripts/agent-surface-parity.mjs": {
+    "comments/comment-allow-list": {
+      "count": 18
+    }
+  },
+  "scripts/assert-no-drafts.mjs": {
+    "comments/comment-allow-list": {
+      "count": 19
+    }
+  },
+  "scripts/build-tokens.mjs": {
+    "comments/comment-allow-list": {
+      "count": 22
+    }
+  },
+  "scripts/check-inline-tag-wrapping.mjs": {
+    "comments/comment-allow-list": {
+      "count": 34
+    }
+  },
+  "scripts/check-install.mjs": {
+    "comments/comment-allow-list": {
+      "count": 29
+    }
+  },
+  "scripts/check-updated-date.mjs": {
+    "comments/comment-allow-list": {
+      "count": 23
+    }
+  },
+  "scripts/compare-computed-styles.mjs": {
+    "comments/comment-allow-list": {
+      "count": 9
+    }
+  },
+  "scripts/convert-checkout-to-lf.mjs": {
+    "comments/comment-allow-list": {
+      "count": 28
+    }
+  },
+  "scripts/emit-markdown-siblings.mjs": {
+    "comments/comment-allow-list": {
+      "count": 15
+    }
+  },
+  "scripts/fix-log-entries.mjs": {
+    "comments/comment-allow-list": {
+      "count": 15
+    }
+  },
+  "scripts/generate-a2a-digest.mjs": {
+    "comments/comment-allow-list": {
+      "count": 17
+    }
+  },
+  "scripts/generate-agent-skills-index.mjs": {
+    "comments/comment-allow-list": {
+      "count": 5
+    }
+  },
+  "scripts/generate-brand-assets.mjs": {
+    "comments/comment-allow-list": {
+      "count": 17
+    }
+  },
+  "scripts/generate-og-images.mjs": {
+    "comments/comment-allow-list": {
+      "count": 12
+    }
+  },
+  "scripts/generate-page-paths.mjs": {
+    "comments/comment-allow-list": {
+      "count": 12
+    }
+  },
+  "scripts/lib/brand-tokens.mjs": {
+    "comments/comment-allow-list": {
+      "count": 1
+    }
+  },
+  "scripts/lib/brand.mjs": {
+    "comments/comment-allow-list": {
+      "count": 14
+    }
+  },
+  "scripts/lib/built-routes.mjs": {
+    "comments/comment-allow-list": {
+      "count": 3
+    }
+  },
+  "scripts/lib/content-frontmatter.mjs": {
+    "comments/comment-allow-list": {
+      "count": 15
+    }
+  },
+  "scripts/lib/content-references.mjs": {
+    "comments/comment-allow-list": {
+      "count": 14
+    }
+  },
+  "scripts/lib/empty-srcset.mjs": {
+    "comments/comment-allow-list": {
+      "count": 3
+    }
+  },
+  "scripts/lib/fix-metadata.mjs": {
+    "comments/comment-allow-list": {
+      "count": 5
+    }
+  },
+  "scripts/lib/html-to-markdown.mjs": {
+    "comments/comment-allow-list": {
+      "count": 65
+    }
+  },
+  "scripts/lib/json-schema.mjs": {
+    "comments/comment-allow-list": {
+      "count": 8
+    }
+  },
+  "scripts/lib/merge-aria-golden.mjs": {
+    "comments/comment-allow-list": {
+      "count": 16
+    }
+  },
+  "scripts/lib/oklch.mjs": {
+    "comments/comment-allow-list": {
+      "count": 5
+    }
+  },
+  "scripts/lib/placeholders.mjs": {
+    "comments/comment-allow-list": {
+      "count": 6
+    }
+  },
+  "scripts/lib/retro-routes.mjs": {
+    "comments/comment-allow-list": {
+      "count": 2
+    }
+  },
+  "scripts/lib/style-diff.mjs": {
+    "comments/comment-allow-list": {
+      "count": 38
+    }
+  },
+  "scripts/lib/writing-metadata.mjs": {
+    "comments/comment-allow-list": {
+      "count": 8
+    }
+  },
+  "scripts/look.mjs": {
+    "comments/comment-allow-list": {
+      "count": 34
+    }
+  },
+  "scripts/new-post.mjs": {
+    "comments/comment-allow-list": {
+      "count": 5
+    }
+  },
+  "scripts/refresh-bot-ranges.mjs": {
+    "comments/comment-allow-list": {
+      "count": 6
+    }
+  },
+  "scripts/retro-sweep.mjs": {
+    "comments/comment-allow-list": {
+      "count": 16
+    }
+  },
+  "scripts/select-steward-tests.mjs": {
+    "comments/comment-allow-list": {
+      "count": 111
+    }
+  },
+  "scripts/serve-built-site.mjs": {
+    "comments/comment-allow-list": {
+      "count": 17
+    }
+  },
+  "scripts/summarise-generated-diff.mjs": {
+    "comments/comment-allow-list": {
+      "count": 5
+    }
+  },
+  "scripts/update-golden.mjs": {
+    "comments/comment-allow-list": {
+      "count": 4
+    }
+  },
+  "scripts/validate-a2a-card.mjs": {
+    "comments/comment-allow-list": {
+      "count": 11
+    }
+  },
+  "scripts/validate-agent-skills-index.mjs": {
+    "comments/comment-allow-list": {
+      "count": 20
+    }
+  },
+  "scripts/validate-ard-manifest.mjs": {
+    "comments/comment-allow-list": {
+      "count": 9
+    }
+  },
+  "scripts/validate-article-actions.mjs": {
+    "comments/comment-allow-list": {
+      "count": 6
+    }
+  },
+  "scripts/validate-content-references.mjs": {
+    "comments/comment-allow-list": {
+      "count": 1
+    }
+  },
+  "scripts/validate-csp-hashes.mjs": {
+    "comments/comment-allow-list": {
+      "count": 27
+    }
+  },
+  "scripts/validate-fix-log-twins.mjs": {
+    "comments/comment-allow-list": {
+      "count": 8
+    }
+  },
+  "scripts/validate-html.mjs": {
+    "comments/comment-allow-list": {
+      "count": 52
+    }
+  },
+  "scripts/validate-llms-txt.mjs": {
+    "comments/comment-allow-list": {
+      "count": 11
+    }
+  },
+  "scripts/validate-markdown-siblings.mjs": {
+    "comments/comment-allow-list": {
+      "count": 31
+    }
+  },
+  "scripts/validate-mcp-discovery.mjs": {
+    "comments/comment-allow-list": {
+      "count": 9
+    }
+  },
+  "scripts/validate-placeholders.mjs": {
+    "comments/comment-allow-list": {
+      "count": 1
+    }
+  },
+  "scripts/validate-sitemap.mjs": {
+    "comments/comment-allow-list": {
+      "count": 14
+    }
+  },
+  "scripts/write-build-stamp.mjs": {
+    "comments/comment-allow-list": {
+      "count": 1
+    }
+  },
+  "src/components/DraftBanner.astro": {
+    "comments/comment-allow-list": {
+      "count": 2
+    }
+  },
+  "src/components/EmptyState.astro": {
+    "comments/comment-allow-list": {
+      "count": 2
+    }
+  },
+  "src/components/EntryBody.astro": {
+    "comments/comment-allow-list": {
+      "count": 1
+    }
+  },
+  "src/components/EntryHead.astro": {
+    "comments/comment-allow-list": {
+      "count": 8
+    }
+  },
+  "src/components/EntryNav.astro": {
+    "comments/comment-allow-list": {
+      "count": 1
+    }
+  },
   "src/components/FilterPills.astro": {
+    "comments/comment-allow-list": {
+      "count": 6
+    },
     "no-useless-assignment": {
       "count": 1
     }
   },
+  "src/components/HeroAside.astro": {
+    "comments/comment-allow-list": {
+      "count": 4
+    }
+  },
+  "src/components/LinkCards.astro": {
+    "comments/comment-allow-list": {
+      "count": 1
+    }
+  },
+  "src/components/ListGroup.astro": {
+    "comments/comment-allow-list": {
+      "count": 4
+    }
+  },
+  "src/components/ListRow.astro": {
+    "comments/comment-allow-list": {
+      "count": 6
+    }
+  },
+  "src/components/ProjectCards.astro": {
+    "comments/comment-allow-list": {
+      "count": 3
+    }
+  },
+  "src/components/SectionHeading.astro": {
+    "comments/comment-allow-list": {
+      "count": 4
+    }
+  },
+  "src/components/about/AboutBody.astro": {
+    "comments/comment-allow-list": {
+      "count": 1
+    }
+  },
+  "src/components/activity/ActivityBody.astro": {
+    "comments/comment-allow-list": {
+      "count": 2
+    }
+  },
   "src/components/audit/AuditBody.astro": {
+    "comments/comment-allow-list": {
+      "count": 4
+    },
     "no-redeclare": {
       "count": 1
+    }
+  },
+  "src/components/changelog/ChangelogHero.astro": {
+    "comments/comment-allow-list": {
+      "count": 3
+    }
+  },
+  "src/components/fix-log/FixRail.astro": {
+    "comments/comment-allow-list": {
+      "count": 1
+    }
+  },
+  "src/components/steward/StewardBody.astro": {
+    "comments/comment-allow-list": {
+      "count": 1
+    }
+  },
+  "src/components/steward/StewardHero.astro": {
+    "comments/comment-allow-list": {
+      "count": 1
+    }
+  },
+  "src/components/writing/PostRail.astro": {
+    "comments/comment-allow-list": {
+      "count": 1
+    }
+  },
+  "src/content.config.ts": {
+    "comments/comment-allow-list": {
+      "count": 39
+    }
+  },
+  "src/data/audit-copy.mjs": {
+    "comments/comment-allow-list": {
+      "count": 10
+    }
+  },
+  "src/data/bot-ranges.mjs": {
+    "comments/comment-allow-list": {
+      "count": 5
+    }
+  },
+  "src/data/scorecard.ts": {
+    "comments/comment-allow-list": {
+      "count": 16
+    }
+  },
+  "src/data/site-origin.mjs": {
+    "comments/comment-allow-list": {
+      "count": 1
+    }
+  },
+  "src/data/site-sections.mjs": {
+    "comments/comment-allow-list": {
+      "count": 4
+    }
+  },
+  "src/data/sitemap-lastmod.mjs": {
+    "comments/comment-allow-list": {
+      "count": 12
+    }
+  },
+  "src/data/steward-audit-checks.mjs": {
+    "comments/comment-allow-list": {
+      "count": 3
+    }
+  },
+  "src/data/webmcp-catalog.mjs": {
+    "comments/comment-allow-list": {
+      "count": 5
+    }
+  },
+  "src/layouts/Layout.astro": {
+    "comments/comment-allow-list": {
+      "count": 7
+    }
+  },
+  "src/lib/a2a-audit-skill.mjs": {
+    "comments/comment-allow-list": {
+      "count": 36
+    }
+  },
+  "src/lib/a2a-consultant-skill.mjs": {
+    "comments/comment-allow-list": {
+      "count": 38
+    }
+  },
+  "src/lib/a2a-consultant-temporal.mjs": {
+    "comments/comment-allow-list": {
+      "count": 11
+    }
+  },
+  "src/lib/a2a-methods.mjs": {
+    "comments/comment-allow-list": {
+      "count": 5
+    }
+  },
+  "src/lib/a2a-responder.mjs": {
+    "comments/comment-allow-list": {
+      "count": 80
+    }
+  },
+  "src/lib/a2a-rpc.mjs": {
+    "comments/comment-allow-list": {
+      "count": 6
+    }
+  },
+  "src/lib/a2a-sse.mjs": {
+    "comments/comment-allow-list": {
+      "count": 9
+    }
+  },
+  "src/lib/activity-summary.mjs": {
+    "comments/comment-allow-list": {
+      "count": 37
+    }
+  },
+  "src/lib/agent-hits.mjs": {
+    "comments/comment-allow-list": {
+      "count": 131
+    }
+  },
+  "src/lib/agent-skills.mjs": {
+    "comments/comment-allow-list": {
+      "count": 19
+    }
+  },
+  "src/lib/agent-surfaces.mjs": {
+    "comments/comment-allow-list": {
+      "count": 10
     }
   },
   "src/lib/agent-traffic.mjs": {
     "@typescript-eslint/no-unused-vars": {
       "count": 1
+    },
+    "comments/comment-allow-list": {
+      "count": 78
+    }
+  },
+  "src/lib/appearance.mjs": {
+    "comments/comment-allow-list": {
+      "count": 10
+    }
+  },
+  "src/lib/article-actions.mjs": {
+    "comments/comment-allow-list": {
+      "count": 3
+    }
+  },
+  "src/lib/audit-fixture.mjs": {
+    "comments/comment-allow-list": {
+      "count": 9
+    }
+  },
+  "src/lib/audit-markdown.mjs": {
+    "comments/comment-allow-list": {
+      "count": 10
+    }
+  },
+  "src/lib/audit-pointer.mjs": {
+    "comments/comment-allow-list": {
+      "count": 7
+    }
+  },
+  "src/lib/audit-report.mjs": {
+    "comments/comment-allow-list": {
+      "count": 15
+    }
+  },
+  "src/lib/audit-running-state.mjs": {
+    "comments/comment-allow-list": {
+      "count": 5
+    }
+  },
+  "src/lib/audit-task-id.mjs": {
+    "comments/comment-allow-list": {
+      "count": 1
+    }
+  },
+  "src/lib/changelog-order.ts": {
+    "comments/comment-allow-list": {
+      "count": 1
+    }
+  },
+  "src/lib/consultant-task-id.mjs": {
+    "comments/comment-allow-list": {
+      "count": 9
+    }
+  },
+  "src/lib/content-image-urls.ts": {
+    "comments/comment-allow-list": {
+      "count": 3
+    }
+  },
+  "src/lib/count-words.mjs": {
+    "comments/comment-allow-list": {
+      "count": 3
+    }
+  },
+  "src/lib/fast-audit.mjs": {
+    "comments/comment-allow-list": {
+      "count": 5
+    }
+  },
+  "src/lib/feed-build-date.mjs": {
+    "comments/comment-allow-list": {
+      "count": 2
+    }
+  },
+  "src/lib/feed-text.mjs": {
+    "comments/comment-allow-list": {
+      "count": 1
+    }
+  },
+  "src/lib/fix-log-name.ts": {
+    "comments/comment-allow-list": {
+      "count": 3
+    }
+  },
+  "src/lib/fix-log.ts": {
+    "comments/comment-allow-list": {
+      "count": 6
+    }
+  },
+  "src/lib/focusable-scroll-regions.mjs": {
+    "comments/comment-allow-list": {
+      "count": 2
+    }
+  },
+  "src/lib/format-date.mjs": {
+    "comments/comment-allow-list": {
+      "count": 3
+    }
+  },
+  "src/lib/format-json.mjs": {
+    "comments/comment-allow-list": {
+      "count": 14
+    }
+  },
+  "src/lib/guestbook.mjs": {
+    "comments/comment-allow-list": {
+      "count": 24
+    }
+  },
+  "src/lib/inline-code.mjs": {
+    "comments/comment-allow-list": {
+      "count": 6
     }
   },
   "src/lib/markdown-images.mjs": {
+    "comments/comment-allow-list": {
+      "count": 25
+    },
     "no-useless-escape": {
       "count": 5
+    }
+  },
+  "src/lib/markdown-negotiation.mjs": {
+    "comments/comment-allow-list": {
+      "count": 56
+    }
+  },
+  "src/lib/mcp-audit-server.mjs": {
+    "comments/comment-allow-list": {
+      "count": 59
+    }
+  },
+  "src/lib/mcp-fast-standalone.mjs": {
+    "comments/comment-allow-list": {
+      "count": 30
+    }
+  },
+  "src/lib/mcp-rate-limit.mjs": {
+    "comments/comment-allow-list": {
+      "count": 41
+    }
+  },
+  "src/lib/mcp-temporal.mjs": {
+    "comments/comment-allow-list": {
+      "count": 40
+    }
+  },
+  "src/lib/on-demand-routes.mjs": {
+    "comments/comment-allow-list": {
+      "count": 3
+    }
+  },
+  "src/lib/pre-paint-appearance.mjs": {
+    "comments/comment-allow-list": {
+      "count": 1
+    }
+  },
+  "src/lib/reading-time.ts": {
+    "comments/comment-allow-list": {
+      "count": 2
+    }
+  },
+  "src/lib/retired-urls.mjs": {
+    "comments/comment-allow-list": {
+      "count": 6
+    }
+  },
+  "src/lib/show-drafts.ts": {
+    "comments/comment-allow-list": {
+      "count": 9
+    }
+  },
+  "src/lib/steward-identity.mjs": {
+    "comments/comment-allow-list": {
+      "count": 5
+    }
+  },
+  "src/lib/title-fill.mjs": {
+    "comments/comment-allow-list": {
+      "count": 2
+    }
+  },
+  "src/lib/trailing-slash.mjs": {
+    "comments/comment-allow-list": {
+      "count": 3
+    }
+  },
+  "src/lib/video-embed.mjs": {
+    "comments/comment-allow-list": {
+      "count": 15
+    }
+  },
+  "src/lib/visit-counter.mjs": {
+    "comments/comment-allow-list": {
+      "count": 6
+    }
+  },
+  "src/lib/web-bot-auth.mjs": {
+    "comments/comment-allow-list": {
+      "count": 49
+    }
+  },
+  "src/lib/web-ring.mjs": {
+    "comments/comment-allow-list": {
+      "count": 4
+    }
+  },
+  "src/lib/webmaster-notes.mjs": {
+    "comments/comment-allow-list": {
+      "count": 8
+    }
+  },
+  "src/lib/webmcp-snippet.mjs": {
+    "comments/comment-allow-list": {
+      "count": 3
+    }
+  },
+  "src/lib/webmcp-tools.mjs": {
+    "comments/comment-allow-list": {
+      "count": 35
+    }
+  },
+  "src/pages/.well-known/agent-skills/[skill]/SKILL.md.ts": {
+    "comments/comment-allow-list": {
+      "count": 4
+    }
+  },
+  "src/pages/.well-known/agent-skills/index.json.ts": {
+    "comments/comment-allow-list": {
+      "count": 1
+    }
+  },
+  "src/pages/.well-known/http-message-signatures-directory.ts": {
+    "comments/comment-allow-list": {
+      "count": 1
+    }
+  },
+  "src/pages/.well-known/signature-agent-card.ts": {
+    "comments/comment-allow-list": {
+      "count": 1
+    }
+  },
+  "src/pages/a2a.ts": {
+    "comments/comment-allow-list": {
+      "count": 21
+    }
+  },
+  "src/pages/activity.json.ts": {
+    "comments/comment-allow-list": {
+      "count": 12
+    }
+  },
+  "src/pages/activity.md.ts": {
+    "comments/comment-allow-list": {
+      "count": 4
+    }
+  },
+  "src/pages/audit.md.ts": {
+    "comments/comment-allow-list": {
+      "count": 11
+    }
+  },
+  "src/pages/changelog/[slug].md.ts": {
+    "comments/comment-allow-list": {
+      "count": 10
+    }
+  },
+  "src/pages/changelog/rss.xml.ts": {
+    "comments/comment-allow-list": {
+      "count": 24
+    }
+  },
+  "src/pages/llms-full.txt.ts": {
+    "comments/comment-allow-list": {
+      "count": 11
+    }
+  },
+  "src/pages/llms.txt.ts": {
+    "comments/comment-allow-list": {
+      "count": 22
+    }
+  },
+  "src/pages/mcp.ts": {
+    "comments/comment-allow-list": {
+      "count": 48
+    }
+  },
+  "src/pages/robots.txt.ts": {
+    "comments/comment-allow-list": {
+      "count": 21
+    }
+  },
+  "src/pages/rss.xml.ts": {
+    "comments/comment-allow-list": {
+      "count": 10
+    }
+  },
+  "src/pages/scorecard.json.ts": {
+    "comments/comment-allow-list": {
+      "count": 6
     }
   },
   "src/pages/webmcp/index.astro": {
@@ -25,6 +782,26 @@
     },
     "no-useless-assignment": {
       "count": 1
+    }
+  },
+  "src/pages/webmcp/index.json.ts": {
+    "comments/comment-allow-list": {
+      "count": 9
+    }
+  },
+  "src/pages/webmcp/tools.json.ts": {
+    "comments/comment-allow-list": {
+      "count": 11
+    }
+  },
+  "src/pages/writing/[slug].md.ts": {
+    "comments/comment-allow-list": {
+      "count": 17
+    }
+  },
+  "src/webmcp-declarative.d.ts": {
+    "comments/comment-allow-list": {
+      "count": 4
     }
   }
 }
