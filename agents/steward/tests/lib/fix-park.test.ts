@@ -22,14 +22,14 @@ import {
 
 /**
  * The `fix` park's parts (STW-760, card STW-756 point 5.6 to 5.8): the stage,
- * the eight kinds and their texts, the refusal of `resume`, and the end text of
+ * the nine kinds and their texts, the refusal of `resume`, and the end text of
  * a rejection that names no pull request. No workflow parks with them yet.
  */
 
 const KEY = 'a-key';
 const SRC = path.join(fileURLToPath(new URL('../../src', import.meta.url)));
 
-test('the eight kinds are the child\'s outcomes with a fix- prefix, and none reuses checks-failed', () => {
+test('the nine kinds are the child\'s outcomes with a fix- prefix, and none reuses checks-failed', () => {
   assert.deepEqual([...FIX_PARK_KINDS], [
     'fix-checks-failed',
     'fix-refused',
@@ -39,6 +39,7 @@ test('the eight kinds are the child\'s outcomes with a fix- prefix, and none reu
     'fix-failed',
     'fix-cancelled',
     'fix-base-red',
+    'fix-recut-cap',
   ]);
   for (const kind of FIX_PARK_KINDS) assert.ok(isFixParkKind(kind), kind);
   for (const kind of ['checks-failed', 'checks-broken', 'error', 'fix', '']) assert.ok(!isFixParkKind(kind), kind);
@@ -109,7 +110,8 @@ test('the park comment of a fix kind does not say a check ran on production', ()
   for (const kind of FIX_PARK_KINDS) {
     const park: Pick<FindingPark, 'kind' | 'stage' | 'reason' | 'moves'> = { kind, stage: 'fix', reason: 'because', moves: parkMoves(KEY, 'fix') };
     const comment = parkComment(park, 'finding/site/a-key');
-    assert.match(comment, /fix attempt ended with no pull request/, kind);
+    // A cap park did have a pull request, which Steward closed (STW-773): its text says so.
+    assert.match(comment, kind === 'fix-recut-cap' ? /fix attempt ended with its pull request closed and no new one/ : /fix attempt ended with no pull request/, kind);
     assert.doesNotMatch(comment, /verified this fix on production/, kind);
   }
   const old = parkComment({ kind: 'checks-failed' as FindingParkKind, stage: 'verify', reason: 'r', moves: 'm' }, 'w');
@@ -128,6 +130,9 @@ test('the console says where a fix park is; the resumed line says there is nothi
   const hold = (stage: FindingParkStage) => parkHoldLine({ open: true, step: 'parked', parked: park(stage), waitNote: null });
   assert.equal(hold('fix'), 'Parked at its fix attempt, which ended with no pull request: because. moves.');
   assert.equal(hold('verify'), 'Parked at verify: because. moves.');
+  const capped = parkHoldLine({ open: true, step: 'parked', parked: { ...park('fix'), kind: 'fix-recut-cap' }, waitNote: null });
+  assert.equal(capped, 'Parked at its fix attempt, whose conflicting pull request was closed and not re-cut: because. moves.');
+  assert.doesNotMatch(capped ?? '', /ended with no pull request/);
   assert.match(resumedLine(KEY, { stage: 'fix', attempt: 0 }), /nothing to run again at its fix park/);
   assert.match(resumedLine(KEY, { stage: 'returned', attempt: 0 }), /writes the closed PR back again/);
 });

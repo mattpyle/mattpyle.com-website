@@ -324,7 +324,8 @@ import { verifyFindingWorkflow } from './verify-finding.js';
  * dispatched attempt's merge wait also reports a PR GitHub computes as
  * conflicting: the run closes it with a comment naming the sibling PR,
  * releases its slot, asks for a new one without waiting for a `fix`, and opens
- * a fresh issue once granted, which closes the last one with the reason.
+ * a fresh issue once granted, which closes the last one with the reason. On the
+ * child path the re-cut is capped (STW-773, "The fix child", point 6).
  *
  * **Versioned with `patched`, per attempt.** {@link FIX_DISPATCH_PATCH} is read
  * after the fix wait of each attempt, as {@link ACTION_ADAPTER_PATCH} is. An
@@ -842,6 +843,28 @@ import { verifyFindingWorkflow } from './verify-finding.js';
  *    error. No path starts a new attempt by itself.
  * 5. **A child's PR closed unmerged** is a person's "no": the run waits for a
  *    `fix` through `state.fixClosedUnmerged`, as it does after an Action PR.
+ * 6. **A child's PR that conflicts with `master`** is closed and re-cut at most
+ *    {@link RECUT_LIMIT} times for each person's word (STW-773), the first two
+ *    conflicts on the comment "a new fix attempt is cut from the new `master`".
+ *    The conflict branch counts each re-cut and numbers it in `## Fix attempts`
+ *    ("re-cut 1 of 2"); the count starts again where an attempt reads
+ *    `fix.requested` true or is the run's first, and a re-cut never starts it
+ *    again. The third conflict closes the PR with the cap's comment, releases the
+ *    slot, writes the finding back to approved (`writeBack`, the closed-unmerged
+ *    path's write and retries, so a later `request-fix` passes the real gate with
+ *    no `afterPr`), and parks at stage `fix`, kind `fix-recut-cap`, with the
+ *    park's one notice. A `request-fix` from that park starts a new attempt and
+ *    the count again. An Action PR's re-cut is not counted and replays as it ran.
+ *    The marker {@link FIX_RECUT_CAP_PATCH} is read once per attempt, at its
+ *    conflict, before `closeConflictingFixPr`, because that close runs inside
+ *    the merge wait ahead of the conflict branch, and only when the count already
+ *    equals the limit. No history holds a third conflict (no re-cut has ever
+ *    happened live), so every open and closed history replays through the same
+ *    commands; the marker is still taken by determinism rule 4. The count is
+ *    data and issues no command, and the activity's new `mode` input is not
+ *    compared at replay. The guard is `finding-recut-one-pre.bin`, one re-cut
+ *    recorded before this change; the cap's commands have a lifecycle test, not
+ *    a fixture, because no recorded history can hold them.
  *
  * **Versioned with `patched`, per attempt.** {@link FIX_CHILD_PATCH} is read
  * right after the slot is taken, before the Action marker: an attempt
@@ -966,6 +989,18 @@ export const FIX_LOG_NO_CONFIRM_PATCH = 'fix-log-no-confirm';
  * docblock.
  */
 export const FIX_CHILD_PATCH = 'fix-child';
+
+/**
+ * The `patched` marker of the re-cut cap (STW-773). Read once per attempt, at a
+ * conflict, and only on the child path with {@link RECUT_LIMIT} re-cuts already
+ * done for the person's word. It guards the cap's close, write-back and park.
+ * No history holds a third conflict, so none lacks it where it is read. See
+ * "The fix child", point 6, in the module docblock.
+ */
+export const FIX_RECUT_CAP_PATCH = 'recut-cap';
+
+/** How many conflict re-cuts one person's word buys on the child path (STW-773). */
+export const RECUT_LIMIT = 2;
 
 /** How many fix issues in a row may get no PR before the run waits for a person (STW-704). */
 const REOPEN_LIMIT = 3;
@@ -3481,12 +3516,57 @@ async function lifecycle(
       if (lastIssue) lastIssue.reason = why;
       reattempt = { prUrl, at: nowIso(), note: `${why} A new fix was asked for.` };
     };
+    /**
+     * Writes a fix PR's finding back to approved after it closed unmerged or was
+     * closed for its conflict (STW-773), with the retries a close always had: the
+     * fast policy, then the slow phase, then a park at stage `returned`. `done`
+     * when written; `fix` when a person's `request-fix` from that park asked again
+     * (the run has noted why, and the caller starts the attempt); the run's result
+     * when the file was decided elsewhere or a rejection ended the run.
+     */
+    const writeBack = async (prUrl: string, what: string): Promise<'done' | 'fix' | FindingWorkflowResult> => {
+      const returned = {
+        repo: input.repo,
+        site: input.site,
+        key: input.key,
+        findingPath: input.findingPath,
+        indexPath: input.indexPath,
+        prUrl,
+        at: nowIso(),
+      };
+      for (;;) {
+        state.step = 'waiting-merge';
+        try {
+          await writing.writeFindingReturned(returned);
+          return 'done';
+        } catch (err) {
+          if (wf.isCancellation(err) || !wf.patched(OPEN_UNTIL_VERIFIED_PATCH)) throw err;
+          const settled = await slowOrPark(
+            'returned',
+            err,
+            () => slowWriting.writeFindingReturned({ ...returned, retryAuth: true }),
+            `${prUrl} ${what}, and the finding was not written back to approved`,
+          );
+          if (settled === 'done') return 'done';
+          if (settled === 'fix') {
+            askedAgain(prUrl, `${prUrl} ${what}, and the finding was not written back to approved.`);
+            return 'fix';
+          }
+          if (settled !== 'resume') return settled;
+        }
+      }
+    };
     // Set when a conflicting PR was closed: the next attempt starts without a `fix`.
     let recut = false;
     // That closed PR, kept until a later fix record is written (STW-762, point 5.5): the
     // child's gate reads the file's `fixing` as approved only with it as `afterPr`.
     // Read on the child path alone; the Action path keeps its old re-cut.
     let recutFrom: string | null = null;
+    // The cap (STW-773): the conflicting child PRs closed for the person's word so far, and the number of the
+    // re-cut the last conflict started. The count is the list's length; it resets at a person's word (below),
+    // never at a re-cut. Data only: neither issues a command.
+    let recutPrs: string[] = [];
+    let recutNumber = 0;
     // The fixer does not answer (STW-704). Every issue of this run whose PR
     // wait ran out with nothing found, for the wider match; how many did so in
     // a row since a person's `fix` or a PR; and whether the next attempt opens
@@ -3518,6 +3598,8 @@ async function lifecycle(
       reopen = false;
       state.waitsForPerson = false;
       state.fixClosedUnmerged = false;
+      // A person's word, or the run's first attempt, starts the re-cut count again (STW-773).
+      if (fix.requested || fixAttempts === 0) recutPrs = [];
       fix.requested = false;
       fixAttempts++;
       state.fixAttempts = fixAttempts;
@@ -3653,7 +3735,9 @@ async function lifecycle(
         // A new attempt after a merged fix, or a re-cut after a conflict: the file's `## Fix attempts` names it.
         const earlier =
           reattempt ??
-          (recutFrom ? { prUrl: recutFrom, at: nowIso(), note: `${recutFrom} conflicted with master and was closed; the fix was re-cut.` } : null);
+          (recutFrom
+            ? { prUrl: recutFrom, at: nowIso(), note: `${recutFrom} conflicted with master and was closed; re-cut ${recutNumber} of ${RECUT_LIMIT}.` }
+            : null);
         const record = {
           repo: input.repo,
           site: input.site,
@@ -3711,6 +3795,8 @@ async function lifecycle(
       let reportConflict = dispatched;
       // Set once the first 30 days ran out (STW-653): the wait goes on with no bound.
       let mergeExpired = false;
+      // Whether this attempt's conflict is the one past the cap (STW-773): read once, at the first conflict.
+      let capped: boolean | null = null;
       mergeWait: for (;;) {
         state.step = 'waiting-merge';
         try {
@@ -3743,9 +3829,16 @@ async function lifecycle(
               merge = reportConflict ? await wait.awaitFixPrMerge(prUrl, { reportConflict: true }) : await wait.awaitFixPrMerge(prUrl);
             }
             if (merge.state !== 'conflicting') break;
+            // The cap's marker (STW-773) is read here, before the close, which runs ahead of the conflict branch
+            // below. Only a child's PR with the limit already spent reads it, so no history reaches the read
+            // without a third conflict, and the answer is kept for the branch.
+            capped ??= child !== null && recutPrs.length >= RECUT_LIMIT && wf.patched(FIX_RECUT_CAP_PATCH);
+            const closeMode = child === null ? null : capped ? 'cap' : 'recut';
             let closed;
             try {
-              closed = await durable(() => writing.closeConflictingFixPr(prUrl));
+              closed = await durable(() =>
+                closeMode ? writing.closeConflictingFixPr(prUrl, closeMode) : writing.closeConflictingFixPr(prUrl),
+              );
             } catch (err) {
               if (wf.isCancellation(err)) throw err;
               // It could not be closed: leave it to a person, and wait on it as before.
@@ -3780,45 +3873,40 @@ async function lifecycle(
 
       if (merge.state === 'conflicting') {
         await release('conflict');
+        if (capped) {
+          // The third conflict for this person's word (STW-773): no re-cut. The finding goes back to approved, so
+          // a `request-fix` passes the gate with no `afterPr`, and the run parks with one notice.
+          const written = await writeBack(prUrl, 'conflicted and was closed');
+          if (written === 'fix') continue attempts;
+          if (written !== 'done') return written;
+          const three = [...recutPrs, prUrl];
+          for (;;) {
+            const moved = await park({
+              kind: 'fix-recut-cap',
+              stage: 'fix',
+              reason: `${three.join(', ')} each conflicted with master and were closed, after ${RECUT_LIMIT} re-cuts for one request.`,
+            });
+            if (typeof moved === 'object') return moved;
+            if (moved === 'fix') continue attempts;
+            wf.log.warn('a resume reached a fix park; parking again', { key: input.key });
+          }
+        }
         recut = true;
         // The child path's alone (STW-762): an Action re-cut keeps its old gate, and a stale value would
         // give a later child a false `afterPr` and a false `## Fix attempts` line.
-        if (child) recutFrom = prUrl;
+        if (child) {
+          recutFrom = prUrl;
+          recutPrs.push(prUrl);
+          recutNumber = recutPrs.length;
+        }
         continue;
       }
 
       if (merge.state === 'closed') {
         await release('closed unmerged');
-        const returned = {
-          repo: input.repo,
-          site: input.site,
-          key: input.key,
-          findingPath: input.findingPath,
-          indexPath: input.indexPath,
-          prUrl,
-          at: nowIso(),
-        };
-        for (;;) {
-          state.step = 'waiting-merge';
-          try {
-            await writing.writeFindingReturned(returned);
-            break;
-          } catch (err) {
-            if (wf.isCancellation(err) || !wf.patched(OPEN_UNTIL_VERIFIED_PATCH)) throw err;
-            const settled = await slowOrPark(
-              'returned',
-              err,
-              () => slowWriting.writeFindingReturned({ ...returned, retryAuth: true }),
-              `${prUrl} closed unmerged, and the finding was not written back to approved`,
-            );
-            if (settled === 'done') break;
-            if (settled === 'fix') {
-              askedAgain(prUrl, `${prUrl} closed unmerged, and the finding was not written back to approved.`);
-              continue attempts;
-            }
-            if (settled !== 'resume') return settled;
-          }
-        }
+        const written = await writeBack(prUrl, 'closed unmerged');
+        if (written === 'fix') continue attempts;
+        if (written !== 'done') return written;
         // A person closed the child's pull request: a "no". The run waits for a person (point 5.5).
         if (child) state.fixClosedUnmerged = true;
         continue;

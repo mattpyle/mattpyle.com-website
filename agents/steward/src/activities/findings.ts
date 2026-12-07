@@ -537,21 +537,30 @@ async function prFiles(repo: string, number: number): Promise<string[]> {
 }
 
 /**
- * Steward's close comment on a conflicting fix PR: what it collided with, and
- * that the fix is re-cut. Pure, for the test.
+ * How a conflicting fix PR is closed. Absent: an Action PR, which a new issue
+ * re-cuts. `recut`: a child's PR, which a new fix attempt re-cuts. `cap`
+ * (STW-773): a child's PR on its third conflict for one person's word, which
+ * nothing re-cuts.
  */
-export function recutComment(siblings: string[], files: string[]): string {
+export type ConflictCloseMode = 'recut' | 'cap';
+
+/**
+ * Steward's close comment on a conflicting fix PR: what it collided with, and
+ * what follows. Pure, for the test. Every form holds {@link RECUT_MARKER}.
+ */
+export function recutComment(siblings: string[], files: string[], mode?: ConflictCloseMode): string {
   const on = files.length > 0 ? `, on ${files.map((f) => '`' + f + '`').join(', ')}` : '';
   const withWhat =
     siblings.length > 0
       ? `It conflicts with \`master\` since ${siblings.join(', ')} merged${on}.`
       : 'It conflicts with `master` since another change merged.';
-  return [
-    RECUT_MARKER,
-    `Steward closed this PR. ${withWhat}`,
-    '',
-    'The fix is re-cut: a new issue opens for the same finding once no in-flight fix names its files, and its PR is cut from the new `master`.',
-  ].join('\n');
+  const after =
+    mode === 'cap'
+      ? 'Steward has re-cut this fix twice for this request, so it does not re-cut it a third time. The finding goes back to approved and its run is parked until a person asks for a new fix attempt.'
+      : mode === 'recut'
+        ? 'The fix is re-cut: a new fix attempt is cut from the new `master`.'
+        : 'The fix is re-cut: a new issue opens for the same finding once no in-flight fix names its files, and its PR is cut from the new `master`.';
+  return [RECUT_MARKER, `Steward closed this PR. ${withWhat}`, '', after].join('\n');
 }
 
 /**
@@ -561,12 +570,15 @@ export function recutComment(siblings: string[], files: string[]): string {
  * different paths, so the dispatcher never saw them as related. The search
  * reads the PRs merged into the same base since this one opened, up to
  * {@link SIBLING_CANDIDATES}, and keeps those that change a file this one
- * changes. None found still closes, with a comment that says so.
+ * changes. None found still closes, with a comment that says so. `mode` picks
+ * the comment's last paragraph ({@link ConflictCloseMode}); an activity's input
+ * is not compared at replay, so a history that scheduled this with the PR alone
+ * replays as it ran.
  *
  * Safe to retry: a PR already closed is left alone, and the comment is posted
  * once, told by its hidden marker.
  */
-export async function closeConflictingFixPr(prUrl: string): Promise<CloseConflictingFixPrResult> {
+export async function closeConflictingFixPr(prUrl: string, mode?: ConflictCloseMode): Promise<CloseConflictingFixPrResult> {
   const pr = parsePrUrl(prUrl);
   if (!pr) throw ApplicationFailure.nonRetryable(`${prUrl} is not a pull request URL.`, 'FindingMalformed');
   const data = await gh(`/repos/${pr.repo}/pulls/${pr.number}`);
@@ -596,7 +608,7 @@ export async function closeConflictingFixPr(prUrl: string): Promise<CloseConflic
   if (!comments.some((c) => (c.body ?? '').includes(RECUT_MARKER))) {
     await gh(`/repos/${pr.repo}/issues/${pr.number}/comments`, {
       method: 'POST',
-      body: JSON.stringify({ body: recutComment(siblings, files) }),
+      body: JSON.stringify({ body: recutComment(siblings, files, mode) }),
     });
   }
   await gh(`/repos/${pr.repo}/pulls/${pr.number}`, { method: 'PATCH', body: JSON.stringify({ state: 'closed' }) });

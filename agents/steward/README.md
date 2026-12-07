@@ -100,7 +100,7 @@ that's the property being dogfooded here, on a low-stakes, real target.
   run at stage `fix`, with one notice issue on the site's repository (none for a cancel by a person); the
   park takes `steward finding fix` or a rejection, reads the finding once a day, and ends `closed` when the
   file is decided. Nothing starts a new attempt by itself. A child's PR closed unmerged waits for
-  `steward finding fix`; a conflicting one is closed and re-cut, the new child given the closed PR.
+  `steward finding fix`; a conflicting one is closed and re-cut, the new child given the closed PR, at most twice for each person's word. The third conflict closes the PR with a comment, writes the finding back to approved and parks at `fix` with the kind `fix-recut-cap` and one notice; `steward finding fix` then starts a new attempt and the count again.
   `steward finding status` names the child, which a person cancels to stop a fix. Once the fix PR is open, the run
   reads the block and, at step `testing-preview`, waits up to 30 minutes for the PR head's Vercel
   `Preview` deployment, runs the checks against it with the bypass secret, and posts the expected
@@ -119,7 +119,7 @@ that's the property being dogfooded here, on a low-stakes, real target.
   `waiting-slot`. A fix that names a path an in-flight fix names waits until that fix is live, so
   its PR is cut from the new `master`; fixes that share no path run side by side. Every exit from
   the fix loop releases the slot. A dispatched PR that GitHub computes as conflicting is closed with
-  a comment naming the sibling PR and re-cut under a new issue. `steward finding status` names the
+  a comment naming the sibling PR and re-cut under a new issue (a child's PR is re-cut as a new fix attempt, capped as above). `steward finding status` names the
   path and the fix a waiting run is behind, and `steward finding list` tags it.
 - **`fixFindingWorkflow`**: the fixer, one execution per approved finding (`fix/<site>/<key>`),
   started as a child of a `'resolved'` `findingWorkflow`, or alone by `steward finding fix <key>` for
@@ -159,8 +159,8 @@ that's the property being dogfooded here, on a low-stakes, real target.
   the commit and says the checks are not known. The proof mode and its `fix-proof` verb are gone (STW-762); a
   closed proof run's `proof` flag is read past, and the run replays the same commands.
 
-  The park stage `fix` has eight kinds (`fix-checks-failed`, `fix-refused`, `fix-no-change`,
-  `fix-agent-failed`, `fix-publish-refused`, `fix-failed`, `fix-cancelled`, `fix-base-red`). `openFixNotice`
+  The park stage `fix` has nine kinds (`fix-checks-failed`, `fix-refused`, `fix-no-change`,
+  `fix-agent-failed`, `fix-publish-refused`, `fix-failed`, `fix-cancelled`, `fix-base-red`, `fix-recut-cap`). `openFixNotice`
   (on `steward-findings`) opens one GitHub issue on the site's repository for each attempt that parked, found
   again on a retry by its own marker; for `fix-base-red` it opens one for the site, however many findings wait.
   The notice holds the finding's key and title, the kind and one line of reason, a link to the finding file

@@ -85,7 +85,9 @@ export function parkHoldLine(run: Pick<FindingRunView, 'open' | 'step' | 'parked
         : run.parked.stage === 'settings'
           ? "Parked at the site's settings read"
           : run.parked.stage === 'fix'
-            ? 'Parked at its fix attempt, which ended with no pull request'
+            ? run.parked.kind === 'fix-recut-cap'
+              ? 'Parked at its fix attempt, whose conflicting pull request was closed and not re-cut'
+              : 'Parked at its fix attempt, which ended with no pull request'
             : `Parked at ${run.parked.stage}`;
     return `${where}: ${run.parked.reason} ${run.parked.moves}`;
   }

@@ -152,6 +152,34 @@ test('with no sibling found the comment still says why it closed', () => {
   assert.match(recutComment([], []), /It conflicts with `master` since another change merged\./);
 });
 
+test('the close comment says what follows, by how the PR is closed, and every form keeps the marker (STW-773)', () => {
+  const action = recutComment([SIBLING], []);
+  assert.match(action, /a new issue opens for the same finding/, 'an Action PR keeps its text');
+  assert.equal(recutComment([SIBLING], [], undefined), action);
+  const recut = recutComment([SIBLING], [], 'recut');
+  assert.match(recut, /a new fix attempt is cut from the new `master`\.$/);
+  assert.doesNotMatch(recut, /a new issue opens/);
+  const cap = recutComment([SIBLING], [], 'cap');
+  assert.match(cap, /re-cut this fix twice for this request, so it does not re-cut it a third time/);
+  assert.doesNotMatch(cap, /a new issue opens|The fix is re-cut/);
+  for (const comment of [action, recut, cap]) {
+    assert.match(comment, /^<!-- steward:recut -->\n/);
+    assert.match(comment, /It conflicts with `master` since https:\/\/github\.com\/.+\/pull\/401 merged\./);
+  }
+});
+
+test('the mode picks the comment closeConflictingFixPr posts, and a retry on any mode posts nothing twice (STW-773)', async () => {
+  for (const mode of ['recut', 'cap'] as const) {
+    const state = { closed: false };
+    const calls = scriptGitHub(conflictRoutes(state));
+    await closeConflictingFixPr(PR, mode);
+    assert.equal(calls.find((c) => c.method === 'POST')?.body.body, recutComment([SIBLING], ['public/.well-known/mcp-server'], mode), mode);
+    const again = scriptGitHub(conflictRoutes({ closed: false }, [{ body: recutComment([SIBLING], [], mode) }]));
+    await closeConflictingFixPr(PR, mode);
+    assert.equal(again.filter((c) => c.method === 'POST').length, 0, `${mode}: the marker is kept`);
+  }
+});
+
 // ---------------------------------------------------------------------------
 // The slot request
 // ---------------------------------------------------------------------------
