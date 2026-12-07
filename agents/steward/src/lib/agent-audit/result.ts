@@ -21,7 +21,7 @@
  * label them, or to lay them out — misreads the new document rather than merely
  * missing a row, which is the line this constant exists to mark.
  *
- * Decision classes (2026-08-18) did **not** move it, deliberately. `decisionClass`
+ * Decision classes did **not** move it, deliberately. `decisionClass`
  * on a check and `decisionClasses` on the document are both optional additions: a
  * v2 reader that has never heard of either reads the document exactly as it read
  * the last one. Moving the number instead would have told every such reader that
@@ -188,7 +188,7 @@ export interface CheckResult {
  * A verdict about the **audit**, never about the site: every statement about the
  * site is a check. It exists because a deep audit can complete, and can be
  * assembled into a document that reads as finished, while the browser half of it
- * produced nothing — observed 2026-08-15, and the reason `report-shape.ts` holds
+ * produced nothing, and the reason `report-shape.ts` holds
  * the predicate rather than assembly holding it inline.
  *
  * - `clean` — the run produced what it set out to produce.
@@ -389,8 +389,8 @@ export function stripControlChars(text: string): string {
  * order is the whole correctness of this function. `stripControlChars` deletes
  * `\n` and `\r` outright, so stripping first left nothing for the collapse to
  * turn into a space and the text on either side of a line break fused:
- * temporal.io's two-line robots.txt was quoted as one malformed line in the
- * 2026-08-16 deep report. Collapsing first turns each run of whitespace into one
+ * temporal.io's two-line robots.txt was quoted as one malformed line in a deep
+ * report. Collapsing first turns each run of whitespace into one
  * space, and the strip then has only the genuinely dangerous characters left to
  * remove — `\x1b` is not whitespace, which is why it still has to run at all.
  *

@@ -76,12 +76,9 @@ export const AUDIT_AGENT_TOKEN = 'steward-audit';
 /**
  * The name every report puts on itself, and it is the agent token rather than a second string.
  *
- * It was `steward audit-url` until 2026-09-06, which is the CLI verb that produces a report and
- * not the thing that fetched anybody's site. That was harmless while the only reader was whoever
- * typed the verb. It stopped being harmless when /audit shipped: a stranger now finds
- * `steward-audit` in their access log, follows the URL in the User-Agent, runs an audit of their
- * own site, and reads a footer naming something they have never heard of. The one string they had
- * to match on is the one string the report did not print.
+ * A stranger who finds `steward-audit` in an access log follows the URL in the User-Agent, runs an
+ * audit of their own site, and reads a footer. The footer must name the string they matched on, not
+ * the CLI verb `steward audit-url` that produces the report.
  *
  * Derived rather than copied, so the two cannot drift: the auditor is one thing with one name
  * everywhere it identifies itself, which is the rule the User-Agent, the robots token and the MCP
@@ -730,7 +727,7 @@ const LINK_SCAN_MAX = 2000;
  * and is discarded.
  *
  * Two things here are about cost rather than about markdown, both from CodeQL
- * js/polynomial-redos on 2026-08-17. The input is a list item out of somebody
+ * js/polynomial-redos. The input is a list item out of somebody
  * else's llms.txt, reached through the public /mcp `audit_site` tool, so it is
  * genuinely uncontrolled and a line that never matches is the case that matters.
  *

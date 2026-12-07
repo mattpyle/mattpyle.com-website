@@ -68,7 +68,7 @@ const MIN_PAGE_BUDGET_MS = 20_000;
 
 /**
  * The input, the progress shape and the state a query answers with all live in
- * `lib/agent-audit/deep-contract.ts` since 2026-08-15, and are re-exported here
+ * `lib/agent-audit/deep-contract.ts`, and are re-exported here
  * so every existing importer of this module is unchanged.
  *
  * They moved because they stopped being this workflow's private business: the

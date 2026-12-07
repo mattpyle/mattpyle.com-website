@@ -36,13 +36,13 @@ import {
  * The **hosted** worker: one process, six queues, and a checkout only for a fix attempt's Work.
  *
  * `STEWARD_WORKER_ROLE=public` starts the same image as the uncredentialed public-audit
- * worker instead: two queues, one workflow, no GitHub credential (`worker-role.ts`, STW-610).
+ * worker instead: two queues, one workflow, no GitHub credential (`worker-role.ts`).
  *
- * The third queue, `steward-findings` (2026-09-12), follows the second's shape
+ * The third queue, `steward-findings`, follows the second's shape
  * and is described where it is created in `main()`.
- * The fourth, `steward-findings-watch` (stage 4, 2026-11-25), runs `watchFinding`
+ * The fourth, `steward-findings-watch`, runs `watchFinding`
  * alone with a cap of one and no workflow bundle.
- * The fifth, `steward-findings-checks` (STW-716), runs `runFindingChecks` alone
+ * The fifth, `steward-findings-checks`, runs `runFindingChecks` alone
  * with a cap of two and no workflow bundle, so a browser check never holds a
  * slot on `steward-findings`.
  *
@@ -94,7 +94,7 @@ import {
  */
 
 const workflowsPath = fileURLToPath(new URL('./workflows/index.ts', import.meta.url));
-/** The public role's bundle: `auditSiteWorkflow` alone (STW-610). */
+/** The public role's bundle: `auditSiteWorkflow` alone. */
 const publicWorkflowsPath = fileURLToPath(new URL('./workflows/public-audit.ts', import.meta.url));
 
 /**
@@ -247,7 +247,7 @@ async function main() {
   // Before the first poll; see the same guard in `worker.ts`.
   const lighthouse = assertLighthouseMatchesLock(REPO_ROOT);
   // The public role holds no GitHub credential and refuses to start beside one
-  // (STW-610, `worker-role.ts`). It also skips the monitoring warnings: it has no
+  // (`worker-role.ts`). It also skips the monitoring warnings: it has no
   // scorecard to ping about and no Cloud usage to sample.
   let githubApp = 'none (public role)';
   if (isPublic) {
@@ -256,7 +256,7 @@ async function main() {
     githubApp = await assertPublishCredentials();
   }
   // Before the first `NativeConnection` or `Worker`. Without it the SDK writes
-  // to stderr, which Railway tags as `error` (STW-549, `lib/temporal-logger.ts`).
+  // to stderr, which Railway tags as `error` (`lib/temporal-logger.ts`).
   // The kind is the metrics tag that tells the two roles' series apart.
   const runtime = installTemporalRuntime(isPublic ? 'public' : 'hosted');
   if (!isPublic) warnIfUnmonitored();
@@ -342,11 +342,11 @@ async function main() {
   // The watch queue (stage 4): `watchFinding` alone, capped at one, with no
   // workflow bundle. The public role has none.
   const watchWorker = watch ? await createWorker(watch) : undefined;
-  // The checks queue (STW-716): `runFindingChecks` alone, capped at two, with
+  // The checks queue: `runFindingChecks` alone, capped at two, with
   // no workflow bundle, so a browser check never holds a findings slot. The
   // public role has none.
   const checksWorker = checks ? await createWorker(checks) : undefined;
-  // The fix queue (STW-756): `fixWork` alone, capped at one, with no workflow
+  // The fix queue: `fixWork` alone, capped at one, with no workflow
   // bundle. The public role has none. Before it polls, the cleanup Work runs at
   // its end: a worker process that died can leave Claude Code running as
   // `fixer` with the model key, and its clone on the disk.
@@ -372,7 +372,7 @@ async function main() {
     github: githubApp,
     activityConcurrency: audit.maxConcurrentActivityTaskExecutions,
     fastActivityConcurrency: fast.maxConcurrentActivityTaskExecutions,
-    // The Temporal SDK's own metrics, pushed to Grafana Cloud (STW-552).
+    // The Temporal SDK's own metrics, pushed to Grafana Cloud.
     sdkMetrics: sdkMetricsState(process.env),
   };
   log.info(

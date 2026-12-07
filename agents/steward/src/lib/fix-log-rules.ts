@@ -46,8 +46,8 @@ export const entryPath = (key: string): string => `${ENTRIES_PATH}/${entryFile(k
 /**
  * The slug the brief derives from a title: lower case, words joined by hyphens. An
  * apostrophe joins its word ("site's" gives `sites`); every other run of characters that
- * is not a letter or a digit is one hyphen. It reproduces 75 of the 78 entries of
- * 2026-11-27; the other three were set by hand and stay as they are.
+ * is not a letter or a digit is one hyphen. It reproduces 75 of the first 78
+ * entries; the other three were set by hand and stay as they are.
  */
 export function slugFromTitle(title: string): string {
   return title
@@ -317,7 +317,6 @@ export interface RuleFailure {
 const words = (s: string): number => s.trim().split(/\s+/).filter(Boolean).length;
 const OCCURRENCE_LABEL = /\b(occurrences?|copies|instances|count) of\b/i;
 
-/** One sentence of a text: where it sits in the text, and what it says. */
 export interface Sentence {
   start: number;
   end: number;
@@ -330,7 +329,6 @@ function codeMasked(text: string): string {
   return text.replace(/```[\s\S]*?```/g, blank).replace(/`[^`\n]*`/g, blank);
 }
 
-/** A word that ends in a full stop without ending the sentence. */
 const ABBREVIATION = /(?:^|[\s(])(?:e\.g|i\.e|vs|cf)$/i;
 
 /**
@@ -370,12 +368,10 @@ export function sentences(source: string): Sentence[] {
   return out;
 }
 
-/** The words of a sentence, without a list marker or a heading mark. */
 export function sentenceWords(sentence: string): number {
   return words(sentence.replace(/^(?:#+|[-*+]|\d+[.)])\s+/, ''));
 }
 
-/** The sentences of 20 words or more in a text. */
 export function longSentences(text: string): Array<Sentence & { words: number }> {
   return sentences(text)
     .map((s) => ({ ...s, words: sentenceWords(s.text) }))
@@ -416,7 +412,7 @@ const SITE_PATH = /(^|[\s(“"'‘])(\/[A-Za-z0-9_.-][^\s,;:)”"'’]*)/g;
 const REPO_PATH = /(^|[\s(“"'‘])([A-Za-z0-9_-]+\/(?:[\w.-]+\/)*[\w-]+\.[A-Za-z]{1,6})\b/g;
 
 /**
- * The paths a story holds outside backticks (STW-710): site paths and
+ * The paths a story holds outside backticks: site paths and
  * repository paths with a folder. A plain file name such as `llms.txt` is the
  * name of a thing, and a URL is a link, so neither counts. Code spans, fenced
  * blocks and link targets are left out first. The story only: the title and the

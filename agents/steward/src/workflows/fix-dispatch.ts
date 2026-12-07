@@ -17,7 +17,7 @@ import {
  * fixes and the repository paths each one's finding names, and grants a fix
  * its slot only when no in-flight fix names one of the same paths.
  *
- * **Why it exists.** On 2026-10-29 thirteen verdicts landed in one commit and
+ * **Why it exists.** Once, thirteen verdicts landed in one commit and
  * thirteen fix issues opened in fifteen seconds, each PR cut from the same
  * `master`. Two pairs edited the same file and conflicted once a sibling
  * merged. Serialising every fix would cost a day per fifteen; serialising only

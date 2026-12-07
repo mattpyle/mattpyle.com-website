@@ -45,8 +45,8 @@ import {
  * 4. A new run gets the file's verdict with source `file`, so it writes nothing.
  * 5. `fix` is sent only once the run reports `waiting-fix`, so it never races
  *    the verdict (finding-early-fix-signal). A run parked after its fix PR
- *    (STW-653) takes it at once, for a new attempt in the same run.
- * 6. Since STW-653 the request is the `request-fix` Update, not the `fix`
+ *    takes it at once, for a new attempt in the same run.
+ * 6. The request is the `request-fix` Update, not the `fix`
  *    Signal: a run that refuses it says why, and {@link FixRefused} carries
  *    that sentence. The Signal stays in the workflow for older callers.
  *
@@ -87,13 +87,13 @@ export interface FindingFixDeps {
 /**
  * What `steward finding approve` prints after an approved verdict on a run that
  * may stay open. The run reads the site's stop point, its `auto_fix` flag and
- * the fixer's gate itself, after it answers (STW-645), so this line says what
+ * the fixer's gate itself, after it answers, so this line says what
  * may happen, not what will. `autoFix` is the flag as the CLI read it at the
  * approve: with it the run starts the fix child on its own when the gate
  * accepts the finding, and without it the run waits at `waiting-fix`.
  */
 export function approvedNextStep(key: string, autoFix: boolean): string {
-  // STW-589: the run measures the checks on production first.
+  // The run measures the checks on production first.
   const first =
     'The run reads the site\'s settings now and may go on: it measures the checks on production first, and resolves the finding with no fix if all pass.';
   return autoFix
@@ -120,13 +120,13 @@ export interface FixRequested {
   /** The run's `fixAttempts` before the signal, so {@link followFix} knows the new attempt. */
   priorAttempts: number;
   /**
-   * The run's issue before the signal. On a worker older than STW-742, which
-   * sets no `issueAttempt`, an unchanged URL is the last attempt's issue.
+   * The run's issue before the signal. On a worker that sets no
+   * `issueAttempt`, an unchanged URL is the last attempt's issue.
    */
   priorIssueUrl: string | null;
   /** The run's PR before the signal, so the last attempt's is never taken for this one's. */
   priorPrUrl?: string | null;
-  /** The run's fix child before the signal (STW-762), so the last attempt's is never reported for this one's. */
+  /** The run's fix child before the signal, so the last attempt's is never reported for this one's. */
   priorFixWorkflowId?: string | null;
 }
 
@@ -276,7 +276,7 @@ export async function requestFix(deps: FindingFixDeps, site: string, key: string
 
   const deadline = Date.now() + waitMs;
   let state = await queryState(lifecycle, deadline, pollMs);
-  // `reading-settings` (STW-645) and `measuring` (STW-589) are the run at its verdict; the loop below waits them out.
+  // `reading-settings` and `measuring` are the run at its verdict; the loop below waits them out.
   if (
     state.step !== 'waiting-verdict' &&
     state.step !== 'reading-settings' &&
@@ -295,7 +295,7 @@ export async function requestFix(deps: FindingFixDeps, site: string, key: string
   }
   while (state.step !== 'waiting-fix' && state.step !== 'parked') {
     if (state.step === 'done' && state.verdict?.status === 'approved' && state.verdictMeasure) {
-      // STW-589: every check passed at the verdict, and the run resolved the finding.
+      // Every check passed at the verdict, and the run resolved the finding.
       throw new FixRefused(`${id} resolved the finding at its verdict (${state.verdictMeasure}), so there is nothing to fix.`);
     }
     if (state.step === 'done' || state.verdict?.status === 'rejected') {
@@ -338,7 +338,7 @@ export interface FixFollowed {
   /** Null only when `queued` or `running` is set. */
   prUrl: string | null;
   /**
-   * The fix child still running at the wait's end (STW-762), with its ID. Not a
+   * The fix child still running at the wait's end, with its ID. Not a
    * failure: the base check can wait three days for a green `master`, and Work
    * up to three hours. `steward finding status` follows it from here.
    */
@@ -351,8 +351,8 @@ export interface FixFollowed {
   queued?: boolean;
   /**
    * True when the run holds this attempt's PR at `fixing`: the PR is open and
-   * `writeFindingFix` is still writing its record, which can retry for days
-   * (STW-680). The run waits for the merge once the write lands.
+   * `writeFindingFix` is still writing its record, which can retry for days.
+   * The run waits for the merge once the write lands.
    */
   recording?: boolean;
 }
@@ -389,7 +389,7 @@ export async function followFix(
   for (;;) {
     const state = await queryState(requested.lifecycle, deadline, pollMs);
     if ((state.fixAttempts ?? 0) > requested.priorAttempts) {
-      // Since STW-742 a new attempt can comment on the same issue, so the
+      // A new attempt can comment on the same issue, so the
       // attempt that last posted to it tells this attempt's issue from the last.
       const ours =
         state.issueAttempt === undefined
@@ -399,7 +399,7 @@ export async function followFix(
         reported = state.issueUrl;
         onIssue(state.issueUrl, state.issueCommented === true);
       }
-      // The fix child of this attempt (STW-762), once the run names a new one.
+      // The fix child of this attempt, once the run names a new one.
       const child = state.fixWorkflowId ?? null;
       if (child && child !== (requested.priorFixWorkflowId ?? null) && child !== reportedChild) {
         reportedChild = child;
@@ -415,7 +415,7 @@ export async function followFix(
         await sleep(pollMs);
         continue;
       }
-      // The fix child's attempt parked with no pull request (STW-762): `state.prUrl` can be an earlier attempt's.
+      // The fix child's attempt parked with no pull request: `state.prUrl` can be an earlier attempt's.
       if (state.step === 'parked' && state.parked?.stage === 'fix') {
         const notice = state.parked.noticeUrl ? ` Its notice: ${state.parked.noticeUrl}.` : '';
         throw new Error(`The fix parked (${state.parked.kind}): ${state.parked.reason}${notice} The fix child was ${state.fixWorkflowId ?? 'not named'}.`);
@@ -424,7 +424,7 @@ export async function followFix(
         if (!state.prUrl) throw new Error(`${id} is ${state.step} with no PR.`);
         return { issueUrl: state.issueUrl ?? null, prUrl: state.prUrl };
       }
-      // This attempt's PR, known before its record is written (STW-680).
+      // This attempt's PR, known before its record is written.
       if (state.prUrl && state.prUrl !== (requested.priorPrUrl ?? null)) {
         return { issueUrl: state.issueUrl ?? null, prUrl: state.prUrl, recording: true };
       }

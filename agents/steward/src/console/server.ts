@@ -19,7 +19,7 @@ import { renderMessage } from './message-page.js';
 
 /**
  * `steward console`: a page the Steward CLI serves on 127.0.0.1 while it runs.
- * `/findings` is the first page (findings-dashboard design, 2026-10-31).
+ * `/findings` is the first page.
  *
  * **The page.** `/findings` is static HTML with one stylesheet (`/findings.css`)
  * and one script (`/findings.js`) from `assets/`, read once at start. The script

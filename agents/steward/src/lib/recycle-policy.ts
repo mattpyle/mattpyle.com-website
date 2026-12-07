@@ -66,7 +66,7 @@ export const BROWSER_ACTIVITY_TYPES: ReadonlySet<string> = new Set([
   'runFindingChecks',
   // Stage 4: a watching finding run's daily measurement, which runs the checks.
   'watchFinding',
-  // A fix attempt's Work (STW-756): the agent's `npm run look` launches Chromium.
+  // A fix attempt's Work: the agent's `npm run look` launches Chromium.
   'fixWork',
 ]);
 

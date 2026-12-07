@@ -31,9 +31,9 @@ import { scorecardRunShape, type RunShape, type ScorecardMergeShape, type Scorec
  * A sibling of `reviewPost`, not a variant — see spec §2. It does not read
  * `buildAndAuditDraft`'s numbers or reuse its thresholds. The one pull request
  * it merges is the one the run itself opened, under the conditions of the merge
- * leg below (design rule 2, as amended by STW-571 and STW-614).
+ * leg below (design rule 2, as amended).
  *
- * ## The merge leg (STW-571)
+ * ## The merge leg
  *
  * Design rule 2 changed: after the run is published and archived, Steward waits
  * for the run-log pull request's checks and merges it. The leg sits behind
@@ -43,7 +43,7 @@ import { scorecardRunShape, type RunShape, type ScorecardMergeShape, type Scorec
  * timeout or a thrown error leaves the pull request open and sends a second,
  * failing ping. It does not fail the workflow: the run and its archive are good.
  *
- * ## One pull request a night, archive included (STW-614, 2026-11-15)
+ * ## One pull request a night, archive included
  *
  * Three changes, each behind its own marker, each read only on the path it
  * changes, so a run on any other path records nothing new:
@@ -64,7 +64,7 @@ import { scorecardRunShape, type RunShape, type ScorecardMergeShape, type Scorec
  *    the archive path to `mergeScorecardPr` as the one extra file the diff may
  *    hold. A run that opens no pull request still calls `archiveScorecardRun`.
  *
- * **Which histories lack them.** Every history recorded before 2026-11-15 lacks
+ * **Which histories lack them.** Every history recorded before them lacks
  * all three. `scorecard-nightly-noop-pre.bin` is a scheduled unchanged run and
  * lacks the first: it replays to its `no-op`. `scorecard-unhealthy-merged-pre.bin`
  * published with a failed page and lacks the second and third: it replays
@@ -73,7 +73,7 @@ import { scorecardRunShape, type RunShape, type ScorecardMergeShape, type Scorec
  * their archive call. A history recorded after the change holds a marker only
  * where its run took that path.
  *
- * ## An outage is waited out (STW-680)
+ * ## An outage is waited out
  *
  * `resolveAuditUrls`, `resolveRunStamp`, `readPublishedScorecard`,
  * `readScorecardPrChecks` and `mergeScorecardPr` have no attempt limit: 2
@@ -86,7 +86,7 @@ import { scorecardRunShape, type RunShape, type ScorecardMergeShape, type Scorec
  * `lib/scorecard-schedule.ts`), caps the whole, and the server ends a run there
  * with no ping.
  *
- * `archiveScorecardRun` joined them under STW-717: a retry finds the record an
+ * `archiveScorecardRun` joined them: a retry finds the record an
  * earlier attempt committed and writes no second one. `publishScorecardRun`
  * keeps one attempt, because a second run of it is not safe.
  *
@@ -107,8 +107,7 @@ import { scorecardRunShape, type RunShape, type ScorecardMergeShape, type Scorec
 // reason review-post.ts does it: config.ts touches `node:path` and
 // `process.env`, neither available in the workflow sandbox.
 //
-// **One queue, and it is the hosted one** (2026-08-14, always-on-audit-worker
-// card leg 2b). Every activity this workflow schedules now reaches the site over
+// **One queue, and it is the hosted one.** Every activity this workflow schedules now reaches the site over
 // the network and the repository over the GitHub API, so none of them needs a
 // checkout, so all of them can run in a container. That is the whole point: the
 // Schedule moved to Temporal Cloud, where the server never misses a firing, and
@@ -152,7 +151,7 @@ export const MIXED_LIGHTHOUSE_PATCH = 'scorecard-mixed-lighthouse-refusal';
  *
  * The committed `scorecard-dry-run.json` fixture holds no page under 95 (every
  * Performance score in it is 98 to 100), so it replays green with or without the
- * guard. Probe, 2026-10-29: with the guard deleted, that replay still passed.
+ * guard. Probe: with the guard deleted, that replay still passed.
  * The fixture therefore cannot prove this marker. The workflow tests in
  * `tests/workflows/scorecard-audit.test.ts` cover the re-check path instead.
  */
@@ -168,7 +167,7 @@ export const PERFORMANCE_RECHECK_PATCH = 'scorecard-performance-recheck';
 export const SCORECARD_AUTO_MERGE_PATCH = 'scorecard-auto-merge';
 
 /**
- * The `patched` marker of the nightly publish (STW-614): a scheduled `pr`-mode
+ * The `patched` marker of the nightly publish: a scheduled `pr`-mode
  * run whose scores match the published run now calls `publishScorecardRun`,
  * where it used to go straight to the archive. It is read only when
  * `decidePublish` has returned `no-op` for such a run, so a run with a change to
@@ -178,7 +177,7 @@ export const SCORECARD_AUTO_MERGE_PATCH = 'scorecard-auto-merge';
 export const NIGHTLY_PUBLISH_PATCH = 'scorecard-nightly-publish';
 
 /**
- * The `patched` marker of the held pull request (STW-614): a run that publishes
+ * The `patched` marker of the held pull request: a run that publishes
  * with a failed page no longer reaches the merge leg. It is read before the
  * publish call, and only when the run is about to publish and its shape is
  * unhealthy. A history without it replays its check reads and its merge;
@@ -187,8 +186,8 @@ export const NIGHTLY_PUBLISH_PATCH = 'scorecard-nightly-publish';
 export const HOLD_UNHEALTHY_PATCH = 'scorecard-hold-unhealthy';
 
 /**
- * The `patched` marker of the archive record in the run's pull request
- * (STW-614): a run that publishes no longer calls `archiveScorecardRun`. It is
+ * The `patched` marker of the archive record in the run's pull request:
+ * a run that publishes no longer calls `archiveScorecardRun`. It is
  * read before the publish call, and only when the run is about to publish in
  * `pr` mode. A history without it replays its separate archive call;
  * `scorecard-nightly-merged-pre.bin` is one.
@@ -357,7 +356,7 @@ const light = {
  * The per-page audit. A background heartbeat pump inside the activity keeps the
  * channel alive through a multi-ten-second Chrome + Lighthouse + axe run.
  *
- * On the audit queue rather than `steward-heavy` since 2026-08-14. It always
+ * On the audit queue rather than `steward-heavy`. It always
  * measured the *live* site rather than the working copy, so the only thing it
  * ever needed from the local machine was a browser, and the hosted image has one.
  */
@@ -462,7 +461,7 @@ async function recheckLowPerformance(
 }
 
 /**
- * The alerting leg (audit-stack-alerting-and-monitoring card, 2026-08-15).
+ * The alerting leg.
  *
  * Wrapped around the run rather than appended to it, because the failure this
  * exists to catch is not only a bad result: it is *no* result. Three paths, and
@@ -485,7 +484,7 @@ async function recheckLowPerformance(
  *    run reports itself exactly as it always did — the alert reads the record,
  *    it does not change it.
  *
- * The action-usage check (temporal-cloud-usage-alerting card, 2026-09-06) rides
+ * The action-usage check rides
  * on the scheduled run and runs **first**, for a reason particular to what it
  * measures: it samples one minute of the namespace's own action rate, and by
  * the time the fan-out is running, the busiest thing in that minute is this
@@ -508,7 +507,7 @@ async function recheckLowPerformance(
  * (`Activity machine does not handle this event: WorkflowExecutionCompleted`).
  * With the marker the old history reads `patched` as false and ends where it did.
  *
- * ## Replay: the removed credential check (2026-11-08)
+ * ## Replay: the removed credential check
  *
  * The scheduled branch used to call a credential-date activity after
  * `checkActionUsage`. It no longer does, and the removal carries no `patched`
@@ -721,7 +720,7 @@ async function runScorecardAudit(input: ScorecardAuditInput): Promise<RanScoreca
         }
       : { url: p.url, scores: {}, axeViolations: 0 },
   );
-  // The reading budget (2026-10-22): a field `auditLiveUrl` added to its result,
+  // The reading budget: a field `auditLiveUrl` added to its result,
   // folded here into the record and the per-page detail. Pure, and no command:
   // a history recorded before the field existed replays with every page's
   // `readingBudget` absent, this returns `undefined`, and the record omits it,
@@ -782,7 +781,7 @@ async function runScorecardAudit(input: ScorecardAuditInput): Promise<RanScoreca
               'measurement of the site; no run-log PR',
           }
         : decidePublish({ iso, metrics, scope, tools }, published, input.maxAgeDays);
-  // The nightly publish (STW-614). `decidedByGate` is true when `decidePublish`
+  // The nightly publish. `decidedByGate` is true when `decidePublish`
   // made the call above, so the two refusals keep their `no-op`. Short-circuit:
   // `patched` is read only for a scheduled `pr`-mode run that would otherwise
   // publish nothing. See NIGHTLY_PUBLISH_PATCH.
@@ -808,7 +807,7 @@ async function runScorecardAudit(input: ScorecardAuditInput): Promise<RanScoreca
   };
 
   // Read off `perPage`, which still carries each page's `ok`, before the
-  // summary above flattens it. Computed before the publish step since STW-614,
+  // summary above flattens it. Computed before the publish step,
   // because the publish step asks whether the run is healthy. Pure: no command.
   const shapeInput: ScorecardShapeInput = {
     pages: perPage.map((p) => ({

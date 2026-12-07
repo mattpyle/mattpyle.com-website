@@ -20,7 +20,7 @@
  * ## Four fixed signals, one per-site family, one transport
  *
  * The transport is an external dead-man's-switch service (healthchecks.io),
- * authorised on the card 2026-08-15, because nothing else in this stack can send
+ * chosen because nothing else in this stack can send
  * an email. Each signal is one check there:
  *
  * | Signal | Means | Pinged by |
@@ -73,7 +73,7 @@ export function findingsRecheckSignal(site: string): FindingsRecheckSignal {
  * The slug each fixed signal pings, which is also the check's name in the service's
  * dashboard. Slugs rather than per-check UUIDs so the whole transport is **one**
  * configuration value (`STEWARD_HEALTHCHECK_BASE`, a project ping key) in the
- * two places it has to be set. `action-usage`, added 2026-09-06, is the proof:
+ * two places it has to be set. `action-usage` is the proof:
  * it cost a row here and no new transport configuration at all. The check has to
  * be created in the service under the same slug, though — the code never creates
  * one on the fly (`lib/health-ping.ts`), so a new row here is half a change.
@@ -132,7 +132,7 @@ export interface ScorecardShapeInput {
   merge?: ScorecardMergeShape;
   /**
    * Set when the run opened its pull request and held it for a person, because
-   * the run itself is unhealthy (STW-614). The summary then names the pull
+   * the run itself is unhealthy. The summary then names the pull
    * request, so one report carries both the cause and where to look.
    */
   held?: { prUrl: string };
@@ -164,7 +164,7 @@ export type ScorecardMergeShape =
  *    opens no run-log PR and this rule says so in the summary.
  *
  * A partial failure keeps its wording, because that run may still open a PR.
- * Since STW-614 the workflow holds that PR open and sets `held`, and the summary
+ * The workflow holds that PR open and sets `held`, and the summary
  * says so.
  */
 export function scorecardRunShape(input: ScorecardShapeInput): RunShape {
@@ -321,10 +321,10 @@ export interface DeepAuditShapeInput {
  * refuses the auditor, legitimately has nothing to render, and the report says
  * so. Zero rendered from a sample the run chose means the browser half of the
  * audit produced nothing while the document still reads as finished, which is
- * exactly the 2026-08-15 failure.
+ * exactly the failure this rule exists for.
  *
- * **The predicate is `report-shape.ts`'s, not a second copy of it.** Since
- * 2026-08-15 the assembled document stamps its own `integrity` from that same
+ * **The predicate is `report-shape.ts`'s, not a second copy of it.** The
+ * assembled document stamps its own `integrity` from that same
  * function, and the alert and the report must not be able to disagree about one
  * run: an email saying a run went wrong beside a report calling itself clean is
  * worse than either signal on its own. This function owns the wording of the

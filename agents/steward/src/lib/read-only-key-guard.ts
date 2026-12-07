@@ -5,7 +5,7 @@
  * `loadDotEnv` in `config.ts` never overrides a variable that is already set, so
  * a shell that exported `TEMPORAL_API_KEY` for a read-only diagnostic wins over
  * the full key in `.env`. A worker started that way connects, then dies on its
- * first poll with `PermissionDenied` (2026-10-13). One string comparison before
+ * first poll with `PermissionDenied`. One string comparison before
  * anything connects says so up front.
  *
  * Pure: it reads the environment it is given, so a test passes a plain object.

@@ -21,7 +21,7 @@ import { fetchGitHub, gh, rateLimitFailure } from './github.js';
  * the reason `publishPost` still drives a worktree: publishing a post is a
  * multi-file change that wants to be one commit.
  *
- * **Two repositories since 2026-09-12.** Every function takes the repository as
+ * **Two repositories.** Every function takes the repository as
  * a parameter defaulting to `GITHUB_REPO`, so the scorecard's call sites are
  * unchanged and the findings store (`activities/findings.ts`) passes
  * `ARGUS_REPO`. A verdict edits one file and one index line, so the
@@ -256,7 +256,7 @@ export async function commitFilePaths(sha: string, repo: string = GITHUB_REPO): 
  * How {@link fastForwardBranch} waits for GitHub to see a commit it has just
  * made. Mutable so a test can shorten it.
  *
- * Why: on 2026-12-05 (finding MP-172) GitHub answered 422 "Object does not exist"
+ * Why: GitHub can answer 422 "Object does not exist"
  * to a ref update whose commit `commitFiles` had created in the same second.
  * `gh` maps every 422 to a non-retryable failure, so the activity failed for
  * good on a lag that clears by itself.

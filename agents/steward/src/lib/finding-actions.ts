@@ -98,7 +98,7 @@ export function fixStarted(requested: FixRequested): FixStarted {
  * waits for a `fix` signal, which `requestFix` sends. A run with an issue is
  * past the gate and mid-fix, or its fix ended and `steward finding fix`
  * retries it; the page leaves that one to the CLI as it always did. A run
- * parked after its fix PR (STW-653) is offered Fix whatever the file's status,
+ * parked after its fix PR is offered Fix whatever the file's status,
  * at every stage but an unmerged PR's: the run's own `request-fix` validator
  * decides, and its refusal comes back to the page.
  */
@@ -108,7 +108,7 @@ export function fixOffered(input: {
   runOpen: boolean;
   /** The open run's `state.step`, when the loader asked. */
   runStep?: string | null;
-  /** At `parked`: whether the park takes a new fix (STW-653). */
+  /** At `parked`: whether the park takes a new fix. */
   parkTakesFix?: boolean;
   /** The open run's fix issue, when the loader asked. */
   issueUrl?: string | null;
@@ -224,7 +224,7 @@ export async function launchVerify(
   key: string,
   onDone: (outcome: { workflowId: string; finished?: VerifyFinished; error?: unknown }) => void,
 ): Promise<VerifyLaunched> {
-  // A run parked after its fix PR verifies inside itself (STW-653): a verify
+  // A run parked after its fix PR verifies inside itself: a verify
   // beside it would decide the file without telling the run.
   const parked = await parkedRun(client, site, key);
   if (parked) {

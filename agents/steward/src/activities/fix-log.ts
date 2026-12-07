@@ -13,8 +13,8 @@ import { log } from '../lib/logger.js';
 import { readFinding } from './findings.js';
 
 /**
- * The fix log entry step of `findingWorkflow` (STW-710, slice 3 of the fix log
- * writer): two activities on `steward-findings`, run on the hosted worker.
+ * The fix log entry step of `findingWorkflow`: two activities on
+ * `steward-findings`, run on the hosted worker.
  *
  * `draftFixLogEntry` reads everything the draft needs and makes the model calls
  * through `lib/fix-log-draft.ts`. It reads the brief and the site's spell check
@@ -26,11 +26,11 @@ import { readFinding } from './findings.js';
  * the entry is already on the PR's branch it makes no model call and says so. What
  * its reviewer still objects to after the last round is removed by code, sentence by
  * sentence, and the result names each sentence in `removed`; when code cannot remove
- * it, the activity throws the non-retryable `FixLogEntryWithheld` (STW-752). No person
+ * it, the activity throws the non-retryable `FixLogEntryWithheld`. No person
  * is asked to mend a line, and no comment goes on the PR.
  *
  * When the entry is on the branch but does not list this PR (a later attempt on a
- * reopened finding, STW-768), the draft answers `update`: the PR added to `changes`,
+ * reopened finding), the draft answers `update`: the PR added to `changes`,
  * nothing else changed, and no model call.
  *
  * `commitFixLogEntry` commits the one file to the PR's branch, on top of the head it
@@ -48,7 +48,7 @@ import { readFinding } from './findings.js';
  */
 
 const BASE = 'master';
-/** The head branches of the fix PRs: the Action's, and a fix attempt's (STW-756). */
+/** The head branches of the fix PRs: the Action's, and a fix attempt's. */
 export const FIX_BRANCH_PREFIXES = ['claude/issue-', 'steward/fix-attempt/'] as const;
 /** How often the draft heartbeats while a model turn runs. */
 const HEARTBEAT_MS = 30_000;
@@ -66,7 +66,7 @@ export type DraftFixLogEntryActivityResult =
   | { state: 'exists'; key: string; path: string }
   | {
       /**
-       * `drafted`: the model wrote a new entry. `update` (STW-768): the entry is on
+       * `drafted`: the model wrote a new entry. `update`: the entry is on
        * the branch already, and `text` is that entry with this PR added to
        * `changes`, made by code with no model call. The workflow commits both alike.
        */
@@ -78,7 +78,6 @@ export type DraftFixLogEntryActivityResult =
       slug: string;
       attempts: number;
       reviewRounds: number;
-      /** The sentences code removed because the reviewer still objected to them. */
       removed: RemovedSentence[];
       usage: DraftUsage;
     };
@@ -195,7 +194,7 @@ const NO_USAGE = { inputTokens: 0, outputTokens: 0 };
  * The draft when the entry is on the PR's branch already. The attempt's own entry,
  * which lists this PR, is `exists`. A later attempt on a reopened finding, whose
  * branch was cut from a `master` that holds the entry, gets `update`: the entry
- * with this PR added to `changes`, facts only, and no model call (STW-768).
+ * with this PR added to `changes`, facts only, and no model call.
  */
 function entryOnBranch(
   input: DraftFixLogEntryActivityInput,
@@ -272,7 +271,7 @@ export async function commitFixLogEntry(input: CommitFixLogEntryInput): Promise<
   const onBranch = await readRepoFile(input.path, pull.branch, pull.repo);
   let message = `Fix log: add the entry for ${input.key}`;
   if (onBranch) {
-    // A later attempt's facts (STW-768): only a change to `changes` lands over an entry on the branch.
+    // A later attempt's facts: only a change to `changes` lands over an entry on the branch.
     const same = onBranch.text.replace(/\r\n/g, '\n') === input.text.replace(/\r\n/g, '\n');
     const refusal = same ? 'it is the same text' : confirmationDiffRefusal(onBranch.text, input.text);
     if (refusal) {
@@ -305,9 +304,9 @@ export async function commitFixLogEntry(input: CommitFixLogEntryInput): Promise<
  * so a test can shorten it.
  *
  * Why: GitHub's pull request object lags a ref update made through the Git Data API.
- * On 2026-11-27 (finding MP-187, PR 822) the pulls API still returned the old head
- * 0.65 seconds after the ref moved, so the merge wait's first poll read it as a push
- * and tested Steward's own commit. Waiting here keeps the merge wait's `head !==
+ * The pulls API can still return the old head just after the ref moves, so the
+ * merge wait's first poll reads it as a push and tests Steward's own commit.
+ * Waiting here keeps the merge wait's `head !==
  * retestAfter` test as it is, for the fixer's pushes too.
  */
 export const PR_HEAD_SETTLE = { tries: 10, intervalMs: 1000 };

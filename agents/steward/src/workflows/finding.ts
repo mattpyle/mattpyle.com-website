@@ -60,20 +60,20 @@ import { verifyFindingWorkflow } from './verify-finding.js';
  * and the file's `verdict_source` is the source sent. Source `file` is a
  * verdict already in the file, and this workflow writes nothing for it: it
  * arrived in the input of a run the findings reconciler started behind an
- * `approved` line, and arrives by Signal from `steward finding fix`. Until
- * 2026-11-22 the hourly reconciler also sent it by Signal for a verdict it
- * found in a file, and histories hold those signals. The reconciler was
- * removed on 2026-11-23 (STW-656); Argus starts a finding's run. Any other
+ * `approved` line, and arrives by Signal from `steward finding fix`. An older
+ * hourly reconciler also sent it by Signal for a verdict it found in a file,
+ * and histories hold those signals. The reconciler is gone; Argus starts a
+ * finding's run. Any other
  * source is a malformed verdict: the Signal is dropped and the Update refused.
  *
- * The `discord` source (STW-646, 2026-11-21) carries no marker. A history
+ * The `discord` source carries no marker. A history
  * recorded before it holds `cli` or `file`, and both decide the write as they
  * did: `finding-verdict-cli.json` and `finding-verdict-file.json` are the
  * proof. Only a `verdict` Signal with source `discord` that the earlier code
  * dropped as malformed would replay differently, and no sender sent one before
  * this code took it; an Update refused for its source left no event.
  *
- * **The `record-verdict` Update** (STW-636) is the same gate for a caller that
+ * **The `record-verdict` Update** is the same gate for a caller that
  * wants the answer: the CLI, the console and the Discord sender send it. Its
  * validator refuses a
  * malformed verdict, and one that disagrees with the verdict already taken.
@@ -83,7 +83,7 @@ import { verifyFindingWorkflow } from './verify-finding.js';
  * The handler and its waits issue no command, so the change carries no marker:
  * `finding-parked-before-verdict-update.bin` is the proof.
  *
- * **Settings are read when they are used** (STW-645, 2026-11-21). A run that
+ * **Settings are read when they are used**. A run that
  * takes an approved verdict on this code reads `readFindingSettings` right
  * after the verdict write: the site's stop point (`stop_after: verdict` in its
  * `config.yaml`, or a site the worker knows no production origin for, ends the
@@ -108,7 +108,7 @@ import { verifyFindingWorkflow } from './verify-finding.js';
  *    `waiting-fix` only, to a run that holds no slot.
  * 5. Parked with an issue (an Action that opened no PR, or a PR closed
  *    unmerged), the run never attempts on its own: the re-read opens no second
- *    issue, and a person's `fix` is the retry. Since 2026-11-22 it reads the
+ *    issue, and a person's `fix` is the retry. It reads the
  *    settings once a day all the same, only to end `closed` when the file says
  *    `resolved` or `rejected`: the inspector's verify, or a person, decided the
  *    finding, and nothing else would end the run. A stale open run would answer
@@ -131,7 +131,7 @@ import { verifyFindingWorkflow } from './verify-finding.js';
  * path) and `finding-settings-at-use.bin` (the new one) in
  * `tests/workflows/replay.test.ts`.
  *
- * {@link PARKED_ISSUE_REREAD_PATCH} (2026-11-22) is read each time a run with
+ * {@link PARKED_ISSUE_REREAD_PATCH} is read each time a run with
  * the settings marker parks at `waiting-fix` with an issue. The daily read adds
  * a timer and an activity to that wait, so a park recorded before it has no
  * marker and replays the plain wait for `fix`; the same run's next park, on
@@ -140,7 +140,7 @@ import { verifyFindingWorkflow } from './verify-finding.js';
  * marker, then a `fix`) and `finding-parked-issue-reread.bin` (the read and the
  * close).
  *
- * **A verdict in the input** (STW-645, 2026-11-22). The findings reconciler
+ * **A verdict in the input**. The findings reconciler
  * started a run for an `approved` line that had none, and the line's verdict
  * rode in the input as `verdict`, source `file`. Runs it started may still be
  * open, and nothing starts one this way now. It is the run's first verdict: the
@@ -182,11 +182,10 @@ import { verifyFindingWorkflow } from './verify-finding.js';
  *
  * **The two waits** are Temporal's infrequent-polling pattern (decision 7): an
  * activity that fails with a retryable error until it is done, retried at a
- * fixed interval. Retries are not history events. Before STW-653 either wait
- * timing out ended the run with the finding still `fixing` (decision 8);
- * "Open until verified" below says what a run does now.
+ * fixed interval. Retries are not history events. "Open until verified"
+ * below says what a run does when either wait times out.
  *
- * **Open until verified** (STW-653, 2026-11-22). After its fix PR, no ending
+ * **Open until verified**. After its fix PR, no ending
  * leaves a finding undecided. Each case that ended the run, or failed it with
  * a rethrown activity failure (SDK 1.25.0 fails the execution on any thrown
  * `TemporalFailure`), now does one of three things:
@@ -235,7 +234,7 @@ import { verifyFindingWorkflow } from './verify-finding.js';
  *   unmerged PR's. It is accepted only where the run honours it: at a park,
  *   and at `waiting-fix`. The `fix` Signal keeps its old acceptance for older
  *   callers. The attempt comments on the last issue while it is open, or
- *   opens a new one (STW-742), its gate reads the
+ *   opens a new one, its gate reads the
  *   earlier PR's `reopened` or `fixing` file as approved (`afterPr`), and
  *   `writeFindingFix` records the earlier PR under `## Fix attempts`
  *   (`earlier`). The run never opens a second fix by itself, except after
@@ -274,11 +273,10 @@ import { verifyFindingWorkflow } from './verify-finding.js';
  * with `waitsForPerson` (a direction, which the gate never accepts) parks at
  * `waiting-fix` with `fixAttempts` 0 and waits for a `fix` signal. Any other
  * run attempts at the verdict and the gate in `openFixIssue` decides: a refusal
- * sets `lastFixError` and parks the run. Until 2026-11-22 the hourly
- * reconciler sent such a run `fix` once the finding passed; since then only a
- * person's `fix` moves a run on this earlier path.
+ * sets `lastFixError` and parks the run. Only a person's `fix` moves a run on
+ * this earlier path; the hourly reconciler that once sent it `fix` is gone.
  *
- * **`waitsForPerson` carries no marker** (2026-10-23). It is a new optional input
+ * **`waitsForPerson` carries no marker**. It is a new optional input
  * field read as `=== true`, so a history recorded without it takes the branch it
  * always took, the automatic attempt. A run that has it was started after this
  * shipped and has no earlier history to disagree. The `readSiteAutoFix` call
@@ -299,7 +297,7 @@ import { verifyFindingWorkflow } from './verify-finding.js';
  * carries `verify-blockless-confirm`, and a child recorded before that marker
  * returns `unverifiable`, which this run still ends on.
  *
- * **The waits' retry policies carry no marker** (2026-10-22). Dropping
+ * **The waits' retry policies carry no marker**. Dropping
  * `AuthError` from the three waits' `nonRetryableErrorTypes` changes an
  * attribute of a command, not the command: replay matches an activity on its
  * type, and the SDK does not compare retry policies or timeouts against the
@@ -310,7 +308,7 @@ import { verifyFindingWorkflow } from './verify-finding.js';
  * worker picks this up; a wait already pending keeps the policy it was
  * scheduled with, and no open run was inside a wait when this shipped.
  *
- * **Dispatch by surface** (fix-dispatch-by-surface, 2026-10-30). Each attempt
+ * **Dispatch by surface**. Each attempt
  * now asks the site's `fixDispatchWorkflow` for a slot before it opens its
  * issue: `requestFixSlot` sends the repository paths the finding's cause names,
  * the run parks at `waiting-slot`, and the dispatcher's `slot-grant` signal
@@ -325,7 +323,7 @@ import { verifyFindingWorkflow } from './verify-finding.js';
  * conflicting: the run closes it with a comment naming the sibling PR,
  * releases its slot, asks for a new one without waiting for a `fix`, and opens
  * a fresh issue once granted, which closes the last one with the reason. On the
- * child path the re-cut is capped (STW-773, "The fix child", point 6).
+ * child path the re-cut is capped ("The fix child", point 6).
  *
  * **Versioned with `patched`, per attempt.** {@link FIX_DISPATCH_PATCH} is read
  * after the fix wait of each attempt, as {@link ACTION_ADAPTER_PATCH} is. An
@@ -335,7 +333,7 @@ import { verifyFindingWorkflow } from './verify-finding.js';
  * attempt. The fixture is `finding-pr-closed-before-dispatch.bin` in
  * `tests/workflows/replay.test.ts`.
  *
- * **The preview test** (fix-pr-runs-the-verify-block, 2026-10-31). Once
+ * **The preview test**. Once
  * `awaitFixPr` returns the PR, the run reads the finding's `verify:` block and,
  * when it has checks, waits for the PR head's Vercel preview, runs the checks
  * against it, and writes the measured values as one PR comment. A failed check
@@ -355,7 +353,7 @@ import { verifyFindingWorkflow } from './verify-finding.js';
  * fixer's child ran its own preview test and is untouched. The fixture is
  * `finding-pr-closed-before-preview-test.bin` in `tests/workflows/replay.test.ts`.
  *
- * **The retest** (STW-587, 2026-11-10). On the issue path, after a test that
+ * **The retest**. On the issue path, after a test that
  * found the finding's checks, the merge wait can end in two more ways, and
  * each runs `testOnPreview` again on the same PR and goes back to the wait:
  *
@@ -407,7 +405,7 @@ import { verifyFindingWorkflow } from './verify-finding.js';
  * scheduled without `retestAfter`, so a push does not retest it; the Update
  * does, once the worker runs this code.
  *
- * **The fix log entry** (STW-710, slice 3 of the fix log writer). On the issue
+ * **The fix log entry**. On the issue
  * path, after a preview test that passed (every check measured and passing, or
  * a finding with no checks, at once), the run writes the PR's fix log entry
  * into the PR: `draftFixLogEntry` drafts it with the model, and
@@ -429,7 +427,7 @@ import { verifyFindingWorkflow } from './verify-finding.js';
  *    entry the writer withholds end it at once. Whatever stops it is caught,
  *    and the run goes on to the merge wait.
  * 4. The brief is read from `master`, never from the PR's head.
- * 5. No person is asked to mend the entry (STW-752). What the reviewer still
+ * 5. No person is asked to mend the entry. What the reviewer still
  *    objects to after its last round, code removes sentence by sentence, and
  *    `fixLogEntry` names each one. When code cannot, the draft throws
  *    `FixLogEntryWithheld`, `fixLogEntry` says the entry was withheld and
@@ -440,9 +438,9 @@ import { verifyFindingWorkflow } from './verify-finding.js';
  *    fixed again from a `master` that has it) adds its own PR to `changes`,
  *    facts only, with no model call: the draft answers `update` with the new
  *    text, and the commit lands it as for a new entry. No command changes: the
- *    draft's answer, which is in the history, picks the commit (STW-768).
+ *    draft's answer, which is in the history, picks the commit.
  *
- * **The fix log confirmation** (STW-712, slice 4). On the issue path, when the
+ * **The fix log confirmation**. On the issue path, when the
  * verify child answers `resolved`, `confirmed` or `reopened`, the run completes
  * the entry on `master` before it ends or parks: `openFixLogConfirmation`
  * writes `status`, `confirmedBy`, `verified`, `checks` and the merge times in
@@ -466,7 +464,7 @@ import { verifyFindingWorkflow } from './verify-finding.js';
  *    whose verify answered before this change ends or parks without it; a run
  *    parked after a `reopened` verify confirms on its next verify.
  *
- * **No confirmation** (STW-768, card STW-734). A new run confirms nothing:
+ * **No confirmation**. A new run confirms nothing:
  * {@link FIX_LOG_NO_CONFIRM_PATCH}, read first at the same place, turns the step
  * off, and only a history that recorded `fix-log-confirm` there replays it. The
  * entry dates a fix by its pull request's opening time, and a later attempt on a
@@ -486,7 +484,7 @@ import { verifyFindingWorkflow } from './verify-finding.js';
  * `finding-pushed-retest-pre.bin` and `finding-preview-passed-before-retest.bin`
  * in `tests/workflows/replay.test.ts`.
  *
- * **The measurement at the verdict** (STW-589, 2026-11-11). Right after an
+ * **The measurement at the verdict**. Right after an
  * approved verdict, before `readSiteAutoFix` and so before any slot or issue,
  * the run reads the finding's `verify:` block and runs its checks on
  * production with `runFindingChecks`. Production is still broken then, so the
@@ -525,7 +523,7 @@ import { verifyFindingWorkflow } from './verify-finding.js';
  * to them. The fixture is `finding-approved-before-verdict-measure.bin` in
  * `tests/workflows/replay.test.ts`; its docblock holds the probe.
  *
- * **Watching after the verdict** (stage 4, 2026-11-25). A site with no fixer
+ * **Watching after the verdict**. A site with no fixer
  * whose `config.yaml` says `after_verdict: watch` keeps an approved run open
  * until production shows the fix. `after_verdict: watch` beside
  * `stop_after: verdict` means watch. `readFindingSettings` is the one place
@@ -581,7 +579,7 @@ import { verifyFindingWorkflow } from './verify-finding.js';
  * config, and each watching run ends at its next attempt; a run that is
  * watching cannot replay on code from before this change.
  *
- * **Argus's look** (stage 5, slice A, 2026-11-26). Argus looks at an approved
+ * **Argus's look**. Argus looks at an approved
  * finding on a site that watches, finds it gone, and commits its
  * `## Re-check <run>` section with `looked_fixed: <run>` in the frontmatter.
  * Then it sends the `record-look` Update, the fast path: `{ result: 'fixed',
@@ -643,8 +641,8 @@ import { verifyFindingWorkflow } from './verify-finding.js';
  * Rollback: a run whose history holds a `record-look` Update needs a worker
  * that has this handler.
  *
- * **The writes retry until GitHub answers** (STW-680, 2026-11-25). On that day
- * a GitHub outage of about an hour failed one run at its verdict write and sent
+ * **The writes retry until GitHub answers**. A GitHub outage of about an hour
+ * failed one run at its verdict write and sent
  * another back to `waiting-fix` at its fix issue, because both gave up after
  * five attempts in about 30 seconds. The durable policy ({@link DURABLE_RETRY})
  * has no attempt limit, backs off to 15 minutes and is bounded by a 7-day
@@ -657,10 +655,10 @@ import { verifyFindingWorkflow } from './verify-finding.js';
  *
  * At the 7-day bound a returned write takes `slowWriting`, as it does on a
  * rejected credential, and any other permanent failure of it parks. Every
- * other durable call is issued again at its bound since STW-689 (below).
+ * other durable call is issued again at its bound (below).
  *
  * A rejection at a park or a watch is in flight for as long as its write
- * retries. Since STW-689 a second rejection is refused in that window.
+ * retries. A second rejection is refused in that window.
  *
  * `state.prUrl` is set before `writeFindingFix` is awaited, so a run never
  * holds an open PR it does not know.
@@ -673,11 +671,11 @@ import { verifyFindingWorkflow } from './verify-finding.js';
  * `tests/workflows/replay.test.ts`. An activity scheduled before the deploy
  * keeps its old policy on every attempt.
  *
- * **A permanent failure parks** (STW-689, 2026-11-25). Three failures no
+ * **A permanent failure parks**. Three failures no
  * longer fail the run.
  *
  * 1. **The gate's verdict write** fails on a permanent type, or on the attempt
- *    limit of a write scheduled before STW-680. The waiting Update is
+ *    limit of a write scheduled under the earlier five-attempt policy. The waiting Update is
  *    answered `VerdictWriteFailed`, and the run parks at stage `verdict`
  *    (`holdAtGate`, its own function: `park()` is a closure of the lifecycle).
  *    `state.status` is `held` and `commitSha` stays null, so a reader tells a
@@ -701,8 +699,8 @@ import { verifyFindingWorkflow } from './verify-finding.js';
  *    later policy reaches a long outage. This covers `writing` but the
  *    returned write, `readingAtVerdict` and `settling`.
  *
- * A park's reason at `verdict` and at `settings` ends in one full stop
- * (STW-693). No marker: the reason reaches the `state` query and the
+ * A park's reason at `verdict` and at `settings` ends in one full stop.
+ * No marker: the reason reaches the `state` query and the
  * `waitsFor` memo, no workflow code reads it, and replay does not compare a
  * memo's value, so the change adds, removes and reorders no command
  * (determinism rule 5). The probe is on the park fixtures in
@@ -724,18 +722,17 @@ import { verifyFindingWorkflow } from './verify-finding.js';
  * a site in a workflow task before the one that recorded the marker:
  * `tests/workflows/patched-replay.test.ts` is the proof. And no open run can
  * hold such a pass: a verdict write or settings read that gave up ended the
- * run, and the durable bound is 7 days from STW-680's deploy (2026-11-26 04:38
- * UTC) and 30 days for `settling` (bounded since STW-645, 2026-11-21), so no
- * bound of either has run out on any history recorded before this change.
+ * run, and the durable bound is 7 days and the bound on `settling` is 30 days,
+ * both started after the histories recorded before this change, so no bound of
+ * either has run out on any of them.
  *
  * The validators change without a marker: a validator does not run on replay.
  * Rollback: a run that parked, or issued a call again, cannot replay on code
  * without the marker.
  *
- * **The fixer does not answer** (STW-704, 2026-11-26). Until this change a PR
- * wait that ran out its 60 minutes sent the run to `waiting-fix` for a
- * person's `fix`. Every fix issue from 13 to 26 November got its PR within 15
- * minutes, so what reaches the bound is an outage, not a slow fixer. Now:
+ * **The fixer does not answer**. Every fix issue measured got its PR within 15
+ * minutes, so a PR wait that reaches its 60-minute bound means an outage, not a
+ * slow fixer. At that bound:
  *
  * 1. **The look.** At the bound the run reads once more for a PR
  *    (`findFixPr`, on the {@link looking} proxy under the durable policy and
@@ -745,11 +742,9 @@ import { verifyFindingWorkflow } from './verify-finding.js';
  *    could go on either.
  * 2. **The fixer again.** When the look finds none, the catch releases the
  *    slot and the next attempt starts with no `fix`, as after a conflict's
- *    re-cut: a slot, then `openFixIssue`. Since STW-742 that call comments
+ *    re-cut: a slot, then `openFixIssue`. That call comments
  *    on the open issue with the reason, and the comment triggers the Action
- *    again; only a closed issue gets a new one. Until then it closed the old
- *    issue and opened a copy, and a stale read of GitHub's list could hand
- *    the closed issue back, so no Action started.
+ *    again; only a closed issue gets a new one.
  * 3. **Either issue's PR.** Each PR wait, and the look, match a PR from this
  *    attempt's issue or from any earlier issue of this run whose wait ran out
  *    (`earlierIssueNumbers`). A late PR from the first Action run is then the
@@ -784,7 +779,7 @@ import { verifyFindingWorkflow } from './verify-finding.js';
  * PR from the first issue) in `tests/workflows/replay.test.ts`. Rollback: a
  * run with the marker cannot replay on code without it.
  *
- * **One issue while it is open** (STW-742, 2026-12-04). Each attempt still
+ * **One issue while it is open**. Each attempt still
  * schedules `openFixIssue` and then `awaitFixPr`, in the same order; the
  * comment in place of the close and the copy happens inside the activity. The
  * workflow's changes are activity input (`attemptKey`, `excludePrUrls`) and
@@ -804,7 +799,7 @@ import { verifyFindingWorkflow } from './verify-finding.js';
  * over every PR the run has already taken (`excludePrUrls`): GitHub's list
  * can show a PR open after it closed.
  *
- * **The fix child** (STW-762, card STW-756 point 5). Each new attempt starts
+ * **The fix child**. Each new attempt starts
  * `fixAttemptWorkflow` as a child on `steward-findings`, in place of the Action
  * issue and the PR poll. The child runs the base check, Work on `steward-fix`
  * and Publish, and returns a pull request or the named reason it could not.
@@ -844,7 +839,7 @@ import { verifyFindingWorkflow } from './verify-finding.js';
  * 5. **A child's PR closed unmerged** is a person's "no": the run waits for a
  *    `fix` through `state.fixClosedUnmerged`, as it does after an Action PR.
  * 6. **A child's PR that conflicts with `master`** is closed and re-cut at most
- *    {@link RECUT_LIMIT} times for each person's word (STW-773), the first two
+ *    {@link RECUT_LIMIT} times for each person's word, the first two
  *    conflicts on the comment "a new fix attempt is cut from the new `master`".
  *    The conflict branch counts each re-cut and numbers it in `## Fix attempts`
  *    ("re-cut 1 of 2"); the count starts again where an attempt reads
@@ -885,7 +880,7 @@ const QUEUE_HEAVY = 'steward-heavy';
 /** `watchFinding`'s own queue (stage 4), capped at one, so a verdict write never waits behind a page render. */
 const QUEUE_FINDINGS_WATCH = 'steward-findings-watch';
 /**
- * `runFindingChecks`' own queue (STW-716), capped at two, so a browser check
+ * `runFindingChecks`' own queue, capped at two, so a browser check
  * never holds a slot a verdict write needs. Moving it issues no new command:
  * replay does not compare an activity's task queue (determinism rule 12).
  */
@@ -906,11 +901,11 @@ export const FIX_DISPATCH_PATCH = 'fix-dispatch';
 /** The `patched` marker of the preview test between the fix PR and its merge wait (fix-pr-runs-the-verify-block). */
 export const PREVIEW_TEST_PATCH = 'fix-preview-test';
 
-/** The `patched` marker of the checks measured on production at an approved verdict (STW-589). */
+/** The `patched` marker of the checks measured on production at an approved verdict. */
 export const VERDICT_MEASURE_PATCH = 'verdict-measure';
 
 /**
- * The `patched` marker of the settings read at an approved verdict (STW-645):
+ * The `patched` marker of the settings read at an approved verdict:
  * the stop point, `auto_fix` and the fixer's gate come from `readFindingSettings`
  * there, and a parked run reads them again once a day.
  */
@@ -918,18 +913,18 @@ export const SETTINGS_AT_USE_PATCH = 'settings-at-use';
 
 /**
  * The `patched` marker of the daily read of a run parked at `waiting-fix` with
- * an issue (STW-645): it ends `closed` when its file is decided elsewhere.
+ * an issue: it ends `closed` when its file is decided elsewhere.
  */
 export const PARKED_ISSUE_REREAD_PATCH = 'parked-issue-reread';
 
 /**
- * The `patched` marker of the post-PR endings that keep the run open (STW-653):
+ * The `patched` marker of the post-PR endings that keep the run open:
  * a wait that runs out waits on, and a failure parks the run.
  */
 export const OPEN_UNTIL_VERIFIED_PATCH = 'open-until-verified';
 
 /**
- * The `patched` marker of a failure no retry mends (STW-689): the gate's
+ * The `patched` marker of a failure no retry mends: the gate's
  * verdict write and a settings read park the run in place of failing it, and a
  * durable call that ends on its schedule-to-close bound is issued again. Read
  * only once a failure is known to be one of those; see "A permanent failure
@@ -939,7 +934,7 @@ export const FAILURE_PARKS_PATCH = 'failure-parks';
 
 /**
  * The `patched` marker of the look at the PR wait's bound and the issue the run
- * opens again by itself (STW-704). Read in the PR wait's catch, and only once
+ * opens again by itself. Read in the PR wait's catch, and only once
  * the wait ended on its bound; see "The fixer does not answer" in the module
  * docblock.
  */
@@ -947,14 +942,14 @@ export const FIXER_REOPEN_PATCH = 'fixer-reopen';
 
 /**
  * The `patched` marker of the fix log entry written into a fix PR after its
- * first passing preview test (STW-710). Read only when a test has just passed
+ * first passing preview test. Read only when a test has just passed
  * and the attempt has no entry yet; see "The fix log entry" in the module
  * docblock.
  */
 export const FIX_LOG_ENTRY_PATCH = 'fix-log-entry';
 
 /**
- * The `patched` marker of the fix log confirmation after the verify (STW-712).
+ * The `patched` marker of the fix log confirmation after the verify.
  * Read only on the issue path, when the verify child answered `resolved`,
  * `confirmed` or `reopened`; see "The fix log confirmation" in the module
  * docblock. A history whose verify answered before this change has no marker
@@ -963,8 +958,8 @@ export const FIX_LOG_ENTRY_PATCH = 'fix-log-entry';
 export const FIX_LOG_CONFIRM_PATCH = 'fix-log-confirm';
 
 /**
- * The `patched` marker that turns the fix log confirmation off (STW-768, card
- * STW-734). Read first, at the one place {@link FIX_LOG_CONFIRM_PATCH} is read:
+ * The `patched` marker that turns the fix log confirmation off. Read first, at
+ * the one place {@link FIX_LOG_CONFIRM_PATCH} is read:
  * `!wf.patched(FIX_LOG_NO_CONFIRM_PATCH) && wf.patched(FIX_LOG_CONFIRM_PATCH)`.
  *
  * A history that recorded `fix-log-confirm` at a verify answer replays that
@@ -982,7 +977,7 @@ export const FIX_LOG_CONFIRM_PATCH = 'fix-log-confirm';
 export const FIX_LOG_NO_CONFIRM_PATCH = 'fix-log-no-confirm';
 
 /**
- * The `patched` marker of the fix child (STW-762, card STW-756 point 5.1), the
+ * The `patched` marker of the fix child, the
  * fourteenth here. Read once per attempt, right after the slot is taken: with it
  * the attempt starts `fixAttemptWorkflow`; without it the attempt replays the
  * Action issue, or the first fixer's child. See "The fix child" in the module
@@ -991,7 +986,7 @@ export const FIX_LOG_NO_CONFIRM_PATCH = 'fix-log-no-confirm';
 export const FIX_CHILD_PATCH = 'fix-child';
 
 /**
- * The `patched` marker of the re-cut cap (STW-773). Read once per attempt, at a
+ * The `patched` marker of the re-cut cap. Read once per attempt, at a
  * conflict, and only on the child path with {@link RECUT_LIMIT} re-cuts already
  * done for the person's word. It guards the cap's close, write-back and park.
  * No history holds a third conflict, so none lacks it where it is read. See
@@ -999,18 +994,18 @@ export const FIX_CHILD_PATCH = 'fix-child';
  */
 export const FIX_RECUT_CAP_PATCH = 'recut-cap';
 
-/** How many conflict re-cuts one person's word buys on the child path (STW-773). */
+/** How many conflict re-cuts one person's word buys on the child path. */
 export const RECUT_LIMIT = 2;
 
-/** How many fix issues in a row may get no PR before the run waits for a person (STW-704). */
+/** How many fix issues in a row may get no PR before the run waits for a person. */
 const REOPEN_LIMIT = 3;
 
-/** The rest before the last of those issues opens (STW-704). */
+/** The rest before the last of those issues opens. */
 const REOPEN_REST = '1 day';
 const REOPEN_REST_MS = 24 * 60 * 60 * 1000;
 
 /**
- * The deploy wait's interval once its first 24 hours ran out (STW-653). The
+ * The deploy wait's interval once its first 24 hours ran out. The
  * first day polls every 2 minutes because a Vercel build takes about three;
  * past that, production waits on a person fixing the deploy, which takes
  * hours, so a quarter of an hour is prompt enough at 96 reads a day.
@@ -1055,7 +1050,7 @@ export interface FindingWorkflowInput {
    * The stop point the starter knew. A history without the
    * {@link SETTINGS_AT_USE_PATCH} marker ends where this says. A run that takes
    * an approved verdict with the marker reads the stop point then and ignores
-   * this. Optional since STW-645: an input that names none is accepted, and
+   * this. Optional: an input that names none is accepted, and
    * the callers still send it for a worker that runs the earlier code.
    */
   stopAfter?: FindingStopAfter;
@@ -1079,7 +1074,7 @@ export interface FindingWorkflowInput {
   waitsForPerson?: boolean;
   /**
    * The verdict already in the finding file, for a run started behind an
-   * `approved` line that had none (STW-645). The run takes it as its first
+   * `approved` line that had none. The run takes it as its first
    * verdict and does not wait at the gate. Read only when it is a well-formed
    * verdict: an input without it waits for a Signal or an Update, as every
    * history recorded before the field does.
@@ -1095,10 +1090,10 @@ type LifecycleInput = Required<Omit<FindingWorkflowInput, 'verdict'>>;
  * outcomes end the lifecycle: `resolved`, `reopened`, and `confirmed` for a
  * finding with no checks resolved by its deploy (decision 30). `unverifiable`
  * is a run recorded before that. The two timeouts and `verify-failed` end it
- * with the finding still `fixing`; since STW-653 only a run recorded before
+ * with the finding still `fixing`; only a run recorded before
  * {@link OPEN_UNTIL_VERIFIED_PATCH} ends with them, or with `reopened`.
  * `closed` is a run whose file was decided elsewhere: parked at `waiting-fix`
- * with no issue (STW-645), or after its fix PR (STW-653).
+ * with no issue, or after its fix PR.
  */
 export type FindingOutcome =
   | 'verdict'
@@ -1131,7 +1126,7 @@ export interface FindingWorkflowResult {
 
 /**
  * Where the run is. `waiting-verdict` until the verdict, `reading-settings`
- * while an approved run reads its stop point (STW-645), then for a run that
+ * while an approved run reads its stop point, then for a run that
  * goes on one of the lifecycle steps, and `done` when it ends.
  */
 export type FindingStep =
@@ -1158,7 +1153,7 @@ export interface FindingState {
   /**
    * The verdict gate's own state: `done` once the verdict is recorded and
    * written. A `'resolved'` run is still open then; `step` says where.
-   * `held` while the run is parked at stage `verdict` (STW-689): `verdict`
+   * `held` while the run is parked at stage `verdict`: `verdict`
    * holds a verdict that is not written, and `commitSha` stays null.
    */
   status: 'waiting' | 'writing' | 'held' | 'done';
@@ -1166,7 +1161,7 @@ export interface FindingState {
   commitSha: string | null;
   /**
    * The input's stop point until an approved verdict, then the one the run
-   * read (STW-645). Absent from a worker older than the lifecycle, and from a
+   * read. Absent from a worker older than the lifecycle, and from a
    * run started with none before its verdict; read it as `'verdict'`.
    */
   stopAfter?: FindingStopAfter;
@@ -1175,9 +1170,9 @@ export interface FindingState {
   /** The fix issue of the current or last attempt. Absent from a worker older than the issue path. */
   issueUrl?: string | null;
   /**
-   * The attempt that last opened `issueUrl` or commented on it (STW-742), so a
+   * The attempt that last opened `issueUrl` or commented on it, so a
    * watcher reports an attempt whose issue URL did not change. State only: no
-   * branch reads it. Absent from a worker older than STW-742.
+   * branch reads it. Absent from a worker that predates the field.
    */
   issueAttempt?: number;
   /** True when that attempt commented on the open issue rather than opening it. */
@@ -1202,22 +1197,22 @@ export interface FindingState {
    * `testing-preview` ends; absent from a run whose attempt predates the test.
    */
   previewResult?: string | null;
-  /** The commit the latest preview test measured, or null when it measured none. Absent before STW-587. */
+  /** The commit the latest preview test measured, or null when it measured none. Absent before the field existed. */
   previewSha?: string | null;
-  /** How many preview tests the current attempt has run. Absent before STW-587. */
+  /** How many preview tests the current attempt has run. Absent before the field existed. */
   previewTests?: number;
   /** True from an accepted `retest` Update until the test it asked for starts. */
   retestRequested?: boolean;
   /**
    * What the checks measured on production at the approved verdict, in one
-   * line, with the reason when nothing was measured. Absent before STW-589.
+   * line, with the reason when nothing was measured. Absent before the field existed.
    */
   verdictMeasure?: string | null;
-  /** At step `parked`: what happened, where, since when, and what moves the run (STW-653). */
+  /** At step `parked`: what happened, where, since when, and what moves the run. */
   parked?: FindingPark | null;
-  /** Set while a merge or deploy wait goes on past its first bound (STW-653). */
+  /** Set while a merge or deploy wait goes on past its first bound. */
   waitNote?: string | null;
-  /** The verify child of the current or last verify (STW-653), so `steward finding status` can describe it. */
+  /** The verify child of the current or last verify, so `steward finding status` can describe it. */
   verifyWorkflowId?: string | null;
   /** At step `watching` (stage 4): when the run began to watch production. */
   watchingSince?: string | null;
@@ -1226,20 +1221,20 @@ export interface FindingState {
   /** At step `recording-look` (stage 5): the Argus run whose look is being written. */
   lookRun?: string | null;
   /**
-   * How the current attempt's fix log entry came out, in one line (STW-710):
+   * How the current attempt's fix log entry came out, in one line:
    * written, already on the branch, or why not. Absent before the step ran.
    */
   fixLogEntry?: string | null;
   /**
-   * How the fix log confirmation after the last verify came out, in one line
-   * (STW-712): merged, skipped and why, left open and why, or failed. Absent
-   * before the step ran. Since STW-768 only a confirmation the history recorded
+   * How the fix log confirmation after the last verify came out, in one line:
+   * merged, skipped and why, left open and why, or failed. Absent
+   * before the step ran. Only a confirmation the history recorded
    * sets it: a new run never does, and a run that confirmed on the old code
    * keeps that line after a later verify skips the step.
    */
   fixLogConfirm?: string | null;
   /**
-   * The fix child of the current or last attempt (STW-762), so a person can find
+   * The fix child of the current or last attempt, so a person can find
    * and cancel it: `steward finding status` prints it. Absent from a run whose
    * attempts all took the Action.
    */
@@ -1248,7 +1243,7 @@ export interface FindingState {
   fixResult?: string | null;
   /**
    * True on the child path while the run waits after its fix pull request closed
-   * unmerged (STW-762, point 5.5): a person closed it, so the run waits for a
+   * unmerged: a person closed it, so the run waits for a
    * person's `fix`. Cleared when an attempt starts.
    */
   fixClosedUnmerged?: boolean;
@@ -1267,7 +1262,7 @@ export interface FixRequest {
   at: string;
 }
 
-/** The `retest` Update's payload: who asked, and when (STW-587). */
+/** The `retest` Update's payload: who asked, and when. */
 export interface RetestRequest {
   source: 'cli';
   /** ISO 8601, the sender's clock. */
@@ -1284,7 +1279,7 @@ export interface RetestAccepted {
 }
 
 /**
- * What the `record-verdict` Update returns (STW-636): the verdict the run
+ * What the `record-verdict` Update returns: the verdict the run
  * recorded and its commit, read after the write.
  */
 export interface VerdictRecorded {
@@ -1297,12 +1292,12 @@ export interface VerdictRecorded {
   /**
    * The stop point the run was started with (`'resolved'` when it named none),
    * so the caller knows whether an approved run may go on. The run reads the
-   * site's stop point after this answer (STW-645), and that read decides.
+   * site's stop point after this answer, and that read decides.
    */
   stopAfter: FindingStopAfter;
 }
 
-/** The `resume` Update's payload (STW-653): who asked, and when. */
+/** The `resume` Update's payload: who asked, and when. */
 export interface ResumeRequest {
   source: 'cli' | 'console';
   /** ISO 8601, the sender's clock. */
@@ -1315,7 +1310,7 @@ export interface ResumeAccepted {
   attempt: number;
 }
 
-/** The `request-fix` Update's payload (STW-653): who asked, and when. */
+/** The `request-fix` Update's payload: who asked, and when. */
 export interface FixUpdateRequest {
   source: 'cli' | 'console';
   /** ISO 8601, the sender's clock. */
@@ -1380,7 +1375,7 @@ export const LOOK_BUSY = "Argus's look is being recorded: the run ends with it."
 
 export const verdictSignal = wf.defineSignal<[FindingVerdict]>('verdict');
 /**
- * The verdict as an Update (STW-636): the validator refuses at once, and the
+ * The verdict as an Update: the validator refuses at once, and the
  * handler returns after the write. The name differs from the Signal's.
  * Rollback: a run whose history holds an accepted `record-verdict` Update
  * needs a worker that has this handler.
@@ -1388,9 +1383,9 @@ export const verdictSignal = wf.defineSignal<[FindingVerdict]>('verdict');
 export const verdictUpdate = wf.defineUpdate<VerdictRecorded, [FindingVerdict]>('record-verdict');
 export const retestUpdate = wf.defineUpdate<RetestAccepted, [RetestRequest]>('retest');
 export const fixSignal = wf.defineSignal<[FixRequest]>('fix');
-/** A parked run runs its stage again (STW-653). */
+/** A parked run runs its stage again. */
 export const resumeUpdate = wf.defineUpdate<ResumeAccepted, [ResumeRequest]>('resume');
-/** A new fix attempt in the same run, answered at once with a reason when refused (STW-653). */
+/** A new fix attempt in the same run, answered at once with a reason when refused. */
 export const requestFixUpdate = wf.defineUpdate<FixAccepted, [FixUpdateRequest]>('request-fix');
 /** A watching run measures at once (stage 4). */
 export const measureNowUpdate = wf.defineUpdate<MeasureNowAccepted, [MeasureNowRequest]>('measure-now');
@@ -1408,8 +1403,8 @@ export const findingStateQuery = wf.defineQuery<FindingState>('state');
  * that interval and its schedule-to-close bound is the give-up. The wait
  * activities throw the failure retryable themselves (`authRetryable` in
  * `lib/github.ts`): the flag `gh` sets would otherwise end the wait whatever
- * this policy says. On 2026-10-21 a rotation with the old token still in the
- * hosted worker ended every run parked in the merge wait on its next poll.
+ * this policy says. A rotation with the old token still in the hosted worker
+ * would otherwise end every run parked in the merge wait on its next poll.
  */
 const GITHUB_PERMANENT_FOR_WAITS = ['NotFound', 'UnprocessableRequest'];
 const GITHUB_PERMANENT = ['AuthError', ...GITHUB_PERMANENT_FOR_WAITS];
@@ -1425,7 +1420,7 @@ const WRITE_PERMANENT = [
 ];
 
 /**
- * An outage of an outside service is not a reason to stop (STW-680): no attempt
+ * An outage of an outside service is not a reason to stop: no attempt
  * limit, backoff from 2 seconds to a quarter of an hour. The 2-second start
  * keeps a write's real quick failure cheap: Argus pushing between the read and
  * the write, which GitHub answers with 409 and the next attempt resolves from a
@@ -1468,7 +1463,7 @@ const commenting = wf.proxyActivities<Pick<typeof activities, 'commentOnFixPr'>>
   },
 });
 
-// The fix child's park and its first attempt (STW-762). Each keeps a bounded
+// The fix child's park and its first attempt. Each keeps a bounded
 // policy, as `commenting` does: the notice and the daily read sit in a park
 // that waits for a person's message, and the issue close sits between the slot
 // and the child. None of them may hold the run through an outage; whatever
@@ -1505,11 +1500,11 @@ const slowFixWriting = wf.proxyActivities<Pick<typeof activities, 'writeFindingF
   },
 });
 
-// The fix log entry (STW-710). The draft is bounded at 15 minutes in all: 5 for
+// The fix log entry. The draft is bounded at 15 minutes in all: 5 for
 // one attempt, 3 attempts, a heartbeat. The model client's own retries are off
 // (`fixLogSend`), and the activity passes its cancellation to each call. A
 // missing key, a refused request, an entry that still fails its checks, an
-// entry its writer withholds (STW-752) and a finding with no PR end it at once.
+// entry its writer withholds and a finding with no PR end it at once.
 // Whatever stops it is caught: the step never blocks the fix.
 const FIX_LOG_PERMANENT = [...GITHUB_PERMANENT, 'ModelKeyMissing', 'ModelRequestRefused', 'FixLogEntryInvalid', 'FixLogEntryWithheld', 'FindingNotInLog', 'FindingMissing', 'FindingMalformed', 'FixLogBriefMissing'];
 const drafting = wf.proxyActivities<Pick<typeof activities, 'draftFixLogEntry'>>({
@@ -1526,7 +1521,7 @@ const committingEntry = wf.proxyActivities<Pick<typeof activities, 'commitFixLog
   retry: { maximumAttempts: 3, initialInterval: '5 seconds', backoffCoefficient: 2, nonRetryableErrorTypes: [...GITHUB_PERMANENT, 'FindingMalformed'] },
 });
 
-// The fix log confirmation (STW-712). The open builds one commit and one PR and
+// The fix log confirmation. The open builds one commit and one PR and
 // finds its own on a retry; the checks read is a plain GET; the merge is
 // idempotent, as `mergeScorecardPr` is. The step's 30-minute bound is kept by
 // the workflow clock in `confirmFixLogEntry`, and whatever stops it is caught.
@@ -1564,7 +1559,7 @@ const awaitingPr = wf.proxyActivities<Pick<typeof activities, 'awaitFixPr'>>({
   },
 });
 
-// The look at that wait's bound (STW-704): one read under the durable policy,
+// The look at that wait's bound: one read under the durable policy,
 // so an outage is waited out before the run asks the fixer again. A rejected
 // credential is retried, as in the wait.
 const looking = wf.proxyActivities<Pick<typeof activities, 'findFixPr'>>({
@@ -1585,7 +1580,7 @@ const readingChecks = wf.proxyActivities<Pick<typeof activities, 'readFinding' |
   retry: { maximumAttempts: 3, nonRetryableErrorTypes: CHECKS_READ_PERMANENT },
 });
 
-// The same reads at the verdict, durable (STW-680): a fix must not start on a
+// The same reads at the verdict, durable: a fix must not start on a
 // finding that went unmeasured only because GitHub was down.
 const readingAtVerdict = wf.proxyActivities<Pick<typeof activities, 'readFinding' | 'readVerifyBlock'>>({
   taskQueue: QUEUE_FINDINGS,
@@ -1675,7 +1670,7 @@ const deploying = wf.proxyActivities<Pick<typeof activities, 'awaitProductionDep
   },
 });
 
-// The merge wait once its first 30 days ran out (STW-653): the same poll, with
+// The merge wait once its first 30 days ran out: the same poll, with
 // no bound. It ends on a merge, a close, a conflict or a permanent failure.
 const mergingOn = wf.proxyActivities<Pick<typeof activities, 'awaitFixPrMerge'>>({
   taskQueue: QUEUE_FINDINGS,
@@ -1687,7 +1682,7 @@ const mergingOn = wf.proxyActivities<Pick<typeof activities, 'awaitFixPrMerge'>>
   },
 });
 
-// The deploy wait once its first 24 hours ran out (STW-653): every
+// The deploy wait once its first 24 hours ran out: every
 // DEPLOY_REWAIT, with no bound.
 const deployingOn = wf.proxyActivities<Pick<typeof activities, 'awaitProductionDeploy'>>({
   taskQueue: QUEUE_FINDINGS,
@@ -1699,9 +1694,9 @@ const deployingOn = wf.proxyActivities<Pick<typeof activities, 'awaitProductionD
   },
 });
 
-// The returned write's slow phase (STW-653). It runs when `writing` ends on a
+// The returned write's slow phase. It runs when `writing` ends on a
 // rejected credential, which the call passes `retryAuth` for, or on its 7-day
-// bound. A write scheduled before STW-680 still ends it after five attempts.
+// bound. A write scheduled under the earlier policy still ends it after five attempts.
 const slowWriting = wf.proxyActivities<Pick<typeof activities, 'writeFindingReturned'>>({
   taskQueue: QUEUE_FINDINGS,
   startToCloseTimeout: '1 minute',
@@ -1712,12 +1707,12 @@ const slowWriting = wf.proxyActivities<Pick<typeof activities, 'writeFindingRetu
   },
 });
 
-// The settings read (STW-645): the stop point, `auto_fix` and the gate, from the
+// The settings read: the stop point, `auto_fix` and the gate, from the
 // findings repository. It is a wait, not a write: a run that cannot read its
 // settings makes no guess, so the read retries with backoff up to a quarter of
 // an hour apart for up to 30 days, a rejected credential included, and the
 // pending activity shows in `steward finding status`. At the bound the read is
-// issued again, and a permanent failure parks the run at `settings` (STW-689).
+// issued again, and a permanent failure parks the run at `settings`.
 const settling = wf.proxyActivities<Pick<typeof activities, 'readFindingSettings'>>({
   taskQueue: QUEUE_FINDINGS,
   startToCloseTimeout: '1 minute',
@@ -1761,7 +1756,7 @@ function isTimeout(err: unknown): boolean {
 }
 
 /**
- * A durable call that ran out its schedule-to-close bound (STW-689). The retry
+ * A durable call that ran out its schedule-to-close bound. The retry
  * state alone: a `TimeoutFailure` cause is also what a last attempt that hit
  * its start-to-close leaves, and that is not the bound.
  */
@@ -1770,7 +1765,7 @@ function endedOnBound(err: unknown): boolean {
 }
 
 /**
- * A failure no retry mends (STW-689): a permanent type, or the attempt limit of
+ * A failure no retry mends: a permanent type, or the attempt limit of
  * an activity scheduled before the durable policies. Not the bound, which
  * {@link durable} issues again, and not a cancellation.
  */
@@ -1780,7 +1775,7 @@ function gaveUp(err: unknown): boolean {
 
 /**
  * Runs a durable call, and issues it again when it ends on its bound, so a
- * later policy reaches a long outage (STW-689). The marker is read only on
+ * later policy reaches a long outage. The marker is read only on
  * that branch: every other failure is rethrown to the call site's own catch,
  * an old `MAXIMUM_ATTEMPTS_REACHED` included. A history without the marker
  * rethrows the bound too, as it did.
@@ -1830,9 +1825,9 @@ function nowIso(): string {
 
 /**
  * What a run whose PR wait found nothing does next, for `lastFixError` after
- * the wait's own sentence (STW-704). `bounds` counts the attempts in a row
+ * the wait's own sentence. `bounds` counts the attempts in a row
  * that got no PR; the time is the workflow clock's, so a replay writes the
- * same. The next attempt comments on the issue while it is open (STW-742).
+ * same. The next attempt comments on the issue while it is open.
  */
 function reopenLine(bounds: number, now: number = Date.now()): string {
   if (bounds >= REOPEN_LIMIT) return `${REOPEN_LIMIT} fix attempts in a row got no PR, so the run waits for a person's fix.`;
@@ -1898,7 +1893,7 @@ export async function findingWorkflow(input: FindingWorkflowInput): Promise<Find
   // a double send never queues a second fixer run behind the first.
   const fix = { requested: false };
   wf.setHandler(fixSignal, (request) => {
-    // `state.stopAfter` is the input's until a run reads its own (STW-645).
+    // `state.stopAfter` is the input's until a run reads its own.
     const accepting =
       state.stopAfter === 'resolved' &&
       state.verdict?.status === 'approved' &&
@@ -1920,7 +1915,7 @@ export async function findingWorkflow(input: FindingWorkflowInput): Promise<Find
     if (slot.active && grant?.ticket === slot.ticket) slot.granted = true;
   });
 
-  // The retest (STW-587). `open` is set by the merge wait alone, so the
+  // The retest. `open` is set by the merge wait alone, so the
   // validator refuses everywhere else; the handler only sets the flag.
   const retest: Retest = { open: false, requested: false, prUrl: null, testedSha: null };
   wf.setHandler(
@@ -1938,7 +1933,7 @@ export async function findingWorkflow(input: FindingWorkflowInput): Promise<Find
     },
   );
 
-  // The two Updates of a parked run (STW-653). Each validator is read-only and
+  // The two Updates of a parked run. Each validator is read-only and
   // its refusal reaches the sender; each handler only sets the flag the park's
   // wait reads, so neither issues a command.
   // At most one of the three messages a park takes is accepted (`resume`,
@@ -1946,7 +1941,7 @@ export async function findingWorkflow(input: FindingWorkflowInput): Promise<Find
   // another is asked for, so no accepted Update goes unanswered.
   const resume = { requested: false };
   const rejection: ParkRejection = { verdict: null, done: false, failed: null };
-  // A park before the lifecycle (STW-689): at the verdict write or the settings read after it.
+  // A park before the lifecycle: at the verdict write or the settings read after it.
   const gate: GatePark = { open: false, replaced: false };
   // Argus's look at a watching run (stage 5): asked for, then answered or failed by the watch loop.
   const look: ArgusLook = { request: null, answer: null, failed: null };
@@ -1995,7 +1990,7 @@ export async function findingWorkflow(input: FindingWorkflowInput): Promise<Find
     },
   );
 
-  // The verdict as an Update (STW-636). One rule for a verdict by either
+  // The verdict as an Update. One rule for a verdict by either
   // path: the first well-formed one to reach the run stands. A later one of
   // the same status is answered with the first; a later one of the other
   // status is refused here, where the Signal handler above drops it.
@@ -2009,7 +2004,7 @@ export async function findingWorkflow(input: FindingWorkflowInput): Promise<Find
   wf.setHandler(
     verdictUpdate,
     async (verdict): Promise<VerdictRecorded> => {
-      // A verdict at a park at `verdict` (STW-689) replaces the held one. The
+      // A verdict at a park at `verdict` replaces the held one. The
       // failure that parked the run is cleared here: every Update that waited
       // on the failed write was answered when the run parked.
       if (gate.open && state.parked?.stage === 'verdict') {
@@ -2025,7 +2020,7 @@ export async function findingWorkflow(input: FindingWorkflowInput): Promise<Find
         if (state.status !== 'done') throw wf.ApplicationFailure.nonRetryable(String(write.failed), VERDICT_WRITE_FAILED);
         return { verdict, commitSha: state.commitSha, first: true, stopAfter: input.stopAfter ?? 'resolved' };
       }
-      // A `rejected` verdict on a run parked after its fix PR (STW-653): the
+      // A `rejected` verdict on a run parked after its fix PR: the
       // park writes it and ends the run as a rejection; this returns after the write.
       if (rejectsAtPark(state, verdict)) {
         rejection.verdict = verdict;
@@ -2093,7 +2088,7 @@ export async function findingWorkflow(input: FindingWorkflowInput): Promise<Find
   );
 
   /**
-   * Parks the run before its lifecycle (STW-689), at the verdict write or the
+   * Parks the run before its lifecycle, at the verdict write or the
    * settings read after it: Temporal's Resumable Activity pattern, as `park()`
    * in the lifecycle, which this cannot call. There is no slot and no PR, so
    * it posts nothing; the memo carries the line `steward finding list` prints.
@@ -2124,7 +2119,7 @@ export async function findingWorkflow(input: FindingWorkflowInput): Promise<Find
 
   /**
    * The settings read at the gate. A failure no retry mends parks the run at
-   * `settings` and `resume` reads again (STW-689); a history without the marker
+   * `settings` and `resume` reads again; a history without the marker
    * fails the run, as it did.
    */
   const settingsAtGate = async () => {
@@ -2168,7 +2163,7 @@ export async function findingWorkflow(input: FindingWorkflowInput): Promise<Find
           ? VERDICT_CANCELLED
           : `The verdict was not written: ${describeError(err)}`;
         // The marker is read only for a failure the park handles. A history
-        // without it fails the run here, as every run before STW-689 did.
+        // without it fails the run here, as the earlier code did.
         if (wf.isCancellation(err) || !gaveUp(err) || !wf.patched(FAILURE_PARKS_PATCH)) {
           await wf.CancellationScope.nonCancellable(() => wf.condition(wf.allHandlersFinished));
           throw err;
@@ -2207,7 +2202,7 @@ export async function findingWorkflow(input: FindingWorkflowInput): Promise<Find
 
   const base = { site: input.site, key: input.key, verdict, commitSha: state.commitSha };
 
-  // Settings at use (STW-645). An approved verdict that arrives on this code
+  // Settings at use. An approved verdict that arrives on this code
   // reads the site's stop point here, whatever the input says. A history
   // recorded before the marker replays the lines below it, from its input. A
   // rejected verdict ends at the gate either way, so it reads nothing and
@@ -2251,7 +2246,7 @@ export async function findingWorkflow(input: FindingWorkflowInput): Promise<Find
   return await lifecycle(input as LifecycleInput, state, base, fix, slot, retest, resume, rejection, false);
 }
 
-/** A `rejected` verdict a parked run has accepted (STW-653), until the park writes it. */
+/** A `rejected` verdict a parked run has accepted, until the park writes it. */
 interface ParkRejection {
   verdict: FindingVerdict | null;
   done: boolean;
@@ -2259,7 +2254,7 @@ interface ParkRejection {
 }
 
 /**
- * A park before the lifecycle (STW-689). `open` while the run is parked at the
+ * A park before the lifecycle. `open` while the run is parked at the
  * verdict write or the settings read after it; `replaced` once a new verdict
  * is accepted there.
  */
@@ -2295,10 +2290,10 @@ interface ParkAsks {
 
 /**
  * True for a `rejected` verdict that a run takes in place of its approval: one
- * parked after its fix PR (STW-653), or one watching production (stage 4).
+ * parked after its fix PR, or one watching production (stage 4).
  */
 function rejectsAtPark(state: FindingState, verdict: FindingVerdict): boolean {
-  // A park before the lifecycle (STW-689) is not one: its verdict is held, or written and not yet acted on.
+  // A park before the lifecycle is not one: its verdict is held, or written and not yet acted on.
   const atPark = state.step === 'parked' && state.parked?.stage !== 'verdict';
   return (atPark || state.step === 'watching') && verdict.status === 'rejected' && state.verdict?.status === 'approved';
 }
@@ -2555,7 +2550,7 @@ function lookRefusal(state: FindingState, asks: ParkAsks, request: LookRequest):
 
 /**
  * Why a `resume` Update is refused, in a sentence the CLI prints, or null to
- * accept it (STW-653). Read-only.
+ * accept it. Read-only.
  */
 function resumeRefusal(state: FindingState, asks: ParkAsks, request: ResumeRequest): string | null {
   if (!request || (request.source !== 'cli' && request.source !== 'console') || typeof request.at !== 'string') {
@@ -2563,16 +2558,16 @@ function resumeRefusal(state: FindingState, asks: ParkAsks, request: ResumeReque
   }
   if (state.step !== 'parked' || !state.parked) return `The run is not parked: it is at ${state.step ?? 'an unknown step'}.`;
   if (asks.resume.requested) return 'A resume is already asked for.';
-  // A fix park (STW-760) has no step to run again; `request-fix` and a rejection move it.
+  // A fix park has no step to run again; `request-fix` and a rejection move it.
   const atFix = fixParkResumeRefusal(state.parked.stage);
   if (atFix) return atFix;
-  // At a park before the lifecycle (STW-689), a resume is the only message besides a new verdict.
+  // At a park before the lifecycle, a resume is the only message besides a new verdict.
   return otherAsk(asks, 'resume');
 }
 
 /**
  * Why a `request-fix` Update is refused, in a sentence the CLI prints, or null
- * to accept it (STW-653). Read-only. It accepts only where the run honours
+ * to accept it. Read-only. It accepts only where the run honours
  * it: at `waiting-fix`, and at a park whose PR merged or closed. The `fix`
  * Signal keeps its wider acceptance for older callers, which promised nothing.
  */
@@ -2580,7 +2575,7 @@ function requestFixRefusal(state: FindingState, asks: ParkAsks, request: FixUpda
   if (!request || (request.source !== 'cli' && request.source !== 'console') || typeof request.at !== 'string') {
     return 'The fix request is malformed.';
   }
-  // A park before the lifecycle (STW-689): nothing to fix until the gate is through.
+  // A park before the lifecycle: nothing to fix until the gate is through.
   if (asks.gate.open) {
     return state.parked?.stage === 'verdict'
       ? 'The verdict is not written yet: send resume, or a new verdict.'
@@ -2596,7 +2591,7 @@ function requestFixRefusal(state: FindingState, asks: ParkAsks, request: FixUpda
       return null;
     case 'parked':
       if (state.parked?.stage === 'settings') return "The run cannot read its site's settings: send resume so it reads them again.";
-      // STW-762: the child's PR is open and its fix record unwritten.
+      // The child's PR is open and its fix record unwritten.
       if (state.parked?.stage === 'record') {
         return `${pr} is open, but its fix record is not written: send resume so the run writes it and goes on, or reject the finding.`;
       }
@@ -2621,7 +2616,7 @@ function requestFixRefusal(state: FindingState, asks: ParkAsks, request: FixUpda
       return `${pr} is verified, and the run is completing its fix log entry: ask again once it parks.`;
     case 'waiting-slot':
     case 'fixing':
-      // The child has ended and the run writes its fix record (STW-762): there is nothing left to cancel.
+      // The child has ended and the run writes its fix record: there is nothing left to cancel.
       if (state.step === 'fixing' && state.fixResult && state.prUrl) {
         return `${state.prUrl} is open, and the run is writing its fix record: once it waits on the merge, close the PR and the run goes back to waiting for a fix.`;
       }
@@ -2652,7 +2647,7 @@ interface Retest {
  */
 function verdictRefusal(state: FindingState, verdict: FindingVerdict, asks: ParkAsks): string | null {
   if (!isFindingVerdict(verdict)) return 'The verdict is malformed.';
-  // A park before the lifecycle (STW-689). At `verdict` a verdict of either
+  // A park before the lifecycle. At `verdict` a verdict of either
   // status replaces the held one. At `settings` the verdict is written, and
   // the other status waits for the read: resume first.
   if (asks.gate.open) {
@@ -2664,9 +2659,9 @@ function verdictRefusal(state: FindingState, verdict: FindingVerdict, asks: Park
   }
   // Stage 5: while a look is asked for or written, a rejection would wait on a branch that never runs.
   if (asks.look.request && verdict.status === 'rejected') return LOOK_BUSY;
-  // A run parked after its fix PR takes a rejection in place of its approval (STW-653).
+  // A run parked after its fix PR takes a rejection in place of its approval.
   if (rejectsAtPark(state, verdict)) {
-    // One rejection at a time (STW-689): a second would overwrite the one being written.
+    // One rejection at a time: a second would overwrite the one being written.
     if (asks.rejection.verdict) return 'A rejection is already being written: the run ends with it.';
     return otherAsk(asks, 'reject');
   }
@@ -2736,9 +2731,9 @@ async function lifecycle(
   fix: { requested: boolean },
   slot: Slot,
   retest: Retest,
-  /** Set by an accepted `resume` Update (STW-653). */
+  /** Set by an accepted `resume` Update. */
   resume: { requested: boolean },
-  /** A `rejected` verdict a park accepted (STW-653). */
+  /** A `rejected` verdict a park accepted. */
   rejection: ParkRejection,
   /** True for a run that took the {@link SETTINGS_AT_USE_PATCH} marker at its verdict. */
   atUse: boolean,
@@ -2867,7 +2862,7 @@ async function lifecycle(
   };
 
   /**
-   * The fix log entry (STW-710): drafted by the model and committed to the PR's
+   * The fix log entry: drafted by the model and committed to the PR's
    * branch. Never throws except for cancellation: whatever stops it is one line
    * in `fixLogEntry`, and the merge wait goes on. `done` is true once the entry
    * is on the branch, so a later pass writes no second one. `testedSha` is
@@ -2890,7 +2885,7 @@ async function lifecycle(
         path: draft.path,
         text: draft.text,
       });
-      // A result recorded before STW-752 has no `removed`.
+      // A result recorded before the field existed has no `removed`.
       const removed = draft.removed ?? [];
       const noteLine =
         removed.length === 0
@@ -2917,9 +2912,9 @@ async function lifecycle(
   };
 
   /**
-   * The fix log confirmation (STW-712): after the verify answered, the entry on
+   * The fix log confirmation: after the verify answered, the entry on
    * `master` gets the facts production confirmed, in a PR Steward merges when its
-   * checks pass. Since STW-768 it runs only in a history that recorded
+   * checks pass. It runs only in a history that recorded
    * `fix-log-confirm`. Never throws except for cancellation, and never changes how the
    * run ends: whatever happens is one line in `fixLogConfirm`. Bounded at 30
    * minutes by the workflow clock, not a timeout scope, because a scope's expiry
@@ -2972,11 +2967,11 @@ async function lifecycle(
   };
 
   /**
-   * The merge wait with a retest beside it (STW-587): the poll races the
+   * The merge wait with a retest beside it: the poll races the
    * `retest` Update in one cancellation scope. The loser is cancelled: the
    * condition silently, the poll with a `RequestCancelActivityTask` when the
    * Update wins. Each loser's rejection is caught here, so none goes unhandled.
-   * `unbounded` is the re-wait after the first 30 days ran out (STW-653).
+   * `unbounded` is the re-wait after the first 30 days ran out.
    */
   const mergeOrRetest = async (
     prUrl: string,
@@ -3002,7 +2997,7 @@ async function lifecycle(
   };
 
   /**
-   * The checks on production at the approved verdict (STW-589). Never throws
+   * The checks on production at the approved verdict. Never throws
    * except for cancellation. `resolved` when every check passed and the write
    * resolved the finding. `hold` when the write refused because the finding is
    * no longer approved and unresolved, or when every check passed and the write
@@ -3081,14 +3076,14 @@ async function lifecycle(
   };
 
   /**
-   * The fix wait of a run that reads its settings at use (STW-645). Null when
+   * The fix wait of a run that reads its settings at use. Null when
    * an attempt should start; the run's result when the wait closed it.
    *
    * A person's `fix` starts an attempt at once, and the gate in `openFixIssue`
    * decides, as it always did.
    *
    * **A run that has opened an issue** attempts nothing on its own here: the
-   * issues it opens again by itself (STW-704) start in the attempt loop and
+   * issues it opens again by itself start in the attempt loop and
    * skip this wait, so a run that reaches it is a person's to retry. It
    * waits for that `fix`, and with the {@link PARKED_ISSUE_REREAD_PATCH} marker
    * it also reads the settings every {@link PARKED_REREAD}, for one purpose: to
@@ -3114,7 +3109,7 @@ async function lifecycle(
    */
   const waitAtUse = async (held: boolean): Promise<FindingWorkflowResult | null> => {
     if (fix.requested) return null;
-    // A person's to retry: an Action issue's attempt, or a child's pull request a person closed (STW-762).
+    // A person's to retry: an Action issue's attempt, or a child's pull request a person closed.
     const personsTurn = Boolean(state.issueUrl) || state.fixClosedUnmerged === true;
     if (personsTurn || slot.active) {
       // Read at each park with an issue. A park recorded before the marker waits for `fix` alone.
@@ -3160,7 +3155,7 @@ async function lifecycle(
     }
   };
 
-  // ---- Open until verified (STW-653) --------------------------------------
+  // ---- Open until verified --------------------------------------
 
   /** The PR comments posted in this run, by marker, so a repeat schedules nothing. */
   const told = new Set<string>();
@@ -3222,21 +3217,21 @@ async function lifecycle(
    * here and ends the run, as a rejection at the gate does; a write that fails
    * answers the Update with the failure and the run stays parked.
    *
-   * The stage `fix` (STW-762) holds no PR and posts no PR comment: it opens one
+   * The stage `fix` holds no PR and posts no PR comment: it opens one
    * notice issue, except for `fix-cancelled`, and reads the finding once a day
    * ({@link PARKED_REREAD}), ending `closed` when the file is decided. `resume`
    * is refused there. Every other stage waits for a message alone.
    */
   const park = async (p: { kind: FindingParkKind; stage: FindingParkStage; reason: string }): Promise<'resume' | 'fix' | FindingWorkflowResult> => {
     await release(`parked at ${p.stage}`);
-    // A fix park holds no pull request (STW-762): `state.prUrl` can be an earlier attempt's.
+    // A fix park holds no pull request: `state.prUrl` can be an earlier attempt's.
     const atFix = p.stage === 'fix';
     const parked: FindingPark = { ...p, since: nowIso(), moves: parkMoves(input.key, p.stage), prUrl: atFix ? null : (state.prUrl ?? null), commentError: null };
     resume.requested = false;
     state.parked = parked;
     state.step = 'parked';
     syncMemo();
-    // A settings park is about the findings repository, not the PR: `state.prUrl` can be an earlier, closed one (STW-689).
+    // A settings park is about the findings repository, not the PR: `state.prUrl` can be an earlier, closed one.
     if (p.stage !== 'settings' && !atFix) parked.commentError = await tell(`park-${p.kind}-${p.stage}`, parkComment(parked, workflowId));
     // A fix park tells Matt by one notice, in the place of the PR comment (point 5.7). A cancel was a person's: none.
     if (atFix && isFixParkKind(p.kind) && p.kind !== 'fix-cancelled') {
@@ -3287,7 +3282,7 @@ async function lifecycle(
   };
 
   /**
-   * The `fix` park's daily read (STW-762, point 5.8). Bounded, so a message
+   * The `fix` park's daily read. Bounded, so a message
    * accepted during it waits minutes at most; not `settingsAtUse`, which opens a
    * park of its own on a failure. A read that fails is kept in the park as its
    * error and tried again the next day. The run's result when the file says
@@ -3356,7 +3351,7 @@ async function lifecycle(
   };
 
   /**
-   * The settings read in the lifecycle (STW-689). A failure no retry mends
+   * The settings read in the lifecycle. A failure no retry mends
    * parks the run at `settings`, with no PR comment, and `resume` reads again.
    * `ended` holds the run's result when a rejection at the park ended it, or
    * null when a `fix` that arrived before the park moved it: the caller then
@@ -3423,7 +3418,7 @@ async function lifecycle(
   };
 
   /**
-   * One fix attempt as a child (STW-762, card STW-756 points 5.1, 5.9 and 5.10).
+   * One fix attempt as a child.
    * Never throws but for the run's own cancellation: every other ending,
    * a fault, a termination and a cancel of the child alone included, comes back
    * as an ending, so the caller parks after the attempt's `try` and the shared
@@ -3484,7 +3479,7 @@ async function lifecycle(
   }
 
   async function fixLoop(): Promise<FindingWorkflowResult> {
-    // Once per run, before any slot or issue (STW-589). A history recorded
+    // Once per run, before any slot or issue. A history recorded
     // before it has the auto-fix marker here and replays without it.
     let heldAtVerdict = false;
     // A run that reads its settings at use carries that marker in place of
@@ -3508,17 +3503,17 @@ async function lifecycle(
 
     // The last attempt's issue, and why it ended: the next attempt comments it there while the issue is open.
     let lastIssue: { url: string; reason: string } | null = null;
-    // Every PR this run has taken (STW-742). Attempts share an open issue, so
+    // Every PR this run has taken. Attempts share an open issue, so
     // the PR wait passes these over. Activity input only: no branch reads it.
     const takenPrs: string[] = [];
-    /** A person's `request-fix` from a park (STW-653): the next attempt names why the last one ended. */
+    /** A person's `request-fix` from a park: the next attempt names why the last one ended. */
     const askedAgain = (prUrl: string, why: string): void => {
       if (lastIssue) lastIssue.reason = why;
       reattempt = { prUrl, at: nowIso(), note: `${why} A new fix was asked for.` };
     };
     /**
      * Writes a fix PR's finding back to approved after it closed unmerged or was
-     * closed for its conflict (STW-773), with the retries a close always had: the
+     * closed for its conflict, with the retries a close always had: the
      * fast policy, then the slow phase, then a park at stage `returned`. `done`
      * when written; `fix` when a person's `request-fix` from that park asked again
      * (the run has noted why, and the caller starts the attempt); the run's result
@@ -3558,16 +3553,16 @@ async function lifecycle(
     };
     // Set when a conflicting PR was closed: the next attempt starts without a `fix`.
     let recut = false;
-    // That closed PR, kept until a later fix record is written (STW-762, point 5.5): the
+    // That closed PR, kept until a later fix record is written: the
     // child's gate reads the file's `fixing` as approved only with it as `afterPr`.
     // Read on the child path alone; the Action path keeps its old re-cut.
     let recutFrom: string | null = null;
-    // The cap (STW-773): the conflicting child PRs closed for the person's word so far, and the number of the
+    // The cap: the conflicting child PRs closed for the person's word so far, and the number of the
     // re-cut the last conflict started. The count is the list's length; it resets at a person's word (below),
     // never at a re-cut. Data only: neither issues a command.
     let recutPrs: string[] = [];
     let recutNumber = 0;
-    // The fixer does not answer (STW-704). Every issue of this run whose PR
+    // The fixer does not answer. Every issue of this run whose PR
     // wait ran out with nothing found, for the wider match; how many did so in
     // a row since a person's `fix` or a PR; and whether the next attempt opens
     // the issue again by itself. None of them issues a command.
@@ -3577,9 +3572,9 @@ async function lifecycle(
 
     attempts: for (;;) {
       state.step = 'waiting-fix';
-      // Into a new attempt, no wait note or park line survives (STW-653); no command when there was none.
+      // Into a new attempt, no wait note or park line survives; no command when there was none.
       if (state.waitNote) endWaitNote();
-      // The rest before the last issue (STW-704). The slot was released in the
+      // The rest before the last issue. The slot was released in the
       // catch. A person's `fix` in the rest starts the attempt at once, and the
       // count again.
       if (reopen && bounds === REOPEN_LIMIT - 1 && (await wf.condition(() => fix.requested, REOPEN_REST))) reopen = false;
@@ -3598,7 +3593,7 @@ async function lifecycle(
       reopen = false;
       state.waitsForPerson = false;
       state.fixClosedUnmerged = false;
-      // A person's word, or the run's first attempt, starts the re-cut count again (STW-773).
+      // A person's word, or the run's first attempt, starts the re-cut count again.
       if (fix.requested || fixAttempts === 0) recutPrs = [];
       fix.requested = false;
       fixAttempts++;
@@ -3609,7 +3604,7 @@ async function lifecycle(
       state.step = dispatched ? 'waiting-slot' : 'fixing';
       let prUrl!: string;
       let viaIssue = false;
-      // The child's ending (STW-762), carried out of the `try`: the run parks after it, never in the shared catch.
+      // The child's ending, carried out of the `try`: the run parks after it, never in the shared catch.
       let child: FixChildEnding | null = null;
       try {
         if (dispatched) {
@@ -3623,7 +3618,7 @@ async function lifecycle(
           const supersedes = lastIssue;
           const afterPr = reattempt ? { afterPr: reattempt.prUrl } : {};
           if (reattempt && !takenPrs.includes(reattempt.prUrl)) takenPrs.push(reattempt.prUrl);
-          // The comment's marker (STW-742): one comment per attempt, however often the call runs.
+          // The comment's marker: one comment per attempt, however often the call runs.
           const attemptKey = `${wf.workflowInfo().runId}/${fixAttempts}`;
           const issue: FixIssue = await durable(() =>
             writing.openFixIssue({
@@ -3633,7 +3628,7 @@ async function lifecycle(
               findingPath: input.findingPath,
               supersedes,
               attemptKey,
-              // A person's new attempt from a park (STW-653): the earlier PR's file passes the gate.
+              // A person's new attempt from a park: the earlier PR's file passes the gate.
               ...afterPr,
             }),
           );
@@ -3641,8 +3636,8 @@ async function lifecycle(
           state.issueAttempt = fixAttempts;
           state.issueCommented = issue.commented === true;
           lastIssue = { url: issue.url, reason: '' };
-          // A late PR from an earlier issue of this run is this attempt's fix (STW-704);
-          // a PR this run already took never is (STW-742).
+          // A late PR from an earlier issue of this run is this attempt's fix;
+          // a PR this run already took never is.
           const wait = {
             repo: issue.repo,
             issueNumber: issue.number,
@@ -3777,9 +3772,9 @@ async function lifecycle(
       let tested: PreviewOutcome | null = null;
       if (viaIssue && wf.patched(PREVIEW_TEST_PATCH)) tested = await testOnPreview(prUrl, earlier);
       // The commit the merge wait takes as tested: the test's, or Steward's entry
-      // commit right on top of it (STW-710).
+      // commit right on top of it.
       let testedSha: string | null = tested?.sha ?? null;
-      // The fix log entry (STW-710), once per attempt, after a test that passed.
+      // The fix log entry, once per attempt, after a test that passed.
       // The marker is read only then; "The fix log entry" in the docblock says why.
       let entryDone = false;
       const entryAfterTest = async (): Promise<void> => {
@@ -3793,15 +3788,15 @@ async function lifecycle(
       state.step = 'waiting-merge';
       let merge!: FixPrOutcome;
       let reportConflict = dispatched;
-      // Set once the first 30 days ran out (STW-653): the wait goes on with no bound.
+      // Set once the first 30 days ran out: the wait goes on with no bound.
       let mergeExpired = false;
-      // Whether this attempt's conflict is the one past the cap (STW-773): read once, at the first conflict.
+      // Whether this attempt's conflict is the one past the cap: read once, at the first conflict.
       let capped: boolean | null = null;
       mergeWait: for (;;) {
         state.step = 'waiting-merge';
         try {
           for (;;) {
-            // The retest (STW-587): only after a test that found checks. No
+            // The retest: only after a test that found checks. No
             // marker; the docblock's "The retest" says why.
             if (tested?.hasChecks) {
               retest.prUrl = prUrl;
@@ -3829,7 +3824,7 @@ async function lifecycle(
               merge = reportConflict ? await wait.awaitFixPrMerge(prUrl, { reportConflict: true }) : await wait.awaitFixPrMerge(prUrl);
             }
             if (merge.state !== 'conflicting') break;
-            // The cap's marker (STW-773) is read here, before the close, which runs ahead of the conflict branch
+            // The cap's marker is read here, before the close, which runs ahead of the conflict branch
             // below. Only a child's PR with the limit already spent reads it, so no history reaches the read
             // without a third conflict, and the answer is kept for the branch.
             capped ??= child !== null && recutPrs.length >= RECUT_LIMIT && wf.patched(FIX_RECUT_CAP_PATCH);
@@ -3874,7 +3869,7 @@ async function lifecycle(
       if (merge.state === 'conflicting') {
         await release('conflict');
         if (capped) {
-          // The third conflict for this person's word (STW-773): no re-cut. The finding goes back to approved, so
+          // The third conflict for this person's word: no re-cut. The finding goes back to approved, so
           // a `request-fix` passes the gate with no `afterPr`, and the run parks with one notice.
           const written = await writeBack(prUrl, 'conflicted and was closed');
           if (written === 'fix') continue attempts;
@@ -3892,7 +3887,7 @@ async function lifecycle(
           }
         }
         recut = true;
-        // The child path's alone (STW-762): an Action re-cut keeps its old gate, and a stale value would
+        // The child path's alone: an Action re-cut keeps its old gate, and a stale value would
         // give a later child a false `afterPr` and a false `## Fix attempts` line.
         if (child) {
           recutFrom = prUrl;
@@ -3916,11 +3911,11 @@ async function lifecycle(
       const pr = parsePrUrl(prUrl);
       // Nothing reaches this throw: the URL came from `awaitFixPr`, which matches
       // GitHub's own PR list, or from the frozen fixer's child. It stays the old
-      // failure, with no park (STW-653).
+      // failure, with no park.
       if (!pr) throw wf.ApplicationFailure.nonRetryable(`${prUrl} is not a pull request URL.`, 'FindingMalformed');
 
       let deploy!: ProductionDeploy;
-      // Set once the first 24 hours ran out (STW-653): the wait goes on every DEPLOY_REWAIT.
+      // Set once the first 24 hours ran out: the wait goes on every DEPLOY_REWAIT.
       let deployExpired = false;
       for (;;) {
         state.step = 'waiting-deploy';
@@ -3982,16 +3977,16 @@ async function lifecycle(
                 handoffPath: input.handoffPath,
                 origin: input.origin,
                 at,
-                // The child's slow phase (STW-653): an input field, so no command of this run moves.
+                // The child's slow phase: an input field, so no command of this run moves.
                 slowRetry: true,
                 ...(previewAtMerge ? { previewAtMerge } : {}),
               },
             ],
           });
           const live = { mergeSha, liveSha: deploy.liveSha, verifyWorkflowId: verifyId };
-          // The fix log confirmation (STW-712): before the end or the park, and
+          // The fix log confirmation: before the end or the park, and
           // after the slot's release above. Both markers are read only here, the
-          // newer first: only a history that recorded the confirmation replays it (STW-768).
+          // newer first: only a history that recorded the confirmation replays it.
           const answered = verified.outcome === 'resolved' || verified.outcome === 'confirmed' || verified.outcome === 'reopened';
           if (viaIssue && answered && !wf.patched(FIX_LOG_NO_CONFIRM_PATCH) && wf.patched(FIX_LOG_CONFIRM_PATCH)) {
             await confirmFixLogEntry(prUrl);
@@ -4046,7 +4041,7 @@ async function lifecycle(
   }
 }
 
-/** What a verify that ran found wrong, in one sentence for the park and the PR comment (STW-653). */
+/** What a verify that ran found wrong, in one sentence for the park and the PR comment. */
 function failedChecksLine(checks: { n: number; url: string | string[]; kind: string; pass: boolean; expected: string; measured: string }[], liveSha: string): string {
   const failed = checks.filter((check) => !check.pass);
   const rows = failed.map((check) => {
@@ -4057,7 +4052,7 @@ function failedChecksLine(checks: { n: number; url: string | string[]; kind: str
 }
 
 /**
- * What the run keeps of a fix child's result (STW-762, card STW-756 point 5.4):
+ * What the run keeps of a fix child's result:
  * the outcome, the pull request, the branch, the reason and the base, and a
  * one-line summary. Never `work`, which holds the agent's words and the check
  * output, and would reach the `state` query. A new outcome fails to compile here.

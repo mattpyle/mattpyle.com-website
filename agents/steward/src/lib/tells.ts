@@ -137,7 +137,7 @@ function excerptOf(line: string): string {
  * Blanks the YAML frontmatter block (the run of lines between the file's
  * first `---` and the next `---`), keeping line numbers intact.
  *
- * Frontmatter is metadata, not prose — `date: 2026-07-18` is not a sentence,
+ * Frontmatter is metadata, not prose — `date: YYYY-MM-DD` is not a sentence,
  * and `description: "..."` is not a paragraph a rhythm counter should compare
  * against the body. `stats.ts`'s `wordCount` already strips it for the same
  * reason (via `gray-matter`); this does the same job on the raw text these

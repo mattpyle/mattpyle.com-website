@@ -55,7 +55,7 @@ import { SLOW_INTERVAL, slowPhaseFor } from '../lib/retry-phases.js';
  * has no {@link BLOCKLESS_CONFIRM_PATCH} marker and replays to its old
  * `unverifiable` ending, which writes nothing.
  *
- * **Two retry phases** (STW-653), Temporal's Fast/Slow Retries pattern, for a
+ * **Two retry phases**, Temporal's Fast/Slow Retries pattern, for a
  * verify that cannot reach production or GitHub. They apply only when the
  * input sets `slowRetry`, which `findingWorkflow` does: a person who started a
  * verify from the CLI is watching it, and gets the failure at once as before.
@@ -97,7 +97,7 @@ import { SLOW_INTERVAL, slowPhaseFor } from '../lib/retry-phases.js';
 // checks queue below.
 const QUEUE_FINDINGS = 'steward-findings';
 /**
- * `runFindingChecks`' own queue (STW-716), capped at two, so a browser check
+ * `runFindingChecks`' own queue, capped at two, so a browser check
  * never holds a slot a verdict write needs. Moving it issues no new command:
  * replay does not compare an activity's task queue (determinism rule 12).
  */
@@ -127,7 +127,7 @@ export interface VerifyFindingInput {
   /** `steward finding verify --reason`: one line for the Verification section. Absent from the lifecycle's child. */
   reason?: string;
   /**
-   * Set by `findingWorkflow` (STW-653): an activity whose fast retries are used
+   * Set by `findingWorkflow`: an activity whose fast retries are used
    * up on a retryable failure, or on a rejected credential, is run again in a
    * slow phase with no attempt limit. Read as `=== true`; absent, the verify
    * fails as it always did.
@@ -135,7 +135,7 @@ export interface VerifyFindingInput {
   slowRetry?: boolean;
   /**
    * The lifecycle's last preview test, set only when its fix PR merged while
-   * that test failed (STW-587). The Verification section says so beside the
+   * that test failed. The Verification section says so beside the
    * production result. It changes an activity's input, not a command, so it
    * needs no marker: a child started without it writes what it always wrote.
    */
@@ -222,7 +222,7 @@ const writing = wf.proxyActivities<Pick<typeof activities, 'writeFindingVerifica
   },
 });
 
-// The slow phase (STW-653): the same activities and timeouts, a fixed interval
+// The slow phase: the same activities and timeouts, a fixed interval
 // and no attempt limit. `AuthError` is left out of each list: the slow call
 // passes `retryAuth`, so a rejected credential reaches here as retryable.
 const slowRetry = { initialInterval: SLOW_INTERVAL, backoffCoefficient: 1 } as const;
@@ -363,7 +363,7 @@ async function confirmByDeploy(
   phases: <T>(name: string, fast: () => Promise<T>, slow: () => Promise<T>) => Promise<T>,
 ): Promise<VerifyFindingResult> {
   state.step = 'checking';
-  // With `slowRetry`, a fix production does not yet serve is a retryable failure of the read (STW-653).
+  // With `slowRetry`, a fix production does not yet serve is a retryable failure of the read.
   const requireLive = input.slowRetry === true ? { requireLive: true } : {};
   const live = await phases(
     'readProductionDeploy',

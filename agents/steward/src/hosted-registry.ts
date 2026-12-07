@@ -143,7 +143,7 @@ const fastActivities = { auditSiteFast };
  * PR's preview wait and its comment and draft write, and the blockless
  * verify's one production read against the site repository; a
  * visibility list, a dispatcher signal-with-start and a status sweep
- * through the worker's own client; and the fix log draft's model call (STW-710), which needs
+ * through the worker's own client; and the fix log draft's model call, which needs
  * `ANTHROPIC_API_KEY` on this worker and fails non-retryably without it. None
  * opens a local file in the repository, so the "nothing local" rule above
  * holds for this map too.
@@ -156,10 +156,7 @@ const findingsActivities = {
   readSiteAutoFix,
   readFindingSettings,
   openFixIssue,
-  // The notice of a parked fix (STW-760). No workflow schedules it yet, and it
-  // is not in `activities/index.ts` until one does.
   openFixNotice,
-  // Closes the run's own Action fix issue (STW-765). No workflow schedules it yet.
   closeFixIssue,
   awaitFixPr,
   findFixPr,
@@ -171,7 +168,7 @@ const findingsActivities = {
   listOpenFindingWorkflows,
   readFixPr,
   readVerifyBlock,
-  // Moved to the checks queue (STW-716). Kept here so a check scheduled on
+  // Moved to the checks queue. Kept here so a check scheduled on
   // this queue before the move, or retrying across the deploy, completes.
   runFindingChecks,
   writeFindingVerification,
@@ -181,25 +178,25 @@ const findingsActivities = {
   closeConflictingFixPr,
   commentOnFixPr,
   reportRunHealth,
-  // The recheck (STW-543): GitHub reads and one commit per changed finding.
+  // The recheck: GitHub reads and one commit per changed finding.
   readSiteHosts,
   readRecheckBlock,
   writeFindingRecheck,
   // The recheck on a site that watches: one describe of a finding's run.
   readWatchRun,
-  // The measurement at an approved verdict (STW-589): one commit.
+  // The measurement at an approved verdict: one commit.
   writeFindingVerdictMeasure,
   // The look (stage 5): one commit that resolves a finding Argus saw fixed.
   writeFindingLook,
-  // The fix log entry (STW-710): the model draft, and one commit to the fix PR's branch.
+  // The fix log entry: the model draft, and one commit to the fix PR's branch.
   draftFixLogEntry,
   commitFixLogEntry,
   openFixLogConfirmation,
   readFixLogConfirmationChecks,
   mergeFixLogConfirmation,
-  // A fix attempt's Publish (STW-756): GitHub API calls that open the pull request for Work's branch.
+  // A fix attempt's Publish: GitHub API calls that open the pull request for Work's branch.
   fixPublish,
-  // A fix attempt's base check (STW-763): Work's gate, then CI's result on the head of master, read through the API.
+  // A fix attempt's base check: Work's gate, then CI's result on the head of master, read through the API.
   fixBaseCheck,
 };
 
@@ -212,7 +209,7 @@ const findingsActivities = {
 const watchActivities = { watchFinding };
 
 /**
- * The checks queue's whole registry (STW-716): one activity,
+ * The checks queue's whole registry: one activity,
  * `runFindingChecks`, which `findingWorkflow`, `verifyFindingWorkflow` and
  * `recheckFindingsWorkflow` schedule here. Fetch against production or a
  * preview, and this image's Chromium for `selector` and `js` checks, so the
@@ -222,7 +219,7 @@ const watchActivities = { watchFinding };
 const checksActivities = { runFindingChecks };
 
 /**
- * The fix queue (STW-756): `fixWork` alone, one at a time. It breaks the
+ * The fix queue: `fixWork` alone, one at a time. It breaks the
  * "nothing local" rule on purpose: it clones the site into the container and
  * runs Claude Code, the install and the checks there, as the image's `fixer`
  * user. Work is the only activity that runs as `fixer`, and the cap of one is
@@ -288,7 +285,7 @@ export function hostedRegistry(): readonly [HostedQueue, HostedQueue, HostedQueu
 }
 
 /**
- * The public-audit role's queues (STW-610): `steward-audit` and
+ * The public-audit role's queues: `steward-audit` and
  * `steward-audit-fast`, and nothing else. A fresh object each call.
  *
  * The audit queue registers the four activities `auditSiteWorkflow` schedules

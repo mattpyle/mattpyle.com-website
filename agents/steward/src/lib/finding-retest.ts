@@ -3,7 +3,7 @@ import { findingWorkflowId } from './findings.js';
 import { retestUpdate, type RetestAccepted } from '../workflows/finding.js';
 
 /**
- * `steward finding retest <key>` (STW-587): one `retest` Update to the
+ * `steward finding retest <key>`: one `retest` Update to the
  * finding's lifecycle run, which tests the open fix PR's head on its preview
  * again. The workflow's validator decides, so the answer is the run's own
  * state, read when the Update arrives and not before it.

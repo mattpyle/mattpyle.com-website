@@ -31,8 +31,8 @@ const LOAD_TIMEOUT_MS = 30_000;
 
 /**
  * **The settle rule.** The load event is not the page a visitor sees: a
- * consent banner or a hydrated widget can arrive seconds later. On 2026-11-08
- * a check passed on temporal.io while a cookie banner that appears about two
+ * consent banner or a hydrated widget can arrive seconds later. A check
+ * once passed on temporal.io while a cookie banner that appears about two
  * seconds after load still covered the button it measured. So after the load
  * event the probe waits until the DOM has gone {@link SETTLE_QUIET_MS} without
  * a mutation, and never less than {@link SETTLE_MIN_MS} nor more than

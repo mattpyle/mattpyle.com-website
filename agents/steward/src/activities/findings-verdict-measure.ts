@@ -12,7 +12,7 @@ import {
 } from '../lib/findings.js';
 
 /**
- * The write of a finding's measurement at its approved verdict (STW-589).
+ * The write of a finding's measurement at its approved verdict.
  *
  * Like the other findings activities it is a GitHub API call against the
  * findings repository and opens no local file, so the hosted worker registers

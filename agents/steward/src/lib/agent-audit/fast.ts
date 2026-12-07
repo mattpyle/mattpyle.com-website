@@ -43,7 +43,7 @@ export { renderMarkdownSummary } from './render.js';
 /**
  * The llms.txt spec conformance rules, for the site's own generated file.
  *
- * A second consumer for this entry, added 2026-08-17, and the reason the entry is now described as
+ * A second consumer for this entry, and the reason the entry is described as
  * the fast tier's surface rather than as one function for one caller. `scripts/validate-llms-txt.mjs`
  * in the site repo asserts that the file `src/pages/llms.txt.ts` generates still conforms to
  * llmstxt.org, and it reuses the parser here instead of growing a second one that drifts. It costs

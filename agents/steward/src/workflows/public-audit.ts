@@ -1,5 +1,5 @@
 /**
- * The public-audit role's workflow bundle entry (STW-610).
+ * The public-audit role's workflow bundle entry.
  *
  * The public role's audit queue bundles this file in place of `index.ts`, so the
  * worker carries `auditSiteWorkflow` and no other workflow. `index.ts` is the

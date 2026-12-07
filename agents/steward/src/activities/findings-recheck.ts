@@ -17,7 +17,7 @@ import { validateVerifyBlock, type VerifyCheck } from '../lib/verify-checks.js';
 import { watchesAfterVerdict } from './findings.js';
 
 /**
- * The recheck's activities (STW-543): a site's origin and declared hosts, one
+ * The recheck's activities: a site's origin and declared hosts, one
  * finding's block validated against them, and one commit per changed finding.
  *
  * Like the other findings activities they are GitHub API calls against the

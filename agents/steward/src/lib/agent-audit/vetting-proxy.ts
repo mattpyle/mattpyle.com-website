@@ -135,7 +135,7 @@ export async function startVettingProxy(policy: FetchPolicy): Promise<VettingPro
    * `connect` event, and the upstream socket it is spliced to was never the
    * server's at all. Without this set, `close()` waits on sockets it has no way
    * to reach — which is exactly what wedged the first hosted deep audit
-   * (2026-08-15, see `close` below).
+   * (see `close` below).
    */
   const sockets = new Set<stream.Duplex>();
   const track = (socket: stream.Duplex): void => {
@@ -192,7 +192,7 @@ export async function startVettingProxy(policy: FetchPolicy): Promise<VettingPro
      * **A cleanup step must never be able to hang the work it is cleaning up
      * after.** This one could, and did.
      *
-     * The first deep audit on the hosted worker (2026-08-15) rendered its page
+     * The first deep audit on the hosted worker rendered its page
      * successfully, logged the result, and then never returned: `close()` runs
      * in the activity's `finally`, and the promise below never resolved. The
      * server timed the activity out after its 5-minute `startToCloseTimeout`,

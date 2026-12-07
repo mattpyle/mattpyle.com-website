@@ -21,7 +21,7 @@ export const TEST_GUARDED_VARIABLES: readonly string[] = [
   'GH_TOKEN',
   // The reviewer's model: a live call spends money.
   'ANTHROPIC_API_KEY',
-  // The fix experiment's Claude subscription token (STW-753).
+  // The fix experiment's Claude subscription token.
   'CLAUDE_CODE_OAUTH_TOKEN',
   // The preview bypass secret.
   'VERCEL_AUTOMATION_BYPASS_SECRET',

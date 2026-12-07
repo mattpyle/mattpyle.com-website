@@ -3,7 +3,7 @@ import { findingWorkflowId } from './findings.js';
 import { findingStateQuery, resumeUpdate, type FindingState, type ResumeAccepted } from '../workflows/finding.js';
 
 /**
- * `steward finding resume <key>` (STW-653): one `resume` Update to a finding
+ * `steward finding resume <key>`: one `resume` Update to a finding
  * run parked after its fix PR, which runs the parked stage again: the verify,
  * the merge wait, the deploy wait or the returned write. The workflow's
  * validator decides, so the answer is the run's own state, read when the

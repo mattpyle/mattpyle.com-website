@@ -72,7 +72,7 @@ const PATH_SHAPE = /^[A-Za-z0-9_.[\]-]+(?:\/[A-Za-z0-9_.[\]-]+)+$/;
  * path has a slash, starts and ends with a segment, and either its last segment
  * has a file extension or it has two slashes or more. The second arm keeps
  * extensionless files such as `public/.well-known/mcp-server`, which a cause
- * named on 2026-10-29; a two-segment token with no extension (`text/html`,
+ * can name; a two-segment token with no extension (`text/html`,
  * `cmd/gen-docs`) reads as a MIME type or a directory and is left out. A first
  * segment with a dot that does not start with one is a host
  * (`github.com/...`), not a path. Sorted, without duplicates. No cause, or a

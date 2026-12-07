@@ -1,5 +1,5 @@
 /**
- * Does a document conform to llmstxt.org, as revised in v2 (modified 2026-08-10)?
+ * Does a document conform to llmstxt.org, as revised in v2?
  *
  * Distinct from the `llms-txt` check in `checks.ts`, and deliberately stricter. That check grades
  * somebody else's site over HTTP and is written to be fair to a site that made a reasonable

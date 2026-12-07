@@ -17,11 +17,11 @@ import { parseFrontmatter } from '../lib/frontmatter.js';
 import { readFinding } from './findings.js';
 
 /**
- * The fix log confirmation (STW-712, slice 4 of the fix log writer): three
+ * The fix log confirmation: three
  * activities on `steward-findings`, run on the hosted worker after a fix's verify
  * answers.
  *
- * **Kept for replay only** (STW-768). A new `findingWorkflow` run records
+ * **Kept for replay only**. A new `findingWorkflow` run records
  * `fix-log-no-confirm` and schedules none of them; a history that recorded
  * `fix-log-confirm` replays them, so they stay registered. They can go when no
  * open run carries that marker: `WorkflowType = 'findingWorkflow' AND

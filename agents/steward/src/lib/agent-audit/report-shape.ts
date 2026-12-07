@@ -4,7 +4,7 @@ import type { ReportIntegrity } from './result.js';
  * Whether a finished deep audit is a report about a site or a report about the
  * auditor. **One predicate, two readers.**
  *
- * The 2026-08-15 failure this exists for: a deep audit sampled a page, rendered
+ * The failure this exists for: a deep audit sampled a page, rendered
  * nothing, and completed carrying a document that read as finished. PR #126
  * removed that particular cause; the class did not go away, because nothing in
  * assembly ever asked whether the browser half had produced anything.

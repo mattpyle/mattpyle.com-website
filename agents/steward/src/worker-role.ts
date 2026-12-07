@@ -1,5 +1,5 @@
 /**
- * Which role the hosted image runs in (STW-610).
+ * Which role the hosted image runs in.
  *
  * The image starts in one of two roles, chosen by `STEWARD_WORKER_ROLE`:
  *
@@ -10,7 +10,7 @@
  *   namespace `TEMPORAL_NAMESPACE` names, and holds no credential that writes
  *   to GitHub. A page rendered for a stranger runs in this process, so
  *   everything else the Steward codebase reads as a secret is kept out of its
- *   environment too (STW-609).
+ *   environment too.
  *
  * This module is pure: no connection, no side effect at import. The entry point
  * and the tests both use it.
@@ -60,7 +60,7 @@ export const PUBLIC_ROLE_REFUSED_CREDENTIALS: readonly string[] = [
   'GH_TOKEN',
   // The reviewer's model.
   'ANTHROPIC_API_KEY',
-  // The fix experiment's Claude subscription (STW-753).
+  // The fix experiment's Claude subscription.
   'CLAUDE_CODE_OAUTH_TOKEN',
   // Temporal keys with other jobs: Cloud usage sampling and the read-only console.
   'TEMPORAL_METRICS_API_KEY',

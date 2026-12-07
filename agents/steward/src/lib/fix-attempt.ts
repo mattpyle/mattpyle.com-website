@@ -3,7 +3,7 @@ import { redactSecrets } from './fixer.js';
 import { TEST_GUARDED_VARIABLES } from './test-credential-guard.js';
 
 /**
- * A fix attempt (STW-756): one fix for one finding, as a short workflow on the
+ * A fix attempt: one fix for one finding, as a short workflow on the
  * hosted worker. `workflows/fix-attempt.ts` runs Work, then Publish;
  * `activities/fix-attempt.ts` holds both activities. This module holds their
  * pure parts.
@@ -18,7 +18,7 @@ import { TEST_GUARDED_VARIABLES } from './test-credential-guard.js';
 
 /**
  * Steward's model key, which the worker already holds. Claude Code, run as
- * `fixer`, bills it (Matt, 2026-12-05): no subscription token and no new secret.
+ * `fixer`, bills it: no subscription token and no new secret.
  */
 export const FIX_KEY_ENV = 'ANTHROPIC_API_KEY';
 
@@ -106,7 +106,7 @@ export function fixAttemptPrompt(findingText: string, opts: { baseChecked?: bool
     '',
     'Rules: one finding, one fix. Change every place that states the fact the finding names, and nothing that is not this fact. Search the whole tree for the old words. Run `npm test` and `npm run check` before you finish and leave both passing. Leave `src/content/fixes/` alone.',
     '',
-    // STW-763: the base check read CI's result on this commit before Work cloned it.
+    // The base check read CI's result on this commit before Work cloned it.
     ...(opts.baseChecked === true
       ? ['CI ran `npm test` and `npm run check` on this commit, and both passed. A failure after your edit is your own to fix.', '']
       : []),
@@ -228,8 +228,8 @@ const OTHER_SECRET_MIN_LENGTH = 16;
  * The variables in `TEST_GUARDED_VARIABLES`, the credentials Steward holds,
  * are redacted at the fixer's eight characters. Any other variable whose name
  * looks secret is redacted only from {@link OTHER_SECRET_MIN_LENGTH}
- * characters. Record STW-755 saw a secret-named variable that holds a plain
- * eight-letter word blank the site's own domain in the agent's final message;
+ * characters. A secret-named variable that holds a plain eight-letter word
+ * would blank the site's own domain in the agent's final message;
  * a value that short and that plain is no credential.
  */
 export function redactFixSecrets(text: string, env: NodeJS.ProcessEnv): string {
@@ -246,7 +246,7 @@ export function redactFixSecrets(text: string, env: NodeJS.ProcessEnv): string {
 // Memory, by part
 // ---------------------------------------------------------------------------
 
-/** The parts of Work, in order (card STW-756, point 2). */
+/** The parts of Work, in order. */
 export const FIX_PARTS = ['prepare', 'agent', 'checks', 'refusals', 'commit'] as const;
 export type FixPart = (typeof FIX_PARTS)[number];
 
@@ -284,7 +284,7 @@ export interface PartRecord {
   peakCurrent: number | null;
   peakAnon: number | null;
   peakFile: number | null;
-  /** Peak shared memory, apart from the file cache it is part of. Absent in a record written before STW-760. */
+  /** Peak shared memory, apart from the file cache it is part of. Absent in a record written before the field existed. */
   peakShmem?: number | null;
 }
 
@@ -406,7 +406,7 @@ export class LookWatcher {
 // How the agent's run ended
 // ---------------------------------------------------------------------------
 
-/** What the agent's exit means for Work (card STW-756, point 3). */
+/** What the agent's exit means for Work. */
 export type AgentEnding =
   | { kind: 'finished' }
   /** Retried by Temporal: the model API failed, or the kernel killed the agent. */
@@ -463,13 +463,11 @@ export interface FixCheck {
   timedOut: boolean;
 }
 
-/** The pull request's title: the finding's H1, cut to GitHub's limit. */
 export function fixPrTitle(findingText: string): string {
   const title = parseFindingBody(findingText).title;
   return title.length <= 256 ? title : `${title.slice(0, 255)}…`;
 }
 
-/** The commit message: the title, then the finding and the workflow. */
 export function fixCommitMessage(args: { title: string; key: string; workflowId: string }): string {
   return `${args.title}\n\nFinding: ${args.key}\nWorkflow: ${args.workflowId}`;
 }
@@ -484,7 +482,7 @@ const AGENT_MARKER_WORD = /steward:agent-message/gi;
 export type AgentAccount = { kind: 'message'; text: string | null } | { kind: 'reused' };
 
 /**
- * The agent's section of a pull request body (card STW-756, point 5.17): a
+ * The agent's section of a pull request body: a
  * heading, then the agent's final message as Work kept it (cut and redacted),
  * in a fenced code block whose fence is longer than any run of backticks in it,
  * so GitHub renders no mention, reference or closing keyword from it. Two
@@ -530,7 +528,7 @@ export function fixPrBody(args: {
   workflowId: string;
   files: string[];
   checks: FixCheck[] | null;
-  /** What the agent said, or that an earlier attempt ran it (STW-763). */
+  /** What the agent said, or that an earlier attempt ran it. */
   agent: AgentAccount;
 }): string {
   const name = args.keyShort ? `${args.keyShort} (\`${args.key}\`)` : `\`${args.key}\``;

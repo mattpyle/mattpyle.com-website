@@ -482,7 +482,7 @@ export function fixRefusal(data: Record<string, unknown>, parsed: ParsedFinding)
  * `links.pr`, and counts as approved when `afterPr` names that same PR. Without
  * `afterPr`, or with another PR, its status is judged as it stands.
  *
- * `openFixIssue` (the Action path) and the fix attempt's Work (STW-756) both
+ * `openFixIssue` (the Action path) and the fix attempt's Work both
  * call it, so the two gates are one rule.
  */
 export function attemptRefusal(data: Record<string, unknown>, parsed: ParsedFinding, afterPr: string | null | undefined): string | null {
@@ -649,7 +649,7 @@ export function fixIssueBody(site: string, key: string, text: string, verdictRea
 }
 
 /**
- * The comment a new fix attempt posts on the finding's open issue (STW-742):
+ * The comment a new fix attempt posts on the finding's open issue:
  * why the last attempt ended, which names the PR when one closed unmerged. It
  * opens with `@claude`, which the `issue_comment` trigger in
  * `.github/workflows/claude.yml` needs to start the Action.
@@ -727,7 +727,7 @@ export function verifyWorkflowId(site: string, key: string, at: string): string 
  * `fix-attempt/<site>/<key>/<stamp>`: a new ID per start, so a second run for
  * one finding is its own execution. Not `fix/...`: the first fixer's ID is
  * `fix/<site>/<key>`, which would be a prefix of this one. Here, with no imports,
- * so `findingWorkflow` can name its fix child (STW-762); `lib/fix-attempt.ts`
+ * so `findingWorkflow` can name its fix child; `lib/fix-attempt.ts`
  * re-exports it.
  */
 export function fixAttemptWorkflowId(site: string, key: string, stamp: string): string {
@@ -801,7 +801,7 @@ export interface Verification {
   previewAtMerge?: string;
   /**
    * True when the checks ran at the approved verdict and all passed, so the
-   * finding was resolved without a fix (STW-589). The section says so.
+   * finding was resolved without a fix. The section says so.
    */
   atVerdict?: boolean;
 }
@@ -980,7 +980,7 @@ export function setFindingVerification(text: string, verification: Verification)
 }
 
 // ---------------------------------------------------------------------------
-// The measurement at the approved verdict (STW-589)
+// The measurement at the approved verdict
 // ---------------------------------------------------------------------------
 
 /** The heading of the section a finding's checks write at its approved verdict. */
@@ -1173,7 +1173,7 @@ export function setFindingReturned(text: string, prUrl: string, at: string): str
 /**
  * The finding file with one more line under `## Fix attempts`, every other
  * byte kept, for a new attempt after a merged fix that did not pass on
- * production (STW-653). The section is the one {@link setFindingReturned}
+ * production. The section is the one {@link setFindingReturned}
  * writes; a line already there is not added twice.
  */
 export function setFindingFixAttempt(text: string, at: string, note: string): string {
@@ -1202,7 +1202,7 @@ function addFixAttemptLine(lines: string[], close: number, note: string): string
 }
 
 // ---------------------------------------------------------------------------
-// A run parked after its fix PR (STW-653)
+// A run parked after its fix PR
 // ---------------------------------------------------------------------------
 
 /**
@@ -1212,13 +1212,13 @@ function addFixAttemptLine(lines: string[], close: number, note: string): string
 export type FindingParkKind = 'checks-failed' | 'checks-broken' | 'error' | FixParkKind;
 
 /**
- * Why a fix attempt ended without a pull request (card STW-756, point 5.6).
+ * Why a fix attempt ended without a pull request.
  * Each is the fix child's outcome with a `fix-` prefix, so none reuses
  * `checks-failed`, which means a check on production. `findingWorkflow` parks
- * with them when its fix child ends without a pull request (STW-762).
- * `fix-base-red` (STW-765) is the one kind whose notice is for the site, not
+ * with them when its fix child ends without a pull request.
+ * `fix-base-red` is the one kind whose notice is for the site, not
  * for the attempt; `fix-cancelled` is the one kind that opens no notice.
- * `fix-recut-cap` (STW-773) is the one kind that follows a pull request: the
+ * `fix-recut-cap` is the one kind that follows a pull request: the
  * third conflict of one person's word closes it, writes the finding back and
  * parks, so no fourth paid attempt starts by itself.
  */
@@ -1255,13 +1255,13 @@ export function isFixParkKind(kind: string): kind is FixParkKind {
 
 /** The step a parked run runs again on `resume`. */
 /**
- * Where a parked run stopped. `verdict` and `settings` (STW-689) are a verdict
+ * Where a parked run stopped. `verdict` and `settings` are a verdict
  * write and a settings read that failed in a way no retry mends. `fix` is a
  * fix attempt that ended with no pull request, or whose conflicting one was
- * closed and not re-cut (`fix-recut-cap`, STW-773): it holds no PR, and it has
- * no step to run again. `record` (STW-765) is a fix pull request whose fix record
+ * closed and not re-cut (`fix-recut-cap`): it holds no PR, and it has
+ * no step to run again. `record` is a fix pull request whose fix record
  * could not be written: it names the open pull request, refuses `request-fix`,
- * and `resume` writes the record again. `findingWorkflow` parks at both (STW-762).
+ * and `resume` writes the record again. `findingWorkflow` parks at both.
  */
 export type FindingParkStage = 'merge' | 'returned' | 'deploy' | 'verify' | 'verdict' | 'settings' | 'fix' | 'record';
 
@@ -1279,7 +1279,7 @@ export interface FindingPark {
   prUrl: string | null;
   /** Why the park's PR comment was not posted, when it was not. */
   commentError?: string | null;
-  /** At stage `fix` (STW-762): the notice issue the park opened, or null when it opened none. */
+  /** At stage `fix`: the notice issue the park opened, or null when it opened none. */
   noticeUrl?: string | null;
   /** At stage `fix`: why the notice could not be opened. The park waits all the same. */
   noticeError?: string | null;
@@ -1378,7 +1378,7 @@ export function parkComment(park: Pick<FindingPark, 'kind' | 'stage' | 'reason' 
 }
 
 // ---------------------------------------------------------------------------
-// The notice of a parked fix (card STW-756, point 5.7)
+// The notice of a parked fix
 // ---------------------------------------------------------------------------
 
 /**
@@ -1445,7 +1445,7 @@ export function fixIssueClosedMarker(site: string, key: string): string {
 }
 
 /**
- * The plain comment that closes an Action fix issue (STW-765, card point 5.10).
+ * The plain comment that closes an Action fix issue.
  * It holds no `@handle`, so it starts no Action and notifies no one.
  */
 export function fixIssueClosedComment(site: string, key: string): string {
@@ -1457,7 +1457,7 @@ export function fixIssueClosedComment(site: string, key: string): string {
 }
 
 /**
- * The marker of the notice for a red `master` (STW-765, card point 5.7): one for
+ * The marker of the notice for a red `master`: one for
  * the site, so it holds no finding key and no attempt. Every finding parked with
  * `fix-base-red` finds the same open issue.
  */

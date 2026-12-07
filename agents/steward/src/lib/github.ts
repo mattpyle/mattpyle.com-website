@@ -536,8 +536,8 @@ export async function ghResponse(
  * mints a new one even if the failure came from a token the first retry inside
  * {@link gh} had already replaced.
  *
- * On 2026-10-21 the token was regenerated while the hosted worker held the old
- * one, and every run parked in the merge wait failed on its next poll.
+ * A token regenerated while the hosted worker holds the old one would otherwise
+ * fail every run parked in the merge wait on its next poll.
  */
 export async function authRetryable<T>(call: () => Promise<T>): Promise<T> {
   try {

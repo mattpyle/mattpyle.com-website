@@ -15,7 +15,7 @@ import {
 export type { RecheckFindingsInput, RecheckFindingsResult } from '../lib/findings-recheck.js';
 
 /**
- * `recheckFindingsWorkflow` (STW-543): a site's approved findings, measured
+ * `recheckFindingsWorkflow`: a site's approved findings, measured
  * again on production, on every host the site declares.
  *
  * A daily Schedule per site starts it on `steward-findings`, and
@@ -41,7 +41,7 @@ export type { RecheckFindingsInput, RecheckFindingsResult } from '../lib/finding
  * serves and nothing else. A write that fails is reported as `write failed`
  * and the run goes on, so one finding cannot stop the site's recheck.
  *
- * **A site that watches (STW-678).** There each approved finding's own run
+ * **A site that watches.** There each approved finding's own run
  * measures it (`watchFinding`), and the recheck is the alarm for those runs.
  * It measures nothing and writes nothing. `readSiteHosts` says whether the site
  * watches; then each approved line's workflow is read by ID (`readWatchRun`):
@@ -69,7 +69,7 @@ export type { RecheckFindingsInput, RecheckFindingsResult } from '../lib/finding
  * **Replay.** A new workflow type: no run recorded before it exists, so it
  * carries no `patched` marker.
  *
- * **Health (STW-549).** Every run pings `findings-recheck:<site>`, so a recheck
+ * **Health.** Every run pings `findings-recheck:<site>`, so a recheck
  * that stops running goes late at the alerting service (period 1 day, grace 1
  * hour). A run that throws pings `/fail` with the reason. A run that completes
  * pings what `recheckShape` decides: `/fail` when any row is `write failed`,
@@ -79,7 +79,7 @@ export type { RecheckFindingsInput, RecheckFindingsResult } from '../lib/finding
  * The check for a site is created by hand at the service under the slug
  * `steward-findings-recheck-<site>`.
  *
- * **An outage is waited out (STW-680).** The reads (`readSiteHosts`,
+ * **An outage is waited out.** The reads (`readSiteHosts`,
  * `readFindingsIndex`, `listOpenFindingWorkflows`, `readRecheckBlock`,
  * `readWatchRun`) and `writeFindingRecheck` have no attempt limit: 2 seconds,
  * doubling to 15 minutes, bounded by a schedule-to-close of 6 hours
@@ -100,18 +100,18 @@ export type { RecheckFindingsInput, RecheckFindingsResult } from '../lib/finding
  * level and nothing else. The rows stay in the workflow result, which the CLI
  * prints, so the log carries no result object.
  *
- * **Replay of the `live_by` write (ARG-54).** No marker. `setFrontmatterLiveOn`
+ * **Replay of the `live_by` write.** No marker. `setFrontmatterLiveOn`
  * (the activity's pure helper) writes `live_by: check` beside `live_on`, so the
  * workflow issues the same commands with the same inputs and no recorded
  * history changes. Determinism rule 5 in `agents/steward/CLAUDE.md`.
  *
- * **Replay of runs open before STW-549.** Only an open run replays, and it has
+ * **Replay of runs open before the ping existed.** Only an open run replays, and it has
  * not yet issued its last command. The ping is one activity call after the
  * last command such a history holds, so the history ends before it and the new
  * call is simply the next command. The log line is not a command. An open
  * scheduled run therefore replays without a `patched` marker.
  *
- * **Replay of the watch read (STW-678).** No marker. The new path is taken only
+ * **Replay of the watch read.** No marker. The new path is taken only
  * when the recorded result of `readSiteHosts` says `watch: true`. A result
  * recorded before it has no field and reads as false, so such a run issues the
  * commands it issued before, whatever the site's config says now
@@ -121,7 +121,7 @@ export type { RecheckFindingsInput, RecheckFindingsResult } from '../lib/finding
 
 const QUEUE_FINDINGS = 'steward-findings';
 /**
- * `runFindingChecks`' own queue (STW-716), capped at two, so a browser check
+ * `runFindingChecks`' own queue, capped at two, so a browser check
  * never holds a slot a verdict write needs. Moving it issues no new command:
  * replay does not compare an activity's task queue (determinism rule 12).
  */

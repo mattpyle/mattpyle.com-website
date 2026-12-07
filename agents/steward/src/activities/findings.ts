@@ -88,7 +88,7 @@ export async function readFindingsIndex(repo: string, site: string): Promise<Fin
   return parseFindingsIndex(file.text);
 }
 
-/** The verify child's slow phase (STW-653): a rejected credential is retried, not final. */
+/** The verify child's slow phase: a rejected credential is retried, not final. */
 export interface RetryAuth {
   retryAuth?: boolean;
 }
@@ -109,8 +109,8 @@ export interface FindingFile {
 
 /**
  * The finding file. `options.retryAuth` makes a rejected credential retryable
- * ({@link authRetryable}): the verify child sets it in its slow phase only
- * (STW-653), where a token rotation must not park the run. Every other caller
+ * ({@link authRetryable}): the verify child sets it in its slow phase only,
+ * where a token rotation must not park the run. Every other caller
  * keeps `AuthError` permanent, as before.
  */
 export async function readFinding(repo: string, path: string, options: RetryAuth = {}): Promise<FindingFile> {
@@ -309,8 +309,8 @@ export interface WriteFindingFixInput {
   indexPath: string;
   prUrl: string;
   /**
-   * A new attempt after a merged fix that did not pass on production
-   * (STW-653): that PR, and one line for the file's `## Fix attempts`. With it
+   * A new attempt after a merged fix that did not pass on production:
+   * that PR, and one line for the file's `## Fix attempts`. With it
    * the write also moves a `reopened` finding, the status a failed
    * verification leaves. Absent on every other attempt.
    */
@@ -335,7 +335,7 @@ export interface WriteFindingFixResult {
  *
  * **It moves a finding from `approved` only.** A finding that is already
  * `fixing` is the retry case and passes. A new attempt after a merged fix
- * (`earlier`, STW-653) also moves a `reopened` finding whose `links.pr` is
+ * (`earlier`) also moves a `reopened` finding whose `links.pr` is
  * that fix, and records the earlier PR under `## Fix attempts`. Any other status means somebody else
  * moved it while the fixer ran (Argus setting `resolved`, a rejection), and the
  * write refuses rather than overrule them; the PR stays open for Matt.
@@ -465,7 +465,7 @@ export interface AwaitFixPrMergeOptions {
    */
   reportConflict?: boolean;
   /**
-   * The head commit the last preview test measured (STW-587). When the open
+   * The head commit the last preview test measured. When the open
    * PR's head is another commit, the wait ends with `pushed` and the new head,
    * so the workflow tests the new preview. Only the issue path passes it: an
    * attempt scheduled without it keeps the outcomes its workflow code reads.
@@ -538,8 +538,8 @@ async function prFiles(repo: string, number: number): Promise<string[]> {
 
 /**
  * How a conflicting fix PR is closed. Absent: an Action PR, which a new issue
- * re-cuts. `recut`: a child's PR, which a new fix attempt re-cuts. `cap`
- * (STW-773): a child's PR on its third conflict for one person's word, which
+ * re-cuts. `recut`: a child's PR, which a new fix attempt re-cuts. `cap`:
+ * a child's PR on its third conflict for one person's word, which
  * nothing re-cuts.
  */
 export type ConflictCloseMode = 'recut' | 'cap';
@@ -625,7 +625,7 @@ export interface CommentOnFixPrInput {
 
 /**
  * One comment on a fix PR from a run that parked, or whose merge or deploy
- * wait first ran out (STW-653). Safe to retry: a comment already carrying
+ * wait first ran out. Safe to retry: a comment already carrying
  * `marker` is left alone and nothing is posted.
  */
 export async function commentOnFixPr(input: CommentOnFixPrInput): Promise<{ posted: boolean }> {
@@ -719,7 +719,7 @@ export interface ReadFindingSettingsInput {
   findingPath: string;
 }
 
-/** What a finding run reads when it needs its settings (STW-645). */
+/** What a finding run reads when it needs its settings. */
 export interface FindingSettings {
   /**
    * Where an approved run of this site ends. `verdict` when the site's
@@ -754,7 +754,7 @@ export interface FindingSettings {
 }
 
 /**
- * The settings a finding run acts on, read when it acts (STW-645): at an
+ * The settings a finding run acts on, read when it acts: at an
  * approved verdict, and again while the run is parked at `waiting-fix`. One
  * read of the site's `config.yaml` and one of the finding file. The answer is
  * an activity result, so the workflow's branch on it replays from history.
@@ -807,7 +807,7 @@ export interface OpenFixIssueInput {
   findingPath: string;
   /**
    * The previous attempt's issue and why it ended. While that issue is open,
-   * the new attempt comments on it with the reason (STW-742). Null on a first
+   * the new attempt comments on it with the reason. Null on a first
    * attempt.
    */
   supersedes?: { url: string; reason: string } | null;
@@ -818,8 +818,8 @@ export interface OpenFixIssueInput {
    */
   attemptKey?: string | null;
   /**
-   * A new attempt a person asked for from a run parked after its fix PR
-   * (STW-653): the gate reads a `reopened` or `fixing` file whose `links.pr`
+   * A new attempt a person asked for from a run parked after its fix PR:
+   * the gate reads a `reopened` or `fixing` file whose `links.pr`
    * is this PR as approved, since that status is the earlier fix's, not a
    * person's decision. Absent on every other attempt.
    */
@@ -835,14 +835,14 @@ export interface FixIssue {
   reused: boolean;
   /**
    * True when this attempt commented on the last attempt's open issue, which
-   * starts the Action again. Absent from results recorded before STW-742.
+   * starts the Action again. Absent from results recorded before the field existed.
    */
   commented?: boolean;
 }
 
 /**
  * The open issue in `repo` whose body carries `marker`, or undefined. Pull
- * requests are skipped. GitHub's list can lag a write (STW-742), so each hit
+ * requests are skipped. GitHub's list can lag a write, so each hit
  * is read again by number, and one that read says is closed does not count.
  */
 async function findOpenIssue(repo: string, marker: string): Promise<{ number: number; html_url: string } | undefined> {
@@ -914,7 +914,7 @@ async function commentRetry(repo: string, number: number, reason: string, attemp
  * becomes the body's `Verdict:` line, the scope the
  * Action is told to keep to.
  *
- * **One issue while it is open** (STW-742, 2026-12-04). A new attempt reads the
+ * **One issue while it is open**. A new attempt reads the
  * last attempt's issue (`supersedes`) by number. While it is open, the attempt
  * posts one comment on it, `@claude` and the reason the last attempt ended,
  * and the comment starts the Action again. Nothing closes the issue and no copy
@@ -1007,7 +1007,7 @@ export interface FixNotice {
 }
 
 /**
- * The notice of a parked fix (card STW-756, point 5.7; decision 4): one GitHub
+ * The notice of a parked fix: one GitHub
  * issue for each fix attempt that ended with no pull request, on the site's
  * repository. Matt reads it on a phone, where he cannot run a CLI verb, so it
  * names the finding, what happened and the verbs that move the run.
@@ -1023,23 +1023,22 @@ export interface FixNotice {
  * is a marker of its own made from `attemptKey` ({@link fixNoticeMarker}), not
  * the fix issue's marker, so `openFixIssue` and `awaitFixPr` never see a
  * notice. A call looks for the marker among the site's issues that Steward's
- * App opened (STW-763), open or closed,
+ * App opened, open or closed,
  * and returns the one it finds. A person who closed the notice has still been
  * told, so a closed hit counts and the re-read by number that `findOpenIssue`
  * does for an open check has nothing to add. GitHub's issue list can lag a
- * write (STW-742): a retry whose first create succeeded can miss its own issue
+ * write: a retry whose first create succeeded can miss its own issue
  * and open a second. That gap is accepted.
  *
- * **Two kinds differ** (STW-765, point 5.7). `fix-cancelled` opens no notice:
+ * **Two kinds differ**. `fix-cancelled` opens no notice:
  * a person caused it, so the activity refuses it (`FixNoticeInvalid`).
  * `fix-base-red` is for the site: its marker is made from the site alone
  * ({@link fixBaseRedNoticeMarker}), only an open issue counts as found, and the
  * title and body name no finding. So one red `master` gives one notice, however
  * many findings park for it; a person closes it when `master` is mended.
  *
- * No workflow calls this activity yet (STW-760): the build that makes
- * `findingWorkflow` start the fix child does. An issue that cannot be opened is
- * that caller's to record; it must not block the wait.
+ * An issue that cannot be opened is the workflow's to record; it must not
+ * block the wait.
  */
 export async function openFixNotice(input: OpenFixNoticeInput): Promise<FixNotice> {
   const siteRepo = siteRepository(input.site);
@@ -1104,7 +1103,7 @@ export async function openFixNotice(input: OpenFixNoticeInput): Promise<FixNotic
 /**
  * The first issue of `repo`, open or closed (open only with `openOnly`), that
  * Steward's App opened and whose body carries `marker`. Only the App's own
- * issues are searched (`creator`, STW-763): anyone can open an issue that
+ * issues are searched (`creator`): anyone can open an issue that
  * quotes a marker.
  */
 async function findIssueByMarker(
@@ -1143,10 +1142,8 @@ export interface CloseFixIssueResult {
 }
 
 /**
- * Closes the run's own Action fix issue with one plain comment (card STW-756,
- * point 5.10), so a late Action pull request cannot arrive beside the child's.
- * No workflow calls it yet (STW-765): the build that makes `findingWorkflow`
- * start the child does.
+ * Closes the run's own Action fix issue with one plain comment, so a late
+ * Action pull request cannot arrive beside the child's.
  *
  * **Only Steward's own fix issue.** An activity that closes any issue by URL is
  * too wide, so this one reads the issue first and closes it only when it is in
@@ -1212,13 +1209,13 @@ export interface AwaitFixPrInput {
   repo: string;
   issueNumber: number;
   /**
-   * Earlier issues of the same run that got no PR (STW-704). A late PR from
+   * Earlier issues of the same run that got no PR. A late PR from
    * one of them is this attempt's fix. Absent on an attempt scheduled before
    * the field existed, which matched its own issue alone.
    */
   earlierIssueNumbers?: number[];
   /**
-   * The PRs this run has already taken (STW-742). Attempts share one issue
+   * The PRs this run has already taken. Attempts share one issue
    * while it is open, so an earlier attempt's PR has this attempt's branch
    * prefix, and GitHub's list can still show it open after it closed. None of
    * them is ever this attempt's. Absent on an attempt scheduled before the
@@ -1245,11 +1242,11 @@ export interface FixPr {
  * one short read, so it needs no heartbeat. A rejected credential is retried
  * at the same interval, as in the merge wait.
  *
- * Since STW-704 a PR from an earlier issue of the same run matches too
+ * A PR from an earlier issue of the same run matches too
  * (`earlierIssueNumbers`): an Action run that an outage held up can open its
  * PR after the run opened the next issue.
  *
- * Since STW-742 a new attempt can share its issue with earlier ones, so a PR
+ * A new attempt can share its issue with earlier ones, so a PR
  * the run already took is passed over (`excludePrUrls`), whatever GitHub's
  * list says of its state.
  */
@@ -1264,7 +1261,7 @@ export async function awaitFixPr(input: AwaitFixPrInput): Promise<FixPr> {
 }
 
 /**
- * The look at the PR wait's bound (STW-704): the same read once, with the same
+ * The look at the PR wait's bound: the same read once, with the same
  * match, and null in place of "not yet". The workflow runs it under the
  * durable policy, so an outage is waited out, and asks the fixer again only
  * on a null. A rejected credential is retried, as in the wait.
@@ -1367,7 +1364,7 @@ export interface ReadProductionDeployInput extends RetryAuth {
   /** The GitHub deployment environment Vercel posts production to. */
   environment: string;
   /**
-   * Set by the verify child in its two retry phases (STW-653): a production
+   * Set by the verify child in its two retry phases: a production
    * that does not yet contain the fix is a retryable `FixNotLive`, so the
    * child retries a deploy that lags instead of failing on it. Absent, the
    * read answers `contains: false` as before.
@@ -1395,7 +1392,7 @@ export interface ProductionRead {
  * PR's merge commit, then {@link awaitProductionDeploy}'s read and compare,
  * one attempt. Not contained is an answer, not a retry: the verify has no
  * "not yet" to wait out, since the lifecycle's deploy wait or the operator
- * already decided the fix is live. Except with `requireLive` (STW-653): the
+ * already decided the fix is live. Except with `requireLive`: the
  * lifecycle's child retries a deploy that lags in its two phases, so there it
  * is a retryable `FixNotLive`.
  */
@@ -1519,7 +1516,7 @@ export async function awaitPrPreview(input: AwaitPrPreviewInput): Promise<PrPrev
 export interface ReportPreviewChecksInput extends PreviewChecksReport {
   key: string;
   /**
-   * Earlier tests of the same PR, oldest first (STW-587). Absent from a first
+   * Earlier tests of the same PR, oldest first. Absent from a first
    * test, and from an attempt scheduled before retests existed.
    */
   earlier?: PreviewEarlierResult[];
@@ -1641,7 +1638,7 @@ export interface WriteFindingReturnedResult {
  * PR's note is the retry case.
  */
 export async function writeFindingReturned(input: WriteFindingReturnedInput): Promise<WriteFindingReturnedResult> {
-  // The lifecycle's slow phase retries a rejected credential (STW-653); see {@link readFinding}.
+  // The lifecycle's slow phase retries a rejected credential; see {@link readFinding}.
   return withAuth(input, () => writeReturnedOnce(input));
 }
 
@@ -1801,7 +1798,7 @@ export interface WriteFindingVerificationResult {
 export async function writeFindingVerification(
   input: WriteFindingVerificationInput,
 ): Promise<WriteFindingVerificationResult> {
-  // The slow phase's rejected credential is retried (STW-653); see {@link readFinding}.
+  // The slow phase's rejected credential is retried; see {@link readFinding}.
   return withAuth(input, () => writeVerificationOnce(input));
 }
 
