@@ -435,6 +435,11 @@ import { verifyFindingWorkflow } from './verify-finding.js';
  *    why, and the fix goes on. No comment goes on the PR. The change issues no
  *    new command: draft and commit run in the same order, so it needs no
  *    `patched` marker, and a history recorded before it replays unchanged.
+ * 6. A later attempt whose branch already holds the entry (a reopened finding,
+ *    fixed again from a `master` that has it) adds its own PR to `changes`,
+ *    facts only, with no model call: the draft answers `update` with the new
+ *    text, and the commit lands it as for a new entry. No command changes: the
+ *    draft's answer, which is in the history, picks the commit (STW-768).
  *
  * **The fix log confirmation** (STW-712, slice 4). On the issue path, when the
  * verify child answers `resolved`, `confirmed` or `reopened`, the run completes
@@ -459,8 +464,14 @@ import { verifyFindingWorkflow } from './verify-finding.js';
  * 5. Behind {@link FIX_LOG_CONFIRM_PATCH}, read only after such an answer. A run
  *    whose verify answered before this change ends or parks without it; a run
  *    parked after a `reopened` verify confirms on its next verify.
- *    `steward fix-log confirm <key>` runs the same three activities for an entry
- *    whose run was past its verify when this shipped.
+ *
+ * **No confirmation** (STW-768, card STW-734). A new run confirms nothing:
+ * {@link FIX_LOG_NO_CONFIRM_PATCH}, read first at the same place, turns the step
+ * off, and only a history that recorded `fix-log-confirm` there replays it. The
+ * entry dates a fix by its pull request's opening time, and a later attempt on a
+ * reopened finding lists its own pull request in the entry inside its fix pull
+ * request (see "The fix log entry", rule 6). The facts true only after the merge
+ * stay in the finding and in this run's history.
  *
  * **Versioned with `patched`.** {@link FIX_LOG_ENTRY_PATCH} is read only when a
  * test has just passed and the attempt has no entry, after the first test and
@@ -929,6 +940,25 @@ export const FIX_LOG_ENTRY_PATCH = 'fix-log-entry';
 export const FIX_LOG_CONFIRM_PATCH = 'fix-log-confirm';
 
 /**
+ * The `patched` marker that turns the fix log confirmation off (STW-768, card
+ * STW-734). Read first, at the one place {@link FIX_LOG_CONFIRM_PATCH} is read:
+ * `!wf.patched(FIX_LOG_NO_CONFIRM_PATCH) && wf.patched(FIX_LOG_CONFIRM_PATCH)`.
+ *
+ * A history that recorded `fix-log-confirm` at a verify answer replays that
+ * confirmation, because it has no `fix-log-no-confirm` marker there. Every
+ * other run records `fix-log-no-confirm` at its first verify answer on the
+ * issue path and never schedules the confirmation; so does a run that
+ * confirmed after a `reopened` verify on the old code and reaches its next
+ * verify on this code. The fixtures are `finding-fix-log-confirm-*.bin`.
+ *
+ * The cleanup: when no open run carries `fix-log-confirm` (`TemporalChangeVersion
+ * = 'fix-log-confirm' AND ExecutionStatus = 'Running'`), this becomes
+ * `deprecatePatch`, the old branch goes, and so do the three confirmation
+ * activities.
+ */
+export const FIX_LOG_NO_CONFIRM_PATCH = 'fix-log-no-confirm';
+
+/**
  * The `patched` marker of the fix child (STW-762, card STW-756 point 5.1), the
  * fourteenth here. Read once per attempt, right after the slot is taken: with it
  * the attempt starts `fixAttemptWorkflow`; without it the attempt replays the
@@ -1168,7 +1198,9 @@ export interface FindingState {
   /**
    * How the fix log confirmation after the last verify came out, in one line
    * (STW-712): merged, skipped and why, left open and why, or failed. Absent
-   * before the step ran.
+   * before the step ran. Since STW-768 only a confirmation the history recorded
+   * sets it: a new run never does, and a run that confirmed on the old code
+   * keeps that line after a later verify skips the step.
    */
   fixLogConfirm?: string | null;
   /**
@@ -2852,7 +2884,8 @@ async function lifecycle(
   /**
    * The fix log confirmation (STW-712): after the verify answered, the entry on
    * `master` gets the facts production confirmed, in a PR Steward merges when its
-   * checks pass. Never throws except for cancellation, and never changes how the
+   * checks pass. Since STW-768 it runs only in a history that recorded
+   * `fix-log-confirm`. Never throws except for cancellation, and never changes how the
    * run ends: whatever happens is one line in `fixLogConfirm`. Bounded at 30
    * minutes by the workflow clock, not a timeout scope, because a scope's expiry
    * is a cancellation and this catch rethrows every cancellation so that a real
@@ -3869,9 +3902,12 @@ async function lifecycle(
           });
           const live = { mergeSha, liveSha: deploy.liveSha, verifyWorkflowId: verifyId };
           // The fix log confirmation (STW-712): before the end or the park, and
-          // after the slot's release above. The marker is read only here.
+          // after the slot's release above. Both markers are read only here, the
+          // newer first: only a history that recorded the confirmation replays it (STW-768).
           const answered = verified.outcome === 'resolved' || verified.outcome === 'confirmed' || verified.outcome === 'reopened';
-          if (viaIssue && answered && wf.patched(FIX_LOG_CONFIRM_PATCH)) await confirmFixLogEntry(prUrl);
+          if (viaIssue && answered && !wf.patched(FIX_LOG_NO_CONFIRM_PATCH) && wf.patched(FIX_LOG_CONFIRM_PATCH)) {
+            await confirmFixLogEntry(prUrl);
+          }
           if (verified.outcome === 'confirmed') {
             return end(
               'confirmed',

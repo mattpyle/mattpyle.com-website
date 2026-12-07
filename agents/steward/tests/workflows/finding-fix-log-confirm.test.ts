@@ -1,8 +1,7 @@
 import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import type { TestWorkflowEnvironment } from '@temporalio/testing';
-import { Client, WorkflowUpdateFailedError, type WorkflowHandle } from '@temporalio/client';
-import { ApplicationFailure } from '@temporalio/common';
+import { Client, type WorkflowHandle } from '@temporalio/client';
 import { bounded, createTestEnv } from '../helpers/test-env.js';
 import { createFindingsWorkers } from '../helpers/findings-workers.js';
 import { workflowBundle } from '../helpers/workflow-bundle.js';
@@ -23,22 +22,24 @@ import {
 } from '../../src/workflows/finding.js';
 import { readFinding, readFixPr, type FixPrOutcome, type WriteFindingVerificationInput } from '../../src/activities/findings.js';
 import { mergeFixLogConfirmation, openFixLogConfirmation, readFixLogConfirmationChecks } from '../../src/activities/fix-log-confirm.js';
+import { PR_HEAD_SETTLE, commitFixLogEntry, draftFixLogEntry } from '../../src/activities/fix-log.js';
 import { entryData, entryFileText, entryPath, findingFacts } from '../../src/lib/fix-log-rules.js';
 import { findingWorkflowId, type FindingVerdict } from '../../src/lib/findings.js';
 import { parseFrontmatter } from '../../src/lib/frontmatter.js';
 import { ensureBranch } from '../../src/lib/github-contents.js';
 
 /**
- * The fix log confirmation in `findingWorkflow` (STW-712) end to end: the real
- * `openFixLogConfirmation`, `readFixLogConfirmationChecks` and
- * `mergeFixLogConfirmation` against the fake GitHub, after a verify child whose
- * own activities are mocks. The fix PR merges at once, production serves it,
- * and the verify writes the finding `resolved` or `reopened` into the fake
- * findings branch, as the real write does, before the step reads it.
+ * No fix log confirmation in `findingWorkflow` (STW-768, card STW-734) end to
+ * end. The three confirmation activities stay registered, real and counted, and
+ * a new run schedules none of them: it records `fix-log-no-confirm` at the verify
+ * answer. A later attempt on a reopened finding lists its own PR in the entry
+ * through the real draft (`update`, no model call) and the real commit. The
+ * histories that still confirm are the `finding-fix-log-confirm-*.bin` replays in
+ * `replay.test.ts`.
  *
- * A time-skipping server per test (`createTestEnv`): the step polls the checks
- * once a minute, and `skipResult` lets the server skip those timers. A run that
- * parks never completes, so its tests advance time with `env.sleep`.
+ * The fix PR merges at once, production serves it, and the verify writes the
+ * finding `resolved` or `reopened` into the fake findings branch. A time-skipping
+ * server per test (`createTestEnv`). A run that parks never completes.
  */
 
 const FINDINGS = 'steward-findings';
@@ -192,89 +193,129 @@ async function until(handle: WorkflowHandle<typeof findingWorkflow>, what: strin
   throw new Error(`the run did not reach: ${what}`);
 }
 
-test('a fix production confirms: the entry is completed on master in a PR Steward merges, and the run ends resolved', async () => {
-  const gh = await stage();
-  const result = await run(activities(gh, { passes: true }), async (handle) => {
-    const result = await skipResult(handle);
-    const s = await state(handle);
-    assert.match(s.fixLogConfirm ?? '', /^src\/content\/fixes\/mp-950\.md confirmed in https:\/\/github\.com\/.+\/pull\/2, merged as merge-2$/);
-    return result;
-  });
-  assert.equal(result.outcome, 'resolved');
-  const entry = masterEntry(gh);
-  assert.equal(entry.status, 'fixed');
-  assert.equal(entry.verified, '2026-11-27T21:00:00.000Z');
-  assert.equal(entry.changes[0].merged, '2026-11-27T20:00:00Z');
-  assert.equal(entry.title, GOOD.title);
-  assert.equal(gh.merges.length, 1);
-});
 
-test('a reopened fix: the entry reads reopened on master, and the run parks as before', async () => {
-  const gh = await stage();
-  await run(activities(gh, { passes: false }), async (handle) => {
-    const s = await until(handle, 'the park after the confirmation', (st) => st.step === 'parked' && !!st.fixLogConfirm);
-    assert.match(s.fixLogConfirm ?? '', /merged as merge-2$/);
-    assert.equal(s.parked?.stage, 'verify');
-  });
-  const entry = masterEntry(gh);
-  assert.equal(entry.status, 'reopened');
-  assert.equal(entry.checks[0].passed, false);
-});
-
-test('an entry that is not on master: the step does nothing, and the run ends resolved', async () => {
-  const gh = await stage({ entry: false });
-  await run(activities(gh, { passes: true }), async (handle) => {
-    const result = await skipResult(handle);
-    assert.equal(result.outcome, 'resolved');
-    assert.equal((await state(handle)).fixLogConfirm, 'skipped: src/content/fixes/mp-950.md is not on master');
-  });
-  assert.equal(gh.pulls.length, 1, 'no confirmation PR');
-});
-
-test('a confirmation whose diff holds more than the confirmed fields is left open, and the run ends resolved', async () => {
-  const gh = await stage();
-  const open = async (i: Parameters<typeof openFixLogConfirmation>[0]) => {
-    const opened = await openFixLogConfirmation(i);
-    if (opened.state === 'opened') gh.push(opened.branch, 'src/pages/about.astro', 'another change', 'a second file');
-    return opened;
+/** The names of the confirmation's activities, each call counted, so a test can assert none ran. */
+function counted(calls: string[]) {
+  const wrap = <A extends unknown[], R>(name: string, fn: (...args: A) => Promise<R>) => async (...args: A) => {
+    calls.push(name);
+    return fn(...args);
   };
-  await run(activities(gh, { passes: true }, { openFixLogConfirmation: open }), async (handle) => {
-    const result = await skipResult(handle);
-    assert.equal(result.outcome, 'resolved');
-    assert.match((await state(handle)).fixLogConfirm ?? '', /^left open: https:\/\/github\.com\/.+\/pull\/2: (extra-files|head-moved): /);
-  });
-  assert.equal(gh.merges.length, 0);
-  assert.equal(masterEntry(gh).verified, undefined, 'master is as it was');
-});
-
-for (const [name, over] of [
-  ['the open', { openFixLogConfirmation: async () => { throw ApplicationFailure.nonRetryable('GitHub refused (403).', 'AuthError'); } }],
-  ['the checks read', { readFixLogConfirmationChecks: async () => { throw ApplicationFailure.nonRetryable('GitHub refused (403).', 'AuthError'); } }],
-  ['the merge', { mergeFixLogConfirmation: async () => { throw ApplicationFailure.nonRetryable('GitHub refused (403).', 'AuthError'); } }],
-] as const) {
-  test(`a failure in ${name} is one line in the state, and the run still ends resolved`, async () => {
-    const gh = await stage();
-    await run(activities(gh, { passes: true }, over), async (handle) => {
-      const result = await skipResult(handle);
-      assert.equal(result.outcome, 'resolved');
-      assert.match((await state(handle)).fixLogConfirm ?? '', /^failed: .*403/);
-    });
-  });
+  return {
+    openFixLogConfirmation: wrap('openFixLogConfirmation', openFixLogConfirmation),
+    readFixLogConfirmationChecks: wrap('readFixLogConfirmationChecks', readFixLogConfirmationChecks),
+    mergeFixLogConfirmation: wrap('mergeFixLogConfirmation', mergeFixLogConfirmation),
+  };
 }
 
-test('a request-fix Update at confirming-fix-log gets its own refusal', async () => {
+/** The `patched` markers a run recorded, by ID. */
+async function markers(handle: WorkflowHandle<typeof findingWorkflow>): Promise<string[]> {
+  const history = await handle.fetchHistory();
+  return (history.events ?? [])
+    .flatMap((e) => Object.values(e.markerRecordedEventAttributes?.details ?? {}))
+    .map((p) => Buffer.from(p.payloads?.[0]?.data ?? []).toString('utf8'))
+    .flatMap((text) => /"id":"([^"]+)"/.exec(text)?.[1] ?? []);
+}
+
+test('a fix production confirms: no confirmation PR, master as it was, and the run ends resolved (STW-768)', async () => {
   const gh = await stage();
-  let reads = 0;
-  // Pending at first, so the run sits in the step's poll sleep while the Update arrives.
-  const checks = async (i: Parameters<typeof readFixLogConfirmationChecks>[0]) => (++reads < 2 ? { state: 'pending' as const, failing: [], pending: ['CI'], requiredPassed: false } : readFixLogConfirmationChecks(i));
-  await run(activities(gh, { passes: true }, { readFixLogConfirmationChecks: checks }), async (handle) => {
-    for (let i = 0; i < 200 && (await state(handle)).step !== 'confirming-fix-log'; i++) await new Promise((resolve) => setTimeout(resolve, 50));
-    assert.equal((await state(handle)).step, 'confirming-fix-log');
-    await assert.rejects(
-      handle.executeUpdate(requestFixUpdate, { args: [{ source: 'cli', at: '2026-11-27T21:01:00Z' }] }),
-      (err: unknown) => err instanceof WorkflowUpdateFailedError && /is verified, and the run is completing its fix log entry/.test(String((err.cause as Error)?.message)),
-    );
+  const calls: string[] = [];
+  const before = gh.file('master', ENTRY)?.text;
+  await run(activities(gh, { passes: true }, counted(calls)), async (handle) => {
     const result = await skipResult(handle);
     assert.equal(result.outcome, 'resolved');
+    const s = await state(handle);
+    assert.equal(s.fixLogConfirm ?? null, null);
+    const ids = await markers(handle);
+    assert.ok(ids.includes('fix-log-no-confirm'), 'the new marker is recorded');
+    assert.ok(!ids.includes('fix-log-confirm'), 'the old one is never read');
   });
+  assert.deepEqual(calls, []);
+  assert.equal(gh.pulls.length, 1, 'no second pull request');
+  assert.equal(gh.merges.length, 0);
+  assert.equal(gh.file('master', ENTRY)?.text, before);
+});
+
+test('a reopened fix: the run parks as before, with no confirmation', async () => {
+  const gh = await stage();
+  const calls: string[] = [];
+  await run(activities(gh, { passes: false }, counted(calls)), async (handle) => {
+    const s = await until(handle, 'the park after the verify', (st) => st.step === 'parked');
+    assert.equal(s.parked?.stage, 'verify');
+    assert.equal(s.fixLogConfirm ?? null, null);
+  });
+  assert.deepEqual(calls, []);
+  assert.equal(gh.pulls.length, 1);
+});
+
+const PR2_NUMBER = 502;
+const PR2 = `https://github.com/${SITE_REPO}/pull/${PR2_NUMBER}`;
+const BRANCH1 = 'claude/issue-101-x';
+const BRANCH2 = 'steward/fix-attempt/mattpyle-com/synthetic-mp-950/2026-11-28T180000Z';
+
+/**
+ * A reopened finding fixed again (STW-768): the second attempt's branch is cut from
+ * a `master` that holds the entry, so the real draft answers `update` with no model
+ * call, and the real commit lists PR 502 in the entry on that branch.
+ */
+test('a later attempt lists its own PR in the entry, through the update kind, with no notes comment', async () => {
+  PR_HEAD_SETTLE.intervalMs = 0;
+  const gh = await stage();
+  await ensureBranch(BRANCH1, 'seed', SITE_REPO);
+  await ensureBranch(BRANCH2, 'seed', SITE_REPO);
+  gh.pulls.push({ number: PR2_NUMBER, head: BRANCH2, base: 'master', title: 'fix: the about page again', body: '', draft: false, sha: 'head-sha-2' });
+  const verifies = { n: 0 };
+  const drafts: string[] = [];
+  const commits: string[] = [];
+  const comments: string[] = [];
+  const calls: string[] = [];
+  const base = activities(gh, { passes: false }, counted(calls));
+  const acts = {
+    ...base,
+    ...fixChildActivities({ prFor: (a) => (a === 1 ? PR : PR2) }),
+    commentOnFixPr: async (i: { prUrl: string; marker?: string; body?: string }) => {
+      comments.push(`${i.prUrl} ${i.marker ?? ''} ${i.body ?? ''}`);
+      return { posted: true };
+    },
+    draftFixLogEntry: async (i: Parameters<typeof draftFixLogEntry>[0]) => {
+      const out = await draftFixLogEntry(i);
+      drafts.push(`${i.prUrl.split('/').pop()}:${out.state}`);
+      return out;
+    },
+    commitFixLogEntry: async (i: Parameters<typeof commitFixLogEntry>[0]) => {
+      commits.push(i.prUrl);
+      return commitFixLogEntry(i);
+    },
+    awaitPrPreview: async (prUrl: string) => ({ origin: PREVIEW, deploymentId: 7, sha: prUrl === PR ? 'head-sha-1' : 'head-sha-2' }),
+    awaitFixPrMerge: async (prUrl: string): Promise<FixPrOutcome> => {
+      const n = Number(prUrl.split('/').pop());
+      Object.assign(gh.pulls.find((p) => p.number === n)!, { merged: true, state: 'closed', mergeSha: `m${n}` });
+      return { prUrl, state: 'merged', mergeSha: `m${n}`, at: '2026-11-28T20:00:00Z' };
+    },
+    awaitProductionDeploy: async (i: { mergeSha: string }) => ({ liveSha: i.mergeSha, deploymentId: 1 }),
+    runFindingChecks: async (i: { previewOrigin?: string; checks: unknown[] }) => {
+      if (!i.previewOrigin) verifies.n++;
+      const pass = i.previewOrigin ? true : verifies.n > 1;
+      return {
+        ranAt: '2026-11-28T21:00:00.000Z',
+        passed: pass,
+        results: i.checks.map((c: any, n) => ({ n: n + 1, url: c.url, kind: c.kind, pass, expected: '0 occurrences of "old line"', measured: pass ? '0 occurrences' : '1 occurrence' })),
+      };
+    },
+  };
+  await run(acts, async (handle) => {
+    await until(handle, 'the park after the reopened verify', (st) => st.step === 'parked');
+    await handle.executeUpdate(requestFixUpdate, { args: [{ source: 'cli', at: '2026-11-28T18:00:00Z' }] });
+    const result = await skipResult(handle);
+    assert.equal(result.outcome, 'resolved');
+    assert.match((await state(handle)).fixLogEntry ?? '', /^src\/content\/fixes\/mp-950\.md written as /);
+  });
+  assert.deepEqual(drafts, ['501:exists', '502:update']);
+  assert.deepEqual(commits, [PR2], 'the commit activity runs once, for the update');
+  assert.deepEqual(comments.filter((c) => c.includes('steward-fix-log-notes')), [], 'no notes comment');
+  assert.deepEqual(calls, [], 'no confirmation');
+  const onBranch = parseFrontmatter(gh.file(BRANCH2, ENTRY)?.text ?? '').data as Record<string, any>;
+  assert.deepEqual(onBranch.changes.map((c: { number: number }) => c.number), [PR_NUMBER, PR2_NUMBER]);
+  assert.equal(onBranch.title, GOOD.title, "the writer's fields are as they were");
+  assert.equal(gh.history(BRANCH2).at(-1), 'Fix log: list #502 in the entry for MP-950');
+  assert.equal(gh.pulls.find((p) => p.number === PR2_NUMBER)?.comments?.length ?? 0, 0);
 });

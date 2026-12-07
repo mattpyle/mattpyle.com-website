@@ -11,6 +11,11 @@ import { parseFrontmatter } from './frontmatter.js';
  * ones a pull request Steward merges by itself may change. The writer's fields
  * (`title`, `slug`, `lead`, `measures`, `text`, the story) and every other fact
  * stay as they are on `master`, so a person's edit to them is never overwritten.
+ *
+ * Since STW-768 `findingWorkflow` opens no confirmation for a new run; only a
+ * history that recorded one replays it. {@link addAttemptChange} and
+ * {@link confirmationDiffRefusal} serve the later attempt's facts update, which
+ * rides in that attempt's own fix pull request.
  */
 export const CONFIRMED_FIELDS: readonly string[] = ['status', 'confirmedBy', 'verified', 'changes', 'checks'];
 
@@ -107,6 +112,30 @@ export function confirmEntry(entryText: string, input: ConfirmInput): ConfirmedE
   }
   for (const key of CONFIRMED_FIELDS) if (!(key in out)) out[key] = confirmed[key];
   return { state: 'confirmed', text: entryFileText(out, story) };
+}
+
+export type AttemptChange = { state: 'added'; text: string } | { state: 'listed' };
+
+/**
+ * The entry with a later attempt's pull request added to `changes` (STW-768): a
+ * reopened finding fixed again, whose branch already holds the entry from
+ * `master`. Facts only: the pull request's number, title and opening time go
+ * after the listed ones, and every other key and the story stay as they are, so
+ * {@link confirmationDiffRefusal} finds nothing beyond `changes`. `listed` when
+ * the entry already lists that pull request.
+ */
+export function addAttemptChange(entryText: string, change: EntryChange): AttemptChange {
+  const { data, story } = parse(entryText);
+  const listed: Array<Record<string, unknown>> = Array.isArray(data.changes) ? data.changes : [];
+  if (listed.some((c) => Number(c?.number) === change.number)) return { state: 'listed' };
+  const changes = [
+    ...listed.map((c) => Object.fromEntries(Object.entries(c ?? {}).map(([k, v]) => [k, plainValue(v)]))),
+    { number: change.number, title: change.title, opened: change.opened },
+  ];
+  const out: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(data)) out[key] = key === 'changes' ? changes : plainValue(value);
+  if (!('changes' in out)) out.changes = changes;
+  return { state: 'added', text: entryFileText(out, story) };
 }
 
 /** A value as the comparison reads it: a date in any form is its instant, so re-quoting a date is no change. */

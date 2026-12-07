@@ -93,7 +93,7 @@ import { workflowBundle } from '../helpers/workflow-bundle.js';
  * | `reviewPost` | `phase1b-smoke-test.json`, `phase1c-build-audit.json`, `review-post-publish-verify.bin` | Audit mode. A reject. A refused approve (blocking findings, stale hash). A publish failure parked at `awaiting_verdict`. A red PR check, and ten exhausted verifications, both parked at `publishing`. The repeat approve that resumes. The optional fan-out additions (`tellCitations`, `eprimeAlternativesPass`, the ai-tells pass). |
  * | `auditSiteWorkflow` | `stage3-audit-site-fanout.json` | The fast tier (`auditSiteFast`). A deep audit with a skipped page (robots, the shared budget, a blocked target) or a browser failure. |
  * | `scorecardAuditWorkflow` | `scorecard-dry-run.json`, `scorecard-performance-recheck-pre.bin`, `scorecard-mixed-lighthouse-pre.bin`, `scorecard-publish-pre-merge.bin`, `scorecard-nightly-merged-pre.bin`, `scorecard-nightly-noop-pre.bin`, `scorecard-unhealthy-merged-pre.bin` | A merge refusal and the second, failing ping. The Performance re-check's extra `auditLiveUrl` calls and the mixed-Lighthouse refusal on current code (both fixtures predate their markers). A run that throws, and the audit-set guard. |
- * | `findingWorkflow` | `finding-verdict-cli.json`, `finding-verdict-file.json`, `finding-child-fix-returned.bin`, `finding-opportunity-auto-fix-attempt.bin`, `finding-pr-closed-before-dispatch.bin`, `finding-pr-closed-before-preview-test.bin`, `finding-preview-passed-before-retest.bin`, `finding-pushed-retest-pre.bin`, `finding-verify-child-heavy.bin`, `finding-verify-unverifiable.bin`, `finding-approved-before-verdict-measure.bin`, `finding-parked-before-verdict-update.bin`, `finding-waits-for-person-parked-pre.bin`, `finding-settings-at-use.bin`, `finding-parked-with-issue-pre.bin`, `finding-parked-issue-reread.bin`, `finding-reopened-pre.bin`, `finding-verify-failed-pre.bin`, `finding-merge-timeout-pre.bin`, `finding-deploy-timeout-pre.bin`, `finding-park-resume-resolved.bin`, `finding-park-request-fix.bin`, `finding-merge-rewait.bin`, `finding-watch-stop-pre.bin`, `finding-watching.bin`, `finding-watch-resolved.bin`, `finding-watch-measure-now.bin`, `finding-watch-rejected.bin`, `finding-watch-reject-loses.bin`, `finding-watch-decided.bin`, `finding-watch-bound.bin`, `finding-watch-look.bin`, `finding-writes-exhausted-pre.bin`, `finding-verdict-write-failed-pre.bin`, `finding-verdict-parked.bin`, `finding-settings-parked.bin`, `finding-pr-bound-parked-pre.bin`, `finding-pr-bound-reopen.bin` | On the settings-at-use path: the `closed` ending of a run with no issue, the one-day rest after an attempt that failed before any issue, run to its end, a held run. The measurement at the verdict itself (a measured result, the resolve without a fix, the moved finding held at `waiting-fix`). A fix attempt the dispatcher holds: the `slot-grant` wait, the re-request after `SLOT_RESEND`, the release signal. A preview test that fails or goes unmeasured, and the retest itself (a `pushed` merge wait, the `retest` Update). A verdict by the `record-verdict` Update: `finding-verdict-update.test.ts` compares its history with a Signal's, and no fixture replays one. The conflict close and re-cut. On the STW-653 paths: the deploy re-wait, a park at `merge`, `returned` or `deploy`, and a `closed` ending after the PR. Stage 4: the `stopped` ending of a watch, and a rejection written when the watch answers `stopped`. STW-689: a park at `settings` in the lifecycle, a replacing verdict at `verdict`, the `closed` ending of a moved verdict write, and a call issued again at its bound (`finding-failure-parks.test.ts`). |
+ * | `findingWorkflow` | `finding-verdict-cli.json`, `finding-verdict-file.json`, `finding-child-fix-returned.bin`, `finding-opportunity-auto-fix-attempt.bin`, `finding-pr-closed-before-dispatch.bin`, `finding-pr-closed-before-preview-test.bin`, `finding-preview-passed-before-retest.bin`, `finding-pushed-retest-pre.bin`, `finding-verify-child-heavy.bin`, `finding-verify-unverifiable.bin`, `finding-approved-before-verdict-measure.bin`, `finding-parked-before-verdict-update.bin`, `finding-waits-for-person-parked-pre.bin`, `finding-settings-at-use.bin`, `finding-parked-with-issue-pre.bin`, `finding-parked-issue-reread.bin`, `finding-reopened-pre.bin`, `finding-verify-failed-pre.bin`, `finding-merge-timeout-pre.bin`, `finding-deploy-timeout-pre.bin`, `finding-park-resume-resolved.bin`, `finding-park-request-fix.bin`, `finding-merge-rewait.bin`, `finding-watch-stop-pre.bin`, `finding-watching.bin`, `finding-watch-resolved.bin`, `finding-watch-measure-now.bin`, `finding-watch-rejected.bin`, `finding-watch-reject-loses.bin`, `finding-watch-decided.bin`, `finding-watch-bound.bin`, `finding-watch-look.bin`, `finding-writes-exhausted-pre.bin`, `finding-verdict-write-failed-pre.bin`, `finding-verdict-parked.bin`, `finding-settings-parked.bin`, `finding-pr-bound-parked-pre.bin`, `finding-pr-bound-reopen.bin`, `finding-fix-log-confirm-merged-pre.bin`, `finding-fix-log-confirm-polling-pre.bin`, `finding-fix-log-confirm-second-verify-pre.bin`, `finding-fix-log-confirm-crossing.bin` | On the settings-at-use path: the `closed` ending of a run with no issue, the one-day rest after an attempt that failed before any issue, run to its end, a held run. The measurement at the verdict itself (a measured result, the resolve without a fix, the moved finding held at `waiting-fix`). A fix attempt the dispatcher holds: the `slot-grant` wait, the re-request after `SLOT_RESEND`, the release signal. A preview test that fails or goes unmeasured, and the retest itself (a `pushed` merge wait, the `retest` Update). A verdict by the `record-verdict` Update: `finding-verdict-update.test.ts` compares its history with a Signal's, and no fixture replays one. The conflict close and re-cut. On the STW-653 paths: the deploy re-wait, a park at `merge`, `returned` or `deploy`, and a `closed` ending after the PR. Stage 4: the `stopped` ending of a watch, and a rejection written when the watch answers `stopped`. STW-689: a park at `settings` in the lifecycle, a replacing verdict at `verdict`, the `closed` ending of a moved verdict write, and a call issued again at its bound (`finding-failure-parks.test.ts`). |
  * | `fixFindingWorkflow` (frozen) | `fix-finding-pr.bin`, `fix-finding-preview.bin` | The diff review (`reviewFixDiff`) on current code. A refusal (`FindingNotFixable`). A finding with no checks. |
  * | `verifyFindingWorkflow` | `verify-finding-blockless.bin`, `verify-finding-checks-pre-heartbeat.bin`, `verify-finding-slow-phase.bin` | The checks path ending reopened. The slow phase of the blockless read and of the write. The blockless confirm by deploy (`readProductionDeploy`). The refusals (`FindingNotVerifiable`, `FixNotMerged`, `FixNotLive`). |
  * | `fixDispatchWorkflow` | `fix-dispatch-grant-after-release.bin` | The hourly sweep (`runningWorkflowIds`). A grant whose signal fails. A re-sent request for a held ticket. The idle close. The continue-as-new rollover is a test in `fix-dispatch.test.ts`, not a replay. |
@@ -2143,3 +2143,57 @@ test('the crossing history closes the old Action issue after the slot and before
     proto.temporal.api.enums.v1.ParentClosePolicy.PARENT_CLOSE_POLICY_REQUEST_CANCEL,
   );
 });
+
+/**
+ * No fix log confirmation (STW-768, card STW-734): `FIX_LOG_NO_CONFIRM_PATCH` in
+ * `finding.ts`, read first at the verify answer, in front of
+ * `FIX_LOG_CONFIRM_PATCH`.
+ *
+ * Three histories were recorded on 2026-12-06 from the workflow code of
+ * origin/master at fdc9f17, before any edit of this change, against the
+ * time-skipping server with stub activities and the fake GitHub (a one-off
+ * script). Each records `fix-log-confirm` and replays the confirmation:
+ *
+ * - `finding-fix-log-confirm-merged-pre.bin`: a fix child's PR, merged and
+ *   resolved; the confirmation opened, read its checks twice and merged.
+ * - `finding-fix-log-confirm-polling-pre.bin`: the confirmation's checks still
+ *   pending, ending on the poll loop's timer (`TimerStarted`).
+ * - `finding-fix-log-confirm-second-verify-pre.bin`: a first verify that
+ *   answered `reopened`, its confirmation, the park, `request-fix`, a second
+ *   child and PR, and a second verify that resolved and confirmed again.
+ *
+ * `finding-fix-log-confirm-crossing.bin` holds both codes in one history, with
+ * no workflow cache so each worker replays it: the second-verify run on
+ * fdc9f17's bundle to its park after the confirmation; a worker on the branch's
+ * bundle then took `request-fix`, ran the second child, and at the second
+ * verify recorded `fix-log-no-confirm` (event 269) and scheduled no
+ * confirmation.
+ *
+ * Probes (2026-12-06), each reverted and the 71 replays re-run green:
+ *
+ * 1. Dropping `!wf.patched(FIX_LOG_NO_CONFIRM_PATCH) &&` failed exactly
+ *    `finding-fix-log-confirm-crossing.bin` (70 of 71 passed): `Non-deprecated
+ *    patch marker encountered for change fix-log-no-confirm, but there is no
+ *    corresponding change command!`
+ * 2. Replacing the condition with `false` (the old branch deleted) failed
+ *    exactly the four histories here: `Non-deprecated patch marker encountered
+ *    for change fix-log-confirm`.
+ * 3. `wf.sleep('1 second')` before `confirmFixLogEntry(prUrl)` failed exactly
+ *    the four (the crossing one confirmed at its first verify): `Timer machine
+ *    does not handle this event: HistoryEvent(id: 132, ActivityTaskScheduled)`.
+ */
+const noConfirmFixtures = [
+  { file: 'finding-fix-log-confirm-merged-pre.bin', what: 'a merged fix log confirmation' },
+  { file: 'finding-fix-log-confirm-polling-pre.bin', what: 'a run inside the confirmation poll loop' },
+  { file: 'finding-fix-log-confirm-second-verify-pre.bin', what: 'a reopened run that confirmed at two verifies' },
+  { file: 'finding-fix-log-confirm-crossing.bin', what: 'a reopened run that crossed to the no-confirmation code' },
+];
+
+for (const { file, what } of noConfirmFixtures) {
+  test(`${what} replays`, { timeout: 120_000 }, async () => {
+    const history = proto.temporal.api.history.v1.History.decode(
+      await fs.readFile(fileURLToPath(new URL(`../fixtures/histories/${file}`, import.meta.url))),
+    );
+    await Worker.runReplayHistory({ workflowBundle: await workflowBundle() }, history, 'finding/mattpyle-com/synthetic-mp-950');
+  });
+}

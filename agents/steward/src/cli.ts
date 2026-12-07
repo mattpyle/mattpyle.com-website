@@ -127,7 +127,7 @@ import {
   type FindingVerdict,
   type RunEnd,
 } from './lib/findings.js';
-import { parseFindingKey, resolveFinding, resolveFindingKey } from './lib/finding-key.js';
+import { parseFindingKey, resolveFindingKey } from './lib/finding-key.js';
 import {
   readFinding,
   readFindingsIndex,
@@ -2934,29 +2934,6 @@ fixLog
       console.log(`\n  ${report.failed.length} draft${report.failed.length === 1 ? '' : 's'} failed:${report.failed.map((f) => f.key).join(', ')}. A second run retries them.\n`);
       process.exit(1);
     }
-  });
-
-fixLog
-  .command('confirm')
-  .argument('<key>', KEY_HELP, parseKeyArgument)
-  .description(
-    "Complete one entry on master with the facts production confirmed, as findingWorkflow does after a verify: open a pull request that touches that entry's confirmed fields only, and merge it when its checks pass. For an entry whose run was past its verify when the step shipped.",
-  )
-  .option('--site <site>', 'site slug in the findings store', parseFindingSlug('site'), FINDINGS_DEFAULT_SITE)
-  .action(async (key: string, opts: { site: string }) => {
-    const { confirmFixLogEntryNow } = await import('./activities/fix-log-confirm.js');
-    const found = await resolveFinding({ repo: ARGUS_REPO, site: opts.site, key });
-    const prUrl = (found.data.links as { pr?: unknown } | undefined)?.pr;
-    // Before its fix a finding has no entry to confirm, whatever its links say.
-    if (typeof prUrl !== 'string' || ['proposed', 'rejected', 'approved'].includes(String(found.data.status))) {
-      fail(`${found.keyShort} (${found.key}) in ${opts.site} has no fix pull request to confirm.`);
-    }
-    const line = await confirmFixLogEntryNow(
-      { repo: ARGUS_REPO, findingPath: found.findingPath, key: found.keyShort, prUrl: prUrl as string },
-      { print: (l) => console.log(`  ${l}`) },
-    );
-    console.log(`\n  fix log confirmation: ${line}\n`);
-    if (line.startsWith('left open')) process.exit(1);
   });
 
 program.parseAsync(process.argv).catch((err) => {
