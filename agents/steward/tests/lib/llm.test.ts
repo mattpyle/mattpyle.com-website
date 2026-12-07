@@ -1,51 +1,40 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { acceptsTemperature } from '../../src/lib/llm.js';
+import { z } from 'zod';
+import { callRubric, fixLogSend } from '../../src/lib/llm.js';
 
-/**
- * The gate is an allowlist, and the point of these tests is that it stays one.
- * The version this replaced was a denylist of models known to reject
- * `temperature`, which meant every model it had never heard of got the field
- * sent — and `claude-opus-5` shipped after the list was written, so pointing
- * `STEWARD_MODEL` at it 400'd every editorial pass.
- */
-
-const ACCEPTS = [
-  'claude-sonnet-4-6', // the STEWARD_MODEL default
-  'claude-sonnet-4-5',
-  'claude-sonnet-4-0',
-  'claude-opus-4-6',
-  'claude-opus-4-5',
-  'claude-opus-4-1',
-  'claude-opus-4-0',
-  'claude-haiku-4-5',
-  'claude-3-haiku-20240307',
-];
-
-const REJECTS = [
-  'claude-opus-5',
-  'claude-opus-4-8',
-  'claude-opus-4-7',
-  'claude-sonnet-5',
-  'claude-fable-5',
-  'claude-mythos-5',
-];
-
-for (const model of ACCEPTS) {
-  test(`${model} accepts temperature`, () => {
-    assert.equal(acceptsTemperature(model), true);
+test('neither model call sends a sampling setting', async (t) => {
+  const bodies: Record<string, unknown>[] = [];
+  const realFetch = globalThis.fetch;
+  const realKey = process.env.ANTHROPIC_API_KEY;
+  process.env.ANTHROPIC_API_KEY = 'test-key';
+  t.after(() => {
+    globalThis.fetch = realFetch;
+    if (realKey === undefined) delete process.env.ANTHROPIC_API_KEY;
+    else process.env.ANTHROPIC_API_KEY = realKey;
   });
-}
+  globalThis.fetch = async (_input, init) => {
+    bodies.push(JSON.parse(String(init?.body)));
+    return Response.json({
+      id: 'msg_test',
+      type: 'message',
+      role: 'assistant',
+      model: 'test-model',
+      content: [{ type: 'text', text: '{}' }],
+      stop_reason: 'end_turn',
+      usage: { input_tokens: 1, output_tokens: 1 },
+    });
+  };
 
-for (const model of REJECTS) {
-  test(`${model} must omit temperature (400 if sent)`, () => {
-    assert.equal(acceptsTemperature(model), false);
+  await callRubric({
+    rubric: { name: 'test', path: 'test.md', sha256: '', content: 'Reply {}.' },
+    userContent: 'x',
+    schema: z.object({}),
   });
-}
+  await fixLogSend('claude-sonnet-4-6')('system', [{ role: 'user', content: 'x' }]);
 
-test('an unknown future model omits temperature rather than guessing', () => {
-  // The whole reason this is an allowlist. Omitting the field is valid on every
-  // model that accepts it, so failing closed costs nothing and cannot 400.
-  assert.equal(acceptsTemperature('claude-opus-9'), false);
-  assert.equal(acceptsTemperature('claude-something-entirely-new'), false);
+  assert.equal(bodies.length, 2);
+  for (const body of bodies) {
+    assert.deepEqual(Object.keys(body).sort(), ['max_tokens', 'messages', 'model', 'system']);
+  }
 });

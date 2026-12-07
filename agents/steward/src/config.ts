@@ -189,8 +189,7 @@ export const MODEL = process.env.STEWARD_MODEL ?? 'claude-sonnet-4-6';
 
 /**
  * The model that drafts a fix log entry (`lib/fix-log-draft.ts`). Its own setting, not
- * `MODEL`. It defaults to `claude-sonnet-5-5`. `acceptsTemperature` in
- * `lib/llm.ts` still gates the temperature, so none is sent to it.
+ * `MODEL`. It defaults to `claude-sonnet-5-5`.
  */
 export const FIX_LOG_MODEL = process.env.STEWARD_FIX_LOG_MODEL || 'claude-sonnet-5-5';
 
