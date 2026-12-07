@@ -10,8 +10,8 @@ import { log } from './logger.js';
 /** Spec §13: one place controls model and max_tokens. */
 export const LLM_SETTINGS = {
   model: MODEL,
-  // platform: thinking counts toward max_tokens, and the SDK refuses a non-streaming request above about 21,333.
-  maxTokens: 20_000,
+  // platform: thinking counts toward max_tokens.
+  maxTokens: 24_000,
   thinking: { type: 'adaptive' },
   effort: 'medium',
 } as const;
@@ -268,14 +268,16 @@ function defaultSend(system: string) {
       );
     }
     const client = new Anthropic();
-    const response = await client.messages.create({
-      model: LLM_SETTINGS.model,
-      max_tokens: LLM_SETTINGS.maxTokens,
-      thinking: LLM_SETTINGS.thinking,
-      output_config: { effort: LLM_SETTINGS.effort },
-      system,
-      messages,
-    });
+    const response = await client.messages
+      .stream({
+        model: LLM_SETTINGS.model,
+        max_tokens: LLM_SETTINGS.maxTokens,
+        thinking: LLM_SETTINGS.thinking,
+        output_config: { effort: LLM_SETTINGS.effort },
+        system,
+        messages,
+      })
+      .finalMessage();
 
     log.info(
       {
