@@ -1,7 +1,9 @@
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Locator, type Page } from '@playwright/test';
+import { WRITING_ENTRY } from './helpers/pages';
 import { installPageLoadCounter, gotoSettled } from './helpers/settle';
 
 const APPEARANCES = ['modern', 'retro'] as const;
+const LONG_TOKEN = 'x'.repeat(60);
 
 test.use({ viewport: { width: 320, height: 720 } });
 
@@ -22,6 +24,31 @@ async function open(page: Page, path: string, appearance: (typeof APPEARANCES)[n
   if (appearance === 'retro') await expect(html).toHaveAttribute('data-appearance', 'retro');
   else await expect(html).not.toHaveAttribute('data-appearance', 'retro');
 }
+
+async function shortenAllText(page: Page): Promise<void> {
+  await page.locator('main').evaluate(main => {
+    const texts = document.createTreeWalker(main, NodeFilter.SHOW_TEXT);
+    for (let node = texts.nextNode(); node; node = texts.nextNode()) {
+      if (node.textContent!.trim()) node.textContent = 'a';
+    }
+  });
+}
+
+async function write(target: Locator, text: string): Promise<void> {
+  await target.first().evaluate((element, value) => {
+    element.textContent = value;
+  }, text);
+}
+
+function pageOverflow(page: Page): Promise<number> {
+  return page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+}
+
+const LONG_TEXT_COLUMNS = [
+  { path: `/writing/${WRITING_ENTRY}`, selector: '.entry-step-title', name: 'a newer or older title' },
+  { path: '/steward', selector: '.section-heading h2', name: 'a section heading' },
+  { path: '/steward', selector: 'table.facts td', name: 'a facts cell' },
+];
 
 function textPastItsCell(page: Page): Promise<string[]> {
   return page.locator('table.data-table:not(.hour-table)').evaluateAll(tables =>
@@ -51,6 +78,28 @@ function textPastItsCell(page: Page): Promise<string[]> {
 }
 
 for (const appearance of APPEARANCES) {
+  for (const { path, selector, name } of LONG_TEXT_COLUMNS) {
+    test(`${path} (${appearance}): at 320px a long token in ${name} does not scroll the page`, async ({ page }) => {
+      await open(page, path, appearance);
+      await shortenAllText(page);
+      await write(page.locator(selector), LONG_TOKEN);
+      expect(await pageOverflow(page), `a long token in ${selector} scrolls ${path} sideways`).toBeLessThanOrEqual(1);
+    });
+  }
+
+  test(`/writing (${appearance}): at 320px a long token in a list title wraps inside the title box`, async ({ page }) => {
+    await open(page, '/writing', appearance);
+    await shortenAllText(page);
+    const title = page.locator('.list-row-title').first();
+    await write(title, LONG_TOKEN);
+    const edges = await title.evaluate(element => {
+      const range = document.createRange();
+      range.selectNodeContents(element);
+      return { text: range.getBoundingClientRect().right, box: element.getBoundingClientRect().right };
+    });
+    expect(edges.text, '.list-row-title text ends past its box').toBeLessThanOrEqual(edges.box + 1);
+  });
+
   test(`/activity (${appearance}): at 320px the count tables drop their last column, so no cell text runs into the next`, async ({ page }) => {
     await open(page, '/activity', appearance);
     expect(await page.locator('table.data-table:not(.hour-table)').count(), 'no tables to measure').toBeGreaterThan(0);
