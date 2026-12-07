@@ -7,13 +7,12 @@ import { commentsPlugin } from './lint/comment-allow-list.mjs';
 
 export default defineConfig([
   globalIgnores(['src/data/page-paths.mjs']),
-  js.configs.recommended,
-  tseslint.configs.recommended,
-  astro.configs.recommended,
   {
+    files: ['src/**'],
+    extends: [js.configs.recommended, tseslint.configs.recommended, astro.configs.recommended],
     languageOptions: { globals: { ...globals.browser, ...globals.node } },
-    linterOptions: { noInlineConfig: true },
   },
+  { linterOptions: { noInlineConfig: true } },
   {
     files: ['**/*.astro', '**/*.astro/*.ts'],
     rules: { 'no-undef': 'off' },
@@ -45,7 +44,7 @@ export default defineConfig([
     },
   },
   {
-    files: ['**/*.astro', '**/*.astro/*.ts', '**/*.astro/*.js'],
+    files: ['**/*.astro', '**/*.astro/*.ts', '**/*.astro/*.js', 'src/**/*.{ts,mjs,js}', 'scripts/**/*.{ts,mjs,js}'],
     plugins: { comments: commentsPlugin },
     rules: { 'comments/comment-allow-list': 'error' },
   },

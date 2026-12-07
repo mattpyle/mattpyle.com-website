@@ -1,0 +1,57 @@
+{
+  "src/activities.ts": {
+    "comments/comment-allow-list": {
+      "count": 6
+    }
+  },
+  "src/agent.ts": {
+    "comments/comment-allow-list": {
+      "count": 14
+    }
+  },
+  "src/caps.ts": {
+    "comments/comment-allow-list": {
+      "count": 18
+    }
+  },
+  "src/config.ts": {
+    "comments/comment-allow-list": {
+      "count": 2
+    }
+  },
+  "src/names.ts": {
+    "comments/comment-allow-list": {
+      "count": 4
+    }
+  },
+  "src/project.ts": {
+    "comments/comment-allow-list": {
+      "count": 7
+    }
+  },
+  "src/sdk-compat.ts": {
+    "comments/comment-allow-list": {
+      "count": 4
+    }
+  },
+  "src/site.ts": {
+    "comments/comment-allow-list": {
+      "count": 6
+    }
+  },
+  "src/system-prompt.ts": {
+    "comments/comment-allow-list": {
+      "count": 1
+    }
+  },
+  "src/tools.ts": {
+    "comments/comment-allow-list": {
+      "count": 11
+    }
+  },
+  "src/worker.ts": {
+    "comments/comment-allow-list": {
+      "count": 2
+    }
+  }
+}

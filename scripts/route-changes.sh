@@ -117,6 +117,8 @@ else
           # Steward holds a copy of the fix log's rules; RULE_COPY_READERS in select-steward-tests.mjs.
           src/content.config.ts|scripts/fix-log-entries.mjs|scripts/lib/fix-metadata.mjs) steward=true; steward_site=true ;;
           package.json|package-lock.json|.github/workflows/ci.yml|scripts/route-changes.sh|scripts/select-steward-tests.mjs|scripts/vercel-ignore.sh) steward=true; steward_wide=true ;;
+          # The comment rule and its configs: Steward and the consultant lint with them; no Steward test reads them.
+          lint/*|eslint.config.mjs) steward=true; steward_site=true; consultant=true ;;
         esac
         case "$file" in
           package-lock.json|.github/workflows/ci.yml|scripts/route-changes.sh|scripts/select-steward-tests.mjs|scripts/vercel-ignore.sh) browser=true ;;

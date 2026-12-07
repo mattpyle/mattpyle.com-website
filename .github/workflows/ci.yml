@@ -49,11 +49,12 @@ name: CI (tests & typecheck)
 #     scripts/vercel-ignore.sh                           yes      yes   yes
 #   package.json                                        yes      yes   no
 #   src/content/**, src/data/**                         yes      yes   no
+#   lint/**, eslint.config.mjs                          yes      yes   no
 #   anything else outside agents/steward/                no       yes   no
 #
 # A fifth output, `consultant`, runs the audit consultant's job. It is set by
-# agents/consultant/** (not Markdown), package.json, package-lock.json, this file
-# and scripts/route-changes.sh, and by every push to master. The site never
+# agents/consultant/** (not Markdown), lint/**, eslint.config.mjs, package.json,
+# package-lock.json, this file and scripts/route-changes.sh, and by every push to master. The site never
 # imports the package, so a change confined to it sets nothing else. The site's
 # A2A adapter for the consultant (src/lib/a2a-consultant-*, consultant-task-id.mjs,
 # a2a-responder.mjs, mcp-temporal.mjs) also sets it, because the adapter's
@@ -65,6 +66,8 @@ name: CI (tests & typecheck)
 #     routing script                                     tests/**
 #   src/content/** or src/data/**                        the tests that read that folder
 #                                                        (SITE_READERS in the selection script)
+#   lint/**, eslint.config.mjs                           nothing: the typecheck and the comment lint
+#                                                        are the check
 #   agents/steward/reviews/_scorecard/**                 nothing: no test reads the scorecard
 #                                                        archive from disk (UNREAD_FOLDERS). The
 #                                                        nightly scorecard PR, this and
@@ -367,8 +370,8 @@ jobs:
       - name: Typecheck (tsc --noEmit)
         run: npm run --silent check:steward
 
-      # The one comment rule, on Steward's `src/` alone: no card identifier and no
-      # date in a comment. `agents/steward/eslint.config.mjs` holds it, and "Comments"
+      # The comment rules on Steward's `src/`: the allow-list, and no card identifier or
+      # date in a comment. `agents/steward/eslint.config.mjs` holds them, and "Comments"
       # in `agents/steward/CLAUDE.md` says why.
       - name: Lint Steward comments (eslint)
         run: npm run --silent lint:steward
@@ -429,6 +432,9 @@ jobs:
 
       - name: Typecheck (tsc --noEmit)
         run: npm run --silent typecheck -w @mattpyle/consultant
+
+      - name: Lint audit consultant comments (eslint)
+        run: npm run --silent lint:consultant
 
       - name: Run audit consultant tests
         run: npm test -w @mattpyle/consultant
