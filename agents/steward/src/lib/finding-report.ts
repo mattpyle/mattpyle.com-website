@@ -44,6 +44,16 @@ export interface RunFacts {
   issueUrl: string | null;
   /** The last fix attempt's PR. */
   prUrl: string | null;
+  /** True when the last fix attempt ran as a `fixAttemptWorkflow` child (STW-762). */
+  viaChild: boolean;
+  /** True while that child has started and not yet closed. */
+  childInFlight: boolean;
+  /**
+   * The child's cost in USD: `work.claude.costUsd` of its result, which is
+   * Claude Code's figure for Work's last successful attempt. Null for an attempt
+   * that is not a child, or whose result holds no agent run.
+   */
+  childCostUsd: number | null;
   /** The production deployment the deploy wait named, after the last PR merged. */
   deploymentId: number | null;
   /** ISO 8601: when the verify child measured production. */
@@ -121,6 +131,9 @@ export function readRunHistory(history: History): RunFacts {
     verdictAt: null,
     issueUrl: null,
     prUrl: null,
+    viaChild: false,
+    childInFlight: false,
+    childCostUsd: null,
     deploymentId: null,
     ranAt: null,
     outcome: 'open',
@@ -168,10 +181,23 @@ export function readRunHistory(history: History): RunFacts {
     }
 
     const childStart = event.startChildWorkflowExecutionInitiatedEventAttributes;
-    if (childStart?.workflowType?.name === 'fixFindingWorkflow') {
+    if (childStart?.workflowType?.name === 'fixFindingWorkflow' || childStart?.workflowType?.name === 'fixAttemptWorkflow') {
       facts.issueUrl = null;
       facts.prUrl = null;
       facts.deploymentId = null;
+      facts.viaChild = childStart.workflowType.name === 'fixAttemptWorkflow';
+      facts.childInFlight = facts.viaChild;
+      facts.childCostUsd = null;
+      continue;
+    }
+
+    const childEnded =
+      event.childWorkflowExecutionFailedEventAttributes ??
+      event.childWorkflowExecutionCanceledEventAttributes ??
+      event.childWorkflowExecutionTimedOutEventAttributes ??
+      event.childWorkflowExecutionTerminatedEventAttributes;
+    if (childEnded?.workflowType?.name === 'fixAttemptWorkflow') {
+      facts.childInFlight = false;
       continue;
     }
 
@@ -180,6 +206,12 @@ export function readRunHistory(history: History): RunFacts {
       const result = first(child.result) as Record<string, unknown> | undefined;
       if (child.workflowType?.name === 'fixFindingWorkflow' && typeof result?.prUrl === 'string') {
         facts.prUrl = result.prUrl;
+      }
+      if (child.workflowType?.name === 'fixAttemptWorkflow') {
+        facts.childInFlight = false;
+        if (typeof result?.prUrl === 'string') facts.prUrl = result.prUrl;
+        const cost = (result?.work as { claude?: { costUsd?: unknown } | null } | null | undefined)?.claude?.costUsd;
+        facts.childCostUsd = typeof cost === 'number' ? cost : null;
       }
       if (child.workflowType?.name === 'verifyFindingWorkflow' && typeof result?.ranAt === 'string') {
         facts.ranAt = result.ranAt;
@@ -325,7 +357,8 @@ export function buildReportRow(
 ): ReportRow | null {
   if (!facts.verdict || !facts.verdictAt) return null;
   const approve = facts.verdictAt;
-  const waitingFix = facts.outcome === 'open' && facts.verdict.status === 'approved' && !facts.issueUrl && !facts.prUrl;
+  const waitingFix =
+    facts.outcome === 'open' && facts.verdict.status === 'approved' && !facts.issueUrl && !facts.prUrl && !facts.childInFlight;
   const outcome = waitingFix
     ? `waiting-fix ${Math.max(0, Math.floor((now.getTime() - Date.parse(approve)) / 86_400_000))}d`
     : facts.outcome;
@@ -335,7 +368,7 @@ export function buildReportRow(
     approveAt: approve,
     steps: {
       issue: minutesBetween(approve, github.issueCreatedAt),
-      pr: minutesBetween(github.issueCreatedAt, github.prCreatedAt),
+      pr: minutesBetween(facts.viaChild ? approve : github.issueCreatedAt, github.prCreatedAt),
       merge: minutesBetween(github.prCreatedAt, github.mergedAt),
       deploy: minutesBetween(github.mergedAt, github.deployedAt),
       resolved: minutesBetween(github.deployedAt, facts.ranAt),
@@ -343,7 +376,7 @@ export function buildReportRow(
     total: minutesBetween(approve, facts.ranAt),
     outcome,
     humanComments: github.humanComments,
-    costUsd: github.costUsd,
+    costUsd: facts.viaChild ? facts.childCostUsd : github.costUsd,
   };
 }
 
@@ -592,7 +625,7 @@ function footerLine(footer: ReportFooter): string {
 }
 
 const LEGEND =
-  'Minutes from the previous step: approve to issue, issue to PR, PR to merge, merge to deploy, deploy to resolved. Total is approve to resolved. Approve is local time; cost is USD.';
+  'Minutes from the previous step: approve to issue, issue to PR, PR to merge, merge to deploy, deploy to resolved. Total is approve to resolved. A fix child has no issue: its PR is approve to PR. Approve is local time; cost is USD.';
 
 /** The report as text: aligned columns, or a markdown table with `markdown`. */
 export function renderFindingReport(rows: ReportRow[], opts: { markdown: boolean; timeZone: string }): string {

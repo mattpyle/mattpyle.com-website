@@ -309,7 +309,7 @@ steward finding fix <key>        # ask the finding's lifecycle for a fix attempt
 steward finding resume <key>     # a parked run runs its stage again: the verdict write, the settings read, the verify, the merge or deploy wait, or the returned write
 steward finding retest <key>     # test the open fix PR's head on its preview again (a Workflow Update; refused with the reason when there is no open fix PR)
 steward finding verify <key>     # fixing or reopened finding to resolved or reopened, measured on production; a parked run is resumed instead, so it verifies inside itself
-steward finding report           # one row per run with a verdict: minutes per step, PR comments, Action cost
+steward finding report           # one row per run with a verdict: minutes per step, PR comments, the fix's cost (a child's from Work's result, an Action's from its job log)
 steward finding recheck --site temporal-io                  # recheck a site's approved findings now and print each outcome
 steward finding recheck-schedule create --site temporal-io  # create | describe | pause | unpause | trigger its daily recheck
 steward console                  # findings page on 127.0.0.1: a static page over GET /api/findings that filters and sorts every finding, opens one beside the list, and approves or rejects through POST /api/verdict (JSON only; the page has no form). A header menu shows the running commit and restarts the console onto the checkout's current code (POST /api/restart); `GET /api/commit` answers the commit and token without loading the model; the restart does not pull, `steward update` does. The panel's Fix and Verify post to `POST /api/run/fix` and `/api/run/verify`, the functions the `finding fix|verify` verbs call (`src/lib/finding-actions.ts`)
