@@ -94,7 +94,7 @@ providers; the key check follows the prefix and names the key the chosen model n
 |---|---|
 | `--model deepseek:deepseek-v4-flash` (default) | `DEEPSEEK_API_KEY` |
 | `--model google:gemini-3.5-flash` | `GOOGLE_API_KEY` or `GEMINI_API_KEY` |
-| `--model anthropic:claude-sonnet-5` | `ANTHROPIC_API_KEY` |
+| `--model anthropic:claude-sonnet-5-5` | `ANTHROPIC_API_KEY` |
 
 Runs are non-thinking by default. Deepseek V4 thinks unless told not to, and thinking tokens are
 billed as output tokens, so leaving thinking on would inflate the output-token metric without
