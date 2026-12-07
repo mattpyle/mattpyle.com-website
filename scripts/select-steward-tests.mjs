@@ -197,7 +197,7 @@ function buildGraph(ts, stewardDir) {
     const visit = (node) => {
       if (literals && (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node))) literals.push(node.text);
       if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) {
-        const typeOnly = ts.isImportDeclaration(node) ? node.importClause?.isTypeOnly : node.isTypeOnly;
+        const typeOnly = ts.isImportDeclaration(node) ? node.importClause?.phaseModifier === ts.SyntaxKind.TypeKeyword : node.isTypeOnly;
         if (!typeOnly && node.moduleSpecifier && ts.isStringLiteralLike(node.moduleSpecifier)) out.push(node.moduleSpecifier.text);
       } else if (ts.isImportEqualsDeclaration(node)) {
         const ref = node.moduleReference;
