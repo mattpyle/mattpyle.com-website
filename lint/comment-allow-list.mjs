@@ -79,6 +79,9 @@ export const HAZARDS = [
   'hazard: ship the status region empty in the markup; a region inserted late is not announced.',
   'hazard: never animate this line; the axe CLI reads text mid-fade and fails contrast.',
   'hazard: author this as a bundled Astro script; the CSP blocks an unhashed inline one.',
+  "hazard: reinstate the approval policy here; a starter's config could otherwise leave deep_audit ungated.",
+  'hazard: throw a fixed message on a transport failure; the underlying one can carry server text.',
+  'hazard: keep these fields optional; a result recorded before they existed must still parse on replay.',
 ];
 
 const PREFIXES = ['platform:', '@ts-', 'page-load-exempt:'];

@@ -1,7 +1,3 @@
-/**
- * The worker's settings, all from the environment. `readConfig` returns the problems instead of
- * throwing, and names variables only, never a value, so its output is safe to log.
- */
 import { capsFromEnv, type Caps } from './caps.js';
 
 export const DEFAULT_TASK_QUEUE = 'audit-consultant';
@@ -27,7 +23,6 @@ export function readConfig(env: Record<string, string | undefined>): ConfigResul
     return v ?? '';
   };
 
-  // No defaults for where the worker connects: the namespace is the deploy's decision alone.
   const address = need('TEMPORAL_ADDRESS');
   const namespace = need('TEMPORAL_NAMESPACE');
   const anthropicApiKey = need('ANTHROPIC_API_KEY');
