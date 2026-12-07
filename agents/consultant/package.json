@@ -18,7 +18,7 @@
     "@anthropic-ai/sdk": "0.109.1",
     "@modelcontextprotocol/client": "2.4.0",
     "@opentelemetry/api": "1.10.0",
-    "@strands-agents/sdk": "1.27.0",
+    "@strands-agents/sdk": "1.28.0",
     "@temporalio/activity": "1.27.0",
     "@temporalio/agent-harness": "0.5.0",
     "@temporalio/agent-harness-worker": "0.5.0",
