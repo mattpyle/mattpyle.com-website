@@ -119,7 +119,7 @@ function first(payloads: Payloads): unknown {
 export function readRunHistory(history: History): RunFacts {
   const events = history.events ?? [];
   const started = events[0]?.workflowExecutionStartedEventAttributes;
-  const input = first(started?.input) as { site?: string; key?: string } | undefined;
+  const input = first(started?.input) as { site?: string; key?: string; verdict?: unknown } | undefined;
   const site = input?.site ?? '';
   const key = input?.key ?? '';
 
@@ -140,6 +140,13 @@ export function readRunHistory(history: History): RunFacts {
     closedAt: null,
   };
 
+  // A run started with its verdict in the input holds it from its first event,
+  // before any signal or Update can.
+  if (isFindingVerdict(input?.verdict)) {
+    facts.verdict = input.verdict;
+    facts.verdictAt = eventTime(events[0]);
+  }
+
   // A completion names its activity only through the scheduled event's ID.
   const activityType = new Map<string, string>();
 
@@ -149,6 +156,19 @@ export function readRunHistory(history: History): RunFacts {
     const signal = event.workflowExecutionSignaledEventAttributes;
     if (signal?.signalName === 'verdict' && !facts.verdict) {
       const verdict = first(signal.input);
+      if (isFindingVerdict(verdict)) {
+        facts.verdict = verdict;
+        facts.verdictAt = eventTime(event);
+      }
+      continue;
+    }
+
+    // Since STW-636 `steward finding approve` and the console send the verdict
+    // as the `record-verdict` Update. Its accepted event is the moment the run
+    // took it, as the signal's event is.
+    const update = event.workflowExecutionUpdateAcceptedEventAttributes?.acceptedRequest?.input;
+    if (update?.name === 'record-verdict' && !facts.verdict) {
+      const verdict = first(update.args);
       if (isFindingVerdict(verdict)) {
         facts.verdict = verdict;
         facts.verdictAt = eventTime(event);

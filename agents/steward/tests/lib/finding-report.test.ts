@@ -303,6 +303,50 @@ test('a verdict Signal from Discord is read, and one with an unknown source is n
   assert.equal(facts.verdictAt, new Date((1795284000 + 3) * 1000).toISOString());
 });
 
+test('a verdict that arrived as the record-verdict Update, or in the run input, makes the run a row', () => {
+  const verdict = { status: 'approved', reason: 'Real.', source: 'cli', at: '2026-12-06T09:25:38.154Z' };
+  const started = (input: Record<string, unknown>) => ({
+    eventId: 1,
+    eventTime: { seconds: 1796550000, nanos: 0 },
+    workflowExecutionStartedEventAttributes: { input: { payloads: [defaultPayloadConverter.toPayload(input)] } },
+  });
+  const accepted = (eventId: number, name: string, arg: unknown) => ({
+    eventId,
+    eventTime: { seconds: 1796550000 + eventId, nanos: 0 },
+    workflowExecutionUpdateAcceptedEventAttributes: {
+      acceptedRequest: { input: { name, args: { payloads: [defaultPayloadConverter.toPayload(arg)] } } },
+    },
+  });
+  const at = (seconds: number) => new Date(seconds * 1000).toISOString();
+
+  // The Update's accepted event is the time. A malformed one, and another Update, are skipped.
+  const viaUpdate = readRunHistory({
+    events: [started({ site: 'mattpyle-com', key: 'k' }), accepted(5, 'record-verdict', { status: 'maybe' }), accepted(6, 'resume', verdict), accepted(7, 'record-verdict', verdict)],
+  } as never);
+  assert.equal(viaUpdate.verdict?.status, 'approved');
+  assert.equal(viaUpdate.verdictAt, at(1796550007));
+
+  // The input's verdict is held from the first event, and no later one replaces it.
+  const viaInput = readRunHistory({
+    events: [started({ site: 'mattpyle-com', key: 'k', verdict }), accepted(5, 'record-verdict', { ...verdict, status: 'rejected' })],
+  } as never);
+  assert.equal(viaInput.verdict?.status, 'approved');
+  assert.equal(viaInput.verdictAt, at(1796550000));
+
+  // The first of an Update and a Signal wins.
+  const signal = {
+    eventId: 4,
+    eventTime: { seconds: 1796550004, nanos: 0 },
+    workflowExecutionSignaledEventAttributes: { signalName: 'verdict', input: { payloads: [defaultPayloadConverter.toPayload({ ...verdict, status: 'rejected' })] } },
+  };
+  const both = readRunHistory({ events: [started({ site: 'mattpyle-com', key: 'k' }), signal, accepted(7, 'record-verdict', verdict)] } as never);
+  assert.equal(both.verdict?.status, 'rejected');
+
+  const row = buildReportRow({ events: [] }, NO_GITHUB, viaUpdate) as ReportRow;
+  assert.equal(row.approveAt, at(1796550007));
+  assert.equal(readRunHistory({ events: [started({ site: 'mattpyle-com', key: 'k', verdict: { status: 'maybe' } })] } as never).verdict, null);
+});
+
 test('a run with no verdict has no row', () => {
   const history = { events: [] };
   assert.equal(readRunHistory(history).verdict, null);
