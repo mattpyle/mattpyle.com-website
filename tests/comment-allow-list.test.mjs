@@ -11,8 +11,6 @@ async function violations(filePath, text) {
   return result.messages.filter((message) => message.ruleId === 'comments/comment-allow-list');
 }
 
-const LONG = 'x'.repeat(130);
-
 const FOLDERS = [
   ['src', 'src/lib/probe.mjs'],
   ['src (TypeScript)', 'src/lib/probe.ts'],
@@ -47,9 +45,9 @@ for (const [folder, file] of FOLDERS) {
 const TYPED = FOLDERS.filter(([, file]) => file.endsWith('.ts'));
 
 for (const [folder, file] of TYPED) {
-  test(`${folder}: a one-line JSDoc on a Props field passes`, async () => {
+  test(`${folder}: a one-line JSDoc on a Props field fails`, async () => {
     const source = 'interface Props {\n  /** The width in pixels. */\n  width: number;\n}\n';
-    assert.equal((await violations(file, source)).length, 0);
+    assert.equal((await violations(file, source)).length, 1);
   });
 
   test(`${folder}: a one-line JSDoc on a field of another interface fails`, async () => {
@@ -62,18 +60,8 @@ for (const [folder, file] of TYPED) {
     assert.equal((await violations(file, source)).length, 1);
   });
 
-  test(`${folder}: a JSDoc over 120 characters on a Props field fails`, async () => {
-    const source = `interface Props {\n  /** ${LONG} */\n  width: number;\n}\n`;
-    assert.equal((await violations(file, source)).length, 1);
-  });
-
   test(`${folder}: a JSDoc on a function fails`, async () => {
     const source = '/** Adds one. */\nexport function add(a: number) {\n  return a + 1;\n}\n';
-    assert.equal((await violations(file, source)).length, 1);
-  });
-
-  test(`${folder}: a multi-line JSDoc on a Props field fails`, async () => {
-    const source = 'interface Props {\n  /**\n   * The width.\n   */\n  width: number;\n}\n';
     assert.equal((await violations(file, source)).length, 1);
   });
 }
@@ -111,4 +99,9 @@ test('the lint adds no other rule to scripts or the consultant', async () => {
     const [result] = await eslint.lintText('var unused = 1;\nexport const a = 1;\n', { filePath: `${ROOT}${file}` });
     assert.deepEqual(result.messages, [], file);
   }
+});
+
+test('src: a one-line JSDoc on a Props field in an .astro file fails', async () => {
+  const source = '---\ninterface Props {\n  /** A note. */\n  label: string;\n}\n---\n<p>x</p>\n';
+  assert.equal((await violations('src/components/Probe.astro', source)).length, 1);
 });

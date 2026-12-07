@@ -259,13 +259,109 @@
       "count": 1
     }
   },
+  "src/components/DraftBanner.astro": {
+    "comments/comment-allow-list": {
+      "count": 2
+    }
+  },
+  "src/components/EmptyState.astro": {
+    "comments/comment-allow-list": {
+      "count": 2
+    }
+  },
+  "src/components/EntryBody.astro": {
+    "comments/comment-allow-list": {
+      "count": 1
+    }
+  },
+  "src/components/EntryHead.astro": {
+    "comments/comment-allow-list": {
+      "count": 8
+    }
+  },
+  "src/components/EntryNav.astro": {
+    "comments/comment-allow-list": {
+      "count": 1
+    }
+  },
   "src/components/FilterPills.astro": {
+    "comments/comment-allow-list": {
+      "count": 6
+    },
     "no-useless-assignment": {
       "count": 1
     }
   },
+  "src/components/HeroAside.astro": {
+    "comments/comment-allow-list": {
+      "count": 4
+    }
+  },
+  "src/components/LinkCards.astro": {
+    "comments/comment-allow-list": {
+      "count": 1
+    }
+  },
+  "src/components/ListGroup.astro": {
+    "comments/comment-allow-list": {
+      "count": 4
+    }
+  },
+  "src/components/ListRow.astro": {
+    "comments/comment-allow-list": {
+      "count": 6
+    }
+  },
+  "src/components/ProjectCards.astro": {
+    "comments/comment-allow-list": {
+      "count": 3
+    }
+  },
+  "src/components/SectionHeading.astro": {
+    "comments/comment-allow-list": {
+      "count": 4
+    }
+  },
+  "src/components/about/AboutBody.astro": {
+    "comments/comment-allow-list": {
+      "count": 1
+    }
+  },
+  "src/components/activity/ActivityBody.astro": {
+    "comments/comment-allow-list": {
+      "count": 2
+    }
+  },
   "src/components/audit/AuditBody.astro": {
+    "comments/comment-allow-list": {
+      "count": 4
+    },
     "no-redeclare": {
+      "count": 1
+    }
+  },
+  "src/components/changelog/ChangelogHero.astro": {
+    "comments/comment-allow-list": {
+      "count": 3
+    }
+  },
+  "src/components/fix-log/FixRail.astro": {
+    "comments/comment-allow-list": {
+      "count": 1
+    }
+  },
+  "src/components/steward/StewardBody.astro": {
+    "comments/comment-allow-list": {
+      "count": 1
+    }
+  },
+  "src/components/steward/StewardHero.astro": {
+    "comments/comment-allow-list": {
+      "count": 1
+    }
+  },
+  "src/components/writing/PostRail.astro": {
+    "comments/comment-allow-list": {
       "count": 1
     }
   },
@@ -312,6 +408,11 @@
   "src/data/webmcp-catalog.mjs": {
     "comments/comment-allow-list": {
       "count": 5
+    }
+  },
+  "src/layouts/Layout.astro": {
+    "comments/comment-allow-list": {
+      "count": 7
     }
   },
   "src/lib/a2a-audit-skill.mjs": {
