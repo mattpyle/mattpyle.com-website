@@ -35,6 +35,6 @@
   "devDependencies": {
     "@temporalio/testing": "1.27.0",
     "@types/node": "24.19.4",
-    "typescript": "5.9.3"
+    "typescript": "6.0.3"
   }
 }
