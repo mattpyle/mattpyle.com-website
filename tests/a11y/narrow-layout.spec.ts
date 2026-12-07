@@ -50,6 +50,28 @@ const LONG_TEXT_COLUMNS = [
   { path: '/steward', selector: 'table.facts td', name: 'a facts cell' },
 ];
 
+function brokenWords(headings: Locator): Promise<string[]> {
+  return headings.evaluateAll(all =>
+    all.flatMap(heading => {
+      const room = heading.parentElement!.clientWidth;
+      const texts = document.createTreeWalker(heading, NodeFilter.SHOW_TEXT);
+      const found: string[] = [];
+      for (let node = texts.nextNode(); node; node = texts.nextNode()) {
+        for (const word of node.textContent!.matchAll(/[^\s-]+-?/g)) {
+          const range = document.createRange();
+          range.setStart(node, word.index);
+          range.setEnd(node, word.index + word[0].length);
+          const rects = [...range.getClientRects()];
+          const lines = new Set(rects.map(rect => Math.round(rect.top))).size;
+          const natural = rects.reduce((sum, rect) => sum + rect.width, 0);
+          if (lines > 1 && natural <= room) found.push(`h2#${heading.id} breaks "${word[0]}" over ${lines} lines`);
+        }
+      }
+      return found;
+    }),
+  );
+}
+
 function textPastItsCell(page: Page): Promise<string[]> {
   return page.locator('table.data-table:not(.hour-table)').evaluateAll(tables =>
     tables.flatMap(table => {
@@ -104,6 +126,9 @@ for (const appearance of APPEARANCES) {
     await open(page, '/activity', appearance);
     expect(await page.locator('table.data-table:not(.hour-table)').count(), 'no tables to measure').toBeGreaterThan(0);
     expect(await textPastItsCell(page), 'count-table text leaves its box on /activity').toEqual([]);
+    const lastCells = page.locator('table.data-table:not(.hour-table) tr > :last-child');
+    expect(await lastCells.count(), 'no last cells to measure').toBeGreaterThan(0);
+    expect(await lastCells.filter({ visible: true }).count(), 'the last column still shows').toBe(0);
   });
 
   for (const path of ['/', '/scorecard', '/activity', '/steward']) {
@@ -111,31 +136,42 @@ for (const appearance of APPEARANCES) {
       await open(page, path, appearance);
       const headings = page.locator('.section-heading h2');
       expect(await headings.count(), `no .section-heading h2 on ${path}`).toBeGreaterThan(0);
-      const broken = await headings.evaluateAll(all =>
-        all.flatMap(heading => {
-          const room = heading.parentElement!.clientWidth;
-          const texts = document.createTreeWalker(heading, NodeFilter.SHOW_TEXT);
-          const found: string[] = [];
-          for (let node = texts.nextNode(); node; node = texts.nextNode()) {
-            for (const word of node.textContent!.matchAll(/[^\s-]+-?/g)) {
-              const range = document.createRange();
-              range.setStart(node, word.index);
-              range.setEnd(node, word.index + word[0].length);
-              const rects = [...range.getClientRects()];
-              const lines = new Set(rects.map(rect => Math.round(rect.top))).size;
-              const natural = rects.reduce((sum, rect) => sum + rect.width, 0);
-              if (lines > 1 && natural <= room) found.push(`h2#${heading.id} breaks "${word[0]}" over ${lines} lines`);
-            }
-          }
-          return found;
-        }),
-      );
+      const broken = await brokenWords(headings);
       expect(broken, `section headings break words on ${path}`).toEqual([]);
     });
   }
 
+  test(`/ (${appearance}): at 320px a long section heading moves its link to a new line, not half its word`, async ({ page }) => {
+    await open(page, '/', appearance);
+    await shortenAllText(page);
+    const heading = page.locator('.section-heading:has(.section-heading-link)').first();
+    await write(heading.locator('h2'), 'Instrumentation');
+    await write(heading.locator('.section-heading-link'), 'all agent traffic →');
+    expect(await brokenWords(heading.locator('h2')), 'the supplied heading word is split').toEqual([]);
+  });
+
+  test(`/writing/${WRITING_ENTRY} (${appearance}): at 320px a long token in prose code does not scroll the page`, async ({ page }) => {
+    await open(page, `/writing/${WRITING_ENTRY}`, appearance);
+    await shortenAllText(page);
+    await page.locator('.prose p').first().evaluate((paragraph, token) => {
+      const code = document.createElement('code');
+      code.textContent = token;
+      paragraph.append(code);
+    }, LONG_TOKEN);
+    expect(await pageOverflow(page), 'a long token in .prose code scrolls the page sideways').toBeLessThanOrEqual(1);
+  });
+
+  test(`/ (${appearance}): at 320px a long gate name wraps inside the scorecard panel`, async ({ page }) => {
+    await open(page, '/', appearance);
+    await shortenAllText(page);
+    await write(page.locator('.gate-name'), 'accessibility and agent readiness conformance');
+    expect(await pageOverflow(page), 'a long .gate-name scrolls the page sideways').toBeLessThanOrEqual(1);
+  });
+
   test(`/steward (${appearance}): at 320px the facts table fits its column with nothing to scroll`, async ({ page }) => {
     await open(page, '/steward', appearance);
+    await shortenAllText(page);
+    await write(page.locator('table.facts code'), LONG_TOKEN);
     const size = await page.locator('table.facts').evaluate(table => ({
       scrollWidth: table.scrollWidth,
       clientWidth: table.clientWidth,
@@ -149,6 +185,8 @@ for (const appearance of APPEARANCES) {
 
 test('/changelog: the heading word stays inside its h1 at 320px, where the desktop size would not fit', async ({ page }) => {
   await open(page, '/changelog', 'modern');
+  await shortenAllText(page);
+  await write(page.locator('.changelog-hero h1 .rd-fill'), 'Changelog');
   const edges = await page.locator('.changelog-hero h1').evaluate(h1 => ({
     word: Math.round(h1.querySelector('.rd-fill')!.getBoundingClientRect().right),
     heading: Math.round(h1.getBoundingClientRect().right),
