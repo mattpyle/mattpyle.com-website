@@ -1,13 +1,3 @@
-/**
- * The projection from a public audit report to what the model sees. Pure, and the only producer of
- * an `AuditView`.
- *
- * It copies by allow-list: numbers, enum values, and check ids that match `CHECK_ID`. It never
- * copies a free-text field (`observed`, `title`, `fix`, `notes`, `evidence`, `target.input`, the
- * markdown summary), because those carry what the audited site served, and a site can write
- * instructions to a model there. A check with any field outside the allow-list is dropped whole and
- * counted in `dropped`, so a malformed report degrades to fewer checks, never to site text.
- */
 import {
   AuditView,
   CATEGORIES,
@@ -32,11 +22,6 @@ const isFinite = (v: unknown): v is number => typeof v === 'number' && Number.is
 const oneOf = <T extends string>(values: readonly T[], v: unknown): v is T =>
   typeof v === 'string' && (values as readonly string[]).includes(v);
 
-/**
- * The origin the caller asked about, built from the caller's input by this package: lower-case
- * scheme and host, optional port, nothing else. Null when the input is not an http(s) URL with a
- * plain DNS host.
- */
 export function normaliseOrigin(input: string): string | null {
   const trimmed = input.trim();
   let url: URL;
@@ -70,10 +55,6 @@ function projectCheck(raw: unknown): CheckView | null {
   return view;
 }
 
-/**
- * Project a report. `origin` is the caller's own normalised origin, not the report's `target`.
- * Throws only if the result fails its own schema, which would be a bug here.
- */
 export function projectReport(report: unknown, tier: 'fast' | 'deep', origin: string): AuditView {
   const doc: Unknown = isObject(report) ? report : {};
   const rawChecks = Array.isArray(doc.checks) ? doc.checks : [];
@@ -103,7 +84,6 @@ export function projectReport(report: unknown, tier: 'fast' | 'deep', origin: st
       : [],
   );
 
-  // Counted from the kept checks, not from `categories`, so each figure matches the list beside it.
   const withStatus = (status: CheckView['status']) => checks.filter((c) => c.status === status).length;
 
   const view: AuditView = {
@@ -138,7 +118,6 @@ export function projectReport(report: unknown, tier: 'fast' | 'deep', origin: st
   return AuditView.parse(view);
 }
 
-/** One line of published text: control characters and runs of space flattened, then cut to the cap. */
 function factText(v: unknown): string {
   if (typeof v !== 'string') return '';
   return v
@@ -148,7 +127,6 @@ function factText(v: unknown): string {
     .slice(0, SITE_FACTS_MAX_TEXT);
 }
 
-/** An https URL with no white space, or null. */
 function factUrl(v: unknown): string | null {
   return typeof v === 'string' && v.length <= 300 && /^https:\/\/\S+$/.test(v) ? v : null;
 }
@@ -164,14 +142,6 @@ function named(list: unknown): { name: string; url: string; summary: string }[] 
     .slice(0, SITE_FACTS_MAX_ENTRIES);
 }
 
-/**
- * Project the site's public content index (`/webmcp/index.json`) to one topic. Pure, and the only
- * producer of a `SiteFacts`.
- *
- * It copies named fields only, flattens and cuts each text, drops an entry with no title, URL or
- * date, and keeps the newest `SITE_FACTS_MAX_ENTRIES` in the index's own order. An index that is
- * not an index projects to empty lists. Throws only if the result fails its own schema.
- */
 export function projectSiteFacts(index: unknown, topic: SiteFactsInput['topic']): SiteFacts {
   const doc: Unknown = isObject(index) ? index : {};
   if (topic === 'overview') {

@@ -1,10 +1,3 @@
-/**
- * The audit consultant's worker. Reads everything from the environment (src/config.ts) and starts
- * nothing when a required value is missing: it names the missing variables, never a value, and
- * exits non-zero.
- *
- *   npm start -w @mattpyle/consultant
- */
 import { fileURLToPath } from 'node:url';
 import { AnthropicModel } from '@strands-agents/sdk/models/anthropic';
 import { Client, Connection } from '@temporalio/client';
@@ -20,7 +13,6 @@ import { mcpSiteClient } from './site.js';
 
 export const workflowsPath = fileURLToPath(new URL('./agent.ts', import.meta.url));
 
-/** The model factory: Claude with prompt caching on, since every call resends prompt and tools. */
 export function claudeModel(config: Pick<Config, 'model' | 'anthropicApiKey' | 'caps'>) {
   return () =>
     new AnthropicModel({

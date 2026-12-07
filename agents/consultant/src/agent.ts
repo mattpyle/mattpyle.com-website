@@ -1,24 +1,3 @@
-/**
- * The audit consultant: one harness agent, driven by Claude through the Strands integration.
- * Workflow code. Deterministic only; every call to the outside world is an activity.
- *
- * The model owns the path: whether to audit, which tier, when to ask the caller. The workflow owns
- * the bounds:
- *
- * - Caps come from the worker through the `consultantSettings` local activity, never from the
- *   caller, and are written into history once.
- * - Turns, tokens and tool calls are counted here. Strands' own `limits` stop a turn's model loop
- *   before it passes the tool-call or token budget, so a cap bites mid-turn, not only after it.
- * - A deep audit is gated: `deep_audit` is not inherently safe, so the harness parks the call until
- *   the caller approves it with the `tool_approval` Update. `setup` reinstates the policy, so a
- *   starter's config cannot widen it.
- * - Every turn's answer is kept in `consultant_session.replies`, bounded by the turn cap, so the
- *   A2A adapter can answer for an earlier turn. It is state and issues no command.
- * - A cap ends the session: the answer to the turn still goes out, `consultant_session` reports the
- *   reason, and later messages get a fixed reply with no model call. After a grace period, the
- *   harness's own `close` signal closes the agent. An activity sends it, because a workflow cannot
- *   signal itself.
- */
 import { z } from 'zod';
 import { ApplicationFailure, defineQuery, proxyActivities, proxyLocalActivities, setHandler, sleep, workflowInfo } from '@temporalio/workflow';
 import {
@@ -48,11 +27,7 @@ import { SiteFactsInput, SiteFactsResult, ToolResult, UrlInput, refused, type Re
 export { AGENT_NAME, MODEL, SESSION_QUERY };
 export const sessionQuery = defineQuery<Session>(SESSION_QUERY);
 
-/**
- * The model activity's options. The heartbeat timeout is what lets a dead worker's model call
- * retry in seconds, not after the start-to-close timeout: the harness heartbeats per chunk only
- * when one is set.
- */
+// platform: the harness heartbeats per chunk only when a heartbeat timeout is set, so a dead worker's model call retries in seconds.
 export const MODEL_ACTIVITY_OPTIONS = { startToCloseTimeout: '2 minutes', heartbeatTimeout: '20 seconds' } as const;
 
 const settings = proxyLocalActivities<ConsultantActivities>({ startToCloseTimeout: '10 seconds' });
@@ -72,7 +47,7 @@ const deepAwait = proxyActivities<ConsultantActivities>({
 });
 const control = proxyActivities<ConsultantActivities>({ startToCloseTimeout: '30 seconds' });
 
-/** The harness hands a Strands MaxTokensError to workflow code as a typed ApplicationFailure. */
+// platform: the harness hands a Strands MaxTokensError to workflow code as an ApplicationFailure.
 const isMaxTokens = (err: unknown) =>
   err instanceof ApplicationFailure ? err.type === 'MaxTokensError' : (err as Error | null)?.name === 'MaxTokensError';
 
@@ -97,10 +72,6 @@ export const AuditConsultant = defineAgent({
     let session = newSession(DEFAULT_CAPS);
     setHandler(sessionQuery, () => session);
 
-    /**
-     * Ends the session now and closes the agent after the grace period. Until then every message
-     * gets the ended reply, with no model call, and the caller can still read the last answer.
-     */
     const end = (reason: EndReason) => {
       if (session.ended) return;
       session = { ...session, ended: { reason, turn: session.turns } };
@@ -109,20 +80,11 @@ export const AuditConsultant = defineAgent({
       );
     };
 
-    /**
-     * Records the turn's answer for `consultant_session` and hands it back. No command: `replies`
-     * is state the Query reads, so a history recorded before it existed replays unchanged, and
-     * the replay rebuilds every turn's entry.
-     */
     const answered = (text: string) => {
-      // A turn that was still open when the caller closed the session is canceled, not answered:
-      // the harness denies its pending question or approval, and what the model says next is not
-      // kept, so the turn's task reads `canceled` and stays that way.
       if (!runner.closed) session = withReply(session, text);
       return { text };
     };
 
-    /** Counts a tool call; returns a refusal once the turn has used its share. */
     const admitToolCall = (): Refusal | null => {
       if (session.ended) return refused('session_ended');
       session.toolCallsThisTurn += 1;
@@ -188,7 +150,7 @@ export const AuditConsultant = defineAgent({
     return {
       async setup() {
         session = newSession(await settings.consultantSettings());
-        // The default policy, whatever the starter's config asked for: deep_audit stays gated.
+        // hazard: reinstate the approval policy here; a starter's config could otherwise leave deep_audit ungated.
         runner.setApprovalPolicy(ToolApprovalPolicy.allowInherentlySafe());
         const lifetimeMs = session.caps.lifetimeSeconds * 1000;
         void sleep(lifetimeMs).then(() => end('cap:lifetime'));
@@ -206,9 +168,7 @@ export const AuditConsultant = defineAgent({
           });
         } catch (err) {
           if (!isMaxTokens(err)) throw err;
-          // The answer ran past the output limit. Strands calls that unrecoverable and leaves the
-          // turn half-written, so the turn is rolled back and the caller asked for less. Its usage
-          // is not reported, so the cap is charged the whole output limit for it.
+          // platform: Strands calls MaxTokensError unrecoverable, leaves the turn half-written and reports no usage; roll the turn back and charge the output limit.
           agent.messages.splice(before);
           session = { ...session, unmeteredTokens: session.unmeteredTokens + session.caps.maxOutputTokens };
           session.totalTokens += session.caps.maxOutputTokens;
@@ -216,7 +176,6 @@ export const AuditConsultant = defineAgent({
           if (reason) end(reason);
           return answered(TOO_LONG_TEXT);
         }
-        // Strands accumulates usage over the agent's life, so these are totals, not increments.
         const usage = result.metrics?.accumulatedUsage;
         if (usage) {
           session.totalTokens = usage.totalTokens + session.unmeteredTokens;
