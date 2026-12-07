@@ -367,6 +367,12 @@ jobs:
       - name: Typecheck (tsc --noEmit)
         run: npm run --silent check:steward
 
+      # The one comment rule, on Steward's `src/` alone: no card identifier and no
+      # date in a comment. `agents/steward/eslint.config.mjs` holds it, and "Comments"
+      # in `agents/steward/CLAUDE.md` says why.
+      - name: Lint Steward comments (eslint)
+        run: npm run --silent lint:steward
+
       # `browser` from the routing job: `1` turns on the real-Chrome test in
       # `agent-audit-deep-chrome.test.ts`, on the runner's preinstalled Chrome;
       # empty leaves it skipped. The header table says which changes set it.

@@ -24,7 +24,8 @@
     "setup:vale": "node scripts/setup-vale.mjs",
     "test": "node --import tsx --import ./tests/helpers/no-real-credentials.ts --test --test-concurrency=4 --test-timeout=60000 \"tests/**/*.test.ts\"",
     "check:html-report": "tsx scripts/axe-html-report.ts",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint --config eslint.config.mjs --max-warnings 0 src"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "0.112.3",

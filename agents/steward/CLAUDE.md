@@ -62,7 +62,7 @@ Before changing workflow code:
 
 ## The test suite
 
-Run it with `npm test -w @mattpyle/steward`. Typecheck Steward with `npx tsc --noEmit -p agents/steward` and the site with `npm run check`. CI runs both as `check:steward` and `test:steward` in the `Steward tests & tsc` job of `.github/workflows/ci.yml`.
+Run it with `npm test -w @mattpyle/steward`. Typecheck Steward with `npx tsc --noEmit -p agents/steward` and the site with `npm run check`. CI runs both as `check:steward` and `test:steward` in the `Steward tests & tsc` job of `.github/workflows/ci.yml`. The same job runs `npm run lint:steward`, the comment rule from "Comments".
 
 1. A bare `npx tsc --noEmit` at the repository root crashes inside TypeScript. The root `tsconfig.json` excludes only `dist`, so it compiles dependency JavaScript. The crash is not your branch.
 2. The workflow suites get a time-skipping test server from `createTestEnv` in `tests/helpers/test-env.ts`. Its binary is downloaded once per user, about 57 MB, into a per-user cache; `STEWARD_TEST_SERVER_DIR` overrides the path. A suite that waits on no timer can take a real dev server from `createLocalEnv` instead, as `tests/workflows/finding-retest.test.ts` does: in CI run 43354788359 the test server refused one of its workflow task completions with `ACTIVITY_UNKNOWN` and held the task until its timeout (STW-593). Its binary, about 128 MB, is cached the same way; `STEWARD_DEV_SERVER_DIR` overrides the path.
