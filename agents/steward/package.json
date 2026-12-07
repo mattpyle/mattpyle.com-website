@@ -28,7 +28,7 @@
     "lint": "eslint --config eslint.config.mjs --max-warnings 0 src"
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "0.112.3",
+    "@anthropic-ai/sdk": "1.17.0",
     "@axe-core/cli": "4.14.1",
     "@modelcontextprotocol/sdk": "1.32.2",
     "@temporalio/activity": "1.27.0",
