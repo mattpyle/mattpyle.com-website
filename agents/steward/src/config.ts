@@ -185,7 +185,7 @@ export const METRICS_API_KEY = process.env.TEMPORAL_METRICS_API_KEY ?? '';
 /** Account-wide: one endpoint serves every namespace, filtered by label. */
 export const METRICS_ENDPOINT = 'https://metrics.temporal.io/v1/metrics';
 
-export const MODEL = process.env.STEWARD_MODEL ?? 'claude-sonnet-4-6';
+export const MODEL = process.env.STEWARD_MODEL ?? 'claude-sonnet-5-5';
 
 /**
  * The model that drafts a fix log entry (`lib/fix-log-draft.ts`). Its own setting, not
