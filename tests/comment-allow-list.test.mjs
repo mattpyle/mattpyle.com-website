@@ -47,18 +47,23 @@ for (const [folder, file] of FOLDERS) {
 const TYPED = FOLDERS.filter(([, file]) => file.endsWith('.ts'));
 
 for (const [folder, file] of TYPED) {
-  test(`${folder}: a one-line JSDoc on an interface property passes`, async () => {
+  test(`${folder}: a one-line JSDoc on a Props field passes`, async () => {
+    const source = 'interface Props {\n  /** The width in pixels. */\n  width: number;\n}\n';
+    assert.equal((await violations(file, source)).length, 0);
+  });
+
+  test(`${folder}: a one-line JSDoc on a field of another interface fails`, async () => {
     const source = 'export interface Shape {\n  /** The width in pixels. */\n  width: number;\n}\n';
-    assert.equal((await violations(file, source)).length, 0);
+    assert.equal((await violations(file, source)).length, 1);
   });
 
-  test(`${folder}: a one-line JSDoc on a type literal property passes`, async () => {
+  test(`${folder}: a one-line JSDoc on a type literal property fails`, async () => {
     const source = 'export type Shape = {\n  /** The width in pixels. */\n  width: number;\n};\n';
-    assert.equal((await violations(file, source)).length, 0);
+    assert.equal((await violations(file, source)).length, 1);
   });
 
-  test(`${folder}: a JSDoc over 120 characters on a property fails`, async () => {
-    const source = `export interface Shape {\n  /** ${LONG} */\n  width: number;\n}\n`;
+  test(`${folder}: a JSDoc over 120 characters on a Props field fails`, async () => {
+    const source = `interface Props {\n  /** ${LONG} */\n  width: number;\n}\n`;
     assert.equal((await violations(file, source)).length, 1);
   });
 
@@ -67,8 +72,8 @@ for (const [folder, file] of TYPED) {
     assert.equal((await violations(file, source)).length, 1);
   });
 
-  test(`${folder}: a multi-line JSDoc on a property fails`, async () => {
-    const source = 'export interface Shape {\n  /**\n   * The width.\n   */\n  width: number;\n}\n';
+  test(`${folder}: a multi-line JSDoc on a Props field fails`, async () => {
+    const source = 'interface Props {\n  /**\n   * The width.\n   */\n  width: number;\n}\n';
     assert.equal((await violations(file, source)).length, 1);
   });
 }

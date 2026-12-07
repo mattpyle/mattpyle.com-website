@@ -1,7 +1,7 @@
 {
   "src/activities.ts": {
     "comments/comment-allow-list": {
-      "count": 6
+      "count": 8
     }
   },
   "src/agent.ts": {
@@ -11,7 +11,7 @@
   },
   "src/caps.ts": {
     "comments/comment-allow-list": {
-      "count": 18
+      "count": 22
     }
   },
   "src/config.ts": {

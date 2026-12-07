@@ -88,7 +88,7 @@ const FIELD_DOC_MAX = 120;
 const escape = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 const KINDS =
-  'a `platform:` line, a link to an issue or spec, a tool directive, a one-line JSDoc of 120 characters or fewer on a property of an interface or type literal';
+  'a `platform:` line, a link to an issue or spec, a tool directive, a one-line JSDoc of 120 characters or fewer on a field of an interface named `Props`';
 const ENDING = 'Put the reason in a name, a type or a test.';
 
 export const commentAllowListMessage = `Comments are limited to: ${KINDS}, or a \`hazard:\` line listed in lint/comment-allow-list.mjs. ${ENDING}`;
@@ -106,21 +106,24 @@ export const stylelintCommentPattern = new RegExp(
   `^\\s*(?:(?:${PREFIXES.map(escape).join('|')})[^\\n]*|[^\\n]*https?:\\/\\/[^\\n]*|(?:${HAZARDS.map(escape).join('|')})\\s*)$`,
 );
 
-const FIELD_PARENTS = new Set(['TSInterfaceBody', 'TSTypeLiteral']);
-
-function isField(sourceCode, comment) {
+function isPropsField(sourceCode, comment) {
   const token = sourceCode.getTokenAfter(comment, { includeComments: false });
   if (!token) return false;
   let node = sourceCode.getNodeByRangeIndex(token.range[0]);
   while (node && node.type !== 'TSPropertySignature') node = node.parent;
-  return node?.range[0] === token.range[0] && FIELD_PARENTS.has(node.parent?.type);
+  return (
+    node?.range[0] === token.range[0] &&
+    node.parent?.type === 'TSInterfaceBody' &&
+    node.parent.parent?.type === 'TSInterfaceDeclaration' &&
+    node.parent.parent.id.name === 'Props'
+  );
 }
 
 function isFieldDoc(sourceCode, comment) {
   if (comment.type !== 'Block' || !comment.value.startsWith('*')) return false;
   if (comment.value.includes('\n')) return false;
   if (comment.value.length + 4 > FIELD_DOC_MAX) return false;
-  return isField(sourceCode, comment);
+  return isPropsField(sourceCode, comment);
 }
 
 const commentAllowList = {

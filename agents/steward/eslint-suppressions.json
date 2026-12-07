@@ -1,12 +1,12 @@
 {
   "src/activities/agent-audit.ts": {
     "comments/comment-allow-list": {
-      "count": 31
+      "count": 41
     }
   },
   "src/activities/archive.ts": {
     "comments/comment-allow-list": {
-      "count": 9
+      "count": 10
     }
   },
   "src/activities/build-audit.ts": {
@@ -21,62 +21,62 @@
   },
   "src/activities/editorial.ts": {
     "comments/comment-allow-list": {
-      "count": 141
+      "count": 148
     }
   },
   "src/activities/findings-look.ts": {
     "comments/comment-allow-list": {
-      "count": 2
+      "count": 9
     }
   },
   "src/activities/findings-recheck.ts": {
     "comments/comment-allow-list": {
-      "count": 15
+      "count": 21
     }
   },
   "src/activities/findings-verdict-measure.ts": {
     "comments/comment-allow-list": {
-      "count": 7
+      "count": 9
     }
   },
   "src/activities/findings-watch.ts": {
     "comments/comment-allow-list": {
-      "count": 15
+      "count": 20
     }
   },
   "src/activities/findings.ts": {
     "comments/comment-allow-list": {
-      "count": 77
+      "count": 151
     }
   },
   "src/activities/fix-attempt.ts": {
     "comments/comment-allow-list": {
-      "count": 50
+      "count": 62
     }
   },
   "src/activities/fix-log-confirm.ts": {
     "comments/comment-allow-list": {
-      "count": 10
+      "count": 15
     }
   },
   "src/activities/fix-log.ts": {
     "comments/comment-allow-list": {
-      "count": 15
+      "count": 23
     }
   },
   "src/activities/fixer.ts": {
     "comments/comment-allow-list": {
-      "count": 67
+      "count": 105
     }
   },
   "src/activities/frontmatter.ts": {
     "comments/comment-allow-list": {
-      "count": 69
+      "count": 73
     }
   },
   "src/activities/health.ts": {
     "comments/comment-allow-list": {
-      "count": 11
+      "count": 12
     }
   },
   "src/activities/heartbeat.ts": {
@@ -91,17 +91,17 @@
   },
   "src/activities/patches.ts": {
     "comments/comment-allow-list": {
-      "count": 11
+      "count": 13
     }
   },
   "src/activities/publish.ts": {
     "comments/comment-allow-list": {
-      "count": 112
+      "count": 119
     }
   },
   "src/activities/scorecard.ts": {
     "comments/comment-allow-list": {
-      "count": 77
+      "count": 91
     }
   },
   "src/activities/snapshot.ts": {
@@ -111,7 +111,7 @@
   },
   "src/activities/synthesize.ts": {
     "comments/comment-allow-list": {
-      "count": 18
+      "count": 19
     }
   },
   "src/activities/tells.ts": {
@@ -126,17 +126,17 @@
   },
   "src/activities/verify-deploy.ts": {
     "comments/comment-allow-list": {
-      "count": 31
+      "count": 32
     }
   },
   "src/activities/verify-finding.ts": {
     "comments/comment-allow-list": {
-      "count": 3
+      "count": 6
     }
   },
   "src/cli.ts": {
     "comments/comment-allow-list": {
-      "count": 238
+      "count": 239
     }
   },
   "src/config.ts": {
@@ -151,22 +151,22 @@
   },
   "src/console/commit.ts": {
     "comments/comment-allow-list": {
-      "count": 3
+      "count": 4
     }
   },
   "src/console/finding-events.ts": {
     "comments/comment-allow-list": {
-      "count": 4
+      "count": 6
     }
   },
   "src/console/finding-markdown.ts": {
     "comments/comment-allow-list": {
-      "count": 3
+      "count": 4
     }
   },
   "src/console/findings-model.ts": {
     "comments/comment-allow-list": {
-      "count": 40
+      "count": 69
     }
   },
   "src/console/message-page.ts": {
@@ -176,37 +176,37 @@
   },
   "src/console/server.ts": {
     "comments/comment-allow-list": {
-      "count": 24
+      "count": 32
     }
   },
   "src/hosted-registry.ts": {
     "comments/comment-allow-list": {
-      "count": 23
+      "count": 25
     }
   },
   "src/lib/action-usage.ts": {
     "comments/comment-allow-list": {
-      "count": 29
+      "count": 32
     }
   },
   "src/lib/agent-audit/checks.ts": {
     "comments/comment-allow-list": {
-      "count": 153
+      "count": 165
     }
   },
   "src/lib/agent-audit/deep-assemble.ts": {
     "comments/comment-allow-list": {
-      "count": 66
+      "count": 76
     }
   },
   "src/lib/agent-audit/deep-contract.ts": {
     "comments/comment-allow-list": {
-      "count": 16
+      "count": 26
     }
   },
   "src/lib/agent-audit/deep.ts": {
     "comments/comment-allow-list": {
-      "count": 61
+      "count": 64
     }
   },
   "src/lib/agent-audit/fast.ts": {
@@ -216,7 +216,7 @@
   },
   "src/lib/agent-audit/llms-txt-conformance.ts": {
     "comments/comment-allow-list": {
-      "count": 6
+      "count": 10
     }
   },
   "src/lib/agent-audit/net.ts": {
@@ -231,7 +231,7 @@
   },
   "src/lib/agent-audit/reading-budget.ts": {
     "comments/comment-allow-list": {
-      "count": 29
+      "count": 37
     }
   },
   "src/lib/agent-audit/render-html.ts": {
@@ -251,67 +251,67 @@
   },
   "src/lib/agent-audit/request-signing.ts": {
     "comments/comment-allow-list": {
-      "count": 17
+      "count": 19
     }
   },
   "src/lib/agent-audit/result.ts": {
     "comments/comment-allow-list": {
-      "count": 27
+      "count": 44
     }
   },
   "src/lib/agent-audit/robots.ts": {
     "comments/comment-allow-list": {
-      "count": 15
+      "count": 20
     }
   },
   "src/lib/agent-audit/safe-fetch.ts": {
     "comments/comment-allow-list": {
-      "count": 64
+      "count": 73
     }
   },
   "src/lib/agent-audit/vetting-proxy.ts": {
     "comments/comment-allow-list": {
-      "count": 38
+      "count": 41
     }
   },
   "src/lib/audit-engine.ts": {
     "comments/comment-allow-list": {
-      "count": 47
+      "count": 49
     }
   },
   "src/lib/audit-map.ts": {
     "comments/comment-allow-list": {
-      "count": 17
+      "count": 19
     }
   },
   "src/lib/chrome-probe.ts": {
     "comments/comment-allow-list": {
-      "count": 19
+      "count": 21
     }
   },
   "src/lib/claude-runner.ts": {
     "comments/comment-allow-list": {
-      "count": 3
+      "count": 5
     }
   },
   "src/lib/cleanup.ts": {
     "comments/comment-allow-list": {
-      "count": 73
+      "count": 80
     }
   },
   "src/lib/corpus-scan.ts": {
     "comments/comment-allow-list": {
-      "count": 18
+      "count": 19
     }
   },
   "src/lib/credential-rotate-deps.ts": {
     "comments/comment-allow-list": {
-      "count": 36
+      "count": 39
     }
   },
   "src/lib/credential-rotate.ts": {
     "comments/comment-allow-list": {
-      "count": 55
+      "count": 86
     }
   },
   "src/lib/credentials.ts": {
@@ -326,7 +326,7 @@
   },
   "src/lib/diff-review.ts": {
     "comments/comment-allow-list": {
-      "count": 8
+      "count": 11
     }
   },
   "src/lib/dispositions.ts": {
@@ -336,7 +336,7 @@
   },
   "src/lib/docs-viewer.ts": {
     "comments/comment-allow-list": {
-      "count": 36
+      "count": 41
     }
   },
   "src/lib/env-reference.ts": {
@@ -351,17 +351,17 @@
   },
   "src/lib/finding-actions.ts": {
     "comments/comment-allow-list": {
-      "count": 20
+      "count": 25
     }
   },
   "src/lib/finding-fix.ts": {
     "comments/comment-allow-list": {
-      "count": 32
+      "count": 48
     }
   },
   "src/lib/finding-key.ts": {
     "comments/comment-allow-list": {
-      "count": 11
+      "count": 16
     }
   },
   "src/lib/finding-look.ts": {
@@ -376,7 +376,7 @@
   },
   "src/lib/finding-report.ts": {
     "comments/comment-allow-list": {
-      "count": 33
+      "count": 51
     }
   },
   "src/lib/finding-resume.ts": {
@@ -391,32 +391,32 @@
   },
   "src/lib/finding-verdict.ts": {
     "comments/comment-allow-list": {
-      "count": 21
+      "count": 29
     }
   },
   "src/lib/finding-verify.ts": {
     "comments/comment-allow-list": {
-      "count": 11
+      "count": 15
     }
   },
   "src/lib/findings-recheck.ts": {
     "comments/comment-allow-list": {
-      "count": 26
+      "count": 35
     }
   },
   "src/lib/findings.ts": {
     "comments/comment-allow-list": {
-      "count": 168
+      "count": 212
     }
   },
   "src/lib/fix-attempt.ts": {
     "comments/comment-allow-list": {
-      "count": 61
+      "count": 73
     }
   },
   "src/lib/fix-dispatch.ts": {
     "comments/comment-allow-list": {
-      "count": 16
+      "count": 24
     }
   },
   "src/lib/fix-log-backfill-github.ts": {
@@ -426,32 +426,32 @@
   },
   "src/lib/fix-log-backfill.ts": {
     "comments/comment-allow-list": {
-      "count": 11
+      "count": 24
     }
   },
   "src/lib/fix-log-confirm.ts": {
     "comments/comment-allow-list": {
-      "count": 11
+      "count": 14
     }
   },
   "src/lib/fix-log-draft.ts": {
     "comments/comment-allow-list": {
-      "count": 33
+      "count": 47
     }
   },
   "src/lib/fix-log-rules.ts": {
     "comments/comment-allow-list": {
-      "count": 29
+      "count": 32
     }
   },
   "src/lib/fix-log-spelling.ts": {
     "comments/comment-allow-list": {
-      "count": 7
+      "count": 8
     }
   },
   "src/lib/fixer.ts": {
     "comments/comment-allow-list": {
-      "count": 76
+      "count": 104
     }
   },
   "src/lib/frontmatter.ts": {
@@ -461,27 +461,27 @@
   },
   "src/lib/git.ts": {
     "comments/comment-allow-list": {
-      "count": 25
+      "count": 30
     }
   },
   "src/lib/github-contents.ts": {
     "comments/comment-allow-list": {
-      "count": 17
+      "count": 25
     }
   },
   "src/lib/github.ts": {
     "comments/comment-allow-list": {
-      "count": 39
+      "count": 42
     }
   },
   "src/lib/handoff-generator.ts": {
     "comments/comment-allow-list": {
-      "count": 10
+      "count": 21
     }
   },
   "src/lib/health-ping.ts": {
     "comments/comment-allow-list": {
-      "count": 15
+      "count": 17
     }
   },
   "src/lib/html.ts": {
@@ -491,7 +491,7 @@
   },
   "src/lib/inbox.ts": {
     "comments/comment-allow-list": {
-      "count": 8
+      "count": 10
     }
   },
   "src/lib/install-state.ts": {
@@ -501,7 +501,7 @@
   },
   "src/lib/llm.ts": {
     "comments/comment-allow-list": {
-      "count": 18
+      "count": 22
     }
   },
   "src/lib/logger.ts": {
@@ -516,7 +516,7 @@
   },
   "src/lib/post-payload.ts": {
     "comments/comment-allow-list": {
-      "count": 21
+      "count": 26
     }
   },
   "src/lib/proc.ts": {
@@ -526,7 +526,7 @@
   },
   "src/lib/promote-reviews.ts": {
     "comments/comment-allow-list": {
-      "count": 10
+      "count": 12
     }
   },
   "src/lib/read-only-key-guard.ts": {
@@ -541,12 +541,12 @@
   },
   "src/lib/recheck-schedule.ts": {
     "comments/comment-allow-list": {
-      "count": 9
+      "count": 11
     }
   },
   "src/lib/recycle-policy.ts": {
     "comments/comment-allow-list": {
-      "count": 14
+      "count": 17
     }
   },
   "src/lib/render-report.ts": {
@@ -556,7 +556,7 @@
   },
   "src/lib/report.ts": {
     "comments/comment-allow-list": {
-      "count": 13
+      "count": 14
     }
   },
   "src/lib/retry-phases.ts": {
@@ -566,22 +566,22 @@
   },
   "src/lib/run-health.ts": {
     "comments/comment-allow-list": {
-      "count": 28
+      "count": 34
     }
   },
   "src/lib/scorecard-aggregate.ts": {
     "comments/comment-allow-list": {
-      "count": 50
+      "count": 62
     }
   },
   "src/lib/scorecard-merge.ts": {
     "comments/comment-allow-list": {
-      "count": 13
+      "count": 18
     }
   },
   "src/lib/scorecard-schedule.ts": {
     "comments/comment-allow-list": {
-      "count": 57
+      "count": 65
     }
   },
   "src/lib/serve.ts": {
@@ -606,22 +606,22 @@
   },
   "src/lib/stats.ts": {
     "comments/comment-allow-list": {
-      "count": 35
+      "count": 40
     }
   },
   "src/lib/steward-update.ts": {
     "comments/comment-allow-list": {
-      "count": 17
+      "count": 18
     }
   },
   "src/lib/study.ts": {
     "comments/comment-allow-list": {
-      "count": 19
+      "count": 25
     }
   },
   "src/lib/tell-citations.ts": {
     "comments/comment-allow-list": {
-      "count": 8
+      "count": 10
     }
   },
   "src/lib/tells.ts": {
@@ -631,7 +631,7 @@
   },
   "src/lib/temporal-logger.ts": {
     "comments/comment-allow-list": {
-      "count": 15
+      "count": 18
     }
   },
   "src/lib/test-credential-guard.ts": {
@@ -641,7 +641,7 @@
   },
   "src/lib/verify-checks.ts": {
     "comments/comment-allow-list": {
-      "count": 56
+      "count": 74
     }
   },
   "src/lib/worktree-lock.ts": {
@@ -651,7 +651,7 @@
   },
   "src/mcp/audit-server.ts": {
     "comments/comment-allow-list": {
-      "count": 37
+      "count": 39
     }
   },
   "src/mcp/get-audit-output.ts": {
@@ -686,22 +686,22 @@
   },
   "src/workflows/finding.ts": {
     "comments/comment-allow-list": {
-      "count": 400
+      "count": 447
     }
   },
   "src/workflows/fix-attempt.ts": {
     "comments/comment-allow-list": {
-      "count": 17
+      "count": 23
     }
   },
   "src/workflows/fix-dispatch.ts": {
     "comments/comment-allow-list": {
-      "count": 7
+      "count": 9
     }
   },
   "src/workflows/fix-finding.ts": {
     "comments/comment-allow-list": {
-      "count": 39
+      "count": 52
     }
   },
   "src/workflows/public-audit.ts": {
@@ -721,12 +721,12 @@
   },
   "src/workflows/scorecard-audit.ts": {
     "comments/comment-allow-list": {
-      "count": 193
+      "count": 200
     }
   },
   "src/workflows/verify-finding.ts": {
     "comments/comment-allow-list": {
-      "count": 27
+      "count": 41
     }
   }
 }

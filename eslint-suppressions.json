@@ -286,7 +286,7 @@
   },
   "src/data/scorecard.ts": {
     "comments/comment-allow-list": {
-      "count": 9
+      "count": 16
     }
   },
   "src/data/site-origin.mjs": {
@@ -700,7 +700,7 @@
   },
   "src/webmcp-declarative.d.ts": {
     "comments/comment-allow-list": {
-      "count": 1
+      "count": 4
     }
   }
 }
