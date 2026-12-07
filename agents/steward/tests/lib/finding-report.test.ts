@@ -319,21 +319,18 @@ test('a verdict that arrived as the record-verdict Update, or in the run input, 
   });
   const at = (seconds: number) => new Date(seconds * 1000).toISOString();
 
-  // The Update's accepted event is the time. A malformed one, and another Update, are skipped.
   const viaUpdate = readRunHistory({
     events: [started({ site: 'mattpyle-com', key: 'k' }), accepted(5, 'record-verdict', { status: 'maybe' }), accepted(6, 'resume', verdict), accepted(7, 'record-verdict', verdict)],
   } as never);
   assert.equal(viaUpdate.verdict?.status, 'approved');
   assert.equal(viaUpdate.verdictAt, at(1796550007));
 
-  // The input's verdict is held from the first event, and no later one replaces it.
   const viaInput = readRunHistory({
     events: [started({ site: 'mattpyle-com', key: 'k', verdict }), accepted(5, 'record-verdict', { ...verdict, status: 'rejected' })],
   } as never);
   assert.equal(viaInput.verdict?.status, 'approved');
   assert.equal(viaInput.verdictAt, at(1796550000));
 
-  // The first of an Update and a Signal wins.
   const signal = {
     eventId: 4,
     eventTime: { seconds: 1796550004, nanos: 0 },

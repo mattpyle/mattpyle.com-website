@@ -140,8 +140,6 @@ export function readRunHistory(history: History): RunFacts {
     closedAt: null,
   };
 
-  // A run started with its verdict in the input holds it from its first event,
-  // before any signal or Update can.
   if (isFindingVerdict(input?.verdict)) {
     facts.verdict = input.verdict;
     facts.verdictAt = eventTime(events[0]);
@@ -163,9 +161,6 @@ export function readRunHistory(history: History): RunFacts {
       continue;
     }
 
-    // Since STW-636 `steward finding approve` and the console send the verdict
-    // as the `record-verdict` Update. Its accepted event is the moment the run
-    // took it, as the signal's event is.
     const update = event.workflowExecutionUpdateAcceptedEventAttributes?.acceptedRequest?.input;
     if (update?.name === 'record-verdict' && !facts.verdict) {
       const verdict = first(update.args);
