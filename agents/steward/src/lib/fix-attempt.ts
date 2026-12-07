@@ -1,4 +1,4 @@
-import { attemptRefusal, defectFixRefusal, parseFindingBody } from './findings.js';
+import { attemptRefusal, parseFindingBody } from './findings.js';
 import { redactSecrets } from './fixer.js';
 import { TEST_GUARDED_VARIABLES } from './test-credential-guard.js';
 
@@ -38,10 +38,7 @@ export const FIXER_PATH = '/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sb
  */
 export const FIXER_CHROME_PATH = '/usr/bin/chromium';
 
-/** The statuses a finding may have for a fix started by hand: no verdict yet, or approved. */
-const PROOF_STATUSES = new Set(['proposed', 'approved']);
-
-/** What the first line of a pull request or commit says of its workflow, in loop mode. No "Proof". */
+/** The first line of a pull request or commit: what made the change. */
 const LOOP_LEAD = "Steward's fix attempt made this change on its hosted worker.";
 
 /**
@@ -90,13 +87,6 @@ export function fixAttemptBranch(workflowId: string): string {
     .replace(/\/{2,}/g, '/')
     .replace(/(^[/.-]+)|([/.]+$)/g, '');
   return `steward/${safe}`;
-}
-
-/** Why the finding cannot go to a fix started by hand, or null when it can. */
-export function fixProofRefusal(data: Record<string, unknown>, text: string): string | null {
-  const status = String(data.status ?? 'unset');
-  if (!PROOF_STATUSES.has(status)) return `its status is ${status}, not proposed or approved`;
-  return defectFixRefusal({ ...data, status: 'approved' }, parseFindingBody(text));
 }
 
 /**
@@ -473,19 +463,13 @@ export interface FixCheck {
   timedOut: boolean;
 }
 
-/** The pull request's title: the finding's H1, marked as a proof while the fix is started by hand. */
-export function fixProofPrTitle(findingText: string): string {
-  const title = `Proof: ${parseFindingBody(findingText).title}`;
-  return title.length <= 256 ? title : `${title.slice(0, 255)}…`;
-}
-
-/** The loop's pull request title: the finding's H1, cut to GitHub's limit. Nothing in it says "Proof". */
+/** The pull request's title: the finding's H1, cut to GitHub's limit. */
 export function fixPrTitle(findingText: string): string {
   const title = parseFindingBody(findingText).title;
   return title.length <= 256 ? title : `${title.slice(0, 255)}…`;
 }
 
-/** The commit message: the title, then the finding and the workflow. In proof mode the title is the proof's. */
+/** The commit message: the title, then the finding and the workflow. */
 export function fixCommitMessage(args: { title: string; key: string; workflowId: string }): string {
   return `${args.title}\n\nFinding: ${args.key}\nWorkflow: ${args.workflowId}`;
 }
@@ -573,32 +557,3 @@ export function fixPrBody(args: {
   ].join('\n');
 }
 
-/** The pull request's body: public and short. */
-export function fixProofPrBody(args: {
-  key: string;
-  keyShort: string | null;
-  workflowId: string;
-  files: string[];
-  checks: FixCheck[];
-  /** What the agent said, or that an earlier attempt ran it (STW-763). */
-  agent: AgentAccount;
-}): string {
-  const name = args.keyShort ? `${args.keyShort} (\`${args.key}\`)` : `\`${args.key}\``;
-  return [
-    'Proof, not for merge. Steward ran this fix as a Temporal workflow on its hosted worker, started by hand. The pull request is closed when the proof is recorded.',
-    '',
-    `Finding: ${name}. Workflow: \`${args.workflowId}\`.`,
-    '',
-    'Changed:',
-    '',
-    ...args.files.map((file) => `- \`${file}\``),
-    '',
-    'Checks, run on the worker after the agent finished:',
-    '',
-    '| Command | Exit | Seconds |',
-    '|---|---|---|',
-    ...args.checks.map((check) => `| \`${check.command}\` | ${check.exitCode}${check.timedOut ? ' (timed out)' : ''} | ${Math.round(check.durationMs / 1000)} |`),
-    '',
-    ...agentSection(args.agent),
-  ].join('\n');
-}

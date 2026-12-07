@@ -198,8 +198,9 @@ test('Work runs as fixer, writes the commit and its branch as the App, opens no 
   assert.equal(outcome.branch, BRANCH);
   assert.equal(outcome.reused, false);
   assert.deepEqual(outcome.files, [CHANGED_PATH]);
-  assert.match(outcome.pr.title, /^Proof: /);
-  assert.match(outcome.pr.body, /^Proof, not for merge\./);
+  assert.equal(outcome.pr.title, parseFindingTitle(DEFECT_FINDING));
+  assert.equal(outcome.pr.ready, true);
+  assert.match(outcome.pr.body, /^Steward's fix attempt made this change/);
   assert.ok(outcome.pr.body.includes('| `npm test` | 0 |'), outcome.pr.body);
   assert.deepEqual(blobs, [CHANGED_TEXT], 'the commit holds the text the agent left');
   assert.ok(fake.branches.has(BRANCH), 'the branch is written');
@@ -459,7 +460,7 @@ const OPPORTUNITY = [
 /** The defect as a finding that a merged fix did not mend, with that fix's pull request in `links.pr`. */
 const reopened = (status: string) => DEFECT_FINDING.replace(/^status: .*$/m, `status: ${status}\nlinks:\n  pr: ${PR_ONE}`);
 
-test("the loop's Work takes an approved opportunity, which the hand-start gate refuses, and commits as a ready pull request's text", async () => {
+test("Work takes an approved opportunity and commits as a ready pull request's text", async () => {
   const path = `sites/${SITE}/findings/${OPPORTUNITY_KEY}.md`;
   github(OPPORTUNITY, path);
   const { deps: d } = deps();
@@ -467,13 +468,6 @@ test("the loop's Work takes an approved opportunity, which the hand-start gate r
   const outcome = outcomeOf(await mock().env.run(() => work(input, d)), 'branch');
   assert.equal(outcome.pr.title, 'Say when a changelog entry was updated');
   assert.equal(outcome.pr.ready, true);
-
-  restoreFetch?.();
-  fake?.restore();
-  github(OPPORTUNITY, path);
-  const byHand = deps();
-  const refused = outcomeOf(await mock().env.run(() => work({ ...input, loop: undefined }, byHand.deps)), 'refused');
-  assert.match(refused.reason, /kind is opportunity, not defect/);
 });
 
 test("the loop's Work takes a finding a merged fix did not mend only with that fix's pull request as afterPr", async () => {
@@ -547,7 +541,7 @@ test('Publish opens a draft pull request for the branch, and a repeat finds the 
   const { fake } = github();
   fake.branches.set(BRANCH, new Map());
   fake.push(BRANCH, CHANGED_PATH, CHANGED_TEXT, 'Work');
-  const input = { branch: BRANCH, pr: { title: 'Proof: a title', body: 'Proof, not for merge.' } };
+  const input = { branch: BRANCH, pr: { title: 'a title', body: 'a body' } };
   const first = await new MockActivityEnvironment().run(() => fixPublish(input));
   const second = await new MockActivityEnvironment().run(() => fixPublish(input));
   assert.equal(first.prUrl, second.prUrl);
@@ -640,7 +634,7 @@ test('a job not completed, any other conclusion, or no run at all is a retryable
   }
 });
 
-test("the base check runs Work's gate first, by the same function and mode, and a refused finding never reads CI", async () => {
+test("the base check runs Work's gate first, with the same reason, and a refused finding never reads CI", async () => {
   const { checkReads } = githubWithReads(DEFECT_FINDING.replace(/^status: .*$/m, 'status: resolved'));
   const refused = await baseCheck();
   assert.equal(refused.kind, 'refused');
@@ -648,17 +642,14 @@ test("the base check runs Work's gate first, by the same function and mode, and 
   assert.equal(refused.kind === 'refused' && refused.reason, byWork.reason, 'the same reason as Work gives');
   assert.equal(checkReads.length, 0);
 
-  // The mode reaches the gate: the loop takes an approved opportunity the hand-start gate refuses.
+  // The gate takes an approved opportunity.
   restoreFetch?.();
   restoreFetch = undefined;
   fake?.restore();
   const path = `sites/${SITE}/findings/${OPPORTUNITY_KEY}.md`;
   const second = githubWithReads(OPPORTUNITY, path);
   second.fake.checkRuns.set(await masterHead(), [{ name: BASE_CHECK_NAME, status: 'completed', conclusion: 'success' }]);
-  const input = { ...BASE_INPUT, key: OPPORTUNITY_KEY };
-  assert.equal((await baseCheck({ ...input, loop: true })).kind, 'green');
-  const byHand = await baseCheck(input);
-  assert.ok(byHand.kind === 'refused' && /kind is opportunity, not defect/.test(byHand.reason));
+  assert.equal((await baseCheck({ ...BASE_INPUT, key: OPPORTUNITY_KEY, loop: true })).kind, 'green');
 });
 
 test("a credential GitHub refuses ends the base check at once: gh's AuthError is not retried", async () => {

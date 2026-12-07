@@ -5,7 +5,6 @@ import {
   AGENT_SECTION_END,
   AGENT_SECTION_START,
   agentSection,
-  fixProofPrBody,
   withoutAgentSection,
   FIX_KEY_ENV,
   LookWatcher,
@@ -21,8 +20,6 @@ import {
   fixLoopRefusal,
   fixPrBody,
   fixPrTitle,
-  fixProofPrTitle,
-  fixProofRefusal,
   isolationProbeScript,
   parseIsolationProbe,
   parseMemoryStat,
@@ -66,18 +63,6 @@ test('the workflow ID is not under the first fixer\'s fix/ prefix, and the branc
     'a second run for one finding gets a new branch',
   );
   assert.equal(fixAttemptBranch('a b:c..d//e/'), 'steward/a-b-c.d/e');
-});
-
-test('a proposed or approved defect with a cause and a measure is taken; any other status is refused', () => {
-  const proposed = DEFECT_FINDING.replace(/^status: .*$/m, 'status: proposed');
-  assert.equal(fixProofRefusal(parseFrontmatter(proposed).data, proposed), null);
-  assert.equal(fixProofRefusal(parseFrontmatter(DEFECT_FINDING).data, DEFECT_FINDING), null);
-  for (const status of ['resolved', 'rejected', 'fixing']) {
-    const text = DEFECT_FINDING.replace(/^status: .*$/m, `status: ${status}`);
-    assert.match(fixProofRefusal(parseFrontmatter(text).data, text) ?? '', new RegExp(`status is ${status}`));
-  }
-  const noCause = DEFECT_FINDING.replace(/^- Cause, from the source:.*$/m, '- Note: none.');
-  assert.match(fixProofRefusal(parseFrontmatter(noCause).data, noCause) ?? '', /names no cause/);
 });
 
 test('the prompt carries the rules and the whole finding', () => {
@@ -203,10 +188,9 @@ A date near the title.
 The page shows its date.
 `;
 
-test('an approved opportunity passes the loop\'s gate, which the hand-start gate refuses', () => {
+test('an approved opportunity passes the loop\'s gate', () => {
   const data = parseFrontmatter(OPPORTUNITY).data;
   assert.equal(fixLoopRefusal(data, OPPORTUNITY, undefined), null);
-  assert.match(fixProofRefusal(data, OPPORTUNITY) ?? '', /kind is opportunity, not defect/);
 });
 
 test("the loop's gate, openFixIssue's and the table agree on one set of cases", () => {
@@ -240,7 +224,6 @@ test("the loop's pull request names the finding by its title, and nothing in its
   assert.match(body, /- `src\/pages\/changelog\/\[slug\]\.astro`/);
   assert.match(body, /\| `npm test` \| 0 \| 21 \|/);
   assert.match(message, /^.+\n\nFinding: a-key\nWorkflow: fix-attempt\/x\/a-key\/2026$/);
-  assert.match(fixProofPrTitle(DEFECT_FINDING), /^Proof: /, 'the hand-started fix keeps its title');
 });
 
 test('where an earlier attempt wrote the branch, the body lists the files and says the checks are not known', () => {
@@ -326,13 +309,12 @@ test("both bodies carry the agent's final message after Steward's lines, in a fe
   const message = 'Fixed it. @someone see #12, closes #3.\n```js\nconst a = 1;\n```\nAlso ```` four and `one`.';
   const facts = { key: 'a-key', keyShort: null, workflowId: 'w', files: ['a.md'], agent: { kind: 'message', text: message } as const };
   const checks = [{ command: 'npm test', exitCode: 0, durationMs: 1000, timedOut: false }];
-  for (const body of [fixPrBody({ ...facts, checks }), fixProofPrBody({ ...facts, checks })]) {
-    assert.ok(body.indexOf('| `npm test` |') < body.indexOf(AGENT_SECTION_START), "Steward's lines come first");
-    assert.ok(body.indexOf(AGENT_SECTION_START) < body.indexOf(AGENT_SECTION_END));
-    const { fence, content } = fenced(body);
-    assert.equal(fence.length, 5, 'one longer than the four-backtick run');
-    assert.equal(content, message, 'the whole message sits inside the block, so GitHub renders no mention, reference or keyword from it');
-  }
+  const body = fixPrBody({ ...facts, checks });
+  assert.ok(body.indexOf('| `npm test` |') < body.indexOf(AGENT_SECTION_START), "Steward's lines come first");
+  assert.ok(body.indexOf(AGENT_SECTION_START) < body.indexOf(AGENT_SECTION_END));
+  const { fence, content } = fenced(body);
+  assert.equal(fence.length, 5, 'one longer than the four-backtick run');
+  assert.equal(content, message, 'the whole message sits inside the block, so GitHub renders no mention, reference or keyword from it');
   const plain = fixPrBody({ ...facts, checks, agent: { kind: 'message', text: 'no backticks' } });
   assert.equal(fenced(plain).fence, '```', 'three at least');
 });
@@ -353,8 +335,6 @@ test('on a reused branch the section says an earlier attempt ran the agent and i
   assert.match(reused, /An earlier attempt of this workflow ran the agent and wrote this branch\. Its message was not kept\./);
   assert.doesNotMatch(reused, /```/);
   assert.match(agentSection({ kind: 'message', text: null }).join('\n'), /no final message/);
-  const proof = fixProofPrBody({ key: 'k', keyShort: null, workflowId: 'w', files: [], checks: [], agent: { kind: 'reused' } });
-  assert.match(proof, /Its message was not kept/, 'the hand-started fix says it too');
 });
 
 test('withoutAgentSection leaves a body with no section as it is, and cuts an unclosed section to the end', () => {

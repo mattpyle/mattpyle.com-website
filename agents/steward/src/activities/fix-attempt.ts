@@ -24,9 +24,6 @@ import {
   fixLoopRefusal,
   fixPrBody,
   fixPrTitle,
-  fixProofPrBody,
-  fixProofPrTitle,
-  fixProofRefusal,
   isolationProbeScript,
   parseIsolationProbe,
   parseMemoryStat,
@@ -69,15 +66,7 @@ import { readFinding } from './findings.js';
  * not a fault of the system, and a fault fails the workflow.
  * 4. A cancel requested by a person: Work cleans up, then ends cancelled.
  *
- * **Two modes** (STW-760), by `input.loop`. Absent, Work is what the first
- * build made it: the hand-start gate (`fixProofRefusal`), a draft pull request
- * named as a proof, and no files listed where an earlier attempt wrote the
- * branch. With `loop: true` it is the loop's fixer: the gate is `openFixIssue`'s
- * (`attemptRefusal`, with `afterPr`), the pull request is ready for review and
- * is titled with the finding, nothing in its title, body or commit says
- * "Proof", and where an earlier attempt wrote the branch the body lists the
- * files, read from the commit, and says the checks are not known. The workflow
- * sets `loop` when its own input has no `proof` flag.
+ * Work runs the loop's gate and opens a pull request ready for review.
  *
  * Work heartbeats `{ part, step }` every five seconds, so Temporal's page for
  * the run names the part that is running. Its result gives each part's time
@@ -134,14 +123,9 @@ export interface FixWorkInput {
   key: string;
   /** The workflow's ID, which names the branch. */
   workflowId: string;
-  /**
-   * True when the workflow runs as the loop's fixer (no `proof` flag on its
-   * input): the gate is the loop's, the pull request is ready for review and
-   * names no proof. Absent reads as a fix started by hand, so a Work input that
-   * an earlier build recorded keeps its behaviour.
-   */
+  /** Always true; kept so recorded inputs keep their shape. */
   loop?: true;
-  /** The earlier fix's pull request when this is a new attempt after a merged one. Loop mode only. */
+  /** The earlier fix's pull request when this is a new attempt after a merged one. */
   afterPr?: string;
   /**
    * The commit the base check found green (STW-763). Work clones it and writes
@@ -261,18 +245,16 @@ export async function fixWork(input: FixWorkInput): Promise<FixWorkResult> {
 }
 
 /**
- * Work's gate, shared with the base check so both take the same branch: the
- * loop's gate with `loop: true`, the hand-start gate without. Null when the
- * finding may go on; otherwise the reason, as the outcome `refused` gives it.
+ * Work's gate, shared with the base check so both take the same branch. Null
+ * when the finding may go on; otherwise the reason, as the outcome `refused` gives it.
  */
 export function fixGateRefusal(
   input: Pick<FixWorkInput, 'key' | 'loop' | 'afterPr'>,
   finding: { data: Record<string, unknown>; text: string },
 ): string | null {
-  const loop = input.loop === true;
-  const refusal = loop ? fixLoopRefusal(finding.data, finding.text, input.afterPr) : fixProofRefusal(finding.data, finding.text);
+  const refusal = fixLoopRefusal(finding.data, finding.text, input.afterPr);
   if (!refusal) return null;
-  return loop ? `${input.key} does not go to the fixer: ${refusal}` : `${input.key} cannot be fixed by hand: ${refusal}`;
+  return `${input.key} does not go to the fixer: ${refusal}`;
 }
 
 /**
@@ -291,9 +273,9 @@ export interface FixBaseCheckInput {
   repo: string;
   site: string;
   key: string;
-  /** As Work's: the loop's gate with `true`, the hand-start gate when absent. */
+  /** Always true; kept so recorded inputs keep their shape. */
   loop?: true;
-  /** As Work's: the earlier fix's pull request. Loop mode only. */
+  /** As Work's: the earlier fix's pull request. */
   afterPr?: string;
 }
 
@@ -469,18 +451,15 @@ export async function work(input: FixWorkInput, deps: FixWorkDeps): Promise<FixW
     // --- Prepare -----------------------------------------------------------
     enter('prepare', 'reading the finding');
     const finding = await readFinding(input.repo, findingPath(input.site, input.key));
-    const loop = input.loop === true;
     const refusal = fixGateRefusal(input, finding);
     if (refusal) return await finish({ kind: 'refused', reason: refusal });
     const keyShort = typeof finding.data.key_short === 'string' ? finding.data.key_short : null;
-    const title = loop ? fixPrTitle(finding.text) : fixProofPrTitle(finding.text);
+    const title = fixPrTitle(finding.text);
     // `agent` is the agent's final message, or null where an earlier attempt ran the agent.
     const pr = (files: string[], agent: string | null | 'reused'): PullRequestText => {
       const account: AgentAccount = agent === 'reused' ? { kind: 'reused' } : { kind: 'message', text: agent };
       const facts = { key: input.key, keyShort, workflowId: input.workflowId, files, agent: account };
-      return loop
-        ? { title, ready: true, body: fixPrBody({ ...facts, checks: agent === 'reused' ? null : checks }) }
-        : { title, body: fixProofPrBody({ ...facts, checks }) };
+      return { title, ready: true, body: fixPrBody({ ...facts, checks: agent === 'reused' ? null : checks }) };
     };
 
     at('looking for an earlier attempt');
@@ -492,8 +471,7 @@ export async function work(input: FixWorkInput, deps: FixWorkDeps): Promise<FixW
       // An earlier attempt wrote the branch and stopped before it returned.
       // Its checks passed and its refusals held, or it would not have written it.
       log.info({ activity: 'fixWork', key: input.key, branch }, 'fix work: an earlier attempt wrote the branch');
-      // The loop's pull request lists its files, read from the commit; a fix started by hand lists none.
-      const earlier = loop ? await commitFilePaths(pushed) : [];
+      const earlier = await commitFilePaths(pushed);
       return await finish({ kind: 'branch', branch, commitSha: pushed, files: earlier, reused: true, pr: pr(earlier, 'reused') });
     }
 
