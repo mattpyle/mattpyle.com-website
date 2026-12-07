@@ -1,22 +1,6 @@
-/**
- * The small JSON Schema validator the discovery-document validators share.
- *
- * Extracted from scripts/validate-a2a-card.mjs when the Agent Skills index needed the same thing.
- * Two hand-transcribed schemas now sit in scripts/lib/ (a2a-agent-card.schema.json and
- * agent-skills-index.schema.json) and both are checked by this.
- *
- * The design point worth keeping: it implements only the keywords listed in KNOWN_KEYWORDS, and a
- * schema using anything else **throws** rather than being quietly ignored. That is what stops a
- * future re-vendoring or transcription from silently weakening a check — an assertion nobody
- * implemented is an assertion nobody is making, and the loud version of that is a red build.
- *
- * Adding a keyword here means implementing it below, not just naming it.
- */
-
 const KNOWN_KEYWORDS = new Set([
-  // Annotations, ignored on purpose.
   '$schema', '$comment', '$defs',
-  // Assertions, all implemented below.
+  // hazard: implement a keyword in validate() before you list it here; a listed one no longer throws.
   '$ref', 'type', 'properties', 'additionalProperties', 'required', 'items',
   'propertyNames', 'enum', 'pattern', 'anyOf', 'minimum', 'maximum',
   'minLength', 'maxLength',
@@ -36,13 +20,11 @@ function matchesType(value, type) {
 }
 
 /**
- * Validate `value` against `schema`, collecting human-readable errors.
- *
  * @param {unknown} value
  * @param {object} schema
- * @param {object} root The document holding `$defs`.
- * @param {string} path JSON-pointer-ish location, for messages.
- * @param {string[]} errors Accumulator.
+ * @param {object} root
+ * @param {string} path
+ * @param {string[]} errors
  */
 export function validate(value, schema, root, path = '', errors = []) {
   if (schema.$comment && !schema.$ref && !schema.type && !schema.properties) return errors;
@@ -78,8 +60,7 @@ export function validate(value, schema, root, path = '', errors = []) {
     errors.push(`${path || '/'}: does not match ${schema.pattern}`);
   }
   if (typeof value === 'string') {
-    // Code points, not UTF-16 units: the spec's limits are character counts, and `.length` would
-    // charge two against the budget for anything outside the BMP.
+    // platform: .length counts UTF-16 units; the spec's limits count characters.
     const characters = [...value].length;
     if (schema.minLength !== undefined && characters < schema.minLength) {
       errors.push(`${path || '/'}: ${characters} characters, under the minimum of ${schema.minLength}`);
@@ -102,8 +83,6 @@ export function validate(value, schema, root, path = '', errors = []) {
         errors.push(`${path || '/'}: missing required property "${name}"`);
         continue;
       }
-      // A2A specification section 5.7: "Arrays marked as required MUST contain at least one
-      // element." Applied to both schemas: an empty required array is a broken document either way.
       if (Array.isArray(value[name]) && value[name].length === 0) {
         errors.push(`${path}/${name}: required array is empty`);
       }

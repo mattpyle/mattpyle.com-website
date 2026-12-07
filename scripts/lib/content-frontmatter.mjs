@@ -1,40 +1,8 @@
-/**
- * A strict frontmatter reader for the content collections, for build-time scripts that run
- * outside Astro and therefore cannot call getCollection().
- *
- * WHY NOT A YAML PARSER: this is a build step for a site with three collections whose frontmatter
- * is uniformly flat scalars, sequences of strings, and folded prose, and the responder that
- * consumes its output has to stay dependency-free. A parser that understands exactly the subset in
- * use is smaller than the dependency and, more usefully, can refuse everything else.
- *
- * WHAT IT PARSES: flat `key: value` lines whose value is a double-quoted, single-quoted, or bare
- * scalar; `true` and `false`; a flow sequence of quoted strings (`["a", "b"]` or `[]`); a block
- * scalar in either style with any chomping indicator (`|`, `|-`, `|+`, `>`, `>-`, `>+`); and a
- * block sequence of scalars. The last two were added because they are what an editor writes: the
- * same post, saved by a tool rather than by hand, is legal YAML in a shape this reader used to
- * refuse. Explicit indentation indicators (`|2`), nested maps, anchors, aliases and tags are still
- * refused.
- *
- * IT THROWS RATHER THAN SKIPS. Every unparseable line fails the build with the file and the line
- * in the message. That is the whole design: a reader that silently dropped a field it did not
- * understand would publish an A2A digest missing a post, and the failure would surface as an
- * agent being told the site has less on it than it does. A build error is the cheap version of
- * that bug. If a post ever legitimately needs a construct this file refuses, teach it about that
- * one deliberately, with a test per shape.
- *
- * astro.config.mjs uses the narrower scripts/lib/writing-metadata.mjs, which reads four fields
- * with independent regexes, and passes the maps it builds into the sitemap helpers. This does not
- * replace it: that one is load-bearing for the sitemap and has its own tests.
- *
- * NO TOP-LEVEL SIDE EFFECTS.
- */
-
 import { readFileSync, readdirSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 
 const CONTENT_EXTENSION = /\.(?:md|mdx)$/i;
 
-/** Every markdown file under a directory, recursively, sorted for stable output. */
 function contentFiles(directory) {
   return readdirSync(directory, { withFileTypes: true })
     .flatMap((entry) => {
@@ -45,28 +13,16 @@ function contentFiles(directory) {
     .sort();
 }
 
-/**
- * A double-quoted YAML scalar, or null if the value is not one.
- * Handles the backslash escapes the content actually uses (\" inside a description).
- */
 function quotedScalar(value) {
   const match = value.match(/^"((?:[^"\\]|\\.)*)"$/);
   return match ? match[1].replace(/\\(.)/g, '$1') : null;
 }
 
-/**
- * A single-quoted YAML scalar, or null if the value is not one.
- * Single quotes carry no backslash escapes; a literal quote inside one is doubled.
- */
 function singleQuotedScalar(value) {
   const match = value.match(/^'((?:[^']|'')*)'$/);
   return match ? match[1].replace(/''/g, "'") : null;
 }
 
-/**
- * A flow (inline) sequence of quoted strings: `["a", "b"]` or `[]`.
- * Returns null if the value is not one.
- */
 function flowSequence(value, where) {
   if (!value.startsWith('[')) return null;
   if (!value.endsWith(']')) {
@@ -83,12 +39,6 @@ function flowSequence(value, where) {
   });
 }
 
-/**
- * One scalar value, whatever its quoting: a string, or a boolean for `true` and `false`.
- * A bare scalar is a date, an enum member or an asset path. A bare value containing ": " is far
- * more likely to be an unquoted string that needed quoting than a value we should accept, and a
- * value that opens a quote without closing it is a typo rather than a bare scalar.
- */
 function scalar(value, where, name) {
   const quoted = quotedScalar(value) ?? singleQuotedScalar(value);
   if (quoted !== null) return quoted;
@@ -105,26 +55,16 @@ function scalar(value, where, name) {
   return value;
 }
 
-/** The leading whitespace of a line. */
 function indentOf(line) {
   return line.match(/^[ \t]*/)[0];
 }
 
-/**
- * The lines that belong to the block under a `key:` line: every following line that is blank or
- * indented. Returns those lines and the index of the first line that does not belong.
- */
 function blockLines(lines, start) {
   let end = start;
   while (end < lines.length && (lines[end].trim() === '' || /^[ \t]/.test(lines[end]))) end += 1;
   return { body: lines.slice(start, end), end };
 }
 
-/**
- * Strip the block's common indentation, taken from its first non-blank line, as YAML does.
- * A non-blank line indented less than that is malformed rather than the end of the block, because
- * blockLines() has already stopped at the first unindented line.
- */
 function dedent(body, where, name) {
   const first = body.find((line) => line.trim() !== '');
   if (first === undefined) return [];
@@ -138,10 +78,6 @@ function dedent(body, where, name) {
   });
 }
 
-/**
- * Fold a `>` block scalar: a single line break between two equally-indented lines becomes a
- * space, a blank line becomes a line break, and a more-indented line keeps its own breaks.
- */
 function fold(body) {
   let text = '';
   for (const [index, line] of body.entries()) {
@@ -167,10 +103,7 @@ function fold(body) {
   return text;
 }
 
-/**
- * A block scalar under a `key:` line whose value is a style indicator.
- * @returns {{ value: string, end: number }}
- */
+/** @returns {{ value: string, end: number }} */
 function blockScalar(indicator, lines, start, where, name) {
   const header = indicator.match(/^([|>])([+-]?)$/);
   if (!header) {
@@ -187,10 +120,7 @@ function blockScalar(indicator, lines, start, where, name) {
   return { value: stripped === '' ? '' : `${stripped}\n`, end };
 }
 
-/**
- * A block sequence under a `key:` line with no value: one `- item` per indented line.
- * @returns {{ value: Array<string | boolean>, end: number }}
- */
+/** @returns {{ value: Array<string | boolean>, end: number }} */
 function blockSequence(lines, start, where, name) {
   const { body, end } = blockLines(lines, start);
   const content = dedent(body, where, name).filter((line) => line.trim() !== '');
@@ -209,10 +139,8 @@ function blockSequence(lines, start, where, name) {
 }
 
 /**
- * Parse one file's frontmatter into a flat object of strings, arrays, and booleans.
- *
- * @param {string} source The whole file.
- * @param {string} where A label for error messages.
+ * @param {string} source
+ * @param {string} where
  * @returns {Record<string, string | Array<string | boolean> | boolean>}
  */
 export function parseFrontmatter(source, where) {
@@ -233,6 +161,7 @@ export function parseFrontmatter(source, where) {
     }
 
     const key = line.match(/^([A-Za-z_][A-Za-z0-9_]*):(?:\s+(.*))?$/);
+    // hazard: throw on a line this reader cannot parse; a skipped field leaves content out of the generated digest.
     if (!key) throw new Error(`${at}: not a "key: value" line — ${line}`);
 
     const [, name, rawValue] = key;
@@ -272,8 +201,6 @@ export function parseFrontmatter(source, where) {
 }
 
 /**
- * Read a whole collection directory.
- *
  * @param {string} directory
  * @returns {Array<{ slug: string, data: Record<string, string | Array<string | boolean> | boolean> }>}
  */

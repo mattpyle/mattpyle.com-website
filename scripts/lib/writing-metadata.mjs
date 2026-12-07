@@ -1,17 +1,3 @@
-/**
- * The narrow reader for the writing collection: four fields, read with independent regexes, for
- * build-time consumers that run outside Astro. astro.config.mjs, generate-og-images.mjs,
- * assert-no-drafts.mjs and validate-sitemap.mjs all use it.
- *
- * Quoting is the author's choice, not the reader's: a title reads the same double-quoted,
- * single-quoted, or bare, because all three are legal YAML and an editor picks for itself. A
- * field that is present but in a shape this reader does not understand throws with the file and
- * the field in the message, rather than reading as undefined — a silent undefined title reached
- * the OG generator only at publish, because that script skips drafts.
- *
- * NO TOP-LEVEL SIDE EFFECTS.
- */
-
 import { readFileSync, readdirSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 
@@ -26,7 +12,10 @@ function contentFiles(directory) {
   });
 }
 
-/** @param {string} source @param {string} field */
+/**
+ * @param {string} source
+ * @param {string} field
+ */
 function frontmatterDate(source, field) {
   return source.match(
     new RegExp(`^${field}:\\s*["']?(\\d{4}-\\d{2}-\\d{2})["']?\\s*(?:#.*)?$`, 'm')
@@ -34,12 +23,9 @@ function frontmatterDate(source, field) {
 }
 
 /**
- * One frontmatter string field, in any of the three quotings YAML allows for it.
- * Returns undefined when the field is absent, and throws when it is present but unreadable.
- *
- * @param {string} source The frontmatter block.
+ * @param {string} source
  * @param {string} field
- * @param {string} where A label for error messages.
+ * @param {string} where
  */
 function frontmatterString(source, field, where) {
   const line = source.match(new RegExp(`^${field}:(?:[ \\t]+(.*))?$`, 'm'));
@@ -53,8 +39,6 @@ function frontmatterString(source, field, where) {
   const single = value.match(/^'((?:[^']|'')*)'$/);
   if (single) return single[1].replace(/''/g, "'");
 
-  // A bare scalar, with any trailing comment removed. YAML needs whitespace before the `#`, so a
-  // hash inside the title itself survives.
   const bare = value.replace(/\s+#.*$/, '').replace(/\s+$/, '');
   if (bare !== '' && !/^["'|>[{&*!%@`]/.test(bare) && !/:\s/.test(bare)) return bare;
 

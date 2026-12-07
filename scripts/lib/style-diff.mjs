@@ -1,18 +1,6 @@
-/**
- * Pairing, diff and summary code for `scripts/compare-computed-styles.mjs`.
- *
- * Pure functions over the element trees that script captures: importing this file starts no
- * browser and reads no command-line argument, so `tests/compare-styles-diff.test.mjs` can call it.
- */
-
 export const SELECTION_PROPERTIES = ['background-color', 'color', 'text-shadow'];
 
-/**
- * Resolved position and origin properties that shift on every box below a moved element.
- * Counted separately and omitted from output by default (still fails the run when non-zero);
- * pass `--geometry` to list these lines as well. Box sizes and grid tracks stay in the authored
- * listing and grouped summary because components set them deliberately.
- */
+// hazard: leave box sizes and grid tracks out of this set; components set them on purpose.
 const RESOLVED_GEOMETRY_PROPERTIES = new Set([
   'top',
   'right',
@@ -63,7 +51,6 @@ function elementKindLabel(beforeNode, afterNode) {
   return cls ? `${tag} ${cls}` : tag;
 }
 
-/** Longest Common Subsequence returning matched index pairs `[bIdx, aIdx]` within sub-arrays. */
 function lcsMatch(bItems, aItems, keyFn) {
   const m = bItems.length;
   const n = aItems.length;
@@ -97,7 +84,6 @@ function lcsMatch(bItems, aItems, keyFn) {
   return pairs;
 }
 
-/** The tags below an element, nested. Classes, ids and text are left out. */
 function tagTree(node) {
   return node.children.map((child) => `${child.tag}(${tagTree(child)})`).join('');
 }
@@ -110,30 +96,17 @@ function identityKey(node) {
   return `${classKey(node)}|${node.hint}|${tagTree(node)}`;
 }
 
-/**
- * How far a bare element and a wrapper's child look like the same element, both without an id:
- * `exact` classes and all, or `renamed`, which needs an element below them to vouch for it.
- */
 const SAME_ELEMENT = {
   exact: (x, y) => identityKey(x) === identityKey(y),
   renamed: (x, y) =>
     x.children.length > 0 && x.tag === y.tag && x.hint === y.hint && tagTree(x) === tagTree(y),
 };
 
-/**
- * Find wrappers around elements with no id. `outer` is the side that has the wrapper, `inner` the
- * side where the element stands bare: after and before for a wrapper added, the reverse for one
- * removed. Only a match with one possible answer is returned; the rest stay removed and inserted.
- * The parents are the paired elements whose children these are.
- */
+// hazard: pair through a wrapper only on a single candidate; leave the rest removed and inserted.
 function matchWrapped(inner, innerGap, outer, outerGap, innerParent, outerParent) {
   const known = new Set(inner.map((n) => `${classKey(n)}|${tagTree(n)}`));
-  // A wrapper is new only when its side has more elements of its tag and classes than the other.
-  // Otherwise it is an existing element that gained a child, and its own styles need comparing.
   const count = (nodes, key) => nodes.filter((n) => classKey(n) === key).length;
   const isExtra = (n) => count(outer, classKey(n)) > count(inner, classKey(n));
-  // Parents paired under different classes may be a wrapper paired with the element it holds.
-  // A child with the bare parent's classes is then that parent one level down, not a new wrapper.
   const movedDown =
     innerParent && classKey(innerParent) !== classKey(outerParent) ? classKey(innerParent) : null;
   const children = [];
@@ -157,9 +130,8 @@ function matchWrapped(inner, innerGap, outer, outerGap, innerParent, outerParent
       if (candidates.length !== 1) continue;
       const [c] = candidates;
       if (bare.filter((j) => same(inner[j], c.node)).length !== 1) continue;
-      // Same tag and classes as the element: more likely that element, with a new element inside.
+      // hazard: skip a wrapper with the element's own tag and classes; it is more likely that element with a new child.
       if (classKey(outer[c.wi]) === classKey(inner[i])) continue;
-      // A bare copy on the wrapper's side, that no other element explains, could be this one.
       const rival = outerGap.some(
         (oi) =>
           oi !== c.wi &&
@@ -179,19 +151,10 @@ function matchWrapped(inner, innerGap, outer, outerGap, innerParent, outerParent
   return matches;
 }
 
-/**
- * Align two sibling arrays `B` and `A` into ordered operations:
- * - `{ type: 'pair', bIdx, aIdx }`
- * - `{ type: 'wrap', aIdx, matches: [{ bIdx, aChildIdx }] }` (wrapper inserted around old elements)
- * - `{ type: 'unwrap', bIdx, matches: [{ bChildIdx, aIdx }] }` (wrapper removed from around them)
- * - `{ type: 'remove', bIdx }`
- * - `{ type: 'insert', aIdx }`
- */
 export function alignChildren(B, A, bParent, aParent) {
   const matchedAForB = new Map();
   const matchedBForA = new Map();
 
-  // Elements a wrapper operation holds; the class passes leave them alone.
   const wrapped = new Set();
   const claimedB = new Set();
   const claimedA = new Set();
@@ -220,10 +183,7 @@ export function alignChildren(B, A, bParent, aParent) {
     }
   }
 
-  // Pass A: exact tag#id matches.
   runInGaps((node) => (node.id ? `${node.tag}#${node.id}` : null));
-  // Wrapper pass: insert/remove around elements with no id, ahead of the class passes, which
-  // would otherwise pair a wrapped element with an unwrapped neighbour of the same class.
   function claimWrapper(type, bIndexes, aIndexes, order, op) {
     for (const bi of bIndexes) {
       claimedB.add(bi);
@@ -272,12 +232,9 @@ export function alignChildren(B, A, bParent, aParent) {
   }
   runWrapperPass();
 
-  // Pass B1: exact tag + classes + alignment hint (e.g. heading text or data-module).
   runInGaps((node) => (node.hint ? `${node.tag}|${node.classes.join('.')}|${node.hint}` : null));
-  // Pass B2: exact tag + classes.
   runInGaps((node) => (node.classes.length ? `${node.tag}|${node.classes.join('.')}` : null));
 
-  // Build ordered ops across remaining gaps, checking wrapper unwrap (#id) then same-tag order.
   const anchors = [[ -1, -1 ], ...[...matchedAForB.entries()].sort((x, y) => x[0] - y[0]), [ B.length, A.length ]];
   const ops = [];
 
@@ -298,8 +255,6 @@ export function alignChildren(B, A, bParent, aParent) {
     const usedA = new Set();
     const gapOps = wrapOps.filter((op) => op.order > anchors[k][0] && op.order < anchors[k + 1][0]);
 
-    // Pass C: wrapper insert/remove around direct children with matching tag#id. A wrapper that
-    // already holds one element takes its siblings too.
     const idChild = (wrapper, node) =>
       wrapper.children.findIndex((c) => c.id === node.id && c.tag === node.tag);
     function addWrapOp(op) {
@@ -335,7 +290,6 @@ export function alignChildren(B, A, bParent, aParent) {
       addWrapOp({ order: bi, type: 'unwrap', bIdx: bi, matches: [{ bChildIdx: idChild(B[bi], A[ai]), aIdx: ai }] });
     }
 
-    // Pass D: same-tag pairing in document order (handles class renames like .wm-sr-only -> .sr-only).
     const remB = bGap.filter((bi) => !usedB.has(bi));
     const remA = aGap.filter((ai) => !usedA.has(ai));
     for (const [biRel, aiRel] of lcsMatch(remB.map((bi) => B[bi]), remA.map((ai) => A[ai]), (node) => node.tag)) {
@@ -346,7 +300,6 @@ export function alignChildren(B, A, bParent, aParent) {
       gapOps.push({ order: bi, type: 'pair', bIdx: bi, aIdx: ai });
     }
 
-    // Pass E: unmatched removals and insertions (emitted once, no subtree recursion).
     for (const bi of bGap) {
       if (!usedB.has(bi)) gapOps.push({ order: bi, type: 'remove', bIdx: bi });
     }
@@ -379,7 +332,6 @@ export function diffTrees(beforeSnap, afterSnap, contextInfo) {
     });
   }
 
-  /** One line for an element on one side only; its subtree is not compared. */
   function recordElement(node, parentPath, siblings, before, after) {
     const path = childPath(parentPath, node, siblings);
     const label = classLabel(node);
@@ -399,7 +351,6 @@ export function diffTrees(beforeSnap, afterSnap, contextInfo) {
     const displaySelector = cls ? `${structuralPath} ${cls}` : structuralPath;
     const kind = elementKindLabel(bNode, aNode);
 
-    // 1. Resting properties.
     for (let i = 0; i < propNames.length; i++) {
       const prop = propNames[i];
       if (bNode.resting[i] !== aNode.resting[i]) {
@@ -414,7 +365,6 @@ export function diffTrees(beforeSnap, afterSnap, contextInfo) {
       }
     }
 
-    // 2. ::before / ::after (single line when appeared or removed).
     for (const pseudo of ['::before', '::after']) {
       const bp = bNode.pseudos[pseudo];
       const ap = aNode.pseudos[pseudo];
@@ -439,7 +389,6 @@ export function diffTrees(beforeSnap, afterSnap, contextInfo) {
       }
     }
 
-    // 3. ::selection.
     for (let i = 0; i < SELECTION_PROPERTIES.length; i++) {
       if (bNode.selection[i] !== aNode.selection[i]) {
         record(
@@ -453,7 +402,6 @@ export function diffTrees(beforeSnap, afterSnap, contextInfo) {
       }
     }
 
-    // 4. Forced states (:focus-visible, :hover): report only when differing from resting.
     const forcedStates = new Set([...Object.keys(bNode.forced), ...Object.keys(aNode.forced)]);
     for (const state of forcedStates) {
       const bf = bNode.forced[state];
@@ -479,7 +427,6 @@ export function diffTrees(beforeSnap, afterSnap, contextInfo) {
       }
     }
 
-    // 5. Align and recurse into children.
     const ops = alignChildren(bNode.children, aNode.children, bNode, aNode);
     for (const op of ops) {
       if (op.type === 'pair') {
@@ -554,7 +501,6 @@ export function buildGroupedSummary(diffs) {
   );
 }
 
-/** One difference, as the `--full` and `--geometry` listings print it. */
 export function formatDiffLine(d) {
   return `  [${d.appearance} ${d.width}px] ${d.route} | ${d.selector} | ${d.property}: ${d.before} -> ${d.after}`;
 }
@@ -565,15 +511,10 @@ function linePrefix(g) {
   return `  [${g.appearance} ${widthList}] ${g.route} | ${elementLabel} | `;
 }
 
-/** One group of identical before and after values. */
 export function formatGroupedLine(g) {
   return `${linePrefix(g)}${g.property}: ${g.before} -> ${g.after} (x${g.count})`;
 }
 
-/**
- * The properties whose summary gives a range, also under a `::before`, `:hover` and the like.
- * Every box below a moved element has its own value here, so one line per pair of values floods.
- */
 const SIZE_PROPERTIES = new Set([
   'width',
   'height',
@@ -583,15 +524,10 @@ const SIZE_PROPERTIES = new Set([
   'grid-template-columns',
 ]);
 
-/** Physical property -> the logical property that shares its line when both changed identically. */
 const LOGICAL_TWIN = { height: 'block-size', width: 'inline-size' };
 
 const PIXELS = /^-?(\d+|\d*\.\d+)px$/;
 
-/**
- * The change in pixels of every value (or grid track) that moved, or null when the two cannot be
- * subtracted: a keyword, a percentage, or a different number of tracks.
- */
 function pixelDeltas(before, after) {
   const b = before.split(' ');
   const a = after.split(' ');
@@ -616,21 +552,12 @@ function describeRange(deltas) {
   return min < 0 && max > 0 ? `${range}, grows and shrinks` : range;
 }
 
-/** What a size group says after its property name. */
 function describeSizeChange(group) {
   const range = describeRange(group.deltas);
   const [first] = group.pairs.values();
   return group.pairs.size === 1 ? `${first[0]} -> ${first[1]} (${range})` : range;
 }
 
-/**
- * The default summary, one string per line.
- *
- * A size property gets one line per route, appearance, element kind and property, with the count
- * and the range of the change. Everything else, and a size value that cannot be subtracted, gets
- * one line per pair of exact values. `height` and `block-size` (and `width` and `inline-size`)
- * share a line only when they differ on the same elements by the same values.
- */
 export function buildSummaryLines(diffs) {
   const groups = new Map();
   for (const d of diffs) {
@@ -671,7 +598,6 @@ export function buildSummaryLines(diffs) {
     }
   }
 
-  // Groups that differ only by physical against logical name, with the same differences inside.
   const identity = (g, name) =>
     [g.route, g.appearance, g.elementKind, g.state, name, ...[...g.members].sort()].join('\0');
   const logical = new Map();
