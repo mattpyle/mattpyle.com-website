@@ -10,7 +10,7 @@ import { skipVerdictMeasure } from '../helpers/verdict-measure.js';
 import { fixChildActivities } from '../helpers/fix-child.js';
 import { installFakeGitHub, type FakeGitHub } from '../helpers/fake-github.js';
 import { DEFECT_FINDING, DEFECT_KEY, ORIGIN } from '../helpers/finding-fixtures.js';
-import { SPELLING_FILES, GOOD, acceptingReviewer, reply } from '../lib/fix-log-fixtures.js';
+import { SPELLING_FILES, GOOD, acceptingReviewer, problems, reply, scriptedModel } from '../lib/fix-log-fixtures.js';
 import { findingStateQuery, findingWorkflow, fixSignal, verdictSignal, type FindingState, type FindingWorkflowInput } from '../../src/workflows/finding.js';
 import {
   awaitPrPreview,
@@ -339,7 +339,39 @@ test('a finding with no checks writes its entry at once, and its merge wait is u
   });
 });
 
+/** The objection that the removal can serve: a whole sentence of the good story. */
+const OBJECTED = { quote: 'One of them had been removed.', rule: 'unsupported', reason: 'No source says it was removed.' };
+
+test('an objection the reviewer keeps is removed by code: the state line names the sentence, and no comment goes on the PR', async () => {
+  const gh = await stage(WITH_BLOCK, PASSING);
+  const model = writer();
+  const review = scriptedModel([problems([OBJECTED]), problems([OBJECTED])]);
+  const acts = activities(model, {
+    draftFixLogEntry: (i: DraftFixLogEntryActivityInput) => draftFixLogEntryWith(i, { send: model.send, review: review.send }),
+  });
+  await scenario(acts, async (handle) => {
+    const state = await until(handle, 'the merge wait after the entry', (s) => merging(1)(s) && !!s.fixLogEntry);
+    const steward = await head();
+    assert.equal(state.fixLogEntry, `${ENTRY_PATH} written as ${steward.slice(0, 7)}; removed 1 sentence the reviewer still objected to: "One of them had been removed." (unsupported)`);
+    assert.doesNotMatch(gh.file(BRANCH, ENTRY_PATH)?.text ?? '', /One of them had been removed/);
+    assert.equal(entryCommits(gh), 1);
+    // The preview test's own comment is there; no other comment, and none about the entry.
+    const comments = gh.pulls[0].comments ?? [];
+    assert.deepEqual(comments.filter((c) => !c.startsWith('<!-- steward:preview-checks -->')), [], 'no comment asks a person to mend a line');
+  });
+});
+
 const failures: Array<{ name: string; over: (gh: FakeGitHub) => Record<string, unknown>; model?: FixLogSend; line: RegExp }> = [
+  {
+    name: 'an objection that code cannot remove, so the entry is withheld',
+    over: () => ({
+      draftFixLogEntry: (i: DraftFixLogEntryActivityInput) => {
+        const ghost = { quote: 'a sentence nobody wrote', rule: 'unsupported', reason: 'No source holds it.' };
+        return draftFixLogEntryWith(i, { send: writer().send, review: scriptedModel([problems([ghost]), problems([ghost])]).send });
+      },
+    }),
+    line: /not written: MP-950: the entry is withheld: no one sentence of the title, lead, story or measure label holds the quote "a sentence nobody wrote"/,
+  },
   {
     name: 'a missing model key',
     over: () => ({}),

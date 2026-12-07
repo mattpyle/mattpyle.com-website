@@ -424,12 +424,17 @@ import { verifyFindingWorkflow } from './verify-finding.js';
  *    (`moved`) or the parent differs, the test's commit stays, and the push is
  *    tested as before. CI still runs on Steward's commit.
  * 3. It never blocks the fix. The draft is bounded at 15 minutes; a missing
- *    key, a refused request and an entry that still fails its checks end it
- *    at once. Whatever stops it is caught, and the run goes on to the merge
- *    wait.
+ *    key, a refused request, an entry that still fails its checks and an
+ *    entry the writer withholds end it at once. Whatever stops it is caught,
+ *    and the run goes on to the merge wait.
  * 4. The brief is read from `master`, never from the PR's head.
- * 5. Review notes go on the PR as one comment. When the comment fails, the
- *    notes stay in `fixLogNotes`.
+ * 5. No person is asked to mend the entry (STW-752). What the reviewer still
+ *    objects to after its last round, code removes sentence by sentence, and
+ *    `fixLogEntry` names each one. When code cannot, the draft throws
+ *    `FixLogEntryWithheld`, `fixLogEntry` says the entry was withheld and
+ *    why, and the fix goes on. No comment goes on the PR. The change issues no
+ *    new command: draft and commit run in the same order, so it needs no
+ *    `patched` marker, and a history recorded before it replays unchanged.
  *
  * **The fix log confirmation** (STW-712, slice 4). On the issue path, when the
  * verify child answers `resolved`, `confirmed` or `reopened`, the run completes
@@ -1160,8 +1165,6 @@ export interface FindingState {
    * written, already on the branch, or why not. Absent before the step ran.
    */
   fixLogEntry?: string | null;
-  /** The reviewer's notes on the entry when their PR comment failed, so a person still reads them. */
-  fixLogNotes?: string[] | null;
   /**
    * How the fix log confirmation after the last verify came out, in one line
    * (STW-712): merged, skipped and why, left open and why, or failed. Absent
@@ -1438,10 +1441,10 @@ const slowFixWriting = wf.proxyActivities<Pick<typeof activities, 'writeFindingF
 // The fix log entry (STW-710). The draft is bounded at 15 minutes in all: 5 for
 // one attempt, 3 attempts, a heartbeat. The model client's own retries are off
 // (`fixLogSend`), and the activity passes its cancellation to each call. A
-// missing key, a refused request, an entry that still fails its checks and a
-// finding with no PR end it at once. Whatever stops it is caught: the step never
-// blocks the fix.
-const FIX_LOG_PERMANENT = [...GITHUB_PERMANENT, 'ModelKeyMissing', 'ModelRequestRefused', 'FixLogEntryInvalid', 'FindingNotInLog', 'FindingMissing', 'FindingMalformed', 'FixLogBriefMissing'];
+// missing key, a refused request, an entry that still fails its checks, an
+// entry its writer withholds (STW-752) and a finding with no PR end it at once.
+// Whatever stops it is caught: the step never blocks the fix.
+const FIX_LOG_PERMANENT = [...GITHUB_PERMANENT, 'ModelKeyMissing', 'ModelRequestRefused', 'FixLogEntryInvalid', 'FixLogEntryWithheld', 'FindingNotInLog', 'FindingMissing', 'FindingMalformed', 'FixLogBriefMissing'];
 const drafting = wf.proxyActivities<Pick<typeof activities, 'draftFixLogEntry'>>({
   taskQueue: QUEUE_FINDINGS,
   startToCloseTimeout: '5 minutes',
@@ -2808,7 +2811,6 @@ async function lifecycle(
   const writeFixLogEntry = async (prUrl: string, measuredSha: string | null): Promise<{ done: boolean; testedSha: string | null }> => {
     state.step = 'writing-fix-log';
     state.fixLogEntry = null;
-    state.fixLogNotes = null;
     try {
       const draft = await drafting.draftFixLogEntry({ repo: input.repo, findingPath: input.findingPath, key: input.key, prUrl });
       if (draft.state === 'exists') {
@@ -2820,13 +2822,15 @@ async function lifecycle(
         key: draft.key,
         path: draft.path,
         text: draft.text,
-        notes: draft.reviewNotes,
       });
-      const notes = draft.reviewNotes.length;
-      const noteLine = notes === 0 ? '' : `; ${notes} review note${notes === 1 ? '' : 's'} ${commit.notes === 'posted' || commit.notes === 'none' ? 'on the PR' : `not posted (${commit.notes})`}`;
-      if (notes > 0 && commit.notes !== 'posted' && commit.notes !== 'none') {
-        state.fixLogNotes = draft.reviewNotes.map((n) => `"${n.quote}" (${n.rule}): ${n.reason}`);
-      }
+      // A result recorded before STW-752 has no `removed`.
+      const removed = draft.removed ?? [];
+      const noteLine =
+        removed.length === 0
+          ? ''
+          : `; removed ${removed.length} sentence${removed.length === 1 ? '' : 's'} the reviewer still objected to: ${removed
+              .map((r) => `"${r.sentence.length > 100 ? `${r.sentence.slice(0, 100)}...` : r.sentence}" (${r.rule})`)
+              .join(', ')}`;
       if (commit.state === 'moved') {
         state.fixLogEntry = `${draft.path} not written: the PR branch moved while it was committed`;
         return { done: false, testedSha: null };

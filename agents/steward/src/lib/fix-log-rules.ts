@@ -30,8 +30,14 @@ export const SLUG_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 export const SLUG_MAX = 70;
 /** A generous bound on the title. The brief's aim of 40 to 65 characters is in the prompt. */
 export const TITLE_MAX = 90;
-/** The brief: a lead under 25 words. */
+/**
+ * The lead's bound for an entry already published: 29 of the 106 on `master` hold a
+ * lead of 20 to 24 words, which the brief once allowed. A new entry's lead meets
+ * {@link SENTENCE_MAX_WORDS} as well.
+ */
 export const LEAD_MAX_WORDS = 24;
+/** The brief, rule 1 of "Rules for every field": a sentence is under 20 words. */
+export const SENTENCE_MAX_WORDS = 19;
 
 export const ENTRIES_PATH = 'src/content/fixes';
 export const entryFile = (key: string): string => `${key.toLowerCase()}.md`;
@@ -311,6 +317,86 @@ export interface RuleFailure {
 const words = (s: string): number => s.trim().split(/\s+/).filter(Boolean).length;
 const OCCURRENCE_LABEL = /\b(occurrences?|copies|instances|count) of\b/i;
 
+/** One sentence of a text: where it sits in the text, and what it says. */
+export interface Sentence {
+  start: number;
+  end: number;
+  text: string;
+}
+
+/** Spans in which a full stop does not end a sentence: inline code and fenced blocks, as same-length filler. */
+function codeMasked(text: string): string {
+  const blank = (m: string): string => m.replace(/[^]/g, 'x');
+  return text.replace(/```[\s\S]*?```/g, blank).replace(/`[^`\n]*`/g, blank);
+}
+
+/** A word that ends in a full stop without ending the sentence. */
+const ABBREVIATION = /(?:^|[\s(])(?:e\.g|i\.e|vs|cf)$/i;
+
+/**
+ * The sentences of a text, with their places in it. A sentence ends at `.`, `!` or `?`
+ * before white space or the end, at a blank line, and before a list item. A full stop
+ * inside a code span, after `e.g.`, `i.e.`, `vs.` or `cf.`, or in a list number does
+ * not end one. A fenced code block is no sentence. Each `text` is
+ * `source.slice(start, end)`, so a caller can cut a sentence out of the source.
+ */
+export function sentences(source: string): Sentence[] {
+  const masked = codeMasked(source);
+  const cuts = new Set<number>([0, source.length]);
+  for (const m of masked.matchAll(/[.!?]+["'”’)\]]*(?=\s|$)/g)) {
+    const end = m.index + m[0].length;
+    const lineStart = masked.lastIndexOf('\n', m.index) + 1;
+    if (m[0] === '.' && /^\s*\d+$/.test(masked.slice(lineStart, m.index))) continue;
+    if (ABBREVIATION.test(masked.slice(lineStart, m.index))) continue;
+    cuts.add(end);
+  }
+  for (const m of masked.matchAll(/\n[ \t]*\n/g)) cuts.add(m.index);
+  for (const m of masked.matchAll(/\n(?=[ \t]*(?:[-*+]|\d+[.)])[ \t])/g)) cuts.add(m.index);
+  const fences = [...source.matchAll(/```[\s\S]*?```/g)].map((m) => [m.index, m.index + m[0].length] as const);
+  for (const [a, b] of fences) {
+    cuts.add(a);
+    cuts.add(b);
+  }
+  const points = [...cuts].sort((a, b) => a - b);
+  const out: Sentence[] = [];
+  for (let i = 0; i + 1 < points.length; i++) {
+    const raw = source.slice(points[i], points[i + 1]);
+    const text = raw.trim();
+    if (!text) continue;
+    const start = points[i] + (raw.length - raw.trimStart().length);
+    if (fences.some(([a, b]) => start >= a && start < b)) continue;
+    out.push({ start, end: start + text.length, text });
+  }
+  return out;
+}
+
+/** The words of a sentence, without a list marker or a heading mark. */
+export function sentenceWords(sentence: string): number {
+  return words(sentence.replace(/^(?:#+|[-*+]|\d+[.)])\s+/, ''));
+}
+
+/** The sentences of 20 words or more in a text. */
+export function longSentences(text: string): Array<Sentence & { words: number }> {
+  return sentences(text)
+    .map((s) => ({ ...s, words: sentenceWords(s.text) }))
+    .filter((s) => s.words > SENTENCE_MAX_WORDS);
+}
+
+/**
+ * The writer's prose fields, by name: the title, the lead, the story and the measure's
+ * label. The rule of sentence length reads them, and the removal of an objected
+ * sentence cuts from them. Measure values and a specimen's text quote the site.
+ */
+function proseFields(data: Record<string, any>, story: string): Array<[string, string]> {
+  const out: Array<[string, string]> = [
+    ['title', String(data.title ?? '')],
+    ['lead', String(data.lead ?? '')],
+    ['story', story],
+  ];
+  for (const m of Array.isArray(data.measures) ? data.measures : []) out.push(['measure label', String(m?.label ?? '')]);
+  return out;
+}
+
 /** Every prose string a writer supplied, for the dash and forbidden-string rules. */
 function writtenStrings(data: Record<string, any>, story: string): string[] {
   const out = [String(data.title ?? ''), String(data.lead ?? ''), story];
@@ -407,6 +493,15 @@ export function checkEntry(fileText: string, taken: Taken, options: { newEntry?:
   }
 
   const measures = Array.isArray(data.measures) ? data.measures : [];
+  // For a draft only: 81 of the 106 entries published before this rule hold a sentence of 20 words or more. A
+  // measure's values and a specimen's text quote the site, so only the prose fields count.
+  if (options.newEntry) {
+    for (const [field, text] of proseFields(data, story)) {
+      for (const s of longSentences(text)) {
+        fail('sentence-length', `the ${field} holds a sentence of ${s.words} words, and the brief asks for under 20: "${s.text}"`);
+      }
+    }
+  }
   if (measures.length > 1) fail('one-measure', 'the entry holds more than one measure; choose the one a reader cares about most');
   if (measures.length > 0 && data.text) fail('one-form', 'the entry holds both measures and changed text; hold one');
   if (measures.length === 0 && !data.text) fail('one-form', 'the entry holds neither measures nor changed text; hold one');

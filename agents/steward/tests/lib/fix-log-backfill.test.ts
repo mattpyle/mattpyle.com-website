@@ -197,21 +197,42 @@ test('a run that writes needs the model, and the credential check names what is 
   assert.equal(backfillCredentialRefusal({ STEWARD_GITHUB_APP_ID: '1', STEWARD_GITHUB_APP_PRIVATE_KEY: 'k' }, true), null);
 });
 
-test('a draft the reviewer still objects to is committed, and its notes are listed in the pull request body', async () => {
+test('a draft the reviewer still objects to is committed without the sentence, and the pull request body lists it', async () => {
   const w = world(THREE);
   const note = { quote: 'One of them had been removed.', rule: 'unsupported', reason: 'No source says it was removed; searched the finding and PR #910 for "removed".' };
   const review = scriptedModel([problems([note]), problems([note]), { text: JSON.stringify({ verdict: 'accept' }), usage: { inputTokens: 50, outputTokens: 5 } }]);
   const model = scriptedModel([titled('The first finding left a stale line on the page'), titled('The first finding left a stale line on the page'), reply(GOOD)]);
   const report = await runFixLogBackfill(options(), { github: github(w), send: model.send, review: review.send, print: () => {} });
-  assert.deepEqual(report.drafted.map((d) => [d.key, d.reviewNotes.length]), [['MP-10', 1], ['MP-11', 0]]);
-  assert.equal(w.writes.length, 2, 'the noted draft is committed, not thrown away');
+  assert.deepEqual(report.drafted.map((d) => [d.key, d.removed.length]), [['MP-10', 1], ['MP-11', 0]]);
+  assert.equal(w.writes.length, 2, 'the draft is committed, not thrown away');
+  const written = w.files.get(`${SITE}@${BACKFILL_BRANCH}:src/content/fixes/mp-10.md`) ?? '';
+  assert.match(written, /^title: The first finding left a stale line on the page$/m);
+  assert.doesNotMatch(written, /One of them had been removed/);
   const body = w.opened[0].body;
   assert.match(body, /\| `mp-10\.md` \| 2 \| 2 \| 1 \|/);
-  assert.match(body, /## Review notes/);
+  assert.match(body, /## Removed sentences/);
   assert.match(body, /### `mp-10\.md`\n\n1\. "One of them had been removed\." \(unsupported\): No source says it was removed; searched the finding/);
   assert.doesNotMatch(body, /### `mp-11\.md`/);
+  assert.doesNotMatch(body, /Read and mend|Review notes/);
 });
 
+test('a withheld entry is skipped and listed in the report, and the run goes on', async () => {
+  const w = world(THREE);
+  const ghost = { quote: 'a sentence nobody wrote', rule: 'unsupported', reason: 'No source holds it.' };
+  const review = scriptedModel([problems([ghost]), problems([ghost]), { text: JSON.stringify({ verdict: 'accept' }), usage: { inputTokens: 50, outputTokens: 5 } }]);
+  const model = scriptedModel([reply(GOOD), reply(GOOD), reply({ ...GOOD, title: 'The second finding left a stale line on its page' })]);
+  const lines: string[] = [];
+  const report = await runFixLogBackfill(options(), { github: github(w), send: model.send, review: review.send, print: (l) => lines.push(l) });
+  assert.deepEqual(report.withheld.map((x) => x.key), ['MP-10']);
+  assert.deepEqual(report.withheld[0].notes, [ghost]);
+  assert.match(report.withheld[0].reason, /the entry is withheld: no one sentence/);
+  assert.deepEqual(report.failed, [], 'a withheld entry is not a failure');
+  assert.deepEqual(report.drafted.map((d) => d.key), ['MP-11']);
+  assert.equal(w.writes.length, 1, 'nothing is committed for the withheld entry');
+  assert.ok(lines.some((l) => l.includes('MP-10: withheld.')), lines.join('\n'));
+  assert.match(w.opened[0].body, /Withheld, the reviewer's objections could not be removed: MP-10\./);
+  assert.deepEqual(report.usage.writer, { inputTokens: 300, outputTokens: 60 }, 'its tokens are counted');
+});
 test('a credential failure stops the run at once and lists the entries not tried', async () => {
   const { ApplicationFailure } = await import('@temporalio/activity');
   const findings = [...THREE.slice(0, 2), { key: 'MP-15', slug: 'mp-15-thing', status: 'resolved', pr: 915, merged: true }];
@@ -260,7 +281,7 @@ test('a credential failure stops the run at once and lists the entries not tried
   assert.deepEqual(report.drafted.map((d) => d.key), ['MP-11', 'MP-15']);
 });
 
-test('a review note escapes its backslashes before its pipes, and keeps to one line', async () => {
+test('a removed sentence escapes its backslashes before its pipes, and keeps to one line', async () => {
   const { noteText } = await import('../../src/lib/fix-log-backfill.js');
   const bs = String.fromCharCode(92);
   assert.equal(noteText(`a${bs}|b`), `a${bs}${bs}${bs}|b`, 'the backslash is escaped, then the pipe');
@@ -268,12 +289,14 @@ test('a review note escapes its backslashes before its pipes, and keeps to one l
   assert.equal(noteText('one\r\ntwo\nthree'), 'one two three');
 
   const w = world(THREE);
+  const sentence = `Paths like C:${bs}path | piped appear.`;
   const note = { quote: `C:${bs}path | piped`, rule: 'unsupported', reason: `no source holds ${bs}| here` };
   const review = scriptedModel([problems([note]), problems([note]), { text: JSON.stringify({ verdict: 'accept' }), usage: { inputTokens: 1, outputTokens: 1 } }]);
-  const model = scriptedModel([reply(GOOD), reply(GOOD), reply({ ...GOOD, title: 'The second finding left a stale line on its page' })]);
+  const withPaths = reply({ ...GOOD, story: `${sentence}\n\nOne of them had been removed.` });
+  const model = scriptedModel([withPaths, withPaths, reply({ ...GOOD, title: 'The second finding left a stale line on its page' })]);
   await runFixLogBackfill(options(), { github: github(w), send: model.send, review: review.send, print: () => {} });
   assert.ok(
-    w.opened[0].body.includes(`1. "C:${bs}${bs}path ${bs}| piped" (unsupported): no source holds ${bs}${bs}${bs}| here`),
+    w.opened[0].body.includes(`1. "Paths like C:${bs}${bs}path ${bs}| piped appear." (unsupported): no source holds ${bs}${bs}${bs}| here`),
     w.opened[0].body,
   );
 });

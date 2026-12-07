@@ -2110,7 +2110,6 @@ finding
       }
       if (state.fixLogEntry) console.log(`${at}fix log entry: ${state.fixLogEntry}`);
       if (state.fixLogConfirm) console.log(`${at}fix log confirmation: ${state.fixLogConfirm}`);
-      for (const note of state.fixLogNotes ?? []) console.log(`${at}  review note: ${note}`);
       if (state.retestRequested) console.log(`${at}retest: asked for; the next preview test starts now`);
       if (state.verdictMeasure) console.log(`${at}measured at verdict: ${state.verdictMeasure}`);
       const waiting = waitingReasonLine(state);
@@ -2927,8 +2926,12 @@ fixLog
       console.log(`\n  The run stopped at ${report.stopped}\n  Mend the credential and run it again; it resumes from the branch.\n`);
       process.exit(1);
     }
+    if (report.withheld.length > 0) {
+      const many = report.withheld.length > 1;
+      console.log(`\n  ${report.withheld.length} entr${many ? 'ies' : 'y'} withheld, the reviewer's objections could not be removed: ${report.withheld.map((w) => w.key).join(', ')}. Nothing was committed for ${many ? 'them' : 'it'}.\n`);
+    }
     if (report.failed.length > 0) {
-      console.log(`\n  ${report.failed.length} draft${report.failed.length === 1 ? '' : 's'} failed: ${report.failed.map((f) => f.key).join(', ')}. A second run retries them.\n`);
+      console.log(`\n  ${report.failed.length} draft${report.failed.length === 1 ? '' : 's'} failed:${report.failed.map((f) => f.key).join(', ')}. A second run retries them.\n`);
       process.exit(1);
     }
   });
