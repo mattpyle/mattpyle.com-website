@@ -28,7 +28,7 @@ def test_default_model_is_deepseek():
     [
         ("deepseek:deepseek-v4-flash", "deepseek-v4-flash"),
         ("google:gemini-3.5-flash", "google-gemini-3-5-flash"),
-        ("anthropic:claude-sonnet-5", "anthropic-claude-sonnet-5"),
+        ("anthropic:claude-sonnet-5-5", "anthropic-claude-sonnet-5-5"),
         ("some/model:with spaces", "some-model-with-spaces"),
     ],
 )

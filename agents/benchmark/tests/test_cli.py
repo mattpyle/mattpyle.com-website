@@ -29,7 +29,7 @@ def no_provider_keys(monkeypatch, tmp_path):
     [
         ("deepseek:deepseek-v4-flash", "DEEPSEEK_API_KEY"),
         ("google:gemini-3.5-flash", "GOOGLE_API_KEY"),
-        ("anthropic:claude-sonnet-5", "ANTHROPIC_API_KEY"),
+        ("anthropic:claude-sonnet-5-5", "ANTHROPIC_API_KEY"),
     ],
 )
 def test_missing_key_exits_two_and_names_the_right_key(

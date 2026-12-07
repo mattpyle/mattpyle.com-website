@@ -10,23 +10,10 @@ import { log } from './logger.js';
 /** Spec §13: one place controls model and max_tokens. */
 export const LLM_SETTINGS = {
   model: MODEL,
-  /**
-   * A backstop against a runaway response, not a budget.
-   *
-   * `max_tokens` is a ceiling, not a reservation — billing follows tokens
-   * actually generated, so a high value costs nothing until output genuinely
-   * grows. And `sendRubricRequest` **throws** on `stop_reason === 'max_tokens'`
-   * rather than degrading, which makes a low value a failure mode instead of a
-   * safety valve.
-   *
-   * It sat at 4000 from the first build, and that number started shaping
-   * decisions it had no business shaping: a proposal to raise the
-   * eprime-alternatives suggestion count was argued down to ~25 on a token
-   * calculation derived entirely from this constant. Raised to 16000, which is
-   * still far below what the configured model will emit and still catches a
-   * genuinely runaway generation.
-   */
-  maxTokens: 16000,
+  // platform: thinking counts toward max_tokens.
+  maxTokens: 24_000,
+  thinking: { type: 'adaptive' },
+  effort: 'medium',
 } as const;
 
 export interface LoadedRubric {
@@ -281,12 +268,16 @@ function defaultSend(system: string) {
       );
     }
     const client = new Anthropic();
-    const response = await client.messages.create({
-      model: LLM_SETTINGS.model,
-      max_tokens: LLM_SETTINGS.maxTokens,
-      system,
-      messages,
-    });
+    const response = await client.messages
+      .stream({
+        model: LLM_SETTINGS.model,
+        max_tokens: LLM_SETTINGS.maxTokens,
+        thinking: LLM_SETTINGS.thinking,
+        output_config: { effort: LLM_SETTINGS.effort },
+        system,
+        messages,
+      })
+      .finalMessage();
 
     log.info(
       {
@@ -297,6 +288,12 @@ function defaultSend(system: string) {
       },
       'llm call complete',
     );
+
+    if (response.stop_reason === 'refusal') {
+      throw new Error(
+        `The model refused the review request (stop_reason "refusal", category: ${response.stop_details?.category ?? 'none given'}).`,
+      );
+    }
 
     if (response.stop_reason === 'max_tokens') {
       throw new Error(

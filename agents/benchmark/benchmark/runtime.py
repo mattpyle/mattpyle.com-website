@@ -90,7 +90,7 @@ def required_provider_key(model: str) -> tuple[str, str | None]:
     """The key one model needs, and its value if the environment has it.
 
     The requirement follows the model string's provider prefix (Pydantic AI model strings, e.g.
-    `deepseek:deepseek-v4-flash`, `google:gemini-3.5-flash`, `anthropic:claude-sonnet-5`).
+    `deepseek:deepseek-v4-flash`, `google:gemini-3.5-flash`, `anthropic:claude-sonnet-5-5`).
     Switching models is that one string; nothing else in the rig names a provider.
     """
     if model.startswith("deepseek"):
