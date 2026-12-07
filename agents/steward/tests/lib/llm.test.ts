@@ -53,11 +53,11 @@ test('the review call states its thinking and effort, and neither call sends a s
 test('a refused review fails naming the refusal', async (t) => {
   fakeModel(t, { content: [], stop_reason: 'refusal', stop_details: { type: 'refusal', category: 'cyber', explanation: null } });
 
-  await assert.rejects(review(), /refused the review request (stop_reason "refusal", category: cyber)/);
+  await assert.rejects(review(), /refused the review request \(stop_reason "refusal", category: cyber\)/);
 });
 
 test('a review that stops at max_tokens fails naming the limit', async (t) => {
   fakeModel(t, { stop_reason: 'max_tokens' });
 
-  await assert.rejects(review(), /hit max_tokens (20000)/);
+  await assert.rejects(review(), /hit max_tokens \(20000\)/);
 });
