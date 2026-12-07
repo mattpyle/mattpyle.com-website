@@ -2,7 +2,7 @@ import { entryFileText, type FindingFacts } from './fix-log-rules.js';
 import { parseFrontmatter } from './frontmatter.js';
 
 /**
- * The fix log confirmation (STW-712, slice 4 of the fix log writer). After
+ * The fix log confirmation. After
  * production verifies a fix, Steward completes the entry on `master` with what is
  * only true after the merge, in a pull request it merges itself. Pure: the
  * activities in `activities/fix-log-confirm.ts` fetch, and these functions decide.
@@ -12,7 +12,7 @@ import { parseFrontmatter } from './frontmatter.js';
  * (`title`, `slug`, `lead`, `measures`, `text`, the story) and every other fact
  * stay as they are on `master`, so a person's edit to them is never overwritten.
  *
- * Since STW-768 `findingWorkflow` opens no confirmation for a new run; only a
+ * `findingWorkflow` opens no confirmation for a new run; only a
  * history that recorded one replays it. {@link addAttemptChange} and
  * {@link confirmationDiffRefusal} serve the later attempt's facts update, which
  * rides in that attempt's own fix pull request.
@@ -117,7 +117,7 @@ export function confirmEntry(entryText: string, input: ConfirmInput): ConfirmedE
 export type AttemptChange = { state: 'added'; text: string } | { state: 'listed' };
 
 /**
- * The entry with a later attempt's pull request added to `changes` (STW-768): a
+ * The entry with a later attempt's pull request added to `changes`: a
  * reopened finding fixed again, whose branch already holds the entry from
  * `master`. Facts only: the pull request's number, title and opening time go
  * after the listed ones, and every other key and the story stay as they are, so

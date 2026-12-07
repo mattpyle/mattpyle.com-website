@@ -13,10 +13,10 @@ import type {
 } from '../activities/fix-attempt.js';
 
 /**
- * A fix attempt (STW-756): one fix for one finding, in three activities.
+ * A fix attempt: one fix for one finding, in three activities.
  *
  * 0. **The base check** (`fixBaseCheck`) on `steward-findings`, behind the
- *    marker `fix-attempt-base-check` (STW-763): Work's gate, then whether CI
+ *    marker `fix-attempt-base-check`: Work's gate, then whether CI
  *    passed "Site tests & astro check" on the head of `master`. Temporal retries
  *    it every ten minutes for up to three days while `master` is red or has no
  *    result ({@link FIX_BASE_CHECK_OPTIONS}); the workflow has no timer loop.
@@ -29,7 +29,7 @@ import type {
  * 2. **Publish** (`fixPublish`) on `steward-findings`: it opens the pull
  *    request for that branch. A failed Publish never runs Work again.
  *
- * **The loop's fixer** (STW-762). `findingWorkflow` starts it for each fix
+ * **The loop's fixer**. `findingWorkflow` starts it for each fix
  * attempt. Work's gate is the loop's (`attemptRefusal`, with `afterPr` for a new
  * attempt after a merged fix or a re-cut), and the pull request is ready for
  * review with the finding's title. The mode reaches Work and the base check as
@@ -37,7 +37,7 @@ import type {
  * that an earlier build recorded, which has neither field, keeps its meaning
  * (determinism rule 3).
  *
- * **The proof mode is gone** (card STW-756, point 5.18). The `fix-proof` verb
+ * **The proof mode is gone**. The `fix-proof` verb
  * set `proof: true` on the input, which gave the hand-start gate and a draft
  * pull request named as a proof. The closed proof runs still hold that field;
  * this code reads past it. Both modes scheduled the same activities, the base
@@ -52,7 +52,7 @@ import type {
  * `fix-attempt-proof-pre-base-check.bin` in `tests/workflows/replay.test.ts`
  * holds a run from before it.
  *
- * Every ending (card STW-756, point 3) comes back as a result with a named
+ * Every ending comes back as a result with a named
  * `outcome`, except a fault, which fails this workflow, and a cancel, which
  * ends it cancelled once Work has cleaned up. Nothing here starts a new attempt
  * by itself.
@@ -70,11 +70,10 @@ const QUEUE_FINDINGS = 'steward-findings';
 const WORK_FAULT_TYPES = ['KeyMissing', 'KeyRejected', 'SudoRefused', 'ChangesUnreadable'];
 
 /**
- * Work's options. Each value's basis (the STW-757 read-back, accepted on
- * 2026-12-05):
+ * Work's options. Each value's basis:
  *
  * - **60 minutes start-to-close.** The three measured parts took 173 s without
- *   `look` (record STW-755). The parts' own bounds sum to 59 minutes
+ *   `look`. The parts' own bounds sum to 59 minutes
  *   (`PART_BOUNDS_MS`), so each ends first with its own name; this catches a
  *   hang outside them.
  * - **60 seconds heartbeat timeout.** A timer in the worker heartbeats every
@@ -105,20 +104,20 @@ export const FIX_WORK_OPTIONS = {
 } satisfies ActivityOptions;
 
 /**
- * The marker on the base check. A history without it is a run from before
- * STW-763: it went straight to Work, read the head of the default branch in
+ * The marker on the base check. A history without it is a run from before the
+ * base check: it went straight to Work, read the head of the default branch in
  * Work, and its result has no `base`.
  */
 export const FIX_BASE_CHECK_PATCH = 'fix-attempt-base-check';
 
 /**
- * The base check's options (card STW-756, point 5.16, item 3). This is
+ * The base check's options (item 3). This is
  * Temporal's infrequent polling by an activity's retries
  * (`/design-patterns/polling`): a fixed interval and nothing in the history.
  *
  * - **Ten minutes, a coefficient of 1, no limit on attempts.** The CI job took
  *   77 and 86 seconds on the last two pushes to `master`, so a result pending
- *   at one read is known at the next. Of eight pushes read on 2026-12-05, two
+ *   at one read is known at the next. Of eight pushes measured, two
  *   were red, and the next green push came 14 and 77 minutes later.
  * - **Three days schedule-to-close.** It covers a weekend. The server schedules
  *   no retry past it, so the wait can end one interval early. About 430 reads,
@@ -169,7 +168,7 @@ export interface FixAttemptInput {
 export type FixAttemptOutcome = 'pull-request' | 'checks-failed' | 'refused' | 'no-change' | 'agent-failed' | 'publish-refused' | 'base-red';
 
 /**
- * What the base check found (STW-763). Null on a run whose history has no base
+ * What the base check found. Null on a run whose history has no base
  * check; absent on a result an earlier build recorded.
  */
 export interface FixAttemptBase {
@@ -260,7 +259,7 @@ export async function runFixAttempt(input: FixAttemptInput, steps: FixAttemptSte
   const workflowId = wf.workflowInfo().workflowId;
   const mode = { loop: true as const, ...(input.afterPr ? { afterPr: input.afterPr } : {}) };
 
-  // The base check (STW-763). A history from before it has no marker and goes straight to Work.
+  // The base check. A history from before it has no marker and goes straight to Work.
   let base: FixAttemptBase | null = null;
   if (wf.patched(FIX_BASE_CHECK_PATCH)) {
     let checked: FixBaseCheckResult;

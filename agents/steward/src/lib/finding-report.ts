@@ -44,7 +44,7 @@ export interface RunFacts {
   issueUrl: string | null;
   /** The last fix attempt's PR. */
   prUrl: string | null;
-  /** True when the last fix attempt ran as a `fixAttemptWorkflow` child (STW-762). */
+  /** True when the last fix attempt ran as a `fixAttemptWorkflow` child. */
   viaChild: boolean;
   /** True while that child has started and not yet closed. */
   childInFlight: boolean;

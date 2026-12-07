@@ -49,7 +49,7 @@ import { withoutAgentSection } from './fix-attempt.js';
  * draft runs the checks and the review again: at most {@link FIX_LOG_REVIEW_ROUNDS}
  * reviews.
  *
- * WHAT THE REVIEWER STILL OBJECTS TO (STW-752). No person mends an entry afterwards. A
+ * WHAT THE REVIEWER STILL OBJECTS TO. No person mends an entry afterwards. A
  * draft the reviewer still objects to at the bound, or the last passing draft when the
  * corrected one cannot pass the checks, goes to {@link removeObjected}: code deletes each
  * whole sentence of a prose field that holds a problem's quote verbatim. Code, not a model
@@ -113,7 +113,6 @@ export interface ReviewProblem {
 export interface RemovedSentence {
   /** The prose field it stood in: `title`, `lead`, `story` or `measure label`. */
   field: string;
-  /** The whole sentence, as it stood. */
   sentence: string;
   /** The reviewer's problem that named it. */
   quote: string;
@@ -257,7 +256,7 @@ function sources(input: DraftFixLogEntryInput): string[] {
     '',
     `## The fix pull request: #${input.pr.number} ${input.pr.title}`,
     '',
-    // The agent's own account is not evidence for a public entry (STW-763): both prompts read the body through here.
+    // The agent's own account is not evidence for a public entry: both prompts read the body through here.
     withoutAgentSection(input.pr.body).trim() || '(no body)',
     '',
     '## Its diff',
@@ -530,7 +529,6 @@ export async function draftFixLogEntry(input: DraftFixLogEntryInput, deps: Draft
   const usage: DraftUsage = { writer: { inputTokens: 0, outputTokens: 0 }, reviewer: { inputTokens: 0, outputTokens: 0 } };
   let attempts = 0;
 
-  /** The entry's data and file text for the writer's fields. */
   const build = (w: ModelWriting): { data: Record<string, unknown>; text: string } => {
     const data = entryData(facts, pr, {
       title: w.title.trim(),

@@ -28,7 +28,7 @@ import {
  * The MCP surface over `auditSiteWorkflow` (hosted-mcp-stage-1 card).
  *
  * One tool and three resources, and no read mirror of the site's own content —
- * that was dropped from the arc on 2026-08-11, because WebMCP and the site's
+ * that was dropped, because WebMCP and the site's
  * existing agent surfaces already serve it. The product here is the audit.
  *
  * **The shape this exists to prove.** `audit_site` starts a workflow and returns

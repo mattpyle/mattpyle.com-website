@@ -24,7 +24,7 @@ type DeterministicTellCategory =
 const DETERMINISTIC_TELL_LIST = DETERMINISTIC_TELLS as readonly DeterministicTellCategory[];
 
 /**
- * The free, deterministic corpus scan (spec §9.2 amendment 2026-07-21 (7)).
+ * The free, deterministic corpus scan (spec §9.2, amendment 7).
  *
  * Everything in this file runs the pure counters from `lib/tells.ts` directly
  * against the content tree on disk. **No LLM call, no Anthropic client
@@ -42,7 +42,7 @@ export interface CorpusScanRow {
   slug: string;
   /**
    * From the existing `reviews/_study/` archive when a piece has one (the
-   * corrected labels — spec §9.2, 2026-07-21 (5)). `'unlabelled'` for a
+   * corrected labels — spec §9.2, amendment 5). `'unlabelled'` for a
    * corpus file that has never been through `steward score`; the scan still
    * counts it; it just has no known ground truth to group by.
    */
@@ -76,7 +76,7 @@ async function collectionSlugs(collection: Collection): Promise<string[]> {
  */
 export async function scanCorpusDeterministic(): Promise<CorpusScanRow[]> {
   // Provenance ground truth already lives in reviews/_study/ (assigned by
-  // Matt via `--provenance` at score time, corrected 2026-07-21 (5)). Read
+  // Matt via `--provenance` at score time, corrected under amendment 5). Read
   // once and matched by collection+slug — reading it is not scoring it.
   const studyPieces = await loadAll();
   const provenanceOf = new Map<string, string>();

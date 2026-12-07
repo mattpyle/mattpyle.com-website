@@ -11,7 +11,7 @@ import { VERDICT_WRITE_FAILED, verdictUpdate, type VerdictRecorded } from '../wo
  * {@link sendFindingVerdict}, so the page and the verbs send one payload and
  * read one result.
  *
- * The verdict goes as the `record-verdict` Update (STW-636). The run's
+ * The verdict goes as the `record-verdict` Update. The run's
  * validator refuses a verdict it cannot take, and the Update returns after the
  * run has written the verdict, so one call carries the answer and nothing here
  * polls. The `verdict` Signal stays for `steward finding fix` and for the

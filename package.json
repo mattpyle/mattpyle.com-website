@@ -40,6 +40,7 @@
     "posttest": "node scripts/check-updated-date.mjs",
     "test:steward": "npm test --workspace @mattpyle/steward",
     "check:steward": "npm run typecheck --workspace @mattpyle/steward",
+    "lint:steward": "npm run lint --workspace @mattpyle/steward",
     "validate:sitemap": "node scripts/validate-sitemap.mjs",
     "validate:content": "node scripts/validate-content-references.mjs"
   },

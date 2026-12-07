@@ -189,8 +189,7 @@ export const MODEL = process.env.STEWARD_MODEL ?? 'claude-sonnet-4-6';
 
 /**
  * The model that drafts a fix log entry (`lib/fix-log-draft.ts`). Its own setting, not
- * `MODEL`. It defaults to `claude-sonnet-5-5`, chosen on 2026-11-27 after the second
- * backfill ran on Opus with a review pass beside the writer. `acceptsTemperature` in
+ * `MODEL`. It defaults to `claude-sonnet-5-5`. `acceptsTemperature` in
  * `lib/llm.ts` still gates the temperature, so none is sent to it.
  */
 export const FIX_LOG_MODEL = process.env.STEWARD_FIX_LOG_MODEL || 'claude-sonnet-5-5';
@@ -198,7 +197,7 @@ export const FIX_LOG_MODEL = process.env.STEWARD_FIX_LOG_MODEL || 'claude-sonnet
 /**
  * The model Claude Code runs a fix on (`activities/fix-attempt.ts`). Its own
  * setting, not `MODEL`, which is the review model. It defaults to
- * `claude-opus-5-5`, the model record STW-755 measured a fix on. Work reads it
+ * `claude-opus-5-5`. Work reads it
  * when it runs, and its result records the model Claude Code reports.
  */
 export const FIX_MODEL = process.env.STEWARD_FIX_MODEL || 'claude-opus-5-5';
@@ -308,7 +307,7 @@ export const QUEUE_FINDINGS = 'steward-findings';
 export const QUEUE_FINDINGS_WATCH = 'steward-findings-watch';
 
 /**
- * `runFindingChecks`' own queue (STW-716): the findings workflows schedule
+ * `runFindingChecks`' own queue: the findings workflows schedule
  * their browser checks here, the preview test and the verdict measurement in
  * `findingWorkflow`, the verify in `verifyFindingWorkflow` and the daily
  * recheck in `recheckFindingsWorkflow`. A check can run Chromium for up to 15
@@ -326,7 +325,7 @@ export const QUEUE_FINDINGS_WATCH = 'steward-findings-watch';
 export const QUEUE_FINDINGS_CHECKS = 'steward-findings-checks';
 
 /**
- * The fix queue (STW-756): `fixWork` alone, one at a time, on the hosted
+ * The fix queue: `fixWork` alone, one at a time, on the hosted
  * worker. No workflow bundle: `fixAttemptWorkflow` runs on `steward-findings`
  * and schedules Work here, so a fix that runs for many minutes never holds a
  * findings slot. Publish runs on `steward-findings`.
@@ -387,9 +386,8 @@ export const LOCAL_WORKER_QUEUES: readonly string[] = localWorkerQueues(IS_TEMPO
  * 1.5/1.6, and `scorecard-audit.ts`'s `AUDIT_CONCURRENCY` docblock is where the
  * evidence lives. That constant serialises the pages *inside one workflow*;
  * nothing serialised anything *across* workflows until this option existed, so
- * two workflows could do what one workflow is forbidden to do. Measured twice on
- * 2026-08-15 while verifying the public deep tier: two deep audits started
- * seconds apart through `/mcp` both rendered at once.
+ * two workflows could do what one workflow is forbidden to do. Two deep audits
+ * started seconds apart through `/mcp` both rendered at once.
  *
  * **The accepted cost.** This is a worker-wide cap, so every activity on
  * `steward-audit` serialises — one run's cheap fetch checks can wait behind
@@ -463,8 +461,7 @@ export const HOSTED_FINDINGS_WATCH_ACTIVITY_CONCURRENCY = 1;
 /**
  * How many fixes the hosted worker runs at once. One: the clone, its install
  * and its checks share one directory and one `fixer` user, and Work's cleanup
- * stops every `fixer` process. The cap is what makes that cleanup safe
- * (card STW-756, point 2).
+ * stops every `fixer` process. The cap is what makes that cleanup safe.
  */
 export const HOSTED_FIX_ACTIVITY_CONCURRENCY = 1;
 
@@ -528,7 +525,7 @@ export const SCORECARD_ARCHIVE_REL = 'agents/steward/reviews/_scorecard';
 /**
  * The branch `archiveScorecardRun` appends to.
  *
- * Since STW-614 (2026-11-15) a run that publishes commits its archive record in
+ * A run that publishes commits its archive record in
  * its own pull request, which Steward merges, and does not touch this branch.
  * The branch is the route for the runs that open no run-log pull request: a
  * manual no-op, a night where every page failed, and a mixed-Lighthouse-version
@@ -599,8 +596,8 @@ export const ENABLE_AI_TELLS = false;
  * cite the line they fired on, so a wrong one is disproved in two seconds. The
  * composite `aiLikenessScore` is the part that failed validation (§9.2), and it
  * stays behind `--ai-tells` with the warning attached to it. Keeping one switch
- * over both is what created the deadlock the re-validation has sat in since
- * 2026-07-21: it needs archived corpus data and the switch produced none.
+ * over both created the deadlock the re-validation sits in: it needs archived
+ * corpus data and the switch produced none.
  *
  * Resolved by the CLI into the workflow **input**, never read in the workflow —
  * design rule 10. It decides whether an activity runs.

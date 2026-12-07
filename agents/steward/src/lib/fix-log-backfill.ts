@@ -32,7 +32,7 @@ import type { FixLogSend } from './llm.js';
  * THE REVIEW. Each draft is reviewed by a second model pass (`fix-log-draft.ts`). What
  * the reviewer still objects to, code removes sentence by sentence, and the pull request
  * body lists each removed sentence per entry. When code cannot remove it, the entry is
- * withheld (STW-752): nothing is committed for it, the run goes on, and the report and
+ * withheld: nothing is committed for it, the run goes on, and the report and
  * the pull request body list it. A second run drafts a withheld entry again.
  *
  * A CREDENTIAL FAILURE STOPS THE RUN. A missing model key or a 401 fails every entry the
@@ -92,7 +92,6 @@ export interface BackfillDrafted {
   slug: string;
   attempts: number;
   reviewRounds: number;
-  /** The sentences code removed because the reviewer still objected to them. */
   removed: RemovedSentence[];
   usage: DraftUsage;
   commit?: string;
@@ -190,7 +189,6 @@ export function isCredentialFailure(err: unknown): boolean {
 /** Note text on one line, with its backslashes escaped first and then its pipes, so markdown shows it as written. */
 export const noteText = (s: string): string => s.replace(/\r?\n/g, ' ').replace(/\\/g, '\\\\').replace(/\|/g, '\\|');
 
-/** The sentences code removed because the reviewer still objected to them, per entry. */
 function removedSection(drafted: BackfillDrafted[]): string[] {
   const noted = drafted.filter((d) => d.removed.length > 0);
   if (noted.length === 0) return [];

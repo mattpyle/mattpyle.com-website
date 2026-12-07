@@ -7,11 +7,10 @@ import { defaultBranch, git } from './git.js';
  *
  * **Why this exists.** Steward reads the draft from the author's checkout and
  * builds it in a worktree reset to a commit that has never seen it (design rule
- * 3). Until 2026-09-04 both the build-audit overlay and the publish commit
- * carried exactly one file, the markdown — so the first post with a hero image
- * failed `build_audit` (review `5372eb620069`), and a post whose review needed
- * `steward dict-add` opened a PR whose spellcheck ran against the old
- * dictionary (PR 218). Both are the same defect: anything the post needs that
+ * 3). The build-audit overlay and the publish commit must carry more than the
+ * markdown: a post with a hero image fails `build_audit` without its image, and
+ * a post whose review needed `steward dict-add` opens a PR whose spellcheck runs
+ * against the old dictionary. Both are the same defect: anything the post needs that
  * is not the post has to travel with it.
  *
  * One resolver names that set; the overlay, the publish commit and `steward

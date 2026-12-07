@@ -233,9 +233,7 @@ export async function startStack(): Promise<RunningStack> {
 
   const { binary, args } = tsxCommand('src/worker.ts');
   const stewardDir = path.join(REPO_ROOT, 'agents', 'steward');
-  // Built from the constants, not written out. This line said "steward-light,
-  // steward-heavy" from the moment `worker.ts` gained the audit queue until
-  // 2026-08-15, so `steward up` under-reported what it was actually serving —
+  // Built from the constants, not written out: a hand-written list under-reported the audit queue,
   // which reads as "the audit queue is hosted-only" and is the opposite of true.
   console.log(`  starting worker (queues: ${LOCAL_WORKER_QUEUES.join(', ')})`);
   const worker = spawn(binary, args, {

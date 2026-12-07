@@ -247,7 +247,7 @@ export async function cleanupPublishedTwin(input: CleanupInput): Promise<Cleanup
 
   // --- Guard 1b: everything else riding the publish commit ------------------
   //
-  // The post has not been the only file the publish carries since 2026-09-04:
+  // The post is not the only file the publish carries:
   // its asset folder, the `public/` files it names, `cspell.shared.yaml` when it
   // changed all ride the same commit.
   // Every one of them is an

@@ -459,8 +459,8 @@ export interface AuditSetGuardResult {
  * (the CLI drops empty entries, and an empty list falls back to the sitemap).
  *
  * This guard counts URLs, before the fan-out. It cannot see a run that resolves
- * every URL and then audits none of them, as every night of the 2026-09-27
- * chromedriver outage did. That case is guarded after the fan-out, at the
+ * every URL and then audits none of them, as every night of a chromedriver
+ * outage did. That case is guarded after the fan-out, at the
  * workflow's step 3: zero `ok` pages is a `no-op` with no run-log PR, and
  * `scorecardRunShape` fails the run's health ping.
  */
@@ -655,7 +655,7 @@ function daysBetween(fromIso: string, toIso: string): number {
  * reason and the commentary's delta: a moved **number** is the most important
  * thing to say, then a change in **what was measured**, then mere staleness.
  *
- * `everyNight` (STW-614) turns the last case, unchanged and fresh, into a
+ * `everyNight` turns the last case, unchanged and fresh, into a
  * publish. The workflow sets it for a scheduled run, so the public run-log shows
  * each night's check and not only the last change. A manual run leaves it unset
  * and keeps the rule above. It changes nothing for a run that already had a

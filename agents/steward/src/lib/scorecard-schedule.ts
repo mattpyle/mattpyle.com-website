@@ -15,7 +15,7 @@ import { scorecardAuditWorkflow, type ScorecardAuditInput } from '../workflows/s
  * changes no workflow history. The three policy choices below are the design
  * (the card argues them at length); the code is the easy part.
  *
- * **The limit this file used to open with is gone (2026-08-14).** It read: the
+ * **The limit this file used to open with is gone.** It read: the
  * server and worker are local, a Schedule only acts while that stack is up, so
  * this is a daily audit on a local machine rather than unattended nightly auditing.
  * Both halves of that moved. The Schedule lives in Temporal Cloud, and the
@@ -29,8 +29,7 @@ import { scorecardAuditWorkflow, type ScorecardAuditInput } from '../workflows/s
  *
  * The remaining honest limit is narrower and worth stating plainly: the run
  * depends on Temporal Cloud, on the Railway container, and on GitHub. None of
- * those is Matt's PC. All three are watched since 2026-08-15
- * (audit-stack-alerting-and-monitoring card): the run pings a dead-man's-switch
+ * those is Matt's PC. All three are watched: the run pings a dead-man's-switch
  * check on success and fails it on a bad result, so a silently dead container
  * is an email rather than a gap somebody notices in the run-log's dates.
  *
@@ -51,8 +50,7 @@ export const SCORECARD_SCHEDULE_ID = 'steward-scorecard-daily';
  * collision on one ID — matching the timestamped IDs `steward scorecard`
  * already uses, and readable in `temporal workflow list` as one family.
  *
- * Verified live 2026-08-09 (build log): the first real firing ran as
- * `steward-scorecard-scheduled-2026-08-09T...`.
+ * A firing's ID reads `steward-scorecard-scheduled-<nominal time>`.
  */
 export const SCORECARD_SCHEDULE_WORKFLOW_ID = 'steward-scorecard-scheduled';
 
@@ -62,7 +60,7 @@ export const SCORECARD_EXECUTION_TIMEOUT = '12 hours';
 /**
  * Default firing time, local to {@link ScorecardScheduleParams.timeZone}.
  *
- * **03:30, and the reasoning inverted on 2026-08-14.** The old value was 20:00,
+ * **03:30, and the reasoning inverted.** The old value was 20:00,
  * and its docblock said so explicitly: "the default has to be an hour the stack
  * is plausibly up, and on this machine that is the evening". That was a
  * constraint about Matt's PC, not about the site, and the hosted worker
@@ -80,7 +78,7 @@ export const SCORECARD_EXECUTION_TIMEOUT = '12 hours';
 export const SCORECARD_SCHEDULE_DEFAULT_AT = '03:30';
 
 /**
- * **One hour, down from 23 on 2026-08-14.** The window shrank because the thing
+ * **One hour, down from 23.** The window shrank because the thing
  * it was compensating for stopped existing.
  *
  * 23 hours was sized for a local machine: the dev server hosting the Schedule was off
@@ -265,7 +263,7 @@ function describeNext(nextActionTimes: Date[], timeZone: string): string {
     hour12: false,
   });
   // Joined with a middle dot, not a comma: the formatted stamp already contains
-  // one ("2026-08-09, 00:23"), and a comma-joined list of those reads as six
+  // one ("<date>, 00:23"), and a comma-joined list of those reads as six
   // items rather than three.
   const shown = nextActionTimes.slice(0, NEXT_FIRINGS_SHOWN).map((d) => format.format(d));
   return `next firings (${timeZone}): ${shown.join(' · ')}`;
@@ -300,7 +298,7 @@ function describePolicies(policies: {
  * `describe()` and neither printed anywhere before this.
  *
  * `numActionsMissedCatchupWindow` is the one that matters, and what it measures
- * changed on 2026-08-14 along with everything else here. It used to count the
+ * changed along with everything else here. It used to count the
  * nights the PC slept through, and a number climbing daily was the evidence
  * that argued for the always-on worker in the first place.
  *

@@ -81,7 +81,7 @@ export function docsExitCode(result: Pick<DocsViewerResult, 'unlisted'>): number
 // ---------------------------------------------------------------------------
 
 /**
- * YAML turns an unquoted `2026-08-16` into a Date at UTC midnight, so read the
+ * YAML turns an unquoted `YYYY-MM-DD` into a Date at UTC midnight, so read the
  * date back in UTC. Taking the local calendar day here would move the shown date
  * by one for anyone west of Greenwich, and would make the output depend on the
  * machine's timezone, which rule 2 forbids.

@@ -375,7 +375,7 @@ export function buildTemplate(args: {
   expires?: string;
 }): { fields: Array<Record<string, unknown>> } {
   // A template entry for an existing field replaces that field, so it restates the label and the
-  // type. An entry with only an id and a value would clear the label (the 2026-11-09 live run lost
+  // type. An entry with only an id and a value would clear the label (a live run lost
   // the label of `key_id` that way, and the next lookup by label found nothing).
   const keep = (existing: OpField, type: string, value: string): Record<string, unknown> => ({
     id: existing.id,

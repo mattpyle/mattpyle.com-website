@@ -3,15 +3,14 @@ import type { Logger } from 'pino';
 import { log } from './logger.js';
 
 /**
- * The Temporal SDK's Runtime logger, handed to the worker's own pino logger
- * (STW-549).
+ * The Temporal SDK's Runtime logger, handed to the worker's own pino logger.
  *
  * ## Why this exists
  *
  * With no Runtime logger installed, the SDK writes every entry at INFO and above
  * to stderr, with the metadata object formatted over many lines. Railway tags
  * everything on stderr as `error`, so the recheck's first scheduled run
- * (2026-11-08) came out as about sixty error-level lines, one per field of a
+ * came out as about sixty error-level lines, one per field of a
  * result object. The same entries, handed to pino, are one JSON line each on
  * stdout, with the SDK's level mapped to pino's.
  *
@@ -64,7 +63,7 @@ const METRICS_PATH_END = '/v1/metrics';
 type TelemetryMetrics = NonNullable<NonNullable<RuntimeOptions['telemetryOptions']>['metrics']>;
 
 /**
- * SDK metrics over OTLP/HTTP to Grafana Cloud (STW-552, stage 2).
+ * SDK metrics over OTLP/HTTP to Grafana Cloud (stage 2).
  *
  * All three variables set means on; any unset means off and returns `undefined`.
  * A URL that is set but is not an `https` URL ending `/v1/metrics` throws, naming
@@ -154,7 +153,7 @@ export function readProcess(): ProcessReading {
 }
 
 /**
- * Turns two readings into one sample (STW-604). Gauges are the reading as read.
+ * Turns two readings into one sample. Gauges are the reading as read.
  * The CPU counter takes whole milliseconds, so the sub-millisecond remainder is
  * carried to the next tick instead of being lost. `prev` is the previous reading
  * (`undefined` on the first tick: the first tick reports all CPU time so far).
@@ -181,8 +180,7 @@ const PROCESS_METRICS_INTERVAL_MS = 60_000;
 let processMetricsStop: (() => void) | undefined;
 
 /**
- * Exports the worker process's own memory and CPU beside the SDK metrics
- * (STW-604, STW-603).
+ * Exports the worker process's own memory and CPU beside the SDK metrics.
  *
  * ## Metric names
  *
@@ -206,7 +204,7 @@ let processMetricsStop: (() => void) | undefined;
  * ## What it does not cover
  *
  * `heap_used` is the main isolate's heap. Workflows run in the SDK's worker
- * thread, so the workflow cache is outside it (STW-602 measured that). Resident
+ * thread, so the workflow cache is outside it. Resident
  * memory is the whole process, and the figure that tracks the Railway bill.
  *
  * ## Behaviour
@@ -274,7 +272,7 @@ export function startProcessMetrics(
 }
 
 /**
- * The time of each activity type's last counted failure (STW-691), written by
+ * The time of each activity type's last counted failure, written by
  * the interceptor in `lib/long-retry.ts`. Grafana shows it as
  * `steward_activity_last_failure_timestamp_seconds`.
  *

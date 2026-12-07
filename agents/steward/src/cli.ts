@@ -1708,7 +1708,7 @@ program
 
     const result = await c.workflow.execute(scorecardAuditWorkflow, {
       workflowId,
-      // The audit queue, not the light one, since 2026-08-14: the scorecard's
+      // The audit queue, not the light one: the scorecard's
       // activities have no local dependency left, so a manual run is served by
       // whichever worker is up — the local worker, which registers all three
       // queues, or the hosted one.
@@ -2034,7 +2034,7 @@ finding
         const dispatch = dispatchers.get(row.workflowId.split('/')[1] ?? '');
         const blocker = dispatch ? slotBlocker(dispatch, row.workflowId) : null;
         const slot = blocker ? `  waiting-slot (${blocker.path}, behind ${blocker.key})` : '';
-        // A run parked or waiting past a bound after its fix PR says what it waits for (STW-653).
+        // A run parked or waiting past a bound after its fix PR says what it waits for.
         const waitsFor = typeof row.memo?.waitsFor === 'string' ? `\n    ${row.memo.waitsFor}` : '';
         console.log(`  ${row.workflowId}  since ${since}${reopened}${slot}${waitsFor}`);
       }
@@ -2078,7 +2078,7 @@ finding
       const at = run.closed ? '    ' : '  ';
       const step = stepLine(state);
       if (step) console.log(`${at}${step}`);
-      // Parked at `verdict` (STW-689): the verdict is held, not written.
+      // Parked at `verdict`: the verdict is held, not written.
       console.log(
         state.status === 'held'
           ? `${at}gate: held (the ${state.verdict?.status ?? 'held'} verdict is not written)`
@@ -2091,7 +2091,7 @@ finding
         if (next) console.log(`${at}${next}`);
       }
       // The run knows its PR before `writeFindingFix` lands, and that write can
-      // retry for days (STW-680): while it is pending, the PR is this attempt's.
+      // retry for days: while it is pending, the PR is this attempt's.
       const recordingPr = state.step === 'fixing' && state.prUrl && pending.some((a) => a.activityType?.name === 'writeFindingFix');
       if (recordingPr) {
         console.log(`${at}PR: ${state.prUrl}  (open; its record is being written)`);
@@ -2122,12 +2122,12 @@ finding
         console.log(`${at}parked at ${state.parked.stage} since ${state.parked.since} (${state.parked.kind}): ${state.parked.reason}`);
         console.log(`${at}moves it: ${state.parked.moves}`);
         if (state.parked.commentError) console.log(`${at}the PR comment was not posted: ${state.parked.commentError}`);
-        // The fix park (STW-762): its notice, and what stopped the notice or the daily read.
+        // The fix park: its notice, and what stopped the notice or the daily read.
         if (state.parked.noticeUrl) console.log(`${at}notice: ${state.parked.noticeUrl}`);
         if (state.parked.noticeError) console.log(`${at}the notice was not opened: ${state.parked.noticeError}`);
         if (state.parked.readError) console.log(`${at}the last daily read failed: ${state.parked.readError}`);
       }
-      // The fix child (STW-762): a person finds and cancels it here.
+      // The fix child: a person finds and cancels it here.
       if (state.fixWorkflowId && (state.step === 'fixing' || state.step === 'parked' || state.step === 'waiting-fix')) {
         const how = state.step === 'fixing' && !state.fixResult ? '  (running; cancel it to stop the fix)' : '';
         console.log(`${at}fix child: ${state.fixWorkflowId}${how}`);
@@ -2341,7 +2341,7 @@ finding
         return;
       }
       if (fixed.running) {
-        // STW-762: the child outlived the wait. Say what it waits for, from its pending activity.
+        // The child outlived the wait. Say what it waits for, from its pending activity.
         const childId = fixed.running.fixWorkflowId;
         const pending = (await c.workflow.getHandle(childId).describe()).raw.pendingActivities ?? [];
         const names = pending.map((a) => a.activityType?.name ?? '');
@@ -2562,7 +2562,7 @@ async function openInBrowser(url: string): Promise<void> {
  * Starts a detached `steward console --no-open --port <port>` for `POST /api/restart`. It goes through the
  * shim, so it runs whatever the checkout holds now. Its output goes to `.cache/console-restart.log`, its own
  * file: the cmd redirect that started this process from the launcher holds `console.log` without write
- * sharing, so a second open for append fails with EBUSY on Windows (2026-11-01). No log beats no restart.
+ * sharing, so a second open for append fails with EBUSY on Windows. No log beats no restart.
  */
 function spawnReplacementConsole(port: number): void {
   const cacheDir = path.join(STEWARD_DIR, '.cache');
@@ -2867,7 +2867,7 @@ finding
     try {
       for (const one of keys) {
         try {
-          // A run parked after its fix PR verifies inside itself (STW-653): a
+          // A run parked after its fix PR verifies inside itself: a
           // verify beside it would decide the file without telling the run.
           const parked = !opts.root && !opts.pr ? await parkedRun(c, opts.site, one) : null;
           if (parked) {

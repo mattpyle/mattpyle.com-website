@@ -32,7 +32,7 @@ import { dispatchStateQuery } from '../workflows/fix-dispatch.js';
  * `waiting-verdict` by construction. A `resolved` or `rejected` row has no run
  * to ask unless one is still open, which ends itself at its next daily read, and
  * then the step says whether it will. At 20 refreshes a day that is about 9,000 actions a month, or
- * $0.45 (findings-dashboard design, 2026-10-31).
+ * $0.45.
  *
  * GitHub costs one tree call per refresh. Blob text is cached in this process
  * by blob sha, so after the first load a refresh reads only the files that
@@ -40,7 +40,7 @@ import { dispatchStateQuery } from '../workflows/fix-dispatch.js';
  * the token's 5,000 an hour.
  */
 
-// `reopened` since STW-653: a run that verified a failed fix stays open, parked, behind a reopened line.
+// `reopened`: a run that verified a failed fix stays open, parked, behind a reopened line.
 export const STATE_QUERIED_STATUSES = ['approved', 'fixing', 'reopened', 'resolved', 'rejected'] as const;
 
 /** How the page groups a row, by its file status. */
@@ -68,17 +68,17 @@ export interface FindingRunView {
   lastFixError: string | null;
   /** At `waiting-slot`: what holds the slot, from the site's dispatcher. */
   slotLine: string | null;
-  /** At `parked` (STW-653): what happened, where, and what moves the run. */
+  /** At `parked`: what happened, where, and what moves the run. */
   parked?: FindingPark | null;
-  /** A merge or deploy wait gone past its first bound (STW-653). */
+  /** A merge or deploy wait gone past its first bound. */
   waitNote?: string | null;
 }
 
-/** The hold line of a parked run (STW-653, STW-689), or one waiting past a bound; null for any other run. */
+/** The hold line of a parked run, or one waiting past a bound; null for any other run. */
 export function parkHoldLine(run: Pick<FindingRunView, 'open' | 'step' | 'parked' | 'waitNote'>): string | null {
   if (!run.open) return null;
   if (run.step === 'parked' && run.parked) {
-    // The two parks before the lifecycle (STW-689) name what is held, not a stage of the fix.
+    // The two parks before the lifecycle name what is held, not a stage of the fix.
     const where =
       run.parked.stage === 'verdict'
         ? 'Parked before its verdict was written'
@@ -189,7 +189,7 @@ export const QUIET_NO_FIXER = 'no fixer for this site';
  */
 export const QUIET_RUN_CLOSING = 'Its run ends itself at its next daily read.';
 
-/** What an approved row says while its run measures the checks at the verdict (STW-589). */
+/** What an approved row says while its run measures the checks at the verdict. */
 export const HOLD_MEASURING = 'Steward is measuring its checks on production, before any fix.';
 
 /** What an approved row says while its run watches production (stage 4). */
@@ -291,7 +291,7 @@ export function assessRow(
   return { drift, quietReason };
 }
 
-// Moved beside `siteAutoFix`, where a finding run's settings read uses it too (STW-645).
+// Moved beside `siteAutoFix`, where a finding run's settings read uses it too.
 export { siteStopAfter };
 
 /** The H1 of a finding file, the finding in one line. */
@@ -552,7 +552,7 @@ export function createFindingsLoader(sources: FindingsSources): { load(): Promis
           }
           // The page renders the hold line, not the quiet reason, so a row about to lose its run says so there.
           if (assessed.quietReason === QUIET_RUN_CLOSING) row.holdLine = QUIET_RUN_CLOSING;
-          // A run parked after its fix PR, whatever the file says (STW-653): the page says where, and
+          // A run parked after its fix PR, whatever the file says: the page says where, and
           // its Verify resumes the run rather than starting a verify beside it.
           const parked = parkHoldLine(row.run);
           if (parked) row.holdLine = parked;

@@ -41,8 +41,8 @@ import {
 import { readFinding } from './findings.js';
 
 /**
- * A fix attempt's three activities (STW-756). `workflows/fix-attempt.ts` runs
- * them: the base check on `steward-findings` (STW-763, {@link fixBaseCheck}),
+ * A fix attempt's three activities. `workflows/fix-attempt.ts` runs
+ * them: the base check on `steward-findings` ({@link fixBaseCheck}),
  * Work on `steward-fix`, one at a time, then Publish on `steward-findings`.
  *
  * **Work** (`fixWork`) holds the parts that share the clone: prepare, agent,
@@ -53,7 +53,7 @@ import { readFinding } from './findings.js';
  * or a `fixer` process. Work returns the branch, or the outcome that stopped
  * it. No file's content leaves the activity: the commit holds the files.
  *
- * Every ending has a class (card STW-756, point 3):
+ * Every ending has a class:
  *
  * 1. Outcomes, returned and never retried: checks failed, refused, no change,
  *    agent failed. The workflow returns them; a person decides what follows.
@@ -77,7 +77,7 @@ import { readFinding } from './findings.js';
  * Work runs as `fixer`; `tests/lib/hosted-worker-registry.test.ts` pins both.
  * The worker runs the same cleanup at start ({@link cleanUpFixer}).
  *
- * **The agent's words** (STW-763). Work keeps the agent's final message, cut
+ * **The agent's words**. Work keeps the agent's final message, cut
  * and redacted, and the pull request body carries it after Steward's lines in
  * a fenced block between two markers (`agentSection` in `lib/fix-attempt.ts`).
  * Where an earlier attempt wrote the branch, the body says that attempt ran the
@@ -128,7 +128,7 @@ export interface FixWorkInput {
   /** The earlier fix's pull request when this is a new attempt after a merged one. */
   afterPr?: string;
   /**
-   * The commit the base check found green (STW-763). Work clones it and writes
+   * The commit the base check found green. Work clones it and writes
    * its commit on it, and the agent is told CI passed on it. Absent, as on a
    * Work input an earlier build recorded, Work reads the head of the default
    * branch itself, as it did before.
@@ -306,7 +306,7 @@ interface CheckRunRead {
 }
 
 /**
- * The base check (card STW-756, point 5.16): whether CI passed on the head of
+ * The base check: whether CI passed on the head of
  * `master`, before Work runs. It runs Work's gate first ({@link fixGateRefusal}),
  * so a finding the gate refuses never waits on `master`. Then it reads the head
  * commit, and that commit's latest run of {@link BASE_CHECK_NAME} in one request
@@ -497,7 +497,7 @@ export async function work(input: FixWorkInput, deps: FixWorkDeps): Promise<FixW
     const clone = PART_BOUNDS_MS.clone;
     await prepareStep('mkdir', 'CloneFailed', asFixer('mkdir', ['-m', '700', dir]));
     await prepareStep('git init', 'CloneFailed', asFixer('git', ['init', '-q'], { cwd: dir }));
-    // `npm ci` sets the executable bit on a script, and git would list the mode as a change (record STW-755).
+    // `npm ci` sets the executable bit on a script, and git would list the mode as a change.
     await prepareStep('git config', 'CloneFailed', asFixer('git', ['config', 'core.fileMode', 'false'], { cwd: dir }));
     await prepareStep('git remote add', 'CloneFailed', asFixer('git', ['remote', 'add', 'origin', `https://github.com/${GITHUB_REPO}.git`], { cwd: dir }));
     await prepareStep('git fetch', 'CloneFailed', asFixer('git', ['fetch', '-q', '--depth', '1', 'origin', baseSha], { cwd: dir, timeoutMs: clone }));

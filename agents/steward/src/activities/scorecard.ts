@@ -41,7 +41,7 @@ import type { PageAuditOutcome, PageCheckResult, PublishableRun, ScorecardMetric
  * table for why `auditLiveUrl` must never be confused with
  * `buildAndAuditDraft`, even though both call the same `audit-engine.ts`.
  *
- * ## None of these touch the local filesystem any more (2026-08-14)
+ * ## None of these touch the local filesystem any more
  *
  * Every activity in this file used to be a *local* activity: the run-log was
  * read out of `SITE_DIR`, the publish leg drove git in `WORKTREE_DIR`, and the
@@ -380,7 +380,7 @@ export interface PublishScorecardRunInput {
   /** Opens the PR as a draft and tags the title — same convention as `publishPost`'s dry-run. */
   dryRun?: boolean;
   /**
-   * Set when the run's archive record rides in this pull request (STW-614): the
+   * Set when the run's archive record rides in this pull request: the
    * run-log entry and `<id>.json` under the archive directory go in one commit.
    * It carries what the archive record holds beyond the run record and the
    * per-page detail. Absent on a call from a history recorded before the change,
@@ -388,8 +388,8 @@ export interface PublishScorecardRunInput {
    */
   archive?: { decision: 'open-pr' | 'no-op'; reason: string };
   /**
-   * Set when the run is unhealthy and its pull request is held for a person
-   * (STW-614). The body says so, and the workflow starts no merge leg.
+   * Set when the run is unhealthy and its pull request is held for a person.
+   * The body says so, and the workflow starts no merge leg.
    */
   held?: { failedPages: number; totalPages: number };
 }
@@ -505,7 +505,7 @@ function buildScorecardPrBody(record: ScorecardRunRecord, perPage: PerPageDetail
  * `publishScorecardRun` (spec §4.3) — appends the candidate run to
  * `src/data/scorecard-runs.json` on a branch and opens (or updates) a PR.
  *
- * **No longer a worktree activity** (2026-08-14). It keeps the same two
+ * **No longer a worktree activity**. It keeps the same two
  * properties the worktree version was built around — reset-to-base rather than
  * append-to-whatever-is-there, and an idempotent open-or-update PR check — but
  * makes them API calls, so the activity has no local dependency and runs on
@@ -521,7 +521,7 @@ function buildScorecardPrBody(record: ScorecardRunRecord, perPage: PerPageDetail
  * This function does not gate on `dryRun` beyond labelling the PR, so that
  * guarantee lives in the workflow, not here.
  *
- * ## The archive record rides in the same commit (STW-614, 2026-11-15)
+ * ## The archive record rides in the same commit
  *
  * When the input carries `archive`, the run-log entry and the run's archive
  * record go in one commit through the Git Data API, on a branch just reset to
@@ -693,7 +693,7 @@ export interface MergeScorecardPrInput {
   /**
    * The archive record the run committed beside the run-log, when it did. The
    * diff may hold this one file as well as the run-log. Absent on a call from a
-   * history recorded before STW-614, and the diff must then be the run-log alone.
+   * history recorded before that record existed, and the diff must then be the run-log alone.
    */
   archivePath?: string;
 }
@@ -865,7 +865,7 @@ async function findArchiveName(
  * the archive is the only place that per-page detail survives at all — the
  * public run-log does not carry it.
  *
- * ## Which runs still come here (STW-614, 2026-11-15)
+ * ## Which runs still come here
  *
  * A run that publishes now commits its archive record in its own pull request
  * (`publishScorecardRun`), and the workflow skips this activity for it. That is
@@ -877,7 +877,7 @@ async function findArchiveName(
  * request. The sections below describe this route, and were written when every
  * run took it.
  *
- * ## It commits to one accumulating branch, not to the run's PR (2026-08-14)
+ * ## It commits to one accumulating branch, not to the run's PR
  *
  * The archive used to be a `writeFile` into the checkout, which left the record
  * untracked until somebody remembered to commit it. It now commits through the
@@ -905,11 +905,11 @@ async function findArchiveName(
  * That is easy to hit — two manual runs in a day, or a `--dry-run` followed by
  * the real thing — and the destroyed record is the *only* copy.
  *
- * ## One commit per run (2026-10-29)
+ * ## One commit per run
  *
  * The record and `latest.json` used to be two Contents API writes, so two
- * commits about a second apart, and Vercel starts a preview per push. On
- * 2026-10-12 the two previews raced and the head one failed with
+ * commits about a second apart, and Vercel starts a preview per push. The two
+ * previews raced and the head one failed with
  * `git_info_fail`, which turned a PR red with every check green. Both files now
  * go in one commit through the Git Data API: blobs, a tree on `base_tree`, a
  * commit, then a ref update.
@@ -928,7 +928,7 @@ async function findArchiveName(
  * The workflow issues the same commands as before, so this change carries no
  * `patched` marker.
  *
- * ## A retry writes no second record (STW-717, 2026-11-27)
+ * ## A retry writes no second record
  *
  * An attempt can commit and then fail: a lost reply, or a failure while it opens
  * the pull request. A retry gets the same input from history, so the file it

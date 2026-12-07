@@ -3,7 +3,7 @@
  * in `activities/scorecard.ts` fetch, and these functions decide.
  *
  * The merge path serves the pull request a run opened, which holds the run-log
- * entry and, since STW-614, that run's archive file. It is not a general merge
+ * entry and that run's archive file. It is not a general merge
  * helper.
  */
 

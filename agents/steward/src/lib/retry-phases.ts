@@ -3,7 +3,7 @@
 import { ActivityFailure, ApplicationFailure } from '@temporalio/common';
 
 /**
- * The slow phase of Temporal's Fast/Slow Retries (STW-653): a fixed interval
+ * The slow phase of Temporal's Fast/Slow Retries: a fixed interval
  * and no attempt limit, once an activity's fast retries are used up. The top
  * of the documented range ("1–15 minutes: long enough to avoid hammering a
  * down system; short enough to recover promptly"). An unreachable production

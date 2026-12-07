@@ -32,7 +32,7 @@ import {
  * off on purpose: inside the worktree a read needs no rule and
  * `--permission-mode acceptEdits` covers an edit, and outside it a call with no
  * rule is denied. A bare `Read` would be a rule for every path on the machine,
- * the private vault included. Measured with a probe run on 2026-10-10: a `Read`
+ * the private vault included. Measured with a probe run: a `Read`
  * and a `Write` one directory above the working directory were both refused, as
  * was `cat` of the same file.
  *
@@ -56,7 +56,7 @@ import {
  * `scripts/serve-built-site.mjs` serves on port 4321, which a handoff's Verify
  * steps read, and production (`PROD_ORIGIN`'s default). These rules narrow
  * intent, not capability. Claude Code matches a rule against the whole command,
- * so a probe on 2026-10-14 ran `curl https://example.com/?q=https://www.mattpyle.com/`
+ * so a probe ran `curl https://example.com/?q=https://www.mattpyle.com/`
  * under them, and `node *` reaches any host anyway. `fixerChildEnv` is the
  * control: the child holds no secret to send.
  */
@@ -153,7 +153,7 @@ export function claudeArgs(args: { prompt: string; systemPrompt: string; model?:
 /**
  * The only variables a fixer child sees.
  *
- * Measured on 2026-10-14 on the Windows machine the fixer runs on: `npm ci`,
+ * Measured on the Windows machine the fixer runs on: `npm ci`,
  * `npm run build`, `npm test`, `npm run check`, `npm run a11y`, read-only git,
  * and a `claude -p` run that called Bash and PowerShell all passed under these
  * nine alone, with the same results as under the worker's full environment.
@@ -574,7 +574,6 @@ const SECRET_ENV_NAME = /KEY|TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIAL|AUTH|BYPASS
 const SECRET_MIN_LENGTH = 8;
 
 // The CSI and OSC escapes a terminal-aware tool prints: colours, cursor moves, links.
-// eslint-disable-next-line no-control-regex
 const ANSI = /\u001b\[[0-?]*[ -/]*[@-~]|\u001b\][^\u0007\u001b]*(?:\u0007|\u001b\\)|\u001b[@-Z\\-_]/g;
 
 /**

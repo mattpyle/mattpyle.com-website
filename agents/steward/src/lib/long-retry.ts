@@ -16,8 +16,8 @@ import { log } from './logger.js';
  * module keeps none between attempts.
  *
  * The names `long-retry.ts` and `longRetryAlarm`, the ready line's field among
- * them, are historical: the interceptor raised that alarm itself until STW-693,
- * and it sends nothing now.
+ * them, are historical: the interceptor once raised that alarm itself, and it
+ * sends nothing now.
  *
  * Every counted failure, from the first attempt, sets the gauge
  * `createLastFailureGauge` (`lib/temporal-logger.ts`) makes: this process's

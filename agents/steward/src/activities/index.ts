@@ -79,17 +79,17 @@ export { generateHandoff, generateVerifyBlock, readFixChecks, runFixer, reviewFi
 // The verifier's checks, on `steward-heavy` beside the block generator: fetches
 // against production and the worker's Chromium.
 export { runFindingChecks } from './verify-finding.js';
-// The recheck (STW-543), on `steward-findings`: a site's hosts, one block read
+// The recheck, on `steward-findings`: a site's hosts, one block read
 // against them, and one commit per changed finding.
 export { readSiteHosts, readRecheckBlock, readWatchRun, writeFindingRecheck } from './findings-recheck.js';
-// The measurement at an approved verdict (STW-589), on `steward-findings`: one commit.
+// The measurement at an approved verdict, on `steward-findings`: one commit.
 export { writeFindingVerdictMeasure } from './findings-verdict-measure.js';
 // Stage 4: a finding run on a site with no fixer watches production, on its own queue.
 export { watchFinding } from './findings-watch.js';
 // The look (stage 5), on `steward-findings`: one commit that resolves a finding Argus saw fixed.
 export { writeFindingLook } from './findings-look.js';
-// The fix log entry (STW-710), on `steward-findings`: the model draft and one commit to the fix PR.
+// The fix log entry, on `steward-findings`: the model draft and one commit to the fix PR.
 export { draftFixLogEntry, commitFixLogEntry } from './fix-log.js';
 export { openFixLogConfirmation, readFixLogConfirmationChecks, mergeFixLogConfirmation } from './fix-log-confirm.js';
-// A fix attempt (STW-756): Work on `steward-fix` and Publish on `steward-findings`, hosted only.
+// A fix attempt: Work on `steward-fix` and Publish on `steward-findings`, hosted only.
 export { fixBaseCheck, fixWork, fixPublish } from './fix-attempt.js';

@@ -54,9 +54,9 @@ import { signerFromEnv, type RequestSigner } from './request-signing.js';
  * One auditor, one number: the User-Agent below renders it, `TOOL_VERSION` in
  * checks.ts is it, every report header carries it, and both MCP servers — the
  * local one in src/mcp/audit-server.ts and the site's public endpoint — announce
- * it. They drifted to three different numbers between the 0.2 rename and
- * 2026-08-13, which cost a reader a hunt through a report for the 0.2 the wire
- * had actually carried. Anything that cannot import this (a prerendered page, a
+ * it. They once drifted to three different numbers, which cost a reader a hunt
+ * through a report for the 0.2 the wire had actually carried. Anything that
+ * cannot import this (a prerendered page, a
  * static file) is pinned against it by a test rather than left to agree by hand.
  */
 export const AUDIT_VERSION = '0.2.0';
