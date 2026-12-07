@@ -82,7 +82,6 @@ export const HAZARDS = [
   "hazard: reinstate the approval policy here; a starter's config could otherwise leave deep_audit ungated.",
   'hazard: throw a fixed message on a transport failure; the underlying one can carry server text.',
   'hazard: keep these fields optional; a result recorded before they existed must still parse on replay.',
-  'hazard: keep this module free of top-level side effects; builds and tests import it.',
   'hazard: throw on a line this reader cannot parse; a skipped field leaves content out of the generated digest.',
   'hazard: match the exact name first; a case-sensitive disk can hold both spellings.',
   'hazard: skip PRE and CODE; whitespace there is content.',

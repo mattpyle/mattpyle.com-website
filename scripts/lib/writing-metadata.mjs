@@ -1,5 +1,3 @@
-// hazard: keep this module free of top-level side effects; builds and tests import it.
-
 import { readFileSync, readdirSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 

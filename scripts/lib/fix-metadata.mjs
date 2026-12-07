@@ -1,5 +1,3 @@
-// hazard: keep this module free of top-level side effects; builds and tests import it.
-
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
