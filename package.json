@@ -30,7 +30,7 @@
     "generate": "node scripts/generate-a2a-digest.mjs && node scripts/generate-agent-skills-index.mjs && node scripts/generate-page-paths.mjs",
     "precheck": "node scripts/check-install.mjs && npm run generate",
     "check": "astro check && npm run lint",
-    "lint": "eslint src scripts lint \"*.{astro,ts,mts,cts,tsx,mjs,js,cjs,jsx}\" && stylelint \"src/**/*.{css,astro}\" && node lint/check-stylelint-suppressions.mjs",
+    "lint": "eslint src scripts lint tests \"*.{astro,ts,mts,cts,tsx,mjs,js,cjs,jsx}\" && stylelint \"src/**/*.{css,astro}\" && node lint/check-stylelint-suppressions.mjs",
     "new-post": "node scripts/new-post.mjs",
     "brand:assets": "node scripts/generate-brand-assets.mjs",
     "tokens:build": "node scripts/build-tokens.mjs",

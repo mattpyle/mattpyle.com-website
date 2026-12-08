@@ -1,8 +1,3 @@
-/**
- * One copy of the workflow runtime. Two copies of `@temporalio/workflow` in one bundle is the
- * mixed-install failure the Temporal docs warn about, and it is what an npm workspace on an older
- * SDK produced for this harness. The lockfile and the built bundle are both checked.
- */
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { test } from 'node:test';
@@ -32,8 +27,6 @@ test('the workflow bundle loads @temporalio/workflow from one place', async () =
     webpackConfigHook: bundlerOptions.webpackConfigHook,
     plugins: [new StrandsPlugin(), new AgentHarnessPlugin()],
   });
-  // Webpack names each module by its path. Collect what precedes every `@temporalio/workflow/lib/`
-  // back to the start of that path: one copy means one prefix.
   const needle = 'node_modules/@temporalio/workflow/lib/';
   const roots = new Set<string>();
   for (let i = code.indexOf(needle); i >= 0; i = code.indexOf(needle, i + needle.length)) {

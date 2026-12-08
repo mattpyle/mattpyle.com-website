@@ -1,12 +1,3 @@
-/**
- * A Strands model that plays a script instead of calling a provider. The tests register it under
- * the agent's model name, so the workflow, the harness and the model activity all run for real and
- * only the model's answers are canned.
- *
- * Each model call takes the next step. A step's `delayMs` makes that call take that long, as a slow
- * model would: the wait is in the model activity, not in workflow code. It also records the messages it was given, which is how the
- * injection test sees exactly what reached "the model".
- */
 import { Model, type BaseModelConfig, type Message, type ModelStreamEvent } from '@strands-agents/sdk';
 
 export type Step =
@@ -17,7 +8,6 @@ type Usage = { inputTokens: number; outputTokens: number; totalTokens?: number; 
 
 export class Script {
   steps: Step[] = [];
-  /** Every call's messages, as JSON, in call order. */
   seen: string[] = [];
   calls = 0;
 

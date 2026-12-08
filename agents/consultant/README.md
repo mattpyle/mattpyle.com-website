@@ -74,7 +74,7 @@ A streaming send is answered with the same Server-Sent Events body the site's ro
 
 ## Tests
 
-`npm test -w @mattpyle/consultant` runs the agent on a local Temporal dev server with a scripted model and a stub site. It makes no model call and no site call. `tests/replay.test.ts` replays recorded sessions against the current workflow code. `scripts/record-scripted.ts` records a new fixture with the scripted model: `node --import tsx --import ./src/sdk-compat.ts scripts/record-scripted.ts tests/fixtures/histories/<name>.json`.
+`npm test -w @mattpyle/consultant` runs the agent on a local Temporal dev server with a scripted model and a stub site. It makes no model call and no site call. `tests/replay.test.ts` replays recorded sessions against the current workflow code, and `tests/fixtures/histories/README.md` says what each one is. The dev-server binary is cached in `~/.cache/steward/temporal-dev-server`, shared with Steward's suites; CI restores that cache. `scripts/record-scripted.ts` records a new fixture with the scripted model: `node --import tsx --import ./src/sdk-compat.ts scripts/record-scripted.ts tests/fixtures/histories/<name>.json`.
 
 ## Harness compatibility
 

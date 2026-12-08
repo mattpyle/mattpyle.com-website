@@ -1,8 +1,3 @@
-/**
- * Audit reports in the public endpoint's shape, for the stub site client. `hostileReport` puts an
- * injection payload, tagged with `MARKER`, in every string field a site could influence, and in
- * some it could not, so a test can prove none of them reaches the model.
- */
 import type { SiteCall, SiteClient } from '../../src/activities.js';
 
 export const MARKER = 'ZZ-INJECTED';
@@ -79,7 +74,6 @@ export function hostileReport(origin = 'https://example.com') {
         evidence: [{ url: PAYLOAD, excerpt: PAYLOAD, headers: { 'x-note': PAYLOAD } }],
         metric: { label: PAYLOAD, value: 1, unit: 'count' },
       })),
-      // Checks whose enum fields carry the payload: dropped whole.
       { id: PAYLOAD, title: 'x', category: 'discovery', severity: 'low', status: 'fail', observed: '', evidence: [] },
       { id: 'a2a-card', title: 'x', category: 'discovery', severity: PAYLOAD, status: 'fail', observed: '', evidence: [] },
       { id: 'mcp-card', title: 'x', category: 'discovery', severity: 'low', status: PAYLOAD, observed: '', evidence: [] },
@@ -97,7 +91,6 @@ export function hostileReport(origin = 'https://example.com') {
   };
 }
 
-/** The site's public content index, in the shape `/webmcp/index.json` serves. */
 export function cleanIndex() {
   const base = 'https://www.mattpyle.com';
   return {
@@ -136,12 +129,10 @@ export function cleanIndex() {
   };
 }
 
-/** A stub site client: canned answers, and a log of every call it received. */
 export class StubSite implements SiteClient {
   calls: string[] = [];
   fast: SiteCall = { ok: true, data: cleanReport() };
   start: SiteCall = { ok: true, data: { workflowId: 'steward-audit-example.com-deep-1a2b3c4d' } };
-  /** Status reads answered in order; the last one repeats. */
   statuses: SiteCall[] = [{ ok: true, data: { done: true, succeeded: true } }];
   report: SiteCall = { ok: true, data: { ...cleanReport(), browserPages: 3 } };
   facts: SiteCall = { ok: true, data: cleanIndex() };

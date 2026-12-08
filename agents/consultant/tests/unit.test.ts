@@ -1,4 +1,3 @@
-/** The pure parts: the projection, the caps, the environment, and the site client's identity. */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { DEFAULT_CAPS, capReached, capsFromEnv, newSession, tokensLeft, withReply } from '../src/caps.js';
@@ -80,7 +79,6 @@ test('caps: the environment overrides integers, and refuses anything else', () =
   assert.throws(() => capsFromEnv({ CONSULTANT_CAP_TOKENS: '0' }));
 });
 
-// Stand-ins built at run time, so no secret-shaped literal sits in the history the secret scan reads.
 const STAND_IN = ['stand', 'in', 'value'].join('-');
 
 const fullEnv = {
