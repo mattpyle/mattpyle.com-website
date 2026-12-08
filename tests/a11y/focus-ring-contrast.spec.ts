@@ -4,6 +4,7 @@ import { installPageLoadCounter, gotoSettled } from './helpers/settle';
 import { markTabbables } from './helpers/keyboard';
 
 const WIDTHS = [1280, 390] as const;
+const ROUTES = [...PAGES, { name: 'design-system', path: '/design-system' }];
 
 test.beforeEach(async ({ page }) => {
   await installPageLoadCounter(page);
@@ -66,9 +67,12 @@ async function faintRingsOverTabPresses(page: Page, presses: number): Promise<st
 
 for (const appearance of ['modern', 'retro'] as const) {
   for (const width of WIDTHS) {
-    for (const spec of PAGES) {
+    for (const spec of ROUTES) {
       test(`${spec.name} (${appearance}, ${width}px): every focus ring clears 3:1`, async ({ page }) => {
         await open(page, spec.path, appearance, width);
+        await page.evaluate(() => {
+          for (const closed of document.querySelectorAll<HTMLDetailsElement>('details:not(.nav-more)')) closed.open = true;
+        });
         const stops = await markTabbables(page);
         expect(stops.length, 'the page has no tab stops').toBeGreaterThan(0);
         expect(await faintRingsOverTabPresses(page, stops.length)).toEqual([]);
