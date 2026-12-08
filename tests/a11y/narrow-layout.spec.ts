@@ -1,4 +1,5 @@
 import { test, expect, type Locator, type Page } from '@playwright/test';
+import { PAGE_TITLE } from '../../src/data/audit-copy.mjs';
 import { expectNoOverflowPastLayoutWidth } from './helpers/overflow';
 import { WRITING_ENTRY } from './helpers/pages';
 import { installPageLoadCounter, gotoSettled } from './helpers/settle';
@@ -122,6 +123,13 @@ for (const appearance of APPEARANCES) {
     await open(page, '/changelog', appearance);
     await write(page.locator('.nav-narrow .nav-row-link[aria-current] .nav-mark'), '/instrumentation');
     await expectNoOverflowPastLayoutWidth(page, 'the header with /instrumentation as its current link');
+  });
+
+  test(`/audit (${appearance}): at 320px the page title in its h1 does not scroll the page`, async ({ page }) => {
+    await open(page, '/audit', appearance);
+    await shortenAllText(page);
+    await write(page.locator('.audit-hero h1 .rd-fill'), PAGE_TITLE);
+    await expectNoOverflowPastLayoutWidth(page, `"${PAGE_TITLE}" in the /audit h1`);
   });
 
   test(`/writing (${appearance}): at 320px a long token in a list title wraps inside the title box`, async ({ page }) => {
