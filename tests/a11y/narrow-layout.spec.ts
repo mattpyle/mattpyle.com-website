@@ -108,6 +108,22 @@ for (const appearance of APPEARANCES) {
     });
   }
 
+  test(`/changelog (${appearance}): at 320px each nav label fits the header as its current link`, async ({ page }) => {
+    await open(page, '/changelog', appearance);
+    const labels = await page.locator('.nav-wide .nav-mark').allTextContents();
+    expect(labels.length, 'no nav labels to try').toBeGreaterThan(0);
+    for (const label of labels) {
+      await write(page.locator('.nav-narrow .nav-row-link[aria-current] .nav-mark'), label);
+      await expectNoOverflowPastLayoutWidth(page, `the header with ${label} as its current link`);
+    }
+  });
+
+  test(`/changelog (${appearance}): at 320px a section name longer than any today does not scroll the header`, async ({ page }) => {
+    await open(page, '/changelog', appearance);
+    await write(page.locator('.nav-narrow .nav-row-link[aria-current] .nav-mark'), '/instrumentation');
+    await expectNoOverflowPastLayoutWidth(page, 'the header with /instrumentation as its current link');
+  });
+
   test(`/writing (${appearance}): at 320px a long token in a list title wraps inside the title box`, async ({ page }) => {
     await open(page, '/writing', appearance);
     await shortenAllText(page);
@@ -191,4 +207,20 @@ test('/changelog: the heading word stays inside its h1 at 320px, where the deskt
     heading: Math.round(h1.getBoundingClientRect().right),
   }));
   expect(edges.word, '.changelog-hero h1 .rd-fill ends past its h1').toBeLessThanOrEqual(edges.heading + 1);
+});
+
+test(`/writing/${WRITING_ENTRY} (retro): at 320px an anchor jump lands below a header that has wrapped`, async ({ page }) => {
+  await open(page, `/writing/${WRITING_ENTRY}`, 'retro');
+  const current = page.locator('.nav-narrow .nav-row-link[aria-current]');
+  await write(current.locator('.nav-mark'), '/instrumentation');
+  const more = page.locator('.nav-more > summary');
+  expect((await more.boundingBox())!.y, 'the header row did not wrap').toBeGreaterThan((await current.boundingBox())!.y);
+  const target = page.locator('.prose h2[id]').first();
+  await target.evaluate(heading => {
+    location.hash = heading.id;
+  });
+  await expect.poll(() => page.evaluate(() => window.scrollY), { message: 'the page did not jump' }).toBeGreaterThan(0);
+  const header = (await page.locator('header[data-module="site-header"]').boundingBox())!;
+  const heading = (await target.boundingBox())!;
+  expect(heading.y, 'the anchor target sits under the header').toBeGreaterThanOrEqual(header.y + header.height);
 });

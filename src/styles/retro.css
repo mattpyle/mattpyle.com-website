@@ -224,6 +224,23 @@ html[data-appearance='retro'] [data-module='site-header'] .wordmark::after {
   }
 }
 
+@media (max-width: 374px) {
+  html[data-appearance='retro'] {
+    scroll-padding-top: 128px;
+  }
+
+  html[data-appearance='retro'] [data-module='site-header'] .header-inner {
+    --header-gutter: 10px;
+    gap: 10px;
+  }
+
+  html[data-appearance='retro'] [data-module='site-header'] .nav-narrow {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 0 8px;
+  }
+}
+
 @media (hover: hover) {
   html[data-appearance='retro'] [data-module='site-header'] .wordmark:hover {
     color: var(--retro-cream);
