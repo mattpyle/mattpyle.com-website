@@ -6,7 +6,6 @@ const root = fileURLToPath(new URL('..', import.meta.url));
 // platform: the Vercel adapter writes static output to dist/client/; the feeds are not under dist/ itself.
 const distDir = `${root}dist/client/`;
 
-// hazard: list every collection with a draft field here; an unlisted collection is never checked.
 const COLLECTIONS = [
   { dir: `${root}src/content/writing/`, segment: 'writing' },
   { dir: `${root}src/content/changelog/`, segment: 'changelog' },

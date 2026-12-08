@@ -60,7 +60,13 @@ test('the validator holds the capabilities to what the responder implements', ()
   );
 });
 
-test('the validator enforces the required fields and the non-empty-array rule', () => {
+test('the vendored schema takes camelCase only, as specification section 5.5 requires of JSON', () => {
+  const names = (node) =>
+    node && typeof node === 'object' ? [...Object.keys(node.properties ?? {}), ...Object.values(node).flatMap(names)] : [];
+  assert.deepEqual(names(schema).filter((name) => name.includes('_')), []);
+});
+
+test('the vendored schema adds back the required fields that the published bundle drops, and refuses an empty one', () => {
   const card = readCard();
   assert.deepEqual(validateAgentCard({ ...card, defaultInputModes: [] }, schema), [
     '/defaultInputModes: required array is empty',

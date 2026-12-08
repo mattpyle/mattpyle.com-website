@@ -115,7 +115,6 @@ test('MCP tools: MCP_TOOL_NAMES is exactly what the server registers', () => {
  */
 const FAST_ONLY = [mcpServer.DEEP_TOOL_NAME, mcpServer.GET_AUDIT_TOOL_NAME];
 const MCP_EXEMPT = {
-  // scripts/validate-mcp-discovery.mjs: "the description has to name the fast tool and must not name either deep one".
   'public/.well-known/mcp-server': { names: FAST_ONLY, reason: 'the discovery document describes the fast tier only (scripts/validate-mcp-discovery.mjs)' },
   'public/mcp/server-card': { names: FAST_ONLY, reason: 'the Server Card describes the fast tier only (scripts/validate-mcp-discovery.mjs)' },
   // src/pages/llms.txt.ts: the MCP line says "audit_site(url) runs the fast audit ... tools/list enumerates the rest".

@@ -5,7 +5,6 @@ import { findPublishedPlaceholders } from './lib/placeholders.mjs';
 const root = dirname(fileURLToPath(new URL('../package.json', import.meta.url)));
 const failures = findPublishedPlaceholders({
   root,
-  // hazard: list every collection with a draft field here; an unlisted collection is never checked.
   directories: ['writing', 'changelog'].map((name) => join(root, 'src', 'content', name)),
 });
 
