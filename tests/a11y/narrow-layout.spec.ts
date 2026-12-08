@@ -45,6 +45,8 @@ function pageOverflow(page: Page): Promise<number> {
 }
 
 const LONG_TEXT_COLUMNS = [
+  { path: '/', selector: '.hero-aside-link', name: 'a hero aside link' },
+  { path: '/writing', selector: '.list-row-title', name: 'a list title' },
   { path: `/writing/${WRITING_ENTRY}`, selector: '.entry-step-title', name: 'a newer or older title' },
   { path: '/steward', selector: '.section-heading h2', name: 'a section heading' },
   { path: '/steward', selector: 'table.facts td', name: 'a facts cell' },
