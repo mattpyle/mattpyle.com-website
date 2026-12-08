@@ -82,6 +82,7 @@
     "tests/lib/audit-user-agent.test.ts": 2,
     "tests/lib/chrome-probe-cancel.test.ts": 2,
     "tests/lib/chrome-probe-settle.test.ts": 2,
+    "tests/lib/ci-test-flags.test.ts": 2,
     "tests/lib/claude-runner.test.ts": 5,
     "tests/lib/cleanup-payload.test.ts": 3,
     "tests/lib/cleanup.test.ts": 4,

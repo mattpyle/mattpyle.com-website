@@ -121,8 +121,7 @@ name: CI (tests & typecheck)
 # Run the same selection locally: the header of the script and "The test suite" in
 # `agents/steward/CLAUDE.md`.
 #
-# The script runs in each Steward test shard, after its `npm ci`, because it needs the
-# installed `typescript`. The routing job only writes `steward_tests=select` and
+# The routing job only writes `steward_tests=select` and
 # the changed files, so it installs nothing and a docs-only pull request pays
 # nothing for the selection. If the script fails, the job warns and runs the
 # full suite.
@@ -318,9 +317,6 @@ jobs:
     needs: changes
     if: needs.changes.outputs.steward == 'true'
     runs-on: ubuntu-latest
-    # A hung test fails in one under the test script's --test-timeout; this bounds a hang
-    # outside a test, such as the install or the Temporal binary download, well short of
-    # the 6-hour default.
     timeout-minutes: 15
     strategy:
       fail-fast: false
@@ -415,11 +411,6 @@ jobs:
       # `browser` from the routing job: `1` turns on the real-Chrome test in
       # `agent-audit-deep-chrome.test.ts`, on the runner's preinstalled Chrome;
       # empty leaves it skipped. The header table says which changes set it.
-      #
-      # The `shard` step's `tests` is the list of test files this job runs. The flags are
-      # those of the `test` script in `agents/steward/package.json`; keep the two in step.
-      # The credential guard stays: it covers a test file that loads no `config.ts`. The
-      # value is split on spaces into an array, so each file reaches node as one argument.
       - name: Run Steward tests (${{ steps.shard.outputs.count }} files, from ${{ steps.select.outputs.label }})
         if: steps.shard.outputs.tests != ''
         working-directory: agents/steward
