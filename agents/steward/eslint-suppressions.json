@@ -1646,7 +1646,7 @@
   },
   "tests/workflows/finding-lifecycle.test.ts": {
     "comments/comment-allow-list": {
-      "count": 92
+      "count": 90
     }
   },
   "tests/workflows/finding-look-race.test.ts": {
