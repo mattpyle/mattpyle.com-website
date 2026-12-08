@@ -6,7 +6,7 @@ import { markTabbables } from './helpers/keyboard';
 const WIDTHS = [1280, 390] as const;
 const ROUTES = [...PAGES, { name: 'design-system', path: '/design-system' }];
 const KNOWN_FAULTS = [
-  { page: 'writing-entry', width: 390, fault: 'code "Skip to content same page link banner la" is cut off on the right' },
+  { card: 'MPW-828', page: 'writing-entry', width: 390, fault: 'code "Skip to content same page link banner la" is cut off on the right' },
 ];
 
 test.beforeEach(async ({ page }) => {
