@@ -786,7 +786,7 @@
   },
   "tests/a11y/reflow.spec.ts": {
     "comments/comment-allow-list": {
-      "count": 20
+      "count": 15
     }
   },
   "tests/a11y/retro-furniture.spec.ts": {

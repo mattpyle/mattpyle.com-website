@@ -1,4 +1,5 @@
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect } from '@playwright/test';
+import { expectNoOverflowPastLayoutWidth } from './helpers/overflow';
 import { PAGES, publishedWritingPaths } from './helpers/pages';
 import { installPageLoadCounter, gotoSettled } from './helpers/settle';
 
@@ -56,48 +57,6 @@ test.beforeEach(async ({ page }) => {
   await installPageLoadCounter(page);
 });
 
-/** Measure document-level horizontal overflow, naming what sticks out. */
-function measure(page: Page) {
-  return page.evaluate(() => {
-    const doc = document.documentElement;
-    const limit = doc.clientWidth;
-    const offenders: string[] = [];
-    if (doc.scrollWidth > limit + 1) {
-      // Name the widest elements that actually stick out, so the failure is
-      // actionable rather than "something on this page is too wide".
-      for (const el of Array.from(document.body.querySelectorAll<HTMLElement>('*'))) {
-        const rect = el.getBoundingClientRect();
-        if (rect.width === 0 || rect.height === 0) continue;
-        if (rect.right <= limit + 1) continue;
-        // A scroll container overflowing its own content is fine; only report
-        // elements whose own box extends past the viewport.
-        const parent = el.parentElement;
-        if (parent && parent.scrollWidth > parent.clientWidth + 1) continue;
-        offenders.push(
-          `${el.tagName.toLowerCase()}${el.id ? `#${el.id}` : ''}` +
-            `${el.className && typeof el.className === 'string' ? `.${el.className.trim().split(/\s+/).join('.')}` : ''}` +
-            ` right=${Math.round(rect.right)}`,
-        );
-        if (offenders.length >= 8) break;
-      }
-    }
-    return { scrollWidth: doc.scrollWidth, clientWidth: limit, offenders };
-  });
-}
-
-function expectNoOverflow(
-  result: { scrollWidth: number; clientWidth: number; offenders: string[] },
-  label: string,
-  width: number,
-): void {
-  expect(
-    result.scrollWidth,
-    `${label} scrolls horizontally at ${width}px ` +
-      `(scrollWidth ${result.scrollWidth} > clientWidth ${result.clientWidth}).\n` +
-      `Widest offenders:\n${result.offenders.map(o => `  ${o}`).join('\n')}`,
-  ).toBeLessThanOrEqual(result.clientWidth + 1);
-}
-
 /**
  * Every route this spec measures: the page matrix, plus every published post the
  * matrix does not already name. Deduplicated by path, so the fixture post keeps
@@ -123,7 +82,7 @@ for (const spec of ROUTES) {
       // width from the start.
       await page.setViewportSize({ width, height: 720 });
       await gotoSettled(page, spec.path);
-      expectNoOverflow(await measure(page), spec.path, width);
+      await expectNoOverflowPastLayoutWidth(page, `${spec.path} at ${width}px`);
     });
   }
 
@@ -151,7 +110,7 @@ for (const spec of ROUTES) {
       // same trap the reduced-motion spec guards against for media emulation.
       await expect(page.locator('html')).toHaveAttribute('data-appearance', 'retro');
 
-      expectNoOverflow(await measure(page), `${spec.path} (retro)`, width);
+      await expectNoOverflowPastLayoutWidth(page, `${spec.path} (retro) at ${width}px`);
     });
   }
 }

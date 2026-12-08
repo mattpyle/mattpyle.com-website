@@ -1,4 +1,5 @@
 import { test, expect, type Locator, type Page } from '@playwright/test';
+import { expectNoOverflowPastLayoutWidth } from './helpers/overflow';
 import { WRITING_ENTRY } from './helpers/pages';
 import { installPageLoadCounter, gotoSettled } from './helpers/settle';
 
@@ -38,10 +39,6 @@ async function write(target: Locator, text: string): Promise<void> {
   await target.first().evaluate((element, value) => {
     element.textContent = value;
   }, text);
-}
-
-function pageOverflow(page: Page): Promise<number> {
-  return page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
 }
 
 const LONG_TEXT_COLUMNS = [
@@ -107,7 +104,7 @@ for (const appearance of APPEARANCES) {
       await open(page, path, appearance);
       await shortenAllText(page);
       await write(page.locator(selector), LONG_TOKEN);
-      expect(await pageOverflow(page), `a long token in ${selector} scrolls ${path} sideways`).toBeLessThanOrEqual(1);
+      await expectNoOverflowPastLayoutWidth(page, `a long token in ${selector} on ${path}`);
     });
   }
 
@@ -160,14 +157,14 @@ for (const appearance of APPEARANCES) {
       code.textContent = token;
       paragraph.append(code);
     }, LONG_TOKEN);
-    expect(await pageOverflow(page), 'a long token in .prose code scrolls the page sideways').toBeLessThanOrEqual(1);
+    await expectNoOverflowPastLayoutWidth(page, 'a long token in .prose code');
   });
 
   test(`/ (${appearance}): at 320px a long gate name wraps inside the scorecard panel`, async ({ page }) => {
     await open(page, '/', appearance);
     await shortenAllText(page);
     await write(page.locator('.gate-name'), 'accessibility and agent readiness conformance');
-    expect(await pageOverflow(page), 'a long .gate-name scrolls the page sideways').toBeLessThanOrEqual(1);
+    await expectNoOverflowPastLayoutWidth(page, 'a long .gate-name');
   });
 
   test(`/steward (${appearance}): at 320px the facts table fits its column with nothing to scroll`, async ({ page }) => {
