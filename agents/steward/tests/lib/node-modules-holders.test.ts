@@ -9,6 +9,7 @@ import {
   nodeModulesRoots,
   type ProcessRow,
 } from '../../scripts/node-modules-holders.mjs';
+import { REINSTALL_EXIT_CODE } from '../../scripts/shim-decision.mjs';
 
 const REPO = 'C:\\Users\\m\\repo';
 const ROOTS = nodeModulesRoots(REPO, ['agents/steward']);
@@ -78,16 +79,14 @@ test('an unreadable process is counted unless it is already a holder', () => {
   assert.equal(scan.holders.length, 1);
 });
 
-// The matching above is pure; this one runs the real shim and the PowerShell that feeds it.
-test('on Windows the shim refuses npm ci while a process runs from node_modules', { skip: process.platform !== 'win32' }, async () => {
+test('on Windows the real shim and process scan refuse npm ci while a process runs from node_modules', { skip: process.platform !== 'win32' }, async () => {
   const repo = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'holders-')));
   const put = (file: string, content: string) => {
     fs.mkdirSync(path.dirname(path.join(repo, file)), { recursive: true });
     fs.writeFileSync(path.join(repo, file), content);
   };
   put('package.json', '{}');
-  // The stand-in CLI asks for a reinstall.
-  put('node_modules/tsx/dist/cli.mjs', 'process.exit(75);');
+  put('node_modules/tsx/dist/cli.mjs', `process.exit(${REINSTALL_EXIT_CODE});`);
   put('node_modules/sleeper.mjs', "process.stdout.write('up'); setInterval(() => {}, 1000);");
   for (const f of ['steward.mjs', 'shim-decision.mjs', 'node-modules-holders.mjs']) {
     put(`agents/steward/scripts/${f}`, fs.readFileSync(new URL(`../../scripts/${f}`, import.meta.url), 'utf8'));

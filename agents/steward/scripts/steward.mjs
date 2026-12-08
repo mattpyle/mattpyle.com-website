@@ -75,9 +75,7 @@ if (plan.kind === 'error') {
 // a reinstall from inside the CLI fails with EPERM on that file and leaves the
 // install half removed. This process runs under plain node and loads no esbuild.
 // The CLI exits with REINSTALL_EXIT_CODE when it needs a reinstall; the shim
-// installs, then re-runs it with the original arguments. Any other process that
-// runs from node_modules breaks the install the same way, so the shim looks for
-// one immediately before `npm ci` and refuses.
+// installs, then re-runs it with the original arguments.
 function npmCommand(args) {
   if (process.platform !== 'win32') return { binary: 'npm', args };
   const npmCli = path.join(path.dirname(process.execPath), 'node_modules', 'npm', 'bin', 'npm-cli.js');

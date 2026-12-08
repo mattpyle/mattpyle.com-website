@@ -1,37 +1,25 @@
-// Which processes still run from this checkout's `node_modules`. Windows refuses to
-// delete a loaded executable or addon, so `npm ci` under such a process removes most
-// of the install and then fails. Plain JavaScript with `node:` imports only: the shim
-// runs it under plain `node`, also after a failed `npm ci` has removed tsx.
+// platform: Windows will not delete a running executable or a loaded addon, so `npm ci` under one half-removes node_modules.
 
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFile } from 'node:child_process';
 
 /**
- * The `node_modules` folders `npm ci` deletes: the root one and one per workspace,
- * each with a trailing separator. A worktree's folder sits under the checkout but
- * under none of these.
- *
  * @param {string} repoRoot
- * @param {string[]} workspaces The `workspaces` entries of the root `package.json`.
+ * @param {string[]} workspaces
  * @returns {string[]}
  */
 export function nodeModulesRoots(repoRoot, workspaces) {
   return ['', ...workspaces].map((dir) => `${path.win32.join(repoRoot, dir, 'node_modules')}\\`);
 }
 
-/** Windows paths compare without case, and node writes some of its own arguments as `file:///` URLs. */
 function normalise(text) {
   return text.toLowerCase().replaceAll('/', '\\');
 }
 
 /**
- * A process holds `node_modules` when its executable or a loaded module sits there,
- * or when it is a `node.exe` whose command line names a path there. The module rule
- * finds a `node script.mjs` that loaded an addon: nothing in its command line says so.
- *
  * @param {import('./node-modules-holders.d.mts').ProcessRow[]} processes
- * @param {string[]} roots From {@link nodeModulesRoots}.
+ * @param {string[]} roots
  * @param {ReadonlySet<number>} excludePids
  * @returns {import('./node-modules-holders.d.mts').HolderScan}
  */
@@ -56,7 +44,7 @@ export function holdersOf(processes, roots, excludePids) {
   return { holders, unreadable };
 }
 
-// `.Modules` returns nothing, without an error, for a process this user may not read.
+// platform: Get-Process `.Modules` returns nothing, without an error, for a process this user may not read.
 const PROCESS_SCRIPT = `
   $ErrorActionPreference = 'Stop'
   [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
@@ -95,10 +83,6 @@ function runPowerShell(script) {
 }
 
 /**
- * Every holder of the checkout's `node_modules`, apart from this process and the
- * PowerShell that looks. Throws when the scan as a whole fails. Elsewhere than
- * Windows it finds none: a held file can be deleted there.
- *
  * @param {string} repoRoot
  * @returns {Promise<import('./node-modules-holders.d.mts').HolderScan>}
  */

@@ -1,5 +1,5 @@
-// What the `steward` shim does after the CLI exits. Everything that acts is passed
-// in, so a test calls it without spawning `npm`. Plain JavaScript because the shim runs under plain
+// What the `steward` shim does after the CLI exits. Pure, so a test calls it
+// without spawning `npm`. Plain JavaScript because the shim runs under plain
 // `node`, before tsx exists; `shim-decision.d.mts` types it for the CLI and tests.
 
 /**
@@ -22,7 +22,6 @@ export function nextShimStep({ exitCode, installedByShim }) {
   return 'exit';
 }
 
-/** The head and the tail of a long command line: the tail names the script it runs. */
 function shorten(text) {
   return text.length <= 160 ? text : `${text.slice(0, 60)} ... ${text.slice(-95)}`;
 }
@@ -41,9 +40,6 @@ function unreadableLines(unreadable) {
 }
 
 /**
- * The refusal before `npm ci`. `verb` is the command the shim was started with:
- * `update` asks for a reinstall only after its pull and its stop.
- *
  * @param {{ verb: string | undefined, holders: import('./node-modules-holders.d.mts').Holder[], unreadable: number }} input
  */
 export function reinstallRefusalMessage({ verb, holders, unreadable }) {
@@ -61,12 +57,10 @@ export function reinstallRefusalMessage({ verb, holders, unreadable }) {
   ].join('\n');
 }
 
+/** The message the shim prints when its own `npm ci` fails. */
 /**
- * The message the shim prints when its own `npm ci` fails.
- *
  * @param {number} npmExitCode
  * @param {{ holders: import('./node-modules-holders.d.mts').Holder[], unreadable: number, scanError?: string }} scan
- *   What still holds `node_modules` after the failure.
  */
 export function installFailureMessage(npmExitCode, { holders, unreadable, scanError }) {
   let found = holderLines(holders);
@@ -87,14 +81,10 @@ export function installFailureMessage(npmExitCode, { holders, unreadable, scanEr
 const message = (err) => (err instanceof Error ? err.message : String(err));
 
 /**
- * The shim's `npm ci`, behind the check that nothing runs from `node_modules`.
- * The scan repeats for a few seconds, because the processes the CLI has just
- * stopped can still be exiting.
- *
  * @param {object} deps
  * @param {string | undefined} deps.verb
  * @param {() => Promise<import('./node-modules-holders.d.mts').HolderScan>} deps.scan
- * @param {() => Promise<number>} deps.npmCi Resolves to the exit code of `npm ci`.
+ * @param {() => Promise<number>} deps.npmCi
  * @param {(ms: number) => Promise<unknown>} deps.sleep
  * @returns {Promise<{ ok: true } | { ok: false, message: string }>}
  */
