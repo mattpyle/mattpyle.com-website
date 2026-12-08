@@ -17,12 +17,14 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawn } from 'node:child_process';
+import { setTimeout as sleep } from 'node:timers/promises';
 import {
   INSTALLED_BY_SHIM_ENV,
-  installFailureMessage,
+  guardedInstall,
   launchPlan,
   nextShimStep,
 } from './shim-decision.mjs';
+import { scanNodeModulesHolders } from './node-modules-holders.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const packageRoot = path.resolve(here, '..');
@@ -124,10 +126,17 @@ for (;;) {
     process.exitCode = code ?? 1;
     break;
   }
-  console.log('\n  steward: installing dependencies with npm ci\n');
-  const npmCode = await runNpmCi();
-  if (npmCode !== 0) {
-    console.error(`\n  ${installFailureMessage(npmCode)}\n`);
+  const installed = await guardedInstall({
+    verb: process.argv[2],
+    scan: () => scanNodeModulesHolders(repoRoot),
+    npmCi: () => {
+      console.log('\n  steward: installing dependencies with npm ci\n');
+      return runNpmCi();
+    },
+    sleep,
+  });
+  if (!installed.ok) {
+    console.error(`\n  ${installed.message}\n`);
     process.exitCode = 1;
     break;
   }

@@ -22,12 +22,94 @@ export function nextShimStep({ exitCode, installedByShim }) {
   return 'exit';
 }
 
+function shorten(text) {
+  return text.length <= 160 ? text : `${text.slice(0, 60)} ... ${text.slice(-95)}`;
+}
+
+function holderLines(holders) {
+  return holders.map((h) => `    pid ${h.processId}  ${h.name}  ${shorten(h.detail)}`);
+}
+
+function commandLines(holders, then) {
+  return [...holders.map((h) => `taskkill /PID ${h.processId} /T /F`), ...then].map((c) => `    ${c}`);
+}
+
+function unreadableLines(unreadable) {
+  if (!unreadable) return [];
+  return ['', `  Not checked: ${unreadable} process(es) that this user may not read.`];
+}
+
+/**
+ * @param {{ verb: string | undefined, holders: import('./node-modules-holders.d.mts').Holder[], unreadable: number }} input
+ */
+export function reinstallRefusalMessage({ verb, holders, unreadable }) {
+  return [
+    `Refusing to run npm ci. Processes still running from node_modules: ${holders.length}.`,
+    '  node_modules is unchanged.',
+    ...(verb === 'update' ? ['  master is pulled. The stack that steward update found is stopped.'] : []),
+    '',
+    ...holderLines(holders),
+    '',
+    '  Stop each one, then start again. steward up runs npm ci itself.',
+    '',
+    ...commandLines(holders, ['steward up']),
+    ...unreadableLines(unreadable),
+  ].join('\n');
+}
+
 /** The message the shim prints when its own `npm ci` fails. */
-export function installFailureMessage(npmExitCode) {
-  return (
-    `npm ci failed (exit ${npmExitCode}). node_modules may be incomplete. ` +
-    'Run `npm ci` at the repository root, then `steward up`.'
-  );
+/**
+ * @param {number} npmExitCode
+ * @param {{ holders: import('./node-modules-holders.d.mts').Holder[], unreadable: number, scanError?: string }} scan
+ */
+export function installFailureMessage(npmExitCode, { holders, unreadable, scanError }) {
+  let found = holderLines(holders);
+  if (scanError) found = [`  Could not list the processes that hold it: ${scanError}`];
+  else if (holders.length === 0) found = ['  Found no process that holds it. Read the npm output above.'];
+  return [
+    `npm ci failed (exit ${npmExitCode}). node_modules may be incomplete.`,
+    '',
+    ...found,
+    '',
+    '  Repair it from the repository root, in this order.',
+    '',
+    ...commandLines(holders, ['npm ci', 'steward up']),
+    ...unreadableLines(unreadable),
+  ].join('\n');
+}
+
+const message = (err) => (err instanceof Error ? err.message : String(err));
+
+/**
+ * @param {object} deps
+ * @param {string | undefined} deps.verb
+ * @param {() => Promise<import('./node-modules-holders.d.mts').HolderScan>} deps.scan
+ * @param {() => Promise<number>} deps.npmCi
+ * @param {(ms: number) => Promise<unknown>} deps.sleep
+ * @returns {Promise<{ ok: true } | { ok: false, message: string }>}
+ */
+export async function guardedInstall({ verb, scan, npmCi, sleep }) {
+  let found;
+  try {
+    found = await scan();
+    for (let retry = 0; retry < 2 && found.holders.length > 0; retry += 1) {
+      await sleep(1000);
+      found = await scan();
+    }
+  } catch (err) {
+    return {
+      ok: false,
+      message:
+        `Refusing to run npm ci. Could not list the running processes: ${message(err)}\n` +
+        '  node_modules is unchanged. Run `steward up` to try again.',
+    };
+  }
+  if (found.holders.length > 0) return { ok: false, message: reinstallRefusalMessage({ verb, ...found }) };
+
+  const code = await npmCi();
+  if (code === 0) return { ok: true };
+  const after = await scan().catch((err) => ({ holders: [], unreadable: 0, scanError: message(err) }));
+  return { ok: false, message: installFailureMessage(code, after) };
 }
 
 /** The prefix of a 1Password secret reference. */

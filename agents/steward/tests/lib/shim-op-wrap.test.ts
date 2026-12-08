@@ -35,7 +35,9 @@ function scratchTree(envText: string | null, withOp: boolean) {
   fs.mkdirSync(path.join(pkg, 'scripts'), { recursive: true });
   fs.mkdirSync(path.join(pkg, 'src'), { recursive: true });
   fs.mkdirSync(path.join(root, 'node_modules', 'tsx', 'dist'), { recursive: true });
-  for (const f of ['steward.mjs', 'shim-decision.mjs']) fs.copyFileSync(path.join(scripts, f), path.join(pkg, 'scripts', f));
+  for (const f of ['steward.mjs', 'shim-decision.mjs', 'node-modules-holders.mjs']) {
+    fs.copyFileSync(path.join(scripts, f), path.join(pkg, 'scripts', f));
+  }
   // The stub "tsx" runs the stub CLI; the stub CLI reports what it received.
   fs.writeFileSync(
     path.join(root, 'node_modules', 'tsx', 'dist', 'cli.mjs'),
