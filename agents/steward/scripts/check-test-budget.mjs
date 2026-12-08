@@ -6,6 +6,11 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const STEWARD_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const BUDGET_FILE = 'test-budget.json';
+export const RERUN_FLAGS = [
+  '--import', 'tsx',
+  '--import', './tests/helpers/no-real-credentials.ts',
+  '--test', '--test-timeout=60000',
+];
 
 export function readTimes(file) {
   return fs
@@ -49,9 +54,7 @@ function runFileAlone(file) {
   const run = spawnSync(
     process.execPath,
     [
-      '--import', 'tsx',
-      '--import', './tests/helpers/no-real-credentials.ts',
-      '--test', '--test-timeout=60000',
+      ...RERUN_FLAGS,
       '--test-reporter=spec', '--test-reporter-destination=stdout',
       '--test-reporter=./scripts/test-times-reporter.mjs', `--test-reporter-destination=${out}`,
       file,

@@ -11,6 +11,7 @@ export interface TestBudget {
 export interface Breach extends TestTime {
   limit: number;
 }
+export declare const RERUN_FLAGS: string[];
 export declare function readTimes(file: string): TestTime[];
 export declare function limitFor(budget: TestBudget, file: string, name: string): number;
 export declare function overBudget(times: TestTime[], budget: TestBudget): Breach[];
