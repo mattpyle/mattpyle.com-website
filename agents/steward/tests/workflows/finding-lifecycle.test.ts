@@ -128,12 +128,11 @@ function skipResult(handle: { workflowId: string }) {
 
 /**
  * A scripted "not yet" from a wait stub: retryable, and BENIGN, so the worker
- * logs it at DEBUG rather than WARN with a stack trace. The merge-timeout test
- * alone throws 8,640 of them, which wrote about 285,000 lines into every CI log
- * that ran it (STW-593). A non-retryable or unexpected failure still logs WARN.
+ * logs it at DEBUG rather than WARN with a stack trace. A non-retryable or
+ * unexpected failure still logs WARN.
  */
-function notYet(message: string, type: string): ApplicationFailure {
-  return ApplicationFailure.create({ message, type, nonRetryable: false, category: ApplicationFailureCategory.BENIGN });
+function notYet(message: string, type: string, nextRetryDelay?: Duration): ApplicationFailure {
+  return ApplicationFailure.create({ message, type, nonRetryable: false, category: ApplicationFailureCategory.BENIGN, nextRetryDelay });
 }
 
 interface Script {
@@ -153,6 +152,7 @@ interface Script {
   slotPaths?: string[];
   /** Per PR: how many polls answer "still open", then the outcome. */
   merge: Record<string, { openPolls: number; outcome: FixPrOutcome }>;
+  mergePollDelay?: Duration;
   /** What production's deployments list holds at each deploy poll, newest first. The last entry repeats. */
   deploys?: DeploymentRecord[][];
   /** Which merge commit's compare against which live commit contains it: `merge...live` keys. */
@@ -297,7 +297,7 @@ function lifecycle(script: Script) {
     awaitFixPrMerge: async (prUrl: string): Promise<FixPrOutcome> => {
       const n = (mergePolls[prUrl] = (mergePolls[prUrl] ?? 0) + 1);
       const plan = script.merge[prUrl];
-      if (n <= plan.openPolls) throw notYet(`${prUrl} is still open.`, 'PrStillOpen');
+      if (n <= plan.openPolls) throw notYet(`${prUrl} is still open.`, 'PrStillOpen', script.mergePollDelay);
       calls.push(`awaitFixPrMerge:${plan.outcome.state}`);
       return plan.outcome;
     },
@@ -846,28 +846,36 @@ test('a deploy that never serves the merge commit: after 24 hours the run says s
   assert.ok(!mocks.calls.some((c) => c.startsWith('writeFindingVerification')), 'nothing was verified');
 });
 
-test('a PR nobody merges or closes: after 30 days the run says so once and keeps waiting on the merge', { timeout: 300_000 }, async () => {
+test('a PR nobody merges or closes: after 30 days the run says so once and keeps waiting on the merge', async () => {
   const mocks = lifecycle({
     merge: { [PR_1]: { openPolls: Number.POSITIVE_INFINITY, outcome: merged(PR_1, 'never') } },
+    mergePollDelay: '1 day',
   });
-  await withWorkers(
-    mocks,
-    async () => {
-      const handle = await startApproved('merge-timeout');
-      await untilState(handle, (s) => s.step === 'waiting-merge', 'waiting-merge');
-      // The one time-skipping await. 31 days of 5-minute polls take tens of seconds on CI.
-      await env.sleep('31 days');
-      const state = await handle.query(findingStateQuery);
-      assert.equal(state.step, 'waiting-merge');
-      assert.match(state.waitNote ?? '', /pull\/401 was not merged or closed within 30 days\. Waiting on since /);
-      assert.equal((await handle.describe()).status.name, 'RUNNING');
-      await handle.terminate('test over');
-    },
-    240_000,
-  );
-  // Every 5 minutes: 8,640 polls in the first 30 days, and the wait went on past them.
+  let waits: number[][] = [];
+  await withWorkers(mocks, async () => {
+    const handle = await startApproved('merge-timeout');
+    await untilState(handle, (s) => s.step === 'waiting-merge', 'waiting-merge');
+    await env.sleep('31 days');
+    const state = await handle.query(findingStateQuery);
+    assert.equal(state.step, 'waiting-merge');
+    assert.match(state.waitNote ?? '', /pull\/401 was not merged or closed within 30 days\. Waiting on since /);
+    assert.equal((await handle.describe()).status.name, 'RUNNING');
+    const history = await handle.fetchHistory();
+    waits = (history.events ?? [])
+      .map((e) => e.activityTaskScheduledEventAttributes)
+      .filter((a) => a?.activityType?.name === 'awaitFixPrMerge')
+      .map((a) => [
+        Number(a?.retryPolicy?.initialInterval?.seconds ?? 0),
+        Number(a?.retryPolicy?.backoffCoefficient ?? 0),
+        Number(a?.scheduleToCloseTimeout?.seconds ?? 0),
+      ]);
+    await handle.terminate('test over');
+  });
+  assert.deepEqual(waits.map(([interval, backoff]) => [interval, backoff]), [[300, 1], [300, 1]], 'every 5 minutes, both waits');
+  assert.equal(waits[0][2], 30 * 86_400, 'the first wait is bounded at 30 days');
+  assert.ok(waits[1][2] > 365 * 86_400, 'the second wait has no bound of its own');
   const polls = mocks.mergePolls()[PR_1];
-  assert.ok(polls > 8641, `polled ${polls} times`);
+  assert.ok(polls > 30, `polled ${polls} times`);
   assert.equal(mocks.seen.comments.length, 1);
   assert.match(mocks.seen.comments[0].body, /was not merged or closed within 30 days\.\n\nThe run keeps waiting: it goes on when this PR is merged or closed\./);
   assert.equal(mocks.deployPolls(), 0);

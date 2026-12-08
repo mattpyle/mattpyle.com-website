@@ -1,0 +1,64 @@
+{
+  "budgetSeconds": 10,
+  "listedFactor": 1.5,
+  "slow": {
+    "tests/cli/finding-cli.test.ts": {
+      "verify --root takes scratch/<name> and one key, all before anything connects": 8.9
+    },
+    "tests/cli/finding-key-cli.test.ts": {
+      "finding approve reaches the same workflow from the short key, either case, and the full key": 7.4
+    },
+    "tests/cli/finding-status-cli.test.ts": {
+      "an open run at waiting-fix leads with run: open, then its step": 7.1
+    },
+    "tests/console/browser.test.ts": {
+      "Approve, Reject and Fix in the page each reach the backend with the right finding": 16.5
+    },
+    "tests/console/open-finding-height.test.ts": {
+      "an open finding fills the panel at 1440 px wide": 12.4
+    },
+    "tests/lib/agent-audit-deep-chrome.test.ts": {
+      "a real Chrome is refused both the blocked subresource and the blocked redirect target": 26.7,
+      "a page that never settles still returns Lighthouse scores inside a 90 second slice, with the load-timeout warning": 55.8
+    },
+    "tests/workflows/check-heartbeat-retry.test.ts": {
+      "an attempt that stops heartbeating is retried after the heartbeat timeout, not the start-to-close timeout": 9.7
+    },
+    "tests/workflows/finding-fix-log-confirm.test.ts": {
+      "a fix production confirms: no confirmation PR, master as it was, and the run ends resolved (STW-768)": 7.4
+    },
+    "tests/workflows/finding-fix-log.test.ts": {
+      "a first pass commits the entry, and the merge wait takes that commit as tested": 9.5
+    },
+    "tests/workflows/finding-lifecycle.test.ts": {
+      "resume and request-fix sent to one park in the same workflow task: one is accepted, the other refused with why": 7.5
+    },
+    "tests/workflows/finding-look-race.test.ts": {
+      "a look and a resolved result in one workflow task: the result wins, and the look is answered by the watch with nothing written": 9
+    },
+    "tests/workflows/finding-retest.test.ts": {
+      "a merge and a retest in the same workflow task: the merge wins": 7.7,
+      "a new head commit after a failed test is tested again, and a pass clears the draft Steward set": 7.1
+    },
+    "tests/workflows/finding-watch-race.test.ts": {
+      "a resolved result and a rejection in one workflow task: the run ends resolved and the Update is answered with a failure": 9.6
+    },
+    "tests/workflows/finding-watch-read.test.ts": {
+      "a run is read by its ID: waiting, never started, not watching, closed and unknown": 6.8
+    },
+    "tests/workflows/findings-checks-queue.test.ts": {
+      "a verdict write completes while two browser checks hold the checks queue": 6.9
+    },
+    "tests/workflows/fix-attempt.test.ts": {
+      "a heartbeat timeout gets Work a second attempt, and the run ends in one pull request": 8
+    },
+    "tests/workflows/fix-dispatch.test.ts": {
+      "a dispatcher past its history cap continues as new with its holder and waiter, and still grants the waiter when the holder releases": 6.8,
+      "two findings naming one path: the second waits at waiting-slot, and its fix starts after the first is live": 7.2
+    },
+    "tests/workflows/review-post.test.ts": {
+      "happy path: clean passes → awaiting_verdict → approve → approved": 6.9,
+      "two signals in quick succession are both processed, in order": 7.2
+    }
+  }
+}
