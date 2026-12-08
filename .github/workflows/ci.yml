@@ -407,6 +407,11 @@ jobs:
           path: ~/.cache/steward/temporal-dev-server
           key: temporal-dev-server-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
 
+      - name: Fetch the Temporal servers before any test is timed
+        if: steps.shard.outputs.tests != ''
+        working-directory: agents/steward
+        run: node --import tsx tests/helpers/warm-test-servers.ts
+
       # `browser` from the routing job: `1` turns on the real-Chrome test in
       # `agent-audit-deep-chrome.test.ts`, on the runner's preinstalled Chrome;
       # empty leaves it skipped. The header table says which changes set it.
@@ -424,7 +429,25 @@ jobs:
         run: |
           read -ra tests <<< "$STEWARD_TESTS"
           echo "Steward tests (${#tests[@]}): $STEWARD_TESTS"
-          node --import tsx --import ./tests/helpers/no-real-credentials.ts --test --test-concurrency=4 --test-timeout=60000 "${tests[@]}"
+          node --import tsx --import ./tests/helpers/no-real-credentials.ts --test --test-concurrency=4 --test-timeout=60000 \
+            --test-reporter=spec --test-reporter-destination=stdout \
+            --test-reporter=./scripts/test-times-reporter.mjs --test-reporter-destination="$RUNNER_TEMP/test-times.jsonl" \
+            "${tests[@]}"
+
+      - name: Hold each test to its time budget
+        if: steps.shard.outputs.tests != ''
+        working-directory: agents/steward
+        env:
+          STEWARD_CHROME_TESTS: ${{ needs.changes.outputs.browser == 'true' && '1' || '' }}
+        run: node scripts/check-test-budget.mjs "$RUNNER_TEMP/test-times.jsonl"
+
+      - name: Keep the test times
+        if: ${{ !cancelled() && steps.shard.outputs.tests != '' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: steward-test-times-${{ matrix.shard }}
+          path: ${{ runner.temp }}/test-times.jsonl
+          if-no-files-found: ignore
 
       - name: This shard has no test to run
         if: steps.shard.outputs.tests == ''

@@ -6,3 +6,5 @@ export interface ShardWeights {
 }
 export declare function assignShards(files: string[], weights: ShardWeights, count: number): string[][];
 export declare function shardOf(selection: string[], shard: number, count: number, root?: string): string[];
+export declare function readWeights(): ShardWeights;
+export declare function unmapped(files: string[], weights: ShardWeights): string[];

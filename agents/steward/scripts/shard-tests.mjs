@@ -7,6 +7,10 @@ export const ALL_TESTS = 'tests/**/*.test.ts';
 
 const expand = (pattern, root) => fs.globSync(pattern, { cwd: root }).map((file) => file.split(path.sep).join('/'));
 
+export const readWeights = () => JSON.parse(fs.readFileSync(path.join(STEWARD_DIR, 'test-weights.json'), 'utf8'));
+
+export const unmapped = (files, weights) => files.filter((file) => weights.seconds[file] === undefined);
+
 export function assignShards(files, weights, count) {
   const weight = (file) => weights.seconds[file] ?? weights.defaultSeconds;
   const shards = Array.from({ length: count }, () => ({ total: 0, files: [] }));
@@ -26,11 +30,17 @@ export function shardOf(selection, shard, count, root = STEWARD_DIR) {
   const wanted = new Set(selection.flatMap((entry) => (entry.includes('*') ? expand(entry, root) : [entry])));
   const unknown = [...wanted].filter((file) => !all.includes(file));
   if (unknown.length > 0) throw new Error(`Not a test file under ${root}: ${unknown.join(', ')}`);
-  const weights = JSON.parse(fs.readFileSync(path.join(STEWARD_DIR, 'test-weights.json'), 'utf8'));
-  return assignShards(all, weights, count)[shard - 1].filter((file) => wanted.has(file));
+  return assignShards(all, readWeights(), count)[shard - 1].filter((file) => wanted.has(file));
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const [shard, count, ...selection] = process.argv.slice(2);
-  console.log(shardOf(selection.join(' ').split(/\s+/).filter(Boolean), Number(shard), Number(count)).join(' '));
+  const files = shardOf(selection.join(' ').split(/\s+/).filter(Boolean), Number(shard), Number(count));
+  const missing = unmapped(files, readWeights());
+  if (missing.length > 0) {
+    const note = `Not in agents/steward/test-weights.json, run at the default weight in shard ${shard}: ${missing.join(', ')}`;
+    console.error(note);
+    if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${note}\n`);
+  }
+  console.log(files.join(' '));
 }

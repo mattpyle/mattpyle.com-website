@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ALL_TESTS, assignShards, shardOf } from '../../scripts/shard-tests.mjs';
+import { ALL_TESTS, assignShards, shardOf, unmapped } from '../../scripts/shard-tests.mjs';
 
 const everyShard = (selection: string[], count: number) =>
   Array.from({ length: count }, (_, i) => shardOf(selection, i + 1, count));
@@ -24,6 +24,13 @@ test('a selection runs whole across the shards, and each file stays in its full-
 test('the heaviest files go first, each to the lightest shard', () => {
   const weights = { defaultSeconds: 1, seconds: { a: 9, b: 6, c: 5 } };
   assert.deepEqual(assignShards(['d', 'c', 'b', 'a'], weights, 2), [['a', 'd'], ['b', 'c']]);
+});
+
+test('a file the weights do not name still lands in exactly one shard, and is reported', () => {
+  const files = ['known', 'new-b', 'new-a'];
+  const weights = { defaultSeconds: 2, seconds: { known: 3 } };
+  assert.deepEqual(assignShards(files, weights, 2), [['known'], ['new-a', 'new-b']]);
+  assert.deepEqual(unmapped(files, weights), ['new-b', 'new-a']);
 });
 
 test('a name that is not a test file, and a shard that does not exist, are refused', () => {
