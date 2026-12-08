@@ -33,6 +33,17 @@ html[data-appearance='retro'] [tabindex]:focus-visible {
   outline-offset: 2px;
 }
 
+html[data-appearance='retro'] .retro-mode-banner button:focus-visible,
+html[data-appearance='retro'] [data-module='site-header'] .wordmark:focus-visible,
+html[data-appearance='retro'] [data-module='site-header'] .header-link:focus-visible,
+html[data-appearance='retro'] [data-module='site-header'] .nav-row-link:focus-visible,
+html[data-appearance='retro'] [data-module='site-header'] .nav-more > summary:focus-visible,
+html[data-appearance='retro'] [data-module='site-footer'] a:focus-visible,
+html[data-appearance='retro'] [data-module='site-footer'] button:focus-visible {
+  outline: 3px solid var(--retro-gold);
+  outline-offset: 2px;
+}
+
 html[data-appearance='retro'] .prose h2,
 html[data-appearance='retro'] .prose h3,
 html[data-appearance='retro'] h1 {
