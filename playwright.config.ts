@@ -8,7 +8,7 @@ import { defineConfig, devices } from '@playwright/test';
  * The suite targets a SERVED PRODUCTION BUILD, not `astro dev`. Dev renders CSS,
  * fonts and images differently (see CLAUDE.md, Authoring content), and half of
  * what these checks assert — focus rings, reflow, reduced motion — is CSS.
- * `npm run a11y` builds first; `npm run a11y:run` reuses whatever is in
+ * `npm run a11y` builds when stale; `npm run a11y:run` reuses whatever is in
  * dist/client, which is the fast loop while iterating on a check.
  *
  * `npm run preview` is deliberately not used here: the Vercel adapter rejects

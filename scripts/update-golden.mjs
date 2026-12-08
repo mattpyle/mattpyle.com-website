@@ -6,7 +6,7 @@
  *   npm run a11y:golden -- <template>
  *   npm run a11y:golden -- <template> --no-build   (reuses dist/client)
  *
- * It builds, then runs that template's golden test twice. The first run merges instead of asserting
+ * It builds if the build is stale, then runs that template's golden test twice. The first run merges instead of asserting
  * (UPDATE_GOLDEN, see tests/a11y/aria-snapshot.spec.ts), so the page, the pruning, the server and
  * its fixtures are the test's own. The second run is the ordinary assertion on the result.
  */
@@ -40,14 +40,7 @@ function run(script, scriptArgs, env = {}) {
   if (status !== 0) process.exit(status ?? 1);
 }
 
-if (build) {
-  // npm sets npm_execpath to its own CLI script, which spares a shell on Windows.
-  if (!process.env.npm_execpath) {
-    console.error('Run this through npm (npm run a11y:golden), or pass --no-build.');
-    process.exit(1);
-  }
-  run(process.env.npm_execpath, ['run', 'build']);
-}
+if (build) run('scripts/build-if-stale.mjs', []);
 
 const playwright = createRequire(import.meta.url).resolve('@playwright/test/cli');
 // The title is `<name> (<path>): ...`. The leading space keeps `audit` off `audit-report`.
