@@ -3,15 +3,5 @@
     "comment-pattern": {
       "count": 131
     }
-  },
-  "src/styles/tokens.css": {
-    "comment-pattern": {
-      "count": 1
-    }
-  },
-  "src/styles/workbench-swatches.css": {
-    "comment-pattern": {
-      "count": 3
-    }
   }
 }

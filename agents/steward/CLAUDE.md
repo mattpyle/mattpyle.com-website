@@ -12,7 +12,7 @@ Steward is the editorial agent and audit runner for mattpyle.com, a TypeScript a
 
 1. `agents/steward/README.md`: the workflows, the task queues, the two workers, the publish leg, the CLI verbs, the Temporal connection switch and the exports entries. Read it first and restate nothing from it here.
 2. The docblocks at the top of each file in `src/workflows/`. They hold each `patched` marker, the histories that lack it, and the reason each input field and signal exists. Read the whole docblock of a workflow before changing it.
-3. The docblocks in `tests/workflows/replay.test.ts`. Each fixture's comment says which history it is, which `patched` marker it guards, and the probe that proved it can fail. Those comments predate the comment rule, so a new fixture's facts go in the workflow's `determinism:` lines.
+3. `tests/fixtures/histories/README.md`: a table of replay fixtures, with the history each one is, the `patched` marker it guards and the probe that proved it can fail. A fixture with no row has these facts in its docblock in `tests/workflows/replay.test.ts`.
 4. The operator's docs, the design and the build log are kept outside this repository. Ask Matt when a decision here needs them.
 
 ## Where things run
@@ -25,12 +25,12 @@ Steward is the editorial agent and audit runner for mattpyle.com, a TypeScript a
 
 ## Comments
 
-A comment in any code or style file here, tests included, states a reason the code cannot show. It does not restate what the code does, and it does not tell how the code got here. `npm run lint:steward` holds this with the allow-list in `lint/comment-allow-list.mjs`, and `agents/steward/eslint-suppressions.json` and `stylelint-suppressions.json` count the comments that predate it. Only `tests/fixtures/` is out.
+A comment in any code or style file here, tests included, states a reason the code cannot show. It does not restate what the code does, and it does not tell how the code got here. `npm run lint:steward` holds this with the allow-list in `lint/comment-allow-list.mjs`, and `agents/steward/eslint-suppressions.json` and `stylelint-suppressions.json` count the comments that predate it.
 
 1. A comment is one of: a `platform:` line, a link to an issue or spec, a tool directive, or a listed `hazard:` line. A comment in `src/workflows/` may also be a one-line `determinism:` line. A new comment of another kind fails the lint; a fixed one comes out of the baseline with `npm run lint -w @mattpyle/steward -- --prune-suppressions`.
 2. Card identifiers, dates and the story of a change go to the pull request and the build record. The lint also fails a comment in `src/` that holds a card identifier (`MPW-`, `STW-`, `ARG-`, `SCR-`, `KNW-`, `MTG-`, `BGT-` or `KIT-` and a number) or an ISO date. It reads comments only: a string, a log message or a name in code is never checked.
 3. When a sentence stood on a card number, keep the fact the number stood for if the code needs it. When a sentence made sense only as history, delete it.
-4. A workflow docblock keeps its determinism facts, as `determinism:` lines, stated without the card: the `patched` marker, the histories that lack it, and the replay fixture and the probe that proved it can fail.
+4. A workflow docblock keeps its determinism facts, as `determinism:` lines, stated without the card: the `patched` marker, the histories that lack it, and the replay fixture. The probe that proved the fixture can fail goes in `tests/fixtures/histories/README.md`.
 
 ## Determinism rules
 
@@ -39,7 +39,7 @@ A workflow can sit parked on a signal for weeks, and every code change replays a
 1. A decision that changes which commands a workflow issues comes from the workflow input, a signal or Update payload, or the result of an activity, never from `config.ts` or the environment read in workflow code. Config read there is read fresh at replay and rewrites the past; all three sources are in the history, so a replay reads back the value the run acted on. A setting that can change while a run waits, such as a site's `auto_fix` or its stop point, is read by an activity when the run uses it, not frozen into the input at start: `readFindingSettings` in `src/workflows/finding.ts`. This is design rule 10; see `ReviewPostInput` in `src/workflows/review-post.ts` and "What rides where" in `src/workflows/finding.ts`.
 2. A decision made after the workflow has parked rides on the signal that resumes it, because the input is already fixed. The `approve` signal's `publish` flag in `src/workflows/review-post.ts` is the worked case.
 3. A new optional input field reads as `=== true`, never `?? <config default>`. An absent field means a history recorded before the field existed, and that history took the old branch. See `enableTellCitations` and `enableEprimeAlternatives` in `src/workflows/review-post.ts`.
-4. A change that adds, removes or reorders a command on a path an open run can replay goes behind `wf.patched('<marker>')`. The marker is an exported constant. The workflow's docblock keeps three facts about it, with no card identifier or date: the marker, the histories that lack it, and the replay fixture with the probe that proved the fixture can fail. See `ACTION_ADAPTER_PATCH`, `AUTO_FIX_PATCH`, `VERIFIER_HOSTED_PATCH`, `FIX_LOG_ENTRY_PATCH` and `FIX_LOG_CONFIRM_PATCH` in `src/workflows/finding.ts`, and `BLOCKLESS_CONFIRM_PATCH` in `src/workflows/verify-finding.ts`.
+4. A change that adds, removes or reorders a command on a path an open run can replay goes behind `wf.patched('<marker>')`. The marker is an exported constant. The workflow's docblock keeps three facts about it, with no card identifier or date: the marker, the histories that lack it, and the replay fixture. See `ACTION_ADAPTER_PATCH`, `AUTO_FIX_PATCH`, `VERIFIER_HOSTED_PATCH`, `FIX_LOG_ENTRY_PATCH` and `FIX_LOG_CONFIRM_PATCH` in `src/workflows/finding.ts`, and `BLOCKLESS_CONFIRM_PATCH` in `src/workflows/verify-finding.ts`.
 5. A change that issues no new command on a replayed history needs no marker. Prove it with a fixture, and say why in the docblock. The `verdict` input field in `src/workflows/finding.ts` ("A verdict in the input") and the `note` field in `src/workflows/scorecard-audit.ts` are the patterns.
 6. Put the marker in the workflow whose commands changed. A child's new command is guarded in the child; the parent's replay is unchanged. `verifyFindingWorkflow` carries `verify-blockless-confirm` and `findingWorkflow` carries nothing for it.
 7. A new activity in `reviewPost`'s `Promise.all` fan-out goes at the end of the array, behind an input flag. The array order is the replay contract; the comments at the fan-out in `src/workflows/review-post.ts` say why.
@@ -53,7 +53,7 @@ Before changing workflow code:
 
 1. List what is open. `steward inbox` shows parked reviews; `steward finding list` shows open finding runs. Each one replays the new code.
 2. Add a replay fixture recorded from the pre-change code for any path an open run takes, in `tests/fixtures/histories/`, and a test for it in `tests/workflows/replay.test.ts`.
-3. Prove the fixture can fail: inject `wf.sleep('1 second')` before the changed command, or delete the new `patched()` guard, and watch it fail with `TMPRL1100`. Revert, re-run green, and record the probe in the workflow's `determinism:` lines. The comment rule refuses a new docblock in a test.
+3. Prove the fixture can fail: inject `wf.sleep('1 second')` before the changed command, or delete the new `patched()` guard, and watch it fail with `TMPRL1100`. Revert, re-run green, and add the fixture's row, probe included, to `tests/fixtures/histories/README.md`.
 4. Expect a red replay test when you change a command sequence on purpose. It is the change telling you what it would strand, not a broken test.
 
 ## Activities and workers

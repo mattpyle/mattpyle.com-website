@@ -1,1 +1,1 @@
-export const OUT_OF_SCOPE = ['tests/fixtures/**', 'tests/**/__snapshots__/**'];
+export const GENERATED = ['src/styles/tokens.css', 'src/styles/workbench-swatches.css'];

@@ -4,13 +4,12 @@ import astro from 'eslint-plugin-astro';
 import globals from 'globals';
 import tseslint from 'typescript-eslint';
 import { commentsPlugin } from './lint/comment-allow-list.mjs';
-import { OUT_OF_SCOPE } from './lint/scope.mjs';
 
 const SCRIPT = '{ts,mts,cts,tsx,mjs,js,cjs,jsx}';
 const TYPESCRIPT = '{ts,mts,cts,tsx}';
 
 export default defineConfig([
-  globalIgnores(['src/data/page-paths.mjs', ...OUT_OF_SCOPE]),
+  globalIgnores(['src/data/page-paths.mjs']),
   {
     files: ['src/**'],
     extends: [js.configs.recommended, tseslint.configs.recommended, astro.configs.recommended],

@@ -1059,6 +1059,31 @@
       "count": 3
     }
   },
+  "tests/fixtures/claude-stub.mjs": {
+    "comments/comment-allow-list": {
+      "count": 8
+    }
+  },
+  "tests/fixtures/workflows/patch-probe-unguarded.ts": {
+    "comments/comment-allow-list": {
+      "count": 1
+    }
+  },
+  "tests/fixtures/workflows/patch-probe-v1.ts": {
+    "comments/comment-allow-list": {
+      "count": 2
+    }
+  },
+  "tests/fixtures/workflows/patch-probe-v2.ts": {
+    "comments/comment-allow-list": {
+      "count": 1
+    }
+  },
+  "tests/fixtures/workflows/verdict-stub.ts": {
+    "comments/comment-allow-list": {
+      "count": 1
+    }
+  },
   "tests/helpers/check-heartbeat-stub.ts": {
     "comments/comment-allow-list": {
       "count": 1
