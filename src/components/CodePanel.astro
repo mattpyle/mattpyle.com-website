@@ -1,13 +1,142 @@
 ---
+interface Props {
+  copy?: boolean;
+  copyText?: string;
+  copyLabel?: string;
+  copyState?: 'idle' | 'copied' | 'failed';
+}
+
+const {
+  copy = false,
+  copyText,
+  copyLabel,
+  copyState = 'idle',
+} = Astro.props;
+
+const initialLabel =
+  copyState === 'copied' ? 'Copied' : copyState === 'failed' ? 'Copy failed' : 'Copy';
+const isStaticPreview = copyState !== 'idle';
 ---
 
-<pre class="code-panel"><slot /></pre>
+{copy ? (
+  <div class="code-panel code-panel--copyable" data-code-panel>
+    <div class="code-panel-bar">
+      <button
+        type="button"
+        class="code-panel-copy"
+        data-code-copy
+        data-copy-text={copyText}
+        data-copy-subject={copyLabel}
+        data-state={isStaticPreview ? copyState : undefined}
+        data-copy-static={isStaticPreview ? 'true' : undefined}
+        disabled={!isStaticPreview}
+      >
+        <svg
+          class="code-panel-icon code-panel-icon--idle"
+          width="16"
+          height="16"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.8"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+          focusable="false"
+        >
+          <rect x="9" y="9" width="12" height="12" rx="2" />
+          <path d="M15 5H5a2 2 0 0 0-2 2v10" />
+        </svg>
+        <svg
+          class="code-panel-icon code-panel-icon--copied"
+          width="16"
+          height="16"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+          focusable="false"
+        >
+          <path d="M20 6L9 17l-5-5" />
+        </svg>
+        <svg
+          class="code-panel-icon code-panel-icon--failed"
+          width="16"
+          height="16"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+          focusable="false"
+        >
+          <path d="M18 6L6 18" />
+          <path d="M6 6l12 12" />
+        </svg>
+        <span data-copy-label>{initialLabel}</span>
+        {copyLabel && <span class="sr-only"> {copyLabel}</span>}
+      </button>
+    </div>
+    <pre class="code-panel-pre"><slot /></pre>
+  </div>
+) : (
+  <pre class="code-panel"><slot /></pre>
+)}
+
+<script>
+  import { wireCopyButton } from '../lib/clipboard.mjs';
+
+  function findOrCreateStatusRegion(): HTMLElement {
+    const existing = document.querySelector<HTMLElement>('[data-copy-status]');
+    if (existing) return existing;
+    const region = document.createElement('p');
+    region.className = 'sr-only';
+    region.setAttribute('role', 'status');
+    region.setAttribute('aria-live', 'polite');
+    region.dataset.copyStatus = '';
+    (document.querySelector('main') ?? document.body).append(region);
+    return region;
+  }
+
+  function wireCodePanels() {
+    const buttons = document.querySelectorAll<HTMLButtonElement>('[data-code-copy]');
+    if (buttons.length === 0) return;
+
+    const statusElement = findOrCreateStatusRegion();
+    buttons.forEach((button) => {
+      if (button.dataset.copyStatic === 'true') return;
+      const panel = button.closest<HTMLElement>('[data-code-panel]');
+      const labelElement = button.querySelector<HTMLElement>('[data-copy-label]');
+      const subject = button.dataset.copySubject;
+      wireCopyButton(button, {
+        getText: () =>
+          button.dataset.copyText ??
+          panel?.querySelector('code')?.textContent ??
+          panel?.querySelector('pre')?.textContent ??
+          '',
+        statusElement,
+        labelElement,
+        idleLabel: 'Copy',
+        copiedLabel: 'Copied',
+        failedLabel: 'Copy failed',
+        copiedStatus: subject ? `Copied ${subject} to clipboard.` : 'Copied to clipboard.',
+        failedStatus: 'Could not copy. Select the text and copy it manually.',
+      });
+    });
+  }
+
+  document.addEventListener('astro:page-load', wireCodePanels);
+</script>
 
 <style>
   @layer components {
     .code-panel {
       margin: 0;
-      padding: 16px 18px;
       background: var(--surface);
       border: 1px solid var(--rule);
       border-radius: var(--radius);
@@ -15,8 +144,93 @@
       font-size: 15.5px;
       line-height: 1.6;
       color: var(--ink-2);
+    }
+
+    pre.code-panel,
+    .code-panel-pre {
+      margin: 0;
+      padding: 16px 18px;
       white-space: pre-wrap;
       overflow-wrap: anywhere;
+    }
+
+    .code-panel-pre {
+      font: inherit;
+      color: inherit;
+    }
+
+    .code-panel--copyable {
+      min-width: 0;
+    }
+
+    .code-panel-bar {
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      min-height: 44px;
+      padding: 2px 6px 2px 12px;
+      background: var(--bg);
+      border-bottom: 1px solid var(--rule);
+      border-radius: calc(var(--radius) - 1px) calc(var(--radius) - 1px) 0 0;
+    }
+
+    .code-panel-copy {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      min-height: 44px;
+      min-width: 44px;
+      padding: 0 12px;
+      font-family: var(--font-mono-plex);
+      font-size: 14px;
+      line-height: 1;
+      color: var(--ink-5);
+      background: transparent;
+      border: 0;
+      border-radius: 4px;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+
+    .code-panel-copy:disabled {
+      opacity: 0.55;
+      cursor: default;
+    }
+
+    @media (hover: hover) {
+      .code-panel-copy:hover:not(:disabled, [data-state]) {
+        color: var(--agents);
+      }
+    }
+
+    .code-panel-copy[data-state='copied'] {
+      color: var(--status-pass);
+      font-weight: 600;
+    }
+
+    .code-panel-copy[data-state='failed'] {
+      color: var(--status-fail);
+      font-weight: 600;
+    }
+
+    .code-panel-icon {
+      flex: none;
+    }
+
+    .code-panel-icon--copied,
+    .code-panel-icon--failed {
+      display: none;
+    }
+
+    .code-panel-copy[data-state='copied'] .code-panel-icon--idle,
+    .code-panel-copy[data-state='failed'] .code-panel-icon--idle {
+      display: none;
+    }
+
+    .code-panel-copy[data-state='copied'] .code-panel-icon--copied,
+    .code-panel-copy[data-state='failed'] .code-panel-icon--failed {
+      display: block;
     }
 
     .code-panel :global(code) {
