@@ -42,6 +42,17 @@ async function write(target: Locator, text: string): Promise<void> {
   }, text);
 }
 
+async function lengthenTheCurrentNavLinkUntilTheRowWraps(page: Page): Promise<void> {
+  const current = page.locator('.nav-narrow .nav-row-link[aria-current]');
+  const more = page.locator('.nav-more > summary');
+  const rowHasWrapped = async () => (await more.boundingBox())!.y > (await current.boundingBox())!.y;
+  for (let length = 1; length <= 30; length += 1) {
+    await write(current.locator('.nav-mark'), `/${'n'.repeat(length)}`);
+    if (await rowHasWrapped()) return;
+  }
+  expect(await rowHasWrapped(), 'the header row did not wrap with 30 letters in its current link').toBe(true);
+}
+
 const LONG_TEXT_COLUMNS = [
   { path: '/', selector: '.hero-aside-link', name: 'a hero aside link' },
   { path: '/writing', selector: '.list-row-title', name: 'a list title' },
@@ -217,12 +228,15 @@ test('/changelog: the heading word stays inside its h1 at 320px, where the deskt
   expect(edges.word, '.changelog-hero h1 .rd-fill ends past its h1').toBeLessThanOrEqual(edges.heading + 1);
 });
 
+test('/changelog (retro): at 320px a current link too long for one row wraps the header and does not scroll the page', async ({ page }) => {
+  await open(page, '/changelog', 'retro');
+  await lengthenTheCurrentNavLinkUntilTheRowWraps(page);
+  await expectNoOverflowPastLayoutWidth(page, 'the wrapped header');
+});
+
 test(`/writing/${WRITING_ENTRY} (retro): at 320px an anchor jump lands below a header that has wrapped`, async ({ page }) => {
   await open(page, `/writing/${WRITING_ENTRY}`, 'retro');
-  const current = page.locator('.nav-narrow .nav-row-link[aria-current]');
-  await write(current.locator('.nav-mark'), '/instrumentation');
-  const more = page.locator('.nav-more > summary');
-  expect((await more.boundingBox())!.y, 'the header row did not wrap').toBeGreaterThan((await current.boundingBox())!.y);
+  await lengthenTheCurrentNavLinkUntilTheRowWraps(page);
   const target = page.locator('.prose h2[id]').first();
   await target.evaluate(heading => {
     location.hash = heading.id;
