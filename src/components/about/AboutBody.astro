@@ -263,6 +263,10 @@ const REACH = [
     .reach-card:hover { background: var(--tint-agents); }
   }
 
+  :global(html:not([data-appearance='retro'])) .reach-card:focus-visible {
+    outline-offset: -3px;
+  }
+
   .reach-icon {
     width: 20px;
     height: 20px;

@@ -33,6 +33,7 @@ html[data-appearance='retro'] [tabindex]:focus-visible {
   outline-offset: 2px;
 }
 
+html[data-appearance='retro'] .skip-link:focus-visible,
 html[data-appearance='retro'] .retro-mode-banner button:focus-visible,
 html[data-appearance='retro'] [data-module='site-header'] .wordmark:focus-visible,
 html[data-appearance='retro'] [data-module='site-header'] .header-link:focus-visible,
