@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { RERUN_FLAGS } from '../../scripts/check-test-budget.mjs';
 
 const read = (relative: string) => readFileSync(new URL(relative, import.meta.url), 'utf8');
 
@@ -21,4 +22,10 @@ test("the CI shards run node with the flags of the package's test script, the cr
   const flags = nodeFlags(scripts.test);
   assert.ok(flags.includes('./tests/helpers/no-real-credentials.ts'), 'the test script loads the credential guard');
   assert.deepEqual(nodeFlags(command), flags);
+});
+
+test("the budget's re-run has the flags of the package's test script, except --test-concurrency: it runs one file", () => {
+  const { scripts } = JSON.parse(read('../../package.json'));
+  const flags = nodeFlags(scripts.test).filter((flag) => !flag.startsWith('--test-concurrency='));
+  assert.deepEqual(RERUN_FLAGS, flags);
 });
