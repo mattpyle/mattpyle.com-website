@@ -62,6 +62,7 @@
       - code: /robots.txt
       - text: is fetched without asking. Anything you disallow is reported as “not checked”, never as a finding against your site.
     - heading "How to refuse it" [level=3]
+    - button "Copy robots.txt refusal rule"
     - code: "User-agent: steward-audit Disallow: /"
     - paragraph: One audit then costs you one request — robots.txt, read once. Nothing else about how this site treats you changes.
   - region "What Steward is":
@@ -180,8 +181,10 @@
         - text: .
       - text: Matt works at Temporal, so that is disclosure as much as it is a credit.
     - text: Fast audit
+    - button "Copy Fast audit curl command"
     - code: "curl -sS https://www.mattpyle.com/mcp \\ -H 'Content-Type: application/json' \\ -H 'Accept: application/json, text/event-stream' \\ -d '{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\", \"params\":{\"name\":\"audit_site\",\"arguments\":{\"url\":\"example.com\"}}}'"
     - text: Deep audit
+    - button "Copy Deep audit curl command"
     - code: "curl -sS https://www.mattpyle.com/mcp \\ -H 'Content-Type: application/json' \\ -H 'Accept: application/json, text/event-stream' \\ -d '{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\", \"params\":{\"name\":\"deep_audit\",\"arguments\":{\"url\":\"example.com\"}}}'"
     - text: Rate limits
     - region "Rate limits":
@@ -244,6 +247,7 @@
     - link "Open an issue":
       - /url: https://github.com/mattpyle/mattpyle.com-website/issues
     - text: Steward is an experiment on a personal site, not a supported service. It may change or be withdrawn without notice.
+  - status
 - contentinfo:
   - text: Matt Pyle
   - paragraph: Growth at Temporal. Writing about accessibility, agents, and the parts of the web that are about to get weird.

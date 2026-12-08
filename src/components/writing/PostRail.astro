@@ -106,6 +106,8 @@ const contents = headings.filter(heading => heading.depth === 2);
 </SideRail>
 
 <script>
+  import { wireCopyButton } from '../../lib/clipboard.mjs';
+
   const CONFIRM_MS = 1800;
   const PIN_TOP = 96;
   const PIN_GUTTER = 16;
@@ -138,51 +140,31 @@ const contents = headings.filter(heading => heading.depth === 2);
     });
 
     document.querySelectorAll<HTMLButtonElement>('[data-rail-copy]').forEach(button => {
-      if (button.dataset.railCopyReady === 'true') return;
-
       const statusId = button.getAttribute('aria-describedby');
       const status = statusId ? document.getElementById(statusId) : null;
       const markdownUrl = button.dataset.markdownUrl;
       if (!status || !markdownUrl) return;
 
-      button.dataset.railCopyReady = 'true';
-      button.disabled = false;
-
       const label = button.querySelector<HTMLElement>('[data-rail-copy-label]');
-      const defaultLabel = label?.textContent ?? 'copy markdown';
-      let resetTimer: number | undefined;
-
-      const setTemporaryLabel = (text: string) => {
-        if (!label) return;
-        if (resetTimer !== undefined) window.clearTimeout(resetTimer);
-        label.textContent = text;
-        resetTimer = window.setTimeout(() => {
-          label.textContent = defaultLabel;
-          resetTimer = undefined;
-        }, CONFIRM_MS);
-      };
-
-      button.addEventListener('click', async () => {
-        status.textContent = '';
-
-        try {
+      wireCopyButton(button, {
+        readyKey: 'railCopyReady',
+        statusElement: status,
+        labelElement: label,
+        idleLabel: label?.textContent ?? 'copy markdown',
+        copiedLabel: 'copied ✓',
+        failedLabel: 'copy failed',
+        copiedStatus: 'Markdown copied.',
+        failedStatus: 'Could not copy Markdown. Open view markdown and copy it manually.',
+        resetMs: CONFIRM_MS,
+        clearStatusOnReset: false,
+        getText: async () => {
           const response = await fetch(markdownUrl, { headers: { Accept: 'text/markdown' } });
           const contentType = response.headers.get('content-type') ?? '';
-
           if (!response.ok || !contentType.toLowerCase().startsWith('text/markdown')) {
             throw new Error('Markdown endpoint returned an unexpected response.');
           }
-          if (!navigator.clipboard?.writeText) {
-            throw new Error('Clipboard API is unavailable.');
-          }
-
-          await navigator.clipboard.writeText(await response.text());
-          setTemporaryLabel('copied ✓');
-          status.textContent = 'Markdown copied.';
-        } catch {
-          setTemporaryLabel('copy failed');
-          status.textContent = 'Could not copy Markdown. Open view markdown and copy it manually.';
-        }
+          return await response.text();
+        },
       });
     });
   }

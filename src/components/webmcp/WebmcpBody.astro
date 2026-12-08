@@ -137,11 +137,8 @@ const IDLE_COMMENT = '// Nothing has been called yet.';
             </div>
 
             <div class="snippet-frame">
-              <p class="tool-label snippet-bar">
-                <span>How an agent calls it</span>
-                <Button variant="link" class="copy-button" data-copy={entry.snippet} disabled>Copy</Button>
-              </p>
-              <CodePanel><code>{entry.snippet}</code></CodePanel>
+              <p class="tool-label">How an agent calls it</p>
+              <CodePanel copy copyLabel={`${entry.name} snippet`}><code>{entry.snippet}</code></CodePanel>
             </div>
           </div>
 
@@ -495,14 +492,6 @@ const IDLE_COMMENT = '// Nothing has been called yet.';
     margin-top: 8px;
     min-width: 0;
   }
-
-  .snippet-bar {
-    display: flex;
-    align-items: baseline;
-    gap: 16px;
-  }
-
-  .snippet-bar :global(.btn) { margin-left: auto; }
 
   .tool-demo {
     display: flex;

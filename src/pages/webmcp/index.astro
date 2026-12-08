@@ -219,7 +219,6 @@ const breadcrumbs = [
 
       const card = root.closest('.tool-card');
       const snippetCode = card?.querySelector('.snippet-frame code') ?? null;
-      const copyButton = card?.querySelector<HTMLButtonElement>('.copy-button') ?? null;
 
       inputs.forEach((input) => (input.disabled = false));
       groups.forEach((group) =>
@@ -258,7 +257,6 @@ const breadcrumbs = [
       function syncSnippet() {
         const snippet = buildToolSnippet(tool.name, readArgs());
         if (snippetCode) snippetCode.textContent = snippet;
-        if (copyButton) copyButton.dataset.copy = snippet;
       }
 
       syncSnippet();
@@ -314,28 +312,6 @@ const breadcrumbs = [
       return { pills, select };
     }
 
-    function wireCopy(button: HTMLButtonElement, announcer: HTMLElement) {
-      button.disabled = false;
-      button.addEventListener('click', async () => {
-        const snippet = button.dataset.copy ?? '';
-        let copied = false;
-        try {
-          await navigator.clipboard.writeText(snippet);
-          copied = true;
-        } catch {
-          copied = false;
-        }
-        button.textContent = copied ? 'Copied' : 'Copy failed';
-        button.dataset.state = copied ? 'copied' : 'failed';
-        announcer.textContent = copied ? 'Snippet copied to clipboard.' : 'Could not copy — select the snippet and copy it manually.';
-        setTimeout(() => {
-          button.textContent = 'Copy';
-          delete button.dataset.state;
-          announcer.textContent = '';
-        }, 2000);
-      });
-    }
-
     document.addEventListener('astro:page-load', () => {
       const shells = document.querySelectorAll<HTMLElement>('[data-module="webmcp"]');
       if (shells.length === 0) return;
@@ -343,8 +319,6 @@ const breadcrumbs = [
       const tools = new Map<string, any>(createTools(getIndex).map((tool: any) => [tool.name, tool]));
 
       shells.forEach((shell) => {
-        const announcer = shell.querySelector<HTMLElement>('[data-copy-status]');
-
         // hazard: flag each element, never window; a soft navigation back brings fresh DOM to wire.
         shell.querySelectorAll<HTMLElement>('.tool-console').forEach((root) => {
           if (root.dataset.wired) return;
@@ -366,14 +340,6 @@ const breadcrumbs = [
           });
           wireConsole(root, tool);
         });
-
-        if (announcer) {
-          shell.querySelectorAll<HTMLButtonElement>('.copy-button').forEach((button) => {
-            if (button.dataset.wired) return;
-            button.dataset.wired = 'true';
-            wireCopy(button, announcer);
-          });
-        }
       });
     });
   </script>

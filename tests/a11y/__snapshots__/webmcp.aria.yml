@@ -62,9 +62,8 @@
       - paragraph: "Describe mattpyle.com: who the author is, what the site is, and which sections it has. Call this first for context about the site you're on."
       - text: Returns
       - paragraph: An object with person, site, and sections.
-      - paragraph:
-        - text: How an agent calls it
-        - button "Copy"
+      - paragraph: How an agent calls it
+      - button "Copy describe_site snippet"
       - code: "const tool = (await document.modelContext.getTools()).find(t => t.name === 'describe_site'); await document.modelContext.executeTool(tool, {});"
       - paragraph: No inputs. Call it as-is.
       - button "Run describe_site"
