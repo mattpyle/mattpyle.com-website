@@ -1,29 +1,17 @@
-// Fails the build if any draft:true writing entry leaked into dist/ — the HTML
-// page, RSS, the sitemap, or llms.txt/llms-full.txt.
-//
-// SHOW_DRAFTS=true is a local-only preview flag (see CLAUDE.md "Previewing a
-// draft") that lets a draft's HTML page render in a real production build.
-// That page check is the ONLY thing this script skips under SHOW_DRAFTS — RSS,
-// the sitemap, and llms.txt/llms-full.txt are never allowed to reference a
-// draft, in any environment, flag or no flag.
 import { readFileSync, existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { readWritingMetadata } from './lib/writing-metadata.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
-// The @astrojs/vercel adapter (needed for the on-demand /writing/[slug].md
-// endpoint) makes Astro write static output to dist/client/, not dist/ —
-// dist/ itself now only holds the adapter's server bundle.
+// platform: the Vercel adapter writes static output to dist/client/; the feeds are not under dist/ itself.
 const distDir = `${root}dist/client/`;
 
-// Every draft-capable content collection: its source dir and the URL segment its
-// pages/feed references use. A draft in any of these must never reach dist/.
+// hazard: list every collection with a draft field here; an unlisted collection is never checked.
 const COLLECTIONS = [
   { dir: `${root}src/content/writing/`, segment: 'writing' },
   { dir: `${root}src/content/changelog/`, segment: 'changelog' },
 ];
 
-// The feeds a draft must never appear in, whatever the flag state.
 const FEED_FILES = [
   'llms.txt',
   'llms-full.txt',
@@ -33,44 +21,17 @@ const FEED_FILES = [
   'changelog/rss.xml',
 ];
 
-/**
- * Matches a reference to exactly this entry, and not to an entry whose slug
- * merely starts with it.
- *
- * A plain `includes('/writing/' + slug)` failed a build whenever a published
- * post's slug extended a draft's: draft `foo` matched published `foo-bar`. The
- * trailing guard requires the next character to end the slug — a `/` before the
- * trailing slash, a `.` before `.md`, or a quote/angle bracket in the sitemap
- * and RSS markup — so `foo` no longer matches `foo-bar` while every genuine
- * reference still hits. Nested slugs (`a/b`) work unchanged, since the guard
- * only inspects what follows the whole slug.
- */
 export function referenceRe(segment, slug) {
   const escaped = `/${segment}/${slug}`.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   return new RegExp(`${escaped}(?![A-Za-z0-9_-])`);
 }
 
-/**
- * The draft slugs in one collection directory.
- *
- * Shares the content pipeline's own frontmatter parser rather than regexing the
- * whole file. Scanning raw source for /^draft:\s*true$/m matched a `draft: true`
- * line inside a fenced code block, so a published post that *documented*
- * frontmatter failed the build — a likely post on a site whose subject matter is
- * frontmatter and agent standards. The shared helper also recurses
- * subdirectories and handles .mdx, both of which the old inline scan silently
- * skipped, so a nested draft was invisible to this check entirely.
- */
 export function draftSlugsIn(dir) {
   return [...readWritingMetadata(dir)]
     .filter(([, meta]) => meta.draft)
     .map(([slug]) => slug);
 }
 
-/**
- * Every leak found, as human-readable strings. Pure apart from reading dist/, so
- * a test can point it at a fixture tree.
- */
 export function findLeaks({ collections = COLLECTIONS, dist = distDir, showDrafts = false } = {}) {
   const failures = [];
   let draftCount = 0;
@@ -80,8 +41,6 @@ export function findLeaks({ collections = COLLECTIONS, dist = distDir, showDraft
     draftCount += draftSlugs.length;
 
     for (const slug of draftSlugs) {
-      // The rendered page is expected to exist under SHOW_DRAFTS — that's the
-      // whole point of the flag. Never skippable in a plain production build.
       if (!showDrafts) {
         const pagePath = `${dist}${segment}/${slug}/index.html`;
         if (existsSync(pagePath)) {

@@ -152,3 +152,12 @@ test('the card documents the endpoint the responder actually answers on', () => 
   // rather than in production, where the symptom is a client reading the card and getting -32601.
   assert.equal(A2A_METHOD, 'SendMessage');
 });
+
+test('the card declares no security scheme, because the vendored schema does not check one', () => {
+  const card = readCard();
+  const declared = [card.securitySchemes, card.securityRequirements, ...card.skills.map((skill) => skill.securityRequirements)];
+  assert.ok(
+    declared.every((value) => value === undefined),
+    'vendor SecurityScheme and SecurityRequirement into scripts/lib/a2a-agent-card.schema.json before the card declares either'
+  );
+});

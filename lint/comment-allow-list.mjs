@@ -88,6 +88,7 @@ export const HAZARDS = [
   'hazard: pair through a wrapper only on a single candidate; leave the rest removed and inserted.',
   "hazard: skip a wrapper with the element's own tag and classes; it is more likely that element with a new child.",
   'hazard: leave box sizes and grid tracks out of this set; components set them on purpose.',
+  'hazard: list every collection with a draft field here; an unlisted collection is never checked.',
 ];
 
 const PREFIXES = ['platform:', '@ts-', 'page-load-exempt:'];

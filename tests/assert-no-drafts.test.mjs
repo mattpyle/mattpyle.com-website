@@ -158,3 +158,13 @@ test('referenceRe treats a dotted slug literally rather than as a wildcard', () 
   assert.equal(re.test('/writing/a.b/'), true);
   assert.equal(re.test('/writing/axb/'), false);
 });
+
+test('a draft is caught in every feed the build writes', () => {
+  const dir = contentDir({ 'foo.md': draft('Foo') });
+  const feeds = ['llms.txt', 'llms-full.txt', 'sitemap-0.xml', 'sitemap-index.xml', 'rss.xml', 'changelog/rss.xml'];
+  const dist = distWith(Object.fromEntries(feeds.map((feed) => [feed, '/writing/foo/'])));
+
+  const { failures } = findLeaks({ collections: [{ dir, segment: 'writing' }], dist });
+
+  assert.deepEqual(failures.sort(), feeds.map((feed) => `foo: referenced in dist/${feed}`).sort());
+});
