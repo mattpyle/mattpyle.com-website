@@ -52,7 +52,7 @@ export const STATIC_ROUTE_LASTMOD = Object.freeze({
   '/changelog/': '2026-07-17',
   '/fix-log/': '2026-11-11',
   '/scorecard/': '2026-07-18',
-  '/steward/': '2026-08-12',
+  '/steward/': '2026-11-26',
   '/webmcp/': '2026-07-24',
   '/writing/': '2026-07-15',
 });
