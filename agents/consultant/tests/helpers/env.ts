@@ -1,8 +1,3 @@
-/**
- * One local Temporal dev server and one worker per test file, with the scripted model and a stub
- * site. No model call and no site call: the only network use is the dev-server binary download on
- * a cold cache, which CI restores from the same cache entry as Steward's suites.
- */
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -19,7 +14,6 @@ import { workflowsPath } from '../../src/worker.js';
 import { Script, ScriptedModel } from './scripted-model.js';
 import { StubSite } from './reports.js';
 
-/** Shared with Steward's `createLocalEnv`: the same binary, matched to `@temporalio/testing`. */
 export const DEV_SERVER_DIR =
   process.env.CONSULTANT_DEV_SERVER_DIR ?? path.join(os.homedir(), '.cache', 'steward', 'temporal-dev-server');
 
@@ -30,7 +24,6 @@ export interface Harness {
   script: Script;
   site: StubSite;
   caps: Caps;
-  /** Swap one activity for the next test; `reset()` restores them. */
   activities: ConsultantActivities;
   reset(caps?: Partial<Caps>): void;
   stop(): Promise<void>;
@@ -52,7 +45,6 @@ export async function startHarness(): Promise<Harness> {
   const build = () =>
     createActivities({ site: harness.site, caps: harness.caps, client: env.client, pollMs: 50 });
   harness.activities = build();
-  // The worker sees these indirections, so a test can swap the site, caps or an activity.
   const indirect = Object.fromEntries(
     Object.keys(harness.activities).map((name) => [
       name,
@@ -87,7 +79,6 @@ export async function startHarness(): Promise<Harness> {
   return harness;
 }
 
-/** Answers every question with `answer` and every approval with `approve`. */
 export function caller(answer = 'example.com', approve = true) {
   return { answer: () => answer, approve: () => approve };
 }

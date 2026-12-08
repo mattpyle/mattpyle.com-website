@@ -12,7 +12,7 @@
     "converse": "node --import tsx --import ./src/sdk-compat.ts scripts/converse.ts",
     "test": "node --import tsx --import ./src/sdk-compat.ts --test --test-concurrency=1 --test-timeout=120000 \"tests/**/*.test.ts\"",
     "typecheck": "tsc --noEmit",
-    "lint": "eslint --config eslint.config.mjs --max-warnings 0 src"
+    "lint": "stylelint --allow-empty-input \"**/*.css\" && eslint --config eslint.config.mjs --max-warnings 0 ."
   },
   "dependencies": {
     "@anthropic-ai/sdk": "1.17.0",

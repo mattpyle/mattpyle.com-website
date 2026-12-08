@@ -1,4 +1,24 @@
 {
+  "scripts/axe-html-report.ts": {
+    "comments/comment-allow-list": {
+      "count": 9
+    }
+  },
+  "scripts/setup-vale.mjs": {
+    "comments/comment-allow-list": {
+      "count": 3
+    }
+  },
+  "scripts/shim-decision.mjs": {
+    "comments/comment-allow-list": {
+      "count": 12
+    }
+  },
+  "scripts/steward.mjs": {
+    "comments/comment-allow-list": {
+      "count": 26
+    }
+  },
   "src/activities/agent-audit.ts": {
     "comments/comment-allow-list": {
       "count": 41
@@ -727,6 +747,1046 @@
   "src/workflows/verify-finding.ts": {
     "comments/comment-allow-list": {
       "count": 41
+    }
+  },
+  "tests/activities/agent-audit-assemble.test.ts": {
+    "comments/comment-allow-list": {
+      "count": 7
+    }
+  },
+  "tests/activities/agent-audit-run-shape-ping.test.ts": {
+    "comments/comment-allow-list": {
+      "count": 3
+    }
+  },
+  "tests/activities/audit-map.test.ts": {
+    "comments/comment-allow-list": {
+      "count": 20
+    }
+  },
+  "tests/activities/close-fix-issue.test.ts": {
+    "comments/comment-allow-list": {
+      "count": 1
+    }
+  },
+  "tests/activities/cspell-published.test.ts": {
+    "comments/comment-allow-list": {
+      "count": 14
+    }
+  },
+  "tests/activities/cspell.test.ts": {
+    "comments/comment-allow-list": {
+      "count": 5
+    }
+  },
+  "tests/activities/dictionary.test.ts": {
+    "comments/comment-allow-list": {
+      "count": 29
+    }
+  },
+  "tests/activities/diff-review.test.ts": {
+    "comments/comment-allow-list": {
+      "count": 4
+    }
+  },
+  "tests/activities/dispositions.test.ts": {
+    "comments/comment-allow-list": {
+      "count": 8
+    }
+  },
+  "tests/activities/draft-review-archive.test.ts": {
+    "comments/comment-allow-list": {
+      "count": 12
+    }
+  },
+  "tests/activities/editorial.test.ts": {
+    "comments/comment-allow-list": {
+      "count": 92
+    }
+  },
+  "tests/activities/eprime-alternatives.test.ts": {
+    "comments/comment-allow-list": {
+      "count": 41
+    }
+  },
+  "tests/activities/finding-fix.test.ts": {
+    "comments/comment-allow-list": {
+      "count": 3
+    }
+  },
+  "tests/activities/finding-lifecycle.test.ts": {
+    "comments/comment-allow-list": {
+      "count": 21
+    }
+  },
+  "tests/activities/finding-verify.test.ts": {
+    "comments/comment-allow-list": {
+      "count": 18
+    }
+  },
+  "tests/activities/findings-look.test.ts": {
+    "comments/comment-allow-list": {
+      "count": 5
+    }
+  },
+  "tests/activities/findings-watch.test.ts": {
+    "comments/comment-allow-list": {
+      "count": 9
+    }
+  },
+  "tests/activities/findings.test.ts": {
+    "comments/comment-allow-list": {
+      "count": 9
+    }
+  },
+  "tests/activities/fix-attempt.test.ts": {
+    "comments/comment-allow-list": {
+      "count": 27
+    }
+  },
+  "tests/activities/fix-dispatch.test.ts": {
+    "comments/comment-allow-list": {
+      "count": 12
+    }
+  },
+  "tests/activities/fix-issue.test.ts": {
+    "comments/comment-allow-list": {
+      "count": 21
+    }
+  },
+  "tests/activities/fix-log-confirm.test.ts": {
+    "comments/comment-allow-list": {
+      "count": 7
+    }
+  },
+  "tests/activities/fix-log.test.ts": {
+    "comments/comment-allow-list": {
+      "count": 9
+    }
+  },
+  "tests/activities/fix-notice.test.ts": {
+    "comments/comment-allow-list": {
+      "count": 10
+    }
+  },
+  "tests/activities/fix-preview.test.ts": {
+    "comments/comment-allow-list": {
+      "count": 21
+    }
+  },
+  "tests/activities/frontmatter.test.ts": {
+    "comments/comment-allow-list": {
+      "count": 70
+    }
+  },
+  "tests/activities/list-open-findings.test.ts": {
+    "comments/comment-allow-list": {
+      "count": 1
+    }
+  },
+  "tests/activities/open-until-verified.test.ts": {
+    "comments/comment-allow-list": {
+      "count": 4
+    }
+  },
+  "tests/activities/patches.test.ts": {
+    "comments/comment-allow-list": {
+      "count": 14
+    }
+  },
+  "tests/activities/preview-checks.test.ts": {
+    "comments/comment-allow-list": {
+      "count": 19
+    }
+  },
+  "tests/activities/publish-stage.test.ts": {
+    "comments/comment-allow-list": {
+      "count": 13
+    }
+  },
+  "tests/activities/publish.test.ts": {
+    "comments/comment-allow-list": {
+      "count": 43
+    }
+  },
+  "tests/activities/read-report.test.ts": {
+    "comments/comment-allow-list": {
+      "count": 6
+    }
+  },
+  "tests/activities/scorecard-archive.test.ts": {
+    "comments/comment-allow-list": {
+      "count": 34
+    }
+  },
+  "tests/activities/scorecard-merge.test.ts": {
+    "comments/comment-allow-list": {
+      "count": 6
+    }
+  },
+  "tests/activities/scorecard-permanent-failures.test.ts": {
+    "comments/comment-allow-list": {
+      "count": 2
+    }
+  },
+  "tests/activities/scorecard-publish.test.ts": {
+    "comments/comment-allow-list": {
+      "count": 25
+    }
+  },
+  "tests/activities/scorecard-run-stamp.test.ts": {
+    "comments/comment-allow-list": {
+      "count": 10
+    }
+  },
+  "tests/activities/snapshot-archive.test.ts": {
+    "comments/comment-allow-list": {
+      "count": 20
+    }
+  },
+  "tests/activities/stats.test.ts": {
+    "comments/comment-allow-list": {
+      "count": 18
+    }
+  },
+  "tests/activities/synthesize.test.ts": {
+    "comments/comment-allow-list": {
+      "count": 16
+    }
+  },
+  "tests/activities/tells.test.ts": {
+    "comments/comment-allow-list": {
+      "count": 11
+    }
+  },
+  "tests/activities/vale.test.ts": {
+    "comments/comment-allow-list": {
+      "count": 5
+    }
+  },
+  "tests/activities/verify-deploy.test.ts": {
+    "comments/comment-allow-list": {
+      "count": 31
+    }
+  },
+  "tests/activities/worktree.test.ts": {
+    "comments/comment-allow-list": {
+      "count": 16
+    }
+  },
+  "tests/cli/credential-cli.test.ts": {
+    "comments/comment-allow-list": {
+      "count": 1
+    }
+  },
+  "tests/cli/finding-cli.test.ts": {
+    "comments/comment-allow-list": {
+      "count": 3
+    }
+  },
+  "tests/cli/finding-key-cli.test.ts": {
+    "comments/comment-allow-list": {
+      "count": 1
+    }
+  },
+  "tests/cli/finding-status-cli.test.ts": {
+    "comments/comment-allow-list": {
+      "count": 1
+    }
+  },
+  "tests/cli/scorecard-cli.test.ts": {
+    "comments/comment-allow-list": {
+      "count": 3
+    }
+  },
+  "tests/cli/scorecard-schedule-cli.test.ts": {
+    "comments/comment-allow-list": {
+      "count": 1
+    }
+  },
+  "tests/console/actions-model.test.ts": {
+    "comments/comment-allow-list": {
+      "count": 1
+    }
+  },
+  "tests/console/api.test.ts": {
+    "comments/comment-allow-list": {
+      "count": 1
+    }
+  },
+  "tests/console/browser.test.ts": {
+    "comments/comment-allow-list": {
+      "count": 6
+    }
+  },
+  "tests/console/findings-client-actions.test.ts": {
+    "comments/comment-allow-list": {
+      "count": 1
+    }
+  },
+  "tests/console/findings-client.test.ts": {
+    "comments/comment-allow-list": {
+      "count": 7
+    }
+  },
+  "tests/console/findings-model-hold.test.ts": {
+    "comments/comment-allow-list": {
+      "count": 8
+    }
+  },
+  "tests/console/open-finding-height.test.ts": {
+    "comments/comment-allow-list": {
+      "count": 6
+    }
+  },
+  "tests/console/restart.test.ts": {
+    "comments/comment-allow-list": {
+      "count": 4
+    }
+  },
+  "tests/console/run.test.ts": {
+    "comments/comment-allow-list": {
+      "count": 1
+    }
+  },
+  "tests/console/server.test.ts": {
+    "comments/comment-allow-list": {
+      "count": 6
+    }
+  },
+  "tests/console/verdict-shared.test.ts": {
+    "comments/comment-allow-list": {
+      "count": 3
+    }
+  },
+  "tests/fixtures/claude-stub.mjs": {
+    "comments/comment-allow-list": {
+      "count": 8
+    }
+  },
+  "tests/fixtures/workflows/patch-probe-unguarded.ts": {
+    "comments/comment-allow-list": {
+      "count": 1
+    }
+  },
+  "tests/fixtures/workflows/patch-probe-v1.ts": {
+    "comments/comment-allow-list": {
+      "count": 2
+    }
+  },
+  "tests/fixtures/workflows/patch-probe-v2.ts": {
+    "comments/comment-allow-list": {
+      "count": 1
+    }
+  },
+  "tests/fixtures/workflows/verdict-stub.ts": {
+    "comments/comment-allow-list": {
+      "count": 1
+    }
+  },
+  "tests/helpers/check-heartbeat-stub.ts": {
+    "comments/comment-allow-list": {
+      "count": 1
+    }
+  },
+  "tests/helpers/console-options.ts": {
+    "comments/comment-allow-list": {
+      "count": 1
+    }
+  },
+  "tests/helpers/console-request.ts": {
+    "comments/comment-allow-list": {
+      "count": 3
+    }
+  },
+  "tests/helpers/fake-github-app.ts": {
+    "comments/comment-allow-list": {
+      "count": 8
+    }
+  },
+  "tests/helpers/fake-github-preload.ts": {
+    "comments/comment-allow-list": {
+      "count": 1
+    }
+  },
+  "tests/helpers/fake-github.ts": {
+    "comments/comment-allow-list": {
+      "count": 68
+    }
+  },
+  "tests/helpers/finding-fixtures.ts": {
+    "comments/comment-allow-list": {
+      "count": 6
+    }
+  },
+  "tests/helpers/finding-key-fixtures.ts": {
+    "comments/comment-allow-list": {
+      "count": 2
+    }
+  },
+  "tests/helpers/finding-status-stub.ts": {
+    "comments/comment-allow-list": {
+      "count": 6
+    }
+  },
+  "tests/helpers/findings-workers.ts": {
+    "comments/comment-allow-list": {
+      "count": 1
+    }
+  },
+  "tests/helpers/fix-attempt-stub.ts": {
+    "comments/comment-allow-list": {
+      "count": 1
+    }
+  },
+  "tests/helpers/fix-child.ts": {
+    "comments/comment-allow-list": {
+      "count": 1
+    }
+  },
+  "tests/helpers/no-real-credentials.ts": {
+    "comments/comment-allow-list": {
+      "count": 2
+    }
+  },
+  "tests/helpers/real-site.ts": {
+    "comments/comment-allow-list": {
+      "count": 6
+    }
+  },
+  "tests/helpers/self-signed-cert.ts": {
+    "comments/comment-allow-list": {
+      "count": 1
+    }
+  },
+  "tests/helpers/test-env.ts": {
+    "comments/comment-allow-list": {
+      "count": 13
+    }
+  },
+  "tests/helpers/verdict-measure.ts": {
+    "comments/comment-allow-list": {
+      "count": 5
+    }
+  },
+  "tests/helpers/workflow-bundle.ts": {
+    "comments/comment-allow-list": {
+      "count": 1
+    }
+  },
+  "tests/lib/action-usage.test.ts": {
+    "comments/comment-allow-list": {
+      "count": 16
+    }
+  },
+  "tests/lib/agent-audit-checks.test.ts": {
+    "comments/comment-allow-list": {
+      "count": 98
+    }
+  },
+  "tests/lib/agent-audit-deep-chrome.test.ts": {
+    "comments/comment-allow-list": {
+      "count": 7
+    }
+  },
+  "tests/lib/agent-audit-deep-handoff.test.ts": {
+    "comments/comment-allow-list": {
+      "count": 5
+    }
+  },
+  "tests/lib/agent-audit-deep.test.ts": {
+    "comments/comment-allow-list": {
+      "count": 63
+    }
+  },
+  "tests/lib/agent-audit-html.test.ts": {
+    "comments/comment-allow-list": {
+      "count": 45
+    }
+  },
+  "tests/lib/agent-audit-net.test.ts": {
+    "comments/comment-allow-list": {
+      "count": 4
+    }
+  },
+  "tests/lib/agent-audit-refusal-text.test.ts": {
+    "comments/comment-allow-list": {
+      "count": 11
+    }
+  },
+  "tests/lib/agent-audit-render.test.ts": {
+    "comments/comment-allow-list": {
+      "count": 17
+    }
+  },
+  "tests/lib/agent-audit-report-shape.test.ts": {
+    "comments/comment-allow-list": {
+      "count": 9
+    }
+  },
+  "tests/lib/agent-audit-request-signing.test.ts": {
+    "comments/comment-allow-list": {
+      "count": 7
+    }
+  },
+  "tests/lib/agent-audit-robots.test.ts": {
+    "comments/comment-allow-list": {
+      "count": 13
+    }
+  },
+  "tests/lib/agent-audit-safe-fetch-h2.test.ts": {
+    "comments/comment-allow-list": {
+      "count": 5
+    }
+  },
+  "tests/lib/agent-audit-safe-fetch.test.ts": {
+    "comments/comment-allow-list": {
+      "count": 67
+    }
+  },
+  "tests/lib/agent-audit-vetting-proxy.test.ts": {
+    "comments/comment-allow-list": {
+      "count": 36
+    }
+  },
+  "tests/lib/audit-temp-names.test.ts": {
+    "comments/comment-allow-list": {
+      "count": 3
+    }
+  },
+  "tests/lib/audit-user-agent.test.ts": {
+    "comments/comment-allow-list": {
+      "count": 8
+    }
+  },
+  "tests/lib/chrome-probe-cancel.test.ts": {
+    "comments/comment-allow-list": {
+      "count": 3
+    }
+  },
+  "tests/lib/chrome-probe-settle.test.ts": {
+    "comments/comment-allow-list": {
+      "count": 1
+    }
+  },
+  "tests/lib/claude-runner.test.ts": {
+    "comments/comment-allow-list": {
+      "count": 3
+    }
+  },
+  "tests/lib/cleanup-payload.test.ts": {
+    "comments/comment-allow-list": {
+      "count": 15
+    }
+  },
+  "tests/lib/cleanup.test.ts": {
+    "comments/comment-allow-list": {
+      "count": 36
+    }
+  },
+  "tests/lib/corpus-scan.test.ts": {
+    "comments/comment-allow-list": {
+      "count": 22
+    }
+  },
+  "tests/lib/credential-guard.test.ts": {
+    "comments/comment-allow-list": {
+      "count": 3
+    }
+  },
+  "tests/lib/credential-rotate-deps.test.ts": {
+    "comments/comment-allow-list": {
+      "count": 1
+    }
+  },
+  "tests/lib/credential-rotate.test.ts": {
+    "comments/comment-allow-list": {
+      "count": 18
+    }
+  },
+  "tests/lib/diff-review.test.ts": {
+    "comments/comment-allow-list": {
+      "count": 4
+    }
+  },
+  "tests/lib/docs-viewer.test.ts": {
+    "comments/comment-allow-list": {
+      "count": 2
+    }
+  },
+  "tests/lib/env-reference.test.ts": {
+    "comments/comment-allow-list": {
+      "count": 1
+    }
+  },
+  "tests/lib/finding-actions.test.ts": {
+    "comments/comment-allow-list": {
+      "count": 2
+    }
+  },
+  "tests/lib/finding-fix-recording.test.ts": {
+    "comments/comment-allow-list": {
+      "count": 3
+    }
+  },
+  "tests/lib/finding-fix.test.ts": {
+    "comments/comment-allow-list": {
+      "count": 1
+    }
+  },
+  "tests/lib/finding-report.test.ts": {
+    "comments/comment-allow-list": {
+      "count": 12
+    }
+  },
+  "tests/lib/finding-verdict.test.ts": {
+    "comments/comment-allow-list": {
+      "count": 7
+    }
+  },
+  "tests/lib/finding-verify.test.ts": {
+    "comments/comment-allow-list": {
+      "count": 2
+    }
+  },
+  "tests/lib/findings-fix.test.ts": {
+    "comments/comment-allow-list": {
+      "count": 7
+    }
+  },
+  "tests/lib/findings-recheck.test.ts": {
+    "comments/comment-allow-list": {
+      "count": 3
+    }
+  },
+  "tests/lib/findings-verdict-measure.test.ts": {
+    "comments/comment-allow-list": {
+      "count": 6
+    }
+  },
+  "tests/lib/findings-verify.test.ts": {
+    "comments/comment-allow-list": {
+      "count": 2
+    }
+  },
+  "tests/lib/findings.test.ts": {
+    "comments/comment-allow-list": {
+      "count": 2
+    }
+  },
+  "tests/lib/fix-attempt.test.ts": {
+    "comments/comment-allow-list": {
+      "count": 9
+    }
+  },
+  "tests/lib/fix-dispatch.test.ts": {
+    "comments/comment-allow-list": {
+      "count": 20
+    }
+  },
+  "tests/lib/fix-log-backfill.test.ts": {
+    "comments/comment-allow-list": {
+      "count": 5
+    }
+  },
+  "tests/lib/fix-log-draft.test.ts": {
+    "comments/comment-allow-list": {
+      "count": 16
+    }
+  },
+  "tests/lib/fix-log-fixtures.ts": {
+    "comments/comment-allow-list": {
+      "count": 6
+    }
+  },
+  "tests/lib/fix-log-real-notes.test.ts": {
+    "comments/comment-allow-list": {
+      "count": 1
+    }
+  },
+  "tests/lib/fix-log-rules.test.ts": {
+    "comments/comment-allow-list": {
+      "count": 5
+    }
+  },
+  "tests/lib/fix-log-spelling.test.ts": {
+    "comments/comment-allow-list": {
+      "count": 2
+    }
+  },
+  "tests/lib/fix-park.test.ts": {
+    "comments/comment-allow-list": {
+      "count": 3
+    }
+  },
+  "tests/lib/fixer.test.ts": {
+    "comments/comment-allow-list": {
+      "count": 31
+    }
+  },
+  "tests/lib/frontmatter.test.ts": {
+    "comments/comment-allow-list": {
+      "count": 7
+    }
+  },
+  "tests/lib/github-answers.test.ts": {
+    "comments/comment-allow-list": {
+      "count": 10
+    }
+  },
+  "tests/lib/github-app-token.test.ts": {
+    "comments/comment-allow-list": {
+      "count": 7
+    }
+  },
+  "tests/lib/github-fast-forward.test.ts": {
+    "comments/comment-allow-list": {
+      "count": 2
+    }
+  },
+  "tests/lib/health-ping.test.ts": {
+    "comments/comment-allow-list": {
+      "count": 11
+    }
+  },
+  "tests/lib/hosted-worker-registry.test.ts": {
+    "comments/comment-allow-list": {
+      "count": 13
+    }
+  },
+  "tests/lib/install-state.test.ts": {
+    "comments/comment-allow-list": {
+      "count": 2
+    }
+  },
+  "tests/lib/llms-txt-conformance.test.ts": {
+    "comments/comment-allow-list": {
+      "count": 4
+    }
+  },
+  "tests/lib/long-retry.test.ts": {
+    "comments/comment-allow-list": {
+      "count": 10
+    }
+  },
+  "tests/lib/post-payload.test.ts": {
+    "comments/comment-allow-list": {
+      "count": 11
+    }
+  },
+  "tests/lib/process-metrics.test.ts": {
+    "comments/comment-allow-list": {
+      "count": 3
+    }
+  },
+  "tests/lib/read-only-key-guard.test.ts": {
+    "comments/comment-allow-list": {
+      "count": 7
+    }
+  },
+  "tests/lib/reading-budget.test.ts": {
+    "comments/comment-allow-list": {
+      "count": 11
+    }
+  },
+  "tests/lib/recycle-policy.test.ts": {
+    "comments/comment-allow-list": {
+      "count": 4
+    }
+  },
+  "tests/lib/render-report.test.ts": {
+    "comments/comment-allow-list": {
+      "count": 10
+    }
+  },
+  "tests/lib/report-missing.test.ts": {
+    "comments/comment-allow-list": {
+      "count": 12
+    }
+  },
+  "tests/lib/run-health.test.ts": {
+    "comments/comment-allow-list": {
+      "count": 27
+    }
+  },
+  "tests/lib/scorecard-aggregate.test.ts": {
+    "comments/comment-allow-list": {
+      "count": 33
+    }
+  },
+  "tests/lib/scorecard-schedule.test.ts": {
+    "comments/comment-allow-list": {
+      "count": 80
+    }
+  },
+  "tests/lib/shim-decision.test.ts": {
+    "comments/comment-allow-list": {
+      "count": 1
+    }
+  },
+  "tests/lib/shim-op-wrap.test.ts": {
+    "comments/comment-allow-list": {
+      "count": 5
+    }
+  },
+  "tests/lib/site-dir.test.ts": {
+    "comments/comment-allow-list": {
+      "count": 3
+    }
+  },
+  "tests/lib/slug.test.ts": {
+    "comments/comment-allow-list": {
+      "count": 11
+    }
+  },
+  "tests/lib/steward-update.test.ts": {
+    "comments/comment-allow-list": {
+      "count": 5
+    }
+  },
+  "tests/lib/study.test.ts": {
+    "comments/comment-allow-list": {
+      "count": 2
+    }
+  },
+  "tests/lib/tell-citations.test.ts": {
+    "comments/comment-allow-list": {
+      "count": 8
+    }
+  },
+  "tests/lib/tells.test.ts": {
+    "comments/comment-allow-list": {
+      "count": 7
+    }
+  },
+  "tests/lib/temporal-connection.test.ts": {
+    "comments/comment-allow-list": {
+      "count": 3
+    }
+  },
+  "tests/lib/temporal-logger.test.ts": {
+    "comments/comment-allow-list": {
+      "count": 3
+    }
+  },
+  "tests/lib/test-credential-guard.test.ts": {
+    "comments/comment-allow-list": {
+      "count": 3
+    }
+  },
+  "tests/lib/verify-checks.test.ts": {
+    "comments/comment-allow-list": {
+      "count": 25
+    }
+  },
+  "tests/lib/worker-role.test.ts": {
+    "comments/comment-allow-list": {
+      "count": 1
+    }
+  },
+  "tests/lib/worktree-lock.test.ts": {
+    "comments/comment-allow-list": {
+      "count": 60
+    }
+  },
+  "tests/mcp/audit-server.test.ts": {
+    "comments/comment-allow-list": {
+      "count": 27
+    }
+  },
+  "tests/mcp/http-host.test.ts": {
+    "comments/comment-allow-list": {
+      "count": 11
+    }
+  },
+  "tests/workflows/audit-site.test.ts": {
+    "comments/comment-allow-list": {
+      "count": 28
+    }
+  },
+  "tests/workflows/bounded-workers.test.ts": {
+    "comments/comment-allow-list": {
+      "count": 2
+    }
+  },
+  "tests/workflows/check-heartbeat-retry.test.ts": {
+    "comments/comment-allow-list": {
+      "count": 2
+    }
+  },
+  "tests/workflows/finding-durable-writes.test.ts": {
+    "comments/comment-allow-list": {
+      "count": 7
+    }
+  },
+  "tests/workflows/finding-failure-parks.test.ts": {
+    "comments/comment-allow-list": {
+      "count": 13
+    }
+  },
+  "tests/workflows/finding-fix-child.test.ts": {
+    "comments/comment-allow-list": {
+      "count": 51
+    }
+  },
+  "tests/workflows/finding-fix-log-confirm.test.ts": {
+    "comments/comment-allow-list": {
+      "count": 9
+    }
+  },
+  "tests/workflows/finding-fix-log.test.ts": {
+    "comments/comment-allow-list": {
+      "count": 14
+    }
+  },
+  "tests/workflows/finding-fix-path.test.ts": {
+    "comments/comment-allow-list": {
+      "count": 14
+    }
+  },
+  "tests/workflows/finding-lifecycle.test.ts": {
+    "comments/comment-allow-list": {
+      "count": 92
+    }
+  },
+  "tests/workflows/finding-look-race.test.ts": {
+    "comments/comment-allow-list": {
+      "count": 11
+    }
+  },
+  "tests/workflows/finding-look.test.ts": {
+    "comments/comment-allow-list": {
+      "count": 8
+    }
+  },
+  "tests/workflows/finding-preview-test.test.ts": {
+    "comments/comment-allow-list": {
+      "count": 13
+    }
+  },
+  "tests/workflows/finding-retest.test.ts": {
+    "comments/comment-allow-list": {
+      "count": 32
+    }
+  },
+  "tests/workflows/finding-settings-at-use.test.ts": {
+    "comments/comment-allow-list": {
+      "count": 25
+    }
+  },
+  "tests/workflows/finding-verdict-measure.test.ts": {
+    "comments/comment-allow-list": {
+      "count": 11
+    }
+  },
+  "tests/workflows/finding-verdict-update.test.ts": {
+    "comments/comment-allow-list": {
+      "count": 21
+    }
+  },
+  "tests/workflows/finding-watch-race.test.ts": {
+    "comments/comment-allow-list": {
+      "count": 6
+    }
+  },
+  "tests/workflows/finding-watch-read.test.ts": {
+    "comments/comment-allow-list": {
+      "count": 2
+    }
+  },
+  "tests/workflows/finding-watch.test.ts": {
+    "comments/comment-allow-list": {
+      "count": 15
+    }
+  },
+  "tests/workflows/finding.test.ts": {
+    "comments/comment-allow-list": {
+      "count": 2
+    }
+  },
+  "tests/workflows/findings-checks-queue.test.ts": {
+    "comments/comment-allow-list": {
+      "count": 3
+    }
+  },
+  "tests/workflows/fix-attempt.test.ts": {
+    "comments/comment-allow-list": {
+      "count": 23
+    }
+  },
+  "tests/workflows/fix-dispatch.test.ts": {
+    "comments/comment-allow-list": {
+      "count": 41
+    }
+  },
+  "tests/workflows/fix-finding-checks.test.ts": {
+    "comments/comment-allow-list": {
+      "count": 21
+    }
+  },
+  "tests/workflows/fix-finding.test.ts": {
+    "comments/comment-allow-list": {
+      "count": 9
+    }
+  },
+  "tests/workflows/heartbeat-timeouts.test.ts": {
+    "comments/comment-allow-list": {
+      "count": 15
+    }
+  },
+  "tests/workflows/long-retry.test.ts": {
+    "comments/comment-allow-list": {
+      "count": 4
+    }
+  },
+  "tests/workflows/long-retry.workflows.ts": {
+    "comments/comment-allow-list": {
+      "count": 2
+    }
+  },
+  "tests/workflows/next-retry-delay.test.ts": {
+    "comments/comment-allow-list": {
+      "count": 1
+    }
+  },
+  "tests/workflows/next-retry-delay.workflows.ts": {
+    "comments/comment-allow-list": {
+      "count": 3
+    }
+  },
+  "tests/workflows/patched-replay.test.ts": {
+    "comments/comment-allow-list": {
+      "count": 2
+    }
+  },
+  "tests/workflows/public-audit-bundle.test.ts": {
+    "comments/comment-allow-list": {
+      "count": 1
+    }
+  },
+  "tests/workflows/recheck-findings.test.ts": {
+    "comments/comment-allow-list": {
+      "count": 21
+    }
+  },
+  "tests/workflows/replay.test.ts": {
+    "comments/comment-allow-list": {
+      "count": 49
+    }
+  },
+  "tests/workflows/review-post.test.ts": {
+    "comments/comment-allow-list": {
+      "count": 158
+    }
+  },
+  "tests/workflows/scorecard-audit.test.ts": {
+    "comments/comment-allow-list": {
+      "count": 83
+    }
+  },
+  "tests/workflows/verify-finding.test.ts": {
+    "comments/comment-allow-list": {
+      "count": 9
     }
   }
 }

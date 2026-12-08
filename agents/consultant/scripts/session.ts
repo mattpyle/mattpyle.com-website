@@ -1,15 +1,3 @@
-/**
- * Drive one audit-consultant session through a plain Temporal client, by the harness's raw call
- * names. No harness package is imported: this is the shape the A2A adapter will take. Used by the
- * tests and by `scripts/converse.ts`.
- *
- *   Update  send_agent_message       {type: "ask", payload: {text}}
- *   Query   agent_status             turn_active, pending_turns, pending_callbacks, pending_approvals, close_reason
- *   Update  provide_callback_result  {tool_id, result, error}
- *   Update  tool_approval            {tool_id, approved, reason}
- *   Update  __temporal_workflow_stream_poll {topics, from_offset}: the reply text lives only here
- *   Query   consultant_session       this package's caps and counts
- */
 import type { Client, WorkflowHandle } from '@temporalio/client';
 import { defaultPayloadConverter } from '@temporalio/common';
 import proto from '@temporalio/proto';
@@ -36,7 +24,6 @@ export interface StreamEvent {
   [key: string]: unknown;
 }
 
-/** What the caller does when the agent asks a question or asks for approval. */
 export interface Caller {
   answer(question: string): string | Promise<string>;
   approve(item: PendingItem): boolean | Promise<boolean>;
@@ -77,7 +64,6 @@ export class ConsultantSession {
     });
   }
 
-  /** Send one message and run the turn to its end, answering questions and approvals. */
   async ask(text: string, caller: Caller, { pollMs = 250 } = {}): Promise<TurnResult> {
     const sent = await this.handle.executeUpdate<{ turn_number: number; accepted_offset?: number }, [unknown]>(
       'send_agent_message',

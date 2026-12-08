@@ -1,16 +1,3 @@
-/**
- * The site's A2A adapter (`src/lib/a2a-consultant-skill.mjs` and `a2a-consultant-temporal.mjs`)
- * against the real agent: a local dev server, this package's worker, the scripted model and the
- * stub site. The adapter is driven through the site's own `respond()`, the function `/a2a` calls,
- * so these tests cover the JSON-RPC a caller sends and reads.
- *
- * A message here names no skill: with a model configured, plain text reaches it. The limiter is a
- * stub handed to `respond()`, so no test spends a session slot, and nothing here reaches the
- * site, its store or a model provider.
- *
- * The site's modules are loaded by URL, not imported by name: the adapter imports nothing from this
- * package, and this package's type check need not read the site's JavaScript.
- */
 import assert from 'node:assert/strict';
 import { after, before, beforeEach, test } from 'node:test';
 import { TASK_QUEUE, startHarness, type Harness } from './helpers/env.js';
@@ -77,7 +64,6 @@ const send = (text: string, extra: Extra = {}) =>
     ...(extra.immediate ? { configuration: { returnImmediately: true } } : {}),
   });
 
-/** One send, read as the task it returns. Fails on a JSON-RPC error. */
 async function turn(text: string, extra: Extra = {}) {
   const { payload } = await send(text, extra);
   assert.ok(payload.result?.task, JSON.stringify(payload));
@@ -89,7 +75,6 @@ async function getTask(id: string) {
   return payload.result ?? payload;
 }
 
-/** Polls GetTask until the state leaves WORKING and SUBMITTED. */
 async function settle(id: string, ms = 15_000) {
   const until = Date.now() + ms;
   for (;;) {
@@ -200,7 +185,6 @@ test('an immediate return: the send answers working, and GetTask reads the turn'
   assert.equal(answerOf(done), 'Hello.');
 });
 
-/** One streaming send, run to its end: every event it sent, and the workflow's history length before and after the reads. */
 async function stream(text: string, extra: Extra = {}) {
   const opened = await respondOrStream(
     JSON.stringify({
@@ -238,7 +222,6 @@ test('a streamed turn: the task first, then the answer as an artifact and the co
   assert.equal(events[2].statusUpdate.status.state, 'TASK_STATE_COMPLETED');
   assert.equal(events[2].statusUpdate.contextId, task.contextId);
   assert.equal(outcome, 'stream/ok/consultant-start/completed');
-  // The same turn reads back with GetTask, as a waiting send's does.
   const read = await getTask(task.id);
   assert.equal(read.status.state, 'TASK_STATE_COMPLETED');
   assert.equal(answerOf(read), '1. Publish llms.txt first.');
@@ -353,9 +336,9 @@ test('a foreign id is refused as not found, whatever kind of id it is', async ()
     taskQueue: 'nobody-polls-this',
   });
   for (const id of [
-    'a2a-consultant-00000000-0000-4000-8000-0000000000aa', // exists, wrong type
+    'a2a-consultant-00000000-0000-4000-8000-0000000000aa',
     'a2a-consultant-00000000-0000-4000-8000-0000000000aa-t1',
-    'a2a-consultant-00000000-0000-4000-8000-0000000000bb', // well formed, absent
+    'a2a-consultant-00000000-0000-4000-8000-0000000000bb',
     'a2a-consultant-not-a-uuid',
     'consultant-test-x',
   ]) {

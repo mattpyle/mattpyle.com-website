@@ -5,6 +5,9 @@ import globals from 'globals';
 import tseslint from 'typescript-eslint';
 import { commentsPlugin } from './lint/comment-allow-list.mjs';
 
+const SCRIPT = '{ts,mts,cts,tsx,mjs,js,cjs,jsx}';
+const TYPESCRIPT = '{ts,mts,cts,tsx}';
+
 export default defineConfig([
   globalIgnores(['src/data/page-paths.mjs']),
   {
@@ -12,6 +15,7 @@ export default defineConfig([
     extends: [js.configs.recommended, tseslint.configs.recommended, astro.configs.recommended],
     languageOptions: { globals: { ...globals.browser, ...globals.node } },
   },
+  { files: [`*.${TYPESCRIPT}`, `{scripts,lint,tests}/**/*.${TYPESCRIPT}`], languageOptions: { parser: tseslint.parser } },
   { linterOptions: { noInlineConfig: true } },
   {
     files: ['**/*.astro', '**/*.astro/*.ts'],
@@ -44,7 +48,7 @@ export default defineConfig([
     },
   },
   {
-    files: ['**/*.astro', '**/*.astro/*.ts', '**/*.astro/*.js', 'src/**/*.{ts,mjs,js}', 'scripts/**/*.{ts,mjs,js}'],
+    files: ['**/*.astro', '**/*.astro/*.ts', '**/*.astro/*.js', `*.${SCRIPT}`, `{src,scripts,lint,tests}/**/*.${SCRIPT}`],
     plugins: { comments: commentsPlugin },
     rules: { 'comments/comment-allow-list': 'error' },
   },

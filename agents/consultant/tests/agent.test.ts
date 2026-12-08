@@ -1,7 +1,3 @@
-/**
- * The agent end to end on a local dev server, with a scripted model and a stub site: the model's
- * path, the approval gate, the deep audit's retry, the injection boundary, and every cap.
- */
 import assert from 'node:assert/strict';
 import { after, before, beforeEach, test } from 'node:test';
 import { ConsultantSession } from '../scripts/session.js';
@@ -20,7 +16,6 @@ beforeEach(() => h.reset());
 
 const open = (name: string) => ConsultantSession.start(h.env.client, TASK_QUEUE, workflowId(name));
 
-/** Waits until `check` passes or `ms` runs out. */
 async function eventually(check: () => Promise<boolean>, ms = 10_000): Promise<void> {
   const until = Date.now() + ms;
   while (Date.now() < until) {

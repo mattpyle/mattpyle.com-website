@@ -1,4 +1,29 @@
 {
+  "astro.config.dev.mjs": {
+    "comments/comment-allow-list": {
+      "count": 19
+    }
+  },
+  "astro.config.mjs": {
+    "comments/comment-allow-list": {
+      "count": 103
+    }
+  },
+  "keystatic.config.ts": {
+    "comments/comment-allow-list": {
+      "count": 45
+    }
+  },
+  "middleware.ts": {
+    "comments/comment-allow-list": {
+      "count": 181
+    }
+  },
+  "playwright.config.ts": {
+    "comments/comment-allow-list": {
+      "count": 22
+    }
+  },
   "scripts/agent-surface-parity.mjs": {
     "comments/comment-allow-list": {
       "count": 18
@@ -687,6 +712,496 @@
   "src/webmcp-declarative.d.ts": {
     "comments/comment-allow-list": {
       "count": 4
+    }
+  },
+  "tests/a11y/about-rail.spec.ts": {
+    "comments/comment-allow-list": {
+      "count": 3
+    }
+  },
+  "tests/a11y/aria-snapshot.spec.ts": {
+    "comments/comment-allow-list": {
+      "count": 7
+    }
+  },
+  "tests/a11y/axe-retro.spec.ts": {
+    "comments/comment-allow-list": {
+      "count": 11
+    }
+  },
+  "tests/a11y/csp-on-demand.spec.ts": {
+    "comments/comment-allow-list": {
+      "count": 1
+    }
+  },
+  "tests/a11y/focus-visible.spec.ts": {
+    "comments/comment-allow-list": {
+      "count": 1
+    }
+  },
+  "tests/a11y/global-setup.ts": {
+    "comments/comment-allow-list": {
+      "count": 3
+    }
+  },
+  "tests/a11y/header-contrast.spec.ts": {
+    "comments/comment-allow-list": {
+      "count": 3
+    }
+  },
+  "tests/a11y/helpers/keyboard.ts": {
+    "comments/comment-allow-list": {
+      "count": 19
+    }
+  },
+  "tests/a11y/helpers/pages.ts": {
+    "comments/comment-allow-list": {
+      "count": 159
+    }
+  },
+  "tests/a11y/helpers/settle.ts": {
+    "comments/comment-allow-list": {
+      "count": 4
+    }
+  },
+  "tests/a11y/keyboard.spec.ts": {
+    "comments/comment-allow-list": {
+      "count": 14
+    }
+  },
+  "tests/a11y/load-motion.spec.ts": {
+    "comments/comment-allow-list": {
+      "count": 7
+    }
+  },
+  "tests/a11y/narrow-layout.spec.ts": {
+    "comments/comment-allow-list": {
+      "count": 1
+    }
+  },
+  "tests/a11y/reduced-motion.spec.ts": {
+    "comments/comment-allow-list": {
+      "count": 5
+    }
+  },
+  "tests/a11y/reflow.spec.ts": {
+    "comments/comment-allow-list": {
+      "count": 20
+    }
+  },
+  "tests/a11y/retro-furniture.spec.ts": {
+    "comments/comment-allow-list": {
+      "count": 36
+    }
+  },
+  "tests/a11y/router-focus.spec.ts": {
+    "comments/comment-allow-list": {
+      "count": 9
+    }
+  },
+  "tests/a11y/scrollable-region.spec.ts": {
+    "comments/comment-allow-list": {
+      "count": 10
+    }
+  },
+  "tests/a11y/touch-hover.spec.ts": {
+    "comments/comment-allow-list": {
+      "count": 8
+    }
+  },
+  "tests/a2a-audit-skill.test.mjs": {
+    "comments/comment-allow-list": {
+      "count": 24
+    }
+  },
+  "tests/a2a-card.test.mjs": {
+    "comments/comment-allow-list": {
+      "count": 12
+    }
+  },
+  "tests/a2a-census.test.mjs": {
+    "comments/comment-allow-list": {
+      "count": 11
+    }
+  },
+  "tests/a2a-consultant-skill.test.mjs": {
+    "comments/comment-allow-list": {
+      "count": 23
+    }
+  },
+  "tests/a2a-digest.test.mjs": {
+    "comments/comment-allow-list": {
+      "count": 15
+    }
+  },
+  "tests/a2a-responder.test.mjs": {
+    "comments/comment-allow-list": {
+      "count": 39
+    }
+  },
+  "tests/a2a-session-rate-limit.test.mjs": {
+    "comments/comment-allow-list": {
+      "count": 3
+    }
+  },
+  "tests/a2a-shared-budget.test.mjs": {
+    "comments/comment-allow-list": {
+      "count": 11
+    }
+  },
+  "tests/a2a-streaming.test.mjs": {
+    "comments/comment-allow-list": {
+      "count": 7
+    }
+  },
+  "tests/activity-summary.test.mjs": {
+    "comments/comment-allow-list": {
+      "count": 17
+    }
+  },
+  "tests/agent-hits.test.mjs": {
+    "comments/comment-allow-list": {
+      "count": 85
+    }
+  },
+  "tests/agent-skills.test.mjs": {
+    "comments/comment-allow-list": {
+      "count": 34
+    }
+  },
+  "tests/agent-surface-parity.test.mjs": {
+    "comments/comment-allow-list": {
+      "count": 4
+    }
+  },
+  "tests/agent-surfaces.test.mjs": {
+    "comments/comment-allow-list": {
+      "count": 40
+    }
+  },
+  "tests/agent-traffic.test.mjs": {
+    "comments/comment-allow-list": {
+      "count": 72
+    }
+  },
+  "tests/assert-no-drafts.test.mjs": {
+    "comments/comment-allow-list": {
+      "count": 11
+    }
+  },
+  "tests/audit-page.test.mjs": {
+    "comments/comment-allow-list": {
+      "count": 85
+    }
+  },
+  "tests/change-kinds-a2a-methods.test.mjs": {
+    "comments/comment-allow-list": {
+      "count": 1
+    }
+  },
+  "tests/change-kinds-pages-surfaces.test.mjs": {
+    "comments/comment-allow-list": {
+      "count": 6
+    }
+  },
+  "tests/change-kinds-pages.test.mjs": {
+    "comments/comment-allow-list": {
+      "count": 7
+    }
+  },
+  "tests/change-kinds-skills.test.mjs": {
+    "comments/comment-allow-list": {
+      "count": 15
+    }
+  },
+  "tests/change-kinds-table.test.mjs": {
+    "comments/comment-allow-list": {
+      "count": 4
+    }
+  },
+  "tests/check-inline-tag-wrapping.test.mjs": {
+    "comments/comment-allow-list": {
+      "count": 3
+    }
+  },
+  "tests/check-install.test.mjs": {
+    "comments/comment-allow-list": {
+      "count": 2
+    }
+  },
+  "tests/check-updated-date.test.mjs": {
+    "comments/comment-allow-list": {
+      "count": 2
+    }
+  },
+  "tests/compare-styles-diff.test.mjs": {
+    "comments/comment-allow-list": {
+      "count": 9
+    }
+  },
+  "tests/component-scripts-bind-on-page-load.test.mjs": {
+    "comments/comment-allow-list": {
+      "count": 25
+    }
+  },
+  "tests/content-references.test.mjs": {
+    "comments/comment-allow-list": {
+      "count": 5
+    }
+  },
+  "tests/convert-checkout-to-lf.test.mjs": {
+    "comments/comment-allow-list": {
+      "count": 2
+    }
+  },
+  "tests/design-tokens.test.mjs": {
+    "comments/comment-allow-list": {
+      "count": 8
+    }
+  },
+  "tests/feed-text.test.mjs": {
+    "comments/comment-allow-list": {
+      "count": 2
+    }
+  },
+  "tests/fix-log-entries.test.mjs": {
+    "comments/comment-allow-list": {
+      "count": 2
+    }
+  },
+  "tests/frontmatter-readers.test.mjs": {
+    "comments/comment-allow-list": {
+      "count": 8
+    }
+  },
+  "tests/generate-og-images.test.mjs": {
+    "comments/comment-allow-list": {
+      "count": 4
+    }
+  },
+  "tests/generator-imports.test.mjs": {
+    "comments/comment-allow-list": {
+      "count": 3
+    }
+  },
+  "tests/guestbook.test.mjs": {
+    "comments/comment-allow-list": {
+      "count": 22
+    }
+  },
+  "tests/helpers/bash.mjs": {
+    "comments/comment-allow-list": {
+      "count": 3
+    }
+  },
+  "tests/helpers/built-pages.mjs": {
+    "comments/comment-allow-list": {
+      "count": 3
+    }
+  },
+  "tests/helpers/dom-stub.mjs": {
+    "comments/comment-allow-list": {
+      "count": 1
+    }
+  },
+  "tests/hover-guard.test.mjs": {
+    "comments/comment-allow-list": {
+      "count": 6
+    }
+  },
+  "tests/html-to-markdown.test.mjs": {
+    "comments/comment-allow-list": {
+      "count": 9
+    }
+  },
+  "tests/inline-code.test.mjs": {
+    "comments/comment-allow-list": {
+      "count": 3
+    }
+  },
+  "tests/inline-tag-wrapping-tree.test.mjs": {
+    "comments/comment-allow-list": {
+      "count": 1
+    }
+  },
+  "tests/look-command.test.mjs": {
+    "comments/comment-allow-list": {
+      "count": 3
+    }
+  },
+  "tests/markdown-images.test.mjs": {
+    "comments/comment-allow-list": {
+      "count": 18
+    }
+  },
+  "tests/markdown-negotiation.test.mjs": {
+    "comments/comment-allow-list": {
+      "count": 27
+    }
+  },
+  "tests/mcp-audit-server.test.mjs": {
+    "comments/comment-allow-list": {
+      "count": 39
+    }
+  },
+  "tests/mcp-census.test.mjs": {
+    "comments/comment-allow-list": {
+      "count": 24
+    }
+  },
+  "tests/mcp-deep-rate-limit.test.mjs": {
+    "comments/comment-allow-list": {
+      "count": 18
+    }
+  },
+  "tests/mcp-deep-tools.test.mjs": {
+    "comments/comment-allow-list": {
+      "count": 45
+    }
+  },
+  "tests/mcp-endpoint.test.mjs": {
+    "comments/comment-allow-list": {
+      "count": 33
+    }
+  },
+  "tests/mcp-fast-standalone.test.mjs": {
+    "comments/comment-allow-list": {
+      "count": 34
+    }
+  },
+  "tests/mcp-protocol.test.mjs": {
+    "comments/comment-allow-list": {
+      "count": 24
+    }
+  },
+  "tests/mcp-rate-limit-table.test.mjs": {
+    "comments/comment-allow-list": {
+      "count": 11
+    }
+  },
+  "tests/mcp-rate-limit.test.mjs": {
+    "comments/comment-allow-list": {
+      "count": 25
+    }
+  },
+  "tests/mcp-read-rate-limit.test.mjs": {
+    "comments/comment-allow-list": {
+      "count": 46
+    }
+  },
+  "tests/mcp-status-note.test.mjs": {
+    "comments/comment-allow-list": {
+      "count": 8
+    }
+  },
+  "tests/mcp-temporal-guard.test.mjs": {
+    "comments/comment-allow-list": {
+      "count": 6
+    }
+  },
+  "tests/on-demand-routes.test.mjs": {
+    "comments/comment-allow-list": {
+      "count": 24
+    }
+  },
+  "tests/page-paths.test.mjs": {
+    "comments/comment-allow-list": {
+      "count": 11
+    }
+  },
+  "tests/placeholders.test.mjs": {
+    "comments/comment-allow-list": {
+      "count": 1
+    }
+  },
+  "tests/retired-urls.test.mjs": {
+    "comments/comment-allow-list": {
+      "count": 13
+    }
+  },
+  "tests/route-changes.test.mjs": {
+    "comments/comment-allow-list": {
+      "count": 12
+    }
+  },
+  "tests/scorecard-branch-cleanup.test.mjs": {
+    "comments/comment-allow-list": {
+      "count": 6
+    }
+  },
+  "tests/select-steward-tests.test.mjs": {
+    "comments/comment-allow-list": {
+      "count": 13
+    }
+  },
+  "tests/serve-built-site-fixtures.test.mjs": {
+    "comments/comment-allow-list": {
+      "count": 2
+    }
+  },
+  "tests/sitemap-lastmod.test.mjs": {
+    "comments/comment-allow-list": {
+      "count": 6
+    }
+  },
+  "tests/steward-deep-contract-packaging.test.mjs": {
+    "comments/comment-allow-list": {
+      "count": 25
+    }
+  },
+  "tests/steward-fast-audit-packaging.test.mjs": {
+    "comments/comment-allow-list": {
+      "count": 36
+    }
+  },
+  "tests/steward-page.test.mjs": {
+    "comments/comment-allow-list": {
+      "count": 24
+    }
+  },
+  "tests/steward-signing.test.mjs": {
+    "comments/comment-allow-list": {
+      "count": 12
+    }
+  },
+  "tests/summarise-generated-diff.test.mjs": {
+    "comments/comment-allow-list": {
+      "count": 1
+    }
+  },
+  "tests/title-fill.test.mjs": {
+    "comments/comment-allow-list": {
+      "count": 3
+    }
+  },
+  "tests/trailing-slash.test.mjs": {
+    "comments/comment-allow-list": {
+      "count": 22
+    }
+  },
+  "tests/validate-csp-hashes.test.mjs": {
+    "comments/comment-allow-list": {
+      "count": 10
+    }
+  },
+  "tests/video-embed.test.mjs": {
+    "comments/comment-allow-list": {
+      "count": 9
+    }
+  },
+  "tests/web-bot-auth.test.mjs": {
+    "comments/comment-allow-list": {
+      "count": 36
+    }
+  },
+  "tests/webmcp-catalog.test.mjs": {
+    "comments/comment-allow-list": {
+      "count": 35
+    }
+  },
+  "tests/webmcp.test.mjs": {
+    "comments/comment-allow-list": {
+      "count": 16
     }
   }
 }

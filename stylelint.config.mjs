@@ -1,4 +1,5 @@
 import { commentAllowListMessage, stylelintCommentPattern } from './lint/comment-allow-list.mjs';
+import { GENERATED } from './lint/scope.mjs';
 
 const formattingRulesOff = {
   'at-rule-empty-line-before': null,
@@ -31,7 +32,7 @@ const bemClassName =
 export default {
   extends: ['stylelint-config-standard'],
   ignoreDisables: true,
-  ignoreFiles: ['src/styles/tokens.css', 'src/styles/workbench-swatches.css'],
+  ignoreFiles: GENERATED,
   overrides: [{ files: ['**/*.astro'], customSyntax: 'postcss-html' }],
   rules: {
     ...formattingRulesOff,

@@ -1,8 +1,3 @@
-/**
- * The SDK shim in `src/sdk-compat.ts` is written for one harness version and one specifier. These
- * tests make both facts impossible to miss: a harness upgrade fails here until someone re-checks
- * whether the shim is still needed, and the rewrite cannot widen past the one specifier.
- */
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { test } from 'node:test';
