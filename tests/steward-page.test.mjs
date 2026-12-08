@@ -124,3 +124,11 @@ test('the discovery document describes the fast tier and leaves the deep tier to
   assert.match(description, /audit_site/);
   assert.doesNotMatch(description, /deep_audit|get_audit/);
 });
+
+test('neither discovery document states a rate-limit figure, because the environment sets the caps', () => {
+  const figure = /\d+\s+(?:[a-z-]+\s+){0,3}?(?:per|an?|each|every)\s+(?:UTC\s+)?(?:caller|hour|day|minute)\b|limit(?:ed)?\s+(?:to|of|is)\s+\d/i;
+  assert.match('Deep audits: 2 per caller per day.', figure);
+  for (const file of ['public/.well-known/mcp-server', 'public/mcp/server-card']) {
+    assert.doesNotMatch(JSON.parse(read(file)).description, figure, file);
+  }
+});

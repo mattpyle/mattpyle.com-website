@@ -60,7 +60,13 @@ test('the validator holds the capabilities to what the responder implements', ()
   );
 });
 
-test('the validator enforces the required fields and the non-empty-array rule', () => {
+test('the vendored schema takes camelCase only, as specification section 5.5 requires of JSON', () => {
+  const names = (node) =>
+    node && typeof node === 'object' ? [...Object.keys(node.properties ?? {}), ...Object.values(node).flatMap(names)] : [];
+  assert.deepEqual(names(schema).filter((name) => name.includes('_')), []);
+});
+
+test('the vendored schema adds back the required fields that the published bundle drops, and refuses an empty one', () => {
   const card = readCard();
   assert.deepEqual(validateAgentCard({ ...card, defaultInputModes: [] }, schema), [
     '/defaultInputModes: required array is empty',
@@ -151,4 +157,13 @@ test('the card documents the endpoint the responder actually answers on', () => 
   // Not asserted from a literal: if the responder's method name ever changes, this fails here
   // rather than in production, where the symptom is a client reading the card and getting -32601.
   assert.equal(A2A_METHOD, 'SendMessage');
+});
+
+test('the card declares no security scheme, because the vendored schema does not check one', () => {
+  const card = readCard();
+  const declared = [card.securitySchemes, card.securityRequirements, ...card.skills.map((skill) => skill.securityRequirements)];
+  assert.ok(
+    declared.every((value) => value === undefined),
+    'vendor SecurityScheme and SecurityRequirement into scripts/lib/a2a-agent-card.schema.json before the card declares either'
+  );
 });

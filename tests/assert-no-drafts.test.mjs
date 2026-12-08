@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, sep } from 'node:path';
 import { draftSlugsIn, findLeaks, referenceRe } from '../scripts/assert-no-drafts.mjs';
@@ -157,4 +157,31 @@ test('referenceRe treats a dotted slug literally rather than as a wildcard', () 
   const re = referenceRe('writing', 'a.b');
   assert.equal(re.test('/writing/a.b/'), true);
   assert.equal(re.test('/writing/axb/'), false);
+});
+
+test('a draft is caught in every feed the build writes', () => {
+  const dir = contentDir({ 'foo.md': draft('Foo') });
+  const feeds = ['llms.txt', 'llms-full.txt', 'sitemap-0.xml', 'sitemap-index.xml', 'rss.xml', 'changelog/rss.xml'];
+  const dist = distWith(Object.fromEntries(feeds.map((feed) => [feed, '/writing/foo/'])));
+
+  const { failures } = findLeaks({ collections: [{ dir, segment: 'writing' }], dist });
+
+  assert.deepEqual(failures.sort(), feeds.map((feed) => `foo: referenced in dist/${feed}`).sort());
+});
+
+test('every collection with a draft field is in the draft check and the placeholder check', () => {
+  const read = (file) => readFileSync(new URL(`../${file}`, import.meta.url), 'utf8');
+  const config = read('src/content.config.ts');
+  const draftCapable = config
+    .split(/^(?=const \w+ = defineCollection\()/m)
+    .filter((block) => /^\s*draft:/m.test(block))
+    .map((block) => block.match(/^const (\w+) = defineCollection/)?.[1]);
+  assert.equal(draftCapable.length, config.match(/^\s*draft:/gm).length);
+
+  const draftCheck = read('scripts/assert-no-drafts.mjs');
+  const placeholderList = read('scripts/validate-placeholders.mjs').match(/directories: \[([^\]]*)\]/)[1];
+  for (const name of draftCapable) {
+    assert.ok(draftCheck.includes(`segment: '${name}'`), `assert-no-drafts.mjs does not check ${name}`);
+    assert.ok(placeholderList.includes(`'${name}'`), `validate-placeholders.mjs does not scan ${name}`);
+  }
 });

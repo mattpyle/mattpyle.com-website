@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$comment": "Vendored subset of the official A2A 1.0 schema (https://a2a-protocol.org/latest/spec/a2a.json, fetched 2026-08-03). Provenance and the three deliberate narrowings are documented in scripts/validate-a2a-card.mjs. Do not hand-edit; re-vendor.",
+  "$comment": "Vendored subset of the official A2A 1.0 schema (https://a2a-protocol.org/latest/spec/a2a.json, fetched 2026-08-03). Generated upstream from specification/a2a.proto. Three deliberate narrowings, each held by a test in tests/a2a-card.test.mjs. Do not hand-edit; re-vendor.",
   "$ref": "#/$defs/AgentCard",
   "$defs": {
     "AgentCard": {

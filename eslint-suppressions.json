@@ -4,11 +4,6 @@
       "count": 18
     }
   },
-  "scripts/assert-no-drafts.mjs": {
-    "comments/comment-allow-list": {
-      "count": 19
-    }
-  },
   "scripts/build-tokens.mjs": {
     "comments/comment-allow-list": {
       "count": 22
@@ -114,16 +109,6 @@
       "count": 4
     }
   },
-  "scripts/validate-a2a-card.mjs": {
-    "comments/comment-allow-list": {
-      "count": 11
-    }
-  },
-  "scripts/validate-agent-skills-index.mjs": {
-    "comments/comment-allow-list": {
-      "count": 20
-    }
-  },
   "scripts/validate-ard-manifest.mjs": {
     "comments/comment-allow-list": {
       "count": 9
@@ -132,16 +117,6 @@
   "scripts/validate-article-actions.mjs": {
     "comments/comment-allow-list": {
       "count": 6
-    }
-  },
-  "scripts/validate-content-references.mjs": {
-    "comments/comment-allow-list": {
-      "count": 1
-    }
-  },
-  "scripts/validate-csp-hashes.mjs": {
-    "comments/comment-allow-list": {
-      "count": 26
     }
   },
   "scripts/validate-fix-log-twins.mjs": {
@@ -162,16 +137,6 @@
   "scripts/validate-markdown-siblings.mjs": {
     "comments/comment-allow-list": {
       "count": 31
-    }
-  },
-  "scripts/validate-mcp-discovery.mjs": {
-    "comments/comment-allow-list": {
-      "count": 9
-    }
-  },
-  "scripts/validate-placeholders.mjs": {
-    "comments/comment-allow-list": {
-      "count": 1
     }
   },
   "scripts/validate-sitemap.mjs": {

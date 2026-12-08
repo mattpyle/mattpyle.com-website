@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import {
@@ -189,6 +191,24 @@ test('the validator rejects malformed and hand-written entries', () => {
       error.includes('not allowed by this schema')
     )
   );
+});
+
+test('a built artifact is held to its digest, byte for byte, and to its description', () => {
+  const [entry] = generated.skills;
+  const { body } = readSkills().find((skill) => skill.name === entry.name);
+  const errorsFor = (served, overrides = {}) => {
+    const outputRoot = mkdtempSync(join(tmpdir(), 'agent-skills-'));
+    const file = join(outputRoot, ...entry.url.split('/'));
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(file, served);
+    const index = { $schema: SKILLS_SCHEMA_URI, skills: [{ ...entry, ...overrides }] };
+    return validateSkillsIndex(index, schema, [outputRoot]).join('\n');
+  };
+
+  assert.equal(errorsFor(body), '');
+  assert.match(errorsFor(body.replace(/\n/g, '\r\n')), /\.digest: .*hashes to/);
+  assert.match(errorsFor(`${body}extra\n`), /\.digest: .*hashes to/);
+  assert.match(errorsFor(body, { description: 'Something else.' }), /\.description: does not match/);
 });
 
 test('a duplicate skill name is caught', () => {

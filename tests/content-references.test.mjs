@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -132,4 +132,22 @@ test('the real content tree is clean', () => {
     findBrokenContentReferences({ root, contentRoot: join(root, 'src', 'content') }),
     []
   );
+});
+
+test('a path in any frontmatter field is checked, not only hero', () => {
+  const body = entry('../../assets/tech-stak.png').replace('hero:', 'cover:');
+  const { root, contentRoot, cleanup } = fixture({ 'cover.md': body });
+  try {
+    const [failure, ...rest] = findBrokenContentReferences({ root, contentRoot });
+    assert.equal(rest.length, 0);
+    assert.match(failure, /cover: \.\.\/\.\.\/assets\/tech-stak\.png/);
+  } finally {
+    cleanup();
+  }
+});
+
+test('prebuild and predev both run the preflight', () => {
+  const { scripts } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
+  assert.match(scripts.prebuild, /validate-content-references\.mjs/);
+  assert.match(scripts.predev, /validate-content-references\.mjs/);
 });

@@ -1,36 +1,15 @@
-// Fails the build if any inline <script> in dist/ is missing from its own page's
-// CSP script-src, or if any element in a built page has a style attribute.
-//
-// Astro hashes the scripts it bundles and nothing else. An is:inline script is
-// emitted untouched, hash list included, so it needs a hash declared by hand in
-// astro.config.mjs. That contract is invisible at edit time: get it wrong and the
-// build still succeeds, the page still renders, and Chrome silently refuses the
-// script in production. That is exactly what happened to the pre-paint appearance
-// script, which was dead on the live site from 0b9832a until 2026-08-01 without a
-// single failing check.
-//
-// So this asserts the outcome rather than the mechanism: extract the executable
-// inline scripts from the built HTML, hash the bytes as they were emitted, and
-// require each hash to appear in that page's CSP meta. It holds whoever adds the
-// next inline script, and whichever way Astro's CSP support changes underneath.
 import { readFileSync, readdirSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import domino from '@mixmark-io/domino';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
-// Static output lands in dist/client/ because of the Vercel adapter (see
-// assert-no-drafts.mjs); dist/ itself is the server bundle.
 const distDir = `${root}dist/client/`;
 
-// Only script types the browser executes are subject to script-src. Chrome does
-// not apply the directive to data blocks, so the sitewide ld+json is unhashed
-// and correctly unaffected — including it here would fail every page.
 const EXECUTABLE_TYPES = new Set(['', 'text/javascript', 'module', 'application/javascript']);
 
 const OUTSIDE_HEAD = 'CSP <meta> is outside <head>, so Chrome ignores it';
 
-/** Every .html file under a directory, as absolute paths. */
 export function htmlFilesIn(dir) {
   const found = [];
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -46,34 +25,12 @@ export function sha256(content) {
   return `sha256-${createHash('sha256').update(content, 'utf8').digest('base64')}`;
 }
 
-/**
- * The inline scripts a browser would execute, as {type, content} pairs.
- * Scripts with a src are external and covered by script-src's source list, not
- * by a hash, so they are skipped.
- *
- * Parsed with domino rather than matched with a regex. A regex over HTML gets
- * the tag boundaries wrong on inputs a parser handles correctly — an attribute
- * value containing `>`, a `</script` inside a string — and every way it can be
- * wrong here is the same way: a script silently missing from the list, which is
- * this validator green-lighting a CSP that refuses the script in production.
- * The parser is the thing whose disagreement with the browser is worth ruling
- * out, not the thing whose speed matters.
- *
- * The hashes are computed over the exact bytes between the tags, so this relies
- * on domino returning script content verbatim. It does: script is a rawtext
- * element, so its text node carries `&amp;` and `<` as written, undecoded.
- * `tests/validate-csp-hashes.test.mjs` holds that as an assertion rather than
- * an assumption.
- *
- * @param {string} html
- */
+/** @param {string} html */
 export function inlineScripts(html) {
   const document = domino.createDocument(html, true);
   const scripts = [];
   for (const element of Array.from(document.querySelectorAll('script'))) {
     if (element.hasAttribute('src')) continue;
-    // Trimmed and lowercased because that is how a browser compares the type
-    // attribute; `type=" module "` is a module.
     const type = (element.getAttribute('type') ?? '').trim().toLowerCase();
     if (!EXECUTABLE_TYPES.has(type)) continue;
     scripts.push({ type, content: element.textContent });
@@ -81,13 +38,7 @@ export function inlineScripts(html) {
   return scripts;
 }
 
-/**
- * The hashes declared in a page's CSP meta script-src, as a Set. An empty Set
- * means no CSP meta was found, which is itself a failure worth reporting: the
- * head trap of 2026-07-19 pushed the meta into <body>, where Chrome ignores it.
- *
- * @param {string} html
- */
+/** @param {string} html */
 export function declaredScriptHashes(html) {
   const document = domino.createDocument(html, true);
   const meta = Array.from(document.querySelectorAll('meta[http-equiv]')).find(
@@ -103,10 +54,6 @@ export function declaredScriptHashes(html) {
   };
 }
 
-/**
- * Every problem found across the built pages, as human-readable strings.
- * Pure apart from reading the tree, so a test can point it at a fixture.
- */
 export function findUnhashedScripts(dist = distDir) {
   const failures = [];
   const files = htmlFilesIn(dist);
