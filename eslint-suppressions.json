@@ -131,7 +131,7 @@
   },
   "scripts/update-golden.mjs": {
     "comments/comment-allow-list": {
-      "count": 4
+      "count": 3
     }
   },
   "scripts/validate-ard-manifest.mjs": {

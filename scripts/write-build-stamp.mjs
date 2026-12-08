@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Write dist/client/build-stamp.txt: the git SHA and the build time, one line.
+ * Write dist/client/build-stamp.txt: the git SHA, the build time and the input fingerprint, one line.
  *
  * The a11y suite adopts whatever is already serving on port 4321, which on Windows can be an
  * orphaned scripts/serve-built-site.mjs from an earlier build. The server reads this file once at
@@ -17,7 +17,10 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
-const outFile = fileURLToPath(new URL('../dist/client/build-stamp.txt', import.meta.url));
+import { STAMP_FILE, takeRecordedInputs } from './lib/build-inputs.mjs';
+
+const root = fileURLToPath(new URL('..', import.meta.url));
+const outFile = fileURLToPath(new URL(`../${STAMP_FILE}`, import.meta.url));
 
 function gitSha() {
   const fromEnv = process.env.VERCEL_GIT_COMMIT_SHA || process.env.GITHUB_SHA;
@@ -29,7 +32,7 @@ function gitSha() {
   }
 }
 
-const stamp = `${gitSha()} ${new Date().toISOString()}`;
+const stamp = [gitSha(), new Date().toISOString(), takeRecordedInputs(root)].filter(Boolean).join(' ');
 mkdirSync(fileURLToPath(new URL('../dist/client/', import.meta.url)), { recursive: true });
 writeFileSync(outFile, `${stamp}\n`);
 console.log(`write-build-stamp: ${stamp}`);
