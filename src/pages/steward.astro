@@ -6,6 +6,7 @@ import { STEWARD_FAST_CHECKS, STEWARD_CHECK_CATEGORIES } from '../data/steward-a
 import { readLimits, readDeepLimits, readSessionLimits, readReadLimits } from '../lib/mcp-rate-limit.mjs';
 import { markdownSiblingFor } from '../lib/markdown-negotiation.mjs';
 import { DIRECTORY_PATH, SIGNATURE_AGENT_CARD_PATH } from '../lib/steward-identity.mjs';
+import { resolveStaticLastmod } from '../data/sitemap-lastmod.mjs';
 
 const markdownUrl = markdownSiblingFor('/steward/') ?? undefined;
 
@@ -73,7 +74,7 @@ const extraJsonLd = [
     name: title,
     description,
     url: canonical,
-    dateModified: '2026-08-22',
+    dateModified: resolveStaticLastmod('/steward/'),
     author: { '@id': personId },
     publisher: { '@id': personId },
     mainEntityOfPage: canonical,
