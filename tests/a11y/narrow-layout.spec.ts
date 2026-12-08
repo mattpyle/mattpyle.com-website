@@ -1,4 +1,6 @@
 import { test, expect, type Locator, type Page } from '@playwright/test';
+import { PAGE_TITLE } from '../../src/data/audit-copy.mjs';
+import { expectNoOverflowPastLayoutWidth } from './helpers/overflow';
 import { WRITING_ENTRY } from './helpers/pages';
 import { installPageLoadCounter, gotoSettled } from './helpers/settle';
 
@@ -40,8 +42,15 @@ async function write(target: Locator, text: string): Promise<void> {
   }, text);
 }
 
-function pageOverflow(page: Page): Promise<number> {
-  return page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+async function lengthenTheCurrentNavLinkUntilTheRowWraps(page: Page): Promise<void> {
+  const current = page.locator('.nav-narrow .nav-row-link[aria-current]');
+  const more = page.locator('.nav-more > summary');
+  const rowHasWrapped = async () => (await more.boundingBox())!.y > (await current.boundingBox())!.y;
+  for (let length = 1; length <= 30; length += 1) {
+    await write(current.locator('.nav-mark'), `/${'n'.repeat(length)}`);
+    if (await rowHasWrapped()) return;
+  }
+  expect(await rowHasWrapped(), 'the header row did not wrap with 30 letters in its current link').toBe(true);
 }
 
 const LONG_TEXT_COLUMNS = [
@@ -107,9 +116,32 @@ for (const appearance of APPEARANCES) {
       await open(page, path, appearance);
       await shortenAllText(page);
       await write(page.locator(selector), LONG_TOKEN);
-      expect(await pageOverflow(page), `a long token in ${selector} scrolls ${path} sideways`).toBeLessThanOrEqual(1);
+      await expectNoOverflowPastLayoutWidth(page, `a long token in ${selector} on ${path}`);
     });
   }
+
+  test(`/changelog (${appearance}): at 320px each nav label fits the header as its current link`, async ({ page }) => {
+    await open(page, '/changelog', appearance);
+    const labels = await page.locator('.nav-wide .nav-mark').allTextContents();
+    expect(labels.length, 'no nav labels to try').toBeGreaterThan(0);
+    for (const label of labels) {
+      await write(page.locator('.nav-narrow .nav-row-link[aria-current] .nav-mark'), label);
+      await expectNoOverflowPastLayoutWidth(page, `the header with ${label} as its current link`);
+    }
+  });
+
+  test(`/changelog (${appearance}): at 320px a section name longer than any today does not scroll the header`, async ({ page }) => {
+    await open(page, '/changelog', appearance);
+    await write(page.locator('.nav-narrow .nav-row-link[aria-current] .nav-mark'), '/instrumentation');
+    await expectNoOverflowPastLayoutWidth(page, 'the header with /instrumentation as its current link');
+  });
+
+  test(`/audit (${appearance}): at 320px the page title in its h1 does not scroll the page`, async ({ page }) => {
+    await open(page, '/audit', appearance);
+    await shortenAllText(page);
+    await write(page.locator('.audit-hero h1 .rd-fill'), PAGE_TITLE);
+    await expectNoOverflowPastLayoutWidth(page, `"${PAGE_TITLE}" in the /audit h1`);
+  });
 
   test(`/writing (${appearance}): at 320px a long token in a list title wraps inside the title box`, async ({ page }) => {
     await open(page, '/writing', appearance);
@@ -160,14 +192,14 @@ for (const appearance of APPEARANCES) {
       code.textContent = token;
       paragraph.append(code);
     }, LONG_TOKEN);
-    expect(await pageOverflow(page), 'a long token in .prose code scrolls the page sideways').toBeLessThanOrEqual(1);
+    await expectNoOverflowPastLayoutWidth(page, 'a long token in .prose code');
   });
 
   test(`/ (${appearance}): at 320px a long gate name wraps inside the scorecard panel`, async ({ page }) => {
     await open(page, '/', appearance);
     await shortenAllText(page);
     await write(page.locator('.gate-name'), 'accessibility and agent readiness conformance');
-    expect(await pageOverflow(page), 'a long .gate-name scrolls the page sideways').toBeLessThanOrEqual(1);
+    await expectNoOverflowPastLayoutWidth(page, 'a long .gate-name');
   });
 
   test(`/steward (${appearance}): at 320px the facts table fits its column with nothing to scroll`, async ({ page }) => {
@@ -194,4 +226,23 @@ test('/changelog: the heading word stays inside its h1 at 320px, where the deskt
     heading: Math.round(h1.getBoundingClientRect().right),
   }));
   expect(edges.word, '.changelog-hero h1 .rd-fill ends past its h1').toBeLessThanOrEqual(edges.heading + 1);
+});
+
+test('/changelog (retro): at 320px a current link too long for one row wraps the header and does not scroll the page', async ({ page }) => {
+  await open(page, '/changelog', 'retro');
+  await lengthenTheCurrentNavLinkUntilTheRowWraps(page);
+  await expectNoOverflowPastLayoutWidth(page, 'the wrapped header');
+});
+
+test(`/writing/${WRITING_ENTRY} (retro): at 320px an anchor jump lands below a header that has wrapped`, async ({ page }) => {
+  await open(page, `/writing/${WRITING_ENTRY}`, 'retro');
+  await lengthenTheCurrentNavLinkUntilTheRowWraps(page);
+  const target = page.locator('.prose h2[id]').first();
+  await target.evaluate(heading => {
+    location.hash = heading.id;
+  });
+  await expect.poll(() => page.evaluate(() => window.scrollY), { message: 'the page did not jump' }).toBeGreaterThan(0);
+  const header = (await page.locator('header[data-module="site-header"]').boundingBox())!;
+  const heading = (await target.boundingBox())!;
+  expect(heading.y, 'the anchor target sits under the header').toBeGreaterThanOrEqual(header.y + header.height);
 });
