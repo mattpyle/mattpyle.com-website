@@ -1,15 +1,18 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import {
   INSTALLED_BY_SHIM_ENV,
   REINSTALL_EXIT_CODE,
   envFileHasReference,
+  guardedInstall,
   installFailureMessage,
   launchPlan,
   nextShimStep,
   opMissingMessage,
   referenceEntries,
 } from '../../scripts/shim-decision.mjs';
+import type { HolderScan } from '../../scripts/node-modules-holders.mjs';
 
 test('the reinstall exit code is a code no ordinary failure uses', () => {
   assert.equal(REINSTALL_EXIT_CODE, 75);
@@ -27,10 +30,98 @@ test('the shim never reinstalls twice in one run', () => {
   assert.equal(nextShimStep({ exitCode: REINSTALL_EXIT_CODE, installedByShim: true }), 'exit');
 });
 
-test('the install failure message names the exit code and the fix', () => {
-  const msg = installFailureMessage(1);
+// The worker of a stack the `worker.ts` pattern does not match.
+const HOLDER = { processId: 3852, name: 'node.exe', detail: 'node C:\\repo\\node_modules\\tsx\\dist\\cli.mjs entry.ts' };
+const ESBUILD = { processId: 34560, name: 'esbuild.exe', detail: 'C:\\repo\\node_modules\\@esbuild\\win32-x64\\esbuild.exe' };
+
+/** Each scan answers with the next entry; the last one repeats. */
+function installRun(scans: (HolderScan | Error)[], npmCode = 0) {
+  const calls: string[] = [];
+  const queue = [...scans];
+  const run = (verb: string) =>
+    guardedInstall({
+      verb,
+      scan: async () => {
+        calls.push('scan');
+        const next = queue.length > 1 ? queue.shift()! : queue[0];
+        if (next instanceof Error) throw next;
+        return next;
+      },
+      npmCi: async () => {
+        calls.push('npm ci');
+        return npmCode;
+      },
+      sleep: async () => {},
+    });
+  return { calls, run };
+}
+
+const held = (...holders: HolderScan['holders']): HolderScan => ({ holders, unreadable: 0 });
+
+async function refusal(result: ReturnType<typeof guardedInstall>): Promise<string> {
+  const outcome = await result;
+  assert.ok(!outcome.ok);
+  return outcome.message;
+}
+
+test('a process still running from node_modules stops the shim before npm ci, with each id', async () => {
+  const { calls, run } = installRun([held(HOLDER, ESBUILD)]);
+  const msg = await refusal(run('update'));
+  assert.ok(!calls.includes('npm ci'));
+  assert.match(msg, /node_modules is unchanged/);
+  assert.match(msg, /master is pulled/);
+  assert.match(msg, /pid 3852 {2}node\.exe/);
+  assert.match(msg, /taskkill \/PID 3852 \/T \/F\n {4}taskkill \/PID 34560 \/T \/F\n {4}steward up/);
+});
+
+test('steward up gets the same refusal and does not claim a pull', async () => {
+  const msg = await refusal(installRun([held(HOLDER)]).run('up'));
+  assert.match(msg, /taskkill \/PID 3852 \/T \/F/);
+  assert.doesNotMatch(msg, /pulled/);
+});
+
+test('a process that is still exiting does not cause a refusal', async () => {
+  const { calls, run } = installRun([held(ESBUILD), held()]);
+  assert.deepEqual(await run('update'), { ok: true });
+  assert.deepEqual(calls, ['scan', 'scan', 'npm ci']);
+});
+
+test('a scan that fails refuses, and npm ci does not run', async () => {
+  const { calls, run } = installRun([new Error('powershell exited 1')]);
+  const msg = await refusal(run('up'));
+  assert.deepEqual(calls, ['scan']);
+  assert.match(msg, /powershell exited 1/);
+  assert.match(msg, /node_modules is unchanged/);
+});
+
+test('processes the scan may not read are counted in the message and refuse nothing alone', async () => {
+  assert.deepEqual(await installRun([{ holders: [], unreadable: 153 }]).run('up'), { ok: true });
+  const msg = await refusal(installRun([{ holders: [HOLDER], unreadable: 153 }]).run('up'));
+  assert.match(msg, /Not checked: 153 process/);
+});
+
+test('a failed npm ci gives the whole repair in order', async () => {
+  const msg = await refusal(installRun([held(), held(HOLDER)], 1).run('update'));
   assert.match(msg, /exit 1/);
-  assert.match(msg, /`npm ci` at the repository root, then `steward up`/);
+  assert.match(msg, /\n {4}taskkill \/PID 3852 \/T \/F\n {4}npm ci\n {4}steward up/);
+});
+
+test('a failed npm ci still gives the repair when the scan finds nothing or fails', () => {
+  assert.match(installFailureMessage(1, held()), /Found no process.*\n {4}npm ci\n {4}steward up/s);
+  const failed = installFailureMessage(1, { ...held(), scanError: 'no powershell' });
+  assert.match(failed, /no powershell.*\n {4}npm ci\n {4}steward up/s);
+});
+
+// A failed `npm ci` may have removed tsx and every other dependency.
+test('the shim and what it imports load nothing from node_modules', () => {
+  for (const file of ['steward.mjs', 'shim-decision.mjs', 'node-modules-holders.mjs']) {
+    const source = fs.readFileSync(new URL(`../../scripts/${file}`, import.meta.url), 'utf8');
+    const specifiers = [...source.matchAll(/^(?:import|export)\b[^;]*?\bfrom\s+'([^']+)'/gm)].map((m) => m[1]);
+    for (const specifier of specifiers) {
+      assert.match(specifier, /^(node:|\.\/.*\.mjs$)/, `${file} imports ${specifier}`);
+    }
+    if (file === 'steward.mjs') assert.ok(specifiers.includes('./node-modules-holders.mjs'));
+  }
 });
 
 // Built at run time: the reference text holds no real item name.

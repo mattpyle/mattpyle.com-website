@@ -334,8 +334,14 @@ activity it is running. `steward update` does the whole sequence from the main c
    (`runFixer` has one attempt, so a restart fails the fix). `--force` restarts anyway. The check
    runs before the pull, so a refusal changes nothing.
 3. Runs `git pull --ff-only`, stops the running worker, and runs `npm ci` only when
-   `package-lock.json` changed.
+   `package-lock.json` changed or the install differs from it.
 4. Prints the commit it now runs and starts the stack as `steward up` does.
+
+Before `npm ci`, for `steward update` and `steward up` alike, the shim looks for processes that
+still run from the checkout's `node_modules`: an executable or a loaded addon there, or a `node.exe`
+whose command line names a path there. Worktrees do not count. When it finds one, it leaves
+`node_modules` as it is and prints each process with its `taskkill` command. When `npm ci` fails
+anyway, the message gives the whole repair: `taskkill`, `npm ci`, `steward up`.
 
 `steward up` and `steward update` both refuse to start when `TEMPORAL_API_KEY` in the shell equals
 `TEMPORAL_READ_ONLY_API_KEY`: the worker would connect with the read-only key and die on its first

@@ -17,12 +17,14 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawn } from 'node:child_process';
+import { setTimeout as sleep } from 'node:timers/promises';
 import {
   INSTALLED_BY_SHIM_ENV,
-  installFailureMessage,
+  guardedInstall,
   launchPlan,
   nextShimStep,
 } from './shim-decision.mjs';
+import { scanNodeModulesHolders } from './node-modules-holders.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const packageRoot = path.resolve(here, '..');
@@ -73,7 +75,9 @@ if (plan.kind === 'error') {
 // a reinstall from inside the CLI fails with EPERM on that file and leaves the
 // install half removed. This process runs under plain node and loads no esbuild.
 // The CLI exits with REINSTALL_EXIT_CODE when it needs a reinstall; the shim
-// installs, then re-runs it with the original arguments.
+// installs, then re-runs it with the original arguments. Any other process that
+// runs from node_modules breaks the install the same way, so the shim looks for
+// one immediately before `npm ci` and refuses.
 function npmCommand(args) {
   if (process.platform !== 'win32') return { binary: 'npm', args };
   const npmCli = path.join(path.dirname(process.execPath), 'node_modules', 'npm', 'bin', 'npm-cli.js');
@@ -124,10 +128,17 @@ for (;;) {
     process.exitCode = code ?? 1;
     break;
   }
-  console.log('\n  steward: installing dependencies with npm ci\n');
-  const npmCode = await runNpmCi();
-  if (npmCode !== 0) {
-    console.error(`\n  ${installFailureMessage(npmCode)}\n`);
+  const installed = await guardedInstall({
+    verb: process.argv[2],
+    scan: () => scanNodeModulesHolders(repoRoot),
+    npmCi: () => {
+      console.log('\n  steward: installing dependencies with npm ci\n');
+      return runNpmCi();
+    },
+    sleep,
+  });
+  if (!installed.ok) {
+    console.error(`\n  ${installed.message}\n`);
     process.exitCode = 1;
     break;
   }
