@@ -17,6 +17,10 @@
     "tests/console/open-finding-height.test.ts": {
       "an open finding fills the panel at 1440 px wide": 12.4
     },
+    "tests/lib/agent-audit-deep-chrome.test.ts": {
+      "a real Chrome is refused both the blocked subresource and the blocked redirect target": 26.7,
+      "a page that never settles still returns Lighthouse scores inside a 90 second slice, with the load-timeout warning": 55.8
+    },
     "tests/workflows/check-heartbeat-retry.test.ts": {
       "an attempt that stops heartbeating is retried after the heartbeat timeout, not the start-to-close timeout": 9.7
     },
