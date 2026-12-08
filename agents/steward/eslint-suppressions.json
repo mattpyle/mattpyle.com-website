@@ -1,4 +1,24 @@
 {
+  "scripts/axe-html-report.ts": {
+    "comments/comment-allow-list": {
+      "count": 9
+    }
+  },
+  "scripts/setup-vale.mjs": {
+    "comments/comment-allow-list": {
+      "count": 3
+    }
+  },
+  "scripts/shim-decision.mjs": {
+    "comments/comment-allow-list": {
+      "count": 12
+    }
+  },
+  "scripts/steward.mjs": {
+    "comments/comment-allow-list": {
+      "count": 26
+    }
+  },
   "src/activities/agent-audit.ts": {
     "comments/comment-allow-list": {
       "count": 41

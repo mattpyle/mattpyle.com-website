@@ -1,4 +1,29 @@
 {
+  "astro.config.dev.mjs": {
+    "comments/comment-allow-list": {
+      "count": 19
+    }
+  },
+  "astro.config.mjs": {
+    "comments/comment-allow-list": {
+      "count": 103
+    }
+  },
+  "keystatic.config.ts": {
+    "comments/comment-allow-list": {
+      "count": 45
+    }
+  },
+  "middleware.ts": {
+    "comments/comment-allow-list": {
+      "count": 181
+    }
+  },
+  "playwright.config.ts": {
+    "comments/comment-allow-list": {
+      "count": 22
+    }
+  },
   "scripts/agent-surface-parity.mjs": {
     "comments/comment-allow-list": {
       "count": 18

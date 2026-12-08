@@ -1,10 +1,3 @@
-/**
- * Record one session with the scripted model and the stub site, and write its history as a replay
- * fixture. No model call and no site call. The session uses every tool that needs no approval,
- * `site_facts` included, over three turns.
- *
- *   node --import tsx --import ./src/sdk-compat.ts scripts/record-scripted.ts tests/fixtures/histories/<name>.json
- */
 import fs from 'node:fs';
 import { historyToJSON } from '@temporalio/common/proto-utils';
 import { ConsultantSession } from './session.js';

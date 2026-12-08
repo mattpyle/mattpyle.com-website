@@ -31,7 +31,6 @@ const bemClassName =
 export default {
   extends: ['stylelint-config-standard'],
   ignoreDisables: true,
-  ignoreFiles: ['src/styles/tokens.css', 'src/styles/workbench-swatches.css'],
   overrides: [{ files: ['**/*.astro'], customSyntax: 'postcss-html' }],
   rules: {
     ...formattingRulesOff,

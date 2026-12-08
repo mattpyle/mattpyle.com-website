@@ -3,13 +3,14 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import stylelint from 'stylelint';
 
+const files = process.argv[2] ?? 'src/**/*.{css,astro}';
 const tracked = 'stylelint-suppressions.json';
 const dir = mkdtempSync(join(tmpdir(), 'stylelint-suppressions-'));
 const pruned = join(dir, tracked);
 
 try {
   copyFileSync(tracked, pruned);
-  await stylelint.lint({ files: 'src/**/*.{css,astro}', suppressAll: true, suppressLocation: pruned });
+  await stylelint.lint({ files, suppressAll: true, suppressLocation: pruned });
 
   const found = JSON.parse(readFileSync(pruned, 'utf8'));
   const recorded = JSON.parse(readFileSync(tracked, 'utf8'));
@@ -21,7 +22,7 @@ try {
 
   if (stale.length > 0) {
     console.error(
-      `${tracked} records more problems than Stylelint finds. Run: npx stylelint "src/**/*.{css,astro}" --suppress=comment-pattern\n${stale.join('\n')}`,
+      `${tracked} records more problems than Stylelint finds. Run: npx stylelint "${files}" --suppress=comment-pattern\n${stale.join('\n')}`,
     );
     process.exitCode = 1;
   }

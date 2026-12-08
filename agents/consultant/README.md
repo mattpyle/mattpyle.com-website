@@ -50,7 +50,16 @@ The worker needs a Temporal server and a Claude key. With a required variable mi
 
 1. Start a dev server: `temporal server start-dev --port 7300 --ui-port 8300`.
 2. Start the worker with `TEMPORAL_ADDRESS=localhost:7300`, `TEMPORAL_NAMESPACE=default` and `ANTHROPIC_API_KEY` set: `npm start -w @mattpyle/consultant`.
-3. Hold a conversation: `npm run converse -w @mattpyle/consultant -- --id demo-1 "Can you check my site?" "What should I fix first?"`. A real audit spends a slot of the public rate limit. With `TEMPORAL_API_KEY` set, the script connects over TLS with that key, so it reaches a Temporal Cloud namespace.
+3. Hold a conversation: `npm run converse -w @mattpyle/consultant -- --id demo-1 "Can you check my site?" "What should I fix first?"`. A real audit spends a slot of the public rate limit. With `TEMPORAL_API_KEY` set, the script connects over TLS with that key, so it reaches a Temporal Cloud namespace. Pass the key with `op run`, never on the command line. The script reads `TEMPORAL_ADDRESS` (default `localhost:7300`), `TEMPORAL_NAMESPACE` and `CONSULTANT_TASK_QUEUE`.
+
+| Option of `converse` | What it does |
+|---|---|
+| `--id <workflowId>` | Names the session. The script starts it unless `--attach` is given. |
+| `--attach` | Sends to a session that is already running. |
+| `--answer <text>` | The reply to a question from the agent. The default is `www.mattpyle.com`. |
+| `--approve` | Approves a deep audit. Without it, the script declines every deep audit. |
+| `--send-only` | Sends the first message and exits, for a worker-kill test. |
+| `--history <file>` | Writes the session's event history as JSON. |
 
 ## Try an A2A client against it
 
@@ -65,7 +74,7 @@ A streaming send is answered with the same Server-Sent Events body the site's ro
 
 ## Tests
 
-`npm test -w @mattpyle/consultant` runs the agent on a local Temporal dev server with a scripted model and a stub site. It makes no model call and no site call. `tests/replay.test.ts` replays recorded sessions against the current workflow code. `scripts/record-scripted.ts` records a new fixture with the scripted model.
+`npm test -w @mattpyle/consultant` runs the agent on a local Temporal dev server with a scripted model and a stub site. It makes no model call and no site call. `tests/replay.test.ts` replays recorded sessions against the current workflow code. `scripts/record-scripted.ts` records a new fixture with the scripted model: `node --import tsx --import ./src/sdk-compat.ts scripts/record-scripted.ts tests/fixtures/histories/<name>.json`.
 
 ## Harness compatibility
 
