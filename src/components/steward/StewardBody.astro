@@ -128,7 +128,7 @@ const GUARANTEES = [
 
       <div class="refusal">
         <h3 id="rd-refusal-label">How to refuse it</h3>
-        <CodePanel><code>{refusalSnippet}</code></CodePanel>
+        <CodePanel copy copyLabel="robots.txt refusal rule"><code>{refusalSnippet}</code></CodePanel>
         <p>
           One audit then costs you one request — robots.txt, read once. Nothing else about how this
           site treats you changes.
@@ -248,11 +248,11 @@ const GUARANTEES = [
       <div class="running-aside">
         <div class="snippet">
           <span class="snippet-label">Fast audit</span>
-          <CodePanel><code>{callSnippet}</code></CodePanel>
+          <CodePanel copy copyLabel="Fast audit curl command"><code>{callSnippet}</code></CodePanel>
         </div>
         <div class="snippet">
           <span class="snippet-label">Deep audit</span>
-          <CodePanel><code>{deepCallSnippet}</code></CodePanel>
+          <CodePanel copy copyLabel="Deep audit curl command"><code>{deepCallSnippet}</code></CodePanel>
         </div>
 
         <div class="limits">
@@ -311,6 +311,7 @@ const GUARANTEES = [
       </div>
     </div>
   </section>
+  <p class="sr-only" data-copy-status role="status" aria-live="polite"></p>
 </div>
 
 <style>

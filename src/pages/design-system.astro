@@ -498,6 +498,25 @@ const exceptions = [
       </div>
 
       <div class="ds-subgroup">
+        <h3>Copyable code panel (<code>CodePanel.astro</code>)</h3>
+        <div class="ds-component-stage ds-control-rows">
+          <div class="ds-field-pair">
+            <span class="ds-field-label">Idle</span>
+            <CodePanel copy copyLabel="example robots.txt rule"><code>{'User-agent: steward-audit\nDisallow: /'}</code></CodePanel>
+          </div>
+          <div class="ds-field-pair">
+            <span class="ds-field-label">Copied</span>
+            <CodePanel copy copyLabel="example copied snippet" copyState="copied"><code>{'User-agent: steward-audit\nDisallow: /'}</code></CodePanel>
+          </div>
+          <div class="ds-field-pair">
+            <span class="ds-field-label">Failed</span>
+            <CodePanel copy copyLabel="example failed snippet" copyState="failed"><code>{'User-agent: steward-audit\nDisallow: /'}</code></CodePanel>
+          </div>
+          <p class="sr-only" data-copy-status role="status" aria-live="polite"></p>
+        </div>
+      </div>
+
+      <div class="ds-subgroup">
         <h3>Data table (<code>DataTable.astro</code>)</h3>
         <div class="ds-component-stage">
           <DataTable scrollLabel="Example data table">

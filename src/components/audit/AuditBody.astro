@@ -217,14 +217,21 @@ const { address, failure, report, byGroup } = Astro.props;
                   {fix.evidence.length > 0 && (
                     <div class="fix-evidence">
                       <Disclosure summary={SECTIONS.evidence(fix.evidence.length)} section="agents">
-                        {fix.evidence.map(entry => (
-                          <CodePanel>{[
+                        {fix.evidence.map((entry, index) => (
+                          <CodePanel
+                            copy
+                            copyLabel={
+                              fix.evidence.length > 1
+                                ? `${fix.title} evidence ${index + 1}`
+                                : `${fix.title} evidence`
+                            }
+                          ><code>{[
                             entry.url,
                             entry.status && `status: ${entry.status}`,
                             ...entry.headers,
                             entry.excerpt,
                             entry.note,
-                          ].filter(Boolean).join('\n')}</CodePanel>
+                          ].filter(Boolean).join('\n')}</code></CodePanel>
                         ))}
                       </Disclosure>
                     </div>
@@ -284,6 +291,8 @@ const { address, failure, report, byGroup } = Astro.props;
           </p>
         </div>
       </section>
+
+      <p class="sr-only" data-copy-status role="status" aria-live="polite"></p>
     </>
   )}
 </div>
