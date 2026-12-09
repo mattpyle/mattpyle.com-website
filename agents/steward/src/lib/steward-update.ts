@@ -171,3 +171,16 @@ export async function prepareUpdate(options: UpdateOptions, deps: UpdateDeps): P
 
   return { from, to, reinstallReason: reason };
 }
+
+export async function spawnThenReplayCheck(deps: {
+  spawnWorker(): void;
+  replayCheck(): Promise<void>;
+  log(line: string): void;
+}): Promise<void> {
+  deps.spawnWorker();
+  try {
+    await deps.replayCheck();
+  } catch (err) {
+    deps.log(`replay check could not run: ${err instanceof Error ? err.message : String(err)}`);
+  }
+}

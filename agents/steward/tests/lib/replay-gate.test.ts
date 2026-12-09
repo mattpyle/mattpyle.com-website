@@ -7,6 +7,7 @@ import { workflowBundle } from '../helpers/workflow-bundle.js';
 import { hostedRegistry, publicRegistry } from '../../src/hosted-registry.js';
 import {
   announceReplayGate,
+  debugModeSet,
   formatReplayReport,
   lastClosedTask,
   replayOpenRuns,
@@ -286,4 +287,26 @@ test('a check that throws is logged and the start goes on', async () => {
     },
   });
   assert.equal(result, 'errored');
+});
+
+test('TEMPORAL_DEBUG makes the gate refuse to replay and report could-not-verify', async () => {
+  let listed = false;
+  const report = await replayOpenRuns({
+    source: {
+      list: () => {
+        listed = true;
+        return (async function* () {})();
+      },
+      fetchHistory: async () => undefined,
+    },
+    bundle: await workflowBundle(),
+    queues: QUEUES,
+    env: { TEMPORAL_DEBUG: 'true' },
+  });
+  assert.equal(report.outcome, 'could-not-verify');
+  assert.match(report.reason ?? '', /TEMPORAL_DEBUG/);
+  assert.equal(listed, false);
+  assert.equal(debugModeSet({ TEMPORAL_DEBUG: '1' }), true);
+  assert.equal(debugModeSet({ TEMPORAL_DEBUG: 'false' }), false);
+  assert.equal(debugModeSet({}), false);
 });

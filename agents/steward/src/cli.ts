@@ -1321,7 +1321,7 @@ program
     const refusal = readOnlyKeyRefusal();
     if (refusal) fail(refusal);
 
-    const { prepareUpdate, UpdateRefused } = await import('./lib/steward-update.js');
+    const { prepareUpdate, spawnThenReplayCheck, UpdateRefused } = await import('./lib/steward-update.js');
     const { waitUntilNoOrphans, killOrphans } = await import('./lib/stack.js');
     const { run, killTree, tsxCommand } = await import('./lib/proc.js');
     const { REPO_ROOT, STEWARD_DIR } = await import('./config.js');
@@ -1361,24 +1361,28 @@ program
     console.log(`\n  steward now runs ${head.stdout.trim()}\n`);
 
     const { binary, args } = tsxCommand('src/cli.ts');
-    const child = spawn(binary, [...args, 'up'], {
-      cwd: STEWARD_DIR,
-      stdio: 'inherit',
-      windowsHide: true,
-      shell: false,
-    });
-    process.on('SIGINT', () => {});
-    process.on('SIGTERM', () => killTree(child.pid));
-    child.once('exit', (code) => process.exit(code ?? 1));
-
     const { runReplayCheck, DEFAULT_WORKFLOWS_FILE } = await import('./lib/replay-check.js');
     const { LOCAL_WORKER_QUEUES } = await import('./config.js');
-    await runReplayCheck({
-      queues: LOCAL_WORKER_QUEUES,
-      workflowsPath: DEFAULT_WORKFLOWS_FILE,
-      print: (line) => console.log(`  ${line}`),
-    }).catch((err: unknown) => {
-      console.log(`  replay check could not run: ${err instanceof Error ? err.message : String(err)}`);
+    await spawnThenReplayCheck({
+      spawnWorker: () => {
+        const child = spawn(binary, [...args, 'up'], {
+          cwd: STEWARD_DIR,
+          stdio: 'inherit',
+          windowsHide: true,
+          shell: false,
+        });
+        process.on('SIGINT', () => {});
+        process.on('SIGTERM', () => killTree(child.pid));
+        child.once('exit', (code) => process.exit(code ?? 1));
+      },
+      replayCheck: async () => {
+        await runReplayCheck({
+          queues: LOCAL_WORKER_QUEUES,
+          workflowsPath: DEFAULT_WORKFLOWS_FILE,
+          print: (line) => console.log(`  ${line}`),
+        });
+      },
+      log: (line) => console.log(`  ${line}`),
     });
   });
 

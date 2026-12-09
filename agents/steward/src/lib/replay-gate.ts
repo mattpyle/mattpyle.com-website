@@ -129,11 +129,17 @@ export interface ReplayGateInput {
   bundle: WorkflowBundle;
   queues: readonly string[];
   bounds?: Partial<ReplayBounds>;
+  env?: Record<string, string | undefined>;
 }
 
 interface Tracked {
   ref: RunRef;
   priorFailure: { failed: boolean; cause: string };
+}
+
+export function debugModeSet(env: Record<string, string | undefined>): boolean {
+  const value = (env.TEMPORAL_DEBUG ?? '').toLowerCase();
+  return value === '1' || value === 't' || value === 'true';
 }
 
 export async function replayOpenRuns(input: ReplayGateInput): Promise<ReplayGateReport> {
@@ -149,6 +155,12 @@ export async function replayOpenRuns(input: ReplayGateInput): Promise<ReplayGate
     unverified: [],
     ms: 0,
   };
+  if (debugModeSet(input.env ?? process.env)) {
+    log.warn('replay gate: TEMPORAL_DEBUG is set, which puts replay on the main thread with no time limit; not replaying');
+    report.outcome = 'could-not-verify';
+    report.reason = 'TEMPORAL_DEBUG is set';
+    return report;
+  }
   const abort = new AbortController();
   let iterator: AsyncIterableIterator<unknown> | undefined;
 
