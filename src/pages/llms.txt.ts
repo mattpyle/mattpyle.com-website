@@ -4,6 +4,7 @@ import { compareChangelogEntries } from '../lib/changelog-order';
 import { FIX_LOG, getFixesNewest, fixUrl } from '../lib/fix-log';
 import { formatSkillsIndexLines } from '../lib/agent-skills.mjs';
 import skillsIndex from '../data/agent-skills-index.json';
+import { SITE_MAKER_LINE, SITE_ROLE_LINE } from '../data/site-sections.mjs';
 
 export const GET: APIRoute = async ({ site }) => {
   const base = site!.toString().replace(/\/$/, '');
@@ -25,7 +26,7 @@ export const GET: APIRoute = async ({ site }) => {
   lines.push('# Matt Pyle');
   lines.push('');
   lines.push(
-    '> Director of Growth at Temporal Technologies. Growth marketer and hobbyist builder. This site is his personal blog and a home for his hobby projects — no product, no company, nothing for sale.'
+    `> ${SITE_ROLE_LINE} ${SITE_MAKER_LINE} This site is his personal blog and a home for his hobby projects — no product, no company, nothing for sale.`
   );
   lines.push('');
   lines.push(
