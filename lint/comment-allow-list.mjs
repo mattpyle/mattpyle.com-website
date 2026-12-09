@@ -41,7 +41,6 @@ export const HAZARDS = [
   'hazard: keep the form above the entries; a new entry is prepended, and above the form it would move the form.',
   'hazard: keep the registered flag; each astro:page-load run would otherwise register the tools again.',
   'hazard: ship pills at the schema default; with JavaScript off the example value shows a false state.',
-  'hazard: keep this description between 120 and 155 characters.',
   'hazard: ship every control disabled; if the script fails, no control looks live and does nothing.',
   'hazard: add role="status" after the idle text is set, or the load swap is announced.',
   'hazard: skip a non-finite number; the snippet would print null, which nobody can paste.',
