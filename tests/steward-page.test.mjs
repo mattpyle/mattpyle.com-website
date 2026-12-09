@@ -2,33 +2,24 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
+import { register } from 'tsx/esm/api';
+import { PAGE_PATHS } from '../src/data/page-paths.mjs';
+import { STEWARD_AGENT_TOKEN, STEWARD_USER_AGENT } from '../src/lib/steward-identity.mjs';
+import { stewardLimitRows } from '../src/lib/steward-limits.mjs';
 
 const read = relative =>
   readFileSync(fileURLToPath(new URL(`../${relative}`, import.meta.url)), 'utf8').replace(/\r\n/g, '\n');
 
-const safeFetch = read('agents/steward/src/lib/agent-audit/safe-fetch.ts');
-const checks = read('agents/steward/src/lib/agent-audit/checks.ts');
+register();
+const { AUDIT_AGENT_TOKEN, AUDIT_USER_AGENT, AUDIT_VERSION } = await import('@mattpyle/steward/agent-audit/fast');
 
-const version = safeFetch.match(/export const AUDIT_VERSION = '([^']+)'/)?.[1];
-const userAgentTemplate = safeFetch.match(/export const AUDIT_USER_AGENT = `([^`]+)`/)?.[1];
-const userAgent = userAgentTemplate?.replace('${AUDIT_VERSION}', version ?? '');
-const token = checks.match(/export const AUDIT_AGENT_TOKEN = '([^']+)'/)?.[1];
+const userAgent = AUDIT_USER_AGENT;
+const token = AUDIT_AGENT_TOKEN;
 
-test('the constants this test pins are still where it looks for them', () => {
-  assert.ok(version, 'AUDIT_VERSION not found in agents/steward/src/lib/agent-audit/safe-fetch.ts');
-  assert.ok(
-    userAgentTemplate,
-    'AUDIT_USER_AGENT is not a template literal in agents/steward/src/lib/agent-audit/safe-fetch.ts'
-  );
-  assert.ok(token, 'AUDIT_AGENT_TOKEN not found in agents/steward/src/lib/agent-audit/checks.ts');
-  assert.equal(userAgent.split('/')[0], token);
-  assert.equal(userAgent.split('/')[1].split(' ')[0], version);
-});
-
-test('the /steward page quotes the User-Agent and the token exactly', () => {
-  const page = read('src/pages/steward.astro');
-  assert.equal(page.match(/const USER_AGENT = '([^']+)'/)?.[1], userAgent);
-  assert.equal(page.match(/const AGENT_TOKEN = '([^']+)'/)?.[1], token);
+test('the site quotes the auditor\'s own User-Agent and token, which the /steward page renders', () => {
+  assert.equal(STEWARD_USER_AGENT, AUDIT_USER_AGENT);
+  assert.equal(STEWARD_AGENT_TOKEN, AUDIT_AGENT_TOKEN);
+  assert.ok(userAgent.startsWith(`${token}/${AUDIT_VERSION} `), userAgent);
 });
 
 test('agents.md quotes the User-Agent and the refusal token exactly', () => {
@@ -40,33 +31,50 @@ test('agents.md quotes the User-Agent and the refusal token exactly', () => {
   );
 });
 
-test('the limits table renders the caps this deployment enforces, not the defaults', () => {
-  const page = read('src/pages/steward.astro');
+const DEFAULT_ROWS = [
+  { tier: 'Fast', scope: 'Per caller', cap: '10', window: 'One hour' },
+  { tier: 'Fast', scope: 'Everyone together', cap: '500', window: 'One UTC day' },
+  { tier: 'Deep', scope: 'Per caller', cap: '2', window: 'One UTC day' },
+  { tier: 'Deep', scope: 'Everyone together', cap: '10', window: 'One UTC day' },
+  { tier: 'Consultant session', scope: 'Per caller', cap: '3', window: 'One UTC day' },
+  { tier: 'Consultant session', scope: 'Everyone together', cap: '20', window: 'One UTC day' },
+  { tier: 'Read (get_audit)', scope: 'Per caller', cap: '60', window: 'One minute' },
+];
 
-  assert.match(page, /readLimits\(process\.env\)/, 'the fast caps must resolve through readLimits');
-  assert.match(
-    page,
-    /readDeepLimits\(process\.env\)/,
-    'the deep caps must resolve through readDeepLimits'
-  );
-  assert.match(
-    page,
-    /readSessionLimits\(process\.env\)/,
-    'the consultant session caps must resolve through readSessionLimits'
-  );
-  assert.doesNotMatch(
-    page,
-    /\{DEFAULT_[A-Z_]+\}/,
-    'a DEFAULT_ constant rendered into the page is a cap that ignores the environment'
+test('with no caps in the environment, the limits table shows the defaults, read tier included', () => {
+  assert.deepEqual(stewardLimitRows({}), DEFAULT_ROWS);
+});
+
+test('the limits table renders the caps this deployment enforces, not the defaults', () => {
+  const rows = stewardLimitRows({
+    MCP_AUDIT_RATE_PER_CALLER: '25',
+    MCP_AUDIT_RATE_WINDOW_SECONDS: '7200',
+    MCP_AUDIT_RATE_GLOBAL_PER_DAY: '900',
+    MCP_DEEP_RATE_PER_CALLER: '4',
+    MCP_DEEP_RATE_GLOBAL_PER_DAY: '40',
+    A2A_SESSION_RATE_PER_CALLER: '6',
+    A2A_SESSION_RATE_GLOBAL_PER_DAY: '60',
+    MCP_READ_RATE_PER_CALLER: '120',
+    MCP_READ_RATE_WINDOW_SECONDS: '30',
+  });
+  assert.deepEqual(
+    rows.map(({ cap, window }) => [cap, window]),
+    [
+      ['25', '2 hours'],
+      ['900', 'One UTC day'],
+      ['4', 'One UTC day'],
+      ['40', 'One UTC day'],
+      ['6', 'One UTC day'],
+      ['60', 'One UTC day'],
+      ['120', '30 seconds'],
+    ]
   );
 });
 
 test('the User-Agent points at a page this site actually serves', () => {
   const url = userAgent.match(/\(\+(https:\/\/[^)]+)\)/)?.[1];
   assert.equal(url, 'https://www.mattpyle.com/steward');
-  assert.ok(
-    readFileSync(fileURLToPath(new URL('../src/pages/steward.astro', import.meta.url))).length > 0
-  );
+  assert.ok(PAGE_PATHS.includes('/steward'));
 });
 
 test('the discovery document names the endpoint and the server', () => {

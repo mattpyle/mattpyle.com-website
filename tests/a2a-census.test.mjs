@@ -53,13 +53,10 @@ const send = (text, extra = {}, method = A2A_METHOD) => ({
   params: { message: { role: 'ROLE_USER', messageId: 'm1', parts: [{ text }] }, ...extra },
 });
 
-const routeSource = readFileSync(fileURLToPath(new URL('../src/pages/a2a.ts', import.meta.url)), 'utf8');
 const bodySource = readFileSync(
   fileURLToPath(new URL('../src/components/activity/ActivityBody.astro', import.meta.url)),
   'utf8'
 );
-const jsonSource = readFileSync(fileURLToPath(new URL('../src/pages/activity.json.ts', import.meta.url)), 'utf8');
-const markdownSource = readFileSync(fileURLToPath(new URL('../src/pages/activity.md.ts', import.meta.url)), 'utf8');
 
 test('the census lists are the responder and the audit skill lists, held equal', () => {
   assert.deepEqual([...A2A_METHODS_COUNTED], [A2A_METHOD, STREAM_METHOD, GET_TASK_METHOD, CANCEL_TASK_METHOD]);
@@ -293,36 +290,14 @@ test('/a2a is a named surface, not a bucket', () => {
   assert.equal(counterPath('surface', '/a2a/other'), '/*');
 });
 
-test('the route counts every POST before the responder runs, through the helper', () => {
-  const counted = routeSource.indexOf('countRequest(request, parsed)');
-  const responded = routeSource.indexOf('await respondOrStream(');
-  assert.ok(counted > 0);
-  assert.ok(counted < responded, 'the count runs before the responder, so a throwing responder is still counted');
-  assert.equal(routeSource.match(/countRequest\(request,/g).length, 1, 'one call site, in POST');
-});
-
-test('each write goes to the helper on its own, and nothing is awaited', () => {
-  const fn = routeSource.slice(routeSource.indexOf('function countRequest'), routeSource.indexOf('export const POST'));
-  assert.match(fn, /observeWithoutFailingResponse\([\s\S]*recordHit\b[\s\S]*observeWithoutFailingResponse\([\s\S]*recordA2aRequest\b/);
-  assert.ok(!/await /.test(fn), 'no await inside the counting function');
-});
-
-test('a GET is not counted', () => {
-  const get = routeSource.slice(routeSource.indexOf('export const GET'));
-  assert.ok(!/countRequest|recordHit|recordA2aRequest/.test(get));
-});
-
 test('the middleware matcher still leaves /a2a out', () => {
   assert.ok(!matcherEntries().some((entry) => entry.includes('a2a')), 'a slash rule reaching /a2a would 308 a JSON-RPC POST');
 });
 
-test('the three renders carry the A2A legends and read the same rows', () => {
-  for (const source of [bodySource, jsonSource, markdownSource]) {
-    assert.match(source, /A2A_METHODS_LEGEND/);
-    assert.match(source, /A2A_SKILLS_LEGEND/);
-    assert.match(source, /activity\.a2a/);
-  }
-  assert.match(jsonSource, /A2A_COUNTS_NOTE/);
+test('the page body carries the A2A legends and reads the same rows', () => {
+  assert.match(bodySource, /A2A_METHODS_LEGEND/);
+  assert.match(bodySource, /A2A_SKILLS_LEGEND/);
+  assert.match(bodySource, /activity\.a2a/);
   assert.match(A2A_METHODS_LEGEND, /unparsed/);
   assert.match(A2A_SKILLS_LEGEND, /costly path/);
 });

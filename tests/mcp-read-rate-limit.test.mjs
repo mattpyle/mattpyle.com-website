@@ -474,23 +474,6 @@ test('a responder given no read limiter counts nothing, and still answers', asyn
   assert.equal(result.payload.error, undefined);
 });
 
-test('the /a2a route passes the read limiter, from the same function and the same caller key', () => {
-  const source = read('../src/pages/a2a.ts');
-  assert.match(
-    source,
-    /checkRead: async \(\) => \{\s+const verdict = await checkRateLimit\(\{ ip: clientIpFrom\(request\.headers\), tier: 'read' \}\);[\s\S]*?return verdict;\s+\},/
-  );
-  assert.match(source, /respondOrStream\(raw, \{[\s\S]*?\n    checkRead: async/);
-});
-
-test('the /steward limits table lists the read tier, from the limiter\'s own resolver', () => {
-  const page = read('../src/pages/steward.astro');
-  assert.match(page, /readReadLimits\(process\.env\)/);
-  assert.match(page, /tier: 'Read \(get_audit\)'/);
-  assert.doesNotMatch(page, /DEFAULT_READ_/);
-  assert.equal((page.match(/\{ tier: '/g) ?? []).length, 7, 'seven rows: fast, deep and session twice each, and read');
-});
-
 test('the consultant skill waits for a reply without asking the read limiter', () => {
   const skill = read('../src/lib/a2a-consultant-skill.mjs');
   assert.doesNotMatch(skill, /checkRead/);

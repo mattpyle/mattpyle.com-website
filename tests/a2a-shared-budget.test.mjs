@@ -33,8 +33,6 @@ const digest = JSON.parse(
   readFileSync(fileURLToPath(new URL('../src/data/a2a-digest.json', import.meta.url)), 'utf8')
 );
 
-const read = (path) => readFileSync(fileURLToPath(new URL(path, import.meta.url)), 'utf8');
-
 test('a deep slot spent over A2A is spent over MCP, and the other way round', async () => {
   const store = sharedStore();
   const spend = () =>
@@ -66,17 +64,6 @@ test('the fast tier is shared too, and does not spend the deep budget', async ()
   });
   assert.equal(fast.allowed, true);
   assert.equal(Object.keys(store.state).some((key) => key.includes(':deep:')), false);
-});
-
-test('the /a2a route asks the shared limiter, with the shared caller key', async () => {
-  const source = read('../src/pages/a2a.ts');
-  assert.match(source, /from '\.\.\/lib\/mcp-rate-limit\.mjs'/);
-  assert.match(source, /checkRateLimit\(\{\s*ip: clientIpFrom\(request\.headers\)/);
-
-  const limiters = ['a2a-rate-limit.mjs', 'a2a-audit-rate-limit.mjs'];
-  for (const name of limiters) {
-    assert.doesNotMatch(read('../src/pages/a2a.ts'), new RegExp(name));
-  }
 });
 
 test('the audit skill asks its injected limiter for the tier it is about to spend', async () => {

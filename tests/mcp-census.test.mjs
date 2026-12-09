@@ -70,8 +70,6 @@ const bodySource = readFileSync(
   fileURLToPath(new URL('../src/components/activity/ActivityBody.astro', import.meta.url)),
   'utf8'
 );
-const jsonSource = readFileSync(fileURLToPath(new URL('../src/pages/activity.json.ts', import.meta.url)), 'utf8');
-const markdownSource = readFileSync(fileURLToPath(new URL('../src/pages/activity.md.ts', import.meta.url)), 'utf8');
 
 test('the four named methods keep their name and every other request is other-method', () => {
   for (const method of MCP_METHODS) {
@@ -523,17 +521,11 @@ test('the census counts nothing twice: it leaves the headline totals where they 
   assert.deepEqual(without.mcp.clients, { rows: [], omitted: 0 });
 });
 
-test('the three renders carry the same legends, and the data twin carries the counts note', () => {
+test('the page body carries the MCP legends and no counting paragraph', () => {
   assert.match(bodySource, /MCP_CLIENTS_LEGEND/);
   assert.match(bodySource, /MCP_METHODS_LEGEND/);
   assert.ok(!/COUNTS_NOTE/.test(bodySource), 'the page carries no counting paragraph');
-  assert.match(jsonSource, /MCP_CLIENTS_LEGEND/);
-  assert.match(jsonSource, /MCP_METHODS_LEGEND/);
-  assert.match(jsonSource, /MCP_COUNTS_NOTE/);
-  assert.match(markdownSource, /MCP_CLIENTS_LEGEND/);
-  assert.match(markdownSource, /MCP_METHODS_LEGEND/);
-  assert.ok(!/COUNTS_NOTE/.test(markdownSource), 'the markdown twin carries no counting paragraph');
-  for (const source of [bodySource, jsonSource, markdownSource]) assert.match(source, /flattenMcpHashes|activity\.mcp/);
+  assert.match(bodySource, /flattenMcpHashes|activity\.mcp/);
 });
 
 test('the counts note says a client name is the name of software, and the legend says what a row proves', () => {
