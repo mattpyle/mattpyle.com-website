@@ -1,7 +1,10 @@
 export const SITE_NAME = 'Matt Pyle';
 
-export const SITE_DESCRIPTION =
-  'Growth marketer and hobbyist builder. Director of Growth at Temporal Technologies.';
+export const SITE_MAKER_LINE = 'Growth marketer and hobbyist builder.';
+
+export const SITE_ROLE_LINE = 'Director of Growth at Temporal Technologies.';
+
+export const SITE_DESCRIPTION = `${SITE_MAKER_LINE} ${SITE_ROLE_LINE}`;
 
 /**
  * @param {string} base

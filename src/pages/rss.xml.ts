@@ -3,6 +3,7 @@ import type { APIContext } from 'astro';
 import { getCollection } from 'astro:content';
 import { dateOnlyToFeedInstant, lastBuildDateElement } from '../lib/feed-build-date.mjs';
 import { escapeHtml } from '../lib/feed-text.mjs';
+import { SITE_DESCRIPTION } from '../data/site-sections.mjs';
 
 export async function GET(context: APIContext) {
   const articles = (await getCollection('writing', ({ data }) => !data.draft)).sort(
@@ -11,8 +12,7 @@ export async function GET(context: APIContext) {
 
   return rss({
     title: 'Matt Pyle — Writing',
-    description:
-      'Growth marketer and hobbyist builder. Director of Growth at Temporal Technologies. Writing on agent-ready websites, accessibility, and agent-led growth.',
+    description: `${SITE_DESCRIPTION} Writing on agent-ready websites, accessibility, and agent-led growth.`,
     site: new URL('/writing/', context.site),
     items: articles.map((article) => ({
       title: article.data.title,

@@ -5,6 +5,7 @@ import { compareChangelogEntries } from '../lib/changelog-order';
 import { withPublicImages } from '../lib/content-image-urls';
 import { FIX_LOG, fixDate, fixTime, fixUrl, getFixesNewest, prUrl } from '../lib/fix-log';
 import { rewriteVideoTags } from '../lib/video-embed.mjs';
+import { SITE_MAKER_LINE, SITE_ROLE_LINE } from '../data/site-sections.mjs';
 
 function formatDate(date: Date): string {
   return date.toISOString().slice(0, 10);
@@ -63,7 +64,7 @@ export const GET: APIRoute = async ({ site }) => {
   lines.push('# Matt Pyle — Full Content Export');
   lines.push('');
   lines.push(
-    'Director of Growth at Temporal Technologies. Growth marketer and hobbyist builder. This exports every published article and project plus the current public scorecard snapshot from mattpyle.com, generated at build time from the same content that backs the live site.'
+    `${SITE_ROLE_LINE} ${SITE_MAKER_LINE} This exports every published article and project plus the current public scorecard snapshot from mattpyle.com, generated at build time from the same content that backs the live site.`
   );
   lines.push('');
   lines.push(`See ${base}/agents.md for citation guidance.`);
