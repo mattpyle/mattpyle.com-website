@@ -276,9 +276,25 @@ test('a push that changes a Steward file runs Steward on the selection, and a co
   commit('agents/consultant/src/agent.ts', 'a consultant file');
   const out = routePush(dir, before);
   assert.equal(out.steward, 'true');
-  assert.equal(out.steward_tests, 'select');
+  assert.equal(out.steward_tests, FULL);
   assert.equal(out.consultant, 'true');
   assert.equal(out.site, 'true');
+});
+
+test('a push that changes one Steward source file runs the full suite, and a pull request with the same change selects', () => {
+  const { dir, git, commit } = pushRepo();
+  const before = git('rev-parse', 'HEAD');
+  commit('agents/steward/src/lib/findings.ts', 'a steward file');
+  assert.equal(routePush(dir, before).steward_tests, FULL);
+  assert.equal(route('agents/steward/src/lib/findings.ts').steward_tests, 'select');
+});
+
+test('a push that changes only the findings console runs the full suite too', () => {
+  const { dir, git, commit } = pushRepo();
+  const before = git('rev-parse', 'HEAD');
+  commit('agents/steward/src/console/server.ts', 'a console file');
+  assert.equal(routePush(dir, before).steward_tests, FULL);
+  assert.equal(route('agents/steward/src/console/server.ts').steward_tests, 'tests/console/**/*.test.ts');
 });
 
 test('a push that changes the install keeps the full Steward suite, and the real-Chrome test stays off', () => {
@@ -314,7 +330,7 @@ test('a push of a merge commit is routed by everything it brought in, not by one
   assert.ok(git('rev-parse', 'HEAD^2'));
   const out = routePush(dir, before);
   assert.equal(out.steward, 'true');
-  assert.equal(out.steward_tests, 'select');
+  assert.equal(out.steward_tests, FULL);
   const siteOnly = routePush(dir, git('rev-parse', 'HEAD'));
   assert.equal(siteOnly.steward, 'false');
 });

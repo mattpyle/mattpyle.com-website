@@ -22,8 +22,6 @@ name: CI (tests & typecheck)
 # script plus this table.
 # A fourth output, `steward_tests`, says how the Steward job picks its tests.
 # Each suite then runs only when its output is true.
-# It leaves `browser` false: the pull
-# request already ran it, and it takes minutes.
 # The Vercel preview build follows the `site` column too: `ignoreCommand` in
 # `vercel.json` runs `scripts/vercel-ignore.sh`, which skips a preview when
 # `site` is false and builds in every other case, errors included. JSON has no
@@ -112,8 +110,7 @@ name: CI (tests & typecheck)
 # test reaches those folders through `agents/steward/tests/helpers/real-site.ts`,
 # which throws for a test the list does not name, and in a test process
 # `SITE_DIR` defaults to an empty directory, so a reader left off the list
-# fails where it is written. The comment beside the list says what that guard
-# cannot see.
+# fails where it is written.
 # Run the same selection locally: the header of the script and "The test suite" in
 # `agents/steward/CLAUDE.md`.
 #

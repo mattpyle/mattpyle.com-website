@@ -143,7 +143,10 @@ if [ "$full" = false ]; then
         ;;
     esac
   done < "$scratch/changed.txt"
-  [ "$event_name" = pull_request ] || browser=false
+  if [ "$event_name" != pull_request ]; then
+    browser=false
+    [ "$steward" = false ] || steward_wide=true
+  fi
   echo "Changed files: $(wc -l < "$scratch/changed.txt")"
 fi
 steward_tests='tests/**/*.test.ts'
