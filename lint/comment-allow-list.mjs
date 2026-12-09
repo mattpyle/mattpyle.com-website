@@ -64,7 +64,6 @@ export const HAZARDS = [
   'hazard: match the exact name first; a case-sensitive disk can hold both spellings.',
   'hazard: implement a keyword in validate() before you list it here; a listed one no longer throws.',
   'hazard: centre the mark on its ink; centred on font metrics, it sits visibly low.',
-  "hazard: skip a wrapper with the element's own tag and classes; it is more likely that element with a new child.",
 ];
 
 const PREFIXES = ['platform:', '@ts-', 'page-load-exempt:'];

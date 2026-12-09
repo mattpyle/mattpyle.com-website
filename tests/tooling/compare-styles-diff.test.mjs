@@ -358,3 +358,11 @@ test('a box size and a grid track are reported as differences, a resolved positi
     ],
   );
 });
+
+test('a card that gains a card of its own class is not read as a wrapper of the old one', () => {
+  const card = (...children) => node('div', { classes: ['card'], children });
+  assert.deepEqual(diff([card(node('span'))], [card(card(node('span'))), card(node('em'))]), [
+    wrapperAdded('html > body > div:nth-of-type(1) > div [.card]'),
+    added('html > body > div:nth-of-type(2) [.card]'),
+  ]);
+});

@@ -128,7 +128,6 @@ function matchWrapped(inner, innerGap, outer, outerGap, innerParent, outerParent
       if (candidates.length !== 1) continue;
       const [c] = candidates;
       if (bare.filter((j) => same(inner[j], c.node)).length !== 1) continue;
-      // hazard: skip a wrapper with the element's own tag and classes; it is more likely that element with a new child.
       if (classKey(outer[c.wi]) === classKey(inner[i])) continue;
       const rival = outerGap.some(
         (oi) =>
