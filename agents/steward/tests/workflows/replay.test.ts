@@ -97,7 +97,7 @@ import { workflowBundle } from '../helpers/workflow-bundle.js';
  * | `fixFindingWorkflow` (frozen) | `fix-finding-pr.bin`, `fix-finding-preview.bin` | The diff review (`reviewFixDiff`) on current code. A refusal (`FindingNotFixable`). A finding with no checks. |
  * | `verifyFindingWorkflow` | `verify-finding-blockless.bin`, `verify-finding-checks-pre-heartbeat.bin`, `verify-finding-slow-phase.bin` | The checks path ending reopened. The slow phase of the blockless read and of the write. The blockless confirm by deploy (`readProductionDeploy`). The refusals (`FindingNotVerifiable`, `FixNotMerged`, `FixNotLive`). |
  * | `fixDispatchWorkflow` | `fix-dispatch-grant-after-release.bin` | The hourly sweep (`runningWorkflowIds`). A grant whose signal fails. A re-sent request for a held ticket. The idle close. The continue-as-new rollover is a test in `fix-dispatch.test.ts`, not a replay. |
- * | `recheckFindingsWorkflow` | `recheck-findings-pre-heartbeat.bin`, `recheck-findings-watch-pre.bin`, `recheck-findings-watching.bin` | A recheck that throws (`reportRunHealth` before the rethrow). A site with no approved finding. On a watch site, a `skipped` row (the same commands as `no run`). |
+ * | `recheckFindingsWorkflow` | `recheck-findings-pre-heartbeat.bin`, `recheck-findings-watch-pre.bin`, `recheck-findings-watching.bin`, `recheck-findings-owner-by-id.bin` | A recheck that throws (`reportRunHealth` before the rethrow). A site with no approved finding. On a watch site, a `skipped` row (the same commands as `no run`). |
  * | `fixAttemptWorkflow` | `fix-attempt-proof-pre-base-check.bin` | The loop's mode, which no run has taken. Every ending but a pull request. A run with the base check (`fix-attempt-base-check`): `tests/workflows/fix-attempt.test.ts` holds its commands. |
  *
  * `tests/lib/finding-report.test.ts` also reads `finding-resolved-action.bin`.
@@ -1453,6 +1453,13 @@ test('a verify that ran its checks before the heartbeat timeout replays with it'
 
 test('a recheck that ran its checks before the heartbeat timeout replays with it', { timeout: 120_000 }, async () => {
   const history = proto.temporal.api.history.v1.History.decode(await fs.readFile(recheckPreHeartbeatPath));
+  await Worker.runReplayHistory({ workflowBundle: await workflowBundle() }, history, 'recheck/temporal-io/test');
+});
+
+const recheckOwnerByIdPath = fileURLToPath(new URL('../fixtures/histories/recheck-findings-owner-by-id.bin', import.meta.url));
+
+test('a recheck that asks for each run by ID replays with its marker', { timeout: 120_000 }, async () => {
+  const history = proto.temporal.api.history.v1.History.decode(await fs.readFile(recheckOwnerByIdPath));
   await Worker.runReplayHistory({ workflowBundle: await workflowBundle() }, history, 'recheck/temporal-io/test');
 });
 

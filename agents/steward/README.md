@@ -41,7 +41,7 @@ that's the property being dogfooded here, on a low-stakes, real target.
   daily Schedule per site (`steward finding recheck-schedule create --site <site>`) starts it on
   `steward-findings`, and `steward finding recheck --site <site>` runs it once. A check may name
   any host the site declares in `site.hosts` of its `config.yaml`, over https. Each approved finding
-  with no open finding workflow gets one outcome: no checks, could not measure, still present (its
+  with no open finding workflow, asked for by ID before its block is read and again before its write, gets one outcome: no checks, could not measure, still present (its
   `live_on` is set to the America/Vancouver day and `live_by` to `check`) or resolved (its Verification section is written
   and its index line reads `resolved`, in one commit). It opens no fix. On a site whose `config.yaml` says `after_verdict: watch`, each finding's own run measures it, so the recheck measures and writes nothing: it reads each approved finding's run by ID and reports `watching`, `watch stale`, `watch broken`, `not watching` or `no run`. Every run pings the site's `steward-findings-recheck-<site>` check at healthchecks.io; a completed run with a `write failed`, `could not measure`, `watch stale`, `watch broken`, `not watching` or `no run` row, or a run that throws, pings `/fail`.
 - **`findingWorkflow`** — the gate for findings filed into a separate findings repository by an

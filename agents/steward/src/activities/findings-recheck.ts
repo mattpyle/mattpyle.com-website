@@ -5,6 +5,7 @@ import { branchSha, commitFiles, fastForwardBranch, readRepoFile } from '../lib/
 import { log } from '../lib/logger.js';
 import {
   findingPath,
+  findingWorkflowId,
   findingsIndexPath,
   setFindingVerification,
   setIndexStatus,
@@ -12,9 +13,9 @@ import {
   type Verification,
 } from '../lib/findings.js';
 import type { FindingState } from '../workflows/finding.js';
-import { setFrontmatterLiveOn, type PendingWatch, type WatchRun } from '../lib/findings-recheck.js';
+import { FINDING_OWNED, setFrontmatterLiveOn, type PendingWatch, type WatchRun } from '../lib/findings-recheck.js';
 import { validateVerifyBlock, type VerifyCheck } from '../lib/verify-checks.js';
-import { watchesAfterVerdict } from './findings.js';
+import { runningWorkflowIds, watchesAfterVerdict } from './findings.js';
 
 /**
  * The recheck's activities: a site's origin and declared hosts, one
@@ -154,9 +155,11 @@ export interface ReadRecheckBlockInput {
   key: string;
   origin: string;
   hosts: string[];
+  skipOwnedFinding?: boolean;
 }
 
 export type ReadRecheckBlockResult =
+  | { state: 'owned'; keyShort?: string; workflowId: string }
   | { state: 'skip'; keyShort?: string; reason: string }
   | { state: 'none'; keyShort?: string }
   | { state: 'refused'; keyShort?: string; problems: string[] }
@@ -168,8 +171,16 @@ export type ReadRecheckBlockResult =
  * No key or an empty list is `none`. A block the host rule or the schema
  * refuses is `refused`, with every problem, rather than a failure, so one bad
  * block cannot stop the site's run.
+ *
+ * With `skipOwnedFinding`, the finding's `findingWorkflow` is asked for by ID
+ * first, and an open one makes the result `owned`: that run owns the file. The
+ * watch path leaves it unset, because it has read the run already.
  */
 export async function readRecheckBlock(input: ReadRecheckBlockInput): Promise<ReadRecheckBlockResult> {
+  if (input.skipOwnedFinding === true) {
+    const workflowId = findingWorkflowId(input.site, input.key);
+    if (await findingRunIsOpen(workflowId)) return { state: 'owned', workflowId };
+  }
   const path = findingPath(input.site, input.key);
   const file = await readRepoFile(path, BRANCH, input.repo);
   if (!file) return { state: 'skip', reason: `${path} is not in the repository` };
@@ -218,6 +229,10 @@ export interface WriteFindingRecheckResult {
  * other state means somebody moved the finding while the checks ran, and the
  * write refuses. A branch that moved between the read and the commit is
  * retried by the activity's retry policy.
+ *
+ * Without `by`, the finding's `findingWorkflow` is asked for by ID on every
+ * attempt, just before the commit, and an open one refuses the write with
+ * `FindingOwned`: that run owns the file. With `by`, the caller is that run.
  */
 export async function writeFindingRecheck(input: WriteFindingRecheckInput): Promise<WriteFindingRecheckResult> {
   if (Boolean(input.liveOn) === Boolean(input.verification)) {
@@ -262,6 +277,12 @@ export async function writeFindingRecheck(input: WriteFindingRecheckInput): Prom
   }
 
   if (files.length === 0) return { commitSha: null };
+  if (!input.by) {
+    const workflowId = findingWorkflowId(input.site, input.key);
+    if (await findingRunIsOpen(workflowId)) {
+      throw ApplicationFailure.nonRetryable(`${workflowId} owns the file, so the recheck writes nothing.`, FINDING_OWNED);
+    }
+  }
   const commit = await commitFiles({ repo: input.repo, parent: head, message, files });
   if (!(await fastForwardBranch(BRANCH, commit, input.repo))) {
     // Retryable: the next attempt reads the new head and builds on it.
@@ -269,4 +290,8 @@ export async function writeFindingRecheck(input: WriteFindingRecheckInput): Prom
   }
   log.info({ activity: 'writeFindingRecheck', key: input.key, commit, files: files.map((f) => f.path) }, 'recheck written');
   return { commitSha: commit };
+}
+
+async function findingRunIsOpen(workflowId: string): Promise<boolean> {
+  return (await runningWorkflowIds([workflowId])).length > 0;
 }
