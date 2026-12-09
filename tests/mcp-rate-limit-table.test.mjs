@@ -199,3 +199,37 @@ test('a tier name the limiter does not know is counted as a fast audit', async (
     });
   }
 });
+
+function countingStore() {
+  const counts = new Map();
+  const callerKeys = [];
+  const fetchImpl = async (_url, init) => {
+    const key = JSON.parse(init.body)[0][1];
+    if (key.includes(':caller:')) callerKeys.push(key);
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+    return { ok: true, status: 200, json: async () => [{ result: counts.get(key) }, { result: 1 }] };
+  };
+  return { fetchImpl, callerKeys };
+}
+
+const PER_CALLER_LIMITS = { fast: 10, deep: 2, session: 3, read: 60 };
+
+for (const [tier, limit] of Object.entries(PER_CALLER_LIMITS)) {
+  test(`${tier}: addresses in one IPv6 /64 share one allowance, and another /64 has its own`, async () => {
+    const store = countingStore();
+    const check = (ip) => checkRateLimit({ ip, tier, env: ENV, now: NOW, fetchImpl: store.fetchImpl });
+    const sameNetwork = (n) => `2001:db8:a:b:${n.toString(16)}::${(n * 7).toString(16)}`;
+
+    for (let n = 1; n <= limit; n += 1) {
+      assert.equal((await check(sameNetwork(n))).allowed, true, sameNetwork(n));
+    }
+    const over = await check(sameNetwork(limit + 1));
+    assert.equal(over.allowed, false);
+    assert.equal(over.scope, 'caller');
+    assert.equal(new Set(store.callerKeys).size, 1);
+
+    const neighbour = await check('2001:db8:a:c::1');
+    assert.equal(neighbour.allowed, true);
+    assert.equal(new Set(store.callerKeys).size, 2);
+  });
+}

@@ -113,8 +113,9 @@
  *
  * Three properties are load-bearing, and every change here has to keep them.
  *
- * 1. **The stored key is an HMAC of the client IP, never the IP.** This site's counters have never
- *    held anything personal (src/lib/agent-hits.mjs, property 1), and a rate limiter is exactly the
+ * 1. **The stored key is an HMAC of the client IP, or of an IPv6 client's /64, never the IP.**
+ *    This site's counters have never held anything personal (src/lib/agent-hits.mjs, property 1),
+ *    and a rate limiter is exactly the
  *    kind of exception that would quietly end that: it is the one thing on the site that genuinely
  *    needs to tell one caller from another. It does it with a keyed hash under a server-side secret
  *    and a TTL no longer than the window, so the store holds an opaque 128-bit label that stops
@@ -145,6 +146,7 @@
  */
 
 import { createHmac } from 'node:crypto';
+import { isIPv4, isIPv6 } from 'node:net';
 import { readStoreConfig } from './agent-hits.mjs';
 
 /**
@@ -391,7 +393,63 @@ export function clientIpFrom(headers) {
  * @returns {string}
  */
 export function callerHash(ip, secret) {
-  return createHmac('sha256', secret).update(`mcp-audit:${ip}`).digest('hex').slice(0, 32);
+  return createHmac('sha256', secret).update(`mcp-audit:${callerKeyMaterial(ip)}`).digest('hex').slice(0, 32);
+}
+
+const BRACKETED_WITH_OPTIONAL_PORT = /^\[([^\]]+)\](?::\d+)?$/;
+const IPV6_GROUP_COUNT = 8;
+const NETWORK_GROUP_COUNT = 4;
+
+/**
+ * @param {string} text
+ * @returns {number[] | null}
+ */
+function ipv6Groups(text) {
+  const hextetsOf = (part) => {
+    if (part === '') return [];
+    return part.split(':').flatMap((piece) => {
+      if (isIPv4(piece)) {
+        const [a, b, c, d] = piece.split('.').map(Number);
+        return [(a << 8) | b, (c << 8) | d];
+      }
+      return [parseInt(piece, 16)];
+    });
+  };
+  const halves = text.split('::');
+  if (halves.length > 2) return null;
+  const head = hextetsOf(halves[0]);
+  const tail = halves.length === 2 ? hextetsOf(halves[1]) : [];
+  const zeros = IPV6_GROUP_COUNT - head.length - tail.length;
+  if (zeros < 0 || (halves.length === 1 && zeros !== 0)) return null;
+  const groups = [...head, ...Array(halves.length === 2 ? zeros : 0).fill(0), ...tail];
+  if (groups.length !== IPV6_GROUP_COUNT || groups.some((group) => !Number.isInteger(group))) return null;
+  return groups;
+}
+
+/**
+ * @param {number[]} groups
+ * @returns {boolean}
+ */
+function isIpv4Mapped(groups) {
+  return groups.slice(0, 5).every((group) => group === 0) && groups[5] === 0xffff;
+}
+
+/**
+ * @param {string} ip
+ * @returns {string}
+ */
+export function callerKeyMaterial(ip) {
+  if (typeof ip !== 'string' || isIPv4(ip)) return ip;
+  const unbracketed = ip.match(BRACKETED_WITH_OPTIONAL_PORT)?.[1] ?? ip;
+  const withoutZone = unbracketed.split('%')[0];
+  if (!isIPv6(withoutZone)) return ip;
+  const groups = ipv6Groups(withoutZone.toLowerCase());
+  if (groups === null) return ip;
+  if (isIpv4Mapped(groups)) {
+    return [groups[6] >> 8, groups[6] & 0xff, groups[7] >> 8, groups[7] & 0xff].join('.');
+  }
+  const network = groups.slice(0, NETWORK_GROUP_COUNT).map((group) => group.toString(16).padStart(4, '0'));
+  return `${network.join(':')}::/64`;
 }
 
 /**

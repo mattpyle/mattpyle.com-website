@@ -283,9 +283,9 @@ const GUARANTEES = [
             dozen requests at somebody else's origin under this site's name; later calls that hour
             get the same report and cost the site nothing. An unbounded endpoint would be an open
             relay with an honest User-Agent. The deep limits are two orders of magnitude smaller because a deep
-            audit spends minutes of browser time on a machine somebody pays for. The counters hold a
-            keyed hash of the caller's address with a lifetime no longer than the window, never the
-            address itself. There is no key and no way to ask for more. <code>get_audit</code>{' '}
+            audit spends minutes of browser time on a machine somebody pays for. A caller is counted by
+            its IPv4 address, or by its /64 network for IPv6. The counters hold a keyed hash of that,
+            with a lifetime no longer than the window, never the address itself. There is no key and no way to ask for more. <code>get_audit</code>{' '}
             spends no audit allowance and makes no request at anybody's origin, but reads are
             capped per caller per minute, shared by /mcp and /a2a.
           </p>
