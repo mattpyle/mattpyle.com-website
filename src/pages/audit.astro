@@ -2,199 +2,35 @@
 import Layout from '../layouts/Layout.astro';
 import AuditHero from '../components/audit/AuditHero.astro';
 import AuditBody from '../components/audit/AuditBody.astro';
-import {
-  BLOCKED_REASON_MARKERS,
-  RUN_FAILURE_MARKERS,
-  normaliseTarget,
-} from '@mattpyle/steward/agent-audit/fast';
-import { originFor, runKeyFor } from '../lib/mcp-audit-server.mjs';
-import { createSiteFastAudit } from '../lib/fast-audit.mjs';
-import { checkRateLimit, clientIpFrom } from '../lib/mcp-rate-limit.mjs';
-import { getClient, withDeadline } from '../lib/mcp-temporal.mjs';
-import { readPointer, writePointer } from '../lib/audit-pointer.mjs';
-import { classifyRunFailure, formatTime, reportView, secondsLeftInHour } from '../lib/audit-report.mjs';
-import { reportFixture } from '../lib/audit-fixture.mjs';
-import { PAGE_DESCRIPTION, PAGE_SEO_TITLE, PAGE_TITLE, errorView } from '../data/audit-copy.mjs';
+import { PAGE_DESCRIPTION, PAGE_TITLE } from '../data/audit-copy.mjs';
 import { STEWARD_FAST_CHECKS } from '../data/steward-audit-checks.mjs';
 import { GROUPS } from '../lib/audit-report.mjs';
-import { canonicalAuditRedirect } from '../lib/audit-canonical.mjs';
-import { markdownSiblingFor } from '../lib/markdown-negotiation.mjs';
+import { auditRequest } from '../lib/audit-request';
 
 export const prerender = false;
 
-// hazard: never log the caller's IP address.
-function log(fields: Record<string, string | number>) {
-  console.log(
-    `[audit] ${Object.entries(fields)
-      .map(([key, value]) => `${key}=${JSON.stringify(value)}`)
-      .join(' ')}`
-  );
-}
+const result = await auditRequest({ request: Astro.request, url: Astro.url, env: process.env, now: new Date() });
+if (result.kind === 'redirect') return Astro.redirect(result.location, result.status);
 
-const runAudit = createSiteFastAudit({ log: (fields) => log(fields) });
+Astro.response.status = result.status;
+for (const [name, value] of Object.entries(result.headers)) Astro.response.headers.set(name, value);
 
-const FAILURE_MARKERS = { ...RUN_FAILURE_MARKERS, ...BLOCKED_REASON_MARKERS };
-
-const RESULT_DEADLINE_MS = 5_000;
-
-async function readActivityResult(activityId: string) {
-  try {
-    const client = await getClient();
-    return await withDeadline(
-      client.activity.getHandle(activityId).result(),
-      RESULT_DEADLINE_MS,
-      'the audit worker'
-    );
-  } catch (err) {
-    log({ path: '/audit', outcome: 'result-read-failed', reason: err instanceof Error ? err.message : 'error' });
-    return null;
-  }
-}
-
-const now = new Date();
-const method = Astro.request.method;
-
-let address = '';
-let markdownQuery = '';
-let report: ReturnType<typeof reportView> | null = null;
-let failure: ReturnType<typeof errorView> | null = null;
-
-if (method === 'POST') {
-  const form = await Astro.request.formData();
-  address = String(form.get('url') ?? '').trim();
-
-  // hazard: rate-limit before the audit; a refused caller must cost the target site nothing.
-  const verdict = await checkRateLimit({ ip: clientIpFrom(Astro.request.headers), tier: 'fast' });
-  if (!verdict.allowed) {
-    const retryAt = new Date(now.getTime() + verdict.retryAfterSeconds * 1000);
-    failure = errorView('rate-limited', { time: `${formatTime(retryAt)} UTC` });
-    Astro.response.headers.set('Retry-After', String(verdict.retryAfterSeconds));
-    log({
-      path: '/audit',
-      http: 'POST',
-      outcome: `rate-limited/${verdict.scope}`,
-      status: 429,
-      retryAfter: verdict.retryAfterSeconds,
-    });
-  } else {
-    let origin = '';
-    try {
-      origin = originFor(address, normaliseTarget);
-    } catch {
-      failure = errorView('bad-address');
-      log({ path: '/audit', http: 'POST', outcome: 'bad-address', status: 400 });
-    }
-
-    if (origin) {
-      const started = Date.now();
-      const runKey = runKeyFor(address, normaliseTarget);
-      const audit = await runAudit(address, { fresh: false, origin: runKey });
-      const kind = classifyRunFailure(audit, FAILURE_MARKERS);
-      const toolPath = String(audit.tool?.path ?? 'unknown');
-      log({
-        path: '/audit',
-        http: 'POST',
-        outcome: kind ? `run/${kind}` : 'run/ok',
-        auditPath: toolPath,
-        ms: Date.now() - started,
-      });
-
-      if (kind) {
-        failure = errorView(kind, { origin });
-      } else {
-        // hazard: keep the runner's tool.activityId; a rebuilt one names the wrong hour across a boundary.
-        const activityId = audit.tool?.activityId;
-        const remembered =
-          activityId && (toolPath === 'standalone' || toolPath === 'standalone-shared')
-            ? { origin: runKey, activityId }
-            : { origin: runKey, report: audit };
-        const written = await writePointer(remembered);
-        if (!written.ok) log({ path: '/audit', outcome: 'pointer-write-failed', reason: written.reason ?? 'error' });
-
-        return Astro.redirect(`/audit/?url=${encodeURIComponent(runKey)}`, 303);
-      }
-    }
-  }
-} else {
-  const canonical = canonicalAuditRedirect(Astro.url);
-  if (canonical) return Astro.redirect(canonical, 308);
-
-  // hazard: a GET never visits the audited site; link-preview bots follow report URLs.
-  const asked = Astro.url.searchParams.get('url');
-
-  if (!asked) {
-    // hazard: cache the bare form here only; a filled form and the error states must not be held at the edge.
-    Astro.response.headers.set('Cache-Control', 'public, s-maxage=3600, stale-while-revalidate=60');
-  }
-
-  if (asked) {
-    address = asked;
-    markdownQuery = `?url=${encodeURIComponent(asked)}`;
-    let origin = '';
-    try {
-      origin = originFor(asked, normaliseTarget);
-    } catch {
-      failure = errorView('bad-address');
-      log({ path: '/audit', http: 'GET', outcome: 'bad-address', status: 400 });
-    }
-
-    if (origin) {
-      const audit =
-        reportFixture({ env: process.env, now, origin }) ??
-        (await (async () => {
-          const pointer = await readPointer({ origin: runKeyFor(asked, normaliseTarget) });
-          if (!pointer) return null;
-          return pointer.report ?? (await readActivityResult(pointer.activityId!));
-        })());
-
-      if (audit) {
-        report = reportView(audit, now);
-        // hazard: cache a report only to the end of its hour; Run again appears then.
-        Astro.response.headers.set(
-          'Cache-Control',
-          `public, s-maxage=${secondsLeftInHour(now)}, stale-while-revalidate=60`
-        );
-        log({ path: '/audit', http: 'GET', outcome: 'report', origin });
-      } else {
-        // hazard: a GET that finds nothing renders no message about retention, expiry or other callers.
-        log({ path: '/audit', http: 'GET', outcome: 'no-report', origin });
-      }
-    }
-  }
-}
-
-// hazard: each failure answers with its own status code, never 200.
-if (failure) Astro.response.status = failure.status;
+const { address, report, failure } = result.view;
+const { seoTitle, noindex, markdownAlternate } = result.head;
 
 const byGroup = GROUPS.map((group) => ({
   ...group,
   checks: STEWARD_FAST_CHECKS.filter((check) => check.category === group.id),
 }));
-
-const title = PAGE_TITLE;
-// hazard: the title names the outcome; a screen reader announces it after the form post.
-const seoTitle = report
-  ? `Audit of ${new URL(report.origin).host}`
-  : failure
-    ? failure.title
-    : PAGE_SEO_TITLE;
-const description = PAGE_DESCRIPTION;
-
-// hazard: keep the query on the markdown link; on this page the query is the report.
-const markdownSibling = markdownSiblingFor('/audit/');
-const markdownUrl = markdownSibling ? `${markdownSibling}${markdownQuery}` : undefined;
-
-// hazard: keep a report noindex; it is a verdict on somebody else's site.
-const noindex = Boolean(report);
 ---
 
 <Layout
-  title={title}
+  title={PAGE_TITLE}
   image="/og/pages/audit.png"
   seoTitle={seoTitle}
-  description={description}
+  description={PAGE_DESCRIPTION}
   noindex={noindex}
-  markdownAlternate={markdownUrl}
+  markdownAlternate={markdownAlternate}
 >
   <AuditHero />
   <AuditBody address={address} failure={failure} report={report} byGroup={byGroup} />

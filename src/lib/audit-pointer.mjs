@@ -39,6 +39,20 @@ export async function writePointer({ origin, activityId, report, env = process.e
   }
 }
 
+const ACTIVITY_PATHS = ['standalone', 'standalone-shared'];
+
+/**
+ * @param {{ runKey: string, audit: { tool?: { path?: unknown, activityId?: unknown } }, env?: Record<string, string | undefined> }} input
+ * @returns {Promise<{ ok: boolean, reason?: string }>}
+ */
+export function writeRunPointer({ runKey, audit, env = process.env }) {
+  const activityId = audit.tool?.activityId;
+  const onActivity = typeof activityId === 'string' && activityId !== '' && ACTIVITY_PATHS.includes(String(audit.tool?.path));
+  return onActivity
+    ? writePointer({ origin: runKey, activityId, env })
+    : writePointer({ origin: runKey, report: audit, env });
+}
+
 /**
  * @param {{ origin: string, env?: Record<string, string | undefined>, fetchImpl?: typeof fetch }} input
  * @returns {Promise<{ activityId?: string, report?: unknown } | null>}
