@@ -39,8 +39,7 @@ jobs:
       - name: Set up Buildx
         uses: docker/setup-buildx-action@v4
 
-      # The context is the repo root, as the Dockerfile header says. The apt and
-      # `npm ci` layers are the slow ones; the layer cache is what spares them.
+      # The context is the repo root, as the Dockerfile header says.
       - name: Build
         uses: docker/build-push-action@v7
         with:
@@ -49,8 +48,6 @@ jobs:
           tags: steward-worker:ci
           load: true
           push: false
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
 
       # The default entrypoint is replaced and the worker is not started: it
       # needs Temporal credentials and would exit. WORKDIR is /app, and the
