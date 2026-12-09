@@ -81,7 +81,7 @@ test('content beside a Steward file, a console file or a page still goes to the 
 });
 
 test('the install, the workflow file and the routing scripts keep the full Steward suite, with content or alone', () => {
-  for (const file of ['package.json', 'package-lock.json', '.github/workflows/ci.yml', 'scripts/route-changes.sh', 'scripts/select-steward-tests.mjs', 'scripts/vercel-ignore.sh']) {
+  for (const file of ['package.json', 'package-lock.json', '.github/workflows/ci.yml', 'scripts/route-changes.sh', 'scripts/select-steward-tests.mjs']) {
     assert.equal(route(file).steward_tests, FULL, file);
     assert.equal(route(file).steward, 'true', file);
     assert.equal(route('src/content/writing/post.md', file).steward_tests, FULL, `content and ${file}`);
@@ -216,4 +216,129 @@ test('the comment rule and its config run the Steward and consultant lints', () 
     assert.equal(out.steward_tests, 'select', file);
     assert.equal(out.browser, 'false', file);
   }
+});
+
+function parseOutput(output) {
+  return Object.fromEntries(
+    readFileSync(output, 'utf8')
+      .split('\n')
+      .filter((line) => line.includes('='))
+      .map((line) => line.split('='))
+  );
+}
+
+function pushRepo() {
+  const dir = mkdtempSync(join(tmpdir(), 'route-push-'));
+  const git = (...args) =>
+    execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', ...args], {
+      cwd: dir,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+    }).trim();
+  const commit = (file, message) => {
+    mkdirSync(dirname(join(dir, file)), { recursive: true });
+    writeFileSync(join(dir, file), `${message}\n`);
+    git('add', '-A');
+    git('commit', '-q', '-m', message);
+  };
+  git('init', '-q', '-b', 'master');
+  git('commit', '-q', '--allow-empty', '-m', 'base');
+  git('remote', 'add', 'origin', dir);
+  return { dir, git, commit };
+}
+
+function routePush(dir, before) {
+  const output = join(dir, '.routing');
+  execFileSync(findBash(), [script, 'push', before], {
+    cwd: dir,
+    env: { ...process.env, GITHUB_OUTPUT: output, RUNNER_TEMP: mkdtempSync(join(tmpdir(), 'route-scratch-')) },
+    stdio: 'ignore',
+  });
+  return parseOutput(output);
+}
+
+test('a push that changes only site files runs no Steward shard and no consultant job', () => {
+  const { dir, git, commit } = pushRepo();
+  const before = git('rev-parse', 'HEAD');
+  commit('src/pages/a-page.astro', 'a page');
+  const out = routePush(dir, before);
+  assert.equal(out.site, 'true');
+  assert.equal(out.tooling, 'true');
+  assert.equal(out.steward, 'false');
+  assert.equal(out.consultant, 'false');
+  assert.equal(out.browser, 'false');
+});
+
+test('a push that changes a Steward file runs Steward on the selection, and a consultant file runs the consultant', () => {
+  const { dir, git, commit } = pushRepo();
+  const before = git('rev-parse', 'HEAD');
+  commit('agents/steward/src/lib/findings.ts', 'a steward file');
+  commit('agents/consultant/src/agent.ts', 'a consultant file');
+  const out = routePush(dir, before);
+  assert.equal(out.steward, 'true');
+  assert.equal(out.steward_tests, FULL);
+  assert.equal(out.consultant, 'true');
+  assert.equal(out.site, 'true');
+});
+
+test('a push that changes one Steward source file runs the full suite, and a pull request with the same change selects', () => {
+  const { dir, git, commit } = pushRepo();
+  const before = git('rev-parse', 'HEAD');
+  commit('agents/steward/src/lib/findings.ts', 'a steward file');
+  assert.equal(routePush(dir, before).steward_tests, FULL);
+  assert.equal(route('agents/steward/src/lib/findings.ts').steward_tests, 'select');
+});
+
+test('a push that changes only the findings console runs the full suite too', () => {
+  const { dir, git, commit } = pushRepo();
+  const before = git('rev-parse', 'HEAD');
+  commit('agents/steward/src/console/server.ts', 'a console file');
+  assert.equal(routePush(dir, before).steward_tests, FULL);
+  assert.equal(route('agents/steward/src/console/server.ts').steward_tests, 'tests/console/**/*.test.ts');
+});
+
+test('a push that changes the install keeps the full Steward suite, and the real-Chrome test stays off', () => {
+  const { dir, git, commit } = pushRepo();
+  const before = git('rev-parse', 'HEAD');
+  commit('package-lock.json', 'a lockfile');
+  const out = routePush(dir, before);
+  assert.equal(out.steward_tests, FULL);
+  assert.equal(out.browser, 'false');
+});
+
+test('a push with no usable before runs everything: a new branch, an empty value and a force push', () => {
+  const { dir, commit } = pushRepo();
+  commit('src/pages/a-page.astro', 'a page');
+  for (const before of ['0000000000000000000000000000000000000000', '', 'a'.repeat(40)]) {
+    const out = routePush(dir, before);
+    assert.equal(out.steward, 'true', `before ${before}`);
+    assert.equal(out.consultant, 'true', `before ${before}`);
+    assert.equal(out.steward_tests, FULL, `before ${before}`);
+    assert.equal(out.site, 'true', `before ${before}`);
+    assert.equal(out.tooling, 'true', `before ${before}`);
+  }
+});
+
+test('a push of a merge commit is routed by everything it brought in, not by one parent', () => {
+  const { dir, git, commit } = pushRepo();
+  git('checkout', '-q', '-b', 'branch');
+  commit('agents/steward/src/lib/findings.ts', 'a steward file on the branch');
+  git('checkout', '-q', 'master');
+  commit('src/pages/a-page.astro', 'a page on master');
+  const before = git('rev-parse', 'HEAD');
+  git('merge', '-q', '--no-ff', '--no-edit', 'branch');
+  assert.ok(git('rev-parse', 'HEAD^2'));
+  const out = routePush(dir, before);
+  assert.equal(out.steward, 'true');
+  assert.equal(out.steward_tests, FULL);
+  const siteOnly = routePush(dir, git('rev-parse', 'HEAD'));
+  assert.equal(siteOnly.steward, 'false');
+});
+
+test('a change to the Vercel ignore script builds and tests the site and runs no Steward shard', () => {
+  const out = route('scripts/vercel-ignore.sh');
+  assert.equal(out.site, 'true');
+  assert.equal(out.tooling, 'true');
+  assert.equal(out.steward, 'false');
+  assert.equal(out.browser, 'false');
 });

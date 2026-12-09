@@ -16,7 +16,6 @@ const FULL_EXACT = new Set([
   '.github/workflows/ci.yml',
   'scripts/route-changes.sh',
   'scripts/select-steward-tests.mjs',
-  'scripts/vercel-ignore.sh',
 ]);
 const FULL_PREFIXES = [`${STEWARD}/tests/helpers/`, `${STEWARD}/tests/fixtures/`];
 

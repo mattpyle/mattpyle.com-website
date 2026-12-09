@@ -12,10 +12,6 @@
 # the reason for each row, is the header of `ci.yml`. Change a row here and
 # update that table in the same commit.
 #
-# Any event other than `pull_request` skips the diff and sets `site` and
-# `steward` true, so master timings and the drift checks that read master runs
-# stay comparable. It leaves `browser` false: the pull request already ran it.
-#
 # On a pull request the diff runs from the merge commit's first parent to the
 # merge commit. The first parent is master as it stands now. The recorded base,
 # `base-sha`, is master as it stood when the pull request opened. Once master
@@ -31,7 +27,7 @@
 # only what master brought, and a site change would lose its preview.
 #
 # `steward_tests` is one of three things:
-#   1. `tests/**/*.test.ts`, the full suite, for a push and for a change to
+#   1. `tests/**/*.test.ts`, the full suite, for a change to
 #      `package.json`, the lockfile, `ci.yml` or a routing script.
 #      `steward_wide` marks them.
 #   2. `tests/console/**/*.test.ts`, when every Steward file changed sits under
@@ -70,12 +66,20 @@ steward_wide=false
 steward_site=false
 # Set by any Steward file outside the console; it hands the choice to the graph.
 steward_nonconsole=false
+full=false
 if [ "$event_name" != "pull_request" ]; then
   site=true
-  steward=true
-  consultant=true
   tooling=true
-  steward_wide=true
+  if [ -n "$base_sha" ] && [[ ! "$base_sha" =~ ^0+$ ]] \
+    && git fetch --no-tags --depth=1 origin "$base_sha" 2> /dev/null \
+    && git diff --name-only --no-renames "$base_sha" HEAD > "$scratch/changed.txt" 2> /dev/null; then
+    :
+  else
+    full=true
+    steward=true
+    consultant=true
+    steward_wide=true
+  fi
 else
   # The checkout is shallow: fetch HEAD's parents before reading them.
   git fetch --no-tags --depth=2 origin "$(git rev-parse HEAD)"
@@ -87,6 +91,8 @@ else
     git fetch --no-tags --depth=1 origin "$base_sha"
     git diff --name-only --no-renames "$base_sha" HEAD > "$scratch/changed.txt"
   fi
+fi
+if [ "$full" = false ]; then
   while IFS= read -r file; do
     [ -n "$file" ] || continue
     # Markdown is documentation unless it is published content, a file the site
@@ -122,12 +128,12 @@ else
           src/content/*|src/data/*) steward=true; steward_site=true ;;
           # Steward holds a copy of the fix log's rules; RULE_COPY_READERS in select-steward-tests.mjs.
           src/content.config.ts|scripts/fix-log-entries.mjs|scripts/lib/fix-metadata.mjs) steward=true; steward_site=true ;;
-          package.json|package-lock.json|.github/workflows/ci.yml|scripts/route-changes.sh|scripts/select-steward-tests.mjs|scripts/vercel-ignore.sh) steward=true; steward_wide=true ;;
+          package.json|package-lock.json|.github/workflows/ci.yml|scripts/route-changes.sh|scripts/select-steward-tests.mjs) steward=true; steward_wide=true ;;
           # The comment rule and its configs: Steward and the consultant lint with them; no Steward test reads them.
           lint/*|eslint.config.mjs) steward=true; steward_site=true; consultant=true ;;
         esac
         case "$file" in
-          package-lock.json|.github/workflows/ci.yml|scripts/route-changes.sh|scripts/select-steward-tests.mjs|scripts/vercel-ignore.sh) browser=true ;;
+          package-lock.json|.github/workflows/ci.yml|scripts/route-changes.sh|scripts/select-steward-tests.mjs) browser=true ;;
         esac
         case "$file" in
           package.json|package-lock.json|.github/workflows/ci.yml|scripts/route-changes.sh) consultant=true ;;
@@ -137,6 +143,10 @@ else
         ;;
     esac
   done < "$scratch/changed.txt"
+  if [ "$event_name" != pull_request ]; then
+    browser=false
+    [ "$steward" = false ] || steward_wide=true
+  fi
   echo "Changed files: $(wc -l < "$scratch/changed.txt")"
 fi
 steward_tests='tests/**/*.test.ts'

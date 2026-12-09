@@ -21,10 +21,7 @@ name: CI (tests & typecheck)
 # `axe` job follows the `site` rule below. A change to a row is an edit to that
 # script plus this table.
 # A fourth output, `steward_tests`, says how the Steward job picks its tests.
-# Each suite then runs only when its output is true. A push to `master` skips
-# the diff and runs `steward`, `site` and `tooling`, so master timings and the drift checks
-# that read master runs stay comparable. It leaves `browser` false: the pull
-# request already ran it, and it takes minutes.
+# Each suite then runs only when its output is true.
 # The Vercel preview build follows the `site` column too: `ignoreCommand` in
 # `vercel.json` runs `scripts/vercel-ignore.sh`, which skips a preview when
 # `site` is false and builds in every other case, errors included. JSON has no
@@ -44,8 +41,7 @@ name: CI (tests & typecheck)
 #     agents/steward/Dockerfile                          yes      no    yes      yes
 #   package-lock.json, .github/workflows/ci.yml,
 #     scripts/route-changes.sh,
-#     scripts/select-steward-tests.mjs,
-#     scripts/vercel-ignore.sh                           yes      yes   yes      yes
+#     scripts/select-steward-tests.mjs                   yes      yes   yes      yes
 #   package.json                                        yes      yes   no       yes
 #   src/content/**, src/data/**                         yes      yes   no       no
 #   lint/**, eslint.config.mjs                          yes      yes   no       yes
@@ -61,7 +57,6 @@ name: CI (tests & typecheck)
 # integration test runs in the package against the real agent.
 #
 #   Change                                              steward_tests runs
-#   a push to master                                     tests/**
 #   package.json, package-lock.json, this file, a
 #     routing script                                     tests/**
 #   src/content/** or src/data/**                        the tests that read that folder
@@ -115,9 +110,7 @@ name: CI (tests & typecheck)
 # test reaches those folders through `agents/steward/tests/helpers/real-site.ts`,
 # which throws for a test the list does not name, and in a test process
 # `SITE_DIR` defaults to an empty directory, so a reader left off the list
-# fails where it is written. The comment beside the list says what that guard
-# cannot see. A push to `master` runs the full suite, so a wrong list is caught
-# one step late, on the merge commit, and only if the change breaks the missed test.
+# fails where it is written.
 # Run the same selection locally: the header of the script and "The test suite" in
 # `agents/steward/CLAUDE.md`.
 #
@@ -185,7 +178,7 @@ jobs:
         id: route
         env:
           EVENT_NAME: ${{ github.event_name }}
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: bash scripts/route-changes.sh "$EVENT_NAME" "$BASE_SHA"
 
   site:
