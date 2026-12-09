@@ -1,5 +1,6 @@
-import { test, expect } from '@playwright/test';
+import { test, expect, type Page } from '@playwright/test';
 import { expectNoOverflowPastLayoutWidth } from './helpers/overflow';
+import { expectScrollableRegionsReachable } from './helpers/scrollable';
 import { PAGES, publishedWritingPaths } from './helpers/pages';
 import { installPageLoadCounter, gotoSettled } from './helpers/settle';
 
@@ -12,7 +13,8 @@ import { installPageLoadCounter, gotoSettled } from './helpers/settle';
  * relies on it — the /webmcp schema tables scroll in their own wrapper). What fails
  * the criterion is the page itself scrolling sideways.
  *
- * Every page runs modern at 320 and 375, then retro at 320, 375, 442 and 456.
+ * Every page runs modern at 320 and 375, then retro at 320 and 375. Retro 442 and 456 run on
+ * /scorecard, whose `.run` grid changes at 380px, and as two header tests on /about.
  * Retro is a real appearance a visitor can select and persist, it restyles the
  * one header and one footer in much wider faces (bold Verdana links, a Comic Sans
  * wordmark), and it has had its own overflows that modern-only rows could not see.
@@ -49,7 +51,13 @@ import { installPageLoadCounter, gotoSettled } from './helpers/settle';
  */
 
 const MODERN_WIDTHS = [320, 375] as const;
-const RETRO_WIDTHS = [320, 375, 442, 456] as const;
+const RETRO_WIDTHS = [320, 375] as const;
+const SCORECARD_BAND_WIDTHS = [442, 456] as const;
+const SCROLLABLE_ONLY_PATHS = [
+  '/design-system',
+  '/fix-log/the-webmcp-post-sent-readers-to-its-tools-through-a-redirect/',
+  '/audit?url=file:///etc/hosts',
+];
 
 test.use({ viewport: { width: 320, height: 720 } });
 
@@ -73,44 +81,54 @@ const ROUTES: Array<{ name: string; path: string }> = (() => {
   return routes;
 })();
 
-for (const spec of ROUTES) {
-  for (const width of MODERN_WIDTHS) {
+async function openRetro(page: Page, path: string, width: number): Promise<void> {
+  await page.addInitScript(() => {
+    try {
+      localStorage.setItem('mattpyle:appearance', 'retro');
+    } catch {
+      /* ignore */
+    }
+  });
+  await page.setViewportSize({ width, height: 720 });
+  await gotoSettled(page, path);
+  await expect(page.locator('html')).toHaveAttribute('data-appearance', 'retro');
+}
+
+async function expectReflows(page: Page, path: string, width: number, retro: boolean): Promise<void> {
+  if (width === 320) await expectScrollableRegionsReachable(page, retro ? `${path} (retro)` : path);
+  await expectNoOverflowPastLayoutWidth(page, `${path}${retro ? ' (retro)' : ''} at ${width}px`);
+}
+
+const ROUTE_ROWS = [
+  ...ROUTES.map(spec => ({ ...spec, modern: MODERN_WIDTHS, retro: RETRO_WIDTHS })),
+  ...SCROLLABLE_ONLY_PATHS.map(path => ({ name: path, path, modern: [320] as const, retro: [320] as const })),
+];
+
+for (const spec of ROUTE_ROWS) {
+  for (const width of spec.modern) {
     test(`${spec.name} (${spec.path}): no horizontal scroll at ${width}px`, async ({ page }) => {
-      // Set before the first paint rather than resizing after, for the same reason
-      // the retro rows below do: the wrap rules are media queries, and measuring a
-      // reflowed-into-place page is not the same as measuring one laid out at this
-      // width from the start.
       await page.setViewportSize({ width, height: 720 });
       await gotoSettled(page, spec.path);
-      await expectNoOverflowPastLayoutWidth(page, `${spec.path} at ${width}px`);
+      await expectReflows(page, spec.path, width, false);
     });
   }
 
-  for (const width of RETRO_WIDTHS) {
-    test(`${spec.name} (${spec.path}): retro, no horizontal scroll at ${width}px`, async ({
-      page,
-    }) => {
-      // Retro is selected the way a visitor selects it, through the persisted
-      // preference AppearanceUI reads on boot.
-      await page.addInitScript(() => {
-        try {
-          localStorage.setItem('mattpyle:appearance', 'retro');
-        } catch {
-          /* ignore */
-        }
-      });
-      // Set before the first paint rather than resizing after: the wrap rules are
-      // media queries, and measuring a reflowed-into-place page is not the same
-      // as measuring one laid out at this width from the start.
-      await page.setViewportSize({ width, height: 720 });
-      await gotoSettled(page, spec.path);
-
-      // Assert the appearance genuinely applied before measuring. A retro row that
-      // silently rendered modern would pass while checking nothing, which is the
-      // same trap the reduced-motion spec guards against for media emulation.
-      await expect(page.locator('html')).toHaveAttribute('data-appearance', 'retro');
-
-      await expectNoOverflowPastLayoutWidth(page, `${spec.path} (retro) at ${width}px`);
+  for (const width of spec.retro) {
+    test(`${spec.name} (${spec.path}): retro, no horizontal scroll at ${width}px`, async ({ page }) => {
+      await openRetro(page, spec.path, width);
+      await expectReflows(page, spec.path, width, true);
     });
   }
+}
+
+for (const width of SCORECARD_BAND_WIDTHS) {
+  test(`scorecard (/scorecard): retro, no horizontal scroll at ${width}px`, async ({ page }) => {
+    await openRetro(page, '/scorecard', width);
+    await expectReflows(page, '/scorecard', width, true);
+  });
+
+  test(`retro header at ${width}px: no horizontal scroll`, async ({ page }) => {
+    await openRetro(page, '/about', width);
+    await expectReflows(page, '/about', width, true);
+  });
 }

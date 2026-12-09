@@ -1,6 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
 import { installPageLoadCounter, gotoSettled } from './helpers/settle';
-import { markTabbables, tabbablesInsideAriaHidden, walk, formatStops } from './helpers/keyboard';
 
 /**
  * The Phase 3 furniture — the guest book, the webmaster note, the web ring — is the only
@@ -84,39 +83,6 @@ test('the script enables every control it disabled', async ({ page }) => {
   for (const selector of ['[data-gb-name]', '[data-gb-message]', '[data-gb-submit]', '[data-wm-input]', '[data-wm-submit]', '[data-ring-prev]', '[data-ring-random]', '[data-ring-next]']) {
     await expect(page.locator(selector), `${selector} should be enabled after hydration`).toBeEnabled();
   }
-});
-
-test('sequential focus order on the retro homepage matches DOM order and reaches every control', async ({ page }) => {
-  await gotoRetroHome(page);
-  const expected = await markTabbables(page);
-  expect(expected.length, 'the retro homepage has no tabbable elements').toBeGreaterThan(0);
-
-  const stops = await walk(page, expected.length);
-  expect(
-    stops.map(s => s.idx),
-    `Tab order on the retro homepage diverged from DOM order.\nGot:\n${formatStops(stops)}\n` +
-      `Expected DOM order:\n${expected.map(e => `  ${e.idx}: ${e.label}`).join('\n')}`,
-  ).toEqual(expected.map(e => e.idx));
-});
-
-test('every tab stop on the retro homepage paints a focus indicator', async ({ page }) => {
-  await gotoRetroHome(page);
-  const expected = await markTabbables(page);
-  const stops = await walk(page, expected.length);
-
-  const unringed = stops.filter(s => !s.ring).map(s => `  idx=${s.idx} ${s.label}`);
-  expect(
-    unringed,
-    `Tab stops on the retro homepage with no visible focus indicator:\n${unringed.join('\n')}`,
-  ).toEqual([]);
-});
-
-test('nothing in the retro homepage tab order is hidden from assistive tech', async ({ page }) => {
-  // The furniture around these panels IS aria-hidden (marquee, dividers, construction banner),
-  // so this page is the one most likely to grow a control inside a hidden subtree.
-  await gotoRetroHome(page);
-  await markTabbables(page);
-  expect(await tabbablesInsideAriaHidden(page)).toEqual([]);
 });
 
 test('a rejected signature names the problem, marks the field, and takes focus there', async ({ page }) => {

@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test';
 
 /**
- * Keyboard-traversal primitives shared by keyboard.spec.ts and focus-visible.spec.ts.
+ * Keyboard-traversal primitives shared by keyboard.spec.ts and focus-ring-contrast.spec.ts.
  *
  * The expected tab order is derived from the live DOM rather than committed to a
  * fixture, so the check does not churn when a post ships. What it asserts is the
@@ -131,7 +131,7 @@ const READ_ACTIVE = () => {
   };
 };
 
-async function readActive(page: Page): Promise<Stop> {
+export async function readActive(page: Page): Promise<Stop> {
   return page.evaluate(READ_ACTIVE);
 }
 
