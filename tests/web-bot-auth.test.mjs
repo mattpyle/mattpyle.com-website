@@ -388,6 +388,48 @@ test('distinct directories are capped per hour, so a stranger cannot make it fet
   assert.equal(fetchImpl.calls.length, MAX_DIRECTORY_FETCHES_PER_HOUR);
 });
 
+test('a flood of unknown signers cannot stop a known signer key from being fetched', async () => {
+  const { privateJwk, publicJwk } = await throwawayKey();
+  const cache = createKeyCache();
+  const known = `https://chatgpt.com${DIRECTORY_PATH}`;
+  const fetchImpl = documents({ [known]: { keys: [publicJwk] } });
+  for (let i = 0; i < MAX_DIRECTORY_FETCHES_PER_HOUR + 10; i += 1) {
+    const request = await signedRequest({
+      url: 'https://www.mattpyle.com/llms.txt',
+      privateJwk,
+      agent: `sig1="https://signer-${i}.example"`,
+    });
+    await verifyRequestSignature(request, { cache, fetchImpl });
+  }
+  assert.equal(fetchImpl.calls.length, MAX_DIRECTORY_FETCHES_PER_HOUR);
+  const request = await signedRequest({
+    url: 'https://www.mattpyle.com/llms.txt',
+    privateJwk,
+    agent: 'sig1="https://chatgpt.com"',
+  });
+  assert.ok(await verifyRequestSignature(request, { cache, fetchImpl }));
+  assert.equal(fetchImpl.calls.at(-1).url, known);
+});
+
+test('known and unknown fetches together stay within two budgets', async () => {
+  const { privateJwk } = await throwawayKey();
+  let clock = Date.parse('2026-10-17T12:00:00Z');
+  const cache = createKeyCache({ now: () => clock });
+  const fetchImpl = documents({});
+  const known = `https://chatgpt.com${DIRECTORY_PATH}`;
+  for (let i = 0; i < MAX_DIRECTORY_FETCHES_PER_HOUR * 3; i += 1) {
+    for (const agent of [`sig1="https://signer-${i}.example"`, 'sig1="https://chatgpt.com"']) {
+      const request = await signedRequest({ url: 'https://www.mattpyle.com/llms.txt', privateJwk, agent });
+      await verifyRequestSignature(request, { cache, fetchImpl });
+    }
+    clock += 1000;
+  }
+  const knownCalls = fetchImpl.calls.filter((call) => call.url === known).length;
+  assert.equal(fetchImpl.calls.length - knownCalls, MAX_DIRECTORY_FETCHES_PER_HOUR);
+  assert.ok(knownCalls >= 1 && knownCalls <= MAX_DIRECTORY_FETCHES_PER_HOUR);
+  assert.ok(fetchImpl.calls.length <= 2 * MAX_DIRECTORY_FETCHES_PER_HOUR);
+});
+
 test('a redirect, an oversized body and a non-200 are all discovery failures', async () => {
   const { privateJwk, publicJwk } = await throwawayKey();
   const url = `https://signer.example${DIRECTORY_PATH}`;

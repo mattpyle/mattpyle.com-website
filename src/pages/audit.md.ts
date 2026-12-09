@@ -8,6 +8,7 @@ import {
 import { originFor } from '../lib/mcp-audit-server.mjs';
 import { readPointer } from '../lib/audit-pointer.mjs';
 import { classifyRunFailure } from '../lib/audit-report.mjs';
+import { canonicalAuditRedirect } from '../lib/audit-canonical.mjs';
 import { CANONICAL, auditMarkdownDocument } from '../lib/audit-markdown.mjs';
 import { reportFixture } from '../lib/audit-fixture.mjs';
 import { getClient, withDeadline } from '../lib/mcp-temporal.mjs';
@@ -73,6 +74,9 @@ async function readActivityResult(activityId: string) {
 }
 
 export const GET: APIRoute = async ({ url }) => {
+  const canonical = canonicalAuditRedirect(url);
+  if (canonical) return new Response(null, { status: 308, headers: { Location: canonical } });
+
   const now = new Date();
   const asked = url.searchParams.get('url');
 
