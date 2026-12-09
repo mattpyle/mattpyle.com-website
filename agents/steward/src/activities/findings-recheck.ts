@@ -17,38 +17,15 @@ import { FINDING_OWNED, setFrontmatterLiveOn, type PendingWatch, type WatchRun }
 import { validateVerifyBlock, type VerifyCheck } from '../lib/verify-checks.js';
 import { runningWorkflowIds, watchesAfterVerdict } from './findings.js';
 
-/**
- * The recheck's activities: a site's origin and declared hosts, one
- * finding's block validated against them, and one commit per changed finding.
- *
- * Like the other findings activities they are GitHub API calls against the
- * findings repository and open no local file, so the hosted worker registers
- * them on `steward-findings`. The checks themselves run through
- * `runFindingChecks`, which the verifier already registers there.
- *
- * `readWatchRun` reads Temporal instead, through the worker's own client: on a
- * site that watches, the recheck measures nothing and asks whether each
- * finding's run still does.
- */
-
 const BRANCH = 'main';
 
-/** A hostname as a site may declare it: lower-case labels, no scheme, port or path. */
 const HOSTNAME = /^(?=.{1,253}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)(\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/;
 
 export interface SiteHosts {
-  /** The origin of `site.url`. */
   origin: string;
-  /** `site.hosts` as declared; empty when the file declares none. */
   hosts: string[];
 }
 
-/**
- * `site.url` and `site.hosts` from a site's `config.yaml`. Without `hosts`
- * the origin of `site.url` is the only place a check may go. A `hosts` entry
- * that is not a bare hostname is refused, so a typo fails loudly instead of
- * silently refusing every check on that host.
- */
 export function siteHosts(configText: string, path = 'config.yaml'): SiteHosts {
   const data = (parseFrontmatter(`---\n${configText}\n---\n`).data ?? {}) as Record<string, unknown>;
   const site = (typeof data.site === 'object' && data.site !== null ? data.site : {}) as Record<string, unknown>;
@@ -76,10 +53,6 @@ export interface ReadSiteHostsInput {
 }
 
 export interface ReadSiteHostsResult extends SiteHosts {
-  /**
-   * Whether the site watches, by `readFindingSettings`'s rule. Absent from a
-   * result recorded before the recheck read it, which the workflow reads as false.
-   */
   watch?: boolean;
 }
 
@@ -91,16 +64,9 @@ export async function readSiteHosts(input: ReadSiteHostsInput): Promise<ReadSite
 }
 
 export interface ReadWatchRunInput {
-  /** `finding/<site>/<key>` */
   workflowId: string;
 }
 
-/**
- * One finding's workflow, asked for by ID, not found in a list, which can lag.
- * The pending `watchFinding` is the one not being cancelled: after a
- * `measure-now` the old attempt can stay listed until its worker hears the
- * cancel. With none pending, the run's `state` query names its step.
- */
 export async function readWatchRun(input: ReadWatchRunInput): Promise<WatchRun> {
   const client = Context.current().client;
   let described;
@@ -130,7 +96,6 @@ export async function readWatchRun(input: ReadWatchRunInput): Promise<WatchRun> 
 
   let step: string | null = null;
   try {
-    // By name: importing `findingStateQuery` would load the workflow module here.
     step = (await client.workflow.getHandle(input.workflowId, described.runId).query<FindingState>('state')).step ?? null;
   } catch (err) {
     log.warn({ activity: 'readWatchRun', workflowId: input.workflowId, error: err instanceof Error ? err.message : String(err) }, 'state query failed');
@@ -138,10 +103,8 @@ export async function readWatchRun(input: ReadWatchRunInput): Promise<WatchRun> 
   return { state: 'open', pending: null, step };
 }
 
-/** `PENDING_ACTIVITY_STATE_CANCEL_REQUESTED` in the server's enum. */
 const PENDING_CANCEL_REQUESTED = 3;
 
-/** A server timestamp as ISO 8601, or null when the server sent none. */
 function isoOf(time: { seconds?: number | { toNumber(): number } | null; nanos?: number | null } | null | undefined): string | null {
   const raw = time?.seconds;
   if (raw === undefined || raw === null) return null;
@@ -165,13 +128,6 @@ export type ReadRecheckBlockResult =
   | { state: 'refused'; keyShort?: string; problems: string[] }
   | { state: 'checks'; keyShort?: string; checks: VerifyCheck[] };
 
-/**
- * One finding's `verify` block, read for a recheck. A finding that is not
- * `approved`, or has a `resolved_run`, is skipped: the index line was stale.
- * No key or an empty list is `none`. A block the host rule or the schema
- * refuses is `refused`, with every problem, rather than a failure, so one bad
- * block cannot stop the site's run.
- */
 export async function readRecheckBlock(input: ReadRecheckBlockInput): Promise<ReadRecheckBlockResult> {
   if (input.skipOwnedFinding === true) {
     const workflowId = findingWorkflowId(input.site, input.key);
@@ -195,46 +151,21 @@ export interface WriteFindingRecheckInput {
   repo: string;
   site: string;
   key: string;
-  /** Set for a problem still present: the day it was seen. */
   liveOn?: string;
-  /** Set for a finding whose checks all passed: `status: 'resolved'`. */
   verification?: Verification;
-  /**
-   * The finding run that measured, when its own run writes (stage 4's
-   * `watchFinding`): the commit message then reads `watch <key>: ... (<run>)`,
-   * so the file's history names the run. Absent for the recheck.
-   */
   by?: string;
 }
 
 export interface WriteFindingRecheckResult {
-  /** Null when the files already held this result. */
   commitSha: string | null;
 }
 
-/**
- * The recheck's one write per changed finding, as one commit on `main`.
- *
- * `liveOn` edits the finding file alone. `verification` resolves it: the file
- * gets `status: resolved`, `resolved_run` and its Verification section through
- * `setFindingVerification`, and its INDEX.md line reads `resolved`, both in the
- * same commit.
- *
- * The file must still read `approved` with no `resolved_run`. A file that
- * already holds this exact result is the retry case and writes nothing. Any
- * other state means somebody moved the finding while the checks ran, and the
- * write refuses. A branch that moved between the read and the commit is
- * retried by the activity's retry policy.
- */
 export async function writeFindingRecheck(input: WriteFindingRecheckInput): Promise<WriteFindingRecheckResult> {
   if (Boolean(input.liveOn) === Boolean(input.verification)) {
     throw ApplicationFailure.nonRetryable('A recheck write takes liveOn or verification, not both or neither.', 'BadInput');
   }
   const path = findingPath(input.site, input.key);
   const indexPath = findingsIndexPath(input.site);
-  // The head first, then the files at the branch: a commit that moved the
-  // branch in between makes the files newer than `head`, and the fast-forward
-  // below then refuses, so the retry builds on the new head.
   const head = await branchSha(BRANCH, input.repo);
   const finding = await readRepoFile(path, BRANCH, input.repo);
   if (!finding) throw ApplicationFailure.nonRetryable(`${path} is not in ${input.repo} at ${BRANCH}.`, 'FindingMissing');
@@ -277,7 +208,6 @@ export async function writeFindingRecheck(input: WriteFindingRecheckInput): Prom
   }
   const commit = await commitFiles({ repo: input.repo, parent: head, message, files });
   if (!(await fastForwardBranch(BRANCH, commit, input.repo))) {
-    // Retryable: the next attempt reads the new head and builds on it.
     throw ApplicationFailure.retryable(`${BRANCH} moved while ${input.key} was written; retrying on the new head.`, 'BranchMoved');
   }
   log.info({ activity: 'writeFindingRecheck', key: input.key, commit, files: files.map((f) => f.path) }, 'recheck written');

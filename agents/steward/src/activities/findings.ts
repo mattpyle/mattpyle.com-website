@@ -58,42 +58,18 @@ import { validateVerifyBlock, type VerifyCheck } from '../lib/verify-checks.js';
 import { causePaths, dispatchWorkflowId, type SlotRequest } from '../lib/fix-dispatch.js';
 import type { FindingState, FindingStopAfter } from '../workflows/finding.js';
 
-/**
- * The findings store's activities (findings-loop design, "The store and the
- * gate"): GitHub reads and writes against the findings repository, one
- * visibility list against Temporal, a status sweep and a dispatcher's
- * signal-with-start.
- *
- * Every one of them is an API call and none opens a local file, which is the
- * property that lets the hosted worker register them (`worker-hosted.ts`). The
- * repository is a parameter on every call, never read from config here: it rides
- * in the workflow input (design rule 10), so a workflow started against one
- * repository keeps writing to it. The one exception is the site repository
- * `openFixIssue` writes to, resolved like the production origin and returned
- * in its result, so the history holds it from there on.
- *
- * All reads are at `main`, the findings repository's only branch. Argus pushes
- * there directly and so does the verdict write.
- */
-
 const BRANCH = 'main';
 
-/**
- * One site's `INDEX.md`, parsed. A site with no index yet (a skeleton folder)
- * has no findings, which is an empty list rather than a failure.
- */
 export async function readFindingsIndex(repo: string, site: string): Promise<FindingsIndexLine[]> {
   const file = await readRepoFile(findingsIndexPath(site), BRANCH, repo);
   if (!file) return [];
   return parseFindingsIndex(file.text);
 }
 
-/** The verify child's slow phase: a rejected credential is retried, not final. */
 export interface RetryAuth {
   retryAuth?: boolean;
 }
 
-/** `call`, through {@link authRetryable} when `retryAuth` is set. */
 function withAuth<T>(options: RetryAuth | undefined, call: () => Promise<T>): Promise<T> {
   return options?.retryAuth === true ? authRetryable(call) : call();
 }
@@ -101,18 +77,10 @@ function withAuth<T>(options: RetryAuth | undefined, call: () => Promise<T>): Pr
 export interface FindingFile {
   path: string;
   text: string;
-  /** The blob sha, for a guarded write. */
   sha: string;
-  /** The frontmatter as parsed, for a caller that wants a field. */
   data: Record<string, unknown>;
 }
 
-/**
- * The finding file. `options.retryAuth` makes a rejected credential retryable
- * ({@link authRetryable}): the verify child sets it in its slow phase only,
- * where a token rotation must not park the run. Every other caller
- * keeps `AuthError` permanent, as before.
- */
 export async function readFinding(repo: string, path: string, options: RetryAuth = {}): Promise<FindingFile> {
   const file = await withAuth(options, () => readRepoFile(path, BRANCH, repo));
   if (!file) {
@@ -133,27 +101,13 @@ export interface WriteFindingVerdictInput {
   source: FindingVerdictSource;
 }
 
-/** The statuses a finding moves on to once its verdict has been acted on. */
 const PAST_THE_VERDICT = ['fixing', 'reopened', 'resolved'];
 
-/** A `verdict_at` as a time. YAML reads an unquoted timestamp as a `Date`. NaN when there is none. */
 function verdictTime(value: unknown): number {
   if (value instanceof Date) return value.getTime();
   return typeof value === 'string' ? Date.parse(value) : Number.NaN;
 }
 
-/**
- * Where a finding file stands against a verdict about to be written.
- *
- * 1. `past`: the file carries this verdict (same `verdict_source` and
- *    `verdict_at`) and has moved on to `fixing`, `reopened` or `resolved`.
- *    Writing it would drag the status back.
- * 2. `moved`: the file is `resolved` by another route, or holds the other
- *    verdict from another source, dated after this one. The date matters: a
- *    parked run's rejection of an approval from another sender is a newer
- *    decision and is written.
- * 3. `open`: anything else is written.
- */
 function verdictStanding(
   data: Record<string, unknown>,
   input: Pick<WriteFindingVerdictInput, 'status' | 'source' | 'at'>,
@@ -174,38 +128,11 @@ function verdictStanding(
 }
 
 export interface WriteFindingVerdictResult {
-  /** The commit that changed the finding file, or null when it already carried the verdict or was past it. */
   findingCommitSha: string | null;
-  /** The commit that changed the index line, or null when it already carried the verdict. */
   indexCommitSha: string | null;
-  /** The last commit this call made, the one to name to Matt. Null when both were already written. */
   commitSha: string | null;
 }
 
-/**
- * Writes the verdict into the finding file, then into its index line.
- *
- * **The guard is the blob sha** (design decision 19). Each file is read, edited
- * in memory, and written back with the sha that read returned, so a commit Argus
- * pushed in between makes GitHub answer 409. `gh` raises a 409 as a plain
- * `Error`, which the activity's retry policy retries, and the retry starts from a
- * fresh read, so Argus's change is kept and the four fields are applied on top.
- * A missing file or index line is non-retryable: no retry will make it appear.
- *
- * **Idempotent across retries.** A retry after the file write landed but the
- * index write failed reads a file that already carries the verdict, skips that
- * write, and goes on to the index. An unchanged write is skipped rather than sent
- * because a Contents PUT with identical content still makes a commit.
- *
- * **It refuses a file that was decided since.** A write retried for hours can
- * land on a finding that Argus or a person has moved. {@link verdictStanding}
- * says when the answer is a permanent `FindingMoved`, with nothing written, and
- * when the file is already past this very verdict, which is a success that
- * touches neither file.
- *
- * Commit author is the token's identity: the Contents API uses it when no
- * `committer` is sent.
- */
 export async function writeFindingVerdict(input: WriteFindingVerdictInput): Promise<WriteFindingVerdictResult> {
   const verdict = { status: input.status, reason: input.reason, at: input.at, source: input.source };
   const message = `verdict ${input.key}: ${input.status}`;
@@ -226,8 +153,6 @@ export async function writeFindingVerdict(input: WriteFindingVerdictInput): Prom
       'FindingMalformed',
     );
   }
-  // Read the edit back through the one parser, so a line edit that produced YAML
-  // which no longer says what was meant fails here rather than in Argus's pull.
   const readBack = parseFrontmatter(findingText).data as Record<string, unknown>;
   if (readBack.status !== input.status || readBack.verdict_source !== input.source) {
     throw ApplicationFailure.nonRetryable(
@@ -308,38 +233,15 @@ export interface WriteFindingFixInput {
   findingPath: string;
   indexPath: string;
   prUrl: string;
-  /**
-   * A new attempt after a merged fix that did not pass on production:
-   * that PR, and one line for the file's `## Fix attempts`. With it
-   * the write also moves a `reopened` finding, the status a failed
-   * verification leaves. Absent on every other attempt.
-   */
   earlier?: { prUrl: string; at: string; note: string } | null;
 }
 
 export interface WriteFindingFixResult {
   findingCommitSha: string | null;
   indexCommitSha: string | null;
-  /** The last commit this call made. Null when both files already said `fixing` with this PR. */
   commitSha: string | null;
 }
 
-/**
- * Writes `status: fixing` and `links.pr` into the finding file, then `fixing`
- * into its index line, once the fixer's PR is open.
- *
- * The same guard and the same idempotence as {@link writeFindingVerdict}: each
- * file is written with the blob sha its read returned, a 409 from a concurrent
- * Argus push is a plain `Error` the retry policy retries from a fresh read, and
- * an unchanged file is skipped.
- *
- * **It moves a finding from `approved` only.** A finding that is already
- * `fixing` is the retry case and passes. A new attempt after a merged fix
- * (`earlier`) also moves a `reopened` finding whose `links.pr` is
- * that fix, and records the earlier PR under `## Fix attempts`. Any other status means somebody else
- * moved it while the fixer ran (Argus setting `resolved`, a rejection), and the
- * write refuses rather than overrule them; the PR stays open for Matt.
- */
 export async function writeFindingFix(input: WriteFindingFixInput): Promise<WriteFindingFixResult> {
   const message = `fixing ${input.key}: ${input.prUrl}`;
 
@@ -426,15 +328,9 @@ export async function writeFindingFix(input: WriteFindingFixInput): Promise<Writ
 export interface FixPrState {
   prUrl: string;
   merged: boolean;
-  /** ISO 8601, or null while the PR is unmerged. */
   mergedAt: string | null;
 }
 
-/**
- * Whether the fixer's PR is merged. The verifier measures production, and a
- * fix that is not merged cannot be there: without this read, a `fixing`
- * finding whose PR is still open would be measured, fail and be reopened.
- */
 export async function readFixPr(prUrl: string, options: RetryAuth = {}): Promise<FixPrState> {
   const pr = parsePrUrl(prUrl);
   if (!pr) throw ApplicationFailure.nonRetryable(`${prUrl} is not a pull request URL.`, 'FindingMalformed');
@@ -444,54 +340,21 @@ export async function readFixPr(prUrl: string, options: RetryAuth = {}): Promise
 
 export interface FixPrOutcome {
   prUrl: string;
-  /**
-   * `conflicting` only when the caller asked for it with `reportConflict`, and
-   * `pushed` only when it asked with `retestAfter`.
-   */
   state: 'merged' | 'closed' | 'conflicting' | 'pushed';
-  /** `pushed` only: the PR's new head commit. */
   headSha?: string;
-  /** The merge commit on the base branch, or null for a PR closed unmerged. */
   mergeSha: string | null;
-  /** ISO 8601: when it merged or closed. */
   at: string | null;
 }
 
 export interface AwaitFixPrMergeOptions {
-  /**
-   * End the wait with `conflicting` when GitHub says the PR cannot merge
-   * cleanly (fix-dispatch-by-surface). Only a dispatched attempt passes it: an
-   * attempt scheduled without it keeps the two outcomes its workflow code reads.
-   */
   reportConflict?: boolean;
-  /**
-   * The head commit the last preview test measured. When the open
-   * PR's head is another commit, the wait ends with `pushed` and the new head,
-   * so the workflow tests the new preview. Only the issue path passes it: an
-   * attempt scheduled without it keeps the outcomes its workflow code reads.
-   */
   retestAfter?: string;
 }
 
-/**
- * A PR GitHub has computed as conflicting with its base. `mergeable` is null
- * while GitHub computes it, which reads as "not yet", never as a conflict.
- */
 export function prConflicts(data: { mergeable?: unknown; mergeable_state?: unknown }): boolean {
   return data.mergeable === false && data.mergeable_state === 'dirty';
 }
 
-/**
- * The merge wait: one read of the fixer's PR that fails while it is open.
- *
- * Temporal's infrequent-polling pattern (design decision 7). The workflow's
- * retry policy is the loop: a fixed interval, no attempt cap, a
- * schedule-to-close bound. Retries are not events in the history, so a PR open
- * for a month costs one action per poll and no history growth. `PrStillOpen` is
- * the retryable "not yet"; GitHub's 404 and 422 stay non-retryable through
- * `gh`, and a 401 or 403 is retryable here through {@link authRetryable}: a
- * month-long wait is where a token rotation lands.
- */
 export async function awaitFixPrMerge(prUrl: string, options: AwaitFixPrMergeOptions = {}): Promise<FixPrOutcome> {
   const pr = parsePrUrl(prUrl);
   if (!pr) throw ApplicationFailure.nonRetryable(`${prUrl} is not a pull request URL.`, 'FindingMalformed');
@@ -517,18 +380,13 @@ export async function awaitFixPrMerge(prUrl: string, options: AwaitFixPrMergeOpt
 }
 
 export interface CloseConflictingFixPrResult {
-  /** False when the PR was no longer open: merged or closed between the read and this call. */
   closed: boolean;
-  /** PRs merged since this one opened that change a file it changes, newest first. */
   siblings: string[];
-  /** The files this PR shares with them. */
   files: string[];
 }
 
-/** The hidden marker on Steward's close comment, so a retry does not post it twice. */
 const RECUT_MARKER = '<!-- steward:recut -->';
 
-/** How many recently merged PRs the sibling search reads the files of. */
 const SIBLING_CANDIDATES = 10;
 
 async function prFiles(repo: string, number: number): Promise<string[]> {
@@ -536,18 +394,8 @@ async function prFiles(repo: string, number: number): Promise<string[]> {
   return files.map((f) => f.filename);
 }
 
-/**
- * How a conflicting fix PR is closed. Absent: an Action PR, which a new issue
- * re-cuts. `recut`: a child's PR, which a new fix attempt re-cuts. `cap`:
- * a child's PR on its third conflict for one person's word, which
- * nothing re-cuts.
- */
 export type ConflictCloseMode = 'recut' | 'cap';
 
-/**
- * Steward's close comment on a conflicting fix PR: what it collided with, and
- * what follows. Pure, for the test. Every form holds {@link RECUT_MARKER}.
- */
 export function recutComment(siblings: string[], files: string[], mode?: ConflictCloseMode): string {
   const on = files.length > 0 ? `, on ${files.map((f) => '`' + f + '`').join(', ')}` : '';
   const withWhat =
@@ -563,21 +411,6 @@ export function recutComment(siblings: string[], files: string[], mode?: Conflic
   return [RECUT_MARKER, `Steward closed this PR. ${withWhat}`, '', after].join('\n');
 }
 
-/**
- * Closes a fix PR that conflicts with its base, with a comment naming the
- * sibling (fix-dispatch-by-surface). The sibling is read from GitHub, not from
- * the dispatcher: a conflict happens precisely when the two findings named
- * different paths, so the dispatcher never saw them as related. The search
- * reads the PRs merged into the same base since this one opened, up to
- * {@link SIBLING_CANDIDATES}, and keeps those that change a file this one
- * changes. None found still closes, with a comment that says so. `mode` picks
- * the comment's last paragraph ({@link ConflictCloseMode}); an activity's input
- * is not compared at replay, so a history that scheduled this with the PR alone
- * replays as it ran.
- *
- * Safe to retry: a PR already closed is left alone, and the comment is posted
- * once, told by its hidden marker.
- */
 export async function closeConflictingFixPr(prUrl: string, mode?: ConflictCloseMode): Promise<CloseConflictingFixPrResult> {
   const pr = parsePrUrl(prUrl);
   if (!pr) throw ApplicationFailure.nonRetryable(`${prUrl} is not a pull request URL.`, 'FindingMalformed');
@@ -618,16 +451,10 @@ export async function closeConflictingFixPr(prUrl: string, mode?: ConflictCloseM
 
 export interface CommentOnFixPrInput {
   prUrl: string;
-  /** The hidden line that tells this comment from every other: {@link parkCommentMarker}. */
   marker: string;
   body: string;
 }
 
-/**
- * One comment on a fix PR from a run that parked, or whose merge or deploy
- * wait first ran out. Safe to retry: a comment already carrying
- * `marker` is left alone and nothing is posted.
- */
 export async function commentOnFixPr(input: CommentOnFixPrInput): Promise<{ posted: boolean }> {
   const pr = parsePrUrl(input.prUrl);
   if (!pr) throw ApplicationFailure.nonRetryable(`${input.prUrl} is not a pull request URL.`, 'FindingMalformed');
@@ -646,54 +473,31 @@ export async function commentOnFixPr(input: CommentOnFixPrInput): Promise<{ post
   return { posted: true };
 }
 
-/**
- * The site repository a site's fix issues go to, or undefined for a site this
- * worker does not know. One site today, as {@link productionOrigin} says.
- */
 function siteRepository(site: string): string | undefined {
   return site === FINDINGS_DEFAULT_SITE ? GITHUB_REPO : undefined;
 }
 
-/**
- * Whether a site's `config.yaml` says `auto_fix: true` (design decision 28).
- * Only the literal `true` counts. Parsed through the frontmatter parser,
- * Steward's one YAML reader, by wrapping the file as a frontmatter block.
- */
 export function siteAutoFix(configText: string): boolean {
   const data = parseFrontmatter(`---\n${configText}\n---\n`).data as Record<string, unknown>;
   return data.auto_fix === true;
 }
 
 export interface ReadSiteAutoFixInput {
-  /** `owner/name` of the findings repository. */
   repo: string;
   site: string;
 }
 
-/**
- * The site's `auto_fix` flag. A site with no `config.yaml` has no flag. The
- * answer is an activity result, so the workflow's branch on it replays from
- * history. A finding run approved before {@link readFindingSettings} existed
- * read it once, at its verdict, and its history replays that read; the CLI
- * still reads it.
- */
 export async function readSiteAutoFix(input: ReadSiteAutoFixInput): Promise<boolean> {
   const file = await readRepoFile(siteConfigPath(input.site), BRANCH, input.repo);
   return file ? siteAutoFix(file.text) : false;
 }
 
-/** A site's `stop_after`, read with Steward's one YAML reader; null when the file sets none. */
 export function siteStopAfter(configText: string): string | null {
   const data = parseFrontmatter(`---\n${configText}\n---\n`).data as Record<string, any>;
   const value = data.stop_after ?? data.site?.stop_after;
   return typeof value === 'string' ? value : null;
 }
 
-/**
- * Whether a site's `config.yaml` says `after_verdict: watch` (stage 4), at the
- * top level or under `site:`, as `stop_after` is read. Only the literal
- * `watch` counts, so a missing file or key never turns watching on.
- */
 export function siteWatches(configText: string): boolean {
   const data = parseFrontmatter(`---
 ${configText}
@@ -702,69 +506,27 @@ ${configText}
   return (data?.after_verdict ?? data?.site?.after_verdict) === 'watch';
 }
 
-/**
- * The whole watch rule, for `readFindingSettings` and for each `watchFinding`
- * attempt: the key is set and the site has no fix repository on this worker.
- */
 export function watchesAfterVerdict(site: string, configText: string | null): boolean {
   return configText !== null && siteWatches(configText) && !siteRepository(site);
 }
 
 export interface ReadFindingSettingsInput {
-  /** `owner/name` of the findings repository. */
   repo: string;
   site: string;
   key: string;
-  /** `sites/<site>/findings/<key>.md` */
   findingPath: string;
 }
 
-/** What a finding run reads when it needs its settings. */
 export interface FindingSettings {
-  /**
-   * Where an approved run of this site ends. `verdict` when the site's
-   * `config.yaml` says `stop_after: verdict`, or when this worker knows no
-   * production origin for the site: a lifecycle that cannot verify does not start.
-   */
   stopAfter: FindingStopAfter;
-  /** The production origin every verify check must name; null when the worker knows none. */
   origin: string | null;
-  /** The site's `auto_fix` flag; false for a site with no `config.yaml`. */
   autoFix: boolean;
-  /**
-   * True when an approved run watches production after its verdict instead of
-   * ending there (stage 4): the site's `config.yaml` says `after_verdict:
-   * watch`, and the site has no fix repository on this worker. A site with a
-   * fixer never watches, whatever its config says. `after_verdict: watch`
-   * beside `stop_after: verdict` means watch. Removing the key is the
-   * rollback: each watching run reads it again at its next attempt. Absent from
-   * a result recorded before stage 4, which the workflow reads as false.
-   */
   watch: boolean;
-  /** The finding file's `status`; null when the file is missing or does not parse. */
   status: string | null;
-  /** The finding file's `kind`; null when the file is missing, does not parse or names none. */
   kind: string | null;
-  /**
-   * Why {@link openFixIssue} would refuse the finding as it stands, or null
-   * when it would take it: the same {@link fixRefusal} gate, and a site with a
-   * repository to open the issue in.
-   */
   refusal: string | null;
 }
 
-/**
- * The settings a finding run acts on, read when it acts: at an
- * approved verdict, and again while the run is parked at `waiting-fix`. One
- * read of the site's `config.yaml` and one of the finding file. The answer is
- * an activity result, so the workflow's branch on it replays from history.
- *
- * A site with no `config.yaml` has no flag and no stop point of its own. A
- * finding file that is missing or does not parse is a refusal, not a failure:
- * the run parks and reads again. Every other failure propagates, and the
- * workflow's policy retries it; a rejected credential is retried too
- * ({@link authRetryable}), because a token rotation must not end the read.
- */
 export async function readFindingSettings(input: ReadFindingSettingsInput): Promise<FindingSettings> {
   const config = await authRetryable(() => readRepoFile(siteConfigPath(input.site), BRANCH, input.repo));
   const origin = productionOrigin(input.site) ?? null;
@@ -799,52 +561,23 @@ export async function readFindingSettings(input: ReadFindingSettingsInput): Prom
 }
 
 export interface OpenFixIssueInput {
-  /** `owner/name` of the findings repository. */
   repo: string;
   site: string;
   key: string;
-  /** `sites/<site>/findings/<key>.md` */
   findingPath: string;
-  /**
-   * The previous attempt's issue and why it ended. While that issue is open,
-   * the new attempt comments on it with the reason. Null on a first
-   * attempt.
-   */
   supersedes?: { url: string; reason: string } | null;
-  /**
-   * `<runId>/<fixAttempts>` from the workflow: the comment's marker, so each
-   * attempt comments once. Absent on an activity scheduled before the field
-   * existed, which keys on its own activity ID instead.
-   */
   attemptKey?: string | null;
-  /**
-   * A new attempt a person asked for from a run parked after its fix PR:
-   * the gate reads a `reopened` or `fixing` file whose `links.pr`
-   * is this PR as approved, since that status is the earlier fix's, not a
-   * person's decision. Absent on every other attempt.
-   */
   afterPr?: string | null;
 }
 
 export interface FixIssue {
-  /** `owner/name` of the site repository the issue is in. */
   repo: string;
   number: number;
   url: string;
-  /** True when an open issue for this finding already existed and is returned as it is. */
   reused: boolean;
-  /**
-   * True when this attempt commented on the last attempt's open issue, which
-   * starts the Action again. Absent from results recorded before the field existed.
-   */
   commented?: boolean;
 }
 
-/**
- * The open issue in `repo` whose body carries `marker`, or undefined. Pull
- * requests are skipped. GitHub's list can lag a write, so each hit
- * is read again by number, and one that read says is closed does not count.
- */
 async function findOpenIssue(repo: string, marker: string): Promise<{ number: number; html_url: string } | undefined> {
   for (let page = 1; ; page++) {
     const items = (await gh(`/repos/${repo}/issues?state=open&per_page=100&page=${page}`)) as {
@@ -861,17 +594,11 @@ async function findOpenIssue(repo: string, marker: string): Promise<{ number: nu
   }
 }
 
-/** One issue read by number, which does not lag a write the way the list does. */
 async function issueIsOpen(repo: string, number: number): Promise<boolean> {
   const issue = (await gh(`/repos/${repo}/issues/${number}`)) as { state?: string };
   return issue.state === 'open';
 }
 
-/**
- * The attempt's marker key: the workflow's, or, for an activity scheduled
- * before `attemptKey` existed, its own run and activity ID, which its retries
- * share.
- */
 function attemptKeyOf(input: OpenFixIssueInput): string {
   if (input.attemptKey) return input.attemptKey;
   try {
@@ -882,10 +609,6 @@ function attemptKeyOf(input: OpenFixIssueInput): string {
   }
 }
 
-/**
- * Posts the attempt's comment on the open issue, unless a comment already
- * carries its marker. The comment list is read before the post, never after.
- */
 async function commentRetry(repo: string, number: number, reason: string, attemptKey: string): Promise<boolean> {
   const marker = fixAttemptMarker(attemptKey);
   for (let page = 1; ; page++) {
@@ -902,46 +625,6 @@ async function commentRetry(repo: string, number: number, reason: string, attemp
   return true;
 }
 
-/**
- * Hands an approved finding to `claude-code-action` (design decisions 26 and
- * 27): one issue in the site repository, the finding file as its body under
- * the spike's six-line header, titled with the finding's H1.
- *
- * **The gate first.** {@link fixRefusal}: an approved defect with a cause and a
- * measure, or an approved opportunity with a measure that names a page: one
- * page or several, but several only when a `verify` check names them. A finding
- * that fails it is `FindingNotFixable` and no issue opens. The verdict reason
- * becomes the body's `Verdict:` line, the scope the
- * Action is told to keep to.
- *
- * **One issue while it is open**. A new attempt reads the
- * last attempt's issue (`supersedes`) by number. While it is open, the attempt
- * posts one comment on it, `@claude` and the reason the last attempt ended,
- * and the comment starts the Action again. Nothing closes the issue and no copy
- * opens. Until this change the attempt closed the issue, then listed the open
- * issues to look for its own: one second after the close, GitHub's list still
- * held the closed issue, the run reused it, and no Action started.
- *
- * **Each attempt comments once.** The comment ends with a hidden marker naming
- * the attempt (`attemptKey`), and a comment that carries it is not posted
- * again however many times the activity runs. A retry whose read of the
- * comments lags an earlier try's post could still post twice; that gap is
- * accepted.
- *
- * **A new issue otherwise.** On a first attempt, or when the last issue is
- * closed, the body's hidden marker naming the finding finds an open issue for
- * it, which is returned as it is. Each hit in the list is read again by number,
- * and one that read says is closed is passed over. With none, a new issue opens.
- *
- * Every decision here rests on a read made before this call's only write.
- *
- * Created with the worker's installation token, so the issue's author is the
- * GitHub App's bot login. The Action's write-access check passes a `[bot]`
- * actor, and its human-actor check passes it only when `allowed_bots` in
- * `.github/workflows/claude.yml` names the app (the card's rule 1). The same
- * holds for the comment, which reaches the job through its `issue_comment`
- * trigger.
- */
 export async function openFixIssue(input: OpenFixIssueInput): Promise<FixIssue> {
   const siteRepo = siteRepository(input.site);
   if (!siteRepo) {
@@ -984,62 +667,22 @@ export async function openFixIssue(input: OpenFixIssueInput): Promise<FixIssue> 
 }
 
 export interface OpenFixNoticeInput {
-  /** `owner/name` of the findings repository. */
   repo: string;
   site: string;
   key: string;
   findingPath: string;
-  /** Why the fix attempt ended with no pull request. */
   kind: FixParkKind;
-  /** One line: the outcome's own reason. Cut to 300 characters in the issue. */
   reason: string;
-  /** The run and the attempt, as `<runId>/<fixAttempts>`: the notice's marker is made from it. */
   attemptKey: string;
 }
 
 export interface FixNotice {
-  /** `owner/name` of the site repository, where the issue is. */
   repo: string;
   number: number;
   url: string;
-  /** True when this call found the attempt's issue already open. */
   reused: boolean;
 }
 
-/**
- * The notice of a parked fix: one GitHub
- * issue for each fix attempt that ended with no pull request, on the site's
- * repository. Matt reads it on a phone, where he cannot run a CLI verb, so it
- * names the finding, what happened and the verbs that move the run.
- *
- * **It starts nothing.** `claude.yml` starts the Action on an issue whose title
- * or body contains `@claude`, in any case. The finding's title and the reason
- * (which can hold a path the agent changed) can carry those words, so
- * {@link fixNoticeTitle} and {@link fixNoticeBody} break every one of them. The
- * body holds no finding body, no check output and none of the agent's words
- * beyond the reason: the issue is on a public repository.
- *
- * **One issue for each attempt, found again on a retry.** The body's last line
- * is a marker of its own made from `attemptKey` ({@link fixNoticeMarker}), not
- * the fix issue's marker, so `openFixIssue` and `awaitFixPr` never see a
- * notice. A call looks for the marker among the site's issues that Steward's
- * App opened, open or closed,
- * and returns the one it finds. A person who closed the notice has still been
- * told, so a closed hit counts and the re-read by number that `findOpenIssue`
- * does for an open check has nothing to add. GitHub's issue list can lag a
- * write: a retry whose first create succeeded can miss its own issue
- * and open a second. That gap is accepted.
- *
- * **Two kinds differ**. `fix-cancelled` opens no notice:
- * a person caused it, so the activity refuses it (`FixNoticeInvalid`).
- * `fix-base-red` is for the site: its marker is made from the site alone
- * ({@link fixBaseRedNoticeMarker}), only an open issue counts as found, and the
- * title and body name no finding. So one red `master` gives one notice, however
- * many findings park for it; a person closes it when `master` is mended.
- *
- * An issue that cannot be opened is the workflow's to record; it must not
- * block the wait.
- */
 export async function openFixNotice(input: OpenFixNoticeInput): Promise<FixNotice> {
   const siteRepo = siteRepository(input.site);
   if (!siteRepo) {
@@ -1052,8 +695,6 @@ export async function openFixNotice(input: OpenFixNoticeInput): Promise<FixNotic
     throw ApplicationFailure.nonRetryable('fix-cancelled opens no notice: a person cancelled the fix.', 'FixNoticeInvalid');
   }
   if (input.kind === 'fix-base-red') {
-    // One notice for the site: a marker from the site alone, and only an open
-    // issue counts, so a closed one (master was mended) lets the next red base open a new one.
     const baseMarker = fixBaseRedNoticeMarker(input.site);
     const open = await findIssueByMarker(siteRepo, baseMarker, true);
     if (open) {
@@ -1100,12 +741,6 @@ export async function openFixNotice(input: OpenFixNoticeInput): Promise<FixNotic
   return { repo: siteRepo, number: created.number as number, url: created.html_url as string, reused: false };
 }
 
-/**
- * The first issue of `repo`, open or closed (open only with `openOnly`), that
- * Steward's App opened and whose body carries `marker`. Only the App's own
- * issues are searched (`creator`): anyone can open an issue that
- * quotes a marker.
- */
 async function findIssueByMarker(
   repo: string,
   marker: string,
@@ -1130,31 +765,14 @@ async function findIssueByMarker(
 export interface CloseFixIssueInput {
   site: string;
   key: string;
-  /** The URL of the run's own Action fix issue, as its state holds it. */
   issueUrl: string;
 }
 
 export interface CloseFixIssueResult {
-  /** True when this call closed the issue. */
   closed: boolean;
-  /** Why nothing was closed, when nothing was. */
   reason: string | null;
 }
 
-/**
- * Closes the run's own Action fix issue with one plain comment, so a late
- * Action pull request cannot arrive beside the child's.
- *
- * **Only Steward's own fix issue.** An activity that closes any issue by URL is
- * too wide, so this one reads the issue first and closes it only when it is in
- * the site's repository, is an issue and not a pull request, was opened by
- * Steward's App, and carries this finding's {@link fixIssueMarker}. Anything
- * else is a no-op with a reason. A closed issue is a no-op too.
- *
- * **Idempotent.** The comment carries a hidden marker and is posted once; the
- * comment list is read before the post. The close is a PATCH with
- * `state_reason: not_planned`.
- */
 export async function closeFixIssue(input: CloseFixIssueInput): Promise<CloseFixIssueResult> {
   const siteRepo = siteRepository(input.site);
   if (!siteRepo) {
@@ -1205,51 +823,17 @@ export async function closeFixIssue(input: CloseFixIssueInput): Promise<CloseFix
 }
 
 export interface AwaitFixPrInput {
-  /** `owner/name` of the site repository, the issue's. */
   repo: string;
   issueNumber: number;
-  /**
-   * Earlier issues of the same run that got no PR. A late PR from
-   * one of them is this attempt's fix. Absent on an attempt scheduled before
-   * the field existed, which matched its own issue alone.
-   */
   earlierIssueNumbers?: number[];
-  /**
-   * The PRs this run has already taken. Attempts share one issue
-   * while it is open, so an earlier attempt's PR has this attempt's branch
-   * prefix, and GitHub's list can still show it open after it closed. None of
-   * them is ever this attempt's. Absent on an attempt scheduled before the
-   * field existed, whose issue was its own.
-   */
   excludePrUrls?: string[];
 }
 
 export interface FixPr {
   prUrl: string;
-  /** The PR's head branch, `claude/issue-<n>-…`. */
   branch: string;
 }
 
-/**
- * The PR wait: one read of the site repository's open PRs that fails until one
- * has a head branch starting `claude/issue-<n>-`, the branch the Action cuts
- * for issue `n`. The branch prefix is the match, not the PR body's `Fixes #n`
- * (the card's rule 3).
- *
- * The same infrequent-polling pattern as {@link awaitFixPrMerge}: `FixPrNotOpen`
- * is the retryable "not yet", and the workflow's schedule-to-close bound is the
- * 60-minute give-up, which reaches the workflow as a timeout. Each attempt is
- * one short read, so it needs no heartbeat. A rejected credential is retried
- * at the same interval, as in the merge wait.
- *
- * A PR from an earlier issue of the same run matches too
- * (`earlierIssueNumbers`): an Action run that an outage held up can open its
- * PR after the run opened the next issue.
- *
- * A new attempt can share its issue with earlier ones, so a PR
- * the run already took is passed over (`excludePrUrls`), whatever GitHub's
- * list says of its state.
- */
 export async function awaitFixPr(input: AwaitFixPrInput): Promise<FixPr> {
   const found = await matchFixPr(input);
   if (!found) {
@@ -1260,22 +844,12 @@ export async function awaitFixPr(input: AwaitFixPrInput): Promise<FixPr> {
   return found;
 }
 
-/**
- * The look at the PR wait's bound: the same read once, with the same
- * match, and null in place of "not yet". The workflow runs it under the
- * durable policy, so an outage is waited out, and asks the fixer again only
- * on a null. A rejected credential is retried, as in the wait.
- */
 export async function findFixPr(input: AwaitFixPrInput): Promise<FixPr | null> {
   const found = await matchFixPr(input);
   log.info({ activity: 'findFixPr', issue: input.issueNumber, pr: found?.prUrl ?? null }, found ? 'the fix PR is open' : 'no fix PR');
   return found;
 }
 
-/**
- * One read of the open PRs: the first whose head branch is the Action's for
- * this issue or an earlier one, and that the run has not taken before.
- */
 async function matchFixPr(input: AwaitFixPrInput): Promise<FixPr | null> {
   const prefixes = [input.issueNumber, ...(input.earlierIssueNumbers ?? [])].map(fixPrBranchPrefix);
   const taken = new Set(input.excludePrUrls ?? []);
@@ -1288,32 +862,16 @@ async function matchFixPr(input: AwaitFixPrInput): Promise<FixPr | null> {
 }
 
 export interface AwaitProductionDeployInput {
-  /** `owner/name` of the site repository, the fixer PR's. */
   repo: string;
-  /** The PR's merge commit. */
   mergeSha: string;
-  /** The GitHub deployment environment Vercel posts production to. */
   environment: string;
 }
 
 export interface ProductionDeploy {
-  /** The commit production serves. It contains the merge commit. */
   liveSha: string;
   deploymentId: number;
 }
 
-/**
- * The deploy wait: one read of what production serves, failing until it
- * contains the merge commit (design decision 6).
- *
- * The live commit is the newest deployment in the environment whose newest
- * status is `success`, read from GitHub's Deployments API, where Vercel's
- * integration posts it. Containment is the compare API, so a later merge whose
- * deploy superseded this one's counts: two merges close together can leave the
- * first without a production deploy of its own. `DeployNotLive` is the
- * retryable "not yet", polled on the same pattern as {@link awaitFixPrMerge},
- * and a rejected credential is retried the same way.
- */
 export async function awaitProductionDeploy(input: AwaitProductionDeployInput): Promise<ProductionDeploy> {
   const read = await authRetryable(() => readLive(input));
   if (!read.live) throw ApplicationFailure.retryable(read.why, 'DeployNotLive');
@@ -1322,11 +880,6 @@ export async function awaitProductionDeploy(input: AwaitProductionDeployInput): 
   return { liveSha: read.live.sha, deploymentId: read.live.id };
 }
 
-/**
- * The deploy wait's read and compare, once: the live deployment, and whether
- * its commit contains the merge commit. `why` says what is missing when either
- * is.
- */
 async function readLive(
   input: AwaitProductionDeployInput,
 ): Promise<{ live: DeploymentRecord | undefined; contains: boolean; why: string }> {
@@ -1340,7 +893,6 @@ async function readLive(
     }[];
     const record = { id: deployment.id, sha: deployment.sha, state: statuses[0]?.state ?? 'none' };
     records.push(record);
-    // Newest first: the first success is the live one, and nothing older matters.
     if (record.state === 'success') break;
   }
   const live = liveDeployment(records);
@@ -1359,43 +911,21 @@ async function readLive(
 }
 
 export interface ReadProductionDeployInput extends RetryAuth {
-  /** The fix PR, from the finding's `links.pr`. */
   prUrl: string;
-  /** The GitHub deployment environment Vercel posts production to. */
   environment: string;
-  /**
-   * Set by the verify child in its two retry phases: a production
-   * that does not yet contain the fix is a retryable `FixNotLive`, so the
-   * child retries a deploy that lags instead of failing on it. Absent, the
-   * read answers `contains: false` as before.
-   */
   requireLive?: boolean;
 }
 
 export interface ProductionRead {
   prUrl: string;
-  /** The PR's merge commit, or null when GitHub has none. */
   mergeSha: string | null;
-  /** The commit production serves, or null when no deployment has succeeded. */
   liveSha: string | null;
   deploymentId: number | null;
-  /** True when the live commit contains the merge commit. */
   contains: boolean;
-  /** What is missing when `contains` is false. */
   why: string;
-  /** ISO 8601, when production was read. */
   readAt: string;
 }
 
-/**
- * A blockless verify's one look at production (design decision 30): the fix
- * PR's merge commit, then {@link awaitProductionDeploy}'s read and compare,
- * one attempt. Not contained is an answer, not a retry: the verify has no
- * "not yet" to wait out, since the lifecycle's deploy wait or the operator
- * already decided the fix is live. Except with `requireLive`: the
- * lifecycle's child retries a deploy that lags in its two phases, so there it
- * is a retryable `FixNotLive`.
- */
 export async function readProductionDeploy(input: ReadProductionDeployInput): Promise<ProductionRead> {
   const pr = parsePrUrl(input.prUrl);
   if (!pr) throw ApplicationFailure.nonRetryable(`${input.prUrl} is not a pull request URL.`, 'FindingMalformed');
@@ -1425,11 +955,8 @@ export async function readProductionDeploy(input: ReadProductionDeployInput): Pr
 }
 
 export interface AwaitPreviewDeployInput {
-  /** `owner/name` of the site repository, the fixer PR's. */
   repo: string;
-  /** The PR's head commit. */
   sha: string;
-  /** The GitHub deployment environment Vercel posts previews to. */
   environment: string;
 }
 
@@ -1439,16 +966,6 @@ export interface PreviewDeploy {
   deploymentId: number;
 }
 
-/**
- * The preview wait: one read of the PR head's preview deployment, failing until
- * Vercel reports it ready.
- *
- * Read from GitHub's Deployments API, as {@link awaitProductionDeploy} reads
- * production: the newest deployment of `sha` in the environment, and its newest
- * status. `success` carries the preview's URL. `failure` or `error` is a build
- * that will not become ready, `PreviewFailed`, and no retry mends it. Anything
- * else, or no deployment yet, is the retryable `PreviewNotReady`.
- */
 export async function awaitPreviewDeploy(input: AwaitPreviewDeployInput): Promise<PreviewDeploy> {
   const list = (await gh(
     `/repos/${input.repo}/deployments?sha=${encodeURIComponent(input.sha)}&environment=${encodeURIComponent(input.environment)}&per_page=1`,
@@ -1485,24 +1002,14 @@ export async function awaitPreviewDeploy(input: AwaitPreviewDeployInput): Promis
 }
 
 export interface AwaitPrPreviewInput {
-  /** The fix PR. */
   prUrl: string;
-  /** The GitHub deployment environment Vercel posts previews to. */
   environment: string;
 }
 
 export interface PrPreview extends PreviewDeploy {
-  /** The PR head commit the preview was built from. */
   sha: string;
 }
 
-/**
- * The fix PR's preview wait: one read of the PR's head commit, then
- * {@link awaitPreviewDeploy} on it. The head is read on every poll, so a fixer
- * that pushes after it opens the PR is measured at its last commit, and the
- * result names the commit it measured. `PreviewNotReady` is the retryable
- * "not yet"; `PreviewFailed` is a build that will not become ready.
- */
 export async function awaitPrPreview(input: AwaitPrPreviewInput): Promise<PrPreview> {
   const pr = parsePrUrl(input.prUrl);
   if (!pr) throw ApplicationFailure.nonRetryable(`${input.prUrl} is not a pull request URL.`, 'FindingMalformed');
@@ -1515,42 +1022,16 @@ export async function awaitPrPreview(input: AwaitPrPreviewInput): Promise<PrPrev
 
 export interface ReportPreviewChecksInput extends PreviewChecksReport {
   key: string;
-  /**
-   * Earlier tests of the same PR, oldest first. Absent from a first
-   * test, and from an attempt scheduled before retests existed.
-   */
   earlier?: PreviewEarlierResult[];
 }
 
 export interface ReportPreviewChecksResult {
-  /** True when this call posted the comment; false when it rewrote the one already there. */
   posted: boolean;
-  /** The numbers of the checks that failed. */
   failed: number[];
-  /** True when the PR is a draft after the call: a failed check turned it, or a draft Steward did not set stays. */
   draft: boolean;
-  /** True when every check passed and Steward cleared the draft it had set. */
   readied?: boolean;
 }
 
-/**
- * The preview test's write: the PR's draft flag, then Steward's one comment
- * with the measured values.
- *
- * The draft first, because the comment says what happened to it. A failed
- * check turns an open PR into a draft. A pass clears a draft only when
- * Steward's own bot set it: the newest `convert_to_draft` event on the PR's
- * timeline names the actor ({@link lastDraftedBy}). A draft a person set, a
- * PR opened as a draft, or a bot identity that cannot be read leaves the
- * draft alone, and the comment says who set it or that Steward cannot tell.
- * An unmeasured preview touches nothing.
- *
- * Then the comment: one per PR, found by {@link PREVIEW_CHECKS_MARKER}. The
- * first test posts it; a later test rewrites it in place, with one line per
- * earlier result. Safe to retry: the draft calls leave a PR already in the
- * wanted state alone, and the rewrite writes the same body. A retry after the
- * draft was cleared reads the PR as ready and drops the "marked ready" sentence.
- */
 export async function reportPreviewChecks(input: ReportPreviewChecksInput): Promise<ReportPreviewChecksResult> {
   const pr = parsePrUrl(input.prUrl);
   if (!pr) throw ApplicationFailure.nonRetryable(`${input.prUrl} is not a pull request URL.`, 'FindingMalformed');
@@ -1615,30 +1096,17 @@ export interface WriteFindingReturnedInput extends RetryAuth {
   key: string;
   findingPath: string;
   indexPath: string;
-  /** The fixer PR that closed unmerged. */
   prUrl: string;
-  /** ISO 8601, the workflow's time, for the note. */
   at: string;
 }
 
 export interface WriteFindingReturnedResult {
   findingCommitSha: string | null;
   indexCommitSha: string | null;
-  /** The last commit this call made. Null when both files already held the return. */
   commitSha: string | null;
 }
 
-/**
- * Writes `status: approved` back, with a one-line note naming the closed PR,
- * into the finding file and then its index line, after the fixer's PR closed
- * unmerged. The finding returns to the queue for the next `fix`.
- *
- * The same guard and idempotence as {@link writeFindingVerdict}. It moves a
- * finding from `fixing` only; an `approved` file that already carries this
- * PR's note is the retry case.
- */
 export async function writeFindingReturned(input: WriteFindingReturnedInput): Promise<WriteFindingReturnedResult> {
-  // The lifecycle's slow phase retries a rejected credential; see {@link readFinding}.
   return withAuth(input, () => writeReturnedOnce(input));
 }
 
@@ -1722,36 +1190,19 @@ async function writeReturnedOnce(input: WriteFindingReturnedInput): Promise<Writ
 
 export interface ReadVerifyBlockInput {
   repo: string;
-  /** `sites/<site>/findings/<key>.md`, named when the finding's block is refused. */
   findingPath: string;
-  /** The finding as `readFinding` returned it. Its `verify` key, when present, is the block. */
   findingText: string;
-  /** `sites/<site>/handoffs/<key>.md`. Unread since design decision 29. */
   handoffPath?: string;
-  /** The production origin every check must name. */
   origin: string;
 }
 
 export interface ReadVerifyBlockResult {
-  /** Always null since decision 29: the handoff is not read. */
   handoff: string | null;
-  /** False when the finding has no `verify` key. */
   hasBlock: boolean;
   checks: VerifyCheck[];
-  /** `finding`. Absent from histories written before the finding's block was read. */
   source?: VerifyBlockSource;
 }
 
-/**
- * A finding's `verify` block, from the finding's own frontmatter and nowhere
- * else (design decision 29). Argus writes it at filing time.
- *
- * A list of checks runs. An empty list is the finder judging the measure
- * unmeasurable, and a finding with no `verify` key has no measure at all:
- * both return no checks, and the workflow confirms the fix by its deploy
- * instead (design decision 30). A block that fails {@link validateVerifyBlock}
- * is a failure naming the finding: a typo is not a pass.
- */
 export async function readVerifyBlock(input: ReadVerifyBlockInput): Promise<ReadVerifyBlockResult> {
   const own = (parseFrontmatter(input.findingText).data ?? {}) as Record<string, unknown>;
   if (!Object.prototype.hasOwnProperty.call(own, 'verify')) {
@@ -1779,26 +1230,12 @@ export interface WriteFindingVerificationInput extends RetryAuth {
 export interface WriteFindingVerificationResult {
   findingCommitSha: string | null;
   indexCommitSha: string | null;
-  /** The last commit this call made. Null when both files already held this result. */
   commitSha: string | null;
 }
 
-/**
- * Writes the verifier's result into the finding file, then into its index
- * line: `resolved` with `resolved_run`, or `reopened`, and the `## Verification`
- * section with each measured value.
- *
- * The same guard and the same idempotence as {@link writeFindingVerdict}.
- *
- * **It moves a finding from `fixing` or `reopened` only**, the two statuses
- * the workflow's gate admits. A file that already holds this run's result is
- * the retry case and passes. Any other status means somebody moved the finding
- * while the checks ran, and the write refuses.
- */
 export async function writeFindingVerification(
   input: WriteFindingVerificationInput,
 ): Promise<WriteFindingVerificationResult> {
-  // The slow phase's rejected credential is retried; see {@link readFinding}.
   return withAuth(input, () => writeVerificationOnce(input));
 }
 
@@ -1885,39 +1322,12 @@ async function writeVerificationOnce(input: WriteFindingVerificationInput): Prom
   return { findingCommitSha, indexCommitSha, commitSha: indexCommitSha ?? findingCommitSha };
 }
 
-/**
- * The production origin a site's checks must name, or undefined for a site
- * this worker does not know. One site today, as `steward finding verify` says.
- */
 function productionOrigin(site: string): string | undefined {
   return site === FINDINGS_DEFAULT_SITE ? PROD_ORIGIN : undefined;
 }
 
-/**
- * What {@link listOpenFindingWorkflows} is asked to do. The two forms are two
- * promises, and the absent one is the safe default:
- *
- * - no argument: query every run for its step, as the activity did before it
- *   had modes;
- * - `{ idsOnly: true }`: list the IDs and query nothing. For a caller that reads
- *   only which runs exist (`recheckFindingsWorkflow`).
- */
 export type ListOpenFindingsInput = { idsOnly: true };
 
-/**
- * Every running `findingWorkflow` from the visibility store, with the `step`,
- * `fixAttempts` and `issueUrl` its `state` query reports.
- *
- * Through the worker's own client (`Context.current().client`), so the activity
- * holds no second connection or credential. Visibility is eventually consistent,
- * so a workflow started seconds ago may be missing from this list. Nothing here
- * decides whether to start a workflow: a starter looks a workflow up by its ID.
- *
- * A run that closed between the list and its query is dropped: its query
- * reads `step: done`, or the run is gone. Any other query failure (a run whose
- * workflow task is failing, say) keeps the run with a null step: one stuck run
- * must not stop the whole list.
- */
 export async function listOpenFindingWorkflows(input?: ListOpenFindingsInput): Promise<OpenFindingWorkflow[]> {
   const client = Context.current().client;
   const infos: Array<{ workflowId: string; runId: string }> = [];
@@ -1934,7 +1344,6 @@ export async function listOpenFindingWorkflows(input?: ListOpenFindingsInput): P
       continue;
     }
     try {
-      // By name: importing `findingStateQuery` would load the workflow module here.
       const state = await client.workflow.getHandle(info.workflowId, info.runId).query<FindingState>('state');
       if (state.step === 'done') continue;
       runs.push({
@@ -1957,34 +1366,20 @@ export async function listOpenFindingWorkflows(input?: ListOpenFindingsInput): P
 }
 
 export interface RequestFixSlotInput {
-  /** `owner/name` of the findings repository. */
   repo: string;
   site: string;
   key: string;
-  /** `sites/<site>/findings/<key>.md` */
   findingPath: string;
-  /** The asking run's workflow ID, where the grant goes. */
   workflowId: string;
-  /** The attempt the slot is for. */
   ticket: number;
-  /** ISO 8601, the asking run's clock. */
   at: string;
 }
 
 export interface FixSlotRequested {
-  /** The repository paths the finding's cause names. */
   paths: string[];
-  /**
-   * False when the finding names no path: such a fix shares nothing with any
-   * other, so it is granted here and the dispatcher never hears of it.
-   */
   dispatched: boolean;
 }
 
-/**
- * Sends one slot request to the site's dispatcher, starting it when none runs.
- * Exported so a test can send a request with paths of its own choosing.
- */
 export async function sendSlotRequest(client: Client, site: string, request: SlotRequest): Promise<void> {
   await client.workflow.signalWithStart('fixDispatchWorkflow', {
     workflowId: dispatchWorkflowId(site),
@@ -1995,16 +1390,6 @@ export async function sendSlotRequest(client: Client, site: string, request: Slo
   });
 }
 
-/**
- * A fix attempt's slot request (fix-dispatch-by-surface): reads the finding,
- * takes the repository paths its "Cause, from the source" line names
- * ({@link causePaths}), and signals them with start to `dispatch/<site>`. The
- * grant comes back to the run as a signal. Read at each request, so a cause
- * Argus has edited since the last attempt is the one that counts.
- *
- * Safe to retry: the dispatcher reads a second request with the same workflow
- * ID and ticket as the same request.
- */
 export async function requestFixSlot(input: RequestFixSlotInput): Promise<FixSlotRequested> {
   const finding = await readFinding(input.repo, input.findingPath);
   const paths = causePaths(parseFindingBody(finding.text).cause);
@@ -2020,11 +1405,6 @@ export async function requestFixSlot(input: RequestFixSlotInput): Promise<FixSlo
   return { paths, dispatched: true };
 }
 
-/**
- * Which of these workflow IDs have a running execution: the dispatcher's sweep
- * for slots abandoned by a run that ended without releasing. An ID the server
- * does not know is not running.
- */
 export async function runningWorkflowIds(ids: string[]): Promise<string[]> {
   const client = Context.current().client;
   const running: string[] = [];

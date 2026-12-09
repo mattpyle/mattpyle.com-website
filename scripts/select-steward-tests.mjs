@@ -29,6 +29,7 @@ export const DIRECTORY_READERS = {
   'tests/lib/worker-role.test.ts': ['src/'],
   'tests/lib/hosted-worker-registry.test.ts': ['src/'],
   'tests/workflows/bounded-workers.test.ts': ['tests/'],
+  'tests/workflows/patch-markers.test.ts': ['src/workflows/'],
 };
 
 export const SITE_FOLDERS = ['src/content/', 'src/data/'];

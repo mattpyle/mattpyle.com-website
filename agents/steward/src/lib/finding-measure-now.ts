@@ -2,14 +2,6 @@ import { WorkflowNotFoundError, WorkflowUpdateFailedError, type Client } from '@
 import { findingWorkflowId } from './findings.js';
 import { measureNowUpdate, type MeasureNowAccepted } from '../workflows/finding.js';
 
-/**
- * `steward finding measure-now <key>` (stage 4): one `measure-now` Update to a
- * finding run watching production, which cancels its pending `watchFinding`
- * and issues it again, so the measurement runs now rather than at the next
- * daily window. The workflow's validator decides.
- */
-
-/** A measurement the run refused, or a run that cannot take one. The message is the CLI's answer. */
 export class MeasureNowRefused extends Error {
   constructor(message: string) {
     super(message);
@@ -17,11 +9,6 @@ export class MeasureNowRefused extends Error {
   }
 }
 
-/**
- * Sends the Update and returns what the run accepted. Throws
- * {@link MeasureNowRefused} with a plain sentence when there is no run, the
- * run has ended, or its validator refused; any other error passes through.
- */
 export async function requestMeasureNow(
   client: Client,
   site: string,
@@ -52,7 +39,6 @@ export async function requestMeasureNow(
   }
 }
 
-/** What the CLI says after an accepted measurement. */
 export function measuredNowLine(key: string): string {
   return `The run measures ${key} on production now. \`steward finding status ${key}\` shows the attempt and its last result.`;
 }

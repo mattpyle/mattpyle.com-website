@@ -5,40 +5,8 @@ import { tempRunName } from './audit-engine.js';
 import { killTree } from './proc.js';
 import { CheckBroken, CheckUnavailable, VERCEL_BYPASS_HEADER, type PageProbe, type Viewport } from './verify-checks.js';
 
-/**
- * The verifier's browser: the worker's Chromium, one page at a time, asked one
- * expression per page.
- *
- * Each page is sized before it navigates, with `Emulation.setDeviceMetricsOverride`
- * at the check's viewport, so a phone-only defect is measured at phone width.
- *
- * `chrome-launcher` finds the browser the way it does for Lighthouse, through
- * `CHROME_PATH` when it is set. The conversation with it is the DevTools
- * protocol over Node's own `WebSocket`: four commands, so no client library.
- *
- * The page is production or a preview, and the expression comes from a
- * validated `verify` block. It runs inside the page, in the browser's sandbox,
- * and its result comes back by value. Nothing here touches the worker's
- * filesystem or shell.
- *
- * **A preview's bypass secret** is added by the browser's own request
- * interception (the protocol's `Fetch` domain), to requests for the preview's
- * origin only. A page that loads anything from another origin sends it no
- * secret.
- */
-
 const LOAD_TIMEOUT_MS = 30_000;
 
-/**
- * **The settle rule.** The load event is not the page a visitor sees: a
- * consent banner or a hydrated widget can arrive seconds later. A check
- * once passed on temporal.io while a cookie banner that appears about two
- * seconds after load still covered the button it measured. So after the load
- * event the probe waits until the DOM has gone {@link SETTLE_QUIET_MS} without
- * a mutation, and never less than {@link SETTLE_MIN_MS} nor more than
- * {@link SETTLE_MAX_MS} after load. A page that never stops mutating (a ticker,
- * an animation driven by attributes) is measured at the cap.
- */
 export interface SettleRule {
   minMs: number;
   quietMs: number;
@@ -50,11 +18,6 @@ export const SETTLE_QUIET_MS = 1_000;
 export const SETTLE_MAX_MS = 10_000;
 export const DEFAULT_SETTLE: SettleRule = { minMs: SETTLE_MIN_MS, quietMs: SETTLE_QUIET_MS, maxMs: SETTLE_MAX_MS };
 
-/**
- * The expression that holds the probe until the page has settled. It runs in
- * the page and resolves to the milliseconds it waited. It reads nothing from
- * the page and changes nothing in it.
- */
 export function settleExpression(rule: SettleRule): string {
   return `new Promise((resolve) => {
   const start = performance.now();
@@ -78,18 +41,15 @@ interface Pending {
 }
 
 export interface ProbeBypass {
-  /** The preview origin the secret is sent to. */
   origin: string;
   secret: string;
 }
 
-/** Not a DevTools method: what the probe tells its own event listeners when the socket is gone. */
 const SOCKET_CLOSED = 'Steward.socketClosed';
 
 export async function openChromeProbe(options: {
   userAgent: string;
   bypass?: ProbeBypass;
-  /** How long to wait after load before measuring. Absent means {@link DEFAULT_SETTLE}. */
   settle?: SettleRule;
 }): Promise<PageProbe & { close(): Promise<void> }> {
   const { launch } = await import('chrome-launcher');
@@ -101,31 +61,21 @@ export async function openChromeProbe(options: {
   });
 
   let socket: WebSocket | undefined;
-  /** Fails whatever is waiting on the socket. Set once the socket is open. */
   let drop: (() => void) | undefined;
   const close = async () => {
-    // First, and not left to the socket's own `close` event: a run that closes
-    // the probe mid-page (a cancelled activity) must stop waiting now, whenever
-    // the event arrives.
     drop?.();
     try {
       socket?.close();
     } catch {
-      /* best-effort */
     }
-    // The same three guarded steps as `runLighthouse`, for its reason: a
-    // synchronous throw from `kill()` must not reach the worker.
     try {
       await launched.kill();
     } catch {
-      /* best-effort */
     }
     try {
       killTree(launched.pid);
     } catch {
-      /* best-effort */
     }
-    // Retried: on Windows the profile stays locked for a moment after the kill.
     await fs.rm(userDataDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }).catch(() => {});
   };
 
@@ -159,15 +109,11 @@ export async function openChromeProbe(options: {
       dropped = true;
       for (const waiter of pending.values()) waiter.reject(new Error('the DevTools socket closed'));
       pending.clear();
-      // A wait on an event (the page's load) hears of it as an event.
       for (const listener of [...listeners]) listener({ method: SOCKET_CLOSED });
     };
     ws.addEventListener('close', drop);
 
     const send = (method: string, params: Record<string, unknown> = {}, sessionId?: string): Promise<any> => {
-      // A closed socket drops what is sent to it and answers nothing, so a
-      // command sent after `close()` would wait for ever: the tab's own
-      // clean-up in `evaluate` is one, when a cancelled run closes the probe.
       if (dropped || ws.readyState !== WebSocket.OPEN) return Promise.reject(new Error('the DevTools socket closed'));
       const id = nextId++;
       return new Promise((resolve, reject) => {
@@ -182,7 +128,6 @@ export async function openChromeProbe(options: {
       try {
         const { sessionId } = await send('Target.attachToTarget', { targetId, flatten: true });
         await send('Page.enable', {}, sessionId);
-        // Before the navigation, so the page lays out at this size from its first paint.
         await send(
           'Emulation.setDeviceMetricsOverride',
           { width: viewport.width, height: viewport.height, deviceScaleFactor: 1, mobile: false },

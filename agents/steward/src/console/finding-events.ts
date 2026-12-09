@@ -1,19 +1,11 @@
 import type { ParsedVerification } from '../lib/findings.js';
 
-/**
- * A finding's dated history, read from what the file and the run hold. An
- * event exists only when its source does: a finding with no verdict has no
- * verdict event, and nothing is a placeholder.
- */
-
 export interface FindingEvent {
   kind: 'first-seen' | 'seen' | 'recheck' | 'verdict' | 'pr' | 'verification' | 'resolved';
-  /** ISO 8601, or a bare day for `first_seen`. Null for the PR: Steward stores no date for it. */
   at: string | null;
   label: string;
   url?: string;
   detail?: string;
-  /** A verification event's run; the page links it to the Temporal Web UI. */
   workflowId?: string;
 }
 
@@ -31,7 +23,6 @@ function text(value: unknown): string | null {
   return String(value);
 }
 
-/** `2026-10-03T0642Z` (a run id) as `2026-10-03T06:42:00Z`; any other string is returned as it is. */
 export function runIdToIso(value: string): string {
   const m = /^(\d{4}-\d{2}-\d{2})T(\d{2})(\d{2})Z$/.exec(value);
   return m ? `${m[1]}T${m[2]}:${m[3]}:00Z` : value;
@@ -41,7 +32,6 @@ function day(value: string | null): string | null {
   return value ? value.slice(0, 10) : null;
 }
 
-/** The `## Re-check <run id>` sections: when, and the outcome line if the section has one. */
 function rechecks(body: string): FindingEvent[] {
   const lines = body.split(/\r?\n/);
   const events: FindingEvent[] = [];
@@ -113,7 +103,6 @@ export function buildEvents(src: EventSources): FindingEvent[] {
   const resolvedRun = text(data.resolved_run);
   if (resolvedRun) events.push({ kind: 'resolved', at: runIdToIso(resolvedRun), label: 'Resolved' });
 
-  // Oldest first. An undated event (the PR) keeps its place after the event before it.
   let previous = '';
   const keyed = events.map((event, index) => {
     const key = event.at ?? previous;

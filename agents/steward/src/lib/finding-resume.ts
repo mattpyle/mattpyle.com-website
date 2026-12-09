@@ -2,19 +2,6 @@ import { WorkflowNotFoundError, WorkflowUpdateFailedError, type Client } from '@
 import { findingWorkflowId } from './findings.js';
 import { findingStateQuery, resumeUpdate, type FindingState, type ResumeAccepted } from '../workflows/finding.js';
 
-/**
- * `steward finding resume <key>`: one `resume` Update to a finding
- * run parked after its fix PR, which runs the parked stage again: the verify,
- * the merge wait, the deploy wait or the returned write. The workflow's
- * validator decides, so the answer is the run's own state, read when the
- * Update arrives.
- *
- * `steward finding verify` and the console's Verify use it too: a parked run
- * learns that its file was decided elsewhere only from a message, so a verify
- * of a parked finding runs inside its run rather than beside it.
- */
-
-/** A resume the run refused, or a run that cannot take one. The message is the CLI's answer. */
 export class ResumeRefused extends Error {
   constructor(message: string) {
     super(message);
@@ -26,11 +13,6 @@ export interface ResumeRequested extends ResumeAccepted {
   workflowId: string;
 }
 
-/**
- * The finding's run when it is open and parked, else null. A run that is
- * absent, closed or at any other step is not parked. Errors other than "not
- * found" pass through.
- */
 export async function parkedRun(client: Client, site: string, key: string): Promise<FindingState | null> {
   const handle = client.workflow.getHandle(findingWorkflowId(site, key));
   try {
@@ -43,11 +25,6 @@ export async function parkedRun(client: Client, site: string, key: string): Prom
   return state.step === 'parked' ? state : null;
 }
 
-/**
- * Sends the Update and returns what the run accepted. Throws
- * {@link ResumeRefused} with a plain sentence when there is no run, the run
- * has ended, or its validator refused; any other error passes through.
- */
 export async function requestResume(
   client: Client,
   site: string,
@@ -79,17 +56,12 @@ export async function requestResume(
   }
 }
 
-/**
- * What `verify` says of a run parked at a stage other than its verify: a
- * verify would not run there, so it names the commands that move the run.
- */
 export function parkedElsewhereLine(key: string, state: FindingState): string {
   const park = state.parked;
   if (!park) return `${key}'s run is parked; \`steward finding status ${key}\` says where.`;
   return `${key}'s run is parked at its ${park.stage}, not its verify, so there is nothing to verify yet: ${park.moves}`;
 }
 
-/** What the CLI and the console say after an accepted resume. */
 export function resumedLine(key: string, accepted: ResumeAccepted): string {
   const what =
     accepted.stage === 'verify'

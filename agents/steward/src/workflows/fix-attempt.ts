@@ -12,84 +12,11 @@ import type {
   FixWorkResult,
 } from '../activities/fix-attempt.js';
 
-/**
- * A fix attempt: one fix for one finding, in three activities.
- *
- * 0. **The base check** (`fixBaseCheck`) on `steward-findings`, behind the
- *    marker `fix-attempt-base-check`: Work's gate, then whether CI
- *    passed "Site tests & astro check" on the head of `master`. Temporal retries
- *    it every ten minutes for up to three days while `master` is red or has no
- *    result ({@link FIX_BASE_CHECK_OPTIONS}); the workflow has no timer loop.
- *    It returns the green commit, which Work clones and commits on, or the
- *    gate's refusal. At its bound the attempt ends `base-red`.
- * 1. **Work** (`fixWork`) on `steward-fix`, whose cap is one: it clones the
- *    site, runs the agent with `look`, runs the checks, applies the refusals,
- *    and writes the commit and its branch. It returns the branch, or the
- *    outcome that stopped it.
- * 2. **Publish** (`fixPublish`) on `steward-findings`: it opens the pull
- *    request for that branch. A failed Publish never runs Work again.
- *
- * **The loop's fixer**. `findingWorkflow` starts it for each fix
- * attempt. Work's gate is the loop's (`attemptRefusal`, with `afterPr` for a new
- * attempt after a merged fix or a re-cut), and the pull request is ready for
- * review with the finding's title. The mode reaches Work and the base check as
- * `loop: true`, and Publish as `ready: true` on the text, so an activity input
- * that an earlier build recorded, which has neither field, keeps its meaning
- * (determinism rule 3).
- *
- * **The proof mode is gone**. The `fix-proof` verb
- * set `proof: true` on the input, which gave the hand-start gate and a draft
- * pull request named as a proof. The closed proof runs still hold that field;
- * this code reads past it. Both modes scheduled the same activities, the base
- * check, Work, then Publish, in the same order with the same options, so those
- * runs replay the same commands. `tests/workflows/fix-attempt.test.ts` holds
- * that with a proof input beside a loop input.
- *
- * The closed proof runs in the namespace replay here: they have no
- * base check, so it sits behind {@link FIX_BASE_CHECK_PATCH} until they leave
- * the namespace's retention (determinism rule 6). The marker is in this
- * workflow, and `findingWorkflow` carries nothing for it. The fixture
- * `fix-attempt-proof-pre-base-check.bin` in `tests/workflows/replay.test.ts`
- * holds a run from before it.
- *
- * Every ending comes back as a result with a named
- * `outcome`, except a fault, which fails this workflow, and a cancel, which
- * ends it cancelled once Work has cleaned up. Nothing here starts a new attempt
- * by itself.
- *
- * Runs on `steward-findings`, which carries the bundle. No large data enters
- * the history: Work returns a branch name, the paths it changed and short
- * texts, and the commit holds the files.
- */
-
-/** Duplicated from `config.ts` (determinism rule 9). */
 const QUEUE_FIX = 'steward-fix';
 const QUEUE_FINDINGS = 'steward-findings';
 
-/** Duplicated from `WORK_FAULT_TYPES` in `activities/fix-attempt.ts`; a test pins the two together. */
 const WORK_FAULT_TYPES = ['KeyMissing', 'KeyRejected', 'SudoRefused', 'ChangesUnreadable'];
 
-/**
- * Work's options. Each value's basis:
- *
- * - **60 minutes start-to-close.** The three measured parts took 173 s without
- *   `look`. The parts' own bounds sum to 59 minutes
- *   (`PART_BOUNDS_MS`), so each ends first with its own name; this catches a
- *   hang outside them.
- * - **60 seconds heartbeat timeout.** A timer in the worker heartbeats every
- *   five seconds, apart from the child processes, so a miss means a dead or
- *   blocked worker. The SDK sends one about every 48 seconds, half the billed
- *   heartbeats of Temporal's 30-second example. A cancel on a dead worker waits
- *   this long under `WAIT_CANCELLATION_COMPLETED`.
- * - **Three attempts** before the run ends (`/guides/worker-execution-affinity`,
- *   `/design-patterns/resumable-activity`). Each attempt starts again from
- *   Prepare. The bound also stops a fix that kills the worker by its memory.
- * - **30 seconds, doubling.** Railway restarts a dead process in seconds, and a
- *   redeploy in minutes; the retry waits on the queue with no schedule-to-start
- *   timeout.
- * - **`WAIT_CANCELLATION_COMPLETED`.** The workflow waits for Work to stop the
- *   `fixer` processes and remove the clone before it ends.
- */
 export const FIX_WORK_OPTIONS = {
   taskQueue: QUEUE_FIX,
   startToCloseTimeout: '60 minutes',
@@ -103,31 +30,8 @@ export const FIX_WORK_OPTIONS = {
   },
 } satisfies ActivityOptions;
 
-/**
- * The marker on the base check. A history without it is a run from before the
- * base check: it went straight to Work, read the head of the default branch in
- * Work, and its result has no `base`.
- */
 export const FIX_BASE_CHECK_PATCH = 'fix-attempt-base-check';
 
-/**
- * The base check's options (item 3). This is
- * Temporal's infrequent polling by an activity's retries
- * (`/design-patterns/polling`): a fixed interval and nothing in the history.
- *
- * - **Ten minutes, a coefficient of 1, no limit on attempts.** The CI job took
- *   77 and 86 seconds on the last two pushes to `master`, so a result pending
- *   at one read is known at the next. Of eight pushes measured, two
- *   were red, and the next green push came 14 and 77 minutes later.
- * - **Three days schedule-to-close.** It covers a weekend. The server schedules
- *   no retry past it, so the wait can end one interval early. About 430 reads,
- *   each one billed action.
- * - **One minute start-to-close, and no heartbeat.** The read is about three
- *   requests and lasts seconds, as Publish's does.
- * - **No non-retryable types.** `BaseRed` and `BaseNotKnown` are retryable by
- *   their own flag. `gh` throws a refused credential, a 404 and a 422
- *   non-retryable itself, and a rate limit or a 5xx retryable.
- */
 export const FIX_BASE_CHECK_OPTIONS = {
   taskQueue: QUEUE_FINDINGS,
   startToCloseTimeout: '1 minute',
@@ -135,21 +39,12 @@ export const FIX_BASE_CHECK_OPTIONS = {
   retry: { initialInterval: '10 minutes', backoffCoefficient: 1 },
 } satisfies ActivityOptions;
 
-/**
- * Publish's fast phase (`/design-patterns/fast-slow-retries`): one second,
- * doubling to 30, eight attempts, about 90 seconds in all. A GitHub 5xx or a
- * secondary rate limit usually clears within a minute.
- */
 export const FIX_PUBLISH_FAST_OPTIONS = {
   taskQueue: QUEUE_FINDINGS,
   startToCloseTimeout: '1 minute',
   retry: { initialInterval: '1 second', backoffCoefficient: 2, maximumInterval: '30 seconds', maximumAttempts: 8 },
 } satisfies ActivityOptions;
 
-/**
- * Publish's slow phase: every ten minutes with no limit on attempts. A GitHub
- * outage lasts hours; six attempts an hour.
- */
 export const FIX_PUBLISH_SLOW_OPTIONS = {
   taskQueue: QUEUE_FINDINGS,
   startToCloseTimeout: '1 minute',
@@ -157,47 +52,32 @@ export const FIX_PUBLISH_SLOW_OPTIONS = {
 } satisfies ActivityOptions;
 
 export interface FixAttemptInput {
-  /** `owner/name` of the findings repository. */
   repo: string;
   site: string;
   key: string;
-  /** The earlier fix's pull request, when this is a new attempt after a merged fix. Read in the loop's mode only. */
   afterPr?: string;
 }
 
 export type FixAttemptOutcome = 'pull-request' | 'checks-failed' | 'refused' | 'no-change' | 'agent-failed' | 'publish-refused' | 'base-red';
 
-/**
- * What the base check found. Null on a run whose history has no base
- * check; absent on a result an earlier build recorded.
- */
 export interface FixAttemptBase {
-  /** The commit that was read, or null when no read named one. */
   sha: string | null;
-  /** The red check and its commit, when the last read was red. */
   red: { check: string; sha: string } | null;
-  /** True when the last read held a completed run with a result: green, or red. */
   known: boolean;
 }
 
 interface FixAttemptCommon {
   prUrl: string | null;
   branch: string | null;
-  /** One line on why the fix could not go on, or null for a pull request. */
   reason: string | null;
   base?: FixAttemptBase | null;
 }
 
-/**
- * A union on the outcome: `work` is null on exactly two endings, `base-red`
- * and a `refused` that came from the base check's gate.
- */
 export type FixAttemptResult =
   | (FixAttemptCommon & { outcome: Exclude<FixAttemptOutcome, 'base-red' | 'refused'>; work: FixWorkResult })
   | (FixAttemptCommon & { outcome: 'refused'; work: FixWorkResult | null })
   | (FixAttemptCommon & { outcome: 'base-red'; work: null });
 
-/** The activities the body calls, so a test can give it stubs with short timers. */
 export interface FixAttemptSteps {
   baseCheck(input: FixBaseCheckInput): Promise<FixBaseCheckResult>;
   work(input: FixWorkInput): Promise<FixWorkResult>;
@@ -205,7 +85,6 @@ export interface FixAttemptSteps {
   publishSlow(input: FixPublishInput): Promise<{ prUrl: string }>;
 }
 
-/** A Publish failure that no retry will change: GitHub refused the request itself. */
 function refusedByGitHub(err: unknown): string | null {
   if (!(err instanceof wf.ActivityFailure)) return null;
   const cause = err.cause;
@@ -213,14 +92,12 @@ function refusedByGitHub(err: unknown): string | null {
   return null;
 }
 
-/** The chain of causes under a failure, the failure first. */
 function causes(err: unknown): unknown[] {
   const out: unknown[] = [];
   for (let at: unknown = err; at instanceof Error && out.length < 10; at = (at as { cause?: unknown }).cause) out.push(at);
   return out;
 }
 
-/** The first failure of `type` in the chain, with its first detail. */
 function failureOfType<T>(err: unknown, type: string): { failure: wf.ApplicationFailure; details: T | null } | null {
   for (const at of causes(err)) {
     if (at instanceof wf.ApplicationFailure && at.type === type) return { failure: at, details: (at.details?.[0] as T | undefined) ?? null };
@@ -228,13 +105,6 @@ function failureOfType<T>(err: unknown, type: string): { failure: wf.Application
   return null;
 }
 
-/**
- * The base check's failure at its bound (point 5.16, item 4). The failure holds
- * the last read only, so the retry state decides: a timeout means three days
- * passed with no green read, and the attempt ends `base-red`. Anything else,
- * such as a refused credential, is a fault and is thrown. Exported for the
- * tests, which build each shape of the chain.
- */
 export function baseRedAtBound(err: unknown): { reason: string; base: FixAttemptBase } | null {
   if (!(err instanceof wf.ActivityFailure) || err.retryState !== RetryState.TIMEOUT) return null;
   const red = failureOfType<BaseRedDetails>(err, 'BaseRed');
@@ -254,12 +124,10 @@ export function baseRedAtBound(err: unknown): { reason: string; base: FixAttempt
   return { reason: `CI gave no result for master in three days${last}`, base: { sha: unknown?.sha ?? null, red: null, known: false } };
 }
 
-/** The workflow's body. Exported for the stub in `tests/helpers/fix-attempt-stub.ts`. */
 export async function runFixAttempt(input: FixAttemptInput, steps: FixAttemptSteps): Promise<FixAttemptResult> {
   const workflowId = wf.workflowInfo().workflowId;
   const mode = { loop: true as const, ...(input.afterPr ? { afterPr: input.afterPr } : {}) };
 
-  // The base check. A history from before it has no marker and goes straight to Work.
   let base: FixAttemptBase | null = null;
   if (wf.patched(FIX_BASE_CHECK_PATCH)) {
     let checked: FixBaseCheckResult;

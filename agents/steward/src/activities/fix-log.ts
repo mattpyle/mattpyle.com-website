@@ -12,52 +12,13 @@ import { fixLogSend, type FixLogSend } from '../lib/llm.js';
 import { log } from '../lib/logger.js';
 import { readFinding } from './findings.js';
 
-/**
- * The fix log entry step of `findingWorkflow`: two activities on
- * `steward-findings`, run on the hosted worker.
- *
- * `draftFixLogEntry` reads everything the draft needs and makes the model calls
- * through `lib/fix-log-draft.ts`. It reads the brief and the site's spell check
- * configuration from `master`, and the titles and slugs of every entry on `master`
- * and on each open fix branch, never from the fix PR's own head, so a fixer cannot
- * steer what Steward publishes by editing them in its PR. A drafted entry passes the
- * entry rules and the site's spell check. Its log line carries `spelling`: the
- * attempts the spell check failed and their words, empty when it failed none. When
- * the entry is already on the PR's branch it makes no model call and says so. What
- * its reviewer still objects to after the last round is removed by code, sentence by
- * sentence, and the result names each sentence in `removed`; when code cannot remove
- * it, the activity throws the non-retryable `FixLogEntryWithheld`. No person
- * is asked to mend a line, and no comment goes on the PR.
- *
- * When the entry is on the branch but does not list this PR (a later attempt on a
- * reopened finding), the draft answers `update`: the PR added to `changes`,
- * nothing else changed, and no model call.
- *
- * `commitFixLogEntry` commits the one file to the PR's branch, on top of the head it
- * read, and moves the branch without force: a fixer push in between makes GitHub
- * refuse, and the activity reports `moved` rather than hide that push from the
- * retest. When the file is already on the branch it commits only a change that
- * `confirmationDiffRefusal` accepts, the `update` above, and otherwise does
- * nothing.
- *
- * Both are shaped for the workflow's bound: the draft heartbeats and passes the
- * activity's cancellation to each model call, and its permanent failures are
- * non-retryable (`ModelKeyMissing`, `ModelRequestRefused`, `FixLogEntryInvalid`,
- * `FixLogEntryWithheld`, `FixLogSpellingMissing`, `FixLogSpellingUnreadable`, `FindingNotInLog`, and the
- * GitHub refusals).
- */
-
 const BASE = 'master';
-/** The head branches of the fix PRs: the Action's, and a fix attempt's. */
 export const FIX_BRANCH_PREFIXES = ['claude/issue-', 'steward/fix-attempt/'] as const;
-/** How often the draft heartbeats while a model turn runs. */
 const HEARTBEAT_MS = 30_000;
 
 export interface DraftFixLogEntryActivityInput {
-  /** `owner/name` of the findings repository. */
   repo: string;
   findingPath: string;
-  /** The finding's key, for the log line. */
   key: string;
   prUrl: string;
 }
@@ -65,11 +26,6 @@ export interface DraftFixLogEntryActivityInput {
 export type DraftFixLogEntryActivityResult =
   | { state: 'exists'; key: string; path: string }
   | {
-      /**
-       * `drafted`: the model wrote a new entry. `update`: the entry is on
-       * the branch already, and `text` is that entry with this PR added to
-       * `changes`, made by code with no model call. The workflow commits both alike.
-       */
       state: 'drafted' | 'update';
       key: string;
       path: string;
@@ -107,7 +63,6 @@ async function readPull(prUrl: string): Promise<PullFacts> {
   };
 }
 
-/** The head branches of the open fix PRs in `repo`, except `except`. */
 async function openFixBranches(repo: string, except: string): Promise<string[]> {
   const branches: string[] = [];
   for (let page = 1; page <= 10; page++) {
@@ -122,12 +77,10 @@ async function openFixBranches(repo: string, except: string): Promise<string[]> 
 }
 
 export interface DraftActivityDeps {
-  /** The model. Defaults to the real one at `STEWARD_FIX_LOG_MODEL`. Tests inject it. */
   send?: FixLogSend;
   review?: FixLogSend;
 }
 
-/** The draft, with its model injectable for tests. The activity below passes the real one. */
 export async function draftFixLogEntryWith(
   input: DraftFixLogEntryActivityInput,
   deps: DraftActivityDeps,
@@ -142,7 +95,6 @@ export async function draftFixLogEntryWith(
   const onBranch = await readRepoFile(path, pull.branch, pull.repo);
   if (onBranch) return entryOnBranch(input, pull, facts.key, path, onBranch.text);
 
-  // The brief, the spell check's configuration and every other entry's title, from master and the open fix branches only.
   const github = backfillGitHub();
   const brief = await github.readFile(pull.repo, BRIEF_PATH, BASE);
   if (!brief) throw ApplicationFailure.nonRetryable(`${BRIEF_PATH} is not on ${BASE} in ${pull.repo}.`, 'FixLogBriefMissing');
@@ -190,12 +142,6 @@ export async function draftFixLogEntryWith(
 
 const NO_USAGE = { inputTokens: 0, outputTokens: 0 };
 
-/**
- * The draft when the entry is on the PR's branch already. The attempt's own entry,
- * which lists this PR, is `exists`. A later attempt on a reopened finding, whose
- * branch was cut from a `master` that holds the entry, gets `update`: the entry
- * with this PR added to `changes`, facts only, and no model call.
- */
 function entryOnBranch(
   input: DraftFixLogEntryActivityInput,
   pull: PullFacts,
@@ -228,7 +174,6 @@ function entryOnBranch(
   };
 }
 
-/** The activity's context, or undefined when called outside an activity (a unit test). */
 function activityContext(): Context | undefined {
   try {
     return Context.current();
@@ -237,41 +182,29 @@ function activityContext(): Context | undefined {
   }
 }
 
-/** `draftFixLogEntry`, the activity: the real model. */
 export async function draftFixLogEntry(input: DraftFixLogEntryActivityInput): Promise<DraftFixLogEntryActivityResult> {
   return draftFixLogEntryWith(input, {});
 }
 
 export interface CommitFixLogEntryInput {
   prUrl: string;
-  /** The entry's key, `MP-<n>`. */
   key: string;
-  /** `src/content/fixes/<key>.md`. */
   path: string;
   text: string;
 }
 
 export interface CommitFixLogEntryResult {
-  /**
-   * `committed`: the file is on the branch in a new commit. `exists`: it was there
-   * already. `moved`: the branch moved while the commit was built, so nothing landed.
-   */
   state: 'committed' | 'exists' | 'moved';
-  /** The new commit, when committed. */
   sha: string | null;
-  /** The branch head the commit was built on, when committed. */
   parent: string | null;
-  /** When committed: whether the PR showed the commit as its head before this returned. */
   headSeen?: boolean;
 }
 
-/** `commitFixLogEntry`, the activity. */
 export async function commitFixLogEntry(input: CommitFixLogEntryInput): Promise<CommitFixLogEntryResult> {
   const pull = await readPull(input.prUrl);
   const onBranch = await readRepoFile(input.path, pull.branch, pull.repo);
   let message = `Fix log: add the entry for ${input.key}`;
   if (onBranch) {
-    // A later attempt's facts: only a change to `changes` lands over an entry on the branch.
     const same = onBranch.text.replace(/\r\n/g, '\n') === input.text.replace(/\r\n/g, '\n');
     const refusal = same ? 'it is the same text' : confirmationDiffRefusal(onBranch.text, input.text);
     if (refusal) {
@@ -299,19 +232,8 @@ export async function commitFixLogEntry(input: CommitFixLogEntryInput): Promise<
   return { state: 'committed', sha, parent, headSeen };
 }
 
-/**
- * How long `commitFixLogEntry` waits for the PR to show its commit as head. Mutable
- * so a test can shorten it.
- *
- * Why: GitHub's pull request object lags a ref update made through the Git Data API.
- * The pulls API can still return the old head just after the ref moves, so the
- * merge wait's first poll reads it as a push and tests Steward's own commit.
- * Waiting here keeps the merge wait's `head !==
- * retestAfter` test as it is, for the fixer's pushes too.
- */
 export const PR_HEAD_SETTLE = { tries: 10, intervalMs: 1000 };
 
-/** Reads the PR until its head is `sha`, a few short tries. False when it never is; the merge wait then tests the commit once. */
 async function awaitPrHead(pull: PullFacts, sha: string): Promise<boolean> {
   for (let i = 0; i < PR_HEAD_SETTLE.tries; i++) {
     const now = await gh(`/repos/${pull.repo}/pulls/${pull.number}`);

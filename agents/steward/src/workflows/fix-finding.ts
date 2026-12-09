@@ -1,87 +1,16 @@
-// Frozen with activities/fixer.ts and lib/fixer.ts, and started by nothing: claude-code-action is the fixer (findings-loop design, decision 26).
 import * as wf from '@temporalio/workflow';
 import type * as activities from '../activities/index.js';
-// Pure, no imports of its own: the same parser and the same refusal rule the
-// PR body and the tests hold.
 import { defectFixRefusal, parseFindingBody, parsePrUrl } from '../lib/findings.js';
 import type { FixerDiffReview } from '../lib/diff-review.js';
 import type { FixerSiteChecks } from '../lib/fixer.js';
 import type { VerifyCheck, VerifyCheckResult } from '../lib/verify-checks.js';
 
-/**
- * `fixFindingWorkflow`: one execution per approved finding, `fix/<site>/<key>`,
- * from the finding to an open PR (findings-loop design, phase 5).
- *
- * The activities, in order: read the finding, generate the handoff, test its
- * checks on production, run Claude Code on it, review its diff, open the PR,
- * write `status: fixing` and the PR link back, then test the checks on the
- * PR's preview and update the PR with the result.
- *
- * **A new execution, not a later stop point on `findingWorkflow`** (design
- * decision 18). That workflow completed at the verdict; this one starts from
- * the file the verdict was written to, so no open execution replays through
- * code it never ran.
- *
- * **Always a child** of a `findingWorkflow` started with `stopAfter:
- * 'resolved'`, which `steward finding fix` signals (standalone-fix-closed-pr).
- * The parent watches the PR, so a close or a merge is never left unhandled.
- *
- * **What rides where** (design rule 10). The repository, the three paths, the
- * branch and the stop point are in the input, resolved by its parent. Nothing here
- * reads config or the environment. The finding itself is read by an activity,
- * so the text the gate judged, the handoff was written from and the PR body
- * quotes is one string in the history. So are the checks, the production
- * origin they name and the preview's origin: each is an activity result.
- *
- * **The gate** is {@link defectFixRefusal}: approved, `kind: defect`, a cause and a
- * measure. A finding that fails it ends the workflow as `FindingNotFixable`
- * before a model is called.
- *
- * **The two tests** of the `verify` block, the finding's own when it has one,
- * else the handoff's:
- *
- * 1. On production, before the fixer runs, every check must fail. A handoff
- *    check that passes gets one regeneration, told what each check measured;
- *    one that still passes opens the PR as a draft. A finding's check is never
- *    rewritten, and one that passes opens the PR as a draft.
- * 2. On the PR head's Vercel preview, after the PR opens, every check must
- *    pass. One that fails turns the PR into a draft and is not rewritten: a
- *    check rewritten to pass the fixer's own output would be the fixer grading
- *    itself.
- *
- * An empty block is a measure no check can express. Neither test runs, and the
- * PR body says the fix is unverifiable by checks.
- *
- * **The diff review**, after the fixer and before the PR: a second model call
- * reads the diff against the finding and the handoff, and reports hunks
- * neither calls for and new mistakes in changed lines. Any report, and a
- * review that could not finish, opens the PR as a draft. It never fails the
- * workflow, and it never edits the diff.
- *
- * **Versioned with `patched`.** A history written before the two tests has no
- * marker, so it replays down the five steps it ran. One written before the
- * diff review has no review marker, so it opens the PR straight after the
- * fixer.
- *
- * **`stopAfter`** is `'pr'`, the only value this code knows. Waiting for the
- * merge and verifying on production start new executions with a later one.
- */
-
-// Duplicated rather than imported from config.ts, as in the sibling workflows:
-// config.ts touches `node:path` and `process.env`, neither available in the
-// workflow sandbox. Every activity runs on the heavy queue, which only the
-// local worker polls: two of them need its Claude Code login and its checkout,
-// and keeping the GitHub calls and the checks beside them means one worker,
-// running one version of the code, carries a fix from start to end.
 const QUEUE_HEAVY = 'steward-heavy';
 
-/** The `patched` marker of the two tests. */
 export const PREVIEW_VERIFY_PATCH = 'fixer-preview-verify';
 
-/** The `patched` marker of the diff review. */
 export const DIFF_REVIEW_PATCH = 'fixer-diff-review';
 
-/** The GitHub deployment environment Vercel's integration posts previews to. */
 const PREVIEW_ENVIRONMENT = 'Preview';
 
 export type FixFindingStopAfter = 'pr';
@@ -89,15 +18,10 @@ export type FixFindingStopAfter = 'pr';
 export interface FixFindingInput {
   site: string;
   key: string;
-  /** `owner/name` of the findings repository. */
   repo: string;
-  /** `sites/<site>/findings/<key>.md` */
   findingPath: string;
-  /** `sites/<site>/findings/INDEX.md` */
   indexPath: string;
-  /** `sites/<site>/handoffs/<key>.md` */
   handoffPath: string;
-  /** The branch the fixer creates and pushes in the site repository. */
   branch: string;
   stopAfter: FixFindingStopAfter;
 }
@@ -106,14 +30,11 @@ export interface FixFindingResult {
   site: string;
   key: string;
   prUrl: string;
-  /** True when the run was incomplete, a check failed or a test of the `verify` block failed, and the PR is a draft. */
   draft: boolean;
   branch: string;
   commitSha: string;
   filesChanged: string[];
-  /** The commit that wrote the handoff, or null when it was already there. */
   handoffCommitSha: string | null;
-  /** The last commit of the write back, or null when the finding already said `fixing`. */
   findingCommitSha: string | null;
   run: {
     exitCode: number;
@@ -121,16 +42,12 @@ export interface FixFindingResult {
     model: string | null;
     numTurns: number | null;
     costUsd: number | null;
-    /** What the handoff generation would cost at API rates. */
     handoffCostUsd: number | null;
     permissionDenials: string[];
     timingsMs: { worktree: number; install: number; claude: number; checks: number; push: number; total: number };
-    /** The Verify checks as Steward ran them. */
     checks: { n: number; status: 'pass' | 'fail' | 'not-run'; command: string | null }[];
   };
-  /** The `verify` block's two tests. Absent from a run that predates them. */
   verify?: FixerSiteChecks & { previewOrigin: string | null };
-  /** The diff review. Absent from a run that predates it. */
   review?: FixerDiffReview;
 }
 
@@ -163,8 +80,6 @@ const reading = wf.proxyActivities<Pick<typeof activities, 'readFinding'>>({
   retry: { maximumAttempts: 3, nonRetryableErrorTypes: [...GITHUB_PERMANENT, 'FindingMissing'] },
 });
 
-// Two attempts: a reply the validator refuses is worth one more ask, and no
-// more than that, since each attempt is a model run that reads the checkout.
 const generating = wf.proxyActivities<Pick<typeof activities, 'generateHandoff'>>({
   taskQueue: QUEUE_HEAVY,
   startToCloseTimeout: '15 minutes',
@@ -172,7 +87,6 @@ const generating = wf.proxyActivities<Pick<typeof activities, 'generateHandoff'>
   retry: { maximumAttempts: 2, nonRetryableErrorTypes: GITHUB_PERMANENT },
 });
 
-// The same two attempts, for the block written a second time.
 const regenerating = wf.proxyActivities<Pick<typeof activities, 'generateVerifyBlock'>>({
   taskQueue: QUEUE_HEAVY,
   startToCloseTimeout: '15 minutes',
@@ -186,9 +100,6 @@ const choosing = wf.proxyActivities<Pick<typeof activities, 'readFixChecks'>>({
   retry: { maximumAttempts: 3, nonRetryableErrorTypes: ['VerifyBlockInvalid'] },
 });
 
-// The verifier's policy: what is retried is the site answering 5xx or not at
-// all, and a deploy in progress is over in a minute. A broken check and a
-// worker with no bypass secret are not mended by a retry.
 const checking = wf.proxyActivities<Pick<typeof activities, 'runFindingChecks'>>({
   taskQueue: QUEUE_HEAVY,
   startToCloseTimeout: '5 minutes',
@@ -200,11 +111,6 @@ const checking = wf.proxyActivities<Pick<typeof activities, 'runFindingChecks'>>
   },
 });
 
-// One attempt: a second would spend another model turn on the same handoff and
-// force-push over whatever the first left. The heartbeat timeout is what turns
-// a dead worker into a failure in a minute rather than in seventy-five, and the
-// cancellation type makes a cancelled workflow wait until the process tree is
-// down before it reports cancelled.
 const fixing = wf.proxyActivities<Pick<typeof activities, 'runFixer'>>({
   taskQueue: QUEUE_HEAVY,
   startToCloseTimeout: '75 minutes',
@@ -213,10 +119,6 @@ const fixing = wf.proxyActivities<Pick<typeof activities, 'runFixer'>>({
   cancellationType: wf.ActivityCancellationType.WAIT_CANCELLATION_COMPLETED,
 });
 
-// One attempt: the activity returns every failure it can name as an
-// unfinished review, and a second model call on the same diff is not worth a
-// retry. What still throws (a dead worker, a timeout) the workflow records as
-// an unfinished review too.
 const reviewing = wf.proxyActivities<Pick<typeof activities, 'reviewFixDiff'>>({
   taskQueue: QUEUE_HEAVY,
   startToCloseTimeout: '10 minutes',
@@ -230,8 +132,6 @@ const opening = wf.proxyActivities<Pick<typeof activities, 'openFixerPr'>>({
   retry: { maximumAttempts: 5, initialInterval: '2 seconds', nonRetryableErrorTypes: GITHUB_PERMANENT },
 });
 
-// Five attempts with backoff, for the reason `findingWorkflow` gives: the
-// retryable failure is Argus pushing between the read and the write.
 const writing = wf.proxyActivities<Pick<typeof activities, 'writeFindingFix'>>({
   taskQueue: QUEUE_HEAVY,
   startToCloseTimeout: '1 minute',
@@ -243,8 +143,6 @@ const writing = wf.proxyActivities<Pick<typeof activities, 'writeFindingFix'>>({
   },
 });
 
-// The preview wait: the merge wait's polling pattern. Every 30 seconds for up
-// to 20 minutes; a Vercel preview build takes about three.
 const previewing = wf.proxyActivities<Pick<typeof activities, 'awaitPreviewDeploy'>>({
   taskQueue: QUEUE_HEAVY,
   startToCloseTimeout: '1 minute',
@@ -256,7 +154,6 @@ const previewing = wf.proxyActivities<Pick<typeof activities, 'awaitPreviewDeplo
   },
 });
 
-/** A wait that ran out its schedule-to-close bound, rather than failing outright. */
 function isTimeout(err: unknown): boolean {
   return err instanceof wf.ActivityFailure && (err.retryState === 'TIMEOUT' || err.cause instanceof wf.TimeoutFailure);
 }
@@ -265,7 +162,6 @@ function failedAs(err: unknown, type: string): boolean {
   return err instanceof wf.ActivityFailure && err.cause instanceof wf.ApplicationFailure && err.cause.type === type;
 }
 
-/** The innermost specific message of a failure chain. */
 function describeError(err: unknown): string {
   let current: unknown = err;
   let best = '';
@@ -278,11 +174,9 @@ function describeError(err: unknown): string {
 
 interface Measured {
   results: VerifyCheckResult[] | null;
-  /** Why no rows: a check's own expression did not run. */
   broken: string | null;
 }
 
-/** One run of the block. A broken check is a result here, not a failure. */
 async function measure(key: string, checks: VerifyCheck[], previewOrigin?: string): Promise<Measured> {
   try {
     const run = await checking.runFindingChecks({ key, checks, ...(previewOrigin ? { previewOrigin } : {}) });
@@ -293,16 +187,10 @@ async function measure(key: string, checks: VerifyCheck[], previewOrigin?: strin
   }
 }
 
-/** Every check ran, and every one failed. */
 function showsTheDefect(measured: Measured): boolean {
   return measured.broken === null && (measured.results ?? []).every((row) => !row.pass);
 }
 
-/**
- * The first test: the block chosen, run on production, and the handoff's block
- * written once more when it does not show the defect. Returns the handoff the
- * fixer gets, which carries the block that stands.
- */
 async function testOnProduction(
   input: FixFindingInput,
   findingText: string,
@@ -346,7 +234,6 @@ async function testOnProduction(
       measured = await measure(input.key, site.block);
     } catch (err) {
       if (wf.isCancellation(err)) throw err;
-      // The first block stands, with what it measured, and the PR says so.
       site.regenerateError = describeError(err);
     }
   }
@@ -355,12 +242,6 @@ async function testOnProduction(
   return { handoff, site };
 }
 
-/**
- * The second test: the PR head's preview, once Vercel reports it ready, and
- * the block run against it. Nothing here fails the workflow: the finding is
- * already marked fixing, and a preview that cannot be measured is a draft PR
- * with the reason in its body.
- */
 async function testOnPreview(
   input: FixFindingInput,
   state: FixFindingState,

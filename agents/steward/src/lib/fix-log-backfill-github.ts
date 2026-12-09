@@ -3,13 +3,6 @@ import { APP_ID_ENV, APP_KEY_ENV, gh } from './github.js';
 import { branchSha, ensureBranch, listRepoDir, openOrUpdatePr, readRepoFile, writeRepoFile } from './github-contents.js';
 import type { BackfillGitHub } from './fix-log-backfill.js';
 
-/**
- * The real GitHub behind `steward fix-log backfill`, through the GitHub App, and the
- * check that its credentials are there before any call. Kept apart from
- * `fix-log-backfill.ts` so its tests load no GitHub client.
- */
-
-/** Why the backfill cannot start, naming variables and never a value; null when it can. */
 export function backfillCredentialRefusal(env: Record<string, string | undefined>, dryRun: boolean): string | null {
   const missing = [APP_ID_ENV, APP_KEY_ENV, ...(dryRun ? [] : ['ANTHROPIC_API_KEY'])].filter((name) => !env[name]);
   if (missing.length === 0) return null;
@@ -19,7 +12,6 @@ export function backfillCredentialRefusal(env: Record<string, string | undefined
   return `${missing.join(', ')} ${missing.length === 1 ? 'is' : 'are'} not set. ${needs} Run it from agents/steward in the main checkout, with its secrets resolved by 1Password.`;
 }
 
-/** A pull request's files, as one unified diff. */
 export async function diffOf(repo: string, number: number): Promise<string> {
   const parts: string[] = [];
   for (let page = 1; page <= 10; page++) {

@@ -1,28 +1,10 @@
-/**
- * The rules for merging a Scorecard run's pull request. Pure: the activities
- * in `activities/scorecard.ts` fetch, and these functions decide.
- *
- * The merge path serves the pull request a run opened, which holds the run-log
- * entry and that run's archive file. It is not a general merge
- * helper.
- */
-
-/**
- * The check the `protect-master` ruleset requires. Treated as the proof that CI
- * has reported: a head with no check runs yet, or with other checks green and
- * this one absent, is not passing. Without it a poll made seconds after the push
- * reads "no pending runs" and merges early, and GitHub's refusal then raises a
- * false alarm. Rename it here when the ruleset changes.
- */
 export const REQUIRED_SCORECARD_CHECK = 'Private paths not tracked';
 
-/** Conclusions that count as a failure. `neutral` and `skipped` do not. */
 const FAILED_CONCLUSIONS = new Set(['failure', 'timed_out', 'cancelled', 'action_required', 'stale', 'startup_failure']);
 
 export interface CheckRunLike {
   name: string;
   status: string;
-  /** Null while the run is open. A field GitHub left out reads the same way. */
   conclusion?: string | null;
 }
 
@@ -32,20 +14,9 @@ export interface ScorecardChecksResult {
   state: ScorecardChecksState;
   failing: string[];
   pending: string[];
-  /** True when the required check ran on this head and concluded `success`. */
   requiredPassed: boolean;
 }
 
-/**
- * Passing means: the required check is present and successful, no run is
- * pending, and none failed. A failure wins over pending, because waiting cannot
- * clear it.
- *
- * A run is pending only while it has no conclusion, whatever its `status` says.
- * GitHub can leave a run at `in_progress` after it concluded: check run
- * 144861767972 on pull request 895 read `in_progress` with `success` for twenty
- * hours. A missing conclusion (null or absent) is pending, never finished.
- */
 export function evaluateScorecardChecks(runs: CheckRunLike[]): ScorecardChecksResult {
   const failing = runs.filter((r) => r.conclusion != null && FAILED_CONCLUSIONS.has(r.conclusion)).map((r) => r.name);
   const pending = runs.filter((r) => r.conclusion == null).map((r) => r.name);
@@ -60,7 +31,6 @@ export function evaluateScorecardChecks(runs: CheckRunLike[]): ScorecardChecksRe
   return { state: 'passing', failing: [], pending: [], requiredPassed };
 }
 
-/** Why the merge path left a pull request open. */
 export type MergeRefusalCondition =
   | 'wrong-pr'
   | 'extra-files'
@@ -73,7 +43,6 @@ export type ScorecardMergeOutcome =
   | { merged: true; mergeSha: string }
   | { merged: false; condition: MergeRefusalCondition; detail: string };
 
-/** The pull request fields the conditions read. */
 export interface PullLike {
   state: string;
   merged: boolean;
@@ -92,11 +61,6 @@ export interface MergeExpectation {
   repo: string;
 }
 
-/**
- * The conditions that need only the pull request itself. Returns a refusal, or
- * `undefined` when the pull request is the one this run opened and is still
- * open and unmoved.
- */
 export function checkPullIdentity(pull: PullLike, expected: MergeExpectation): ScorecardMergeOutcome | undefined {
   if (pull.headRef !== expected.branch) {
     return { merged: false, condition: 'wrong-pr', detail: `head branch is ${pull.headRef}, this run opened ${expected.branch}` };
@@ -123,35 +87,17 @@ export function checkPullIdentity(pull: PullLike, expected: MergeExpectation): S
   return undefined;
 }
 
-/** One entry of a pull request's diff, as GitHub lists it. */
 export interface ChangedFile {
   filename: string;
-  /** `added`, `modified`, `removed`, `renamed` and so on. */
   status?: string;
 }
 
-/** What a run's pull request may change. */
 export interface AllowedDiff {
-  /** The run-log file. It must be in the diff. */
   runLogPath: string;
-  /**
-   * The archive file this run committed beside the run-log, when it committed
-   * one. It is the only other file the diff may hold.
-   */
   archivePath?: string;
-  /** The archive directory. `archivePath` must sit directly in it. */
   archiveDir: string;
 }
 
-/**
- * The diff is the run-log file, plus at most this run's own archive file.
- *
- * The archive file is named by the run, not matched by a pattern: another file
- * in the archive directory is refused like any other. It must be a `.json` file
- * directly in the archive directory, and GitHub must list it as added, because
- * the archive is append-only and a run that changed an earlier night's record is
- * not one Steward should merge unread.
- */
 export function checkChangedFiles(files: ChangedFile[], allowed: AllowedDiff): ScorecardMergeOutcome | undefined {
   const names = files.map((f) => f.filename);
   const expected = allowed.archivePath
@@ -179,7 +125,6 @@ export function checkChangedFiles(files: ChangedFile[], allowed: AllowedDiff): S
   return undefined;
 }
 
-/** Maps a failed checks read onto a refusal. */
 export function checksRefusal(checks: ScorecardChecksResult): ScorecardMergeOutcome | undefined {
   if (checks.state === 'failing') {
     return { merged: false, condition: 'checks-failed', detail: `failing: ${checks.failing.join(', ')}` };
@@ -190,7 +135,6 @@ export function checksRefusal(checks: ScorecardChecksResult): ScorecardMergeOutc
   return undefined;
 }
 
-/** The number at the end of a pull request URL. */
 export function pullNumberFromUrl(prUrl: string): number | undefined {
   const match = /\/pull\/(\d+)\/?$/.exec(prUrl);
   return match ? Number(match[1]) : undefined;

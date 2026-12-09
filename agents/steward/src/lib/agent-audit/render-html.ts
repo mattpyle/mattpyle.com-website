@@ -8,59 +8,6 @@ import {
   type CheckResult,
 } from './result.js';
 
-/**
- * The interactive HTML report — the third of the report's three renderings (the
- * JSON is the first, the markdown summary in `render.ts` the second).
- *
- * A pure function of the canonical result, on the same terms as the markdown
- * renderer: if this file ever needs a fact the JSON does not carry, the JSON is
- * wrong, not this file. `CheckMetric` exists because of that rule — the headline
- * numbers are read out of the document rather than recovered by regex from an
- * `observed` sentence.
- *
- * One file a person opens. Everything it needs is inside it:
- *
- * - **No JavaScript.** All drill-down is `<details>`/`<summary>`, which the
- *   browser implements. There is no `<script>` element in the output at all,
- *   which turns "this report cannot execute the audited site's text" from a
- *   claim about the escaping into something a test can assert about the bytes.
- * - **No external request of any kind**: no stylesheet link, no font, no image,
- *   no `url()` in the CSS. A report *about* a site must not fetch anything from
- *   that site — or from anywhere else — when a person opens it days later. Links
- *   to the audited site's URLs are plain anchors, which fetch nothing until
- *   somebody clicks them.
- * - **It passes an accessibility scan.** An agent-readiness report that fails
- *   axe argues against its own tool: heading order, native disclosure widgets,
- *   real table headers, and contrast that holds in both colour schemes. That is
- *   a claim with a command behind it — `npm run check:html-report -w
- *   @mattpyle/steward` renders a fixture worse than any real report and runs
- *   `runAxe` over it, the same runner the audit itself uses. It is a script
- *   rather than a test because it launches a browser, and the Steward suite has
- *   no browser and no network in it.
- *
- * ## Escaping
- *
- * Every interpolated value is, at some remove, text the audited site chose: a
- * page title, a header value, a quoted body, a URL. It lands in an HTML document
- * a person opens in a browser. **Every one of them goes through `esc()`**, and
- * URLs going into an `href` go through `href()` as well, which drops any scheme
- * that is not http(s) — `javascript:` in an anchor is script execution that no
- * amount of entity-escaping prevents.
- *
- * `stripControlChars` runs first, inside `esc()`, but it is not the HTML
- * defence and never was (build-log entry 20 records the warning): it removes
- * bytes that repaint a *terminal*, and `<` is not one of them.
- */
-
-/**
- * Every lookup in this file is `Record<string, string>` rather than a record over
- * the union, and every one of them has a fallback.
- *
- * The result document is an interface, not an internal type: it can be written
- * by a newer version of the auditor, or by hand. A `status` this file has never
- * seen used to render the word `undefined` next to a check, which is a report
- * lying about a verdict rather than admitting it does not know the word.
- */
 const STATUS_LABEL: Record<string, string> = {
   pass: 'Pass',
   fail: 'Fail',
@@ -88,38 +35,18 @@ const SEVERITY_LABEL: Record<string, string> = {
   low: 'Low',
 };
 
-/** The status as a word, or the raw value escaped when it is not one we know. */
 function statusLabel(status: string): string {
   return STATUS_LABEL[status] ?? esc(status);
 }
 
-/** The severity as a word, on the same terms. */
 function severityLabel(severity: string): string {
   return SEVERITY_LABEL[severity] ?? esc(severity);
 }
 
-/**
- * A value on its way into a `class` attribute, reduced to a bare CSS token.
- *
- * `status` and `severity` come out of the same document as everything else, so
- * they get the same treatment `category` already gets. Escaping alone would keep
- * a hostile value inside its quotes, but a class name has no business holding
- * anything but a token, and an unknown status styles as no status rather than as
- * a class of the document's choosing.
- */
 function cssToken(value: string): string {
   return /^[a-z][a-z0-9-]*$/.test(value) ? value : 'unknown';
 }
 
-/**
- * The one way a value gets into this document.
- *
- * Control characters first (the terminal defence, kept because the same strings
- * are also read in a console), then the five HTML metacharacters. Quotes are
- * escaped too, not only the angle brackets: several of these values land inside
- * a double-quoted attribute, and a `"` there ends the attribute and starts a new
- * one of the site's choosing.
- */
 export function esc(value: string): string {
   return stripControlChars(value)
     .replace(/&/g, '&amp;')
@@ -129,15 +56,6 @@ export function esc(value: string): string {
     .replace(/'/g, '&#39;');
 }
 
-/**
- * An escaped `href`, or `null` when the URL is one this report will not link to.
- *
- * Only `http:` and `https:` survive. Everything the auditor fetches is one of
- * those, so nothing legitimate is lost, and the rule holds against a future
- * check that puts a site-supplied URL into evidence — a `javascript:` or `data:`
- * URL in an anchor runs when a reader clicks it, and escaping does not touch it.
- * A refused URL is still shown, as text.
- */
 export function href(url: string): string | null {
   let parsed: URL;
   try {
@@ -149,51 +67,21 @@ export function href(url: string): string | null {
   return esc(parsed.href);
 }
 
-/**
- * An ISO timestamp shown as the UTC wall clock it is, with the zone named.
- *
- * The document stores UTC, which is right for machine data; a person reading it
- * is the problem. A bare `2026-08-12T04:11:00.688Z` reads as a date the reader
- * may not have reached yet, or has already left, depending where they are.
- *
- * No zone is hard-coded here, and none should be: this report is written for
- * whoever the audit was run for, and the renderer knows nothing about them. It
- * cannot convert to the reader's own zone either — that needs JavaScript, and
- * this file ships none. So it prints the UTC wall clock with `UTC` next to it,
- * and a reader who cares does the arithmetic knowing which way to go.
- *
- * An unparseable value is shown verbatim rather than dropped: it is still the
- * document's own claim about when the run happened.
- */
 function utcStamp(iso: string): string {
   const at = new Date(iso);
   if (Number.isNaN(at.getTime())) return iso;
   return `${at.toISOString().slice(0, 16).replace('T', ' ')} UTC`;
 }
 
-/** A URL as a link where it can be one, and as inert text where it cannot. */
 function urlHtml(url: string): string {
   const safeHref = href(url);
   const text = `<code>${esc(url)}</code>`;
-  // `rel` because this document is opened from disk and the audited site has no
-  // business learning that, or being reachable through `window.opener`.
   return safeHref
     ? `<a href="${safeHref}" rel="noreferrer nofollow noopener">${text}</a>`
     : text;
 }
 
-/**
- * The headline tiles: the numbers a person came for.
- *
- * Whatever the checks measured, in declaration order, each with the sample it
- * was measured over. The sample size is not decoration — three pages of a
- * three-hundred-page site is a sample, and a bare number reads as a verdict on
- * the whole site (build-log entry 21).
- */
 function metricTile(check: CheckResult, metric: CheckMetric): string {
-  // `/ 100` only on a score. A violation count has no denominator, and giving it
-  // one would turn "3 violations" into a mark out of a hundred. A ratio carries
-  // its own denominator, the checks that applied.
   const outOf =
     metric.unit === 'score'
       ? '<span class="tile-of"> / 100</span>'
@@ -269,19 +157,6 @@ function checkRowHtml(check: CheckResult): string {
   ].join('');
 }
 
-/**
- * The whole stylesheet, inline.
- *
- * No `url()`, no `@import`, no web font: opening this file makes zero network
- * requests, and that is asserted by test rather than asserted here. The fonts
- * are the generic families every platform already has.
- *
- * Both colour schemes are defined, and every foreground/background pair in both
- * clears WCAG AA for its size. `npm run check:html-report -w @mattpyle/steward`
- * scans a rendered fixture with axe, and the axe job in `.github/workflows/
- * a11y.yml` runs that command on every pull request, so a contrast regression
- * here fails a check rather than waiting for somebody to look.
- */
 const STYLE = `
 :root {
   color-scheme: light dark;
@@ -427,8 +302,6 @@ export function renderHtmlReport(audit: AuditResult): string {
     `<dt>Tool</dt><dd>${esc(audit.tool.name)} ${esc(audit.tool.version)}, result schema v${esc(String(audit.schemaVersion))}</dd>`,
   );
   if (audit.tool.userAgent) {
-    // The string a site owner matches in their access log or names in robots.txt. It belongs in the
-    // report because the report is what they are already reading.
     out.push(`<dt>Sent as</dt><dd><code>${esc(audit.tool.userAgent)}</code></dd>`);
   }
   out.push(`<dt>Cost</dt><dd>${esc(cost)}</dd>`);
@@ -467,9 +340,6 @@ export function renderHtmlReport(audit: AuditResult): string {
     );
   }
   out.push('</tbody></table>');
-  // Omitted entirely for a report written before the field existed. Four zeros
-  // would read as a site with no findings of any class — see the same note in
-  // render.ts.
   if (audit.decisionClasses) {
     const counts = audit.decisionClasses;
     out.push('<table>');

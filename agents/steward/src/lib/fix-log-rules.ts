@@ -2,53 +2,18 @@ import matter from 'gray-matter';
 import { z } from 'zod';
 import { parseFrontmatter } from './frontmatter.js';
 
-/**
- * Steward's copy of the fix log's entry rules: the facts an entry holds, the schema it
- * must pass, and the rules of `agents/steward/briefs/fix-log.md` that code can check.
- *
- * WHY A COPY. The hosted worker's image holds only `agents/steward/`, so it cannot import
- * the site's `fixes` schema in `src/content.config.ts` or `scripts/fix-log-entries.mjs`.
- * CI on the site is the real check of an entry; this copy lets Steward refuse a bad draft
- * before it commits one. `tests/lib/fix-log-rules.test.ts` fails when the copy and the
- * site disagree: the forbidden strings, the schema's fields and which are optional, and
- * every real entry, which must pass this copy.
- *
- * WHAT IS A RULE. Only what the brief states as a rule is a hard check. Its aims, such as
- * a title of 40 to 65 characters, go in the prompt, and the check holds only a generous
- * bound. Facts written by Steward (the checks' expected and measured text) quote the site
- * and are exempt from the prose rules.
- *
- * Pure: no network, no environment, no side effect at import.
- */
-
-/** Strings an entry must never hold. Equal to `FORBIDDEN` in `scripts/fix-log-entries.mjs`. */
 export const FIX_LOG_FORBIDDEN: readonly string[] = ['verify/', 'finding/', 'vercel.app', 'docs/', '.claude/'];
 
-/** The slug pattern of the site's schema. */
 export const SLUG_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
-/** The brief: a slug under 71 characters. */
 export const SLUG_MAX = 70;
-/** A generous bound on the title. The brief's aim of 40 to 65 characters is in the prompt. */
 export const TITLE_MAX = 90;
-/**
- * The lead's bound for an entry already published: 29 of the 106 on `master` hold a
- * lead of 20 to 24 words, which the brief once allowed. A new entry's lead meets
- * {@link SENTENCE_MAX_WORDS} as well.
- */
 export const LEAD_MAX_WORDS = 24;
-/** The brief, rule 1 of "Rules for every field": a sentence is under 20 words. */
 export const SENTENCE_MAX_WORDS = 19;
 
 export const ENTRIES_PATH = 'src/content/fixes';
 export const entryFile = (key: string): string => `${key.toLowerCase()}.md`;
 export const entryPath = (key: string): string => `${ENTRIES_PATH}/${entryFile(key)}`;
 
-/**
- * The slug the brief derives from a title: lower case, words joined by hyphens. An
- * apostrophe joins its word ("site's" gives `sites`); every other run of characters that
- * is not a letter or a digit is one hyphen. It reproduces 75 of the first 78
- * entries; the other three were set by hand and stay as they are.
- */
 export function slugFromTitle(title: string): string {
   return title
     .toLowerCase()
@@ -58,8 +23,6 @@ export function slugFromTitle(title: string): string {
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '');
 }
-
-// ── The schema: the `fixes` collection of src/content.config.ts ──────────────
 
 const lines = z.object({
   kind: z.literal('lines'),
@@ -92,7 +55,6 @@ export const checkSchema = z.object({
   before: z.string().optional(),
 });
 
-/** The fields of an entry, as the site's schema declares them. The test compares the two. */
 export const fixEntryShape = {
   key: z.string().regex(/^MP-\d+$/),
   title: z.string().min(1),
@@ -130,8 +92,6 @@ export const fixEntrySchema = z
     message: 'An entry shows its before and after once: hold measures or changed text, not both and not neither.',
   });
 
-// ── The facts: a port of readFinding and entryText in scripts/fix-log-entries.mjs ──
-
 const ORIGIN = 'https://www.mattpyle.com';
 
 export interface FixCheck {
@@ -144,7 +104,6 @@ export interface FixCheck {
   before?: string;
 }
 
-/** What Steward knows of a fix from its finding, before the pull request. */
 export interface FindingFacts {
   key: string;
   type: string;
@@ -155,10 +114,8 @@ export interface FindingFacts {
   pr: number;
   found: string | undefined;
   approved: string | null;
-  /** Null until production confirmed the fix. */
   verified: string | null;
   checks: FixCheck[];
-  /** The finding's status as filed: `resolved` and `reopened` are the launch set. */
   findingStatus: string;
 }
 
@@ -166,7 +123,6 @@ export interface FixPullRequest {
   number: number;
   title: string;
   opened: string;
-  /** Null before the merge. */
   merged: string | null;
 }
 
@@ -218,11 +174,6 @@ function parseChecks(text: string): FixCheck[] {
 const VERIFIED_LINE =
   /^Steward (?:ran this finding's checks against production|confirmed this finding's fix by its deploy) at (\S+?)\. Outcome: (\w+)\./m;
 
-/**
- * The facts of one finding file, or null when it has no fix pull request. Unlike the
- * site's script it answers for any status, with `findingStatus` set, so the caller
- * decides; the backfill keeps the launch set, `resolved` and `reopened`.
- */
 export function findingFacts(text: string): FindingFacts | null {
   const { data: fm, content: body } = parseFrontmatter(text.replace(/\r\n/g, '\n')) as {
     data: Record<string, any>;
@@ -259,7 +210,6 @@ export function findingFacts(text: string): FindingFacts | null {
   };
 }
 
-/** The text fields a writer, person or model, supplies. Steward derives the slug. */
 export interface EntryWriting {
   title: string;
   lead: string;
@@ -270,7 +220,6 @@ export interface EntryWriting {
   story: string;
 }
 
-/** The facts and the writing joined, in the site script's key order. */
 export function entryData(facts: FindingFacts, pr: FixPullRequest, writing: EntryWriting): Record<string, unknown> {
   return {
     key: facts.key,
@@ -296,19 +245,15 @@ export function entryData(facts: FindingFacts, pr: FixPullRequest, writing: Entr
   };
 }
 
-/** The entry file: YAML frontmatter, then the story. No line folding, so every key stays on one line. */
 export function entryFileText(data: Record<string, unknown>, story: string): string {
   return matter.stringify(`\n${story.trim()}\n`, data, { lineWidth: -1 } as never);
 }
-
-// ── The checks ──────────────────────────────────────────────────────────────
 
 export interface Taken {
   titles: readonly string[];
   slugs: readonly string[];
 }
 
-/** One failed rule: a stable name and the reason, as the correction turn sends it. */
 export interface RuleFailure {
   rule: string;
   reason: string;
@@ -323,7 +268,6 @@ export interface Sentence {
   text: string;
 }
 
-/** Spans in which a full stop does not end a sentence: inline code and fenced blocks, as same-length filler. */
 function codeMasked(text: string): string {
   const blank = (m: string): string => m.replace(/[^]/g, 'x');
   return text.replace(/```[\s\S]*?```/g, blank).replace(/`[^`\n]*`/g, blank);
@@ -331,13 +275,6 @@ function codeMasked(text: string): string {
 
 const ABBREVIATION = /(?:^|[\s(])(?:e\.g|i\.e|vs|cf)$/i;
 
-/**
- * The sentences of a text, with their places in it. A sentence ends at `.`, `!` or `?`
- * before white space or the end, at a blank line, and before a list item. A full stop
- * inside a code span, after `e.g.`, `i.e.`, `vs.` or `cf.`, or in a list number does
- * not end one. A fenced code block is no sentence. Each `text` is
- * `source.slice(start, end)`, so a caller can cut a sentence out of the source.
- */
 export function sentences(source: string): Sentence[] {
   const masked = codeMasked(source);
   const cuts = new Set<number>([0, source.length]);
@@ -378,11 +315,6 @@ export function longSentences(text: string): Array<Sentence & { words: number }>
     .filter((s) => s.words > SENTENCE_MAX_WORDS);
 }
 
-/**
- * The writer's prose fields, by name: the title, the lead, the story and the measure's
- * label. The rule of sentence length reads them, and the removal of an objected
- * sentence cuts from them. Measure values and a specimen's text quote the site.
- */
 function proseFields(data: Record<string, any>, story: string): Array<[string, string]> {
   const out: Array<[string, string]> = [
     ['title', String(data.title ?? '')],
@@ -393,7 +325,6 @@ function proseFields(data: Record<string, any>, story: string): Array<[string, s
   return out;
 }
 
-/** Every prose string a writer supplied, for the dash and forbidden-string rules. */
 function writtenStrings(data: Record<string, any>, story: string): string[] {
   const out = [String(data.title ?? ''), String(data.lead ?? ''), story];
   for (const m of data.measures ?? []) out.push(m.label, m.before, m.after, ...(m.sides ?? []));
@@ -406,18 +337,9 @@ function writtenStrings(data: Record<string, any>, story: string): string[] {
   return out;
 }
 
-/** A site path in prose: a slash, then a name, such as `/about/` or `/rss.xml`. */
 const SITE_PATH = /(^|[\s(“"'‘])(\/[A-Za-z0-9_.-][^\s,;:)”"'’]*)/g;
-/** A repository path with a folder and a file, such as `src/pages/about.astro`. The first part has no dot, so a host is not one. */
 const REPO_PATH = /(^|[\s(“"'‘])([A-Za-z0-9_-]+\/(?:[\w.-]+\/)*[\w-]+\.[A-Za-z]{1,6})\b/g;
 
-/**
- * The paths a story holds outside backticks: site paths and
- * repository paths with a folder. A plain file name such as `llms.txt` is the
- * name of a thing, and a URL is a link, so neither counts. Code spans, fenced
- * blocks and link targets are left out first. The story only: the title and the
- * lead print a backtick as it is, so the title names a page and never its path.
- */
 export function bareStoryPaths(story: string): string[] {
   const prose = story
     .replace(/```[\s\S]*?```/g, '')
@@ -430,15 +352,6 @@ export function bareStoryPaths(story: string): string[] {
   return [...found];
 }
 
-/**
- * The checks of one entry file against the schema and the brief's rules. Empty means it
- * passes. `taken` holds the titles and slugs of every other entry; `newEntry` adds the
- * checks that hold only for an entry Steward writes, such as the slug it derives.
- *
- * Spelling is not checked here: the site's spell check needs its configuration and runs
- * asynchronously. A draft gets it beside these checks, in `draftFixLogEntry`
- * (`fix-log-spelling.ts`).
- */
 export function checkEntry(fileText: string, taken: Taken, options: { newEntry?: boolean } = {}): RuleFailure[] {
   const failures: RuleFailure[] = [];
   const fail = (rule: string, reason: string): void => {
@@ -482,15 +395,12 @@ export function checkEntry(fileText: string, taken: Taken, options: { newEntry?:
   const prose = story.replace(/```[\s\S]*?```/g, '').replace(/`[^`\n]*`/g, '');
   const tag = prose.match(/<[A-Za-z/!][^>\n]*>?/);
   if (tag) fail('story-tag', `the story holds ${tag[0]} outside backticks; put paths, tags and placeholders in backticks`);
-  // For a draft only: 44 of the 100 entries published before this rule hold a bare path.
   if (options.newEntry) {
     const paths = bareStoryPaths(story);
     if (paths.length > 0) fail('story-path', `the story holds ${paths.join(', ')} outside backticks; put each path in backticks`);
   }
 
   const measures = Array.isArray(data.measures) ? data.measures : [];
-  // For a draft only: 81 of the 106 entries published before this rule hold a sentence of 20 words or more. A
-  // measure's values and a specimen's text quote the site, so only the prose fields count.
   if (options.newEntry) {
     for (const [field, text] of proseFields(data, story)) {
       for (const s of longSentences(text)) {

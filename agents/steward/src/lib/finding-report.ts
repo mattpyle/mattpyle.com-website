@@ -2,82 +2,35 @@ import { defaultPayloadConverter } from '@temporalio/common';
 import type { History } from '@temporalio/common/proto-utils';
 import { isFindingVerdict, parseIssueUrl, parsePrUrl, type FindingVerdict } from './findings.js';
 
-/**
- * `steward finding report`: one row per `findingWorkflow` run that received a
- * verdict, with the minutes between its steps.
- *
- * **Two sources, one rule each.** The history says which run this is, when
- * the verdict arrived, which issue, PR and deployment each step produced, and
- * when the verify child measured production. GitHub says when the issue, the
- * PR, the merge and the deploy happened. The history's own merge and deploy
- * completions are not the measure: those waits poll every 5 and 2 minutes, so
- * their events land up to that much after the fact.
- *
- * **The builder computes, the CLI gathers.** {@link readRunHistory} and
- * {@link buildReportRow} take a history and GitHub's answers as plain data;
- * {@link readRunGitHub} asks GitHub through whatever reader it is handed. Only
- * the CLI hands it the network.
- *
- * A step the run never reached is null here and a dash on screen, so a parked,
- * rejected or custom-fixer run is a row with gaps, not an error.
- *
- * **A hand verify closes a run's row.** An approved run that ended with the
- * finding still `fixing`, stopped at its verdict, or that `steward finding
- * verify` cancelled, is finished by a `verifyFindingWorkflow` the CLI started:
- * {@link applyHandVerifies} takes that verify's outcome and measurement time
- * into the row, and its PR and deployment when the run never saw one.
- */
-
 type HistoryEvent = NonNullable<History['events']>[number];
 type Payloads = NonNullable<HistoryEvent['workflowExecutionSignaledEventAttributes']>['input'];
 
-/** What one run's history says, before GitHub is asked anything. */
 export interface RunFacts {
   workflowId: string;
   site: string;
   key: string;
-  /** The first well-formed `verdict` signal, the one the workflow kept. */
   verdict: FindingVerdict | null;
-  /** ISO 8601: the event time of that signal. */
   verdictAt: string | null;
-  /** The last fix attempt's issue, or null for no attempt or a custom-fixer attempt. */
   issueUrl: string | null;
-  /** The last fix attempt's PR. */
   prUrl: string | null;
-  /** True when the last fix attempt ran as a `fixAttemptWorkflow` child. */
   viaChild: boolean;
-  /** True while that child has started and not yet closed. */
   childInFlight: boolean;
-  /**
-   * The child's cost in USD: `work.claude.costUsd` of its result, which is
-   * Claude Code's figure for Work's last successful attempt. Null for an attempt
-   * that is not a child, or whose result holds no agent run.
-   */
   childCostUsd: number | null;
-  /** The production deployment the deploy wait named, after the last PR merged. */
   deploymentId: number | null;
-  /** ISO 8601: when the verify child measured production. */
   ranAt: string | null;
-  /** The result's outcome, `open` for a running run, or how it closed otherwise. */
   outcome: string;
-  /** ISO 8601: when the run closed, or null while it is open. */
   closedAt: string | null;
 }
 
-/** GitHub's answers for one run. Null where the run never reached the step, or GitHub has no answer. */
 export interface RunGitHub {
   issueCreatedAt: string | null;
   prCreatedAt: string | null;
   mergedAt: string | null;
-  /** The `created_at` of the `success` status on the production deployment. */
   deployedAt: string | null;
-  /** Comments and non-empty reviews on the fix PR by a GitHub user, not a bot. */
   humanComments: number | null;
-  /** The `total_cost_usd` the Action printed for the issue's `claude.yml` run. */
   costUsd: number | null;
 }
 
-/** Minutes from the previous step. Null for a step the run never reached. */
 export interface ReportSteps {
   issue: number | null;
   pr: number | null;
@@ -89,10 +42,8 @@ export interface ReportSteps {
 export interface ReportRow {
   key: string;
   workflowId: string;
-  /** ISO 8601: the verdict signal's event time. */
   approveAt: string;
   steps: ReportSteps;
-  /** Approve to the verify's measurement. */
   total: number | null;
   outcome: string;
   humanComments: number | null;
@@ -110,12 +61,6 @@ function first(payloads: Payloads): unknown {
   return payload ? defaultPayloadConverter.fromPayload(payload) : undefined;
 }
 
-/**
- * The facts of one `findingWorkflow` run, read from its history. Each new fix
- * attempt, an `openFixIssue` or a `fixFindingWorkflow` child, clears the last
- * one's issue, PR and deployment, so the row describes the attempt that got
- * furthest last.
- */
 export function readRunHistory(history: History): RunFacts {
   const events = history.events ?? [];
   const started = events[0]?.workflowExecutionStartedEventAttributes;
@@ -145,7 +90,6 @@ export function readRunHistory(history: History): RunFacts {
     facts.verdictAt = eventTime(events[0]);
   }
 
-  // A completion names its activity only through the scheduled event's ID.
   const activityType = new Map<string, string>();
 
   for (const event of events) {
@@ -261,28 +205,20 @@ export function readRunHistory(history: History): RunFacts {
   return facts;
 }
 
-/** Minutes from `from` to `to`, one decimal, or null when either is missing. */
 export function minutesBetween(from: string | null, to: string | null): number | null {
   if (!from || !to) return null;
   return Math.round((Date.parse(to) - Date.parse(from)) / 6_000) / 10;
 }
 
-/** A hand `verifyFindingWorkflow`, one `steward finding verify` started, as the report folds it into a run's row. */
 export interface HandVerify {
   site: string;
   key: string;
   outcome: string;
-  /** ISO 8601: when it measured production or read the deploy. */
   ranAt: string | null;
-  /** `confirmed` only: the fix PR and the production deployment it read. */
   prUrl: string | null;
   deploymentId: number | null;
 }
 
-/**
- * One hand verify's facts, or null for a verify that did not complete and for
- * a lifecycle's child, whose outcome is already its parent's.
- */
 export function readVerifyHistory(history: History): HandVerify | null {
   const events = history.events ?? [];
   const started = events[0]?.workflowExecutionStartedEventAttributes;
@@ -304,26 +240,14 @@ export function readVerifyHistory(history: History): HandVerify | null {
   };
 }
 
-/** Lifecycle endings that leave the finding for a hand verify: still `fixing`, or cancelled by one. */
 const LEFT_FOR_A_HAND_VERIFY = new Set(['unverifiable', 'merge-timeout', 'deploy-timeout', 'verify-failed', 'canceled']);
 const VERIFY_ENDINGS = new Set(['resolved', 'reopened', 'confirmed']);
 
-/** Whether a run's finding can be finished by a hand verify: approved, and its run ended short of a verify of its own. */
 function leftForAHandVerify(facts: RunFacts): boolean {
   if (facts.verdict?.status !== 'approved' || !facts.closedAt) return false;
-  // A verdict-only run: its fix, if any, ran outside it.
   return facts.outcome === 'verdict' || LEFT_FOR_A_HAND_VERIFY.has(facts.outcome);
 }
 
-/**
- * Every run's facts, with the hand verify that finished it folded in. A hand
- * verify belongs to the newest approved run of its finding whose verdict came
- * before it. A run the CLI cancelled takes the newest one before its close,
- * since the cancel follows the verify; a run that ended earlier takes the
- * first one after it closed. A run that ended on its own verify, or is still
- * open, is left as it is. The run takes the verify's outcome and time, and its
- * PR and deployment when the run never had a PR.
- */
 export function applyHandVerifies(runs: RunFacts[], verifies: HandVerify[]): RunFacts[] {
   const picked = new Map<RunFacts, HandVerify>();
   for (const v of verifies) {
@@ -354,16 +278,6 @@ export function applyHandVerifies(runs: RunFacts[], verifies: HandVerify[]): Run
   });
 }
 
-/**
- * One report row: the run's history and GitHub's answers in, minutes out. Null
- * for a run that never received a verdict, which the report leaves out.
- * `facts` defaults to the history's own; pass {@link applyHandVerifies}'s to
- * count a hand verify.
- *
- * An open approved run with no issue and no PR waits for a fix: its outcome
- * reads `waiting-fix` and the whole days from the approve to `now`, as
- * `waiting-fix 4d`, so a parked run stands out from one in flight.
- */
 export function buildReportRow(
   history: History,
   github: RunGitHub,
@@ -395,25 +309,15 @@ export function buildReportRow(
   };
 }
 
-// ---------------------------------------------------------------------------
-// GitHub's answers, shaped
-// ---------------------------------------------------------------------------
-
 interface GitHubAuthored {
   user?: { type?: string } | null;
   body?: string | null;
 }
 
-/** A person's account, not an app or a bot: GitHub's `type` is `User`. */
 export function isHumanAuthor(item: GitHubAuthored): boolean {
   return item.user?.type === 'User';
 }
 
-/**
- * Human comments on a PR: its conversation comments, its review comments, and
- * its reviews that say something. A bare approval has an empty body and is not
- * a comment.
- */
 export function countHumanComments(
   issueComments: GitHubAuthored[],
   reviewComments: GitHubAuthored[],
@@ -426,7 +330,6 @@ export function countHumanComments(
   );
 }
 
-/** The `created_at` of a deployment's `success` status, the earliest if there are several. */
 export function successAt(statuses: { state?: string; created_at?: string }[]): string | null {
   const times = statuses
     .filter((s) => s.state === 'success' && typeof s.created_at === 'string')
@@ -435,11 +338,6 @@ export function successAt(statuses: { state?: string; created_at?: string }[]): 
   return times[0] ?? null;
 }
 
-/**
- * The cost the Action printed: `claude-code-action` logs its result block, and
- * that block carries `"total_cost_usd": <n>`. The last one in the log is the
- * run's. Null for a log without one.
- */
 export function costFromJobLog(log: string): number | null {
   const matches = [...log.matchAll(/"total_cost_usd":\s*([0-9]+(?:\.[0-9]+)?(?:e-?[0-9]+)?)/g)];
   const last = matches.at(-1);
@@ -453,11 +351,6 @@ export interface ActionRun {
   created_at?: string;
 }
 
-/**
- * The `claude.yml` run an issue triggered: an `issues` run titled as the issue,
- * started at or after it, the earliest. An issue's run carries no issue number,
- * so the title and the time are the match.
- */
 export function pickIssueRun(runs: ActionRun[], issue: { title: string; createdAt: string }): ActionRun | null {
   const candidates = runs
     .filter((r) => r.event === 'issues' && r.display_title === issue.title && (r.created_at ?? '') >= issue.createdAt)
@@ -465,21 +358,13 @@ export function pickIssueRun(runs: ActionRun[], issue: { title: string; createdA
   return candidates[0] ?? null;
 }
 
-/** How {@link readRunGitHub} reads GitHub: `json` for the REST API, `text` for a job log (null when gone). */
 export interface GitHubReader {
   json(pathname: string): Promise<any>;
   text(pathname: string): Promise<string | null>;
 }
 
-/** The Action's workflow file in the site repository. */
 export const ACTION_WORKFLOW = 'claude.yml';
 
-/**
- * GitHub's answers for one run, each read only when the history says the step
- * was reached. A cost read that fails (a token without Actions read, a log
- * GitHub has expired) leaves the cost null and says why in `costNote`; every
- * other failure throws.
- */
 export async function readRunGitHub(
   facts: RunFacts,
   reader: GitHubReader,
@@ -553,11 +438,6 @@ async function readActionCost(
   return total;
 }
 
-// ---------------------------------------------------------------------------
-// The table
-// ---------------------------------------------------------------------------
-
-/** The middle value, or the mean of the two middle values. Null for an empty list. */
 export function median(values: number[]): number | null {
   if (values.length === 0) return null;
   const sorted = [...values].sort((a, b) => a - b);
@@ -567,13 +447,8 @@ export function median(values: number[]): number | null {
 
 export interface ReportFooter {
   rows: number;
-  /** The median total over the rows that reached the verify, and how many did. */
   medianTotal: number | null;
   totalRows: number;
-  /**
-   * The median of human comments plus two, the approve and the merge, over the
-   * rows whose PR merged, and how many did.
-   */
   medianHumanActions: number | null;
   mergedRows: number;
 }
@@ -606,7 +481,6 @@ function formatLocal(iso: string, timeZone: string): string {
     hour12: false,
   }).formatToParts(new Date(iso));
   const get = (type: string) => parts.find((p) => p.type === type)?.value ?? '';
-  // `en-CA` writes midnight as 24 in some runtimes.
   const hour = get('hour') === '24' ? '00' : get('hour');
   return `${get('year')}-${get('month')}-${get('day')} ${hour}:${get('minute')}`;
 }
@@ -642,7 +516,6 @@ function footerLine(footer: ReportFooter): string {
 const LEGEND =
   'Minutes from the previous step: approve to issue, issue to PR, PR to merge, merge to deploy, deploy to resolved. Total is approve to resolved. A fix child has no issue: its PR is approve to PR. Approve is local time; cost is USD.';
 
-/** The report as text: aligned columns, or a markdown table with `markdown`. */
 export function renderFindingReport(rows: ReportRow[], opts: { markdown: boolean; timeZone: string }): string {
   const body = rows.map((r) => cells(r, opts.timeZone));
   const footer = footerLine(reportFooter(rows));

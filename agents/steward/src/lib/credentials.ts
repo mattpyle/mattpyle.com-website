@@ -3,17 +3,6 @@ import { sampleActionUsage } from './action-usage.js';
 import { healthCheckSlug } from './run-health.js';
 import type { CredentialSpec, RotateTarget } from './credential-rotate.js';
 
-/**
- * Steward's credentials for `steward credential rotate`: one row per
- * credential, and the values that make the generic runner (`credential-rotate.ts`)
- * rotate Steward's rather than anyone else's.
- *
- * A third credential is one row here and, if its check is new, one function in
- * {@link STEWARD_VERIFIERS}. The runner and its real dependencies
- * (`credential-rotate-deps.ts`) name nothing of Steward's.
- */
-
-/** Where a Steward credential lives: the Railway service that reads it and the 1Password vault that holds it. */
 export const STEWARD_TARGET: RotateTarget = {
   railwayProject: 'mattpyle.com-website',
   railwayService: 'steward-audit-worker',
@@ -70,17 +59,10 @@ export function credentialNames(): string[] {
   return Object.keys(CREDENTIALS);
 }
 
-/**
- * What each `verify` key in the table does with the new value. A verifier throws
- * on failure and returns on success; the runner retries it for two minutes,
- * because a new key answers Access Denied for its first seconds.
- */
 export const STEWARD_VERIFIERS: Record<string, (value: string) => Promise<void>> = {
-  /** The metrics endpoint answers 200 on the key. `sampleActionUsage` throws with the status otherwise. */
   'action-usage': async (key) => {
     await sampleActionUsage(NAMESPACE, key);
   },
-  /** One `/log` ping to the new base. A log ping records an event and changes no check's state. */
   'ping-base': async (base) => {
     const url = `${base.replace(/\/+$/, '')}/${healthCheckSlug('run-shape')}/log`;
     const res = await fetch(url, { method: 'POST', body: 'steward credential rotate: new ping base verified', signal: AbortSignal.timeout(10_000) });

@@ -25,47 +25,13 @@ import {
   type FindingWorkflowInput,
 } from '../workflows/finding.js';
 
-/**
- * `steward finding fix`, the one fix path: every fix runs inside a
- * `findingWorkflow` started with `stopAfter: 'resolved'` (standalone-fix-closed-pr,
- * decision 1). That run opens the fix issue, waits for the Action's PR, writes
- * `approved` back when the PR closes unmerged, and waits for the merge, the
- * deploy and the verify when it merges, so no fix is left at `fixing` with
- * nothing watching its PR. A site with `auto_fix: true` needs none of this
- * after its verdict; this is the path for the rest, and for a retry.
- *
- * {@link requestFix} finds or makes that run and sends it `fix`:
- *
- * 1. An open `'resolved'` run is used as it is.
- * 2. Otherwise the finding file decides. `approved` is fixable. `fixing` whose
- *    PR closed unmerged is first returned to `approved` with the lifecycle's own
- *    write. Anything else is refused with the reason.
- * 3. An open run that stops at `'verdict'` gives way: it is cancelled, as the
- *    adoption batch cancelled the backlog's, and a `'resolved'` run replaces it.
- * 4. A new run gets the file's verdict with source `file`, so it writes nothing.
- * 5. `fix` is sent only once the run reports `waiting-fix`, so it never races
- *    the verdict (finding-early-fix-signal). A run parked after its fix PR
- *    takes it at once, for a new attempt in the same run.
- * 6. The request is the `request-fix` Update, not the `fix`
- *    Signal: a run that refuses it says why, and {@link FixRefused} carries
- *    that sentence. The Signal stays in the workflow for older callers.
- *
- * {@link followFix} only watches the run's state.
- */
-
 export interface FindingFixDeps {
   client: Client;
-  /** `owner/name` of the findings repository. */
   repo: string;
-  /** The task queue `findingWorkflow` runs on. */
   taskQueue: string;
-  /** The site's production origin, or undefined for a site Steward knows none for. */
   origin: string | undefined;
-  /** The finding file, its text and its parsed frontmatter, from the findings repository. */
   readFinding: (path: string) => Promise<{ text: string; data: Record<string, unknown> }>;
-  /** Where the fixer's PR stands on GitHub. */
   readPr: (prUrl: string) => Promise<'open' | 'merged' | 'closed'>;
-  /** `writeFindingReturned`: `status: approved` back, with the closed PR named. */
   returnFinding: (input: {
     repo: string;
     site: string;
@@ -75,25 +41,13 @@ export interface FindingFixDeps {
     prUrl: string;
     at: string;
   }) => Promise<{ commitSha: string | null }>;
-  /** One line of operator output. */
   say: (line: string) => void;
-  /** Who asks: the CLI, or the console's Fix. Default `cli`. */
   source?: 'cli' | 'console';
-  /** How long to wait for a run to reach `waiting-fix`. */
   waitMs?: number;
   pollMs?: number;
 }
 
-/**
- * What `steward finding approve` prints after an approved verdict on a run that
- * may stay open. The run reads the site's stop point, its `auto_fix` flag and
- * the fixer's gate itself, after it answers, so this line says what
- * may happen, not what will. `autoFix` is the flag as the CLI read it at the
- * approve: with it the run starts the fix child on its own when the gate
- * accepts the finding, and without it the run waits at `waiting-fix`.
- */
 export function approvedNextStep(key: string, autoFix: boolean): string {
-  // The run measures the checks on production first.
   const first =
     'The run reads the site\'s settings now and may go on: it measures the checks on production first, and resolves the finding with no fix if all pass.';
   return autoFix
@@ -101,7 +55,6 @@ export function approvedNextStep(key: string, autoFix: boolean): string {
     : `${first} Otherwise it waits for \`steward finding fix ${key}\`.`;
 }
 
-/** A refusal the operator can act on; the CLI prints the message alone. */
 export class FixRefused extends Error {
   constructor(message: string) {
     super(message);
@@ -111,22 +64,12 @@ export class FixRefused extends Error {
 
 export interface FixRequested {
   lifecycle: WorkflowHandle;
-  /** True when this call started the lifecycle run. */
   started: boolean;
-  /** The closed PR when this call returned the finding from `fixing`. */
   returnedFrom: string | null;
-  /** True when an open run that stopped at the verdict was cancelled for it. */
   replacedVerdictRun: boolean;
-  /** The run's `fixAttempts` before the signal, so {@link followFix} knows the new attempt. */
   priorAttempts: number;
-  /**
-   * The run's issue before the signal. On a worker that sets no
-   * `issueAttempt`, an unchanged URL is the last attempt's issue.
-   */
   priorIssueUrl: string | null;
-  /** The run's PR before the signal, so the last attempt's is never taken for this one's. */
   priorPrUrl?: string | null;
-  /** The run's fix child before the signal, so the last attempt's is never reported for this one's. */
   priorFixWorkflowId?: string | null;
 }
 
@@ -141,7 +84,6 @@ async function describeOpen(handle: WorkflowHandle): Promise<boolean> {
   }
 }
 
-/** The run's state, retried while a just-started run has no worker answer yet. */
 async function queryState(handle: WorkflowHandle, deadline: number, pollMs: number): Promise<FindingState> {
   for (;;) {
     try {
@@ -153,20 +95,12 @@ async function queryState(handle: WorkflowHandle, deadline: number, pollMs: numb
   }
 }
 
-/**
- * The file's `verdict_at` as ISO 8601. An unquoted timestamp parses as a
- * `Date`; a missing or unreadable one falls back to now.
- */
 function verdictAt(value: unknown): string {
   if (typeof value === 'string' && value) return value;
   if (value instanceof Date && !Number.isNaN(value.getTime())) return value.toISOString();
   return new Date().toISOString();
 }
 
-/**
- * The file's case for a finding with no lifecycle run: fixable as it stands,
- * fixable after its closed PR returns it, or refused.
- */
 async function prepareFromFile(deps: FindingFixDeps, site: string, key: string): Promise<{ verdict: FindingVerdict; returnedFrom: string | null }> {
   const path = findingPath(site, key);
   let finding = await deps.readFinding(path);
@@ -196,8 +130,6 @@ async function prepareFromFile(deps: FindingFixDeps, site: string, key: string):
     data = finding.data;
   }
 
-  // `openFixIssue`'s own gate, run here first: a finding it would refuse never
-  // starts a run that is left open waiting for a fix that cannot start.
   const refusal = fixRefusal(data, parseFindingBody(finding.text));
   if (refusal) throw new FixRefused(`${key} does not go to the fixer: ${refusal}.`);
   const verdict: FindingVerdict = {
@@ -236,8 +168,6 @@ export async function requestFix(deps: FindingFixDeps, site: string, key: string
     returnedFrom = prepared.returnedFrom;
 
     if (verdictRun) {
-      // The adoption batch's rule: a run that stops at the verdict gives way to
-      // one that runs the lifecycle. The file holds the verdict, so nothing is lost.
       await verdictRun.cancel();
       await verdictRun.result().catch(() => undefined);
       deps.say(`cancelled ${id}: it stopped at the verdict, and a lifecycle run replaces it`);
@@ -255,9 +185,6 @@ export async function requestFix(deps: FindingFixDeps, site: string, key: string
       origin: deps.origin,
     };
     try {
-      // ALLOW_DUPLICATE, unlike Argus's FAILED_ONLY: the file was just read as
-      // approved, so a completed run before this one is history, not a decision
-      // to protect.
       lifecycle = await deps.client.workflow.start('findingWorkflow', {
         workflowId: id,
         taskQueue: deps.taskQueue,
@@ -267,7 +194,6 @@ export async function requestFix(deps: FindingFixDeps, site: string, key: string
       started = true;
     } catch (err) {
       if (!(err instanceof WorkflowExecutionAlreadyStartedError)) throw err;
-      // Another caller started one between the read and the start.
       lifecycle = deps.client.workflow.getHandle(id);
     }
     await lifecycle.signal(verdictSignal, prepared.verdict);
@@ -276,7 +202,6 @@ export async function requestFix(deps: FindingFixDeps, site: string, key: string
 
   const deadline = Date.now() + waitMs;
   let state = await queryState(lifecycle, deadline, pollMs);
-  // `reading-settings` and `measuring` are the run at its verdict; the loop below waits them out.
   if (
     state.step !== 'waiting-verdict' &&
     state.step !== 'reading-settings' &&
@@ -287,22 +212,18 @@ export async function requestFix(deps: FindingFixDeps, site: string, key: string
     throw new FixRefused(`${id} is ${state.step}, not waiting for a fix.`);
   }
   if (!state.verdict && !started) {
-    // An open lifecycle run with no verdict yet, though the file holds one:
-    // the file's verdict is the run's to take.
     const prepared = await prepareFromFile(deps, site, key);
     returnedFrom = prepared.returnedFrom;
     await lifecycle.signal(verdictSignal, prepared.verdict);
   }
   while (state.step !== 'waiting-fix' && state.step !== 'parked') {
     if (state.step === 'done' && state.verdict?.status === 'approved' && state.verdictMeasure) {
-      // Every check passed at the verdict, and the run resolved the finding.
       throw new FixRefused(`${id} resolved the finding at its verdict (${state.verdictMeasure}), so there is nothing to fix.`);
     }
     if (state.step === 'done' || state.verdict?.status === 'rejected') {
       throw new FixRefused(`${id} has a rejected verdict, so there is nothing to fix.`);
     }
     if ((state.fixAttempts ?? 0) > 0) {
-      // `auto_fix`: the verdict started the first attempt with no signal.
       throw new FixRefused(`${id} is ${state.step}: the site's auto_fix started the fix. \`steward finding status\` shows it.`);
     }
     if (Date.now() > deadline) {
@@ -335,43 +256,12 @@ export async function requestFix(deps: FindingFixDeps, site: string, key: string
 
 export interface FixFollowed {
   issueUrl: string | null;
-  /** Null only when `queued` or `running` is set. */
   prUrl: string | null;
-  /**
-   * The fix child still running at the wait's end, with its ID. Not a
-   * failure: the base check can wait three days for a green `master`, and Work
-   * up to three hours. `steward finding status` follows it from here.
-   */
   running?: { fixWorkflowId: string };
-  /**
-   * True when the attempt sat at `waiting-slot` past the grace period: another
-   * fix on the same path is in flight, and this one opens its issue once that
-   * fix is live. `steward finding status` names the path and the fix.
-   */
   queued?: boolean;
-  /**
-   * True when the run holds this attempt's PR at `fixing`: the PR is open and
-   * `writeFindingFix` is still writing its record, which can retry for days.
-   * The run waits for the merge once the write lands.
-   */
   recording?: boolean;
 }
 
-/**
- * Watches the attempt the signal started, from the lifecycle run's own state:
- * reports the issue once it is open, and returns when the PR is. The attempt is
- * told from an earlier one by the run's `fixAttempts`, so no clock is compared.
- * An attempt that fails back to `waiting-fix` throws its `lastFixError`.
- *
- * The default wait outlasts the run's own 60-minute PR wait, so the run's
- * verdict on a missing PR is the one the operator sees.
- *
- * An attempt at `waiting-slot` is in progress: most slots are granted within a
- * second. One still waiting after `slotGraceMs` is queued behind another fix
- * on the same path, which can take hours, so it returns `queued` rather than
- * holding the terminal. The run's `prUrl` there is the last attempt's, never
- * this one's.
- */
 export async function followFix(
   requested: FixRequested,
   onIssue: (issueUrl: string, commented: boolean) => void,
@@ -389,8 +279,6 @@ export async function followFix(
   for (;;) {
     const state = await queryState(requested.lifecycle, deadline, pollMs);
     if ((state.fixAttempts ?? 0) > requested.priorAttempts) {
-      // A new attempt can comment on the same issue, so the
-      // attempt that last posted to it tells this attempt's issue from the last.
       const ours =
         state.issueAttempt === undefined
           ? state.issueUrl !== requested.priorIssueUrl
@@ -399,13 +287,11 @@ export async function followFix(
         reported = state.issueUrl;
         onIssue(state.issueUrl, state.issueCommented === true);
       }
-      // The fix child of this attempt, once the run names a new one.
       const child = state.fixWorkflowId ?? null;
       if (child && child !== (requested.priorFixWorkflowId ?? null) && child !== reportedChild) {
         reportedChild = child;
         opts.onChild?.(child);
       }
-      // Back at the fix wait with no error: the PR opened, and has closed since.
       if (state.step === 'waiting-fix' && state.lastFixError) {
         throw new Error(`The fix failed: ${state.lastFixError}`);
       }
@@ -415,7 +301,6 @@ export async function followFix(
         await sleep(pollMs);
         continue;
       }
-      // The fix child's attempt parked with no pull request: `state.prUrl` can be an earlier attempt's.
       if (state.step === 'parked' && state.parked?.stage === 'fix') {
         const notice = state.parked.noticeUrl ? ` Its notice: ${state.parked.noticeUrl}.` : '';
         throw new Error(`The fix parked (${state.parked.kind}): ${state.parked.reason}${notice} The fix child was ${state.fixWorkflowId ?? 'not named'}.`);
@@ -424,13 +309,11 @@ export async function followFix(
         if (!state.prUrl) throw new Error(`${id} is ${state.step} with no PR.`);
         return { issueUrl: state.issueUrl ?? null, prUrl: state.prUrl };
       }
-      // This attempt's PR, known before its record is written.
       if (state.prUrl && state.prUrl !== (requested.priorPrUrl ?? null)) {
         return { issueUrl: state.issueUrl ?? null, prUrl: state.prUrl, recording: true };
       }
     }
     if (Date.now() > deadline) {
-      // This attempt's child is still at work: a state, not a failure.
       const child = state.fixWorkflowId ?? null;
       if ((state.fixAttempts ?? 0) > requested.priorAttempts && state.step === 'fixing' && child && child !== (requested.priorFixWorkflowId ?? null)) {
         return { issueUrl: null, prUrl: null, running: { fixWorkflowId: child } };

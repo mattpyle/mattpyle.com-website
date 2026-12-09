@@ -3,9 +3,6 @@ import { McpServer, ResourceTemplate } from '@modelcontextprotocol/sdk/server/mc
 import { WorkflowNotFoundError, type Client, type WorkflowHandle } from '@temporalio/client';
 import { z } from 'zod';
 import { QUEUE_AUDIT } from '../config.js';
-// The per-tier budgets and the ID scheme come from the wire contract, which the
-// public endpoint reads too — one copy, so the local server and the hosted one
-// cannot start the same workflow with different budgets.
 import {
   auditWorkflowIdFor,
   DEEP_BUDGET_SECONDS,
@@ -24,46 +21,14 @@ import {
   type AuditTier,
 } from '../workflows/audit-site.js';
 
-/**
- * The MCP surface over `auditSiteWorkflow` (hosted-mcp-stage-1 card).
- *
- * One tool and three resources, and no read mirror of the site's own content —
- * that was dropped, because WebMCP and the site's
- * existing agent surfaces already serve it. The product here is the audit.
- *
- * **The shape this exists to prove.** `audit_site` starts a workflow and returns
- * a handle, in milliseconds; the caller polls a resource until the report is
- * there. A deep audit is minutes long, which is longer than any MCP client will
- * hold a tool call open, so the async shape is not a stylistic choice — it is the
- * only shape in which this tool can exist at all. It is also the Temporal story
- * in one artifact: the run survives a worker restart, and the handle keeps
- * answering.
- */
-
 export const SERVER_NAME = 'steward-audit';
 
-/**
- * The auditor's version, not this server's. A client that connects here and a
- * site that sees the traffic are looking at one thing, so they get one number;
- * `AUDIT_VERSION` in the audit library is where it is defined.
- */
 export const SERVER_VERSION = AUDIT_VERSION;
 
-/** `steward://audit/<workflowId>/<view>` — the one URI shape this server serves. */
 function uriFor(workflowId: string, view: 'status' | 'report' | 'summary'): string {
   return `steward://audit/${workflowId}/${view}`;
 }
 
-/**
- * What the status resource serves.
- *
- * Two notions of "how is it going" side by side, deliberately. `execution` is
- * Temporal's own answer — RUNNING, COMPLETED, FAILED, TIMED_OUT — and is the one
- * that can say the run died. `phase` is the workflow's account of itself and is
- * the one that says what it was doing. A poller needs `done` to stop and
- * `succeeded` to know what it stopped on; the rest is for a human reading over
- * its shoulder.
- */
 interface AuditStatus {
   workflowId: string;
   url: string;
@@ -71,41 +36,16 @@ interface AuditStatus {
   execution: string;
   phase: AuditSiteState['phase'] | 'unknown';
   note: string;
-  /**
-   * The run is over, whatever way it ended. **Terminal, not successful**: an
-   * audit that fails is a designed outcome here (one attempt, no retry), so a
-   * `done` that meant COMPLETED alone would leave every failed run's poller
-   * looping until it gave up.
-   */
   done: boolean;
-  /** Whether the run that ended produced a report. Meaningless while `done` is false. */
   succeeded: boolean;
   startedAt?: string;
   finishedAt?: string;
   reportUri: string;
   summaryUri: string;
-  /**
-   * Per-step and per-check detail, from the workflow's own query (stage 3).
-   * Absent when the query could not be answered — a run that ended before it
-   * reported any state.
-   */
   progress?: AuditProgress;
-  /** Present only when the execution ended without a report. */
   error?: string;
 }
 
-/**
- * Why one audit ended without a report, in the words of whatever actually
- * stopped it.
- *
- * A closed execution's failure reaches the client as `WorkflowFailedError:
- * Workflow execution failed`, with the reason buried on `.cause` — the same
- * shape `describeCliError` in cli.ts walks for the operator at the terminal.
- * The innermost specific message is what distinguishes a heartbeat timeout from
- * a wedged Chrome from a refused target, which is the whole point of the
- * activity converting a `BlockedTargetError` into a non-retryable failure with
- * its own text.
- */
 async function failureMessage(handle: WorkflowHandle, execution: string): Promise<string> {
   const GENERIC = ['Workflow execution failed', 'Activity task failed'];
   try {
@@ -122,21 +62,10 @@ async function failureMessage(handle: WorkflowHandle, execution: string): Promis
   return `the audit ended ${execution}`;
 }
 
-/** JSON with a trailing newline, the way every other artifact this project writes is shaped. */
 function json(value: unknown): string {
   return `${JSON.stringify(value, null, 2)}\n`;
 }
 
-/**
- * Reads one execution's state.
- *
- * `describe()` and the query answer different questions and both are asked: a
- * workflow that failed still describes itself, and a query against it may throw.
- * The query is therefore best-effort — its absence is reported as
- * `phase: 'unknown'` rather than turned into a failed resource read, because the
- * caller's real question ("is it done, and did it work") is already answered by
- * `describe()` alone.
- */
 async function readState(
   client: Client,
   workflowId: string,
@@ -187,13 +116,6 @@ async function readState(
   return { status, result: state?.result, handle };
 }
 
-/**
- * The report, or a refusal that says which.
- *
- * A run that is still going gets an error rather than a placeholder document: an
- * agent handed a 200 and a "not ready" object will summarise it as the audit's
- * findings, and an empty finding list reads as a clean site.
- */
 async function readReport(client: Client, workflowId: string): Promise<AuditResult> {
   const { status, result } = await readState(client, workflowId);
   if (result) return result;
@@ -207,31 +129,15 @@ async function readReport(client: Client, workflowId: string): Promise<AuditResu
 
 type AuditView = 'status' | 'report' | 'summary';
 
-/**
- * One document per view, rendered once.
- *
- * Both surfaces go through here — the three resources and the `get_audit` tool —
- * because a tool-only client (claude.ai, Claude desktop, Cowork calls tools but
- * cannot read resources) has to be able to reach exactly what a resource-capable
- * one reads. Two code paths rendering "the same" document is how the two
- * populations end up being told different things about one audit.
- */
 async function readView(client: Client, workflowId: string, view: AuditView): Promise<string> {
   if (view === 'status') {
     const { status } = await readState(client, workflowId);
     return json(status);
   }
-  // A pure function of the document the report view serves — the same rule
-  // `audit-url` writes its three artifacts under. The two renderings cannot
-  // disagree, because there is only one measurement.
   const result = await readReport(client, workflowId);
   return view === 'summary' ? `${renderMarkdownSummary(result)}\n` : json(result);
 }
 
-/**
- * Builds the server. Takes a `Client` rather than making one, so the CLI owns the
- * connection's lifetime and a test can hand in its own.
- */
 export function createAuditMcpServer(client: Client): McpServer {
   const server = new McpServer(
     { name: SERVER_NAME, version: SERVER_VERSION },
@@ -282,8 +188,6 @@ export function createAuditMcpServer(client: Client): McpServer {
         expectedDuration: z.string(),
       },
       annotations: {
-        // It starts a durable run against a third party's origin. Not a read of
-        // this server's own state, and not idempotent: two calls are two audits.
         readOnlyHint: false,
         destructiveHint: false,
         idempotentHint: false,
@@ -304,9 +208,6 @@ export function createAuditMcpServer(client: Client): McpServer {
       const tier: AuditTier = fast === true ? 'fast' : 'deep';
       const workflowId = auditWorkflowIdFor(origin, tier, randomUUID().slice(0, 8));
 
-      // The audit queue, for the workflow task and — through the workflow's own
-      // stubs — every activity it schedules. One queue, so a worker that polls
-      // it can run an audit end to end with nothing else registered.
       await client.workflow.start(auditSiteWorkflow, {
         workflowId,
         taskQueue: QUEUE_AUDIT,
@@ -370,14 +271,8 @@ export function createAuditMcpServer(client: Client): McpServer {
           .optional()
           .describe('Which document to read. Defaults to status, the one that is always readable.'),
       },
-      // Declared here and on the public endpoint, in two copies each true to its own server: this
-      // one serves resources and so carries reportUri and summaryUri, the hosted one carries the
-      // queue half instead. See get-audit-output.ts for why it is one flat object and why the
-      // summary view is the only one wrapped.
       outputSchema: GET_AUDIT_OUTPUT_SHAPE,
       annotations: {
-        // A read of this server's own state, and the same read twice is the same
-        // answer once the run has ended.
         readOnlyHint: true,
         destructiveHint: false,
         idempotentHint: true,
@@ -385,12 +280,8 @@ export function createAuditMcpServer(client: Client): McpServer {
       },
     },
     async ({ workflowId, view }) => {
-      // The same three calls the resources make, so the two surfaces serve one
-      // document each and cannot drift into disagreeing.
       const resolved = view ?? 'status';
       const text = await readView(client, workflowId, resolved);
-      // The structured half is the parse of this same string and nothing else, so the two
-      // renderings cannot disagree. Markdown has no document to parse, so it gets the envelope.
       const structuredContent =
         resolved === 'summary'
           ? { view: 'summary' as const, markdown: text }
@@ -399,10 +290,6 @@ export function createAuditMcpServer(client: Client): McpServer {
     },
   );
 
-  // `list: undefined` on all three: the tool hands back the exact URIs, so a
-  // listing would be a second way to learn something the caller was just told.
-  // Enumerating every audit this desktop has ever run is also not a thing to
-  // serve down a tunnel — they are reports about third parties.
   const template = (view: 'status' | 'report' | 'summary') =>
     new ResourceTemplate(`steward://audit/{workflowId}/${view}`, { list: undefined });
 

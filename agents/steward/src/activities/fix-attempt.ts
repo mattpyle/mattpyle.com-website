@@ -40,62 +40,8 @@ import {
 } from '../lib/fix-attempt.js';
 import { readFinding } from './findings.js';
 
-/**
- * A fix attempt's three activities. `workflows/fix-attempt.ts` runs
- * them: the base check on `steward-findings` ({@link fixBaseCheck}),
- * Work on `steward-fix`, one at a time, then Publish on `steward-findings`.
- *
- * **Work** (`fixWork`) holds the parts that share the clone: prepare, agent,
- * checks, refusals and commit. It clones the site as `fixer`, runs Claude Code
- * on the finding with Steward's model key, runs `npm test` and `npm run check`,
- * refuses what a fix never commits, and writes the commit and its branch
- * through the GitHub API as the App. The App token never reaches git, the disk
- * or a `fixer` process. Work returns the branch, or the outcome that stopped
- * it. No file's content leaves the activity: the commit holds the files.
- *
- * Every ending has a class:
- *
- * 1. Outcomes, returned and never retried: checks failed, refused, no change,
- *    agent failed. The workflow returns them; a person decides what follows.
- * 2. Retried, three attempts: the clone or the install fails, the model API
- *    fails, the worker is lost or stops, the kernel kills the agent or a check.
- * 3. Faults, not retried: the key is missing or refused, `sudo` is refused,
- *    the changes cannot be read.
- *
- * A finding the gate refuses is the outcome `refused` too: a key typed wrong is
- * not a fault of the system, and a fault fails the workflow.
- * 4. A cancel requested by a person: Work cleans up, then ends cancelled.
- *
- * Work runs the loop's gate and opens a pull request ready for review.
- *
- * Work heartbeats `{ part, step }` every five seconds, so Temporal's page for
- * the run names the part that is running. Its result gives each part's time
- * and peak memory, process memory (`anon`) apart from page cache (`file`).
- *
- * Work stops every `fixer` process and removes the clone when it ends, fails
- * or is cancelled. That is safe only because its queue's cap is one and only
- * Work runs as `fixer`; `tests/lib/hosted-worker-registry.test.ts` pins both.
- * The worker runs the same cleanup at start ({@link cleanUpFixer}).
- *
- * **The agent's words**. Work keeps the agent's final message, cut
- * and redacted, and the pull request body carries it after Steward's lines in
- * a fenced block between two markers (`agentSection` in `lib/fix-attempt.ts`).
- * Where an earlier attempt wrote the branch, the body says that attempt ran the
- * agent and its message was not kept. With `baseSha` from the base check, Work
- * clones that commit, parents its commit on it, and tells the agent CI passed
- * both checks on it; without it, Work reads the head as it did before.
- *
- * **Publish** (`fixPublish`) opens the draft pull request for Work's branch,
- * or finds the one already open, so a repeat opens nothing new.
- */
-
 const HEARTBEAT_MS = 5_000;
 
-/**
- * Each part's own bound. Their sum, 59 minutes, sits under Work's 60-minute
- * start-to-close timeout, so a part that runs long ends with its own name
- * first. The agent's bound includes both `look` runs.
- */
 export const PART_BOUNDS_MS = {
   clone: 5 * 60_000,
   install: 10 * 60_000,
@@ -103,47 +49,32 @@ export const PART_BOUNDS_MS = {
   agent: 25 * 60_000,
   check: 8 * 60_000,
 } as const;
-/** The agent is stopped after this long with nothing on its stream. */
 export const AGENT_STALL_MS = 10 * 60_000;
 const SHORT_TIMEOUT_MS = 2 * 60_000;
 
-/** The site's checks, run after the agent's turn on the tree it left. */
 export const FIX_CHECKS: ReadonlyArray<{ command: string; args: string[] }> = [
   { command: 'npm', args: ['test'] },
   { command: 'npm', args: ['run', 'check'] },
 ];
 
-/** The faults Work raises itself. None is retried, and the workflow's policy names each. */
 export const WORK_FAULT_TYPES = ['KeyMissing', 'KeyRejected', 'SudoRefused', 'ChangesUnreadable'] as const;
 
 export interface FixWorkInput {
-  /** `owner/name` of the findings repository. */
   repo: string;
   site: string;
   key: string;
-  /** The workflow's ID, which names the branch. */
   workflowId: string;
-  /** Always true; kept so recorded inputs keep their shape. */
   loop?: true;
-  /** The earlier fix's pull request when this is a new attempt after a merged one. */
   afterPr?: string;
-  /**
-   * The commit the base check found green. Work clones it and writes
-   * its commit on it, and the agent is told CI passed on it. Absent, as on a
-   * Work input an earlier build recorded, Work reads the head of the default
-   * branch itself, as it did before.
-   */
   baseSha?: string;
 }
 
 export interface PullRequestText {
   title: string;
   body: string;
-  /** True for a pull request ready for review. Absent opens a draft, as every Publish input did before the loop's mode. */
   ready?: true;
 }
 
-/** How Work ended. Only `branch` goes on to Publish. */
 export type WorkOutcome =
   | { kind: 'branch'; branch: string; commitSha: string | null; files: string[]; reused: boolean; pr: PullRequestText }
   | { kind: 'checks-failed'; check: string; exitCode: number; timedOut: boolean; tail: string }
@@ -153,7 +84,6 @@ export type WorkOutcome =
 
 export interface FixWorkResult {
   outcome: WorkOutcome;
-  /** The model Work asked for (`STEWARD_FIX_MODEL`). `claude.model` is the one Claude Code reports. */
   model: string;
   claude: {
     exitCode: number;
@@ -163,15 +93,12 @@ export interface FixWorkResult {
     costUsd: number | null;
     finalMessage: string | null;
   } | null;
-  /** Each `npm run look` the agent ran: label, outcome and time. */
   looks: LookRun[];
   checks: FixCheck[];
-  /** Each part's time and its peak memory readings. */
   parts: PartRecord[];
   memoryBefore: MemorySample | null;
   memoryAfter: MemorySample | null;
   isolation: IsolationProbe | null;
-  /** The variable names Claude Code was given as `fixer`. */
   agentEnvNames: string[];
   totalMs: number;
 }
@@ -183,20 +110,16 @@ export interface ShellResult {
   timedOut: boolean;
 }
 
-/** What Work reaches outside itself, so a test can stand in for `sudo` and Claude Code. */
 export interface FixWorkDeps {
   env: NodeJS.ProcessEnv;
   model: string;
-  /** One command as `fixer`, in `cwd` when given, with no key. */
   fixer(command: string, args: string[], opts: { cwd?: string; signal: AbortSignal; timeoutMs: number }): Promise<ShellResult>;
   claude(options: ClaudeRunOptions): Promise<ClaudeOutcome>;
-  /** The container's memory, or null where it has no cgroup v2 files. */
   memory(): Promise<MemorySample | null>;
   workerPid: number;
   now(): number;
 }
 
-/** `sudo` as `fixer`, with no key: the one way Work and the startup cleanup run a command as `fixer`. */
 export async function runAsFixer(
   command: string,
   args: string[],
@@ -210,13 +133,11 @@ export async function runAsFixer(
     });
     return { exitCode: res.exitCode, stdout: res.stdout, output: res.output, timedOut: limit.aborted };
   } catch (err) {
-    // `sudo` could not be started at all, such as on an image without it.
     const message = err instanceof Error ? err.message : String(err);
     return { exitCode: 127, stdout: '', output: message, timedOut: false };
   }
 }
 
-/** The container's cgroup v2 memory, or null. */
 export async function readContainerMemory(): Promise<MemorySample | null> {
   const [current, stat] = await Promise.all([
     fs.readFile('/sys/fs/cgroup/memory.current', 'utf8').catch(() => null),
@@ -244,10 +165,6 @@ export async function fixWork(input: FixWorkInput): Promise<FixWorkResult> {
   return work(input, liveDeps());
 }
 
-/**
- * Work's gate, shared with the base check so both take the same branch. Null
- * when the finding may go on; otherwise the reason, as the outcome `refused` gives it.
- */
 export function fixGateRefusal(
   input: Pick<FixWorkInput, 'key' | 'loop' | 'afterPr'>,
   finding: { data: Record<string, unknown>; text: string },
@@ -257,32 +174,21 @@ export function fixGateRefusal(
   return `${input.key} does not go to the fixer: ${refusal}`;
 }
 
-/**
- * The one CI check the base check reads: the `site` job of `.github/workflows/ci.yml`,
- * which runs `npm test` and `npm run check` on every push to `master`. A test
- * fails when the job's name there and this value differ.
- */
 export const BASE_CHECK_NAME = 'Site tests & astro check';
 
-/** The base check's two retryable failures. The workflow reads them by type. */
 export const BASE_RED = 'BaseRed';
 export const BASE_NOT_KNOWN = 'BaseNotKnown';
 
 export interface FixBaseCheckInput {
-  /** `owner/name` of the findings repository. */
   repo: string;
   site: string;
   key: string;
-  /** Always true; kept so recorded inputs keep their shape. */
   loop?: true;
-  /** As Work's: the earlier fix's pull request. */
   afterPr?: string;
 }
 
-/** The commit CI passed, or the gate's refusal. */
 export type FixBaseCheckResult = { kind: 'green'; sha: string } | { kind: 'refused'; reason: string };
 
-/** A `BaseRed` failure's details: the red check on the head of `master`. */
 export interface BaseRedDetails {
   check: string;
   sha: string;
@@ -290,10 +196,8 @@ export interface BaseRedDetails {
   url: string | null;
 }
 
-/** A `BaseNotKnown` failure's details: what the read found instead of a result. */
 export interface BaseNotKnownDetails {
   sha: string;
-  /** The run's status, or null when the commit has no run of the check. */
   status: string | null;
   conclusion: string | null;
 }
@@ -305,24 +209,6 @@ interface CheckRunRead {
   html_url?: string | null;
 }
 
-/**
- * The base check: whether CI passed on the head of
- * `master`, before Work runs. It runs Work's gate first ({@link fixGateRefusal}),
- * so a finding the gate refuses never waits on `master`. Then it reads the head
- * commit, and that commit's latest run of {@link BASE_CHECK_NAME} in one request
- * by name (`filter=latest`, so a re-run of the job is the answer). No other
- * check counts.
- *
- * 1. `success`: the commit. Work clones it and writes its commit on it.
- * 2. `failure` or `timed_out`: a retryable `BaseRed`, with the check and commit.
- * 3. A run that is not completed, any other conclusion, or no run at all: a
- *    retryable `BaseNotKnown`, with the state and the commit.
- *
- * The workflow's retry policy is the wait: a fixed ten minutes for up to three
- * days (`FIX_BASE_CHECK_OPTIONS`). A credential GitHub refuses is thrown
- * non-retryable by `gh`, and ends the wait at once. The read is about three
- * requests and lasts seconds, so it sends no heartbeat.
- */
 export async function fixBaseCheck(input: FixBaseCheckInput): Promise<FixBaseCheckResult> {
   const finding = await readFinding(input.repo, findingPath(input.site, input.key));
   const refusal = fixGateRefusal(input, finding);
@@ -368,12 +254,6 @@ function retry(type: string, message: string): ApplicationFailure {
   return ApplicationFailure.create({ type, message, nonRetryable: false });
 }
 
-/**
- * What Work throws once its signal has aborted, after the cleanup. A cancel a
- * person requested ends the activity cancelled. A worker that is stopping
- * (a deploy, a restart) or an attempt the server timed out is a retry: the
- * attempt failed, and the next one starts again from Prepare.
- */
 function stopped(signal: AbortSignal): Error {
   const details = Context.current().cancellationDetails;
   if (details?.cancelRequested) return new CancelledFailure('cancelled by request');
@@ -381,7 +261,6 @@ function stopped(signal: AbortSignal): Error {
   return retry('WorkStopped', `Work stopped before it finished (${reason}); the next attempt starts again.`);
 }
 
-/** Work with its dependencies given. Exported for the tests. */
 export async function work(input: FixWorkInput, deps: FixWorkDeps): Promise<FixWorkResult> {
   const ctx = Context.current();
   const signal = ctx.cancellationSignal;
@@ -415,7 +294,6 @@ export async function work(input: FixWorkInput, deps: FixWorkDeps): Promise<FixW
   const asFixer = (command: string, args: string[], opts: { cwd?: string; timeoutMs?: number } = {}) =>
     deps.fixer(command, args, { cwd: opts.cwd, signal, timeoutMs: opts.timeoutMs ?? SHORT_TIMEOUT_MS });
   const tail = (output: string) => checkOutputTail(output, deps.env, redactFixSecrets);
-  /** A step of Prepare: a non-zero exit is a retry, since a clone or an install can fail for a moment. */
   const prepareStep = async (what: string, type: string, res: Promise<ShellResult>): Promise<void> => {
     const done = await res;
     if (signal.aborted) throw stopped(signal);
@@ -448,14 +326,12 @@ export async function work(input: FixWorkInput, deps: FixWorkDeps): Promise<FixW
 
   let sudoWorks = false;
   try {
-    // --- Prepare -----------------------------------------------------------
     enter('prepare', 'reading the finding');
     const finding = await readFinding(input.repo, findingPath(input.site, input.key));
     const refusal = fixGateRefusal(input, finding);
     if (refusal) return await finish({ kind: 'refused', reason: refusal });
     const keyShort = typeof finding.data.key_short === 'string' ? finding.data.key_short : null;
     const title = fixPrTitle(finding.text);
-    // `agent` is the agent's final message, or null where an earlier attempt ran the agent.
     const pr = (files: string[], agent: string | null | 'reused'): PullRequestText => {
       const account: AgentAccount = agent === 'reused' ? { kind: 'reused' } : { kind: 'message', text: agent };
       const facts = { key: input.key, keyShort, workflowId: input.workflowId, files, agent: account };
@@ -468,8 +344,6 @@ export async function work(input: FixWorkInput, deps: FixWorkDeps): Promise<FixW
       throw err;
     });
     if (pushed) {
-      // An earlier attempt wrote the branch and stopped before it returned.
-      // Its checks passed and its refusals held, or it would not have written it.
       log.info({ activity: 'fixWork', key: input.key, branch }, 'fix work: an earlier attempt wrote the branch');
       const earlier = await commitFilePaths(pushed);
       return await finish({ kind: 'branch', branch, commitSha: pushed, files: earlier, reused: true, pr: pr(earlier, 'reused') });
@@ -490,14 +364,12 @@ export async function work(input: FixWorkInput, deps: FixWorkDeps): Promise<FixW
     isolation = parseIsolationProbe((await asFixer('node', ['-e', isolationProbeScript(deps.workerPid)])).stdout);
     log.info({ activity: 'fixWork', key: input.key, isolation }, 'fix work: what fixer can read');
 
-    // The base check's commit when it ran; otherwise the head, read here as before.
     const baseSha = input.baseSha ?? (await branchSha(await defaultBranch()));
     const dir = FIX_WORKDIR;
     at('cloning');
     const clone = PART_BOUNDS_MS.clone;
     await prepareStep('mkdir', 'CloneFailed', asFixer('mkdir', ['-m', '700', dir]));
     await prepareStep('git init', 'CloneFailed', asFixer('git', ['init', '-q'], { cwd: dir }));
-    // `npm ci` sets the executable bit on a script, and git would list the mode as a change.
     await prepareStep('git config', 'CloneFailed', asFixer('git', ['config', 'core.fileMode', 'false'], { cwd: dir }));
     await prepareStep('git remote add', 'CloneFailed', asFixer('git', ['remote', 'add', 'origin', `https://github.com/${GITHUB_REPO}.git`], { cwd: dir }));
     await prepareStep('git fetch', 'CloneFailed', asFixer('git', ['fetch', '-q', '--depth', '1', 'origin', baseSha], { cwd: dir, timeoutMs: clone }));
@@ -508,9 +380,7 @@ export async function work(input: FixWorkInput, deps: FixWorkDeps): Promise<FixW
     await prepareStep('npx astro sync', 'InstallFailed', asFixer('npx', ['astro', 'sync'], { cwd: dir, timeoutMs: PART_BOUNDS_MS.sync }));
     await sample();
 
-    // --- Agent -------------------------------------------------------------
     enter('agent', 'claude -p: starting');
-    // Claude Code, as `fixer`, holds Steward's model key for its whole run.
     const agentEnv = fixerSudoEnv(deps.env, { key: true });
     agentEnvNames = Object.keys(agentEnv).sort();
     const run = await deps.claude({
@@ -531,10 +401,6 @@ export async function work(input: FixWorkInput, deps: FixWorkDeps): Promise<FixW
         step = `claude -p: ${redactFixSecrets(activity, deps.env)}`;
       },
     });
-    // The model key's life ends with the agent part. A process the agent
-    // started inherits the key and can outlive it: through the checks, holding
-    // a server or a browser open, or swapping a changed file for a link
-    // between `test -L` and `cat`. Stop them all before anything reads the tree.
     at('stopping what the agent started');
     await stopFixerProcesses(deps.fixer);
     const finalMessage = run.state.finalMessage ? tail(run.state.finalMessage).slice(0, FINAL_MESSAGE_MAX) : null;
@@ -568,7 +434,6 @@ export async function work(input: FixWorkInput, deps: FixWorkDeps): Promise<FixW
     const changes = parsePorcelainZ(status.stdout);
     if (changes.length === 0) return await finish({ kind: 'no-change', finalMessage });
 
-    // --- Checks ------------------------------------------------------------
     for (const check of FIX_CHECKS) {
       const command = [check.command, ...check.args].join(' ');
       if (meter.part === 'checks') at(command);
@@ -579,9 +444,6 @@ export async function work(input: FixWorkInput, deps: FixWorkDeps): Promise<FixW
       checks.push({ command, exitCode: res.exitCode, durationMs: deps.now() - began, timedOut: res.timedOut });
       await sample();
       if ((res.exitCode === -1 || res.exitCode === 137) && !res.timedOut) {
-        // Killed by a signal nobody here sent: the kernel, when the container
-        // runs out of memory. The memory case the three attempts exist for,
-        // not a check the agent's change failed.
         throw retry('CheckKilled', `${command} was killed (exit ${res.exitCode}), as the kernel does when the container runs out of memory.`);
       }
       if (res.exitCode !== 0) {
@@ -589,14 +451,11 @@ export async function work(input: FixWorkInput, deps: FixWorkDeps): Promise<FixW
       }
     }
 
-    // --- Refusals ----------------------------------------------------------
-    // Run on the tree the checks passed, so what is committed is what was checked.
     enter('refusals', 'reading the changed files');
     const unsupported = unsupportedChange(changes);
     if (unsupported) return await finish({ kind: 'refused', reason: unsupported });
     const files: Array<{ path: string; text: string }> = [];
     for (const change of changes) {
-      // `cat` follows a link, and the target's text would reach a public pull request.
       const link = await asFixer('test', ['-L', change.path], { cwd: dir });
       if (signal.aborted) throw stopped(signal);
       if (link.exitCode === 0) return await finish({ kind: 'refused', reason: `${change.path} is a symbolic link` });
@@ -604,7 +463,6 @@ export async function work(input: FixWorkInput, deps: FixWorkDeps): Promise<FixW
       if (signal.aborted) throw stopped(signal);
       if (read.exitCode !== 0) throw fault('ChangesUnreadable', `reading ${change.path} failed as fixer (exit ${read.exitCode}):\n${tail(read.output)}`);
       if (read.stdout.includes('\0')) return await finish({ kind: 'refused', reason: `${change.path} is binary` });
-      // Compared here as node, so the value never reaches a message, a log line or a heartbeat.
       if (read.stdout.includes(key) || change.path.includes(key)) {
         const named = change.path.includes(key) ? 'a changed path' : change.path;
         return await finish({ kind: 'refused', reason: `${named} contains Steward's model key` });
@@ -612,7 +470,6 @@ export async function work(input: FixWorkInput, deps: FixWorkDeps): Promise<FixW
       files.push({ path: change.path, text: read.stdout });
     }
 
-    // --- Commit ------------------------------------------------------------
     enter('commit', 'committing through the API');
     const paths = files.map((file) => file.path);
     const commitSha = await commitFiles({
@@ -635,28 +492,15 @@ export async function work(input: FixWorkInput, deps: FixWorkDeps): Promise<FixW
   }
 }
 
-/**
- * Stops every `fixer` process and removes the clone. A killed `sudo` does not
- * pass SIGKILL on, and `node` cannot signal `fixer`'s processes, so `fixer`
- * signals them itself. Safe because Work is the only `fixer` work on the
- * worker and its queue runs one attempt at a time.
- */
 async function cleanUp(fixer: FixWorkDeps['fixer']): Promise<void> {
   await stopFixerProcesses(fixer);
   await fixer('rm', ['-rf', FIX_WORKDIR], { signal: new AbortController().signal, timeoutMs: SHORT_TIMEOUT_MS });
 }
 
-/** Stops every `fixer` process, the one that sends the signal included. */
 async function stopFixerProcesses(fixer: FixWorkDeps['fixer']): Promise<void> {
-  // Its own signal: this runs after a cancellation too.
   await fixer('node', ['-e', "try { process.kill(-1, 'SIGKILL') } catch {}"], { signal: new AbortController().signal, timeoutMs: SHORT_TIMEOUT_MS });
 }
 
-/**
- * The worker's cleanup at start, before the fix queue polls: a worker process
- * that died can leave Claude Code running as `fixer`, holding the model key.
- * On a machine with no `fixer` user, `sudo` refuses and nothing happens.
- */
 export async function cleanUpFixer(fixer: FixWorkDeps['fixer'] = runAsFixer): Promise<'cleaned' | 'no fixer user'> {
   const probe = await fixer('true', [], { signal: new AbortController().signal, timeoutMs: SHORT_TIMEOUT_MS });
   if (probe.exitCode !== 0) return 'no fixer user';
@@ -669,16 +513,6 @@ export interface FixPublishInput {
   pr: PullRequestText;
 }
 
-/**
- * Publish: opens the pull request for Work's branch, a draft unless Work marked
- * the text `ready` (the loop's mode), or returns the one already open against
- * it (`openOrUpdatePr`), so a repeat opens nothing new.
- * Every GitHub request takes the installation token through `github.ts`, which
- * mints a new one five minutes before the cached one expires and once more on
- * a 401, so an attempt in the slow phase never uses a stale token. A rate limit
- * (a 429, or a 403 that says so) is retried; any other 401, 403, 404 or 422 is
- * non-retryable, and the workflow names it "publish refused".
- */
 export async function fixPublish(input: FixPublishInput): Promise<{ prUrl: string }> {
   const prUrl = await openOrUpdatePr({
     branch: input.branch,

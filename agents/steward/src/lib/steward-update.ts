@@ -1,22 +1,5 @@
 import type { Client } from '@temporalio/client';
 
-/**
- * `steward update`: pull `master` and restart the local worker, refusing while
- * a fix is in flight.
- *
- * After a Steward merge the local worker holds old code until it restarts, and
- * a restart kills whatever activity it is running. The activity that matters is
- * `runFixer`, which has one attempt: killed mid-run, the fix fails. So the
- * command checks for a pending `steward-heavy` activity before it changes
- * anything, and every other step follows from that order.
- *
- * Everything that touches git, Temporal, the process table or npm is injected
- * ({@link UpdateDeps}), so the refusals are unit tests against fakes. The
- * orchestration here decides; `cli.ts` wires the real calls and then starts the
- * stack.
- */
-
-/** Thrown for every refusal, so the CLI prints the message and exits 1. */
 export class UpdateRefused extends Error {
   constructor(message: string) {
     super(message);
@@ -24,17 +7,8 @@ export class UpdateRefused extends Error {
   }
 }
 
-/**
- * The activity types a workflow schedules on `steward-heavy`: the local worker
- * is the only poller, so a restart interrupts them. Kept as a list rather than
- * read from the workflows, because a pending activity does not say which queue it
- * was scheduled on. `tests/lib/steward-update.test.ts` reads the workflow sources
- * and fails when this list and their `steward-heavy` activity proxies disagree.
- */
 export const HEAVY_ACTIVITY_TYPES: ReadonlySet<string> = new Set([
-  // reviewPost
   'buildAndAuditDraft',
-  // fixFindingWorkflow, the frozen custom fixer
   'readFinding',
   'generateHandoff',
   'generateVerifyBlock',
@@ -47,24 +21,14 @@ export const HEAVY_ACTIVITY_TYPES: ReadonlySet<string> = new Set([
   'awaitPreviewDeploy',
 ]);
 
-/** One running workflow that holds a pending `steward-heavy` activity. */
 export interface BusyWorkflow {
   workflowId: string;
   workflowType: string;
   activityType: string;
 }
 
-/** The slice of `Client` that {@link findBusyWorkflows} uses, so a test passes a fake. */
 export type ListingClient = Pick<Client, 'workflow'>;
 
-/**
- * Every running workflow with a pending activity whose type is in
- * {@link HEAVY_ACTIVITY_TYPES}, one row per such workflow.
- *
- * `describe()` per running workflow rather than a visibility query: pending
- * activities are not a search attribute. The namespace has a handful of running
- * workflows at a time (parked reviews, open finding runs), so the loop is short.
- */
 export async function findBusyWorkflows(client: ListingClient): Promise<BusyWorkflow[]> {
   const busy: BusyWorkflow[] = [];
   for await (const info of client.workflow.list({ query: "ExecutionStatus='Running'" })) {
@@ -83,7 +47,6 @@ export async function findBusyWorkflows(client: ListingClient): Promise<BusyWork
   return busy;
 }
 
-/** What a git call returned. A non-zero exit is a value, not a throw. */
 export interface GitResult {
   stdout: string;
   stderr: string;
@@ -91,15 +54,10 @@ export interface GitResult {
 }
 
 export interface UpdateDeps {
-  /** Runs git in the main checkout. */
   git(args: string[]): Promise<GitResult>;
-  /** A Temporal client for the busy check, with the connection it must close. */
   connect(): Promise<{ client: ListingClient; close(): Promise<void> }>;
-  /** `steward down`'s teardown: the worker and, locally, the dev server. Returns how many trees it killed. */
   killOrphans(): Promise<number>;
-  /** True on the CLI run the shim started right after its own `npm ci`. A reinstall wanted again then is a refusal. */
   installedByShim: boolean;
-  /** Why the install differs from `package-lock.json`, or null when it matches. */
   installStaleReason(): Promise<string | null>;
   log(line: string): void;
 }
@@ -111,19 +69,9 @@ export interface UpdateOptions {
 export interface UpdateResult {
   from: string;
   to: string;
-  /**
-   * Why the install needs `npm ci`, or null. The lockfile changed between the
-   * commits, or the install was stale. The command does not install: it exits
-   * with `REINSTALL_EXIT_CODE` and the shim runs `npm ci` (`scripts/steward.mjs`).
-   */
   reinstallReason: string | null;
 }
 
-/**
- * `agents/steward/scripts/steward.mjs` is rewritten by `npm ci` with different
- * line endings and nothing else (`agents/steward/CLAUDE.md`, test suite note 7),
- * so a checkout with only that diff is clean.
- */
 const EOL_ONLY_PATH = 'agents/steward/scripts/steward.mjs';
 
 async function mustGit(deps: UpdateDeps, args: string[]): Promise<string> {
@@ -134,7 +82,6 @@ async function mustGit(deps: UpdateDeps, args: string[]): Promise<string> {
   return res.stdout.trim();
 }
 
-/** Tracked files that differ from HEAD, minus a line-ending-only change to the shim. */
 async function dirtyTrackedFiles(deps: UpdateDeps): Promise<string[]> {
   const names = (await mustGit(deps, ['diff', 'HEAD', '--name-only']))
     .split(/\r?\n/)
@@ -151,26 +98,6 @@ async function dirtyTrackedFiles(deps: UpdateDeps): Promise<string[]> {
   return dirty;
 }
 
-/**
- * The steps before the stack starts, in the order that leaves a refusal harmless:
- *
- * 1. The checkout is on `master` and has no tracked local changes. Untracked
- *    files do not count: a fast-forward never touches them.
- * 2. No running workflow holds a pending `steward-heavy` activity, unless
- *    `force`. Checked **before** the pull, so a refusal changes nothing and the
- *    same command works once the fix finishes. A Temporal that cannot be reached
- *    is a refusal too, since the check could not run.
- * 3. `git pull --ff-only`.
- * 4. Stop the running stack.
- * 5. Report a reinstall when the install is stale: `node_modules/.package-lock.json`
- *    differs from `package-lock.json`, or is missing. Decided from the install
- *    itself whether or not `HEAD` moved, because a checkout moved by any other
- *    `git pull` keeps a stale `node_modules` (`lib/install-state.ts`). A lockfile
- *    that changed between the two commits also asks. This function never runs
- *    `npm ci`: the CLI's own `tsx` child holds `esbuild.exe` open, so the shim
- *    installs. When the shim just did and the install still reads stale, the
- *    command refuses with the reason instead of asking again.
- */
 export async function prepareUpdate(options: UpdateOptions, deps: UpdateDeps): Promise<UpdateResult> {
   const branch = await mustGit(deps, ['rev-parse', '--abbrev-ref', 'HEAD']);
   if (branch !== 'master') {

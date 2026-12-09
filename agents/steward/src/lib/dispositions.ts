@@ -1,18 +1,5 @@
 import type { Finding, PassResult } from './report.js';
 
-/**
- * Proposed dispositions for cspell's *unknown word* findings.
- *
- * A bare "X is not in the dictionary" leaves the human to work out, for every
- * hit, whether they are looking at a typo or at a proper noun the dictionary has
- * never met. That triage is most of the work, and the review already has what it
- * needs to make a first guess at it.
- *
- * **The human remains the approver.** This only ever annotates a finding with a
- * suggestion; nothing is added to the dictionary without someone typing
- * `steward dict-add`.
- */
-
 export type Disposition = 'proper_noun' | 'typo';
 
 export interface DictionaryProposal {
@@ -21,7 +8,6 @@ export interface DictionaryProposal {
   reason: string;
 }
 
-/** cspell's unknown-word message, from `runCspell`. */
 const UNKNOWN_RE = /^"([^"]+)" is not in the dictionary/;
 
 export function unknownWordOf(finding: Finding): string | null {
@@ -29,18 +15,6 @@ export function unknownWordOf(finding: Finding): string | null {
   return UNKNOWN_RE.exec(finding.message)?.[1] ?? null;
 }
 
-/**
- * The deterministic fallback, used when the editorial pass did not run (it is
- * skipped, unavailable, or failed) or did not mention this word.
- *
- * The signal is **capitalisation in a position that does not explain it**: a
- * capitalised token mid-sentence is far more likely a name than a misspelling,
- * because a typo of an ordinary word inherits that word's lowercase. A token
- * capitalised only at the start of a sentence or a heading tells us nothing —
- * the position already accounts for the capital — so those fall through to
- * `typo`, which is the safe default: it asks the human to look, rather than
- * nudging them toward admitting a misspelling into the dictionary.
- */
 export function fallbackDisposition(word: string, postText: string): DictionaryProposal {
   const midSentence = midSentenceCapital(word, postText);
   if (/^[A-Z]/.test(word) && midSentence) {
@@ -62,8 +36,6 @@ function midSentenceCapital(word: string, postText: string): boolean {
   const re = new RegExp(`(.{0,40}?)\\b${escaped}\\b`, 'g');
   for (const m of postText.matchAll(re)) {
     const before = m[1];
-    // Start of line, start of the document, or just after sentence-ending
-    // punctuation — all positions where a capital is expected regardless.
     if (/(^|[\n\r])\s*[#>\-*\d.]*\s*$/.test(before)) continue;
     if (/[.!?]\s+$/.test(before)) continue;
     if (before.trim() === '') continue;
@@ -72,11 +44,6 @@ function midSentenceCapital(word: string, postText: string): boolean {
   return false;
 }
 
-/**
- * Annotates cspell unknown-word findings in place with a proposed disposition,
- * preferring the editorial pass's judgement (it has read the whole post) and
- * falling back to the deterministic rule above.
- */
 export function annotateDispositions(
   passes: PassResult[],
   postText: string,

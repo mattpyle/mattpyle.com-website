@@ -2,60 +2,19 @@ import { createSign } from 'node:crypto';
 
 import { ApplicationFailure } from '@temporalio/activity';
 
-/**
- * Steward's one GitHub REST client, over plain `fetch` — extracted out of
- * `activities/publish.ts` so `activities/scorecard.ts`'s `publishScorecardRun`
- * shares the identical auth/error-handling rather than growing a second copy
- * that quietly drifts (scorecard-audit-spec.md §4.3: "reusing Steward's
- * git/PR libs").
- *
- * `octokit` was not adopted for the same reason `publish.ts` originally
- * skipped it: this makes a handful of REST calls with a bearer token, and
- * `fetch` does that natively.
- *
- * ## Credential: a GitHub App's installation token
- *
- * Steward authenticates as an installed GitHub App. Two values hold the whole
- * credential: `STEWARD_GITHUB_APP_ID` and `STEWARD_GITHUB_APP_PRIVATE_KEY`, the
- * app's PEM as one line of base64 so the same representation works in `.env`,
- * on Railway and in a password manager. The installation id is resolved once
- * from `GET /app/installations` and kept. When the app is installed on more
- * than one account, `STEWARD_GITHUB_APP_INSTALLATION_ID` names the one to use.
- *
- * {@link GitHubAppTokenProvider} signs a ten-minute JWT with Node's `crypto`
- * and exchanges it for an installation token, which lives one hour and is
- * cached until five minutes before it expires. Nothing is written to disk, and
- * neither the key nor a token appears in a log or an error message.
- *
- * **Never log the private key, its base64, or the JWT**, in this file or in a
- * caller. The app id, the slug and the installation id are public identifiers
- * and are the only values that may appear in a log line or an error.
- *
- * The app needs Contents, Pull requests and Issues read and write, and
- * Deployments, Checks and Actions read. Commits, pull requests and issues the
- * calls below create are authored by the app's bot login.
- *
- * `lib/git.ts` carries no token: pushes use the local checkout's credential
- * helper, which this credential does not touch.
- */
-
 const API = 'https://api.github.com';
 const API_VERSION = '2022-11-28';
 
 export const APP_ID_ENV = 'STEWARD_GITHUB_APP_ID';
 export const APP_KEY_ENV = 'STEWARD_GITHUB_APP_PRIVATE_KEY';
-/** Optional: which installation to use when the app has more than one. */
 export const INSTALLATION_ID_ENV = 'STEWARD_GITHUB_APP_INSTALLATION_ID';
 
-/** The JWT is backdated a minute for clock drift, and lives ten minutes from there. */
 const JWT_BACKDATE_SECONDS = 60;
 const JWT_LIFETIME_SECONDS = 600;
 
-/** A cached token is replaced this long before GitHub would expire it. */
 export const TOKEN_REFRESH_MARGIN_MS = 5 * 60_000;
 
 export interface GitHubAppIdentity {
-  /** The app's slug; its bot login is `<slug>[bot]`. */
   slug: string;
   installationId: number;
 }
@@ -72,25 +31,13 @@ function describeInstallation(installation: any): string {
   return `${installation?.account?.login ?? 'unknown account'} (id ${installation?.id})`;
 }
 
-/**
- * How long one GitHub call may take, headers and body together, before it is
- * aborted. No findings activity heartbeats and the findings queue has two
- * slots, so a connection that hangs would otherwise hold one until `fetch`
- * gave up on its own. `log` is for {@link ghText} alone: an Actions job log is
- * large and comes from a storage host that can be slow.
- *
- * An object so that a test can shorten the waits.
- */
 export const GITHUB_TIMEOUTS = { call: 20_000, log: 45_000 };
 
-/** The shortest and the longest wait a `RateLimited` failure asks Temporal for. */
 export const RATE_LIMIT_MIN_DELAY_MS = 60_000;
 export const RATE_LIMIT_MAX_DELAY_MS = 60 * 60_000;
 
-/** How much of a body that is not JSON goes into an error message. */
 const SNIPPET_CHARS = 200;
 
-/** One answer from GitHub, read to the end. */
 export interface GitHubAnswer {
   status: number;
   ok: boolean;
@@ -98,11 +45,6 @@ export interface GitHubAnswer {
   text: string;
 }
 
-/**
- * `fetch`, with the body read inside the same time limit. A call that runs out
- * of time throws a plain `Error`, so the retry policy applies. `what` names the
- * call in that message, and must never be a URL that carries a token.
- */
 export async function fetchGitHub(
   url: string,
   init: RequestInit,
@@ -120,7 +62,6 @@ export async function fetchGitHub(
   }
 }
 
-/** A body that may not be JSON: what it parses to, and the words to put in a message. */
 function readBody(text: string): { json: boolean; body: any; message: string } {
   try {
     const body = text ? JSON.parse(text) : {};
@@ -132,21 +73,6 @@ function readBody(text: string): { json: boolean; body: any; message: string } {
   }
 }
 
-/**
- * The `RateLimited` failure for a 403 or 429 that is GitHub saying "slow
- * down", or undefined for anything else. Tested in this order:
- *
- * 1. `retry-after` (secondary limit): wait that many seconds.
- * 2. `x-ratelimit-remaining: 0` (primary limit): wait until `x-ratelimit-reset`,
- *    which is in epoch seconds.
- * 3. A 403 whose message names a secondary rate limit, and any other 429: wait
- *    one minute.
- *
- * The failure is retryable by itself and no workflow names its type.
- * `nextRetryDelay` replaces the policy's interval, because requests made while
- * limited can get an integration banned. It is held between one minute and one
- * hour, which also covers a header that does not parse.
- */
 export function rateLimitFailure(
   answer: GitHubAnswer,
   what: string,
@@ -191,13 +117,6 @@ function parseJson(text: string): any {
   }
 }
 
-/**
- * Mints and caches the app's installation token.
- *
- * One instance per (app id, key) pair; {@link installationToken} builds it from
- * the environment. The clock is injectable so a test can move time without a
- * timer. Concurrent callers share one exchange.
- */
 export class GitHubAppTokenProvider {
   private readonly pem: string;
   private identity?: GitHubAppIdentity;
@@ -216,7 +135,6 @@ export class GitHubAppTokenProvider {
     }
   }
 
-  /** The RS256 JWT GitHub accepts for `/app/*` calls: `iss` the app id, ten minutes from `iat`. */
   jwt(): string {
     const iat = Math.floor(this.now() / 1000) - JWT_BACKDATE_SECONDS;
     const signingInput =
@@ -226,7 +144,6 @@ export class GitHubAppTokenProvider {
     try {
       signature = createSign('RSA-SHA256').update(signingInput).sign(this.pem);
     } catch {
-      // The crypto error can quote key material's shape; say only what is wrong.
       throw authError(`${APP_KEY_ENV} does not hold a usable RSA private key.`);
     }
     return `${signingInput}.${base64Url(signature)}`;
@@ -259,15 +176,6 @@ export class GitHubAppTokenProvider {
     throw new Error(`GitHub ${res.status} for ${pathname}: ${body.message ?? text}`);
   }
 
-  /**
-   * The installation to act as. With `STEWARD_GITHUB_APP_INSTALLATION_ID` set,
-   * that one, without listing installations: only the app's slug is read, from
-   * `GET /app`, and a wrong id surfaces as a 404 at the token exchange.
-   * Otherwise the app's only installation: Matt installs it once, on the account
-   * that owns both repositories. More than one with no override is a setup error
-   * worth stopping on rather than guessing between, and the error lists them so
-   * the fix is a copy and paste.
-   */
   async resolve(): Promise<GitHubAppIdentity> {
     if (this.identity) return this.identity;
     if (this.installationOverride) {
@@ -296,7 +204,6 @@ export class GitHubAppTokenProvider {
     return this.identity;
   }
 
-  /** A token with more than the refresh margin left, minted when there is none. */
   async token(): Promise<string> {
     if (this.cached && this.now() < this.cached.expiresAt - TOKEN_REFRESH_MARGIN_MS) return this.cached.token;
     this.minting ??= this.mint().finally(() => {
@@ -305,7 +212,6 @@ export class GitHubAppTokenProvider {
     return this.minting;
   }
 
-  /** Forget the cached token, so the next {@link token} mints a new one. */
   invalidate(): void {
     this.cached = undefined;
   }
@@ -324,11 +230,6 @@ export class GitHubAppTokenProvider {
 
 let current: { key: string; provider: GitHubAppTokenProvider } | undefined;
 
-/**
- * The provider for the app named in the environment, built on first use and
- * rebuilt if either value changes. Missing values are a non-retryable
- * `AuthError`: a retried attempt would meet the same empty variable.
- */
 function appProvider(): GitHubAppTokenProvider {
   const appId = process.env[APP_ID_ENV];
   const privateKey = process.env[APP_KEY_ENV];
@@ -350,7 +251,6 @@ function appProvider(): GitHubAppTokenProvider {
   return current.provider;
 }
 
-/** An installation token from the cache, or a fresh one. */
 export function installationToken(): Promise<string> {
   try {
     return appProvider().token();
@@ -359,39 +259,20 @@ export function installationToken(): Promise<string> {
   }
 }
 
-/** Drops the cached token, so the next call mints a new one. A no-op when no app is configured. */
 export function dropInstallationToken(): void {
   current?.provider.invalidate();
 }
 
-/**
- * Which app and installation the environment's credential resolves to. The
- * hosted worker calls it at boot, so a wrong id or key stops the deploy rather
- * than the 03:30 run, and names the result in its ready line.
- */
 export async function resolveGitHubApp(): Promise<GitHubAppIdentity> {
   return appProvider().resolve();
 }
 
-/** What the hosted worker's boot learned about its GitHub credential. */
 export interface GitHubBoot {
   appId: string;
-  /** Null when GitHub could not be reached or answered 5xx; the first call resolves it. */
   identity: GitHubAppIdentity | null;
-  /** Why `identity` is null. Never a credential. */
   unresolvedReason?: string;
 }
 
-/**
- * {@link resolveGitHubApp} for a worker's boot, with the one tolerance a boot
- * needs. A rate limit is tolerated too: a worker that restarted in a loop would
- * send more requests. A credential GitHub rejects (an `AuthError`: 401, 403, 404, an unusable
- * key, missing values, the wrong installation count) throws, so the deploy stops
- * where someone sees it. A transport error or a 5xx does not: the worker
- * recycles itself after heavy work, and a GitHub blip at that moment must not
- * leave the audit tier down until the platform restarts it. The worker starts,
- * says so, and the first `gh` call resolves the installation.
- */
 export async function resolveGitHubAppForBoot(): Promise<GitHubBoot> {
   const appId = process.env[APP_ID_ENV] ?? '';
   try {
@@ -402,19 +283,12 @@ export async function resolveGitHubAppForBoot(): Promise<GitHubBoot> {
   }
 }
 
-/** The ready line's `github` value. */
 export function describeGitHubBoot(boot: GitHubBoot): string {
   return boot.identity
     ? `app ${boot.identity.slug} installation ${boot.identity.installationId}`
     : `app ${boot.appId} installation unresolved`;
 }
 
-/**
- * One authenticated request. A 401 means the cached token is no longer good
- * (revoked, or the app's permissions changed under it), so it is dropped and
- * the request is made once more with a new one. A second 401 is the caller's
- * to handle.
- */
 async function authedFetch(
   pathname: string,
   init: RequestInit,
@@ -422,7 +296,6 @@ async function authedFetch(
   timeoutMs?: number,
 ): Promise<GitHubAnswer> {
   const send = async () => {
-    // The token first: its mint has a time limit of its own.
     const token = await installationToken();
     return fetchGitHub(
       `${API}${pathname}`,
@@ -446,16 +319,6 @@ async function authedFetch(
   return send();
 }
 
-/**
- * Permanent vs transient, per the error-handling contract. Getting this
- * backwards is expensive in both directions: a retried auth failure burns ten
- * attempts against a credential that will never work, and a non-retried 502
- * fails a publish that would have succeeded a second later.
- *
- * The status and headers are read before the body. A rate limit
- * ({@link rateLimitFailure}) is tested first, because GitHub sends one as a 403.
- * An error page that is not JSON keeps its status in the message.
- */
 export async function gh(pathname: string, init?: RequestInit): Promise<any> {
   const res = await authedFetch(pathname, init ?? {}, { 'Content-Type': 'application/json' });
 
@@ -476,8 +339,6 @@ export async function gh(pathname: string, init?: RequestInit): Promise<any> {
   }
   if (res.status === 404) {
     throw ApplicationFailure.nonRetryable(
-      // The path names the repository, which is not always GITHUB_REPO since the
-      // findings store (ARGUS_REPO) shares this client.
       `GitHub returned 404 for ${pathname}. Either the repository or path is wrong, or the app's installation cannot see it.`,
       'NotFound',
     );
@@ -488,20 +349,9 @@ export async function gh(pathname: string, init?: RequestInit): Promise<any> {
       'UnprocessableRequest',
     );
   }
-  // Everything else — 5xx, a 409, transport hiccups — is retryable, and
-  // deliberately a plain Error so the default retry policy applies.
   throw new Error(`GitHub ${res.status} for ${pathname}: ${message}`);
 }
 
-/**
- * A request whose refusal the caller wants to read, not have thrown: the status
- * and GitHub's own message come back as they were. The merge of a Scorecard
- * run-log pull request uses it, because a ruleset refusal arrives as 403, 405 or
- * 409 and {@link gh} would turn each into an error that hides which. It shares
- * {@link authedFetch}, so the installation token and its one 401 refresh are the
- * same. A second 401, a rate limit and any 5xx still throw, as `gh` throws them:
- * none is a refusal the caller can act on.
- */
 export async function ghResponse(
   pathname: string,
   init?: RequestInit,
@@ -520,25 +370,6 @@ export async function ghResponse(
   return { status: res.status, ok: res.ok, body };
 }
 
-/**
- * Runs a GitHub call for a polling wait, where a rejected credential is a
- * retry at the wait's own interval rather than the end of the wait.
- *
- * {@link gh} marks a 401 or 403 `nonRetryable`, and the server honours that
- * flag whatever the workflow's retry policy says, so a wait that should outlast
- * a credential change has to throw the failure retryable itself. The type and
- * the message are kept: `AuthError` still names what GitHub said, and the
- * workflow's retry policy still decides by that type whether the wait ends.
- * A wait is bounded by its schedule-to-close timeout, so a credential that is
- * wrong rather than changing costs one short read per interval until then.
- *
- * The cached installation token is dropped on the way out, so the next poll
- * mints a new one even if the failure came from a token the first retry inside
- * {@link gh} had already replaced.
- *
- * A token regenerated while the hosted worker holds the old one would otherwise
- * fail every run parked in the merge wait on its next poll.
- */
 export async function authRetryable<T>(call: () => Promise<T>): Promise<T> {
   try {
     return await call();
@@ -551,12 +382,6 @@ export async function authRetryable<T>(call: () => Promise<T>): Promise<T> {
   }
 }
 
-/**
- * A plain-text GitHub read, for the one kind of body that is not JSON: an
- * Actions job log. GitHub answers with a redirect to a short-lived storage URL,
- * which `fetch` follows. Null when there is nothing to read: 404, or 410 for a
- * log past its retention. Any other failure throws, as {@link gh} does.
- */
 export async function ghText(pathname: string): Promise<string | null> {
   const res = await authedFetch(pathname, {}, {}, GITHUB_TIMEOUTS.log);
   if (res.ok) return res.text;
@@ -566,12 +391,6 @@ export async function ghText(pathname: string): Promise<string | null> {
   throw new Error(`GitHub ${res.status} for ${pathname}: ${readBody(res.text).message}`);
 }
 
-/**
- * Turns an open PR into a draft. REST has no field for it, so this is GraphQL's
- * `convertPullRequestToDraft`, by the PR's node ID. A PR that is already a
- * draft is left alone, which also makes a retry a no-op. The caller checks
- * that the PR is open: GitHub refuses the mutation on a merged or closed one.
- */
 export async function convertPrToDraft(repo: string, number: number): Promise<void> {
   const data = await gh(`/repos/${repo}/pulls/${number}`);
   if (data.draft === true) return;
@@ -589,12 +408,6 @@ export async function convertPrToDraft(repo: string, number: number): Promise<vo
   }
 }
 
-/**
- * Marks a draft PR ready for review: GraphQL's `markPullRequestReadyForReview`,
- * the inverse of {@link convertPrToDraft}. A PR that is not a draft is left
- * alone, which makes a retry a no-op. The caller decides whether Steward may
- * clear the draft at all; see {@link lastDraftedBy}.
- */
 export async function markPrReady(repo: string, number: number): Promise<void> {
   const data = await gh(`/repos/${repo}/pulls/${number}`);
   if (data.draft !== true) return;
@@ -612,15 +425,8 @@ export async function markPrReady(repo: string, number: number): Promise<void> {
   }
 }
 
-/** Timeline pages read before giving up: 1,000 events is far past any fix PR. */
 const TIMELINE_PAGES = 10;
 
-/**
- * Who last turned the PR into a draft: the actor of the newest
- * `convert_to_draft` event on its issue timeline, or null when it has none. A
- * PR opened as a draft has no such event, so its draft has no actor Steward
- * can name.
- */
 export async function lastDraftedBy(repo: string, number: number): Promise<string | null> {
   let actor: string | null = null;
   for (let page = 1; page <= TIMELINE_PAGES; page++) {
@@ -637,7 +443,6 @@ export async function lastDraftedBy(repo: string, number: number): Promise<strin
   return actor;
 }
 
-/** The bot login GitHub shows for Steward's own writes: `<slug>[bot]`. */
 export async function stewardBotLogin(): Promise<string> {
   return `${(await resolveGitHubApp()).slug}[bot]`;
 }

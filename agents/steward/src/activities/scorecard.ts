@@ -35,59 +35,15 @@ import { log } from '../lib/logger.js';
 import { agenticCheckLabel, parsePageCount, validateCommentary } from '../lib/scorecard-aggregate.js';
 import type { PageAuditOutcome, PageCheckResult, PublishableRun, ScorecardMetric, ScorecardRunRecord } from '../lib/scorecard-aggregate.js';
 
-/**
- * The Scorecard system's activities (scorecard-audit-spec.md §4.3). A sibling
- * of Steward's own activities, not a variant of them — see the spec §2
- * table for why `auditLiveUrl` must never be confused with
- * `buildAndAuditDraft`, even though both call the same `audit-engine.ts`.
- *
- * ## None of these touch the local filesystem any more
- *
- * Every activity in this file used to be a *local* activity: the run-log was
- * read out of `SITE_DIR`, the publish leg drove git in `WORKTREE_DIR`, and the
- * archive was a `writeFile` under the local reviews directory. That is what pinned
- * the whole scorecard run to Matt's PC, and therefore what kept the daily
- * Schedule desk-bound no matter where the Schedule itself lived
- * (always-on-audit-worker card, leg 2b).
- *
- * They now read and write the repository through the GitHub API
- * (`lib/github-contents.ts`), so the entire workflow runs on `steward-audit`
- * and finishes end to end on the hosted worker with the PC off. What the
- * activities *mean* is unchanged: same run-log entry, same PR, same archive
- * record. Which pull requests Steward merges is the merge leg's business
- * (`mergeScorecardPr`, below).
- *
- * The cost is that this file now needs the GitHub App credential for reads as well as
- * writes, where before only the publish leg did. A run whose credential is missing
- * fails at step 0.5 rather than twelve minutes in at the publish step, which is
- * the better of the two.
- */
 
-// ---------------------------------------------------------------------------
-// resolveAuditUrls — light queue
-// ---------------------------------------------------------------------------
-
-/** Pulls every `<loc>` out of a sitemap XML document. */
 function extractLocs(xml: string): string[] {
   return [...xml.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1].trim());
 }
 
-/** A sitemap that is not there is permanent; every other refusal may pass. */
 function sitemapFailure(message: string, status: number): Error {
   return status === 404 ? ApplicationFailure.nonRetryable(message, 'SitemapNotFound') : new Error(message);
 }
 
-/**
- * Fetches the live sitemap index and every sitemap it references, returning
- * the full set of indexed HTML URLs (spec §5.4). **Not a hardcoded list** —
- * `@astrojs/sitemap` already excludes drafts, numeric changelog pagination
- * pages, and `.md` variants at build time (astro.config.mjs's `filter`), so
- * whatever this returns is exactly "what's live" by the site's own rules.
- *
- * A 404 and an index that names no sitemap are non-retryable: the workflow
- * retries this read for hours, and neither mends by waiting. Any other answer,
- * and a network failure, stays retryable.
- */
 export async function resolveAuditUrls(sitemapUrl: string): Promise<string[]> {
   const idxRes = await fetch(sitemapUrl);
   if (!idxRes.ok) {
@@ -106,9 +62,6 @@ export async function resolveAuditUrls(sitemapUrl: string): Promise<string[]> {
     for (const url of extractLocs(await res.text())) urls.add(url);
   }
 
-  // The list itself is logged, not just its count: the audited set and the
-  // sitemap are identical by construction, so the only way to diff a suspect
-  // run after the fact is to have written down what it actually audited.
   const list = [...urls].sort();
   log.info(
     { activity: 'resolveAuditUrls', sitemapUrl, count: list.length, urls: list },
@@ -117,29 +70,11 @@ export async function resolveAuditUrls(sitemapUrl: string): Promise<string[]> {
   return list;
 }
 
-// ---------------------------------------------------------------------------
-// resolveRunStamp — light queue
-// ---------------------------------------------------------------------------
-
 export interface RunStamp {
-  /** `YYYY-MM-DD` in the given IANA timezone — the run's calendar date (spec §5.1). */
   iso: string;
-  /** Full ISO 8601 instant, carrying that timezone's actual offset (never `Z`). */
   timestamp: string;
 }
 
-/**
- * Resolves "what day is it" in a given IANA timezone (spec §5.1's timezone
- * amendment). Runs as an **activity**, not inline in the workflow, so the
- * result is captured in workflow history and replay-safe — the workflow
- * sandbox's patched `Date` gives a replay-safe *instant*, but converting that
- * instant to a calendar day in a named timezone depends on the host's ICU
- * timezone database, which the spec's determinism rules don't guarantee is
- * available or consistent inside the sandbox.
- *
- * DST is handled for free: the tz database (not a fixed UTC offset) decides
- * both the calendar day and the offset written into `timestamp`.
- */
 export async function resolveRunStamp(timeZone: string): Promise<RunStamp> {
   const now = new Date();
   let dtf: Intl.DateTimeFormat;
@@ -165,8 +100,6 @@ export async function resolveRunStamp(timeZone: string): Promise<RunStamp> {
     if (part.type !== 'literal') map[part.type] = part.value;
   }
 
-  // The classic offset trick: reinterpret the timezone's local wall-clock
-  // digits as if they were UTC, then diff against the real UTC instant.
   const asUTC = Date.UTC(
     Number(map.year),
     Number(map.month) - 1,
@@ -187,32 +120,6 @@ export async function resolveRunStamp(timeZone: string): Promise<RunStamp> {
   };
 }
 
-// ---------------------------------------------------------------------------
-// auditLiveUrl — heavy queue
-// ---------------------------------------------------------------------------
-
-/**
- * Audits one live URL with the shared engine (`audit-engine.ts`'s `auditUrl`)
- * and returns a `PageAuditOutcome`. Always **resolves**, never throws for a
- * page-level failure that Temporal's retry policy should own instead — this
- * mirrors `reviewPost`'s `guard` pattern (design rule 4): after the activity's
- * own retries are exhausted, it is the *workflow's* `guard` that converts a
- * thrown `ActivityFailure` into the `ok: false` marker, not this function.
- *
- * Heartbeats every 5s during the audit — the same discipline
- * `buildAndAuditDraft` uses, for the same reason: Chrome + Lighthouse + axe
- * against one URL is easily tens of seconds, comfortably past the default
- * heartbeat timeout if left silent.
- *
- * Sends `AUDIT_USER_AGENT`, the same `steward-audit` identity Steward carries
- * when it audits anybody else's site. These are 25 loads of mattpyle.com a
- * night, and unlabelled they arrive as Chrome: `/activity` counts a page load
- * only under a family `CLIENT_FAMILIES` names, so the site's own auditor was
- * the one reader the page that names its readers never listed.
- *
- * `opts.runners` is `auditUrl`'s test seam, passed straight through; the
- * workflow calls this with the URL alone.
- */
 export async function auditLiveUrl(
   url: string,
   opts: { runners?: AuditRunners; fetch?: typeof fetch } = {},
@@ -238,18 +145,6 @@ export async function auditLiveUrl(
   }
 }
 
-/**
- * The page's reading budget (`lib/agent-audit/reading-budget.ts`): two plain
- * fetches, the page as HTML and the page as markdown, under the same
- * `steward-audit` identity the browser tools carry, measured with the code the
- * agent audit's `reading-budget-*` checks use.
- *
- * Two fetches beside a Lighthouse run cost nothing worth noting, and a failure
- * here is not a failure of the page's audit: the figure is optional on the
- * outcome, so the page keeps its four gates and loses this one number, logged.
- * A markdown request answered with HTML, or anything but 200, measures as no
- * twin; the site's own negotiation is the agent audit's business, not this one's.
- */
 async function measureLiveReadingBudget(
   url: string,
   signal: AbortSignal,
@@ -278,39 +173,10 @@ async function measureLiveReadingBudget(
   }
 }
 
-// ---------------------------------------------------------------------------
-// readPublishedScorecard — light queue
-// ---------------------------------------------------------------------------
-
 export interface PublishedScorecard extends PublishableRun {
-  /**
-   * How many pages the published run audited, parsed from its `scope` string
-   * — the audit-set guard's comparison baseline (spec §5.4). `undefined` when
-   * the scope is missing or unparseable, which the guard treats as "nothing to
-   * compare against" rather than guessing a number.
-   */
   pageCount?: number;
 }
 
-/**
- * Reads the currently-published run-log **from the default branch on GitHub**,
- * before any publish work has started. `undefined` only if the file is missing
- * or empty, which should never happen once Phase 1 seeds it.
- *
- * This used to read `SITE_DIR`, and the change is a correction rather than a
- * compromise. The docblock always said what it wanted — "what's actually live
- * on `master`" — and a working copy is only ever a *proxy* for that: a checkout
- * Matt has not pulled reports a stale baseline, and one carrying local commits
- * reports a baseline that is not published at all. Either way the publish gate
- * (spec §6) and the audit-set guard (spec §5.4) compare this run against
- * something other than the run the site is actually serving. Asking the branch
- * removes the proxy.
- *
- * It is also what lets this activity run on `steward-audit`, which matters more
- * than it sounds: this is step 0.5, *before* the fan-out, so an activity that
- * needs the local machine here parks the run before it measures anything and there is
- * no such thing as a partially-hosted scorecard.
- */
 export async function readPublishedScorecard(): Promise<PublishedScorecard | undefined> {
   const base = await defaultBranch();
   const file = await readRepoFile(SCORECARD_RUNS_PATH, base);
@@ -325,8 +191,6 @@ export async function readPublishedScorecard(): Promise<PublishedScorecard | und
     );
   }
   if (runs.length === 0) return undefined;
-  // `scope` and `tools` come back too: they are half the publish gate (§6's
-  // third trigger), not just display fields.
   return {
     iso: runs[0].iso,
     metrics: runs[0].metrics,
@@ -336,27 +200,15 @@ export async function readPublishedScorecard(): Promise<PublishedScorecard | und
   };
 }
 
-// ---------------------------------------------------------------------------
-// publishScorecardRun — light queue
-// ---------------------------------------------------------------------------
-
 export interface PerPageDetail {
   url: string;
   scores: Record<string, number>;
   axeViolations: number;
-  /** The page's reading budget, when it was measured. See `PageAuditOutcome`. */
   readingBudget?: ReadingBudget;
-  /** Performance samples, first audit first, on a page that was re-measured. Absent on every other page. */
   performanceSamples?: number[];
-  /**
-   * The Agentic Browsing checks that ran on this page, each with its score and
-   * pass flag. Optional: a record or workflow history from before the field
-   * existed has none, and a page that failed to audit has none either.
-   */
   agenticChecks?: PageCheckResult[];
 }
 
-/** "5/6", or what is missing. Counts only the checks that ran on the page. */
 function agenticCell(checks: PageCheckResult[] | undefined): string {
   if (!checks) return 'not recorded';
   if (checks.length === 0) return 'none ran';
@@ -367,30 +219,16 @@ function agenticCell(checks: PageCheckResult[] | undefined): string {
   return failing.length === 0 ? `${passed}/${checks.length}` : `${passed}/${checks.length} (not passing: ${failing.join(', ')})`;
 }
 
-/** One page's reading budget as the PR body prints it: "61% / 94%", or what is missing. */
 function readingBudgetCell(budget: ReadingBudget | undefined): string {
   if (!budget) return 'not measured';
   return `${budget.text.share}% / ${budget.markdown ? `${budget.markdown.share}%` : 'no twin'}`;
 }
 
 export interface PublishScorecardRunInput {
-  /** Everything but `id` — the final id (collision-checked against the real file) is resolved here, not by the workflow, which never reads the file directly. */
   record: Omit<ScorecardRunRecord, 'id'>;
   perPage: PerPageDetail[];
-  /** Opens the PR as a draft and tags the title — same convention as `publishPost`'s dry-run. */
   dryRun?: boolean;
-  /**
-   * Set when the run's archive record rides in this pull request: the
-   * run-log entry and `<id>.json` under the archive directory go in one commit.
-   * It carries what the archive record holds beyond the run record and the
-   * per-page detail. Absent on a call from a history recorded before the change,
-   * and the activity then commits the run-log alone, as it did.
-   */
   archive?: { decision: 'open-pr' | 'no-op'; reason: string };
-  /**
-   * Set when the run is unhealthy and its pull request is held for a person.
-   * The body says so, and the workflow starts no merge leg.
-   */
   held?: { failedPages: number; totalPages: number };
 }
 
@@ -398,27 +236,13 @@ export interface PublishScorecardRunResult {
   branch: string;
   prUrl: string;
   id: string;
-  /**
-   * What the merge leg needs. Optional: a result recorded before the merge leg
-   * existed carries none of them, and the workflow then has nothing to merge.
-   */
   prNumber?: number;
-  /** The commit this run made on the branch. Absent when it made none. */
   headSha?: string;
-  /** False when the base already carried this run: no commit, so nothing to merge. */
   committed?: boolean;
-  /**
-   * The archive record this run committed beside the run-log, repo-relative.
-   * Absent when the input carried no `archive`, or when nothing was committed.
-   * The workflow hands it to `mergeScorecardPr` as the one extra file the diff
-   * may hold, and archives separately when it is absent.
-   */
   archivePath?: string;
-  /** The archive filename stem: the run id, or `<id>-n` when that name was taken on the base. */
   archiveId?: string;
 }
 
-/** `<iso>`, or `<iso>-2`, `<iso>-3`, … on a same-day collision (spec §5.1). */
 function uniqueId(iso: string, existing: ScorecardRunRecord[]): string {
   const ids = new Set(existing.map((r) => r.id));
   if (!ids.has(iso)) return iso;
@@ -501,45 +325,6 @@ function buildScorecardPrBody(record: ScorecardRunRecord, perPage: PerPageDetail
   return lines.join('\n');
 }
 
-/**
- * `publishScorecardRun` (spec §4.3) — appends the candidate run to
- * `src/data/scorecard-runs.json` on a branch and opens (or updates) a PR.
- *
- * **No longer a worktree activity**. It keeps the same two
- * properties the worktree version was built around — reset-to-base rather than
- * append-to-whatever-is-there, and an idempotent open-or-update PR check — but
- * makes them API calls, so the activity has no local dependency and runs on
- * `steward-audit`. `publishPost` still uses the worktree, deliberately: a post
- * is a multi-file change that wants to be one commit, and this is one file.
- *
- * Dropping the worktree also drops the shared `withWorktreeLock`, and with it
- * the contention the 20-minute `startToCloseTimeout` in `scorecard-audit.ts`
- * existed to survive. A scorecard publish can no longer be blocked behind a
- * `buildAndAuditDraft` holding the tree.
- *
- * **The workflow does not call this in `dry-run` mode** (spec §4.2 step 4).
- * This function does not gate on `dryRun` beyond labelling the PR, so that
- * guarantee lives in the workflow, not here.
- *
- * ## The archive record rides in the same commit
- *
- * When the input carries `archive`, the run-log entry and the run's archive
- * record go in one commit through the Git Data API, on a branch just reset to
- * the base. One commit, for the reason `archiveScorecardRun` gives: two pushes
- * start two Vercel previews, and the pair raced once. The archive name is
- * `<id>.json`, or `<id>-2.json` and so on when the base already holds that name,
- * so a record on the default branch is not replaced. `latest.json` is not
- * written here: the merge rule allows one archive file.
- *
- * The record in the file carries no `prUrl`: the commit is made before the pull
- * request exists.
- */
-/**
- * Blocks a present-relative commentary or metric description before it ever
- * reaches disk (spec §5.1 rule 7) — near-zero false positive rate here, so
- * this is a hard block, not a flag. Checks the run's own `commentary` plus
- * every metric's `description`, since the standard applies to both.
- */
 function assertTimelessCommentary(record: Omit<ScorecardRunRecord, 'id'>): void {
   const checks: Array<{ label: string; text: string }> = [
     { label: 'commentary', text: record.commentary },
@@ -557,18 +342,11 @@ function assertTimelessCommentary(record: Omit<ScorecardRunRecord, 'id'>): void 
 
 export async function publishScorecardRun(input: PublishScorecardRunInput): Promise<PublishScorecardRunResult> {
   assertTimelessCommentary(input.record);
-  // One dated branch and one PR per run. Steward never closes the PR: a merge deletes the
-  // branch (delete_branch_on_merge), and .github/workflows/scorecard-branch-cleanup.yml
-  // deletes it when the PR closes unmerged.
   const branch = `steward/scorecard-${input.record.iso}`;
 
   const base = await defaultBranch();
   const baseSha = await branchSha(base);
 
-  // Reset the branch to base rather than appending to whatever a previous failed
-  // attempt left on it — the API translation of the old `checkout -B branch
-  // origin/base` plus `push --force-with-lease`. Without it a retried publish
-  // stacks a second run entry on top of the first.
   await resetBranch(branch, baseSha);
 
   const runsFile = await readRepoFile(SCORECARD_RUNS_PATH, base);
@@ -584,15 +362,11 @@ export async function publishScorecardRun(input: PublishScorecardRunInput): Prom
   const record: ScorecardRunRecord = { ...input.record, id };
   const updated = JSON.stringify([record, ...existing], null, 2) + '\n';
 
-  // The "nothing to commit" case the worktree version handled with `git status
-  // --porcelain`: base already carries this exact run, so a commit would be
-  // empty and the API would answer 409 rather than no-op.
   let committed = false;
   let headSha: string | undefined;
   let archivePath: string | undefined;
   let archiveId: string | undefined;
   if (updated !== runsFile.text && input.archive) {
-    // Create-only by a read of the base: a tree write replaces what is at a path.
     for (let n = 1; ; n++) {
       archiveId = n === 1 ? id : `${id}-${n}`;
       archivePath = `${SCORECARD_ARCHIVE_REL}/${archiveId}.json`;
@@ -613,8 +387,6 @@ export async function publishScorecardRun(input: PublishScorecardRunInput): Prom
         { path: archivePath, text: JSON.stringify(archived, null, 2) + '\n' },
       ],
     });
-    // The branch was reset to `baseSha` above, so this is a fast forward unless
-    // something else wrote to the run's branch in between.
     if (!(await fastForwardBranch(branch, commit))) {
       throw new Error(`${branch} moved between its reset and the run's commit; the publish was not made.`);
     }
@@ -661,18 +433,6 @@ export async function publishScorecardRun(input: PublishScorecardRunInput): Prom
   };
 }
 
-// ---------------------------------------------------------------------------
-// The merge leg: readScorecardPrChecks and mergeScorecardPr
-// ---------------------------------------------------------------------------
-
-/**
- * Reads the check runs on one exact commit, the one `publishScorecardRun` made.
- * Not the branch: a branch that moved would answer for a different commit.
- *
- * Throws on a GitHub error, unlike `checkPrChecks`: the workflow's retry policy
- * decides, and "could not read" must not look like "still pending" for thirty
- * polls.
- */
 export async function readScorecardPrChecks(headSha: string): Promise<ScorecardChecksResult> {
   const runs = await gh(`/repos/${GITHUB_REPO}/commits/${headSha}/check-runs?per_page=100`);
   const list: CheckRunLike[] = (runs?.check_runs ?? []).map((r: CheckRunLike) => ({
@@ -684,40 +444,12 @@ export async function readScorecardPrChecks(headSha: string): Promise<ScorecardC
 }
 
 export interface MergeScorecardPrInput {
-  /** The pull request this run opened. */
   prNumber: number;
-  /** The run's exact branch name. A glob would match the archive branch too. */
   branch: string;
-  /** The commit `publishScorecardRun` made. GitHub refuses the merge if the head moved off it. */
   expectedHeadSha: string;
-  /**
-   * The archive record the run committed beside the run-log, when it did. The
-   * diff may hold this one file as well as the run-log. Absent on a call from a
-   * history recorded before that record existed, and the diff must then be the run-log alone.
-   */
   archivePath?: string;
 }
 
-/**
- * Merges the pull request this run opened. It is not used for any other.
- *
- * It decides from GitHub at merge time, not from the workflow's memory of
- * earlier polls: the pull request is this run's (number, exact branch, default
- * base, this repository), its head is the commit the run made, the diff is
- * `src/data/scorecard-runs.json` plus at most the run's own archive record
- * (`checkChangedFiles`), and the head's checks are complete, with the required
- * one successful. Any miss is a returned refusal naming the
- * condition. The pull request stays open and the workflow marks the run
- * unhealthy.
- *
- * **Idempotent.** A pull request already merged with the expected head returns
- * its merge commit. A merge GitHub accepted whose reply was lost therefore reads
- * as merged on the retry, not as a failure.
- *
- * The merge is a merge commit and carries the expected head `sha`, so GitHub
- * refuses a head that moved after the checks above. GitHub's own message is
- * kept when it refuses (a ruleset, a missing permission).
- */
 export async function mergeScorecardPr(input: MergeScorecardPrInput): Promise<ScorecardMergeOutcome> {
   const repo = GITHUB_REPO;
   const data = await gh(`/repos/${repo}/pulls/${input.prNumber}`);
@@ -735,7 +467,6 @@ export async function mergeScorecardPr(input: MergeScorecardPrInput): Promise<Sc
   const expectation = { branch: input.branch, expectedHeadSha: input.expectedHeadSha, defaultBranch: base, repo };
 
   if (pull.merged && pull.mergeCommitSha) {
-    // Already merged. Merged from this run's commit is the success a lost reply hides.
     if (pull.headSha === input.expectedHeadSha && pull.headRef === input.branch) {
       log.info({ activity: 'mergeScorecardPr', pr: input.prNumber, mergeSha: pull.mergeCommitSha }, 'already merged');
       return { merged: true, mergeSha: pull.mergeCommitSha };
@@ -771,30 +502,14 @@ export async function mergeScorecardPr(input: MergeScorecardPrInput): Promise<Sc
     return { merged: true, mergeSha: String(res.body.sha) };
   }
   const message = String(res.body?.message ?? `HTTP ${res.status}`);
-  // 409 with this message is GitHub saying the head moved between our read and the merge.
   if (res.status === 409 && /head branch was modified/i.test(message)) {
     return { merged: false, condition: 'head-moved', detail: message };
   }
   return { merged: false, condition: 'github-refused', detail: `GitHub ${res.status}: ${message}` };
 }
 
-// ---------------------------------------------------------------------------
-// archiveScorecardRun — light queue
-// ---------------------------------------------------------------------------
-
 export interface ScorecardArchiveRecord {
-  /**
-   * The run's *run-log* identity: the id it was published under, or the
-   * candidate `iso` it would have used had it published. Not necessarily the
-   * archive filename — see `archiveId`.
-   */
   id: string;
-  /**
-   * The archive filename stem, resolved against the files already on disk and
-   * always present on a written record. Equal to `id` in the ordinary case;
-   * `<id>-2`, `<id>-3`, … when this is the second or third run archived on a
-   * day already taken. Set by `archiveScorecardRun`, never by the caller.
-   */
   archiveId?: string;
   iso: string;
   timestamp?: string;
@@ -807,45 +522,21 @@ export interface ScorecardArchiveRecord {
   decision: 'open-pr' | 'no-op';
   reason: string;
   prUrl?: string;
-  /**
-   * Set by the workflow from `publishMode`, and the reason this activity can
-   * still honour spec §4.2 step 4.
-   *
-   * The archive used to be a local file write, so "dry-run never touches
-   * GitHub" cost nothing to promise: archiving and publishing used different
-   * machinery entirely. Now that the archive commits through the API, the two
-   * share it, and a `--dry-run` that quietly pushed a commit would break a
-   * guarantee the operator relies on to run one casually. So a dry run computes
-   * the record, logs it, and writes nothing.
-   *
-   * The cost is that `--dry-run` no longer leaves a per-page record behind. The
-   * numbers it exists to validate come back on the workflow result and the CLI
-   * prints them, so nothing that dry-run is *for* was lost.
-   */
   dryRun?: boolean;
 }
 
 export interface ArchiveScorecardRunResult {
-  /** Repo-relative path of the record. Empty on a dry run, which writes nothing. */
   archivePath: string;
-  /** The filename stem actually used — `id`, or `<id>-n` if that was taken. */
   archiveId: string;
-  /** False on a dry run. True when this call, or an earlier attempt of it, committed the record. */
   committed: boolean;
 }
 
-/** Rebuilds after the archive branch moved, before the activity gives up. */
 const ARCHIVE_MOVED_RETRIES = 3;
 
-/** The text of a record's file under the name `archiveId`. */
 function archiveJson(record: ScorecardArchiveRecord, archiveId: string): string {
   return JSON.stringify({ ...record, archiveId }, null, 2) + '\n';
 }
 
-/**
- * Walks `<id>`, `<id>-2`, … on `ref`. Stops at the first name that is free, or
- * that already holds exactly this record (`written`).
- */
 async function findArchiveName(
   record: ScorecardArchiveRecord,
   ref: string,
@@ -859,91 +550,6 @@ async function findArchiveName(
   }
 }
 
-/**
- * Writes the full run — public metrics plus per-page raw detail — to the
- * private archive (spec §5.2). A no-op night is still a fact worth keeping, and
- * the archive is the only place that per-page detail survives at all — the
- * public run-log does not carry it.
- *
- * ## Which runs still come here
- *
- * A run that publishes now commits its archive record in its own pull request
- * (`publishScorecardRun`), and the workflow skips this activity for it. That is
- * every healthy scheduled run, and a manual run with something to publish. This
- * activity keeps the runs that open no run-log pull request: a manual no-op, a
- * run where every page failed, a mixed-Lighthouse-version run, and a dry run
- * (which writes nothing, below). So the archive branch and its pull request
- * appear only after one of those, and a person merges or closes that pull
- * request. The sections below describe this route, and were written when every
- * run took it.
- *
- * ## It commits to one accumulating branch, not to the run's PR
- *
- * The archive used to be a `writeFile` into the checkout, which left the record
- * untracked until somebody remembered to commit it. It now commits through the
- * GitHub API, which raises a question the filesystem never posed: *which
- * branch*.
- *
- * Not the run's own PR branch. `publishScorecardRun` only runs when the result
- * changed or went stale, so a run-log PR appearing **means something changed**
- * (spec §6) — and it would stop meaning that the moment every no-op night
- * opened one to carry an archive record. One archive branch and one archive PR
- * keeps the signal where it belongs and gives the no-op nights somewhere to
- * accumulate. `ensureBranch` below creates `SCORECARD_ARCHIVE_BRANCH` off the
- * default branch whenever it is absent, and every run after that appends to it.
- * It is never reset while it exists, because until the archive PR merges its
- * whole content is history nobody else has. Merging that PR ends the branch
- * rather than resetting it: the repository deletes a branch on merge, the
- * records land on the default branch, and the next night's `ensureBranch` cuts
- * a fresh one from there. Nothing is lost either way — an unmerged branch keeps
- * accumulating, and a merged one has already handed its records to the default
- * branch.
- *
- * **The archive is append-only** (spec §5.2), which it was not until this
- * resolved a filename: a second run on a day already archived overwrote
- * `<iso>.json` outright, silently destroying the earlier run's per-page detail.
- * That is easy to hit — two manual runs in a day, or a `--dry-run` followed by
- * the real thing — and the destroyed record is the *only* copy.
- *
- * ## One commit per run
- *
- * The record and `latest.json` used to be two Contents API writes, so two
- * commits about a second apart, and Vercel starts a preview per push. The two
- * previews raced and the head one failed with
- * `git_info_fail`, which turned a PR red with every check green. Both files now
- * go in one commit through the Git Data API: blobs, a tree on `base_tree`, a
- * commit, then a ref update.
- *
- * The ref update is never forced. A Contents `PUT` with no `sha` used to be the
- * create-only claim; a tree write replaces what is at a path, so the activity
- * reads whether `<id>.json` exists on the branch and walks `<id>`, `<id>-2`,
- * `<id>-3` itself. A push that lands between that read and the ref update makes
- * GitHub refuse the update as not a fast forward, so nothing is dropped and no
- * name is taken twice. The activity then reads the branch again and rebuilds
- * the commit, at most {@link ARCHIVE_MOVED_RETRIES} times before it throws.
- *
- * `latest.json` is overwritten every run. It is a pointer at the newest
- * record, not a record of its own.
- *
- * The workflow issues the same commands as before, so this change carries no
- * `patched` marker.
- *
- * ## A retry writes no second record
- *
- * An attempt can commit and then fail: a lost reply, or a failure while it opens
- * the pull request. A retry gets the same input from history, so the file it
- * wrote is, byte for byte, the one this attempt would write under that name.
- * {@link findArchiveName} reads each taken name and compares. A different run
- * differs at least in its `timestamp`.
- *
- * The default branch is read first. The archive pull request may have merged
- * between two attempts, which deletes the branch, and a branch cut again would
- * hold nothing to open a pull request from. On the archive branch a match makes
- * no commit and still opens the pull request, which may be the step that failed.
- *
- * A record edited by hand, or a deploy between two attempts that changes how the
- * record is serialised, no longer matches, and the retry writes it again.
- */
 export async function archiveScorecardRun(record: ScorecardArchiveRecord): Promise<ArchiveScorecardRunResult> {
   if (record.dryRun) {
     log.info(
@@ -970,12 +576,8 @@ export async function archiveScorecardRun(record: ScorecardArchiveRecord): Promi
   let moved = 0;
   for (;;) {
     const head = await branchSha(SCORECARD_ARCHIVE_BRANCH);
-    // Create-only, checked here because a tree write replaces whatever is at
-    // the path. A name taken between this read and the ref update is caught by
-    // the ref update below: the branch moved, so the whole pass reruns.
     const name = await findArchiveName(record, SCORECARD_ARCHIVE_BRANCH);
     ({ archiveId, archivePath } = name);
-    // An earlier attempt committed it. `latest.json` went in that commit.
     if (name.written) break;
     const json = archiveJson(record, archiveId);
     const commit = await commitFiles({

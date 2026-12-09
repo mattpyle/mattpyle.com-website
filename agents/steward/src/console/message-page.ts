@@ -1,11 +1,5 @@
 import { escapeHtml } from '../lib/html.js';
 
-/**
- * The console's one server-rendered page: a refusal or an error. It uses the
- * findings page's stylesheet and carries no script. Every value is escaped.
- */
-
-/** A page with a heading, paragraphs of already-escaped HTML, and the way back. */
 export function renderMessagePage(title: string, paragraphs: string[]): string {
   return [
     '<!doctype html>',
@@ -28,7 +22,6 @@ export function renderMessagePage(title: string, paragraphs: string[]): string {
   ].join('\n');
 }
 
-/** A refusal or failure in one sentence. */
 export function renderMessage(title: string, message: string): string {
   return renderMessagePage(title, [escapeHtml(message)]);
 }

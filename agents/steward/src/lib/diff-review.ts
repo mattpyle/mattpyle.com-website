@@ -1,23 +1,6 @@
 import { parseFrontmatter } from './frontmatter.js';
 import type { VerifyCoverageEntry } from './verify-checks.js';
 
-/**
- * The fix's diff review, pure half: what the reviewer is sent, how its reply is
- * read, and what goes into the PR.
- *
- * The fixer's checks prove the defect is gone. Nothing in them measures what
- * else the edit changed, so a second model call reads the diff against the
- * finding and the handoff and reports two kinds of problem. It sees nothing
- * from the fixer's run, has no tools, and never edits the diff: a fixer that
- * corrected its own output would be grading itself.
- */
-
-/**
- * The longest diff the review reads, in characters. About 15,000 tokens: a
- * one-finding fix is a few hundred lines at most, and PR 336's six files were
- * 5,562 characters. A diff past this is not one finding's fix, and the PR
- * opens as a draft saying so rather than sending a model a truncated diff.
- */
 export const DIFF_REVIEW_MAX_CHARS = 60_000;
 
 export type DiffProblemKind = 'unexplained' | 'error';
@@ -26,32 +9,19 @@ export const DIFF_PROBLEM_KINDS: DiffProblemKind[] = ['unexplained', 'error'];
 
 export interface DiffProblem {
   file: string;
-  /** The line in the new file, or null when the problem has none (a deleted file). */
   line: number | null;
   kind: DiffProblemKind;
   note: string;
 }
 
 export interface FixerDiffReview {
-  /** What the reviewer reported. Empty when it found nothing, or did not finish. */
   problems: DiffProblem[];
-  /** Why the review did not finish, or null when it did. */
   incomplete: string | null;
 }
 
-/** The reviewer's whole system prompt. */
 export const DIFF_REVIEW_SYSTEM_PROMPT =
   'You review one code change against the request that asked for it. You have no tools: everything you need is in the message. You never rewrite the change; you only report. Your final message is one YAML document and nothing else: no preamble, no code fence around it, no closing remark.';
 
-/**
- * The reviewer's `claude -p` arguments. The prompt is not among them: it goes
- * on stdin, since a diff can outrun Windows' command-line limit.
- *
- * `--tools ""` is no tool at all, so the reviewer cannot read the checkout,
- * run a command or write a file. `--safe-mode` drops `CLAUDE.md`, plugins,
- * hooks and settings, and `--strict-mcp-config` with no config is no MCP
- * server. What it knows is what the prompt holds.
- */
 export function diffReviewArgs(): string[] {
   return [
     '-p',
@@ -67,12 +37,6 @@ export function diffReviewArgs(): string[] {
   ];
 }
 
-/**
- * What the reviewer is sent: the finding, the handoff, the diff, and the rules.
- * With a coverage map, a changed file that serves a surface the map leaves out
- * is `unexplained`: a fix that reached a surface nobody listed is one no check
- * was written for.
- */
 export function diffReviewPrompt(args: {
   key: string;
   finding: string;
@@ -145,11 +109,6 @@ export function diffReviewPrompt(args: {
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
-/**
- * Reads the reviewer's reply. A reply that is not a `problems` list of
- * well-formed entries is an error string, never a partial list: a review that
- * half-parsed would read as one that found less than it did.
- */
 export function parseDiffReviewReply(raw: string): { problems: DiffProblem[] } | { error: string } {
   let text = raw.replace(/\r\n/g, '\n').trim();
   const fenced = /^```(?:ya?ml)?\n([\s\S]*)\n```$/.exec(text);
@@ -190,7 +149,6 @@ export function parseDiffReviewReply(raw: string): { problems: DiffProblem[] } |
   return { problems };
 }
 
-/** The draft banner's sentence, or null when the review found nothing and finished. */
 export function diffReviewProblem(review: FixerDiffReview): string | null {
   if (review.incomplete) return `**The diff review did not finish.** ${review.incomplete}`;
   const n = review.problems.length;
@@ -198,7 +156,6 @@ export function diffReviewProblem(review: FixerDiffReview): string | null {
   return `**The diff review reported ${n === 1 ? 'a problem' : `${n} problems`}.** The fix may have changed more than the finding asks. They are under Review.`;
 }
 
-/** The PR body's Review section. */
 export function diffReviewLines(review: FixerDiffReview): string[] {
   const lines = [
     '## Review',
