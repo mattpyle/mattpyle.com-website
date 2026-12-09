@@ -241,10 +241,24 @@ function dropSelfLinks(root, path) {
     const href = anchor.getAttribute('href');
     if (!href) continue;
     try {
-      if (new URL(href, 'https://placeholder.invalid').pathname === path) anchor.remove();
+      if (new URL(href, 'https://placeholder.invalid').pathname !== path) continue;
     } catch {
+      continue;
     }
+    const parent = anchor.parentNode;
+    anchor.remove();
+    if (parent && holdsOnlyLabels(parent)) parent.remove();
   }
+}
+
+const LABEL_CLASS = /(?:^|[\s-])label(?:\s|$)/;
+
+function holdsOnlyLabels(element) {
+  if (element.id === 'main-content') return false;
+  const children = asArray(element.children);
+  if (children.length === 0) return false;
+  if (!children.every((child) => LABEL_CLASS.test(child.getAttribute('class') ?? ''))) return false;
+  return asArray(element.childNodes).every((node) => node.nodeType !== 3 || !node.textContent.trim());
 }
 
 function prune(node) {
