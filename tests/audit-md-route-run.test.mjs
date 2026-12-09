@@ -20,7 +20,7 @@ function get(path) {
 
 /** @param {unknown} envelope */
 function storeHolds(envelope) {
-  edges.answerStore = () => [{ result: envelope === null ? null : JSON.stringify(envelope) }];
+  edges.answerStore = () => Response.json([{ result: envelope === null ? null : JSON.stringify(envelope) }]);
 }
 
 test('a GET with a stored report answers from the store and never visits the target', async () => {
@@ -29,7 +29,8 @@ test('a GET with a stored report answers from the store and never visits the tar
   const response = await get(`/audit.md?url=${encodeURIComponent(TARGET)}`);
   assert.equal(response.status, 200);
   const markdown = await response.text();
-  assert.ok(markdown.includes(report.checks[0].title), 'the stored report is not the page body');
+  assert.ok(!markdown.includes('No stored report'), 'the stored report is not the page body');
+  assert.ok(markdown.includes(report.checks[0].title));
   assert.deepEqual(edges.escaped, []);
   assert.equal(edges.storeCalls.length, 1);
   assert.equal(edges.storeCalls[0][0][0], 'GET');
@@ -39,6 +40,7 @@ test('a GET with a store miss answers the empty page and never visits the target
   storeHolds(null);
   const response = await get(`/audit.md?url=${encodeURIComponent(TARGET)}`);
   assert.equal(response.status, 200);
+  assert.ok((await response.text()).includes(`No stored report for ${TARGET}.`));
   assert.deepEqual(edges.escaped, []);
   assert.equal(edges.storeCalls.length, 1);
   assert.equal(edges.storeCalls[0][0][0], 'GET');
@@ -50,4 +52,19 @@ test('a GET with a stored activity pointer reads the worker and never visits the
   assert.equal(response.status, 200);
   assert.deepEqual(edges.escaped, []);
   assert.equal(edges.storeCalls.length, 1);
+});
+
+test('a GET for an address with a path reads the pointer the form post wrote, under origin and path', async () => {
+  const report = fixtureAudit({ origin: TARGET });
+  edges.answerStore = (commands) => {
+    const [[name, key]] = commands;
+    const held = name === 'GET' && key === `audit:last:${TARGET}/docs`;
+    return Response.json([{ result: held ? JSON.stringify({ v: 1, report }) : null }]);
+  };
+  const response = await get(`/audit.md?url=${encodeURIComponent(`${TARGET}/docs`)}`);
+  assert.equal(response.status, 200);
+  const markdown = await response.text();
+  assert.ok(!markdown.includes('No stored report'), 'the twin missed the report stored under origin and path');
+  assert.ok(markdown.includes(report.checks[0].title));
+  assert.deepEqual(edges.escaped, []);
 });

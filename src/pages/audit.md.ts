@@ -6,31 +6,14 @@ import {
   renderMarkdownSummary,
 } from '@mattpyle/steward/agent-audit/fast';
 import { originFor } from '../lib/mcp-audit-server.mjs';
-import { readPointer } from '../lib/audit-pointer.mjs';
 import { classifyRunFailure } from '../lib/audit-report.mjs';
 import { canonicalAuditRedirect } from '../lib/audit-canonical.mjs';
 import { CANONICAL, auditMarkdownDocument } from '../lib/audit-markdown.mjs';
-import { reportFixture } from '../lib/audit-fixture.mjs';
-import { getClient, withDeadline } from '../lib/mcp-temporal.mjs';
+import { readStoredAudit } from '../lib/audit-stored';
 
 export const prerender = false;
 
-const RESULT_DEADLINE_MS = 5_000;
-
 const FAILURE_MARKERS = { ...RUN_FAILURE_MARKERS, ...BLOCKED_REASON_MARKERS };
-
-async function readActivityResult(activityId: string) {
-  try {
-    const client = await getClient();
-    return await withDeadline(
-      client.activity.getHandle(activityId).result(),
-      RESULT_DEADLINE_MS,
-      'the audit worker'
-    );
-  } catch {
-    return null;
-  }
-}
 
 export const GET: APIRoute = async ({ url }) => {
   const canonical = canonicalAuditRedirect(url);
@@ -48,20 +31,13 @@ export const GET: APIRoute = async ({ url }) => {
     }
   }
 
-  const audit = !origin
-    ? null
-    : (reportFixture({ env: process.env, now, origin }) ??
-      (await (async () => {
-        const pointer = await readPointer({ origin });
-        if (!pointer) return null;
-        return pointer.report ?? (await readActivityResult(pointer.activityId!));
-      })()));
+  const audit = asked && origin ? (await readStoredAudit({ asked, origin, env: process.env, now })).audit : null;
 
   const { body, maxAge } = auditMarkdownDocument({
     asked,
     origin,
     audit,
-    failed: Boolean(audit) && classifyRunFailure(audit, FAILURE_MARKERS) !== null,
+    failed: audit !== null && classifyRunFailure(audit, FAILURE_MARKERS) !== null,
     renderSummary: renderMarkdownSummary,
     now,
   });
