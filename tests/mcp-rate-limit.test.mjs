@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
+import { createHmac, randomBytes } from 'node:crypto';
 import test from 'node:test';
 import {
   callerHash,
   callerKeyFor,
+  callerKeyMaterial,
   checkRateLimit,
   clientIpFrom,
   counterCommands,
@@ -240,4 +242,69 @@ test('the KV_REST_API_* env pair works as well as the UPSTASH_* one', async () =
     fetchImpl: store.fetchImpl,
   });
   assert.equal(verdict.allowed, true);
+});
+
+const ADDRESS_FORMS = [
+  { form: 'IPv4', ip: '203.0.113.7', material: '203.0.113.7' },
+  { form: 'IPv6, compressed', ip: '2001:db8:1:2::abcd', material: '2001:0db8:0001:0002::/64' },
+  { form: 'IPv6, full', ip: '2001:0db8:0001:0002:0000:0000:0000:abcd', material: '2001:0db8:0001:0002::/64' },
+  { form: 'IPv6, upper case', ip: '2001:DB8:1:2::ABCD', material: '2001:0db8:0001:0002::/64' },
+  { form: 'IPv6, compressed inside the network', ip: '2001:db8::1', material: '2001:0db8:0000:0000::/64' },
+  { form: 'IPv6, unspecified', ip: '::', material: '0000:0000:0000:0000::/64' },
+  { form: 'IPv6, loopback', ip: '::1', material: '0000:0000:0000:0000::/64' },
+  { form: 'IPv6, embedded dotted tail', ip: '64:ff9b::198.51.100.4', material: '0064:ff9b:0000:0000::/64' },
+  { form: 'IPv4-mapped, dotted', ip: '::ffff:203.0.113.7', material: '203.0.113.7' },
+  { form: 'IPv4-mapped, hex', ip: '::ffff:cb00:7107', material: '203.0.113.7' },
+  { form: 'IPv4-mapped, full', ip: '0:0:0:0:0:ffff:cb00:7107', material: '203.0.113.7' },
+  { form: 'IPv4-mapped, upper case', ip: '::FFFF:203.0.113.7', material: '203.0.113.7' },
+  { form: 'IPv6, zone id', ip: 'fe80::1%eth0', material: 'fe80:0000:0000:0000::/64' },
+  { form: 'IPv6, brackets', ip: '[2001:db8:1:2::abcd]', material: '2001:0db8:0001:0002::/64' },
+  { form: 'IPv6, brackets and port', ip: '[2001:db8:1:2::abcd]:443', material: '2001:0db8:0001:0002::/64' },
+  { form: 'IPv6, brackets and zone id', ip: '[fe80::1%25eth0]', material: 'fe80:0000:0000:0000::/64' },
+  { form: 'not an address: a word', ip: 'unknown', material: 'unknown' },
+  { form: 'not an address: IPv4 and port', ip: '203.0.113.7:8080', material: '203.0.113.7:8080' },
+  { form: 'not an address: IPv4 in brackets', ip: '[203.0.113.7]', material: '[203.0.113.7]' },
+  { form: 'not an address: two double colons', ip: '2001::db8::1', material: '2001::db8::1' },
+  { form: 'not an address: nine groups', ip: '1:2:3:4:5:6:7:8:9', material: '1:2:3:4:5:6:7:8:9' },
+  { form: 'not an address: a bad group', ip: '2001:db8::xyz', material: '2001:db8::xyz' },
+  { form: 'not an address: empty brackets', ip: '[]', material: '[]' },
+  { form: 'not an address: an unclosed bracket', ip: '[2001:db8::1', material: '[2001:db8::1' },
+];
+
+for (const { form, ip, material } of ADDRESS_FORMS) {
+  test(`key material, ${form}: ${ip}`, () => {
+    assert.equal(callerKeyMaterial(ip), material);
+  });
+}
+
+test('an IPv4 caller, mapped or not, keys exactly as the IPv4 caller did before /64 grouping', () => {
+  const before = createHmac('sha256', SECRET).update(`mcp-audit:${IP}`).digest('hex').slice(0, 32);
+  assert.equal(callerHash(IP, SECRET), before);
+  assert.equal(callerHash(`::ffff:${IP}`, SECRET), before);
+  assert.equal(callerHash('unknown', SECRET), createHmac('sha256', SECRET).update('mcp-audit:unknown').digest('hex').slice(0, 32));
+});
+
+test('key material never throws, whatever the platform sends', () => {
+  for (const ip of ['', ' ', '%', '[', ']', '[]:', '::ffff:999.1.1.1', ':::', '[::1]:x', 'a'.repeat(10000), ' ']) {
+    assert.doesNotThrow(() => callerKeyMaterial(ip), ip);
+    assert.doesNotThrow(() => callerHash(ip, SECRET), ip);
+  }
+});
+
+const hextets = (bytes) => Array.from({ length: bytes.length / 2 }, (_, i) => bytes.readUInt16BE(i * 2).toString(16));
+
+test('random interface identifiers in one /64 give one key, and any flipped network bit gives another', () => {
+  const network = randomBytes(8);
+  const addressOf = (net, host) => [...hextets(net), ...hextets(host)].join(':');
+  const key = callerHash(addressOf(network, randomBytes(8)), SECRET);
+
+  for (let n = 0; n < 32; n += 1) {
+    assert.equal(callerHash(addressOf(network, randomBytes(8)), SECRET), key);
+  }
+  for (let bit = 0; bit < 64; bit += 1) {
+    const flipped = Buffer.from(network);
+    flipped[bit >> 3] ^= 0x80 >> (bit & 7);
+    const address = addressOf(flipped, randomBytes(8));
+    assert.notEqual(callerHash(address, SECRET), key, `bit ${bit}`);
+  }
 });
