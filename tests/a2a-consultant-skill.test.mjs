@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { flaggedImportsReachedFrom, modulesReachedFrom } from './helpers/import-graph.mjs';
 import {
   CONSULTANT_SKILL_ID,
   approvalFrom,
@@ -40,13 +43,28 @@ test('the names the site calls the consultant by match the package', () => {
   assert.match(config, new RegExp(`DEFAULT_TASK_QUEUE = '${CONSULTANT_TASK_QUEUE}'`));
 });
 
+const CONSULTANT_PACKAGE = /agent-harness|agents\/consultant|@mattpyle\/consultant|strands/;
+
 test('the adapter imports nothing from the consultant package or the harness', () => {
-  for (const file of ['src/lib/a2a-consultant-skill.mjs', 'src/lib/a2a-consultant-temporal.mjs', 'src/lib/consultant-task-id.mjs', 'src/pages/a2a.ts']) {
-    const imports = [...read(file).matchAll(/from '([^']+)'/g)].map((m) => m[1]);
-    for (const specifier of imports) {
-      assert.ok(!/agent-harness|agents\/consultant|@mattpyle\/consultant|strands/.test(specifier), `${file} imports ${specifier}`);
-    }
-  }
+  const root = fileURLToPath(new URL('..', import.meta.url));
+  const modules = modulesReachedFrom(join(root, 'src/pages/a2a.ts'), root);
+  assert.ok(modules.has('src/lib/a2a-consultant-temporal.mjs'));
+  assert.deepEqual(flaggedImportsReachedFrom(join(root, 'src/pages/a2a.ts'), root, { flagged: (target) => CONSULTANT_PACKAGE.test(target) }), []);
+});
+
+test('the consultant import check finds a package, a path and a dynamic import, direct or through a helper', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'a2a-consultant-imports-'));
+  const write = (name, text) => {
+    mkdirSync(dirname(join(dir, name)), { recursive: true });
+    writeFileSync(join(dir, name), text);
+  };
+  write('entry.mjs', "import './lib/helper.mjs';\nconst later = await import('@mattpyle/consultant');\n");
+  write('lib/helper.mjs', "import { run } from '../agents/consultant/src/run.mjs';\n");
+  write('agents/consultant/src/run.mjs', 'export const run = 1;\n');
+  assert.deepEqual(
+    flaggedImportsReachedFrom(join(dir, 'entry.mjs'), dir, { flagged: (target) => CONSULTANT_PACKAGE.test(target) }),
+    ['entry.mjs -> @mattpyle/consultant', 'entry.mjs -> lib/helper.mjs -> agents/consultant/src/run.mjs'],
+  );
 });
 
 test('a session id is the prefix and a whole UUID; a task id adds the turn; nothing else passes', () => {

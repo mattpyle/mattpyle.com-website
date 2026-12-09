@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import test from 'node:test';
+import { fileURLToPath } from 'node:url';
 import { sign } from 'web-bot-auth';
 import { signerFromJWK, verifierFromJWK } from 'web-bot-auth/crypto';
 import {
@@ -23,6 +25,7 @@ import {
   verifiersFromKeySet,
   verifyRequestSignature,
 } from '../src/lib/web-bot-auth.mjs';
+import { importAttributesIn, modulesReachedFrom } from './helpers/import-graph.mjs';
 import { isKnownFamily } from '../src/lib/agent-hits.mjs';
 import { SOURCES, normaliseRangeList, renderRangesModule } from '../scripts/refresh-bot-ranges.mjs';
 import { BOT_RANGES } from '../src/data/bot-ranges.mjs';
@@ -534,19 +537,19 @@ test('the committed ranges module is exactly what the refresh script writes', ()
 });
 
 test('nothing the middleware imports uses an import attribute', () => {
-  const files = [
-    '../middleware.ts',
-    '../src/lib/observe-without-failing.mjs',
-    '../src/lib/web-bot-auth.mjs',
-    '../src/lib/agent-hits.mjs',
-    '../src/lib/agent-traffic.mjs',
-    '../src/lib/activity-summary.mjs',
-    '../src/data/bot-ranges.mjs',
-  ];
-  for (const file of files) {
-    const source = readFileSync(new URL(file, import.meta.url), 'utf8');
-    assert.doesNotMatch(source, /^import[^;]+\bwith\s*\{/m, file);
+  const root = fileURLToPath(new URL('..', import.meta.url));
+  const modules = modulesReachedFrom(join(root, 'middleware.ts'), root);
+  assert.ok(modules.has('src/data/bot-ranges.mjs'));
+  for (const [file, source] of modules) {
+    assert.deepEqual(importAttributesIn(source), [], file);
   }
+});
+
+test('the import attribute check finds a static, a re-exported and a dynamic attribute', () => {
+  assert.equal(importAttributesIn("import data from './data.json' with { type: 'json' };").length, 1);
+  assert.equal(importAttributesIn("export { default } from './data.json' with { type: 'json' };").length, 1);
+  assert.equal(importAttributesIn("const data = await import('./data.json', { with: { type: 'json' } });").length, 1);
+  assert.deepEqual(importAttributesIn("import data from './data.mjs';\nconst x = await import('./y.mjs');"), []);
 });
 
 test('a key set keeps the keys it can use and skips the one it cannot', async () => {

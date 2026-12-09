@@ -41,10 +41,10 @@ function shown(file, projectRoot) {
 /**
  * @param {string} entry
  * @param {string} projectRoot
- * @param {{ flagged: (target: string) => boolean, stopAt?: string[] }} rule
+ * @param {{ flagged: (target: string) => boolean, stopAt?: string[], onFile?: (file: string, source: string) => void }} rule
  * @returns {string[]}
  */
-export function flaggedImportsReachedFrom(entry, projectRoot, { flagged, stopAt = [] }) {
+export function flaggedImportsReachedFrom(entry, projectRoot, { flagged, stopAt = [], onFile }) {
   const reached = [];
   const seen = new Set();
   const queue = [{ file: resolve(entry), via: [shown(resolve(entry), projectRoot)] }];
@@ -54,6 +54,7 @@ export function flaggedImportsReachedFrom(entry, projectRoot, { flagged, stopAt 
     seen.add(file);
     const source = moduleSource(file);
     if (source === null) continue;
+    onFile?.(via[via.length - 1], source);
     const { importedFiles } = ts.preProcessFile(source, true, true);
     for (const { fileName: specifier } of importedFiles) {
       const bare = !specifier.startsWith('.') && !specifier.startsWith('/');
@@ -89,6 +90,36 @@ export function importsBinding(source, binding) {
     if (ts.isIdentifier(node) && node.text === binding) {
       const access = node.parent;
       if (ts.isPropertyAccessExpression(access) && access.name === node) found = true;
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(file);
+  return found;
+}
+
+/**
+ * @param {string} entry
+ * @param {string} projectRoot
+ * @returns {Map<string, string>}
+ */
+export function modulesReachedFrom(entry, projectRoot) {
+  const modules = new Map();
+  flaggedImportsReachedFrom(entry, projectRoot, { flagged: () => false, onFile: (file, source) => modules.set(file, source) });
+  return modules;
+}
+
+/**
+ * @param {string} source
+ * @returns {string[]}
+ */
+export function importAttributesIn(source) {
+  const file = ts.createSourceFile('module.ts', source, ts.ScriptTarget.Latest, true);
+  const found = [];
+  /** @param {ts.Node} node */
+  const visit = (node) => {
+    if ((ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) && node.attributes) found.push(node.getText());
+    if (ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword && node.arguments.length > 1) {
+      found.push(node.getText());
     }
     ts.forEachChild(node, visit);
   };
