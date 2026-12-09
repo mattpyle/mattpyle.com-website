@@ -34,7 +34,7 @@ for (const [folder, file] of FOLDERS) {
       '// platform: Node 24 reads the flag as a string.',
       '// https://example.com/spec#section',
       '// @ts-expect-error the type is wrong upstream',
-      '// hazard: never log the caller\'s IP address.',
+      '// hazard: keep the length check; with one member the loop below never ends.',
       'export const a = 1;',
       '',
     ].join('\n');
