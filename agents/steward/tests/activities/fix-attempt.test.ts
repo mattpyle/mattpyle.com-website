@@ -719,5 +719,6 @@ test("the base check reads the job by the name it has in ci.yml: a rename there 
   const job = /^  site:\n    name: (.+)$/m.exec(ci);
   assert.ok(job, 'ci.yml has a site job with a name');
   assert.equal(job[1].trim(), BASE_CHECK_NAME);
-  assert.match(ci.slice(job.index, ci.indexOf('\n  site-windows:')), /npm run check[\s\S]*npm test|npm test[\s\S]*npm run check/, 'the job runs both checks');
+  const nextJob = job.index + 1 + ci.slice(job.index + 1).search(/\n  [a-z][a-z-]*:\n/);
+  assert.match(ci.slice(job.index, nextJob),/npm run check[\s\S]*npm test|npm test[\s\S]*npm run check/, 'the job runs both checks');
 });

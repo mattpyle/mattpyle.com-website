@@ -105,39 +105,30 @@ test('a change outside src/ and public/ runs the tooling suite', () => {
   }
 });
 
-test('a Steward-only change runs the tooling suite on Linux, whose select-steward-tests test reads the real Steward tree, and skips it on Windows', () => {
+test('a Steward-only change runs the tooling suite, whose select-steward-tests test reads the real Steward tree, and not the site suite', () => {
   const out = route('agents/steward/tests/workflows/a-new-reader.test.ts');
   assert.equal(out.tooling, 'true');
-  assert.equal(out.tooling_windows, 'false');
   assert.equal(out.site, 'false');
 });
 
-const windowsToolingPatterns = () =>
-  readFileSync(script, 'utf8')
-    .split('\n')
-    .find((line) => /^\s+[^#\s].*\) tooling=true; tooling_windows=true ;;$/.test(line))
-    .trim()
-    .split(')')[0]
-    .split('|');
-
-test('every path that runs the tooling suite on Windows also sets site, because the Windows site job runs it', () => {
-  const patterns = windowsToolingPatterns();
-  assert.ok(patterns.length >= 5, patterns.join('|'));
-  for (const pattern of patterns) {
-    const file = pattern.replace(/\*$/, 'a-file.mjs');
-    const out = route(file);
-    assert.deepEqual([out.tooling, out.tooling_windows, out.site], ['true', 'true', 'true'], file);
-  }
+test('a scripts/ change runs both the site suite and the tooling suite', () => {
+  const out = route('scripts/look.mjs');
+  assert.equal(out.site, 'true');
+  assert.equal(out.tooling, 'true');
 });
 
-test('the Windows site job runs the tooling suite when routing asks for it, and the tooling job runs on Linux only', () => {
+test('the site job runs the tooling suite when routing asks for it, the site steps when it asks for those, and no job runs on Windows', () => {
   const { jobs } = parse(readFileSync(fileURLToPath(new URL('../../.github/workflows/ci.yml', import.meta.url)), 'utf8'));
-  const step = jobs['site-windows'].steps.find((candidate) => candidate.run === 'npm run test:tooling');
-  assert.ok(step, 'site-windows has a step that runs npm run test:tooling');
-  assert.equal(step.if, "needs.changes.outputs.tooling_windows == 'true'");
-  assert.equal(jobs['site-windows'].if, "needs.changes.outputs.site == 'true'");
-  assert.equal(jobs['tooling-tests']['runs-on'], 'ubuntu-latest');
-  assert.equal(jobs['tooling-tests'].steps.at(-1).run, 'npm run test:tooling');
+  const site = jobs.site;
+  assert.equal(site.if, "needs.changes.outputs.site == 'true' || needs.changes.outputs.tooling == 'true'");
+  const tooling = site.steps.find((step) => step.run === 'npm run test:tooling');
+  assert.ok(tooling, 'the site job has a step that runs npm run test:tooling');
+  assert.equal(tooling.if, "needs.changes.outputs.tooling == 'true'");
+  const siteOnly = site.steps.filter((step) => step.run && !['npm ci', 'npm run test:tooling'].includes(step.run));
+  const ungated = siteOnly.filter((step) => !String(step.if).includes("needs.changes.outputs.site == 'true'")).map((step) => step.name);
+  assert.deepEqual(ungated, []);
+  const onWindows = Object.entries(jobs).filter(([, job]) => JSON.stringify(job['runs-on'] ?? '').includes('windows')).map(([name]) => name);
+  assert.deepEqual(onWindows, []);
 });
 
 test('a page-only change, content or documentation skips the tooling suite and still runs the site suite', () => {

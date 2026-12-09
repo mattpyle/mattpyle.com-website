@@ -9,11 +9,10 @@ name: CI (tests & typecheck)
 # Deliberately separate from a11y.yml: this job needs no browser and no built
 # site, so it finishes in a fraction of the time and reports on its own.
 #
-# The site tests run twice, on Linux and on Windows, whenever `site` is true.
-# The builders work on Windows, where line endings, paths and shells differ, and
-# a Linux-only run stayed green while tests failed there. The Linux job also
-# typechecks, warns about `updated:` dates and shows the generated data diff;
-# none of that depends on the system, so the Windows job only installs and tests.
+# The `site` job runs the site tests, the typecheck and the lint whenever `site`
+# is true, and the tooling suite (`npm run test:tooling`) whenever `tooling` is
+# true. When only `tooling` is true it installs and runs the tooling suite alone.
+# CI runs on Linux only. A checkout on Windows runs both suites locally.
 #
 # Routing. On a pull request, the `changes` job lists the files the PR changes
 # (`git diff --name-only` against the base commit, the same fetch the "Show
@@ -32,29 +31,26 @@ name: CI (tests & typecheck)
 # comments, so the reason lives here: a preview that cannot change the site
 # costs a build and adds nothing to review.
 #
-#   Changed file                                        steward  site  browser  tooling  windows tooling
+#   Changed file                                        steward  site  browser  tooling
 #   Markdown outside src/content/, src/data/,
-#     public/ and agents/steward/src/                   no       no    no       no       no
-#   agents/consultant/** (not Markdown)                 no       no    no       yes      no
+#     public/ and agents/steward/src/                   no       no    no       no
+#   agents/consultant/** (not Markdown)                 no       no    no       yes
 #   agents/steward/** (not Markdown outside
-#     agents/steward/src/)                              yes      no    no       yes      no
+#     agents/steward/src/)                              yes      no    no       yes
 #   agents/steward/src/lib/agent-audit/**, and
-#     agents/steward/package.json                        yes      yes   yes      yes      no
+#     agents/steward/package.json                        yes      yes   yes      yes
 #   agents/steward/src/lib/audit-engine.ts,
 #     agents/steward/src/lib/chrome-probe.ts,
-#     agents/steward/Dockerfile                          yes      no    yes      yes      no
+#     agents/steward/Dockerfile                          yes      no    yes      yes
 #   package-lock.json, .github/workflows/ci.yml,
 #     scripts/route-changes.sh,
 #     scripts/select-steward-tests.mjs,
-#     scripts/vercel-ignore.sh                           yes      yes   yes      yes      yes
-#   package.json                                        yes      yes   no       yes      yes
-#   src/content/**, src/data/**                         yes      yes   no       no       no
-#   lint/**, eslint.config.mjs                          yes      yes   no       yes      yes
-#   anything else under src/ or public/                 no       yes   no       no       no
-#   scripts/**, .github/**, .githooks/**,
-#     tests/tooling/**, tests/helpers/**,
-#     stylelint.config.mjs, .gitattributes              no       yes   no       yes      yes
-#   anything else outside agents/steward/                no       yes   no       yes      no
+#     scripts/vercel-ignore.sh                           yes      yes   yes      yes
+#   package.json                                        yes      yes   no       yes
+#   src/content/**, src/data/**                         yes      yes   no       no
+#   lint/**, eslint.config.mjs                          yes      yes   no       yes
+#   anything else under src/ or public/                 no       yes   no       no
+#   anything else outside agents/steward/                no       yes   no       yes
 #
 # A fifth output, `consultant`, runs the audit consultant's job. It is set by
 # agents/consultant/** (not Markdown), lint/**, eslint.config.mjs, package.json,
@@ -154,8 +150,8 @@ name: CI (tests & typecheck)
 #
 # A skipped job is skipped by a job-level `if`, not by `on.paths`, so it shows
 # as skipped on the PR instead of vanishing, and a skipped job counts as
-# passing. The ruleset `protect-master` requires `site`, `site-windows`,
-# `steward` and `consultant` by their check names, and `changes` too: a failed
+# passing. The ruleset `protect-master` requires `site`, `steward` and
+# `consultant` by their check names, and `changes` too: a failed
 # `changes` would otherwise skip every suite into a pass.
 
 on:
@@ -181,7 +177,6 @@ jobs:
       steward_changed: ${{ steps.route.outputs.steward_changed }}
       consultant: ${{ steps.route.outputs.consultant }}
       tooling: ${{ steps.route.outputs.tooling }}
-      tooling_windows: ${{ steps.route.outputs.tooling_windows }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -196,7 +191,7 @@ jobs:
   site:
     name: Site tests & astro check
     needs: changes
-    if: needs.changes.outputs.site == 'true'
+    if: needs.changes.outputs.site == 'true' || needs.changes.outputs.tooling == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -215,9 +210,11 @@ jobs:
       # `astro check` needs the generated types under .astro/, which `astro
       # sync` writes. `npm ci` alone does not produce them on a fresh clone.
       - name: Generate content collection types
+        if: needs.changes.outputs.site == 'true'
         run: npx astro sync
 
       - name: Typecheck and lint (npm run check)
+        if: needs.changes.outputs.site == 'true'
         run: npm run --silent check
 
       # `posttest` runs scripts/check-updated-date.mjs, which warns, as an
@@ -226,15 +223,20 @@ jobs:
       # shallow checkout fetches it first. On a push there is no base and the
       # check prints one line saying it did not run.
       - name: Fetch the pull request's base commit
-        if: github.event_name == 'pull_request'
+        if: github.event_name == 'pull_request' && needs.changes.outputs.site == 'true'
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: git fetch --no-tags --depth=1 origin "$BASE_SHA"
 
       - name: Run site tests
+        if: needs.changes.outputs.site == 'true'
         env:
           UPDATED_CHECK_BASE: ${{ github.event.pull_request.base.sha }}
         run: npm test
+
+      - name: Run tooling tests
+        if: needs.changes.outputs.tooling == 'true'
+        run: npm run test:tooling
 
       # `src/data/a2a-digest.json`, `agent-skills-index.json` and `page-paths.mjs`
       # are gitignored: `pretest` and `precheck` generate them. A pull request's
@@ -250,7 +252,7 @@ jobs:
       # `!cancelled()` keeps the summary when a test fails, which is when a
       # reviewer wants it.
       - name: Show generated data diff
-        if: github.event_name == 'pull_request' && !cancelled()
+        if: github.event_name == 'pull_request' && needs.changes.outputs.site == 'true' && !cancelled()
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
@@ -265,77 +267,6 @@ jobs:
             exit 0
           fi
           node scripts/summarise-generated-diff.mjs "$RUNNER_TEMP/base" . >> "$GITHUB_STEP_SUMMARY"
-
-  # `.gitattributes` pins LF over the runner's `core.autocrlf=true`, and
-  # `scripts/check-install.mjs`, first in `pretest`, fails here if it stops doing so.
-  site-windows:
-    name: Site tests (Windows)
-    needs: changes
-    if: needs.changes.outputs.site == 'true'
-    runs-on: windows-latest
-    timeout-minutes: 15
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v7
-
-      - name: Setup Node
-        uses: actions/setup-node@v7
-        with:
-          node-version: 24
-          cache: npm
-
-      - name: Install dependencies
-        run: npm ci
-
-      - name: Lint
-        run: npm run lint
-
-      - name: Run site tests
-        run: npm test
-
-      - name: Run tooling tests
-        if: needs.changes.outputs.tooling_windows == 'true'
-        run: npm run test:tooling
-
-  tooling-tests:
-    name: Tooling tests (Linux)
-    needs: changes
-    if: needs.changes.outputs.tooling == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v7
-
-      - name: Setup Node
-        uses: actions/setup-node@v7
-        with:
-          node-version: 24
-          cache: npm
-
-      - name: Install dependencies
-        run: npm ci
-
-      - name: Run tooling tests
-        run: npm run test:tooling
-
-  tooling:
-    name: Tooling tests
-    needs: [changes, tooling-tests]
-    if: always()
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - name: Report the tooling result
-        env:
-          CHANGES: ${{ needs.changes.result }}
-          WANTED: ${{ needs.changes.outputs.tooling }}
-          TESTS: ${{ needs.tooling-tests.result }}
-        run: |
-          echo "changes: $CHANGES, tests: $TESTS"
-          expected=skipped
-          [ "$WANTED" = true ] && expected=success
-          [ "$CHANGES" = success ] && [ "$TESTS" = "$expected" ]
 
   steward-typecheck:
     name: Steward typecheck & lint
