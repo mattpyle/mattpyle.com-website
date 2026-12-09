@@ -6,12 +6,6 @@ import { CONSOLE_RESTART_STUBS } from '../helpers/console-options.js';
 import { startConsoleServer } from '../../src/console/server.js';
 import type { FindingsModel } from '../../src/console/findings-model.js';
 
-/**
- * `POST /api/restart` with a test double for the spawn: the replacement must be started with the
- * console's own port while the listener is still open, the answer must go out, and only then does
- * the listener close and the process exit.
- */
-
 const MODEL: FindingsModel = {
   generatedAt: '2026-11-01T12:00:00.000Z',
   repo: 'test/argus',
@@ -64,8 +58,6 @@ test('a restart spawns the replacement on the same port before the listener clos
   assert.equal(res.status, 200, res.body);
   assert.deepEqual(JSON.parse(res.body), { restarting: true });
   await done;
-  // The spawn ran inside the request, so the listener was open then; the 200 arrived before exit; the exit came last.
-  // A socket opened at spawn time and checked here would race the close on a slow runner, so the order is the proof.
   assert.deepEqual(spawned, [server.port]);
   assert.deepEqual(events, ['spawn', 'exit']);
   assert.equal(await accepts(server.port), false);
@@ -124,7 +116,6 @@ test('a tab closed at the instant of the restart still lets the old process exit
     spawnReplacement: () => {},
     exitProcess: () => exited(),
   });
-  // Send the restart, then drop the connection without reading the answer.
   const body = JSON.stringify({ token: server.token });
   const origin = `http://127.0.0.1:${server.port}`;
   const request = [

@@ -8,12 +8,6 @@ import { fileURLToPath } from 'node:url';
 import { envLineIsReference, isOpReference, unresolvedReferenceRefusal } from '../../src/lib/env-reference.js';
 import { createRealDeps } from '../../src/lib/credential-rotate-deps.js';
 
-/**
- * The 1Password reference guard behind `loadDotEnv`, and the rotate command's
- * `.env` skip. The reference text is built at run time and holds no real item
- * name or value (gitleaks scans full history).
- */
-
 const ref = (item: string) => ['op:', '', 'Steward', item, 'credential'].join('/');
 
 test('a clean environment passes the guard', () => {

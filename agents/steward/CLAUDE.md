@@ -25,9 +25,9 @@ Steward is the editorial agent and audit runner for mattpyle.com, a TypeScript a
 
 ## Comments
 
-A comment in any code or style file here, tests included, states a reason the code cannot show. It does not restate what the code does, and it does not tell how the code got here. `npm run lint:steward` holds this with the allow-list in `lint/comment-allow-list.mjs`, and `agents/steward/eslint-suppressions.json` and `stylelint-suppressions.json` count the comments that predate it.
+A comment in any code or style file here, tests included, states a reason the code cannot show. It does not restate what the code does, and it does not tell how the code got here. `npm run lint:steward` holds this with the allow-list in `lint/comment-allow-list.mjs`. No baseline counts a comment.
 
-1. A comment is one of: a `platform:` line, a link to an issue or spec, a tool directive, or a listed `hazard:` line. A comment in `src/workflows/` may also be a one-line `determinism:` line. A new comment of another kind fails the lint; a fixed one comes out of the baseline with `npm run lint -w @mattpyle/steward -- --prune-suppressions`.
+1. A comment is one of: a `platform:` line, a link to an issue or spec, a tool directive, or a listed `hazard:` line. A comment in `src/workflows/` may also be a one-line `determinism:` line. A comment of another kind fails the lint.
 2. Card identifiers, dates and the story of a change go to the pull request and the build record. The lint also fails a comment in `src/` that holds a card identifier (`MPW-`, `STW-`, `ARG-`, `SCR-`, `KNW-`, `MTG-`, `BGT-` or `KIT-` and a number) or an ISO date. It reads comments only: a string, a log message or a name in code is never checked.
 3. When a sentence stood on a card number, keep the fact the number stood for if the code needs it. When a sentence made sense only as history, delete it.
 4. A workflow's determinism facts go in `tests/fixtures/histories/README.md`, stated without the card: each `patched` marker in the patch-marker table, and each fixture with the probe that proved it can fail. A `determinism:` line may repeat a row's fact.

@@ -20,21 +20,6 @@ import {
   verdictStubWorkflow,
 } from '../fixtures/workflows/verdict-stub.js';
 
-/**
- * The CLI verb and the console button send one `verdict` payload.
- *
- * Both senders run for real against one time-skipping server: the CLI as a
- * child process (`steward finding reject`, pointed at the test server by
- * `TEMPORAL_ADDRESS` with no API key), and the console as its own HTTP server
- * taking the form POST its page renders. The receiver is a stub that answers
- * the verdict gate's names and records each payload. The two payloads must be
- * equal in everything but `at`, the sender's clock.
- *
- * One test, one server, started in `beforeEach` (agents/steward/CLAUDE.md,
- * "The test suite"). The stub never closes and no result is awaited, so time
- * never skips.
- */
-
 const exec = promisify(execFile);
 const STEWARD = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const CLI = path.join(STEWARD, 'src', 'cli.ts');
@@ -82,7 +67,6 @@ test('steward finding reject and the console reject button send the same verdict
           args: [{ site: SITE, key: KEY }],
         });
 
-        // 1. The verb, as Matt runs it.
         const cli = await exec(
           process.execPath,
           ['--import', 'tsx', CLI, 'finding', 'reject', KEY, '--site', SITE, '--reason', REASON],
@@ -99,7 +83,6 @@ test('steward finding reject and the console reject button send the same verdict
         assert.match(cli.stdout, /verdict: rejected \(source cli\)/);
         assert.match(cli.stdout, new RegExp(`commit: ${STUB_COMMIT}`));
 
-        // 2. The button, through the console's own POST handler.
         const server = await startConsoleServer({
           port: 0,
           ...CONSOLE_RESTART_STUBS,

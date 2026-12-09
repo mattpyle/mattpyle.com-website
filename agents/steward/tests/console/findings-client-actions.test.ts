@@ -4,12 +4,6 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 import type { FindingRow, FindingsModel } from '../../src/console/findings-model.js';
 
-/**
- * The buttons the page adds for the verbs it runs: Fix and Verify in the panel foot, and the drift
- * box's Fix. Same harness as findings-client.test.ts: the script's
- * pure half in a Node vm. A button shows only in its state; the server decides `actions`.
- */
-
 const SCRIPT = fs.readFileSync(new URL('../../src/console/assets/findings.js', import.meta.url), 'utf8');
 const context: Record<string, unknown> = {};
 vm.runInNewContext(SCRIPT, context);

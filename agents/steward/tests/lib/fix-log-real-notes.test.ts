@@ -1,12 +1,3 @@
-/**
- * The three review notes Steward posted on fix pull requests before STW-752, read from
- * their comments: 893 (MP-205), 933 (MP-172) and 950 (MP-145). Each is run through
- * `draftFixLogEntry` with the reviewer's own words, and each test says how that note ends
- * now: a removal, a mend by the writer before any review, or a withheld entry.
- *
- * The entries' stories are rebuilt around the quoted sentences, because the real entries
- * are not kept here. The quotes, the rules and the reasons are the reviewer's, verbatim.
- */
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { ApplicationFailure } from '@temporalio/activity';

@@ -24,21 +24,11 @@ import type { FindingVerdict } from '../../src/lib/findings.js';
 import { parseFrontmatter } from '../../src/lib/frontmatter.js';
 import { DEFECT_FINDING, DEFECT_KEY, ORIGIN } from '../helpers/finding-fixtures.js';
 
-/**
- * The retry policies of `findingWorkflow`'s GitHub calls (STW-680), with
- * mocked activities and skipped time: an outage is waited out, a permanent
- * failure ends a call as it did, and the park's comment stays bounded.
- *
- * A server per test, one time-skipping await in each, and a plain client for
- * everything else, as `finding-lifecycle.test.ts` explains.
- */
-
 const QUEUE = 'steward-findings';
 const SITE_REPO = 'mattpyle/mattpyle.com-website';
 const PR = `https://github.com/${SITE_REPO}/pull/401`;
 const APPROVE: FindingVerdict = { status: 'approved', reason: 'Real.', source: 'cli', at: '2026-11-25T18:00:00Z' };
 
-/** The first attempt that runs more than an hour after the first: the waits before it add up to 3722 seconds. */
 const AFTER_AN_HOUR = 13;
 
 let env: TestWorkflowEnvironment;
@@ -53,12 +43,10 @@ afterEach(async () => {
   await env?.teardown();
 });
 
-/** GitHub answering 500, and BENIGN so a retried one logs at DEBUG. */
 const down = () => ApplicationFailure.create({ message: 'GitHub answered 500.', type: 'GitHubUnavailable', category: ApplicationFailureCategory.BENIGN });
 const attempt = () => Context.current().info.attempt;
 const commit = { findingCommitSha: 'c-1', indexCommitSha: 'c-2', commitSha: 'c-2' };
 
-/** A site that fixes findings, a finding with no checks, and a PR that stays open. */
 function activities(over: Record<string, unknown> = {}): Record<string, unknown> {
   return {
     writeFindingVerdict: async () => commit,
@@ -67,7 +55,6 @@ function activities(over: Record<string, unknown> = {}): Record<string, unknown>
     readVerifyBlock: async () => ({ handoff: null, hasBlock: false, checks: [], source: 'finding' as const }),
     writeFindingVerdictMeasure: async () => ({ commitSha: null }),
     requestFixSlot: async () => ({ paths: [], dispatched: false }),
-    // The fix child (STW-762): its PR opens at once.
     ...fixChildActivities({ prFor: () => PR }),
     openFixNotice: async () => ({ repo: SITE_REPO, number: 701, url: `https://github.com/${SITE_REPO}/issues/701`, reused: false }),
     writeFindingFix: async () => commit,
@@ -86,7 +73,6 @@ async function withWorker<T>(mocks: Record<string, unknown>, fn: () => Promise<T
     activities: mocks,
     taskQueue: QUEUE,
   });
-  // The fix child's Work, on its own queue as the hosted container runs it.
   const fixWorker = await Worker.create({ connection: env.nativeConnection, activities: { fixWork: mocks.fixWork }, taskQueue: QUEUE_FIX });
   return await fixWorker.runUntil(worker.runUntil(bounded(fn())));
 }
@@ -106,7 +92,6 @@ function start(id: string, stopAfter: 'verdict' | 'resolved' = 'resolved') {
   return client.workflow.start(findingWorkflow, { workflowId: `finding/mattpyle-com/durable-${id}`, taskQueue: QUEUE, args: [input] });
 }
 
-/** The run as it stands while an activity of it is in an attempt. */
 async function seenFromActivity(): Promise<{ status: string; state: FindingState }> {
   const handle = client.workflow.getHandle<typeof findingWorkflow>(Context.current().info.workflowExecution!.workflowId);
   return { status: (await handle.describe()).status.name, state: await handle.query(findingStateQuery) };

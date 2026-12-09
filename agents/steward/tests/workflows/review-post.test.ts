@@ -15,17 +15,6 @@ import {
   getReviewState,
 } from '../../src/workflows/review-post.js';
 
-/**
- * Workflow-level tests (spec §11). Every activity is mocked, so these assert the
- * orchestration — state sequence, the block refusal, the stale refusal — and
- * nothing about what the real checks find.
- *
- * No network *per test* — but the time-skipping server binary does not ship
- * inside @temporalio/testing, contrary to what this comment used to claim. It is
- * downloaded on first use and cached, which is why `createTestEnv` pins the
- * cache somewhere durable; see `tests/helpers/test-env.ts`.
- */
-
 const QUEUE = 'steward-light';
 const QUEUE_HEAVY = 'steward-heavy';
 
@@ -85,7 +74,6 @@ interface MockOverrides {
   applyPatchesActivity?: (
     input: ApplyPatchesInput,
   ) => Promise<{ applied: string[]; file: string; contentSha256: string }>;
-  /** Lets a test see the report the workflow handed to the apply activity. */
   synthesizePatches?: () => ReviewReport['patches'];
   publishPost?: (input: {
     report: ReviewReport;
@@ -116,10 +104,8 @@ const FAIL_ROWS: VerificationRow[] = [
   { check: 'html', url: 'https://example/writing/fixture-post/', ok: false, detail: '404' },
 ];
 
-/** Real synthesize/archive would touch disk, so both are mocked too. */
 function mockActivities(overrides: MockOverrides = {}) {
   const archived: ReviewReport[] = [];
-  /** Every call the workflow made, so tests can assert idempotent-resume. */
   const calls: string[] = [];
   const activities = {
     publishPost:
@@ -139,9 +125,6 @@ function mockActivities(overrides: MockOverrides = {}) {
         calls.push('verifyDeploy');
         return { deployVerified: true, verification: OK_ROWS };
       }),
-    // Defaults to "no red checks", so the existing wait/park tests exercise the
-    // path they were written for. A test that wants the fast-fail path overrides
-    // this with `state: 'failing'`.
     checkPrChecks:
       overrides.checkPrChecks ??
       (async () => ({ state: 'pending' as const, failing: [], pending: [] })),
@@ -154,10 +137,6 @@ function mockActivities(overrides: MockOverrides = {}) {
     editorialPass:
       overrides.editorialPass ??
       (async (_file: string, rubric: string) => {
-        // Only the ai-tells rubric is recorded. `calls` is asserted empty by the
-        // publish tests, which are about side-effectful activities; the
-        // claims pass runs in every review and would make that assertion
-        // meaningless.
         if (rubric === 'ai-tells') calls.push(`editorialPass:${rubric}`);
         return passResult({
           pass: rubric === 'ai-tells' ? 'ai_tells' : 'claims_structure',
@@ -259,7 +238,6 @@ function start(id: string) {
   });
 }
 
-/** An audit-mode run, optionally against another collection. */
 function startAudit(id: string, collection: 'writing' | 'changelog' = 'changelog') {
   return env.client.workflow.start(reviewPost, {
     workflowId: id,
@@ -268,15 +246,9 @@ function startAudit(id: string, collection: 'writing' | 'changelog' = 'changelog
   });
 }
 
-/** The query only reports `awaiting_verdict` once the fan-out has archived. */
 async function waitForState(
   handle: { query: typeof getReviewState extends never ? never : any },
   wanted: string,
-  // The publish leg's park needs a far larger budget than the fan-out states:
-  // reaching it means ten real verifyDeploy activity round-trips separated by
-  // nine 90-second sleeps. Time-skipping collapses the *sleeps* to nothing, but
-  // the activity invocations and the workflow-task turnarounds between them are
-  // real work against the test server.
   attempts = 200,
 ) {
   let last = '';
@@ -289,23 +261,6 @@ async function waitForState(
   throw new Error(`never reached ${wanted} (last seen: ${last})`);
 }
 
-/**
- * Waits for a state that lies on the far side of the publish leg's sleep/retry
- * loop, advancing the test clock explicitly between checks.
- *
- * **`waitForState` cannot be used here, and the reason is worth recording.**
- * Time-skipping only advances the clock when the environment is *idle*, and a
- * query is itself a workflow task. Polling every 25ms therefore keeps the
- * environment permanently busy and the clock permanently still — so the nine
- * 90-second sleeps in the verification loop elapse in **real time**. The symptom
- * is not a fast failure but a test that hangs for its full wall-clock duration
- * (observed: 128 seconds, then a timeout) and looks for all the world like a
- * deadlock in the workflow.
- *
- * The tell that it was the harness rather than the workflow: the deploy-wait
- * test passes in ~1s with three of the same sleeps, because it stops querying
- * once the workflow completes and lets the environment go idle.
- */
 async function waitForStateSkipping(
   handle: { query: (q: typeof getReviewState) => Promise<any> },
   wanted: string,
@@ -316,8 +271,6 @@ async function waitForStateSkipping(
     const state = await handle.query(getReviewState);
     last = state.state;
     if (state.state === wanted) return state;
-    // Advance past one interval of the verification loop. Between calls the
-    // environment goes idle, which is what lets the skip actually happen.
     await env.sleep(90_000);
   }
   throw new Error(`never reached ${wanted} (last seen: ${last})`);
@@ -338,9 +291,7 @@ test('happy path: clean passes → awaiting_verdict → approve → approved', a
 
     assert.equal(report.human.decision, 'approved');
     assert.ok(report.human.decidedAt, 'the decision is timestamped');
-    // Phase 1a: the publish leg is off, so nothing was published.
     assert.deepEqual(report.publish, {});
-    // Archived twice: once at verdict time, once with the decision recorded.
     assert.equal(archived.length, 2);
     assert.equal(archived[0].human.decision, undefined);
     assert.equal(archived[1].human.decision, 'approved');
@@ -363,8 +314,6 @@ test('block path: approve is refused without --force, accepted with it', async (
 
     await handle.signal(approve, false);
 
-    // The refusal is surfaced, the state does not move, and the workflow is
-    // still running and still signalable.
     let refused = await handle.query(getReviewState);
     for (let i = 0; i < 200 && !refused.staleReason; i++) {
       await new Promise((r) => setTimeout(r, 25));
@@ -394,7 +343,6 @@ test('stale path: a changed file refuses approve; rereview produces a fresh repo
     const handle = await start('wf-stale');
     await waitForState(handle, 'awaiting_verdict');
 
-    // The human edits the file after the review was pinned.
     diskHash = NEW_SHA;
     await handle.signal(approve, false);
 
@@ -402,7 +350,6 @@ test('stale path: a changed file refuses approve; rereview produces a fresh repo
     assert.match(stale.staleReason!, /changed since it was reviewed/);
     assert.match(stale.staleReason!, new RegExp(NEW_SHA.slice(0, 12)));
 
-    // Re-running the fan-out against the new bytes clears it.
     snapHash = NEW_SHA;
     await handle.signal(rereview);
     const fresh = await waitForState(handle, 'awaiting_verdict');
@@ -451,27 +398,11 @@ test('a failing check flags rather than failing the workflow or passing silently
 });
 
 test('two signals in quick succession are both processed, in order', async () => {
-  // The regression this guards: `pending` used to be a single slot that every
-  // handler assigned to, so a signal arriving before the loop drained the
-  // previous one was silently overwritten and never processed.
-  //
-  // Delivery is made deterministic by holding the workflow inside the fan-out
-  // (a slow `snapshotDraft`) while both signals arrive. Both handlers therefore
-  // run before the decision loop gets a turn, which is exactly the condition
-  // that lost a signal.
-  //
-  // Note on direction: `applyPatches`-then-`approve` does NOT distinguish the
-  // two implementations — a dropped non-terminal signal leaves no trace once
-  // the terminal one lands, so both versions finish `approved`. The order that
-  // proves the fix is `approve`-then-`applyPatches`: under the old code the
-  // approve was overwritten and the workflow parked forever. Both orders are
-  // asserted below.
   const slowSnapshot = (ms: number) => async () => {
     await new Promise((r) => setTimeout(r, ms));
     return snapshot();
   };
 
-  // Direction A — the first signal must not be dropped by the second.
   {
     const { activities } = mockActivities({ snapshotDraft: slowSnapshot(1500) });
     await withWorker(activities, async () => {
@@ -479,14 +410,11 @@ test('two signals in quick succession are both processed, in order', async () =>
       await handle.signal(approve, false);
       await handle.signal(applyPatches, ['p1']);
 
-      // Old code: the approve is overwritten, this never resolves.
       const report = await handle.result();
       assert.equal(report.human.decision, 'approved', 'the first signal must survive the second');
     });
   }
 
-  // Direction B — the second signal must not be dropped either, and the
-  // non-terminal first one must be processed before it.
   {
     const { activities } = mockActivities({ snapshotDraft: slowSnapshot(1500) });
     await withWorker(activities, async () => {
@@ -499,10 +427,6 @@ test('two signals in quick succession are both processed, in order', async () =>
     });
   }
 });
-
-// ---------------------------------------------------------------------------
-// Spec §11 test 4 — the patch cycle: applyPatches → stale → rereview → approve.
-// ---------------------------------------------------------------------------
 
 test('patch path: applyPatches → stale → rereview → approve', async () => {
   const NEW_SHA = 'b'.repeat(64);
@@ -529,8 +453,6 @@ test('patch path: applyPatches → stale → rereview → approve', async () => 
         : [],
     applyPatchesActivity: async (input) => {
       applyCalls.push(structuredClone(input));
-      // Applying really does change the file, so the mock moves the disk hash
-      // exactly as the real activity would.
       diskHash = NEW_SHA;
       return { applied: input.patchIds, file: input.report.file, contentSha256: NEW_SHA };
     },
@@ -545,26 +467,19 @@ test('patch path: applyPatches → stale → rereview → approve', async () => 
       'the patch is offered to the human by ID',
     );
 
-    // 1. Apply the human-selected patch.
     await handle.signal(applyPatches, ['patch-1']);
 
-    // 2. The workflow must go stale on its own — not wait for an approve to
-    //    discover the file moved.
     const stale = await waitForState(handle, 'stale');
     assert.match(stale.staleReason!, /Applied patch-1/);
     assert.match(stale.staleReason!, /rereview/);
 
-    // The activity was handed the whole report and only the selected ID.
     assert.equal(applyCalls.length, 1);
     assert.deepEqual(applyCalls[0].patchIds, ['patch-1']);
 
-    // 3. Approve must still be refused while stale — the review is pinned to
-    //    bytes that no longer exist.
     await handle.signal(approve, false);
     const stillStale = await waitForState(handle, 'stale');
     assert.match(stillStale.staleReason!, /changed since it was reviewed|Applied patch-1/);
 
-    // 4. Rereview against the new bytes.
     snapHash = NEW_SHA;
     await handle.signal(rereview);
     const fresh = await waitForState(handle, 'awaiting_verdict');
@@ -575,7 +490,6 @@ test('patch path: applyPatches → stale → rereview → approve', async () => 
       'the fixed typo no longer proposes a patch',
     );
 
-    // 5. Approve now succeeds.
     await handle.signal(approve, false);
     const report = await handle.result();
 
@@ -591,8 +505,6 @@ test('patch path: applyPatches → stale → rereview → approve', async () => 
 });
 
 test('patch path: a signal arriving DURING the rereview fan-out is not dropped', async () => {
-  // The condition the single-slot signal bug broke: a signal delivered while the
-  // workflow sits inside a multi-second fan-out. Parked-only tests never hit it.
   let snapHash = SHA;
   let slow = false;
 
@@ -610,7 +522,6 @@ test('patch path: a signal arriving DURING the rereview fan-out is not dropped',
 
     slow = true;
     await handle.signal(rereview);
-    // Land the approve while the rereview fan-out is still in flight.
     await new Promise((r) => setTimeout(r, 300));
     await handle.signal(approve, false);
 
@@ -637,7 +548,6 @@ test('patch path: a refused patch parks back on the verdict instead of failing t
       },
     ],
     applyPatchesActivity: async () => {
-      // The uniqueness guard refusing to guess is a correct outcome, not a crash.
       throw new Error('patch-1: the text to replace occurs 3 times in the file');
     },
   });
@@ -658,16 +568,11 @@ test('patch path: a refused patch parks back on the verdict instead of failing t
     assert.match(state.staleReason!, /nothing was written/);
     assert.match(state.staleReason!, /occurs 3 times/, 'the real reason reaches the human');
 
-    // Still signalable and still completable.
     await handle.signal(approve, false);
     const report = await handle.result();
     assert.equal(report.human.decision, 'approved');
   });
 });
-
-// ---------------------------------------------------------------------------
-// Spec §11 test 5 — the tool-failure path, for Vale specifically.
-// ---------------------------------------------------------------------------
 
 test('tool-failure path: a dead Vale still reaches awaiting_verdict with a synthetic flag', async () => {
   const { activities } = mockActivities({
@@ -680,7 +585,6 @@ test('tool-failure path: a dead Vale still reaches awaiting_verdict with a synth
     const handle = await start('wf-vale-dead');
     const parked = await waitForState(handle, 'awaiting_verdict');
 
-    // A broken linter must not produce a cleaner report than a working one.
     assert.equal(parked.overall, 'flag');
 
     await handle.signal(approve, false);
@@ -690,11 +594,9 @@ test('tool-failure path: a dead Vale still reaches awaiting_verdict with a synth
     assert.ok(vale, 'the failed pass still appears in the report');
     assert.equal(vale!.verdict, 'flag');
     assert.equal(vale!.findings.length, 1);
-    // The real cause must survive, not the useless "Activity task failed" wrapper.
     assert.match(vale!.findings[0].message, /cannot find style "write-good"/);
     assert.match(vale!.findings[0].message, /not a clean bill of health/);
 
-    // The other passes are unaffected — one dead tool does not poison the rest.
     assert.equal(report.passes.find((p) => p.pass === 'cspell')!.verdict, 'pass');
     assert.equal(report.passes.find((p) => p.pass === 'claims_structure')!.verdict, 'pass');
   });
@@ -727,7 +629,6 @@ test('a published post is refused outright', async () => {
 
   await withWorker(activities, async () => {
     const handle = await start('wf-notdraft');
-    // The workflow failure arrives wrapped; the reason lives on the cause chain.
     await assert.rejects(
       () => handle.result(),
       (err: Error) => {
@@ -745,37 +646,20 @@ test('a published post is refused outright', async () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// Audit mode — reviewing already-published content.
-//
-// The distinguishing property is *absence*: no durable wait, no verdict, no
-// publish leg, and no path by which Steward writes to a published file.
-// These tests assert the absences, because an audit that quietly grew a way to
-// edit live content would still pass every gate-mode test in this file.
-// ---------------------------------------------------------------------------
-
 test('audit mode: reviews published content and completes without a verdict', async () => {
   const { activities, archived } = mockActivities({
-    // draft: false — in gate mode this is the hard refusal. Audit mode is the
-    // only thing allowed to look at it.
     snapshotDraft: async () =>
       snapshot({ collection: 'changelog', frontmatter: { draft: false, title: 't' } }),
   });
 
   await withWorker(activities, async () => {
     const handle = await startAudit('wf-audit-happy');
-    // No signal is sent. If audit mode parked on a verdict the way gate mode
-    // does, this would hang until the test timeout — which is the failure this
-    // assertion is really buying.
     const report = await handle.result();
 
     assert.equal(report.mode, 'audit');
     assert.equal(report.collection, 'changelog');
-    // Nobody decided anything, because nobody was asked.
     assert.equal(report.human.decision, undefined);
     assert.equal(report.human.decidedAt, undefined);
-    // Archived exactly once: at report time. Gate mode archives a second time
-    // when the decision lands, and there is no decision here.
     assert.equal(archived.length, 1);
     assert.equal(archived[0].mode, 'audit');
   });
@@ -787,14 +671,8 @@ test('audit mode: the gate-mode draft refusal is unchanged', async () => {
   });
 
   await withWorker(activities, async () => {
-    // Same published file, gate mode: still refused. Audit mode must widen what
-    // Steward will review without loosening the gate by even a little.
     const handle = await start('wf-audit-gate-still-refuses');
     await assert.rejects(handle.result(), (err: unknown) => {
-      // `WorkflowFailedError`'s own message is the constant "Workflow execution
-      // failed" — the same wrapping problem `describeActivityError` exists for.
-      // Asserting on it would pass against any failure at all, including the
-      // gate silently breaking in some unrelated way.
       let current: unknown = err;
       for (let depth = 0; current instanceof Error && depth < 5; depth++) {
         if (/already published/.test(current.message)) return true;
@@ -808,9 +686,6 @@ test('audit mode: the gate-mode draft refusal is unchanged', async () => {
 test('audit mode: applyPatches is refused — nothing is written to published content', async () => {
   let applyCalled = 0;
   const { activities } = mockActivities({
-    // Hold the workflow inside the fan-out long enough to land the signal while
-    // it is mid-activity. Without this the signal races the workflow's
-    // completion and the test would pass vacuously.
     snapshotDraft: async () => {
       await new Promise((r) => setTimeout(r, 300));
       return snapshot({ collection: 'changelog', frontmatter: { draft: false, title: 't' } });
@@ -832,17 +707,11 @@ test('audit mode: applyPatches is refused — nothing is written to published co
   });
 });
 
-// ---------------------------------------------------------------------------
-// Phase 2 — the publish leg.
-// ---------------------------------------------------------------------------
-
 test('approve without a publish payload records the decision and completes (pre-Phase-2 behaviour)', async () => {
   const { activities, calls } = mockActivities();
   await withWorker(activities, async () => {
     const handle = await start('wf-publish-off');
     await waitForState(handle, 'awaiting_verdict');
-    // One argument only — exactly the shape every history written before Phase 2
-    // recorded, and the shape the Phase 1b replay fixture carries.
     await handle.signal(approve, false);
     const report = await handle.result();
 
@@ -874,8 +743,6 @@ test('test 6 — deploy-wait: verifyDeploy fails 3 times then succeeds → publi
     assert.equal(report.publish.prUrl, 'https://github.com/o/r/pull/1');
     assert.equal(report.publish.branch, 'steward/publish-fixture-post');
     assert.deepEqual(report.publish.verification, OK_ROWS);
-    // The PR URL is archived as soon as the PR exists, before verification —
-    // so a park does not leave it only in workflow memory.
     assert.ok(
       archived.some((r) => r.publish.prUrl && r.publish.deployVerified === undefined),
       'the report must be archived once with a PR URL and no verdict yet',
@@ -893,8 +760,6 @@ test('verification exhausting parks on the open PR rather than failing the workf
     await waitForState(handle, 'awaiting_verdict');
     await handle.signal(approve, false, true);
 
-    // Back to `publishing` — the PR is open and the publish is genuinely
-    // incomplete. Crucially the workflow is still RUNNING and still signalable.
     const state = await waitForStateSkipping(handle, 'publishing');
     assert.match(state.staleReason ?? '', /awaiting merge/i);
     assert.match(state.staleReason ?? '', /pull\/1/);
@@ -920,7 +785,6 @@ test('a repeat approve after a park is an idempotent resume: it re-verifies and 
     },
     verifyDeploy: async () => {
       verifyCalls += 1;
-      // Fail every attempt of the first pass; succeed on the resume.
       return verifyCalls > 10
         ? { deployVerified: true, verification: OK_ROWS }
         : { deployVerified: false, verification: FAIL_ROWS };
@@ -936,11 +800,6 @@ test('a repeat approve after a park is an idempotent resume: it re-verifies and 
     assert.equal(publishCalls, 1);
     assert.equal(verifyCalls, 10, 'the first pass must exhaust its ten attempts');
 
-    // The human merged the PR and re-approves. The payload deliberately says
-    // `publish: false` — a resume must NOT read that as "un-publish". That
-    // decision was consumed once, at the first approve, and is already in
-    // history; there is no un-publish operation and the commit is on the
-    // default branch.
     await handle.signal(approve, false, false);
     const report = await handle.result();
 
@@ -951,13 +810,6 @@ test('a repeat approve after a park is an idempotent resume: it re-verifies and 
   });
 });
 
-/**
- * The publish-failure park returns to `awaiting_verdict` — the same state the
- * review was already in when the approve was sent, because no PR exists and the
- * approve is genuinely still owed. So `waitForState` can't see it: it matches
- * the pre-signal state and returns before the signal is even processed. Poll the
- * `staleReason` instead, which is what actually carries the news.
- */
 async function waitForStaleReason(
   handle: { query: (q: typeof getReviewState) => Promise<any> },
   pattern: RegExp,
@@ -974,10 +826,6 @@ async function waitForStaleReason(
 }
 
 test('a publish failure parks the review instead of destroying it', async () => {
-  // Design rule 12 (spec §303-324): an operator-fixable failure must park, not
-  // fail the workflow. `publishPost` runs with `maximumAttempts: 1`, so before
-  // this a rejected GitHub credential threw straight out and took the entire durable
-  // review with it — every finding, and the approve the human had just sent.
   const { activities } = mockActivities({
     publishPost: async () => {
       throw new Error('Bad credentials');
@@ -1001,9 +849,6 @@ test('a publish failure parks the review instead of destroying it', async () => 
 });
 
 test('a parked publish failure resumes on the next approve once the cause is fixed', async () => {
-  // The park is only worth having if the review is genuinely still usable. The
-  // first approve hits a bad credential; the operator fixes it and re-approves,
-  // and the same workflow — same history, same findings — publishes and verifies.
   let publishCalls = 0;
   const { activities } = mockActivities({
     publishPost: async () => {
@@ -1096,12 +941,6 @@ test('a stale file refuses approve before anything is published', async () => {
 });
 
 test('a failing PR check parks immediately instead of polling production for 15 minutes', async () => {
-  // Regression for the first real publish. A corrupted frontmatter flip broke
-  // the Vercel build, and because `verifyDeploy` polls PRODUCTION — which only
-  // goes green after a human merges, and nobody merges a red PR — the operator
-  // got a silent fifteen-minute wait instead of the failure GitHub already knew
-  // about twenty seconds in. A slow success and a guaranteed failure must not
-  // look identical.
   const { activities, calls } = mockActivities({
     verifyDeploy: async () => ({ deployVerified: false, verification: FAIL_ROWS }),
     checkPrChecks: async () => ({ state: 'failing', failing: ['Vercel', 'axe'], pending: [] }),
@@ -1115,26 +954,17 @@ test('a failing PR check parks immediately instead of polling production for 15 
     const state = await waitForStateSkipping(handle, 'publishing');
 
     assert.match(state.staleReason ?? '', /CI is FAILING/);
-    // The cause is NAMED. "Verification did not pass" was true during the real
-    // incident and told the operator nothing.
     assert.match(state.staleReason ?? '', /Vercel/);
     assert.match(state.staleReason ?? '', /axe/);
 
-    // Parked, not failed: a red check is operator-fixable and then resumable.
     const desc = await handle.describe();
     assert.equal(desc.status.name, 'RUNNING', 'a red check must park, not fail');
 
-    // And it stopped early rather than burning all ten attempts.
     const verifyCalls = calls.filter((c) => c === 'verifyDeploy').length;
     assert.ok(verifyCalls < 10, `expected an early stop, got ${verifyCalls} verifyDeploy calls`);
   });
 });
 
-// ---------------------------------------------------------------------------
-// The eprime-alternatives pass — a dependent step appended AFTER the fan-out.
-// ---------------------------------------------------------------------------
-
-/** A Vale pass carrying `n` E-Prime findings plus one unrelated rule. */
 function valePassWithEprime(n: number): PassResult {
   const findings = [
     ...Array.from({ length: n }, (_, i) => ({
@@ -1181,22 +1011,17 @@ test('the eprime pass runs after the fan-out and receives only the E-Prime findi
     const handle = await startWithEprime('wf-eprime-runs', true);
     await waitForState(handle, 'awaiting_verdict');
 
-    // Three E-Prime findings were handed over; the Weasel finding was not.
     assert.ok(
       calls.includes('eprimeAlternativesPass:3'),
       `expected the pass to receive 3 findings, got calls: ${calls.join(', ')}`,
     );
     const report = archived.at(-1)!;
     assert.ok(report.passes.some((p) => p.pass === 'eprime_alternatives'));
-    // Appended last, after every fan-out pass — the order that keeps existing
-    // histories replayable.
     assert.equal(report.passes.at(-1)!.pass, 'eprime_alternatives');
   });
 });
 
 test('a post with no E-Prime findings skips the pass entirely rather than calling the API', async () => {
-  // The default `runVale` mock returns a clean pass. Skipping here is what makes
-  // the feature free for a post that does not need it.
   const { activities, calls, archived } = mockActivities();
 
   await withWorker(activities, async () => {
@@ -1212,11 +1037,6 @@ test('a post with no E-Prime findings skips the pass entirely rather than callin
 });
 
 test('an input predating the field never runs the pass, whatever the config default says', async () => {
-  // The replay guarantee, asserted directly. `ENABLE_EPRIME_ALTERNATIVES` is
-  // `true`, so a workflow that defaulted the absent field to the config value
-  // would emit a command that no pre-existing history contains — stranding every
-  // parked review. `=== true` in the workflow is what prevents that, and `start`
-  // deliberately passes no such field.
   const { activities, calls } = mockActivities({ runVale: async () => valePassWithEprime(3) });
 
   await withWorker(activities, async () => {
@@ -1228,11 +1048,6 @@ test('an input predating the field never runs the pass, whatever the config defa
     );
   });
 });
-
-// ---------------------------------------------------------------------------
-// The split ai-tells gate (spec §8.6b): deterministic citations with no flag,
-// the composite only when asked for.
-// ---------------------------------------------------------------------------
 
 function startWithTells(
   id: string,
@@ -1269,8 +1084,6 @@ test('citations run with no flag, and the composite does not come with them', as
       !calls.includes('editorialPass:ai-tells'),
       `no LLM ai-tells call may be made without the flag; calls: ${calls.join(', ')}`,
     );
-    // A citation is informational. A post containing an em dash must not be
-    // flagged for it.
     assert.equal(parked.overall, 'pass');
   });
 });
@@ -1290,19 +1103,11 @@ test('--ai-tells adds the composite alongside the citations rather than replacin
     assert.ok(aiTells, 'the flag still buys the LLM pass');
     assert.equal(aiTells!.metrics?.aiLikenessScore, 62);
     assert.ok(report.passes.some((p) => p.pass === 'tell_citations'));
-    // Appended after the ai-tells entry — the end of the array is the only
-    // position that leaves every recorded command sequence intact.
     assert.equal(report.passes.at(-1)!.pass, 'tell_citations');
   });
 });
 
 test('an input predating the citations field never runs the pass, whatever the config default says', async () => {
-  // The replay guarantee, asserted directly, exactly as the eprime test above
-  // does. `ENABLE_TELL_CITATIONS` is `true`, so a workflow that defaulted the
-  // absent field to the config value would emit a command no pre-existing
-  // history contains — stranding every parked review and both replay fixtures.
-  // `=== true` in the workflow is what prevents that, and `start` passes no
-  // such field.
   const { activities, calls, archived } = mockActivities();
 
   await withWorker(activities, async () => {
@@ -1365,7 +1170,6 @@ test('the eprime pass never contributes a patch', async () => {
     const pass = report.passes.find((p) => p.pass === 'eprime_alternatives')!;
     assert.equal(pass.findings.length, 1);
     assert.deepEqual(pass.patches, []);
-    // Nothing reaches `steward apply`, which reads only `report.patches`.
     assert.deepEqual(report.patches, []);
   });
 });

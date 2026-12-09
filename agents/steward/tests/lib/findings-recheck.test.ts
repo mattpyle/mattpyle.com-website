@@ -5,8 +5,6 @@ import { setFrontmatterLiveOn, summariseRecheck, vancouverDay } from '../../src/
 import { siteHosts } from '../../src/activities/findings-recheck.js';
 import { buildRecheckScheduleOptions, recheckScheduleId } from '../../src/lib/recheck-schedule.js';
 
-/** The recheck's pure parts (STW-543): the day, the `live_on` edit, the hosts read, the Schedule. */
-
 const FINDING = [
   '---',
   'key: some-finding',
@@ -24,7 +22,6 @@ const FINDING = [
 ].join('\n');
 
 test('the day is America/Vancouver, not UTC', () => {
-  // 03:30 UTC on the 9th is the evening of the 8th in Vancouver.
   assert.equal(vancouverDay('2026-11-09T03:30:00.000Z'), '2026-11-08');
   assert.equal(vancouverDay('2026-11-08T20:00:00.000Z'), '2026-11-08');
 });
@@ -44,7 +41,6 @@ test('live_by: review becomes live_by: check, as the one live_by line', () => {
   const after = setFrontmatterLiveOn(reviewed, '2026-11-09');
   assert.equal(after, FINDING.replace('lives_in: page\n', 'lives_in: page\nlive_on: 2026-11-09\nlive_by: check\n'));
   assert.equal(after.split('\n').filter((l) => l.startsWith('live_by:')).length, 1);
-  // A live_by that sits before live_on, or with no live_on at all, still ends as one line after live_on.
   const before = FINDING.replace('lives_in: page\n', 'live_by: review\nlives_in: page\nlive_on: 2026-11-08\n');
   assert.equal(setFrontmatterLiveOn(before, '2026-11-09'), FINDING.replace('lives_in: page\n', 'lives_in: page\nlive_on: 2026-11-09\nlive_by: check\n'));
   const lone = FINDING.replace('lives_in: page\n', 'lives_in: page\nlive_by: review\n');

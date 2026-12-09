@@ -8,16 +8,6 @@ import { promisify } from 'node:util';
 const exec = promisify(execFile);
 const CLI = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'src', 'cli.ts');
 
-/**
- * `steward scorecard`'s argument guards, run through the real CLI.
- *
- * Every case here fails **before** `client()` is called, which is the point as
- * well as what makes the test safe with the stack down: the timeless-commentary
- * rule is enforced again inside `publishScorecardRun`, but reaching that backstop
- * costs a full twelve-minute audit first. A typo in `--note` should cost
- * milliseconds.
- */
-
 async function runCli(args: string[]): Promise<{ code: number; out: string }> {
   try {
     const { stdout, stderr } = await exec(process.execPath, ['--import', 'tsx', CLI, ...args], {
@@ -40,8 +30,6 @@ test('a present-relative --note is refused before the audit starts', async () =>
   assert.equal(code, 1);
   assert.match(out, /--note reads as present-relative/);
   assert.match(out, /currently/);
-  // The guard has to fire before anything reaches Temporal, or it is not saving
-  // the twelve minutes it exists to save.
   assert.doesNotMatch(out, /starting scorecard audit/);
 });
 

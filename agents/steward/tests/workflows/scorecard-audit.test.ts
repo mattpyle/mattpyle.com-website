@@ -11,20 +11,6 @@ import { buildCommentary, scorecardAuditWorkflow, type ScorecardAuditInput } fro
 import type { PageAuditOutcome, PublishableRun } from '../../src/lib/scorecard-aggregate.js';
 import type { PublishedScorecard } from '../../src/activities/scorecard.js';
 
-/**
- * Workflow-level tests (spec §9.4): every activity mocked, asserting the
- * open-pr / no-op decision and that `publishScorecardRun` is (not) called per
- * mode — not what the real tools find, which is `scorecard-aggregate.test.ts`'s
- * job.
- */
-
-/**
- * One queue, since 2026-08-14. Every activity this workflow schedules moved to
- * `steward-audit` when `activities/scorecard.ts` stopped touching the
- * filesystem, so the two-worker arrangement this file used to need — a light
- * worker and a heavy one, because the proxies pointed at both — collapsed into
- * one. See `workflows/scorecard-audit.ts`.
- */
 const QUEUE = 'steward-audit';
 
 let env: TestWorkflowEnvironment;
@@ -50,7 +36,6 @@ const GREEN_PAGE: PageAuditOutcome = {
   axeViolations: 0,
 };
 
-/** The archive record a publishing run commits in its own pull request. */
 const ARCHIVE_PATH = 'agents/steward/reviews/_scorecard/2026-07-22.json';
 
 interface MockOverrides {
@@ -68,13 +53,11 @@ interface MockOverrides {
     archivePath?: string;
     archiveId?: string;
   }>;
-  /** One answer per read, the last repeated. Defaults to passing every time. */
   readScorecardPrChecks?: (headSha: string) => Promise<{ state: string; failing: string[]; pending: string[]; requiredPassed: boolean }>;
   mergeScorecardPr?: (input: unknown) => Promise<unknown>;
   archiveScorecardRun?: (record: unknown) => Promise<{ archivePath: string }>;
 }
 
-/** What the alerting leg was asked to send, in order. */
 interface SentSignal {
   signal: string;
   ok: boolean;
@@ -112,7 +95,6 @@ function mockActivities(overrides: MockOverrides = {}) {
           prNumber: 9,
           headSha: 'sha-run',
           committed: true,
-          // As the real activity does: an archive path only when asked to carry the record.
           ...((input as { archive?: unknown }).archive ? { archivePath: ARCHIVE_PATH, archiveId: '2026-07-22' } : {}),
         };
       }),
@@ -135,10 +117,6 @@ function mockActivities(overrides: MockOverrides = {}) {
         archived.push(record);
         return { archivePath: 'agents/steward/reviews/_scorecard/2026-07-22.json' };
       }),
-    // The alerting leg, recorded rather than sent. Both are mocked in every
-    // case, including the ones that never call them, so a test asserting
-    // silence fails on an unexpected *call* rather than on "activity not
-    // registered", which is the same red for two very different reasons.
     reportRunHealth: async (input: { signal: string; shape: { ok: boolean; summary: string } }) => {
       calls.push(`reportRunHealth:${input.signal}`);
       signals.push({ signal: input.signal, ok: input.shape.ok, summary: input.shape.summary });
@@ -187,7 +165,6 @@ test('no published run yet: opens a PR even though every page is green', async (
   assert.equal(result.decision, 'open-pr');
   assert.equal(result.prUrl, 'https://github.com/o/r/pull/9');
   assert.ok(calls.includes('publishScorecardRun'));
-  // The archive record rides in the run's pull request, so the archive branch is not written.
   assert.ok(!calls.includes('archiveScorecardRun'));
   assert.deepEqual((published[0] as { archive?: unknown }).archive, {
     decision: 'open-pr',
@@ -196,10 +173,6 @@ test('no published run yet: opens a PR even though every page is green', async (
 });
 
 test('unchanged and fresh: no-op, publishScorecardRun is never called', async () => {
-  // `TestWorkflowEnvironment.createTimeSkipping()` starts its simulated clock
-  // at an arbitrary point, not real wall time — so "fresh" here is expressed
-  // via a very large `maxAgeDays` rather than a hardcoded `iso` the test
-  // cannot know in advance, matched against `workflow.now()`.
   const published: PublishableRun = {
     iso: '2000-01-01',
     metrics: [
@@ -253,18 +226,10 @@ test('a tool failure on one page blocks a green decision and is archived, not dr
     }),
   );
   for (const m of result.record.metrics) assert.equal(m.status, 'Fail');
-  // The record, failed page included, goes into the run's pull request.
   const sent = published[0] as { perPage: unknown[]; archive?: unknown };
   assert.equal(sent.perPage.length, 2);
   assert.ok(sent.archive);
 });
-
-/**
- * A run that audits no pages (the 2026-09-27 chromedriver outage). Every page
- * erroring measures the worker, not the site, so the run archives its record
- * and fails its ping but opens no run-log PR. A partial failure and a healthy
- * run keep the behaviour they had.
- */
 
 interface ArchivedRun {
   decision: string;
@@ -283,7 +248,6 @@ test('every page failed: no-op, no run-log PR, the record is still archived', as
   const { activities, calls, archived, signals } = mockActivities({
     resolveAuditUrls: async () => THREE_URLS,
     auditLiveUrl: async (url: string) => ({ url, ok: false, error: 'session not created' }),
-    // No published run, the case that would otherwise open a PR unconditionally.
     readPublishedScorecard: async () => undefined,
   });
   const result = await withWorker(activities, () =>
@@ -337,7 +301,6 @@ test('one page failed: the run-log PR opens held, with no check reads and no mer
   assert.equal(result.mergeSha, undefined);
   assert.match(result.mergeRefusal ?? '', /^unhealthy-run: 1 of 3 page\(s\) could not be audited/);
 
-  // One report, failing, naming the failed page and the pull request.
   assert.deepEqual(signals.map((x) => [x.signal, x.ok]), [['run-shape', false]]);
   assert.match(signals[0].summary, /is held/);
   assert.match(signals[0].summary, /about\/ \(Lighthouse timed out\)/);
@@ -431,8 +394,6 @@ test('commentary states the plain pass fact, with no delta language, when nothin
 });
 
 test('buildCommentary puts the axe violation count beside the score of a gate that axe failed', () => {
-  // The axe gate fails a run whose Lighthouse score is still 100, so the score
-  // alone beside the status reads as a perfect result labelled a failure.
   const commentary = buildCommentary(
     [{ ...GREEN_PAGE, axeViolations: 1 }],
     [
@@ -498,11 +459,6 @@ test('buildCommentary keeps the score for a gate that carries no description', (
   assert.ok(commentary.includes('Performance: 80/100 (Fail)'), commentary);
 });
 
-// ---------------------------------------------------------------------------
-// `--note`: run commentary supplied up front instead of hand-edited into the PR
-// afterwards. It rides in the input like every other decision (design rule 3).
-// ---------------------------------------------------------------------------
-
 const PUBLISHED_GREEN: PublishableRun = {
   iso: '2000-01-01',
   metrics: [
@@ -514,9 +470,6 @@ const PUBLISHED_GREEN: PublishableRun = {
 };
 
 test('a note leads the commentary and the machine draft still follows it', async () => {
-  // Prefix, not replace: the note says why the run happened, the draft says what
-  // it measured, and losing the second to gain the first would be a worse entry
-  // than the hand-edit this replaces.
   const { activities, archived } = mockActivities({ readPublishedScorecard: async () => PUBLISHED_GREEN });
   const result = await withWorker(activities, () =>
     env.client.workflow.execute(scorecardAuditWorkflow, {
@@ -529,8 +482,6 @@ test('a note leads the commentary and the machine draft still follows it', async
     result.record.commentary,
     /^Re-run by hand after the font subset landed\. All \d+ pages? passed all four public metrics\.$/,
   );
-  // It reaches the archive as well as the return value — the archive is the only
-  // place the run survives on a no-op night.
   const archivedRecord = archived[0] as { commentary: string };
   assert.match(archivedRecord.commentary, /^Re-run by hand after the font subset landed\./);
 });
@@ -548,9 +499,6 @@ test('a note that punctuates itself is not punctuated twice', async () => {
 });
 
 test('no note leaves the commentary byte-identical to the machine draft', async () => {
-  // The property that makes this a safe input-only change: an execution without
-  // a note takes exactly the branch every execution before the field existed
-  // took, so replaying an old history cannot diverge.
   const { activities } = mockActivities({ readPublishedScorecard: async () => PUBLISHED_GREEN });
   const run = (note: string | undefined, workflowId: string) =>
     withWorker(activities, () =>
@@ -617,14 +565,6 @@ test('an explicit --urls override skips resolveAuditUrls entirely', async () => 
   assert.ok(calls.includes('auditLiveUrl:https://www.mattpyle.com/about/'));
 });
 
-// ---------------------------------------------------------------------------
-// The audit-set guard, end to end through the workflow (spec §5.4). The
-// comparison itself is unit-tested in `lib/scorecard-aggregate.test.ts`; what
-// these assert is that the workflow *fails* on a bad set and never reaches the
-// fan-out — the whole point being to lose seconds rather than 12 minutes of
-// Chrome launches before finding out.
-// ---------------------------------------------------------------------------
-
 const PUBLISHED_18: PublishedScorecard = {
   iso: '2000-01-01',
   pageCount: 18,
@@ -640,12 +580,6 @@ function urlsOfLength(n: number): string[] {
   return Array.from({ length: n }, (_, i) => `https://www.mattpyle.com/p${i}/`);
 }
 
-/**
- * A workflow failure surfaces as `WorkflowFailedError: Workflow execution
- * failed` with the real reason on `.cause` — asserting on the outer message
- * would pass for *any* failure, which is exactly the kind of test that goes
- * green while the guard is broken.
- */
 async function assertWorkflowFails(run: () => Promise<unknown>, expected: RegExp): Promise<void> {
   try {
     await run();
@@ -762,12 +696,6 @@ test('the audited set is sorted, whatever order the sitemap returned it in', asy
   );
 });
 
-// ---------------------------------------------------------------------------
-// Spec §6's third publish trigger, end to end: a new page joins the site and
-// scores as well as every other one, so no metric moves. This is the exact
-// case that left `/scorecard` stating "18 tested pages" while the site had 19.
-// ---------------------------------------------------------------------------
-
 const PUBLISHED_GREEN_METRICS = [
   { name: 'Accessibility', value: '100', maximum: '100', status: 'Pass' as const, description: '' },
   { name: 'Performance', value: '98', maximum: '100', status: 'Pass' as const, description: '' },
@@ -791,8 +719,6 @@ test('a new page opens a PR even though no metric moved', async () => {
     env.client.workflow.execute(scorecardAuditWorkflow, {
       workflowId: 'sc-scope-1',
       taskQueue: QUEUE,
-      // A very large maxAgeDays proves staleness played no part: the only
-      // reason this publishes is the coverage change.
       args: [baseInput({ maxAgeDays: 100_000 })],
     }),
   );
@@ -802,7 +728,6 @@ test('a new page opens a PR even though no metric moved', async () => {
   assert.ok(calls.includes('publishScorecardRun'));
   assert.equal(result.record.scope, '19 live pages');
   assert.match(result.record.commentary, /Coverage rose from 18 to 19 pages/);
-  // Rule 7: the commentary must still read correctly forever.
   assert.doesNotMatch(result.record.commentary, /\b(currently|latest|now|today|at present)\b/i);
 });
 
@@ -852,7 +777,6 @@ test('the tools line names the Lighthouse version the reports carry', async () =
   );
 
   assert.deepEqual(result.record.tools, ['Lighthouse 13.6', 'axe-core 4.12']);
-  // A tool bump changes what the numbers mean, so it publishes on its own.
   assert.equal(result.decision, 'open-pr');
   assert.match(result.reason, /^Tools .*13\.5.*13\.6/);
   assert.ok(calls.includes('publishScorecardRun'));
@@ -883,14 +807,6 @@ test('pages measured by two Lighthouse versions open no PR and fail the run shap
   assert.match(signals.at(-1)?.summary ?? '', /13\.5\.0 on 2 page.*13\.4\.1 on 1 page/);
 });
 
-/**
- * The alerting leg (audit-stack-alerting-and-monitoring card).
- *
- * These assert the *routing* — which signal a run sends, and whether it sends
- * one at all. What makes a shape good or bad is `run-health.test.ts`'s job, and
- * the two suites deliberately do not restate each other's rule.
- */
-
 test('a healthy scheduled run signals the nightly check and samples action usage first', async () => {
   const { activities, calls, signals } = mockActivities();
   await withWorker(activities, () =>
@@ -902,8 +818,6 @@ test('a healthy scheduled run signals the nightly check and samples action usage
   );
 
   assert.deepEqual(signals.map((s) => [s.signal, s.ok]), [['nightly-scorecard', true]]);
-  // Before the fan-out, so the minute it measures is the namespace at rest
-  // rather than this run's own burst.
   assert.equal(calls[0], 'checkActionUsage');
 });
 
@@ -917,13 +831,8 @@ test('a healthy manual run pings run-shape success and never the nightly check',
     }),
   );
 
-  // One success ping on run-shape, which has no period, so the next healthy run
-  // clears a fail ping left by an earlier bad one. Nothing for the nightly check:
-  // a human must not be able to hold that dead-man's switch down.
   assert.deepEqual(signals.map((s) => [s.signal, s.ok]), [['run-shape', true]]);
   assert.ok(!signals.some((s) => s.signal === 'nightly-scorecard'));
-  // The usage check has a one-day period of its own, so a manual run pinging it
-  // would hold that dead-man's switch down exactly as it would the nightly's.
   assert.ok(!calls.includes('checkActionUsage'));
 });
 
@@ -931,9 +840,6 @@ test('a completed run with one failed page fails its check, naming the page', as
   const { activities, signals } = mockActivities({
     auditLiveUrl: async (url: string) =>
       url.includes('broken') ? { url, ok: false, error: 'Lighthouse timed out' } : { ...GREEN_PAGE, url },
-    // Trailing slash, like every other URL fixture in this file and like every
-    // URL the live sitemap emits. A slash-less page URL is a 308 here, so a
-    // fixture in that shape is a fixture of something the audit never sees.
     resolveAuditUrls: async () => ['https://www.mattpyle.com/', 'https://www.mattpyle.com/broken/'],
   });
   const result = await withWorker(activities, () =>
@@ -944,8 +850,6 @@ test('a completed run with one failed page fails its check, naming the page', as
     }),
   );
 
-  // The run still completed and still published: the alert reads the record,
-  // it does not change how the run reports itself.
   assert.equal(result.decision, 'open-pr');
   assert.deepEqual(signals.map((s) => [s.signal, s.ok]), [['nightly-scorecard', false]]);
   assert.match(signals[0].summary, /1 of 2 page\(s\) could not be audited/);
@@ -1015,8 +919,6 @@ test('a permanent failure of a read ends it at once and fails the run', async ()
 });
 
 test('a read that GitHub fails for two hours is waited out, and the scheduled run completes', async () => {
-  // The first attempt that runs more than two hours after the first: the waits before it add up to 7322
-  // seconds. Past two hours so that the old 2-hour execution timeout would end the run first.
   const afterTwoHours = 17;
   let reads = 0;
   const { activities, signals } = mockActivities({
@@ -1030,7 +932,6 @@ test('a read that GitHub fails for two hours is waited out, and the scheduled ru
     },
   });
   const input = baseInput({ maxAgeDays: 100_000, triggeredBy: 'schedule' });
-  // The execution timeout the Schedule gives a firing.
   const { workflowExecutionTimeout } = buildScorecardScheduleOptions({
     at: { hour: 3, minute: 30 },
     timeZone: input.timeZone,
@@ -1052,12 +953,10 @@ test('a read that GitHub fails for two hours is waited out, and the scheduled ru
 });
 
 test('an archive step that GitHub fails for an hour is waited out, and the run completes', async () => {
-  // The first attempt more than an hour after the first: the waits before it add up to 3722 seconds.
   const afterAnHour = 13;
   let attempts = 0;
   const { activities } = mockActivities({
     resolveAuditUrls: async () => THREE_URLS,
-    // A scheduled run reaches the archive step when it has nothing to publish: here no page was read.
     auditLiveUrl: async (url: string) => ({ url, ok: false, error: 'session not created' }),
     readPublishedScorecard: async () => undefined,
     archiveScorecardRun: async () => {
@@ -1069,7 +968,6 @@ test('an archive step that GitHub fails for an hour is waited out, and the run c
     },
   });
   const input = baseInput({ triggeredBy: 'schedule' });
-  // The execution timeout the Schedule gives a firing.
   const { workflowExecutionTimeout } = buildScorecardScheduleOptions({
     at: { hour: 3, minute: 30 },
     timeZone: input.timeZone,
@@ -1089,7 +987,6 @@ test('an archive step that GitHub fails for an hour is waited out, and the run c
   assert.equal(result.decision, 'no-op');
 });
 
-// Thrown retryable here on purpose, so only the proxy's list can end the call.
 for (const type of ['AuthError', 'NotFound', 'UnprocessableRequest']) {
   test(`the archive step ends at once on ${type}`, async () => {
     let attempts = 0;
@@ -1122,9 +1019,6 @@ test('a monitoring service that cannot be reached does not fail the run', async 
   const withDeadAlerting = {
     ...activities,
     reportRunHealth: async () => {
-      // What the real activity returns when every attempt failed: an outcome
-      // saying so, never a throw. This test is the workflow's half of that
-      // contract — it must not treat `sent: false` as a reason to fail.
       return { signal: 'nightly-scorecard', ok: true, sent: false, reason: 'ECONNREFUSED' };
     },
   };
@@ -1169,9 +1063,7 @@ test('a page\'s reading budget reaches the record, the PR body input and the arc
   assert.deepEqual(result.record.readingBudget, expected);
   assert.deepEqual(result.perPage[1].readingBudget, budgets['https://www.mattpyle.com/about/']);
   assert.deepEqual((published[0] as { record: { readingBudget?: unknown } }).record.readingBudget, expected);
-  // The archive record is built from the same input, in the run's pull request.
   assert.ok((published[0] as { archive?: unknown }).archive);
-  // Still four metrics: the figure sits beside the gates, never among them.
   assert.equal(result.record.metrics.length, 4);
 });
 
@@ -1188,11 +1080,6 @@ test('pages without a reading budget leave the record without one', async () => 
   assert.equal('readingBudget' in (published[0] as { record: object }).record, false);
 });
 
-/**
- * The Performance re-check: a page under 95 on its first audit is measured twice
- * more and scored on the median of three. `perfByUrl` lists each page's samples
- * in call order; the mock serves them one per call and counts the calls.
- */
 function samplingActivities(perfByUrl: Record<string, number[]>) {
   const served: Record<string, number> = {};
   const mocks = mockActivities({
@@ -1255,12 +1142,6 @@ test('a run with no flagged page issues no extra audit calls', async () => {
   assert.ok(result.perPage.every((p) => !('performanceSamples' in p)));
 });
 
-/**
- * The merge leg: after the publish and the archive, the run waits for the
- * pull request's checks and merges it. The activities are mocked, so these pin
- * what the workflow decides: when to read, when to stop, and what a refusal
- * does to the run's health.
- */
 function checkSequence(states: Array<'passing' | 'pending' | 'failing'>, reads: string[]) {
   let i = 0;
   return async (headSha: string) => {
@@ -1410,12 +1291,6 @@ test('merge leg: a publish result without the new fields (an older worker) is no
   assert.equal(merges.length, 0);
 });
 
-/**
- * STW-614: a scheduled run publishes every night, its pull request carries the
- * archive record, and Steward merges it. A manual run and a dry run keep the
- * rule they had. `UNCHANGED` is a published run with the scores the default
- * mocks measure, dated so the staleness rule cannot fire.
- */
 const UNCHANGED: PublishedScorecard = {
   iso: '2026-07-21',
   scope: '1 live page',
@@ -1439,17 +1314,14 @@ test('nightly: a scheduled run with unchanged scores publishes and merges one pu
   assert.equal(result.mergeSha, 'merge-sha');
   assert.equal(result.mergeRefusal, undefined);
 
-  // One publish call carries the run-log entry and the archive record.
   assert.equal(calls.filter((c) => c === 'publishScorecardRun').length, 1);
   assert.deepEqual((published[0] as { archive?: unknown }).archive, { decision: 'open-pr', reason: result.reason });
   assert.equal(archived.length, 0, 'the archive branch was written as well');
 
-  // The merge is told which second file the diff may hold.
   assert.deepEqual(merges, [
     { prNumber: 9, branch: 'steward/scorecard-2026-07-22', expectedHeadSha: 'sha-run', archivePath: ARCHIVE_PATH },
   ]);
   assert.deepEqual(signals.map((s) => [s.signal, s.ok]), [['nightly-scorecard', true]]);
-  // No delta language: the commentary states the plain pass fact.
   assert.equal(result.record.commentary, 'All 1 page passed all four public metrics.');
 });
 
@@ -1479,8 +1351,6 @@ test('nightly: a pull request with a third file is refused as extra-files and th
     'sc-nightly-third-file',
     {
       readPublishedScorecard: async () => UNCHANGED,
-      // What `mergeScorecardPr` returns for such a diff; the rule itself is
-      // tested against the fake GitHub in tests/activities/scorecard-merge.test.ts.
       mergeScorecardPr: async () => ({
         merged: false,
         condition: 'extra-files',

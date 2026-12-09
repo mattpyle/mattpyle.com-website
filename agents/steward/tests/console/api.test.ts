@@ -10,12 +10,6 @@ import { buildEvents } from '../../src/console/finding-events.js';
 import { buildFindingVerdict, FindingVerdictError, type FindingVerdictRequest } from '../../src/lib/finding-verdict.js';
 import { buildVerificationSection, type Verification } from '../../src/lib/findings.js';
 
-/**
- * The console's JSON routes over a fixture store: a fake GitHub with two sites
- * (one that stops at the verdict), a fake Temporal client with no open runs,
- * and the guards over real sockets.
- */
-
 const REPO = 'test/argus';
 const MP = 'mattpyle-com';
 const TI = 'temporal-io';

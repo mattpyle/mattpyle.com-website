@@ -12,13 +12,6 @@ import { VERCEL_BYPASS_HEADER, bypassFetch, onOrigin, type VerifyCheck } from '.
 import { DEFECT_FINDING, DEFECT_HANDOFF, DEFECT_KEY, ORIGIN } from '../helpers/finding-fixtures.js';
 import { installFakeAppCredentials, type FakeAppCredentials } from '../helpers/fake-github-app.js';
 
-/**
- * The pieces of the fixer's two tests: the origin swap and the bypass secret's
- * reach, the preview wait against a scripted GitHub, the choice of block, the
- * regeneration prompt, the PR body's Verify section and the draft flip.
- */
-
-/** The activity in a mock activity context: it heartbeats and reads its cancellation signal, so it needs one. */
 const runFindingChecks = (...args: Parameters<typeof runFindingChecksActivity>) =>
   new MockActivityEnvironment().run(() => runFindingChecksActivity(...args)) as ReturnType<typeof runFindingChecksActivity>;
 
@@ -55,16 +48,11 @@ async function rejectsWith(promise: Promise<unknown>, type: string, nonRetryable
 
 const CHECK: VerifyCheck = { url: `${ORIGIN}/scorecard/?view=runs`, kind: 'text', expect: { count: 0, of: '100/100 (Fail)' } };
 
-// ---------------------------------------------------------------------------
-// The origin swap and the secret's reach
-// ---------------------------------------------------------------------------
-
 test("a block on the preview keeps each check's path, query and expectation", () => {
   assert.deepEqual(onOrigin([CHECK, { url: `${ORIGIN}/`, kind: 'status', expect: 200 }], PREVIEW), [
     { url: `${PREVIEW}/scorecard/?view=runs`, kind: 'text', expect: { count: 0, of: '100/100 (Fail)' } },
     { url: `${PREVIEW}/`, kind: 'status', expect: 200 },
   ]);
-  // A list check has every URL swapped.
   const list: VerifyCheck = { url: [`${ORIGIN}/writing/a/`, `${ORIGIN}/writing/b/?x=1`], kind: 'header', expect: { name: 'link', absent: true } };
   assert.deepEqual(onOrigin([list], PREVIEW), [{ ...list, url: [`${PREVIEW}/writing/a/`, `${PREVIEW}/writing/b/?x=1`] }]);
 });
@@ -89,7 +77,6 @@ test('the bypass secret goes to the preview origin and nowhere a redirect leads'
     [`${ORIGIN}/new`, null],
   ]);
 
-  // A caller that asks for the redirect itself gets it, as from fetch.
   seen.length = 0;
   const manual = await fetcher(`${PREVIEW}/old`, { redirect: 'manual' });
   assert.equal(manual.status, 308);
@@ -138,10 +125,6 @@ test('the production run sends no secret, even when the worker has one', async (
   assert.equal(run.passed, false);
 });
 
-// ---------------------------------------------------------------------------
-// The preview wait
-// ---------------------------------------------------------------------------
-
 const DEPLOYS = `/repos/${SITE_REPO}/deployments?sha=c-head&environment=Preview&per_page=1`;
 const status = (id: number) => `/repos/${SITE_REPO}/deployments/${id}/statuses?per_page=1`;
 
@@ -181,10 +164,6 @@ test('a failed preview build is PreviewFailed, which no retry mends', async () =
   const err = await rejectsWith(awaitPreviewDeploy(previewInput), 'PreviewFailed', true);
   assert.match(err.message, /c-head ended failure/);
 });
-
-// ---------------------------------------------------------------------------
-// The block a fix is judged by
-// ---------------------------------------------------------------------------
 
 const handoffWith = (yaml: string) => DEFECT_HANDOFF.replace('verify: []', yaml);
 const HANDOFF_BLOCK = ['verify:', `  - url: ${ORIGIN}/scorecard/`, '    kind: status', '    expect: 200'].join('\n');
@@ -253,10 +232,6 @@ test('the regeneration is told each check, what it measured, and which pass befo
   assert.match(prompt, /2\. `status` https:\/\/www\.mattpyle\.com\/, expect 200: measured status 200\. It PASSES before the fix/);
   assert.match(prompt, /verify:\n {2}- url: <a URL on the production origin>/);
 });
-
-// ---------------------------------------------------------------------------
-// The PR
-// ---------------------------------------------------------------------------
 
 const row = (n: number, pass: boolean, measured: string) => ({
   n,
@@ -358,7 +333,6 @@ test('a surface with a reason and no check is a banner and a draft, and the reas
   assert.ok(body.includes('- `the A2A answer`: no check. A2A is a POST; no check kind sends one.'), body);
   assert.ok(body.includes('- `/llms.txt`: check 1.'), body);
   assert.equal(opensAsDraft({ exitCode: 0, timedOut: false, checks: [], site }), true);
-  // An empty block whose every surface has a reason is a draft too.
   const empty = { ...site, block: [], production: null, preview: null, coverage: [site.coverage![1]] };
   assert.match(bodyWith(empty), /The fix is unverifiable by checks\.\n\nThe surfaces the finding names/);
   assert.equal(opensAsDraft({ exitCode: 0, timedOut: false, checks: [], site: empty }), true);
@@ -422,10 +396,6 @@ test('a PR the preview test fails is turned into a draft by GraphQL, and a draft
   assert.ok(!calls.includes('POST /graphql'), 'an existing draft is not converted again');
 });
 
-// ---------------------------------------------------------------------------
-// What a preview serves is read as production before it is compared
-// ---------------------------------------------------------------------------
-
 const RSS = `${ORIGIN}/rss.xml`;
 const RSS_CHECK: VerifyCheck = { url: `${ORIGIN}/llms.txt`, kind: 'text', expect: { contains: RSS } };
 
@@ -460,7 +430,6 @@ test('another origin is left as written, and a host that only starts with the pr
   const foreign: VerifyCheck = { url: `${ORIGIN}/llms.txt`, kind: 'text', expect: { contains: 'https://example.org/rss.xml' } };
   assert.equal((await previewBody('https://example.org/rss.xml', foreign)).passed, true);
   assert.equal((await previewBody(`${PREVIEW}/rss.xml`, foreign)).passed, false);
-  // A look-alike host: it is not the preview, so the production needle is not found in it.
   const lookalike = (await previewBody(`${PREVIEW}.evil.example/rss.xml and ${PREVIEW}-x/rss.xml`)).results[0];
   assert.equal(lookalike.pass, false);
 });

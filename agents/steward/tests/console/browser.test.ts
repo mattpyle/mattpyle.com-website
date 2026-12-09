@@ -6,25 +6,6 @@ import { CONSOLE_RESTART_STUBS } from '../helpers/console-options.js';
 import { buildFindingVerdict, CONSOLE_APPROVE_REASON, type FindingVerdictRequest } from '../../src/lib/finding-verdict.js';
 import type { FindingRow, FindingsModel } from '../../src/console/findings-model.js';
 
-/**
- * The console's buttons wired to the backend, in a real browser.
- *
- * What the VM tests cannot see: `findings-client.test.ts` and its siblings run `findings.js` in a Node vm
- * with no document, so they check the HTML the script builds and never a click. `server.test.ts` and
- * `api.test.ts` check the routes with hand-built requests. Between the two sits the page's own wiring: the
- * click handler that calls `sendVerdict(act)`, the `fetch` that posts the body and the handler that calls
- * `runRow`. Delete any of those and every other test stays green while the button does nothing.
- *
- * This test closes that gap. It starts the real console server on a free port with a fixture model and
- * fakes that record every request, opens `/findings` in the system Chrome through Playwright (no browser
- * download), then approves one finding, rejects another with a reason and presses Fix on a third. It
- * asserts what the fakes received.
- *
- * **Needs.** Google Chrome, found by Playwright's `chrome` channel. The runner image of `ubuntu-latest`
- * ships it. Without Chrome and with `CI` unset, the test skips and the message names Chrome. With `CI`
- * set it fails instead, so a runner that loses Chrome cannot turn the check into a silent pass.
- */
-
 const SITE = 'mattpyle-com';
 const RUN = { open: false, since: null, step: null, queried: false, queryError: null, prUrl: null, issueUrl: null, previewResult: null, lastFixError: null, slotLine: null };
 
@@ -95,7 +76,6 @@ before(async () => {
     browser = await chromium.launch({ channel: 'chrome' });
   } catch (err) {
     const why = err instanceof Error ? err.message.split('\n')[0] : String(err);
-    // On CI the runner is meant to have Chrome: a launch failure there is a failure, never a skip.
     if (process.env.CI) throw new Error(`The console browser test needs Google Chrome and could not launch it: ${why}`);
     missingChrome = `Google Chrome is not installed (${why}), so the console browser test did not run.`;
     return;
@@ -132,7 +112,6 @@ after(async () => {
   await server?.close();
 });
 
-/** Clicks `selector` and waits for the page to post to `route`; a click that sends nothing fails with that sentence. */
 async function press(page: Page, selector: string, route: string): Promise<void> {
   const posted = page.waitForResponse((res) => res.request().method() === 'POST' && new URL(res.url()).pathname === route, { timeout: 5000 });
   await page.click(selector);
@@ -156,12 +135,10 @@ test('Approve, Reject and Fix in the page each reach the backend with the right 
     await page.goto(server.url);
     const rowOf = (key: string) => `.row[data-id="${SITE}/${key}"]`;
 
-    // 1. Approve the first finding with no reason: the console supplies its own.
     await page.click(rowOf(APPROVE_KEY));
     await press(page, '.foot [data-act="approve"]', '/api/verdict');
     await page.waitForSelector('.foot .next');
 
-    // 2. Reject the second. With no reason the page refuses and sends nothing; with one it posts.
     await page.click(rowOf(REJECT_KEY));
     await page.click('.foot [data-act="reject"]');
     await page.waitForSelector('.foot .reason[data-error]');
@@ -170,7 +147,6 @@ test('Approve, Reject and Fix in the page each reach the backend with the right 
     await press(page, '.foot [data-act="reject"]', '/api/verdict');
     await page.waitForSelector('.foot .next');
 
-    // 3. Press Fix on the approved third finding. The tabs hide while a finding is open, so close it first.
     await page.click('.close');
     await page.click('.stab[data-status="approved"]');
     await page.click(rowOf(FIX_KEY));

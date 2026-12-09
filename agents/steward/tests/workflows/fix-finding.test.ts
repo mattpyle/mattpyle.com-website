@@ -20,14 +20,6 @@ import { opensAsDraft } from '../../src/lib/fixer.js';
 import { parseFrontmatter } from '../../src/lib/frontmatter.js';
 import { DEFECT_FINDING, DEFECT_HANDOFF, DEFECT_KEY, OPPORTUNITY_FINDING } from '../helpers/finding-fixtures.js';
 
-/**
- * `fixFindingWorkflow` with its five activities mocked: the pass, the refusals,
- * and what the workflow does with each of the four ways a run ends early. The
- * runner's own tests reach those four against a stub process
- * (`tests/lib/claude-runner.test.ts`); here they arrive as the results and
- * failures `runFixer` turns them into.
- */
-
 const QUEUE = 'steward-heavy';
 const PR = 'https://github.com/mattpyle/mattpyle.com-website/pull/312';
 
@@ -92,7 +84,6 @@ function mockActivities(mocks: Mocks = {}) {
         claude: { model: 'claude-x', costUsd: 0.05, durationMs: 20_000, numTurns: 9 },
       };
     },
-    // Pure: the fixture handoff's block is empty, so neither test runs.
     readFixChecks: async (input: Parameters<typeof readFixChecks>[0]) => {
       calls.push('readFixChecks');
       return readFixChecks(input);
@@ -126,8 +117,6 @@ async function withWorker<T>(activities: Record<string, unknown>, fn: () => Prom
     workflowBundle: await workflowBundle(),
     activities,
     taskQueue: QUEUE,
-    // A cancellation reaches an activity on a heartbeat's reply, and the worker
-    // throttles heartbeats to 80% of the 30-second timeout by default.
     maxHeartbeatThrottleInterval: '100 milliseconds',
   });
   return await worker.runUntil(bounded(fn()));
@@ -178,11 +167,8 @@ test('pass: the activities in order, the PR from the finding, and fixing written
   });
 
   assert.deepEqual(calls, ['readFinding', 'generateHandoff', 'readFixChecks', 'runFixer', 'reviewFixDiff', 'openFixerPr', 'writeFindingFix']);
-  // The finding the gate judged is the text the handoff and the PR are made from.
   assert.equal(seen.generate!.findingText, DEFECT_FINDING);
   assert.equal(seen.generate!.handoffPath, `sites/mattpyle-com/handoffs/${DEFECT_KEY}.md`);
-  // The handoff rides inline, the branch carries the fixer's prefix, and the
-  // fix is cut from the commit the handoff was written against.
   assert.deepEqual(seen.run, {
     key: DEFECT_KEY,
     handoff: DEFECT_HANDOFF,
@@ -348,11 +334,9 @@ test('cancellation mid-turn: the activity is told, the workflow waits for it, an
       const pump = setInterval(() => ctx.heartbeat('claude -p: Bash npm run build'), 50);
       started();
       try {
-        // The model's turn: it ends only when the cancellation arrives.
         await ctx.cancelled;
       } catch (err) {
         sawCancel = err instanceof CancelledFailure;
-        // The kill takes a moment; the workflow must not report cancelled before it.
         await new Promise((r) => setTimeout(r, 300));
         cleanedUp = true;
         throw err;

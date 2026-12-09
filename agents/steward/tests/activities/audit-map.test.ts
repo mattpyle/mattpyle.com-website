@@ -12,15 +12,6 @@ import {
   type AxeViolation,
 } from '../../src/lib/audit-map.js';
 
-/**
- * Audit-result mapping, against canned axe/Lighthouse JSON.
- *
- * The activity's end-to-end behaviour is verified live (it needs a build, a
- * server, and a browser). What is unit-tested here is the branching that decides
- * *what becomes a finding and at what severity* — the part where a mistake would
- * silently produce a clean report for a broken page.
- */
-
 const FILE = 'src/content/writing/example.md';
 const URL = 'http://127.0.0.1:1234/writing/example/';
 
@@ -55,12 +46,7 @@ test('a clean axe run produces no findings', () => {
   assert.deepEqual(axeFindings([], FILE, URL), []);
 });
 
-// --- the expected draft non-finding ----------------------------------------
-
 test('the missing OG image on a draft is filtered, not reported', () => {
-  // Drafts are deliberately excluded from OG generation, so the page points at a
-  // PNG that does not exist yet. Reporting it would fail every draft audit on a
-  // known non-issue and train the human to ignore the block.
   const ogOnly: AxeViolation = {
     id: 'image-alt',
     nodes: [{ html: '<img src="/og/writing/my-draft.png">', target: ['img'] }],
@@ -79,8 +65,6 @@ test('a real missing-alt violation is NOT filtered', () => {
 });
 
 test('a violation mixing the OG image with a real one still reports', () => {
-  // The filter must be all-or-nothing per violation: dropping the whole rule
-  // because one of its nodes is the OG image would hide a genuine defect.
   const mixed: AxeViolation = {
     id: 'image-alt',
     nodes: [
@@ -91,8 +75,6 @@ test('a violation mixing the OG image with a real one still reports', () => {
   assert.equal(isExpectedDraftNonFinding(mixed), false);
   assert.equal(axeFindings([mixed], FILE, URL).length, 1);
 });
-
-// --- Lighthouse ------------------------------------------------------------
 
 const lhr = {
   categories: {
@@ -109,12 +91,6 @@ const lhr = {
   },
 };
 
-/**
- * Shaped after a real live capture (2026-07-22, `lhr.categories['agentic-browsing']`
- * against production) — see scorecard-build-log.md's Phase 1.5 entry. Includes
- * both weight:1 real checks and the two weight:0 informative/notApplicable
- * audits Lighthouse also returns, so the weight filter is exercised.
- */
 const agenticLhr = {
   categories: {
     'agentic-browsing': {
@@ -149,8 +125,6 @@ test('category scores are recorded as integers out of 100', () => {
   });
   assert.equal(m.url, URL);
 });
-
-// --- Agentic Browsing checks -------------------------------------------------
 
 test('agenticChecks returns only the weight>0 checks, dropping the weight:0 informative/notApplicable audits', () => {
   const checks = agenticChecks(agenticLhr);
@@ -187,7 +161,6 @@ test('agenticChecks is empty when Lighthouse returned no agentic-browsing catego
 
 test('below-floor scores flag and never block — lab variance is real', () => {
   const findings = lighthouseFindings(lighthouseMetrics(lhr, URL).scores, FILE, URL);
-  // performance 87 < 90, seo 91 < 100. accessibility/best-practices are at 100.
   assert.equal(findings.length, 2);
   assert.ok(findings.every((f) => f.severity === 'flag'));
   assert.deepEqual(
@@ -202,16 +175,10 @@ test('performance at exactly its floor of 90 does not flag', () => {
 });
 
 test('a missing category score is not treated as a zero', () => {
-  // An absent category means Lighthouse skipped it, not that the page scored 0.
   assert.deepEqual(lighthouseFindings({}, FILE, URL), []);
 });
 
-// --- the expected draft SEO penalty ----------------------------------------
-
 test('a noindex draft does not get flagged for its SEO score', () => {
-  // Drafts render `<meta name="robots" content="noindex">` on purpose, and
-  // Lighthouse scores "blocked from indexing" as a near-total SEO failure. This
-  // fires on every draft, always, for a reason the site intends.
   const noindex = { ...lhr, audits: { ...lhr.audits, 'is-crawlable': { score: 0 } } };
   assert.equal(isExpectedDraftSeoPenalty(noindex), true);
 
@@ -222,13 +189,10 @@ test('a noindex draft does not get flagged for its SEO score', () => {
     findings.find((f) => f.id.endsWith('.seo')),
     undefined,
   );
-  // Suppressing SEO must not suppress anything else.
   assert.ok(findings.some((f) => f.id.endsWith('.performance')));
 });
 
 test('a low SEO score with a crawlable page IS still flagged', () => {
-  // The suppression is specifically about noindex — a genuine SEO regression on
-  // a crawlable page must survive it.
   const crawlable = { ...lhr, audits: { ...lhr.audits, 'is-crawlable': { score: 1 } } };
   assert.equal(isExpectedDraftSeoPenalty(crawlable), false);
   const findings = lighthouseFindings(lighthouseMetrics(crawlable, URL).scores, FILE, URL, {
@@ -247,8 +211,6 @@ test('agentic-browsing has a floor of 100 like the other non-performance categor
   assert.equal(findings.length, 1);
   assert.equal(findings[0].severity, 'flag');
 });
-
-// --- overall verdict -------------------------------------------------------
 
 test('overall verdict: axe block outranks a Lighthouse flag', () => {
   const findings = [

@@ -7,11 +7,6 @@ import { readArchivedReport } from '../../src/lib/read-report.js';
 import { resolveArchivePath } from '../../src/config.js';
 import type { ReviewStateResult } from '../../src/lib/report.js';
 
-// Design rule 11. Three incidents in this project have had the same shape: a
-// report reader that returns null on any error, turning a path bug into a
-// content-free success. These tests pin the distinction the fix rests on —
-// "no report yet" is null, "recorded but unreadable" throws.
-
 const SLUG = 'read-report-test';
 const REL = `agents/steward/reviews/writing/${SLUG}/report.json`;
 const LEGACY_REL = `agents/steward/reviews/${SLUG}/report.json`;
@@ -54,8 +49,6 @@ test('an archived report at the recorded path is parsed', async () => {
 });
 
 test('a pre-migration path still resolves via the writing/ fallback', async () => {
-  // The live `hello-world` review is exactly this: parked before the archive
-  // migration, with the old path immutably baked into its history.
   await writeArchive(REL, REPORT);
   await fs.rm(path.dirname(resolveArchivePath(LEGACY_REL)), { recursive: true, force: true });
 

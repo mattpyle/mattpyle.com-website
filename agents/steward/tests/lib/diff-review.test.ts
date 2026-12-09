@@ -11,11 +11,6 @@ import { buildFixerPrBody, opensAsDraft } from '../../src/lib/fixer.js';
 import { parseFindingBody } from '../../src/lib/findings.js';
 import { DEFECT_FINDING, DEFECT_KEY } from '../helpers/finding-fixtures.js';
 
-/**
- * The diff review's pure half: the reviewer's arguments, its reply read back,
- * and what a review does to the PR.
- */
-
 test('the reviewer has no tools, no customizations and no MCP server, and its prompt is not on the command line', () => {
   const argv = diffReviewArgs();
   const tools = argv.indexOf('--tools');
@@ -97,10 +92,6 @@ test('a line may be absent, for a problem with no line in the new file', () => {
 test('the cap is stated in characters', () => {
   assert.equal(DIFF_REVIEW_MAX_CHARS, 60_000);
 });
-
-// ---------------------------------------------------------------------------
-// The PR
-// ---------------------------------------------------------------------------
 
 const RUN = { exitCode: 0, timedOut: false, checks: [] };
 

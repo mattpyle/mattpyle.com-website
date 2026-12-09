@@ -14,13 +14,6 @@ import {
   type UpdateDeps,
 } from '../../src/lib/steward-update.js';
 
-/**
- * `steward update`'s decisions, against fakes for git, Temporal, the process
- * table and npm. What is asserted first in every refusal is that nothing after
- * the refusing step ran: a refusal that had already pulled or killed the worker
- * would be the bug the command exists to prevent.
- */
-
 interface FakeWorkflow {
   workflowId: string;
   type: string;
@@ -59,7 +52,6 @@ interface Harness {
   logs: string[];
 }
 
-/** A passing environment; each test overrides the one thing it is about. */
 function harness(
   overrides: {
     branch?: string;
@@ -136,7 +128,6 @@ test('a running heavy activity refuses the update, names the workflow, and chang
       return true;
     },
   );
-  // The connection was opened and closed; the pull, the kill and the install never happened.
   assert.deepEqual(h.calls, ['connect', 'close']);
 });
 
@@ -219,12 +210,6 @@ test('a pull that cannot fast-forward leaves the worker running', async () => {
   assert.ok(!h.calls.includes('killOrphans'));
 });
 
-/**
- * The list of heavy activity types is the one fact here that nothing enforces,
- * because a pending activity does not carry its queue. Read the workflow sources
- * and compare, so a workflow that moves an activity onto `steward-heavy` fails
- * this test instead of becoming an activity `steward update` restarts under.
- */
 test('HEAVY_ACTIVITY_TYPES matches the activities the workflows schedule on steward-heavy', () => {
   const dir = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'src', 'workflows');
   const found = new Set<string>();
@@ -234,7 +219,6 @@ test('HEAVY_ACTIVITY_TYPES matches the activities the workflows schedule on stew
     for (const [i, m] of proxies.entries()) {
       const end = i + 1 < proxies.length ? proxies[i + 1].index! : source.length;
       const options = source.slice(m.index! + m[0].length, end);
-      // The options object, or the shared constant for it, is the first thing after the call.
       const head = options.slice(0, options.indexOf(')') + 1);
       const heavy = /^\s*HEAVY_ACTIVITY_OPTIONS/.test(head) || /taskQueue:\s*QUEUE_HEAVY/.test(head);
       if (!heavy) continue;

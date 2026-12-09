@@ -14,13 +14,6 @@ import { compareContains, liveDeployment, setFindingReturned } from '../../src/l
 import { parseFrontmatter } from '../../src/lib/frontmatter.js';
 import { DEFECT_KEY, FIXING_FINDING, FIX_PR } from '../helpers/finding-fixtures.js';
 
-/**
- * The lifecycle's activities: the merge wait and the deploy wait against a
- * scripted GitHub, and the closed-PR write back against the fake Contents API.
- * Each wait's "not yet" must be a retryable failure of its named type, since
- * the workflow's retry policy is the polling loop.
- */
-
 const SITE_REPO = 'mattpyle/mattpyle.com-website';
 const FINDING = `sites/mattpyle-com/findings/${DEFECT_KEY}.md`;
 const INDEX = 'sites/mattpyle-com/findings/INDEX.md';
@@ -38,7 +31,6 @@ afterEach(() => {
   fake = undefined;
 });
 
-/** Answers GitHub paths from a map; anything else is a loud failure. */
 function scriptGitHub(routes: Record<string, unknown>): string[] {
   const calls: string[] = [];
   appAuth?.restore();
@@ -63,10 +55,6 @@ async function rejectsWith(promise: Promise<unknown>, type: string, nonRetryable
   assert.equal(caught.nonRetryable, nonRetryable);
   return caught;
 }
-
-// ---------------------------------------------------------------------------
-// Pure rules
-// ---------------------------------------------------------------------------
 
 test('the live deployment is the newest success, skipping newer pending or failed ones', () => {
   assert.equal(
@@ -99,10 +87,6 @@ test('the return write sets approved and adds one note per closed PR, idempotent
   assert.match(notes[1], /pull\/401 closed unmerged/);
 });
 
-// ---------------------------------------------------------------------------
-// The merge wait
-// ---------------------------------------------------------------------------
-
 test('an open PR is a retryable PrStillOpen', async () => {
   scriptGitHub({ [`/repos/${SITE_REPO}/pulls/312`]: { state: 'open', merged: false } });
   await rejectsWith(awaitFixPrMerge(FIX_PR), 'PrStillOpen', false);
@@ -121,10 +105,6 @@ test('a merged PR returns its merge commit, and a closed one returns closed with
 test('a URL that is not a PR fails at once rather than polling for a month', async () => {
   await rejectsWith(awaitFixPrMerge('https://github.com/mattpyle/argus/issues/3'), 'FindingMalformed', true);
 });
-
-// ---------------------------------------------------------------------------
-// The deploy wait
-// ---------------------------------------------------------------------------
 
 const DEPLOYS = `/repos/${SITE_REPO}/deployments?environment=Production&per_page=10`;
 const status = (id: number) => `/repos/${SITE_REPO}/deployments/${id}/statuses?per_page=1`;
@@ -160,11 +140,6 @@ test('a live commit that predates the merge, or none at all, is a retryable Depl
   await rejectsWith(awaitProductionDeploy(input), 'DeployNotLive', false);
 });
 
-// ---------------------------------------------------------------------------
-// A rejected credential: the waits poll on, the writes stop
-// ---------------------------------------------------------------------------
-
-/** Every GitHub call answers with one status: a token GitHub no longer accepts. */
 function rejectGitHub(status: number): void {
   appAuth?.restore();
   appAuth = installFakeAppCredentials();
@@ -193,10 +168,6 @@ test('a 401 during a write is still a permanent AuthError', async () => {
     true,
   );
 });
-
-// ---------------------------------------------------------------------------
-// A blockless verify's one production read (design decision 30)
-// ---------------------------------------------------------------------------
 
 const PR_312 = `/repos/${SITE_REPO}/pulls/312`;
 const mergedPr = { state: 'closed', merged: true, merge_commit_sha: 'm1', merged_at: AT };
@@ -257,10 +228,6 @@ test('with requireLive, a production that does not contain the merge is a retrya
     return true;
   });
 });
-
-// ---------------------------------------------------------------------------
-// The closed-PR write back
-// ---------------------------------------------------------------------------
 
 const INDEX_TEXT = [
   '# Findings index',

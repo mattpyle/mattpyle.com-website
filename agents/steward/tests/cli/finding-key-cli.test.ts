@@ -12,13 +12,6 @@ const exec = promisify(execFile);
 const STEWARD = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const CLI = path.join(STEWARD, 'src', 'cli.ts');
 
-/**
- * Both forms of a finding key through the real CLI: `finding approve`, which
- * needs the full key for its workflow ID. The child process holds the fake GitHub
- * and a local dev server with no finding run, so the command's own answer names
- * the key it resolved. (`fix-log confirm`, the other family, went in STW-768.)
- */
-
 let env: TestWorkflowEnvironment;
 before(async () => {
   env = await createLocalEnv();

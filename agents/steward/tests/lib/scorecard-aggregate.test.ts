@@ -18,12 +18,6 @@ import {
   type PublishableRun,
 } from '../../src/lib/scorecard-aggregate.js';
 
-/**
- * Aggregation, thresholds, and the publish decision (spec §5.3, §6), against
- * the canned fixtures §9.1 asks for: all-green, one-page-perf-92, an axe
- * violation, and a tool-failure marker.
- */
-
 const ALL_CHECKS_PASS = [
   { id: 'agent-accessibility-tree', title: 'Accessibility tree is well-formed', applicable: true, passed: true },
   { id: 'webmcp-schema-validity', title: 'WebMCP schemas are valid', applicable: true, passed: true },
@@ -42,8 +36,6 @@ function page(overrides: Partial<Extract<PageAuditOutcome, { ok: true }>> = {}):
   };
 }
 
-// --- all-green ---------------------------------------------------------
-
 test('all-green: every metric passes', () => {
   const metrics = aggregate([page(), page({ url: 'b' })]);
   for (const m of metrics) assert.equal(m.status, 'Pass', `${m.name} expected Pass`);
@@ -54,8 +46,6 @@ test('all-green: every metric passes', () => {
   assert.equal(agentic.maximum, '4');
   assert.match(agentic.description, /4 of 4 agent checks pass/);
 });
-
-// --- one-page-perf-92 ---------------------------------------------------
 
 test('perf 92 on one page: Performance Partial, everything else still Pass', () => {
   const metrics = aggregate([page(), page({ scores: { performance: 92, accessibility: 100, seo: 100, 'agentic-browsing': 100 } })]);
@@ -72,16 +62,12 @@ test('perf below 90 fails; the min across pages is what is shown', () => {
   assert.equal(perf.status, 'Fail');
 });
 
-// --- an axe violation -----------------------------------------------------
-
 test('an axe violation on one page fails Accessibility even with a perfect Lighthouse score', () => {
   const metrics = aggregate([page(), page({ axeViolations: 2 })]);
   const a11y = metrics.find((m) => m.name === 'Accessibility')!;
   assert.equal(a11y.status, 'Fail');
   assert.match(a11y.description, /2 axe violations/);
 });
-
-// --- a tool-failure marker --------------------------------------------
 
 test('a tool-failure marker blocks a green publish rather than being dropped', () => {
   const failed: PageAuditOutcome = { url: 'https://www.mattpyle.com/broken/', ok: false, error: 'Lighthouse timed out' };
@@ -114,9 +100,6 @@ test('a check applicable on only a subset of pages is graded only over that subs
       { id: 'llms-txt', title: 'llms.txt follows recommendations', applicable: true, passed: true },
     ],
   });
-  // WebMCP is applicable (and passing) on the other page, so it is still in J
-  // and still counts as passed overall — the page where it doesn't apply
-  // neither helps nor hurts it.
   const metrics = aggregate([page(), noWebmcp]);
   const agentic = metrics.find((m) => m.name === 'Agentic Browsing')!;
   assert.equal(agentic.value, '4');
@@ -148,8 +131,6 @@ test('a page that failed to audit fails every applicable check, status Fail', ()
   assert.equal(agentic.maximum, '4');
   assert.equal(agentic.status, 'Fail');
 });
-
-// --- decidePublish -------------------------------------------------------
 
 function metric(name: string, value: string, maximum: string, status: ScorecardMetric['status']): ScorecardMetric {
   return { name, value, maximum, status, description: '' };
@@ -225,8 +206,6 @@ test('any pinned-metric move opens a PR, even without a status flip', () => {
   assert.match(decision.reason, /Agentic Browsing/);
 });
 
-// --- validateCommentary (spec §5.1 rule 7) --------------------------------
-
 test('validateCommentary passes a timeless, factual line', () => {
   const result = validateCommentary('Five live page types audited; all four public metrics passed.');
   assert.equal(result.ok, true);
@@ -290,10 +269,6 @@ test('every committed run-log commentary and metric description is timeless', as
     }
   }
 });
-
-// ---------------------------------------------------------------------------
-// The audit-set guard (spec §5.4) — canned counts, no browser, no network.
-// ---------------------------------------------------------------------------
 
 function guard(overrides: Partial<Parameters<typeof checkAuditSet>[0]> = {}) {
   return checkAuditSet({
@@ -376,14 +351,8 @@ test('the committed run-log\'s newest scope is parseable — the guard has a rea
   );
 });
 
-// ---------------------------------------------------------------------------
-// The publish gate's third trigger (spec §6): what was measured changed, even
-// when none of the four numbers did.
-// ---------------------------------------------------------------------------
-
 const TOOLS = ['Lighthouse 13.4', 'axe-core 4.12'];
 
-/** A candidate/published pair that is identical apart from the overrides. */
 function measured(iso: string, scope: string, tools: string[] = TOOLS): PublishableRun {
   return { iso, metrics: GREEN, scope, tools };
 }
@@ -418,8 +387,6 @@ test('identical coverage and tools still no-op when fresh', () => {
 });
 
 test('rewording scope without changing the count does not open a PR', () => {
-  // The comparison is on the parsed count, not the raw string — an editorial
-  // tweak to the wording is not a change in what was measured.
   const decision = decidePublish(
     measured('2026-07-16', '18 live pages audited'),
     measured('2026-07-15', '18 live pages'),
@@ -473,16 +440,12 @@ test('a missing tools list on either side skips the tools check', () => {
 });
 
 test('entry is deliberately not part of the gate', () => {
-  // `entry` flips with how the run was triggered, not with what was measured.
-  // Gating on it would open a PR every time a human ran the audit by hand.
   const candidate = { ...measured('2026-07-16', '18 live pages'), entry: 'Manual · intentional' };
   const published = { ...measured('2026-07-15', '18 live pages'), entry: 'Nightly · automated' };
   assert.equal(decidePublish(candidate, published, 7).decision, 'no-op');
 });
 
 test('a moved number outranks a coverage change in the stated reason', () => {
-  // Both changed. The reason becomes the PR title and the commentary's delta,
-  // so the number has to win — it is the more important thing to say.
   const regressed = GREEN.map((m) => (m.name === 'SEO' ? metric('SEO', '90', '100', 'Fail') : m));
   const decision = decidePublish(
     { iso: '2026-07-16', metrics: regressed, scope: '19 live pages', tools: TOOLS },
@@ -502,10 +465,6 @@ test('a coverage change outranks staleness in the stated reason', () => {
   assert.equal(decision.decision, 'open-pr');
   assert.equal(decision.reason, 'Coverage 18→19 pages');
 });
-
-// ---------------------------------------------------------------------------
-// The reading budget: carried per page, summarised as the lowest, never a gate.
-// ---------------------------------------------------------------------------
 
 test('summariseReadingBudget names the page with the lowest share, text and markdown each', () => {
   const pages: PageAuditOutcome[] = [
@@ -531,7 +490,6 @@ test('summariseReadingBudget skips pages without a figure and is undefined when 
     text: { lowest: 60, url: 'https://www.mattpyle.com/about/' },
     markdown: null,
   });
-  // An older history, or a run whose fetches all failed: no field at all.
   assert.equal(summariseReadingBudget([page(), page({ url: 'https://www.mattpyle.com/about/' })]), undefined);
 });
 
@@ -539,10 +497,6 @@ test('the reading budget never moves a metric or the publish decision', () => {
   const measuredPages = [page({ readingBudget: { text: { share: 10, measured: 8000 }, markdown: { share: 20, measured: 8000 } } })];
   assert.deepEqual(aggregate(measuredPages), aggregate([page()]));
 });
-
-// ---------------------------------------------------------------------------
-// The Lighthouse tools-line entry: read off the reports, not written by hand.
-// ---------------------------------------------------------------------------
 
 test('summariseLighthouseTool names major.minor from the first report that carries a version', () => {
   const pages: PageAuditOutcome[] = [
@@ -554,7 +508,6 @@ test('summariseLighthouseTool names major.minor from the first report that carri
 });
 
 test('summariseLighthouseTool falls back to 13.5 when no report carries a version', () => {
-  // An older history, a malformed stamp, or a run whose every page failed.
   assert.equal(summariseLighthouseTool([page(), page({ url: 'https://www.mattpyle.com/about/', lighthouseVersion: 'unknown' })]), 'Lighthouse 13.5');
   assert.equal(summariseLighthouseTool([{ url: 'https://www.mattpyle.com/', ok: false, error: 'timed out' }]), 'Lighthouse 13.5');
   assert.equal(summariseLighthouseTool([]), 'Lighthouse 13.5');
@@ -585,8 +538,6 @@ perfTest('performanceFromSamples: median of three, lower of two, one kept', () =
   perfAssert.equal(performanceFromSamples([99, 87]), 87);
   perfAssert.equal(performanceFromSamples([91]), 91);
 });
-
-// --- naming the check that did not pass (STW-563) ------------------------
 
 const check = (id: string, passed: boolean, score: number) => ({ id, title: id, applicable: true, passed, score });
 

@@ -14,15 +14,6 @@ import {
 
 const exec = promisify(execFile);
 
-/**
- * The resolver, against a throwaway git repo shaped like the real one.
- *
- * A real repo rather than mocks for the same reason `worktree.test.ts` uses
- * one: the dictionary group's answer comes from `git hash-object` against a
- * ref, and a mocked git would only assert that we call the command we already
- * decided to call.
- */
-
 let repo: string;
 const POST = 'src/content/writing/post-with-assets.md';
 
@@ -46,8 +37,6 @@ before(async () => {
   await git(repo, 'add', '.');
   await git(repo, 'commit', '-m', 'initial');
 
-  // The draft and everything it needs, all untracked — the state a real draft
-  // is in when Steward reviews it.
   await write(
     POST,
     [
@@ -70,8 +59,6 @@ before(async () => {
   );
   await write('src/assets/writing/post-with-assets/hero.png', 'hero-bytes');
   await write('src/assets/writing/post-with-assets/body.png', 'body-bytes');
-  // In the folder but named by nothing: it still travels, because the folder is
-  // the post's own and the build may reach it from anywhere.
   await write('src/assets/writing/post-with-assets/unreferenced.png', 'spare-bytes');
   await write('public/video/demo.mp4', 'video-bytes');
   await write('public/video/demo-poster.jpg', 'poster-bytes');
@@ -108,8 +95,6 @@ describe('resolvePostPayload', () => {
   });
 
   test('resolves a relative asset that sits outside the per-slug folder', async () => {
-    // The shape every `changelog` entry uses: `hero: ../../assets/x.png`, filed
-    // flat rather than in a per-slug folder. A folder walk alone carries nothing.
     const flat = 'src/content/changelog/flat-hero.md';
     await write('src/assets/flat-hero.png', 'flat-bytes');
     await write(flat, '---\ntitle: "flat"\nhero: ../../assets/flat-hero.png\n---\n\nBody.\n');
@@ -155,10 +140,6 @@ describe('resolvePostPayload', () => {
   });
 
   test('a missing public/ reference is left out rather than thrown', async () => {
-    // Astro type-checks `src/assets/` references and fails the build on a broken
-    // one; it never looks at `public/`. `steward-smoke-test.md` names a public
-    // image that does not exist on purpose, and a review of it has to report
-    // findings rather than crash.
     const smoke = 'src/content/writing/smoke.md';
     await write(smoke, '---\ntitle: "smoke"\n---\n\n![missing](/images/absent.png)\n');
 

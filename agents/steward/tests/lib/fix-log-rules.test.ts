@@ -1,13 +1,3 @@
-/**
- * Steward's copy of the fix log's entry rules (`src/lib/fix-log-rules.ts`) against the
- * site's own: `scripts/fix-log-entries.mjs`, the `fixes` schema in `src/content.config.ts`,
- * `scripts/lib/fix-metadata.mjs` and every real entry in `src/content/fixes/`.
- *
- * The worker's image holds no site file, so the copy lives in Steward's source and only
- * this test reads the site. `SITE_READERS` and `RULE_COPY_READERS` in
- * `scripts/select-steward-tests.mjs` select it when the content or any of those files
- * changes.
- */
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -26,7 +16,6 @@ import {
 } from '../../src/lib/fix-log-rules.js';
 import { parseFrontmatter } from '../../src/lib/frontmatter.js';
 
-// Through a URL, not a literal specifier: these are plain JavaScript outside this workspace.
 const siteScript = new URL('../../../../scripts/fix-log-entries.mjs', import.meta.url).href;
 const metadataScript = new URL('../../../../scripts/lib/fix-metadata.mjs', import.meta.url).href;
 const { FORBIDDEN } = (await import(siteScript)) as { FORBIDDEN: string[] };
@@ -46,13 +35,11 @@ function realEntries(): Array<{ file: string; text: string; data: Record<string,
     });
 }
 
-/** The field names of the site's `fixes` schema, each with whether it may be absent. */
 function siteFields(): Map<string, boolean> {
   const config = fs.readFileSync(path.join(REAL_SITE_DIR, 'src', 'content.config.ts'), 'utf8').replace(/\r\n/g, '\n');
   const block = config.match(/const fixes = defineCollection\(\{[\s\S]*?schema: z\.object\(\{\n([\s\S]*?)\n  \}\)\.refine/)?.[1];
   assert.ok(block, 'the fixes schema is where this test expects it in src/content.config.ts');
   const fields = new Map<string, boolean>();
-  // A field opens at four spaces of indent; its options close the field, on its last line.
   const opens = [...block.matchAll(/^ {4}(\w+): +z\./gm)];
   opens.forEach((m, i) => {
     const end = i + 1 < opens.length ? opens[i + 1].index : block.length;
@@ -98,7 +85,6 @@ test('every real entry passes Steward\'s schema and rules', () => {
 test('the slug derivation reproduces the slugs not set by hand', () => {
   const entries = realEntries();
   const differ = entries.filter((e) => slugFromTitle(e.data.title) !== e.data.slug).map((e) => e.data.key).sort();
-  // Set by hand before Steward derived slugs: a camel-case word split, a possessive dropped.
   assert.deepEqual(differ, ['MP-105', 'MP-62', 'MP-75']);
   assert.equal(slugFromTitle("The site's agent said: it takes SendMessage—only"), 'the-sites-agent-said-it-takes-sendmessage-only');
 });

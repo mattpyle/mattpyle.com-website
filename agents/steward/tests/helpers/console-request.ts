@@ -1,9 +1,5 @@
 import http from 'node:http';
 
-/**
- * A raw request to the console. `fetch` will not set `Host` or `Origin`, and
- * those two headers are what the console's guards are about.
- */
 export function consoleRequest(options: {
   port: number;
   path: string;
@@ -11,9 +7,7 @@ export function consoleRequest(options: {
   host?: string;
   origin?: string | null;
   form?: Record<string, string>;
-  /** A JSON body, sent as application/json. */
   json?: Record<string, unknown>;
-  /** A body sent as it is, with `contentType`. */
   rawBody?: string;
   contentType?: string;
 }): Promise<{ status: number; body: string; headers: http.IncomingHttpHeaders }> {

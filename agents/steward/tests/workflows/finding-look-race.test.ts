@@ -20,22 +20,6 @@ import type { WatchFindingResult } from '../../src/activities/findings-watch.js'
 import type { WriteFindingLookResult } from '../../src/activities/findings-look.js';
 import type { FindingVerdict } from '../../src/lib/findings.js';
 
-/**
- * Stage 5's ties on the real `findingWorkflow`: a `record-look` Update and the
- * watch's result in one workflow task. The look is the race's third arm,
- * tested last, so the result wins: a `resolved` result answers the look by
- * the watch, and `stopped` writes the look all the same, as it writes a
- * rejection. On a real dev server (`createLocalEnv`), for the reason
- * `finding-watch-race.test.ts` gives.
- *
- * A third tie is a `measure-now` and a look in one task: the mapping takes
- * `measure`, the loop continues, and the top of the loop takes the look before
- * any second `watchFinding` is scheduled. That is the look's flag surviving a
- * `continue`. The same tie with the 30-day bound is not driven here: the bound
- * needs the time-skipping server, and that server did not deliver an Update to
- * a run whose workflow worker stopped and started again.
- */
-
 const FINDINGS = 'steward-findings';
 const WATCH = 'steward-findings-watch';
 const SITE = 'temporal-io';
@@ -79,7 +63,6 @@ async function until(handle: Pick<Handle, 'query'>, ready: (state: FindingState)
   }
 }
 
-/** Holds the first watch attempt, sends the look with no workflow worker, then lets both reach one task. */
 async function tie(id: string, result: WatchFindingResult) {
   const called: string[] = [];
   let release: (() => void) | null = null;
@@ -109,7 +92,6 @@ async function tie(id: string, result: WatchFindingResult) {
         })(),
       ),
     );
-    // With no workflow worker, the Update and the activity's result wait for the same workflow task.
     const update = handle.startUpdate(lookUpdate, { args: [LOOK], waitForStage: WorkflowUpdateStage.ACCEPTED });
     update.catch(() => undefined);
     await new Promise((r) => setTimeout(r, 1000));
@@ -144,7 +126,6 @@ test('a look and a resolved result in one workflow task: the result wins, and th
   assert.equal(out.note, 'Resolved by its own watch: every check passed on production (commit r1).');
   assert.equal(answer.by, 'watch');
   assert.ok(!called.includes('writeFindingLook'), 'no look written over a resolved file');
-  // One task after the result: the Update accepted, completed, and the run completed.
   const completedAt = events.findIndex((e) => e.activityTaskCompletedEventAttributes);
   const tail = events.slice(completedAt + 1).map((e) => Object.keys(e).find((k) => k.endsWith('EventAttributes')));
   assert.ok(tail.includes('workflowExecutionUpdateAcceptedEventAttributes'));
@@ -169,7 +150,6 @@ test('a measure-now and a look in one workflow task: measure wins the mapping, a
     readFindingSettings: async () => (called.push('readFindingSettings'), WATCHES),
     writeFindingLook: async (): Promise<WriteFindingLookResult> => (called.push('writeFindingLook'), { by: 'look', resolvedRun: RUN, commitSha: 'abcdef1234' }),
   };
-  // Held until the test ends: the run cancels it, and no second attempt is ever scheduled.
   const watchFinding = async (): Promise<WatchFindingResult> => {
     called.push('watchFinding');
     attempts++;
@@ -191,7 +171,6 @@ test('a measure-now and a look in one workflow task: measure wins the mapping, a
         })(),
       ),
     );
-    // With no workflow worker, both Updates wait for the same workflow task, measure-now first.
     const measure = handle.startUpdate(measureNowUpdate, { args: [{ source: 'cli', at: '2026-11-26T08:44:00.000Z' }], waitForStage: WorkflowUpdateStage.ACCEPTED });
     measure.catch(() => undefined);
     await new Promise((r) => setTimeout(r, 1000));
@@ -220,7 +199,6 @@ test('a measure-now and a look in one workflow task: measure wins the mapping, a
     const kind = (e: (typeof out.events)[number]) => Object.keys(e).find((k) => k.endsWith('EventAttributes'));
     const accepted = out.events.map((e, i) => (e.workflowExecutionUpdateAcceptedEventAttributes ? i : -1)).filter((i) => i >= 0);
     assert.equal(accepted.length, 2, 'both Updates were accepted');
-    // The harness worked: no workflow task completed between the two acceptances.
     assert.ok(!out.events.slice(accepted[0], accepted[1]).some((e) => kind(e) === 'workflowTaskCompletedEventAttributes'), 'one workflow task took both');
     assert.deepEqual(out.measured, { workflowId: `finding/${SITE}/${id}`, issued: 'again' });
     assert.equal(out.answer.by, 'look');
@@ -232,10 +210,6 @@ test('a measure-now and a look in one workflow task: measure wins the mapping, a
     assert.equal(scheduled.filter((name) => name === 'watchFinding').length, 1, 'no second watchFinding was scheduled');
     assert.ok(scheduled.includes('writeFindingLook'));
     assert.equal(called.filter((c) => c === 'watchFinding').length, 1);
-    // A watch scheduled and cancelled in one activation leaves no event, so the history alone
-    // cannot tell the loop's top from the race arm: the run's own count of issues does.
-    // Probe (2026-11-26): taking the look only from the race arm left this test green
-    // without this assertion and failed it here (2 issues); reverted.
     assert.equal(out.state.watchIssues, 1, 'the second pass issued no watch');
   } finally {
     release!();

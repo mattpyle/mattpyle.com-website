@@ -4,12 +4,6 @@ import path from 'node:path';
 
 import { NO_SITE_DIR, resolveSiteDir } from '../../src/lib/site-dir.js';
 
-/**
- * `resolveSiteDir` decides which content tree a process reads. The empty default belongs
- * to test processes alone: a false yes would point a worker or the CLI at an empty
- * directory, so every production start shape is pinned here.
- */
-
 const ROOT = path.resolve('/repo');
 const shape = (argv1: string, execArgv: string[] = [], env: Record<string, string | undefined> = {}) => ({
   argv: ['node', argv1],
@@ -27,7 +21,6 @@ test('the CLI, the workers and the console launcher read the repository root', (
 test('a test process with no STEWARD_SITE_DIR reads an empty directory, not the checkout', () => {
   assert.equal(resolveSiteDir(ROOT, shape('tests/lib/a.test.ts')), NO_SITE_DIR);
   assert.equal(resolveSiteDir(ROOT, shape('', ['--test'])), NO_SITE_DIR);
-  // A CLI that a test spawned inherits the runner's context.
   assert.equal(resolveSiteDir(ROOT, shape('src/cli.ts', [], { NODE_TEST_CONTEXT: 'child-v8' })), NO_SITE_DIR);
   assert.notEqual(NO_SITE_DIR, ROOT);
 });
@@ -41,7 +34,7 @@ test('an explicit STEWARD_SITE_DIR wins in every process', () => {
 });
 
 test('this process, a test, resolved the empty directory through config.ts', async () => {
-  if (process.env.STEWARD_SITE_DIR) return; // an outer override wins, as it should
+  if (process.env.STEWARD_SITE_DIR) return;
   const { SITE_DIR, REPO_ROOT } = await import('../../src/config.js');
   assert.equal(SITE_DIR, NO_SITE_DIR);
   assert.notEqual(SITE_DIR, REPO_ROOT);

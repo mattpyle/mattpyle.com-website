@@ -40,10 +40,6 @@ function valePass(findings: Finding[]): PassResult {
   };
 }
 
-// ---------------------------------------------------------------------------
-// Selection — the pass consumes Vale's findings rather than re-running Vale.
-// ---------------------------------------------------------------------------
-
 test('only write-good.E-Prime findings are selected out of the Vale pass', () => {
   const eprime = valeFinding('vale-1', 4, 'write-good.E-Prime', 'was');
   const wordy = valeFinding('vale-2', 5, 'write-good.TooWordy', 'utilise');
@@ -61,8 +57,6 @@ test('only write-good.E-Prime findings are selected out of the Vale pass', () =>
 });
 
 test('a rule whose name merely starts with E-Prime is not selected', () => {
-  // Guards against a `startsWith` that would also match a hypothetical
-  // `write-good.E-Primer`. The check name ends where Vale's ` (severity)` begins.
   const lookalike = valeFinding('vale-9', 3, 'write-good.E-Primer', 'was');
   assert.equal(isEprimeFinding(lookalike), false);
 });
@@ -70,10 +64,6 @@ test('a rule whose name merely starts with E-Prime is not selected', () => {
 test('no Vale pass at all selects nothing rather than throwing', () => {
   assert.deepEqual(selectEprimeFindings([]), []);
 });
-
-// ---------------------------------------------------------------------------
-// The payload — flagged lines plus one line of context, not the whole post.
-// ---------------------------------------------------------------------------
 
 const TEN_LINES = [
   'alpha one',
@@ -115,10 +105,6 @@ test('a gap between two context windows is marked, not silently closed', () => {
   assert.ok(payload.includes('...'), 'a skipped region should be visibly elided');
 });
 
-// ---------------------------------------------------------------------------
-// Guarantee 1 — the cap is enforced in code, not asked of the model.
-// ---------------------------------------------------------------------------
-
 const EIGHT_LINE_POST = Array.from(
   { length: 8 },
   (_, i) => `Sentence number ${i + 1} was written by somebody.`,
@@ -145,9 +131,6 @@ test('at most five suggestions survive, however many the model returns', () => {
 test('every surviving suggestion is a flag on the eprime_alternatives pass, and never a patch', () => {
   const response = EprimeAlternativesResponse.parse({
     suggestions: eightGoodSuggestions().slice(0, 2),
-    // The ai-tells pass established that the model proposes patches even when
-    // told not to. Accepting the key and dropping its contents beats throwing
-    // away good suggestions over it.
     patches: [{ line: 1, oldText: 'x', newText: 'y' }],
   });
   const mapped = mapEprimeAlternativesResponse(response, 'posts/known-good.md', EIGHT_LINE_POST);
@@ -167,10 +150,6 @@ test('the reason and the suggested rewrite both reach the finding', () => {
   assert.ok(findings[0].message.includes('Names the actor'));
   assert.ok(findings[0].evidence?.includes('Somebody wrote sentence number 1.'));
 });
-
-// ---------------------------------------------------------------------------
-// Guarantee 2 — the tell gate.
-// ---------------------------------------------------------------------------
 
 const TELL_GATE_POST = 'The result was surprising to everyone who read it.';
 
@@ -224,10 +203,6 @@ test('a rewrite that removes an existing tell is not penalised for the tells alr
 
   assert.equal(mapped.findings.length, 1, 'fewer tells than the original must pass');
 });
-
-// ---------------------------------------------------------------------------
-// Guarantee 3 — a hallucinated excerpt never reaches the report.
-// ---------------------------------------------------------------------------
 
 test('a suggestion whose original is nowhere in the post is dropped', () => {
   const response = EprimeAlternativesResponse.parse({
@@ -294,11 +269,6 @@ test('a no-op suggestion is dropped rather than offered as an improvement', () =
   const mapped = mapEprimeAlternativesResponse(response, 'posts/known-good.md', EIGHT_LINE_POST);
 
   assert.equal(mapped.findings.length, 0);
-  // Counted rather than silently swallowed. Observed on every real run: the
-  // model pads its list with entries whose `suggestion` equals the `original`
-  // and whose reason says "no change needed here". Knowing how often it does
-  // that is the difference between "the model had two ideas" and "the model had
-  // two ideas and three non-ideas".
   assert.equal(mapped.rejectedNoOp, 1);
 });
 
@@ -308,10 +278,6 @@ test('zero suggestions is a valid, clean answer', () => {
   assert.deepEqual(mapped.findings, []);
   assert.equal(mapped.returned, 0);
 });
-
-// ---------------------------------------------------------------------------
-// The activity end to end, over the injected transport (spec §11 — no network).
-// ---------------------------------------------------------------------------
 
 test('the pass returns a flag PassResult with no patches and countable metrics', async () => {
   const result = await eprimeAlternativesPass(
@@ -355,33 +321,20 @@ test('a post the model finds nothing worth rewriting in passes cleanly', async (
   assert.deepEqual(result.findings, []);
 });
 
-// ---------------------------------------------------------------------------
-// A configurable suggestion count. 5 suits a publish gate; a first sweep of an
-// article being rewritten wholesale wants breadth.
-// ---------------------------------------------------------------------------
-
 const { buildEprimeRequest, resolveMaxSuggestions, EPRIME_MAX_SUGGESTIONS, EPRIME_SUGGESTION_LIMIT } =
   await import('../../src/activities/editorial.js');
 
 test('the requested count reaches the model through the user turn, not the rubric', () => {
-  // It must NOT be appended to the rubric: `rubric.sha256` is the record of the
-  // exact prompt text that produced a verdict (design rule 6), and it is what
-  // caught a stale archived report on this very branch. A per-run parameter
-  // belongs in the payload, which already varies per post.
   const request = buildEprimeRequest(TEN_LINES, [valeFinding('vale-1', 2, 'write-good.E-Prime', 'is')], 20);
   assert.match(request, /\b20\b/);
-  // The excerpt is still in there, unchanged.
   assert.ok(request.includes('bravo two is here'));
 });
 
 test('the cap defaults to 5 and is clamped to a sane range', () => {
   assert.equal(resolveMaxSuggestions(undefined), EPRIME_MAX_SUGGESTIONS);
   assert.equal(resolveMaxSuggestions(20), 20);
-  // Zero or negative would ask the model for nothing and waste a call.
   assert.equal(resolveMaxSuggestions(0), 1);
   assert.equal(resolveMaxSuggestions(-3), 1);
-  // A runaway request is clamped rather than sent: max_tokens is the only
-  // backstop against an enormous response, and asking for 500 would hit it.
   assert.equal(resolveMaxSuggestions(9999), EPRIME_SUGGESTION_LIMIT);
 });
 
@@ -401,7 +354,6 @@ test('the code cap honours the requested count, not the default', () => {
 });
 
 test('a raised cap does not weaken the gates', () => {
-  // The point of raising the ceiling is more *valid* suggestions, not a bypass.
   const response = EprimeAlternativesResponse.parse({
     suggestions: [
       ...eightGoodSuggestions().slice(0, 2),

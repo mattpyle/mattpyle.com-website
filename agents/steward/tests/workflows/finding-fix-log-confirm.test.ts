@@ -28,20 +28,6 @@ import { findingWorkflowId, type FindingVerdict } from '../../src/lib/findings.j
 import { parseFrontmatter } from '../../src/lib/frontmatter.js';
 import { ensureBranch } from '../../src/lib/github-contents.js';
 
-/**
- * No fix log confirmation in `findingWorkflow` (STW-768, card STW-734) end to
- * end. The three confirmation activities stay registered, real and counted, and
- * a new run schedules none of them: it records `fix-log-no-confirm` at the verify
- * answer. A later attempt on a reopened finding lists its own PR in the entry
- * through the real draft (`update`, no model call) and the real commit. The
- * histories that still confirm are the `finding-fix-log-confirm-*.bin` replays in
- * `replay.test.ts`.
- *
- * The fix PR merges at once, production serves it, and the verify writes the
- * finding `resolved` or `reopened` into the fake findings branch. A time-skipping
- * server per test (`createTestEnv`). A run that parks never completes.
- */
-
 const FINDINGS = 'steward-findings';
 const SITE = 'mattpyle-com';
 const SITE_REPO = 'mattpyle/mattpyle.com-website';
@@ -71,7 +57,6 @@ afterEach(async () => {
   await env?.teardown();
 });
 
-/** The entry as the fix PR merged it: no `verified`, no `merged`, no checks. */
 function draftEntry(): string {
   const facts = findingFacts(findingText(KEY, { status: 'fixing', verified: false, pr: PR_NUMBER }))!;
   const data = entryData(facts, { number: PR_NUMBER, title: 'fix: the about page', opened: '2026-11-27T17:00:00Z', merged: null }, {
@@ -84,7 +69,6 @@ function draftEntry(): string {
   return entryFileText(data, GOOD.story);
 }
 
-/** The finding after the verify: the write the child makes, in the form `findingFacts` reads. */
 function verifiedFinding(passed: boolean): string {
   const at = '2026-11-27T21:00:00.000Z';
   const base = findingText(KEY, { status: passed ? 'resolved' : 'reopened', verified: false, pr: PR_NUMBER });
@@ -103,7 +87,6 @@ async function stage(options: { entry?: boolean } = {}): Promise<FakeGitHub> {
 
 const none = { findingCommitSha: null, indexCommitSha: null, commitSha: null };
 
-/** Every activity the run reaches, mocked up to the verify; the confirmation's three are real unless a test replaces one. */
 function activities(gh: FakeGitHub, production: { passes: boolean }, over: Record<string, unknown> = {}) {
   return {
     readFinding,
@@ -174,7 +157,6 @@ async function run<T>(acts: Record<string, unknown>, body: (handle: WorkflowHand
   );
 }
 
-/** The run's result, with the server free to skip the step's poll timers. */
 function skipResult(handle: { workflowId: string }): Promise<FindingWorkflowResult> {
   return env.client.workflow.getHandle<typeof findingWorkflow>(handle.workflowId).result() as Promise<FindingWorkflowResult>;
 }
@@ -182,7 +164,6 @@ function skipResult(handle: { workflowId: string }): Promise<FindingWorkflowResu
 const state = async (handle: WorkflowHandle<typeof findingWorkflow>) => (await handle.query(findingStateQuery)) as FindingState;
 const masterEntry = (gh: FakeGitHub) => parseFrontmatter(gh.file('master', ENTRY)?.text ?? '').data as Record<string, any>;
 
-/** Waits for `done`, moving server time on a minute at a time, for a run that parks and never completes. */
 async function until(handle: WorkflowHandle<typeof findingWorkflow>, what: string, done: (s: FindingState) => boolean): Promise<FindingState> {
   for (let i = 0; i < 200; i++) {
     const s = await state(handle);
@@ -194,7 +175,6 @@ async function until(handle: WorkflowHandle<typeof findingWorkflow>, what: strin
 }
 
 
-/** The names of the confirmation's activities, each call counted, so a test can assert none ran. */
 function counted(calls: string[]) {
   const wrap = <A extends unknown[], R>(name: string, fn: (...args: A) => Promise<R>) => async (...args: A) => {
     calls.push(name);
@@ -207,7 +187,6 @@ function counted(calls: string[]) {
   };
 }
 
-/** The `patched` markers a run recorded, by ID. */
 async function markers(handle: WorkflowHandle<typeof findingWorkflow>): Promise<string[]> {
   const history = await handle.fetchHistory();
   return (history.events ?? [])
@@ -252,11 +231,6 @@ const PR2 = `https://github.com/${SITE_REPO}/pull/${PR2_NUMBER}`;
 const BRANCH1 = 'claude/issue-101-x';
 const BRANCH2 = 'steward/fix-attempt/mattpyle-com/synthetic-mp-950/2026-11-28T180000Z';
 
-/**
- * A reopened finding fixed again (STW-768): the second attempt's branch is cut from
- * a `master` that holds the entry, so the real draft answers `update` with no model
- * call, and the real commit lists PR 502 in the entry on that branch.
- */
 test('a later attempt lists its own PR in the entry, through the update kind, with no notes comment', async () => {
   PR_HEAD_SETTLE.intervalMs = 0;
   const gh = await stage();

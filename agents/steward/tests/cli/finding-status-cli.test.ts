@@ -17,16 +17,6 @@ const workflowsPath = fileURLToPath(new URL('../helpers/finding-status-stub.ts',
 const SITE = 'mattpyle-com';
 const QUEUE = 'status-stub';
 
-/**
- * `steward finding status` through the real CLI, against a test server whose
- * `findingWorkflow` is a stub (`tests/helpers/finding-status-stub.ts`). The
- * first lines say whether the run is open and how a closed one ended; a closed
- * run's step and gate are headed `last state:`.
- *
- * No time skipping is awaited: the runs close through the plain client, and
- * the CLI is a separate process on the server's loopback address.
- */
-
 let env: TestWorkflowEnvironment;
 let client: Client;
 

@@ -5,35 +5,10 @@ import type { AddressInfo } from 'node:net';
 import { runDeepChecks } from '../../src/lib/agent-audit/deep.js';
 import { DEFAULT_POLICY } from '../../src/lib/agent-audit/safe-fetch.js';
 
-/**
- * The Chrome-side SSRF closures, with a real browser.
- *
- * Opt-in (`STEWARD_CHROME_TESTS=1`), because it launches Chrome four times and
- * takes 16 to 36 seconds, which is still not something the suite should pay on
- * every run. The proxy's own behaviour is covered without a browser in
- * `agent-audit-vetting-proxy.test.ts`; what only a real Chrome can show is the
- * part in between — that `defaultRunners` actually hands the proxy flags to
- * both Lighthouse and axe, that Chrome honours them, and that removing the
- * loopback bypass is enough to stop it going around the proxy. Those are the
- * pieces a unit test asserts about a value rather than about a browser.
- *
- * Run it after any change to the launch flags:
- *
- *   STEWARD_CHROME_TESTS=1 node --import tsx --test tests/lib/agent-audit-deep-chrome.test.ts
- *
- * CI sets the flag on a pull request that touches the browser paths listed in
- * the header table of `.github/workflows/ci.yml`.
- */
-
 const ENABLED = process.env.STEWARD_CHROME_TESTS === '1';
 
-/** The address every refusal in here is about: the cloud metadata service. */
 const METADATA = 'http://169.254.169.254/latest/meta-data/';
 
-/**
- * A two-page site that does the two things Chrome used to do unsupervised: pull
- * a subresource from a blocked address, and redirect to one.
- */
 async function hostileSite(): Promise<{ origin: string; close: () => Promise<void> }> {
   const server = http.createServer((req, res) => {
     const url = (req.url ?? '/').split('?')[0];
@@ -71,9 +46,6 @@ test(
       {
         candidates: [`${site.origin}/`, `${site.origin}/redirected/`],
         remainingMs: () => 600_000,
-        // The mock site is on loopback, which is the address the guard exists to
-        // refuse; the exemption covers that one host and nothing else, so
-        // 169.254.169.254 is still refused exactly as it would be in a real run.
         policy: { ...DEFAULT_POLICY, allowedPrivateHosts: ['127.0.0.1'] },
         robotsDetail: async () => null,
       },
@@ -94,11 +66,6 @@ test(
   },
 );
 
-/**
- * A page that never goes quiet: an 80 ms task every 200 ms keeps the CPU busy,
- * and a new request every 300 ms, each held open for 500 ms, keeps the network
- * busy. Lighthouse waits out its whole `maxWaitForLoad` on it.
- */
 async function neverSettlingSite(): Promise<{ origin: string; close: () => Promise<void> }> {
   const server = http.createServer((req, res) => {
     const url = req.url ?? '/';

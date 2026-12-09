@@ -8,13 +8,6 @@ import { entryData, entryFileText, entryPath, findingFacts } from '../../src/lib
 import { parseFrontmatter } from '../../src/lib/frontmatter.js';
 import { branchSha, ensureBranch } from '../../src/lib/github-contents.js';
 
-/**
- * The fix log confirmation's activities (STW-712) against the fake GitHub: the
- * entry on master completed from the finding after the verify, in a pull
- * request Steward opens and merges itself, and every case that leaves it alone
- * or open.
- */
-
 const SITE_REPO = 'mattpyle/mattpyle.com-website';
 const FINDINGS = 'mattpyle/argus';
 const KEY = 'MP-950';
@@ -27,7 +20,6 @@ afterEach(() => {
   github = undefined;
 });
 
-/** The entry as the fix PR merged it: written before the merge, so no `verified`, no `merged`, no checks. */
 function draftEntry(key = KEY, pr = 900): string {
   const facts = findingFacts(findingText(key, { status: 'fixing', verified: false, pr }))!;
   const data = entryData(facts, { number: pr, title: 'fix: the about page', opened: '2026-11-19T04:00:00Z', merged: null }, {
@@ -43,7 +35,6 @@ function draftEntry(key = KEY, pr = 900): string {
 const REOPENED_VERIFICATION = (at: string) =>
   `\n## Verification\n\nSteward ran this finding's checks against production at ${at}. Outcome: reopened.\n\n1. Fail, \`text\` on https://www.mattpyle.com/about/. Expected: 0 occurrences of "old line". Measured: 1 occurrence.\n`;
 
-/** The finding after its verify: `resolved` by default, or as given. */
 function verifiedFinding(options: { status?: string; pr?: number; verification?: string; key?: string } = {}): string {
   const key = options.key ?? KEY;
   const text = findingText(key, { status: options.status ?? 'resolved', pr: options.pr ?? 900, verified: !options.verification });
@@ -113,7 +104,6 @@ test('a later attempt on a reopened finding adds its PR to changes and confirms 
   const gh = await stage({ finding: verifiedFinding({ status: 'reopened', verification: REOPENED_VERIFICATION('2026-11-20T10:00:00.000Z') }), prs: [900, 901] });
   const first = opened(await openFixLogConfirmation(input(900)));
   await merge(gh, first);
-  // The second attempt: PR 901 merged, the finding's links.pr names it, and production now passes.
   gh.push('main', FINDING_PATH, findingText(KEY, { pr: 901 }).replace('2026-11-20T10:00:00.000Z', '2026-11-22T09:00:00.000Z'), 'the second verify');
   const second = opened(await openFixLogConfirmation(input(901)));
   const entry = data(gh.file(second.branch, second.path)?.text);
@@ -133,9 +123,7 @@ test('an entry already confirmed for this PR by this verify makes the step do no
   const gh = await stage();
   await merge(gh, opened(await openFixLogConfirmation(input())));
   const again = await openFixLogConfirmation(input());
-  // The merged confirmation is found on its own branch first.
   assert.equal(again.state, 'merged');
-  // A new branch name (a person deleted it) still finds the entry confirmed.
   gh.pulls.splice(1);
   const fresh = await openFixLogConfirmation(input());
   assert.deepEqual(fresh, { state: 'skipped', reason: 'the entry is already confirmed for PR 900 by this verify' });
@@ -247,7 +235,6 @@ test('the diff rule: merge times and a new PR pass; a removed PR, a changed stor
   assert.equal(confirmationDiffRefusal(base, confirmedText((d) => { d.changes[0].title = 'renamed'; })), 'changes[0] changed beyond its merge time');
 });
 
-/** The fake's PR follows its branch: its head is the branch's last commit. */
 function headOf(_gh: FakeGitHub, branch: string): Promise<string> {
   return branchSha(branch, SITE_REPO);
 }

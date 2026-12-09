@@ -60,47 +60,6 @@ import type { VerifyCheck } from '../../src/lib/verify-checks.js';
 import { DEFECT_FINDING, DEFECT_KEY, FIXING_FINDING, FIX_PR, ORIGIN } from '../helpers/finding-fixtures.js';
 import { ResumeRefused, parkedRun, requestResume } from '../../src/lib/finding-resume.js';
 
-/**
- * `findingWorkflow` started with `stopAfter: 'resolved'`, end to end on the
- * time-skipping server: the verdict, the `fix` signal or `auto_fix`, the fix
- * child (STW-762: `fixAttemptWorkflow`, real, with its three activities mocked
- * by `tests/helpers/fix-child.ts`), the merge and deploy waits, and
- * `verifyFindingWorkflow` as a real child. Every activity is mocked. A worker
- * on `steward-findings`, as on the hosted container: the parent, both
- * children and every activity of theirs but Work (design decision 29), which
- * has its own worker on `steward-fix`. The Action issue path is replayed by
- * the fixtures in `replay.test.ts`; no new run takes it.
- *
- * The waits are scripted per attempt, so a test reads as the sequence of polls
- * GitHub would answer. The retry intervals are the real ones (1, 5 and 2
- * minutes); the time-skipping server jumps them.
- *
- * **Each test has its own test server**, started in `beforeEach`. A shared one
- * let a test stall a later one. When a time-skipping `result()` returns, the
- * run's last workflow task completes and the server's time lock touches zero
- * before the client locks again. In that instant the server skips to the next
- * timer anywhere on it, such as an earlier test's parked run reaching its
- * execution timeout. That timer schedules a workflow task just as the test's
- * worker shuts down; the task is never started, and the server keeps a time
- * lock for it from then on, so every later wait on time skipping stalls. On CI
- * on 2026-10-30 that was the 30-day and 24-hour timeout tests. A fresh server
- * per test has no earlier runs to fire, and a task lost at a test's end goes
- * with that test's server.
- *
- * For the same reason each test awaits at most one thing through the
- * time-skipping client: a `result()` through `skipResult`, or one `env.sleep`.
- * Everything else, the starts, the signals and the state polls, goes through the
- * plain `client`, in real time. A test whose run needs a timer to reach a state
- * it asserts on spends its one await on the run's result; a test that must see
- * two time-separated states scripts the run with no timers.
- *
- * **A plain client, not `env.client`.** The time-skipping client unlocks time
- * while it waits on a result, and the test server's default execution timeout
- * is ten years, so a wait on a run idle at a signal jumps the clock past it and
- * the run reads back `TIMED_OUT`. The starts, signals and state polls here go
- * through a plain `Client` on `env.connection`, which never unlocks time.
- */
-
 const FINDINGS = 'steward-findings';
 const SITE_REPO = 'mattpyle/mattpyle.com-website';
 const PR_1 = `https://github.com/${SITE_REPO}/pull/401`;
@@ -109,7 +68,6 @@ const PREVIEW = 'https://mattpyle-com-website-abc123-mattpyles-projects.vercel.a
 const CHECK: VerifyCheck = { url: `${ORIGIN}/scorecard/`, kind: 'text', expect: { contains: '1 axe violation (Fail)' } };
 
 let env: TestWorkflowEnvironment;
-// A plain client: it never unlocks time skipping. Only `skipResult` does.
 let client: Client;
 
 beforeEach(async () => {
@@ -121,59 +79,33 @@ afterEach(async () => {
   await env?.teardown();
 });
 
-/** The test's one time-skipping await: the run's result, with the server free to skip its timers. */
 function skipResult(handle: { workflowId: string }) {
   return env.client.workflow.getHandle<typeof findingWorkflow>(handle.workflowId).result();
 }
 
-/**
- * A scripted "not yet" from a wait stub: retryable, and BENIGN, so the worker
- * logs it at DEBUG rather than WARN with a stack trace. A non-retryable or
- * unexpected failure still logs WARN.
- */
 function notYet(message: string, type: string, nextRetryDelay?: Duration): ApplicationFailure {
   return ApplicationFailure.create({ message, type, nonRetryable: false, category: ApplicationFailureCategory.BENIGN, nextRetryDelay });
 }
 
 interface Script {
-  /** The site config's `auto_fix`. */
   autoFix?: boolean;
-  /** What `readFindingSettings` answers, over a site that fixes findings; each read is in `calls`. Absent: the helper's default. */
   settings?: Partial<FindingSettings>;
-  /** Per attempt: the reason the fix child's gate refuses it, or null. The attempt then parks at `fix`. */
   refuse?: (string | null)[];
-  /**
-   * Kept for the three skipped tests of the Action path's rest (STW-704), which
-   * no new run reaches; the child path reads none of them.
-   */
   prPolls?: number[];
   look?: boolean[];
-  /** Slot requests go to the real dispatcher with these paths, so every grant and release is in the history. */
   slotPaths?: string[];
-  /** Per PR: how many polls answer "still open", then the outcome. */
   merge: Record<string, { openPolls: number; outcome: FixPrOutcome }>;
   mergePollDelay?: Duration;
-  /** What production's deployments list holds at each deploy poll, newest first. The last entry repeats. */
   deploys?: DeploymentRecord[][];
-  /** Which merge commit's compare against which live commit contains it: `merge...live` keys. */
   contains?: Record<string, boolean>;
-  /** Whether the verify checks pass on production. */
   passes?: boolean;
-  /** Whether the verify checks pass on the PR's preview. Default true. */
   previewPasses?: boolean;
-  /** How many preview polls answer "not yet" per PR before it is ready. Default 0, so a run with no timer reaches its waits in real time. */
   previewPolls?: number;
-  /** The preview is never ready: every poll answers "not yet" until the wait's bound ends it. */
   previewNever?: boolean;
-  /** The preview's build failed: the poll fails non-retryably with this type. */
   previewFail?: string;
-  /** The worker has no bypass secret: the preview run fails with `PreviewBypassMissing`. */
   noBypass?: boolean;
-  /** The finding has no `verify` key. */
   noBlock?: boolean;
-  /** What the blockless verify's production read says: contained unless false. */
   liveContains?: boolean;
-  /** The production read that first finds the fix contained, counting from 1; earlier ones do not. */
   liveFromRead?: number;
 }
 
@@ -184,11 +116,9 @@ function lifecycle(script: Script) {
   let deployPolls = 0;
   let liveReads = 0;
   const seen: {
-    /** Each fix child's base check input: the attempt's `afterPr` (STW-762). */
     children: FixBaseCheckInput[];
     notices: OpenFixNoticeInput[];
     closes: CloseFixIssueInput[];
-    /** Always empty on the child path; kept for the three skipped tests of the Action path's rest. */
     issues: OpenFixIssueInput[];
     returned: WriteFindingReturnedInput[];
     deploy: AwaitProductionDeployInput[];
@@ -220,7 +150,6 @@ function lifecycle(script: Script) {
       calls.push('writeFindingVerdict');
       return { findingCommitSha: 'c-v1', indexCommitSha: 'c-v2', commitSha: 'c-v2' };
     },
-    // A cause with no path: the activity grants, and no dispatcher runs.
     requestFixSlot: async (input: RequestFixSlotInput) => {
       seen.slots.push(input.ticket);
       const paths = script.slotPaths ?? [];
@@ -247,7 +176,6 @@ function lifecycle(script: Script) {
           },
         }
       : {}),
-    // The fix child (STW-762): attempt 1 opens PR_1, every later attempt PR_2.
     ...fixChildActivities({
       prFor: (attempt) => (attempt === 1 ? PR_1 : PR_2),
       calls,
@@ -267,7 +195,6 @@ function lifecycle(script: Script) {
     writeFindingFix: async (input: WriteFindingFixInput) => {
       calls.push('writeFindingFix');
       seen.fixes.push(input);
-      // A new attempt from a park (STW-653) writes the real edit, so a test reads both PRs in the file.
       finding = input.earlier
         ? setFindingFixAttempt(setFrontmatterFix(finding, input.prUrl), input.earlier.at, input.earlier.note)
         : FIXING_FINDING;
@@ -306,7 +233,6 @@ function lifecycle(script: Script) {
       const timeline = script.deploys ?? [];
       const list = timeline[Math.min(deployPolls, timeline.length - 1)] ?? [];
       deployPolls++;
-      // The activity's own decision, over the scripted GitHub answers.
       const live = liveDeployment(list);
       if (!live) throw notYet('No production deployment yet.', 'DeployNotLive');
       const compare = script.contains?.[`${input.mergeSha}...${live.sha}`] ? 'ahead' : 'behind';
@@ -324,7 +250,6 @@ function lifecycle(script: Script) {
     },
   };
 
-  // The verify child's activities, on the same queue since decision 29.
   const verify = {
     readFinding: async (_repo: string, path: string) => {
       calls.push('readFinding');
@@ -338,7 +263,6 @@ function lifecycle(script: Script) {
       calls.push('readProductionDeploy');
       liveReads++;
       const contains = script.liveFromRead !== undefined ? liveReads >= script.liveFromRead : (script.liveContains ?? true);
-      // The activity's own rule (STW-653): with `requireLive`, not contained is a retryable failure.
       if (!contains && input.requireLive) throw notYet('Production serves old, which does not contain m1 (behind).', 'FixNotLive');
       return {
         prUrl: input.prUrl,
@@ -395,7 +319,6 @@ function lifecycle(script: Script) {
   };
 }
 
-/** One worker, as on the hosted container: no `steward-heavy` poller, so a child sent there would never run. */
 async function withWorkers<T>(mocks: ReturnType<typeof lifecycle>, fn: () => Promise<T>, boundMs?: number): Promise<T> {
   const findingsWorker = await createFindingsWorkers({
     connection: env.nativeConnection,
@@ -423,7 +346,6 @@ function input(id: string): FindingWorkflowInput {
 const APPROVE: FindingVerdict = { status: 'approved', reason: 'Real.', source: 'cli', at: '2026-10-13T18:00:00Z' };
 const FIX = { source: 'cli' as const, at: '2026-10-13T18:05:00Z' };
 
-/** Starts a lifecycle, approves it and sends the first `fix`. */
 async function startApproved(id: string) {
   const handle = await client.workflow.start(findingWorkflow, {
     workflowId: `finding/mattpyle-com/lifecycle-${id}`,
@@ -464,10 +386,7 @@ test('merged, deployed and every check passes: resolved, with one execution carr
   assert.equal(mocks.mergePolls()[PR_1], 4, 'three open polls, then the merge');
   assert.equal(mocks.deployPolls(), 2, 'the old deploy, then the merge commit');
   assert.deepEqual(mocks.seen.deploy[0], { repo: SITE_REPO, mergeSha: 'm1', environment: 'Production' });
-  // The child runs the loop's gate, with no earlier PR on a first attempt.
   assert.deepEqual(mocks.seen.children[0], { repo: 'mattpyle/argus', site: 'mattpyle-com', key: DEFECT_KEY, loop: true });
-  // The verdict measurement's reads (STW-589) come first; `skipVerdictMeasure` leaves it unmeasured.
-  // The `fix` arrived before the fix wait, so the run asks nothing about `auto_fix` (STW-645).
   assert.deepEqual(mocks.calls, [
     'writeFindingVerdict',
     'readFinding',
@@ -501,7 +420,6 @@ test('auto_fix: the approved verdict starts the fix child with no fix signal, an
     merge: { [PR_1]: { openPolls: 0, outcome: merged(PR_1, 'm1') } },
     deploys: [[{ id: 2, sha: 'm1', state: 'success' }]],
   });
-  // Work holds until the test has read the state, as the PR wait's polls once did.
   let release!: () => void;
   const held = new Promise<void>((resolve) => (release = resolve));
   const work = mocks.findings.fixWork as unknown as (input: never) => Promise<unknown>;
@@ -558,7 +476,6 @@ test('auto_fix on, a finding the gate refuses: the approved run parks at waiting
       args: [input('opportunity-parks')],
     });
     await handle.signal(verdictSignal, APPROVE);
-    // `waiting-fix` is set before the decision read; `waitsForPerson` is set from its answer.
     await untilState(handle, (s) => s.step === 'waiting-fix' && s.waitsForPerson === true, 'the decision at waiting-fix');
     await env.sleep('10 minutes');
     const state = await handle.query(findingStateQuery);
@@ -595,7 +512,6 @@ test('a fix signal on the parked finding runs the attempt, and the waiting reaso
 });
 
 test('a check fails on production: the run parks at verify, says so once on the PR, and a resume that passes ends it resolved', async () => {
-  // No timer before the park: one PR poll, an open-free merge and a live deploy, so it runs in real time.
   const script: Script = {
     merge: { [PR_1]: { openPolls: 0, outcome: merged(PR_1, 'm1') } },
     deploys: [[{ id: 2, sha: 'm1', state: 'success' }]],
@@ -618,15 +534,12 @@ test('a check fails on production: the run parks at verify, says so once on the 
     assert.match(mocks.seen.comments[0].body, /^Steward verified this fix on production, and a check failed\./);
     assert.match(mocks.seen.comments[0].marker, /^<!-- steward-finding-park mattpyle-com\/.+ attempt-1 park-checks-failed-verify -->$/);
 
-    // A resume that fails the same way parks again with no second comment.
     const again = await handle.executeUpdate(resumeUpdate, { args: [{ source: 'cli', at: '2026-10-14T09:00:00Z' }] });
     assert.deepEqual(again, { stage: 'verify', attempt: 1 });
     await untilState(handle, (s) => s.step === 'parked' && mocks.calls.filter((c) => c === 'writeFindingVerification:reopened').length === 2, 'parked a second time');
     assert.equal(mocks.seen.comments.length, 1, 'a repeat adds no comment');
 
-    // The check is corrected (or production fixed): the next resume passes.
     script.passes = true;
-    // `steward finding resume` and the console's Verify find the parked run and send the same Update.
     const key = handle.workflowId.split('/')[2];
     assert.equal((await parkedRun(client, 'mattpyle-com', key))?.parked?.stage, 'verify');
     const resumed = await requestResume(client, 'mattpyle-com', key, '2026-10-15T09:00:00Z');
@@ -668,7 +581,6 @@ test('no verify block, and production does not yet contain the fix: the verify r
     merge: { [PR_1]: { openPolls: 0, outcome: merged(PR_1, 'm1') } },
     deploys: [[{ id: 2, sha: 'm1', state: 'success' }]],
     noBlock: true,
-    // Three fast reads and one slow one find the old deploy; the fifth finds the fix.
     liveFromRead: 5,
   });
   const result = await withWorkers(mocks, async () => skipResult(await startApproved('not-contained')));
@@ -716,7 +628,6 @@ test('a broken check parks the run, and a fix Update starts a second attempt in 
   assert.equal(mocks.seen.children[1].afterPr, PR_1, 'the gate reads the earlier PR\'s file as approved');
   assert.equal(mocks.seen.fixes[1].earlier?.prUrl, PR_1);
   assert.match(mocks.seen.fixes[1].earlier?.note ?? '', /^https:\/\/github\.com\/.+\/pull\/401 merged at m1, and The verify verify\/.+ failed: check 1: the selector does not parse\. A new fix was asked for\.$/);
-  // The file holds both attempts: the new PR in links, the earlier one under `## Fix attempts`.
   const file = mocks.file();
   assert.match(file, new RegExp(`^  pr: ${PR_2}$`, 'm'));
   assert.match(file, /^## Fix attempts$/m);
@@ -724,8 +635,6 @@ test('a broken check parks the run, and a fix Update starts a second attempt in 
 });
 
 test('a PR closed unmerged writes approved back, waits for a person, and the next fix starts a second child with no earlier PR', async () => {
-  // No timer anywhere: the run reaches both of its waiting-fix states in real
-  // time, so the test needs no time skipping and the plain client finishes it.
   const mocks = lifecycle({
     merge: {
       [PR_1]: { openPolls: 0, outcome: { prUrl: PR_1, state: 'closed', mergeSha: null, at: '2026-10-13T19:00:00Z' } },
@@ -735,7 +644,6 @@ test('a PR closed unmerged writes approved back, waits for a person, and the nex
   });
   const result = await withWorkers(mocks, async () => {
     const handle = await startApproved('closed');
-    // Wait for the return to approved, then ask again.
     await untilState(
       handle,
       (state) => state.step === 'waiting-fix' && mocks.seen.returned.length === 1,
@@ -753,7 +661,6 @@ test('a PR closed unmerged writes approved back, waits for a person, and the nex
   assert.equal(result.prUrl, PR_2);
   assert.equal(result.fixAttempts, 2);
   assert.equal(mocks.seen.returned[0].prUrl, PR_1);
-  // The file went back to approved, so the next child needs no earlier PR to pass the gate.
   assert.equal(mocks.seen.children[1].afterPr, undefined);
   assert.equal(mocks.seen.fixes[1].earlier, undefined);
   assert.deepEqual(
@@ -779,13 +686,6 @@ test('a PR closed unmerged writes approved back, waits for a person, and the nex
   );
 });
 
-// ---- The fixer does not answer (STW-704) -----------------------------------
-
-// The bound, the look, the late PR from the first issue and the rest before a
-// third issue are the Action path's alone, and no new attempt takes that path
-// (STW-762). `finding-pr-bound-reopen.bin` in `replay.test.ts` holds the first
-// three; the rest has no fixture, and no open run was in it when the child
-// path shipped.
 
 test('an attempt that parks at fix is retried by request-fix, then runs to resolved', async () => {
   const mocks = lifecycle({
@@ -793,8 +693,6 @@ test('an attempt that parks at fix is retried by request-fix, then runs to resol
     merge: { [PR_2]: { openPolls: 0, outcome: merged(PR_2, 'm2') } },
     deploys: [[{ id: 3, sha: 'm2', state: 'success' }]],
   });
-  // Asserted through the state query, not result(): result() never returns
-  // on this run in the test harness, though the run reaches `done`.
   const state = await withWorkers(mocks, async () => {
     const handle = await startApproved('pr-failed');
     const parked = await untilState(handle, (s) => s.step === 'parked' && s.parked?.stage === 'fix', 'the fix park');
@@ -828,7 +726,6 @@ test('a deploy that never serves the merge commit: after 24 hours the run says s
   await withWorkers(mocks, async () => {
     const handle = await startApproved('deploy-timeout');
     await untilState(handle, (s) => s.step === 'waiting-deploy', 'waiting-deploy');
-    // The test's one time-skipping await: a day and a half.
     await env.sleep('36 hours');
     const state = await handle.query(findingStateQuery);
     assert.equal(state.step, 'waiting-deploy');
@@ -838,7 +735,6 @@ test('a deploy that never serves the merge commit: after 24 hours the run says s
     assert.match(String(memo?.waitsFor), /^waiting on the deploy past its first bound/);
     await handle.terminate('test over');
   });
-  // Every 2 minutes for 24 hours, then every 15 for the next 12: about 720 and 48.
   const polls = mocks.deployPolls();
   assert.ok(polls >= 740 && polls <= 775, `polled ${polls} times`);
   assert.equal(mocks.seen.comments.length, 1, 'said once on the PR');
@@ -882,8 +778,6 @@ test('a PR nobody merges or closes: after 30 days the run says so once and keeps
 });
 
 test('two merges close together: production skips the first one\'s deploy, and the later commit that contains it ends the wait', async () => {
-  // m1 is this PR's merge. m2, merged a minute later, deploys first and
-  // supersedes m1's deploy, which never succeeds. m2 contains m1.
   const mocks = lifecycle({
     merge: { [PR_1]: { openPolls: 0, outcome: merged(PR_1, 'm1') } },
     deploys: [
@@ -901,10 +795,6 @@ test('two merges close together: production skips the first one\'s deploy, and t
   assert.equal(mocks.deployPolls(), 3);
 });
 
-/**
- * Polls the run's state with the plain client until `ready` holds, in real
- * time, and fails after `limitMs` rather than spinning until CI kills the job.
- */
 async function untilState(
   handle: Pick<WorkflowHandle<typeof findingWorkflow>, 'query'>,
   ready: (state: FindingState) => boolean,
@@ -921,7 +811,6 @@ async function untilState(
   }
 }
 
-/** Polls until a mock has recorded `what`: a state query can answer before the activity of that step has run. */
 async function untilRecorded(recorded: () => boolean, what: string, limitMs = 30_000): Promise<void> {
   const deadline = Date.now() + limitMs;
   while (!recorded()) {
@@ -938,14 +827,9 @@ test('a fix sent before the verdict is dropped', async () => {
       taskQueue: FINDINGS,
       args: [input('early-fix')],
     });
-    // The run must be waiting for its verdict before the fix arrives. Two
-    // signals that reach a run before its first task are delivered in handler
-    // order, verdict first, and the fix would then count.
     await untilState(handle, (state) => state.step === 'waiting-verdict', 'waiting-verdict');
     await handle.signal(fixSignal, FIX);
     await handle.signal(verdictSignal, APPROVE);
-    // `waiting-fix` is set before the decision read; `waitsForPerson` is set from its answer, so by then an
-    // early fix that counted would already have started the attempt.
     await untilState(handle, (state) => state.step === 'waiting-fix' && state.waitsForPerson === false, 'the decision at waiting-fix');
     assert.ok(!mocks.calls.includes('fixBaseCheck'), 'the early fix started nothing');
     await handle.terminate('test over');
@@ -967,11 +851,6 @@ test('a rejected verdict ends a resolved run at the gate', async () => {
   assert.deepEqual(mocks.calls, ['writeFindingVerdict']);
 });
 
-// ---------------------------------------------------------------------------
-// The preview test (fix-pr-runs-the-verify-block)
-// ---------------------------------------------------------------------------
-
-/** A resolved run's final state, read after its result. */
 async function finalState(handle: { workflowId: string }): Promise<FindingState> {
   return await client.workflow.getHandle(handle.workflowId).query(findingStateQuery);
 }
@@ -998,7 +877,6 @@ test('the preview test: a failing check is reported with its measured value, and
   assert.equal(report.results?.[0].expected, 'contains "1 axe violation (Fail)"');
   assert.equal(report.results?.[0].measured, '0 occurrences');
   assert.equal(state.previewResult, 'check 1 of 1 fails on the preview; PR marked draft');
-  // The finding itself is judged on production, and production passed.
   assert.equal(result.outcome, 'resolved');
   assert.ok(mocks.calls.indexOf('reportPreviewChecks') < mocks.calls.indexOf('awaitFixPrMerge:merged'), 'the preview test comes first');
 });
@@ -1078,10 +956,6 @@ test('the preview test: a worker without the bypass secret records the step as u
 });
 
 test('a returned write that fails non-retryably parks the run, where SDK 1.25.0 would have failed it', async () => {
-  // A rethrown ActivityFailure is a TemporalFailure, and the SDK fails the
-  // Workflow Execution on one (`handleWorkflowFailure` in
-  // `@temporalio/workflow/src/internals.ts`). On the code before STW-653 this
-  // test read FAILED; the history of that is commit 6c00ebc.
   const mocks = lifecycle({
     merge: { [PR_1]: { openPolls: 0, outcome: { prUrl: PR_1, state: 'closed', mergeSha: null, at: '2026-10-13T19:00:00Z' } } },
   });
@@ -1117,7 +991,6 @@ test('a returned write refused because the file was decided elsewhere ends the r
   assert.match(result.note ?? '', /the finding file says resolved\.$/);
 });
 
-/** A run whose PR closes at once, and each `writeFindingReturned` call's `retryAuth`; `fail` throws or returns. */
 function returnedWrite(fail: (input: WriteFindingReturnedInput, call: number) => void) {
   const mocks = lifecycle({
     merge: { [PR_1]: { openPolls: 0, outcome: { prUrl: PR_1, state: 'closed', mergeSha: null, at: '2026-10-13T19:00:00Z' } } },
@@ -1133,11 +1006,9 @@ function returnedWrite(fail: (input: WriteFindingReturnedInput, call: number) =>
   return { mocks, attempts, wrote: () => wrote };
 }
 
-/** Starts the run, skips `skip`, and asserts it wrote the finding back and waits for the next fix. */
 async function writtenBack({ mocks, wrote }: ReturnType<typeof returnedWrite>, id: string, skip: Duration): Promise<void> {
   await withWorkers(mocks, async () => {
     const handle = await startApproved(id);
-    // The one time-skipping await.
     await env.sleep(skip);
     const state = await untilState(handle, (s) => wrote() && s.step === 'waiting-fix', 'waiting-fix');
     assert.equal(state.parked ?? null, null);
@@ -1147,7 +1018,6 @@ async function writtenBack({ mocks, wrote }: ReturnType<typeof returnedWrite>, i
 }
 
 test('a returned write through an outage goes on retrying in the write itself and tells nobody', async () => {
-  // GitHub answers 502 six times, more than the five attempts the write once had (STW-680).
   const run = returnedWrite((_input, call) => {
     if (call <= 6) throw notYet('GitHub answered 502.', 'GitHubUnavailable');
   });
@@ -1239,14 +1109,12 @@ test('the verifier cannot reach production or GitHub: its slow phase retries unt
   const prReads: unknown[] = [];
   mocks.findings.readFixPr = async (prUrl: string, options?: { retryAuth?: boolean }) => {
     prReads.push(options);
-    // A token rotation: the GitHub client's AuthError is non-retryable unless the call asks otherwise.
     if (!options?.retryAuth) throw ApplicationFailure.nonRetryable('GitHub rejected the credential (401).', 'AuthError');
     return readPr(prUrl);
   };
   mocks.findings.runFindingChecks = async (input: RunFindingChecksInput) => {
     if (!input.previewOrigin) {
       checkRuns++;
-      // Production answers 503 for the three fast attempts and the first slow one.
       if (checkRuns <= 4) throw notYet('https://www.mattpyle.com/scorecard/ answered 503', 'CheckUnavailable');
     }
     return checks(input);
@@ -1259,7 +1127,6 @@ test('the verifier cannot reach production or GitHub: its slow phase retries unt
   assert.equal(mocks.seen.comments.length, 0, 'nobody is told');
 });
 
-/** The script of a run that merges, deploys and parks at its verify on a failed check, with no timer on the way. */
 function parksAtVerify(): Script {
   return {
     merge: { [PR_1]: { openPolls: 0, outcome: merged(PR_1, 'm1') }, [PR_2]: { openPolls: 0, outcome: merged(PR_2, 'm2') } },
@@ -1277,19 +1144,6 @@ const TASK_EVENTS: number[] = [
   EventType.EVENT_TYPE_WORKFLOW_TASK_TIMED_OUT,
 ];
 
-/**
- * Waits until the history holds no open workflow task and no activity without
- * its result, so a worker stopped now holds nothing (STW-659). A `state` query
- * says `parked` before the park's comment activity runs: `park()` sets the step
- * first. The time-skipping server leaves `pendingWorkflowTask` empty in
- * `describe`, so both are read from the history.
- *
- * Probe: the history read at the moment the query first answered `parked`
- * ended in WORKFLOW_TASK_STARTED in 6 runs of 12, so the first worker would
- * have stopped holding an open task. A worker that stops with its task poll in
- * flight loses the task until its timeout; `finding-retest.test.ts`,
- * `pollSettled`, records that probe.
- */
 async function idle(handle: WorkflowHandle, limitMs = 5_000): Promise<void> {
   const deadline = Date.now() + limitMs;
   let last = 'no history read';
@@ -1320,19 +1174,6 @@ async function idle(handle: WorkflowHandle, limitMs = 5_000): Promise<void> {
   assert.fail(`the run did not settle within ${limitMs / 1000} s: ${last}`);
 }
 
-/**
- * Waits until the server has admitted each Update in `updateIds` (STW-659):
- * `PollWorkflowExecutionUpdate` at the ADMITTED stage answers once the server
- * holds it and fails with NotFound before. Each poll has a 1-second deadline,
- * so an Update the server never takes ends the wait at `limitMs`.
- *
- * Why not the 1500 ms sleep it replaces. Probe, on the time-skipping server:
- * with the request-fix send delayed 1.6 s, the sleep started the second worker
- * before that Update was sent, and the test still passed, so it could not see
- * the two Updates reach different workflow tasks. This wait started the second
- * worker 27 ms after the delayed send. An Update ID never sent stayed
- * unadmitted for the whole 2-second limit given.
- */
 async function admitted(workflowId: string, updateIds: string[], limitMs = 10_000): Promise<void> {
   const deadline = Date.now() + limitMs;
   const waiting = new Set(updateIds);
@@ -1349,7 +1190,6 @@ async function admitted(workflowId: string, updateIds: string[], limitMs = 10_00
         );
         waiting.delete(updateId);
       } catch {
-        // Not admitted yet.
       }
     }
     if (waiting.size > 0) await new Promise((resolve) => setTimeout(resolve, 20));
@@ -1357,7 +1197,6 @@ async function admitted(workflowId: string, updateIds: string[], limitMs = 10_00
   if (waiting.size > 0) assert.fail(`the server did not admit ${[...waiting].join(', ')} within ${limitMs / 1000} s`);
 }
 
-/** The sentence an Update's refusal carries to its sender. */
 const refusalOf = (err: unknown) => String((err as { cause?: Error }).cause?.message ?? (err as Error).message);
 
 test('a parked run takes a rejected verdict: it writes it and ends rejected, and a repeated approval changes nothing', async () => {
@@ -1421,7 +1260,6 @@ test('request-fix is refused while the run measures at its verdict, and accepted
     workflowBundle: await workflowBundle(),
     activities: {
       ...skipVerdictMeasure(mocks.findings),
-      // The measurement at the verdict holds until the test lets it go, then reads as broken.
       runFindingChecks: async () => {
         await measured;
         throw ApplicationFailure.nonRetryable('not measured in this test', 'VerifyCheckBroken');
@@ -1463,7 +1301,6 @@ test('a park comment that failed is posted at the next park of its kind, and one
   };
   await withWorkers(mocks, async () => {
     const handle = await startApproved('comment-retry');
-    // The run sets step `parked` before its comment activity runs, and `commentError` after it returns.
     const first = await untilState(handle, (s) => s.step === 'parked' && Boolean(s.parked?.commentError), 'parked, the comment failed');
     assert.match(first.parked?.commentError ?? '', /401/);
     await handle.executeUpdate(resumeUpdate, { args: [{ source: 'cli', at: '2026-10-14T09:00:00Z' }] });
@@ -1489,7 +1326,6 @@ test('a deploy wait that ran out and then failed for good parks; a new attempt l
   const deploy = mocks.findings.awaitProductionDeploy as unknown as (input: AwaitProductionDeployInput) => Promise<ProductionDeploy>;
   mocks.findings.awaitProductionDeploy = async (input: AwaitProductionDeployInput) => {
     if (input.mergeSha === 'm2') return { liveSha: 'm2', deploymentId: 3 };
-    // The re-wait's first poll (a new activity, so attempt 1 again) answers 404: the PR's repository moved.
     if (Context.current().info.attempt === 1 && mocks.deployPolls() > 0) throw ApplicationFailure.nonRetryable('GitHub answered 404.', 'NotFound');
     return deploy(input);
   };
@@ -1513,7 +1349,6 @@ test('a deploy wait that ran out and then failed for good parks; a new attempt l
 test('resume and request-fix sent to one park in the same workflow task: one is accepted, the other refused with why', async () => {
   const mocks = lifecycle(parksAtVerify());
   const bundle = await workflowBundle();
-  // No cache, so no sticky queue: a new worker takes the run's next task from the normal queue at once.
   const worker = () =>
     createFindingsWorkers({ connection: env.nativeConnection, workflowBundle: bundle, activities: skipVerdictMeasure(mocks.findings), taskQueue: FINDINGS, maxCachedWorkflows: 0 });
   const id = 'finding/mattpyle-com/lifecycle-two-updates';
@@ -1529,7 +1364,6 @@ test('resume and request-fix sent to one park in the same workflow task: one is 
       })(),
     ),
   );
-  // No worker now: both Updates wait at the server, and the next worker reads them in one task.
   const sent = [
     handle.executeUpdate(resumeUpdate, { args: [{ source: 'console', at: '2026-10-14T09:00:00Z' }], updateId: 'two-updates-resume' }),
     handle.executeUpdate(requestFixUpdate, { args: [{ source: 'cli', at: '2026-10-14T09:00:00Z' }], updateId: 'two-updates-fix' }),

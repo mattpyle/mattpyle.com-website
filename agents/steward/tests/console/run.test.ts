@@ -7,12 +7,6 @@ import { FixRefused } from '../../src/lib/finding-fix.js';
 import { VerifyRefused } from '../../src/lib/finding-verify.js';
 import type { FindingsModel } from '../../src/console/findings-model.js';
 
-/**
- * `POST /api/run/fix|verify` over real sockets with recording doubles for the two functions the CLI
- * shares: the guards run first and a refused request never reaches a verb; fix and verify answer the
- * workflow id, and a refusal the CLI would print comes back as 409.
- */
-
 const MODEL: FindingsModel = {
   generatedAt: '2026-11-01T12:00:00.000Z',
   repo: 'test/argus',

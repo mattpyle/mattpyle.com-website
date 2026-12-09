@@ -9,12 +9,6 @@ const exec = promisify(execFile);
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const CLI = path.resolve(HERE, '..', '..', 'src', 'cli.ts');
 
-/**
- * `steward credential rotate`, through the real CLI, for the cases that make no
- * call: an unknown name and `--dry-run`. The steps themselves are tested against
- * fakes in `tests/lib/credential-rotate.test.ts`.
- */
-
 async function runCli(args: string[]): Promise<{ code: number; out: string }> {
   try {
     const { stdout, stderr } = await exec(process.execPath, ['--import', 'tsx', CLI, ...args], {

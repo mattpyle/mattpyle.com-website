@@ -132,8 +132,6 @@ test('inter-unit links become in-page anchors, other markdown stays a file link'
   const alpha = units.find((unit) => unit.slug === 'alpha');
   assert.ok(alpha);
   assert.match(alpha.html, /href="#beta"/);
-  // `../steward-spec.md` is written relative to steward/docs/; the page that
-  // follows it sits one level up, in steward/.
   assert.match(alpha.html, /href="steward-spec\.md"/);
   assert.doesNotMatch(alpha.html, /href="docs\/steward-spec\.md"/);
   assert.doesNotMatch(alpha.html, /href="[^"#]*beta\.md"/);

@@ -57,8 +57,6 @@ test('pickSuggestion: a preferred suggestion always wins', () => {
 });
 
 test('pickSuggestion: unique nearest suggestion within distance 2 is unambiguous', () => {
-  // The `refacrtor` case: no preferred suggestion, but `refactor` is distance 1
-  // and the runner-up is distance 2.
   assert.equal(pickSuggestion('refacrtor', [{ word: 'refactor' }, { word: 'reactor' }]), 'refactor');
 });
 
@@ -83,9 +81,6 @@ test('editDistance basics', () => {
 });
 
 test('an ambiguous misspelling flags instead of blocking', async () => {
-  // Exercised through the pure picker rather than a fixture: which words cspell
-  // considers ambiguous is a property of its dictionary, not of this code, and
-  // pinning a fixture to that would make the test brittle across cspell versions.
   const ambiguous = pickSuggestion('bage', [{ word: 'badge' }, { word: 'cage' }]);
   assert.equal(ambiguous, null);
 });

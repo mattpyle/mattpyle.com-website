@@ -20,12 +20,6 @@ import {
   parseFindingBody,
 } from '../../src/lib/findings.js';
 
-/**
- * The notice of a parked fix (STW-760, card STW-756 point 5.7): one issue for
- * each attempt, found again by its own marker, that starts nothing and holds no
- * finding body and no check output. No workflow calls it yet.
- */
-
 const REPO = 'mattpyle/argus';
 const SITE = 'mattpyle-com';
 const FINDING = `sites/${SITE}/findings/${DEFECT_KEY}.md`;
@@ -55,7 +49,6 @@ const notice = (over: Partial<OpenFixNoticeInput> = {}) =>
     ...over,
   });
 
-/** Every `@claude`, in any case, that `.github/workflows/claude.yml`'s `contains` would match. */
 const startsTheAction = (text: string) => /@claude/i.test(text);
 
 test('one issue for an attempt: its title, its kind and reason, the finding file, the verbs that move the run, and its own marker', async () => {
@@ -80,7 +73,6 @@ test('the issue holds no finding body and no check output, and no word of the ag
   const gh = seed();
   await notice({ reason: 'npm test exited 1' });
   const body = gh.issues[0].body;
-  // Words from several sections of the finding, none of them its title.
   for (const word of ['Who wanted what', 'What would serve them', 'Cause, from the source', 'buildCommentary', 'How to measure', 'verdict_reason', 'Approved by Matt']) {
     assert.ok(!body.includes(word), `the body holds nothing of the finding but its key and title: ${word}`);
   }
@@ -100,7 +92,6 @@ test('@claude in a finding\'s title, a reason or a path comes out broken, in any
 });
 
 test('the zero-width space is written as an escape in the source and in this test, never as the invisible character', async () => {
-  // One character keeps a notice from starting the Action, and an editor or a formatter can drop a literal one without a visible diff.
   const literal = String.fromCharCode(0x200b);
   for (const file of [path.join(SRC, 'lib', 'findings.ts'), fileURLToPath(import.meta.url)]) {
     const text = await fs.readFile(file, 'utf8');
@@ -151,7 +142,6 @@ test('a retried call finds its own issue by the marker, and a new attempt opens 
   const next = await notice({ attemptKey: 'run-abc/3' });
   assert.equal(next.reused, false);
   assert.equal(gh.issues.length, 2, 'one issue for each attempt');
-  // A key that is a prefix of another does not find the other's issue.
   const tenth = await notice({ attemptKey: 'run-abc/30' });
   assert.equal(tenth.reused, false);
   assert.equal(gh.issues.length, 3);
@@ -170,7 +160,6 @@ test('a notice a person closed is still its attempt\'s notice, so a retry opens 
 test("the search reads only the issues Steward's App opened: an issue someone else opened with the marker is not the notice (STW-763)", async () => {
   const gh = seed();
   const first = await notice();
-  // Someone copies the notice, marker and all, into an issue of their own, and the App's notice is closed.
   gh.issues[0].state = 'closed';
   gh.issues.unshift({ ...gh.issues[0], number: 50, state: 'open', creator: 'someone' });
   const again = await notice();
@@ -215,10 +204,6 @@ test('the title is cut to GitHub\'s limit after the break', () => {
   assert.ok(title.length <= 256, `${title.length}`);
   assert.ok(!startsTheAction(title));
 });
-
-// ---------------------------------------------------------------------------
-// fix-cancelled opens no notice; fix-base-red opens one for the site (STW-765)
-// ---------------------------------------------------------------------------
 
 const baseRed = (over: Partial<OpenFixNoticeInput> = {}) =>
   notice({ kind: 'fix-base-red', attemptKey: '', reason: 'CI is red on master: Site tests at abc1234', ...over });
@@ -268,7 +253,6 @@ test('fix-base-red counts open issues only: a closed notice means master was men
   assert.equal(next.reused, false);
   assert.notEqual(next.number, first.number);
   assert.equal(gh.issues.length, 2);
-  // Every other kind still counts a closed notice.
   await notice();
   gh.issues.at(-1)!.state = 'closed';
   assert.equal((await notice()).reused, true);

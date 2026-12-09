@@ -17,24 +17,6 @@ import {
 } from '../../src/lib/scorecard-schedule.js';
 import type { ScorecardAuditInput } from '../../src/workflows/scorecard-audit.js';
 
-/**
- * The Schedule (scorecard-audit-spec.md §7, card `scorecard-nightly-schedule`).
- *
- * Two halves, and neither needs a server. The first pins the policy choices the
- * cards argue for; the second drives the five verbs against a fake
- * `ScheduleClient`, which is where the CLI's behaviour actually lives.
- *
- * `catchupWindow` is the value both halves guard, and what it is guarding
- * against changed on 2026-08-14 with the move to Cloud and the hosted worker.
- * The old danger was a local machine that slept through most firings, so the window was
- * sized to recover one of them. The server is always up now, so the window's
- * only remaining job is to absorb a Temporal Cloud outage at the firing hour —
- * and a *long* window became the hazard rather than the safeguard, because a
- * firing recovered many hours late gets stamped as that night's run. One hour
- * keeps a recovered firing on the same night. The SDK's one-year default is
- * still the other bracket, and a silent revert either way has to fail here.
- */
-
 const TZ = 'America/Vancouver';
 
 const INPUT: ScorecardAuditInput = {
@@ -55,27 +37,12 @@ function options(overrides: Partial<Parameters<typeof buildScorecardScheduleOpti
   });
 }
 
-/**
- * The catchup window in milliseconds, so the "shorter than a day" property can
- * be asserted as arithmetic rather than as string equality. Deliberately narrow
- * — it parses the one duration shape this file uses and refuses anything else,
- * rather than half-reimplementing the SDK's `ms` parser and quietly returning a
- * wrong number for a form it does not really handle.
- */
 function msOf(duration: string): number {
-  // The singular forms were added on 2026-08-14, when the window became
-  // `'1 hour'` — the SDK's `ms` parser has always taken both, and this helper
-  // refusing one of them failed eight tests for a grammar reason rather than a
-  // policy one.
   const match = /^(\d+) (seconds?|minutes?|hours?)$/.exec(duration);
   if (!match) throw new Error(`msOf does not parse "${duration}" — widen it deliberately`);
   const unit = { second: 1000, minute: 60_000, hour: 3_600_000 }[match[2].replace(/s$/, '') as 'second' | 'minute' | 'hour'];
   return Number(match[1]) * unit;
 }
-
-// ---------------------------------------------------------------------------
-// The spec construction
-// ---------------------------------------------------------------------------
 
 test('the three policy choices are exactly the card\'s', () => {
   const policies = options().policies;
@@ -85,20 +52,10 @@ test('the three policy choices are exactly the card\'s', () => {
 });
 
 test('the catchup window is one hour — an outage recovers, a late run cannot pose as on-time', () => {
-  // Pinned as a value, not just "not undefined". Two failure modes bracket it.
-  // The SDK's one-year default would drain days of missed firings at once. And
-  // — the bracket that only appeared once the Schedule moved to Cloud — a long
-  // window now recovers a firing in the middle of the following afternoon and
-  // stamps it as that night's run, which is the fake-data failure the original
-  // 23-hour reasoning was itself written against. An hour absorbs a Cloud
-  // outage at 03:30 and keeps the recovered run on the same night.
   assert.equal(SCORECARD_SCHEDULE_CATCHUP_WINDOW, '1 hour');
 });
 
 test('the catchup window is strictly shorter than the daily firing interval', () => {
-  // The property that bounds it: a missed firing must expire before the next one
-  // is due, so at most one can ever be outstanding. Asserted in milliseconds
-  // because that is the unit the server echoes back.
   assert.ok(
     msOf(SCORECARD_SCHEDULE_CATCHUP_WINDOW) < 24 * 60 * 60 * 1000,
     `${SCORECARD_SCHEDULE_CATCHUP_WINDOW} is not shorter than a day`,
@@ -107,10 +64,6 @@ test('the catchup window is strictly shorter than the daily firing interval', ()
 });
 
 test('the default firing time is 03:30 — the quiet hour, now that nothing local has to be awake', () => {
-  // This replaced 20:00, and the swap is the clearest single marker of what the
-  // hosted worker changed. The evening default existed because the stack had to
-  // be up, which meant sampling the site mid-evening, sometimes mid-deploy.
-  // 03:30 measures it settled, which is what makes consecutive runs comparable.
   assert.equal(SCORECARD_SCHEDULE_DEFAULT_AT, '03:30');
   assert.deepEqual(parseTimeOfDay(SCORECARD_SCHEDULE_DEFAULT_AT), { hour: 3, minute: 30 });
 });
@@ -119,18 +72,11 @@ test('the spec is a daily calendar firing in the given timezone', () => {
   const spec = options({ at: { hour: 22, minute: 5 } }).spec;
   assert.deepEqual(spec.calendars, [{ hour: 22, minute: 5 }]);
   assert.equal(spec.timezone, 'America/Vancouver');
-  // A calendar spec only. An interval would drift relative to creation time.
   assert.equal(spec.intervals, undefined);
   assert.equal(spec.cronExpressions, undefined);
 });
 
 test('the action starts the audit workflow on the hosted queue with a stable base id', () => {
-  // `steward-audit`, and this assertion is load-bearing rather than descriptive.
-  // A Schedule in Cloud fires whether or not the PC is on, so an action
-  // pointed at `steward-light` would start a workflow nothing polls; it would
-  // sit until `workflowExecutionTimeout` killed it and produce no run at all.
-  // Reverting this line silently converts the nightly scorecard into a nightly
-  // timeout, which is why it is pinned by name.
   const action = options().action;
   assert.equal(action.type, 'startWorkflow');
   assert.equal((action.workflowType as { name: string }).name, 'scorecardAuditWorkflow');
@@ -148,22 +94,12 @@ test('every firing carries triggeredBy: schedule — the run-log entry depends o
 });
 
 test('a firing carries an execution timeout, so a wedged run cannot suppress every later one', () => {
-  // With overlap SKIP and pauseOnFailure off, an execution that never completes
-  // (server up, worker dead) would suppress every subsequent firing forever and
-  // nothing would report a failure. The timeout is what bounds that.
-  // Above the 6-hour activity bound, below the 24-hour interval.
   assert.equal(options().action.workflowExecutionTimeout, '12 hours');
 });
 
 test('the default firing hour is a quiet one, and off the top of the hour', () => {
-  // This test used to assert the opposite — `hour >= 8 && hour <= 22`, on the
-  // grounds that a 3am default on a sleeping PC turned every firing into a
-  // recovery. The hosted worker removed the premise, so the guard inverts: the
-  // audit should now sample the site when nothing else is touching it.
   const { hour, minute } = parseTimeOfDay(SCORECARD_SCHEDULE_DEFAULT_AT);
   assert.ok(hour >= 1 && hour <= 5, `default ${SCORECARD_SCHEDULE_DEFAULT_AT} is not a quiet hour`);
-  // Off the hour, because every cron on the internet picks :00 and both GitHub's
-  // API and Vercel's edge are measurably quieter between the peaks.
   assert.notEqual(minute, 0);
 });
 
@@ -173,10 +109,6 @@ test('a dry-run schedule freezes dry-run into every firing', () => {
   ];
   assert.equal(input.publishMode, 'dry-run');
 });
-
-// ---------------------------------------------------------------------------
-// Argument parsing
-// ---------------------------------------------------------------------------
 
 test('parseTimeOfDay accepts HH:MM and rejects everything else', () => {
   assert.deepEqual(parseTimeOfDay('03:30'), { hour: 3, minute: 30 });
@@ -197,10 +129,6 @@ test('the six actions are the five the spec names plus the read-only one', () =>
   assert.equal(isScorecardScheduleAction('Create'), false);
 });
 
-// ---------------------------------------------------------------------------
-// The five verbs, against a fake ScheduleClient
-// ---------------------------------------------------------------------------
-
 interface Call {
   method: string;
   args: unknown[];
@@ -210,12 +138,7 @@ function fakeClient(
   behaviour: { createThrows?: Error; handleThrows?: Error; describeThrows?: Error } = {},
 ) {
   const calls: Call[] = [];
-  // Stateful on purpose: the verbs report the schedule's state *after* the
-  // action, and a fake that always answers `paused: false` would let a verb
-  // that reported the state it read before the call pass this suite.
   let paused = false;
-  // The server records the pause note on the schedule's state; the fake has to
-  // as well, or the verb that reads it back has nothing to read.
   let note: string | undefined;
   const record = (method: string, ...args: unknown[]) => {
     calls.push({ method, args });
@@ -225,16 +148,11 @@ function fakeClient(
   const handle: ScorecardScheduleHandleLike = {
     async describe() {
       calls.push({ method: 'describe', args: [] });
-      // `status` calls nothing else, so `describe` is the only place a missing
-      // schedule can surface for that verb.
       if (behaviour.describeThrows) throw behaviour.describeThrows;
       return {
         state: { paused, note },
         policies: {
           overlap: ScheduleOverlapPolicy.SKIP,
-          // Derived from the constant rather than hardcoded, so a revert of the
-          // policy fails the echo assertion too rather than leaving this half of
-          // the suite reporting a healthy 23-hour window.
           catchupWindow: msOf(SCORECARD_SCHEDULE_CATCHUP_WINDOW),
           pauseOnFailure: false,
         },
@@ -283,9 +201,6 @@ test('status reads everything and writes nothing', async () => {
   const { schedule, calls } = fakeClient();
   const outcome = await runScorecardScheduleAction('status', { schedule, timeZone: TZ });
 
-  // The whole point of the verb: the only call it may make is the read. A
-  // regression that reached the shared reporting block via `unpause` — which is
-  // literally how this state used to be inspected — has to fail here.
   assert.deepEqual(
     calls.map((c) => c.method),
     ['getHandle', 'describe'],
@@ -299,17 +214,10 @@ test('status reads everything and writes nothing', async () => {
 });
 
 test('status prints the two counters that measure whether firings are being lost', async () => {
-  // Both come straight from `describe()` and neither was printed anywhere
-  // before. The missed-catchup count used to measure how often the local machine being
-  // asleep cost a run. Against Cloud it should sit at zero permanently, so a
-  // non-zero value now reports a Temporal outage at the firing hour rather than
-  // a habit — a rarer and more interesting signal from the same number.
   const { schedule } = fakeClient();
   const outcome = await runScorecardScheduleAction('status', { schedule, timeZone: TZ });
   const counters = outcome.lines.find((l) => l.includes('firings missed'));
   assert.ok(counters, outcome.lines.join(' | '));
-  // The window, not a hardcoded number: this assertion passed while the label
-  // said "23h" and the policy said one hour, which is the drift it now catches.
   assert.match(counters, /firings missed \(unreachable >1 hour\): 4/);
   assert.match(counters, /skipped for overlap: 1/);
 });
@@ -332,9 +240,6 @@ test('status on a schedule that does not exist says so, not `ScheduleNotFoundErr
 });
 
 test('every mutating verb now reports the counters too', async () => {
-  // The counters ride the shared reporting block rather than the status verb, so
-  // whichever verb an operator happens to run answers "have any firings been
-  // lost" without a second command.
   for (const action of ['pause', 'unpause', 'trigger'] as const) {
     const { schedule } = fakeClient();
     const outcome = await runScorecardScheduleAction(action, { schedule, timeZone: TZ });
@@ -358,20 +263,11 @@ test('create sends the built options and reports the next firing', async () => {
   assert.equal(calls[0].args[0], built);
   assert.equal(outcome.scheduleId, SCORECARD_SCHEDULE_ID);
   assert.ok(outcome.lines.includes('created'));
-  // Local, not UTC: 10:30Z is 03:30 in Vancouver, which is what the operator typed.
   assert.ok(
     outcome.lines.some((l) => l.includes('America/Vancouver') && l.includes('03:30')),
     outcome.lines.join(' | '),
   );
-  // The policies the server stored, echoed back — a clamped catchup window has
-  // to be visible somewhere, and this is the only place it can show up. 1 hour
-  // is 3600000ms; a different number here means the server did not keep what
-  // the CLI sent.
   assert.ok(outcome.lines.some((l) => /catchup window 3600000ms/.test(l) && /overlap SKIP/.test(l)));
-  // The remaining limit is stated by the tool itself, not only in the docs. It
-  // is no longer "this needs `steward up`", and since 2026-08-15 it is no
-  // longer "and nothing alerts on that yet" either — it is "this needs the
-  // hosted container, and you will hear about it when that stops being true".
   assert.ok(
     outcome.lines.some((l) => /Railway container/.test(l) && /steward-nightly-scorecard/.test(l)),
   );
@@ -414,8 +310,6 @@ test('trigger overrides the SDK default with SKIP so it cannot stack an audit', 
   const { schedule, calls } = fakeClient();
   const outcome = await runScorecardScheduleAction('trigger', { schedule, timeZone: TZ });
   assert.deepEqual(calls.find((c) => c.method === 'trigger')?.args, [ScheduleOverlapPolicy.SKIP]);
-  // A triggered run is a Schedule action, so it archives as automated — the one
-  // way `entry` can say "Nightly" without a clock firing.
   assert.ok(outcome.lines.some((l) => /Nightly/.test(l)));
 });
 

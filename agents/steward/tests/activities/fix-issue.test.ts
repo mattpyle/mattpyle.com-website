@@ -25,13 +25,6 @@ import {
   parseIssueUrl,
 } from '../../src/lib/findings.js';
 
-/**
- * The fix issue (findings-loop design, decisions 26 to 28): the body
- * `claude-code-action` reads, the one-finding-one-open-issue rule, and the
- * branch-prefix match the PR wait polls on. Against the fake GitHub, which
- * answers for the findings repository and the site repository alike.
- */
-
 const REPO = 'mattpyle/argus';
 const SITE = 'mattpyle-com';
 const FINDING = `sites/${SITE}/findings/${DEFECT_KEY}.md`;
@@ -52,11 +45,6 @@ function seed(finding: string = DEFECT_FINDING, extra: Record<string, string> = 
 const open = (supersedes: { url: string; reason: string } | null = null, attemptKey: string | null = null) =>
   openFixIssue({ repo: REPO, site: SITE, key: DEFECT_KEY, findingPath: FINDING, supersedes, attemptKey });
 
-/**
- * GitHub's open-issue list as it read one second after a close (STW-742): it
- * still holds every issue, closed ones included. Every other call goes to the
- * fake as it stands.
- */
 function staleIssueList(gh: FakeGitHub): void {
   const fakeFetch = globalThis.fetch;
   globalThis.fetch = (async (req: string | URL | Request, init?: RequestInit) => {
@@ -237,7 +225,6 @@ test('openFixIssue opens one issue in the site repository and returns its number
 
 test('a retried openFixIssue reuses the open issue that carries the key, and a PR that quotes it does not count', async () => {
   const gh = seed();
-  // A PR whose body quotes the marker, as the Action's might: GitHub lists it among issues.
   gh.pulls.push({ number: 7, head: 'claude/issue-5-x', base: 'master', title: 'x', body: fixIssueMarker(SITE, DEFECT_KEY), draft: false });
   const first = await open();
   const second = await open();
@@ -260,11 +247,9 @@ test('a new attempt on an open issue comments there once, and no issue closes or
   assert.deepEqual(gh.issues[0].comments, [`@claude ${prUrl} closed unmerged. Fix the finding in this issue again.\n\n${fixAttemptMarker('run-1/2')}`]);
   assert.equal(gh.calls.filter((c) => c.startsWith('PATCH')).length, 0, 'nothing closes the issue');
 
-  // A retry of that call: the attempt's marker is there, so no second comment.
   assert.deepEqual(await open(supersedes, 'run-1/2'), second);
   assert.equal(gh.issues[0].comments.length, 1);
 
-  // The next attempt comments once more, under its own marker.
   await open({ url: first.url, reason: 'No PR within 60 minutes.' }, 'run-1/3');
   assert.equal(gh.issues[0].comments.length, 2);
   assert.equal(gh.issues.length, 1);
@@ -295,7 +280,6 @@ test('a comment that fails to post is posted once by the retry that follows', as
 test('a new attempt whose last issue is closed opens a new one, while GitHub\'s list still shows the closed issue open', async () => {
   const gh = seed();
   const first = await open();
-  // A person closed it; the list read after that still holds it (STW-742).
   gh.issues[0].state = 'closed';
   staleIssueList(gh);
 
@@ -337,7 +321,6 @@ test('a site with no known repository is refused before anything is read', async
 test('awaitFixPr matches the head branch prefix claude/issue-<n>- exactly, and says "not yet" until it is there', async () => {
   const gh = seed();
   assert.equal(fixPrBranchPrefix(101), 'claude/issue-101-');
-  // Neither of these is issue 101's: a longer number, and a person's branch.
   gh.pulls.push({ number: 1, head: 'claude/issue-1010-20261016-0338', base: 'master', title: 'a', body: '', draft: false });
   gh.pulls.push({ number: 2, head: 'fix/issue-101', base: 'master', title: 'b', body: 'Fixes #101', draft: false });
 
@@ -357,34 +340,27 @@ test('awaitFixPr matches the head branch prefix claude/issue-<n>- exactly, and s
 
 test('awaitFixPr and findFixPr take a PR from an earlier issue of the run, and findFixPr answers null in place of "not yet"', async () => {
   const gh = seed();
-  // Issue 102 is the current one; 101 got no PR in its own wait.
   const wait = { repo: SITE_REPO, issueNumber: 102, earlierIssueNumbers: [101] };
   assert.equal(await findFixPr(wait), null);
   await assert.rejects(awaitFixPr(wait), (err: unknown) => err instanceof ApplicationFailure && err.type === 'FixPrNotOpen');
-  // Not issue 101's, nor 102's.
   gh.pulls.push({ number: 1, head: 'claude/issue-1010-20261126-0338', base: 'master', title: 'a', body: '', draft: false });
   assert.equal(await findFixPr(wait), null);
 
-  // The first Action run's late PR.
   gh.pulls.push({ number: 4, head: 'claude/issue-101-20261126-0410', base: 'master', title: 'd', body: '', draft: false });
   const late = { prUrl: `https://github.com/${SITE_REPO}/pull/4`, branch: 'claude/issue-101-20261126-0410' };
   assert.deepEqual(await findFixPr(wait), late);
   assert.deepEqual(await awaitFixPr(wait), late);
-  // Without the earlier issue, the same read matches nothing: the field is the whole widening.
   assert.equal(await findFixPr({ repo: SITE_REPO, issueNumber: 102 }), null);
 });
 
 test('the PR wait never takes a PR the run already took on the same issue, while GitHub\'s list still shows it open', async () => {
   const gh = seed();
-  // The last attempt's PR from issue 101, closed unmerged. GitHub's list
-  // still returns it, as the fake's list does for every PR.
   gh.pulls.push({ number: 1, head: 'claude/issue-101-20261204-0510', base: 'master', title: 'a', body: '', draft: false, state: 'closed' });
   const wait = { repo: SITE_REPO, issueNumber: 101, excludePrUrls: [`https://github.com/${SITE_REPO}/pull/1`] };
 
   assert.equal(await findFixPr(wait), null);
   await assert.rejects(awaitFixPr(wait), (err: unknown) => err instanceof ApplicationFailure && err.type === 'FixPrNotOpen');
 
-  // The Action's PR from the comment on the same issue.
   gh.pulls.push({ number: 2, head: 'claude/issue-101-20261204-0620', base: 'master', title: 'b', body: '', draft: false });
   const next = { prUrl: `https://github.com/${SITE_REPO}/pull/2`, branch: 'claude/issue-101-20261204-0620' };
   assert.deepEqual(await awaitFixPr(wait), next);
@@ -410,7 +386,6 @@ test('readFindingSettings reads the stop point, the flag and the gate from the s
   const config = `sites/${SITE}/config.yaml`;
   const read = () => readFindingSettings({ repo: REPO, site: SITE, key: DEFECT_KEY, findingPath: FINDING });
 
-  // A site that fixes findings, with the flag on and a defect the gate accepts.
   seed(DEFECT_FINDING, { [config]: 'site:\n  name: mattpyle.com\nauto_fix: true\n' });
   assert.deepEqual(await read(), {
     stopAfter: 'resolved',
@@ -422,7 +397,6 @@ test('readFindingSettings reads the stop point, the flag and the gate from the s
     refusal: null,
   });
 
-  // The site's own stop point, at either level, ends a run at the verdict; the origin is still known.
   for (const text of ['auto_fix: true\nstop_after: verdict\n', 'auto_fix: true\nsite:\n  stop_after: verdict\n']) {
     fake?.restore();
     seed(DEFECT_FINDING, { [config]: text });
@@ -431,14 +405,12 @@ test('readFindingSettings reads the stop point, the flag and the gate from the s
     assert.equal(stopped.origin, 'https://www.mattpyle.com');
   }
 
-  // No config.yaml: no flag, and no stop point of the site's own.
   fake?.restore();
   seed(DEFECT_FINDING);
   const bare = await read();
   assert.equal(bare.autoFix, false);
   assert.equal(bare.stopAfter, 'resolved');
 
-  // A site the worker knows no production origin for stops at the verdict, whatever its config says.
   fake?.restore();
   seed(DEFECT_FINDING, { 'sites/temporal-io/config.yaml': 'auto_fix: true\n', 'sites/temporal-io/findings/x.md': DEFECT_FINDING });
   const unknown = await readFindingSettings({ repo: REPO, site: 'temporal-io', key: 'x', findingPath: 'sites/temporal-io/findings/x.md' });
@@ -458,14 +430,11 @@ test('readFindingSettings answers watch only for a site with the after_verdict k
     seed(DEFECT_FINDING, { 'sites/temporal-io/findings/x.md': DEFECT_FINDING, ...(config ? { 'sites/temporal-io/config.yaml': config } : {}) });
     return readFindingSettings({ repo: REPO, site: 'temporal-io', key: 'x', findingPath: 'sites/temporal-io/findings/x.md' });
   };
-  // A site with no fixer: the key turns watching on, beside stop_after or alone.
   assert.equal((await temporal('site:\n  stop_after: verdict\n  after_verdict: watch\n')).watch, true);
   assert.equal((await temporal('after_verdict: watch\n')).watch, true);
-  // Without the key, or with no config at all, nothing changes.
   assert.equal((await temporal('site:\n  stop_after: verdict\n')).watch, false);
   assert.equal((await temporal()).watch, false);
 
-  // A site with a fixer never watches, whatever its config says.
   fake?.restore();
   seed(DEFECT_FINDING, { [`sites/${SITE}/config.yaml`]: 'auto_fix: true\nafter_verdict: watch\n' });
   const fixer = await readFindingSettings({ repo: REPO, site: SITE, key: DEFECT_KEY, findingPath: FINDING });

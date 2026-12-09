@@ -24,29 +24,6 @@ import { verifyWorkflowId } from '../../src/lib/findings.js';
 import { runChecks, type VerifyCheck } from '../../src/lib/verify-checks.js';
 import { DEFECT_KEY, FIXING_FINDING, FIX_PR, ORIGIN } from '../helpers/finding-fixtures.js';
 
-/**
- * `verifyFindingWorkflow` with its activities mocked, on `steward-findings`
- * as on the hosted worker: the pass, the fail, and the empty block and the
- * finding with no block, which the deploy confirms (design decision 30). `readVerifyBlock` is the real activity over the
- * finding's text, so the finding is the only source a test can give the
- * checks. The check run is the real `runChecks` over a fetch that serves one
- * page, so a pass and a fail are measured rather than declared.
- *
- * **Each test has its own test server**, started in `beforeEach`. A shared one
- * let a test stall a later one. When a time-skipping `result()` returns, the
- * run's last workflow task completes and the server's time lock touches zero
- * before the client locks again. In that instant the server skips to the next
- * timer anywhere on it, such as an earlier test's retry backoff. That timer
- * schedules a workflow task just as the test's worker shuts down; the task is
- * never started, and the server keeps a time lock for it from then on, so every
- * later wait on time skipping stalls. A fresh server per test has no earlier
- * runs to fire, and a task lost at a test's end goes with that test's server.
- *
- * For the same reason each test awaits at most one result through the
- * time-skipping client. Only the retry test needs it, to skip the backoff; every
- * other run schedules no timer, so the plain `client` finishes it in real time.
- */
-
 const QUEUE = 'steward-findings';
 const AT = '2026-10-13T04:12:33.527Z';
 const PAGE = '<p>Accessibility: 100/100, 1 axe violation (Fail)</p>';
@@ -54,13 +31,11 @@ const PAGE = '<p>Accessibility: 100/100, 1 axe violation (Fail)</p>';
 const RIGHT: VerifyCheck = { url: `${ORIGIN}/scorecard/`, kind: 'text', expect: { contains: '1 axe violation (Fail)' } };
 const WRONG: VerifyCheck = { url: `${ORIGIN}/scorecard/`, kind: 'text', expect: { contains: '3 axe violations (Fail)' } };
 
-/** The fixing finding with a `verify` key in its frontmatter, as Argus writes it. JSON is YAML. */
 function withBlock(checks: VerifyCheck[]): string {
   return FIXING_FINDING.replace('references: []', `references: []\nverify: ${JSON.stringify(checks)}`);
 }
 
 let env: TestWorkflowEnvironment;
-// A plain client: it never unlocks time skipping. Only `skipResult` does.
 let client: Client;
 
 beforeEach(async () => {
@@ -72,18 +47,14 @@ afterEach(async () => {
   await env?.teardown();
 });
 
-/** The test's one time-skipping await: the run's result, with the server free to skip its retry backoff. */
 function skipResult(handle: { workflowId: string }) {
   return env.client.workflow.getHandle<typeof verifyFindingWorkflow>(handle.workflowId).result();
 }
 
 interface Mocks {
-  /** The finding file. Defaults to the fixing finding with `[RIGHT]` as its block. */
   finding?: string;
-  /** False for a fixer PR that is still open. */
   merged?: boolean;
   runFindingChecks?: (input: RunFindingChecksInput) => Promise<never>;
-  /** What the blockless verify's production read answers. Defaults to a live commit that contains the merge. */
   production?: Partial<ProductionRead>;
 }
 
@@ -174,7 +145,6 @@ function input(overrides: Partial<VerifyFindingInput> = {}): VerifyFindingInput 
 let runs = 0;
 function start(args: VerifyFindingInput) {
   return client.workflow.start(verifyFindingWorkflow, {
-    // The stamp is the same in every test; the suffix keeps the IDs apart.
     workflowId: `${verifyWorkflowId(args.site, args.key, args.at)}-${runs++}`,
     taskQueue: QUEUE,
     args: [args],
@@ -251,7 +221,6 @@ test('fail: a check that does not hold reopens the finding with both values', as
 
 test('confirmed: a finding with no verify key is resolved by its deploy, with no rows and the three commits named', async () => {
   const { activities, calls, seen } = mockActivities({ finding: FIXING_FINDING });
-  // An input recorded before decision 29 still names the handoff; nothing reads it.
   const result = await withWorker(activities, async () =>
     (await start(input({ handoffPath: `sites/mattpyle-com/handoffs/${DEFECT_KEY}.md` }))).result(),
   );

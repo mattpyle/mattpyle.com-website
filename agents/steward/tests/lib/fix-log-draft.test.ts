@@ -1,8 +1,3 @@
-/**
- * `draftFixLogEntry` and the checks of `checkEntry`, with an injected model: the rules
- * each failing alone, the bounded correction loop, the slug Steward derives and its
- * clash, and how the model client's errors reach Temporal. No network.
- */
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import Anthropic from '@anthropic-ai/sdk';
@@ -51,9 +46,6 @@ test('a draft that passes first time returns the entry, its derived slug and the
 });
 
 test("the agent's section of a fix pull request reaches neither the writer nor the reviewer (STW-763)", async () => {
-  // Both readers of a pull request body for the fix log, the `draftFixLogEntry`
-  // activity and the backfill, hand the body to this function, and its `sources`
-  // cut the section for the writer and the reviewer alike.
   const body = fixPrBody({
     key: 'MP-950',
     keyShort: null,
@@ -134,9 +126,6 @@ test('a finding without a fix pull request, or with another one, is refused befo
   assert.equal(model.calls.length, 0);
 });
 
-// ── The site's spell check ──────────────────────────────────────────────────
-
-/** The sentence Steward committed to pull request 931, which turned `Spell check (cspell)` red (STW-748). */
 const FROM_931 = 'The headline counted the six as unpassed.';
 const MISSPELT = { ...GOOD, story: `${GOOD.story}\n\n${FROM_931}` };
 
@@ -192,8 +181,6 @@ test("words in the writer's fields and the title take the writer's turns first",
   assert.doesNotMatch(turn, /unpassed/, 'the writer is not sent a word it cannot change');
 });
 
-// ── Each check, failing alone ────────────────────────────────────────────────
-
 function goodEntry(writing: Record<string, any> = {}): string {
   const facts = findingFacts(findingText('MP-950'));
   assert.ok(facts);
@@ -247,8 +234,6 @@ test('each rule fails alone', () => {
     }
     const got = rules(text);
     assert.ok(got.includes(rule), `${rule}: got ${got.join(', ') || 'no failure'}`);
-    // A title over its bound always makes a slug over its bound too.
-    // A title or a lead over its bound is also a sentence of 20 words or more.
     const alongside = rule === 'title-length' ? ['schema', 'slug-length'] : rule === 'lead-length' ? ['schema', 'sentence-length'] : ['schema'];
     assert.ok(got.every((r) => r === rule || alongside.includes(r)), `${rule} fails alone, with the schema at most: ${got.join(', ')}`);
   }
@@ -257,10 +242,7 @@ test('each rule fails alone', () => {
   assert.ok(rules(goodEntry().replace(/^slug: .*$/m, 'slug: a-hand-set-slug')).includes('slug-derived'), 'a new entry takes the derived slug');
 });
 
-// ── The model client ────────────────────────────────────────────────────────
-
 test('the model client refuses at once without a key', async () => {
-  // The test process blanks ANTHROPIC_API_KEY (tests/helpers/no-real-credentials.ts).
   await assert.rejects(fixLogSend('claude-opus-5-5')('system', [{ role: 'user', content: 'x' }]), (err: unknown) => {
     assert.ok(err instanceof ApplicationFailure);
     assert.equal(err.type, 'ModelKeyMissing');
@@ -284,8 +266,6 @@ test('a refused request is non-retryable; a rate limit, an overload and a 5xx ar
   const other = new Error('socket hang up');
   assert.equal(classifyModelError(other), other);
 });
-
-// ── The review pass ─────────────────────────────────────────────────────────
 
 const TODAY = '2026-11-27T09:00:00Z';
 
@@ -404,7 +384,6 @@ test('a quote that is nowhere in the entry withholds it', async () => {
 });
 
 test('a draft that fails a check after the removal withholds the entry', async () => {
-  // A title another entry takes while the review runs: the removal's re-check sees it, the first check did not.
   const taken = { titles: [] as string[], slugs: [] as string[] };
   const flagged = { quote: 'One of them had been removed.', rule: 'unsupported', reason: 'No source.' };
   const model = scriptedModel([reply(GOOD), reply(GOOD)]);
@@ -457,8 +436,6 @@ test('a refused request carries its HTTP status as details', () => {
   assert.deepEqual(failure.details, [{ status: 401 }]);
 });
 
-// ── A path outside backticks (STW-710) ────────────────────────────────────────
-
 test('a bare path is a site path or a repository path with a folder, and nothing in code, a link or a URL', () => {
   assert.deepEqual(
     bareStoryPaths('The page at /about/ and its twin /about.md, and src/pages/about.astro, changed.'),
@@ -499,8 +476,6 @@ test('a draft with a bare path gets a correction turn, not a review note', async
   assert.deepEqual(out.removed, []);
 });
 
-// ── The sentence rule (STW-752) ──────────────────────────────────────────────
-
 const words = (n: number, word = 'word'): string => Array.from({ length: n }, () => word).join(' ');
 
 test('a sentence of 20 words fails a new entry in any prose field, and 19 words pass', () => {
@@ -537,8 +512,6 @@ test('a sentence ends at a full stop, a blank line or a list item, and not insid
   assert.equal(longSentences(`${words(20)}.`)[0].words, 20);
   assert.equal(longSentences(`- ${words(19)}.`).length, 0, 'a list marker is not a word');
 });
-
-// ── Removal by code (STW-752) ────────────────────────────────────────────────
 
 const writing = (over: Partial<ModelWriting> = {}): ModelWriting => ({ ...GOOD, measure: { ...GOOD.measure }, ...over }) as ModelWriting;
 const note = (quote: string) => ({ quote, rule: 'unsupported', reason: 'No source holds it.' });

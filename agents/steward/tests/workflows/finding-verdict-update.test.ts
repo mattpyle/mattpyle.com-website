@@ -20,20 +20,6 @@ import { setFrontmatterVerdict, type FindingVerdict } from '../../src/lib/findin
 import { parseFrontmatter } from '../../src/lib/frontmatter.js';
 import { DEFECT_FINDING, DEFECT_KEY, ORIGIN } from '../helpers/finding-fixtures.js';
 
-/**
- * The `record-verdict` Update on the real `findingWorkflow` (STW-636), with
- * mocked activities: what it returns and when, what its validator refuses, a
- * second verdict by either path in either order, a write that fails, and a
- * run cancelled during the write. The last test compares the history of a
- * verdict by Signal with one by Update.
- *
- * The write mock can be held, so a test can send a second verdict while the
- * first is in flight.
- *
- * A server per test, and a real dev server (`createLocalEnv`): no test here
- * waits on a timer. The failing write is non-retryable, so it has no backoff.
- */
-
 const QUEUE = 'steward-findings';
 const SITE = 'mattpyle-com';
 
@@ -58,15 +44,11 @@ afterEach(async () => {
 
 interface Mocks {
   activities: Record<string, unknown>;
-  /** One entry per `writeFindingVerdict` call that started. */
   writes: string[];
-  /** The finding file as each of those calls would leave it: the real frontmatter edit on the fixture. */
   files: string[];
-  /** Lets a held write return. */
   release: () => void;
 }
 
-/** The write, held until `release` when `hold` is set, or failing when `fail` is. */
 function mocks(options: { hold?: boolean; fail?: boolean } = {}): Mocks {
   const writes: string[] = [];
   const files: string[] = [];
@@ -83,7 +65,6 @@ function mocks(options: { hold?: boolean; fail?: boolean } = {}): Mocks {
     readFinding: async (_repo: string, path: string) => ({ path, text: DEFECT_FINDING, sha: 'sha-1', data: parseFrontmatter(DEFECT_FINDING).data }),
     readVerifyBlock: async () => ({ handoff: null, hasBlock: false, checks: [], source: 'finding' as const }),
     readSiteAutoFix: async () => false,
-    // The stop point each run was started with (STW-645): the site still says the same.
     readFindingSettings: async () =>
       stops.get(Context.current().info.workflowExecution?.workflowId ?? '') === 'resolved' ? settings() : STOPS_AT_VERDICT,
     requestFixSlot: async () => ({ paths: [], dispatched: false }),
@@ -99,7 +80,6 @@ async function withWorker<T>(m: Mocks, fn: () => Promise<T>): Promise<T> {
     activities: m.activities,
     taskQueue: QUEUE,
   });
-  // A held write is let go whatever the test did, so a failed test's worker can drain.
   return await worker.runUntil(bounded(fn()).finally(() => m.release()));
 }
 
@@ -115,7 +95,6 @@ function input(id: string, stopAfter: 'verdict' | 'resolved' = 'verdict'): Findi
   return { ...base, stopAfter, handoffPath: `sites/${SITE}/handoffs/${DEFECT_KEY}.md`, branch: `fix/finding-${id}`, origin: ORIGIN };
 }
 
-/** The stop point of each started run, by workflow ID, for the settings mock. */
 const stops = new Map<string, 'verdict' | 'resolved'>();
 
 function start(id: string, stopAfter: 'verdict' | 'resolved' = 'verdict') {
@@ -141,7 +120,6 @@ async function until(handle: Handle, ready: (state: FindingState) => boolean, wh
   }
 }
 
-/** The refusal's own sentence. */
 async function refusalOf(update: Promise<unknown>): Promise<{ message: string; type: string | null | undefined }> {
   try {
     await update;
@@ -158,15 +136,6 @@ async function eventTypes(handle: Handle): Promise<string[]> {
   return (history.events ?? []).map((event) => Object.keys(event).find((k) => k.endsWith('EventAttributes')) as string);
 }
 
-/**
- * Waits until a lifecycle run is parked for a fix with its daily re-read timer
- * started: the last command an approval issues here.
- *
- * `step` alone is not that point. The run sets `waiting-fix` and schedules its
- * second `readFindingSettings` in one workflow task, and starts the timer in a
- * later one, when that read returns. Nothing in the state changes in between,
- * so the history is the only place the timer shows.
- */
 async function parkedForFix(handle: Handle): Promise<string[]> {
   await until(handle, (s) => s.step === 'waiting-fix', 'waiting-fix');
   const deadline = Date.now() + 20_000;
@@ -227,7 +196,6 @@ test('the validator refuses a malformed verdict, and the run keeps waiting', asy
     const state = await handle.query(findingStateQuery);
     assert.equal(state.status, 'waiting');
     assert.equal(state.verdict, null);
-    // A refused Update leaves nothing in the history.
     assert.ok(!(await eventTypes(handle)).some((type) => /Update/.test(type)));
     await handle.terminate('test over');
   });
@@ -257,7 +225,6 @@ test('a discord verdict by Signal is written like a CLI one, and a Signal with a
     await handle.signal(verdictSignal, { ...DISCORD_REJECT, source: 'slack' } as never);
     const refusal = await refusalOf(record(handle, { ...DISCORD_APPROVE, source: 'slack' } as never));
     assert.equal(refusal.message, 'The verdict is malformed.');
-    // The Query ran after the Signal's task, so the Signal has been handled.
     const state = await handle.query(findingStateQuery);
     assert.equal(state.verdict, null);
     assert.equal(state.status, 'waiting');
@@ -350,7 +317,6 @@ test('Update then Update: in flight and recorded, the same status is answered wi
     const first = await handle.startUpdate(verdictUpdate, { args: [APPROVE], waitForStage: 'ACCEPTED' });
     await until(handle, (s) => s.status === 'writing', 'writing');
 
-    // In flight.
     const refusedInFlight = await refusalOf(record(handle, REJECT));
     assert.equal(refusedInFlight.message, 'A verdict is already recorded: approved (source cli).');
     const second = await handle.startUpdate(verdictUpdate, { args: [APPROVE_AGAIN], waitForStage: 'ACCEPTED' });
@@ -358,7 +324,6 @@ test('Update then Update: in flight and recorded, the same status is answered wi
     assert.deepEqual(await first.result(), { verdict: APPROVE, commitSha: 'c-index', first: true, stopAfter: 'resolved' });
     assert.deepEqual(await second.result(), { verdict: APPROVE, commitSha: 'c-index', first: false, stopAfter: 'resolved' });
 
-    // Recorded.
     assert.deepEqual(await record(handle, APPROVE_AGAIN), { verdict: APPROVE, commitSha: 'c-index', first: false, stopAfter: 'resolved' });
     const refusedRecorded = await refusalOf(record(handle, REJECT));
     assert.equal(refusedRecorded.message, 'A verdict is already recorded: approved (source cli).');
@@ -375,7 +340,6 @@ test('a write that fails: the waiting Update fails with the reason, and the run 
     const failure = await refusalOf(record(handle, APPROVE));
     assert.equal(failure.type, VERDICT_WRITE_FAILED);
     assert.equal(failure.message, 'The verdict was not written: The finding file is gone.');
-    // Before STW-689 the run failed here. `finding-failure-parks.test.ts` covers the park itself.
     const parked = await until(handle, (s) => s.step === 'parked', 'the park at verdict');
     assert.equal(parked.parked?.stage, 'verdict');
     assert.equal(parked.status, 'held');
@@ -413,8 +377,6 @@ test('a verdict by Update issues the commands a verdict by Signal does', async (
     await record(byUpdate, APPROVE);
     const updated = await parkedForFix(byUpdate);
 
-    // Each history is read once its run has started the timer, so neither is
-    // read with the second settings read still in flight and its timer unissued.
     const ownEvents = ['workflowExecutionUpdateAcceptedEventAttributes', 'workflowExecutionUpdateCompletedEventAttributes'];
     assert.deepEqual(
       updated.filter((type) => ownEvents.includes(type)),
@@ -422,16 +384,12 @@ test('a verdict by Update issues the commands a verdict by Signal does', async (
       'the Update leaves its accepted and completed events',
     );
 
-    // What the workflow asked for: every event a command produces. Workflow
-    // task events are left out, since a Query in between adds none and the
-    // server batches them differently for a Signal and an Update.
     const commands = (types: string[]) =>
       types.filter((type) => /^(activityTaskScheduled|timerStarted|markerRecorded|startChildWorkflow|signalExternal|workflowExecution(Completed|Failed))/.test(type));
     assert.deepEqual(commands(updated), commands(signalled));
     assert.ok(commands(signalled).includes('activityTaskScheduledEventAttributes'));
     assert.equal(commands(signalled).at(-1), 'timerStartedEventAttributes', 'both runs are read at the parked wait');
 
-    // Everything else in the two histories, apart from how the verdict arrived.
     const rest = (types: string[]) =>
       types.filter((type) => !/^workflowTask/.test(type) && !ownEvents.includes(type) && type !== 'workflowExecutionSignaledEventAttributes');
     assert.deepEqual(rest(updated), rest(signalled));

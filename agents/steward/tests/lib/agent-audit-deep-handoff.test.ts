@@ -4,19 +4,6 @@ import { defaultRunners, lighthouseLoadWait, type AuditEngine } from '../../src/
 import { AUDIT_USER_AGENT } from '../../src/lib/agent-audit/safe-fetch.js';
 import type { VettingProxy } from '../../src/lib/agent-audit/vetting-proxy.js';
 
-/**
- * The hand-off from the vetting proxy to the browser, without a browser.
- *
- * `agent-audit-deep.test.ts` injects fake runners, so it never reaches the code
- * that passes the proxy's flags on. Dropping either hand-off in `defaultRunners`
- * would let Lighthouse or axe reach the network unproxied while those tests
- * stay green. This file calls the real `defaultRunners` with a fake audit engine
- * in place of `audit-engine.ts` and asserts on what the engine receives. The
- * real-browser test, `agent-audit-deep-chrome.test.ts`, shows that Chrome then
- * honours the flags; CI runs it when a PR touches the browser runners.
- */
-
-/** Flags no real proxy would carry, so a match can only come from the hand-off. */
 const PROXY = {
   port: 1,
   chromeFlags: ['--proxy-server=127.0.0.1:1', '--proxy-bypass-list=<-loopback>'],
@@ -63,9 +50,6 @@ test('the axe runner hands the proxy options to the launcher with the identity',
 });
 
 test('the Lighthouse runner caps the load wait below the time left', async () => {
-  // [time left, load wait the engine must receive], with the 30 s gather margin.
-  // Only the 70 s case has the margin term set the wait: above 75 s the 45 s
-  // cap does, and from 60 s down `leftMs / 2` does.
   const cases: Array<[number, number]> = [
     [90_000, 45_000],
     [75_000, 45_000],

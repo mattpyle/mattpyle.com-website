@@ -23,13 +23,6 @@ import { parseFrontmatter } from '../../src/lib/frontmatter.js';
 import type { VerifyCheck } from '../../src/lib/verify-checks.js';
 import { DEFECT_FINDING, DEFECT_HANDOFF, DEFECT_KEY, ORIGIN } from '../helpers/finding-fixtures.js';
 
-/**
- * The `verify` block's two tests inside `fixFindingWorkflow`, with every
- * activity mocked except `readFixChecks`, which is pure: the production test
- * before the fixer, the one regeneration, and the preview test after the PR.
- * Each branch of the handoff's Tasks 2 and 3 is one test here.
- */
-
 const QUEUE = 'steward-heavy';
 const PR = 'https://github.com/mattpyle/mattpyle.com-website/pull/340';
 const PREVIEW = 'https://mattpyle-com-website-abc123-mattpyles-projects.vercel.app';
@@ -54,11 +47,9 @@ const yamlCheck = (check: VerifyCheck) => [
   `    expect: ${JSON.stringify(check.expect)}`,
 ];
 
-/** The defect with its own `verify` key in the frontmatter. */
 const findingWith = (checks: VerifyCheck[]) =>
   DEFECT_FINDING.replace('references: []', ['references: []', 'verify:', ...checks.flatMap(yamlCheck)].join('\n'));
 
-/** The handoff with a non-empty block. */
 const handoffWith = (checks: VerifyCheck[]) =>
   DEFECT_HANDOFF.replace('verify: []', ['verify:', ...checks.flatMap(yamlCheck)].join('\n'));
 
@@ -82,7 +73,6 @@ const RUN: RunFixerResult = {
   timingsMs: { worktree: 1, install: 2, claude: 3, checks: 5, push: 4, total: 15 },
 };
 
-/** Which checks pass, keyed by the check's `expect`, on each origin. */
 type Outcomes = { production: (check: VerifyCheck) => boolean; preview: (check: VerifyCheck) => boolean };
 
 const same = (a: VerifyCheck, b: VerifyCheck) => JSON.stringify(a.expect) === JSON.stringify(b.expect);
@@ -91,7 +81,6 @@ interface Mocks {
   finding?: string;
   handoff?: string;
   outcomes?: Partial<Outcomes>;
-  /** Replaces the scripted check run. */
   runChecks?: (input: RunFindingChecksInput) => Promise<RunFindingChecksResult>;
   regenerate?: (input: GenerateVerifyBlockInput) => Promise<GenerateVerifyBlockResult>;
   preview?: (input: AwaitPreviewDeployInput) => Promise<PreviewDeploy>;
@@ -243,22 +232,15 @@ const FULL_ORDER = [
   'openFixerPr',
 ];
 
-// ---------------------------------------------------------------------------
-// Task 1 and the pass
-// ---------------------------------------------------------------------------
-
 test("the finding's own block is chosen over the handoff's, fails on production, passes on the preview: a ready PR", async () => {
   const { activities, calls, seen } = mockActivities({ finding: findingWith([CHECK_A]), handoff: handoffWith([CHECK_C]) });
   const result = await execute(activities);
 
   assert.deepEqual(calls, FULL_ORDER);
-  // Both tests ran the finding's block, on production first and the preview second.
   assert.deepEqual(seen.checks[0], { key: DEFECT_KEY, checks: [CHECK_A] });
   assert.deepEqual(seen.checks[1], { key: DEFECT_KEY, checks: [CHECK_A], previewOrigin: PREVIEW });
-  // The preview is the PR head's, in the site repository the PR names.
   assert.deepEqual(seen.preview, { repo: 'mattpyle/mattpyle.com-website', sha: 'c-fix-head', environment: 'Preview' });
 
-  // The PR opens with the production test and is updated with the preview's.
   assert.equal(seen.prs[0].site?.preview, null);
   assert.equal(seen.prs[0].site?.production?.[0].pass, false);
   assert.equal(seen.prs[1].site?.preview?.[0].pass, true);
@@ -269,10 +251,6 @@ test("the finding's own block is chosen over the handoff's, fails on production,
   assert.equal(result.verify?.previewOrigin, PREVIEW);
   assert.deepEqual(result.verify?.block, [CHECK_A]);
 });
-
-// ---------------------------------------------------------------------------
-// Task 2: the production test
-// ---------------------------------------------------------------------------
 
 test('a finding check that passes on production is never rewritten: the PR opens as a draft', async () => {
   const { activities, calls, seen } = mockActivities({
@@ -318,7 +296,6 @@ test('a handoff check that passes on production is written again once, told what
     [1, false, 'not as expected'],
     [2, true, 'as expected'],
   ]);
-  // The fixer gets the handoff with the block that stands, and both tests run it.
   assert.equal(seen.run!.handoff, handoffWith([CHECK_B]));
   assert.deepEqual(seen.checks[1].checks, [CHECK_B]);
   assert.deepEqual(seen.checks[2].checks, [CHECK_B]);
@@ -394,10 +371,6 @@ test("a finding's empty block wins over the handoff's checks", async () => {
   assert.deepEqual(result.verify?.block, []);
 });
 
-// ---------------------------------------------------------------------------
-// Task 3: the preview test
-// ---------------------------------------------------------------------------
-
 test('a check that fails on the preview turns the PR into a draft, and is not rewritten', async () => {
   const { activities, calls, seen } = mockActivities({ outcomes: { preview: () => false } });
   const result = await execute(activities);
@@ -454,10 +427,6 @@ test('a worker without the bypass secret is a draft with the reason, and the run
   assert.equal(seen.write!.prUrl, PR, 'the finding was marked fixing before the preview');
   assert.equal(result.draft, true);
 });
-
-// ---------------------------------------------------------------------------
-// The diff review
-// ---------------------------------------------------------------------------
 
 test("the review reads the fixer's diff, base to head, with the finding and the handoff the fixer ran", async () => {
   const { activities, calls, seen } = mockActivities();

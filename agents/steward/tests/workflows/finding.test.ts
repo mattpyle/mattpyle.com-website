@@ -15,12 +15,6 @@ import {
 import type { FindingVerdict } from '../../src/lib/findings.js';
 import type { WriteFindingVerdictInput } from '../../src/activities/findings.js';
 
-/**
- * `findingWorkflow` with its one activity mocked: which verdict source writes,
- * that the first verdict stands, and that the stop point in the input is the
- * only one honoured.
- */
-
 const QUEUE = 'steward-findings';
 
 let env: TestWorkflowEnvironment;
@@ -40,7 +34,6 @@ function mockActivities() {
       writes.push(input);
       return { findingCommitSha: 'c-file', indexCommitSha: 'c-index', commitSha: 'c-index' };
     },
-    // An approved run reads its stop point (STW-645): this site ends at the verdict.
     readFindingSettings: async () => STOPS_AT_VERDICT,
   };
   return { activities, writes };

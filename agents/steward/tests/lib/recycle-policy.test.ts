@@ -10,16 +10,6 @@ import {
   trackActivityExecution,
 } from '../../src/lib/recycle-policy.js';
 
-/**
- * The recycle exists to drop the hosted worker's memory bill, and it is the one
- * feature in this codebase whose failure mode is a worker that exits while
- * somebody's audit is running. These tests hold the four states the decision
- * function distinguishes, and the interceptor's accounting that feeds them.
- *
- * The decision is a pure function of four numbers precisely so this file needs
- * no worker, no clock, and no Temporal.
- */
-
 const NOW = 1_800_000_000_000;
 
 test('a worker that has run no browser activity never recycles', () => {
@@ -70,18 +60,8 @@ test('a browser activity that finished two minutes ago is inside the window: kee
   assert.match(decision.reason, /120s ago/);
 });
 
-/**
- * The rule the standalone fast tier made necessary.
- *
- * Before it, the public `audit_site` tool ran inside the Vercel function and this container saw a
- * fast audit only as part of a deep run. It now serves `auditSiteFast` on its own queue, so a
- * steadily-used endpoint means one every few minutes — and while the idle clock was stamped by any
- * activity's finish, each of those postponed the recycle by five more minutes. A busy week would
- * have held 1.5 GB open indefinitely, which is the exact bill the recycle exists to stop.
- */
 test('fast audits do not postpone a recycle the browser work has already earned', () => {
   const tracker = new ActivityTracker(() => NOW);
-  // What the tracker holds after a browser burst six minutes ago and a fast audit ten seconds ago.
   tracker.start('auditRenderedPage');
   tracker.finish('auditRenderedPage');
   const state = {
@@ -193,18 +173,6 @@ test('a fast audit arms nothing and stamps nothing, in flight or finished', asyn
   });
 });
 
-/**
- * What this holds is the rule the card states as "the recycle is hosted-only".
- * The local worker (`worker.ts`, started by `steward up`) must never exit
- * mid-session, and the only thing stopping a later edit from lifting the policy
- * into the shared worker is that somebody notices. This test notices.
- *
- * It reads `worker.ts` as text and not the hosted entry: `worker-hosted.ts`
- * calls `main()` at module scope, so it cannot be imported, and a test that
- * greps its text checks spelling rather than behaviour. The hosted side of the
- * wiring is the entry point's own `main()`; the policy it consults is covered
- * above.
- */
 const SRC = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'src');
 
 test('the recycle is not wired into the local worker', async () => {

@@ -12,23 +12,12 @@ import {
   findUniformRhythm,
 } from '../../src/lib/tells.js';
 
-/**
- * Every deterministic tell gets a known-positive (must fire, non-zero) and a
- * known-negative (must not fire, zero) input, asserted directly against its
- * own counter rather than eyeballed against a study run. See build-log
- * "deterministic tell counters" entry for why: a tell that reads zero on real
- * content is ambiguous between "genuinely absent" and "the counter is
- * broken" until it has been proven against an input built to trigger it.
- */
-
 test('DETERMINISTIC_TELLS and LLM_JUDGED_TELLS partition all eight categories without overlap or omission', () => {
   const combined = [...DETERMINISTIC_TELLS, ...LLM_JUDGED_TELLS].sort();
   assert.deepEqual(combined, [...TELL_CATEGORIES].sort());
   const overlap = DETERMINISTIC_TELLS.filter((c) => (LLM_JUDGED_TELLS as readonly string[]).includes(c));
   assert.deepEqual(overlap, []);
 });
-
-// --- EM_DASH_DENSITY --------------------------------------------------------
 
 test('EM_DASH_DENSITY fires once per em dash character', () => {
   const findings = findEmDashDensity('This sentence has one em dash — right there.\nAnd two more — here — too.');
@@ -48,8 +37,6 @@ test('EM_DASH_DENSITY ignores em dashes inside fenced code blocks', () => {
   assert.equal(findEmDashDensity(text).length, 0);
 });
 
-// --- STOCK_TRANSITIONS -------------------------------------------------------
-
 test('STOCK_TRANSITIONS fires on the rubric\'s known phrases', () => {
   const text = [
     'Moreover, the results were clear.',
@@ -67,8 +54,6 @@ test('STOCK_TRANSITIONS does not fire on ordinary prose', () => {
   assert.equal(findings.length, 0);
 });
 
-// --- RULE_OF_THREE -----------------------------------------------------------
-
 test('RULE_OF_THREE fires on an explicit "x, y, and z" triad', () => {
   const findings = findRuleOfThree('Read the docs, run the tests, and ship the code.');
   assert.equal(findings.length, 1);
@@ -85,8 +70,6 @@ test('RULE_OF_THREE does not fire on a plain two-item list', () => {
   assert.equal(findings.length, 0);
 });
 
-// --- LIST_INFLATION -----------------------------------------------------------
-
 test('LIST_INFLATION fires on a bullet item long enough and punctuated enough to read as a sentence', () => {
   const text = '- This is a full sentence that really should just be written as flowing prose.';
   const findings = findListInflation(text);
@@ -98,8 +81,6 @@ test('LIST_INFLATION does not fire on a short label-style bullet', () => {
   const text = ['- Fast', '- Type-safe', '- No config'].join('\n');
   assert.equal(findListInflation(text).length, 0);
 });
-
-// --- UNIFORM_RHYTHM -----------------------------------------------------------
 
 test('UNIFORM_RHYTHM fires on 3+ consecutive paragraphs of near-identical shape', () => {
   const text = [
@@ -133,8 +114,6 @@ test('UNIFORM_RHYTHM does not fire on fewer than 3 similar paragraphs', () => {
   ].join('\n');
   assert.equal(findUniformRhythm(text).length, 0);
 });
-
-// --- Aggregation --------------------------------------------------------------
 
 test('computeDeterministicTells runs all five counters and only tags deterministic categories', () => {
   const text = [

@@ -15,16 +15,6 @@ import {
   SafeFetcher,
 } from '../../src/lib/agent-audit/safe-fetch.js';
 
-/**
- * The audit fetcher's behaviour against a real (local) server.
- *
- * The first test is the one the card asks for by name: a target that resolves
- * to a private address is refused **before any connection**, and the assertion
- * is on the server's connection counter, not just on the thrown error. A guard
- * that refuses after opening the socket has already made the request the guard
- * exists to prevent.
- */
-
 interface Mock {
   origin: string;
   host: string;
@@ -67,15 +57,6 @@ interface AddressPair {
   close: () => Promise<void>;
 }
 
-/**
- * Two servers on the same port and different loopback addresses.
- *
- * The port has to match, because a pin carries an address and the URL carries
- * the port: if the two servers differed by port, a connection reaching the wrong
- * one would be impossible for reasons that have nothing to do with pinning and
- * the test would pass without testing anything. Binding the second one can lose
- * a race against an unrelated process taking the port, so it retries.
- */
 async function addressPair(handler: http.RequestListener = (_req, res) => res.end('vetted')): Promise<AddressPair> {
   for (let attempt = 0; ; attempt++) {
     const vetted = await mockServerOn('127.0.0.2', 0, handler);
@@ -97,7 +78,6 @@ async function addressPair(handler: http.RequestListener = (_req, res) => res.en
   }
 }
 
-/** The policy the check tests run under: this one mock host, nothing else. */
 function testPolicy(extra: Record<string, unknown> = {}) {
   return { allowedPrivateHosts: ['127.0.0.1'], ...extra };
 }
@@ -106,7 +86,7 @@ test('a target that resolves to a private address is refused before any connecti
   const mock = await mockServer((_req, res) => res.end('should never be reached'));
   t.after(() => mock.close());
 
-  const fetcher = new SafeFetcher(); // default policy — the guard is on
+  const fetcher = new SafeFetcher();
   await assert.rejects(
     () => fetcher.fetch(`${mock.origin}/`),
     (err: unknown) => err instanceof BlockedTargetError && /private address/.test(err.reason),
@@ -135,9 +115,6 @@ test('non-http schemes and embedded credentials are refused', async () => {
 });
 
 test('a redirect into a blocked address is refused, and the hop is never fetched', async (t) => {
-  // The redirect chain is where a guard that only checks the URL it was given
-  // leaks: the origin is public, and the Location points at the metadata
-  // service. Following redirects by hand is what makes this catchable.
   const mock = await mockServer((_req, res) => {
     res.writeHead(302, { location: 'http://169.254.169.254/latest/meta-data/' });
     res.end();
@@ -196,14 +173,12 @@ test('a redirect loop stops at the cap', async (t) => {
     () => fetcher.fetch(`${mock.origin}/`),
     (err: unknown) => err instanceof BlockedTargetError && /more than 3 redirects/.test(err.reason),
   );
-  // 4 requests: the original plus three followed hops.
   assert.equal(fetcher.requests, 4);
 });
 
 test('an oversized body is truncated rather than buffered whole', async (t) => {
   const mock = await mockServer((_req, res) => {
     res.writeHead(200, { 'content-type': 'text/plain' });
-    // Ten chunks of 100 KB — far past the 1 KB cap this test sets.
     for (let i = 0; i < 10; i++) res.write('x'.repeat(100 * 1024));
     res.end();
   });
@@ -231,9 +206,6 @@ test('the total budget is shared across requests and refuses the next one', asyn
   const mock = await mockServer((_req, res) => res.end('ok'));
   t.after(() => mock.close());
 
-  // Constructed with a deadline already in the past: the budget is anchored on
-  // the timestamp handed to the constructor, which is what lets one audit share
-  // one clock across every check.
   const fetcher = new SafeFetcher(testPolicy({ totalBudgetMs: 1 }), Date.now() - 60_000);
   await assert.rejects(
     () => fetcher.fetch(`${mock.origin}/`),
@@ -243,11 +215,6 @@ test('the total budget is shared across requests and refuses the next one', asyn
 });
 
 test('a name resolving to both a public and a private address is refused whole', async (t) => {
-  // The case the address table alone cannot cover, because it needs DNS to
-  // answer with two records. A resolver that returns one routable address and
-  // one internal one is the attack, not an invitation to connect to the
-  // routable one — and which record `fetch` would actually pick is not this
-  // code's decision to rely on.
   t.mock.method(dns, 'lookup', async () => [
     { address: '93.184.216.34', family: 4 },
     { address: '10.0.0.7', family: 4 },
@@ -262,16 +229,6 @@ test('a name resolving to both a public and a private address is refused whole',
 });
 
 test('an all-public DNS answer is allowed through the same path', async (t) => {
-  // The control for the test above: two records, both routable, and the guard
-  // gets out of the way. Without this, "refuses everything" would also pass.
-  //
-  // The guard is called on its own rather than through `fetch`, and that is a
-  // consequence of pinning. This used to assert that `fetch` got past the guard
-  // and died on a transport error, which worked only because `both-public.test`
-  // does not resolve. Now the connection is pinned to whatever this mock
-  // returns, so the same test would open a real socket to 93.184.216.34 — a
-  // live request to somebody else's server, from a unit test. The property
-  // under test is the guard's verdict, so the guard is what is called.
   t.mock.method(dns, 'lookup', async () => [
     { address: '93.184.216.34', family: 4 },
     { address: '2606:4700::1111', family: 6 },
@@ -280,15 +237,6 @@ test('an all-public DNS answer is allowed through the same path', async (t) => {
 });
 
 test('the connection goes to the address that was vetted, not to a swapped second answer', async (t) => {
-  // DNS rebinding, closed. Two servers on the same port and different loopback
-  // addresses: 127.0.0.2 is what the vetting lookup returns, 127.0.0.1 is what
-  // the resolver answers the *second* time — the answer an unpinned connect
-  // would use, because `net.connect` resolves the name again on its own.
-  //
-  // Loopback on both sides on purpose. The property is "the socket goes to the
-  // address that was judged", and demonstrating it needs two addresses this
-  // test can actually listen on; the exemption covers the classification, and
-  // the pin is what is being measured.
   const pair = await addressPair();
   t.after(() => pair.close());
 
@@ -310,8 +258,6 @@ test('the connection goes to the address that was vetted, not to a swapped secon
 });
 
 test('a swapped answer cannot reach a private address on a redirect hop either', async (t) => {
-  // The same pin, on the hop the fetcher follows by hand. The first hop is
-  // vetted and pinned; so is the second, from its own single lookup.
   const pair = await addressPair((req, res) => {
     if (req.url === '/start') {
       res.writeHead(302, { location: '/moved' });
@@ -336,13 +282,9 @@ test('a swapped answer cannot reach a private address on a redirect hop either',
 });
 
 test('the per-request timer covers the body read, not just the headers', async (t) => {
-  // A server that answers headers instantly and then dribbles forever. Clearing
-  // the timer once `fetch` resolves — which is what this did first — left this
-  // hanging until the process died, past every cap the policy declares.
   const mock = await mockServer((_req, res) => {
     res.writeHead(200, { 'content-type': 'text/plain' });
     res.write('start');
-    // Never ends. The interval keeps the socket alive without finishing.
     const timer = setInterval(() => res.write('.'), 50);
     res.on('close', () => clearInterval(timer));
   });
@@ -364,7 +306,6 @@ test('the per-request timer is capped by whatever is left of the audit budget', 
   });
   t.after(() => mock.close());
 
-  // Per-request allows 30s; the audit has ~500ms left. The shorter one wins.
   const started = Date.now();
   const fetcher = new SafeFetcher(
     testPolicy({ perRequestTimeoutMs: 30_000, totalBudgetMs: 500 }),
@@ -389,22 +330,10 @@ test('the auditor identifies itself', async (t) => {
 });
 
 test('the robots.txt token is the User-Agent product token', () => {
-  // A site owner reads the product token out of an access log and writes it into robots.txt. If the
-  // token the auditor obeys robots under is not the token it sends, that refusal does nothing and
-  // the site owner has no way to tell — the auditor keeps arriving and keeps reporting itself as
-  // allowed. Two constants in two files, so nothing but this holds them together.
   assert.equal(AUDIT_USER_AGENT.split('/')[0], AUDIT_AGENT_TOKEN);
 });
 
 test('one name describes the auditor everywhere it says so', () => {
-  // The report was headed `steward audit-url` until 2026-09-06, which is the CLI verb that
-  // produces a report and not the thing that fetched anybody's site. Harmless while the only
-  // reader was whoever typed the verb, and not harmless once /audit shipped: a stranger finds
-  // `steward-audit` in their access log, follows the URL in the User-Agent, audits their own site,
-  // and reads a footer naming something they have never heard of.
-  //
-  // Asserted on a document `assembleResult` actually produced rather than on the constant, because
-  // the constant being right is not the property that matters — what a report says about itself is.
   const report = assembleResult({
     input: 'example.com',
     origin: 'https://example.com',
@@ -420,22 +349,10 @@ test('one name describes the auditor everywhere it says so', () => {
 });
 
 test('one version describes the auditor everywhere it says so', () => {
-  // The number in the User-Agent, the number stamped on every report, and the number both MCP
-  // servers announce are one auditor's version. They were three different strings for a day after
-  // the 0.2 rename, which sent a reader looking through a report headed 0.1.0 for the 0.2 the wire
-  // had carried. `AUDIT_VERSION` is the source, and the User-Agent interpolates it, so what this
-  // holds is that the interpolation is still there: a hand-edit back to a literal string is exactly
-  // how the drift happened the first time. The site's copies are pinned by
-  // tests/steward-page.test.mjs in the site repo.
   assert.equal(AUDIT_USER_AGENT.split('/')[1].split(' ')[0], AUDIT_VERSION);
   assert.equal(TOOL_VERSION, AUDIT_VERSION);
 });
 
 test('the User-Agent survives being passed to Chrome as a flag', () => {
-  // The deep tier sends the same identity from Lighthouse's browser and axe's,
-  // and `@axe-core/cli` takes its Chrome flags as one `--chrome-options` value
-  // split on `[,;]`. A comma or a semicolon in here — the conventional
-  // `(+url; description)` UA comment has one — reaches Chrome as two mangled
-  // flags, and the audit still finishes, so nothing else would catch it.
   assert.doesNotMatch(AUDIT_USER_AGENT, /[,;]/);
 });

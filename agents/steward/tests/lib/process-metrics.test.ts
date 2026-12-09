@@ -8,12 +8,6 @@ import {
   type ProcessReading,
 } from '../../src/lib/temporal-logger.js';
 
-/**
- * The worker's own memory and CPU, exported through the SDK meter (STW-604).
- * Tested on the sampling function and a fake meter; `Runtime.install` runs once
- * per process in the worker entry points and is not called here.
- */
-
 function reading(over: Partial<ProcessReading> = {}): ProcessReading {
   return { rssBytes: 1000, heapUsedBytes: 400, cpuUserMicros: 0, cpuSystemMicros: 0, ...over };
 }
@@ -55,7 +49,6 @@ test('the sub-millisecond remainder carries to the next sample, so no CPU is los
   assert.equal(first.cpuUserMs, 1);
   const b = reading({ cpuUserMicros: 2500 });
   const second = sampleProcess(b, a, first.carry);
-  // 900 micros since a, plus 600 carried: 1500 micros, so 1 ms with 500 left.
   assert.equal(second.cpuUserMs, 1);
   assert.equal(second.carry.userMicros, 500);
 });
@@ -77,7 +70,6 @@ test('the sampler tags every series, samples at start, then every 60 s, on an un
   const stop = startProcessMetrics(meter, 'hosted', () => reading({ cpuUserMicros: 3000 }));
   try {
     assert.deepEqual(meterTags, [{ worker_kind: 'hosted' }]);
-    // The reading at start.
     assert.deepEqual(
       calls.map((c) => c.metric),
       [

@@ -8,11 +8,6 @@ import {
   TEST_GUARDED_VARIABLES,
 } from '../../src/lib/test-credential-guard.js';
 
-/**
- * The detection decides whether a process loses its credentials, so each signal is pinned
- * here, and so is every production start shape: a false yes would blank a worker's keys.
- */
-
 const shape = (argv1: string, execArgv: string[] = [], env: Record<string, string | undefined> = {}) => ({
   argv: ['node', argv1],
   execArgv,
@@ -37,7 +32,6 @@ test('a worker or CLI start is not a test process', () => {
   for (const script of ['src/worker.ts', 'src/worker-hosted.ts', 'src/cli.ts', 'scripts/steward.mjs', 'src/lib/test-credential-guard.ts', 'latest.ts']) {
     assert.equal(isTestProcess(shape(script, ['--import', 'tsx'], { NODE_ENV: 'production' })), false, script);
   }
-  // Flags that only look like the runner's, an empty context and no script at all.
   assert.equal(isTestProcess(shape('src/worker.ts', ['--test-timeout=1', '--testing'], { NODE_TEST_CONTEXT: '' })), false);
   assert.equal(isTestProcess({ argv: ['node'], execArgv: [], env: {} }), false);
 });
@@ -60,7 +54,6 @@ test('the guard blanks once: a value set after the first call survives the secon
   const env: Record<string, string | undefined> = { NODE_TEST_CONTEXT: 'child-v8' };
   guardTestCredentials(shape('a.test.ts', [], env));
   env.STEWARD_GITHUB_APP_ID = 'fake-app';
-  // The second call stands for `config.ts` after the `--import`, and for a child CLI that inherits the marker.
   assert.equal(guardTestCredentials(shape('src/cli.ts', [], env)), true);
   assert.equal(env.STEWARD_GITHUB_APP_ID, 'fake-app');
 });

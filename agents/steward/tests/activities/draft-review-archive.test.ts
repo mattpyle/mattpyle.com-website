@@ -5,15 +5,6 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 
-/**
- * The archive split: a review of an unpublished post must not be one `git add
- * -A` from public history, and a published post's review must keep landing in
- * the committed dataset exactly as before.
- *
- * Both roots are redirected here through the single `STEWARD_REVIEWS_DIR`
- * override (`DRAFT_REVIEWS_DIR` is derived from it), so nothing this file writes
- * can reach the real archive on either side.
- */
 const tmpRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'steward-split-'));
 const tmpSite = path.join(tmpRoot, 'site');
 process.env.STEWARD_SITE_DIR = tmpSite;
@@ -34,7 +25,6 @@ function report(slug: string, draft: boolean | undefined, mode: ReviewMode = 'ga
     mode,
     ...(draft === undefined ? {} : { draft }),
     file: `src/content/writing/${slug}.md`,
-    // Distinct per slug so the hash-keyed filenames do not collide.
     contentSha256: createHash('sha256').update(slug).digest('hex'),
     reviewedAt: new Date().toISOString(),
     workflowId: 'wf',
@@ -66,8 +56,6 @@ const exists = async (p: string): Promise<boolean> =>
 
 test.after(() => fs.rm(tmpRoot, { recursive: true, force: true }));
 
-// --- routing ---------------------------------------------------------------
-
 test("a draft post's review is archived outside the committed dataset", async () => {
   const result = await archiveReport(report('held-draft', true));
 
@@ -78,8 +66,6 @@ test("a draft post's review is archived outside the committed dataset", async ()
     false,
     'and nothing at all is written under reviews/',
   );
-  // The returned path is still repo-relative and still round-trips, so every
-  // reader (the workflow's `reportPath`, `steward report`) keeps working.
   assert.match(result.latestPath, /held-draft\/latest\.json$/);
   assert.equal((await readLatestReport('writing', 'held-draft'))?.slug, 'held-draft');
 });
@@ -95,20 +81,14 @@ test("a published post's review is archived in reviews/, as before", async () =>
 });
 
 test('a report with no draft flag falls back to the mode, and errs towards holding', async () => {
-  // Every archive written before the flag existed. `gate` refuses anything that
-  // is not `draft: true`, so a gate review is a draft's review by construction.
   assert.equal(reviewIsUnpublished({ draft: undefined, mode: 'gate' }), true);
   assert.equal(reviewIsUnpublished({ draft: undefined, mode: 'audit' }), false);
-  // The flag wins over the mode when both are present: `steward audit` run
-  // against a post that is still a draft is exactly the case the mode misses.
   assert.equal(reviewIsUnpublished({ draft: true, mode: 'audit' }), true);
 
   await archiveReport(report('legacy-gate', undefined));
   assert.equal(await exists(path.join(DRAFT_REVIEWS_DIR, 'writing', 'legacy-gate')), true);
   assert.equal(await exists(path.join(REVIEWS_DIR, 'writing', 'legacy-gate')), false);
 });
-
-// --- promotion -------------------------------------------------------------
 
 test('promoteReviews moves a held review once its post publishes, and not before', async () => {
   await archiveReport(report('shipping-soon', true));
@@ -121,7 +101,6 @@ test('promoteReviews moves a held review once its post publishes, and not before
     true,
   );
 
-  // The post ships: the merge lands and the checkout catches up.
   await writePost('shipping-soon', false);
 
   const second = await promoteReviews();
@@ -140,7 +119,6 @@ test('promoteReviews moves a held review once its post publishes, and not before
     'and the holding directory is gone',
   );
 
-  // Idempotent: a second run finds nothing left to do rather than failing.
   const third = await promoteReviews();
   assert.equal(
     third.promoted.some((p) => p.slug === 'shipping-soon'),

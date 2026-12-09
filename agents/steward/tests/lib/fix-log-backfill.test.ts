@@ -1,9 +1,3 @@
-/**
- * `steward fix-log backfill` against an in-memory GitHub and an injected model: the
- * launch set, the dry run, the commits and the one pull request, the resume from the
- * branch, the slug clash inside one run, `--only`, a failed draft, and the credential
- * check. No network.
- */
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { BACKFILL_BRANCH, BRIEF_PATH, runFixLogBackfill, type BackfillGitHub, type PullRequestFacts } from '../../src/lib/fix-log-backfill.js';
@@ -14,7 +8,7 @@ const SITE = 'mattpyle/mattpyle.com-website';
 const ARGUS = 'mattpyle/argus';
 
 interface World {
-  files: Map<string, string>; // `${repo}@${ref}:${path}`
+  files: Map<string, string>;
   branches: Set<string>;
   prs: Map<number, PullRequestFacts>;
   writes: Array<{ path: string; branch: string }>;
@@ -143,7 +137,6 @@ test('a second run resumes: it skips what the branch holds and reads its titles 
   await runFixLogBackfill(options({ only: new Set(['MP-10']) }), { github: github(w), send: first.send, review: acceptingReviewer().send, print: () => {} });
   assert.equal(w.writes.length, 1);
 
-  // The model offers the first run's title again; the branch's copy makes it a clash.
   const second = scriptedModel([titled('The first finding left a stale line on the page'), reply(GOOD)]);
   const report = await runFixLogBackfill(options(), { github: github(w), send: second.send, review: acceptingReviewer().send, print: () => {} });
   assert.deepEqual(report.existing.sort(), ['MP-10']);
@@ -182,7 +175,6 @@ test('--only limits the run, and a failed draft is listed while the run goes on'
   const only = await runFixLogBackfill(options({ dryRun: true, only: new Set(['MP-11']) }), { github: github(w2), print: () => {} });
   assert.deepEqual(only.wanted, ['MP-11']);
 
-  // `--only` with a full key picks the same finding.
   const slug = THREE.find((f) => f.key === 'MP-11')!.slug;
   const byFull = await runFixLogBackfill(options({ dryRun: true, only: new Set([slug]) }), { github: github(world(THREE)), print: () => {} });
   assert.deepEqual(byFull.wanted, ['MP-11']);
@@ -261,7 +253,6 @@ test('a credential failure stops the run at once and lists the entries not tried
     assert.equal(w.opened.length, 0, 'nothing drafted, no branch head before: no pull request');
   }
 
-  // A refusal that is not a credential (a 400) fails one entry and the run goes on.
   const w = world(findings);
   let first = true;
   const model = scriptedModel([reply(GOOD), reply({ ...GOOD, title: 'The third finding left a stale line on its page' })]);

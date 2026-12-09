@@ -2,11 +2,6 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { FIX_NEXT_STEP, fixOffered, verifyOffered } from '../../src/lib/finding-actions.js';
 
-/**
- * The shared half of `steward finding fix|verify` and the console's buttons, against fakes: the gates
- * the page uses to offer Fix and Verify.
- */
-
 const PR = 'https://github.com/mattpyle/mattpyle.com-website/pull/533';
 
 const defect = { status: 'approved', kind: 'defect' };
@@ -57,7 +52,6 @@ test('Verify is offered for a fixing finding with a PR that is merged, and the P
 });
 
 test('the next step after a fix names the fix child, not an issue for the Action', () => {
-  // Every new attempt starts the fix child (STW-762); no new attempt opens an issue for claude-code-action.
   assert.match(FIX_NEXT_STEP, /fix child/);
   assert.doesNotMatch(FIX_NEXT_STEP, /issue|claude-code-action/i);
 });

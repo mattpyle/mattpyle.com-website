@@ -20,12 +20,6 @@ import {
 } from '../../src/lib/findings.js';
 import { parseFrontmatter } from '../../src/lib/frontmatter.js';
 
-/**
- * The measurement at the approved verdict (STW-589): the section's text, its
- * place in the file and its read-back, and the one-commit write against the
- * fake GitHub.
- */
-
 const SITE = 'mattpyle-com';
 const REPO = 'mattpyle/argus';
 const DIR = `sites/${SITE}/findings`;
@@ -74,7 +68,6 @@ test('the section holds each check in the Verification line shape, and reads bac
       `2. Pass, \`text\` on ${ORIGIN}/scorecard/. Expected: no "100/100 (Fail)". Measured: 0 matches.`,
     ].join('\n'),
   );
-  // The same check lines as the Verification section, so one parser reads both.
   const verification = buildVerificationSection({ ...resolvedAtVerdict([FAIL, PASS]), atVerdict: false });
   assert.ok(verification.includes(text.split('\n')[4]) && verification.includes(text.split('\n')[5]));
 
@@ -113,7 +106,6 @@ test('the status line and the all-pass rule', () => {
   assert.equal(verdictMeasurePassed(measured([PASS])), true);
   assert.equal(verdictMeasurePassed(measured([FAIL, PASS])), false);
   assert.equal(verdictMeasurePassed(unmeasured('no checks')), false);
-  // An empty list passes nothing: "all pass" over zero checks is vacuous.
   assert.equal(verdictMeasurePassed(measured([])), false);
 });
 
@@ -135,7 +127,6 @@ test('the section goes above a Verification section, and a later measurement rep
   assert.ok(later.indexOf('## Measured at the verdict') < later.indexOf('## Verification'));
   assert.doesNotMatch(later, /\n\n\n/, 'no doubled blank lines');
 
-  // With no Verification section it goes at the end, and every other byte stays.
   const plain = setFindingVerdictMeasure(DEFECT_FINDING, measured([FAIL]));
   assert.ok(plain.startsWith(DEFECT_FINDING.trimEnd()));
   assert.ok(plain.endsWith(`${buildVerdictMeasureSection(measured([FAIL]))}\n`));
@@ -157,7 +148,6 @@ test('a failing check writes the section alone, and the finding stays approved',
   assert.equal(parseVerificationSection(text), null);
   assert.equal(parseFindingsIndex(file(gh, INDEX_PATH))[0]?.status, 'approved');
 
-  // A retry of the same write finds it there and writes nothing.
   const again = await writeFindingVerdictMeasure({
     repo: REPO,
     key: DEFECT_KEY,
@@ -205,7 +195,6 @@ test('a finding moved while it was measured refuses with FindingMoved', async ()
     );
     github?.restore();
   }
-  // A re-approval of a finding with an earlier run's section is a new write, not a retry.
   const gh = stage(setFindingVerdictMeasure(DEFECT_FINDING, { ...measured([FAIL]), at: '2026-11-01T00:00:00.000Z' }));
   const written = await writeFindingVerdictMeasure({
     repo: REPO,

@@ -4,8 +4,6 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 
-// Patches are applied under SITE_DIR, and this test writes real files — so it
-// gets a throwaway site root of its own rather than the shared fixtures dir.
 const siteDir = await fs.mkdtemp(path.join(os.tmpdir(), 'steward-patches-'));
 process.env.STEWARD_SITE_DIR = siteDir;
 
@@ -60,10 +58,6 @@ async function readPost(): Promise<string> {
   return fs.readFile(path.join(siteDir, REL), 'utf8');
 }
 
-// ---------------------------------------------------------------------------
-// Exact-match uniqueness — the safety property of the whole patch format.
-// ---------------------------------------------------------------------------
-
 test('1 match: applied', () => {
   const out = applyOne('a damanging result', patch());
   assert.equal(out, 'a damaging result');
@@ -93,14 +87,12 @@ test('2+ matches: the error says it is refusing rather than picking one', () => 
 
 test('countOccurrences counts non-overlapping matches', () => {
   assert.equal(countOccurrences('aaa', 'a'), 3);
-  assert.equal(countOccurrences('aaaa', 'aa'), 2); // non-overlapping
+  assert.equal(countOccurrences('aaaa', 'aa'), 2);
   assert.equal(countOccurrences('abc', 'z'), 0);
   assert.equal(countOccurrences('abc', ''), 0);
 });
 
 test('replacement is literal — $& in newText is inserted, not treated as a backreference', () => {
-  // String.replace(str, str) expands `$&` to the matched text, so a naive
-  // implementation turns this into "AXB". Regression test for a real bug.
   const out = applyOne('cost is X', patch({ oldText: 'X', newText: 'A$&B' }));
   assert.equal(out, 'cost is A$&B');
 });
@@ -110,10 +102,6 @@ test('replacement is literal — $` and $\' and $1 are inserted verbatim too', (
   assert.equal(applyOne('a X b', patch({ oldText: 'X', newText: "$'" })), "a $' b");
   assert.equal(applyOne('a X b', patch({ oldText: 'X', newText: '$1' })), 'a $1 b');
 });
-
-// ---------------------------------------------------------------------------
-// The activity: selection, atomicity, and the resulting hash.
-// ---------------------------------------------------------------------------
 
 test('applies only the patches the human selected, by ID', async () => {
   await writePost('one damanging two refacrtor three');
@@ -125,7 +113,6 @@ test('applies only the patches the human selected, by ID', async () => {
   const result = await applyPatchesActivity({ report: report(patches), patchIds: ['patch-2'] });
 
   assert.deepEqual(result.applied, ['patch-2']);
-  // patch-1 was NOT selected, so its typo must survive untouched.
   assert.equal(await readPost(), 'one damanging two refactor three');
 });
 
@@ -171,8 +158,6 @@ test('a failing patch writes nothing — the set is all-or-nothing', async () =>
     /was not found/,
   );
 
-  // patch-1 would have succeeded on its own. The file must be untouched anyway,
-  // or a half-applied set leaves the post matching neither hash.
   assert.equal(await readPost(), original);
 });
 

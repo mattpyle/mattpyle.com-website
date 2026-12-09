@@ -20,12 +20,6 @@ import {
   type FindingParkStage,
 } from '../../src/lib/findings.js';
 
-/**
- * The `fix` park's parts (STW-760, card STW-756 point 5.6 to 5.8): the stage,
- * the nine kinds and their texts, the refusal of `resume`, and the end text of
- * a rejection that names no pull request. No workflow parks with them yet.
- */
-
 const KEY = 'a-key';
 const SRC = path.join(fileURLToPath(new URL('../../src', import.meta.url)));
 
@@ -110,7 +104,6 @@ test('the park comment of a fix kind does not say a check ran on production', ()
   for (const kind of FIX_PARK_KINDS) {
     const park: Pick<FindingPark, 'kind' | 'stage' | 'reason' | 'moves'> = { kind, stage: 'fix', reason: 'because', moves: parkMoves(KEY, 'fix') };
     const comment = parkComment(park, 'finding/site/a-key');
-    // A cap park did have a pull request, which Steward closed (STW-773): its text says so.
     assert.match(comment, kind === 'fix-recut-cap' ? /fix attempt ended with its pull request closed and no new one/ : /fix attempt ended with no pull request/, kind);
     assert.doesNotMatch(comment, /verified this fix on production/, kind);
   }
@@ -154,7 +147,6 @@ test('only findingWorkflow schedules the notice and the issue close, through pro
   const finding = await fs.readFile(path.join(SRC, 'workflows', 'finding.ts'), 'utf8');
   assert.match(finding, /Pick<typeof findingsActivities, 'openFixNotice'>/);
   assert.match(finding, /Pick<typeof findingsActivities, 'closeFixIssue'>/);
-  // The index does not export them; the proxies are typed from `activities/findings.ts` (record STW-766).
   const index = await fs.readFile(path.join(SRC, 'activities', 'index.ts'), 'utf8');
   assert.doesNotMatch(index, /openFixNotice|closeFixIssue/);
 });

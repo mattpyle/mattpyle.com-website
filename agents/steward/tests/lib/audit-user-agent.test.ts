@@ -8,24 +8,6 @@ import type { AuditRunners } from '../../src/lib/audit-engine.js';
 import { AUDIT_USER_AGENT } from '../../src/lib/agent-audit/safe-fetch.js';
 import type { PageAuditOutcome } from '../../src/lib/scorecard-aggregate.js';
 
-/**
- * One identity, three places.
- *
- * Lighthouse sends requests from two of them — the page it emulates and the
- * browser its own gatherers fetch robots.txt and llms.txt from — and axe's
- * Chrome is the third. Setting fewer than three leaves some of the run
- * arriving as `HeadlessChrome`, which is the bug this covers; it was found on
- * the deep tier by pointing it at a server that logged what it was asked by
- * whom, and `auditUrl` now has to reproduce that wiring for the nightly
- * scorecard.
- *
- * Stub runners rather than a real browser: what is under test is what each
- * tool was asked for, not what Chrome then did with it. To confirm the header
- * actually reaches the wire, point `auditLiveUrl` at a local server that logs
- * every request's `User-Agent`; each one starts with `steward-audit/`.
- */
-
-/** Every option the two tools were handed, captured. */
 function recordingRunners(): {
   runners: AuditRunners;
   axeOpts: Array<Record<string, unknown>>;
@@ -72,8 +54,6 @@ test('auditUrl without a User-Agent leaves both tools at Chrome defaults', async
   assert.equal(lighthouseOpts[0].chromeFlags, undefined);
 });
 
-// config.ts resolves SITE_DIR at import time, so the activity module needs the
-// fixture root the other activity tests use before it is imported.
 process.env.STEWARD_SITE_DIR = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
   '..',
@@ -81,11 +61,6 @@ process.env.STEWARD_SITE_DIR = path.resolve(
 );
 const { auditLiveUrl } = await import('../../src/activities/scorecard.js');
 
-/**
- * The reading-budget fetches, answered here: a fourth place the identity has to
- * reach, since `auditLiveUrl` fetches the page twice more, as HTML and as markdown,
- * beside the two browser tools. Records what each request asked for.
- */
 function recordingFetch(): { fetch: typeof fetch; asked: Array<{ accept: string; ua: string }> } {
   const asked: Array<{ accept: string; ua: string }> = [];
   const impl = (async (_input: string | URL | Request, init?: RequestInit) => {
@@ -111,8 +86,6 @@ test('auditLiveUrl audits as steward-audit', async () => {
   assert.deepEqual(lighthouseOpts[0].flags, { emulatedUserAgent: AUDIT_USER_AGENT });
   assert.match(AUDIT_USER_AGENT, /^steward-audit\//);
 
-  // The two reading-budget fetches carry the same identity, and ask for each
-  // variant by name.
   assert.deepEqual(asked, [
     { accept: 'text/html', ua: AUDIT_USER_AGENT },
     { accept: 'text/markdown', ua: AUDIT_USER_AGENT },
@@ -151,7 +124,6 @@ test('auditLiveUrl carries the Lighthouse version the report stamped', async () 
   assert.ok(outcome.ok);
   assert.equal(outcome.ok && outcome.lighthouseVersion, '13.5.0');
 
-  // A report with no stamp leaves the field off rather than inventing one.
   const bare = (await env.run(() => auditLiveUrl('https://www.mattpyle.com/', { runners, fetch: fetchImpl }))) as PageAuditOutcome;
   assert.ok(bare.ok);
   assert.equal(bare.ok && 'lighthouseVersion' in bare, false);

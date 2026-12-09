@@ -2,15 +2,6 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { classifyAddress, expandIPv6, parseIPv4 } from '../../src/lib/agent-audit/net.js';
 
-/**
- * The address table behind the audit fetcher's SSRF guard.
- *
- * A table test rather than a narrative one, because the failure mode this
- * guards against is a range that is *almost* right: an off-by-one prefix on
- * 172.16/12 leaves half of a private network reachable, and nothing else in the
- * system would notice.
- */
-
 const BLOCKED = [
   ['127.0.0.1', 'loopback'],
   ['127.255.255.254', 'the far end of loopback'],
@@ -66,9 +57,6 @@ for (const [address, why] of ALLOWED) {
 }
 
 test('parseIPv4 rejects the non-decimal octet forms used to bypass checkers', () => {
-  // Historic SSRF bypasses: a parser that accepts these and a checker that does
-  // not agree on what address is being connected to. Refusing them here means
-  // classifyAddress falls through to the "not a recognised IP" refusal.
   for (const bad of ['0177.0.0.1', '0x7f.0.0.1', '127.0.0.01', '127.1', '+1.2.3.4', '1.2.3.256']) {
     assert.equal(parseIPv4(bad), null, `${bad} should not parse as dotted-quad`);
   }

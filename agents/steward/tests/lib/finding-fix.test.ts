@@ -3,8 +3,6 @@ import assert from 'node:assert/strict';
 import { siteAutoFix } from '../../src/activities/findings.js';
 import { approvedNextStep } from '../../src/lib/finding-fix.js';
 
-/** The line `steward finding approve` prints after the verdict, from the site's `auto_fix` flag. */
-
 const KEY = 'ux-more-menu-never-closes--sitewide';
 
 test('on a site with auto_fix, approve says the run measures first and then opens the fix issue', () => {

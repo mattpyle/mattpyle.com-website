@@ -13,17 +13,6 @@ import {
   scorecardRunShape,
 } from '../../src/lib/run-health.js';
 
-/**
- * The alerting rules, which are the whole of the alerting decision: everything
- * downstream of here is one HTTP POST.
- *
- * The two shape rules exist because both of the hosted worker's first-day
- * failures were success-shaped (build-log entry 30, postscript 2), so these
- * tests are written against those two incidents rather than against the general
- * idea of a bad run.
- */
-
-// --- the scorecard's rule ---------------------------------------------------
 
 test('a run where every page was audited is a good shape', () => {
   const shape = scorecardRunShape({
@@ -117,9 +106,6 @@ test('a refused merge on a run with a failed page reports both problems', () => 
 });
 
 test('one failed page out of many is a bad shape — the rule is a count, not a ratio', () => {
-  // The 2026-08-15 incident in miniature: the run completed, the numbers were
-  // published-shaped, and every axe run had failed. A ratio rule would have
-  // called 1-of-23 healthy.
   const pages = Array.from({ length: 23 }, (_, i) => ({
     url: `https://www.mattpyle.com/p${i}/`,
     ok: i !== 7,
@@ -130,10 +116,6 @@ test('one failed page out of many is a bad shape — the rule is a count, not a 
   assert.match(shape.summary, /1 of 23 page\(s\) could not be audited/);
   assert.match(shape.summary, /axe produced no result file/);
 });
-
-// The 2026-09-27 chromedriver outage: every page errored, the run scored the
-// site 0 and opened a run-log PR six nights running. These three pin the split
-// the workflow now makes at step 3, from the alert's side.
 
 test('a run where every page failed is a bad shape that says no run-log PR opened', () => {
   const pages = Array.from({ length: 26 }, (_, i) => ({
@@ -173,13 +155,9 @@ test('a healthy run keeps its summary', () => {
 test('the failure summary names a handful of pages and counts the rest', () => {
   const pages = Array.from({ length: 12 }, (_, i) => ({ url: `https://x.test/${i}`, ok: false }));
   const shape = scorecardRunShape({ pages, decision: 'open-pr', iso: '2026-08-15' });
-  // Bounded because the body is quoted into an email, and twelve URLs is a wall
-  // rather than a message.
   assert.equal(shape.summary.match(/https:\/\/x\.test\//g)?.length, 5);
   assert.match(shape.summary, /and 7 more/);
 });
-
-// --- the deep tier's rule ---------------------------------------------------
 
 test('zero rendered pages from a nonzero sample is a bad shape', () => {
   const shape = deepAuditShape({ origin: 'https://example.test', sampled: 3, rendered: 0 });
@@ -193,14 +171,9 @@ test('one rendered page of three is a good shape — partial coverage is reporte
 });
 
 test('a sample of zero is a good shape', () => {
-  // A site whose robots.txt refuses the auditor, or one with nothing to sample,
-  // legitimately renders nothing and the report says so. Alerting here would
-  // fire on the target's choices rather than on this stack's health.
   const shape = deepAuditShape({ origin: 'https://example.test', sampled: 0, rendered: 0 });
   assert.equal(shape.ok, true);
 });
-
-// --- the recheck rule ---------------------------------------------------------
 
 type RecheckRows = Parameters<typeof recheckShape>[0]['rows'];
 const recheck = (rows: RecheckRows) => ({ site: 'temporal-io', at: '2026-11-09T03:30:00.000Z', rows });
@@ -247,8 +220,6 @@ test('a bad recheck names five findings and counts the rest', () => {
   assert.match(shape.summary, /k0 write failed; k1 write failed; k2 write failed; k3 write failed; k4 write failed, and 2 more\./);
 });
 
-// --- the ping URL -----------------------------------------------------------
-
 test('a healthy signal pings the slug and a failed one pings /fail under it', () => {
   const base = 'https://hc-ping.com/KEY';
   assert.equal(healthPingUrl(base, 'nightly-scorecard', true), `${base}/steward-nightly-scorecard`);
@@ -285,19 +256,6 @@ test('the recheck signal is per site and its slug names the site', () => {
   );
 });
 
-// --- the action-usage rule --------------------------------------------------
-
-/**
- * The threshold rule, and the two bodies it produces.
- *
- * The bodies are asserted as hard as the verdict is, which is unusual for prose
- * and deliberate here. The failing body is the whole of what Matt gets at three
- * in the morning: if it does not name the workflow type, the alert says only
- * that something is wrong and leaves the diagnosis where it started. The healthy
- * body is the record the threshold gets tuned from — the alerting service keeps
- * every ping's body, so a week of them is the dataset, and an OK body that said
- * only "fine" would throw that away one night at a time.
- */
 
 function sample(overrides: Partial<Parameters<typeof actionUsageShape>[0]> = {}) {
   return {
@@ -321,9 +279,6 @@ test('a rate below the threshold is a good shape, and says what it observed', ()
 });
 
 test('a rate exactly at the threshold is still a good shape', () => {
-  // The rule is "above", not "at or above". A boundary that alerts is a
-  // boundary that alerts on the first night the threshold is tuned to the
-  // observed maximum, which is exactly how it will be tuned.
   const shape = actionUsageShape(sample({ foregroundPerSecond: ACTION_RATE_ALERT_PER_SECOND }));
   assert.equal(shape.ok, true);
 });
@@ -347,7 +302,6 @@ test('a failing body names the top three billable rows and no more', () => {
     ],
   });
   const shape = actionUsageShape(busy);
-  // The workflow type is the actionable half: it is what somebody terminates.
   assert.match(shape.summary, /runawayLoop/);
   assert.match(shape.summary, /secondBusiest/);
   assert.match(shape.summary, /thirdBusiest/);
@@ -355,9 +309,6 @@ test('a failing body names the top three billable rows and no more', () => {
 });
 
 test('an idle sample is a good shape that says the minute was idle, not zero', () => {
-  // The difference matters to whoever reads the check's history: "0.00/s" reads
-  // as a measurement and "no series at all" reads as the namespace at rest,
-  // and only one of them is what the endpoint actually reported.
   const shape = actionUsageShape(sample({ foregroundPerSecond: 0, billable: [], idle: true }));
   assert.equal(shape.ok, true);
   assert.match(shape.summary, /idle/);
@@ -374,7 +325,5 @@ test('a sample that could not be taken is a failure that names the reason', () =
   const shape = actionUsageUnavailableShape('steward.acct1', 'the metrics endpoint answered 401');
   assert.equal(shape.ok, false);
   assert.match(shape.summary, /401/);
-  // And says the run itself is fine, because the first instinct on an alert at
-  // 03:42 is that the nightly scorecard broke.
   assert.match(shape.summary, /Nothing else in the run is affected/);
 });

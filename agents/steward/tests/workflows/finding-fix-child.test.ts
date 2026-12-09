@@ -29,26 +29,10 @@ import { workflowBundle } from '../helpers/workflow-bundle.js';
 import { settings, skipVerdictMeasure } from '../helpers/verdict-measure.js';
 import { DEFECT_FINDING, DEFECT_KEY } from '../helpers/finding-fixtures.js';
 
-/**
- * `findingWorkflow` starts the fix child (STW-762, card STW-756 point 5). The
- * real `findingWorkflow` and the real `fixAttemptWorkflow` run on one server,
- * with mocked activities on both queues: `steward-findings` for the run, the
- * child, the base check and Publish, and `steward-fix` for Work.
- *
- * Each test has its own server and awaits at most one thing through the
- * time-skipping client (an `env.sleep`), for the reason
- * `finding-lifecycle.test.ts` gives; everything else goes through a plain
- * client in real time. The two cancel tests run on a real dev server, as the
- * cancel in `fix-attempt.test.ts` does: a cancel reaches Work on a heartbeat's
- * reply, which needs wall time, and the worker's heartbeat throttle is cut to
- * 100 ms from the 48 s that Work's 60-second timeout gives.
- */
-
 const SITE = 'mattpyle-com';
 const SITE_REPO = 'mattpyle/mattpyle.com-website';
 const PR1 = `https://github.com/${SITE_REPO}/pull/601`;
 const PR2 = `https://github.com/${SITE_REPO}/pull/602`;
-/** The pull request Publish opens for each attempt: 601, 602, 603 and on. */
 const prOf = (n: number) => `https://github.com/${SITE_REPO}/pull/${600 + n}`;
 const NOTICE = `https://github.com/${SITE_REPO}/issues/701`;
 const APPROVE = { status: 'approved' as const, reason: 'In the file.', source: 'file' as const, at: '2026-12-05T09:00:00.000Z' };
@@ -81,26 +65,18 @@ const branchOutcome = (n: number): WorkOutcome => ({
   pr: { title: 't', body: 'b' },
 });
 
-/** What Work does on each attempt of the run. The last entry repeats. */
 type Step = 'branch' | 'checks-failed' | 'refused' | 'no-change' | 'agent-failed' | 'publish-refused' | 'fault' | 'hang' | 'base-red';
 
 interface Scene {
   steps: Step[];
-  /** What the settings read answers. */
   now?: FindingSettings;
-  /** The merge wait's answers in order; the last repeats. Absent: the PR stays open. */
   merges?: ('open' | 'closed' | 'conflicting' | 'merged')[];
-  /** How many `writeFindingFix` calls fail first, and with what type. */
   fixWriteFails?: { count: number; type: string };
-  /** The daily read at the fix park fails retryably while this is true. */
   parkReadDown?: boolean;
-  /** `openFixNotice` fails with this type. */
   noticeFails?: string;
-  /** Called when a `writeFindingFix` fails, before it throws: a person decides the file meanwhile. */
   onFixWriteFail?: () => void;
 }
 
-/** The finding file as the mocks hold it: the gate in the base check reads it. */
 function fileData(text: string = DEFECT_FINDING): Record<string, unknown> {
   return { ...(parseFrontmatter(text).data as Record<string, unknown>) };
 }
@@ -131,7 +107,6 @@ function mocks(scene: Scene) {
     readFinding: async () => ({ text: DEFECT_FINDING, sha: 'f1' }),
     readVerifyBlock: async () => ({ handoff: null, hasBlock: false, checks: [], source: 'finding' as const }),
     requestFixSlot: async () => ({ paths: [], dispatched: false }),
-    // The base check: the real gate on the file as it now stands, then a green or red master.
     fixBaseCheck: async (input: FixBaseCheckInput): Promise<FixBaseCheckResult> => {
       if (Context.current().info.attempt === 1) {
         attempt++;
@@ -213,7 +188,6 @@ function mocks(scene: Scene) {
         case 'fault':
           throw ApplicationFailure.nonRetryable('no model key', 'KeyMissing');
         case 'hang': {
-          // The agent's turn: it ends only when a cancel arrives, then Work cleans up.
           const ctx = Context.current();
           const beating = setInterval(() => ctx.heartbeat({ part: 'agent' }), 100);
           try {
@@ -237,7 +211,6 @@ function mocks(scene: Scene) {
   return { findings, fix, calls, childInputs, fixWrites, notices, closes, closeCalls, order, count, file };
 }
 
-/** An input that holds identity only, as a start sends now: the run reads its settings at the verdict. */
 function input(): FindingWorkflowInput {
   return {
     site: SITE,
@@ -312,15 +285,8 @@ async function childStarts(handle: Handle): Promise<number> {
 }
 
 const parkedAtFix = (s: FindingState) => s.step === 'parked' && s.parked?.stage === 'fix';
-/** Parked at `fix` with the notice's outcome known: the park sets its step before the notice call returns. */
 const noticed = (s: FindingState) => parkedAtFix(s) && Boolean(s.parked?.noticeUrl || s.parked?.noticeError);
 
-/**
- * Until the run's history holds `count` one-day timers started after its last
- * child closed: the fix park's daily read, or the wait's, has begun. The park
- * opens its notice, if any, before it starts that timer, so every call the park
- * makes before it waits is on the stubs' records by then.
- */
 async function untilDailyTimers(handle: Handle, count = 1): Promise<void> {
   const deadline = Date.now() + 60_000;
   const closed = new Set([
@@ -344,7 +310,6 @@ async function untilDailyTimers(handle: Handle, count = 1): Promise<void> {
   }
 }
 
-/** Until Work has started: the run names its child just before the start. */
 async function untilWorking(m: { calls: string[] }, handle: Handle): Promise<FindingState> {
   const deadline = Date.now() + 60_000;
   while (!m.calls.includes('fixWork:hang')) {
@@ -353,10 +318,6 @@ async function untilWorking(m: { calls: string[] }, handle: Handle): Promise<Fin
   }
   return await handle.query(findingStateQuery);
 }
-
-// ---------------------------------------------------------------------------
-// The child's result: five fields, never `work` (point 5.4)
-// ---------------------------------------------------------------------------
 
 test('the run keeps five fields of the child result, never work, and every outcome has an ending', () => {
   const secret = 'the agent said something private';
@@ -387,10 +348,6 @@ test('the run keeps five fields of the child result, never work, and every outco
   assert.deepEqual(pr, { kind: 'pull-request', prUrl: PR1, branch: 'b', summary: `pull-request on abcdef1: ${PR1}` });
 });
 
-// ---------------------------------------------------------------------------
-// A pull request: every step an Action pull request takes (point 5.4)
-// ---------------------------------------------------------------------------
-
 test('a child that returns a pull request records the marker, writes fixing with the PR, and takes the preview test to the merge wait', async () => {
   const { m, out } = await run({ steps: ['branch'] }, async (_m, handle) => {
     const s = await until(handle, (x) => x.step === 'waiting-merge', 'the merge wait');
@@ -402,7 +359,6 @@ test('a child that returns a pull request records the marker, writes fixing with
   assert.equal(out.s.issueUrl, null);
   assert.match(out.s.fixWorkflowId ?? '', /^fix-attempt\/mattpyle-com\/content-perfect-score-labelled-fail--scorecard\/\d{4}-\d{2}-\d{2}T\d{6}Z-1$/);
   assert.equal(out.s.fixResult, `pull-request on greensh: ${PR1}`);
-  // The preview test ran: this finding has no checks, so it was skipped with its line.
   assert.ok(out.s.previewResult, 'the preview test ran');
   assert.equal(m.fixWrites.length, 1);
   assert.equal(m.fixWrites[0]!.prUrl, PR1);
@@ -417,13 +373,8 @@ test('a child that returns a pull request records the marker, writes fixing with
   assert.equal(child?.taskQueue?.name, QUEUE_FINDINGS);
   assert.equal(child?.parentClosePolicy, proto.temporal.api.enums.v1.ParentClosePolicy.PARENT_CLOSE_POLICY_REQUEST_CANCEL);
   assert.equal(child?.workflowId, out.s.fixWorkflowId);
-  // The state holds the one-line summary, never Work's record.
   assert.ok(!JSON.stringify(out.s).includes('claude-test'));
 });
-
-// ---------------------------------------------------------------------------
-// A pull request closed unmerged waits for a person; a conflict re-cuts (point 5.5)
-// ---------------------------------------------------------------------------
 
 test('a conflict re-cut passes the closed pull request as afterPr and earlier, and the real gate accepts it', async () => {
   const { m, out } = await run({ steps: ['branch'], merges: ['conflicting', 'open'] }, async (_m, handle) => {
@@ -438,14 +389,12 @@ test('a conflict re-cut passes the closed pull request as afterPr and earlier, a
   assert.equal(m.fixWrites.length, 2);
   assert.equal(m.fixWrites[1]!.earlier?.prUrl, PR1, 'the record names the closed PR as earlier');
   assert.match(m.fixWrites[1]!.earlier?.note ?? '', /conflicted with master and was closed/);
-  // Without `afterPr` the same gate refuses the re-cut: the file says fixing with PR1.
   const fixing = { ...fileData(), status: 'fixing', links: { pr: PR1 } };
   assert.match(fixGateRefusal({ key: DEFECT_KEY, loop: true }, { data: fixing, text: DEFECT_FINDING }) ?? '', /does not go to the fixer/);
   assert.equal(fixGateRefusal({ key: DEFECT_KEY, loop: true, afterPr: PR1 }, { data: fixing, text: DEFECT_FINDING }), null);
 });
 
 test('the third conflict for one word closes the PR with the cap, writes the finding back and parks; request-fix passes the real gate and counts again (STW-773)', async () => {
-  // Conflicts on attempts 1, 2 and 3 (two re-cuts, then the cap); the person's attempt 4 conflicts once and re-cuts.
   const { m, out } = await run({ steps: ['branch'], merges: ['conflicting', 'conflicting', 'conflicting', 'conflicting', 'open'] }, async (_m, handle) => {
     const parked = await until(handle, noticed, 'the cap park and its notice');
     const starts = await childStarts(handle);
@@ -454,7 +403,6 @@ test('the third conflict for one word closes the PR with the cap, writes the fin
     await handle.terminate('test over');
     return { parked, starts, answer, s };
   });
-  // Two re-cuts, then the cap: three paid children, never a fourth by itself.
   assert.equal(out.starts, 3);
   assert.deepEqual(m.closeCalls.slice(0, 3), [
     { prUrl: prOf(1), mode: 'recut' },
@@ -468,11 +416,9 @@ test('the third conflict for one word closes the PR with the cap, writes the fin
   for (const n of [1, 2, 3]) assert.ok(out.parked.parked?.reason.includes(prOf(n)), `the reason names ${prOf(n)}`);
   assert.equal(m.notices[0]!.kind, 'fix-recut-cap');
   assert.equal(m.notices.length, 1, 'one notice');
-  // The re-cuts are numbered at the conflict.
   assert.match(m.fixWrites[1]!.earlier?.note ?? '', /re-cut 1 of 2\.$/);
   assert.match(m.fixWrites[2]!.earlier?.note ?? '', /re-cut 2 of 2\.$/);
   assert.equal(m.fixWrites[2]!.earlier?.prUrl, prOf(2));
-  // The write-back ran once for the cap; the real gate then accepts the person's attempt with no afterPr.
   assert.equal(m.count('writeFindingReturned'), 1);
   const closeAt = m.calls.flatMap((c, i) => (c === 'closeConflictingFixPr' ? [i] : []));
   assert.ok(m.calls.indexOf('writeFindingReturned') > closeAt[2]!, 'the third close came first');
@@ -482,7 +428,6 @@ test('the third conflict for one word closes the PR with the cap, writes the fin
   assert.equal(m.childInputs[3]!.afterPr, undefined, 'a request-fix after the cap names no closed PR');
   assert.equal(m.fixWrites[3]!.prUrl, prOf(4));
   assert.equal(m.fixWrites[3]!.earlier, undefined, 'a person\'s word is not a re-cut');
-  // A person's word starts the count again: attempt 4 conflicts and is re-cut, not capped.
   assert.deepEqual(m.closeCalls[3], { prUrl: prOf(4), mode: 'recut' });
   assert.equal(m.childInputs[4]!.afterPr, prOf(4));
   assert.match(m.fixWrites[4]!.earlier?.note ?? '', /re-cut 1 of 2\.$/, 'the count restarted at the person\'s word');
@@ -493,7 +438,6 @@ test('closed unmerged: no second child starts by itself in two days', async () =
   const { m, out } = await run({ steps: ['branch'], merges: ['closed'] }, async (_m, handle) => {
     const s = await until(handle, (x) => x.step === 'waiting-fix' && x.fixClosedUnmerged === true, 'the wait after the close');
     await env.sleep('2 days');
-    // Two days hold two daily reads; each starts the next day's timer once it has answered.
     await untilDailyTimers(handle, 3);
     const after = await handle.query(findingStateQuery);
     const starts = await childStarts(handle);
@@ -505,10 +449,6 @@ test('closed unmerged: no second child starts by itself in two days', async () =
   assert.equal(out.after.fixAttempts, 1);
   assert.ok(m.count('readFindingSettings') >= 3, 'the wait reads the settings once a day');
 });
-
-// ---------------------------------------------------------------------------
-// The record park (point 5.2)
-// ---------------------------------------------------------------------------
 
 test('a failed writeFindingFix parks at record, refuses request-fix, and resume writes again and goes on to the preview test', async () => {
   const { m, out } = await run({ steps: ['branch'], fixWriteFails: { count: 1, type: 'FindingMalformed' } }, async (_m, handle) => {
@@ -533,7 +473,6 @@ test('a failed writeFindingFix parks at record, refuses request-fix, and resume 
 
 test('a writeFindingFix that meets FindingMoved on a decided file ends closed, and the note names the open pull request', async () => {
   const scene: Scene = { steps: ['branch'], fixWriteFails: { count: 1, type: 'FindingMoved' } };
-  // The decided-elsewhere read answers resolved.
   scene.onFixWriteFail = () => (scene.now = settings({ autoFix: true, status: 'resolved' }));
   const { out } = await run(scene, async (_m, handle) => {
     return await env.client.workflow.getHandle<typeof findingWorkflow>(handle.workflowId).result();
@@ -542,10 +481,6 @@ test('a writeFindingFix that meets FindingMoved on a decided file ends closed, a
   assert.equal(result.outcome, 'closed');
   assert.ok((result.note ?? '').includes(PR1), `the note names the open pull request: ${result.note}`);
 });
-
-// ---------------------------------------------------------------------------
-// Every ending without a pull request parks at `fix` (points 5.2, 5.6 to 5.8)
-// ---------------------------------------------------------------------------
 
 test('a fix park issues no command from the shared catch: the notice is the first activity after the child', async () => {
   const { m, out } = await run({ steps: ['fault'] }, async (_m, handle) => {
@@ -584,7 +519,6 @@ for (const { step, kind, label } of endings) {
       const s = await until(handle, parkedAtFix, 'the fix park');
       const before = mm.count('readFindingSettings');
       await env.sleep('2 days');
-      // The second daily read can land a moment after the skip: wait for it, then count.
       const deadline = Date.now() + 20_000;
       while (mm.count('readFindingSettings') < before + 2 && Date.now() < deadline) await new Promise((r) => setTimeout(r, 50));
       const after = await handle.query(findingStateQuery);
@@ -603,8 +537,6 @@ for (const { step, kind, label } of endings) {
 }
 
 test('a terminated child parks with fix-failed and one notice, and starts no second child', { timeout: 120_000 }, async () => {
-  // On a real dev server, as the cancels below: a termination of a running child needs wall time.
-  // The two days are held by the endings above, which share this park.
   const local = await createLocalEnv();
   try {
     const plain = new Client({ connection: local.connection, namespace: local.namespace });
@@ -614,7 +546,6 @@ test('a terminated child parks with fix-failed and one notice, and starts no sec
         const running = await untilWorking(mm, handle);
         await plain.workflow.getHandle(running.fixWorkflowId!).terminate('a person ended it');
         const s = await until(handle, noticed, 'the fix park and its notice');
-        // The park has begun to wait: any start it would make by itself would come before this timer.
         await untilDailyTimers(handle);
         const starts = await childStarts(handle);
         await handle.terminate('test over');
@@ -680,8 +611,6 @@ test('the fix park closes the run when the daily read finds the file decided', a
   assert.match(result.note ?? '', /Closed at its fix park: the finding file says resolved\. Its notice .*issues\/701/);
 });
 
-// R4: a fix park holds no PR, though an earlier attempt's PR is still in `state.prUrl`.
-// Attempt 1's PR closes unmerged; attempt 2 parks at fix; each ending names no PR.
 for (const how of ['the daily close', 'a rejection'] as const) {
   test(`a fix park after an earlier attempt's PR ends by ${how} with no PR in the result`, async () => {
     const scene: Scene = { steps: ['branch', 'no-change'], merges: ['closed'] };
@@ -715,10 +644,6 @@ test('a notice that cannot be opened is kept as the park error, and the park wai
   assert.equal(out.parked?.noticeUrl ?? null, null);
 });
 
-// ---------------------------------------------------------------------------
-// Cancel (point 5.9), on a real dev server
-// ---------------------------------------------------------------------------
-
 test('a cancel of the child alone parks the run with fix-cancelled and no notice', { timeout: 120_000 }, async () => {
   const local = await createLocalEnv();
   try {
@@ -729,7 +654,6 @@ test('a cancel of the child alone parks the run with fix-cancelled and no notice
         const running = await untilWorking(mm, handle);
         await plain.workflow.getHandle(running.fixWorkflowId!).cancel();
         const s = await until(handle, parkedAtFix, 'the fix park');
-        // The park has decided on its notice (none) and begun to wait, so `notices` is final.
         await untilDailyTimers(handle);
         const starts = await childStarts(handle);
         await handle.terminate('test over');

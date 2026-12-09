@@ -1,10 +1,5 @@
 import { generateKeyPairSync, sign } from 'node:crypto';
 
-/**
- * A one-day self-signed certificate for one DNS name, made in memory so that no
- * private key is ever committed. Node has no certificate builder, so this writes
- * the few DER structures one needs (RFC 5280, section 4.1).
- */
 export function selfSignedCert(host: string): { key: string; cert: string } {
   const { publicKey, privateKey } = generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
 

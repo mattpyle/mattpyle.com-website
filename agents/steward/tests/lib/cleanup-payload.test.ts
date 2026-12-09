@@ -11,19 +11,6 @@ import { cleanupPublishedTwin, type CleanupResult } from '../../src/lib/cleanup.
 
 const exec = promisify(execFile);
 
-/**
- * `steward cleanup` against a post that travelled with more than its markdown.
- *
- * The failure this covers: before 2026-09-04 the publish commit carried one
- * file, so cleanup only ever had one twin to remove. Now the same commit
- * carries the asset folder, the `public/` files and the dictionary, and every
- * one of them is in the incoming merge's way in the author's checkout — `git pull` refuses on the first one it
- * would overwrite, which is the hero image, not the post.
- *
- * A real throwaway origin and clone, for the same reason `cleanup.test.ts` uses
- * them: the behaviour is git's.
- */
-
 const POST = 'src/content/writing/temp-post.md';
 const SLUG = 'temp-post';
 const HERO = 'src/assets/writing/temp-post/hero.png';
@@ -61,11 +48,6 @@ async function write(root: string, rel: string, body: string) {
   await fs.writeFile(abs, body, 'utf8');
 }
 
-/**
- * A bare origin whose tip carries the published post *and its payload*, and a
- * clone one commit behind it holding untracked twins of all of it plus the
- * locally-edited dictionary a `dict-add` left behind.
- */
 async function makeFixture(): Promise<void> {
   base = await fs.mkdtemp(path.join(os.tmpdir(), 'steward-cleanup-payload-'));
   origin = path.join(base, 'origin.git');
@@ -86,8 +68,6 @@ async function makeFixture(): Promise<void> {
   await git(repo, 'config', 'user.email', 'test@example.com');
   await git(repo, 'config', 'user.name', 'Test');
 
-  // The publish commit, as it looks since the payload change: the post, its
-  // asset, its public file and the dictionary the review's `dict-add` touched.
   await git(seed, 'remote', 'add', 'origin', origin);
   await write(seed, POST, PUBLISHED);
   await write(seed, HERO, HERO_BYTES);
@@ -97,8 +77,6 @@ async function makeFixture(): Promise<void> {
   await git(seed, 'commit', '-m', 'chore(steward): publish temp-post');
   await git(seed, 'push', 'origin', 'master');
 
-  // The author's checkout: the draft and its assets untracked, the dictionary
-  // tracked and edited by `dict-add`.
   await write(repo, POST, DRAFT);
   await write(repo, HERO, HERO_BYTES);
   await write(repo, VIDEO, VIDEO_BYTES);
@@ -110,7 +88,6 @@ function run() {
   return cleanupPublishedTwin({ repoDir: repo, relPath: POST, slug: SLUG, reviewedSha256: reviewedSha });
 }
 
-/** File contents with line endings normalised to LF. */
 async function read(rel: string): Promise<string> {
   return (await fs.readFile(path.join(repo, rel), 'utf8')).replace(/\r\n/g, '\n');
 }
@@ -136,9 +113,6 @@ test('removes every untracked twin the publish carried, then fast-forwards', asy
   assert.deepEqual(result.companionsRestored, [DICTIONARY]);
   assert.equal(result.pulled, true);
 
-  // Origin's copies are what is on disk afterwards, and nothing is left dirty.
-  // Line endings are normalised because this machine checks out with
-  // `core.autocrlf`, which is the checkout's business rather than cleanup's.
   assert.equal(await read(POST), PUBLISHED);
   assert.equal(await read(HERO), HERO_BYTES);
   assert.equal(await read(DICTIONARY), DICT_AFTER);
@@ -146,8 +120,6 @@ test('removes every untracked twin the publish carried, then fast-forwards', asy
 });
 
 test('without the companion sweep the fast-forward would have refused', async () => {
-  // The claim the sweep rests on, asserted rather than assumed: git will not
-  // move past an untracked file the incoming commit also adds.
   await assert.rejects(
     () => exec('git', ['pull', '--ff-only', 'origin', 'master'], { cwd: repo }),
     /would be overwritten|local changes/i,
@@ -160,14 +132,11 @@ test('refuses when a companion on disk differs from the published copy', async (
   const r = refusal(await run());
   assert.equal(r.guard, 'lossless');
   assert.match(r.why, /hero\.png/);
-  // Nothing was touched: a refusal never half-acts.
   assert.equal(await read(POST), DRAFT);
   assert.equal(await fs.readFile(path.join(repo, HERO), 'utf8'), 'edited-after-the-publish\n');
 });
 
 test('a companion origin does not carry is left where it is', async () => {
-  // A `public/` file the author added but the publish never picked up: it is not
-  // in the merge's way, so cleanup has no business deleting it.
   const extra = 'public/video/unpublished.mp4';
   await write(repo, extra, 'unpublished\n');
   await write(repo, POST, DRAFT.replace('<Video src="/video/demo.mp4" />', '<Video src="/video/demo.mp4" poster="/video/unpublished.mp4" />'));

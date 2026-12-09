@@ -4,14 +4,6 @@ import fs from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { Worker, bundleWorkflowCode } from '@temporalio/worker';
 
-/**
- * STW-610: the public-audit role bundles `src/workflows/public-audit.ts`, not
- * `index.ts`. This replays the audit fixture against that narrow bundle, so a
- * later change to the entry cannot break replay of an `auditSiteWorkflow` run
- * unnoticed, and checks that the bundle holds no other workflow. The fixture is
- * the one `replay.test.ts` records (`stage3-audit-site-fanout.json`).
- */
-
 const entry = fileURLToPath(new URL('../../src/workflows/public-audit.ts', import.meta.url));
 const history = fileURLToPath(new URL('../fixtures/histories/stage3-audit-site-fanout.json', import.meta.url));
 

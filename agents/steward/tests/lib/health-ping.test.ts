@@ -3,22 +3,12 @@ import assert from 'node:assert/strict';
 import http from 'node:http';
 import { sendHealthPing } from '../../src/lib/health-ping.js';
 
-/**
- * The transport, against a real loopback server rather than a stubbed `fetch`.
- *
- * The properties under test are all about what happens when the *other side*
- * misbehaves — a 500, a 404, a socket that never answers — and a stubbed fetch
- * would be a test of the stub. A server on 127.0.0.1 costs milliseconds and
- * exercises the actual request.
- */
-
 interface Received {
   url: string;
   body: string;
   contentType: string | undefined;
 }
 
-/** A one-shot server whose responses the test controls per request. */
 async function withServer(
   respond: (n: number, res: http.ServerResponse) => void,
   run: (base: string, received: Received[]) => Promise<void>,
@@ -57,8 +47,6 @@ test('a healthy signal posts the summary to the check slug', async () => {
       const outcome = await sendHealthPing('nightly-scorecard', OK_SHAPE, base);
       assert.deepEqual(outcome, { signal: 'nightly-scorecard', ok: true, sent: true });
       assert.equal(received[0].url, '/pingkey/steward-nightly-scorecard');
-      // The body is what the service quotes into the notification email, so it
-      // is the alert a human reads — not a log line.
       assert.equal(received[0].body, 'all good');
       assert.match(received[0].contentType ?? '', /text\/plain/);
     },
@@ -105,15 +93,12 @@ test('a 404 is not retried — a missing check is configuration, not an outage',
       assert.equal(outcome.sent, false);
       assert.equal(received.length, 1);
       assert.match(outcome.reason ?? '', /404/);
-      // Names the slug, because the fix is to create a check with that name.
       assert.match(outcome.reason ?? '', /steward-run-shape/);
     },
   );
 });
 
 test('a dead service is reported, never thrown', async () => {
-  // The load-bearing property: a monitoring outage must not fail a run that
-  // measured the site correctly. Port 1 on loopback refuses immediately.
   const outcome = await sendHealthPing('run-shape', BAD_SHAPE, 'http://127.0.0.1:1/key');
   assert.equal(outcome.sent, false);
   assert.ok(outcome.reason);
@@ -142,10 +127,6 @@ test('a non-http scheme is refused', async () => {
 });
 
 test('the action-usage signal resolves to its own check slug', async () => {
-  // A new signal costs a row in `HEALTH_CHECK_SLUGS` and no new configuration,
-  // which is the property that design was chosen for — but the check still has
-  // to exist under that exact name at the service, or every ping 404s. This is
-  // the assertion that pins the name the check was created under.
   await withServer(
     (_n, res) => res.end('OK'),
     async (base, received) => {

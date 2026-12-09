@@ -8,20 +8,6 @@ import {
   type VerdictRecorded,
 } from '../../../src/workflows/finding.js';
 
-/**
- * A stand-in for `findingWorkflow` that answers the verdict gate's names, the
- * `record-verdict` Update, the `verdict` signal and the `state` query, and
- * records every payload it receives. `tests/console/verdict-shared.test.ts`
- * sends one verdict from the CLI and one from the console to it and compares
- * the two.
- *
- * It stays open after the verdict, as a `resolved` run does.
- *
- * {@link verdictStubBeforeUpdateWorkflow} is the same run as a worker from
- * before STW-636 serves it: the signal and the query, and no Update handler.
- * `tests/lib/finding-verdict.test.ts` sends it a verdict.
- */
-
 export const receivedVerdictsQuery = wf.defineQuery<FindingVerdict[]>('received-verdicts');
 
 export const STUB_COMMIT = 'stub-commit-sha';

@@ -4,14 +4,6 @@ import type { WorkflowHandle } from '@temporalio/client';
 import { followFix, type FixRequested } from '../../src/lib/finding-fix.js';
 import type { FindingState } from '../../src/workflows/finding.js';
 
-/**
- * `steward finding fix` while `writeFindingFix` retries (STW-689). The run
- * holds the attempt's PR at `fixing` before its record is written, which can
- * take days in an outage (STW-680). `followFix` returns that PR at once, says
- * its record is being written, and never takes the last attempt's PR for it.
- * A fake handle answers the `state` query from a list, one state per poll.
- */
-
 const ISSUE = 'https://github.com/mattpyle/mattpyle.com-website/issues/102';
 const OLD_PR = 'https://github.com/mattpyle/mattpyle.com-website/pull/401';
 const NEW_PR = 'https://github.com/mattpyle/mattpyle.com-website/pull/402';
@@ -42,8 +34,6 @@ test("the last attempt's PR at fixing is not this attempt's: the follow waits, a
   );
 });
 
-// STW-762: the fix child can wait three days on a red master. At the wait's
-// end with this attempt's child still at work, the follow says so as a state.
 const CHILD = 'fix-attempt/mattpyle-com/k/2026-12-06T081551Z-2';
 
 test("this attempt's child still at work at the wait's end is a state, not a failure, and names the child", async () => {

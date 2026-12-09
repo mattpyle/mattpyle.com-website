@@ -1,9 +1,3 @@
-/**
- * Steward's spell check of a fix log entry (`src/lib/fix-log-spelling.ts`) against CI's
- * `Spell check (cspell)`: the site's real `cspell.json` and `cspell.shared.yaml`, the
- * site's `cspell` command run once, and the engine version the lockfile gives each. Then
- * the configurations that cannot load in the checker's empty folder.
- */
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -19,7 +13,6 @@ const ROOT = fileURLToPath(new URL('../../../../', import.meta.url));
 const rootText = (file: string): string => fs.readFileSync(path.join(ROOT, file), 'utf8');
 const real = (): SpellingConfig => ({ config: rootText(SPELLING_CONFIG_PATH), words: rootText(SPELLING_WORDS_PATH) });
 
-/** An entry with `sentence` as its story. The `measured` and `before` words are ones the site's override ignores. */
 const entry = (sentence: string): string =>
   `---\nkey: MP-950\ntitle: The headline counted checks\nmeasures:\n  - label: Checks counted\n    before: zzbefore\n    after: none\nchecks:\n  - passed: true\n    measured: zzmeasured\n---\n\n${sentence}\n`;
 

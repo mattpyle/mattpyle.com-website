@@ -15,12 +15,6 @@ import {
 import { parseFindingBody } from '../../src/lib/findings.js';
 import { DEFECT_FINDING } from '../helpers/finding-fixtures.js';
 
-/**
- * The dispatcher's pure rules: which paths a cause names, and who is granted
- * when. The workflow only carries these out, so the grant order is tested here
- * in full and only its wiring in `tests/workflows/fix-dispatch.test.ts`.
- */
-
 const AT = '2026-10-30T20:00:00.000Z';
 
 function request(key: string, paths: string[], ticket = 1): SlotRequest {
@@ -34,10 +28,6 @@ function empty(): DispatchState {
 test('the dispatcher is one per site', () => {
   assert.equal(dispatchWorkflowId('mattpyle-com'), 'dispatch/mattpyle-com');
 });
-
-// ---------------------------------------------------------------------------
-// causePaths
-// ---------------------------------------------------------------------------
 
 test("the fixtures' defect names one source file, with its line suffix stripped", () => {
   assert.deepEqual(causePaths(parseFindingBody(DEFECT_FINDING).cause), ['agents/steward/src/workflows/scorecard-audit.ts']);
@@ -64,18 +54,18 @@ test('a route file with brackets is a path; duplicates collapse and the list is 
 
 test('tokens that are not repository files are left out', () => {
   const cause = [
-    '`/changelog`', // a URL path
+    '`/changelog`',
     '`/changelog/rss.xml`',
-    '`src/`', // a directory
-    '`Layout.astro`', // no slash
-    '`@astrojs/rss`', // a package
-    '`text/html`', // a MIME type: two segments, no extension
+    '`src/`',
+    '`Layout.astro`',
+    '`@astrojs/rss`',
+    '`text/html`',
     '`cmd/gen-docs`',
-    '`github.com/mattpyle/mattpyle.com-website`', // a host
-    '`docs/develop/java/*.mdx`', // a glob
-    '`gtag/js?id=G-1`', // a query string
-    '`${base}/projects/`', // a template
-    '`grep -rln "x" src/pages`', // a command
+    '`github.com/mattpyle/mattpyle.com-website`',
+    '`docs/develop/java/*.mdx`',
+    '`gtag/js?id=G-1`',
+    '`${base}/projects/`',
+    '`grep -rln "x" src/pages`',
     '`.prose h2/h3`',
     '`blob/main/...#L<n>`',
   ].join(', ');
@@ -87,10 +77,6 @@ test('no cause, or a cause with no backticks, is an empty list', () => {
   assert.deepEqual(causePaths(undefined), []);
   assert.deepEqual(causePaths('the footer never renders the date'), []);
 });
-
-// ---------------------------------------------------------------------------
-// Requests, releases and grants
-// ---------------------------------------------------------------------------
 
 test('a first request is granted at once', () => {
   const state = empty();
@@ -186,10 +172,6 @@ test('the sweep drops every entry of a run that no longer runs', () => {
   assert.deepEqual(ended, ['finding/mattpyle-com/a', 'finding/mattpyle-com/b']);
   assert.deepEqual(planGrants(state, AT).map((e) => e.key), ['c']);
 });
-
-// ---------------------------------------------------------------------------
-// The status line
-// ---------------------------------------------------------------------------
 
 test('the status line names the path and the fix it waits behind', () => {
   const state = empty();

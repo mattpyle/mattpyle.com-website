@@ -7,12 +7,6 @@ import {
   valeSeverityToVerdict,
 } from '../../src/activities/vale.js';
 
-/**
- * Canned Vale output, copied verbatim from a real `vale --output=JSON` run
- * (v3.15.1, Windows) rather than hand-written to match the parser. Note the
- * backslash-separated key and the `Action`/`Span` fields the mapping ignores —
- * both are real, and both are the kind of thing a hand-written fixture omits.
- */
 const CANNED = {
   'tests\\fixtures\\posts\\known-good.md': [
     {
@@ -70,8 +64,6 @@ test('maps alerts to findings, ordered error → warning → suggestion', () => 
 test('every Vale finding is a flag — prose linting never blocks (design rule 1)', () => {
   const findings = valeAlertsToFindings(ValeOutput.parse(CANNED), 'x.md');
   assert.ok(findings.every((f) => f.severity === 'flag'));
-  // Explicitly including the `error` severity, which is the tempting one to
-  // promote to `block`.
   assert.equal(valeSeverityToVerdict('error'), 'flag');
   assert.equal(valeSeverityToVerdict('warning'), 'flag');
   assert.equal(valeSeverityToVerdict('suggestion'), 'flag');
@@ -83,8 +75,6 @@ test('carries the rule name, file, line and match into the finding', () => {
   assert.equal(first.file, 'src/content/writing/x.md');
   assert.equal(first.line, 7);
   assert.equal(first.excerpt, 'teh');
-  // The rule name is what you paste into .vale.ini to silence it, so it has to
-  // survive into the message the human reads.
   assert.match(first.message, /Vale\.Spelling/);
   assert.match(first.message, /Did you really mean 'teh'\?/);
 });

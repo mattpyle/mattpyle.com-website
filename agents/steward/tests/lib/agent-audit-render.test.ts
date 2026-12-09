@@ -11,19 +11,8 @@ import {
   type CheckResult,
 } from '../../src/lib/agent-audit/result.js';
 
-/**
- * Written as escape sequences, never as literal bytes: a source file with a raw
- * ESC in it is binary to git and unreadable in a diff.
- */
 const ESC = '\u001b';
 const ANSI_RED = `${ESC}[31m`;
-
-/**
- * The markdown summary is a pure function of the canonical result, so it is
- * tested against a hand-written result document rather than a live audit. That
- * is the property worth protecting: anything the summary can say, the JSON
- * already carries.
- */
 
 function check(partial: Partial<CheckResult> & Pick<CheckResult, 'id'>): CheckResult {
   return {
@@ -61,9 +50,6 @@ test('the summary leads with the target, the date and the cost', () => {
 });
 
 test('the header carries the User-Agent the audit was sent under, when the document has one', () => {
-  // The report is what a site owner reads after finding the traffic, so the string they have to
-  // match in a log or name in robots.txt belongs in it. A document written before `tool.userAgent`
-  // existed is still valid and simply has no such line, which is the second case here.
   const audit = fixture([check({ id: 'llms-txt' })]);
   const withUa = renderMarkdownSummary({
     ...audit,
@@ -158,8 +144,6 @@ test('run-level notes are printed when there are any', () => {
 });
 
 test('excerpt strips the control characters that survive whitespace collapsing', () => {
-  // `\x1b` is not whitespace, so the old `\s+`-collapsing excerpt passed ANSI
-  // straight through to a terminal. A response body is the audited site's text.
   const body = `${ANSI_RED}<!doctype html>${ESC}[0m\u0007 with a bell`;
   const quoted = excerpt(body);
   assert.ok(!quoted.includes(ESC), 'an ESC survived into the excerpt');
@@ -168,17 +152,11 @@ test('excerpt strips the control characters that survive whitespace collapsing',
 });
 
 test('excerpt keeps a space where each line break was', () => {
-  // An excerpt exists to be quoted as evidence, so a fused one misrepresents the
-  // file it quotes. temporal.io's robots.txt is two clean lines and read as one
-  // malformed line in the 2026-08-16 deep report, because the control-character
-  // strip deleted the newline before the whitespace collapse could see it.
   assert.equal(
     excerpt('Sitemap: https://example.com/sitemap.xml\nUser-agent: *\r\nDisallow:'),
     'Sitemap: https://example.com/sitemap.xml User-agent: * Disallow:',
   );
 
-  // And removing a control character that is not whitespace leaves no double
-  // space behind it, because the collapse runs on both sides of the strip.
   assert.equal(excerpt(`one ${ESC} two`), 'one two');
 });
 
@@ -188,8 +166,6 @@ test('stripControlChars covers C0, C1 and DEL, and leaves real text alone', () =
 });
 
 test('the renderer strips control characters from every remote-derived string', () => {
-  // The second layer: `observed` lines interpolate site-chosen text (a page
-  // title, a header value) without going through `excerpt`.
   const md = renderMarkdownSummary(
     fixture([
       check({
@@ -214,7 +190,6 @@ test('the renderer strips control characters from every remote-derived string', 
   result.notes = [`a run note${ANSI_RED}`];
   assert.ok(!md.includes(ESC), 'an ESC reached the rendered summary');
   assert.ok(!renderMarkdownSummary(result).includes(ESC), 'an ESC reached a run note');
-  // The visible text is kept; only the control byte goes.
   assert.match(md, /A title\[31m/);
 });
 
@@ -261,7 +236,6 @@ test('the summary renders the class counts, and severity is not folded into them
   assert.match(md, /^\| Proven blocker \| 1 \|$/m);
   assert.match(md, /^\| Best practice \| 0 \|$/m);
   assert.match(md, /^\| Emerging convention \| 1 \|$/m);
-  // The per-category table is still there; the classes sit beside it.
   assert.match(md, /^## Checks passed$/m);
 });
 

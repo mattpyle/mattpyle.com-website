@@ -4,17 +4,6 @@ import { assembleDeepAudit, type AssembleDeepAuditInput } from '../../src/activi
 import type { AuditResult } from '../../src/lib/agent-audit/result.js';
 import type { RenderedPageOutcome } from '../../src/lib/agent-audit/deep-assemble.js';
 
-/**
- * `assembleDeepAudit` is pure arithmetic over values the workflow already holds,
- * so it runs here with no Temporal, no worker and no browser. What is tested is
- * the invariant the report now carries: a run that rendered nothing of a sample
- * it chose must not assemble a document that reads as clean.
- *
- * The alerting side channel is a no-op in the suite because
- * `STEWARD_HEALTHCHECK_BASE` is unset (`tests/helpers/no-real-credentials.ts`),
- * which is why nothing here has to intercept a network call.
- */
-
 function fastFixture(): AuditResult {
   return {
     schemaVersion: 2,
@@ -77,8 +66,6 @@ test('a run that rendered nothing of a nonzero sample assembles degraded', async
 
   assert.equal(audit.integrity?.status, 'degraded');
   assert.match(audit.integrity?.reason ?? '', /0 of 2/);
-  // The fetch half is untouched by the verdict — that is the sentence the reason
-  // carries, and it has to stay true of the document as well as of the prose.
   assert.equal(audit.checks.find((c) => c.id === 'llms-txt')?.status, 'pass');
 });
 
@@ -97,8 +84,6 @@ test('a run that rendered a page assembles clean', async () => {
 });
 
 test('a page outcome recorded before agenticChecks existed still assembles', async () => {
-  // The fixture above has no `agenticChecks` key, which is the shape an older
-  // workflow history replays with. It must not throw or read as a pass.
   const audit = await assembleDeepAudit(
     input({ pages: [renderedPage('https://example.com/')], sample: ['https://example.com/'], available: 1 }),
   );
@@ -109,8 +94,6 @@ test('a page outcome recorded before agenticChecks existed still assembles', asy
 });
 
 test('a sample of zero assembles clean', async () => {
-  // A site whose robots.txt refuses this auditor renders nothing, and that is the
-  // site's answer rather than a broken run.
   const audit = await assembleDeepAudit(input());
   assert.deepEqual(audit.integrity, { status: 'clean' });
 });
