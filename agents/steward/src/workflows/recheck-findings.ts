@@ -24,13 +24,9 @@ export type { RecheckFindingsInput, RecheckFindingsResult } from '../lib/finding
  * the site's origin and `site.hosts` from its `config.yaml`, then takes every
  * `approved` line of `INDEX.md`, one at a time. Each finding gets one outcome:
  *
- * - **has an open run**: a `findingWorkflow` is open on it, asked for by ID
- *   in `readRecheckBlock` and again in `writeFindingRecheck` just before its
- *   commit. That run owns the file (an approved mattpyle.com finding can wait
- *   at `waiting-fix`), and a recheck that resolved the file under it would race
- *   it. Nothing written. A run that starts after the write's lookup is not
- *   seen: its own next write is refused with `FindingMoved`, and it ends
- *   `closed`;
+ * - **has an open run**: a `findingWorkflow` is open on it and owns the file.
+ *   A run that starts after the write's lookup is not seen, and its own next
+ *   write is refused with `FindingMoved`. Nothing written;
  * - **skipped**: the file no longer reads approved with no `resolved_run`;
  * - **no checks**: no `verify` key, or an empty list. Nothing written;
  * - **could not measure**: production answered 5xx or not at all, a check's
@@ -70,10 +66,6 @@ export type { RecheckFindingsInput, RecheckFindingsResult } from '../lib/finding
  * Vancouver is at UTC-7, 14:20 UTC at UTC-8. At the recheck on the day a window
  * is missed, the last attempt is at most about 25 hours old and reads as
  * `watching`. The next day's recheck reports it, about a day after the miss.
- *
- * **Replay.** One `patched` marker, {@link RECHECK_OWNER_BY_ID_PATCH}: the
- * open-run test is a lookup by ID, not a visibility list. The `determinism:`
- * lines below it name the histories that lack it and the fixtures.
  *
  * **Health.** Every run pings `findings-recheck:<site>`, so a recheck
  * that stops running goes late at the alerting service (period 1 day, grace 1
@@ -125,8 +117,8 @@ export type { RecheckFindingsInput, RecheckFindingsResult } from '../lib/finding
  * case, and `recheck-findings-watching.bin` the new path.
  */
 
-// determinism: RECHECK_OWNER_BY_ID_PATCH replaces the one listOpenFindingWorkflows call with a lookup by ID inside readRecheckBlock and writeFindingRecheck.
-// determinism: a history without the marker lists the open runs, as recheck-findings-pre-heartbeat.bin and recheck-findings-watch-pre.bin do.
+// determinism: RECHECK_OWNER_BY_ID_PATCH replaces the open-run list with lookups by ID.
+// determinism: recheck-findings-pre-heartbeat.bin and recheck-findings-watch-pre.bin lack it.
 // determinism: recheck-findings-owner-by-id.bin holds the path with the marker.
 export const RECHECK_OWNER_BY_ID_PATCH = 'recheck-owner-by-id';
 

@@ -171,10 +171,6 @@ export type ReadRecheckBlockResult =
  * No key or an empty list is `none`. A block the host rule or the schema
  * refuses is `refused`, with every problem, rather than a failure, so one bad
  * block cannot stop the site's run.
- *
- * With `skipOwnedFinding`, the finding's `findingWorkflow` is asked for by ID
- * first, and an open one makes the result `owned`: that run owns the file. The
- * watch path leaves it unset, because it has read the run already.
  */
 export async function readRecheckBlock(input: ReadRecheckBlockInput): Promise<ReadRecheckBlockResult> {
   if (input.skipOwnedFinding === true) {
@@ -229,10 +225,6 @@ export interface WriteFindingRecheckResult {
  * other state means somebody moved the finding while the checks ran, and the
  * write refuses. A branch that moved between the read and the commit is
  * retried by the activity's retry policy.
- *
- * Without `by`, the finding's `findingWorkflow` is asked for by ID on every
- * attempt, just before the commit, and an open one refuses the write with
- * `FindingOwned`: that run owns the file. With `by`, the caller is that run.
  */
 export async function writeFindingRecheck(input: WriteFindingRecheckInput): Promise<WriteFindingRecheckResult> {
   if (Boolean(input.liveOn) === Boolean(input.verification)) {
