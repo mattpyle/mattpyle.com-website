@@ -43,7 +43,7 @@ Every representation is also fetchable directly, at the page's own path with `.m
 - `/sitemap-index.xml` — full XML sitemap (auto-generated on every build via `@astrojs/sitemap`).
 - `/robots.txt` — crawl rules; all crawlers, including AI/LLM crawlers, are explicitly allowed.
 - `/llms.txt` — concise Markdown index of key pages, per the llms.txt convention.
-- `/llms-full.txt` — full plain-text dump of all published writing and projects content plus the current scorecard snapshot, generated at build time from the same content that backs the site.
+- `/llms-full.txt` — full plain-text export of the sections its own introduction lists: the WebMCP tool notes, the current scorecard snapshot, all published writing and projects, the changelog and the fix log, which is most of the file. Generated at build time from the same content that backs the site.
 - `/rss.xml` — RSS 2.0 feed of the writing, for following new posts.
 - `/changelog/rss.xml` — RSS 2.0 feed of the changelog, for following what ships on this site.
 - `/webmcp/index.json` — the JSON index backing the WebMCP tools below. A plain static file; any agent can fetch it directly, no tool call required.

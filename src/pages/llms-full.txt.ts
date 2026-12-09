@@ -63,7 +63,7 @@ export const GET: APIRoute = async ({ site }) => {
   lines.push('# Matt Pyle — Full Content Export');
   lines.push('');
   lines.push(
-    'Director of Growth at Temporal Technologies. Growth marketer and hobbyist builder. This exports every published article and project plus the current public scorecard snapshot from mattpyle.com, generated at build time from the same content that backs the live site.'
+    'Director of Growth at Temporal Technologies. Growth marketer and hobbyist builder. This exports, in this order, the WebMCP tool notes, the current public scorecard snapshot, every published article and project, the changelog and the fix log from mattpyle.com; the fix log is most of the file. It is generated at build time from the same content that backs the live site.'
   );
   lines.push('');
   lines.push(`See ${base}/agents.md for citation guidance.`);
