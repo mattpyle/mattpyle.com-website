@@ -117,6 +117,12 @@ test('a problem on several pages is printed once, with the count and the first p
   assert.match(lines[0], /\(2 page\(s\), first: a\.html\)/);
 });
 
+test('a build with no HTML page fails and says nothing was checked', (t) => {
+  const printed = t.mock.method(console, 'error', () => {});
+  assert.equal(main(distWith({ 'robots.txt': 'User-agent: *' })), 1);
+  assert.match(printed.mock.calls[0].arguments[0], /no \.html page under .*nothing|no script or style was checked/);
+});
+
 test('a page with no CSP meta at all is reported', () => {
   const dist = distWith({ 'index.html': '<!doctype html><html><head></head><body></body></html>' });
   const { failures } = findUnhashedScripts(dist);

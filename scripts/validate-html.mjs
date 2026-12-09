@@ -88,15 +88,22 @@ function validateWithJar(documents) {
     if (run.error) throw run.error;
     // platform: Nu writes its JSON report to stderr, not stdout.
     const report = (run.stderr || run.stdout || '').trim();
-    if (!report) return [];
-    const parsed = JSON.parse(report);
-    return (parsed.messages ?? []).map((message) => ({
+    if (!report) throw new Error('Nu printed no report on stderr or stdout, so nothing was checked.');
+    const messages = messagesOf(JSON.parse(report), 'Nu');
+    return messages.map((message) => ({
       ...message,
       route: routeForFileUrl(message.url, fileToRoute),
     }));
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+}
+
+function messagesOf(parsed, source) {
+  if (!Array.isArray(parsed?.messages)) {
+    throw new Error(`${source}'s report holds no "messages" list, so nothing was checked.`);
+  }
+  return parsed.messages;
 }
 
 function routeForFileUrl(url, fileToRoute) {
@@ -130,7 +137,7 @@ async function validateWithW3C(documents) {
       parsed = await res.json();
       break;
     }
-    for (const message of parsed.messages ?? []) messages.push({ ...message, route: path });
+    for (const message of messagesOf(parsed, `validator.w3.org for ${path}`)) messages.push({ ...message, route: path });
     await new Promise((resolve) => setTimeout(resolve, 1000));
   }
   return messages;

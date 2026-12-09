@@ -62,8 +62,10 @@ function entryPath(directory, slug) {
  */
 export function findPublishedPlaceholders({ root, directories }) {
   const failures = [];
+  let entries = 0;
   for (const directory of directories) {
     for (const [slug, { draft }] of readWritingMetadata(directory)) {
+      entries += 1;
       if (draft) continue;
       const path = entryPath(directory, slug);
       const file = relative(root, path).split(sep).join('/');
@@ -76,6 +78,9 @@ export function findPublishedPlaceholders({ root, directories }) {
         );
       }
     }
+  }
+  if (entries === 0) {
+    failures.push(`no entry under ${directories.map((directory) => relative(root, directory).split(sep).join('/')).join(', ')}, so nothing was checked`);
   }
   return failures;
 }

@@ -54,6 +54,12 @@ test("the scaffold's real output passes as a draft and fails once published", ()
   ]);
 });
 
+test('a collection with no entry fails instead of passing', () => {
+  const failures = findPublishedPlaceholders(siteWith({ 'notes.txt': 'not an entry' }));
+  assert.equal(failures.length, 1);
+  assert.match(failures[0], /no entry under src\/content\/writing, so nothing was checked/);
+});
+
 test('a published post with only one placeholder left still fails, on that line', () => {
   const failures = findPublishedPlaceholders(siteWith({
     'nested/half.mdx': post({ body: 'Intro.\n\n<!-- REPLACE: delete this comment. -->\n' }),
