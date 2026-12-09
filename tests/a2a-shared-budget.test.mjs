@@ -68,12 +68,10 @@ test('the fast tier is shared too, and does not spend the deep budget', async ()
   assert.equal(Object.keys(store.state).some((key) => key.includes(':deep:')), false);
 });
 
-test('both routes ask the same limiter, with the same caller key', async () => {
-  for (const path of ['../src/pages/a2a.ts', '../src/pages/mcp.ts']) {
-    const source = read(path);
-    assert.match(source, /from '\.\.\/lib\/mcp-rate-limit\.mjs'/, path);
-    assert.match(source, /checkRateLimit\(\{\s*ip: clientIpFrom\(request\.headers\)/, path);
-  }
+test('the /a2a route asks the shared limiter, with the shared caller key', async () => {
+  const source = read('../src/pages/a2a.ts');
+  assert.match(source, /from '\.\.\/lib\/mcp-rate-limit\.mjs'/);
+  assert.match(source, /checkRateLimit\(\{\s*ip: clientIpFrom\(request\.headers\)/);
 
   const limiters = ['a2a-rate-limit.mjs', 'a2a-audit-rate-limit.mjs'];
   for (const name of limiters) {

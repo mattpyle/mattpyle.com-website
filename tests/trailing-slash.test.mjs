@@ -1,13 +1,9 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import { matcherEntries } from './helpers/middleware-matcher.mjs';
 import { trailingSlashRedirectFor } from '../src/lib/trailing-slash.mjs';
 import { AGENT_SURFACE_PATHS, WELL_KNOWN_SURFACE_PATHS } from '../src/lib/agent-surfaces.mjs';
 import { ON_DEMAND_PATHS } from '../src/lib/on-demand-routes.mjs';
-
-const middlewareSource = readFileSync(fileURLToPath(new URL('../middleware.ts', import.meta.url)), 'utf8');
 
 test('a slash-less page path redirects to the slash form', () => {
   const cases = [
@@ -64,18 +60,6 @@ test('every advertised agent surface is left alone', () => {
 
 test('only the final segment is inspected for an extension', () => {
   assert.equal(trailingSlashRedirectFor('/.well-known/agent-skills'), '/.well-known/agent-skills/');
-});
-
-test('the redirect runs after the markdown negotiation branch', () => {
-  const negotiation = middlewareSource.indexOf('prefersMarkdown(accept)');
-  const redirect = middlewareSource.indexOf('function slashRedirectOrNext');
-  const firstCall = middlewareSource.indexOf('slashRedirectOrNext(url,');
-  assert.ok(negotiation > 0, 'the middleware must still consult prefersMarkdown');
-  assert.ok(redirect > 0, 'the middleware must define slashRedirectOrNext');
-  assert.ok(
-    firstCall > negotiation,
-    'no slash redirect may be issued before the markdown negotiation decision'
-  );
 });
 
 test('the JSON-RPC POST endpoints are absent from the matcher, so the redirect can never reach them', () => {

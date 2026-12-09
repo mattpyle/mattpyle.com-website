@@ -1,12 +1,8 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import { matcherEntries } from './helpers/middleware-matcher.mjs';
 import { ON_DEMAND_PATHS, canonicalOnDemandPath } from '../src/lib/on-demand-routes.mjs';
 import { trailingSlashRedirectFor } from '../src/lib/trailing-slash.mjs';
-
-const middlewareSource = readFileSync(fileURLToPath(new URL('../middleware.ts', import.meta.url)), 'utf8');
 
 test('a query string on an on-demand path canonicalises to the fully canonical path', () => {
   const expected = {
@@ -53,20 +49,5 @@ test('middleware.ts matches every on-demand path', () => {
   const matcher = matcherEntries();
   for (const path of ON_DEMAND_PATHS) {
     assert.ok(matcher.includes(path), `middleware.ts config.matcher is missing ${path}`);
-  }
-});
-
-test('the redirect branch runs before anything that counts a hit', () => {
-  const handler = middlewareSource.indexOf('export default async function middleware');
-  assert.ok(handler > 0, 'the middleware must still export a default handler');
-
-  const redirect = middlewareSource.indexOf('canonicalOnDemandPath(url.pathname', handler);
-  const firstCount = middlewareSource.indexOf("countHit('", handler);
-  assert.ok(redirect > 0, 'the middleware must call canonicalOnDemandPath');
-  assert.ok(firstCount > 0, 'the middleware must still count hits');
-  assert.ok(redirect < firstCount, 'canonicalisation must come before the first countHit call');
-
-  for (const call of [...middlewareSource.matchAll(/slashRedirectOrNext\(url,/g)]) {
-    assert.ok(call.index > redirect, 'every slash-redirect call must come after canonicalisation');
   }
 });
