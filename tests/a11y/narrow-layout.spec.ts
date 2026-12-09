@@ -83,8 +83,8 @@ function brokenWords(headings: Locator): Promise<string[]> {
   );
 }
 
-function textPastItsCell(page: Page): Promise<string[]> {
-  return page.locator('table.data-table:not(.hour-table)').evaluateAll(tables =>
+function textPastItsCell(page: Page, tables = 'table.data-table:not(.hour-table)'): Promise<string[]> {
+  return page.locator(tables).evaluateAll(tables =>
     tables.flatMap(table => {
       const name = `table.${[...table.classList].filter(c => !c.startsWith('astro-')).join('.')}`;
       const found: string[] = [];
@@ -164,6 +164,16 @@ for (const appearance of APPEARANCES) {
     expect(await lastCells.count(), 'no last cells to measure').toBeGreaterThan(0);
     expect(await lastCells.filter({ visible: true }).count(), 'the last column still shows').toBe(0);
   });
+
+  for (const width of [320, 390]) {
+    test(`/activity (${appearance}): at ${width}px the hour table keeps each header and a six-digit count inside its cell`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 720 });
+      await open(page, '/activity', appearance);
+      expect(await page.locator('table.hour-table tbody tr').count(), 'no hour rows to measure').toBeGreaterThan(0);
+      await write(page.locator('table.hour-table tbody td.c-num'), '888,888');
+      expect(await textPastItsCell(page, 'table.hour-table'), 'hour-table text leaves its box on /activity').toEqual([]);
+    });
+  }
 
   for (const path of ['/', '/scorecard', '/activity', '/steward']) {
     test(`${path} (${appearance}): a section heading wraps its row at 320px rather than breaking a word`, async ({ page }) => {

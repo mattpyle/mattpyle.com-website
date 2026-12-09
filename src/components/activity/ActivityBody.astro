@@ -582,7 +582,7 @@ function mcpVersionNote(version: string): string | undefined {
     .hour-table thead tr,
     .hour-table tbody tr {
       display: grid;
-      grid-template-columns: 9px minmax(0, 1fr) 110px;
+      grid-template-columns: 9px minmax(0, 1fr) max-content;
       gap: 0 20px;
     }
 
@@ -645,16 +645,13 @@ function mcpVersionNote(version: string): string | undefined {
 
     .hour-table tbody td.c-client { padding-left: 0; }
 
-    .hour-table .c-num { width: 68px; }
+    .hour-table .c-num { width: auto; }
 
     .grid-table .c-state { width: 100px; }
 
     .grid-table .c-version { width: 112px; }
 
     .state-legend { font-size: 16px; }
-
-    .hour-table thead tr,
-    .hour-table tbody tr { grid-template-columns: 9px minmax(0, 1fr) 68px; }
 
   }
 
