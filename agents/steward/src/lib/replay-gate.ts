@@ -75,7 +75,6 @@ interface HistoryShape {
 }
 
 const TASK_COMPLETED = [7, 'EVENT_TYPE_WORKFLOW_TASK_COMPLETED'];
-const TASK_TIMED_OUT = [8, 'EVENT_TYPE_WORKFLOW_TASK_TIMED_OUT'];
 const TASK_FAILED = [9, 'EVENT_TYPE_WORKFLOW_TASK_FAILED'];
 
 const isType = (value: unknown, names: readonly (number | string)[]): boolean => names.includes(value as number | string);
@@ -88,9 +87,7 @@ export function lastClosedTask(history: HistoryShape): { failed: boolean; cause:
       const cause = event.workflowTaskFailedEventAttributes?.cause;
       return { failed: true, cause: cause === undefined || cause === null ? 'unknown' : String(cause) };
     }
-    if (isType(event.eventType, TASK_COMPLETED) || isType(event.eventType, TASK_TIMED_OUT)) {
-      return { failed: false, cause: '' };
-    }
+    if (isType(event.eventType, TASK_COMPLETED)) return { failed: false, cause: '' };
   }
   return { failed: false, cause: '' };
 }
@@ -225,7 +222,8 @@ export async function replayOpenRuns(input: ReplayGateInput): Promise<ReplayGate
     }
 
     try {
-      const results = Worker.runReplayHistories({ workflowBundle: input.bundle }, histories());
+      const replayOptions = { workflowBundle: input.bundle, replayName: 'replay-gate', debugMode: false };
+      const results = Worker.runReplayHistories(replayOptions, histories());
       iterator = results;
       for await (const result of results) {
         const entry = tracked.get(result.workflowId);
@@ -319,4 +317,28 @@ export function announceReplayGate(
     ok: false,
     summary: `replay gate: ${report.failures.length} running run(s) would fail on the new workflow code: ${ids}`,
   }).catch(() => undefined);
+}
+
+export const REPLAY_GATE_ENV = 'STEWARD_REPLAY_GATE';
+
+export interface ReplayGateAtStart extends ReplayGateInput {
+  env?: Record<string, string | undefined>;
+  run?: typeof replayOpenRuns;
+  send?: typeof sendHealthPing;
+}
+
+export async function runReplayGateAtStart(input: ReplayGateAtStart): Promise<'skipped' | 'ran' | 'errored'> {
+  const env = input.env ?? process.env;
+  if ((env[REPLAY_GATE_ENV] ?? '').trim().toLowerCase() === 'off') {
+    log.warn({ variable: REPLAY_GATE_ENV }, 'replay gate: skipped, switched off by the environment');
+    return 'skipped';
+  }
+  try {
+    const report = await (input.run ?? replayOpenRuns)(input);
+    announceReplayGate(report, input.queues, input.send);
+    return 'ran';
+  } catch (err) {
+    log.error({ err }, 'replay gate: the check threw; starting anyway');
+    return 'errored';
+  }
 }

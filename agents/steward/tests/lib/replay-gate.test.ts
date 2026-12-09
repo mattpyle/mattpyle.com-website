@@ -10,6 +10,7 @@ import {
   formatReplayReport,
   lastClosedTask,
   replayOpenRuns,
+  runReplayGateAtStart,
   type ListedRun,
   type ReplayGateReport,
   type ReplayGateSource,
@@ -21,6 +22,7 @@ import {
 } from '../../src/lib/replay-check.js';
 
 const historyPath = fileURLToPath(new URL('../fixtures/histories/stage3-audit-site-fanout.json', import.meta.url));
+const spinPath = fileURLToPath(new URL('../fixtures/workflows/replay-gate-spin-stub.ts', import.meta.url));
 const stubPath = fileURLToPath(new URL('../fixtures/workflows/replay-gate-stub.ts', import.meta.url));
 const QUEUES = ['steward-audit'];
 
@@ -127,7 +129,9 @@ test('lastClosedTask reads the last event that closes a workflow task', () => {
   assert.equal(lastClosedTask(events(7, 5, 6)).failed, false);
   assert.equal(lastClosedTask(events(7, 5, 6, 9)).failed, true);
   assert.equal(lastClosedTask(events(9, 7)).failed, false);
-  assert.equal(lastClosedTask(events(9, 8)).failed, false);
+  assert.equal(lastClosedTask(events(9, 8)).failed, true);
+  assert.equal(lastClosedTask(events(7, 5, 6, 8)).failed, false);
+  assert.equal(lastClosedTask(events(9, 5, 6, 8, 5, 6, 8)).failed, true);
   assert.equal(lastClosedTask(events('EVENT_TYPE_WORKFLOW_TASK_FAILED')).failed, true);
   assert.equal(lastClosedTask({ events: [] }).failed, false);
 });
@@ -238,4 +242,48 @@ test('the verb and the worker check the same workflow queues', () => {
     entries.filter((entry) => entry.carriesWorkflows).map((entry) => entry.taskQueue);
   assert.deepEqual([...DEFAULT_REPLAY_QUEUES], carrying(hostedRegistry()));
   assert.deepEqual([...PUBLIC_REPLAY_QUEUES], carrying(publicRegistry()));
+});
+
+test('workflow code that never returns control fails its replay inside the cap', { timeout: 90_000 }, async () => {
+  const history = await recorded();
+  const started = Date.now();
+  const report = await replayOpenRuns({
+    source: source([run('spin')], async () => history),
+    bundle: await bundleWorkflowCode({ workflowsPath: spinPath }),
+    queues: QUEUES,
+    bounds: { totalMs: 60_000 },
+  });
+  assert.ok(Date.now() - started < 60_000);
+  assert.ok(report.failures.length === 1 || report.outcome === 'could-not-verify');
+});
+
+test('the environment switch skips the gate and lists nothing', async () => {
+  let listed = false;
+  const result = await runReplayGateAtStart({
+    source: {
+      list: () => {
+        listed = true;
+        return (async function* () {})();
+      },
+      fetchHistory: async () => undefined,
+    },
+    bundle: await workflowBundle(),
+    queues: QUEUES,
+    env: { STEWARD_REPLAY_GATE: 'off' },
+  });
+  assert.equal(result, 'skipped');
+  assert.equal(listed, false);
+});
+
+test('a check that throws is logged and the start goes on', async () => {
+  const result = await runReplayGateAtStart({
+    source: source([], async () => undefined),
+    bundle: { code: '' },
+    queues: QUEUES,
+    env: {},
+    run: async () => {
+      throw new Error('unexpected');
+    },
+  });
+  assert.equal(result, 'errored');
 });

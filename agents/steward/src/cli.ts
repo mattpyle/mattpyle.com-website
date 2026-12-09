@@ -1347,15 +1347,6 @@ program
           },
           installedByShim: installedByShim(),
           installStaleReason: async () => readInstallStaleReason(REPO_ROOT),
-          replayCheck: async () => {
-            const { runReplayCheck, DEFAULT_WORKFLOWS_FILE } = await import('./lib/replay-check.js');
-            const { LOCAL_WORKER_QUEUES } = await import('./config.js');
-            await runReplayCheck({
-              queues: LOCAL_WORKER_QUEUES,
-              workflowsPath: DEFAULT_WORKFLOWS_FILE,
-              print: (line) => console.log(`  ${line}`),
-            });
-          },
           log: (line) => console.log(`  ${line}`),
         },
       );
@@ -1379,6 +1370,16 @@ program
     process.on('SIGINT', () => {});
     process.on('SIGTERM', () => killTree(child.pid));
     child.once('exit', (code) => process.exit(code ?? 1));
+
+    const { runReplayCheck, DEFAULT_WORKFLOWS_FILE } = await import('./lib/replay-check.js');
+    const { LOCAL_WORKER_QUEUES } = await import('./config.js');
+    await runReplayCheck({
+      queues: LOCAL_WORKER_QUEUES,
+      workflowsPath: DEFAULT_WORKFLOWS_FILE,
+      print: (line) => console.log(`  ${line}`),
+    }).catch((err: unknown) => {
+      console.log(`  replay check could not run: ${err instanceof Error ? err.message : String(err)}`);
+    });
   });
 
 program

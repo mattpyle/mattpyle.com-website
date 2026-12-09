@@ -316,7 +316,7 @@ steward console                  # findings page on 127.0.0.1: a static page ove
 steward fix-log backfill --dry-run   # the merged fixes with no fix log entry; without --dry-run, drafts each with the model, commits it to one branch and opens one pull request, never merging; --only MP-1,MP-2
 steward keys generate            # print a new Web Bot Auth key pair as JWK; writes nothing
 steward credential rotate temporal-metrics   # issue, store in 1Password, set on Railway, rewrite its .env line, wait for the redeploy, verify, then delete the old key after you confirm; also healthcheck-base; --dry-run prints the plan, --duration sets the lifetime (90d)
-steward update                   # after a merge: pull master in the main checkout, replay the running workflows against the pulled workflow code and print the result, then restart the worker
+steward update                   # after a merge: pull master in the main checkout, restart the worker, then replay the running workflows against the pulled workflow code and print the result
 steward replay-check [--public]   # replay every running workflow on steward-audit and steward-findings (--public: steward-audit, public-audit workflows) against this checkout's workflow code; prints the target first; exit 0 verified, 1 a run would fail, 2 could not verify
 ```
 

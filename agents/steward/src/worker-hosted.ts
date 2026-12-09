@@ -20,7 +20,7 @@ import { log } from './lib/logger.js';
 import { FIX_KEY_ENV } from './lib/fix-attempt.js';
 import { cleanUpFixer } from './activities/fix-attempt.js';
 import { longRetryAlarm } from './lib/long-retry.js';
-import { announceReplayGate, clientSource, replayOpenRuns } from './lib/replay-gate.js';
+import { clientSource, runReplayGateAtStart } from './lib/replay-gate.js';
 import {
   createLastFailureGauge,
   temporalLogger,
@@ -142,14 +142,11 @@ async function main() {
     logger: temporalLogger(),
   });
   const workflowQueues = entries.filter((entry) => entry.carriesWorkflows).map((entry) => entry.taskQueue);
-  announceReplayGate(
-    await replayOpenRuns({
-      source: clientSource(new Client({ connection, namespace: NAMESPACE })),
-      bundle: workflowBundle,
-      queues: workflowQueues,
-    }),
-    workflowQueues,
-  );
+  await runReplayGateAtStart({
+    source: clientSource(new Client({ connection, namespace: NAMESPACE })),
+    bundle: workflowBundle,
+    queues: workflowQueues,
+  });
 
   const createWorker = (entry: HostedQueue) => {
     if (longRetry) alarmedQueues.push(entry.taskQueue);
