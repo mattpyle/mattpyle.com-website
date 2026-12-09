@@ -238,6 +238,20 @@ jobs:
         if: needs.changes.outputs.tooling == 'true'
         run: npm run test:tooling
 
+      - name: Fail when a suppression count rises
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          git fetch --no-tags --depth=2 origin "$(git rev-parse HEAD)"
+          if git rev-parse -q --verify HEAD^2 > /dev/null; then
+            base=HEAD^1
+          else
+            git fetch --no-tags --depth=1 origin "$BASE_SHA"
+            base="$BASE_SHA"
+          fi
+          node scripts/check-suppression-counts.mjs "$base"
+
       # `src/data/a2a-digest.json`, `agent-skills-index.json` and `page-paths.mjs`
       # are gitignored: `pretest` and `precheck` generate them. A pull request's
       # own diff therefore no longer shows what an agent will be told, so this
