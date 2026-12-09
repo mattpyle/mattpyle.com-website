@@ -29,6 +29,7 @@ export default defineConfig({
   // shows up in review as a readable YAML change.
   snapshotPathTemplate: '{testDir}/__snapshots__/{arg}{ext}',
   fullyParallel: true,
+  workers: process.env.CI ? undefined : 6,
   forbidOnly: !!process.env.CI,
   // Zero retries on purpose: this is a spike measuring flake. A retry would
   // hide exactly the signal the card is asking for.

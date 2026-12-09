@@ -4,7 +4,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { convert } from '../scripts/convert-checkout-to-lf.mjs';
+import { convert } from '../../scripts/convert-checkout-to-lf.mjs';
 
 const PINNED = '* text=auto eol=lf\n*.cmd text eol=crlf\n';
 

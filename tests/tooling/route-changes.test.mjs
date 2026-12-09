@@ -9,9 +9,10 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { findBash } from './helpers/bash.mjs';
+import { parse } from 'yaml';
+import { findBash } from '../helpers/bash.mjs';
 
-const script = fileURLToPath(new URL('../scripts/route-changes.sh', import.meta.url));
+const script = fileURLToPath(new URL('../../scripts/route-changes.sh', import.meta.url));
 
 /** The routing outputs for a pull request that changes exactly `files`. */
 function route(...files) {
@@ -98,7 +99,45 @@ test('a console-only change keeps the console tests, and a page alone skips Stew
   assert.equal(route('src/pages/index.astro').steward, 'false');
 });
 
-const ignoreScript = fileURLToPath(new URL('../scripts/vercel-ignore.sh', import.meta.url));
+test('a change outside src/ and public/ runs the tooling suite', () => {
+  for (const file of ['scripts/look.mjs', 'lint/scope.mjs', '.github/workflows/ci.yml', 'tests/tooling/route-changes.test.mjs', 'package.json', 'agents/steward/src/lib/findings.ts']) {
+    assert.equal(route(file).tooling, 'true', file);
+  }
+});
+
+test('a Steward-only change runs the tooling suite, whose select-steward-tests test reads the real Steward tree, and not the site suite', () => {
+  const out = route('agents/steward/tests/workflows/a-new-reader.test.ts');
+  assert.equal(out.tooling, 'true');
+  assert.equal(out.site, 'false');
+});
+
+test('a scripts/ change runs both the site suite and the tooling suite', () => {
+  const out = route('scripts/look.mjs');
+  assert.equal(out.site, 'true');
+  assert.equal(out.tooling, 'true');
+});
+
+test('the site job runs the tooling suite when routing asks for it, the site steps when it asks for those, and no job runs on Windows', () => {
+  const { jobs } = parse(readFileSync(fileURLToPath(new URL('../../.github/workflows/ci.yml', import.meta.url)), 'utf8'));
+  const site = jobs.site;
+  assert.equal(site.if, "needs.changes.outputs.site == 'true' || needs.changes.outputs.tooling == 'true'");
+  const tooling = site.steps.find((step) => step.run === 'npm run test:tooling');
+  assert.ok(tooling, 'the site job has a step that runs npm run test:tooling');
+  assert.equal(tooling.if, "needs.changes.outputs.tooling == 'true'");
+  const siteOnly = site.steps.filter((step) => step.run && !['npm ci', 'npm run test:tooling'].includes(step.run));
+  const ungated = siteOnly.filter((step) => !String(step.if).includes("needs.changes.outputs.site == 'true'")).map((step) => step.name);
+  assert.deepEqual(ungated, []);
+  const onWindows = Object.entries(jobs).filter(([, job]) => JSON.stringify(job['runs-on'] ?? '').includes('windows')).map(([name]) => name);
+  assert.deepEqual(onWindows, []);
+});
+
+test('a page-only change, content or documentation skips the tooling suite and still runs the site suite', () => {
+  const out = route('src/pages/index.astro', 'src/components/Header.astro', 'src/content/writing/post.md', 'public/agents.md', 'README.md');
+  assert.equal(out.tooling, 'false');
+  assert.equal(out.site, 'true');
+});
+
+const ignoreScript = fileURLToPath(new URL('../../scripts/vercel-ignore.sh', import.meta.url));
 
 /**
  * A repository as Vercel checks out a pull request branch: `master` holds a Steward-only commit
@@ -131,7 +170,7 @@ function branchWithMasterMergedIn(branchFile) {
   git('remote', 'add', 'origin', dir);
   mkdirSync(join(dir, 'scripts'), { recursive: true });
   for (const name of ['route-changes.sh', 'vercel-ignore.sh']) {
-    writeFileSync(join(dir, 'scripts', name), readFileSync(fileURLToPath(new URL(`../scripts/${name}`, import.meta.url))));
+    writeFileSync(join(dir, 'scripts', name), readFileSync(fileURLToPath(new URL(`../../scripts/${name}`, import.meta.url))));
   }
   return { dir, base: git('merge-base', 'HEAD', 'master') };
 }

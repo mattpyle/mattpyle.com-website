@@ -9,8 +9,8 @@ import {
   PLACEHOLDER_MARKER,
   findPlaceholders,
   findPublishedPlaceholders,
-} from '../scripts/lib/placeholders.mjs';
-import { scaffoldSource } from '../scripts/new-post.mjs';
+} from '../../scripts/lib/placeholders.mjs';
+import { scaffoldSource } from '../../scripts/new-post.mjs';
 
 /** A throwaway site root with one writing collection. */
 function siteWith(files) {
@@ -105,7 +105,7 @@ test('a comment after a closed fence is caught again', () => {
 });
 
 test('the preflight passes on this repository, and SHOW_DRAFTS does not change a draft exemption', () => {
-  const script = fileURLToPath(new URL('../scripts/validate-placeholders.mjs', import.meta.url));
+  const script = fileURLToPath(new URL('../../scripts/validate-placeholders.mjs', import.meta.url));
   for (const SHOW_DRAFTS of ['true', '']) {
     const out = execFileSync(process.execPath, [script], { env: { ...process.env, SHOW_DRAFTS }, encoding: 'utf8' });
     assert.match(out, /no published writing or changelog entry holds a scaffold placeholder/);
@@ -113,13 +113,13 @@ test('the preflight passes on this repository, and SHOW_DRAFTS does not change a
 });
 
 test('prebuild runs the preflight and predev does not', () => {
-  const { scripts } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
+  const { scripts } = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8'));
   assert.match(scripts.prebuild, /validate-placeholders\.mjs/);
   assert.doesNotMatch(scripts.predev, /validate-placeholders\.mjs/);
 });
 
 test('new-post.mjs still refuses a missing title when run, and does nothing when imported', () => {
-  const script = fileURLToPath(new URL('../scripts/new-post.mjs', import.meta.url));
+  const script = fileURLToPath(new URL('../../scripts/new-post.mjs', import.meta.url));
   const run = spawnSync(process.execPath, [script], { encoding: 'utf8' });
   assert.equal(run.status, 1);
   assert.match(run.stderr, /Usage: npm run new-post/);

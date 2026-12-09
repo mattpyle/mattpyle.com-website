@@ -5,9 +5,9 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { checkCheckout, installProblems } from '../scripts/check-install.mjs';
+import { checkCheckout, installProblems } from '../../scripts/check-install.mjs';
 
-const SCRIPT = fileURLToPath(new URL('../scripts/check-install.mjs', import.meta.url));
+const SCRIPT = fileURLToPath(new URL('../../scripts/check-install.mjs', import.meta.url));
 
 const LOCK = {
   packages: {

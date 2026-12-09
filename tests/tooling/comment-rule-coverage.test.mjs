@@ -6,11 +6,11 @@ import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import { ESLint } from 'eslint';
 import stylelint from 'stylelint';
-import { stylelintCommentPattern } from '../lint/comment-allow-list.mjs';
-import { GENERATED } from '../lint/scope.mjs';
-import { compileTokens } from '../scripts/build-tokens.mjs';
+import { stylelintCommentPattern } from '../../lint/comment-allow-list.mjs';
+import { GENERATED } from '../../lint/scope.mjs';
+import { compileTokens } from '../../scripts/build-tokens.mjs';
 
-const ROOT = fileURLToPath(new URL('../', import.meta.url));
+const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 const CODE = ['*.astro', '*.ts', '*.mts', '*.cts', '*.tsx', '*.mjs', '*.js', '*.cjs', '*.jsx'];
 const STYLES = ['*.css', '*.astro'];
 
