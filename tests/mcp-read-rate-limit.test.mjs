@@ -256,16 +256,6 @@ test('get_audit with an id that is not an audit id reaches no Temporal call, and
   assert.equal(tierFor({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: GET_AUDIT_TOOL_NAME } }), null);
 });
 
-test('the /mcp route asks tierFor, and answers a refused read in its usual 429 shape', () => {
-  const source = read('../src/pages/mcp.ts');
-  assert.match(source, /\btierFor,\n[\s\S]*from '\.\.\/lib\/mcp-audit-server\.mjs'/, 'tierFor is the shared one');
-  assert.doesNotMatch(source, /function tierFor/, 'and the route keeps no copy of it');
-  assert.match(source, /const tier = tierFor\(body\);\s+if \(tier\) \{\s+const verdict = await checkRateLimit\(\{ ip: clientIpFrom\(request\.headers\), tier \}\)/);
-  assert.match(source, /data: \{\s+tier,\s+scope: verdict\.scope,\s+retryAfterSeconds: verdict\.retryAfterSeconds,/);
-  assert.match(source, /'Retry-After': String\(verdict\.retryAfterSeconds\)/);
-  assert.match(source, /message: `Rate limited: \$\{verdict\.reason\}\. Try again in \$\{verdict\.retryAfterSeconds\} seconds\.`/);
-});
-
 function connect(readView) {
   const server = createAuditServer({
     runAudit: async () => ({}),

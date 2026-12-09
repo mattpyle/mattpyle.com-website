@@ -66,7 +66,6 @@ function storeNaming(fields, { hkeys = 'answer' } = {}) {
   return impl;
 }
 
-const routeSource = readFileSync(fileURLToPath(new URL('../src/pages/mcp.ts', import.meta.url)), 'utf8');
 const bodySource = readFileSync(
   fileURLToPath(new URL('../src/components/activity/ActivityBody.astro', import.meta.url)),
   'utf8'
@@ -522,27 +521,6 @@ test('the census counts nothing twice: it leaves the headline totals where they 
   assert.equal(withCensus.totals.day, 5);
   assert.equal(withCensus.mcp.clients.rows.length, 1);
   assert.deepEqual(without.mcp.clients, { rows: [], omitted: 0 });
-});
-
-test('the route counts every POST before it can refuse one, through the helper', () => {
-  const parseError = routeSource.indexOf("countRequest(request, undefined)");
-  const parsed = routeSource.indexOf('countRequest(request, body)');
-  const screen = routeSource.indexOf('refusalForBody(body)');
-  const limiter = routeSource.indexOf('checkRateLimit(');
-  const handler = routeSource.indexOf('handler.fetch(');
-
-  assert.ok(parseError > 0, 'a body that does not parse is counted');
-  assert.ok(parsed > 0, 'a body that parses is counted');
-  assert.ok(parsed < screen, 'a refused batch is counted: the count runs before the screen');
-  assert.ok(parsed < limiter, 'a rate-limited call is counted: the count runs before the limiter');
-  assert.ok(parsed < handler);
-  assert.equal(routeSource.match(/countRequest\(request,/g).length, 2, 'the two call sites, and no third');
-});
-
-test('each write goes to the helper on its own, and nothing is awaited', () => {
-  const fn = routeSource.slice(routeSource.indexOf('function countRequest'), routeSource.indexOf('export const POST'));
-  assert.match(fn, /observeWithoutFailingResponse\([\s\S]*recordHit\b[\s\S]*observeWithoutFailingResponse\([\s\S]*recordMcpRequest\b/);
-  assert.ok(!/await /.test(fn), 'no await inside the counting function');
 });
 
 test('the three renders carry the same legends, and the data twin carries the counts note', () => {

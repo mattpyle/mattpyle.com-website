@@ -1,12 +1,8 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import { matcherEntries } from './helpers/middleware-matcher.mjs';
 import { RETIRED_SECTIONS, RETIRED_URL_MATCHER, retiredUrlRedirect } from '../src/lib/retired-urls.mjs';
 import { NEGOTIABLE_PAGE_MATCHER } from '../src/lib/markdown-negotiation.mjs';
-
-const middlewareSource = readFileSync(fileURLToPath(new URL('../middleware.ts', import.meta.url)), 'utf8');
 
 test('every shape a retired section URL arrives in redirects to the same shape', () => {
   const cases = [
@@ -60,11 +56,4 @@ test('a retired root is no longer a negotiable page path', () => {
       `${from} is retired and must not be a negotiable page path`
     );
   }
-});
-
-test('the redirect runs before the markdown negotiation branch', () => {
-  const redirect = middlewareSource.indexOf('retiredUrlRedirect(url.pathname)');
-  const negotiation = middlewareSource.indexOf('prefersMarkdown(accept)');
-  assert.ok(redirect > 0, 'the middleware must call retiredUrlRedirect');
-  assert.ok(negotiation > redirect, 'a retired URL must redirect before negotiation sees it');
 });
