@@ -63,3 +63,5 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   }
   for (const file of SUPPRESSION_FILES) console.log(`${file}: ${base[file]} at the base, ${head[file]} now`);
 }
+
+// plant: a prose comment the rule does not allow
