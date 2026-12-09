@@ -23,7 +23,7 @@ name: CI (tests & typecheck)
 # script plus this table.
 # A fourth output, `steward_tests`, says how the Steward job picks its tests.
 # Each suite then runs only when its output is true. A push to `master` skips
-# the diff and runs `steward` and `site`, so master timings and the drift checks
+# the diff and runs `steward`, `site` and `tooling`, so master timings and the drift checks
 # that read master runs stay comparable. It leaves `browser` false: the pull
 # request already ran it, and it takes minutes.
 # The Vercel preview build follows the `site` column too: `ignoreCommand` in
@@ -32,25 +32,26 @@ name: CI (tests & typecheck)
 # comments, so the reason lives here: a preview that cannot change the site
 # costs a build and adds nothing to review.
 #
-#   Changed file                                        steward  site  browser
+#   Changed file                                        steward  site  browser  tooling
 #   Markdown outside src/content/, src/data/,
-#     public/ and agents/steward/src/                   no       no    no
-#   agents/consultant/** (not Markdown)                 no       no    no
+#     public/ and agents/steward/src/                   no       no    no       no
+#   agents/consultant/** (not Markdown)                 no       no    no       yes
 #   agents/steward/** (not Markdown outside
-#     agents/steward/src/)                              yes      no    no
+#     agents/steward/src/)                              yes      no    no       yes
 #   agents/steward/src/lib/agent-audit/**, and
-#     agents/steward/package.json                        yes      yes   yes
+#     agents/steward/package.json                        yes      yes   yes      yes
 #   agents/steward/src/lib/audit-engine.ts,
 #     agents/steward/src/lib/chrome-probe.ts,
-#     agents/steward/Dockerfile                          yes      no    yes
+#     agents/steward/Dockerfile                          yes      no    yes      yes
 #   package-lock.json, .github/workflows/ci.yml,
 #     scripts/route-changes.sh,
 #     scripts/select-steward-tests.mjs,
-#     scripts/vercel-ignore.sh                           yes      yes   yes
-#   package.json                                        yes      yes   no
-#   src/content/**, src/data/**                         yes      yes   no
-#   lint/**, eslint.config.mjs                          yes      yes   no
-#   anything else outside agents/steward/                no       yes   no
+#     scripts/vercel-ignore.sh                           yes      yes   yes      yes
+#   package.json                                        yes      yes   no       yes
+#   src/content/**, src/data/**                         yes      yes   no       no
+#   lint/**, eslint.config.mjs                          yes      yes   no       yes
+#   anything else under src/ or public/                 no       yes   no       no
+#   anything else outside agents/steward/                no       yes   no       yes
 #
 # A fifth output, `consultant`, runs the audit consultant's job. It is set by
 # agents/consultant/** (not Markdown), lint/**, eslint.config.mjs, package.json,
@@ -59,16 +60,6 @@ name: CI (tests & typecheck)
 # A2A adapter for the consultant (src/lib/a2a-consultant-*, consultant-task-id.mjs,
 # a2a-responder.mjs, mcp-temporal.mjs) also sets it, because the adapter's
 # integration test runs in the package against the real agent.
-#
-# A sixth output, `tooling`, runs the tooling suite, `npm run test:tooling` over
-# `tests/tooling/`, on Linux and on Windows. It is set by every file outside
-# src/ and public/ that is not documentation, and by every push to master. That
-# suite covers the CI routing, the lint rule's reach, the install and build
-# checks, the developer commands and every test that starts a child process. A
-# page, a component, a post or a public file changes none of them, so a pull
-# request confined to src/ and public/ skips it. `npm test` runs the site suite
-# only; `tests/test-suites.test.mjs` holds the split and both concurrency caps.
-# The `tooling` job reports the two runs as one check.
 #
 #   Change                                              steward_tests runs
 #   a push to master                                     tests/**

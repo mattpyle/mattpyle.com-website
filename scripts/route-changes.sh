@@ -62,7 +62,6 @@ site=false
 steward=false
 browser=false
 consultant=false
-# Set by any file outside src/ and public/ that is not documentation: the tooling suite's subjects.
 tooling=false
 # Set by the install, the workflow file and the routing scripts, and by any
 # event but a pull request; it keeps the full glob.

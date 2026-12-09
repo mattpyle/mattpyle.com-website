@@ -104,6 +104,12 @@ test('a change outside src/ and public/ runs the tooling suite', () => {
   }
 });
 
+test('a Steward-only change runs the tooling suite, whose select-steward-tests test reads the real Steward tree', () => {
+  const out = route('agents/steward/tests/workflows/a-new-reader.test.ts');
+  assert.equal(out.tooling, 'true');
+  assert.equal(out.site, 'false');
+});
+
 test('a page-only change, content or documentation skips the tooling suite and still runs the site suite', () => {
   const out = route('src/pages/index.astro', 'src/components/Header.astro', 'src/content/writing/post.md', 'public/agents.md', 'README.md');
   assert.equal(out.tooling, 'false');
