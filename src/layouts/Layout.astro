@@ -191,7 +191,6 @@ const jsonLd = { '@context': 'https://schema.org', '@graph': jsonLdGraph };
     {markdownAlternate && (
       <link rel="alternate" type="text/markdown" href={new URL(markdownAlternate, Astro.site)} />
     )}
-    {/* hazard: every page must carry this describedby link to /llms.txt, as vercel.json's Link header does on /. */}
     <link rel="describedby" href={new URL('/llms.txt', Astro.site)} />
     <link rel="ard" href={new URL('/.well-known/ard.json', Astro.site)} />
     <link rel="ai-catalog" href={new URL('/.well-known/ai-catalog.json', Astro.site)} />

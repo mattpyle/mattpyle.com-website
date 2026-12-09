@@ -10,7 +10,6 @@ import TextField from './TextField.astro';
   </div>
 
   <div class="gb-body">
-    {/* hazard: the controls ship disabled and the script enables them, so with JavaScript off the form looks unusable. */}
     {/* hazard: keep the form above the entries; a new entry is prepended, and above the form it would move the form. */}
     <form class="gb-form" data-gb-form novalidate>
       <div class="gb-fields">
@@ -164,7 +163,6 @@ import TextField from './TextField.astro';
     line-height: 1.45;
   }
 
-  /* hazard: this keeps the box's size when the script runs, so the page cannot shift under the reader. */
   .gb-actions {
     display: flex;
     align-items: center;

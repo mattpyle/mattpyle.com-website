@@ -319,7 +319,6 @@ const breadcrumbs = [
       const tools = new Map<string, any>(createTools(getIndex).map((tool: any) => [tool.name, tool]));
 
       shells.forEach((shell) => {
-        // hazard: flag each element, never window; a soft navigation back brings fresh DOM to wire.
         shell.querySelectorAll<HTMLElement>('.tool-console').forEach((root) => {
           if (root.dataset.wired) return;
           const tool = tools.get(root.dataset.tool!);
@@ -328,7 +327,6 @@ const breadcrumbs = [
           root.querySelectorAll<HTMLElement>('.mode-pills').forEach((group) => {
             const { pills, select } = wirePillGroup(group);
 
-            // hazard: keep the appearance listener; the footer toggle and agents change the mode without the pills.
             const sync = () => {
               const current = getAppearance();
               const match = pills.find((pill) => pill.dataset.value === current);

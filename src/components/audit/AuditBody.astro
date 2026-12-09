@@ -662,7 +662,6 @@ const { address, failure, report, byGroup } = Astro.props;
 <script>
   import { wireRunningState } from '../../lib/audit-running-state.mjs';
 
-  // hazard: author this as a bundled Astro script; the CSP blocks an unhashed inline one.
   document.addEventListener('astro:page-load', () => {
     document.querySelectorAll<HTMLFormElement>('[data-audit-form]').forEach((form) => {
       // hazard: flag each element, never window; a soft navigation back brings fresh DOM to wire.
