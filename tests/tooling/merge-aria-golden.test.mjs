@@ -220,3 +220,13 @@ test('a line the merge cannot carry over stops it', () => {
   assert.throws(() => mergeAriaGolden('- /children: equal\n- main', '- main'), /cannot read the line/);
   assert.throws(() => mergeAriaGolden('# a note\n- main', '- main'), /cannot read the line/);
 });
+
+test('two old lines that both match one page line: the one at the same depth is kept', () => {
+  const golden = doc('- main:', '- link /Go .+/', '  - link /Go n.+/');
+  const tree = doc('- main:', '  - link "Go now"');
+
+  const result = mergeAriaGolden(golden, tree);
+
+  assert.equal(result.text, doc('- main:', '  - link /Go n.+/'));
+  assert.deepEqual(result.removed, ['- link /Go .+/']);
+});

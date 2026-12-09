@@ -63,7 +63,6 @@ export const HAZARDS = [
   'hazard: keep these fields optional; a result recorded before they existed must still parse on replay.',
   'hazard: match the exact name first; a case-sensitive disk can hold both spellings.',
   'hazard: implement a keyword in validate() before you list it here; a listed one no longer throws.',
-  'hazard: keep the +1 for equal depth; it breaks a tie between two old lines that both match.',
   'hazard: centre the mark on its ink; centred on font metrics, it sits visibly low.',
   "hazard: skip a wrapper with the element's own tag and classes; it is more likely that element with a new child.",
   'hazard: leave box sizes and grid tracks out of this set; components set them on purpose.',
