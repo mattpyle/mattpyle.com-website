@@ -34,6 +34,17 @@ test('a resolvable relative path passes', () => {
   }
 });
 
+test('a content folder with no entry fails instead of passing', () => {
+  const { root, contentRoot, cleanup } = fixture({});
+  try {
+    const failures = findBrokenContentReferences({ root, contentRoot });
+    assert.equal(failures.length, 1);
+    assert.match(failures[0], /no \.md or \.mdx file under src\/content\/changelog/);
+  } finally {
+    cleanup();
+  }
+});
+
 test('a missing file names the entry, the field, the value and where it looked', () => {
   const { root, contentRoot, cleanup } = fixture({ 'typo.md': entry('../../assets/tech-stak.png') });
   try {

@@ -52,7 +52,13 @@ const describedby = `<link rel="describedby" href="${SITE_ORIGIN}/llms.txt">`;
 const failures = [];
 let withSibling = 0;
 
-for (const path of builtRoutes()) {
+const routes = builtRoutes();
+if (routes.length === 0) {
+  console.error('validate-llms-txt: no built route to check. Run `npm run build` first.');
+  process.exit(1);
+}
+
+for (const path of routes) {
   const page = await fetch(`${base}${path}`, { headers: { Accept: 'text/html' } });
   if (page.status !== 200) {
     failures.push(`${path}: expected 200, got ${page.status}`);

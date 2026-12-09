@@ -86,6 +86,13 @@ test('each curated markdown route must exist as a source file', () => {
   for (const route of CURATED_ROUTES) assertFails({ [route]: null }, /curated markdown route is missing/);
 });
 
+test('a build with no HTML page fails and says so', () => {
+  assertFails(
+    { 'dist/client/index.html': null, 'dist/client/404.html': null, 'dist/client/writing/a-post/index.html': null },
+    /no built HTML pages found/,
+  );
+});
+
 test('a page whose head does not name its sibling fails', () => {
   assertFails({ 'dist/client/index.html': '<html><head></head></html>' }, /has no <link rel="alternate"/);
 });

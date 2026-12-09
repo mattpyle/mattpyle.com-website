@@ -115,6 +115,10 @@ function onePerProblem(failures) {
 
 export function main(dist = distDir) {
   const { failures, pageCount, scriptCount } = findUnhashedScripts(dist);
+  if (pageCount === 0) {
+    console.error(`validate-csp-hashes: no .html page under ${dist}, so no script or style was checked. Run \`npm run build\` first.`);
+    return 1;
+  }
   const styled = findStyleAttributes(dist);
   const misplaced = failures.filter((failure) => failure.endsWith(OUTSIDE_HEAD));
   const refused = failures.filter((failure) => !failure.endsWith(OUTSIDE_HEAD));

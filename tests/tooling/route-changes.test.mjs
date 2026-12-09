@@ -124,7 +124,10 @@ test('the site job runs the tooling suite when routing asks for it, the site ste
   const tooling = site.steps.find((step) => step.run === 'npm run test:tooling');
   assert.ok(tooling, 'the site job has a step that runs npm run test:tooling');
   assert.equal(tooling.if, "needs.changes.outputs.tooling == 'true'");
-  const siteOnly = site.steps.filter((step) => step.run && !['npm ci', 'npm run test:tooling'].includes(step.run));
+  const suppressions = site.steps.find((step) => String(step.run).includes('check-suppression-counts.mjs'));
+  assert.ok(suppressions, 'the site job has a step that compares the suppression counts');
+  assert.equal(suppressions.if, "github.event_name == 'pull_request'");
+  const siteOnly = site.steps.filter((step) => step.run && step !== suppressions && !['npm ci', 'npm run test:tooling'].includes(step.run));
   const ungated = siteOnly.filter((step) => !String(step.if).includes("needs.changes.outputs.site == 'true'")).map((step) => step.name);
   assert.deepEqual(ungated, []);
   const onWindows = Object.entries(jobs).filter(([, job]) => JSON.stringify(job['runs-on'] ?? '').includes('windows')).map(([name]) => name);

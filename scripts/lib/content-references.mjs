@@ -67,8 +67,13 @@ function realCasedPath(root, absolute) {
  */
 export function findBrokenContentReferences({ root, contentRoot }) {
   const failures = [];
+  const files = contentFiles(contentRoot);
 
-  for (const file of contentFiles(contentRoot)) {
+  if (files.length === 0) {
+    return [`no .md or .mdx file under ${display(root, contentRoot)}, so no reference was checked`];
+  }
+
+  for (const file of files) {
     const lines = frontmatterLines(readFileSync(file, 'utf8'));
 
     lines.forEach((line, index) => {

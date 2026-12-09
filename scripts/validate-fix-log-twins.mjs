@@ -5,8 +5,6 @@ import { fileURLToPath } from 'node:url';
 import { readEntries } from './fix-log-entries.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
-const entries = readEntries();
-assert.ok(entries.length > 0, 'the fixes collection has entries');
 
 function twin(entry) {
   const file = join(root, 'dist', 'client', 'fix-log', `${entry.data.slug}.md`);
@@ -28,37 +26,43 @@ function checkShared(entry, markdown) {
   assert.match(markdown, /^-\s+type: .+$/m, `${entry.data.slug}: the type is not a "type: <value>" line`);
 }
 
-const withMeasure = entries.find((e) => Array.isArray(e.data.measures) && e.data.measures.length === 1);
-const withText = entries.find((e) => e.data.text);
-assert.ok(withMeasure, 'no entry holds a measure');
-assert.ok(withText, 'no entry holds changed text');
+const withoutMarkdownEscapes = (value) => value.split(String.fromCharCode(92)).join('');
 
-{
-  const markdown = twin(withMeasure);
-  checkShared(withMeasure, markdown);
-  const [m] = withMeasure.data.measures;
+export function checkMeasureTwin(entry, markdown) {
+  checkShared(entry, markdown);
+  const [m] = entry.data.measures;
   const shown = (value) => (m.quoted ? `“${value}”` : value);
-  const withoutMarkdownEscapes = (value) => value.split(String.fromCharCode(92)).join('');
   const section = markdown.split('## Before and after')[1];
-  assert.ok(withoutMarkdownEscapes(section).includes(m.label), `${withMeasure.data.slug}: the label is missing from the twin`);
+  assert.ok(withoutMarkdownEscapes(section).includes(m.label), `${entry.data.slug}: the label is missing from the twin`);
   const table = section.split('\n').filter((line) => line.startsWith('|'));
-  assert.equal(table.length, 3, `${withMeasure.data.slug}: the measure is not a three-line table`);
+  assert.equal(table.length, 3, `${entry.data.slug}: the measure is not a three-line table`);
   assert.equal(table[0].replace(/\s+/g, ' ').trim(), '| Before | After |');
   assert.match(table[1], /^\|\s*---\s*\|\s*---\s*\|$/);
   assert.equal(
     withoutMarkdownEscapes(table[2]).replace(/\s+/g, ' ').trim(),
     `| ${shown(m.before)} | ${shown(m.after)} |`,
-    `${withMeasure.data.slug}: the values are not the entry's before and after`,
+    `${entry.data.slug}: the values are not the entry's before and after`,
   );
 }
 
-{
-  const markdown = twin(withText);
-  checkShared(withText, markdown);
+export function checkTextTwin(entry, markdown) {
+  checkShared(entry, markdown);
   const section = markdown.split('## Before and after')[1];
-  assert.match(section, /^Before · .+$/m, `${withText.data.slug}: no "Before" caption`);
-  assert.match(section, /^After · .+$/m, `${withText.data.slug}: no "After" caption`);
-  assert.equal(section.split(/\r?\n/).some((line) => line.startsWith('| ')), false, `${withText.data.slug}: changed lines must not be a table`);
+  assert.match(section, /^Before · .+$/m, `${entry.data.slug}: no "Before" caption`);
+  assert.match(section, /^After · .+$/m, `${entry.data.slug}: no "After" caption`);
+  assert.equal(section.split(/\r?\n/).some((line) => line.startsWith('| ')), false, `${entry.data.slug}: changed lines must not be a table`);
 }
 
-console.log(`validate-fix-log-twins: ${withMeasure.data.slug} (a measure) and ${withText.data.slug} (changed lines) read correctly as markdown.`);
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  const entries = readEntries();
+  assert.ok(entries.length > 0, 'the fixes collection has entries');
+  const withMeasure = entries.find((e) => Array.isArray(e.data.measures) && e.data.measures.length === 1);
+  const withText = entries.find((e) => e.data.text);
+  assert.ok(withMeasure, 'no entry holds a measure');
+  assert.ok(withText, 'no entry holds changed text');
+
+  checkMeasureTwin(withMeasure, twin(withMeasure));
+  checkTextTwin(withText, twin(withText));
+
+  console.log(`validate-fix-log-twins: ${withMeasure.data.slug} (a measure) and ${withText.data.slug} (changed lines) read correctly as markdown.`);
+}
