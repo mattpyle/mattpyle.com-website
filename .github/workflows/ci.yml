@@ -3,7 +3,7 @@ name: CI (tests & typecheck)
 # The unit tests and both typecheckers, which until now ran only on Matt's
 # machine. `a11y.yml` already ran `npm run build`, so the three build-time
 # validators (assert-no-drafts, validate-sitemap, validate-article-actions) were
-# covered indirectly — but the ~450 unit tests and the behavioural workflow
+# covered indirectly — but the unit tests and the behavioural workflow
 # coverage were not, and could merge without ever executing.
 #
 # Deliberately separate from a11y.yml: this job needs no browser and no built
