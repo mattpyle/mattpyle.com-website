@@ -71,7 +71,6 @@ interface Props {
 const { address, failure, report, byGroup } = Astro.props;
 ---
 
-{/* hazard: retro.css restyles this markup under its data-module; rename the attribute and the retro styles stop matching. */}
 <div class="audit-body" data-module="audit">
   {failure && (
     <section class="rd-section band band--callout" aria-labelledby="audit-error">

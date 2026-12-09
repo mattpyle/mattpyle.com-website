@@ -56,7 +56,6 @@ const markdownUrl = markdownSiblingFor(breadcrumbUrl) ?? undefined;
   markdownAlternate={markdownUrl}
   feedAlternate={{ href: '/changelog/rss.xml', title: 'Matt Pyle — Changelog' }}
 >
-  {/* hazard: retro.css restyles this markup under its data-module; rename the attribute and the retro styles stop matching. */}
   <ChangelogHero total={page.total} latest={latest} currentPage={page.currentPage} />
   <ChangelogLog entries={page.data} pills={typePills} />
 

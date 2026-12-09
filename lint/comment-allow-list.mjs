@@ -17,7 +17,6 @@ export const HAZARDS = [
   'hazard: keep the underline; colour alone does not mark a link inside a paragraph (WCAG 1.4.1).',
   'hazard: keep syncUrlParam; without it every /changelog/?type= link opens unfiltered.',
   'hazard: keep the Ready flags; each astro:page-load run would otherwise bind a second listener.',
-  'hazard: retro.css restyles this markup under its data-module; rename the attribute and the retro styles stop matching.',
   "hazard: this selector's weight is set against the retro rules in retro.css; adding or removing a class flips which one wins.",
   'hazard: keep the full guard; the .prose overlay in global.css is (0,3,2), and a shorter selector loses to it silently.',
   "hazard: this keeps the box's size when the script runs, so the page cannot shift under the reader.",
