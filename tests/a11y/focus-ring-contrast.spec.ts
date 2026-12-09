@@ -4,10 +4,12 @@ import { installPageLoadCounter, gotoSettled } from './helpers/settle';
 import { markTabbables } from './helpers/keyboard';
 
 const WIDTHS = [1280, 390] as const;
-const ROUTES = [...PAGES, { name: 'design-system', path: '/design-system' }];
-const KNOWN_FAULTS = [
-  { card: 'MPW-828', page: 'writing-entry', width: 390, fault: 'code "Skip to content same page link banner la" is cut off on the right' },
+const ROUTES = [
+  ...PAGES,
+  { name: 'design-system', path: '/design-system' },
+  { name: 'writing-code-blocks', path: '/writing/how-to-implement-webmcp-on-a-website/' },
 ];
+const KNOWN_FAULTS: { card: string; page: string; width: number; fault: string }[] = [];
 
 test.beforeEach(async ({ page }) => {
   await installPageLoadCounter(page);
