@@ -843,9 +843,9 @@ test('the middleware counts both event classes and still logs each one', () => {
   assert.doesNotMatch(middlewareSource, /console\.log\(`\[markdown\]/);
 });
 
-test('counting is fired through waitUntil and wrapped', () => {
-  assert.match(middlewareSource, /waitUntil\(recordHit\(/);
-  assert.match(middlewareSource, /try \{\s*(?:const identity = [^;]+;\s*)?waitUntil\(recordHit\([\s\S]*?\} catch \{/);
+test('the middleware hands its count to the helper that cannot fail the response', () => {
+  const fn = middlewareSource.slice(middlewareSource.indexOf('function countHit'), middlewareSource.indexOf('function canonicalPageUrl'));
+  assert.match(fn, /observeWithoutFailingResponse\([\s\S]*recordHit\b/);
 });
 
 test('verification starts inside the wrapper and is handed to the count unawaited', () => {

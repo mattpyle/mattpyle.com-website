@@ -311,20 +311,17 @@ test('/a2a is a named surface, not a bucket', () => {
 
 // --- the wiring -------------------------------------------------------------------------------
 
-test('the route counts every POST before the responder runs, and through waitUntil', () => {
+test('the route counts every POST before the responder runs, through the helper', () => {
   const counted = routeSource.indexOf('countRequest(request, parsed)');
   const responded = routeSource.indexOf('await respondOrStream(');
   assert.ok(counted > 0);
   assert.ok(counted < responded, 'the count runs before the responder, so a throwing responder is still counted');
-  assert.match(routeSource, /waitUntil\(recordA2aRequest\(\{ facts: a2aFactsFrom\(body, routeFor\) \}\)\)/);
-  assert.match(routeSource, /waitUntil\(recordHit\(\{ event: 'surface', path: A2A_ENDPOINT_PATH/);
   assert.equal(routeSource.match(/countRequest\(request,/g).length, 1, 'one call site, in POST');
 });
 
-test('the count is its own failure domain and never awaited in front of the response', () => {
+test('each write goes to the helper on its own, and nothing is awaited', () => {
   const fn = routeSource.slice(routeSource.indexOf('function countRequest'), routeSource.indexOf('export const POST'));
-  assert.match(fn, /try \{/);
-  assert.match(fn, /catch \{/);
+  assert.match(fn, /observeWithoutFailingResponse\([\s\S]*recordHit\b[\s\S]*observeWithoutFailingResponse\([\s\S]*recordA2aRequest\b/);
   assert.ok(!/await /.test(fn), 'no await inside the counting function');
 });
 
