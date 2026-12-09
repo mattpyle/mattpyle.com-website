@@ -17,6 +17,7 @@ import { reportFixture } from '../lib/audit-fixture.mjs';
 import { PAGE_DESCRIPTION, PAGE_SEO_TITLE, PAGE_TITLE, errorView } from '../data/audit-copy.mjs';
 import { STEWARD_FAST_CHECKS } from '../data/steward-audit-checks.mjs';
 import { GROUPS } from '../lib/audit-report.mjs';
+import { canonicalAuditRedirect } from '../lib/audit-canonical.mjs';
 import { markdownSiblingFor } from '../lib/markdown-negotiation.mjs';
 
 export const prerender = false;
@@ -115,6 +116,9 @@ if (method === 'POST') {
     }
   }
 } else {
+  const canonical = canonicalAuditRedirect(Astro.url);
+  if (canonical) return Astro.redirect(canonical, 308);
+
   // hazard: a GET never visits the audited site; link-preview bots follow report URLs.
   const asked = Astro.url.searchParams.get('url');
 

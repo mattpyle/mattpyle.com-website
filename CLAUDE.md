@@ -30,7 +30,7 @@ mattpyle.com is a personal site and a testbed for emerging web standards (WebMCP
 | Command | What it does |
 |---|---|
 | `npm run dev` | Dev server. Iterate layout here; fonts, images and CSS inlining differ from prod, layout does not. |
-| `SHOW_DRAFTS=true npm run build`, then `npm run serve` | Production build and a server that renders the on-demand pages (`/activity` and `/audit`, with their `.md` and `.json` siblings) per request. A static server 404s them. `/scorecard` is prerendered. `npm run serve -- --fixtures --port <n>` also fills `/activity` and the `/audit` report with canned data. |
+| `SHOW_DRAFTS=true npm run build`, then `npm run serve` | Production build and a server that renders the on-demand pages (`/activity` and `/audit`, with their `.md` siblings and `/activity.json`) per request. A static server 404s them. `/scorecard` is prerendered. `npm run serve -- --fixtures --port <n>` also fills `/activity` and the `/audit` report with canned data. |
 | `npm run generate` | Writes the gitignored `src/data/a2a-digest.json`, `agent-skills-index.json` and `page-paths.mjs`. `pretest`, `precheck`, `predev` and `prebuild` run it. On a pull request, the CI job summary shows their diff against the base. |
 | `npm run tokens:build` | Compiles `tokens/*.tokens.json` into `src/styles/tokens.css`, `src/styles/workbench-swatches.css`, `scripts/lib/brand-tokens.mjs` and `src/data/design-tokens.generated.json`. |
 | `npm run tokens:check` | Exits non-zero when any generated token file differs from `tokens/*.tokens.json`. `tests/design-tokens.test.mjs` runs the same check in `npm test`. |
