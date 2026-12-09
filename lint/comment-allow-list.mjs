@@ -21,7 +21,6 @@ export const HAZARDS = [
   "hazard: this keeps the box's size when the script runs, so the page cannot shift under the reader.",
   "hazard: global.css's reduced-motion block misses a progress bar's fill; these rules stop its animation.",
   'hazard: keep one grid for all rows; per-row grids size their own tracks, so a 99 and a 100 draw the same length.',
-  'hazard: this ladder has one class per percent hourlySeries() returns, 0 and 4 to 82; change both.',
   'hazard: hide the per-bar counts with these sr-only rules, never display: none; screen readers still read each count.',
   'hazard: the responsive rules restructure rows, never cells, so the markup stays a four-column table.',
   'hazard: an empty tick keeps its column open; without min-height the labelled ticks drift off their bars.',
