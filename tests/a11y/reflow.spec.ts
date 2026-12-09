@@ -21,9 +21,6 @@ import { installPageLoadCounter, gotoSettled } from './helpers/settle';
  * Reflow is content-dependent per page, so retro gets the whole matrix rather than
  * one representative page.
  *
- * The 320 rows also run the scrollable-region check (axe's `scrollable-region-focusable`):
- * a region that scrolls sideways must be reachable by keyboard.
- *
  * 320 is the only width 1.4.10 asks about. The other widths bracket the header's
  * link-count breakpoints, because each exists to satisfy a measured font metric —
  * and a metric is exactly the kind of premise that goes stale without anything
