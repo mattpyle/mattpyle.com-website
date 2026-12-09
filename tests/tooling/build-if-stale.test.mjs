@@ -133,7 +133,7 @@ test('builds again after a source edit made while the build ran', (t) => {
 
 test('both a11y commands go through the staleness check, and the build records its inputs first', () => {
   const { scripts } = JSON.parse(readFileSync(join(REPO, 'package.json'), 'utf8'));
-  assert.equal(scripts.a11y, 'node scripts/build-if-stale.mjs && playwright test');
+  assert.equal(scripts.a11y, 'node scripts/run-a11y.mjs --build-first');
   assert.match(readFileSync(join(REPO, 'scripts/update-golden.mjs'), 'utf8'), /run\('scripts\/build-if-stale\.mjs'/);
   assert.match(scripts.prebuild, /^node scripts\/check-install\.mjs && node scripts\/record-build-inputs\.mjs /);
   assert.match(scripts.build, /node scripts\/write-build-stamp\.mjs$/);
