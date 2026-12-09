@@ -266,6 +266,7 @@ export function createKeyCache({ now = () => Date.now() } = {}) {
     entries: new Map(),
     /** @type {number[]} start times of the fetches spent in the last hour */
     fetches: [],
+    knownFetches: [],
   };
 }
 
@@ -317,11 +318,12 @@ export function resolveMember({ uri, type }) {
 }
 
 /** Spend one unit of the hourly fetch budget, or report that it is spent. */
-function spendFetch(cache) {
+function spendFetch(cache, known) {
+  const lane = known ? 'knownFetches' : 'fetches';
   const now = cache.now();
-  cache.fetches = cache.fetches.filter((at) => now - at < 60 * 60 * 1000);
-  if (cache.fetches.length >= MAX_DIRECTORY_FETCHES_PER_HOUR) return false;
-  cache.fetches.push(now);
+  cache[lane] = cache[lane].filter((at) => now - at < 60 * 60 * 1000);
+  if (cache[lane].length >= MAX_DIRECTORY_FETCHES_PER_HOUR) return false;
+  cache[lane].push(now);
   return true;
 }
 
@@ -353,8 +355,8 @@ async function readCapped(response, limit) {
 }
 
 /** One budgeted, bounded GET of a JSON document. Null on any failure. */
-async function fetchJson(url, cache, fetchImpl, accept) {
-  if (!fetchableUrl(url) || !spendFetch(cache)) return null;
+async function fetchJson(url, cache, fetchImpl, accept, known) {
+  if (!fetchableUrl(url) || !spendFetch(cache, known)) return null;
   try {
     const response = await fetchImpl(url, {
       headers: { Accept: accept },
@@ -393,22 +395,23 @@ export async function verifiersFromKeySet(keySet) {
 
 /** Fetch what one member resolves to, as verifiers. Two fetches for a card that names a jwks_uri. */
 async function fetchVerifiers(resolved, cache, fetchImpl) {
+  const known = SIGNER_FAMILY.has(resolved.identifier);
   if (resolved.type === 'cimd') {
-    const card = await fetchJson(resolved.fetchUrl, cache, fetchImpl, 'application/json');
+    const card = await fetchJson(resolved.fetchUrl, cache, fetchImpl, 'application/json', known);
     // A card resolved through its client_id must carry it, identical to the URL fetched (CIMD
     // section 4, Signature Agent Card draft section 3.1.1).
     if (!card || typeof card !== 'object' || card.client_id !== resolved.fetchUrl) return null;
     if (card.jwks && card.jwks_uri) return null;
     if (card.jwks) return verifiersFromKeySet(card.jwks);
     if (typeof card.jwks_uri !== 'string') return null;
-    const keySet = await fetchJson(card.jwks_uri, cache, fetchImpl, 'application/jwk-set+json, application/json');
+    const keySet = await fetchJson(card.jwks_uri, cache, fetchImpl, 'application/jwk-set+json, application/json', known);
     return verifiersFromKeySet(keySet);
   }
   const accept =
     resolved.type === 'directory'
       ? 'application/http-message-signatures-directory+json'
       : 'application/jwk-set+json, application/json';
-  return verifiersFromKeySet(await fetchJson(resolved.fetchUrl, cache, fetchImpl, accept));
+  return verifiersFromKeySet(await fetchJson(resolved.fetchUrl, cache, fetchImpl, accept, known));
 }
 
 /**
