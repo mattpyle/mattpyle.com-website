@@ -102,7 +102,6 @@ const SAME_ELEMENT = {
     x.children.length > 0 && x.tag === y.tag && x.hint === y.hint && tagTree(x) === tagTree(y),
 };
 
-// hazard: pair through a wrapper only on a single candidate; leave the rest removed and inserted.
 function matchWrapped(inner, innerGap, outer, outerGap, innerParent, outerParent) {
   const known = new Set(inner.map((n) => `${classKey(n)}|${tagTree(n)}`));
   const count = (nodes, key) => nodes.filter((n) => classKey(n) === key).length;

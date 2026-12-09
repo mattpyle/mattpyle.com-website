@@ -18,7 +18,6 @@ const articles = allArticles.sort((a, b) => b.data.date.getTime() - a.data.date.
   description="Essays on growth, marketing, AI, and building software as a non-engineer, from the Director of Growth at Temporal Technologies."
   markdownAlternate={markdownUrl}
 >
-  {/* hazard: retro.css restyles this markup under its data-module; rename the attribute and the retro styles stop matching. */}
   <WritingHero />
   <WritingArchive articles={articles} />
 </Layout>

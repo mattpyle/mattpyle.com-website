@@ -13,7 +13,6 @@ const measure = measures?.[0];
 const sides = measure?.sides ?? ['before', 'after'];
 const worded = measure ? isWordedMeasure(measure) : false;
 const shown = (value: string) => (measure?.quoted ? `“${value}”` : value);
-// hazard: a figure over six characters, such as "16 of 16", is set smaller so it fits half the column.
 const long = measure ? Math.max(measure.before.length, measure.after.length) > 6 : false;
 
 const NEWLINE = String.fromCharCode(10);
