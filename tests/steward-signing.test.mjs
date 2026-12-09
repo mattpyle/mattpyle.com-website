@@ -94,6 +94,7 @@ test('the URL every signature names is the card, and the card says so', () => {
   assert.equal('jwks' in card, false, 'a card carries jwks or jwks_uri, never both');
   assert.equal(card.web_bot_auth['rfc9309-product-token'], STEWARD_AGENT_TOKEN);
   assert.equal(card.web_bot_auth.trigger, 'fetcher');
+  assert.equal(card.web_bot_auth['rfc9309-compliance'], true);
 });
 
 test("the site counts the card and the directory as Steward's, and nobody else's", () => {

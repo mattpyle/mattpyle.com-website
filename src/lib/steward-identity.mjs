@@ -30,7 +30,7 @@ export function buildSignatureAgentCard(origin) {
     web_bot_auth: {
       'expected-user-agent': STEWARD_USER_AGENT,
       'rfc9309-product-token': STEWARD_AGENT_TOKEN,
-      'rfc9309-compliance': ['User-Agent', 'Allow', 'Disallow'],
+      'rfc9309-compliance': true,
       trigger: 'fetcher',
       'targeted-content':
         'Agent-readiness audit: robots.txt, sitemaps, llms.txt, agents.md, the well-known discovery documents and the headers of a few pages',
