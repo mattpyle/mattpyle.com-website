@@ -9,9 +9,17 @@ import { SUPPRESSION_FILES, countSuppressions, raisedCounts } from '../../script
 
 const SCRIPT = fileURLToPath(new URL('../../scripts/check-suppression-counts.mjs', import.meta.url));
 
-/** @param {...number} counts */
-const suppressions = (...counts) =>
-  JSON.stringify(Object.fromEntries(counts.map((count, index) => [`file${index}.js`, { 'a-rule': { count } }])));
+/** @param {Record<string, number>[]} files */
+const suppressions = (...files) =>
+  JSON.stringify(
+    Object.fromEntries(
+      files.map((rules, index) => [
+        `file${index}.js`,
+        Object.fromEntries(Object.entries(rules).map(([rule, count]) => [rule, { count }])),
+      ]),
+    ),
+  );
+const one = (count) => ({ 'a-rule': count });
 
 const ESLINT = SUPPRESSION_FILES[0];
 const STEWARD_STYLELINT = SUPPRESSION_FILES[3];
@@ -46,47 +54,61 @@ function check(atBase, atHead) {
   }
 }
 
-test('a count is the sum of every rule in every file, and a missing file counts nothing', () => {
-  assert.equal(countSuppressions(suppressions(3, 4)), 7);
-  assert.equal(countSuppressions('{}'), 0);
-  assert.equal(countSuppressions(null), 0);
+test('a count is the sum of each rule across the files, and a missing file counts nothing', () => {
+  assert.deepEqual(countSuppressions(suppressions({ a: 3, b: 1 }, { a: 4 })), { a: 7, b: 1 });
+  assert.deepEqual(countSuppressions('{}'), {});
+  assert.deepEqual(countSuppressions(null), {});
 });
 
-test('a raised count is reported with the file and both counts', () => {
-  const base = Object.fromEntries(SUPPRESSION_FILES.map((file) => [file, 10]));
-  assert.deepEqual(raisedCounts(base, { ...base, [ESLINT]: 11 }), [`${ESLINT}: 10 at the base, 11 now`]);
+test('a raised rule is reported with the file, the rule and both counts', () => {
+  const base = Object.fromEntries(SUPPRESSION_FILES.map((file) => [file, { a: 10, b: 10 }]));
+  assert.deepEqual(raisedCounts(base, { ...base, [ESLINT]: { a: 10, b: 11 } }), [
+    `${ESLINT}: b: 10 at the base, 11 now`,
+  ]);
+});
+
+test('a rule that falls does not pay for a rule that rises', () => {
+  const base = Object.fromEntries(SUPPRESSION_FILES.map((file) => [file, { a: 10, b: 10 }]));
+  assert.deepEqual(raisedCounts(base, { ...base, [ESLINT]: { a: 5, b: 11 } }), [
+    `${ESLINT}: b: 10 at the base, 11 now`,
+  ]);
+});
+
+test('a new rule in a file counts from zero', () => {
+  const base = Object.fromEntries(SUPPRESSION_FILES.map((file) => [file, { a: 10 }]));
+  assert.deepEqual(raisedCounts(base, { ...base, [ESLINT]: { a: 10, c: 1 } }), [`${ESLINT}: c: 0 at the base, 1 now`]);
 });
 
 test('a lowered or unchanged count is not reported', () => {
-  const base = Object.fromEntries(SUPPRESSION_FILES.map((file) => [file, 10]));
-  assert.deepEqual(raisedCounts(base, { ...base, [ESLINT]: 9 }), []);
+  const base = Object.fromEntries(SUPPRESSION_FILES.map((file) => [file, { a: 10 }]));
+  assert.deepEqual(raisedCounts(base, { ...base, [ESLINT]: { a: 9 } }), []);
   assert.deepEqual(raisedCounts(base, base), []);
 });
 
 test('a raised baseline fails the command and names the file', () => {
-  const result = check({ [ESLINT]: suppressions(5) }, { [ESLINT]: suppressions(6) });
+  const result = check({ [ESLINT]: suppressions(one(5)) }, { [ESLINT]: suppressions(one(6)) });
   assert.equal(result.status, 1, result.stdout);
-  assert.match(result.stderr, new RegExp(`${ESLINT}: 5 at the base, 6 now`));
+  assert.match(result.stderr, new RegExp(`${ESLINT}: a-rule: 5 at the base, 6 now`));
 });
 
 test('a lowered baseline passes', () => {
-  const result = check({ [ESLINT]: suppressions(5) }, { [ESLINT]: suppressions(4) });
+  const result = check({ [ESLINT]: suppressions(one(5)) }, { [ESLINT]: suppressions(one(4)) });
   assert.equal(result.status, 0, result.stderr);
 });
 
 test('an unchanged baseline passes', () => {
-  const result = check({ [ESLINT]: suppressions(5) }, { [ESLINT]: suppressions(5) });
+  const result = check({ [ESLINT]: suppressions(one(5)) }, { [ESLINT]: suppressions(one(5)) });
   assert.equal(result.status, 0, result.stderr);
 });
 
 test('a file that did not exist at the base fails when it holds a count', () => {
-  const result = check({ [ESLINT]: suppressions(5) }, { [STEWARD_STYLELINT]: suppressions(1) });
+  const result = check({ [ESLINT]: suppressions(one(5)) }, { [STEWARD_STYLELINT]: suppressions(one(1)) });
   assert.equal(result.status, 1, result.stdout);
-  assert.match(result.stderr, new RegExp(`${STEWARD_STYLELINT}: 0 at the base, 1 now`));
+  assert.match(result.stderr, new RegExp(`${STEWARD_STYLELINT}: a-rule: 0 at the base, 1 now`));
 });
 
 test('a base with no count at all fails instead of comparing nothing', () => {
-  const result = check({ 'README.md': 'x' }, { [ESLINT]: suppressions(1) });
+  const result = check({ 'README.md': 'x' }, { [ESLINT]: suppressions(one(1)) });
   assert.equal(result.status, 1, result.stdout);
   assert.match(result.stderr, /nothing was compared/);
 });

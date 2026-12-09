@@ -9,24 +9,29 @@ export const SUPPRESSION_FILES = [
   'agents/steward/stylelint-suppressions.json',
 ];
 
-/** @param {string | null} source */
+/**
+ * @param {string | null} source
+ * @returns {Record<string, number>}
+ */
 export function countSuppressions(source) {
-  if (source === null) return 0;
-  let total = 0;
+  const totals = {};
+  if (source === null) return totals;
   for (const rules of Object.values(JSON.parse(source))) {
-    for (const { count } of Object.values(rules)) total += count;
+    for (const [rule, { count }] of Object.entries(rules)) totals[rule] = (totals[rule] ?? 0) + count;
   }
-  return total;
+  return totals;
 }
 
 /**
- * @param {Record<string, number>} base
- * @param {Record<string, number>} head
+ * @param {Record<string, Record<string, number>>} base
+ * @param {Record<string, Record<string, number>>} head
  * @returns {string[]}
  */
 export function raisedCounts(base, head) {
-  return SUPPRESSION_FILES.filter((file) => head[file] > base[file]).map(
-    (file) => `${file}: ${base[file]} at the base, ${head[file]} now`,
+  return SUPPRESSION_FILES.flatMap((file) =>
+    Object.entries(head[file] ?? {})
+      .filter(([rule, count]) => count > (base[file]?.[rule] ?? 0))
+      .map(([rule, count]) => `${file}: ${rule}: ${base[file]?.[rule] ?? 0} at the base, ${count} now`),
   );
 }
 
@@ -51,7 +56,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     base[file] = countSuppressions(readAtBase(ref, file));
     head[file] = countSuppressions(existsSync(file) ? readFileSync(file, 'utf8') : null);
   }
-  if (Object.values(base).every((count) => count === 0)) {
+  if (Object.values(base).every((rules) => Object.keys(rules).length === 0)) {
     console.error(`check-suppression-counts: no suppression file holds a count at ${ref}, so nothing was compared.`);
     process.exit(1);
   }
@@ -61,7 +66,10 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     for (const line of raised) console.error(`  ${line}`);
     process.exit(1);
   }
-  for (const file of SUPPRESSION_FILES) console.log(`${file}: ${base[file]} at the base, ${head[file]} now`);
+  for (const file of SUPPRESSION_FILES) {
+    const total = (rules) => Object.values(rules).reduce((sum, count) => sum + count, 0);
+    console.log(`${file}: ${total(base[file])} at the base, ${total(head[file])} now`);
+  }
 }
 
 // plant: a prose comment the rule does not allow

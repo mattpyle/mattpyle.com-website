@@ -46,7 +46,7 @@ test('the scaffold writes the marker the guard looks for, in both spots', () => 
 
 test("the scaffold's real output passes as a draft and fails once published", () => {
   assert.match(scaffold, /^draft: true$/m);
-  assert.deepEqual(findPublishedPlaceholders(siteWith({ 'fresh.md': scaffold })), []);
+  assert.deepEqual(findPublishedPlaceholders(siteWith({ 'fresh.md': scaffold, 'live.md': post() })), []);
 
   assert.deepEqual(findPublishedPlaceholders(siteWith({ 'fresh.md': published(scaffold) })), [
     'src/content/writing/fresh.md:4: description still holds the scaffold placeholder "REPLACE:". Write the description, or set draft: true.',
@@ -54,10 +54,12 @@ test("the scaffold's real output passes as a draft and fails once published", ()
   ]);
 });
 
-test('a collection with no entry fails instead of passing', () => {
-  const failures = findPublishedPlaceholders(siteWith({ 'notes.txt': 'not an entry' }));
-  assert.equal(failures.length, 1);
-  assert.match(failures[0], /no entry under src\/content\/writing, so nothing was checked/);
+test('a collection with no published entry fails instead of passing', () => {
+  for (const files of [{ 'notes.txt': 'not an entry' }, { 'fresh.md': scaffold }]) {
+    const failures = findPublishedPlaceholders(siteWith(files));
+    assert.equal(failures.length, 1);
+    assert.match(failures[0], /no published entry under src\/content\/writing, so nothing was checked/);
+  }
 });
 
 test('a published post with only one placeholder left still fails, on that line', () => {

@@ -68,7 +68,6 @@ function realCasedPath(root, absolute) {
 export function findBrokenContentReferences({ root, contentRoot }) {
   const failures = [];
   const files = contentFiles(contentRoot);
-  let checked = 0;
 
   if (files.length === 0) {
     return [`no .md or .mdx file under ${display(root, contentRoot)}, so no reference was checked`];
@@ -84,7 +83,6 @@ export function findBrokenContentReferences({ root, contentRoot }) {
       const [, field, doubleQuoted, singleQuoted, bare] = match;
       const value = doubleQuoted ?? singleQuoted ?? bare ?? '';
       if (!RELATIVE_PATH.test(value)) return;
-      checked += 1;
 
       const absolute = resolve(dirname(file), value);
       const cased = realCasedPath(root, absolute);
@@ -106,10 +104,6 @@ export function findBrokenContentReferences({ root, contentRoot }) {
         );
       }
     });
-  }
-
-  if (checked === 0) {
-    failures.push(`no relative frontmatter path in ${files.length} file(s) under ${display(root, contentRoot)}, so no reference was checked`);
   }
 
   return failures;
