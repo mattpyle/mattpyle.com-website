@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -62,6 +62,25 @@ test('a path that differs only in case is a failure, not a pass', () => {
     assert.equal(rest.length, 0);
     assert.match(failure, /wrong case/);
     assert.match(failure, /src\/assets\/tech-stack\.png/);
+  } finally {
+    cleanup();
+  }
+});
+
+test('both spellings on a case-sensitive disk each resolve to their own file (skipped on a case-insensitive disk; CI runs it on Linux)', (t) => {
+  const { root, contentRoot, cleanup } = fixture(
+    {
+      'upper.md': entry('../../assets/Tech-Stack.png'),
+      'lower.md': entry('../../assets/tech-stack.png'),
+    },
+    ['Tech-Stack.png', 'tech-stack.png'],
+  );
+  try {
+    if (readdirSync(join(root, 'src', 'assets')).length < 2) {
+      t.skip('this disk folds case, so it cannot hold both spellings');
+      return;
+    }
+    assert.deepEqual(findBrokenContentReferences({ root, contentRoot }), []);
   } finally {
     cleanup();
   }

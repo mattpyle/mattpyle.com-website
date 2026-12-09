@@ -61,7 +61,6 @@ export const HAZARDS = [
   "hazard: reinstate the approval policy here; a starter's config could otherwise leave deep_audit ungated.",
   'hazard: throw a fixed message on a transport failure; the underlying one can carry server text.',
   'hazard: keep these fields optional; a result recorded before they existed must still parse on replay.',
-  'hazard: match the exact name first; a case-sensitive disk can hold both spellings.',
   'hazard: implement a keyword in validate() before you list it here; a listed one no longer throws.',
   'hazard: centre the mark on its ink; centred on font metrics, it sits visibly low.',
 ];
