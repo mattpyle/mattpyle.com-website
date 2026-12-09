@@ -25,7 +25,7 @@ const runTime = new Intl.DateTimeFormat('en-GB', {
   hour12: false,
   timeZone: RUN_ZONE,
 });
-const runZoneName = new Intl.DateTimeFormat('en-US', { timeZone: RUN_ZONE, timeZoneName: 'short' });
+const RUN_ZONE_LABEL = 'Pacific time';
 const runDateUtc = new Intl.DateTimeFormat('en-GB', {
   day: 'numeric',
   month: 'long',
@@ -36,8 +36,7 @@ const runDateUtc = new Intl.DateTimeFormat('en-GB', {
 function runStamp(timestamp: string | undefined, isoDate: string): string {
   if (!timestamp) return runDateUtc.format(new Date(`${isoDate}T00:00:00.000Z`));
   const at = new Date(timestamp);
-  const zone = runZoneName.formatToParts(at).find(part => part.type === 'timeZoneName')?.value ?? '';
-  return `${runDate.format(at)}, ${runTime.format(at)} ${zone}`.trim();
+  return `${runDate.format(at)}, ${runTime.format(at)} ${RUN_ZONE_LABEL}`;
 }
 
 const provenance = [
