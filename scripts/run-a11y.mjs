@@ -15,10 +15,10 @@ const VALUE_FLAGS = new Set([
 ]);
 const SCOPE_FLAGS = new Set(['-g', '--grep', '--list', '--last-failed', '--only-changed']);
 
-function isDirectory(arg) {
+function isFile(arg) {
   const path = resolve(process.cwd(), arg.replace(/(:\d+){1,2}$/, ''));
   try {
-    return statSync(path).isDirectory();
+    return statSync(path).isFile();
   } catch {
     return false;
   }
@@ -32,8 +32,8 @@ function isScoped(args) {
       continue;
     }
     if (!arg.startsWith('-')) {
-      if (isDirectory(arg)) continue;
-      return true;
+      if (isFile(arg)) return true;
+      continue;
     }
     const [flag] = arg.split('=');
     if (SCOPE_FLAGS.has(flag)) return true;
@@ -99,7 +99,7 @@ const scoped = isScoped(args);
 if (!ci && !scoped && !all) {
   console.error(
     [
-      'npm run a11y runs one spec, or the whole suite with --all. A whole run takes about 30 seconds and 20 browsers.',
+      'npm run a11y runs one spec, or the whole suite with --all.',
       'Name a spec:  npm run a11y -- tests/a11y/keyboard.spec.ts --workers=2',
       'Run it all:   npm run a11y -- --all',
     ].join('\n'),

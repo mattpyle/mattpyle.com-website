@@ -61,10 +61,10 @@ test('a run with no spec, tag or --all stops and prints one-spec and --all examp
   assert.deepEqual(calls(), []);
 });
 
-test('a directory is the whole suite, not a spec', (t) => {
+test('a directory, a word or a missing file is not a spec', (t) => {
   const { checkout } = machine(t);
   const { run, calls } = checkout('one');
-  for (const target of ['tests/a11y', '.', 'tests']) assert.notEqual(run([target]).status, 0, target);
+  for (const target of ['tests/a11y', '.', 'tests', 'a11y', 'spec', 'tests/a11y/missing.spec.ts', 'tests/a11y/missing.spec.ts:3']) assert.notEqual(run([target]).status, 0, target);
   assert.deepEqual(calls(), []);
 });
 
@@ -74,7 +74,7 @@ test('a spec file, a file with a line, --grep and --list run as given', (t) => {
   const forms = [
     ['tests/a11y/keyboard.spec.ts', '--workers=2'],
     ['tests/a11y/keyboard.spec.ts:12'],
-    ['--workers', '2', 'keyboard'],
+    ['--workers', '2', 'tests/a11y/keyboard.spec.ts'],
     ['--grep', '@golden'],
     ['-g=@axe'],
     ['--list'],
