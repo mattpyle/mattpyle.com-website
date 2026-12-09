@@ -3,7 +3,6 @@
 - banner:
   - link "Matt Pyle — home, mp":
     - /url: /
-    - text: mp/
   - navigation "Main navigation":
     - link "writing":
       - /url: /writing/
@@ -17,19 +16,14 @@
       - /url: /about/
 - main:
   - heading "Fix log" [level=1]
-  - text: ·
-  - time: ·
-  - text: ·
+  - time
   - region "All fixes":
     - heading "All fixes" [level=2]
-    - text: ·
     - link "· · · ·":
       - /url: "#"
-      - time: ·
-      - text: ""
+      - time
 - contentinfo:
-  - text: Matt Pyle
-  - paragraph: Growth at Temporal. Writing about accessibility, agents, and the parts of the web that are about to get weird.
+  - paragraph
   - navigation "Footer":
     - link "rss":
       - /url: /rss.xml
@@ -46,5 +40,4 @@
     - link "webmcp":
       - /url: /webmcp/
     - button "Switch to retro mode"
-  - text: "if (agent) goto /webmcp else { coffee(); read('/writing'); } robots.txt says yes. The cat abstained."
 - status

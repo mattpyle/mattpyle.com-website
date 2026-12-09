@@ -3,7 +3,6 @@
 - banner:
   - link "Matt Pyle — home, mp":
     - /url: /
-    - text: mp/
   - navigation "Main navigation":
     - link "writing":
       - /url: /writing/
@@ -17,8 +16,7 @@
       - /url: /about/
 - main:
   - heading "Matt Pyle" [level=1]
-  - paragraph: This site is an experiment in building the web for its newest readers, and publishing what they see.
-  - text: Reading this as an agent? Start here.
+  - paragraph
   - link "llms.txt":
     - /url: /llms.txt
   - region "Writing":
@@ -27,8 +25,7 @@
       - /url: /writing/
     - link "· · ·":
       - /url: "#"
-      - time: ·
-      - text: ""
+      - time
   - region "Projects":
     - heading "Projects" [level=2]
     - link "all projects →":
@@ -39,11 +36,9 @@
     - heading "Agent surfaces" [level=2]
     - link "agent traffic →":
       - /url: /activity/
-    - text: Conformance scorecard
     - link "full results →":
       - /url: /scorecard/
-    - paragraph: · ·
-    - text: accessibility · performance · seo · agentic browsing ·
+    - paragraph
     - link "llms.txt The map of this site, written for machines and readable by anyone.":
       - /url: /llms.txt
     - link "/webmcp Tool definitions agents can call to search the writing and read the projects.":
@@ -56,11 +51,9 @@
     - heading "Changelog" [level=2]
     - link "full changelog →":
       - /url: /changelog/
-    - time: ·
-    - text: ·
+    - time
 - contentinfo:
-  - text: Matt Pyle
-  - paragraph: Growth at Temporal. Writing about accessibility, agents, and the parts of the web that are about to get weird.
+  - paragraph
   - navigation "Footer":
     - link "rss":
       - /url: /rss.xml
@@ -77,5 +70,4 @@
     - link "webmcp":
       - /url: /webmcp/
     - button "Switch to retro mode"
-  - text: "if (agent) goto /webmcp else { coffee(); read('/writing'); } robots.txt says yes. The cat abstained."
 - status

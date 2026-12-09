@@ -3,7 +3,6 @@
 - banner:
   - link "Matt Pyle — home, mp":
     - /url: /
-    - text: mp/
   - navigation "Main navigation":
     - link "writing":
       - /url: /writing/
@@ -17,240 +16,189 @@
       - /url: /about/
 - main:
   - heading "Steward" [level=1]
-  - paragraph: The auditor behind the steward-audit User-Agent, and the agent that publishes this site.
-  - text: Audit endpoint
+  - paragraph
   - link "www.mattpyle.com/mcp":
     - /url: https://www.mattpyle.com/mcp
   - region "Did Steward just fetch your site?":
     - heading "Did Steward just fetch your site?" [level=2]
-    - paragraph: Then somebody asked for a report on it. Steward reads what a site says about itself over plain HTTP, writes the report for whoever ran it, and leaves. It does not index anything and it does not come back on a schedule.
+    - paragraph
     - table "What one Steward request is":
-      - caption: What one Steward request is
+      - caption
       - rowgroup:
-        - row "User-Agent steward-audit/0.2.0 (+https://www.mattpyle.com/steward)":
+        - row:
           - rowheader "User-Agent"
-          - cell "steward-audit/0.2.0 (+https://www.mattpyle.com/steward)":
-            - code: steward-audit/0.2.0 (+https://www.mattpyle.com/steward)
-        - row "robots.txt token steward-audit":
+          - cell:
+            - code
+        - row:
           - rowheader "robots.txt token"
-          - cell "steward-audit":
-            - code: steward-audit
-        - 'row "Signature Web Bot Auth (RFC 9421): each request Steward makes itself is signed, and its Signature-Agent header names the Signature Agent Card, which points at the key directory. The pages a deep audit opens in Chrome are not signed: the browser''s requests leave through an encrypted tunnel that Steward cannot add a header to."':
+          - cell:
+            - code
+        - row:
           - rowheader "Signature"
-          - 'cell "Web Bot Auth (RFC 9421): each request Steward makes itself is signed, and its Signature-Agent header names the Signature Agent Card, which points at the key directory. The pages a deep audit opens in Chrome are not signed: the browser''s requests leave through an encrypted tunnel that Steward cannot add a header to."':
-            - text: "Web Bot Auth (RFC 9421): each request Steward makes itself is signed, and its"
-            - code: Signature-Agent
-            - text: header names
+          - cell:
+            - code
             - link "the Signature Agent Card":
               - /url: https://www.mattpyle.com/.well-known/signature-agent-card
-            - text: ", which points at"
             - link "the key directory":
               - /url: https://www.mattpyle.com/.well-known/http-message-signatures-directory
-            - text: ". The pages a deep audit opens in Chrome are not signed: the browser's requests leave through an encrypted tunnel that Steward cannot add a header to."
-        - row "Cost of one audit Roughly a dozen HTTP requests over a few seconds. A deep audit adds up to three of your pages opened in a real browser, which fetch their own subresources the way any visitor's browser does.":
+        - row:
           - rowheader "Cost of one audit"
-          - cell "Roughly a dozen HTTP requests over a few seconds. A deep audit adds up to three of your pages opened in a real browser, which fetch their own subresources the way any visitor's browser does."
-        - row "Frequency Once, when a person or an agent asks. No schedule, no repeat visits, no crawl.":
+          - cell
+        - row:
           - rowheader "Frequency"
-          - cell "Once, when a person or an agent asks. No schedule, no repeat visits, no crawl."
-        - row "What it collects Your public documents — robots.txt, the sitemap, llms.txt, agents.md, the well-known discovery documents — and the headers of a couple of pages.":
+          - cell
+        - row:
           - rowheader "What it collects"
-          - cell "Your public documents — robots.txt, the sitemap, llms.txt, agents.md, the well-known discovery documents — and the headers of a couple of pages."
+          - cell
     - paragraph:
-      - strong: It obeys your robots.txt.
-      - text: Every URL is checked against your rules before it is requested; only
-      - code: /robots.txt
-      - text: is fetched without asking. Anything you disallow is reported as “not checked”, never as a finding against your site.
+      - strong
+      - code
     - heading "How to refuse it" [level=3]
     - button "Copy robots.txt refusal rule"
-    - code: "User-agent: steward-audit Disallow: /"
-    - paragraph: One audit then costs you one request — robots.txt, read once. Nothing else about how this site treats you changes.
+    - code
+    - paragraph
   - region "What Steward is":
     - heading "What Steward is" [level=2]
-    - paragraph: Steward is this site's editorial agent. It reviews a draft — spelling, prose linting, an editorial pass, a real production build with accessibility and performance audits — waits durably for Matt to approve it, publishes by pull request, then verifies production. The agent-readiness audit started as one step of that review and turned out to be the half worth pointing at other people's sites.
+    - paragraph
     - paragraph:
-      - text: It checks behaviour rather than presence. A
-      - code: "200"
-      - text: from
-      - code: "/llms.txt"
-      - text: that is really the site's HTML 404 page is a failure here — the most common way a site passes a presence check while giving an agent nothing.
+      - code
+      - code
     - paragraph:
-      - text: "The code is open:"
       - link "agents/steward":
         - /url: https://github.com/mattpyle/mattpyle.com-website/tree/master/agents/steward
-        - code: agents/steward
-      - text: holds the workflows and a README on how they work.
+        - code
     - text: /Fast tier \d+ checks over plain HTTP\. Seconds, and the report comes back in the call\. Deep tier Up to three pages opened in a real browser, reporting Lighthouse scores and axe-core violations\. Minutes, and capped far harder\./
   - region "What the audit checks":
     - heading "What the audit checks" [level=2]
     - text: /\d+ checks, \d+ categories, no composite score\./
     - heading "Crawlability" [level=3]
-    - paragraph: What the site says an agent may do.
+    - paragraph
     - paragraph: /\d+ checks/
     - list "Crawlability":
-      - listitem: "robots.txt exists and parses · (weight: medium )"
-      - listitem: "robots.txt lets user-triggered AI agents read the site · (weight: high )"
-      - listitem: "Content Signals preferences are declared · (weight: low )"
-      - listitem: "A sitemap is declared in robots.txt and fetchable · (weight: high )"
+      - listitem
+      - listitem
+      - listitem
+      - listitem
     - heading "Discovery" [level=3]
-    - paragraph: What an agent can find without being told where to look.
+    - paragraph
     - paragraph: /\d+ checks/
     - list "Discovery":
-      - listitem: "llms.txt exists and follows the spec · (weight: medium )"
-      - listitem: "The links in llms.txt resolve · (weight: medium )"
-      - listitem: "Every llms.txt list item leads with a markdown link · (weight: low )"
-      - listitem: "agents.md exists and is markdown · (weight: medium )"
-      - listitem: "An MCP server is discoverable at /.well-known/mcp-server · (weight: low )"
-      - listitem: "An A2A agent card is published · (weight: low )"
+      - listitem
+      - listitem
+      - listitem
+      - listitem
+      - listitem
+      - listitem
     - heading "Content access" [level=3]
-    - paragraph: Whether the content comes back in a form a model can read.
+    - paragraph
     - paragraph: /\d+ checks/
     - list "Content access":
       - listitem:
-        - text: The homepage serves markdown when asked for it ·
-        - code: ·
-        - text: "· (weight: high )"
-      - listitem: "A content page serves markdown when asked for it · (weight: high )"
-      - listitem: "The homepage's first 8,000 characters are measured for content share · (weight: medium )"
-      - listitem: "A content page's first 8,000 characters are measured for content share · (weight: medium )"
+        - code
+      - listitem
+      - listitem
+      - listitem
       - listitem:
-        - text: The homepage advertises its alternates in a Link header ·
-        - code: ·
-        - text: "· (weight: low )"
+        - code
   - region "Running an audit yourself":
     - heading "Running an audit yourself" [level=2]
     - paragraph:
-      - text: Point an MCP client at
-      - code: https://www.mattpyle.com/mcp
-      - text: — a stateless streamable-HTTP server with three tools. No account, no key.
-      - code: audit_site(url)
-      - text: runs the fast checks and the report comes back in the call, with nothing to poll. With no client to hand,
+      - code
+      - code
       - link "the audit page":
         - /url: /audit/
-      - text: runs the same fast checks from a form.
     - paragraph:
-      - text: "Two renderings ship in one response: the canonical JSON in"
-      - code: structuredContent
-      - text: ", one entry per check with its evidence, and the same report as a markdown summary in the text content. A"
-      - code: GET
-      - text: "on"
+      - code
+      - code
       - link "the endpoint itself":
         - /url: https://www.mattpyle.com/mcp
-      - text: answers
-      - code: "405"
-      - text: "with a worked example rather than a bare status. The unit audited is a site, not a page: a path in the URL names one extra page, whose first 8,000 characters are measured for content share in the"
-      - code: reading-budget-page
-      - text: row. Only
-      - code: http
-      - text: and
-      - code: https
-      - text: are accepted, and addresses on private networks are refused before a connection is opened. The site's own discovery document is at
+      - code
+      - code
+      - code
+      - code
       - link "/.well-known/mcp-server":
         - /url: /.well-known/mcp-server
-      - text: "; it describes the fast tier, and"
-      - code: tools/list
-      - text: enumerates the rest.
+      - code
     - heading "The deep tier" [level=3]
     - paragraph:
-      - text: A deep audit takes longer than any MCP client holds a tool call open, so
-      - code: deep_audit(url)
-      - text: returns a workflow ID straight away and
-      - code: get_audit(workflowId, view)
-      - text: reads it back — there are no findings in the
-      - code: deep_audit
-      - text: response, and it says so. Poll
-      - code: "view: \"status\""
-      - text: until
-      - code: done
-      - text: is true, then read
-      - code: "view: \"report\""
-      - text: for the canonical JSON or
-      - code: "\"summary\""
-      - text: for markdown. While it runs, the status view lists each unit of work with its state, and anything being retried carries its attempt number, straight from Temporal rather than from a count kept by hand.
+      - code
+      - code
+      - code
+      - code
+      - code
+      - code
+      - code
     - term: Queued means queued
-    - definition: One worker sits behind this endpoint, so a busy moment is a real wait rather than a slow site. The status view answers queued with a position rather than leaving you to guess.
+    - definition
     - term: Incomplete says so
-    - definition: A deep audit that sampled pages and rendered none of them comes back marked degraded, naming which half is missing and which half can still be read.
+    - definition
     - term: Durable either way
-    - definition: A run survives a worker restart, and the workflow ID keeps answering.
+    - definition
     - paragraph:
       - strong:
-        - text: Powered by
         - link "Temporal":
           - /url: https://temporal.io
-        - text: .
-      - text: Matt works at Temporal, so that is disclosure as much as it is a credit.
-    - text: Fast audit
     - button "Copy Fast audit curl command"
-    - code: "curl -sS https://www.mattpyle.com/mcp \\ -H 'Content-Type: application/json' \\ -H 'Accept: application/json, text/event-stream' \\ -d '{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\", \"params\":{\"name\":\"audit_site\",\"arguments\":{\"url\":\"example.com\"}}}'"
-    - text: Deep audit
+    - code
     - button "Copy Deep audit curl command"
-    - code: "curl -sS https://www.mattpyle.com/mcp \\ -H 'Content-Type: application/json' \\ -H 'Accept: application/json, text/event-stream' \\ -d '{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\", \"params\":{\"name\":\"deep_audit\",\"arguments\":{\"url\":\"example.com\"}}}'"
-    - text: Rate limits
+    - code
     - region "Rate limits":
       - table "Rate limits":
         - rowgroup:
-          - row "Tier Scope Cap Window":
+          - row:
             - columnheader "Tier"
             - columnheader "Scope"
             - columnheader "Cap"
             - columnheader "Window"
         - rowgroup:
           - row /Fast Per caller \d+ One hour/:
-            - cell "Fast"
-            - cell "Per caller"
+            - cell
+            - cell
             - cell /\d+/
-            - cell "One hour"
+            - cell
           - row /Fast Everyone together \d+ One UTC day/:
-            - cell "Fast"
-            - cell "Everyone together"
+            - cell
+            - cell
             - cell /\d+/
-            - cell "One UTC day"
+            - cell
           - row /Deep Per caller \d+ One UTC day/:
-            - cell "Deep"
-            - cell "Per caller"
+            - cell
+            - cell
             - cell /\d+/
-            - cell "One UTC day"
+            - cell
           - row /Deep Everyone together \d+ One UTC day/:
-            - cell "Deep"
-            - cell "Everyone together"
+            - cell
+            - cell
             - cell /\d+/
-            - cell "One UTC day"
+            - cell
           - row /Consultant session Per caller \d+ One UTC day/:
-            - cell "Consultant session"
-            - cell "Per caller"
+            - cell
+            - cell
             - cell /\d+/
-            - cell "One UTC day"
+            - cell
           - row /Consultant session Everyone together \d+ One UTC day/:
-            - cell "Consultant session"
-            - cell "Everyone together"
+            - cell
+            - cell
             - cell /\d+/
-            - cell "One UTC day"
+            - cell
           - row /Read \(get_audit\) Per caller \d+ One minute/:
-            - cell "Read (get_audit)"
-            - cell "Per caller"
+            - cell
+            - cell
             - cell /\d+/
-            - cell "One minute"
+            - cell
     - paragraph:
-      - text: A refusal is a JSON-RPC error with a
-      - code: Retry-After
-      - text: header naming which limit was hit and how long to wait. The first fast audit of a site in each UTC hour spends a dozen requests at somebody else's origin under this site's name; later calls that hour get the same report and cost the site nothing. An unbounded endpoint would be an open relay with an honest User-Agent. The deep limits are two orders of magnitude smaller because a deep audit spends minutes of browser time on a machine somebody pays for. A caller is counted by its IPv4 address, or by its /64 network for IPv6. The counters hold a keyed hash of that, with a lifetime no longer than the window, never the address itself. There is no key and no way to ask for more.
-      - code: get_audit
-      - text: spends no audit allowance and makes no request at anybody's origin, but reads are capped per caller per minute, shared by /mcp and /a2a.
+      - code
+      - code
   - region "Contact":
     - heading "Contact" [level=2]
     - paragraph:
-      - text: If Steward misbehaved on your site — ignored a rule, requested something it should not have, or reported something that is not true — open an issue. It is
       - link "the same repository":
         - /url: https://github.com/mattpyle/mattpyle.com-website
-      - text: the auditor's code lives in, and it is read.
     - link "Open an issue":
       - /url: https://github.com/mattpyle/mattpyle.com-website/issues
-    - text: Steward is an experiment on a personal site, not a supported service. It may change or be withdrawn without notice.
   - status
 - contentinfo:
-  - text: Matt Pyle
-  - paragraph: Growth at Temporal. Writing about accessibility, agents, and the parts of the web that are about to get weird.
+  - paragraph
   - navigation "Footer":
     - link "rss":
       - /url: /rss.xml
@@ -267,5 +215,4 @@
     - link "webmcp":
       - /url: /webmcp/
     - button "Switch to retro mode"
-  - text: "if (agent) goto /webmcp else { coffee(); read('/writing'); } robots.txt says yes. The cat abstained."
 - status

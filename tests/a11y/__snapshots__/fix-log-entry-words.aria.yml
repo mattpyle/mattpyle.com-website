@@ -3,7 +3,6 @@
 - banner:
   - link "Matt Pyle — home, mp":
     - /url: /
-    - text: mp/
   - navigation "Main navigation":
     - link "writing":
       - /url: /writing/
@@ -20,14 +19,14 @@
     - link "← all fixes":
       - /url: /fix-log/
     - heading "·" [level=1]
-    - paragraph: ·
+    - paragraph
     - complementary "·":
       - heading "·" [level=2]
       - term: ·
       - definition:
-        - time: ·
+        - time
       - term: ·
-      - definition: ·
+      - definition
       - link "· ·":
         - /url: "#"
       - link "·":
@@ -37,23 +36,22 @@
     - region "Before and after":
       - heading "Before and after" [level=2]
       - table "·":
-        - caption: ·
+        - caption
         - rowgroup:
-          - row "· ·":
+          - row:
             - columnheader "·"
             - columnheader "·"
         - rowgroup:
-          - row "· ·":
-            - cell "·"
-            - cell "·"
+          - row:
+            - cell
+            - cell
     - navigation "·":
       - link "· ·":
         - /url: "#"
       - link "· ·":
         - /url: "#"
 - contentinfo:
-  - text: Matt Pyle
-  - paragraph: Growth at Temporal. Writing about accessibility, agents, and the parts of the web that are about to get weird.
+  - paragraph
   - navigation "Footer":
     - link "rss":
       - /url: /rss.xml
@@ -70,5 +68,4 @@
     - link "webmcp":
       - /url: /webmcp/
     - button "Switch to retro mode"
-  - text: "if (agent) goto /webmcp else { coffee(); read('/writing'); } robots.txt says yes. The cat abstained."
 - status
