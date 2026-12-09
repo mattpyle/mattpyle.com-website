@@ -51,8 +51,9 @@ interface Offender {
  * Every element that scrolls horizontally at this viewport and cannot be reached by
  * keyboard.
  *
- * The pass condition mirrors axe's: the element itself is focusable, or it contains
- * focusable content, which gives a keyboard user a way to bring the overflow into view.
+ * The pass condition for anything but a `pre` mirrors axe's: the element itself is
+ * focusable, or it contains focusable content, which gives a keyboard user a way to bring
+ * the overflow into view.
  * `tabIndex >= 0` covers both the natively focusable elements (a link inside a scrolling
  * table) and an explicit `tabindex="0"`.
  */
@@ -73,7 +74,7 @@ function findUnreachable(page: Page): Promise<Offender[]> {
       const focusableChild = Array.from(el.querySelectorAll<HTMLElement>(FOCUSABLE)).some(
         child => child.tabIndex >= 0,
       );
-      if (focusableChild) continue;
+      if (focusableChild && el.tagName !== 'PRE') continue;
 
       const classes =
         typeof el.className === 'string' && el.className.trim()

@@ -35,10 +35,9 @@
  */
 
 /**
- * The Sätteri mdast plugin. A `code` node renders as `<pre><code>` and `hProperties` set
- * on it land on the `<pre>`, which is the element that scrolls. A `table` node is wrapped
- * instead: `ctx.wrapNode` makes it the only child of a node whose `hName` renders the
- * wrapper element, and the wrapper takes the scrolling and the tab stop.
+ * The Sätteri mdast plugin. A `table` node is wrapped: `ctx.wrapNode` makes it the only
+ * child of a node whose `hName` renders the wrapper element, and the wrapper takes the
+ * scrolling and the tab stop.
  *
  * Typed against Sätteri's own definition, and type-only, matching video-embed.mjs: this
  * module is imported by astro.config.mjs, and a value import of `satteri` would pull its
@@ -48,14 +47,22 @@
  */
 export const focusableScrollRegionsMdastPlugin = {
   name: 'focusable-scroll-regions',
-  code(node, ctx) {
-    ctx.setProperty(node, 'data', { hProperties: { tabindex: '0' } });
-  },
   table(node, ctx) {
     ctx.wrapNode(node, {
       type: 'paragraph',
       data: { hName: 'div', hProperties: { class: 'prose-scroll', tabindex: '0' } },
       children: [],
     });
+  },
+};
+
+/** @type {import('satteri').HastPluginDefinition} */
+export const focusableCodeBlocksHastPlugin = {
+  name: 'focusable-code-blocks',
+  element: {
+    filter: ['pre'],
+    visit(node, ctx) {
+      ctx.setProperty(node, 'tabIndex', 0);
+    },
   },
 };

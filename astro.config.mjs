@@ -13,7 +13,7 @@ import { SITE_ORIGIN } from './src/data/site-origin.mjs';
 import { ON_DEMAND_PAGES, resolveSitemapLastmod } from './src/data/sitemap-lastmod.mjs';
 import { PRE_PAINT_APPEARANCE_SCRIPT } from './src/lib/pre-paint-appearance.mjs';
 import { videoEmbedMdastPlugin } from './src/lib/video-embed.mjs';
-import { focusableScrollRegionsMdastPlugin } from './src/lib/focusable-scroll-regions.mjs';
+import { focusableCodeBlocksHastPlugin, focusableScrollRegionsMdastPlugin } from './src/lib/focusable-scroll-regions.mjs';
 import { stripEmptySrcset } from './scripts/lib/empty-srcset.mjs';
 
 // Astro hashes the scripts it bundles. It does not hash is:inline scripts, in
@@ -95,6 +95,7 @@ export default defineConfig({
     syntaxHighlight: false,
     processor: satteri({
       mdastPlugins: [videoEmbedMdastPlugin, focusableScrollRegionsMdastPlugin],
+      hastPlugins: [focusableCodeBlocksHastPlugin],
     }),
   },
   vite: {
