@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { findPostFailures, main } from '../scripts/validate-route-table.mjs';
 
-const SLASH_REDIRECT = { src: '^/((?:[^/]+/)*[^/\.]+)$', headers: { Location: '/$1/' }, status: 308 };
+const SLASH_REDIRECT = { src: String.raw`^/((?:[^/]+/)*[^/\.]+)$`, headers: { Location: '/$1/' }, status: 308 };
 
 test('a table that serves /a2a and /mcp with or without a slash passes', () => {
   const routes = [
