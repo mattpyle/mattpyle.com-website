@@ -2,6 +2,7 @@ import { test, afterEach, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import { ApplicationFailure } from '@temporalio/activity';
 import { MockActivityEnvironment } from '@temporalio/testing';
+import type { Client } from '@temporalio/client';
 import { installFakeGitHub, type FakeGitHub } from '../helpers/fake-github.js';
 import { DEFECT_FINDING } from '../helpers/finding-fixtures.js';
 import { parseFrontmatter } from '../../src/lib/frontmatter.js';
@@ -66,8 +67,8 @@ function production(body: string): WatchFindingDeps['runner'] {
 
 const INPUT: WatchFindingInput = { repo: REPO, site: SITE, key: KEY, findingPath: FINDING };
 
-function run(deps: WatchFindingDeps = {}, heartbeats: unknown[] = []) {
-  const env = new MockActivityEnvironment({ workflowExecution: { workflowId: WORKFLOW_ID, runId: 'run-1' } });
+function run(deps: WatchFindingDeps = {}, heartbeats: unknown[] = [], client?: Client) {
+  const env = new MockActivityEnvironment({ workflowExecution: { workflowId: WORKFLOW_ID, runId: 'run-1' }, ...(client ? { client } : {}) });
   env.on('heartbeat', (details: unknown) => heartbeats.push(details));
   return env.run(() => watchFindingActivity(INPUT, { now: () => NOW, ...deps })) as ReturnType<typeof watchFindingActivity>;
 }
@@ -80,6 +81,21 @@ async function failure(attempt: Promise<unknown>): Promise<ApplicationFailure> {
     return err;
   }
   assert.fail('the attempt did not fail');
+}
+
+function runningClient(): { client: Client; described: string[] } {
+  const described: string[] = [];
+  const client = {
+    workflow: {
+      getHandle: (workflowId: string) => ({
+        describe: async () => {
+          described.push(workflowId);
+          return { status: { name: 'RUNNING' } };
+        },
+      }),
+    },
+  } as unknown as Client;
+  return { client, described };
 }
 
 const frontmatter = (f: FakeGitHub) => parseFrontmatter(f.file('main', FINDING)!.text).data as Record<string, unknown>;
@@ -234,4 +250,14 @@ test('a branch that moves under the commit is retried inside the attempt', async
   }
   assert.ok(moved);
   assert.deepEqual(f.history('main'), ['seed', 'argus: another finding', `watch ${KEY}: resolved (${WORKFLOW_ID})`]);
+});
+
+test("the run's own write commits while its execution is open, and asks Temporal for no run", async () => {
+  const f = seed();
+  const { client, described } = runningClient();
+  const result = await run({ runner: production('<h1>Pricing</h1>') }, [], client);
+  assert.equal(result.outcome, 'resolved');
+  assert.equal(frontmatter(f).status, 'resolved');
+  assert.deepEqual(f.history('main'), ['seed', `watch ${KEY}: resolved (${WORKFLOW_ID})`]);
+  assert.deepEqual(described, []);
 });

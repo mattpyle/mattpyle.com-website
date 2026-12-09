@@ -57,6 +57,8 @@ export interface RecheckFindingsResult {
   rows: RecheckRow[];
 }
 
+export const FINDING_OWNED = 'FindingOwned';
+
 /**
  * How old a watching run's last attempt may be: one daily window, the
  * 20-minute offset and room for a worker recycle.

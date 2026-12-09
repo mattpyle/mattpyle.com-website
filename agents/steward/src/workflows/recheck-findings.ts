@@ -3,6 +3,7 @@ import type * as activities from '../activities/index.js';
 import { findingWorkflowId, listedRuns, type Verification } from '../lib/findings.js';
 import { findingsRecheckSignal, recheckShape } from '../lib/run-health.js';
 import {
+  FINDING_OWNED,
   judgeWatch,
   summariseRecheck,
   vancouverDay,
@@ -23,9 +24,9 @@ export type { RecheckFindingsInput, RecheckFindingsResult } from '../lib/finding
  * the site's origin and `site.hosts` from its `config.yaml`, then takes every
  * `approved` line of `INDEX.md`, one at a time. Each finding gets one outcome:
  *
- * - **has an open run**: a `findingWorkflow` is open on it. That run owns the
- *   file (an approved mattpyle.com finding can wait at `waiting-fix`), and a
- *   recheck that resolved the file under it would race it. Nothing measured;
+ * - **has an open run**: a `findingWorkflow` is open on it and owns the file.
+ *   A run that starts after the write's lookup is not seen, and its own next
+ *   write is refused with `FindingMoved`. Nothing written;
  * - **skipped**: the file no longer reads approved with no `resolved_run`;
  * - **no checks**: no `verify` key, or an empty list. Nothing written;
  * - **could not measure**: production answered 5xx or not at all, a check's
@@ -66,9 +67,6 @@ export type { RecheckFindingsInput, RecheckFindingsResult } from '../lib/finding
  * is missed, the last attempt is at most about 25 hours old and reads as
  * `watching`. The next day's recheck reports it, about a day after the miss.
  *
- * **Replay.** A new workflow type: no run recorded before it exists, so it
- * carries no `patched` marker.
- *
  * **Health.** Every run pings `findings-recheck:<site>`, so a recheck
  * that stops running goes late at the alerting service (period 1 day, grace 1
  * hour). A run that throws pings `/fail` with the reason. A run that completes
@@ -80,8 +78,8 @@ export type { RecheckFindingsInput, RecheckFindingsResult } from '../lib/finding
  * `steward-findings-recheck-<site>`.
  *
  * **An outage is waited out.** The reads (`readSiteHosts`,
- * `readFindingsIndex`, `listOpenFindingWorkflows`, `readRecheckBlock`,
- * `readWatchRun`) and `writeFindingRecheck` have no attempt limit: 2 seconds,
+ * `readFindingsIndex`, `readRecheckBlock`, `readWatchRun`) and
+ * `writeFindingRecheck` have no attempt limit: 2 seconds,
  * doubling to 15 minutes, bounded by a schedule-to-close of 6 hours
  * ({@link DURABLE}). A permanent type ends a call at once. At the bound the
  * failure takes the path it always took: a read fails the run after the `/fail`
@@ -118,6 +116,11 @@ export type { RecheckFindingsInput, RecheckFindingsResult } from '../lib/finding
  * (determinism rules 1, 3 and 5). `recheck-findings-watch-pre.bin` holds that
  * case, and `recheck-findings-watching.bin` the new path.
  */
+
+// determinism: RECHECK_OWNER_BY_ID_PATCH replaces the open-run list with lookups by ID.
+// determinism: recheck-findings-pre-heartbeat.bin and recheck-findings-watch-pre.bin lack it.
+// determinism: recheck-findings-owner-by-id.bin holds the path with the marker.
+export const RECHECK_OWNER_BY_ID_PATCH = 'recheck-owner-by-id';
 
 const QUEUE_FINDINGS = 'steward-findings';
 /**
@@ -162,7 +165,7 @@ const writing = wf.proxyActivities<Pick<typeof activities, 'writeFindingRecheck'
   taskQueue: QUEUE_FINDINGS,
   startToCloseTimeout: '1 minute',
   scheduleToCloseTimeout: DURABLE.scheduleToCloseTimeout,
-  retry: { ...DURABLE.retry, nonRetryableErrorTypes: ['AuthError', 'FindingMoved', 'FindingMissing', 'FindingMalformed', 'BadInput'] },
+  retry: { ...DURABLE.retry, nonRetryableErrorTypes: ['AuthError', 'FindingMoved', 'FindingMissing', 'FindingMalformed', 'BadInput', FINDING_OWNED] },
 });
 
 // Same shape as the scorecard's alerting proxy: the activity retries the HTTP
@@ -181,6 +184,10 @@ function describeError(err: unknown): string {
     current = (current as Error).cause;
   }
   return best || (err instanceof Error ? err.message : String(err));
+}
+
+function isFindingOwned(err: unknown): boolean {
+  return err instanceof wf.ActivityFailure && err.cause instanceof wf.ApplicationFailure && err.cause.type === FINDING_OWNED;
 }
 
 export async function recheckFindingsWorkflow(input: RecheckFindingsInput): Promise<RecheckFindingsResult> {
@@ -214,8 +221,11 @@ async function recheck(input: RecheckFindingsInput): Promise<RecheckFindingsResu
   const approved = index.filter((entry) => entry.status === 'approved').map((entry) => entry.key);
   // `=== true`: a result recorded before the field has none.
   if (watch === true) return { site: input.site, at, rows: await readWatches(input, approved, { origin, hosts }) };
+  const byId = wf.patched(RECHECK_OWNER_BY_ID_PATCH);
   // Only the IDs are read, so no `state` query is worth its cost.
-  const open = new Set(listedRuns(await reading.listOpenFindingWorkflows({ idsOnly: true })).map((run) => (typeof run === 'string' ? run : run.workflowId)));
+  const open = byId
+    ? new Set<string>()
+    : new Set(listedRuns(await reading.listOpenFindingWorkflows({ idsOnly: true })).map((run) => (typeof run === 'string' ? run : run.workflowId)));
 
   const rows: RecheckRow[] = [];
   for (const key of approved) {
@@ -223,7 +233,11 @@ async function recheck(input: RecheckFindingsInput): Promise<RecheckFindingsResu
       rows.push({ key, outcome: 'has an open run', detail: `${findingWorkflowId(input.site, key)} owns the file` });
       continue;
     }
-    const block = await reading.readRecheckBlock({ repo: input.repo, site: input.site, key, origin, hosts });
+    const block = await reading.readRecheckBlock({ repo: input.repo, site: input.site, key, origin, hosts, ...(byId ? { skipOwnedFinding: true } : {}) });
+    if (block.state === 'owned') {
+      rows.push({ key, outcome: 'has an open run', detail: `${block.workflowId} owns the file` });
+      continue;
+    }
     const short = block.keyShort ? { keyShort: block.keyShort } : {};
     if (block.state === 'skip') {
       rows.push({ key, ...short, outcome: 'skipped', detail: block.reason });
@@ -264,7 +278,11 @@ async function recheck(input: RecheckFindingsInput): Promise<RecheckFindingsResu
         rows.push({ key, ...short, outcome: 'still present', detail: `live_on ${day}; ${failed.join('; ')}`, commitSha: written.commitSha });
       }
     } catch (err) {
-      rows.push({ key, ...short, outcome: 'write failed', detail: describeError(err) });
+      rows.push(
+        isFindingOwned(err)
+          ? { key, ...short, outcome: 'has an open run', detail: `${findingWorkflowId(input.site, key)} owns the file` }
+          : { key, ...short, outcome: 'write failed', detail: describeError(err) },
+      );
     }
   }
 

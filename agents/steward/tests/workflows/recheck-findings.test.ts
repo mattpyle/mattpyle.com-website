@@ -1,7 +1,7 @@
 import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import type { TestWorkflowEnvironment } from '@temporalio/testing';
-import { Client } from '@temporalio/client';
+import { Client, type WorkflowHandle } from '@temporalio/client';
 import { ApplicationFailure, ApplicationFailureCategory } from '@temporalio/common';
 import { bounded, createTestEnv } from '../helpers/test-env.js';
 import { createFindingsWorkers } from '../helpers/findings-workers.js';
@@ -12,7 +12,7 @@ import { readFindingsIndex } from '../../src/activities/findings.js';
 import { readRecheckBlock, readSiteHosts, writeFindingRecheck } from '../../src/activities/findings-recheck.js';
 import type { RunFindingChecksInput, RunFindingChecksResult } from '../../src/activities/verify-finding.js';
 import { buildRecheckScheduleOptions } from '../../src/lib/recheck-schedule.js';
-import { findingWorkflowId, parseFindingsIndex, type OpenFindingWorkflow } from '../../src/lib/findings.js';
+import { findingWorkflowId, parseFindingsIndex } from '../../src/lib/findings.js';
 import { checkUrls } from '../../src/lib/verify-checks.js';
 import { judgeWatch, summariseRecheck, WATCH_STALE_AFTER_MS, type PendingWatch, type WatchRun } from '../../src/lib/findings-recheck.js';
 
@@ -38,6 +38,7 @@ const RAN_AT = '2026-11-09T03:30:00.000Z';
 let env: TestWorkflowEnvironment;
 let client: Client;
 let github: FakeGitHub | undefined;
+let openRuns: WorkflowHandle[] = [];
 
 beforeEach(async () => {
   env = await createTestEnv();
@@ -47,6 +48,8 @@ beforeEach(async () => {
 afterEach(async () => {
   github?.restore();
   github = undefined;
+  await Promise.all(openRuns.map((handle) => handle.terminate('test over').catch(() => undefined)));
+  openRuns = [];
   await env?.teardown();
 });
 
@@ -107,7 +110,17 @@ function seed(keys: string[] = Object.keys(FILES)): Record<string, string> {
   return files;
 }
 
-function activities(open: string[] = [], overrides: Record<string, unknown> = {}) {
+async function openRun(key: string): Promise<void> {
+  openRuns.push(
+    await client.workflow.start('findingWorkflow', {
+      workflowId: findingWorkflowId(SITE, key),
+      taskQueue: 'no-worker-polls-this',
+      workflowExecutionTimeout: '5 minutes',
+    }),
+  );
+}
+
+function activities(overrides: Record<string, unknown> = {}) {
   const ran: string[] = [];
   const pings: Array<{ signal: string; shape: { ok: boolean; summary: string } }> = [];
   return {
@@ -122,8 +135,7 @@ function activities(open: string[] = [], overrides: Record<string, unknown> = {}
       readFindingsIndex,
       readRecheckBlock,
       writeFindingRecheck,
-      listOpenFindingWorkflows: async (): Promise<OpenFindingWorkflow[]> =>
-        open.map((workflowId) => ({ workflowId, step: 'waiting-fix', fixAttempts: 0, issueUrl: null })),
+      listOpenFindingWorkflows: async () => assert.fail('the recheck asks for each run by ID'),
       runFindingChecks: async (input: RunFindingChecksInput): Promise<RunFindingChecksResult> => {
         ran.push(input.key);
         const urls = input.checks.flatMap((check) => checkUrls(check.url));
@@ -163,7 +175,8 @@ const file = (key: string) => github!.branches.get('main')!.get(`${DIR}/${key}.m
 
 test('each approved finding gets one outcome, and only a still-present or fixed one is written', async () => {
   github = installFakeGitHub({ seed: seed(), defaultBranch: 'main' });
-  const { activities: acts, ran, pings } = activities([findingWorkflowId(SITE, 'has-run')]);
+  const { activities: acts, ran, pings } = activities();
+  await openRun('has-run');
   const result = await run(acts);
 
   const outcomes = Object.fromEntries(result.rows.map((row) => [row.key, row.outcome]));
@@ -225,7 +238,8 @@ test('each approved finding gets one outcome, and only a still-present or fixed 
 test('a run whose rows are all resolved, still present, no checks or open pings healthy with the summary', async () => {
   const keys = ['fixed-on-site', 'live-on-docs', 'no-block', 'empty-block', 'has-run'];
   github = installFakeGitHub({ seed: seed(keys), defaultBranch: 'main' });
-  const { activities: acts, pings } = activities([findingWorkflowId(SITE, 'has-run')]);
+  const { activities: acts, pings } = activities();
+  await openRun('has-run');
   const result = await run(acts);
 
   assert.equal(result.rows.length, 5);
@@ -251,7 +265,7 @@ test('a check that could not be measured pings /fail and names the finding', asy
 
 test('a write that failed pings /fail and names the finding', async () => {
   github = installFakeGitHub({ seed: seed(['fixed-on-site']), defaultBranch: 'main' });
-  const { activities: acts, pings } = activities([], {
+  const { activities: acts, pings } = activities({
     writeFindingRecheck: async () => {
       throw ApplicationFailure.nonRetryable('the branch moved', 'FindingMoved');
     },
@@ -266,7 +280,7 @@ test('a write that failed pings /fail and names the finding', async () => {
 
 test('a run that fails pings the failure endpoint with the reason, and still fails', async () => {
   github = installFakeGitHub({ seed: seed(), defaultBranch: 'main' });
-  const { activities: acts, pings } = activities([], {
+  const { activities: acts, pings } = activities({
     readFindingsIndex: async () => {
       throw ApplicationFailure.nonRetryable('INDEX.md is unreadable', 'StoreLayout');
     },
@@ -281,7 +295,8 @@ test('a run that fails pings the failure endpoint with the reason, and still fai
 
 test('a finding with an open finding workflow is reported and left alone, even when its checks would pass', async () => {
   github = installFakeGitHub({ seed: seed(), defaultBranch: 'main' });
-  const { activities: acts, ran } = activities([findingWorkflowId(SITE, 'fixed-on-site')]);
+  const { activities: acts, ran } = activities();
+  await openRun('fixed-on-site');
   const result = await run(acts);
 
   const row = result.rows.find((each) => each.key === 'fixed-on-site');
@@ -335,9 +350,8 @@ test('a watch site whose runs all measured in time pings healthy, and the rechec
     'live-on-docs': [{ state: 'open', step: null, pending: { attempt: 1, lastStartedAt: null, lastCompletedAt: null, scheduledAt: ago(1), failureType: null, failureMessage: null } }],
     'no-block': [waiting(2, 'NoChecks', 'no checks')],
   });
-  const { activities: acts, ran, pings } = activities([], {
+  const { activities: acts, ran, pings } = activities({
     readWatchRun: watch.readWatchRun,
-    listOpenFindingWorkflows: async () => assert.fail('a watch site reads each run by ID, not the list'),
   });
   const result = await run(acts);
 
@@ -358,7 +372,7 @@ test('a stale, a broken and a missing watch each fail the ping, with what to do'
     'fixed-on-site': [waiting(27)],
     'live-on-docs': [waiting(1, 'ChecksUnreadable', 'The verify block was refused: off host')],
   });
-  const { activities: acts, pings } = activities([], { readWatchRun: watch.readWatchRun });
+  const { activities: acts, pings } = activities({ readWatchRun: watch.readWatchRun });
   const result = await run(acts);
 
   assert.deepEqual(
@@ -387,7 +401,7 @@ test('a run with no pending watch is read again after a wait, and named by its s
     'live-on-docs': [idle('watching'), waiting(1)],
     'no-block': [idle('done'), { state: 'no run' }],
   });
-  const { activities: acts, pings } = activities([], { readWatchRun: watch.readWatchRun });
+  const { activities: acts, pings } = activities({ readWatchRun: watch.readWatchRun });
   // The time-skipping client, so the second read's wait passes at once.
   const worker = await createFindingsWorkers({
     connection: env.nativeConnection,
@@ -412,12 +426,13 @@ test('a run with no pending watch is read again after a wait, and named by its s
   assert.match(pings[0]!.shape.summary, /fixed-on-site not watching .*steward finding status <key>/);
 });
 
-test('a site without the key schedules the activities it always did', async () => {
+test('a site without the key reads each block, the open run included, and lists no runs', async () => {
   const keys = ['fixed-on-site', 'live-on-docs', 'no-block', 'has-run'];
   github = installFakeGitHub({ seed: seed(keys), defaultBranch: 'main' });
-  const { activities: acts } = activities([findingWorkflowId(SITE, 'has-run')], {
+  const { activities: acts } = activities({
     readWatchRun: async () => assert.fail('a site without the key reads no run'),
   });
+  await openRun('has-run');
   await run(acts);
 
   const history = await client.workflow.getHandle(`recheck/${SITE}/test`).fetchHistory();
@@ -428,16 +443,53 @@ test('a site without the key schedules the activities it always did', async () =
   assert.deepEqual(commands, [
     'readSiteHosts',
     'readFindingsIndex',
-    'listOpenFindingWorkflows',
     'readRecheckBlock',
     'runFindingChecks',
     'writeFindingRecheck',
     'readRecheckBlock',
     'runFindingChecks',
     'writeFindingRecheck',
+    'readRecheckBlock',
     'readRecheckBlock',
     'reportRunHealth',
   ]);
+  const markers = history.events!.flatMap((event) => {
+    const marker = event.markerRecordedEventAttributes;
+    return marker?.markerName === 'core_patch' ? [marker] : [];
+  });
+  assert.equal(markers.length, 1);
+});
+
+test('a run that opens while the checks run is seen by the write, which writes nothing', async () => {
+  github = installFakeGitHub({ seed: seed(['fixed-on-site', 'live-on-docs']), defaultBranch: 'main' });
+  const { activities: acts, ran } = activities();
+  const measure = acts.runFindingChecks;
+  acts.runFindingChecks = async (input: RunFindingChecksInput) => {
+    await openRun(input.key);
+    return measure(input);
+  };
+  const result = await run(acts);
+
+  assert.deepEqual(
+    result.rows.map((row) => [row.key, row.outcome, row.detail]),
+    [
+      ['fixed-on-site', 'has an open run', `${findingWorkflowId(SITE, 'fixed-on-site')} owns the file`],
+      ['live-on-docs', 'has an open run', `${findingWorkflowId(SITE, 'live-on-docs')} owns the file`],
+    ],
+  );
+  assert.deepEqual(ran, ['fixed-on-site', 'live-on-docs']);
+  assert.equal(file('fixed-on-site'), FILES['fixed-on-site']);
+  assert.equal(file('live-on-docs'), FILES['live-on-docs']);
+  assert.equal(github.refUpdates.length, 0);
+});
+
+test("a watch site's block read ignores an open run, so its row stays the watch path's own", async () => {
+  github = installFakeGitHub({ seed: watchSeed(['fixed-on-site']), defaultBranch: 'main' });
+  const { activities: acts } = activities({ readWatchRun: async (): Promise<WatchRun> => ({ state: 'no run' }) });
+  await openRun('fixed-on-site');
+  const result = await run(acts);
+
+  assert.deepEqual(result.rows.map((row) => row.outcome), ['no run']);
 });
 
 test('a watch is aged by its last attempt, and a stale one is stale whatever it last failed as', () => {
@@ -462,7 +514,7 @@ test('a watch is aged by its last attempt, and a stale one is stale whatever it 
 test('a permanent failure of the first read ends it at once and fails the run', async () => {
   github = installFakeGitHub({ seed: seed(), defaultBranch: 'main' });
   let reads = 0;
-  const { activities: acts, pings } = activities([], {
+  const { activities: acts, pings } = activities({
     readSiteHosts: async () => {
       reads += 1;
       throw ApplicationFailure.nonRetryable('GitHub rejected the credential (401).', 'AuthError');
@@ -483,7 +535,7 @@ const SCHEDULED_TIMEOUT = buildRecheckScheduleOptions({ taskQueue: QUEUE, input:
 test('a first read that GitHub fails for an hour is waited out, and the scheduled run completes', async () => {
   github = installFakeGitHub({ seed: seed(['no-block']), defaultBranch: 'main' });
   let reads = 0;
-  const { activities: acts, pings } = activities([], {
+  const { activities: acts, pings } = activities({
     readSiteHosts: async (input: Parameters<typeof readSiteHosts>[0]) => {
       reads += 1;
       if (reads < AFTER_AN_HOUR) {
