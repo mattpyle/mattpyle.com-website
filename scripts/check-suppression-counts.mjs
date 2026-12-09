@@ -71,5 +71,3 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     console.log(`${file}: ${total(base[file])} at the base, ${total(head[file])} now`);
   }
 }
-
-// plant: a prose comment the rule does not allow
