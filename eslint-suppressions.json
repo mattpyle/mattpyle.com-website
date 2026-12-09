@@ -149,19 +149,9 @@
       "count": 8
     }
   },
-  "scripts/validate-html.mjs": {
-    "comments/comment-allow-list": {
-      "count": 52
-    }
-  },
   "scripts/validate-llms-txt.mjs": {
     "comments/comment-allow-list": {
       "count": 11
-    }
-  },
-  "scripts/validate-markdown-siblings.mjs": {
-    "comments/comment-allow-list": {
-      "count": 31
     }
   },
   "scripts/validate-sitemap.mjs": {
