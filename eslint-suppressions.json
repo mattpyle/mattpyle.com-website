@@ -16,7 +16,7 @@
   },
   "middleware.ts": {
     "comments/comment-allow-list": {
-      "count": 181
+      "count": 168
     }
   },
   "playwright.config.ts": {
@@ -337,7 +337,7 @@
   },
   "src/lib/agent-hits.mjs": {
     "comments/comment-allow-list": {
-      "count": 126
+      "count": 124
     }
   },
   "src/lib/agent-skills.mjs": {
@@ -593,7 +593,7 @@
   },
   "src/pages/a2a.ts": {
     "comments/comment-allow-list": {
-      "count": 21
+      "count": 19
     }
   },
   "src/pages/activity.json.ts": {
@@ -633,7 +633,7 @@
   },
   "src/pages/mcp.ts": {
     "comments/comment-allow-list": {
-      "count": 48
+      "count": 46
     }
   },
   "src/pages/robots.txt.ts": {

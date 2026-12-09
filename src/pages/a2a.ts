@@ -13,7 +13,8 @@ import { consultantEngine } from '../lib/a2a-consultant-temporal.mjs';
 import { readText } from '../lib/a2a-rpc.mjs';
 import { A2A_ENDPOINT_PATH, a2aFactsFrom, recordA2aRequest, recordHit } from '../lib/agent-hits.mjs';
 import { identifyRequest } from '../lib/web-bot-auth.mjs';
-import { ipAddress, waitUntil } from '@vercel/functions';
+import { ipAddress } from '@vercel/functions';
+import { observeWithoutFailingResponse } from '../lib/observe-without-failing.mjs';
 import { originFor } from '../lib/mcp-audit-server.mjs';
 import { checkRateLimit, clientIpFrom } from '../lib/mcp-rate-limit.mjs';
 import { readAuditSnapshot, readTemporalConfig, startDeepAudit } from '../lib/mcp-temporal.mjs';
@@ -123,22 +124,12 @@ function routeFor(params: { message?: unknown }) {
   return text === null ? null : routeMessage(params, text, { model: DEEP_ENABLED });
 }
 
-/**
- * Count one POST: the shared `surface` hit, then the census. Both go through `waitUntil`, so
- * neither is awaited in front of the reply, and the whole body is a try/catch because observation
- * is never worth a failed response.
- *
- * `body` is the parsed JSON, or undefined when it did not parse, which is still a data point. The
- * address goes to identifyRequest() and does not come out, exactly as in the middleware.
- */
 function countRequest(request: Request, body: unknown): void {
-  try {
+  observeWithoutFailingResponse(() => {
     const identity = identifyRequest(request, { address: ipAddress(request) ?? null });
-    waitUntil(recordHit({ event: 'surface', path: A2A_ENDPOINT_PATH, ua: request.headers.get('user-agent'), identity }));
-    waitUntil(recordA2aRequest({ facts: a2aFactsFrom(body, routeFor) }));
-  } catch {
-    // Deliberately empty: observation is never worth a failed response.
-  }
+    return recordHit({ event: 'surface', path: A2A_ENDPOINT_PATH, ua: request.headers.get('user-agent'), identity });
+  });
+  observeWithoutFailingResponse(() => recordA2aRequest({ facts: a2aFactsFrom(body, routeFor) }));
 }
 
 export const POST: APIRoute = async ({ request }) => {

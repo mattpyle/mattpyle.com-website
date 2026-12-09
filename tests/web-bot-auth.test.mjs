@@ -541,6 +541,7 @@ test('nothing the middleware imports uses an import attribute', () => {
   // shows on a deploy. The middleware's own modules are checked here instead.
   const files = [
     '../middleware.ts',
+    '../src/lib/observe-without-failing.mjs',
     '../src/lib/web-bot-auth.mjs',
     '../src/lib/agent-hits.mjs',
     '../src/lib/agent-traffic.mjs',

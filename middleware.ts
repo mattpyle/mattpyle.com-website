@@ -1,5 +1,6 @@
-import { ipAddress, next, waitUntil } from '@vercel/functions';
+import { ipAddress, next } from '@vercel/functions';
 import { recordHit } from './src/lib/agent-hits.mjs';
+import { observeWithoutFailingResponse } from './src/lib/observe-without-failing.mjs';
 import { identifyRequest } from './src/lib/web-bot-auth.mjs';
 import { formatLogLine, formatSurfaceLine, isAgentSurface } from './src/lib/agent-surfaces.mjs';
 import { markdownSiblingFor, prefersMarkdown } from './src/lib/markdown-negotiation.mjs';
@@ -50,14 +51,6 @@ const RETIRABLE = /^\/writing\/([^/.]+?)(\.md)?\/?$/;
 // theirs here. Purely numeric slugs are pagination pages, not entries.
 const ENTRY_PAGE = /^\/(?:writing|changelog|fix-log)\/(?!\d+\/?$)[^/.]+\/?$/;
 
-// Fire-and-forget durable counting, in its own failure domain and its own try/catch.
-//
-// Two separate wrappers rather than one around both the log and the count, on purpose: the console
-// line is the debugging view and the counter is the record, and a store outage must not be able to
-// take the log line with it. `waitUntil` keeps the round trip off the response path entirely, and
-// recordHit() already swallows everything it can; this catch covers the one gap that leaves, a
-// throw raised before waitUntil is handed a promise.
-//
 // Web Bot Auth verification rides inside the same `waitUntil`. identifyRequest() starts here and
 // recordHit() awaits it, so a key-directory fetch delays the count and never the response, and a
 // verification that fails is a hit counted on its user agent alone (src/lib/web-bot-auth.mjs).
@@ -66,12 +59,10 @@ const ENTRY_PAGE = /^\/(?:writing|changelog|fix-log)\/(?!\d+\/?$)[^/.]+\/?$/;
 // verified under a signer the site does not name, the hostname of the key directory that verified
 // it: an operator's domain, capped per day (src/lib/agent-hits.mjs).
 function countHit(event: 'surface' | 'markdown' | 'page', path: string, request: Request): void {
-  try {
+  observeWithoutFailingResponse(() => {
     const identity = identifyRequest(request, { address: ipAddress(request) ?? null });
-    waitUntil(recordHit({ event, path, ua: request.headers.get('user-agent'), identity }));
-  } catch {
-    // Deliberately empty: observation is never worth a failed response.
-  }
+    return recordHit({ event, path, ua: request.headers.get('user-agent'), identity });
+  });
 }
 
 // The canonical page URL a markdown response points back at: trailing slash, absolute.
@@ -137,21 +128,16 @@ export default async function middleware(request: Request) {
   // request reaches a function at all — every one of them is a static file, and a static fetch is
   // invisible in this plan's logs otherwise. No negotiation, no rewrite, no header touched; the
   // request continues to the routing layer byte-identical.
-  //
-  // Wrapped because these are the site's discovery documents: a bug in a logging line must never
-  // be what breaks llms.txt. Anything thrown here is swallowed and the request passes through.
   if (isAgentSurface(url.pathname)) {
-    try {
+    observeWithoutFailingResponse(() =>
       console.log(
         formatSurfaceLine({
           path: url.pathname,
           ua: request.headers.get('user-agent'),
           accept: request.headers.get('accept'),
         })
-      );
-    } catch {
-      // Deliberately empty: observation is never worth a failed response.
-    }
+      )
+    );
     countHit('surface', url.pathname, request);
     return next();
   }

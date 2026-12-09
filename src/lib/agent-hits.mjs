@@ -1023,8 +1023,6 @@ export async function recordHit({ event, path, ua, now, identity, env = process.
     }
     return { ok: true, field: keys.field, day: keys.day, signerField: keys.signerField };
   } catch (error) {
-    // Deliberately swallowed, per the posture this inherits from the middleware's surface branch:
-    // observation is never worth a failed response. Undercounting is the acceptable failure.
     return { ok: false, reason: error instanceof Error ? error.name : 'error', field: keys?.field };
   }
 }

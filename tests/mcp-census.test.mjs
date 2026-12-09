@@ -559,7 +559,7 @@ test('the census counts nothing twice: it leaves the headline totals where they 
 
 // --- the wiring -------------------------------------------------------------------------------
 
-test('the route counts every POST before it can refuse one, and through waitUntil', () => {
+test('the route counts every POST before it can refuse one, through the helper', () => {
   const parseError = routeSource.indexOf("countRequest(request, undefined)");
   const parsed = routeSource.indexOf('countRequest(request, body)');
   const screen = routeSource.indexOf('refusalForBody(body)');
@@ -571,15 +571,12 @@ test('the route counts every POST before it can refuse one, and through waitUnti
   assert.ok(parsed < screen, 'a refused batch is counted: the count runs before the screen');
   assert.ok(parsed < limiter, 'a rate-limited call is counted: the count runs before the limiter');
   assert.ok(parsed < handler);
-  assert.match(routeSource, /waitUntil\(recordMcpRequest\(\{ body \}\)\)/);
-  assert.match(routeSource, /waitUntil\(recordHit\(\{ event: 'surface', path: MCP_ENDPOINT_PATH/);
   assert.equal(routeSource.match(/countRequest\(request,/g).length, 2, 'the two call sites, and no third');
 });
 
-test('the count is its own failure domain and never awaited in front of the response', () => {
+test('each write goes to the helper on its own, and nothing is awaited', () => {
   const fn = routeSource.slice(routeSource.indexOf('function countRequest'), routeSource.indexOf('export const POST'));
-  assert.match(fn, /try \{/);
-  assert.match(fn, /catch \{/);
+  assert.match(fn, /observeWithoutFailingResponse\([\s\S]*recordHit\b[\s\S]*observeWithoutFailingResponse\([\s\S]*recordMcpRequest\b/);
   assert.ok(!/await /.test(fn), 'no await inside the counting function');
 });
 
