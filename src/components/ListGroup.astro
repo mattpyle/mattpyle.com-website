@@ -1,12 +1,8 @@
 ---
 interface Props {
-  /** Optional year heading (omitted on the ungrouped homepage writing list). */
   year?: string | number;
-  /** Optional count beside the year (used on `/writing`; omitted on filtered `/changelog`). */
   count?: string;
-  /** Hide the whole group via CSS `:has()` when every `.list-row` inside it is `[hidden]`. */
   filterable?: boolean;
-  /** Optional extra class forwarded to the root `.list-group` element. */
   class?: string;
 }
 

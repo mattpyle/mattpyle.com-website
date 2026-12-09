@@ -1,6 +1,3 @@
-// `npm run look` is on the fix Action's allowlist, so its argument rules are the fence between
-// what a fixer types and what the browser loads. These pin them without a build or a browser.
-
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { findPattern, findRefusal, stripMarkup, labelRefusal, parseArgs, pathRefusal, readableHtml, slugFor } from '../../scripts/look.mjs';
@@ -106,7 +103,6 @@ test('pre, script and style content is copied untouched', () => {
 });
 
 test('--find matches the text as a reader types it: quotes, dashes and ellipses in either form', () => {
-  // What this site's markdown renders from the source a fixer types.
   assert.match('but it\u2019d happily pass', findPattern("but it'd happily pass"), 'apostrophe');
   assert.match("but it'd happily pass", findPattern('but it\u2019d happily pass'), 'and back');
   assert.match('the \u201cdouble\u201d word', findPattern('the "double" word'), 'quote');

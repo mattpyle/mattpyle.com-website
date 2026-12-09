@@ -1,19 +1,3 @@
-/**
- * Print, as markdown, how the generated `src/data/` files differ between two checkouts.
- *
- * The three files are gitignored, so a pull request's own diff no longer shows what an agent will
- * be told or which page paths the hit counter can name. The `Site tests & astro check` job in
- * .github/workflows/ci.yml generates them on the base commit and on the head, then runs this with
- * the two roots and appends the output to its job summary. That summary is the review signal the
- * committed diff used to be.
- *
- * Usage: node scripts/summarise-generated-diff.mjs <base-root> <head-root>
- *
- * Each file gets a heading, then either "No change." or a unified diff. A file missing from a root
- * is reported as such rather than failing, so a job whose earlier step died still says something.
- * A diff longer than MAX_DIFF_LINES is cut, because the summary has a size limit.
- */
-
 import { spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
@@ -27,11 +11,9 @@ export const GENERATED_FILES = [
 
 export const MAX_DIFF_LINES = 300;
 
-/** The unified diff of one file between two roots, or '' when they are identical. */
 export function diffFile(baseRoot, headRoot, rel) {
   const basePath = join(baseRoot, rel);
   const headPath = join(headRoot, rel);
-  // `git diff --no-index` exits 1 on a difference and above 1 on a failure.
   const res = spawnSync(
     'git',
     [
@@ -47,8 +29,6 @@ export function diffFile(baseRoot, headRoot, rel) {
   );
   if (res.status === 0) return '';
   if (res.status !== 1) throw new Error(`git diff failed for ${rel}: ${res.stderr}`);
-  // Drop the `diff --git` and `index` lines, and name the two sides by their relative path rather
-  // than the absolute one `--no-index` prints.
   return res.stdout
     .split('\n')
     .filter((line) => !line.startsWith('diff --git') && !line.startsWith('index '))

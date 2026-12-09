@@ -2,15 +2,6 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { statusNote } from '../src/lib/mcp-temporal.mjs';
 
-// The sentence a get_audit status view puts in `note`.
-//
-// The case worth a test is the one that used to read as a contradiction: since the hosted worker
-// runs one activity at a time, a run that is rendering pages can also be waiting for the slot, so
-// `queued: true` arrives beside a note saying the audit is rendering. The note now carries both.
-//
-// The rest of the function is the two fallbacks for a run with no note of its own, pinned here so
-// the fix cannot quietly change what a caller with no workflow state is told.
-
 test('a queued run with a note of its own says it is queued and says what it is doing', () => {
   const note = statusNote({
     note: 'rendering 3 page(s) of https://www.mattpyle.com',

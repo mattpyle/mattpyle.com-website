@@ -10,10 +10,6 @@ import {
   sessionGlobalKeyFor,
 } from '../src/lib/mcp-rate-limit.mjs';
 
-// The session tier: how many audit-consultant sessions strangers may open. Same machinery as the
-// deep tier, on its own keys, so a session never spends an audit slot and an audit never spends a
-// session.
-
 const IP = '203.0.113.9';
 const SECRET = 'a-test-secret';
 const NOW = new Date('2026-11-13T15:20:30.000Z');

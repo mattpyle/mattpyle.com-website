@@ -1,20 +1,4 @@
 #!/usr/bin/env node
-/**
- * Byte-identity check for the agent surfaces the middleware now watches.
- *
- * The middleware logs and calls next(); nothing about the response should change. "Should" is not
- * evidence, so this captures body hash, status, and the headers that would betray a regression
- * (Content-Type, Cache-Control, Vary, CORS) for every surface, and diffs two captures.
- *
- * Capture against production before the deploy, again after, and compare:
- *
- *   node scripts/agent-surface-parity.mjs capture https://www.mattpyle.com before.json
- *   node scripts/agent-surface-parity.mjs capture https://www.mattpyle.com after.json
- *   node scripts/agent-surface-parity.mjs compare before.json after.json
- *
- * The negotiated markdown routes are in the matrix too: they are the one thing on the site that a
- * middleware change could plausibly break, and they must answer exactly as before.
- */
 import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
@@ -24,30 +8,17 @@ const WATCHED_HEADERS = ['content-type', 'cache-control', 'vary', 'access-contro
 
 const PROBES = [
   ...AGENT_SURFACE_PATHS.map((path) => ({ path, accept: '*/*' })),
-  // The .well-known documents reach the middleware by prefix rather than by name, so they are
-  // probed from their own list. Content-Type is in WATCHED_HEADERS, which makes this the check
-  // that the Agent Skills index and skill keep answering as application/json and text/markdown:
-  // the RFC makes both a MUST, and both are set by vercel.json rather than by the route.
   ...WELL_KNOWN_SURFACE_PATHS.map((path) => ({ path, accept: '*/*' })),
-  // Content negotiation, unchanged behaviour expected on both sides of the branch.
   { path: '/writing/', accept: 'text/html' },
   { path: '/changelog/', accept: 'text/html' },
   { path: '/fix-log/', accept: 'text/html' },
 ];
 
-// Fields that change on every deploy without anything about the surface changing. The two WebMCP
-// catalogs carry a build-time `generated: new Date().toISOString()`, so a clean deploy prints two
-// differences with identical byte counts and changed hashes — a false positive this script hit on
-// three consecutive compares before it was stripped. `bytes` still records the real response, so a
-// body that actually grew or shrank is still caught; only the hash is taken over the normalized
-// JSON. A capture taken before this change is not comparable to one taken after it, for these two
-// rows: retake both sides.
 const VOLATILE_JSON_FIELDS = {
   '/webmcp/tools.json': ['generated'],
   '/webmcp/index.json': ['generated'],
 };
 
-/** The bytes to hash: the response as served, minus any field listed above. */
 export function hashableBody(path, body) {
   const fields = VOLATILE_JSON_FIELDS[path];
   if (!fields) return body;
@@ -56,7 +27,6 @@ export function hashableBody(path, body) {
     for (const field of fields) delete parsed[field];
     return Buffer.from(JSON.stringify(parsed), 'utf8');
   } catch {
-    // Not JSON at all is itself a finding — hash what arrived and let the compare report it.
     return body;
   }
 }
@@ -115,13 +85,10 @@ function compare(beforeFile, afterFile) {
   return 1;
 }
 
-// Guarded so tests/agent-surface-parity.test.mjs can import hashableBody without the CLI
-// parsing the test runner's argv and exiting 2 underneath it.
 const isEntryModule = process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href;
 
 const [command, ...args] = isEntryModule ? process.argv.slice(2) : ['noop'];
 if (command === 'noop') {
-  // imported, not run
 } else if (command === 'capture') {
   const [origin, outfile] = args;
   if (!origin || !outfile) {

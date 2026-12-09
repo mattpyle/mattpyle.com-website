@@ -2,11 +2,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { hashableBody } from '../scripts/agent-surface-parity.mjs';
 
-// The false positive this covers: two clean deploys in a row reported /webmcp/tools.json and
-// /webmcp/index.json as differences, identical byte counts with changed hashes, purely because
-// both carry a build-time `generated` timestamp. A parity compare that cries wolf on every deploy
-// is a check nobody reads.
-
 test('the WebMCP catalogs hash the same across deploys that only change `generated`', () => {
   const before = Buffer.from(
     JSON.stringify({ generated: '2026-08-04T06:00:00.000Z', tools: [{ name: 'describe_site' }] })

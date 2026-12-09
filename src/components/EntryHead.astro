@@ -1,20 +1,12 @@
 ---
 interface Props {
-  /** Destination of the back link above the title. */
   backHref: string;
-  /** Visible back-link text after the left arrow, for example `"all writing"`. */
   backLabel: string;
-  /** Section accent for the back link in Modern mode. */
   section: 'writing' | 'changelog';
-  /** Main title text (or leading text before `titleFill`). */
   title: string;
-  /** Optional trailing phrase painted with `.rd-fill--writing` on writing posts. */
   titleFill?: string | null;
-  /** Lead paragraph under the title. */
   lead: string;
-  /** Heading element tag; defaults to `h1` and accepts a non-h1 tag for workbench previews. */
   headingTag?: 'h1' | 'h2' | 'h3' | 'p';
-  /** Optional extra class forwarded to the root `.entry-header` element. */
   class?: string;
 }
 

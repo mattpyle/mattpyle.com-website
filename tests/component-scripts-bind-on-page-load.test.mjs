@@ -4,43 +4,16 @@ import { sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 
-// Every authored <script> block in an .astro file must bind on `astro:page-load`.
-//
-// The site uses Astro's ClientRouter, which re-renders the header and the body on every in-site
-// navigation. A script that binds once at first load keeps its listeners on a node the router has
-// already detached, and the control it wired stops working from the second page on. PR 367 did
-// exactly that to the header's "more" menu. Binding inside an `astro:page-load` handler re-runs
-// the wiring on every navigation.
-//
-// A block that must run once per document on purpose says so in its first line:
-//
-//   // page-load-exempt: <why>
-//
-// The comment is the only escape, so the reason sits beside the code it excuses.
-//
-// Only blocks with an authored body are read. A `<script ... />` with `set:html` or `src` has no
-// body to inspect: Layout.astro's pre-paint script is one (its text lives in
-// src/lib/appearance.mjs) and its JSON-LD tag is another.
-
 const EXEMPT = /^\s*\/\/\s*page-load-exempt:\s*\S/;
 const BINDS = /addEventListener\(\s*['"]astro:page-load['"]/;
 
-// An attribute list that tolerates `>` inside quotes and braces, so `set:html={a > b}` cannot end
-// the tag early.
 const SCRIPT = /<script\b((?:[^>"'{}]|"[^"]*"|'[^']*'|\{[^}]*\})*)>([\s\S]*?)<\/script[^>]*>/gi;
 
-/** Replace each comment's text with spaces, keeping newlines so line numbers survive. */
 function blank(source, pattern) {
   return source.replace(pattern, (match) => match.replace(/[^\n]/g, ' '));
 }
 
 /**
- * Every authored script block in an .astro file, with the line its tag opens on.
- *
- * The frontmatter and template comments are blanked first: a docblock that mentions `<script>` in
- * prose (AppearanceUI.astro and WebMCP.astro both do) would otherwise open a block that runs to
- * the real one.
- *
  * @param {string} source
  * @returns {Array<{ line: number, body: string }>}
  */
@@ -60,8 +33,6 @@ function scriptBlocks(source) {
 }
 
 /**
- * Why a block fails, or null when it passes.
- *
  * @param {string} body
  * @returns {string | null}
  */
@@ -69,7 +40,6 @@ function violation(body) {
   const firstLine = body.split('\n').find((row) => row.trim() !== '') ?? '';
   if (EXEMPT.test(firstLine)) return null;
 
-  // Comments out first, so prose that names the event cannot satisfy the rule.
   const code = body.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '');
   if (BINDS.test(code)) return null;
 
@@ -97,8 +67,6 @@ test('every script block in every .astro file under src, at any depth, binds on 
 });
 
 test('the reader finds the blocks that exist today', () => {
-  // A guard against the reader going blind: if a refactor of the regexes drops these, the test
-  // above would pass with nothing to check.
   const header = readFileSync(fileURLToPath(new URL('src/components/SiteHeader.astro', ROOT)), 'utf8');
   assert.equal(scriptBlocks(header).length, 1);
   const layout = readFileSync(fileURLToPath(new URL('src/layouts/Layout.astro', ROOT)), 'utf8');

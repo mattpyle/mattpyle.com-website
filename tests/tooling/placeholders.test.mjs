@@ -12,7 +12,6 @@ import {
 } from '../../scripts/lib/placeholders.mjs';
 import { scaffoldSource } from '../../scripts/new-post.mjs';
 
-/** A throwaway site root with one writing collection. */
 function siteWith(files) {
   const root = mkdtempSync(join(tmpdir(), 'placeholders-'));
   const directory = join(root, 'src', 'content', 'writing');

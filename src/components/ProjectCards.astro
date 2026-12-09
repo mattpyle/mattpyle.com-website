@@ -18,11 +18,8 @@ interface Project {
 
 interface Props {
   projects: Project[];
-  /** Show each card's status and date. */
   meta?: boolean;
-  /** Give each card the `project-<id>` fragment target that `llms.txt` advertises. */
   anchors?: boolean;
-  /** Where a card with no destination of its own goes. Omit to render it as a card that is not a link. */
   fallbackHref?: string;
 }
 

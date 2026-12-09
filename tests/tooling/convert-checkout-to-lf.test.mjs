@@ -8,11 +8,6 @@ import { convert } from '../../scripts/convert-checkout-to-lf.mjs';
 
 const PINNED = '* text=auto eol=lf\n*.cmd text eol=crlf\n';
 
-/**
- * A checkout as an old Windows clone is after pulling the pin: committed as LF, checked out as CRLF,
- * with `.gitattributes` now saying LF. The same on every system, because `core.autocrlf` is set in
- * the repository itself.
- */
 function oldCheckout(t, extra = {}) {
   const root = mkdtempSync(join(tmpdir(), 'to-lf-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
@@ -35,7 +30,6 @@ function oldCheckout(t, extra = {}) {
   for (const [path, text] of Object.entries(extra)) write(path, text);
   commit('base');
 
-  // Check the files out again with CRLF, then pin LF, as the pull does.
   git('config', 'core.autocrlf', 'true');
   for (const name of [...names, 'run.cmd']) rmSync(join(root, name));
   git('checkout', '--', '.');

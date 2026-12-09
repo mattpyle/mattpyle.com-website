@@ -8,20 +8,6 @@ import { RETRO_ROUTES } from '../scripts/lib/retro-routes.mjs';
 import { EXPERIMENT_PAGES } from '../scripts/generate-og-images.mjs';
 import { ROOT, builtPages, canon, read } from './helpers/built-pages.mjs';
 
-/**
- * Change kind "a new page", the four surfaces slice 1 did not cover. Every built page has to be on
- * each one or on that surface's exemption list, or the test fails naming the page and the surface.
- * See CHANGE-KINDS.md. The built pages are the .astro files under src/pages, as in
- * change-kinds-pages.test.mjs.
- *
- *   Link headers   vercel.json                    a pair per page: slash and no slash, the root once
- *   lastmod        src/data/sitemap-lastmod.mjs   a STATIC_ROUTE_LASTMOD key per page
- *   scan routes    scripts/lib/retro-routes.mjs   a route per page, and the list equals a11y.yml's
- *   share cards    scripts/generate-og-images.mjs a card per page, or the sitewide fallback
- *
- * Each exemption needs a reason; an empty one fails below.
- */
-
 /** @type {Record<string, string>} */
 const LINK_EXEMPT = {
   '/404': 'the error page; it has no markdown alternate and is not negotiable',
@@ -33,8 +19,6 @@ const LASTMOD_EXEMPT = {
   '/design-system': 'unlisted design-system workbench; filtered out of sitemap while noindex',
 };
 /**
- * A page off the scan list names the listed page that shares its template. Empty today: every
- * built page is on the list.
  * @type {Record<string, string>}
  */
 const SCAN_EXEMPT = {};
@@ -52,10 +36,10 @@ const CARD_EXEMPT = {
 
 const A11Y_WORKFLOW = '.github/workflows/a11y.yml';
 
-/** The forms vercel.json lists: no slash and slash, or the root alone. @param {string} page */
+/** @param {string} page */
 const sourceForms = (page) => (page === '/' ? ['/'] : [page, `${page}/`]);
 
-/** The .astro file that builds a page, or null. @param {string} page */
+/** @param {string} page */
 export function pageSource(page) {
   const route = page === '/' ? 'index' : page.slice(1);
   for (const file of [`src/pages/${route}.astro`, `src/pages/${route}/index.astro`]) {
@@ -64,7 +48,7 @@ export function pageSource(page) {
   return null;
 }
 
-/** The URL paths the axe-cli step in the workflow audits. @param {string} workflow */
+/** @param {string} workflow */
 export function workflowRoutes(workflow) {
   const start = workflow.indexOf('npm run --silent a11y:axe --');
   const end = workflow.indexOf('\n\n', start);
@@ -129,7 +113,6 @@ export function scanProblems({ built, routes, workflowRoutes: fromWorkflow, exem
 
 /**
  * @param {{built: Set<string>, cards: Set<string>, usage: Map<string, string | null>, exempt?: Record<string, string>}} input
- *   cards: the slugs generate-og-images.mjs renders. usage: the card slug each page passes, or null.
  */
 export function cardProblems({ built, cards, usage, exempt = CARD_EXEMPT }) {
   const problems = [];

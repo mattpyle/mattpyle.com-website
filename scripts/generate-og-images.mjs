@@ -1,13 +1,3 @@
-/**
- * Per-entry share cards for the writing and changelog collections, plus the two
- * site-wide fallback cards.
- *
- * Wired as `predev`/`prebuild`, so every non-draft entry has a card by the time
- * the build reads `image`. Output lands in `public/og/` and is gitignored.
- *
- * The identity, the fonts and the glyph-path rule live in `scripts/lib/brand.mjs`.
- */
-
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -46,21 +36,10 @@ function formatDate(isoDate) {
   return `${day} ${month} ${d.getUTCFullYear()}`;
 }
 
-/** Natural single-line box height for a font at a given size and CSS line-height multiplier. */
 function naturalLineHeight(fontSize, lineHeightMultiplier) {
   return fontSize * lineHeightMultiplier;
 }
 
-/**
- * The signature row every card ends on: the `mp/` chip, a hairline, the domain,
- * and an optional right-aligned date.
- *
- * No byline. The mark is already the name in short form, and on the fallback the
- * name is also the 128px headline, so "Matt Pyle — mattpyle.com" here said it a
- * third time on one image (Matt, 2026-08-28). The domain is the one thing the
- * row has to carry, because a share card is often the only place a reader sees
- * where the page lives.
- */
 function renderSignatureRow(mono, { top, date }) {
   const mark = renderMark(mono, { x: PADDING, y: top, height: MARK_HEIGHT });
 
@@ -89,12 +68,6 @@ function renderSignatureRow(mono, { top, date }) {
   ${dateSvg}`;
 }
 
-/**
- * A per-entry card. `accent` is the collection's semantic colour and is the only
- * thing that changes between a writing card and a changelog card: it paints the
- * short rule and the eyebrow, which is enough to tell the two apart at the size
- * a timeline actually renders a share card.
- */
 function renderWritingCard({ title, date, eyebrow, accent = ACCENTS.writing, display, mono }) {
   const ruleHeight = 5;
   const ruleWidth = 96;
@@ -109,8 +82,6 @@ function renderWritingCard({ title, date, eyebrow, accent = ACCENTS.writing, dis
 
   const fontSize = titleFontSize(title);
   const titleLetterSpacing = fontSize * -0.03;
-  // Wrap against the untracked advance width. The rendered negative tracking
-  // only makes the result narrower, preserving a conservative right margin.
   const titleLines = wrapText(display, title, fontSize, TITLE_MAX_WIDTH);
   const titleLineHeight = fontSize * 1.04;
   const titleBlockHeight = titleLines.length * titleLineHeight;
@@ -139,16 +110,6 @@ function renderWritingCard({ title, date, eyebrow, accent = ACCENTS.writing, dis
 </svg>`;
 }
 
-/**
- * The site-wide fallback, used for every page that has no card of its own. It
- * repeats the homepage hero rather than inventing a second headline: the name,
- * with the surname in the agents magenta the H1 fills it with, over a
- * three-noun standfirst.
-
- *
- * `height` varies because `twitter:image` is cropped 16:9 and `og:image` 1.91:1,
- * so the two are separate files at separate sizes.
- */
 function renderFallbackCard({ height, display, mono }) {
   const nameFontSize = 128;
   const nameLetterSpacing = nameFontSize * -0.04;
@@ -186,13 +147,10 @@ function renderFallbackCard({ height, display, mono }) {
 </svg>`;
 }
 
-/** All text is paths, so rasterisation has no platform font fallback and is
- * deterministic between local Windows and Vercel. */
 function rasterise(svg) {
   return new Resvg(svg, { font: { loadSystemFonts: false } }).render().asPng();
 }
 
-/** The experiment pages: `slug` is the card's file name, passed as `image` by the page. */
 const EXPERIMENT_PAGES = [
   { slug: 'steward', title: 'Steward: the editorial agent behind this site' },
   { slug: 'webmcp', title: 'WebMCP: tools this site offers to browser agents' },
@@ -204,9 +162,6 @@ const EXPERIMENT_PAGES = [
 async function main() {
   const { display, mono } = await loadBrandFonts();
 
-  // Each content collection that needs per-entry share cards, with the eyebrow
-  // and the semantic colour its cards carry. Both render into
-  // public/og/<collection>/ (gitignored, regenerated every build).
   const collections = [
     { dir: join(root, 'src', 'content', 'writing'), eyebrow: 'Writing', out: 'writing', accent: ACCENTS.writing },
     { dir: join(root, 'src', 'content', 'changelog'), eyebrow: 'Changelog', out: 'changelog', accent: ACCENTS.changelog },

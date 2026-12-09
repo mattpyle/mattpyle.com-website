@@ -1,15 +1,3 @@
-/* ── Retro mode — the re-skin ─────────────────────────────────────────────
-   Every rule below is scoped under html[data-appearance="retro"]. This is a
-   re-skin, not a re-layout: no selector here restructures the DOM, moves
-   real content, or changes reading order. It changes color, type, borders,
-   backgrounds, and reveals decorative furniture that already exists in the
-   DOM in both modes (see src/components/RetroHomeFurniture.astro).
-
-   Retro tokens (`--retro-*`) are generated from
-   tokens/retro.tokens.json into src/styles/tokens.css (`npm run tokens:build`),
-   imported ahead of this file by Layout.astro inside `@layer tokens`. */
-
-/* ── Base surface + type ─────────────────────────────────────────────── */
 
 html[data-appearance='retro'] body {
   font-family: var(--retro-font-body);
@@ -20,9 +8,6 @@ html[data-appearance='retro'] body {
     radial-gradient(circle at 30% 20%, var(--retro-parchment-light), var(--retro-parchment-dark));
 }
 
-/* Kept ahead of every component block below on purpose: `[tabindex]:focus-visible` ties on
-   specificity with any single-class override, so a later block (the /webmcp output panel, which
-   moves its ring onto the frame) can only win if this one comes first. */
 html[data-appearance='retro'] a:focus-visible,
 html[data-appearance='retro'] button:focus-visible,
 html[data-appearance='retro'] input:focus-visible,
@@ -57,8 +42,6 @@ html[data-appearance='retro'] .prose h2 {
   padding-bottom: 4px;
 }
 
-/* Period-correct glossy "ball bullet" GIFs, drawn in CSS — no emoji, they're
-   anachronistic (post-2010) for a ~1997 skin. Decorative only. */
 html[data-appearance='retro'] .prose h2::before {
   content: '';
   display: inline-block;
@@ -71,10 +54,6 @@ html[data-appearance='retro'] .prose h2::before {
   box-shadow: 0 1px 2px rgba(0, 0, 0, .45);
 }
 
-/* `.entry-title` used to ride along here, for the legacy changelog footer's
-   prev/next links. That footer is deleted and the only surviving element with
-   the class is the changelog entry's H1, which is a headline and not a link —
-   so it is styled with the rest of the entry chrome further down instead. */
 html[data-appearance='retro'] .prose a {
   color: var(--retro-link);
 }
@@ -83,10 +62,6 @@ html[data-appearance='retro'] .prose a:visited {
   color: var(--retro-link-visited);
 }
 
-/* Code in prose. This file had NO .prose pre / .prose code rules until /webmcp — nothing had
-   exposed the gap, because no existing page is code-heavy, so inline code kept the modern
-   parchment-grey chip and the accent oxblood inside a retro article. Global rather than
-   /webmcp-scoped: it improves retro on every writing and changelog post too. */
 html[data-appearance='retro'] .prose code {
   font-family: var(--retro-font-mono);
   background: var(--retro-cream);
@@ -94,9 +69,6 @@ html[data-appearance='retro'] .prose code {
   color: var(--retro-maroon);
 }
 
-/* The caption under a figure. The global rule sets the modern mono face and
-   nothing in this file had ever restated it, so a caption rendered in JetBrains
-   Mono on a page whose every other word is a system face. */
 html[data-appearance='retro'] .prose figcaption {
   font-family: var(--retro-font-mono);
 }
@@ -114,55 +86,19 @@ html[data-appearance='retro'] .prose pre code {
   color: var(--retro-ink);
 }
 
-/* -- Header / nav ------------------------------------------------------ */
-
-/* Retro styles the SAME header the modern appearance does - SiteHeader.astro,
-   `[data-module='site-header']`. There is no second header any more.
-
-   Every selector in this section is written as
-   `html[data-appearance='retro'] [data-module='site-header'] ...` rather than
-   against the inner class alone, and that is not decoration. Astro appends a
-   `[data-astro-cid-...]` to each of the component's own selectors, and that
-   attribute counts as a class, so `.wordmark` there is really `.wordmark[cid]`.
-   The module prefix is what buys this file the extra attribute it needs to win.
-   Drop it from any rule below and the component's own value silently comes
-   back. */
 
 html[data-appearance='retro'] [data-module='site-header'] {
   background: var(--retro-forest);
   border-bottom: 4px solid var(--retro-maroon);
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
-  /* The redesign's mobile drop-shadow stands in for a scroll-linked one. Retro's
-     border is a hard 4px rule and a soft shadow under it reads as a smudge. */
   box-shadow: none;
 }
 
-/* The redesign paints its 1px hairline as a ::after INSIDE the blurred box. The
-   4px maroon border above replaces it, and left alone it would draw a second,
-   paler line on top of the first. */
 html[data-appearance='retro'] [data-module='site-header']::after {
   display: none;
 }
 
-/* Text-art flourish, the retro-only furniture SiteHeader.astro carries between
-   the wordmark and the nav. This is the *same complete construction* as the
-   homepage divider (RetroHomeFurniture.astro `.retro-divider`) - arm + centred
-   word + arm - rather than a lone half-cluster, which read as lopsided and
-   unfinished next to the divider it is meant to echo. Same motif, same type
-   treatment, same rainbow hue-cycle, so the two read as one thing.
-
-   Two width bands, because it shares the header row with the wordmark and five
-   links and must never wrap or crowd them. Measured against a production build
-   in retro's own faces (bold Verdana links, Comic Sans wordmark), which are
-   wider than the modern row this element used to be measured against:
-     >= 1130px    full "arm welcome arm", 55px clear of both neighbours
-     <= 1129px    hidden entirely
-   The arms-only middle band the legacy nav had is gone: the retro link row is
-   wide enough now that the band it would occupy is a few dozen pixels.
-
-   Hidden by default so the element is inert in modern regardless of stylesheet
-   order; the nested spans inherit that. */
 html:not([data-appearance='retro']) .nav-flourish {
   display: none;
 }
@@ -191,15 +127,6 @@ html[data-appearance='retro'] .nav-flourish-word {
   }
 }
 
-/* THE MASTHEAD. The redesign's wordmark reads `mp/`; retro's read MATT PYLE in
-   spaced gold Comic Sans, and that was the loudest 1997 thing in the header
-   (Matt, 2026-08-28). CSS cannot change text, so the glyphs are zeroed and the
-   name is painted as pseudo-content instead.
-
-   font-size: 0 rather than a clip: the anchor is a flex item in a row measured
-   at 320px, and a clipped-but-laid-out wordmark would still take its width. The
-   ::after sets its own px size for the same reason - an em here would resolve
-   against zero. */
 html[data-appearance='retro'] [data-module='site-header'] .wordmark {
   font-family: var(--retro-font-display);
   color: var(--retro-gold);
@@ -213,14 +140,6 @@ html[data-appearance='retro'] [data-module='site-header'] .wordmark::after {
   letter-spacing: .08em;
 }
 
-/* THE MASTHEAD COSTS THE ROW ABOUT 60px, which is a link and a gap. Below 456
-   the retro row sheds its collapsible link into the `more` panel and the name
-   comes down a size, so the header fits at 320 with the loud wordmark rather
-   than losing the wordmark to fit. Both copies of that link already ship and
-   the component flips them at 374 in modern; this only moves the width retro
-   flips at. 456 is the width the legacy retro header needed for its own row,
-   re-used here because it is the same measurement: bold Verdana links and a
-   Comic Sans wordmark in a row that modern measures in IBM Plex Mono. */
 @media (max-width: 455.98px) {
   html[data-appearance='retro'] [data-module='site-header'] .nav-row-link.is-collapsible {
     display: none;
@@ -259,10 +178,6 @@ html[data-appearance='retro'] [data-module='site-header'] .wordmark::after {
   }
 }
 
-/* One rule for all three link trees - the desktop row, the narrow row and the
-   `more` control - so retro cannot drift between them the way the component's
-   own `[data-section]` colours cannot. The `more` panel sits on parchment rather
-   than on the green bar, so its rows take their own colours below. */
 html[data-appearance='retro'] [data-module='site-header'] .header-link,
 html[data-appearance='retro'] [data-module='site-header'] .nav-row-link,
 html[data-appearance='retro'] [data-module='site-header'] .nav-more > summary {
@@ -273,9 +188,6 @@ html[data-appearance='retro'] [data-module='site-header'] .nav-more > summary {
   text-underline-offset: 3px;
 }
 
-/* The current section keeps the redesign's 2px underline, which is drawn in
-   `currentColor` - so marking the label gold here marks the rule gold too, and
-   the two can no more drift in retro than they can in modern. */
 @media (hover: hover) {
   html[data-appearance='retro'] [data-module='site-header'] .header-link:hover,
   html[data-appearance='retro'] [data-module='site-header'] .nav-row-link:hover,
@@ -290,9 +202,6 @@ html[data-appearance='retro'] [data-module='site-header'] .nav-row-link[aria-cur
   color: var(--retro-gold);
 }
 
-/* The `more` panel: a beveled parchment menu rather than the redesign's blurred
-   white card. Dark ink on a light ground, which is why its rows do not take the
-   cream treatment above. */
 html[data-appearance='retro'] [data-module='site-header'] .nav-panel {
   background: var(--retro-navbar-bg);
   border: 2px outset var(--retro-frame-border);
@@ -320,10 +229,6 @@ html[data-appearance='retro'] [data-module='site-header'] .nav-panel-link[aria-c
   color: var(--retro-maroon);
 }
 
-/* ── Mode banner (bulletproof exit #1) ──────────────────────────────────
-   Present in the DOM on every page in both modes; hidden by default,
-   revealed here. See src/components/AppearanceBanner.astro. */
-
 html:not([data-appearance='retro']) .retro-mode-banner {
   display: none;
 }
@@ -343,10 +248,6 @@ html[data-appearance='retro'] .retro-mode-banner {
   border-bottom: 3px double var(--retro-maroon);
 }
 
-/* ── Homepage furniture: marquee, construction banner, dividers ────────
-   Decorative, behavior-free, aria-hidden. Furniture concentrates on the
-   homepage per design-brief.md §2 — other pages get typographic skin only. */
-
 html:not([data-appearance='retro']) .retro-furniture {
   display: none;
 }
@@ -355,9 +256,6 @@ html[data-appearance='retro'] .retro-furniture {
   display: block;
 }
 
-/* Native <marquee> scrolling is not a CSS animation, so prefers-reduced-motion
-   can't stop it — deviation from the mockup (which used <marquee>): built as a
-   CSS-animated strip instead, so reduced motion genuinely freezes it. */
 html[data-appearance='retro'] .retro-marquee {
   overflow: hidden;
   white-space: nowrap;
@@ -412,11 +310,6 @@ html[data-appearance='retro'] .retro-construction b {
   letter-spacing: 1px;
 }
 
-/* -- Footer ------------------------------------------------------------ */
-
-/* The same single footer the modern appearance renders - SiteFooter.astro,
-   `[data-module='site-footer']`. The module prefix on every selector below is
-   load bearing for the same reason it is in the header section above. */
 
 html[data-appearance='retro'] [data-module='site-footer'] {
   background: var(--retro-forest);
@@ -425,10 +318,6 @@ html[data-appearance='retro'] [data-module='site-footer'] {
   font-family: var(--retro-font-ui);
 }
 
-/* Retro's footer has always been one centred column rather than the redesign's
-   bio-beside-wink pair. Re-skin, not re-layout: nothing moves in the DOM and
-   reading order is untouched - the two blocks stop sitting side by side and
-   centre instead. */
 html[data-appearance='retro'] [data-module='site-footer'] .footer-inner {
   flex-direction: column;
   align-items: center;
@@ -451,10 +340,6 @@ html[data-appearance='retro'] [data-module='site-footer'] .footer-blurb {
   color: var(--retro-cream-soft);
 }
 
-/* WCAG 1.4.10 reflow: the link row plus the appearance pill is wider in Verdana
-   than in IBM Plex Mono and will not hold one line at 320px. Wrapping is
-   retro-only because the modern faces fit; tests/a11y/reflow.spec.ts runs retro
-   at 320 and is what holds this. */
 html[data-appearance='retro'] [data-module='site-footer'] .footer-links {
   font-family: var(--retro-font-ui);
   font-size: 13px;
@@ -485,9 +370,6 @@ html[data-appearance='retro'] [data-module='site-footer'] .wink-last {
   color: var(--retro-gold);
 }
 
-/* Retro-only furniture in the shared footer (SiteFooter.astro), on the same
-   terms as the header flourish above: decorative, aria-hidden, inert in
-   modern. */
 html:not([data-appearance='retro']) .retro-footer-badges {
   display: none;
 }
@@ -510,25 +392,6 @@ html[data-appearance='retro'] .retro-footer-badges span {
   padding: 2px 5px;
 }
 
-/* -- Homepage body ------------------------------------------------------
-
-   Retro styles the SAME five sections the modern appearance does, from
-   src/components/home/: `[data-module='home-hero']`, `home-writing`,
-   `home-projects`, `home-agents`, `home-changelog`. There is no legacy
-   homepage any more - the old Hero, ActivityLog and RecentWriting components
-   are deleted, and with them the `.retro-skin` copy of the page.
-
-   RETRO NOW SHOWS ALL FIVE SECTIONS, Projects and Agent surfaces included,
-   which it never showed before (Matt, 2026-08-28). The two net-new ones are
-   restyled here rather than hidden: a hidden section would be the two-trees
-   pattern again, one appearance short.
-
-   Every selector carries its `[data-module='home-...']` prefix for the same
-   reason the header's rules do: Astro appends a `[data-astro-cid-...]` to each
-   component's own selectors and that attribute counts as a class, so a rule
-   written against the inner class alone ties and loses. Drop the prefix from
-   any rule below and the component's modern value silently comes back. */
-
 @layer themes {
   html[data-appearance='retro'] .rd-hero h1 {
     font-size: 44px;
@@ -542,9 +405,6 @@ html[data-appearance='retro'] .rd-hero h1 {
   animation: none;
 }
 
-/* The redesign's magenta fill under "Pyle" is a gradient background on an
-   inline block. Retro has no such device: the word takes the maroon the rest of
-   this skin gives a heading, and the underline goes away with the gradient. */
 html[data-appearance='retro'] [data-module='home-hero'] .rd-fill {
   background-image: none;
   padding: 0;
@@ -572,11 +432,6 @@ html[data-appearance='retro'] [data-module='home-hero'] .hero-statement {
   color: var(--retro-ink);
 }
 
-/* ── Shared hero side blocks ──────────────────────────────────────────────
-   One module-free Retro block in `@layer themes` for `HeroAside.astro`.
-   `@layer themes` beats `@layer components` at every viewport width, so every
-   page using the shared side block gets the same ridge-framed card, 15px serif
-   muted label, and 14px mono underlined link without per-module rules. */
 @layer themes {
   html[data-appearance='retro'] .hero-aside {
     background: var(--retro-frame-bg);
@@ -609,12 +464,6 @@ html[data-appearance='retro'] [data-module='home-hero'] .hero-statement {
   }
 }
 
-/* ── Shared section headings ──────────────────────────────────────────────
-   One module-free Retro block in `@layer themes` for `SectionHeading.astro`.
-   `@layer themes` beats `@layer components`, so every page using the shared
-   heading component gets the same 22px maroon Comic Sans heading, 12px glossy
-   ball bullet, and 12px mono underlined right-aligned link without per-module
-   specificity hacks. */
 @layer themes {
   html[data-appearance='retro'] .section-heading h2 {
     font-family: var(--retro-font-display);
@@ -650,20 +499,12 @@ html[data-appearance='retro'] [data-module='home-hero'] .hero-statement {
   }
 }
 
-/* ── Shared dated list rows, year groups, and empty states ─────────────────
-   One module-free Retro block in `@layer themes` for `ListGroup.astro`,
-   `ListRow.astro`, and `EmptyState.astro`. `@layer themes` beats
-   `@layer components` at every viewport width without per-module prefixes.
-   Never declare `display` on `.list-row` here, so `.list-row[hidden]` in
-   `@layer components` still hides filtered rows on `/changelog`. */
 @layer themes {
   html[data-appearance='retro'] .list-row,
   html[data-appearance='retro'] .list-rows-end {
     border-top: 2px dashed var(--retro-frame-border);
   }
 
-  /* The row's own colour, so `currentColor` on borders and outlines stays warm
-     sepia rather than inheriting Modern ink. */
   html[data-appearance='retro'] .list-row {
     color: var(--retro-ink);
   }
@@ -682,9 +523,6 @@ html[data-appearance='retro'] [data-module='home-hero'] .hero-statement {
     color: var(--retro-ink-muted);
   }
 
-  /* Changelog entry type stays maroon beside a muted significance word,
-     preserving the legacy ledger's visual split while read lengths and fix
-     kinds stay muted above. */
   html[data-appearance='retro'] .list-row-meta-primary[data-meta-section='changelog'] {
     color: var(--retro-maroon);
   }
@@ -709,7 +547,6 @@ html[data-appearance='retro'] [data-module='home-hero'] .hero-statement {
     color: var(--retro-ink);
   }
 
-  /* Filed-drawer year header: bold mono year over a double rule. */
   html[data-appearance='retro'] .list-group-head {
     border-bottom: 3px double var(--retro-frame-border);
     padding-bottom: 6px;
@@ -728,27 +565,11 @@ html[data-appearance='retro'] [data-module='home-hero'] .hero-statement {
     color: var(--retro-ink-muted);
   }
 
-  /* The double rule under the year head already opens the group, so the first
-     row's dashed rule would draw a second line straight under it. */
   html[data-appearance='retro'] .list-group-head + .list-row {
     border-top: 0;
   }
 }
 
-/* ── Shared entry head, draft banner, and entry body grid ──────────────────
-   One module-free Retro block in `@layer themes` for `EntryHead.astro`,
-   `DraftBanner.astro`, and `EntryBody.astro`. `@layer themes` beats
-   `@layer components` at every viewport width without `[data-module='article']`
-   prefixes, so `/design-system` showcases render the same rules too.
-
-   THE HEAD'S TWO CAPS ARE LENGTHS (`816px`), for the reason the prose measure
-   below is one. Modern caps the title at `24ch` and the lead at `40ch`, and
-   those resolve against Retro's smaller fonts to ~499px and ~364px, wrapping
-   far short of the `816px` reading column below. `816px` puts all three on one
-   right edge across `/writing/<slug>`, `/changelog/<slug>`, and `/fix-log/<slug>`.
-
-   THE TWO-COLUMN BODY IS KEPT in Retro on both `/writing/<slug>` and
-   `/fix-log/<slug>`, with both taking the `3px double` top border. */
 @layer themes {
   html[data-appearance='retro'] .entry-header-title {
     font-family: var(--retro-font-display);
@@ -797,17 +618,12 @@ html[data-appearance='retro'] [data-module='home-hero'] .hero-statement {
   }
 }
 
-/* Unlayered on purpose until `.rd-fill` in `src/styles/global.css` moves into a
-   layer: an unlayered `.rd-fill` rule beats `@layer themes` regardless of
-   specificity and would leak the Modern painted fill into Retro post titles. */
 html[data-appearance='retro'] .entry-header-title .rd-fill {
   background: none;
   color: var(--retro-maroon);
   padding: 0;
 }
 
-/* ── Project cards ─────────────────────────────────────────────────────
-   One module-free Retro block in `@layer themes` for `ProjectCards.astro`. */
 @layer themes {
   html[data-appearance='retro'] .project-cards .card {
     background: var(--retro-frame-bg);
@@ -817,9 +633,6 @@ html[data-appearance='retro'] .entry-header-title .rd-fill {
     color: var(--retro-ink);
   }
 
-  /* The lift is the redesign's, not the period's: a 1997 card does not float.
-     The frame goes maroon instead, which is the hover this file gives every
-     other bordered thing. */
   @media (hover: hover) {
     html[data-appearance='retro'] .project-cards a.card:hover {
       border-color: var(--retro-maroon);
@@ -869,10 +682,6 @@ html[data-appearance='retro'] .entry-header-title .rd-fill {
   }
 }
 
-/* ── Agent surfaces ────────────────────────────────────────────────────
-   NET-NEW IN RETRO. The scorecard panel is the activity-log frame the legacy
-   hero used to carry - same 4px ridge, same 6px shadow, same dashed rule under
-   its header - so the widget retro lost with that hero comes back as this one. */
 html[data-appearance='retro'] [data-module='home-agents'] .panel {
   background: var(--retro-frame-bg);
   border: 4px ridge var(--retro-frame-border);
@@ -929,12 +738,6 @@ html[data-appearance='retro'] [data-module='home-agents'] .gate-score {
   color: var(--retro-ink);
 }
 
-/* The bar is a real <progress>, and the two engines expose its track and its
-   fill through pseudo-elements neither tolerates in the other's selector list -
-   one unknown pseudo drops the whole rule - so this is declared three times on
-   purpose, exactly as the component declares its own twice. The growth
-   animation and its reduced-motion clamp stay in the component; retro repaints
-   and nothing more. */
 html[data-appearance='retro'] [data-module='home-agents'] .gate-bar {
   background: var(--retro-sidebar-bg);
   border: 1px solid var(--retro-frame-border);
@@ -957,9 +760,6 @@ html[data-appearance='retro'] [data-module='home-agents'] .gate-bar::-moz-progre
   border-radius: 0;
 }
 
-/* ── Linked list cards ─────────────────────────────────────────────────
-   One module-free Retro block in `@layer themes` for `LinkCards.astro`: the
-   beveled parchment plate the `more` panel and the web ring's buttons use. */
 @layer themes {
   html[data-appearance='retro'] .link-card {
     background: var(--retro-frame-bg);
@@ -989,7 +789,6 @@ html[data-appearance='retro'] [data-module='home-agents'] .gate-bar::-moz-progre
   }
 }
 
-/* CheckList.astro, CheckRow.astro, CodePanel.astro and DataTable.astro */
 @layer themes {
   html[data-appearance='retro'] .check-rows {
     border-bottom-color: var(--retro-frame-border);
@@ -1111,7 +910,6 @@ html[data-appearance='retro'] [data-module='home-agents'] .gate-bar::-moz-progre
   }
 }
 
-/* StatTiles.astro and DataLinkBlock.astro */
 @layer themes {
   html[data-appearance='retro'] .stat-tiles {
     background: var(--retro-frame-bg);
@@ -1159,9 +957,6 @@ html[data-appearance='retro'] [data-module='home-agents'] .gate-bar::-moz-progre
   }
 }
 
-/* ── Changelog rows ────────────────────────────────────────────────────
-   The dotted rule the legacy activity log put between its entries, on the
-   redesign's date/summary row. */
 html[data-appearance='retro'] [data-module='home-changelog'] .row {
   border-top: 1px dotted var(--retro-frame-border);
 }
@@ -1177,19 +972,6 @@ html[data-appearance='retro'] [data-module='home-changelog'] .row-text {
   color: var(--retro-ink);
 }
 
-/* ── /writing ─────────────────────────────────────────────────────────────
-   Retro styles the SAME index the modern appearance does — WritingHero and
-   WritingArchive. The legacy PageHeader/ArticleList tree is deleted, and with
-   it `.article-item`, `.article-desc`, `.article-date` and `.reading-time`,
-   which nothing else on the site used. `.tag-pill` outlived that tree by one
-   phase and is gone too: /projects, /changelog and the changelog entry page
-   dropped their pills when they converted, and no markup carries the class.
-
-   The archive's class names are the generic ones (`.row`, `.row-title`,
-   `.year-group`), shared with the homepage and changelog rows this file already
-   styles, so every rule here carries the `[data-module='writing-archive']`
-   prefix. It is the fence as well as the specificity. */
-
 html[data-appearance='retro'] [data-module='writing-hero'] .rd-fill {
   background: none;
   color: var(--retro-maroon);
@@ -1204,47 +986,17 @@ html[data-appearance='retro'] [data-module='writing-hero'] .hero-statement {
   color: var(--retro-ink);
 }
 
-/* ── The post page ────────────────────────────────────────────────────────
-   Retro styles the SAME post template the modern appearance does. The legacy
-   `.retro-skin` header and footer and the ArticleActions section are deleted;
-   the rail (PostRail.astro) carries the four actions in both appearances now.
-
-   The head, draft banner and two-column body rule live in the shared
-   `@layer themes` block above (`EntryHead.astro`, `DraftBanner.astro`,
-   `EntryBody.astro`). THE TWO-COLUMN BODY IS KEPT, not flattened, on both
-   writing posts and fix-log entries. */
-
-/* The optional hero on a post or an entry, framed the way this file frames every
-   other image-sized block. The shared rule in global.css draws it in `--rule`, a
-   modern oklch grey, which is a `sweep:retro` finding on any page that carries
-   one — and until the post page gained a hero, no swept route did. The figure
-   itself is scoped by `[data-module='article']` on both pages, which is why one
-   rule covers them both. */
 html[data-appearance='retro'] [data-module='article'] .hero img {
   border: 3px ridge var(--retro-frame-border);
   border-radius: 0;
   box-shadow: 4px 4px 0 rgba(90, 60, 20, .25);
 }
 
-/* The reading measure both article pages take, AS A LENGTH RATHER THAN `ch`.
-   It was 68ch, and a character measure gives each appearance a different column:
-   68ch of retro's 17.5px Source Serif 4 is 609px against modern's 816px of 20px
-   Plex Sans. Switching appearance therefore moved every line ending on the page,
-   and on the entry page, which has no rail beside the prose, the column also lost
-   a third of its width against the shell it sits in. 816px is modern's own
-   column, and a pixel width is the one thing the two fonts cannot pull apart.
-
-   The hero takes the same value, and so overrides the 68ch the shared "Article
-   hero" block in src/styles/global.css sets, for the same reason it sets one:
-   the figure and the prose under it are one column and must not resolve to two
-   widths. At 17.5px this is about 100 characters a line; if that reads long the
-   answer is the retro prose size, not the width. */
 html[data-appearance='retro'] [data-module='article'] .prose,
 html[data-appearance='retro'] [data-module='article'] .hero {
   max-width: 816px;
 }
 
-/* Button.astro, TextField.astro and Disclosure.astro */
 @layer themes {
   html[data-appearance='retro'] .btn {
     border-radius: 0;
@@ -1563,13 +1315,6 @@ html[data-appearance='retro'] [data-module='article'] .hero {
   }
 }
 
-/* ── /projects ────────────────────────────────────────────────────────────
-   Retro styles the SAME page the modern appearance does — ProjectsHero and
-   ProjectsBoard. The legacy PageHeader/ProjectsGrid tree is deleted, and with it
-   `.project-card`, `.card-desc`, `.status-label`, `.card-link`, `.no-link` and
-   `.card-links`, which nothing else on the site used. The status filter went
-   with it: the redesigned board has none, and the modern tree's content wins. */
-
 html[data-appearance='retro'] [data-module='projects-hero'] .rd-fill {
   background: none;
   color: var(--retro-maroon);
@@ -1583,19 +1328,6 @@ html[data-appearance='retro'] [data-module='projects-hero'] .hero-statement {
   letter-spacing: normal;
   color: var(--retro-ink);
 }
-
-/* ── /changelog ───────────────────────────────────────────────────────────
-   Retro styles the SAME ledger the modern appearance does — ChangelogHero and
-   ChangelogLog. The legacy `.changelog-shell` tree is deleted, and with it
-   `.year-label`, `.year-line`, the whole `.lg-*` set, `.type-pill`, the
-   `.sig-dot` trio and the significance legend, which nothing else on the site
-   used. The type filter survives as the one filter the page has in either
-   appearance, wearing the outset pills in the filter-pills block below.
-
-   The log's class names are the generic `.row-*` and `.year-*` set the homepage
-   and writing rows also use, so every rule here carries the
-   `[data-module='changelog-log']` prefix. It is the fence as well as the
-   specificity. */
 
 html[data-appearance='retro'] [data-module='changelog-hero'] .rd-fill {
   background: none;
@@ -1611,8 +1343,6 @@ html[data-appearance='retro'] [data-module='changelog-hero'] .hero-statement {
   color: var(--retro-ink);
 }
 
-/* The pager, on the page rather than in a component, so it carries no module of
-   its own — the class is unique to this one route. */
 html[data-appearance='retro'] .log-pager .pager-link {
   font-family: var(--retro-font-mono);
   font-size: 12px;
@@ -1632,19 +1362,6 @@ html[data-appearance='retro'] .log-pager .pager-count {
   color: var(--retro-ink-muted);
 }
 
-/* ── The changelog entry page ─────────────────────────────────────────────
-   Retro styles the SAME entry template the modern appearance does. The legacy
-   `.retro-skin` header and footer are deleted, and with them the sig-chip, the
-   type pill and the tag pills.
-
-   EntryHead and EntryBody share their Retro rules with writing and fix-log. */
-
-/* The newer and older steps (src/components/EntryNav.astro) in the archive's dashed treatment,
-   so the foot of a post, a changelog entry or a fix and the list it came from read the same.
-
-   `color` alongside the border: the component sets the anchor to `--ink`, its two children set
-   their own colours, and what is left painted in the modern grey is the row's `currentColor` —
-   its unset borders, its outline and its text decoration. */
 html[data-appearance='retro'] [data-module='article'] .entry-step {
   border-top: 2px dashed var(--retro-frame-border);
   color: var(--retro-ink);
@@ -1676,35 +1393,6 @@ html[data-appearance='retro'] [data-module='article'] .entry-step-title {
   }
 }
 
-/* ── /scorecard ───────────────────────────────────────────────────────────
-   Retro styles the SAME page the modern appearance does — ScorecardHero and
-   ScorecardBody. The legacy `.scorecard-shell` that lived inline in
-   src/pages/scorecard.astro is deleted, and with it `.latest-run`,
-   `.run-header`, `.history-header`, `.current-score`, `.current-scores`,
-   `.score-value`, `.score-heading`, `.status`, `.history-status`,
-   `.verification`, `.history-detail`, `.history-date`, `.history-number`,
-   `.history-result`, `.section-label`, `.history-run`, `.history-toggle`,
-   `.chevron`, `.history-columns`, `.page-number` and the `.page-link` pair.
-   Nothing else on the site used any of them, so the whole block went rather
-   than being retargeted — including the `[ + ]` / `[ − ]` caret swap, which had
-   nothing left to open: the legacy run history was a stack of `<details>`, and
-   ScorecardBody prints each run's commentary inline in a flat list. Nothing on
-   this page expands in either appearance now.
-
-   The panel construction survives the swap. The legacy latest-run box was a
-   ridge frame with a hard shadow, so the gate row and the run list take that
-   frame here rather than the redesign's hairlines, and the four scores keep the
-   maroon display face `.score-value` wore.
-
-   EVERY RULE BELOW NAMES THE COMPONENT'S OWN CLASSES, not just the module
-   prefix. Astro scopes a component rule as `.how-prose a[data-astro-cid-…]` —
-   two classes-worth plus one element — which ties a bare
-   `[data-module='scorecard-body'] a` and then wins on source order. Matching
-   the component's class buys the extra one. */
-
-/* The fill span flattened to the headline's own maroon, so the H1 reads as one
-   word rather than as two colours. Every other module closes this gap for
-   itself; the existing `.rd-fill` rules are each scoped to another one. */
 html[data-appearance='retro'] [data-module='scorecard-hero'] .rd-fill {
   background: none;
   color: var(--retro-maroon);
@@ -1719,15 +1407,12 @@ html[data-appearance='retro'] [data-module='scorecard-hero'] .hero-statement {
   color: var(--retro-ink);
 }
 
-/* The run's provenance line, in the typewriter face the legacy `.section-label`
-   and `.verification dd` wore. */
 html[data-appearance='retro'] [data-module='scorecard-body'] .provenance {
   font-family: var(--retro-font-mono);
   font-size: 14px;
   color: var(--retro-ink-muted);
 }
 
-/* A sentence, not a stamp, so it takes the body face the run notes use. */
 html[data-appearance='retro'] [data-module='scorecard-body'] .cadence {
   font-family: var(--retro-font-body);
   font-size: 16px;
@@ -1761,10 +1446,6 @@ html[data-appearance='retro'] [data-module='scorecard-body'] .how-prose a:visite
   }
 }
 
-/* The run list as a ruled archive on the frame ground, which is what the legacy
-   history list was. BOTH edges are named: `.runs` closes the group with a
-   `border-bottom` and each `.run` opens with a `border-top`, so recolouring only
-   one of them leaves the modern hairline painting the other. */
 html[data-appearance='retro'] [data-module='scorecard-body'] .runs {
   background: var(--retro-frame-bg);
   border: 2px solid var(--retro-frame-border);
@@ -1776,8 +1457,6 @@ html[data-appearance='retro'] [data-module='scorecard-body'] .run {
   border-top-style: dotted;
 }
 
-/* The first row's rule is the frame's own inner edge; drawing a second one 2px
-   inside it reads as a doubled border. */
 html[data-appearance='retro'] [data-module='scorecard-body'] .run:first-child {
   border-top: 0;
 }
@@ -1800,30 +1479,6 @@ html[data-appearance='retro'] [data-module='scorecard-body'] .how-prose {
   font-size: 17px;
   color: var(--retro-ink);
 }
-
-/* ── /activity ────────────────────────────────────────────────────────────
-   Retro styles the SAME page the modern appearance does — ActivityHero and
-   ActivityBody. This page had no legacy counterpart of its own: the block
-   marked `.retro-skin` was a copy of the Agent traffic section /scorecard used
-   to carry, kept so the rules that styled it could stay unchanged. It is
-   deleted, and with it `.activity-shell`, `#agent-traffic`, `.traffic-panel`,
-   `.traffic-empty`, `.traffic-unavailable`, `.statrow`, `.stat`, `.freshness`,
-   `.subsect`, `.footnote` and `.family-note`'s legacy twin. Nothing else on the
-   site used any of them.
-
-   Retro gains content in this swap rather than losing it. The legacy block had
-   four tables and three totals; ActivityBody has six bands, including the
-   24-bucket hour chart and the last-hour table the legacy markup never had. The
-   rendered stamp is the one thing that changes for the worse: it was localised
-   in the browser by a script that reached the legacy tree only, and it now
-   reads UTC in both appearances, which is the frame every other figure on the
-   page is already in.
-
-   THE ID IS GONE AND NOTHING REPLACES IT. The old rules hung off `#agent-traffic`
-   because an id outranks Astro's scoping attribute in one token. The module
-   prefix plus the component's own class does the same job here, so the id is not
-   reintroduced; nothing in the repo links to the fragment, and /agent-traffic
-   redirects to /activity/ rather than to an anchor. */
 
 html[data-appearance='retro'] [data-module='activity-hero'] .rd-fill {
   background: none;
@@ -1863,8 +1518,6 @@ html[data-appearance='retro'] [data-module='activity-body'] .legend {
   color: var(--retro-ink-muted);
 }
 
-/* The two classification swatches. Both are aria-hidden decoration, and the
-   legend beside them is what carries the meaning in words. */
 html[data-appearance='retro'] [data-module='activity-body'] .legend-swatch,
 html[data-appearance='retro'] [data-module='activity-body'] .marker--agent {
   background: var(--retro-maroon);
@@ -1879,8 +1532,6 @@ html[data-appearance='retro'] [data-module='activity-body'] .family-note {
   color: var(--retro-ink-muted);
 }
 
-/* The verification state reads as a label, set like the paths, and its legend
-   like the other notes beneath a table. */
 html[data-appearance='retro'] [data-module='activity-body'] .grid-table td.c-state {
   font-family: var(--retro-font-mono);
   font-size: 15px;
@@ -1897,9 +1548,6 @@ html[data-appearance='retro'] [data-module='activity-body'] .band-empty {
   color: var(--retro-ink);
 }
 
-/* The lead empty state is the panel in its no-numbers form, so it takes the
-   panel's frame rather than the redesign's rule above it — the same call the
-   legacy `.traffic-unavailable` rule made. */
 html[data-appearance='retro'] [data-module='activity-body'] .band-empty--lead {
   background: var(--retro-frame-bg);
   border: 4px ridge var(--retro-frame-border);
@@ -1909,11 +1557,6 @@ html[data-appearance='retro'] [data-module='activity-body'] .band-empty--lead {
 }
 
 @media (max-width: 900px) {
-  /* Below 900px the last-hour rows are grids, so their separators move off the
-     cells (where the rules above recolour them) and onto the ROWS, which are new
-     ground. Without these two the phone view paints modern's cool hairlines
-     inside a parchment table. `sweep:retro` cannot see it: the sweep runs at
-     1280px, where neither rule applies. */
   html[data-appearance='retro'] [data-module='activity-body'] .hour-table thead tr {
     border-bottom-color: var(--retro-frame-border);
     border-bottom-style: dotted;
@@ -1925,36 +1568,6 @@ html[data-appearance='retro'] [data-module='activity-body'] .band-empty--lead {
   }
 }
 
-/* ── /about ───────────────────────────────────────────────────────────────
-   Retro styles the SAME page the modern appearance does — AboutHero and
-   AboutBody. The legacy PageHeader/AboutGrid tree is deleted, and with it
-   `.headshot`, `.identity-card`, `.id-name`, `.id-title`, `.id-org`,
-   `[data-module='about-grid']`, `[data-module='about-photo-col']`,
-   `[data-module='topics-grid']`, `.bullet`, `.connect-links`, `.connect-label`
-   and `.connect-handle`. Nothing else on the site used any of them, so the whole
-   block went rather than being retargeted — including the 4px maroon left border
-   on `.identity-card`, which is the border the phase-2 review flagged. It is
-   gone with the card it framed; there is no identity card in either appearance
-   now, so that question closes here.
-
-   Retro loses the bio-and-links grid in the swap and takes the prose-led page
-   with the portrait rail, and its H1 reads "About" rather than "Matt Pyle". The
-   modern tree's content wins, which is the rule every surface in this conversion
-   has followed.
-
-   THE H2 EXPOSURE, checked before any rule below was written: AboutBody puts its
-   H2s OUTSIDE the `.prose` divs, as siblings, so the global
-   `html[data-appearance='retro'] .prose h2` rule near the top of this file —
-   maroon, dotted underline, ball bullet — does NOT reach them. They are given
-   that treatment explicitly here, so /about's headings match every other retro
-   page rather than silently rendering as plain redesign type. What the global
-   block DOES reach is this page's prose paragraphs, lists and links, which is
-   the wanted half and needs no rule. */
-
-/* The fill span flattened to the headline's own maroon, so the H1 reads as one
-   word rather than as two colours. Same call /projects, /writing and /changelog
-   made; it is named in the handoff as the one gap every module has to close for
-   itself, because every existing `.rd-fill` rule is scoped to another module. */
 html[data-appearance='retro'] [data-module='about-hero'] .rd-fill {
   background: none;
   color: var(--retro-maroon);
@@ -1969,10 +1582,6 @@ html[data-appearance='retro'] [data-module='about-hero'] .hero-statement {
   color: var(--retro-ink);
 }
 
-/* The body headings, given the `.prose h2` treatment the global block cannot
-   reach — see the exposure note above. The ball bullet is repeated rather than
-   added to that selector list, because the global rule is keyed on `.prose h2`
-   and these H2s are deliberately not inside one. */
 html[data-appearance='retro'] [data-module='about-body'] h2 {
   font-family: var(--retro-font-display);
   font-size: 22px;
@@ -1995,9 +1604,6 @@ html[data-appearance='retro'] [data-module='about-body'] h2::before {
   box-shadow: 0 1px 2px rgba(0, 0, 0, .45);
 }
 
-/* The pull quote as a bordered notice on the cream ground, which is how this
-   file treats every set-apart sentence. The redesign's magenta left border goes
-   maroon with the rest of the page's accents. */
 html[data-appearance='retro'] [data-module='about-body'] .about-aside {
   font-family: var(--retro-font-body);
   font-size: 17px;
@@ -2014,10 +1620,6 @@ html[data-appearance='retro'] [data-module='about-body'] .about-divider {
   border-top: 2px dotted var(--retro-frame-border);
 }
 
-/* The reach grid as four filed cards. The redesign draws its hairlines with a
-   2px gap over a rule-coloured ground; retro gives each card its own ridge
-   frame instead, so the set reads as period furniture rather than as a modern
-   table with retro colours. */
 html[data-appearance='retro'] [data-module='about-body'] .reach {
   background: none;
   border: 0;
@@ -2064,10 +1666,6 @@ html[data-appearance='retro'] [data-module='about-body'] .reach-note {
   color: var(--retro-ink-muted);
 }
 
-/* ── The 404 page ─────────────────────────────────────────────────────────
-   Retro styles the SAME markup src/pages/404.astro ships: the hero on the
-   /projects hero's terms and the agent block as a filed card. Both the hero
-   and the link list carry `data-module='not-found'`. */
 html[data-appearance='retro'] [data-module='not-found'] .rd-fill {
   background: none;
   color: var(--retro-maroon);
@@ -2091,26 +1689,6 @@ html[data-appearance='retro'] [data-module='not-found'] h2 {
   border-bottom: 2px dotted var(--retro-frame-border);
   padding-bottom: 4px;
 }
-
-/* ── /steward ─────────────────────────────────────────────────────────────
-   Retro styles the SAME page the modern appearance does — StewardHero and
-   StewardBody. There was NO /steward block in this file before 2026-08-29:
-   retro rendered a hand-written legacy shell that lived inline in
-   src/pages/steward.astro and took its look from that page's own scoped styles
-   plus the global `.prose` rules near the top of this file. The shell is
-   deleted, and with it `.steward-shell`, `.check-group`, `.check-group-title`,
-   `.check-group-count`, `.check-group-summary`, `.check-list`, `.check-item`,
-   `.check-title`, `.check-severity` and `.check-plain`.
-
-   Retro loses the question-and-answer prose layout in the swap and takes
-   StewardBody's five bands. Every section survives and the order holds, which
-   is load-bearing on this page: the stranger who arrived from a log line gets
-   what visited, what it cost and how to refuse it before the page explains
-   itself.
-
-   The whole block is net-new. Nothing here is a colour the file did not already
-   have: the band head is the maroon-over-dotted-rule every retro heading wears,
-   and the boxed elements are the ridge frame and hard shadow. */
 
 html[data-appearance='retro'] [data-module='steward-hero'] .rd-fill {
   background: none;
@@ -2158,11 +1736,6 @@ html[data-appearance='retro'] [data-module='steward-body'] .secondary {
   font-size: 15px;
 }
 
-/* The component darkens `strong` inside a lead or a secondary paragraph with its
-   own two-class rule, and darkens `.refusal p` with another, so both beat a
-   single-class retro rule on this module. Named here rather than left alone: a
-   modern ink token inside retro body copy is a cool grey word in a warm brown
-   paragraph, which reads as a rendering fault rather than as emphasis. */
 html[data-appearance='retro'] [data-module='steward-body'] .lead strong,
 html[data-appearance='retro'] [data-module='steward-body'] .secondary strong,
 html[data-appearance='retro'] [data-module='steward-body'] .refusal p {
@@ -2174,11 +1747,6 @@ html[data-appearance='retro'] [data-module='steward-body'] a {
   text-decoration: underline;
 }
 
-/* The underline's colour, restated for the three paragraph classes the component
-   names. It sets `text-decoration-color: var(--rule)` on `.lead a`, `.secondary a`
-   and `.limits-note a` — two compounds, so it outranks the single-compound rule
-   above and the hairline stayed a cool grey under a blue link. Matching it
-   compound for compound wins on the element count. */
 html[data-appearance='retro'] [data-module='steward-body'] .lead a,
 html[data-appearance='retro'] [data-module='steward-body'] .secondary a,
 html[data-appearance='retro'] [data-module='steward-body'] .limits-note a {
@@ -2195,9 +1763,6 @@ html[data-appearance='retro'] [data-module='steward-body'] a:visited {
   }
 }
 
-/* Inline code. Repeated from the global `.prose` rules rather than shared with
-   them: this component carries no `.prose` class, so those selectors do not
-   reach it. */
 html[data-appearance='retro'] [data-module='steward-body'] code:where(:not(.check-detail code, .code-panel code)) {
   font-family: var(--retro-font-mono);
   background: var(--retro-cream);
@@ -2205,9 +1770,6 @@ html[data-appearance='retro'] [data-module='steward-body'] code:where(:not(.chec
   color: var(--retro-maroon);
 }
 
-/* The log-identity table, on the terms this file gives every retro table: a
-   ruled grid on the frame ground rather than the redesign's hairlines. The end
-   cells get 8px so the text does not sit against the frame. */
 html[data-appearance='retro'] [data-module='steward-body'] .facts {
   font-family: var(--retro-font-body);
   background: var(--retro-frame-bg);
@@ -2237,9 +1799,6 @@ html[data-appearance='retro'] [data-module='steward-body'] .facts th {
   color: var(--retro-maroon);
 }
 
-/* The refusal panel. It is the one boxed element the modern page keeps, for the
-   reason its own comment gives — it is what an annoyed stranger came for — so
-   retro boxes it harder, in the frame every notice on this site wears. */
 html[data-appearance='retro'] [data-module='steward-body'] .refusal {
   background: var(--retro-frame-bg);
   border: 3px ridge var(--retro-frame-border);
@@ -2247,10 +1806,6 @@ html[data-appearance='retro'] [data-module='steward-body'] .refusal {
   box-shadow: 4px 4px 0 rgba(90, 60, 20, .25);
 }
 
-/* The tier pair's frame. `.tiers` draws its divider the way /about's reach grid
-   does — a 2px gap over a rule-coloured ground, inside one rounded border — so
-   retro has to unpaint the ground as well as the border, or the modern hairline
-   survives as a grey seam between two parchment cards. */
 html[data-appearance='retro'] [data-module='steward-body'] .tiers {
   background: none;
   border: 0;
@@ -2259,11 +1814,6 @@ html[data-appearance='retro'] [data-module='steward-body'] .tiers {
   overflow: visible;
 }
 
-/* The two tiers and the three deep-tier promises, as filed cards on the sidebar
-   ground. Deliberately the ridge frame rather than a maroon left accent: the
-   accent construction on this page would be the deleted `.identity-card`'s 4px
-   maroon border, which is the one the phase-2 review flagged as a question, and
-   this build is what retires it. */
 html[data-appearance='retro'] [data-module='steward-body'] .tier,
 html[data-appearance='retro'] [data-module='steward-body'] .guarantee {
   background: var(--retro-sidebar-bg);
@@ -2271,10 +1821,6 @@ html[data-appearance='retro'] [data-module='steward-body'] .guarantee {
   border-radius: 0;
 }
 
-/* Each guarantee is a filed card here, so the list's closing hairline has
-   nothing left to separate — and unpainted it kept the component's `--rule-2`
-   under the last card. Dropped rather than repainted, the same call `.tiers`
-   makes above. */
 html[data-appearance='retro'] [data-module='steward-body'] .guarantees {
   border-bottom: 0;
 }
@@ -2322,15 +1868,10 @@ html[data-appearance='retro'] [data-module='steward-body'] .limits-note {
   color: var(--retro-ink-muted);
 }
 
-/* The contact column's left rule, in the dotted brown this file divides with.
-   The component draws it in `--rule`, and a grey hairline down a parchment page
-   is the same defect the band bodies' top rules already fixed. */
 html[data-appearance='retro'] [data-module='steward-body'] .contact-aside {
   border-left: 2px dotted var(--retro-frame-border);
 }
 
-/* The contact call to action as a beveled button, which is what this file does
-   with every standalone action link. */
 html[data-appearance='retro'] [data-module='steward-body'] .contact-link {
   font-family: var(--retro-font-mono);
   background: var(--retro-frame-bg);
@@ -2355,52 +1896,7 @@ html[data-appearance='retro'] [data-module='steward-body'] .contact-note {
   color: var(--retro-ink-muted);
 }
 
-/* ── /webmcp ──────────────────────────────────────────────────────────────
-   Retro styles the SAME page the modern appearance does — WebmcpHero and
-   WebmcpBody. The legacy `.webmcp-shell` that lived inline in
-   src/pages/webmcp/index.astro is deleted, along with the PageHeader above it,
-   and with them `.state-of-play`, `.sop-list`, `.catalog-title`,
-   `.catalog-dek`, `.tool-catalog`, `.tool-card-head`, `.tool-identity`,
-   `.tool-badge`, `.tool-block`, `.panel-label`, `.panel-rule`, `.value-line`,
-   `.inputs-table`, `.cell-label`, `.field-row`, `.field`, `.field-label`,
-   `.field-hint`, `.actions-row`, `.action-note`, `.output-frame`,
-   `.output-bar`, `.output-label` and `.snippet-label`.
 
-   Retro loses the question-and-answer prose layout in the swap and takes
-   WebmcpBody's five bands. Every fact survives and the reading order holds; the
-   two trees said the same things in different words, and the modern wording
-   wins — the call every phase before this one made.
-
-   THIS BLOCK IS A REWRITE, NOT A RETARGET. One script drives whichever tree
-   ships, so both trees carried `.tool-card`, `.tool-console`, `.mode-pills`,
-   `.filter-pill`, `.field-input`, `.run-button`, `.copy-button`,
-   `.snippet-body`, `.output-body` and the script-built `.output-pre`, `.json-*`
-   and `.output-cursor` — every one of which re-aimed onto the redesigned markup
-   the instant the legacy tree went. The old rules are a palette reference here
-   and nothing more.
-
-   THE NEON LCD SURVIVES. The output pane is the one deliberate exception to the
-   parchment palette: unmistakably machine output inside a paper page, so the one
-   region on the site that prints raw JSON is never read as prose.
-
-   NOTHING BELOW SETS A `transition` ON A RUN CONTROL, and nothing should. The
-   controls ship disabled and are enabled by script on load; a transition on
-   `.run-button` or `.filter-pill` gives axe a blend to sample and returns the
-   contrast flake PR #61 fixed. The `:not([data-settled])` gate that suppressed
-   it lived in the deleted page stylesheet. WebmcpBody declares no transition on
-   either control, and this file must not add one — only `axe-retro.spec.ts`
-   would catch it, and only intermittently.
-
-   EVERY RULE NAMES THE COMPONENT'S OWN CLASSES, not just the module prefix.
-   Astro appends its scoping attribute to EVERY compound, so `.schema-table td`
-   compiles to `.schema-table[cid] td[cid]` and a bare `[data-module='webmcp']
-   td` loses. Where the component reaches for a pseudo-class, the retro rule
-   restates it. */
-
-/* ── The hero ─────────────────────────────────────────────────────────── */
-
-/* The fill span flattened to the headline's own maroon, so the H1 reads as one
-   word rather than as two colours. */
 html[data-appearance='retro'] [data-module='webmcp-hero'] .rd-fill {
   background: none;
   color: var(--retro-maroon);
@@ -2419,10 +1915,6 @@ html[data-appearance='retro'] [data-module='webmcp-hero'] .hero-statement {
   color: var(--retro-ink);
 }
 
-/* ── Shared band furniture ────────────────────────────────────────────── */
-
-/* The component's hairline over each prose block becomes the dotted rule this
-   file uses everywhere else. */
 html[data-appearance='retro'] [data-module='webmcp'] .band-prose {
   border-top: 2px dotted var(--retro-frame-border);
   font-family: var(--retro-font-body);
@@ -2434,9 +1926,6 @@ html[data-appearance='retro'] [data-module='webmcp'] .band-prose strong {
   color: var(--retro-maroon);
 }
 
-/* Prose links, repeated from the `.standard-cell a` rules above for the same
-   reason: this file declares no bare `a` rule, so a compound with no rule of its
-   own falls through to the modern accent token. */
 html[data-appearance='retro'] [data-module='webmcp'] .band-prose a {
   color: var(--retro-link);
   text-decoration: underline;
@@ -2453,8 +1942,6 @@ html[data-appearance='retro'] [data-module='webmcp'] .band-prose a:visited {
   }
 }
 
-/* Inline code, repeated from the global `.prose code` rule for the same reason
-   the headings are: this component is not `.prose`. */
 html[data-appearance='retro'] [data-module='webmcp'] code:where(:not(.code-panel code)) {
   font-family: var(--retro-font-mono);
   background: var(--retro-cream);
@@ -2470,11 +1957,6 @@ html[data-appearance='retro'] [data-module='webmcp'] .tool-label {
   color: var(--retro-maroon);
 }
 
-/* ── Band 2: where the standard stands ────────────────────────────────── */
-
-/* The filed panel the legacy `.state-of-play` box was: ridge frame and hard
-   shadow in place of the redesign's single hairline, with padding of its own
-   because the frame now draws an edge the text would otherwise touch. */
 html[data-appearance='retro'] [data-module='webmcp'] .standard-grid {
   background: var(--retro-frame-bg);
   border: 3px ridge var(--retro-frame-border);
@@ -2482,12 +1964,6 @@ html[data-appearance='retro'] [data-module='webmcp'] .standard-grid {
   padding: 0 18px 22px;
 }
 
-/* The dividers between cells, coloured on the ELEMENT rather than on the rule
-   that draws them. WebmcpBody redraws these borders twice — a left rule at full
-   width, then a top rule on every cell plus a left rule on the even one below
-   900px — so a retro rule naming `border-left-color` covers one of the two.
-   EVERY SHAPE THE COMPONENT WRITES IS RESTATED, because Astro scopes every
-   compound and a `:nth-child()` form carries the attribute too. */
 html[data-appearance='retro'] [data-module='webmcp'] .standard-cell,
 html[data-appearance='retro'] [data-module='webmcp'] .standard-cell:first-child,
 html[data-appearance='retro'] [data-module='webmcp'] .standard-cell:last-child,
@@ -2524,12 +2000,6 @@ html[data-appearance='retro'] [data-module='webmcp'] .standard-cell a:visited {
   }
 }
 
-/* ── Band 4: the tool catalog ─────────────────────────────────────────── */
-
-/* Each tool is a filed card, which is what the legacy catalog was. The component
-   draws the group as ruled rows instead — a `border-bottom` closing `.tool-list`
-   and a `border-top` opening each `.tool-card` — so both edges are unpainted
-   here and the frame draws the boundary. */
 html[data-appearance='retro'] [data-module='webmcp'] .tool-list {
   gap: 26px;
   border-bottom: 0;
@@ -2576,8 +2046,6 @@ html[data-appearance='retro'] [data-module='webmcp'] .schema-table td.c-name {
   font-size: 15px;
 }
 
-/* ── Band 4: the demonstration column ─────────────────────────────────── */
-
 html[data-appearance='retro'] [data-module='webmcp'] .demo-lede,
 html[data-appearance='retro'] [data-module='webmcp'] .demo-hint,
 html[data-appearance='retro'] [data-module='webmcp'] .demo-note {
@@ -2599,12 +2067,9 @@ html[data-appearance='retro'] [data-module='webmcp'] .demo-status {
   color: var(--retro-ink-muted);
 }
 
-/* The WORD is the state cue; colour is secondary. */
 html[data-appearance='retro'] [data-module='webmcp'] .demo-output[data-state='running'] .demo-status { color: var(--retro-maroon); }
 html[data-appearance='retro'] [data-module='webmcp'] .demo-output[data-state='success'] .demo-status { color: var(--retro-forest); }
 html[data-appearance='retro'] [data-module='webmcp'] .demo-output[data-state='error'] .demo-status { color: var(--retro-maroon); }
-
-/* ── Band 4: the LCD output panel ─────────────────────────────────────── */
 
 html[data-appearance='retro'] [data-module='webmcp'] .output-body {
   background: var(--retro-lcd-ground);
@@ -2613,8 +2078,6 @@ html[data-appearance='retro'] [data-module='webmcp'] .output-body {
   box-shadow: inset 0 0 24px rgba(31, 143, 15, .28);
 }
 
-/* The panel with JS off keeps its ground but loses the glow — unpowered, not
-   broken. */
 html[data-appearance='retro'] [data-module='webmcp'] .demo-output:not([data-state]) .output-body {
   box-shadow: none;
 }
@@ -2629,31 +2092,11 @@ html[data-appearance='retro'] [data-module='webmcp'] .output-pre {
   color: var(--retro-lcd-digit);
 }
 
-/* The focus ring sits OUTSIDE the black body, on the card's parchment ground:
-   --retro-link on the LCD itself is 2.4:1. Restated under the module rather than
-   left to the `[tabindex]:focus-visible` rule near the top of this file, which
-   the component's own `:focus-visible` pair outranks. */
 html[data-appearance='retro'] [data-module='webmcp'] .output-body:focus-visible {
   outline: 3px solid var(--retro-link);
   outline-offset: 3px;
 }
 
-/* JSON colours: re-point the --json-* tokens rather than re-declare the rules.
-   The component's own rules read these variables, so nothing here competes with
-   an Astro-scoped selector.
-
-   SET ON `.band-catalog`, NOT ON THE MODULE ROOT. WebmcpBody redefines
-   --json-string and --json-punctuation on `.band-catalog` itself, and a custom
-   property resolves from the NEAREST declaring ancestor whatever the specificity
-   elsewhere — so tokens set on the module root would be shadowed for every pane
-   inside the band. This rule names the same element and outranks it.
-
-   VS Code's Dark+ assignment, unmodified: it is designed for a near-black ground
-   and every colour clears AA on the LCD by a wide margin (key 13.3:1, string
-   7.5:1, number 11.7:1, keyword 6.7:1, brackets 14.1 / 6.9 / 7.0). A colourful
-   syntax panel on a dark ground is also more period-correct than the monochrome
-   phosphor it replaces — this is the Borland/Turbo IDE look, not a CRT
-   terminal. */
 html[data-appearance='retro'] [data-module='webmcp'] .band-catalog {
   --json-key: #9cdcfe;
   --json-string: #ce9178;
@@ -2670,9 +2113,6 @@ html[data-appearance='retro'] [data-module='webmcp'] .output-cursor {
   color: var(--retro-lcd-dim);
 }
 
-/* Phosphor bloom, per token rather than a fixed green: each token has its own
-   hue, so currentColor is what keeps the glow underneath the glyph instead of
-   smearing green across it. */
 html[data-appearance='retro'] [data-module='webmcp'] .demo-output[data-state='success'] .output-pre {
   text-shadow: 0 0 6px color-mix(in srgb, currentColor 45%, transparent);
 }
@@ -2682,15 +2122,6 @@ html[data-appearance='retro'] [data-module='webmcp'] .demo-output[data-state='er
   color: var(--retro-lcd-danger);
 }
 
-/* ── Band 6: machine-readable resources ───────────────────────────────── */
-
-/* The ruled archive the legacy list was. BOTH edges are named: `.resource-list`
-   closes the group with a `border-bottom` and each `.resource-row` opens with a
-   `border-top`, so recolouring one leaves the modern hairline on the other. */
-/* The page-tools list takes the resources list's frame and row treatment, because
-   it takes the same shape in modern: a mono name against a sentence, one row each.
-   Named separately rather than sharing a selector so the two can diverge without
-   one of them silently going modern. */
 html[data-appearance='retro'] [data-module='webmcp'] .resource-list,
 html[data-appearance='retro'] [data-module='webmcp'] .page-tool-list {
   background: var(--retro-frame-bg);
@@ -2740,8 +2171,6 @@ html[data-appearance='retro'] [data-module='webmcp'] .resource-row {
   transition: none;
 }
 
-/* The first row's rule is the frame's own inner edge; drawing a second one 2px
-   inside it reads as a doubled border. */
 html[data-appearance='retro'] [data-module='webmcp'] .resource-row:first-child {
   border-top: 0;
 }
@@ -2766,10 +2195,6 @@ html[data-appearance='retro'] [data-module='webmcp'] .resource-desc {
   }
 }
 
-/* The frames cost the row 44px at every width, which is affordable at the design
-   width and is not at 320. The schema tables inside wrap to min-content either
-   way, so nothing overflows; this is what keeps the mono identifiers from
-   reading as a column of two-character lines. */
 @media (max-width: 720px) {
   html[data-appearance='retro'] [data-module='webmcp'] .tool-card { padding: 16px 10px; }
 
@@ -2777,11 +2202,6 @@ html[data-appearance='retro'] [data-module='webmcp'] .resource-desc {
 
   html[data-appearance='retro'] [data-module='webmcp'] .resource-list { padding: 0 10px; }
 }
-
-/* ── Homepage advertisement block: the LCD counter + the guest book anchor ──
-   Replaces design-brief §4's two beveled buttons (approved 2026-08-02). The counter is the neon
-   LCD from the brief; the digits are aria-hidden and a sibling sentence carries the plain value,
-   because "000004" read aloud is six digits rather than a count. */
 
 html[data-appearance='retro'] .retro-ad-inner {
   background: var(--retro-sidebar-bg);
@@ -2809,9 +2229,6 @@ html[data-appearance='retro'] .retro-ad-caption {
   color: var(--retro-ink);
 }
 
-/* A beveled anchor, not a button: this is an <a>, and the bevel is the plate treatment the web
-   ring's controls and the header's `more` panel already wear, so nothing here is claiming a
-   button's affordance for a link. */
 html[data-appearance='retro'] .retro-ad-cta {
   font-family: var(--retro-font-ui);
   color: var(--retro-cream);
@@ -2834,16 +2251,6 @@ html[data-appearance='retro'] .retro-ad-cta:active {
   box-shadow: none;
   transform: translate(1px, 1px);
 }
-
-/* ── The guest book, the webmaster note, and the web ring ──────────────────
-   Colour / type / border / background only; every dimension is in the components' own scoped
-   styles. All three reuse constructions already in this file rather than inventing new ones: the
-   scorecard panel's ridge frame, its dashed header rule, the /webmcp sunken field, and the
-   .run-button bevel.
-
-   Scoped through [data-module='…'] deliberately. Astro stamps a data-astro-cid attribute onto
-   every compound in a component's scoped styles, so a bare `.gb-input` here would tie and lose;
-   the module attribute buys the specificity back. */
 
 html[data-appearance='retro'] [data-module='guestbook'],
 html[data-appearance='retro'] [data-module='webmaster-note'],
@@ -2870,8 +2277,6 @@ html[data-appearance='retro'] [data-module='web-ring'] .ring-header h2 {
   gap: 9px;
 }
 
-/* The CSS ball bullet the rest of the retro headings carry. Decorative pseudo-element with no
-   content string, so there is nothing for a screen reader to read. */
 html[data-appearance='retro'] [data-module='guestbook'] .gb-header h2::before,
 html[data-appearance='retro'] [data-module='webmaster-note'] .wm-header h2::before,
 html[data-appearance='retro'] [data-module='web-ring'] .ring-header h2::before {
@@ -2882,8 +2287,6 @@ html[data-appearance='retro'] [data-module='web-ring'] .ring-header h2::before {
   border-radius: 50%;
   background: radial-gradient(circle at 32% 30%, #fff, #e85d5d 45%, var(--retro-maroon));
 }
-
-/* ── Fields, shared by the book and the note ───────────────────────────── */
 
 html[data-appearance='retro'] [data-module='guestbook'] .gb-label {
   font-family: var(--retro-font-ui);
@@ -2920,14 +2323,10 @@ html[data-appearance='retro'] [data-module='web-ring'] .ring-nojs {
   color: var(--retro-ink-muted);
 }
 
-/* One sentence, body type, reading colour: an explanation, not a warning banner. This is where
-   the client-local guarantee is stated. */
 html[data-appearance='retro'] [data-module='guestbook'] .gb-confirm {
   font-family: var(--retro-font-body);
   color: var(--retro-ink);
 }
-
-/* ── The entries ───────────────────────────────────────────────────────── */
 
 html[data-appearance='retro'] [data-module='guestbook'] .gb-entries {
   border-top: 2px solid var(--retro-frame-border);
@@ -2938,8 +2337,6 @@ html[data-appearance='retro'] [data-module='guestbook'] .gb-entry {
   background: var(--retro-frame-bg);
 }
 
-/* The stripe is the period reference: 1997 guest books were striped tables, and it is what keeps
-   a five-entry list from reading as one block of text. */
 html[data-appearance='retro'] [data-module='guestbook'] .gb-entry:nth-child(even) {
   background: var(--retro-sidebar-bg);
 }
@@ -2964,12 +2361,6 @@ html[data-appearance='retro'] [data-module='guestbook'] .gb-entry-message {
   color: var(--retro-ink);
 }
 
-/* THE BADGE IS THE ONLY MARKER of provenance. An earlier pass also gave agent rows a maroon left
-   rule; it was cut — two markers for one fact, and the rule fought the stripe for the row's
-   identity. Three cues survive here on their own: the word, the 2px border, the gold fill, and
-   the word alone survives greyscale.
-
-   Flat, never beveled: bevels mean pressable, and this is a label. */
 html[data-appearance='retro'] [data-module='guestbook'] .gb-badge {
   font-family: var(--retro-font-mono);
   color: var(--retro-maroon);
@@ -2986,7 +2377,6 @@ html[data-appearance='retro'] [data-module='guestbook'] .gb-badge--new {
   border-color: var(--retro-forest);
 }
 
-/* The tool name is the evidence; the badge is the headline. */
 html[data-appearance='retro'] [data-module='guestbook'] .gb-via {
   font-family: var(--retro-font-mono);
   color: var(--retro-ink-muted);
@@ -2997,18 +2387,11 @@ html[data-appearance='retro'] [data-module='guestbook'] .gb-entry--new {
   animation: retro-entry-land 1.2s ease-out 1;
 }
 
-/* The only motion either panel has. Under prefers-reduced-motion it is dropped and the entry
-   renders already settled — the forest border and the [JUST ADDED] badge were carrying the
-   state anyway, which is why the still version reads correctly. */
 @keyframes retro-entry-land {
   from { background: var(--retro-gold); }
   to { background: var(--retro-frame-bg); }
 }
 
-/* ── The webmaster note's filed card ───────────────────────────────────── */
-
-/* Dashed and cream is the manila-folder cue, and it is visibly NOT the solid maroon of the error
-   state, so the confirmation cannot be misread as a failure. */
 html[data-appearance='retro'] [data-module='webmaster-note'] .wm-filed {
   background: var(--retro-cream);
   border: 2px dashed var(--retro-frame-border);
@@ -3025,8 +2408,6 @@ html[data-appearance='retro'] [data-module='webmaster-note'] .wm-linkedin {
   border-top: 2px dotted var(--retro-frame-border);
 }
 
-/* Quiet on purpose: no bevel, no badge, no fill. It is findable because it is the only link in
-   either panel and it sits alone under its own rule. */
 html[data-appearance='retro'] [data-module='webmaster-note'] .wm-linkedin a {
   color: var(--retro-link);
   font-weight: bold;
@@ -3036,8 +2417,6 @@ html[data-appearance='retro'] [data-module='webmaster-note'] .wm-linkedin a {
 html[data-appearance='retro'] [data-module='webmaster-note'] .wm-linkedin a:visited {
   color: var(--retro-link-visited);
 }
-
-/* ── The web ring ──────────────────────────────────────────────────────── */
 
 html[data-appearance='retro'] [data-module='web-ring'] .ring-dek {
   font-family: var(--retro-font-body);
@@ -3085,8 +2464,6 @@ html[data-appearance='retro'] [data-module='web-ring'] .ring-sep {
   color: var(--retro-divider);
 }
 
-/* ── Motion: prefers-reduced-motion disables all of it ──────────────── */
-
 @media (prefers-reduced-motion: reduce) {
   html[data-appearance='retro'] .retro-divider,
   html[data-appearance='retro'] .nav-flourish,
@@ -3106,35 +2483,6 @@ html[data-appearance='retro'] [data-module='web-ring'] .ring-sep {
   }
 }
 
-/* ── /audit ─────────────────────────────────────────────────────────────────
-   THE RE-SKIN, in two layers, and both of them earn their place.
-
-   The first is the token remap build 1 shipped as a stopgap, kept: the page's
-   own scoped CSS reads `--ink`, `--rule`, `--surface`, `--agents` and the rest,
-   and remapping those on the two module subtrees means a rule added to
-   AuditBody.astro tomorrow is painted in retro without anyone remembering this
-   block exists. It fails in the safe direction, which is the only direction
-   worth failing in on a page nothing but `npm run sweep:retro` can check.
-
-   The second is what build 1 did not have: the page re-drawn as a period
-   document rather than the same shapes in brown (design_handoff_audit/README.md,
-   the retro paragraph under "Type"). Comic Sans display with no rule under the
-   H1 — retro /scorecard draws none either — maroon headings over 2px dotted
-   rules, Georgia body copy, Verdana for the two controls, Courier for
-   everything the page states as a machine fact, ridge and outset frames in
-   place of hairlines and radii.
-
-   RETRO CHANGES COLOUR, TYPE, BORDERS AND BACKGROUNDS ONLY. Every box, every
-   row, every breakpoint and the whole reading order are build 1's; nothing
-   below moves an element or changes what a screen reader hears.
-
-   The remap is scoped to the two modules and inherits nothing outward: `:root`
-   keeps the modern values, so no other page can see any of this.
-
-   `npm run sweep:retro` is what holds it honest, over all three shapes of the
-   page — the form, a rendered report and the bad-address error — which is why
-   RETRO_ROUTES lists /audit three times.
-   ───────────────────────────────────────────────────────────────────────── */
 html[data-appearance='retro'] [data-module='audit-hero'],
 html[data-appearance='retro'] [data-module='audit'] {
   --ink: var(--retro-ink);
@@ -3173,11 +2521,6 @@ html[data-appearance='retro'] [data-module='audit-hero'] .hero-statement {
   animation: none;
 }
 
-/* ── Band furniture ───────────────────────────────────────────────────────
-   The 2px dotted rule every retro section carries, in place of the modern
-   hairline `.band-body` draws. Band h2s come from the shared `@layer themes`
-   SectionHeading block above; only the error callout's own h2 keeps its rules
-   under `.callout` below. */
 html[data-appearance='retro'] [data-module='audit'] h3 {
   font-family: var(--retro-font-display);
   font-size: 20px;
@@ -3208,11 +2551,6 @@ html[data-appearance='retro'] [data-module='audit'] .report-summary {
   html[data-appearance='retro'] [data-module='audit'] .report-summary { font-size: 22px; }
 }
 
-/* ── The error callout ────────────────────────────────────────────────────
-   A filed card with a ridge frame and a hard shadow, the treatment every boxed
-   element in this file takes, in place of the modern coloured left border. The
-   register is unchanged: no red field, no icon, the word is still the whole
-   message. */
 html[data-appearance='retro'] [data-module='audit'] .callout {
   background: var(--retro-frame-bg);
   border: 3px ridge var(--retro-frame-border);
@@ -3262,11 +2600,6 @@ html[data-appearance='retro'] [data-module='audit'] .form-note a:visited { color
   html[data-appearance='retro'] [data-module='audit'] .form-note a:hover { color: var(--retro-maroon); }
 }
 
-/* ── The counts grid ──────────────────────────────────────────────────────
-   Georgia for what the page says about a site, Courier for what it states as a
-   machine fact — the run stamp, the count columns. The
-   hairlines between rows become the same dotted maroon the bands carry, so the
-   page reads as one construction rather than as two. */
 html[data-appearance='retro'] [data-module='audit'] .group-summary,
 html[data-appearance='retro'] [data-module='audit'] .all-caption,
 html[data-appearance='retro'] [data-module='audit'] .fixes-none,
@@ -3276,14 +2609,6 @@ html[data-appearance='retro'] [data-module='audit'] .agent-lines li {
   font-family: var(--retro-font-body);
 }
 
-/* ONE SIDE AT A TIME, ALWAYS. `border-style: dotted` on its own restyles all four
-   sides, and a side whose width was never set resolves to the initial `medium` —
-   3px — so an element carrying one hairline in modern grows a 3px dotted box on
-   the other three in retro. Measured on the served build: `.check-rows` came out
-   3px dotted on top, left and right around every group of rows. Nothing catches
-   that. The sweep reads colours and faces, the goldens read the accessibility
-   tree, and axe reads contrast; a box that should not be there is none of those.
-   So each rule below names the side modern actually draws. */
 html[data-appearance='retro'] [data-module='audit'] .notes li,
 html[data-appearance='retro'] [data-module='audit'] .agent-lines li {
   border-top-color: var(--retro-frame-border);
@@ -3297,8 +2622,6 @@ html[data-appearance='retro'] [data-module='audit'] .counts {
   border-bottom-style: dotted;
 }
 
-/* Both sides named because the breakpoint swaps them: the columns carry a left
-   rule at the design width and a top rule once they stack at 720px. */
 html[data-appearance='retro'] [data-module='audit'] .count-col {
   border-left-color: var(--retro-frame-border);
   border-left-style: dotted;
@@ -3323,13 +2646,6 @@ html[data-appearance='retro'] [data-module='audit'] .report-generated {
 
 html[data-appearance='retro'] [data-module='audit'] .count-row dd { color: var(--retro-ink); }
 
-/* ── The status mark ──────────────────────────────────────────────────────
-   THE WORD IS STILL THE STATUS and the fill still only repeats it. Three
-   fills, all inside the palette: a leaf green one step darker than modern's,
-   carrying frame-white at 7.9:1; the maroon-and-gold pairing this file uses
-   wherever something has to read as a warning, at 7.2:1; and the frame colours
-   for N/A, which is the absence of a verdict and should look like one. All
-   three measured on the parchment ground. */
 html[data-appearance='retro'] [data-module='audit'] .mark {
   font-family: var(--retro-font-mono);
   background: var(--retro-frame-bg);
@@ -3350,26 +2666,12 @@ html[data-appearance='retro'] [data-module='audit'] .mark--fail {
   color: var(--retro-gold);
 }
 
-/* ── /fix-log ─────────────────────────────────────────────────────────────
-   Retro styles the SAME index and entry the modern appearance does. The index
-   reuses the /changelog ledger's treatment under its own module names: the maroon
-   headline with the fill flattened, the facts block as a filed card, dashed row
-   rules and a double rule under each year. The entry shares
-   `data-module='article'` and the `.entry-*` classes with the changelog entry, so
-   its head and foot take the rules above; only the `.fix-*` parts are styled
-   here. */
-
 html[data-appearance='retro'] [data-module='fixlog-hero'] .rd-fill {
   background: none;
   color: var(--retro-maroon);
   padding: 0;
 }
 
-/* The entry page. The head and two-column body grid come from the shared `@layer themes`
-   block above (`EntryHead.astro`, `EntryBody.astro`), the foot from `EntryNav`, and the rail
-   from the shared SideRail rules.
-   What is left to style is the section headings, the facts, the pull request links, the
-   measures table and the changed lines. */
 html[data-appearance='retro'] [data-module='article'] .fix-h {
   font-family: var(--retro-font-display);
   font-size: 24px;

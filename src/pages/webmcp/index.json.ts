@@ -9,17 +9,7 @@ import {
   siteSections,
 } from '../../data/site-sections.mjs';
 
-/**
- * The single data source behind the WebMCP tools (see src/components/WebMCP.astro).
- * Prerenders to dist/webmcp/index.json at build — no on-demand rendering needed.
- *
- * The `site` block restates the Person/WebSite JSON-LD in src/layouts/Layout.astro. It used to
- * restate the section list too; that now comes from src/data/site-sections.mjs, which the A2A
- * digest also reads, so the two agent-facing surfaces cannot describe the site differently.
- */
 export const GET: APIRoute = async ({ site }) => {
-  // Derive the host from astro.config.mjs `site` so this file can never emit a
-  // different host than the canonicals and sitemap do.
   const base = site!.toString().replace(/\/$/, '');
 
   const articles = (await getCollection('writing', ({ data }) => !data.draft)).sort(
@@ -34,10 +24,6 @@ export const GET: APIRoute = async ({ site }) => {
 
   const index = {
     generated: new Date().toISOString(),
-    // Reciprocal pointers. This file is the *content* index the tools read, not a WebMCP
-    // manifest — and it is the more guessable of the two URLs under /webmcp/. Point at the
-    // manifest and the human page so an agent that lands here first doesn't mistake it for
-    // the tool surface. (The name stays: live tools fetch this URL and it is published.)
     docs: `${base}/webmcp/`,
     tools: `${base}/webmcp/tools.json`,
     site: {
@@ -68,8 +54,6 @@ export const GET: APIRoute = async ({ site }) => {
       ...(project.data.github ? { github: project.data.github } : {}),
       ...(project.data.live ? { live: project.data.live } : {}),
     })),
-    // `description` mirrors `summary` so search_content's shared matcher (which reads
-    // .title/.description/.tags) covers changelog entries with no special-casing.
     changelog: changelog.map((entry) => ({
       title: entry.data.title,
       slug: entry.id,

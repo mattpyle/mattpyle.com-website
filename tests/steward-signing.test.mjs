@@ -3,8 +3,6 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import { verifierFromJWK } from 'web-bot-auth/crypto';
-// Steward's signer, imported as TypeScript through Node's type stripping, as tests/a2a-digest.test.mjs
-// does: request-signing.ts imports nothing but node:crypto, so it loads without the workspace.
 import {
   SIGNATURE_AGENT_CARD_URL,
   generateSigningKey,
@@ -27,18 +25,7 @@ import {
   buildSignatureAgentCard,
 } from '../src/lib/steward-identity.mjs';
 import { WELL_KNOWN_SURFACE_PATHS } from '../src/lib/agent-surfaces.mjs';
-// The production origin, not the build's: the card URL Steward signs with is production's.
 import { PRODUCTION_ORIGIN as SITE_ORIGIN } from '../src/data/site-origin.mjs';
-
-/**
- * Web Bot Auth, both halves at once: what Steward signs, checked by what the site verifies.
- *
- * The signer (agents/steward/src/lib/agent-audit/request-signing.ts) is hand-written on
- * node:crypto; the verifier (src/lib/web-bot-auth.mjs) rests on Cloudflare's package. Neither was
- * written against the other's output, so a signature that verifies here is evidence that both
- * follow the draft rather than that they agree with each other by construction. Every key is a
- * throwaway generated when the test runs.
- */
 
 const read = (relative) =>
   readFileSync(fileURLToPath(new URL(`../${relative}`, import.meta.url)), 'utf8').replace(/\r\n/g, '\n');
@@ -46,12 +33,10 @@ const read = (relative) =>
 const vercelConfig = JSON.parse(read('vercel.json'));
 const committedKeys = JSON.parse(read('src/data/steward-signing-keys.json'));
 
-/** The request as the site's middleware would see it. */
 function received(url, method, headers) {
   return new Request(url, { method, headers: { 'user-agent': STEWARD_USER_AGENT, ...headers } });
 }
 
-/** The site's own card and directory, built from a test key, served by a fetch stand-in. */
 function siteDocuments(publicJwk) {
   const card = buildSignatureAgentCard(SITE_ORIGIN);
   const directory = buildDirectory([publicJwk]);
@@ -73,7 +58,6 @@ test("a Steward signature verifies through the site's card and directory, as ste
 
   const signer = await verifyRequestSignature(request, { cache: createKeyCache(), fetchImpl });
   assert.deepEqual(signer, { identifier: SIGNATURE_AGENT_CARD_URL });
-  // The CIMD path: the card first, then the directory its jwks_uri names.
   assert.deepEqual(calls, [SIGNATURE_AGENT_CARD_URL, `${SITE_ORIGIN}${DIRECTORY_PATH}`]);
   assert.deepEqual(classifyVerification({ ua: STEWARD_USER_AGENT, signer }), {
     family: 'steward-audit',
@@ -102,8 +86,6 @@ test('the two thumbprint implementations agree', async () => {
   assert.equal(jwkThumbprint(publicJwk.x), (await verifierFromJWK(publicJwk)).keyid);
 });
 
-// ── The documents ────────────────────────────────────────────────────────────────────────────
-
 test('the URL every signature names is the card, and the card says so', () => {
   const card = buildSignatureAgentCard(SITE_ORIGIN);
   assert.equal(`${SITE_ORIGIN}${SIGNATURE_AGENT_CARD_PATH}`, SIGNATURE_AGENT_CARD_URL);
@@ -120,8 +102,6 @@ test("the site counts the card and the directory as Steward's, and nobody else's
 });
 
 test("the card's User-Agent is the auditor's, character for character", () => {
-  // Rebuilt from the workspace the way tests/steward-page.test.mjs does: the template literal over
-  // AUDIT_VERSION, read from source.
   const safeFetch = read('agents/steward/src/lib/agent-audit/safe-fetch.ts');
   const version = safeFetch.match(/export const AUDIT_VERSION = '([^']+)'/)?.[1];
   const template = safeFetch.match(/export const AUDIT_USER_AGENT = `([^`]+)`/)?.[1];
@@ -132,13 +112,11 @@ test("the card's User-Agent is the auditor's, character for character", () => {
 
 test('the committed keys are public, and each kid is its thumbprint', () => {
   for (const key of committedKeys.keys) {
-    // Public members only: a 'd' here would publish the private half.
     for (const name of Object.keys(key)) assert.ok(['crv', 'kid', 'kty', 'use', 'x'].includes(name), name);
     assert.equal(key.kty, 'OKP');
     assert.equal(key.crv, 'Ed25519');
     assert.equal(key.kid, jwkThumbprint(key.x));
   }
-  // The directory serves the same keys with nothing added beyond `use`.
   const { publicJwk } = generateSigningKey();
   assert.deepEqual(buildDirectory([publicJwk]), { keys: [{ ...publicJwk, use: 'sig' }] });
 });

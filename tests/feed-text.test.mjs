@@ -7,7 +7,6 @@ import { escapeHtml } from '../src/lib/feed-text.mjs';
 
 const PROBE = 'Tom & Jerry <b>bold</b> "q" &amp; <slug>';
 
-/** What a feed reader does with a description once the XML is parsed: one pass of HTML entity decoding. */
 function decodeHtml(html) {
   const named = { amp: '&', lt: '<', gt: '>', quot: '"' };
   return html.replace(/&(amp|lt|gt|quot);/g, (_, name) => named[name]);
@@ -60,7 +59,6 @@ test('a second escape is a third layer, and does not round-trip', async () => {
   assert.notEqual(decodeHtml(itemDescription(xml)), 'a & b');
 });
 
-// The routes import astro:content, so node cannot load them. Their source is checked instead.
 for (const [route, importPath] of [
   ['src/pages/rss.xml.ts', '../lib/feed-text.mjs'],
   ['src/pages/changelog/rss.xml.ts', '../../lib/feed-text.mjs'],

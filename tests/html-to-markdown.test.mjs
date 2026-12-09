@@ -33,8 +33,6 @@ test('tables survive as tables', () => {
 });
 
 test('a row-header table becomes a list of labelled facts', () => {
-  // The shape Astro builds for the Steward facts table: no thead, a caption, and a scoped-style
-  // attribute on every element.
   const markdown = pageToMarkdown(
     page(
       '<h1>Steward</h1><table class="facts" tabindex="0" data-astro-cid-x=""><caption class="sr-only" data-astro-cid-x="">What one Steward request is</caption><tbody data-astro-cid-x="">' +
@@ -82,9 +80,6 @@ test('links survive with their root-relative hrefs', () => {
 });
 
 test('a card-shaped link keeps its destination by moving onto the heading', () => {
-  // A project card and a changelog row are each one <a> wrapping block content. Left alone,
-  // turndown spreads the label over several lines and no markdown parser reads it back as a
-  // link. The class here is arbitrary: the rule matches on the shape, not on a class name.
   const markdown = pageToMarkdown(
     page(
       '<h1>Changelog</h1><a href="/changelog/site-live" class="card"><div><span>02 AUG 2026</span></div><div><h2>Site is live</h2><p>Summary text.</p></div></a>'
@@ -161,8 +156,6 @@ test('the sr-only new-tab hint is dropped from link text and other sr-only text 
       '[**Temporal Technologies**](https://temporal.io/)',
     ],
     [`<a href="https://temporal.io">Temporal${hint}</a>`, '[Temporal](https://temporal.io)'],
-    // The about reach card: the hint is an element sibling of another span, with no
-    // whitespace between tags.
     [
       `<a href="https://bsky.app/profile/mattpyle.com"><svg aria-hidden="true"><path d="M0 0"/></svg><span class="reach-text"><span class="reach-label">bluesky</span><span class="reach-detail">@mattpyle.com</span></span>${hint}</a>`,
       '[bluesky @mattpyle.com](https://bsky.app/profile/mattpyle.com)',
@@ -189,8 +182,6 @@ test('the sr-only new-tab hint is dropped from link text and other sr-only text 
 });
 
 test('adjacent element siblings do not concatenate into one word', () => {
-  // The changelog rows are three CSS-blocked spans with no whitespace between them; naive
-  // conversion yields "02 AUG 2026featureA guest book an agent can sign".
   const markdown = pageToMarkdown(
     page(
       '<h1>Home</h1><ol><li><a href="/changelog/x"><span><time datetime="2026-08-02">02 AUG 2026</time><span>feature</span></span><span>A guest book</span></a></li></ol>'

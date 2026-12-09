@@ -19,12 +19,9 @@ interface Breadcrumb {
 
 interface Props {
   title?: string;
-  /** Used verbatim as the page title, with no " — Matt Pyle" suffix. */
   fullTitle?: string;
-  /** Title for the head tags only; `title` still feeds the JSON-LD headline. */
   seoTitle?: string;
   description?: string;
-  /** Description for the meta tags only; `description` still feeds the dek and the JSON-LD. */
   seoDescription?: string;
   type?: 'website' | 'article';
   image?: string;
@@ -32,13 +29,9 @@ interface Props {
   modifiedTime?: Date;
   breadcrumbs?: Breadcrumb[];
   noindex?: boolean;
-  /** A section feed, advertised beside the site-wide writing feed. */
   feedAlternate?: { href: string; title: string };
-  /** Path to this page's raw-markdown variant, such as `/writing/<slug>.md`. */
   markdownAlternate?: string;
-  /** ISO 8601 duration, such as "PT6M", for the BlogPosting `timeRequired` field. */
   readingTimeISO8601?: string;
-  /** Nodes merged into this layout's JSON-LD `@graph`; give each a unique `@id`. */
   extraJsonLd?: Record<string, unknown>[];
 }
 

@@ -21,9 +21,6 @@ test('a real offence is reported with the line the reader will find it on', () =
   assert.match(found[0].current, /llms\.txt/);
 });
 
-// The regression this file exists for. Before the fix the style mask was a plain text match, so it
-// opened on the comment's mention and ran to the real block's closing tag, blanking the offence in
-// between: the script reported clean on a file that had one.
 test('a comment naming the style tag does not mask the offences below it', () => {
   const found = findOffences(
     template([

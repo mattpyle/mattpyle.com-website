@@ -6,15 +6,6 @@ import { STEWARD_FAST_CHECKS } from '../src/data/steward-audit-checks.mjs';
 import { auditMarkdownDocument } from '../src/lib/audit-markdown.mjs';
 import { splitInlineCode } from '../src/lib/inline-code.mjs';
 
-/**
- * The backticked terms in a check description, on every surface that prints one.
- *
- * `plain` is read three ways: /steward and /audit render it as HTML, audit.md writes it into a
- * markdown table, and steward.md is converted from the built /steward HTML. The splitter serves
- * the first two, and the last two assertions pin that both markdown twins end up with a real code
- * span rather than a literal or an escaped backtick.
- */
-
 test('a sentence with no backticks is one text segment', () => {
   const plain = 'There is a robots.txt, it is served as text, and its groups and rules parse.';
   assert.deepEqual(splitInlineCode(plain), [{ text: plain, code: false }]);
@@ -54,7 +45,6 @@ test('an unmatched backtick stays a literal character and turns nothing after it
   const unmatched = 'A stray ` and then the rest of the sentence.';
   assert.deepEqual(splitInlineCode(unmatched), [{ text: unmatched, code: false }]);
 
-  // A pair closes before the stray one, so the tail stays text.
   assert.deepEqual(splitInlineCode('in a `Link` header with a stray ` after it'), [
     { text: 'in a ', code: false },
     { text: 'Link', code: true },
@@ -86,7 +76,6 @@ test('the fifteen checks carry exactly two code terms and no leftover backtick',
     assert.equal(segment.text.includes('`'), false, segment.text);
   }
 
-  // Splitting loses nothing: the segments rejoin to the sentence the data file holds.
   for (const check of STEWARD_FAST_CHECKS) {
     const rejoined = splitInlineCode(check.plain)
       .map((segment) => (segment.code ? `\`${segment.text}\`` : segment.text))

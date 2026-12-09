@@ -5,14 +5,10 @@ interface Link {
 }
 
 interface Props {
-  /** Placed on `<h2>` so the enclosing `<section aria-labelledby={id}>` names its region. */
   id: string;
   title: string;
-  /** Semantic colour for the heading and its optional right-aligned link. Required, no default. */
   section: 'writing' | 'projects' | 'agents' | 'changelog' | 'ink';
-  /** Optional right-aligned link (for example, `all writing →`). */
   link?: Link;
-  /** Optional extra class forwarded to the wrapper (for example, `ds-band-head` on /design-system). */
   class?: string;
 }
 

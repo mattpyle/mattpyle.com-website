@@ -1,32 +1,4 @@
 #!/usr/bin/env node
-/**
- * Fix log entries: extract the facts of each fix from its finding and its fix pull
- * request, and write one entry file per fix into `src/content/fixes/`.
- *
- *   node scripts/fix-log-entries.mjs <findings-dir>           write missing entries
- *   node scripts/fix-log-entries.mjs <findings-dir> --check   report, write nothing
- *   node scripts/fix-log-entries.mjs <findings-dir> --only MP-109,MP-135
- *
- * <findings-dir> is a folder of finding files, one per finding, with YAML
- * frontmatter (`key_short`, `status`, `links.pr`, `verify`, …) and a
- * `## Verification` section. The findings are private; this script reads them and
- * writes only the public facts.
- *
- * An entry is written once. The script never overwrites a file that exists, so a
- * person's edit to an entry always wins. A new entry has empty `title`, `lead` and
- * `measures` and no story: the schema refuses it until someone writes them under
- * `agents/steward/briefs/fix-log.md`.
- *
- * The launch set is every finding that is `resolved` or `reopened` and has a fix
- * pull request. A reopened finding is the loop's own mistake and stays in the log.
- *
- * Left out on purpose: the verdict reason, workflow identifiers, preview hostnames,
- * and the name of whatever system measured a side. `--check` sweeps the entries for
- * the strings those would leave behind.
- *
- * The pull request facts come from `gh pr view`, so writing needs the GitHub CLI
- * with read access to the repository. `--check` needs no network.
- */
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -39,12 +11,9 @@ export { ENTRIES_DIR };
 const ORIGIN = 'https://www.mattpyle.com';
 const REPO = 'mattpyle/mattpyle.com-website';
 
-/** Strings an entry must never hold: they come from workflow ids, previews and private paths. */
 export const FORBIDDEN = ['verify/', 'finding/', 'vercel.app', 'docs/', '.claude/'];
 
 const READ_SCHEMA = CORE_SCHEMA.withTags(timestampTag, mergeTag);
-
-// ── Reading a finding ─────────────────────────────────────────────────────
 
 function splitFrontmatter(text) {
   const m = text.match(/^---\n([\s\S]*?)\n---\n?([\s\S]*)$/);
@@ -52,13 +21,11 @@ function splitFrontmatter(text) {
   return { data: loadAll(m[1], { schema: READ_SCHEMA })[0] ?? {}, body: m[2] };
 }
 
-/** The text of the last `## <name>` section, up to the next `## ` heading. */
 function section(body, name) {
   const parts = body.split(/^## /m).filter((p) => p.startsWith(`${name}\n`));
   return parts.length ? parts.at(-1).slice(name.length + 1) : '';
 }
 
-/** `2026-11-10T07:30Z` style stamps, and full ISO instants, as an ISO string. */
 function iso(v) {
   if (v instanceof Date) return v.toISOString();
   if (typeof v !== 'string' || !v) return null;
@@ -67,10 +34,8 @@ function iso(v) {
   return Number.isNaN(d.getTime()) ? null : d.toISOString();
 }
 
-/** `1. Pass, `text` on <url> [at 390x844]. Expected: X. Measured: Y.`, or `on 3 URLs (<url>, <url>, <url>)`. */
 const CHECK_LINE = /^\d+\. (Pass|Fail), `(\w+)` on (?:\d+ URLs \(([^)]*)\)|(\S+?))(?: at (\d+x\d+))?\. Expected: ([\s\S]*)\. Measured: ([\s\S]*?)\.?$/;
 
-/** A quoted string that holds escaped quotes reads better as code: `href="/webmcp"`. */
 const unquote = (s) =>
   s.replace(/"((?:[^"\\]|\\.)*)"/g, (m, inner) => (inner.includes('\\"') ? '`' + inner.replace(/\\"/g, '"') + '`' : m));
 
@@ -91,7 +56,6 @@ function parseChecks(text) {
   return out;
 }
 
-/** A production URL as a site path; anything else as it is. */
 function sitePath(url) {
   let u;
   try {
@@ -104,7 +68,6 @@ function sitePath(url) {
 
 const VERIFIED_LINE = /^Steward (?:ran this finding's checks against production|confirmed this finding's fix by its deploy) at (\S+?)\. Outcome: (\w+)\./m;
 
-/** Everything an entry needs from one finding file, or null when it is not in the log. */
 export function readFinding(file) {
   const parsed = splitFrontmatter(fs.readFileSync(file, 'utf8').replace(/\r\n/g, '\n'));
   if (!parsed) return null;
@@ -115,14 +78,12 @@ export function readFinding(file) {
   const verification = section(body, 'Verification');
   const verified = verification.match(VERIFIED_LINE);
   const checks = parseChecks(verification);
-  // A check measured at the verdict is a true before. Match it to the after by URL and expectation.
   const before = parseChecks(section(body, 'Measured at the verdict'));
   for (const c of checks) {
     const b = before.find((x) => x.urls.join() === c.urls.join() && x.expected === c.expected);
     if (b) c.before = b.measured;
   }
 
-  // A check's `url` is one URL or a list of them.
   const firstVerifyUrl = Array.isArray(fm.verify) ? [fm.verify[0]?.url].flat()[0] : undefined;
   const happenedUrl = section(body, 'What happened').match(/https?:\/\/[^\s,)`]+/)?.[0];
 
@@ -149,8 +110,6 @@ export function readFindings(dir) {
     .filter(Boolean);
 }
 
-// ── Reading the entries ───────────────────────────────────────────────────
-
 export function readEntries(dir = ENTRIES_DIR) {
   if (!fs.existsSync(dir)) return [];
   return fs
@@ -164,8 +123,6 @@ export function readEntries(dir = ENTRIES_DIR) {
 }
 
 export const entryFile = (key) => `${key.toLowerCase()}.md`;
-
-// ── Writing an entry ──────────────────────────────────────────────────────
 
 function pullRequest(n) {
   const out = execFileSync('gh', ['pr', 'view', String(n), '--repo', REPO, '--json', 'title,createdAt,mergedAt'], { encoding: 'utf8' });
@@ -187,7 +144,6 @@ export function entryText(f, pr) {
     visual: false,
     found: f.found,
     approved: f.approved,
-    // Absent until production confirms the fix: a null would coerce to 1970 in the schema.
     ...(f.verified ? { verified: f.verified } : {}),
     changes: [pr.merged ? pr : { number: pr.number, title: pr.title, opened: pr.opened }],
     checks: f.checks,
@@ -195,8 +151,6 @@ export function entryText(f, pr) {
   const head = dump(facts, { lineWidth: -1, quoteStyle: 'double', noRefs: true });
   return `---\n${head}---\n`;
 }
-
-// ── Main ──────────────────────────────────────────────────────────────────
 
 function main(argv) {
   const args = argv.slice(2);

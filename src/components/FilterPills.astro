@@ -10,19 +10,13 @@ interface Pill {
 interface Props {
   pills: Pill[];
   groupLabel: string;
-  /** CSS selector (relative to the document) for the items this filter shows/hides. */
   itemSelector: string;
-  /** Name of the `data-*` attribute on each item to read and match against a pill's value. */
   itemDataAttr: string;
-  /** 'list' reads the attribute as a comma-separated list (any match); 'exact' requires equality. */
   matchMode: 'list' | 'exact';
   noun: string;
   nounPlural: string;
-  /** Connective phrase for the live-region sentence, e.g. "tagged" or "with status". */
   filterVerb: string;
-  /** URL query parameter that restores and records the active pill, for example "tag". */
   syncUrlParam?: string;
-  /** Selector for a count that shows the visible total while filtered; "all" restores the server text. */
   countSelector?: string;
 }
 

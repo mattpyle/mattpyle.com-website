@@ -53,32 +53,20 @@ test('a curated route keeps precedence: an entry page maps onto its own .md.ts U
 });
 
 test('/audit negotiates to its curated twin, in both shapes, with the query intact', () => {
-  // Added 2026-09-06 with src/pages/audit.md.ts. The query string is the whole point here: the
-  // middleware derives the sibling from the path and copies the URL, so `/audit/?url=X` becomes
-  // `/audit.md?url=X` and the report negotiates as itself rather than as the empty page.
   assert.equal(markdownSiblingFor('/audit'), '/audit.md');
   assert.equal(markdownSiblingFor('/audit/'), '/audit.md');
   assert.equal(hasCuratedSibling('/audit.md'), true);
 
-  // Curated, because the page renders on demand and there is no built HTML file to convert — and
-  // because the report shape is Steward's `renderMarkdownSummary`, which a converter could only
-  // approximate from the rendered page.
   assert.equal(markdownSiblingFor('/audit.md'), null, 'the sibling must not itself negotiate');
 });
 
 test('/audit reaches the middleware in both shapes, which is what its POST depends on', () => {
-  // The slash-less entry is the one that earns the 308, and both forms in AuditBody.astro post to
-  // `/audit/` with the slash already on it — so the rule never fires on a submission. Dropping the
-  // slash-less entry would silently remove the redirect; dropping the slash form would 308 a POST
-  // to a client that may not re-issue it.
   const matcher = matcherEntries();
   assert.ok(matcher.includes('/audit') && matcher.includes('/audit/'));
   assert.ok(!matcher.includes('/audit.md'), '/audit.md needs neither canonicalisation nor a surface log');
 });
 
 test('index pages and numeric changelog pagination convert like any other page', () => {
-  // /writing.md and /changelog.md sit a level above the curated slug routes, so they never
-  // collide with them; /changelog/2 is a pagination index, not an entry.
   assert.equal(hasCuratedSibling('/writing.md'), false);
   assert.equal(hasCuratedSibling('/changelog.md'), false);
   assert.equal(hasCuratedSibling('/changelog/2.md'), false);
@@ -96,9 +84,6 @@ test('non-page routes map to no sibling', () => {
   }
 });
 
-// A page path missing from the matcher never reaches the middleware, so it serves HTML
-// forever and looks exactly like a page nobody negotiated with. Vercel reads the matcher
-// statically, so the list cannot be imported — only diffed.
 test('middleware.ts matches every negotiable page path', () => {
   const matcher = matcherEntries();
   for (const entry of NEGOTIABLE_PAGE_MATCHER) {
@@ -111,8 +96,6 @@ test('every negotiable page path carries Vary: Accept in vercel.json', () => {
     .filter((rule) => rule.headers.some((header) => header.key === 'Vary' && header.value === 'Accept'))
     .map((rule) => rule.source);
 
-  // Section roots and the homepage are declared literally; subtree entries are covered by
-  // the existing per-slug patterns, which are asserted separately below.
   for (const entry of NEGOTIABLE_PAGE_MATCHER) {
     if (entry.includes(':path*')) continue;
     assert.ok(varyRules.includes(entry), `vercel.json has no Vary: Accept rule for ${entry}`);
@@ -128,13 +111,6 @@ test('every negotiable page path carries Vary: Accept in vercel.json', () => {
   }
 });
 
-// Every fixed-path negotiable page advertises its markdown variant in a Link header, so an agent
-// learns the variant exists without spending a request to guess at it (RFC 8288; the steward fast
-// audit's `link-headers` check is the acceptance). The value is asserted against markdownSiblingFor
-// rather than against a second literal list: a header pointing at a sibling URL the middleware
-// would not serve is worse than no header, and only deriving both from the same function can
-// prevent it. The two entry-page families are absent on purpose — their sibling URL depends on the
-// slug, which needs a captured parameter in the header value.
 test('every fixed-path negotiable page advertises its markdown sibling in a Link header', () => {
   const linkRules = new Map(
     vercelConfig.headers
@@ -156,9 +132,6 @@ test('every fixed-path negotiable page advertises its markdown sibling in a Link
   }
 });
 
-// The homepage keeps the two rel values it already carried. The steward check only looks for an
-// alternate, so a rewrite that dropped these would pass it while removing the site's own discovery
-// pointers from the one page every agent arrives at.
 test('the homepage Link header keeps its describedby and service-desc entries', () => {
   const home = vercelConfig.headers.find((rule) => rule.source === '/');
   const link = home.headers.find((header) => header.key === 'Link').value;

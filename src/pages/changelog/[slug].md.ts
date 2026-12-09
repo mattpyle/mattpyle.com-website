@@ -4,9 +4,6 @@ import { formatLogLine } from '../../lib/agent-surfaces.mjs';
 import { withPublicImages } from '../../lib/content-image-urls';
 import { showDrafts } from '../../lib/show-drafts';
 
-// On-demand, per-request — mirrors src/pages/writing/[slug].md.ts. middleware.ts
-// proxies negotiated markdown requests for /changelog/<slug> here; the direct
-// /changelog/<slug>.md URL is also fetchable by agents.
 export const prerender = false;
 
 const AUTHOR = 'Matt Pyle';
@@ -15,16 +12,11 @@ function yamlString(value: string): string {
   return JSON.stringify(value);
 }
 
-// Flow sequence, matching the quoting yamlString already uses. Omitted when empty: the
-// schema defaults tags to [], and an empty list tells a reader nothing the absent key
-// doesn't. Same rule in writing/[slug].md.ts.
 function yamlList(values: string[]): string {
   return `[${values.map(yamlString).join(', ')}]`;
 }
 
 export const GET: APIRoute = async ({ params, site, request }) => {
-  // Through formatLogLine for the reason given in writing/[slug].md.ts: the slug is a live,
-  // `decodeURI`-decoded request path value, logged before the collection lookup rejects it.
   console.log(formatLogLine('changelog.md', { slug: params.slug, accept: request.headers.get('accept') }));
 
   const entries = await getCollection('changelog', ({ data }) => showDrafts || !data.draft);
@@ -53,8 +45,6 @@ export const GET: APIRoute = async ({ params, site, request }) => {
     '---',
   ].join('\n');
 
-  // Through withPublicImages, as writing/[slug].md.ts does: a relative image path in a
-  // body resolves to nothing from this URL.
   const body = `${frontmatter}\n\n# ${title}\n\n${withPublicImages(entry.body ?? '', entry, base, 'keep')}`;
 
   return new Response(body, {

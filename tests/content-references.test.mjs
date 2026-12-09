@@ -7,10 +7,6 @@ import { fileURLToPath } from 'node:url';
 
 import { findBrokenContentReferences } from '../scripts/lib/content-references.mjs';
 
-/**
- * Each case builds a miniature repo in a temp directory: an `assets/` folder and a `content/`
- * collection beside it, with the same `../../assets/…` shape the real entries use.
- */
 function fixture(entries, assets = ['tech-stack.png']) {
   const root = mkdtempSync(join(tmpdir(), 'content-refs-'));
   const contentRoot = join(root, 'src', 'content', 'changelog');
@@ -60,7 +56,6 @@ test('a missing file names the entry, the field, the value and where it looked',
 });
 
 test('a path that differs only in case is a failure, not a pass', () => {
-  // The bug this exists for: correct on Windows, broken on the Linux builder.
   const { root, contentRoot, cleanup } = fixture({ 'case.md': entry('../../assets/Tech-Stack.png') });
   try {
     const [failure, ...rest] = findBrokenContentReferences({ root, contentRoot });
@@ -111,8 +106,6 @@ test('the reported line survives a blank line opening the frontmatter', () => {
 });
 
 test('a hash inside a value is part of the path, not a comment', () => {
-  // YAML starts a comment at ` #`, not at any `#`. Truncating at the wrong one would invent a
-  // failure for a legitimate filename.
   const { root, contentRoot, cleanup } = fixture(
     { 'hash.md': entry('../../assets/plate#2.png') },
     ['plate#2.png']
@@ -137,7 +130,6 @@ test('every bad reference is reported, not just the first', () => {
 });
 
 test('the real content tree is clean', () => {
-  // The check the build runs, run here too, so a broken reference fails `npm test` as well.
   const root = fileURLToPath(new URL('..', import.meta.url));
   assert.deepEqual(
     findBrokenContentReferences({ root, contentRoot: join(root, 'src', 'content') }),

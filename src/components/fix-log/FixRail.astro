@@ -3,7 +3,6 @@ import SideRail from '../SideRail.astro';
 import { FIX_TYPE_LABEL, FIX_DATE_LABEL, TYPE_LABEL, fixDate, prUrl, type Fix } from '../../lib/fix-log';
 
 interface Props {
-  /** `fixTime`: when production confirmed the fix, or until then when its pull request opened. */
   date: Date;
   type: Fix['data']['type'];
   changes: Fix['data']['changes'];

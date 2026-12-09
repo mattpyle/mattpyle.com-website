@@ -10,9 +10,6 @@ function formatDate(date: Date): string {
   return date.toISOString().slice(0, 10);
 }
 
-// Item bodies are written for their own pages, where the title is the `#`.
-// Here the title is a `###`, so every body heading drops to `####` or deeper
-// to keep the outline nested. Lines inside fenced code blocks are left alone.
 function demoteHeadings(body: string): string {
   let fence: { char: string; length: number } | null = null;
   return body
@@ -44,13 +41,8 @@ function demoteHeadings(body: string): string {
 }
 
 export const GET: APIRoute = async ({ site }) => {
-  // Derive the host from astro.config.mjs `site` so this file can never emit a
-  // different host than the canonicals and sitemap do.
   const base = site!.toString().replace(/\/$/, '');
 
-  // Every body below goes through this. A body writes an image relative to its own
-  // source file, which resolves to nothing from this URL. 'throw': this route is
-  // prerendered, so an image with no built address fails the build and names the entry.
   const publicImages = (body: string, entry: { filePath?: string }) =>
     withPublicImages(body, entry, base, 'throw');
 
@@ -124,9 +116,6 @@ export const GET: APIRoute = async ({ site }) => {
     lines.push('');
     lines.push(article.data.description);
     lines.push('');
-    // Same rewrite the site's markdown pipeline runs, so the `<Video />` tag
-    // Keystatic stores reaches this export as a real element. See
-    // src/lib/video-embed.mjs.
     lines.push(demoteHeadings(publicImages(rewriteVideoTags(article.body ?? ''), article)));
     lines.push('');
     lines.push('---');

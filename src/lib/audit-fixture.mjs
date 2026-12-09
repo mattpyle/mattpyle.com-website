@@ -1,52 +1,11 @@
-/**
- * A canned audit result, so the report half of /audit can be scanned, reflowed and held to an
- * aria golden without a store, a Temporal namespace or a visit to anybody's site.
- *
- * The same device `AGENT_TRAFFIC_FIXTURE` is for /activity, and it exists for the same reason:
- * a page whose only reachable state on a runner is "nothing to show" is a page whose real markup
- * ships never having been audited. The report is the larger and more interesting half of this
- * page — the counts grid, the fix rows, the evidence disclosures, the check tables — and none of
- * it renders without a run behind it.
- *
- * **Opt-in by `AUDIT_REPORT_FIXTURE=1`, and refused outright on a Vercel deployment.**
- * `reportFixture` below holds that condition, and both representations of /audit ask it. Vercel
- * sets `VERCEL=1` on every deployment, preview and production alike, so the refusal is what makes
- * "never a deployment's" a property of the code rather than a promise about who sets which variable
- * in a project's environment store. The failure it forecloses is the bad one: this site publishing
- * an invented report about a stranger's origin, at a shareable URL, under its own name.
- *
- * It short-circuits the pointer read only. A POST still runs a real audit whatever either variable
- * says, because a fixture that answered a POST would make the page's whole reason for existing
- * untestable.
- *
- * **The spread is chosen, not plausible.** Every status the page can print appears, both merged
- * N/A sources appear (`not-applicable` and `error`, which render as the same word), all three
- * severities appear among the failures so the fix ranking has something to rank, and the evidence
- * carries each of its four shapes: a fetched response with headers and an excerpt, a response with
- * no body, a note with no request behind it, and a long single-token excerpt that must scroll
- * inside its own region at 320px rather than push the document sideways.
- *
- * Titles are the real ones, imported from src/data/steward-audit-checks.mjs, so the fixture cannot
- * drift into describing checks the auditor does not run.
- */
-
 import { STEWARD_FAST_CHECKS } from '../data/steward-audit-checks.mjs';
 
-/** The origin the fixture reports on. Reserved by RFC 2606, so it is nobody's real site. */
 export const FIXTURE_ORIGIN = 'https://example.com';
 
-/** Asking about this origin gets a report from an earlier hour, so it offers Run again. */
 export const AGED_ORIGIN = 'https://aged.example.com';
 
-/** Asking about this origin gets a report with no fixes and some checks not judged. */
 export const NO_FIXES_ORIGIN = 'https://no-fixes.example.com';
 
-/**
- * What each check did in the fixture run.
- *
- * `pass` five, `fail` four across all three severities, `not-applicable` four and `error` two —
- * the last six all print as N/A, which is the merge worth having a fixture prove.
- */
 const OUTCOMES = {
   'robots-txt': 'pass',
   'robots-ai-agents': 'fail',
@@ -123,8 +82,6 @@ const EVIDENCE = {
       status: 200,
       headers: {
         'content-type': 'text/html; charset=utf-8',
-        // One long unbreakable token, on purpose: this is the value that decides whether the
-        // evidence block scrolls inside its own region or pushes the document sideways at 320px.
         link: '<https://example.com/agents.md>;rel="alternate";type="text/markdown";title="agents-brief-machine-readable-alternate"',
       },
       excerpt: '<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Agents</title>',
@@ -134,17 +91,6 @@ const EVIDENCE = {
 };
 
 /**
- * The fixture document, stamped relative to `now`.
- *
- * Relative rather than fixed so the run line is always a plausible recent time, and so the aged
- * branch can be driven by asking for a run an hour ago. `finishedAt` decides both the run line and
- * whether the Run again button renders, which is the one thing about this fixture a test cares
- * about beyond its markup.
- *
- * `origin` is whatever the request asked about, so the fixture reports on the address in the URL
- * rather than always on `example.com`. The evidence URLs stay `example.com`'s: they are quoted
- * response data, and rewriting them per request would make the fixture claim it fetched something.
- *
  * @param {{ now?: Date, minutesAgo?: number, origin?: string }} options
  */
 export function fixtureAudit({
@@ -188,8 +134,6 @@ export function fixtureAudit({
 }
 
 /**
- * The fixture report for a request, or `null` when this server may not show one.
- *
  * @param {{ env: Record<string, string | undefined>, now: Date, origin: string }} options
  */
 export function reportFixture({ env, now, origin }) {

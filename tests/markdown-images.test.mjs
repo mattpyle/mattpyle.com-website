@@ -10,12 +10,6 @@ import {
   sourcePathFor,
 } from '../src/lib/markdown-images.mjs';
 
-/**
- * The rewrite that turns a body's source-relative image path into the address
- * the build serves the file at. The interesting part is what it leaves alone:
- * alt text, titles, code, and every target that already resolves.
- */
-
 const ORIGIN = 'https://www.mattpyle.com';
 const FILE = 'src/content/writing/a-post.md';
 const BUILT = {
@@ -42,8 +36,6 @@ test('the path resolves against the entry file, nested folders included', () => 
   );
 });
 
-// Only the target's bytes change. The alt on this site carries the image's
-// information, so an escape or a quote rewritten in passing is a regression.
 test('alt text and titles are byte-identical', () => {
   const alt = 'Milhouse says "Remember A11y?" and calls sign\\_guestbook, then getTools() [twice] — é';
   for (const title of ['', ' "A \'quoted\' title"', " 'single'", ' (parenthesised)']) {
@@ -85,10 +77,8 @@ test('an image inside a fenced block is not rewritten', () => {
     const body = `Text.\n\n${open}\n![x](../../assets/a11y-bot-form.png)\n${close}\n\nMore.`;
     assert.equal(rewrite(body), body);
   }
-  // A shorter fence inside a longer one does not close it.
   const nested = '````md\n```\n![x](../../assets/a11y-bot-form.png)\n```\n````';
   assert.equal(rewrite(nested), nested);
-  // An unclosed fence runs to the end of the document.
   const unclosed = '```\n![x](../../assets/a11y-bot-form.png)';
   assert.equal(rewrite(unclosed), unclosed);
 });
@@ -109,8 +99,6 @@ test('an image inside inline code is not rewritten, one beside it is', () => {
   );
 });
 
-// No content entry uses either form today. Both are rewritten rather than
-// ignored, so the day one appears it does not reach an agent as a source path.
 test('a reference-style image has its definition rewritten', () => {
   const body = [
     '![Full][meme] ![meme][] ![Demo] [a link][other]',
@@ -140,7 +128,6 @@ test('an HTML img with a relative src is rewritten, either quote', () => {
   assert.equal(rewrite(untouched), untouched);
 });
 
-// The prerendered llms-full.txt calls it this way, so the build fails.
 test('an image with no built address throws and names the entry, line and path', () => {
   assert.throws(
     () => rewrite('One.\n\n![x](../../assets/missing.png)'),
@@ -151,14 +138,10 @@ test('an image with no built address throws and names the entry, line and path',
       error.message.includes('../../assets/missing.png') &&
       error.message.includes('src/assets/missing.png')
   );
-  // Relative to something that is not an image under src/assets.
   assert.throws(() => rewrite('![x](./neighbour.png)'), /src\/content\/writing\/neighbour\.png/);
-  // No file path to resolve against.
   assert.throws(() => rewrite('![x](../../assets/a11y-bot-form.png)', { filePath: undefined }), /no built address/);
 });
 
-// The on-demand routes call it this way: only a draft can reach them with a
-// broken image, and one image left as written beats a 500 for the document.
 test('with onUnresolved the image is reported and left as written, the rest rewritten', () => {
   /** @type {unknown[]} */
   const problems = [];
@@ -198,12 +181,12 @@ test('findImageTargets reports every image outside code, with its line', () => {
   assert.equal(isRelativeTarget('/c.png'), false);
 });
 
-// The corpus check. The on-demand `.md` routes leave no build output to read, and
-// a draft never reaches llms-full.txt, so this is what holds them: every relative
-// image in every content body is an image file under src/assets, on disk.
 test('every relative image in src/content resolves to a file under src/assets', () => {
   const root = fileURLToPath(new URL('..', import.meta.url));
-  /** @param {string} dir @returns {string[]} */
+  /**
+   * @param {string} dir
+   * @returns {string[]}
+   */
   const markdownUnder = (dir) =>
     readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
       const full = join(dir, entry.name);
@@ -216,7 +199,6 @@ test('every relative image in src/content resolves to a file under src/assets', 
   for (const file of markdownUnder(join(root, 'src', 'content'))) {
     const filePath = relative(root, file).split(sep).join('/');
     const source = readFileSync(file, 'utf8');
-    // Body only: frontmatter paths are held by scripts/validate-content-references.mjs.
     const body = source.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n/, '');
     rewriteImagePaths(body, {
       filePath,
@@ -231,6 +213,5 @@ test('every relative image in src/content resolves to a file under src/assets', 
     });
   }
   assert.deepEqual(failures, [], 'a content body has a relative image that is not an image file under src/assets');
-  // Three bodies carry four such images today; zero would mean the scan found nothing.
   assert.ok(images >= 4, `expected the corpus to carry relative images, found ${images}`);
 });

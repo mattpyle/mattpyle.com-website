@@ -1,29 +1,4 @@
-﻿/**
- * Compile the digest the /a2a responder answers from.
- *
- * Runs in `prebuild` (and `predev`) and writes src/data/a2a-digest.json, which src/pages/a2a.ts
- * imports statically. The responder therefore does no I/O at request time: no fetch, no content
- * collection read, nothing that can be slow or down when an agent calls.
- *
- * WHY BUILD TIME. The site redeploys on every merge, so a build-time digest is within one deploy
- * of live anyway, and in exchange the responder is deterministic, dependency-free, and testable
- * as a pure function of this file's output. The alternative (reading astro:content per request)
- * buys freshness the site does not have and costs all three.
- *
- * The generated file is gitignored. `npm run generate` writes it, and `pretest` and `precheck`
- * call that. The review signal is the diff of this file between the base and the head in the
- * `Site tests & astro check` job summary (.github/workflows/ci.yml), which shows what content
- * changes an agent gets told.
- *
- * Ordering note: the changelog is sorted by the real compareChangelogEntries from
- * src/lib/changelog-order.ts, the same function every page and generator uses, imported straight
- * from TypeScript on Node's type stripping. It used to be transcribed here because a plain node
- * script could not import a .ts file; PR #97 moved every environment to Node 24 and that
- * constraint went with it. Changelog rows are therefore built collection-shaped, sorted, and only
- * then projected to digest rows, so the comparator sees the shape it is written against.
- */
-
-import { methodsClause } from '../src/lib/a2a-methods.mjs';
+﻿import { methodsClause } from '../src/lib/a2a-methods.mjs';
 import { countWord, joinAnd } from '../src/lib/count-words.mjs';
 import { readSkills } from '../src/lib/agent-skills.mjs';
 import { createTools } from '../src/lib/webmcp-tools.mjs';
@@ -44,21 +19,17 @@ import {
 const CONTENT = fileURLToPath(new URL('../src/content/', import.meta.url));
 export const DIGEST_PATH = fileURLToPath(new URL('../src/data/a2a-digest.json', import.meta.url));
 
-/**
- * The counts the surface descriptions state, read from the sources: the Agent Skills are the files
- * under src/data/skills/, the WebMCP tools are what createTools() returns, and the read ones carry
- * `readOnlyHint`. Adding either is adding to its source, with no edit here. The test that holds the
- * hand-written prose to the same sources is tests/change-kinds-skills-*.test.mjs.
- */
 const AGENT_SKILLS = readSkills();
 const WEBMCP_TOOLS = createTools(() => Promise.reject(new Error('no index at build time')));
 const WEBMCP_READ_TOOLS = WEBMCP_TOOLS.filter((tool) => tool.annotations?.readOnlyHint === true);
 const capitalised = (word) => `${word[0].toUpperCase()}${word.slice(1)}`;
 
-/** How many changelog entries the responder can cite. The rest are one link away. */
 const CHANGELOG_LIMIT = 10;
 
-/** @param {string} value @param {string} where */
+/**
+ * @param {string} value
+ * @param {string} where
+ */
 function requireString(value, where) {
   if (typeof value !== 'string' || value === '') {
     throw new Error(`${where}: expected a non-empty string, got ${JSON.stringify(value)}`);
@@ -66,7 +37,6 @@ function requireString(value, where) {
   return value;
 }
 
-/** A frontmatter date (`2026-07-13`, or a full timestamp) as an ISO string. */
 function isoDate(value, where) {
   const date = new Date(/^\d{4}-\d{2}-\d{2}$/.test(String(value)) ? `${value}T00:00:00.000Z` : String(value));
   if (Number.isNaN(date.getTime())) throw new Error(`${where}: unparseable date ${JSON.stringify(value)}`);
@@ -74,14 +44,11 @@ function isoDate(value, where) {
 }
 
 /**
- * Build the digest object.
- *
- * @param {string} [base] Origin with no trailing slash. Defaults to the canonical site origin.
+ * @param {string} [base]
  * @param {string} [contentDir]
  */
 export function buildDigest(base = SITE_ORIGIN, contentDir = CONTENT) {
   const writing = readCollection(`${contentDir}writing`)
-    // draft: true keeps a post out of every public surface, and this is one.
     .filter(({ data }) => data.draft !== true)
     .map(({ slug, data }) => ({
       title: requireString(data.title, `writing/${slug} title`),
@@ -107,8 +74,6 @@ export function buildDigest(base = SITE_ORIGIN, contentDir = CONTENT) {
     }))
     .sort((a, b) => Date.parse(b.date) - Date.parse(a.date));
 
-  // Collection-shaped first, because that is the shape compareChangelogEntries is written
-  // against. Projecting to digest rows after the sort keeps the adapter out of the comparator.
   const allChangelog = readCollection(`${contentDir}changelog`)
     .filter(({ data }) => data.draft !== true)
     .map(({ slug, data }) => ({
@@ -139,8 +104,6 @@ export function buildDigest(base = SITE_ORIGIN, contentDir = CONTENT) {
     }));
 
   return {
-    // No `generated` timestamp. The digest is committed, so a wall-clock field would make every
-    // build a diff and tell a reader nothing the content dates do not already say.
     site: {
       name: SITE_NAME,
       url: `${base}/`,
@@ -149,7 +112,6 @@ export function buildDigest(base = SITE_ORIGIN, contentDir = CONTENT) {
       sections: siteSections(base),
       pages: sitePages(base),
     },
-    // What this site hands to agents, which is the question the skill exists to answer.
     surfaces: [
       {
         name: 'agents.md',
@@ -256,21 +218,18 @@ export function buildDigest(base = SITE_ORIGIN, contentDir = CONTENT) {
     counts: {
       writing: writing.length,
       projects: projects.length,
-      // Both, so a reply that lists a truncated slice can say what it truncated.
       changelog: allChangelog.length,
       changelogListed: Math.min(allChangelog.length, CHANGELOG_LIMIT),
     },
   };
 }
 
-/** Write the digest, returning true when the bytes on disk changed. */
 export function writeDigest(path = DIGEST_PATH) {
   const next = `${JSON.stringify(buildDigest(), null, 2)}\n`;
   let current = null;
   try {
     current = readFileSync(path, 'utf8');
   } catch {
-    // First run.
   }
   if (current === next) return false;
   mkdirSync(dirname(path), { recursive: true });
@@ -278,8 +237,6 @@ export function writeDigest(path = DIGEST_PATH) {
   return true;
 }
 
-// The build targets Node 24, so import.meta.main is available; this spelling is kept because it
-// also works under any older Node someone runs the script with by hand.
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   const changed = writeDigest();
   console.log(`[a2a-digest] ${changed ? 'wrote' : 'unchanged'} src/data/a2a-digest.json`);

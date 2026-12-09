@@ -2,11 +2,6 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { splitTitleFill } from '../src/lib/title-fill.mjs';
 
-/**
- * The post H1's fill phrase. Both guards in src/lib/title-fill.mjs answer to a
- * concrete failure, so both are asserted rather than described.
- */
-
 test('the fill is the title\'s last word', () => {
   assert.deepEqual(splitTitleFill('How to implement WebMCP on a website'), {
     head: 'How to implement WebMCP on a',
@@ -31,8 +26,6 @@ test('punctuation counts toward the word, and a four-character word stands alone
   });
 });
 
-// The fill span is `white-space: nowrap`, so a long phrase would push a 320px
-// viewport sideways rather than wrap. Past the cap the title takes no fill.
 test('a phrase too long to fit a narrow viewport takes no fill', () => {
   assert.deepEqual(splitTitleFill('On internationalization'), {
     head: 'On internationalization',

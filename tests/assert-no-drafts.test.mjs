@@ -5,7 +5,6 @@ import { tmpdir } from 'node:os';
 import { join, sep } from 'node:path';
 import { draftSlugsIn, findLeaks, referenceRe } from '../scripts/assert-no-drafts.mjs';
 
-/** A throwaway content dir, returned with a trailing separator the way the script passes them. */
 function contentDir(files) {
   const dir = mkdtempSync(join(tmpdir(), 'assert-no-drafts-'));
   for (const [name, body] of Object.entries(files)) {
@@ -44,10 +43,6 @@ Body.
 `;
 
 test('a published post that quotes draft frontmatter is not treated as a draft', () => {
-  // The bug this replaced: the old scan regexed the whole file, so a post that
-  // *documented* frontmatter in a fenced block failed its own build. On a site
-  // about frontmatter and agent standards, that post is likely rather than
-  // hypothetical.
   const dir = contentDir({
     'writing-about-frontmatter.md': `---
 title: "How draft frontmatter works"
@@ -76,8 +71,6 @@ test('a real draft is still detected', () => {
 });
 
 test('drafts in subdirectories and .mdx files are detected', () => {
-  // Both were invisible to the old non-recursive, .md-only scan — a nested draft
-  // could reach the feeds with the check reporting success.
   const dir = contentDir({
     'series/part-one.md': draft('Part one'),
     'inline.mdx': draft('Inline'),
@@ -88,8 +81,6 @@ test('drafts in subdirectories and .mdx files are detected', () => {
 });
 
 test('a draft whose slug prefixes a published slug does not false-positive', () => {
-  // draft `foo` vs published `foo-bar`: the old substring match failed the build
-  // on the published post's own sitemap entry.
   const dir = contentDir({
     'foo.md': draft('Foo'),
     'foo-bar.md': published('Foo bar'),
@@ -137,8 +128,6 @@ test('a rendered draft page fails, and SHOW_DRAFTS exempts only that check', () 
     'foo: referenced in dist/rss.xml',
   ]);
 
-  // The feed leak is never skippable — entries cached by other people's readers
-  // cannot be recalled.
   assert.deepEqual(findLeaks({ collections, dist, showDrafts: true }).failures, [
     'foo: referenced in dist/rss.xml',
   ]);

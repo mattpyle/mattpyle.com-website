@@ -30,14 +30,12 @@ const MATCHING = {
   },
 };
 
-/** MATCHING with one entry replaced, or removed when `entry` is undefined. */
 const installedWith = (path, entry) => {
   const packages = { ...MATCHING.packages, [path]: entry };
   if (!entry) delete packages[path];
   return { packages };
 };
 
-/** A throwaway checkout holding the given files. */
 function checkout(t, { license = 'MIT\n', installed = MATCHING } = {}) {
   const root = mkdtempSync(join(tmpdir(), 'check-install-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));

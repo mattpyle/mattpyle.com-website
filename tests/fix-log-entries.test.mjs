@@ -6,14 +6,6 @@ import test from 'node:test';
 import { readFixMetadata } from '../scripts/lib/fix-metadata.mjs';
 import { ENTRIES_DIR, FORBIDDEN, entryFile, entryText, readEntries, readFinding, readFindings } from '../scripts/fix-log-entries.mjs';
 
-/**
- * The fix log's guards that CI can run.
- *
- * `scripts/fix-log-entries.mjs --check` compares the entries with the private findings folder,
- * which CI does not have. So this file covers the rest: the finding parser, against synthetic
- * findings written here (never a real one), and the entry files themselves.
- */
-
 const ORIGIN = 'https://www.mattpyle.com';
 
 function finding({ key, status = 'resolved', pr = 900, resolvedBy = '', verify = '', body }) {
@@ -272,7 +264,6 @@ test('the dependency-free reader ignores indented keys, accepts CRLF, and keeps 
 test('an entry written before production confirms its fix is dated by its first change', () => {
   const entry = (dates) => `---\nkey: MP-1\nslug: "early"\n${dates}---\nBody.\n`;
   const changes = (opened) => `changes:\n  - number: 900\n    title: "x"\n    opened: ${opened}\n  - number: 901\n    title: "y"\n    opened: "2026-12-30T10:00:00Z"\n`;
-  // 03:00Z on the 12th is the 11th in Vancouver, the zone the pages show.
   withFindings({ 'mp-1.md': entry(changes('"2026-11-12T03:00:00Z"')) }, (dir) => assert.equal(readFixMetadata(dir).get('early').lastmod, '2026-11-11'));
   withFindings({ 'mp-1.md': entry('verified: ""\n' + changes('2026-11-12T20:00:00Z')) }, (dir) => assert.equal(readFixMetadata(dir).get('early').lastmod, '2026-11-12'));
   withFindings({ 'mp-1.md': entry(changes('soon')) }, (dir) => assert.throws(() => readFixMetadata(dir), /"opened" is not a date/));

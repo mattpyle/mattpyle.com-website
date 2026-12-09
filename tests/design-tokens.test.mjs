@@ -15,7 +15,6 @@ const ROOT = fileURLToPath(new URL('../', import.meta.url));
 const SRC_CODE_EXT = /\.(astro|css|html|svg|js|mjs|ts|tsx|jsx)$/i;
 const readJson = (rel) => JSON.parse(readFileSync(`${ROOT}${rel}`, 'utf8'));
 
-/** Parse lightness L from `oklch(L C H ...)` */
 function oklchLightness(value) {
   const m = /^oklch\(\s*([\d.]+)\s+/.exec(String(value).trim());
   assert.ok(m, `Expected oklch() colour, got ${value}`);
@@ -58,7 +57,6 @@ test('every custom property declared in src/styles/tokens.css is read under src/
   );
   assert.match(tokensCss, /@layer\s+tokens\s*\{/, 'tokens.css must wrap tokens in @layer tokens');
 
-  // Parse all custom-property declarations directly from tokens.css on disk.
   const declared = new Map();
   for (const match of tokensCss.matchAll(/(?<![\w-])(--[a-z0-9-]+)\s*:\s*([^;]+);/gi)) {
     const name = match[1];
@@ -68,8 +66,6 @@ test('every custom property declared in src/styles/tokens.css is read under src/
   }
   assert.ok(declared.size > 0, 'tokens.css must declare custom properties');
 
-  // Scan src/ independently of build-tokens.mjs for real var(--name) consumers,
-  // excluding the /design-system workbench files so workbench-only tokens never enter tokens.css.
   const excluded = new Set([
     tokensCssPath,
     resolve(ROOT, 'src/data/design-tokens.generated.json'),
@@ -86,7 +82,6 @@ test('every custom property declared in src/styles/tokens.css is read under src/
     }
   }
 
-  // A property in tokens.css is reachable if src/ reads it directly or via another emitted property.
   const reachable = new Set(readInSrc);
   let changed = true;
   while (changed) {
@@ -172,7 +167,6 @@ test('status and pressed colours stay distinct from the four section colours, an
   const { section, status } = readJson('tokens/primitives.tokens.json').color;
   const sectionNames = ['writing', 'projects', 'agents', 'changelog'];
 
-  // Every section hover colour must be darker than its base colour.
   for (const name of sectionNames) {
     const baseL = oklchLightness(section[name].$value);
     const hoverL = oklchLightness(section[`${name}-hover`].$value);
@@ -182,7 +176,6 @@ test('status and pressed colours stay distinct from the four section colours, an
     );
   }
 
-  // Status fills must never reuse any section colour or hover colour (so a status never reads as a section).
   const sectionValues = new Set(
     sectionNames.flatMap((n) => [section[n].$value, section[`${n}-hover`].$value]),
   );
@@ -193,7 +186,6 @@ test('status and pressed colours stay distinct from the four section colours, an
     );
   }
 
-  // Pressed agents submit state must be darker than base and distinct from hover.
   const agentsBase = section.agents.$value;
   const agentsHover = section['agents-hover'].$value;
   const agentsPressed = section['agents-pressed'].$value;

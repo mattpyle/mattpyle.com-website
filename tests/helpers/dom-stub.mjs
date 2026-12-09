@@ -1,9 +1,3 @@
-/**
- * Minimal browser-global stubs so src/lib/appearance.mjs (and anything that
- * imports it, e.g. webmcp-tools.mjs) can run under `node --test`, which has
- * no DOM. Import this for its side effect before importing appearance.mjs.
- */
-
 class FakeStorage {
   constructor() { this.store = new Map(); }
   getItem(key) { return this.store.has(key) ? this.store.get(key) : null; }

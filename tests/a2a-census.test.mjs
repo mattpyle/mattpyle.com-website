@@ -31,9 +31,6 @@ import {
 } from '../src/lib/a2a-audit-skill.mjs';
 import { readText } from '../src/lib/a2a-rpc.mjs';
 
-// The A2A census: every POST to /a2a counted by JSON-RPC method, by the skill it routed to and by
-// the audit tier it asked for. The store is a fake that records what it was asked.
-
 const AT = new Date('2026-11-12T20:00:00Z');
 const NOW = new Date('2026-11-12T20:30:00Z');
 const KEY = 'hits:v2:a2a:2026-11-12';
@@ -43,7 +40,6 @@ const STORE_ENV = {
   UPSTASH_REDIS_REST_TOKEN: 'token',
 };
 
-// The router the route passes, rebuilt here from the same two functions.
 const routeFor = (params) => {
   const text = readText(params.message);
   return text === null ? null : routeMessage(params, text);
@@ -65,19 +61,14 @@ const bodySource = readFileSync(
 const jsonSource = readFileSync(fileURLToPath(new URL('../src/pages/activity.json.ts', import.meta.url)), 'utf8');
 const markdownSource = readFileSync(fileURLToPath(new URL('../src/pages/activity.md.ts', import.meta.url)), 'utf8');
 
-// --- the fixed lists --------------------------------------------------------------------------
-
 test('the census lists are the responder and the audit skill lists, held equal', () => {
   assert.deepEqual([...A2A_METHODS_COUNTED], [A2A_METHOD, STREAM_METHOD, GET_TASK_METHOD, CANCEL_TASK_METHOD]);
   assert.deepEqual([...A2A_SKILLS_COUNTED], [...SKILL_IDS]);
   assert.deepEqual([...A2A_SKILLS_COUNTED], [CONSULTANT_SKILL_ID, AUDIT_SKILL_ID, ASK_SKILL_ID]);
-  // The legacy spellings fold into their 1.0 name.
   assert.equal(a2aFactsFrom({ jsonrpc: '2.0', id: 1, method: LEGACY_METHODS[0] }, routeFor).method, A2A_METHOD);
   assert.equal(a2aFactsFrom({ jsonrpc: '2.0', id: 1, method: LEGACY_GET_TASK_METHODS[0] }, routeFor).method, GET_TASK_METHOD);
   assert.equal(a2aFactsFrom({ jsonrpc: '2.0', id: 1, method: LEGACY_CANCEL_TASK_METHODS[0] }, routeFor).method, CANCEL_TASK_METHOD);
 });
-
-// --- the facts a body gives -------------------------------------------------------------------
 
 test('a SendMessage is counted under the skill it routes to', () => {
   assert.deepEqual(a2aFactsFrom(send('What is this site about?'), routeFor), {
@@ -108,7 +99,6 @@ test('a message to the consultant counts under its skill, by name or by its task
   const reply = send('example.com');
   reply.params.message.taskId = 'a2a-consultant-00000000-0000-4000-8000-000000000000';
   assert.deepEqual(a2aFactsFrom(reply, routeFor), { method: 'SendMessage', skill: CONSULTANT_SKILL_ID, tier: 'none' });
-  // With a model on the deployment, the route's router sends a message that names no skill there.
   const withModel = (params) => {
     const text = readText(params.message);
     return text === null ? null : routeMessage(params, text, { model: true });
@@ -184,8 +174,6 @@ test('nothing a caller sends reaches a stored field: no text, host, id or metada
   assert.deepEqual(Object.keys(facts).sort(), ['method', 'skill', 'tier']);
 });
 
-// --- the key and the fields -------------------------------------------------------------------
-
 test('the key is one hash per UTC day, beside the v2 family', () => {
   assert.equal(a2aKeyFor('2026-11-12'), KEY);
   assert.equal(a2aKeyFor('2026-11-12', 'v1'), 'hits:v1:a2a:2026-11-12');
@@ -210,8 +198,6 @@ test('every field the writer can make parses back, and a field off the lists doe
     assert.equal(parseA2aField(field), null, field);
   }
 });
-
-// --- the write --------------------------------------------------------------------------------
 
 test('recordA2aRequest sends one pipeline and reports the fields', async () => {
   const calls = [];
@@ -264,8 +250,6 @@ test('facts off the fixed lists are refused before any write', async () => {
   assert.equal(called, false);
 });
 
-// --- the read ---------------------------------------------------------------------------------
-
 function census(hoursAgo, fields) {
   const at = new Date(NOW.getTime() - hoursAgo * 3_600_000);
   return { day: at.toISOString().slice(0, 10), fields: Object.fromEntries(Object.entries(fields).map(([k, v]) => [`${at.toISOString().slice(11, 13)}|${k}`, String(v)])) };
@@ -308,8 +292,6 @@ test('/a2a is a named surface, not a bucket', () => {
   assert.equal(counterPath('surface', '/a2a/'), '/a2a');
   assert.equal(counterPath('surface', '/a2a/other'), '/*');
 });
-
-// --- the wiring -------------------------------------------------------------------------------
 
 test('the route counts every POST before the responder runs, through the helper', () => {
   const counted = routeSource.indexOf('countRequest(request, parsed)');

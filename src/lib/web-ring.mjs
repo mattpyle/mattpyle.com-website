@@ -1,18 +1,3 @@
-/**
- * The web ring: one hand-maintained array feeding two surfaces.
- *
- * The retro ring box on the homepage renders it for humans; `list_related_sites` returns it to
- * agents. Neither has its own copy, so the ring an agent is told about is definitionally the ring
- * on the page.
- *
- * PURE DATA, NO IMPORTS. src/pages/webmcp/tools.json.ts pulls the tool definitions in under plain
- * Node at build time, and this file is on that path.
- *
- * MEMBERSHIP IS DELIBERATELY UNFINISHED. Matt picks the sites; the open slots below ship labelled
- * as open rather than filled with plausible-looking links, because a ring that quietly points at
- * sites nobody vouched for is worse than a ring that admits it is still being built.
- */
-
 export const WEB_RING_NAME = 'The Agentic Web Ring';
 
 export const WEB_RING_DESCRIPTION =
@@ -21,7 +6,7 @@ export const WEB_RING_DESCRIPTION =
 /**
  * @typedef {object} RingMember
  * @property {string} name
- * @property {string|null} url  — null on an open slot; there is nothing to link to yet.
+ * @property {string|null} url
  * @property {string} description
  * @property {'member'|'open'} status
  */
@@ -59,7 +44,6 @@ export const WEB_RING = Object.freeze(
   ].map((member) => Object.freeze(member))
 );
 
-/** The members an agent or a visitor can actually visit. */
 export function ringMembers() {
   return WEB_RING.filter((member) => member.status === 'member');
 }

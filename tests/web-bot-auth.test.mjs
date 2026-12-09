@@ -27,10 +27,6 @@ import { isKnownFamily } from '../src/lib/agent-hits.mjs';
 import { SOURCES, normaliseRangeList, renderRangesModule } from '../scripts/refresh-bot-ranges.mjs';
 import { BOT_RANGES } from '../src/data/bot-ranges.mjs';
 
-// Web Bot Auth on the way in. No test here touches the network: every key set is served by a
-// fetch stand-in, and every key is either the RFC 9421 test key (public half only, for the draft's
-// own vectors) or a throwaway pair generated when the test runs.
-
 const botRanges = BOT_RANGES;
 const vercelConfig = JSON.parse(readFileSync(new URL('../vercel.json', import.meta.url), 'utf8'));
 
@@ -39,18 +35,12 @@ const CHROME =
 const GOOGLE_AGENT =
   'Mozilla/5.0 (Linux; Android 6.0.1; Nexus 5X Build/MMB29P) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Mobile Safari/537.36 (compatible; Google-Agent; +https://developers.google.com/crawling/docs/crawlers-fetchers/google-agent)';
 
-/** A fresh Ed25519 pair, made now and gone when the test ends. */
 async function throwawayKey() {
   const pair = await crypto.subtle.generateKey({ name: 'Ed25519' }, true, ['sign', 'verify']);
-  // Node exports `alg: "Ed25519"` (the newer JOSE name); the package accepts `EdDSA` or none.
   const { kty, crv, x, d } = await crypto.subtle.exportKey('jwk', pair.privateKey);
   return { privateJwk: { kty, crv, x, d }, publicJwk: { kty, crv, x } };
 }
 
-/**
- * A request signed the way a Web Bot Auth client signs one: @authority, @path and the
- * Signature-Agent member, created now and expiring in five minutes.
- */
 async function signedRequest({ url, privateJwk, agent, label = 'sig1', ua = 'curl/8.7.1', now = new Date() }) {
   const unsigned = new Request(url, { headers: { 'Signature-Agent': agent, 'User-Agent': ua } });
   const fields = await sign(unsigned, {
@@ -70,7 +60,6 @@ async function signedRequest({ url, privateJwk, agent, label = 'sig1', ua = 'cur
   });
 }
 
-/** A fetch stand-in that serves fixed documents by URL and records what was asked for. */
 function documents(byUrl) {
   const calls = [];
   const impl = async (url, init) => {
@@ -87,14 +76,9 @@ function documents(byUrl) {
   return impl;
 }
 
-// ── The draft's own test vectors ─────────────────────────────────────────────────────────────
-
-// RFC 9421 appendix B.1.4, public half. The draft's EdDSA vectors (appendix E.2) are signed with it.
 const RFC_TEST_KEY = { kty: 'OKP', crv: 'Ed25519', x: 'JrQLj5P_89iXES9-vFgrIy29clF9CC_oPPsw3c5D0bs' };
 const VECTOR_CREATED = new Date(1735689600 * 1000);
 
-// The vectors' keyid, the test key's public thumbprint, joined at run time: as one literal beside
-// the word `keyid` it reads to the gitleaks generic-api-key rule as a secret, which it is not.
 const VECTOR_KEY_THUMBPRINT = ['poqkLGiymh_W0uP6PZFw', 'dvez3QJT5SolqXBCW38r0U'].join('-');
 
 const VECTOR_E21 = {
@@ -109,7 +93,6 @@ const VECTOR_E22 = {
   Signature: 'sig2=:jdq0SqOwHdyHr9+r5jw3iYZH6aNGKijYp/EstF4RQTQdi5N5YYKrD+mCT1HA1nZDsi6nJKuHxUi/5Syp3rLWBA==:',
 };
 
-/** The vectors hold the key already, so the lookup is the key itself, not a fetch. */
 const holdsTestKey = async () => [await verifierFromJWK(RFC_TEST_KEY)];
 
 test('draft vector E.2.1, the dictionary Signature-Agent, verifies', async () => {
@@ -136,11 +119,8 @@ test('a vector replayed against another authority does not verify', async () => 
 });
 
 test('the RFC test key is refused when a directory publishes it', async () => {
-  // Draft section 6.8: anyone holding RFC 9421 holds its private half.
   assert.equal(await verifiersFromKeySet({ keys: [RFC_TEST_KEY] }), null);
 });
-
-// ── A throwaway key, end to end through the fetch ────────────────────────────────────────────
 
 test('a request signed with a throwaway key verifies against the directory its URL names', async () => {
   const { privateJwk, publicJwk } = await throwawayKey();
@@ -154,7 +134,6 @@ test('a request signed with a throwaway key verifies against the directory its U
   const identity = await identifyRequest(request, { cache: createKeyCache(), fetchImpl });
   assert.deepEqual(identity, { family: 'curl', verification: 'signed', signerHost: 'signer.example' });
 
-  // One fetch, of the well-known URI, asking for the directory media type, refusing redirects.
   assert.equal(fetchImpl.calls.length, 1);
   assert.equal(fetchImpl.calls[0].url, `https://signer.example${DIRECTORY_PATH}`);
   assert.equal(fetchImpl.calls[0].init.headers.Accept, 'application/http-message-signatures-directory+json');
@@ -176,7 +155,6 @@ test('the same request with its signature altered is counted on its user agent a
   assert.deepEqual(await identifyRequest(altered, { cache: createKeyCache(), fetchImpl }), {
     family: 'curl',
     verification: 'claimed',
-    // A signature that did not verify names no host, whatever URL it carried.
     signerHost: null,
   });
 });
@@ -193,8 +171,6 @@ test('a key the directory does not publish does not verify, even with a valid si
   assert.equal(await verifyRequestSignature(request, { cache: createKeyCache(), fetchImpl }), null);
 });
 
-// ── Google-Agent, a spoof of it, and a browser ───────────────────────────────────────────────
-
 test('a Google-Agent-shaped request signed under agent.bot.goog is google-agent, signed', async () => {
   // Google's note: a subset of Google-Agent's requests carry Signature-Agent g="https://agent.bot.goog".
   const { privateJwk, publicJwk } = await throwawayKey();
@@ -209,13 +185,11 @@ test('a Google-Agent-shaped request signed under agent.bot.goog is google-agent,
   assert.deepEqual(await identifyRequest(request, { cache: createKeyCache(), fetchImpl }), {
     family: 'google-agent',
     verification: 'signed',
-    // A known signer is named through its family; no host is recorded for it.
     signerHost: null,
   });
 });
 
 test('a spoofed Google-Agent signed by its own key is not signed google-agent', async () => {
-  // A valid signature, but from attacker.example: it proves who signed, not what the UA claims.
   const { privateJwk, publicJwk } = await throwawayKey();
   const request = await signedRequest({
     url: 'https://www.mattpyle.com/writing/accessibility-and-ai/',
@@ -229,7 +203,6 @@ test('a spoofed Google-Agent signed by its own key is not signed google-agent', 
   assert.deepEqual(await identifyRequest(request, { cache, fetchImpl, address: '203.0.113.9' }), {
     family: 'google-agent',
     verification: 'claimed',
-    // The signature proved attacker.example signed, and that is what the Signers table records.
     signerHost: 'attacker.example',
   });
 });
@@ -274,25 +247,19 @@ test('ChatGPT agent, signed under chatgpt.com with a Chrome user agent, is chatg
   });
 });
 
-// ── The decision table ───────────────────────────────────────────────────────────────────────
-
 test('the decision table, row by row', () => {
   const stranger = { identifier: 'https://signer.example/.well-known/http-message-signatures-directory' };
   const google = { identifier: KNOWN_SIGNERS.find(({ family }) => family === 'google-agent').identifier };
   const cases = [
-    // A known signer names its family whatever the user agent says.
     [{ ua: CHROME, signer: google }, { family: 'google-agent', verification: 'signed' }],
-    // A stranger's signature lends weight only where the user agent names no operator.
     [{ ua: 'curl/8', signer: stranger }, { family: 'curl', verification: 'signed' }],
     [{ ua: CHROME, signer: stranger }, { family: 'browser', verification: 'signed' }],
     [{ ua: 'Googlebot/2.1', signer: stranger }, { family: 'googlebot', verification: 'claimed' }],
     [{ ua: GOOGLE_AGENT, signer: stranger }, { family: 'google-agent', verification: 'claimed' }],
-    // No signature: ranges, then the user agent.
     [{ ua: 'Googlebot/2.1', address: '66.249.66.1' }, { family: 'googlebot', verification: 'ip-verified' }],
     [{ ua: 'Googlebot/2.1', address: '203.0.113.9' }, { family: 'googlebot', verification: 'claimed' }],
     [{ ua: 'GPTBot/1.2' }, { family: 'gptbot', verification: 'claimed' }],
     [{ ua: 'curl/8' }, { family: 'curl', verification: 'claimed' }],
-    // Neither a bot nor proved: no state at all.
     [{ ua: CHROME }, { family: 'browser', verification: '' }],
     [{ ua: null }, { family: 'none', verification: '' }],
     [{ ua: 'hello' }, { family: 'other', verification: '' }],
@@ -303,11 +270,8 @@ test('the decision table, row by row', () => {
 });
 
 test('the signer host is a stranger’s directory hostname, and nothing for a known signer', () => {
-  // Pure, like the decision table: what the Signers table on /activity records a verified
-  // signature under, independent of the family and state the table above decided.
   for (const { identifier } of KNOWN_SIGNERS) assert.equal(signerHostFor({ identifier }), null, identifier);
   assert.equal(signerHostFor({ identifier: `https://signer.example${DIRECTORY_PATH}` }), 'signer.example');
-  // A card or JWKS identifier keeps its path in the identifier and loses it here; case is folded.
   assert.equal(signerHostFor({ identifier: 'https://Agent.Example.NET/.well-known/signature-agent-card' }), 'agent.example.net');
   assert.equal(signerHostFor(null), null);
   assert.equal(signerHostFor({ identifier: 'not a url' }), null);
@@ -319,8 +283,6 @@ test('every known signer names a family the counter stores', () => {
     assert.ok(identifier.startsWith('https://'), identifier);
   }
 });
-
-// ── Bounded fetches ──────────────────────────────────────────────────────────────────────────
 
 test('a key set is fetched once and then served from cache for the hour', async () => {
   const { privateJwk, publicJwk } = await throwawayKey();
@@ -339,7 +301,6 @@ test('a key set is fetched once and then served from cache for the hour', async 
 });
 
 test('a failed refetch keeps the key set it already had', async () => {
-  // Draft section 6.10: an operator's outage must not revoke its keys at every verifier at once.
   const { privateJwk, publicJwk } = await throwawayKey();
   let clock = Date.parse('2026-10-17T12:00:00Z');
   const cache = createKeyCache({ now: () => clock });
@@ -473,7 +434,6 @@ test('a directory member must be an origin; jwks_uri and cimd keep their path', 
     identifier: `https://signer.example${DIRECTORY_PATH}`,
   });
   assert.equal(resolveMember({ uri: 'https://signer.example/keys', type: 'directory' }), null);
-  // The identifier drops the query; the fetch does not (draft section 5.5).
   assert.deepEqual(resolveMember({ uri: 'https://signer.example/card?v=2', type: 'cimd' }), {
     type: 'cimd',
     fetchUrl: 'https://signer.example/card?v=2',
@@ -518,8 +478,6 @@ test('signature labels are read at the top level only', () => {
   assert.deepEqual(signatureLabels(null), []);
 });
 
-// ── Published ranges ─────────────────────────────────────────────────────────────────────────
-
 test('addresses parse in both families, and garbage does not', () => {
   assert.deepEqual(parseAddress('66.249.66.1'), { v6: false, value: 0x42f94201n });
   assert.deepEqual(parseAddress('::ffff:66.249.66.1'), { v6: false, value: 0x42f94201n });
@@ -560,14 +518,11 @@ test('the refresh normaliser keeps CIDRs and refuses a list without them', () =>
   assert.throws(() => normaliseRangeList('nope'));
 });
 
-// ── Accept-Signature ─────────────────────────────────────────────────────────────────────────
-
 test('/llms.txt carries the Accept-Signature this module defines', () => {
   const rule = vercelConfig.headers.find(({ source }) => source === '/llms.txt');
   assert.ok(rule, 'vercel.json has a /llms.txt header rule');
   const header = rule.headers.find(({ key }) => key === 'Accept-Signature');
   assert.equal(header?.value, ACCEPT_SIGNATURE);
-  // The profile's minimum: @authority, the Signature-Agent member, and the web-bot-auth tag.
   assert.match(ACCEPT_SIGNATURE, /"@authority"/);
   assert.match(ACCEPT_SIGNATURE, /"signature-agent";key="sig1"/);
   assert.match(ACCEPT_SIGNATURE, /tag="web-bot-auth"/);
@@ -579,8 +534,6 @@ test('the committed ranges module is exactly what the refresh script writes', ()
 });
 
 test('nothing the middleware imports uses an import attribute', () => {
-  // Vercel's middleware bundler rejects `import ... with { type: 'json' }`, and the failure only
-  // shows on a deploy. The middleware's own modules are checked here instead.
   const files = [
     '../middleware.ts',
     '../src/lib/observe-without-failing.mjs',

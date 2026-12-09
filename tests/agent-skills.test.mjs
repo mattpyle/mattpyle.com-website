@@ -43,8 +43,6 @@ test('every entry carries exactly the five required fields', () => {
 });
 
 test('each digest is the SHA-256 of the skill body, computed independently', () => {
-  // Recomputed here with plain node:crypto rather than through digestOf, so a bug in digestOf
-  // cannot make the generator and its own test agree with each other and with nothing else.
   const bodies = new Map(readSkills().map((skill) => [skill.name, skill.body]));
   for (const skill of generated.skills) {
     const body = bodies.get(skill.name);
@@ -54,8 +52,6 @@ test('each digest is the SHA-256 of the skill body, computed independently', () 
 });
 
 test('the index description is the skill file frontmatter description', () => {
-  // The RFC says SHOULD; this site treats it as MUST, because the index description is the only
-  // thing an agent reads before deciding whether to spend a request on the artifact.
   for (const skill of readSkills()) {
     const entry = generated.skills.find((candidate) => candidate.name === skill.name);
     assert.ok(entry, `${skill.name} is on disk but missing from the index`);
@@ -69,26 +65,17 @@ test('the skill body is a usable SKILL.md, not just a file that exists', () => {
     assert.match(skill.body, /^---\n/, `${skill.name} does not open with frontmatter`);
     assert.match(skill.body, /\n# \S/, `${skill.name} has no top-level heading`);
     assert.ok(skill.body.length > 500, `${skill.name} is too short to teach anything`);
-    // Level 2 of the RFC's progressive disclosure table recommends staying under ~5k tokens. No
-    // tokeniser here, so this is a generous byte proxy: it catches a skill that has quietly become
-    // a document dump without pretending to be a precise budget.
     assert.ok(skill.body.length < 40_000, `${skill.name} is over the progressive-disclosure budget`);
   }
 });
 
 test('the site-tour skill states that the experimental surfaces can be withdrawn', () => {
-  // A skill that presents the A2A endpoint and the WebMCP tools as stable infrastructure would be
-  // teaching agents something this site cannot promise. Named rather than taken positionally: this
-  // is a claim about the skill that tours this site, not about whichever file sorts first.
   const skill = readSkills().find((candidate) => candidate.name === 'using-mattpyle-com');
   assert.ok(skill, 'using-mattpyle-com is missing');
   assert.match(skill.body, /withdrawn/i);
 });
 
 test('an implementation-pattern skill is portable, naming no site and no history', () => {
-  // These teach a pattern to an agent working on somebody else's site. That reader has none of this
-  // repo's context, and instructions do not carry citations, so a reference to this site, a PR
-  // number or a date is a leak rather than provenance. Provenance lives on the card and in the PR.
   for (const skill of readSkills().filter((candidate) => candidate.name.startsWith('implement-'))) {
     const body = `${skill.body}\n${skill.description}`;
     assert.doesNotMatch(body, /mattpyle/i, `${skill.name} names this site`);
@@ -107,9 +94,6 @@ test('the naming rules reject every shape the spec forbids', () => {
 });
 
 test('normalisation makes the digest a property of the content, not of the checkout', () => {
-  // The reason this exists: core.autocrlf is on with no .gitattributes, so the same skill file is
-  // CRLF in a Windows working tree and LF in CI. Without this, the generated digest would be
-  // correct only on the machine that generated it.
   assert.equal(digestOf(normaliseSkillBody('a\r\nb\r\n')), digestOf(normaliseSkillBody('a\nb\n')));
   assert.equal(normaliseSkillBody('no trailing newline'), 'no trailing newline\n');
   assert.equal(normaliseSkillBody('\uFEFFwith bom\n'), 'with bom\n');
@@ -128,17 +112,10 @@ test('the frontmatter reader refuses the shapes it cannot represent', () => {
 });
 
 test('the validator accepts the generated index against real artifacts', () => {
-  // Artifacts are stubbed from the source bodies rather than read from dist/, so this suite stays
-  // runnable without a build; scripts/validate-agent-skills-index.mjs does the real output-root
-  // check inside the build chain, where the built bytes exist.
   assert.deepEqual(validateSkillsIndex(generated, schema, []), []);
 });
 
 test('digest verification is the build chain\'s job; version drift is caught anywhere', () => {
-  // Stated plainly because it is a real limit of this suite: with no output roots there are no
-  // bytes to hash, so a stale digest passes here by design and is caught by
-  // scripts/validate-agent-skills-index.mjs against dist/. Asserted rather than left implicit so
-  // nobody reads a green run of this file as proof the digest was checked.
   const stale = {
     ...generated,
     skills: generated.skills.map((skill) => ({ ...skill, digest: `sha256:${'0'.repeat(64)}` })),
@@ -185,7 +162,6 @@ test('the validator rejects malformed and hand-written entries', () => {
       error.includes('does not match')
     )
   );
-  // An unknown field is a transcription mistake or a spec change; either way it should stop here.
   assert.ok(
     validateSkillsIndex(withEntry({ version: '1.0.0' }), schema, []).some((error) =>
       error.includes('not allowed by this schema')
@@ -218,12 +194,6 @@ test('a duplicate skill name is caught', () => {
   );
 });
 
-// --- llms.txt enumeration -----------------------------------------------------------------
-//
-// llms.txt used to name the single published skill in prose, which is a sentence that goes stale
-// the day a second skill lands. These guard the replacement: the line is built from the generated
-// index, and the route holds no skill name of its own.
-
 const llmsRoute = readFileSync(
   fileURLToPath(new URL('../src/pages/llms.txt.ts', import.meta.url)),
   'utf8'
@@ -234,10 +204,6 @@ test('the llms.txt skills lines enumerate every generated skill', () => {
   const lines = formatSkillsIndexLines(base, generated.skills);
 
   assert.equal(lines.length, generated.skills.length + 1);
-  // A literal containment check, not a regex. The `new RegExp` version of this line lost its
-  // backslashes to the template literal, so it asserted a capture group where it meant literal
-  // parentheses and matched the URL's dots as wildcards: it passed on strings this test means to
-  // reject. Nothing here needs a pattern — the expected substring is fully known.
   assert.ok(
     lines[0].includes(`(${base}${SKILLS_INDEX_PATH})`),
     `index line does not link the index as a markdown target: ${lines[0]}`
@@ -256,7 +222,6 @@ test('the llms.txt skills lines enumerate every generated skill', () => {
 });
 
 test('llms.txt names no skill of its own', () => {
-  // The point of enumerating: publishing skill three is adding a file, with no edit here.
   for (const skill of generated.skills) {
     assert.ok(
       !llmsRoute.includes(skill.name),

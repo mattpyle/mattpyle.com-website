@@ -9,7 +9,11 @@ import { check, needsWarning, split, updatedOf } from '../../scripts/check-updat
 
 const SCRIPT = fileURLToPath(new URL('../../scripts/check-updated-date.mjs', import.meta.url));
 
-/** @param {string} updated @param {string} body @param {string} [title] */
+/**
+ * @param {string} updated
+ * @param {string} body
+ * @param {string} [title]
+ */
 const post = (updated, body, title = 'A post') => `---\ntitle: "${title}"\ndate: 2026-01-01\nupdated: ${updated}\n---\n\n${body}\n`;
 
 test('the frontmatter and the updated date are read from the file', () => {
@@ -35,7 +39,6 @@ test('a body change that alters only whitespace does not warn', () => {
   assert.equal(needsWarning(post('2026-02-03', 'One line\nwrapped.'), post('2026-02-03', 'One line   wrapped.\n\n')), false);
 });
 
-/** A throwaway repository with a base commit, for the git-reading half. */
 function scratchRepo() {
   const dir = mkdtempSync(join(tmpdir(), 'updated-date-'));
   /** @param {string[]} args */

@@ -36,14 +36,9 @@ import {
   signersKeyFor,
 } from '../src/lib/agent-hits.mjs';
 
-// The read side of the hit counter. The window math is the part worth guarding: it is arithmetic
-// over UTC hour buckets that renders as three numbers a reader takes at face value, and nothing
-// about it is visible from the page if it is wrong by an hour.
-
 const NOW = new Date('2026-08-06T14:37:00.000Z');
 const NOW_HOUR = epochHour(NOW);
 
-/** A day hash built the way the middleware would have built it. */
 function bucket(hoursAgo, event, family, path, count, verification = '') {
   const at = hourStart(NOW_HOUR - hoursAgo);
   return {
@@ -66,8 +61,6 @@ function dayHashesFrom(buckets) {
 function summarize(buckets, now = NOW) {
   return summarizeTraffic(flattenDayHashes(dayHashesFrom(buckets)), now);
 }
-
-// ── The schema round trip ────────────────────────────────────────────────────────────────────
 
 test('a field the writer produced is a field the reader parses', () => {
   const written = hitKeys({
@@ -92,9 +85,9 @@ test('a field that does not match the schema is dropped, not guessed at', () => 
       day: '2026-08-06',
       fields: {
         '06|surface|curl|/llms.txt|': '2',
-        '06|surface|curl': '9', // too few parts
-        '06|invented|curl|/llms.txt|': '9', // unknown event class
-        'xx|surface|curl|/llms.txt|': '9', // not an hour
+        '06|surface|curl': '9',
+        '06|invented|curl|/llms.txt|': '9',
+        'xx|surface|curl|/llms.txt|': '9',
         '07|surface|curl|/agents.md|': 'not-a-number',
         '08|surface|curl|/agents.md|': '0',
       },
@@ -112,8 +105,6 @@ test('a day that is not a date contributes nothing', () => {
   assert.equal(flattenDayHashes([{ day: 'not-a-day', fields: { '06|surface|curl|/llms.txt|': '1' } }]).length, 0);
 });
 
-// ── Rolling windows ──────────────────────────────────────────────────────────────────────────
-
 test('a window is the last N hour buckets, ending with the one in progress', () => {
   assert.equal(windowStart(NOW_HOUR, 24), NOW_HOUR - 23);
   assert.equal(windowStart(NOW_HOUR, 168), NOW_HOUR - 167);
@@ -122,24 +113,22 @@ test('a window is the last N hour buckets, ending with the one in progress', () 
 
 test('each window counts exactly the buckets inside it', () => {
   const summary = summarize([
-    bucket(0, 'surface', 'curl', '/llms.txt', 1), // this hour
-    bucket(23, 'surface', 'curl', '/llms.txt', 1), // oldest hour still inside 24
-    bucket(24, 'surface', 'curl', '/llms.txt', 1), // first hour outside it
-    bucket(167, 'surface', 'curl', '/llms.txt', 1), // oldest inside 7 days
-    bucket(168, 'surface', 'curl', '/llms.txt', 1), // outside it
-    bucket(719, 'surface', 'curl', '/llms.txt', 1), // oldest inside 30 days
-    bucket(720, 'surface', 'curl', '/llms.txt', 1), // outside it
+    bucket(0, 'surface', 'curl', '/llms.txt', 1),
+    bucket(23, 'surface', 'curl', '/llms.txt', 1),
+    bucket(24, 'surface', 'curl', '/llms.txt', 1),
+    bucket(167, 'surface', 'curl', '/llms.txt', 1),
+    bucket(168, 'surface', 'curl', '/llms.txt', 1),
+    bucket(719, 'surface', 'curl', '/llms.txt', 1),
+    bucket(720, 'surface', 'curl', '/llms.txt', 1),
   ]);
 
-  assert.equal(summary.totals.day, 2); // 0 and 23 hours ago
-  assert.equal(summary.totals.week, 4); // plus 24 and 167
-  assert.equal(summary.totals.month, 6); // plus 168 and 719
-  assert.equal(summary.totals.total, 7); // plus 720, which no window reaches
+  assert.equal(summary.totals.day, 2);
+  assert.equal(summary.totals.week, 4);
+  assert.equal(summary.totals.month, 6);
+  assert.equal(summary.totals.total, 7);
 });
 
 test('a window has no timezone: the same buckets give the same numbers whatever the wall clock', () => {
-  // Two renders an hour apart, both with a bucket 12 hours before each. The rolling window means
-  // the answer is 1 both times — a calendar day would have flipped between them at UTC midnight.
   const midnightish = new Date('2026-08-06T00:30:00.000Z');
   const before = summarizeTraffic(
     flattenDayHashes(
@@ -165,8 +154,6 @@ test('the windows are the ones the section renders', () => {
   assert.deepEqual(WINDOW_HOURS, { day: 24, week: 168, month: 720 });
 });
 
-// ── Grouping ─────────────────────────────────────────────────────────────────────────────────
-
 test('surfaces, clients and pages split by event class the way the tables do', () => {
   const summary = summarize([
     bucket(1, 'surface', 'claudebot', '/agents.md', 4),
@@ -174,7 +161,6 @@ test('surfaces, clients and pages split by event class the way the tables do', (
     bucket(3, 'markdown', 'claudebot', '/about', 2),
   ]);
 
-  // By surface: surface events only.
   assert.deepEqual(
     summary.surfaces.rows.map((row) => [row.path, row.total]),
     [
@@ -182,12 +168,10 @@ test('surfaces, clients and pages split by event class the way the tables do', (
       ['/agents.md', 4],
     ]
   );
-  // Markdown negotiation: markdown events only.
   assert.deepEqual(
     summary.pages.rows.map((row) => [row.path, row.total]),
     [['/about', 2]]
   );
-  // By client: both, which is why it totals the headline number.
   assert.deepEqual(
     summary.clients.rows.map((row) => [row.family, row.total]),
     [
@@ -202,9 +186,7 @@ test('surfaces, clients and pages split by event class the way the tables do', (
 
 test('the client table is cut by its 7-day column, not by all-time count', () => {
   const summary = summarize([
-    // Big all-time, nothing this week.
     bucket(WINDOW_HOURS.week + 5, 'surface', 'oldbot', '/a', 500),
-    // Small but recent, and verified.
     bucket(1, 'surface', 'newbot', '/a', 2, 'ip-verified'),
     bucket(2, 'surface', 'midbot', '/a', 9),
   ]);
@@ -232,7 +214,6 @@ test('the client table has a row per client and verification state', () => {
       ['browser', '', 1],
     ]
   );
-  // The three states totalled, signed first; the browser's request is in none of them.
   assert.deepEqual(
     summary.verification.map(({ state, total, day }) => [state, total, day]),
     [
@@ -283,13 +264,6 @@ test('nothing counted is a state the page can render, not an error', () => {
   assert.deepEqual(summary.surfaces.rows, []);
 });
 
-// ── The monthly rollup ───────────────────────────────────────────────────────────────────────
-
-/**
- * A toy store that understands exactly the commands rollupCommands() emits, so the identity test
- * below runs the real command sequence rather than a paraphrase of it. An unknown verb throws:
- * teaching this function a new command should be a deliberate edit.
- */
 function applyRollup(state, commands) {
   for (const [verb, ...args] of commands) {
     if (verb === 'SREM') state.days.delete(args[1]);
@@ -329,7 +303,6 @@ test('a day is only eligible once no window can reach any hour in it', () => {
       .toISOString()
       .slice(0, 10);
 
-  // Judged on the day's own 23:00 bucket, so the day containing the cutoff is never eligible.
   assert.deepEqual(rollupEligibleDays([dayOf(0), dayOf(cutoffHoursAgo)], NOW), []);
   assert.deepEqual(rollupEligibleDays([dayOf(cutoffHoursAgo + 48)], NOW), [dayOf(cutoffHoursAgo + 48)]);
 });
@@ -342,11 +315,11 @@ test('folding sums the hours away and drops exactly what the reader drops', () =
   assert.deepEqual(
     foldDayFields({
       '06|surface|curl|/llms.txt|': '2',
-      '09|surface|curl|/llms.txt|': '3', // same three components, a different hour
+      '09|surface|curl|/llms.txt|': '3',
       '11|surface|gptbot|/llms.txt|': '1',
-      '06|surface|curl': '9', // too few parts
-      '06|invented|curl|/llms.txt|': '9', // unknown event class
-      'xx|surface|curl|/llms.txt|': '9', // not an hour
+      '06|surface|curl': '9',
+      '06|invented|curl|/llms.txt|': '9',
+      'xx|surface|curl|/llms.txt|': '9',
       '07|surface|curl|/agents.md|': 'not-a-number',
       '08|surface|curl|/agents.md|': '0',
     }),
@@ -355,16 +328,12 @@ test('folding sums the hours away and drops exactly what the reader drops', () =
 });
 
 test('the fold order removes a day from the set before it adds it to a month', () => {
-  // The crash-safety argument in the module: interrupted anywhere, this loses counts rather than
-  // adding a day to its month twice. Asserted as an order because that is what it is.
   const commands = rollupCommands([{ day: '2026-05-04', fields: { '06|surface|curl|/llms.txt|': '2' } }]);
   assert.deepEqual(commands, [
     ['SREM', DAYS_KEY, '2026-05-04'],
     ['SADD', MONTHS_KEY, '2026-05'],
     ['HINCRBY', monthKeyFor('2026-05'), 'surface|curl|/llms.txt|', '2'],
     ['DEL', dayKeyFor('2026-05-04')],
-    // The signers hash leaves with the day: the table it feeds has no all-time column. The MCP
-    // census hash follows it for the same reason.
     ['DEL', signersKeyFor('2026-05-04')],
     ['DEL', mcpKeyFor('2026-05-04')],
     ['DEL', a2aKeyFor('2026-05-04')],
@@ -381,9 +350,6 @@ test('a day with nothing foldable in it is removed without minting a month', () 
   ]);
 });
 
-// ── Signers ──────────────────────────────────────────────────────────────────────────────────
-
-/** A signers hash built the way recordHit() would have built it. */
 function signerBucket(hoursAgo, host, count) {
   const at = hourStart(NOW_HOUR - hoursAgo);
   return { day: at.toISOString().slice(0, 10), field: `${at.toISOString().slice(11, 13)}|${host}`, count: String(count) };
@@ -427,7 +393,6 @@ test('the Signers table totals each host over the windows and leads with the 7-d
   assert.deepEqual(
     signers.rows.map(({ host, day, week, month, total }) => [host, day, week, month, total]),
     [
-      // 7-day column first, then 30-day, then all-time; `quiet` outweighs `steady` on that order.
       ['quiet.example', 0, 10, 10, 10],
       ['steady.example', 2, 4, 6, 6],
       ['late.example', 1, 1, 1, 1],
@@ -435,7 +400,6 @@ test('the Signers table totals each host over the windows and leads with the 7-d
     ]
   );
   assert.equal(signers.omitted, 0);
-  // The table is cut like every other one.
   const many = flattenSignerHashes(
     dayHashesFrom(Array.from({ length: MAX_TABLE_ROWS + 3 }, (_, i) => signerBucket(i, `host-${i}.example`, 1)))
   );
@@ -444,8 +408,6 @@ test('the Signers table totals each host over the windows and leads with the 7-d
 });
 
 test('signer rows never reach the traffic totals', () => {
-  // The two row lists are separate on purpose: a host count is a second count of a hit that is
-  // already in the day hash.
   const summary = summarizeTraffic(flattenTraffic({ dayHashes: [], monthHashes: [], signerHashes: [{ day: '2026-08-06', fields: { '14|signer.example': '5' } }] }), NOW);
   assert.equal(summary.totals.total, 0);
 });
@@ -468,9 +430,9 @@ test('a month field that is not what the schema promises is dropped, not guessed
         month: '2026-05',
         fields: {
           'surface|curl|/llms.txt|': '2',
-          '06|surface|curl|/llms.txt|': '9', // a day field, five parts
-          'surface|curl': '9', // too few parts
-          'invented|curl|/llms.txt|': '9', // unknown event class
+          '06|surface|curl|/llms.txt|': '9',
+          'surface|curl': '9',
+          'invented|curl|/llms.txt|': '9',
           'surface|curl|/agents.md|': '0',
         },
       },
@@ -479,14 +441,11 @@ test('a month field that is not what the schema promises is dropped, not guessed
   );
 });
 
-// THE CORE CORRECTNESS TEST. Everything else in this section is a detail of how the rollup gets
-// there; this is the property that makes it allowed to happen at all.
 test('rolling old days up changes no number the page renders', () => {
   const buckets = [
     bucket(0, 'surface', 'curl', '/llms.txt', 4),
     bucket(30, 'surface', 'claudebot', '/agents.md', 3),
     bucket(700, 'markdown', 'curl', '/about', 2),
-    // Past every window plus the margin, so these are the ones that fold.
     bucket(1000, 'surface', 'curl', '/llms.txt', 5),
     bucket(1001, 'surface', 'curl', '/llms.txt', 1),
     bucket(1400, 'surface', 'googlebot', '/sitemap-index.xml', 8),
@@ -514,13 +473,11 @@ test('rolling old days up changes no number the page renders', () => {
     );
     assert.equal(after[table].omitted, before[table].omitted, table);
   }
-  // lastHour is the one thing a fold gives up, and only for a group with nothing recent left.
   assert.equal(after.lastHour, before.lastHour);
   const googlebot = after.clients.rows.find((row) => row.family === 'googlebot');
   assert.equal(googlebot.lastHour, null);
   assert.equal(googlebot.total, 8);
 
-  // And the state it left behind: the recent days survive, the old ones are months now.
   assert.equal(state.days.size, 3);
   assert.ok(state.months.size > 0);
 });
@@ -536,8 +493,6 @@ test('rolling up twice is not a double count, because a folded day leaves the se
 
   assert.equal(summarizeTraffic(flattenTraffic(readFrom(state)), NOW).totals.total, 5);
 });
-
-// ── Transport ────────────────────────────────────────────────────────────────────────────────
 
 test('HGETALL is accepted as a flat array or as an object', () => {
   assert.deepEqual(toFieldMap(['06|surface|curl|/llms.txt|', '3']), { '06|surface|curl|/llms.txt|': '3' });
@@ -570,7 +525,6 @@ test('the reader asks for both sets, then one HGETALL per day and per month, by 
         JSON.stringify(
           first
             ? [
-                // v1: one day, one month. v2: two days, no months yet.
                 { result: ['2026-08-01'] },
                 { result: ['2026-05'] },
                 { result: ['2026-08-06', '2026-08-05'] },
@@ -591,15 +545,12 @@ test('the reader asks for both sets, then one HGETALL per day and per month, by 
   });
 
   assert.equal(sent[0].url, 'https://store.example/pipeline');
-  // Both versions' sets, v1 first, in one round trip.
   assert.deepEqual(sent[0].commands, [
     ['SMEMBERS', daysKeyFor(LEGACY_KEY_VERSION)],
     ['SMEMBERS', monthsKeyFor(LEGACY_KEY_VERSION)],
     ['SMEMBERS', DAYS_KEY],
     ['SMEMBERS', MONTHS_KEY],
   ]);
-  // Sorted within each version, so the hashes line up with the days and months they came from.
-  // Then one signers hash per v2 day, in the same order; a v1 day predates the key and gets none.
   assert.deepEqual(sent[1].commands, [
     ['HGETALL', 'hits:v1:day:2026-08-01'],
     ['HGETALL', dayKeyFor('2026-08-05')],
@@ -612,7 +563,6 @@ test('the reader asks for both sets, then one HGETALL per day and per month, by 
     ['HGETALL', a2aKeyFor('2026-08-05')],
     ['HGETALL', a2aKeyFor('2026-08-06')],
   ]);
-  // No day is eligible here, so no lock is taken and no third round trip happens.
   assert.equal(sent.length, 2);
   assert.equal(result.ok, true);
   assert.deepEqual(result.dayHashes[0], { day: '2026-08-01', version: 'v1', fields: { '06|surface|curl|/llms.txt': '7' } });
@@ -630,7 +580,6 @@ test('the reader asks for both sets, then one HGETALL per day and per month, by 
     { hour: bucketHour('2026-08-05', '06'), host: 'signer.example', count: 2 },
   ]);
 
-  // And the two versions flatten into one row shape: the v1 rows with the empty state.
   const rows = flattenTraffic(result);
   assert.deepEqual(
     rows.map(({ family, verification, count }) => [family, verification, count]),
@@ -644,8 +593,6 @@ test('the reader asks for both sets, then one HGETALL per day and per month, by 
 });
 
 test('a month name the schema would not have written is never turned into a key', async () => {
-  // A month member is used to BUILD a key and is written by the rollup, so a garbage member is a
-  // minted key rather than an absent read. Days are read-only and are left as found.
   const sent = [];
   const result = await readAgentTraffic({
     env: { KV_REST_API_URL: 'https://store.example', KV_REST_API_TOKEN: 't' },
@@ -677,8 +624,6 @@ test('two empty sets are a successful read of nothing', async () => {
 });
 
 test('a store that errors is a reason, never a throw', async () => {
-  // Every branch answers the four SMEMBERS commands with the same shape, so what is being tested is
-  // the failure and not an arity mismatch.
   const status = await readAgentTraffic({
     env: { KV_REST_API_URL: 'https://store.example', KV_REST_API_TOKEN: 't' },
     fetchImpl: async () => new Response('nope', { status: 500 }),
@@ -700,12 +645,6 @@ test('a store that errors is a reason, never a throw', async () => {
   assert.equal(garbage.ok, false);
 });
 
-/**
- * The store as the reader sees it: four SMEMBERS (v1 days and months, then v2), then the hash
- * pipeline (whose last command is the lock attempt when a rollup is pending), then the rollup
- * pipeline. `lock` decides what the SET NX answers. `days` and `dayFields` are v2;
- * `legacyDays` and `legacyDayFields` are v1.
- */
 function storeFetch({ days, months = [], dayFields = {}, legacyDays = [], legacyDayFields = {}, lock = 'OK', sent }) {
   return async (_url, init) => {
     const commands = JSON.parse(init.body);
@@ -748,7 +687,6 @@ test('a render with an eligible day takes the lock in the read pipeline and then
     }),
   });
 
-  // The lock rides the read pipeline rather than costing a round trip of its own.
   assert.equal(sent[1].at(-1)[0], 'SET');
   assert.equal(sent[1].at(-1)[1], ROLLUP_LOCK_KEY);
   assert.deepEqual(sent[1].at(-1).slice(3), ['NX', 'EX', '60']);
@@ -764,7 +702,6 @@ test('a render with an eligible day takes the lock in the read pipeline and then
     ['DEL', a2aKeyFor(old)],
   ]);
 
-  // The render that folds still reports the day it folded, so its own numbers are unchanged.
   assert.equal(result.ok, true);
   assert.equal(summarizeTraffic(flattenTraffic(result), NOW).totals.total, 5);
 });
@@ -866,8 +803,6 @@ test('the fixture is opt-in, never reaches a store, and fills every window', asy
   assert.ok(summary.totals.month > summary.totals.week, '30-day window is larger');
   assert.ok(summary.pages.rows.length > 0, 'the markdown table has rows');
 
-  // The Signers table is in the fixture too, so the golden and axe see it with rows: two named
-  // hosts and the bucket, with the 7-day and 30-day columns differing.
   const signers = summarizeSigners(flattenSignerHashes(result.signerHashes), NOW);
   assert.deepEqual(
     signers.rows.map(({ host, week, month }) => [host, week, month]),
@@ -878,8 +813,6 @@ test('the fixture is opt-in, never reaches a store, and fills every window', asy
     ]
   );
 
-  // The fixture covers the merged path too, and its month only ever adds to rows that already
-  // exist, so the tables it produces are the same shape with or without it.
   assert.ok(result.monthHashes.length > 0, 'the fixture includes a rolled-up month');
   assert.ok(summary.totals.total > summary.totals.month, 'the month rows land in the all-time total');
   const daysOnly = summarizeTraffic(flattenDayHashes(result.dayHashes), NOW);

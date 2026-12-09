@@ -40,7 +40,6 @@ for (const appearance of ['modern', 'retro']) {
 
       expect(await page.evaluate(() => window.__cspViolations)).toEqual([]);
 
-      // Chrome reports these only when they run, so no violation has fired for them yet.
       const unrun = await page.evaluate(() =>
         [...document.querySelectorAll('*')].flatMap(element =>
           [...element.attributes]

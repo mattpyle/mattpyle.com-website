@@ -9,11 +9,6 @@ import {
   summarise,
 } from '../../scripts/summarise-generated-diff.mjs';
 
-/**
- * The CI job summary that replaced the committed diff of the three generated data files.
- * It runs only on pull requests, so a regression would first show on the next content PR.
- */
-
 function root(files) {
   const dir = mkdtempSync(join(tmpdir(), 'generated-diff-'));
   for (const [rel, body] of Object.entries(files)) {

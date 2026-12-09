@@ -3,11 +3,8 @@ import { formatSiteDate } from '../../lib/format-date.mjs';
 import HeroAside from '../HeroAside.astro';
 
 interface Props {
-  /** Entries in the whole collection, not on this page. */
   total: number;
-  /** The newest entry's date, or null when the log is empty. */
   latest: Date | null;
-  /** 1 on /changelog, 2 on /changelog/2, and so on. */
   currentPage: number;
 }
 

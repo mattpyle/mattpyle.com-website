@@ -34,15 +34,12 @@ test('OG cards render measured fonts as paths instead of platform fallback text'
       && pixels[offset + 3] === 255;
   };
 
-  // The title zone keeps the intended 72px safe area at the right edge.
   for (let y = 150; y < 450; y += 1) {
     for (let x = 1128; x < 1200; x += 1) {
       assert.ok(isBackground(x, y), `unexpected title ink in right safe area at ${x},${y}`);
     }
   }
 
-  // The old data-URI image also disappeared on Vercel; the vector mark must
-  // leave visible ink in its expected bottom-left area.
   let markInk = 0;
   for (let y = 514; y < 558; y += 1) {
     for (let x = 72; x < 112; x += 1) {
@@ -67,6 +64,5 @@ test('each collection paints its own semantic accent, and only that', async () =
   assert.match(changelog, new RegExp(ACCENTS.changelog));
   assert.doesNotMatch(changelog, new RegExp(ACCENTS.writing));
 
-  // The card signs with the site's own wordmark, not the retired serif mark.
   assert.match(writing, /data-role="mark" data-text="mp\/"/);
 });

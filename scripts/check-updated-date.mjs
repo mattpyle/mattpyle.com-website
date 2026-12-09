@@ -1,21 +1,3 @@
-// Warns when a post or changelog entry's body changed and its `updated:` date did not.
-//
-// `updated:` is set by hand on a substantive edit (CLAUDE.md, Content). Whether an edit is
-// substantive takes judgement, so this only warns and always exits 0: it names the file and the
-// author decides. It is silent for a new entry, a change to frontmatter alone, and a body change
-// that alters only whitespace.
-//
-// What it compares: the working tree against a base commit, so uncommitted edits count too.
-//   - UPDATED_CHECK_BASE, when set: CI sets it to the pull request's base commit.
-//   - Otherwise the merge-base of HEAD and origin/master: the fixer's and a local checkout's case.
-// When neither resolves (a shallow clone, no origin/master, no remote) it prints one line saying
-// it did not run, and exits 0. It must never break `npm test`, which runs it as `posttest`.
-//
-// Output: under GitHub Actions a `::warning file=…::` line, which shows as an annotation on the
-// pull request and in the job summary; elsewhere a plain line naming the file.
-//
-//   node scripts/check-updated-date.mjs
-
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -25,26 +7,28 @@ export const CONTENT_DIRS = ['src/content/writing', 'src/content/changelog'];
 
 const FRONTMATTER = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/;
 
-/** @param {string} text @returns {{ frontmatter: string, body: string }} */
+/**
+ * @param {string} text
+ * @returns {{ frontmatter: string, body: string }}
+ */
 export function split(text) {
   const match = text.match(FRONTMATTER);
   if (!match) return { frontmatter: '', body: text };
   return { frontmatter: match[1], body: text.slice(match[0].length) };
 }
 
-/** The `updated:` value as written, or null when there is none. @param {string} frontmatter */
+/** @param {string} frontmatter */
 export function updatedOf(frontmatter) {
   const match = frontmatter.match(/^updated:[ \t]*(.*?)[ \t]*$/m);
   return match ? match[1].replace(/^["']|["']$/g, '') : null;
 }
 
-/** A body with every run of whitespace made one space, so a whitespace-only change compares equal. @param {string} body */
+/** @param {string} body */
 const normalise = (body) => body.replace(/\s+/g, ' ').trim();
 
 /**
- * Whether one modified file needs the warning.
- * @param {string} before the file at the base commit
- * @param {string} after the file now
+ * @param {string} before
+ * @param {string} after
  */
 export function needsWarning(before, after) {
   const was = split(before);

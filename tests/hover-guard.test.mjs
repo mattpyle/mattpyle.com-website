@@ -4,37 +4,17 @@ import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import postcss from 'postcss';
 
-/**
- * Every `:hover` rule sits inside `@media (hover: hover)`.
- *
- * A touch browser applies `:hover` to the last element tapped and keeps it until the next tap
- * elsewhere. A hover rule outside the media query therefore leaves a tapped row painted as if it
- * were selected. The rule here has no property judgement on purpose: a colour-only hover sticks
- * the same way, and a check with no exceptions by kind cannot be argued with.
- *
- * What it reads: the `<style>` block of each `.astro` file under `src/` and each `.css` file
- * under `src/`. What it flags: a rule whose selector list holds `:hover` and that has no
- * `@media` ancestor naming `(hover: hover)`. A list that mixes `:hover` with `:active`,
- * `[aria-current]` or `:focus-visible` is flagged too: split it, so the other state stays bare.
- *
- * An intended exception goes in FILE_EXEMPT (a whole file) or RULE_EXEMPT (one selector in one
- * file), with a reason. An exemption that no longer matches a bare rule fails, so the list
- * cannot outlive its cause. `tests/a11y/touch-hover.spec.ts` measures the same promise in a
- * browser with touch emulation.
- */
-
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
 
 /** @type {Record<string, string>} */
 const FILE_EXEMPT = {};
 
-/** `<file>|<selector as written, whitespace collapsed>` to the reason. @type {Record<string, string>} */
+/** @type {Record<string, string>} */
 const RULE_EXEMPT = {};
 
 const HOVER_MEDIA = /\(\s*hover\s*:\s*hover\s*\)/;
 
 /**
- * The hover rules of a stylesheet that no `@media (hover: hover)` contains.
  * @param {string} css
  * @returns {{ line: number, selector: string }[]}
  */
@@ -46,7 +26,6 @@ export function unguardedHoverRules(css) {
     for (let parent = rule.parent; parent; parent = parent.parent) {
       if (parent.type !== 'atrule') continue;
       const at = /** @type {import('postcss').AtRule} */ (parent);
-      // `not (hover: hover)` is the opposite promise.
       if (at.name === 'media' && HOVER_MEDIA.test(at.params) && !/\bnot\b/.test(at.params)) return;
     }
     found.push({ line: rule.source?.start?.line ?? 0, selector: rule.selector.replace(/\s+/g, ' ') });
@@ -55,8 +34,6 @@ export function unguardedHoverRules(css) {
 }
 
 /**
- * The CSS of a source file, on the lines it has in the file. An `.astro` file gives its `<style>`
- * blocks; the frontmatter and HTML comments are blanked first, because either can name the tag.
  * @param {string} file
  * @param {string} source
  */
@@ -86,7 +63,7 @@ test('every hover rule is inside @media (hover: hover)', () => {
   const offences = [];
   const usedRules = new Set();
   const usedFiles = new Set();
-  let guarded = 0; // files that hold a hover rule at all
+  let guarded = 0;
   for (const file of files) {
     const css = stylesOf(file, readFileSync(`${ROOT}${file}`, 'utf8'));
     const bare = unguardedHoverRules(css);

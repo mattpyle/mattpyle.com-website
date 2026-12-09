@@ -4,14 +4,6 @@ import { Client } from '@modelcontextprotocol/client';
 import { InMemoryTransport } from '@modelcontextprotocol/server';
 import { createAuditServer, originFor, SERVER_NAME, TOOL_NAME } from '../src/lib/mcp-audit-server.mjs';
 
-// The MCP surface /mcp serves, driven by a real MCP client over an in-memory transport pair.
-//
-// A fake auditor rather than the real one, and that is the whole reason this module takes the audit
-// as an argument: the questions here are protocol questions — is there exactly one tool, does the
-// report come back in the call, does a bad URL come back as a tool error — and none of them need a
-// site to audit. The real engine is Steward's, tested in its own suite.
-
-/** A minimal document with the shape the tool's output schema declares. */
 function auditFor(url) {
   return {
     schemaVersion: 2,
@@ -38,11 +30,8 @@ function auditFor(url) {
   };
 }
 
-/** A connected client and the calls the fake auditor received. */
 async function connect({ runAudit } = {}) {
   const audited = [];
-  // What the tool passed the auditor beside the URL: the caller's `fresh` and the origin the
-  // shared result is keyed on. `audited` stays as it was so the older tests read unchanged.
   const asked = [];
   const server = createAuditServer({
     runAudit: runAudit ?? (async (url, options) => {
@@ -51,16 +40,10 @@ async function connect({ runAudit } = {}) {
       return auditFor(url);
     }),
     renderSummary: (audit) => `# Audit of ${audit.target.origin}\n\n1 failure.`,
-    // The same normalisation Steward's `normaliseTarget` does: a bare hostname gets https, and the
-    // parsed URL rides along so the scheme can be judged on something other than the origin.
     normaliseTarget: (input) => {
       const url = new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(input) ? input : `https://${input}`);
       return { origin: url.origin, url };
     },
-    // Injected the same way the audit itself is, and for the same reason: they belong to the
-    // auditor in the Steward workspace, which this file does not import. src/pages/mcp.ts passes
-    // the real ones. The values here are deliberately not the real ones, so a test that asserts on
-    // them is asserting that the server used what it was given.
     version: '9.9.9',
     userAgent: 'test-audit/9.9.9 (+https://example.test/steward)',
   });
@@ -81,9 +64,6 @@ test('the server announces itself and its instructions on initialize', async (t)
   t.after(close);
 
   assert.equal(client.getServerVersion()?.name, SERVER_NAME);
-  // The version and the User-Agent both come from the auditor, through the transport. A client asks
-  // "what am I connected to" and a site owner asks "what arrived in my log", and one number answers
-  // both — see AUDIT_VERSION in the Steward workspace's safe-fetch.ts.
   assert.equal(client.getServerVersion()?.version, '9.9.9');
   assert.match(client.getInstructions() ?? '', /agent-readiness/);
   assert.match(
@@ -93,10 +73,6 @@ test('the server announces itself and its instructions on initialize', async (t)
 });
 
 test('without a Temporal connection, audit_site is the only tool', async (t) => {
-  // The deep tools are registered only when the transport hands this module a connection to use.
-  // A deployment without one — a local dev run, a preview — advertises the fast tool alone, rather
-  // than two tools of which one always errors. That is the endpoint's degradation story stated
-  // structurally instead of in a catch block.
   const { client, close } = await connect();
   t.after(close);
 
@@ -118,9 +94,6 @@ test('without a Temporal connection, audit_site is the only tool', async (t) => 
 });
 
 test('the report comes back in the same call, as both JSON and markdown', async (t) => {
-  // The design-input rule from the stage-2 card: every document a caller needs is reachable through
-  // a tool, because chat clients call tools and cannot read resources. A synchronous call satisfies
-  // it by construction — there is nothing left to fetch.
   const { client, audited, close } = await connect();
   t.after(close);
 
@@ -135,9 +108,6 @@ test('the report comes back in the same call, as both JSON and markdown', async 
 });
 
 test('the structured content survives the declared output schema', async (t) => {
-  // The schema is a second copy of Steward's `result.ts` by definition, so the interesting failure
-  // is drift: a strict copy would turn a good audit into an Output validation error and the caller
-  // would get nothing. An extra field the schema never announced must pass through.
   const { client, close } = await connect({
     runAudit: async (url) => ({ ...auditFor(url), somethingNewInSchemaVersion3: true }),
   });
@@ -149,10 +119,6 @@ test('the structured content survives the declared output schema', async (t) => 
 });
 
 test('decision classes reach the caller as data, and a report without them still validates', async (t) => {
-  // The fixture above is a document from before decision classes existed, and every other test in
-  // this file already proves it validates. This one is the other half: a current document carries
-  // a class on each check and the per-class counts beside the categories, and both have to arrive
-  // as structured data rather than only in the prose.
   const { client, close } = await connect({
     runAudit: async (url) => {
       const audit = auditFor(url);
@@ -175,8 +141,6 @@ test('decision classes reach the caller as data, and a report without them still
 });
 
 test('a target that is not a URL is a tool error, not an empty report', async (t) => {
-  // An agent handed a 200 and an empty finding list summarises it as a clean site. Refusing loudly
-  // is the only answer that cannot be misread.
   const { client, audited, close } = await connect();
   t.after(close);
 
@@ -187,8 +151,6 @@ test('a target that is not a URL is a tool error, not an empty report', async (t
 });
 
 test('a non-http scheme is refused before anything is fetched', () => {
-  // Judged on the parsed URL's protocol, not on its origin: a non-special scheme has the opaque
-  // origin "null", so reading the scheme off the origin turned this refusal into `Invalid URL`.
   const normalise = (input) => {
     const url = new URL(input);
     return { origin: url.origin, url };
@@ -199,8 +161,6 @@ test('a non-http scheme is refused before anything is fetched', () => {
 });
 
 test('an audit that throws reaches the caller as a tool error', async (t) => {
-  // The fetch layer refusing a private address is the live case: it throws BlockedTargetError, and
-  // a caller who pointed the auditor at 169.254.169.254 has to be told so.
   const { client, close } = await connect({
     runAudit: async () => {
       throw new Error('refused http://169.254.169.254/: link-local address');

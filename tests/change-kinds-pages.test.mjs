@@ -4,33 +4,14 @@ import { builtPages, canon, read } from './helpers/built-pages.mjs';
 import { sitePages, siteSections } from '../src/data/site-sections.mjs';
 
 /**
- * Change kind "a new page": a page the site builds has to be on every surface that lists pages,
- * or the build fails with the page and the surface named. See CHANGE-KINDS.md.
- *
- * The built pages come from the .astro files under src/pages (staticPagePaths), so no build is
- * needed and a new file there is seen at once. The surfaces:
- *
- *   registry   src/data/site-sections.mjs   siteSections() and sitePages()
- *   llms.txt   src/pages/llms.txt.ts        the "## Pages" list, read from the source: the endpoint
- *              imports astro:content and cannot be loaded outside a build. This misses a page
- *              named there only by a computed URL other than FIX_LOG.path.
- *   agents.md  public/agents.md             the bullets under "## Content structure"
- *
- * llms.txt and agents.md stay hand-written prose; this checks them and writes nothing.
- */
-
-/**
- * Pages left out of a surface on purpose. Each needs a reason; an empty one fails below.
  * @type {Record<string, string>}
  */
 const EXEMPT = {
-  // The error page is served for URLs that do not exist. It is not a destination to list.
   '/404': 'the error page, not a destination',
-  // Unlisted design-system workbench, noindex and kept out of indexes until promoted.
   '/design-system': 'unlisted design-system workbench, kept out of navigation and indexes until promoted',
 };
 
-/** @param {string} source the text of src/pages/llms.txt.ts */
+/** @param {string} source */
 export function llmsPages(source) {
   const start = source.indexOf("lines.push('## Pages');");
   const end = source.indexOf("lines.push('## ", start + 1);
@@ -41,7 +22,7 @@ export function llmsPages(source) {
   return new Set([...section.matchAll(/\]\(\$\{base\}(\/[^)\s]*)\)/g)].map((match) => canon(match[1])));
 }
 
-/** @param {string} markdown the text of public/agents.md */
+/** @param {string} markdown */
 export function agentsPages(markdown) {
   const start = markdown.indexOf('## Content structure');
   const end = markdown.indexOf('\n## ', start + 1);
@@ -52,7 +33,6 @@ export function agentsPages(markdown) {
 }
 
 /**
- * Every way the surfaces disagree, as one sentence each naming the page and the surface.
  * @param {{built: Set<string>, registry: Set<string>, llms: Set<string>, agents: Set<string>, exempt?: Record<string, string>}} input
  */
 export function surfaceProblems({ built, registry, llms, agents, exempt = EXEMPT }) {
