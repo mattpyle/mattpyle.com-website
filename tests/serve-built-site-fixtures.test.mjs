@@ -52,9 +52,10 @@ async function seenByRenderer(flags, variables = {}) {
   const folder = mkdtempSync(join(tmpdir(), 'serve-fixtures-'));
   let server;
   try {
-    const entry = join(folder, '.vercel/output/functions/_render.func/dist/server');
+    const entry = join(folder, '.vercel/output/functions/_render.func');
     mkdirSync(entry, { recursive: true });
     mkdirSync(join(folder, 'dist/client'), { recursive: true });
+    writeFileSync(join(entry, '.vc-config.json'), '{"handler":"entry.mjs"}');
     writeFileSync(join(entry, 'entry.mjs'), STUB_RENDERER);
 
     const env = { ...process.env };
