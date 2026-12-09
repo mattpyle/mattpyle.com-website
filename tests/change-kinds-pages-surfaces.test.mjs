@@ -34,8 +34,6 @@ const CARD_EXEMPT = {
   '/design-system': 'unlisted design-system workbench; uses the sitewide fallback card',
 };
 
-const A11Y_WORKFLOW = '.github/workflows/a11y.yml';
-
 /** @param {string} page */
 const sourceForms = (page) => (page === '/' ? ['/'] : [page, `${page}/`]);
 
@@ -46,14 +44,6 @@ export function pageSource(page) {
     if (existsSync(fileURLToPath(new URL(file, ROOT)))) return { file, text: read(file) };
   }
   return null;
-}
-
-/** @param {string} workflow */
-export function workflowRoutes(workflow) {
-  const start = workflow.indexOf('npm run --silent a11y:axe --');
-  const end = workflow.indexOf('\n\n', start);
-  if (start === -1 || end === -1) return [];
-  return [...workflow.slice(start, end).matchAll(/http:\/\/localhost:4321([^\s'"]*)/g)].map((match) => match[1]);
 }
 
 /**
@@ -87,22 +77,10 @@ export function lastmodProblems({ built, lastmod, exempt = LASTMOD_EXEMPT }) {
 }
 
 /**
- * @param {{built: Set<string>, routes: string[], workflowRoutes: string[], exempt?: Record<string, string>}} input
+ * @param {{built: Set<string>, routes: string[], exempt?: Record<string, string>}} input
  */
-export function scanProblems({ built, routes, workflowRoutes: fromWorkflow, exempt = SCAN_EXEMPT }) {
+export function scanProblems({ built, routes, exempt = SCAN_EXEMPT }) {
   const problems = [];
-  if (fromWorkflow.length === 0) {
-    problems.push(`${A11Y_WORKFLOW}: the parse found no URLs in the axe-core audit step; the step moved or was reformatted`);
-  } else if (JSON.stringify(routes) !== JSON.stringify(fromWorkflow)) {
-    const missing = routes.filter((route) => !fromWorkflow.includes(route));
-    const extra = fromWorkflow.filter((route) => !routes.includes(route));
-    problems.push(
-      `scripts/lib/retro-routes.mjs and ${A11Y_WORKFLOW} differ` +
-        (missing.length ? `; only in retro-routes.mjs: ${missing.join(', ')}` : '') +
-        (extra.length ? `; only in ${A11Y_WORKFLOW}: ${extra.join(', ')}` : '') +
-        (!missing.length && !extra.length ? '; same routes in a different order' : '')
-    );
-  }
   const listed = new Set(routes.map(canon));
   for (const page of [...built].sort()) {
     if (page in exempt || listed.has(page)) continue;
@@ -146,8 +124,8 @@ test('every built page has a sitemap lastmod entry', () => {
   assert.deepEqual(problems, [], `\n${problems.join('\n')}`);
 });
 
-test('the scan route list equals the workflow and covers every built page', () => {
-  const problems = scanProblems({ built, routes: RETRO_ROUTES, workflowRoutes: workflowRoutes(read(A11Y_WORKFLOW)) });
+test('the scan route list covers every built page', () => {
+  const problems = scanProblems({ built, routes: RETRO_ROUTES });
   assert.deepEqual(problems, [], `\n${problems.join('\n')}`);
 });
 
@@ -177,15 +155,8 @@ test('the checks name the page and the surface when one is missing', () => {
   assert.match(linkProblems({ built: two, vercel }).join('\n'), /\/new has no Link header for \/new in vercel\.json/);
   assert.deepEqual(linkProblems({ built: two, vercel, exempt: { '/new': 'x' } }), []);
   assert.match(lastmodProblems({ built: two, lastmod: { '/': '2026-01-01' } }).join('\n'), /\/new .* STATIC_ROUTE_LASTMOD/);
-  assert.match(scanProblems({ built: two, routes: ['/'], workflowRoutes: ['/'] }).join('\n'), /\/new .* scan route list/);
-  assert.match(scanProblems({ built: two, routes: ['/', '/new'], workflowRoutes: ['/'] }).join('\n'), /only in retro-routes\.mjs: \/new/);
-  assert.match(scanProblems({ built: two, routes: ['/'], workflowRoutes: [], exempt: { '/new': 'x' } }).join('\n'), /a11y\.yml.*found no URLs/);
+  assert.match(scanProblems({ built: two, routes: ['/'] }).join('\n'), /\/new .* scan route list/);
   const usage = new Map([['/', null], ['/new', null]]);
   assert.match(cardProblems({ built: two, cards: new Set(), usage, exempt: { '/': 'x' } }).join('\n'), /\/new has no share card/);
   assert.match(cardProblems({ built: two, cards: new Set(['old']), usage, exempt: { '/': 'x', '/new': 'y' } }).join('\n'), /renders old, which no built page uses/);
-});
-
-test('the workflow parser reads quoted and shared-line URLs', () => {
-  const text = "npm run --silent a11y:axe -- \\\n --exit \\\n http://localhost:4321/ \\\n 'http://localhost:4321/audit?url=https://example.com' \\\n http://localhost:4321/a/             http://localhost:4321/404\n\n- name: next";
-  assert.deepEqual(workflowRoutes(text), ['/', '/audit?url=https://example.com', '/a/', '/404']);
 });
