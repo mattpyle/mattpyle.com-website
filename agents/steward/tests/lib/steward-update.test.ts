@@ -262,3 +262,21 @@ test('a fresh install right after the shim installed goes on without a reinstall
   const result = await prepareUpdate({ force: false }, h.deps);
   assert.equal(result.reinstallReason, null);
 });
+
+test('the replay check runs after the pull and before the worker is stopped', async () => {
+  const h = harness();
+  h.deps.replayCheck = async () => void h.calls.push('replayCheck');
+  await prepareUpdate({ force: true }, h.deps);
+  assert.deepEqual(h.calls, ['pull', 'replayCheck', 'killOrphans']);
+});
+
+test('a replay check that throws is logged and the update still restarts the worker', async () => {
+  const h = harness();
+  h.deps.replayCheck = async () => {
+    throw new Error('bundle failed');
+  };
+  const result = await prepareUpdate({ force: true }, h.deps);
+  assert.deepEqual(h.calls, ['pull', 'killOrphans']);
+  assert.equal(result.to, NEW);
+  assert.ok(h.logs.some((line) => line.includes('replay check could not run: bundle failed')));
+});

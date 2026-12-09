@@ -59,6 +59,7 @@ export interface UpdateDeps {
   killOrphans(): Promise<number>;
   installedByShim: boolean;
   installStaleReason(): Promise<string | null>;
+  replayCheck?(): Promise<void>;
   log(line: string): void;
 }
 
@@ -152,6 +153,14 @@ export async function prepareUpdate(options: UpdateOptions, deps: UpdateDeps): P
     );
   }
   const to = await mustGit(deps, ['rev-parse', 'HEAD']);
+
+  if (deps.replayCheck) {
+    try {
+      await deps.replayCheck();
+    } catch (err) {
+      deps.log(`replay check could not run: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  }
 
   const killed = await deps.killOrphans();
   deps.log(killed === 0 ? 'no running stack to stop' : `stopped ${killed} process tree(s)`);
