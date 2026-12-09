@@ -1,0 +1,26 @@
+name: Install dependencies
+description: Restores node_modules on a lockfile and Chrome hit, and runs npm ci on a miss.
+
+runs:
+  using: composite
+  steps:
+    - name: Read the runner's Chrome version
+      id: chrome
+      shell: bash
+      run: echo "version=$(google-chrome-stable --version | awk '{print $NF}')" >> "$GITHUB_OUTPUT"
+
+    - name: Restore node_modules
+      id: modules
+      uses: actions/cache@v6
+      with:
+        path: |
+          node_modules
+          agents/*/node_modules
+        key: node-modules-${{ runner.os }}-node24-chrome-${{ steps.chrome.outputs.version }}-${{ hashFiles('package-lock.json') }}
+
+    - name: Install dependencies
+      if: steps.modules.outputs.cache-hit != 'true'
+      shell: bash
+      env:
+        DETECT_CHROMEDRIVER_VERSION: 'true'
+      run: npm ci
