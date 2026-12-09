@@ -61,3 +61,12 @@ for (const appearance of ['modern', 'retro']) {
     });
   }
 }
+
+test('audit: a parameter the page does not read answers 308 to the canonical URL', async ({ request }) => {
+  const redirected = await request.get('/audit/?url=https://example.com&n=1', { maxRedirects: 0 });
+  expect(redirected.status()).toBe(308);
+  const location = redirected.headers()['location'];
+  expect(location).toBe('/audit/?url=https%3A%2F%2Fexample.com');
+  const canonical = await request.get(location, { maxRedirects: 0 });
+  expect(canonical.status()).toBe(200);
+});

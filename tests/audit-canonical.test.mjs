@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import test from 'node:test';
 
 import { canonicalAuditRedirect } from '../src/lib/audit-canonical.mjs';
@@ -61,12 +60,4 @@ test('/audit.md renders a canonical request as before', async () => {
     assert.equal(response.status, 200, query);
     assert.match(response.headers.get('Content-Type'), /text\/markdown/);
   }
-});
-
-test('the page redirects through the same helper before it reads the store', () => {
-  const source = readFileSync(new URL('../src/pages/audit.astro', import.meta.url), 'utf8');
-  const redirect = source.indexOf('Astro.redirect(canonical, 308)');
-  assert.ok(redirect > 0);
-  assert.ok(source.indexOf('canonicalAuditRedirect(Astro.url)') > 0);
-  assert.ok(redirect < source.indexOf("Astro.url.searchParams.get('url')"));
 });
