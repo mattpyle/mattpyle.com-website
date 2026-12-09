@@ -1,6 +1,5 @@
 export const SELECTION_PROPERTIES = ['background-color', 'color', 'text-shadow'];
 
-// hazard: leave box sizes and grid tracks out of this set; components set them on purpose.
 const RESOLVED_GEOMETRY_PROPERTIES = new Set([
   'top',
   'right',

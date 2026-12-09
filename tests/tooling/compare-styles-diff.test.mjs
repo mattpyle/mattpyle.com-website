@@ -330,3 +330,31 @@ test('height and block-size share a line only when their differences are identic
     `${prefix}height: +4px to +8px (x2)`,
   ]);
 });
+
+test('a box size and a grid track are reported as differences, a resolved position as geometry', () => {
+  const names = ['width', 'height', 'grid-template-columns', 'top'];
+  const element = (values) => ({
+    ...node('p'),
+    resting: values,
+  });
+  const snapshot = (values) => ({
+    propNames: names,
+    pseudoPropNames: names,
+    tree: node('html', { children: [node('body', { children: [element(values)] })] }),
+  });
+  const found = diffTrees(
+    snapshot(['10px', '10px', '1fr', '0px']),
+    snapshot(['20px', '20px', '2fr', '5px']),
+    { route: '/', appearance: 'modern', width: 390 },
+  );
+
+  assert.deepEqual(
+    found.map((d) => [d.property, d.isGeometry]),
+    [
+      ['width', false],
+      ['height', false],
+      ['grid-template-columns', false],
+      ['top', true],
+    ],
+  );
+});

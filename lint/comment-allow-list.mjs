@@ -65,7 +65,6 @@ export const HAZARDS = [
   'hazard: implement a keyword in validate() before you list it here; a listed one no longer throws.',
   'hazard: centre the mark on its ink; centred on font metrics, it sits visibly low.',
   "hazard: skip a wrapper with the element's own tag and classes; it is more likely that element with a new child.",
-  'hazard: leave box sizes and grid tracks out of this set; components set them on purpose.',
 ];
 
 const PREFIXES = ['platform:', '@ts-', 'page-load-exempt:'];
