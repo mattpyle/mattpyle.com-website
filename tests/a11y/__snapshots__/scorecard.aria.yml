@@ -3,7 +3,6 @@
 - banner:
   - link "Matt Pyle — home, mp":
     - /url: /
-    - text: mp/
   - navigation "Main navigation":
     - link "writing":
       - /url: /writing/
@@ -17,37 +16,31 @@
       - /url: /about/
 - main:
   - heading "Scorecard" [level=1]
-  - paragraph: This site's own scores, measured nightly.
+  - paragraph
   - region "Latest run":
     - heading "Latest run" [level=2]
-    - paragraph: ·
+    - paragraph
     - text: /\d+ Accessibility \d+ Performance \d+ SEO \d+\/\d+ Agentic browsing/
-    - paragraph: ·
+    - paragraph
     - paragraph:
-      - text: Agent traffic moved to
       - link "/activity":
         - /url: /activity/
-      - text: .
   - region "Previous runs":
     - heading "Previous runs" [level=2]
-    - paragraph: Measured every night. Every scheduled run is logged. A manual run is logged only when a score moves enough to matter or the last log is over a week old.
+    - paragraph
     - list:
       - listitem:
-        - time: ·
+        - time
         - text: /\d+ of \d+ ·/
   - region "How this gets here":
     - heading "How this gets here" [level=2]
     - paragraph:
-      - text: A
       - link "Temporal (opens in a new tab)":
         - /url: https://temporal.io
-      - text: workflow runs nightly, auditing every page for technical SEO, performance, accessibility, and agentic browsing standards.
-    - text: The same numbers, as data
     - link "scorecard.json":
       - /url: /scorecard.json
 - contentinfo:
-  - text: Matt Pyle
-  - paragraph: Growth at Temporal. Writing about accessibility, agents, and the parts of the web that are about to get weird.
+  - paragraph
   - navigation "Footer":
     - link "rss":
       - /url: /rss.xml
@@ -64,5 +57,4 @@
     - link "webmcp":
       - /url: /webmcp/
     - button "Switch to retro mode"
-  - text: "if (agent) goto /webmcp else { coffee(); read('/writing'); } robots.txt says yes. The cat abstained."
 - status

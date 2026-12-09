@@ -3,7 +3,6 @@
 - banner:
   - link "Matt Pyle — home, mp":
     - /url: /
-    - text: mp/
   - navigation "Main navigation":
     - link "writing":
       - /url: /writing/
@@ -17,10 +16,9 @@
       - /url: /about/
 - main:
   - heading "Changelog" [level=1]
-  - paragraph: What has shipped on this site — launches, features, and the occasional experiment.
+  - paragraph
   - text: /\d+ entries, latest/
   - time: /\d{2} \w{3} \d{4}/
-  - text: .
   - link "rss.xml":
     - /url: /changelog/rss.xml
   - link "changelog.md":
@@ -34,16 +32,14 @@
       - radio "content"
       - radio "infra"
       - radio "experiment"
-    - paragraph: ·
+    - paragraph
     - text: /\d+/
     - link "· · · · ·":
       - /url: "#"
-      - time: ·
-      - text: ""
+      - time
   - navigation "Changelog pagination": /showing \d+ of \d+/
 - contentinfo:
-  - text: Matt Pyle
-  - paragraph: Growth at Temporal. Writing about accessibility, agents, and the parts of the web that are about to get weird.
+  - paragraph
   - navigation "Footer":
     - link "rss":
       - /url: /rss.xml
@@ -60,5 +56,4 @@
     - link "webmcp":
       - /url: /webmcp/
     - button "Switch to retro mode"
-  - text: "if (agent) goto /webmcp else { coffee(); read('/writing'); } robots.txt says yes. The cat abstained."
 - status

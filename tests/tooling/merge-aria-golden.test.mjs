@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { mergeAriaGolden } from '../../scripts/lib/merge-aria-golden.mjs';
+import { mergeAriaGolden, stripCopy } from '../../scripts/lib/merge-aria-golden.mjs';
 
 const doc = (...lines) => lines.join('\n');
 
@@ -9,10 +9,15 @@ test('a golden whose page did not change comes back as the same string, CRLF inc
   const golden = [
     '- main:',
     '  - time: /\\d+ [A-Z][a-z]{2} \\d+/',
-    '  - code: "/llms.txt"',
+    '  - code',
     '  - button "Switch to retro mode"',
   ].join('\r\n');
-  const tree = doc('- main:', '  - time: 13 Jul 2026', '  - code: /llms.txt', '  - button "Switch to retro mode": Retro mode');
+  const tree = doc(
+    '- main:',
+    '  - time: 13 Jul 2026',
+    '  - code: /llms.txt',
+    '  - button "Switch to retro mode": Retro mode',
+  );
 
   const result = mergeAriaGolden(golden, tree);
 
@@ -22,12 +27,11 @@ test('a golden whose page did not change comes back as the same string, CRLF inc
   assert.deepEqual(result.removed, []);
 });
 
-test('each outcome: kept pattern, kept plain line, changed number, added, removed and re-indented', () => {
+test('each outcome: kept pattern, bare copy, added and removed structure, and re-indented', () => {
   const golden = doc(
     '- main:',
     '  - text: /\\d+ min read updated/',
     '  - heading "Contents" [level=2]',
-    '  - definition: "4"',
     '  - paragraph: Gone from the page',
     '  - link "view markdown":',
     '    - /url: /post.md',
@@ -36,7 +40,6 @@ test('each outcome: kept pattern, kept plain line, changed number, added, remove
     '- main:',
     '  - text: 9 min read updated',
     '  - heading "Contents" [level=2]',
-    '  - definition: "2"',
     '  - paragraph: New on the page',
     '  - list:',
     '    - listitem:',
@@ -52,32 +55,110 @@ test('each outcome: kept pattern, kept plain line, changed number, added, remove
       '- main:',
       '  - text: /\\d+ min read updated/',
       '  - heading "Contents" [level=2]',
-      '  - definition: "2"',
-      '  - paragraph: New on the page',
+      '  - paragraph',
       '  - list:',
       '    - listitem:',
       '      - link "view markdown":',
       '        - /url: /post.md',
     ),
   );
-  assert.deepEqual(result.removed, ['- definition: "4"', '- paragraph: Gone from the page']);
-  assert.deepEqual(result.added, ['- definition: "2"', '- paragraph: New on the page', '- list:', '- listitem:']);
+  assert.deepEqual(result.removed, ['- paragraph: Gone from the page']);
+  assert.deepEqual(result.added, ['- paragraph', '- list:', '- listitem:']);
 });
 
-test('7 of 15 against 5 of 15: a changed number is rewritten, never kept', () => {
-  const result = mergeAriaGolden('- paragraph: 7 of 15 checks passed', '- paragraph: 5 of 15 checks passed');
+test('copy on a page is not written: a paragraph, text, a cell name and a row name go bare', () => {
+  const tree = doc(
+    '- main:',
+    '  - paragraph: New sentence.',
+    '  - text: loose words',
+    '  - table:',
+    '    - row "Tier Fast":',
+    '      - rowheader "Tier"',
+    '      - cell "Fast"',
+  );
 
-  assert.equal(result.text, '- paragraph: 5 of 15 checks passed');
-  assert.equal(result.changed, true);
+  const result = mergeAriaGolden('- main', tree);
+
+  assert.equal(
+    result.text,
+    doc('- main:', '  - paragraph', '  - table:', '    - row:', '      - rowheader "Tier"', '      - cell'),
+  );
 });
 
-test('a pattern that no longer matches is rewritten as the page text, not as a new pattern', () => {
+test('a golden that holds copy is rewritten bare, so the next update cannot keep the copy', () => {
+  const golden = doc('- main:', '  - paragraph: Old words.', '  - listitem: One');
+  const tree = doc('- main:', '  - paragraph: New words.', '  - listitem: Two');
+
+  const first = mergeAriaGolden(golden, tree);
+
+  assert.equal(first.text, doc('- main:', '  - paragraph', '  - listitem'));
+  assert.equal(mergeAriaGolden(first.text, tree).changed, false);
+});
+
+test('a rewritten sentence in a paragraph leaves the golden as it was', () => {
+  const golden = doc('- main:', '  - paragraph', '  - paragraph:', '    - link "A":', '      - /url: /a');
+  const tree = doc(
+    '- main:',
+    '  - paragraph: Reworded.',
+    '  - paragraph:',
+    '    - text: Before',
+    '    - link "A":',
+    '      - /url: /a',
+    '    - text: after',
+  );
+
+  assert.equal(mergeAriaGolden(golden, tree).changed, false);
+});
+
+test('names and values that hold structure stay: heading, link, button, region, headers and terms', () => {
+  const tree = doc(
+    '- region "Tiers":',
+    '  - heading "Tiers" [level=2]',
+    '  - term: Spec status',
+    '  - link "Docs":',
+    '    - /url: /docs',
+    '  - button "Run"',
+    '  - columnheader "Cap"',
+    '  - rowheader "Tier"',
+  );
+
+  assert.equal(stripCopy(tree, true), tree);
+});
+
+test('a pattern on a copy role passes through stripCopy as written', () => {
+  const golden = doc(
+    '- text: /\\d+ min read/',
+    '- time: /\\d+ \\w+ \\d+/',
+    '- table:',
+    '  - row /Fast Per caller \\d+/:',
+    '    - cell /\\d+/',
+  );
+
+  assert.equal(stripCopy(golden), golden);
+});
+
+test('a parent whose children were all copy loses its colon', () => {
+  assert.equal(stripCopy(doc('- listitem:', '  - text: only words')), '- listitem');
+  assert.equal(
+    stripCopy(doc('- paragraph:', '  - text: before', '  - link "A":', '    - /url: /a')),
+    doc('- paragraph:', '  - link "A":', '    - /url: /a'),
+  );
+});
+
+test('7 of 15 against 5 of 15 in a paragraph is not a change', () => {
+  const result = mergeAriaGolden('- paragraph', '- paragraph: 5 of 15 checks passed');
+
+  assert.equal(result.text, '- paragraph');
+  assert.equal(result.changed, false);
+});
+
+test('a pattern that no longer matches is dropped, and its copy is not written back', () => {
   const golden = doc('- paragraph: /\\d+ checks/', "- 'row /Fast Per caller \\d+ One hour/':", '  - cell /\\d+/');
-  const tree = doc('- paragraph: no checks', "- 'row \"Fast Per team: 10 One hour\"':", '  - cell "10"');
+  const tree = doc('- paragraph: no checks', '- \'row "Fast Per team: 10 One hour"\':', '  - cell "10"');
 
   const result = mergeAriaGolden(golden, tree);
 
-  assert.equal(result.text, doc('- paragraph: no checks', "- 'row \"Fast Per team: 10 One hour\"':", '  - cell /\\d+/'));
+  assert.equal(result.text, doc('- paragraph', '- row:', '  - cell /\\d+/'));
 });
 
 test('a pattern in a name, and one inside a quoted YAML value, are kept', () => {
@@ -96,7 +177,7 @@ test('lines kept under a looser form are counted and left as they are', () => {
 
   const result = mergeAriaGolden(golden, tree);
 
-  assert.equal(result.text, golden);
+  assert.equal(result.text, '- button "Retro"');
   assert.deepEqual(result.loose, { omittedPart: 0, noValue: 1, emptyText: 1 });
 });
 
@@ -117,9 +198,9 @@ test('a name or an attribute the page lost or changed is a change', () => {
 });
 
 test('a written value that Playwright reads as a pattern is reported', () => {
-  const result = mergeAriaGolden('- main', doc('- main', '- code: /v1/', '- /url: /post.md'));
+  const result = mergeAriaGolden('- main', doc('- main', '- term: /v1/', '- /url: /post.md'));
 
-  assert.deepEqual(result.slashed, ['- code: /v1/']);
+  assert.deepEqual(result.slashed, ['- term: /v1/']);
 });
 
 test('a new name that looks like a pattern is written quoted, and the next run keeps it', () => {

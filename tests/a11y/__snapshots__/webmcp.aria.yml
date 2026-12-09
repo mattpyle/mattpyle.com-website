@@ -3,7 +3,6 @@
 - banner:
   - link "Matt Pyle — home, mp":
     - /url: /
-    - text: mp/
   - navigation "Main navigation":
     - link "writing":
       - /url: /writing/
@@ -17,8 +16,7 @@
       - /url: /about/
 - main:
   - heading "WebMCP" [level=1]
-  - paragraph: Six typed tools this page hands to an agent, and what they return.
-  - text: The same tools, as data
+  - paragraph
   - link "webmcp/tools.json":
     - /url: /webmcp/tools.json
   - link "webmcp/index.json":
@@ -27,103 +25,73 @@
     - heading "Where the standard stands today" [level=2]
     - term: Spec status
     - definition:
-      - text: A
       - link "Draft Community Group Report":
         - /url: https://webmachinelearning.github.io/webmcp/
-      - text: of the W3C Web Machine Learning Community Group.
     - term: Browser support
     - definition:
-      - text: An
       - link "origin trial in Chrome":
         - /url: https://developer.chrome.com/docs/ai/webmcp
       - text: /from version \d+\. No other engine implements it\./
     - term: This site's token
     - definition:
-      - text: Expires
       - time: /\d+ \w+ \d+/
-      - text: . After that Chrome ignores it and the tools stop registering.
     - term: Discovery
-    - definition: Registration is the JavaScript API alone. The JSON endpoints here are this site's own convention.
+    - definition
   - region "What WebMCP is":
     - heading "What WebMCP is" [level=2]
     - paragraph:
-      - text: "An agent driving an ordinary web page has to infer everything: which element is the search box, what a button does, whether a click worked. WebMCP replaces the inference with a contract. A page calls"
-      - code: registerTool
-      - text: with a name, a description, and a JSON Schema for its inputs; the agent gets a function it can call and a return value it can parse. The same shape the Model Context Protocol gives a server-side tool, running in the page, with the page's own data and the visitor's own session.
+      - code
     - paragraph:
-      - text: Registration is feature-detected and additive. In a browser with no
-      - code: modelContext
-      - text: — which today is every browser except Chrome with the trial — the code returns immediately, writes no DOM and reads no layout. Remove the tools and the site is byte-for-byte what it was.
+      - code
   - region "The tool catalog":
     - heading "The tool catalog" [level=2]
     - article:
       - heading "describe_site" [level=3]
-      - text: read 1 of 6
-      - paragraph: "Describe mattpyle.com: who the author is, what the site is, and which sections it has. Call this first for context about the site you're on."
-      - text: Returns
-      - paragraph: An object with person, site, and sections.
-      - paragraph: How an agent calls it
+      - paragraph
+      - paragraph
+      - paragraph
       - button "Copy describe_site snippet"
-      - code: "const tool = (await document.modelContext.getTools()).find(t => t.name === 'describe_site'); await document.modelContext.executeTool(tool, {});"
-      - paragraph: No inputs. Call it as-is.
+      - code
+      - paragraph
       - button "Run describe_site"
       - paragraph:
-        - text: Output
-        - status: not run yet
+        - status
       - region "Output from describe_site": // Nothing has been called yet.
     - status
   - region "Declared on a page":
     - heading "Declared on a page" [level=2]
     - paragraph:
-      - text: These are not registered in script. They are forms this site already had, carrying
-      - code: toolname
-      - text: and
-      - code: tooldescription
-      - text: attributes, and Chrome builds the tool — input schema included — from the form's own controls when it parses the page. So the tool an agent calls and the form a visitor fills in are the same thing, and each one exists only while its page is open.
+      - code
+      - code
     - term:
-      - text: run_audit
       - link "/audit/":
         - /url: /audit/
-    - definition: The same form a visitor uses, running the same audit through the same rate limiter and the same 45-second budget as this site's /mcp and /a2a surfaces. It fetches the address given, about a dozen requests, obeying that site's robots.txt.
+    - definition
   - region "How an agent uses them":
     - heading "How an agent uses them" [level=2]
     - paragraph:
-      - text: Every page registers the tools on
-      - code: document.modelContext
-      - text: as it loads, including after a client-side navigation. An agent in the browser discovers them there and invokes one by name. Nothing is exposed over the network, there is no endpoint and no authentication — the tools live in the page you already have open.
+      - code
     - paragraph:
-      - text: Arguments go over as a plain
-      - strong: object
-      - text: ". Chrome changed this in M155: earlier versions took a JSON string, and from M155 a string is rejected with a"
-      - code: TypeError
-      - text: . Results come back as a JSON string.
+      - strong
+      - code
     - paragraph:
-      - text: "Chrome does not enforce the declared input schema, so every handler validates its own inputs: clamping"
-      - code: limit
-      - text: ", rejecting a blank query, falling back to modern for an unknown mode, trimming an over-long guest-book entry to the limits the visible form enforces."
+      - code
   - region "Testing them yourself":
     - heading "Testing them yourself" [level=2]
-    - paragraph: The run controls above work in any browser with no setup, because they call the handler directly. What they do not exercise is the protocol.
+    - paragraph
     - paragraph:
       - text: "/For that: Chrome \\d+ or later with the WebMCP origin trial,/"
-      - code: chrome://flags/#enable-webmcp-testing
-      - text: ", and a client on the agent side — the Model Context Tool Inspector extension is the straightforward one."
+      - code
     - paragraph:
       - text: /All six tools have been driven that way on Chrome \d+\.\d+\.\d+\.\d+, on/
       - time: /\d+ \w+ \d+/
-      - text: ", against this production site. The read tools returned what the page renders,"
-      - code: set_appearance
-      - text: flipped that browser's view, and
-      - code: sign_guestbook
-      - text: wrote an entry that appeared while the guest book was open, badged as agent-written.
+      - code
+      - code
     - paragraph:
-      - text: To do the same on a site you own, read
       - link "how to implement WebMCP on a website":
         - /url: /writing/how-to-implement-webmcp-on-a-website/
-      - text: . The code behind all six tools is in
       - link "this site's repository":
         - /url: https://github.com/mattpyle/mattpyle.com-website
-      - text: .
   - region "Machine-readable resources":
     - heading "Machine-readable resources" [level=2]
     - 'link "/webmcp/tools.json The tool manifest: names, descriptions, input schemas, and an example call for each. Generated from the real tool objects at build time."':
@@ -137,8 +105,7 @@
     - link "/agents.md How to read and cite this site, including what not to assume.":
       - /url: /agents.md
 - contentinfo:
-  - text: Matt Pyle
-  - paragraph: Growth at Temporal. Writing about accessibility, agents, and the parts of the web that are about to get weird.
+  - paragraph
   - navigation "Footer":
     - link "rss":
       - /url: /rss.xml
@@ -155,5 +122,4 @@
     - link "webmcp":
       - /url: /webmcp/
     - button "Switch to retro mode"
-  - text: "if (agent) goto /webmcp else { coffee(); read('/writing'); } robots.txt says yes. The cat abstained."
 - status
