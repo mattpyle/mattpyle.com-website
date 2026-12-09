@@ -71,10 +71,9 @@ export type { RecheckFindingsInput, RecheckFindingsResult } from '../lib/finding
  * is missed, the last attempt is at most about 25 hours old and reads as
  * `watching`. The next day's recheck reports it, about a day after the miss.
  *
- * **Replay.** It began as a new workflow type, with no marker. Its one
- * `patched` marker, {@link RECHECK_OWNER_BY_ID_PATCH}, moved the open-run test
- * from a visibility list to a lookup by ID; the `determinism:` lines below it
- * name the histories that lack it and the fixtures.
+ * **Replay.** One `patched` marker, {@link RECHECK_OWNER_BY_ID_PATCH}: the
+ * open-run test is a lookup by ID, not a visibility list. The `determinism:`
+ * lines below it name the histories that lack it and the fixtures.
  *
  * **Health.** Every run pings `findings-recheck:<site>`, so a recheck
  * that stops running goes late at the alerting service (period 1 day, grace 1
