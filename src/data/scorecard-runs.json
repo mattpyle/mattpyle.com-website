@@ -1,5 +1,58 @@
 [
   {
+    "iso": "2026-12-09",
+    "timestamp": "2026-12-09T03:51:16-07:00",
+    "scope": "136 live pages",
+    "tools": [
+      "Lighthouse 13.7",
+      "axe-core 4.12"
+    ],
+    "entry": "Nightly · automated",
+    "commentary": "Accessibility moved from Pass to Fail; Accessibility: 100/100, 6 axe violations across 136 tested pages (Fail).",
+    "metrics": [
+      {
+        "name": "Accessibility",
+        "value": "100",
+        "maximum": "100",
+        "status": "Fail",
+        "description": "6 axe violations across 136 tested pages."
+      },
+      {
+        "name": "Performance",
+        "value": "99",
+        "maximum": "100",
+        "status": "Pass",
+        "description": "The lowest Lighthouse performance score across 136 tested pages."
+      },
+      {
+        "name": "SEO",
+        "value": "100",
+        "maximum": "100",
+        "status": "Pass",
+        "description": "The lowest Lighthouse SEO score across 136 tested pages."
+      },
+      {
+        "name": "Agentic Browsing",
+        "value": "6",
+        "maximum": "6",
+        "status": "Pass",
+        "description": "6 of 6 agent checks pass: accessibility tree, WebMCP, layout stability, llms.txt, AI catalog, WebMCP form coverage."
+      }
+    ],
+    "readingBudget": {
+      "pages": 136,
+      "text": {
+        "lowest": 49,
+        "url": "https://www.mattpyle.com/writing/"
+      },
+      "markdown": {
+        "lowest": 52,
+        "url": "https://www.mattpyle.com/changelog/public-scorecard/"
+      }
+    },
+    "id": "2026-12-09"
+  },
+  {
     "iso": "2026-12-08",
     "timestamp": "2026-12-08T03:49:54-07:00",
     "scope": "135 live pages",
