@@ -1,37 +1,4 @@
 #!/usr/bin/env node
-/**
- * Run the Nu HTML Checker over every route of a served production build.
- *
- * Nu is the engine behind validator.w3.org, so "zero errors here" is the same claim the W3C
- * service makes. It runs against a *served* build rather than against `dist/client` on its own
- * for two reasons: the dev server renders differently from a production build (CLAUDE.md), and
- * /activity has no file in `dist/client` at all — it renders per request, so the only way to
- * validate the markup it actually ships is to ask a server for it. (/scorecard held that role
- * until 2026-08-22, when the two pages split and it went back to prerendered.)
- *
- * Advisory, in the same spirit as spellcheck and the accessibility guard: never in the `build`
- * chain, red on a PR, deploys proceed. Malformed HTML degrades the accessibility tree that agents
- * read, which is why it is checked at all; it is not a reason to block a deploy.
- *
- * Usage:
- *   node scripts/serve-built-site.mjs --port 4321 &
- *   node scripts/validate-html.mjs [--base http://localhost:4321] [--transport jar|w3c]
- *
- * TWO TRANSPORTS, ONE ENGINE. Nu ships as a Java jar (`vnu-jar`, a devDependency here) and as the
- * public service at validator.w3.org, which runs the same checker. The jar is the default and the
- * one CI uses: it is pinned, offline, and fast enough to run every route in one JVM. The `w3c`
- * transport POSTs each document to the public service instead, and exists because a machine
- * without a JRE — Matt's, at the time of writing — would otherwise have no way to run this
- * locally at all. It is chosen automatically when `java` is absent. Both return Nu's own JSON
- * message format, so everything downstream of the transport is shared.
- *
- * Errors fail the run. Warnings and info messages are printed and do not, because Nu's warnings
- * are style advice as often as they are defects. One is left deliberately and is expected on every
- * run: `The "list" role is unnecessary for element "ul"/"ol"`, 23 of them. Nu is right about the
- * spec and wrong about the browsers — Safari drops list semantics from a list styled
- * `list-style: none`, so VoiceOver stops announcing "list, 5 items", and `role="list"` restores
- * it. The site styles every list that way. A warning that is not that one is worth reading.
- */
 
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -54,71 +21,28 @@ function flag(name, fallback) {
 const base = flag('base', 'http://localhost:4321').replace(/\/$/, '');
 const W3C_ENDPOINT = 'https://validator.w3.org/nu/?out=json';
 
-/** The User-Agent the public service sees, so an operator reading their logs knows who called. */
 const W3C_USER_AGENT = 'mattpyle-com-html-validity (+https://www.mattpyle.com/)';
 
-/**
- * Messages this check does not report, each with the reason it is not a defect here.
- *
- * A suppression list is how a validity gate stops being a gate, so it stays short, each entry is
- * a narrow literal match rather than a category, and each one says what would have to change for
- * the entry to go away. Anything not listed here is a finding.
- */
 const EXCEPTIONS = [
   {
     id: 'origin-trial',
-    // The WebMCP origin trial. Chrome's documented way to enrol a page is
-    // `<meta http-equiv="origin-trial" content="…">`, and `origin-trial` is not a pragma directive
-    // in the HTML spec's registry, so Nu is right and the tag is intentional anyway. The
-    // alternative — Chrome's `Origin-Trial:` response header — would have to be set twice, in
-    // vercel.json for the prerendered pages and in Astro for the on-demand render, which is
-    // exactly the split that made the CSP a documented trap in this repo. Goes away when the
-    // trial expires (2027-03-30, ORIGIN_TRIAL_EXPIRY in src/data/webmcp-catalog.mjs) and the
-    // `<meta>` is deleted from src/layouts/Layout.astro.
     matches: (m) => m.message.includes('Bad value “origin-trial” for attribute “http-equiv”'),
     why: 'the WebMCP origin trial token, which Chrome only accepts in this shape',
   },
   {
     id: 'detached-csp',
-    // Nu evaluates a page's `<meta>` CSP against the resources the page references. The site's
-    // policy is `script-src 'self' <hashes>`, and `'self'` cannot resolve for a document Nu was
-    // handed rather than fetched — POSTed to validator.w3.org it has no URL at all, and read off
-    // disk by the jar its origin is a `file:` URL. Every one of these messages is Nu reporting
-    // that it does not know where the document came from. The policy's real enforcement is
-    // covered by scripts/validate-csp-hashes.mjs, which re-hashes the built bytes.
     matches: (m) => /violates Content Security Policy \(meta tag\)/.test(m.message),
     why: 'Nu cannot resolve “self” for a document it did not fetch from an origin',
   },
   {
     id: 'webmcp-declarative',
-    // The three declarative WebMCP attributes on /audit's address form. They are how a page
-    // declares a tool in markup rather than registering it in script, and they are not in the HTML
-    // standard, so Nu is right — the same way it is right about `origin-trial` above, and for the
-    // same underlying reason: this site ships a browser capability that has no spec-blessed
-    // spelling yet.
-    //
-    // MEASURED BEFORE IT WAS SUPPRESSED, which is the bar an exception here has to clear. Chrome
-    // 152.0.7977.76, against production on 2026-09-06: the attributes register a real tool, Chrome
-    // builds its input schema from the form's own controls, and a form without `toolname`
-    // registers nothing. So this is three attributes doing work, not three attributes left in a
-    // template.
-    //
-    // The alternative is registering the tool in script instead. That is worse here, and the
-    // reason is the point of the whole thing: the declarative form makes the tool an agent calls
-    // and the form a person fills in the same object, so they cannot drift, and Chrome derives the
-    // schema from the accessible, validated markup rather than from a second hand-written copy of
-    // it. Swapping to script to satisfy a validator would trade the property for the ticked box.
-    //
-    // Narrow on purpose: the attribute names, not "unknown attributes on a form". Goes away when
-    // WebMCP's declarative attributes are standardised and Nu learns them, or when this site stops
-    // declaring the tool.
     matches: (m) =>
       /Attribute “(toolname|tooldescription|toolparamdescription)” not allowed on element/.test(m.message),
     why: 'the declarative WebMCP attributes, which have no spec-blessed spelling yet',
   },
 ];
 
-/** @returns {{ id: string, why: string } | undefined} the exception covering this message, if any */
+/** @returns {{ id: string, why: string } | undefined} */
 function exceptionFor(message) {
   return EXCEPTIONS.find((exception) => exception.matches(message));
 }
@@ -131,26 +55,15 @@ async function fetchDocument(path) {
   return await res.text();
 }
 
-/** Is there a JRE on PATH? The jar transport needs one; the fallback exists because often there is not. */
 function hasJava() {
   const probe = spawnSync('java', ['-version'], { stdio: 'ignore' });
   return probe.status === 0;
 }
 
-/**
- * Validate every document in one JVM.
- *
- * Nu takes a directory and checks every file in it, which matters: a JVM start costs about a
- * second, and paying that per route would make a full run slower than the build it is checking.
- * The fetched bodies are written to a temp tree whose relative paths mirror the routes, so a
- * message's file URL maps straight back to the route it came from.
- */
 function validateWithJar(documents) {
   const require = createRequire(import.meta.url);
   let jarPath;
   try {
-    // vnu-jar's module export is the absolute path to the jar it ships — as a boxed String
-    // carrying extra properties, which child_process rejects, hence the coercion.
     jarPath = String(require('vnu-jar'));
   } catch {
     throw new Error('vnu-jar is not installed. Run `npm ci`, or pass --transport w3c.');
@@ -173,7 +86,7 @@ function validateWithJar(documents) {
       { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 },
     );
     if (run.error) throw run.error;
-    // Nu writes its JSON report to stderr, not stdout.
+    // platform: Nu writes its JSON report to stderr, not stdout.
     const report = (run.stderr || run.stdout || '').trim();
     if (!report) return [];
     const parsed = JSON.parse(report);
@@ -197,20 +110,9 @@ function routeForFileUrl(url, fileToRoute) {
   return fileToRoute.get(file) ?? url;
 }
 
-/**
- * Validate each document by POSTing it to validator.w3.org.
- *
- * Sequential and unhurried on purpose: this is somebody else's free service, and a full run here
- * is around two dozen documents. Nothing about the site is sent that is not already public — every
- * route validated is a page the site serves to anyone.
- */
 async function validateWithW3C(documents) {
   const messages = [];
   for (const [path, html] of documents) {
-    // A second between documents, and a backoff on 429 — the service rate-limits, and a full run
-    // here hit it around the eighth document with no pause at all. This is the reason the jar is
-    // the default transport and the one CI uses: a check whose result depends on somebody else's
-    // rate limiter is not a check.
     let parsed;
     for (let attempt = 0; ; attempt++) {
       const res = await fetch(W3C_ENDPOINT, {
@@ -251,9 +153,6 @@ if (!existsSync(DIST)) {
   process.exit(2);
 }
 
-// `--routes /a,/b` narrows the run to named paths. For the jar that saves nothing worth having;
-// it exists for the w3c transport, whose rate limiter makes a full run of two dozen documents a
-// slow and sometimes impossible thing to repeat while iterating on one page's markup.
 const only = flag('routes', '')
   .split(',')
   .map((path) => path.trim())
