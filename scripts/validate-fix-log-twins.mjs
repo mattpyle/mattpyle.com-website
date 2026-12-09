@@ -1,11 +1,3 @@
-// Build gate for the fix log's markdown twins.
-//
-// A twin is converted from the built page, so a change to a component or to the converter can
-// quietly break what an agent reads: a table whose label row has one cell, or the rail's facts
-// as four loose paragraphs. A reader of the twin gets the page's own outline and facts, and an
-// entry's before and after in a form its parser can read. This checks one entry of each shape,
-// the first with a measure and the first with changed text, against its own frontmatter.
-
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -46,16 +38,15 @@ assert.ok(withText, 'no entry holds changed text');
   checkShared(withMeasure, markdown);
   const [m] = withMeasure.data.measures;
   const shown = (value) => (m.quoted ? `“${value}”` : value);
-  // Turndown backslash-escapes markdown characters, so compare with the escapes removed.
-  const plain = (value) => value.split(String.fromCharCode(92)).join('');
+  const withoutMarkdownEscapes = (value) => value.split(String.fromCharCode(92)).join('');
   const section = markdown.split('## Before and after')[1];
-  assert.ok(plain(section).includes(m.label), `${withMeasure.data.slug}: the label is missing from the twin`);
+  assert.ok(withoutMarkdownEscapes(section).includes(m.label), `${withMeasure.data.slug}: the label is missing from the twin`);
   const table = section.split('\n').filter((line) => line.startsWith('|'));
   assert.equal(table.length, 3, `${withMeasure.data.slug}: the measure is not a three-line table`);
   assert.equal(table[0].replace(/\s+/g, ' ').trim(), '| Before | After |');
   assert.match(table[1], /^\|\s*---\s*\|\s*---\s*\|$/);
   assert.equal(
-    plain(table[2]).replace(/\s+/g, ' ').trim(),
+    withoutMarkdownEscapes(table[2]).replace(/\s+/g, ' ').trim(),
     `| ${shown(m.before)} | ${shown(m.after)} |`,
     `${withMeasure.data.slug}: the values are not the entry's before and after`,
   );

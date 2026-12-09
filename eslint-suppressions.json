@@ -134,31 +134,6 @@
       "count": 3
     }
   },
-  "scripts/validate-ard-manifest.mjs": {
-    "comments/comment-allow-list": {
-      "count": 9
-    }
-  },
-  "scripts/validate-article-actions.mjs": {
-    "comments/comment-allow-list": {
-      "count": 6
-    }
-  },
-  "scripts/validate-fix-log-twins.mjs": {
-    "comments/comment-allow-list": {
-      "count": 8
-    }
-  },
-  "scripts/validate-llms-txt.mjs": {
-    "comments/comment-allow-list": {
-      "count": 11
-    }
-  },
-  "scripts/validate-sitemap.mjs": {
-    "comments/comment-allow-list": {
-      "count": 14
-    }
-  },
   "scripts/write-build-stamp.mjs": {
     "comments/comment-allow-list": {
       "count": 1
