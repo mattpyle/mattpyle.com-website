@@ -30,7 +30,11 @@ export const DIRECTORY_READERS = {
   'tests/lib/hosted-worker-registry.test.ts': ['src/'],
   'tests/workflows/bounded-workers.test.ts': ['tests/'],
   'tests/workflows/patch-markers.test.ts': ['src/workflows/'],
+  'tests/workflows/fixture-table.test.ts': ['tests/'],
 };
+
+export const FIXTURES_README = `${STEWARD}/tests/fixtures/histories/README.md`;
+export const FIXTURES_README_READERS = ['tests/workflows/fixture-table.test.ts', 'tests/workflows/patch-markers.test.ts'];
 
 export const SITE_FOLDERS = ['src/content/', 'src/data/'];
 export const SITE_READERS = {
@@ -166,11 +170,18 @@ function selectByGraph(input) {
   if ((input.event ?? 'pull_request') !== 'pull_request') {
     return { mode: 'all', files: [], reasons: [`the event is ${input.event}, not a pull request`] };
   }
-  const graph = selectByImports(input);
+  const readmeChanged = input.changed.some((p) => posix(p.trim()) === FIXTURES_README);
+  const graph = selectByImports({ ...input, changed: input.changed.filter((p) => posix(p.trim()) !== FIXTURES_README) });
   if (graph.mode === 'all') return graph;
   const files = new Set(graph.files);
   const reasons = [...(graph.mode === 'none' ? [] : graph.reasons), ...graph.notes];
   const paths = input.changed.map((p) => posix(p.trim())).filter(Boolean);
+  if (readmeChanged) {
+    for (const test of FIXTURES_README_READERS) {
+      files.add(test);
+      reasons.push(`${test} reads ${FIXTURES_README}`);
+    }
+  }
   for (const folder of SITE_FOLDERS) {
     const hit = paths.find((p) => p.startsWith(folder));
     if (!hit) continue;
