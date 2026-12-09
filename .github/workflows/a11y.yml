@@ -210,12 +210,15 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     # Two shards, each on its own runner: the 212 specs take 33 to 41 seconds on one, which made
-    # this the slowest of the three jobs. Playwright splits the tests between the shards, and no
-    # spec depends on another.
+    # this the slowest of the three jobs.
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2]
+        include:
+          - shard: 1
+            group: focus
+          - shard: 2
+            group: rest
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -237,7 +240,8 @@ jobs:
       - name: Run accessibility guard checks (Playwright)
         env:
           A11Y_REUSE_SERVER: '1'
-        run: npm run --silent a11y:run -- --grep-invert "@golden|@axe" --shard=${{ matrix.shard }}/2
+          A11Y_GUARD_GROUP: ${{ matrix.group }}
+        run: npm run --silent a11y:run -- --grep-invert "@golden|@axe"
 
   # The one guard check the ruleset requires. See the routing paragraph in the header. `changes` is
   # checked too: when it fails, the guard is skipped, and a skip alone would read as a pass.

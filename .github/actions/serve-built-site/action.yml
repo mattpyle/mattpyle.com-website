@@ -40,10 +40,7 @@ runs:
     # happens to be tagged "latest" on npm — which can silently drift out of
     # sync with the runner's actual Chrome version.
     - name: Install dependencies
-      shell: bash
-      env:
-        DETECT_CHROMEDRIVER_VERSION: 'true'
-      run: npm ci
+      uses: ./.github/actions/install
 
     - name: Resolve Playwright version
       if: inputs.playwright == 'true'

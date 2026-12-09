@@ -198,7 +198,7 @@ jobs:
           cache: npm
 
       - name: Install dependencies
-        run: npm ci
+        uses: ./.github/actions/install
 
       # `astro check` needs the generated types under .astro/, which `astro
       # sync` writes. `npm ci` alone does not produce them on a fresh clone.
@@ -292,7 +292,7 @@ jobs:
           cache: npm
 
       - name: Install dependencies
-        run: npm ci
+        uses: ./.github/actions/install
 
       - name: Typecheck (tsc --noEmit)
         run: npm run --silent check:steward
@@ -321,7 +321,7 @@ jobs:
           cache: npm
 
       - name: Install dependencies
-        run: npm ci
+        uses: ./.github/actions/install
 
       # `steward_tests` from the routing job is the full glob, the console glob, or
       # `select`. For `select` this runs the selection script on the changed files; its
@@ -469,7 +469,7 @@ jobs:
           cache: npm
 
       - name: Install dependencies
-        run: npm ci
+        uses: ./.github/actions/install
 
       # The tests run the agent on a local Temporal dev server with a scripted
       # model and a stub site: no model call and no site call. The dev server
