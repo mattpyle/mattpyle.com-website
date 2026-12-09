@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { test, expect } from '@playwright/test';
 import { installPageLoadCounter, gotoSettled } from './helpers/settle';
 
@@ -69,3 +70,35 @@ test('audit: a parameter the page does not read answers 308 to the canonical URL
   const canonical = await request.get(location, { maxRedirects: 0 });
   expect(canonical.status()).toBe(200);
 });
+
+type Header = { key: string; value: string };
+
+const vercelPolicy = (JSON.parse(readFileSync('vercel.json', 'utf8')).headers as { headers: Header[] }[])
+  .flatMap(entry => entry.headers)
+  .find(header => header.key === 'Content-Security-Policy')!.value;
+
+function directivesOf(policy: string): Map<string, string> {
+  return new Map(
+    policy
+      .split(';')
+      .map(directive => directive.trim())
+      .filter(Boolean)
+      .map(directive => {
+        const [name, ...values] = directive.split(/\s+/);
+        return [name, values.join(' ')] as [string, string];
+      }),
+  );
+}
+
+for (const path of ['/audit', '/activity']) {
+  test(`csp: ${path} repeats every directive the vercel.json policy sets`, async ({ request }) => {
+    const response = await request.get(path, { maxRedirects: 0 });
+    expect(response.status()).toBe(200);
+    const served = directivesOf(response.headers()['content-security-policy']);
+    const expected = directivesOf(vercelPolicy);
+    expect([...expected.keys()], 'the vercel.json policy sets no frame-ancestors').toContain('frame-ancestors');
+    for (const [name, value] of expected) {
+      expect(served.get(name), `the served policy lacks or changes ${name}`).toBe(value);
+    }
+  });
+}
