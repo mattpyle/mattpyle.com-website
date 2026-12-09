@@ -110,8 +110,8 @@ function runJar({ page = GOOD_PAGE, nuStderr } = {}) {
     writeFileSync(join(dir, 'scripts/lib/built-routes.mjs'), BUILT_ROUTES_STUB);
     writeFileSync(join(dir, 'network.mjs'), JAR_STUB);
     const jar = nuStderr === undefined ? String(createRequire(import.meta.url)('vnu-jar')) : join(dir, 'vnu.jar');
-    writeFileSync(join(dir, 'node_modules/vnu-jar/index.js'), `module.exports = ${JSON.stringify(jar)};`);
-    const env = { ...process.env, PAGE: page };
+    writeFileSync(join(dir, 'node_modules/vnu-jar/index.js'), 'module.exports = process.env.VNU_JAR;');
+    const env = { ...process.env, PAGE: page, VNU_JAR: jar };
     if (nuStderr !== undefined) env.NU_STDERR = nuStderr;
     return spawnSync(
       process.execPath,

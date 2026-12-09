@@ -29,7 +29,7 @@ function run(routes) {
       'node_modules/@mattpyle/steward/fast.mjs',
       'export const checkLlmsTxtConformance = () => ({ ok: true, violations: [], parsed: { title: "T", sections: [], links: [] } });',
     );
-    write('scripts/lib/built-routes.mjs', `export const builtRoutes = () => ${JSON.stringify(routes)};`);
+    write('scripts/lib/built-routes.mjs', 'export const builtRoutes = () => JSON.parse(process.env.ROUTES);');
     mkdirSync(join(dir, 'src/data'), { recursive: true });
     copyFileSync(join(repo, 'src/data/site-origin.mjs'), join(dir, 'src/data/site-origin.mjs'));
     copyFileSync(join(repo, SCRIPT), join(dir, SCRIPT));
@@ -37,10 +37,11 @@ function run(routes) {
       'network.mjs',
       `globalThis.fetch = async (url) => String(url).endsWith('/llms.txt')
   ? new Response('# T', { headers: { 'content-type': 'text/plain' } })
-  : new Response(${JSON.stringify(PAGE)});`,
+  : new Response(process.env.PAGE);`,
     );
     return spawnSync(process.execPath, ['--import', pathToFileURL(join(dir, 'network.mjs')).href, join(dir, SCRIPT)], {
       encoding: 'utf8',
+      env: { ...process.env, PAGE, ROUTES: JSON.stringify(routes) },
     });
   } finally {
     rmSync(dir, { recursive: true, force: true });
