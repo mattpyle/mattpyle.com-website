@@ -13,6 +13,7 @@ const SCRIPTS = [
   'scripts/record-build-inputs.mjs',
   'scripts/write-build-stamp.mjs',
   'scripts/lib/build-inputs.mjs',
+  'scripts/lib/render-entry.mjs',
 ];
 
 const FAKE_NPM = `
@@ -23,8 +24,9 @@ const node = (script) => spawnSync(process.execPath, [script], { stdio: 'inherit
 
 node('scripts/record-build-inputs.mjs');
 if (process.env.EDIT_DURING_BUILD) appendFileSync('src/page.astro', 'edited during the build\\n');
-mkdirSync('.vercel/output/functions/_render.func/dist/server', { recursive: true });
-writeFileSync('.vercel/output/functions/_render.func/dist/server/entry.mjs', '');
+mkdirSync('.vercel/output/functions/_render.func', { recursive: true });
+writeFileSync('.vercel/output/functions/_render.func/.vc-config.json', '{"handler":"entry.mjs"}');
+writeFileSync('.vercel/output/functions/_render.func/entry.mjs', '');
 node('scripts/write-build-stamp.mjs');
 appendFileSync('node_modules/builds.log', 'built\\n');
 `;
@@ -110,6 +112,17 @@ test('builds when the build output is incomplete', (t) => {
 
   writeFileSync(join(root, 'dist/client/build-stamp.txt'), 'sha 2026-01-01T00:00:00.000Z\n');
   assert.equal(run(), true, 'a stamp with no fingerprint');
+});
+
+test('a build that leaves no render entry fails and names the path', (t) => {
+  const { root } = checkout(t);
+  mkdirSync(join(root, 'dist/client'), { recursive: true });
+  mkdirSync(join(root, '.vercel/output/functions/_render.func'), { recursive: true });
+  writeFileSync(join(root, '.vercel/output/functions/_render.func/.vc-config.json'), '{"handler":"gone.mjs"}');
+  const result = spawnSync(process.execPath, ['scripts/write-build-stamp.mjs'], { cwd: root, encoding: 'utf8' });
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /the render entry is missing: .*gone\.mjs/);
+  assert.equal(existsSync(join(root, 'dist/client/build-stamp.txt')), false);
 });
 
 test('builds again after a source edit made while the build ran', (t) => {

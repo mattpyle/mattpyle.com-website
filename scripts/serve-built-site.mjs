@@ -38,6 +38,8 @@ import { createReadStream, existsSync, readFileSync, statSync } from 'node:fs';
 import { extname, join, normalize, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
+import { RENDER_CONFIG, renderEntryPath } from './lib/render-entry.mjs';
+
 const args = process.argv.slice(2);
 
 const fixtures = args.includes('--fixtures');
@@ -55,7 +57,6 @@ function option(flag, fallback) {
 const port = Number(option('--port', option('-l', '4321')));
 const host = option('--host', '127.0.0.1');
 const root = resolve(option('--root', join('dist', 'client')));
-const renderEntry = resolve('.vercel/output/functions/_render.func/dist/server/entry.mjs');
 
 if (!existsSync(root)) {
   console.error(`serve-built-site: no build at ${root} — run \`npm run build\` first.`);
@@ -166,8 +167,8 @@ function staticFileFor(pathname) {
 let renderer;
 async function render(request) {
   if (!renderer) {
-    if (!existsSync(renderEntry)) return new Response('Not found', { status: 404 });
-    renderer = (await import(pathToFileURL(renderEntry).href)).default;
+    if (!existsSync(resolve(RENDER_CONFIG))) return new Response('Not found', { status: 404 });
+    renderer = (await import(pathToFileURL(renderEntryPath(process.cwd())).href)).default;
   }
   return renderer.fetch(request);
 }

@@ -1,10 +1,11 @@
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 
+import { renderEntryPath } from './render-entry.mjs';
+
 export const STAMP_FILE = 'dist/client/build-stamp.txt';
-const RENDER_ENTRY = '.vercel/output/functions/_render.func/dist/server/entry.mjs';
 const RECORD_FILE = 'node_modules/.cache/build-inputs';
 
 const ENV_INPUTS = ['SHOW_DRAFTS', 'VERCEL_ENV', 'VERCEL_URL'];
@@ -91,7 +92,11 @@ export function staleReason(root, env = process.env) {
   } catch {
     return 'there is no build';
   }
-  if (!existsSync(join(root, RENDER_ENTRY))) return 'the render function is missing';
+  try {
+    renderEntryPath(root);
+  } catch {
+    return 'the render function is missing';
+  }
   const built = stamp.trim().split(' ')[2];
   if (!built) return 'the build recorded no inputs';
   if (built !== fingerprint(root, env)) return 'the inputs changed since the build';

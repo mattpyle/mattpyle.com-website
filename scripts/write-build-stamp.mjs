@@ -18,6 +18,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 import { STAMP_FILE, takeRecordedInputs } from './lib/build-inputs.mjs';
+import { renderEntryPath } from './lib/render-entry.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const outFile = fileURLToPath(new URL(`../${STAMP_FILE}`, import.meta.url));
@@ -31,6 +32,8 @@ function gitSha() {
     return 'unknown';
   }
 }
+
+renderEntryPath(root);
 
 const stamp = [gitSha(), new Date().toISOString(), takeRecordedInputs(root)].filter(Boolean).join(' ');
 mkdirSync(fileURLToPath(new URL('../dist/client/', import.meta.url)), { recursive: true });
