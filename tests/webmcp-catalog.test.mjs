@@ -55,9 +55,9 @@ test('every registered tool has catalog notes, and every note has a tool', () =>
   assert.deepEqual(noteNames, toolNames, 'webmcp-catalog.mjs and webmcp-tools.mjs must name the same tools');
 });
 
-function declaredToolNames() {
+function toolDeclarations() {
   const roots = [new URL('../src/components/', import.meta.url), new URL('../src/pages/', import.meta.url)];
-  const found = new Map();
+  const found = [];
 
   const walk = (dir) => {
     for (const entry of readdirSync(fileURLToPath(dir), { withFileTypes: true })) {
@@ -69,7 +69,7 @@ function declaredToolNames() {
       if (!/\.(astro|ts|mjs|html)$/.test(entry.name)) continue;
       const source = readFileSync(fileURLToPath(child), 'utf8');
       for (const match of source.matchAll(/\btoolname=(?:"([^"]+)"|\{([^}]+)\})/g)) {
-        found.set(match[1] ?? match[2].trim(), fileURLToPath(child));
+        found.push([match[1] ?? match[2].trim(), fileURLToPath(child)]);
       }
     }
   };
@@ -77,6 +77,14 @@ function declaredToolNames() {
   roots.forEach(walk);
   return found;
 }
+
+function declaredToolNames() {
+  return new Map(toolDeclarations());
+}
+
+test('exactly one form in src/ declares a page-scoped tool', () => {
+  assert.equal(toolDeclarations().length, WEBMCP_PAGE_TOOLS.length);
+});
 
 test('every page-scoped tool is declared by a form, and every declaring form is in the catalog', () => {
   const declared = declaredToolNames();
