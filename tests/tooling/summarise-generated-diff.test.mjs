@@ -7,7 +7,7 @@ import {
   GENERATED_FILES,
   MAX_DIFF_LINES,
   summarise,
-} from '../scripts/summarise-generated-diff.mjs';
+} from '../../scripts/summarise-generated-diff.mjs';
 
 /**
  * The CI job summary that replaced the committed diff of the three generated data files.

@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import test from 'node:test';
 
-const SCRIPT = fileURLToPath(new URL('../scripts/validate-html.mjs', import.meta.url));
+const SCRIPT = fileURLToPath(new URL('../../scripts/validate-html.mjs', import.meta.url));
 
 const BUILT_ROUTES_STUB = `
 import { fileURLToPath } from 'node:url';

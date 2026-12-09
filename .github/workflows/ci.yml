@@ -60,6 +60,16 @@ name: CI (tests & typecheck)
 # a2a-responder.mjs, mcp-temporal.mjs) also sets it, because the adapter's
 # integration test runs in the package against the real agent.
 #
+# A sixth output, `tooling`, runs the tooling suite, `npm run test:tooling` over
+# `tests/tooling/`, on Linux and on Windows. It is set by every file outside
+# src/ and public/ that is not documentation, and by every push to master. That
+# suite covers the CI routing, the lint rule's reach, the install and build
+# checks, the developer commands and every test that starts a child process. A
+# page, a component, a post or a public file changes none of them, so a pull
+# request confined to src/ and public/ skips it. `npm test` runs the site suite
+# only; `tests/test-suites.test.mjs` holds the split and both concurrency caps.
+# The `tooling` job reports the two runs as one check.
+#
 #   Change                                              steward_tests runs
 #   a push to master                                     tests/**
 #   package.json, package-lock.json, this file, a
@@ -176,6 +186,7 @@ jobs:
       steward_tests: ${{ steps.route.outputs.steward_tests }}
       steward_changed: ${{ steps.route.outputs.steward_changed }}
       consultant: ${{ steps.route.outputs.consultant }}
+      tooling: ${{ steps.route.outputs.tooling }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -286,6 +297,50 @@ jobs:
 
       - name: Run site tests
         run: npm test
+
+  tooling-tests:
+    name: Tooling tests (${{ matrix.os }})
+    needs: changes
+    if: needs.changes.outputs.tooling == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run tooling tests
+        run: npm run test:tooling
+
+  tooling:
+    name: Tooling tests (Linux and Windows)
+    needs: [changes, tooling-tests]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Report the tooling result
+        env:
+          CHANGES: ${{ needs.changes.result }}
+          WANTED: ${{ needs.changes.outputs.tooling }}
+          TESTS: ${{ needs.tooling-tests.result }}
+        run: |
+          echo "changes: $CHANGES, tests: $TESTS"
+          expected=skipped
+          [ "$WANTED" = true ] && expected=success
+          [ "$CHANGES" = success ] && [ "$TESTS" = "$expected" ]
 
   steward-typecheck:
     name: Steward typecheck & lint

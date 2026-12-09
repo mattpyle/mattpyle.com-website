@@ -5,9 +5,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
-import { check, needsWarning, split, updatedOf } from '../scripts/check-updated-date.mjs';
+import { check, needsWarning, split, updatedOf } from '../../scripts/check-updated-date.mjs';
 
-const SCRIPT = fileURLToPath(new URL('../scripts/check-updated-date.mjs', import.meta.url));
+const SCRIPT = fileURLToPath(new URL('../../scripts/check-updated-date.mjs', import.meta.url));
 
 /** @param {string} updated @param {string} body @param {string} [title] */
 const post = (updated, body, title = 'A post') => `---\ntitle: "${title}"\ndate: 2026-01-01\nupdated: ${updated}\n---\n\n${body}\n`;

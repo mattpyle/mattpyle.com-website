@@ -911,17 +911,17 @@
       "count": 3
     }
   },
-  "tests/check-install.test.mjs": {
+  "tests/tooling/check-install.test.mjs": {
     "comments/comment-allow-list": {
       "count": 2
     }
   },
-  "tests/check-updated-date.test.mjs": {
+  "tests/tooling/check-updated-date.test.mjs": {
     "comments/comment-allow-list": {
       "count": 2
     }
   },
-  "tests/compare-styles-diff.test.mjs": {
+  "tests/tooling/compare-styles-diff.test.mjs": {
     "comments/comment-allow-list": {
       "count": 9
     }
@@ -936,7 +936,7 @@
       "count": 5
     }
   },
-  "tests/convert-checkout-to-lf.test.mjs": {
+  "tests/tooling/convert-checkout-to-lf.test.mjs": {
     "comments/comment-allow-list": {
       "count": 2
     }
@@ -1011,7 +1011,7 @@
       "count": 1
     }
   },
-  "tests/look-command.test.mjs": {
+  "tests/tooling/look-command.test.mjs": {
     "comments/comment-allow-list": {
       "count": 3
     }
@@ -1096,7 +1096,7 @@
       "count": 11
     }
   },
-  "tests/placeholders.test.mjs": {
+  "tests/tooling/placeholders.test.mjs": {
     "comments/comment-allow-list": {
       "count": 1
     }
@@ -1106,22 +1106,22 @@
       "count": 13
     }
   },
-  "tests/route-changes.test.mjs": {
+  "tests/tooling/route-changes.test.mjs": {
     "comments/comment-allow-list": {
       "count": 12
     }
   },
-  "tests/scorecard-branch-cleanup.test.mjs": {
+  "tests/tooling/scorecard-branch-cleanup.test.mjs": {
     "comments/comment-allow-list": {
       "count": 6
     }
   },
-  "tests/select-steward-tests.test.mjs": {
+  "tests/tooling/select-steward-tests.test.mjs": {
     "comments/comment-allow-list": {
       "count": 13
     }
   },
-  "tests/serve-built-site-fixtures.test.mjs": {
+  "tests/tooling/serve-built-site-fixtures.test.mjs": {
     "comments/comment-allow-list": {
       "count": 2
     }
@@ -1151,7 +1151,7 @@
       "count": 12
     }
   },
-  "tests/summarise-generated-diff.test.mjs": {
+  "tests/tooling/summarise-generated-diff.test.mjs": {
     "comments/comment-allow-list": {
       "count": 1
     }

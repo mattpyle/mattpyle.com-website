@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const SCRIPT = fileURLToPath(new URL('../scripts/serve-built-site.mjs', import.meta.url));
+const SCRIPT = fileURLToPath(new URL('../../scripts/serve-built-site.mjs', import.meta.url));
 const VARIABLES = ['AGENT_TRAFFIC_FIXTURE', 'AUDIT_REPORT_FIXTURE'];
 
 // Stands in for the adapter's render function and answers with what the server process holds.

@@ -6,14 +6,14 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
-import { DIRECTORY_READERS, FULL_GLOB, RULE_COPY_READERS, SITE_FOLDERS, SITE_READERS, UNREAD_FOLDERS, selectTests } from '../scripts/select-steward-tests.mjs';
+import { DIRECTORY_READERS, FULL_GLOB, RULE_COPY_READERS, SITE_FOLDERS, SITE_READERS, UNREAD_FOLDERS, selectTests } from '../../scripts/select-steward-tests.mjs';
 
 /**
  * `scripts/select-steward-tests.mjs` on a small Steward tree built in a temp
  * directory, then on the real one for the edges the graph cannot see. The tree is
  * written here, not checked in, so the site's `astro check` never meets it.
  */
-const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const ts = createRequire(import.meta.url)('typescript');
 const S = 'agents/steward';
 
@@ -127,7 +127,7 @@ test('a content or data change selects the tests that read that folder, and says
 });
 
 test('a site file Steward keeps a copy of selects the test that compares them', () => {
-  const real = fileURLToPath(new URL('..', import.meta.url));
+  const real = fileURLToPath(new URL('../..', import.meta.url));
   for (const [test, sources] of Object.entries(RULE_COPY_READERS)) {
     assert.ok(fs.existsSync(path.join(real, S, test)), `${test} exists`);
     for (const source of sources) {

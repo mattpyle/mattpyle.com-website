@@ -3,7 +3,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { findPattern, findRefusal, stripMarkup, labelRefusal, parseArgs, pathRefusal, readableHtml, slugFor } from '../scripts/look.mjs';
+import { findPattern, findRefusal, stripMarkup, labelRefusal, parseArgs, pathRefusal, readableHtml, slugFor } from '../../scripts/look.mjs';
 
 test('a site path is accepted, with or without a fragment or a query', () => {
   for (const path of ['/', '/steward/', '/agents.md', '/writing/x/#section', '/audit?url=x']) {

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { mergeAriaGolden } from '../scripts/lib/merge-aria-golden.mjs';
+import { mergeAriaGolden } from '../../scripts/lib/merge-aria-golden.mjs';
 
 const doc = (...lines) => lines.join('\n');
 

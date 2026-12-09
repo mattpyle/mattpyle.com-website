@@ -44,7 +44,7 @@
 //      .mjs adds an edge to the file it names (a bare name adds one to every
 //      Steward file of that name, which over-selects and never under-selects).
 //   2. A test that reads a whole directory. `DIRECTORY_READERS` names them, and
-//      `tests/select-steward-tests.test.mjs` fails when a new one appears.
+//      `tests/tooling/select-steward-tests.test.mjs` fails when a new one appears.
 //   3. Replay fixtures guard command sequences, which no import shows. A change
 //      under `src/workflows/` therefore adds `tests/workflows/replay.test.ts`.
 //   4. A test that reads the site's real `src/content/` or `src/data/`, which sit
@@ -120,7 +120,7 @@ export const DIRECTORY_READERS = {
 //      so a test that reaches real content through Steward source fails.
 //   2. `agents/steward/tests/helpers/real-site.ts` hands out the real root and
 //      throws for a test that is not listed here, or a folder not listed for it.
-//   3. `tests/select-steward-tests.test.mjs` fails when a listed test does not
+//   3. `tests/tooling/select-steward-tests.test.mjs` fails when a listed test does not
 //      import that helper, or another test spells a path to these folders.
 // Not seen: a test that builds the repository root itself and reads these
 // folders without the helper, source that reads them through `REPO_ROOT`, and a

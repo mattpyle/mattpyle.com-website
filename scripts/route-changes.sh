@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Sorts a pull request's changed files into the routing outputs and writes
-# them to $GITHUB_OUTPUT: `site`, `steward`, `browser` and `consultant`, plus `steward_tests`,
+# them to $GITHUB_OUTPUT: `site`, `steward`, `browser`, `consultant` and `tooling`, plus `steward_tests`,
 # which says how the Steward job picks its tests, and `steward_changed`, the
 # changed files it picks from.
 #
@@ -62,6 +62,8 @@ site=false
 steward=false
 browser=false
 consultant=false
+# Set by any file outside src/ and public/ that is not documentation: the tooling suite's subjects.
+tooling=false
 # Set by the install, the workflow file and the routing scripts, and by any
 # event but a pull request; it keeps the full glob.
 steward_wide=false
@@ -73,6 +75,7 @@ if [ "$event_name" != "pull_request" ]; then
   site=true
   steward=true
   consultant=true
+  tooling=true
   steward_wide=true
 else
   # The checkout is shallow: fetch HEAD's parents before reading them.
@@ -93,6 +96,10 @@ else
     case "$file" in
       src/content/*|src/data/*|public/*|agents/steward/src/*) ;;
       *.md) continue ;;
+    esac
+    case "$file" in
+      src/*|public/*) ;;
+      *) tooling=true ;;
     esac
     case "$file" in
       agents/steward/*)
@@ -145,6 +152,7 @@ echo "site=$site" >> "$output"
 echo "steward=$steward" >> "$output"
 echo "browser=$browser" >> "$output"
 echo "consultant=$consultant" >> "$output"
+echo "tooling=$tooling" >> "$output"
 echo "steward_tests=$steward_tests" >> "$output"
 if [ "$steward_tests" = select ]; then
   {
@@ -153,4 +161,4 @@ if [ "$steward_tests" = select ]; then
     echo "CHANGED_FILES_EOF"
   } >> "$output"
 fi
-echo "Routing: site=$site steward=$steward browser=$browser consultant=$consultant steward_tests=$steward_tests"
+echo "Routing: site=$site steward=$steward browser=$browser consultant=$consultant tooling=$tooling steward_tests=$steward_tests"
