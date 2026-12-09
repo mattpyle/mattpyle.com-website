@@ -107,7 +107,9 @@ jobs:
       # The `axe-playwright` job audits the second appearance.
       - name: Run axe-core accessibility audit
         run: |
-          mapfile -t urls < <(node scripts/print-axe-urls.mjs)
+          axe_urls=$(node scripts/print-axe-urls.mjs)
+          [ -n "$axe_urls" ] || { echo "print-axe-urls.mjs printed no URLs" >&2; exit 1; }
+          mapfile -t urls <<< "$axe_urls"
           npm run --silent a11y:axe -- --exit "${urls[@]}"
 
       # Steward's `audit-url` HTML report is a page this repo ships too, and an
