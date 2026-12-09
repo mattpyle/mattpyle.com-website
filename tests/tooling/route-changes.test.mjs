@@ -1,7 +1,3 @@
-// scripts/route-changes.sh decides which CI jobs run and, through
-// scripts/vercel-ignore.sh, whether Vercel builds a preview. A served file routed
-// as documentation loses its preview, and the findings loop then has nothing to
-// measure a fix on before the merge.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
@@ -14,7 +10,6 @@ import { findBash } from '../helpers/bash.mjs';
 
 const script = fileURLToPath(new URL('../../scripts/route-changes.sh', import.meta.url));
 
-/** The routing outputs for a pull request that changes exactly `files`. */
 function route(...files) {
   const dir = mkdtempSync(join(tmpdir(), 'route-changes-'));
   const git = (...args) =>
@@ -32,7 +27,6 @@ function route(...files) {
   }
   git('add', '-A');
   git('commit', '-q', '-m', 'change');
-  // The script fetches from `origin`; the repository is its own.
   git('remote', 'add', 'origin', dir);
   const output = join(dir, '.routing');
   execFileSync(findBash(), [script, 'pull_request', base], {
@@ -142,11 +136,6 @@ test('a page-only change, content or documentation skips the tooling suite and s
 
 const ignoreScript = fileURLToPath(new URL('../../scripts/vercel-ignore.sh', import.meta.url));
 
-/**
- * A repository as Vercel checks out a pull request branch: `master` holds a Steward-only commit
- * the branch does not have, the branch holds `branchFile`, and the branch then merges `master`
- * in. HEAD is that merge, with the branch as its first parent.
- */
 function branchWithMasterMergedIn(branchFile) {
   const dir = mkdtempSync(join(tmpdir(), 'route-merge-'));
   const git = (...args) =>
@@ -169,7 +158,6 @@ function branchWithMasterMergedIn(branchFile) {
   commit('agents/steward/src/lib/a-steward-file.ts', 'a steward change on master');
   git('checkout', '-q', 'branch');
   git('merge', '-q', '--no-edit', 'master');
-  // The scripts fetch from `origin`; the repository is its own.
   git('remote', 'add', 'origin', dir);
   mkdirSync(join(dir, 'scripts'), { recursive: true });
   for (const name of ['route-changes.sh', 'vercel-ignore.sh']) {
@@ -193,7 +181,6 @@ function routeIn(dir, args) {
   );
 }
 
-/** The exit code of vercel-ignore.sh in `dir`: 0 skips the build, 1 builds. */
 function ignoreExit(dir) {
   const bash = findBash();
   try {
@@ -206,9 +193,6 @@ function ignoreExit(dir) {
 
 test('a branch that merged master in is diffed from the merge base when the caller asks', () => {
   const { dir, base } = branchWithMasterMergedIn('src/pages/a-page.astro');
-  // Without the third argument the merge-commit rule applies, as on a pull request in Actions,
-  // where the first parent is master. Here the first parent is the branch, so only master's
-  // Steward file is listed. This is the case the third argument exists for.
   assert.equal(routeIn(dir, ['pull_request', base]).site, 'false');
   assert.equal(routeIn(dir, ['pull_request', base, 'base']).site, 'true');
 });

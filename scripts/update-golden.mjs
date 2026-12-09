@@ -1,15 +1,4 @@
 #!/usr/bin/env node
-/**
- * Update one template's aria golden, keeping every line that still matches the page.
- *
- * Usage:
- *   npm run a11y:golden -- <template>
- *   npm run a11y:golden -- <template> --no-build   (reuses dist/client)
- *
- * It builds if the build is stale, then runs that template's golden test twice. The first run merges instead of asserting
- * (UPDATE_GOLDEN, see tests/a11y/aria-snapshot.spec.ts), so the page, the pruning, the server and
- * its fixtures are the test's own. The second run is the ordinary assertion on the result.
- */
 
 import { spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
@@ -30,7 +19,6 @@ if (named.length !== 1 || !names.includes(named[0])) {
 }
 const [name] = named;
 
-/** Run a Node script, and stop here with its exit code when it fails. */
 function run(script, scriptArgs, env = {}) {
   const { status } = spawnSync(process.execPath, [script, ...scriptArgs], {
     cwd: root,
@@ -43,7 +31,6 @@ function run(script, scriptArgs, env = {}) {
 if (build) run('scripts/build-if-stale.mjs', []);
 
 const playwright = createRequire(import.meta.url).resolve('@playwright/test/cli');
-// The title is `<name> (<path>): ...`. The leading space keeps `audit` off `audit-report`.
 const only = ['test', 'tests/a11y/aria-snapshot.spec.ts', '--grep', ` ${name} \\(`];
 
 run(playwright, only, { UPDATE_GOLDEN: name });

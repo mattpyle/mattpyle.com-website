@@ -6,10 +6,6 @@ import { ASK_SKILL_ID, AUDIT_SKILL_ID } from '../src/lib/a2a-audit-skill.mjs';
 import { A2A_METHOD, ERROR_CODES, STREAM_METHOD, respond, respondOrStream } from '../src/lib/a2a-responder.mjs';
 import { KEEP_ALIVE_MS, SSE_HEADERS, sseBody, sseEvent } from '../src/lib/a2a-sse.mjs';
 
-// `SendStreamingMessage` at the responder and on the wire: which sends become a stream, what the
-// two skills with no model send, and the bytes of the stream itself. The model's turn as events is
-// in tests/a2a-consultant-skill.test.mjs.
-
 const read = (path) => readFileSync(fileURLToPath(new URL(`../${path}`, import.meta.url)), 'utf8');
 const digest = JSON.parse(read('src/data/a2a-digest.json'));
 
@@ -46,7 +42,6 @@ async function drain(events) {
   }
 }
 
-/** Read a body to its end, as text. */
 async function text(stream) {
   const decoder = new TextDecoder();
   let out = '';
@@ -57,8 +52,6 @@ async function* from(events, result) {
   for (const event of events) yield event;
   return result;
 }
-
-// --- which sends stream, and what the skills with no model send ---------------------------------
 
 test('a streaming send that names ask-about-site gets one event: the message the plain send returns', async () => {
   const opened = await respondOrStream(body(STREAM_METHOD, 'What is this site about?', { skill: ASK_SKILL_ID }), context());
@@ -140,8 +133,6 @@ test('a source that throws ends its stream with an internal error event, and the
   assert.match(result.detail, /10\.0\.0\.7/);
 });
 
-// --- the bytes ------------------------------------------------------------------------------
-
 test('the body opens with a comment, then one data line per event, and reports its end', async () => {
   let ended;
   const events = [{ jsonrpc: '2.0', id: 1, result: { task: { id: 't' } } }, { jsonrpc: '2.0', id: 1, result: { statusUpdate: { taskId: 't' } } }];
@@ -200,8 +191,6 @@ test('the stream headers name the media type and ask proxies not to hold it', ()
   assert.match(SSE_HEADERS['Cache-Control'], /no-transform/);
   assert.equal(SSE_HEADERS['X-Accel-Buffering'], 'no');
 });
-
-// --- the route ------------------------------------------------------------------------------
 
 test('the route streams through the shared body, hands the source its signal, and logs when the stream ends', () => {
   const route = read('src/pages/a2a.ts');

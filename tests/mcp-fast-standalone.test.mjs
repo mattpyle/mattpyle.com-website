@@ -6,20 +6,10 @@ import {
 } from '@mattpyle/steward/agent-audit/deep-contract';
 import { createFastAuditRunner, withPath } from '../src/lib/mcp-fast-standalone.mjs';
 
-// The fast tier's standalone path, driven against a fake Temporal client.
-//
-// The card's Done-when line is "the fast tier still answers when Temporal Cloud is unreachable,
-// proven by tests against a fake client rather than by reading the source", and that is the whole
-// design of this file: the module takes the client, the in-function auditor, the clock and the
-// suffix as arguments, so all four fallback triggers, the dedup read and every `tool.path` value
-// are reachable here with no Temporal, no network and no source-text assertions.
-
 const NOW = new Date('2026-09-04T17:42:11.000Z');
 
-/** The ID the hour and origin above produce. Written out so a change to either is visible here. */
 const HOUR_ID = 'audit:https://example.com:2026-09-04T17';
 
-/** A minimal document with the shape `tool.path` is written onto. */
 function auditFor(url, where) {
   return {
     schemaVersion: 2,
@@ -29,7 +19,6 @@ function auditFor(url, where) {
     finishedAt: '2026-09-04T17:42:15.000Z',
     durationMs: 4000,
     requests: 11,
-    // Not part of the contract — a marker so a test can tell which auditor produced the document.
     ranBy: where,
     categories: [],
     checks: [],
@@ -37,20 +26,12 @@ function auditFor(url, where) {
   };
 }
 
-/** The error the SDK raises when the reuse policy refuses a start. */
 function alreadyStarted() {
   const err = new Error('Activity execution already started');
   err.name = 'ActivityExecutionAlreadyStartedError';
   return err;
 }
 
-/**
- * A runner over a fake client, and one record of everything either side did.
- *
- * `makeClient` receives that record, so a test's client and the runner write to the same place;
- * `clientError` is the shorthand for the connect that never produces one. Everything else has a
- * working default, so each test names only the thing it is about.
- */
 function runnerWith({ makeClient, clientError, runInFunction, budgetMs = 45_000, suffix = 'aabbccdd', clock } = {}) {
   const calls = { started: [], handles: [], inFunction: [], logged: [] };
   let ticks = 0;
@@ -71,7 +52,6 @@ function runnerWith({ makeClient, clientError, runInFunction, budgetMs = 45_000,
   return { runner, calls };
 }
 
-/** A client whose `start` resolves and whose handles answer with `audit`. */
 function clientReturning(audit) {
   return (calls) => ({
     activity: {
@@ -149,9 +129,6 @@ test('a start refused as a duplicate reads the finished result back and says it 
 });
 
 test('a start after the hour ID failed runs again rather than reading the failure back', async () => {
-  // What `ALLOW_DUPLICATE_FAILED_ONLY` buys: the server lets the start through instead of raising
-  // `ActivityExecutionAlreadyStartedError`, so the module never reaches the read-back branch and
-  // the caller gets a fresh audit rather than the earlier run's failure and a fallback.
   const { runner, calls } = runnerWith({
     makeClient: (record) => ({
       activity: {
@@ -226,9 +203,6 @@ test('trigger 2: a start that fails falls back, and the caller never sees the Te
 });
 
 test('trigger 3: a schedule-to-start timeout falls back, and the log names the timeout', async () => {
-  // The shape the SDK really produces, measured against a dev server on 2026-09-04: the outer
-  // error says only "Activity execution failed", and which of the four triggers fired is on
-  // `.cause`. A log line carrying the outer message would say the same thing for all four.
   const wrapped = new Error('Activity execution failed', {
     cause: new Error('activity ScheduleToStart timeout'),
   });
@@ -252,12 +226,9 @@ test('trigger 3: a schedule-to-start timeout falls back, and the log names the t
 });
 
 test('trigger 4: no result inside the budget falls back, with what is left of the budget', async () => {
-  // Three readings, in the order the runner takes them: the call starting, the activity ID's hour,
-  // and the moment the fallback begins. Forty of the budget's seconds are gone by the third.
   const times = [NOW.getTime(), NOW.getTime(), NOW.getTime() + 40_000];
   let index = 0;
   const { runner, calls } = runnerWith({
-    // Never settles. The runner's own deadline is the only thing that ends this.
     makeClient: () => ({ activity: { start: async () => ({ result: () => new Promise(() => {}) }) } }),
     budgetMs: 60,
     clock: () => new Date(times[Math.min(index++, times.length - 1)]),
@@ -275,7 +246,6 @@ test('trigger 4: no result inside the budget falls back, with what is left of th
 });
 
 test('the fallback gets the rest of the budget when the standalone attempt was cheap', async () => {
-  // Two readings only: a connect that throws never reaches the activity ID.
   const times = [NOW.getTime(), NOW.getTime() + 8_000];
   let index = 0;
   const { runner, calls } = runnerWith({
@@ -309,17 +279,10 @@ test('withPath copies the document rather than writing into a shared result', ()
   assert.equal(tagged.tool.name, shared.tool.name, 'the rest of the header rides along');
 });
 
-// ── The activity ID the run used, carried out on the document ─────────────────
-
 test('a run that crosses the top of the hour reports the ID it was actually named with', async () => {
-  // /audit remembers a finished run by its activity ID and reads the result back from the namespace
-  // on the GET that follows. It rebuilt the ID from the clock it took at the top of the request
-  // until 2026-09-06, which is the same value as the runner's for every request but this one: a run
-  // named a fraction of a second into the next hour is remembered under an ID no activity has, so
-  // the redirect lands on a report that reads back as nothing and the visitor gets the empty form.
   const readings = [
-    new Date('2026-09-04T13:59:59.900Z'), // the clock the request took for itself
-    new Date('2026-09-04T14:00:00.100Z'), // the moment standalone() names the activity
+    new Date('2026-09-04T13:59:59.900Z'),
+    new Date('2026-09-04T14:00:00.100Z'),
   ];
   let index = 0;
   const { runner, calls } = runnerWith({
@@ -339,9 +302,6 @@ test('a run that crosses the top of the hour reports the ID it was actually name
 });
 
 test('the dedup read reports the ID it read back, and an in-function run reports none', async () => {
-  // The shared path is the one where the ID matters most — the document came off somebody else's
-  // run, and this ID is the only handle on it. The in-function path has no activity at all, so the
-  // field is absent rather than empty, and the pointer stores the report itself instead.
   const shared = runnerWith({
     makeClient: (calls) => ({
       activity: {

@@ -23,37 +23,10 @@ import {
   statusWord,
 } from '../src/lib/audit-report.mjs';
 
-/**
- * The /audit page, minus its transport.
- *
- * Four things are worth pinning and all four are pure: which of the four error states a cause maps
- * to, whether a report is fresh or aged, what a pointer read does when there is nothing to read,
- * and that the page's words are the content inventory's words.
- *
- * THE LAST ONE IS A REFERENCE CHECK, NOT A RENDER. Astro components need the Astro compiler to
- * render and this suite is bare `node --test`, so "every inventory string appears on the page" is
- * asserted in two halves: every string in src/data/audit-copy.mjs is pinned here verbatim, and
- * every key of that module is referenced by the two components' source. A sentence written into
- * the markup instead of taken from the copy module would still slip past, which is what the aria
- * goldens in tests/a11y/__snapshots__ cover — they hold the page's actual text.
- */
-
 const componentSource = ['../src/components/audit/AuditHero.astro', '../src/components/audit/AuditBody.astro']
   .map((path) => readFileSync(fileURLToPath(new URL(path, import.meta.url)), 'utf8'))
   .join('\n');
 
-/**
- * The failure markers, read out of the Steward source that composes them.
- *
- * `classifyRunFailure` takes them as an argument, and the two routes that call it hand over the
- * real `RUN_FAILURE_MARKERS` and `BLOCKED_REASON_MARKERS` from the `agent-audit/fast` entry. This
- * suite cannot import that entry — it is TypeScript source and this is bare `node --test` — so it
- * reads the frozen literals out of the files instead, the same "diff the literal rather than
- * restate it" device tests/markdown-negotiation.test.mjs uses on middleware.ts's matcher.
- *
- * Restating the fragments here would rebuild exactly the copy this removed: a reworded message in
- * Steward would leave the page misclassifying a run with this suite still green.
- */
 function markersFrom(path, name) {
   const source = readFileSync(fileURLToPath(new URL(path, import.meta.url)), 'utf8');
   const block = source.match(new RegExp(`export const ${name} = Object\\.freeze\\(\\{([\\s\\S]*?)\\}\\);`));
@@ -69,10 +42,6 @@ const MARKERS = {
 };
 
 test('the markers the page classifies on are the ones Steward actually writes', () => {
-  // Both halves of the contract. The five names are what src/lib/audit-report.mjs reads off the
-  // object, so a rename in Steward that this file survived would leave the page matching
-  // `undefined`; and the two sentences are the ones the auditor composes, so a marker that stopped
-  // appearing in its own message would be a fragment nothing ever matches.
   assert.deepEqual(Object.keys(MARKERS).sort(), [
     'budgetExhausted',
     'embeddedCredentials',
@@ -95,7 +64,6 @@ test('the markers the page classifies on are the ones Steward actually writes', 
   );
 });
 
-/** A run document with every check in one state, which is what a blocked run really looks like. */
 function blockedRun(observed) {
   return {
     target: { origin: 'https://example.org' },
@@ -117,16 +85,6 @@ function blockedRun(observed) {
   };
 }
 
-// ── The running state ─────────────────────────────────────────────────────────
-
-/**
- * A form with the three elements the running state reaches for, and nothing else.
- *
- * Hand-built rather than a DOM library: the handler's whole surface is `querySelector`,
- * `addEventListener`, a button's `disabled` and `textContent`, and the status line's
- * `textContent`. A fake that small is readable in one screen, and it fails loudly if the handler
- * ever starts reading layout — which is the one thing this script must never do.
- */
 function fakeForm({ value = '', label = 'Run the audit', withStatus = true } = {}) {
   const button = { disabled: false, textContent: label, dataset: {} };
   const status = withStatus ? { textContent: '' } : null;
@@ -152,10 +110,6 @@ function fakeForm({ value = '', label = 'Run the audit', withStatus = true } = {
 }
 
 test('a submit sets the label, the disabled attribute, data-running and the live region, and nothing else', () => {
-  // The effects the design names, in one press. The button's background is deliberately not
-  // among them: the script sets `disabled` and `data-running` and the stylesheet paints it, because
-  // `style-src` in vercel.json has no `unsafe-inline` and an inline style would be refused in
-  // production only.
   const form = fakeForm({ value: '  https://www.mattpyle.com  ' });
   wireRunningState(form, { addEventListener() {} });
 
@@ -168,8 +122,6 @@ test('a submit sets the label, the disabled attribute, data-running and the live
 });
 
 test('the live region names what the form is about to send, not what the page was rendered with', () => {
-  // Run again carries its origin in a hidden field, and the address form carries whatever has been
-  // typed since the page loaded. Both are the same read, which is why one handler serves both.
   const rerun = fakeForm({ value: 'https://example.org', label: REPORT.rerun });
   wireRunningState(rerun, { addEventListener() {} });
   rerun.fire('submit');
@@ -180,9 +132,6 @@ test('the live region names what the form is about to send, not what the page wa
 });
 
 test('coming back to a restored page puts the form back to idle', () => {
-  // A form post leaves this page, and the back/forward cache restores it exactly as it was left:
-  // the button disabled, still reading "Running…", over a form that is not running anything. The
-  // label put back is the button's own, so Run again does not come back saying "Run the audit".
   const form = fakeForm({ value: 'https://example.org', label: REPORT.rerun });
   let restore;
   wireRunningState(form, { addEventListener: (_type, handler) => (restore = handler) });
@@ -195,7 +144,6 @@ test('coming back to a restored page puts the form back to idle', () => {
   assert.equal(form.button.textContent, REPORT.rerun);
   assert.equal(form.status.textContent, '');
 
-  // An ordinary load fires the same event and must not undo a state that was just set.
   form.fire('submit');
   restore({ persisted: false });
   assert.equal(form.button.disabled, true);
@@ -203,25 +151,17 @@ test('coming back to a restored page puts the form back to idle', () => {
 });
 
 test('a form with no live region is left alone rather than half-wired', () => {
-  // Nothing else on the site posts to /audit, but a page that grew a third form without the region
-  // would otherwise get a disabled button and no announcement, which is worse than no script.
   const form = fakeForm({ withStatus: false });
   assert.equal(wireRunningState(form, { addEventListener() {} }), null);
   form.fire('submit');
   assert.equal(form.button.disabled, false);
 });
 
-// ── The markdown twin ─────────────────────────────────────────────────────────
-
-/** Steward's renderer, stubbed. What it produces is its own tests' business, not this file's. */
 const renderSummary = (audit) => `# Agent-readiness audit: ${audit.target.origin}`;
 
 test('with no address, the twin is the page: its own words and all fifteen checks', () => {
   const { body, maxAge } = auditMarkdownDocument({ asked: null, now: new Date('2026-09-05T13:30:00.000Z') });
 
-  // The frontmatter describes the page the way the HTML's <title> and meta description do, and
-  // points at the HTML as the canonical. A representation that claimed its own URL as canonical
-  // would invite a crawler to index the duplicate.
   assert.ok(body.startsWith(`---\ntitle: "${PAGE_SEO_TITLE}"`));
   assert.ok(body.includes(`description: "${PAGE_DESCRIPTION}"`), 'both representations describe the page identically');
   assert.ok(body.includes(`canonical: https://www.mattpyle.com/audit/`));
@@ -238,8 +178,6 @@ test('with no address, the twin is the page: its own words and all fifteen check
     assert.ok(body.includes(`### ${group.label}`), `the twin omits the ${group.label} group`);
   }
 
-  // Compiled-in data on both sides, so the edge may hold it for the hour the HTML's empty branch
-  // is held for.
   assert.equal(maxAge, 3600);
 });
 
@@ -260,9 +198,6 @@ test('with a stored run, the twin is Steward’s own rendering of it, cached to 
 });
 
 test('a failing store, a missing pointer and an aged-out run are one answer, which names the address', () => {
-  // The HTML page answers all three with the form and the address in the field and no message
-  // (Matt, 2026-09-05). A markdown reader has no field, so the address is named and nothing else
-  // is: no retention period, no expiry, nothing about other callers' runs.
   for (const audit of [null, undefined]) {
     const { body, maxAge } = auditMarkdownDocument({
       asked: 'example.com',
@@ -279,9 +214,6 @@ test('a failing store, a missing pointer and an aged-out run are one answer, whi
 });
 
 test('an address that cannot be audited is named back as it was given', () => {
-  // originFor threw, so there is no origin to name. The route answers 200 with this body rather
-  // than the 400 the HTML page answers: the middleware treats a non-2xx sibling as a miss and
-  // serves HTML instead, so a status code here would silently un-negotiate the request.
   const { body } = auditMarkdownDocument({
     asked: 'file:///etc/hosts',
     origin: '',
@@ -292,9 +224,6 @@ test('an address that cannot be audited is named back as it was given', () => {
 });
 
 test('a run that reached no verdict about the site is not rendered as a report', () => {
-  // Thirteen errors against a name that does not resolve would render as "0 of 13 checks passed",
-  // which is a report about a site nothing ever connected to. Same predicate as the HTML's error
-  // states, same markers.
   const { body } = auditMarkdownDocument({
     asked: 'nonexistent.invalid',
     origin: 'https://nonexistent.invalid',
@@ -308,9 +237,6 @@ test('a run that reached no verdict about the site is not rendered as a report',
 });
 
 test('the twin says nothing the page does not, and nothing about a run in its own voice', () => {
-  // The guard against this file growing prose. Every sentence in the empty shape is either the
-  // copy module's, the check catalogue's, or the one line about where to ask for a report — which
-  // exists because a browser has a form here and a reader of this file has only the URL.
   const source = readFileSync(fileURLToPath(new URL('../src/lib/audit-markdown.mjs', import.meta.url)), 'utf8');
   const rendered = auditMarkdownDocument({ asked: null, now: new Date('2026-09-05T13:30:00.000Z') }).body;
   for (const invented of ['agent-ready', 'score', 'grade', 'we ', 'our ']) {
@@ -320,12 +246,7 @@ test('the twin says nothing the page does not, and nothing about a run in its ow
   assert.equal(source.includes('checks passed'), false, 'the twin must not tally a run itself');
 });
 
-// ── The four error states, each from its own cause ─────────────────────────────
-
 test('the limiter’s refusal is the rate-limited state, with its retry time and a 429', () => {
-  // The route turns `retryAfterSeconds` into a clock reading; what is pinned here is that the
-  // state carries it into the body and answers 429, because the header and the sentence have to
-  // agree about when the caller may come back.
   const view = errorView('rate-limited', { time: '14:00 UTC' });
   assert.equal(view.status, 429);
   assert.equal(view.title, 'Too many audits for now');
@@ -333,10 +254,6 @@ test('the limiter’s refusal is the rate-limited state, with its retry time and
 });
 
 test('an address originFor refuses is the bad-address state, with a 400', () => {
-  // The exact probe from the build's verify list. `normaliseTarget` is Steward's and cannot be
-  // imported here — the workspace ships TypeScript source and this suite is bare `node --test` —
-  // so the stub below is the same three lines it is, and the same one tests/mcp-audit-server.test.mjs
-  // uses. What is asserted here is the mapping: an address originFor refuses is a 400, not a 502.
   const normalise = (input) => {
     const url = new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(input) ? input : `https://${input}`);
     return { origin: url.origin, url };
@@ -347,9 +264,6 @@ test('an address originFor refuses is the bad-address state, with a 400', () => 
 });
 
 test('a private address is the bad-address state, read off the run rather than off a throw', () => {
-  // The address guard does not stop the audit starting: it refuses each fetch, so the run finishes
-  // as a document of fifteen errors. Classifying that as "the site did not answer" would tell a
-  // visitor their own localhost was down, when in fact this auditor will never look at it.
   assert.equal(classifyRunFailure(blockedRun(`could not fetch: 127.0.0.1 ${MARKERS.privateAddress} a loopback address`), MARKERS), 'bad-address');
   assert.equal(errorView('bad-address').status, 400);
 });
@@ -371,9 +285,6 @@ test('a spent budget is the timeout state, with a 504', () => {
 
 test('a verdict decided without a request does not make an unreachable run a report', () => {
   // Measured against https://nonexistent.invalid on 2026-09-06: a name that does not resolve still
-  // produces two `fail` verdicts, because "no sitemap is declared" and "there is no agent card" are
-  // decided from the absence of a robots.txt rather than from a request. Reading those as a report
-  // would tell somebody their site has no sitemap when nothing ever reached it.
   const unreachable = blockedRun('could not fetch: DNS lookup failed');
   unreachable.checks[3] = {
     ...unreachable.checks[3],
@@ -385,9 +296,6 @@ test('a verdict decided without a request does not make an unreachable run a rep
 });
 
 test('one HTTP response anywhere in the document makes it a report', () => {
-  // The predicate is "did anything come back from the origin", and a status is the only thing an
-  // unreachable run can never produce. A partial run carries its own notes and is a better answer
-  // than an error page.
   const partial = blockedRun(`could not fetch: the audit ${MARKERS.budgetExhausted}`);
   partial.checks[0] = {
     ...partial.checks[0],
@@ -399,9 +307,6 @@ test('one HTTP response anywhere in the document makes it a report', () => {
 });
 
 test('a site that refuses this auditor in robots.txt is the refused state', () => {
-  // That run does reach the origin — robots.txt is the one fetch not gated on robots.txt — and then
-  // reports every remaining check as not-applicable. Rendering it as a report would put "1 of 13
-  // checks passed" over a site that declined to be checked at all.
   const refused = blockedRun('not fetched — robots.txt disallows it');
   refused.checks[0] = {
     ...refused.checks[0],
@@ -414,14 +319,10 @@ test('a site that refuses this auditor in robots.txt is the refused state', () =
 });
 
 test('the timeout state wins over the refused state when both could be read', () => {
-  // A budget that ran out before anything answered leaves later checks reporting transport failures
-  // too. The budget is the cause and those failures are its consequence.
   const run = blockedRun('could not fetch: DNS lookup failed');
   run.checks[0].observed = `could not fetch: the audit ${MARKERS.budgetExhausted}`;
   assert.equal(classifyRunFailure(run, MARKERS), 'timeout');
 });
-
-// ── Fresh or aged, at an hour boundary ────────────────────────────────────────
 
 test('a report from the current UTC hour is fresh, however many minutes ago it ran', () => {
   const now = new Date('2026-09-05T13:59:30.000Z');
@@ -430,9 +331,6 @@ test('a report from the current UTC hour is fresh, however many minutes ago it r
 });
 
 test('one second past the hour makes the same report aged', () => {
-  // The boundary, stated as the two sides of one second. The hour is the deduplication bucket the
-  // standalone activity ID uses, so a run in the previous bucket is a run a fresh audit would
-  // genuinely replace — and a run in this one is not, which is why Run again is withheld there.
   const before = new Date('2026-09-05T13:59:59.999Z');
   const after = new Date('2026-09-05T14:00:00.000Z');
   const ran = new Date('2026-09-05T13:30:00.000Z');
@@ -443,11 +341,8 @@ test('one second past the hour makes the same report aged', () => {
 test('the rendered report may be edge-cached exactly to the end of its hour', () => {
   assert.equal(secondsLeftInHour(new Date('2026-09-05T13:00:00.000Z')), 3600);
   assert.equal(secondsLeftInHour(new Date('2026-09-05T13:59:00.000Z')), 60);
-  // Never zero and never negative, however late in the hour the request lands.
   assert.equal(secondsLeftInHour(new Date('2026-09-05T13:59:59.999Z')), 1);
 });
-
-// ── The pointer read, when there is nothing to read ───────────────────────────
 
 const STORE_ENV = {
   UPSTASH_REDIS_REST_URL: 'https://store.example',
@@ -459,8 +354,6 @@ function storeReturning(payload) {
 }
 
 test('a missing key reads as no report at all', async () => {
-  // Upstash answers a GET on an absent key with a null result rather than an error, and that has
-  // to be the same answer as every other kind of nothing: the form, with the address in it.
   const pointer = await readPointer({
     origin: 'https://example.org',
     env: STORE_ENV,
@@ -541,16 +434,12 @@ test('the pointer is written under one key per origin, with the 90-day retention
 });
 
 test('a write that fails is reported and never thrown', async () => {
-  // The caller is mid-redirect on a successful audit: a throw here would turn a run that worked
-  // into a 500 over a cache miss.
   const failing = async () => {
     throw new Error('connect ECONNREFUSED');
   };
   const written = await writePointer({ origin: 'https://example.org', report: {}, env: STORE_ENV, fetchImpl: failing });
   assert.equal(written.ok, false);
 });
-
-// ── The report's own arithmetic ───────────────────────────────────────────────
 
 test('the counts, the headline and the fix list all come from one tally', () => {
   const now = new Date('2026-09-05T13:30:00.000Z');
@@ -560,8 +449,6 @@ test('the counts, the headline and the fix list all come from one tally', () => 
   assert.equal(view.passed, 5);
   assert.equal(view.errored, 2);
 
-  // Checked is the applicable count, exactly as Steward's own report uses it, so Failed is
-  // Checked minus Passed and the two reports cannot disagree about what a column means.
   const summed = view.groups.reduce(
     (acc, group) => ({
       checked: acc.checked + group.counts.checked,
@@ -585,17 +472,13 @@ test('not-applicable and not-judged are one word on the page and two in the docu
 
   assert.equal(statusWord('not-applicable'), 'N/A');
   assert.equal(statusWord('error'), 'N/A');
-  // Two distinct statuses in the JSON…
   assert.ok(audit.checks.some((check) => check.status === 'not-applicable'));
   assert.ok(audit.checks.some((check) => check.status === 'error'));
-  // …and one word on the page, counted in one column.
   const words = new Set(view.checks.map((check) => check.status));
   assert.deepEqual([...words].sort(), ['Fail', 'N/A', 'Pass']);
 });
 
 test('a status the page has never seen renders as N/A rather than as undefined', () => {
-  // The result document is an interface a newer auditor can write. A report lying about a verdict
-  // is worse than one admitting it does not know the word.
   assert.equal(statusWord('deferred'), 'N/A');
 });
 
@@ -613,8 +496,6 @@ test('the run line is stamped in UTC, DD MMM YYYY', () => {
   assert.equal(formatTime(at), '13:12');
   assert.equal(formatSeconds(2400), '2.4');
 });
-
-// ── The page's words are the inventory's words ────────────────────────────────
 
 test('every string the page says in its own voice is the inventory’s, verbatim', () => {
   assert.equal(PAGE_TITLE, 'Audit a site');
@@ -665,11 +546,6 @@ test('every string the page says in its own voice is the inventory’s, verbatim
 });
 
 test('the page claims a markdown twin, and the twin exists', () => {
-  // `agent.markdown` was the one inventory row build 1 deliberately did not build: the twin did not
-  // exist, and a false claim about markdown on an agent-readiness report is the one thing that page
-  // cannot afford. This is the assertion from the other side — the sentence renders, and the route
-  // that makes it true is on disk and registered as a curated sibling. Deleting the route to leave
-  // the line standing fails here, which is the only failure mode this line has.
   assert.equal(AGENT.markdown, 'This page answers markdown when asked for it.');
   assert.ok(componentSource.includes('AGENT.markdown'), 'the report must render the line');
   assert.ok(

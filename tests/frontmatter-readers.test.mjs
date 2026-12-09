@@ -1,14 +1,3 @@
-/**
- * The three legal-YAML shapes the two hand-rolled frontmatter readers used to refuse, and the
- * constructs each one still refuses.
- *
- * The shapes come from a measured round trip through an off-the-shelf editor: it writes an
- * unquoted title, folds a long description into a `>-` block scalar, and expands an inline tag
- * array into a block sequence. All three are legal YAML, and all three broke `npm run build` and
- * `predev`. The matrix is not square: title quoting is writing-metadata.mjs's, and the block
- * scalar and the block sequence are content-frontmatter.mjs's.
- */
-
 import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -17,7 +6,6 @@ import test from 'node:test';
 import { parseFrontmatter } from '../scripts/lib/content-frontmatter.mjs';
 import { readWritingMetadata } from '../scripts/lib/writing-metadata.mjs';
 
-/** Read one post through the writing reader, in a directory of its own. */
 function readOne(source, name = 'post.md') {
   const directory = mkdtempSync(join(tmpdir(), 'frontmatter-readers-'));
   try {
@@ -46,9 +34,6 @@ test('writing-metadata reads a title in all three quotings', () => {
 });
 
 test('writing-metadata still distinguishes an absent title from an unreadable one', () => {
-  // undefined means "no title field". A field that is there but in a shape this reader cannot
-  // read has to say so, because the one consumer that reads .title skips drafts, so an undefined
-  // title on a draft used to surface only at publish.
   assert.equal(readOne('---\ndate: 2026-08-30\n---\n\nbody\n').title, undefined);
 
   for (const line of ['title: "unterminated', 'title:', 'title: >-', 'title: ["a"]']) {
@@ -100,7 +85,6 @@ test('content-frontmatter parses every block scalar style and chomping indicator
   assert.equal(scalar('|-'), 'one\ntwo');
   assert.equal(scalar('|+'), 'one\ntwo\n\n');
 
-  // A blank line inside a folded scalar is a paragraph break, not a space.
   assert.equal(
     parseFrontmatter('---\ntext: >-\n  one\n\n  two\n---\n', 'fixture').text,
     'one\ntwo'
@@ -132,7 +116,6 @@ test('content-frontmatter parses a block sequence, and the key after it', () => 
 });
 
 test('content-frontmatter reads the whole editor-written shape at once', () => {
-  // All three shapes in one file, which is what a round trip through the editor produces.
   const data = parseFrontmatter(
     [
       '---',
@@ -181,7 +164,6 @@ test('content-frontmatter still refuses what it does not understand', () => {
 test('both readers name the file and the line in the message', () => {
   assert.throws(
     () => parseFrontmatter('---\ntitle: "ok"\nnested:\n  key: 1\n---\n', 'a-slug'),
-    // The line named is the key that opened the block, not the indented line under it.
     /^Error: a-slug:2: /
   );
   assert.throws(() => readOne('---\ntitle:\ndate: 2026-08-30\n---\n', 'a-slug.md'), /^Error: a-slug\.md: /);

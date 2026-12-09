@@ -23,22 +23,9 @@ import {
 import { A2A_METHOD, respond } from '../src/lib/a2a-responder.mjs';
 import { consultantTaskIdFor, consultantTurnTaskId } from '../src/lib/consultant-task-id.mjs';
 
-// The read tier: the bound on reads of a run, which spend no audit allowance. These tests hold what
-// makes it different from the three tiers that count work:
-//
-//   1. Per caller only. There is no global key, so one caller cannot lock another out of reading
-//      their own report, and a read is one store request whether it is allowed or refused.
-//   2. Its own key space. A read spends no fast, deep or session budget, and a refused read writes
-//      to no other tier's key.
-//   3. It fails open. A read that cannot be counted is allowed, while an audit that cannot be
-//      counted is still refused.
-//   4. It charges the MCP `get_audit` tool and the A2A `GetTask` method, and only where the read is
-//      about to reach Temporal. `CancelTask` is not charged.
-
 const IP = '203.0.113.7';
 const HASH = '5689b2211a4a900895af69e079f77c7e';
 const SECRET = 'a-test-secret';
-// 15:20:30 UTC. Minute 29780120 since the epoch, with 30 seconds of it left.
 const NOW = new Date('2026-08-15T15:20:30.000Z');
 const NEXT_MINUTE = new Date('2026-08-15T15:21:00.000Z');
 const READ_KEY = `mcp:v1:read:caller:${HASH}:29780120`;
@@ -49,7 +36,6 @@ const ENV = {
   UPSTASH_REDIS_REST_TOKEN: 'token',
 };
 
-/** One in-memory store, counting per key and recording every request. */
 function fakeStore({ fail = false } = {}) {
   const calls = [];
   const state = {};
@@ -68,10 +54,6 @@ const check = (store, input = {}) =>
   checkRateLimit({ ip: IP, tier: 'read', env: ENV, now: NOW, fetchImpl: store.fetchImpl, ...input });
 
 const read = (path) => readFileSync(fileURLToPath(new URL(path, import.meta.url)), 'utf8');
-
-// ---------------------------------------------------------------------------------------------
-// The limiter
-// ---------------------------------------------------------------------------------------------
 
 test('the read limits come from the environment, with documented defaults', () => {
   assert.equal(DEFAULT_READ_PER_CALLER, 60);
@@ -108,7 +90,6 @@ test('an allowed read is one store request, on the read key, expiring with its w
     },
   ]);
   assert.equal(readCallerKeyFor(HASH, 29780120), READ_KEY);
-  // The key holds the keyed hash and never the address.
   assert.equal(READ_KEY.includes(IP), false);
 });
 
@@ -140,7 +121,6 @@ test('the 61st read in a window is refused, and the next window allows again', a
     used: 61,
     limit: 60,
   });
-  // Refused on one store request, like every read before it.
   assert.equal(store.calls.length, 61);
 
   const later = await check(store, { now: NEXT_MINUTE });
@@ -151,7 +131,6 @@ test('the read tier has no global key, and a refused read touches no other tier'
   const store = fakeStore();
   for (let i = 0; i < 65; i += 1) await check(store);
 
-  // Sixty-five reads, five of them refused, and the store holds one key.
   assert.deepEqual(Object.keys(store.state), [READ_KEY]);
   assert.equal(store.calls.every((call) => call.commands[0][1] === READ_KEY), true);
 });
@@ -169,13 +148,11 @@ test('reads do not spend the fast tier, and audits do not spend reads', async ()
   const store = fakeStore();
   for (let i = 0; i < 61; i += 1) await check(store);
 
-  // A caller who is reading too fast can still run an audit, on a full fast allowance.
   const fast = await check(store, { tier: 'fast' });
   assert.equal(fast.allowed, true);
   assert.deepEqual(fast.caller, { used: 1, limit: 10 });
   assert.deepEqual(fast.global, { used: 1, limit: 500 });
 
-  // And the audit wrote nothing to the read key.
   assert.equal(store.state[READ_KEY], 61);
 });
 
@@ -229,7 +206,6 @@ test('a missing secret, store or address allows a read, and still refuses an aud
 });
 
 test('a read still counts, and is still refused, when the store works', async () => {
-  // Failing open is about a store that cannot answer. A store that answers "61" is a refusal.
   const store = { fetchImpl: async () => ({ ok: true, status: 200, json: async () => [{ result: 61 }, { result: 1 }] }) };
   const verdict = await check(store);
   assert.equal(verdict.allowed, false);
@@ -237,7 +213,6 @@ test('a read still counts, and is still refused, when the store works', async ()
 });
 
 test('a slow store holds a read for about half a second, then the read goes ahead', async () => {
-  // The store never answers. It ends only when the request's own timeout aborts it.
   const hanging = {
     fetchImpl: (_url, init) =>
       new Promise((_resolve, reject) => {
@@ -254,23 +229,16 @@ test('a slow store holds a read for about half a second, then the read goes ahea
   assert.ok(waited < 1400, `waited ${waited} ms, which is the other tiers' timeout`);
 });
 
-// ---------------------------------------------------------------------------------------------
-// /mcp: which calls are counted
-// ---------------------------------------------------------------------------------------------
-
 const AUDIT_ID = 'steward-audit-example.com-deep-1a2b3c4d';
 const call = (name, args) => ({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } });
 
 test('tierFor maps each method to the budget it spends', () => {
-  // Handshakes and notifications spend nothing.
   for (const method of ['initialize', 'tools/list', 'ping', 'notifications/initialized', 'server/discover']) {
     assert.equal(tierFor({ jsonrpc: '2.0', id: 1, method }), null, method);
   }
   assert.equal(tierFor(call(TOOL_NAME, { url: 'example.com' })), 'fast');
   assert.equal(tierFor(call(DEEP_TOOL_NAME, { url: 'example.com' })), 'deep');
-  // An unknown tool is still counted as a fast audit.
   assert.equal(tierFor(call('no_such_tool', {})), 'fast');
-  // Not a request object at all.
   for (const body of [null, undefined, 'tools/call', 7]) assert.equal(tierFor(body), null);
 });
 
@@ -293,15 +261,10 @@ test('the /mcp route asks tierFor, and answers a refused read in its usual 429 s
   assert.match(source, /\btierFor,\n[\s\S]*from '\.\.\/lib\/mcp-audit-server\.mjs'/, 'tierFor is the shared one');
   assert.doesNotMatch(source, /function tierFor/, 'and the route keeps no copy of it');
   assert.match(source, /const tier = tierFor\(body\);\s+if \(tier\) \{\s+const verdict = await checkRateLimit\(\{ ip: clientIpFrom\(request\.headers\), tier \}\)/);
-  // One refusal path for every tier: the tier named in `data`, the header, the status.
   assert.match(source, /data: \{\s+tier,\s+scope: verdict\.scope,\s+retryAfterSeconds: verdict\.retryAfterSeconds,/);
   assert.match(source, /'Retry-After': String\(verdict\.retryAfterSeconds\)/);
   assert.match(source, /message: `Rate limited: \$\{verdict\.reason\}\. Try again in \$\{verdict\.retryAfterSeconds\} seconds\.`/);
 });
-
-// ---------------------------------------------------------------------------------------------
-// /mcp: the polling hint
-// ---------------------------------------------------------------------------------------------
 
 function connect(readView) {
   const server = createAuditServer({
@@ -331,7 +294,6 @@ test('the status of a running audit says how long to wait before the next read',
   const result = await client.callTool({ name: GET_AUDIT_TOOL_NAME, arguments: { workflowId: AUDIT_ID } });
   assert.equal(STATUS_POLL_SECONDS, 5);
   assert.equal(result.structuredContent.pollAfterSeconds, 5);
-  // One document, two renderings: the text is the same object.
   assert.deepEqual(JSON.parse(result.content[0].text), result.structuredContent);
   assert.deepEqual(result.structuredContent, { ...RUNNING, pollAfterSeconds: 5 });
   assert.equal(GET_AUDIT_OUTPUT_SHAPE.safeParse(result.structuredContent).success, true);
@@ -347,7 +309,6 @@ test('a finished audit, and the other two views, carry no polling hint', async (
   assert.deepEqual(status.structuredContent, FINISHED);
   assert.equal(status.content[0].text, document(FINISHED));
 
-  // A report is not a status, whatever fields it happens to carry.
   const report = await client.callTool({ name: GET_AUDIT_TOOL_NAME, arguments: { workflowId: AUDIT_ID, view: 'report' } });
   assert.equal('pollAfterSeconds' in report.structuredContent, false);
   const summary = await client.callTool({ name: GET_AUDIT_TOOL_NAME, arguments: { workflowId: AUDIT_ID, view: 'summary' } });
@@ -363,10 +324,6 @@ test('the get_audit description names the interval', async (t) => {
   assert.ok(tool.outputSchema.properties.pollAfterSeconds, 'and the schema declares the field');
 });
 
-// ---------------------------------------------------------------------------------------------
-// /a2a: which calls are counted
-// ---------------------------------------------------------------------------------------------
-
 const SESSION_ID = consultantTaskIdFor('0f8fad5b-d9cb-469f-a165-70867728950e');
 const TURN_ID = consultantTurnTaskId(SESSION_ID, 1);
 
@@ -380,7 +337,6 @@ const REFUSED = {
   limit: 60,
 };
 
-/** An /a2a context with both engines faked, recording what reached the limiter and the engines. */
 function a2a({ verdict = { allowed: true, tier: 'read' }, audit = true, consultant = true, checkRead = true } = {}) {
   const asked = [];
   const reached = [];
@@ -479,7 +435,6 @@ test('CancelTask is not counted, and reaches its handler when the caller is over
 });
 
 test('a GetTask that makes no Temporal call is not counted', async () => {
-  // A missing id, an id of neither kind, and an id whose engine this deployment does not have.
   const cases = [
     [{}, {}],
     [{ id: '' }, {}],
@@ -535,13 +490,8 @@ test('the /a2a route passes the read limiter, from the same function and the sam
     source,
     /checkRead: async \(\) => \{\s+const verdict = await checkRateLimit\(\{ ip: clientIpFrom\(request\.headers\), tier: 'read' \}\);[\s\S]*?return verdict;\s+\},/
   );
-  // Passed to the responder itself, beside the two engines, not inside one of them.
   assert.match(source, /respondOrStream\(raw, \{[\s\S]*?\n    checkRead: async/);
 });
-
-// ---------------------------------------------------------------------------------------------
-// What stays as it was
-// ---------------------------------------------------------------------------------------------
 
 test('the /steward limits table lists the read tier, from the limiter\'s own resolver', () => {
   const page = read('../src/pages/steward.astro');
@@ -552,8 +502,6 @@ test('the /steward limits table lists the read tier, from the limiter\'s own res
 });
 
 test('the consultant skill waits for a reply without asking the read limiter', () => {
-  // Its wait loop reads the session through the engine it was handed. It has no limiter to ask but
-  // the session tier's `checkLimit`, which is charged once, when a session starts.
   const skill = read('../src/lib/a2a-consultant-skill.mjs');
   assert.doesNotMatch(skill, /checkRead/);
 });

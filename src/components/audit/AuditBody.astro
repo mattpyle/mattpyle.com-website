@@ -27,11 +27,8 @@ interface CheckRow {
 }
 
 interface Props {
-  /** Whatever the visitor typed, echoed back into the field. Empty on the bare page. */
   address: string;
-  /** One of the four failure states, already resolved to a title and a body. */
   failure: { kind: string; status: number; title: string; body: string } | null;
-  /** The report, or null for every shape that is not one. */
   report: {
     origin: string;
     ranDate: string;
@@ -63,7 +60,6 @@ interface Props {
     generatedDate: string;
     generatedTime: string;
   } | null;
-  /** The check catalogue, grouped, for the empty page's "What the audit checks". */
   byGroup: Array<{
     id: string;
     label: string;

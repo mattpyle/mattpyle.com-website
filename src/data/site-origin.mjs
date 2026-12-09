@@ -1,9 +1,6 @@
 export const PRODUCTION_ORIGIN = 'https://www.mattpyle.com';
 
 /**
- * Keep production URLs canonical, but make preview artifacts self-contained.
- * Vercel exposes VERCEL_URL as a deployment hostname during preview builds.
- *
  * @param {NodeJS.ProcessEnv} [env]
  */
 export function resolveSiteOrigin(env = process.env) {

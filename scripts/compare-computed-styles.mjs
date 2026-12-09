@@ -1,52 +1,4 @@
 #!/usr/bin/env node
-/**
- * Compare computed styles of every element across two served builds of the site.
- *
- * WHY THIS EXISTS. Moving base element rules into `@layer base` or extracting shared components
- * into `@layer components` changes cascade precedence silently: a layered rule loses to every
- * unlayered rule regardless of specificity, and a broken link colour or dropped transition can
- * hide in a screenshot. This script compares computed values across every route, appearance, and
- * viewport width, in resting state, `::before`/`::after`, `::selection`, `:focus-visible`, and
- * `:hover`.
- *
- * It builds nothing itself and takes any two HTTP(S) origins (local `serve-built-site.mjs`
- * servers or remote deployments).
- *
- * Usage:
- *   node scripts/compare-computed-styles.mjs --before http://127.0.0.1:4321 --after http://127.0.0.1:4322
- *   npm run compare:styles -- --before http://127.0.0.1:4321 --after http://127.0.0.1:4322 [--properties all|base] [--routes /,/writing] [--hover-selector "<css>"] [--geometry] [--full]
- *
- * Modes (`--properties`):
- *   - `all` (default): every computed CSS longhand exposed by Chromium on every element, on every
- *     painted `::before` and `::after` pseudo-element, and on forced `:focus-visible` and `:hover`
- *     states, plus `::selection`. Use for component extractions and shared-style refactors.
- *   - `base`: only the 34 longhands set by `global.css`'s base rules plus `::before`/`::after`
- *     `box-sizing`, `::selection`, `:focus-visible` outline longhands, and `a:hover` colour.
- *     Faster when a change touches only `@layer base` element defaults.
- *
- * Tree alignment & reporting (the code is in `lib/style-diff.mjs`):
- *   - Children of each parent are aligned by `tag#id`, then wrappers added or removed around
- *     elements with no id, then LCS on `tag + classes + hint`, then `tag + classes`, then `#id`
- *     wrapper unwrap, then same-tag order. Inserted or removed elements are reported once without
- *     recursing into their subtrees; class names are printed as a display label only.
- *   - Appeared or removed `::before`/`::after` pseudo-elements print as a single line rather than
- *     one line per longhand.
- *   - Forced `:hover` and `:focus-visible` differences print only when they differ from the
- *     resting values on that element.
- *   - Resolved position and origin geometry (`top`, `right`, `bottom`, `left`, `inset-*`,
- *     `transform-origin`, `perspective-origin`) is counted separately and omitted from the listing
- *     by default (it still fails the run when non-zero); pass `--geometry` to list it. Box sizes
- *     and grid tracks (`width`, `height`, `inline-size`, `block-size`, `grid-template-rows`,
- *     `grid-template-columns`) stay in the summary.
- *   - By default only a summary prints. For those six size properties it has one line per route,
- *     appearance, element kind and property, with the count and the range of the change in pixels,
- *     and "grows and shrinks" when the changes go both ways. `height` and `block-size`, and `width`
- *     and `inline-size`, share a line only when their differences are identical. Every other
- *     property, and a size value that cannot be subtracted, has one line per pair of exact values.
- *   - `--full` prints every difference, then the grouped summary with one line per pair of values.
- *
- * Exit 0 on zero differences, 1 on any style or DOM mismatch, 2 on usage or origin error.
- */
 
 import { chromium } from '@playwright/test';
 import { RETRO_ROUTES, RETRO_ROUTE_STATUS } from './lib/retro-routes.mjs';
@@ -123,10 +75,6 @@ const showFull = hasFlag('full');
 
 const VIEWPORT_HEIGHT = 900;
 
-/**
- * Every longhand CSS property set by the element-level base defaults in `src/styles/global.css`
- * (`*`, `html`, `body`, `a`, `::selection`, `*:focus-visible`, both legacy and `body.skin-redesign`).
- */
 const RESTING_PROPERTIES = [
   'box-sizing',
   '-webkit-text-size-adjust',
@@ -169,14 +117,8 @@ const HOVER_PROPERTIES = ['color'];
 
 const FOCUS_VISIBLE_SELECTOR = 'a, button, input, select, summary, textarea, [tabindex]';
 const HOVER_SELECTOR_BASE = 'a';
-/**
- * General default `:hover` target for `--properties all`: covers every `<a>`, every `<h2>`, and
- * every heading-row wrapper `div` and its direct children without naming component classes.
- * Override with `--hover-selector "<css>"` when a refactor targets another interactive element.
- */
 const HOVER_SELECTOR_ALL = 'a, h2, div:has(> h2), div:has(> h2) > *';
 
-/** Mirrors `scripts/retro-sweep.mjs`: run the first `/webmcp` tool so JSON spans exist in DOM. */
 const PREPARE = {
   '/webmcp': async (page) => {
     const run = page.locator('.tool-card .run-button:not([disabled])').first();
@@ -194,7 +136,6 @@ function normaliseValue(value, origin) {
   return origin ? value.replaceAll(origin, '<origin>') : value;
 }
 
-/** Open a route on an origin in the chosen appearance and viewport width. */
 async function openPage(context, origin, route, appearance) {
   const page = await context.newPage();
   await page.addInitScript((mode) => {
@@ -202,7 +143,6 @@ async function openPage(context, origin, route, appearance) {
       if (mode === 'retro') localStorage.setItem('mattpyle:appearance', 'retro');
       else localStorage.removeItem('mattpyle:appearance');
     } catch {
-      /* ignore */
     }
   }, appearance);
 
@@ -226,15 +166,6 @@ async function openPage(context, origin, route, appearance) {
   return page;
 }
 
-/**
- * Pass 1: Resting computed styles captured as a DOM tree from `html` and `body` down, plus
- * `::before`/`::after` and `::selection`.
- *
- * Active CSS animations are settled deterministically before reading so animated properties
- * (`transform` on `riseIn`/`barGrow`/`retro-marquee`, `filter` on `retro-hue`) do not race
- * between builds: finite animations jump to their finished state and infinite animations pause
- * at `currentTime = 0`, leaving `animation-duration` and `transition-duration` untouched.
- */
 async function snapshotResting(page, origin, mode) {
   const { propNames, pseudoPropNames, tree } = await page.evaluate(
     ({ restingProps, selectionProps, mode }) => {
@@ -251,7 +182,6 @@ async function snapshotResting(page, origin, mode) {
               anim.finish();
             }
           } catch {
-            /* ignore */
           }
         }
       }
@@ -367,14 +297,6 @@ async function snapshotResting(page, origin, mode) {
   return { tree, byDomPath, propNames, pseudoPropNames, nodeCount, propertyCount: propNames.length };
 }
 
-/**
- * Pass 2: Force `:focus-visible` and `:hover` with no visibility filter (closed `<details>`
- * children included), attaching results directly to the captured DOM tree nodes by `domPath`.
- *
- * Uses `reducedMotion: 'reduce'` (only after Pass 1 has recorded resting `transition-*`) plus
- * `el.getAnimations().forEach((a) => a.finish())` so transitions settle synchronously with zero
- * CSP-blocked injected stylesheets.
- */
 async function snapshotForcedPseudoStates(context, page, origin, mode, restingSnapshot) {
   await page.emulateMedia({ reducedMotion: 'reduce' });
 

@@ -1,31 +1,10 @@
-/**
- * The site's description of itself: the author entity, the one-line site description, and the
- * section map.
- *
- * Two agent-facing surfaces answer from this: src/pages/webmcp/index.json.ts (the index the
- * WebMCP tools read) and scripts/generate-a2a-digest.mjs (the digest the /a2a responder reads).
- * They describe the same site to the same audience over two protocols, so a second hand-kept copy
- * was going to drift; the note in webmcp/index.json.ts said to extract these the moment a third
- * consumer appeared, and A2A is it.
- *
- * src/pages/llms.txt.ts deliberately keeps its own wording. It is a human-readable markdown index
- * rather than a data feed, its summaries are sentence-cased prose tuned for that, and it lists
- * pages (/webmcp) that are not content sections. Folding it in here would change published output
- * to serve tidiness. The three pages the header nav leaves out are named in sitePages() below, so
- * the tools do not omit them.
- *
- * NO TOP-LEVEL SIDE EFFECTS — plain Node scripts import this at build time.
- */
-
 export const SITE_NAME = 'Matt Pyle';
 
 export const SITE_DESCRIPTION =
   'Growth marketer and hobbyist builder. Director of Growth at Temporal Technologies.';
 
 /**
- * The Person entity, restating the JSON-LD in src/layouts/Layout.astro.
- *
- * @param {string} base Origin with no trailing slash.
+ * @param {string} base
  */
 export function sitePerson(base) {
   return {
@@ -38,9 +17,7 @@ export function sitePerson(base) {
 }
 
 /**
- * The section map, in nav order.
- *
- * @param {string} base Origin with no trailing slash.
+ * @param {string} base
  */
 export function siteSections(base) {
   return [
@@ -67,10 +44,7 @@ export function siteSections(base) {
 }
 
 /**
- * The pages about the site's agent work. They are not in the header nav, so they are not in
- * siteSections(); the tools return them as a separate list beside it, matching llms.txt "## Pages".
- *
- * @param {string} base Origin with no trailing slash.
+ * @param {string} base
  */
 export function sitePages(base) {
   return [

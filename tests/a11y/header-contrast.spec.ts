@@ -6,19 +6,6 @@ import { inflateSync } from 'node:zlib';
 import postcss from 'postcss';
 import { installPageLoadCounter, gotoSettled } from './helpers/settle';
 
-/**
- * WCAG 1.4.3 (contrast minimum, 4.5:1): measures the header's `more` summary and
- * open `.nav-panel` links as the browser actually paints them over underlying
- * images, body prose, and a solid dark fill.
- *
- * Why rendered pixel sampling rather than token math: the header and `.nav-panel`
- * sit on translucent glass (`--header-bg`, `--header-panel-bg`) with backdrop
- * blur, and axe marks translucent backgrounds "incomplete". Differential
- * two-shot screenshot sampling compares each element as painted against the same
- * element with its text hidden (`color: transparent`) so glyph-core pixels are
- * measured against the real composited backdrop.
- */
-
 test.use({ deviceScaleFactor: 2 });
 
 interface DecodedPng {
@@ -141,7 +128,6 @@ async function gotoAppearance(
       if (mode === 'retro') localStorage.setItem('mattpyle:appearance', 'retro');
       else localStorage.removeItem('mattpyle:appearance');
     } catch {
-      /* ignore */
     }
   }, appearance);
   await gotoSettled(page, path);
@@ -328,7 +314,6 @@ async function measureElementContrast(
 }
 
 async function openMorePanel(page: Page): Promise<void> {
-  // Playwright's .click() scrolls the target first, which triggers SiteHeader's window scroll listener and closes the panel.
   await page.locator('details.nav-more > summary').evaluate(el => (el as HTMLElement).click());
   await page.locator('details.nav-more[open] .nav-panel').waitFor({ state: 'visible' });
 }

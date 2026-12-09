@@ -18,7 +18,6 @@ async function open(page: Page, path: string, appearance: (typeof APPEARANCES)[n
     try {
       localStorage.setItem('mattpyle:appearance', mode);
     } catch {
-      /* ignore */
     }
   }, appearance);
   await gotoSettled(page, path);

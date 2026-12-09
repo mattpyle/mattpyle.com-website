@@ -10,15 +10,6 @@ import {
   TOOL_NAME,
 } from '../src/lib/mcp-audit-server.mjs';
 
-// The two protocol revisions /mcp answers on one endpoint, driven the way src/pages/mcp.ts drives
-// them: the body is read and parsed first, then the Request goes to `handler.fetch` with the parsed
-// body beside it. A fake auditor stands in for the real one, as in tests/mcp-audit-server.test.mjs;
-// the questions here are about the wire, not about a site.
-//
-// What this file does not re-implement is the SDK's own work on the modern path: header validation
-// and the server identity in `_meta`. One test each reads them back, so a SDK upgrade that changes
-// either fails here rather than in a client.
-
 const ENVELOPE = Object.freeze({
   'io.modelcontextprotocol/protocolVersion': MODERN_PROTOCOL_VERSION,
   'io.modelcontextprotocol/clientInfo': { name: 'Protocol Test', version: '1.0.0' },
@@ -49,7 +40,6 @@ function auditFor(url) {
   };
 }
 
-/** What the fake auditor was asked, across every request of one test. */
 function newSession() {
   return { audited: [], factoryCalls: 0 };
 }
@@ -70,7 +60,6 @@ function buildServer(session) {
   });
 }
 
-/** The JSON-RPC messages in a response, whether the SDK framed them as one JSON body or as SSE. */
 async function messagesOf(response) {
   const text = await response.text();
   if ((response.headers.get('content-type') ?? '').startsWith('text/event-stream')) {
@@ -82,10 +71,6 @@ async function messagesOf(response) {
   return [JSON.parse(text)];
 }
 
-/**
- * One POST, built the way the route builds it: a server and a handler per request, the body read
- * once, the handler closed after the response.
- */
 async function post(session, body, headers = {}) {
   const request = new Request('https://test.example/mcp', {
     method: 'POST',
@@ -107,7 +92,6 @@ async function post(session, body, headers = {}) {
   }
 }
 
-/** The three headers a 2026-07-28 POST carries beside its envelope. */
 function modernHeaders(method, name) {
   return {
     'mcp-protocol-version': MODERN_PROTOCOL_VERSION,
@@ -119,8 +103,6 @@ function modernHeaders(method, name) {
 function modern(id, method, params = {}) {
   return { jsonrpc: '2.0', id, method, params: { ...params, _meta: ENVELOPE } };
 }
-
-// --- the 2026-07-28 revision ------------------------------------------------------------------
 
 test('server/discover answers with the revision shape and no handshake before it', async () => {
   const session = newSession();
@@ -140,7 +122,6 @@ test('the newest served revision is the one server/discover reports, and the car
   const session = newSession();
   const { message } = await post(session, modern(1, 'server/discover'), modernHeaders('server/discover'));
   assert.equal(SERVED_PROTOCOL_VERSIONS[0], message.result.supportedVersions[0]);
-  // The 2025-era half is the SDK's own list, and it must still be there behind the new one.
   assert.ok(SERVED_PROTOCOL_VERSIONS.includes('2025-06-18'));
 });
 
@@ -153,10 +134,8 @@ test('a tools/call with the envelope returns resultType complete and the server 
   );
 
   assert.equal(status, 200);
-  // One JSON body under `responseMode: 'auto'`, because nothing is emitted before the result.
   assert.match(headers.get('content-type'), /^application\/json/);
   assert.equal(message.result.resultType, 'complete');
-  // Read back, not reimplemented: the SDK stamps the identity on every modern response.
   assert.deepEqual(message.result._meta['io.modelcontextprotocol/serverInfo'], { name: SERVER_NAME, version: '9.9.9' });
   assert.equal(message.result.structuredContent.target.origin, 'https://example.com');
   assert.deepEqual(session.audited, ['example.com']);
@@ -198,8 +177,6 @@ test('an Mcp-Name header that disagrees with the tool in the body is -32020 and 
   assert.deepEqual(session.audited, [], 'a refused call must not reach the auditor');
 });
 
-// --- subscriptions/listen on a function with a time limit -------------------------------------
-
 test('a subscriptions/listen request returns within one second and holds nothing open', async (t) => {
   const session = newSession();
   let timer;
@@ -217,8 +194,6 @@ test('a subscriptions/listen request returns within one second and holds nothing
 
   assert.notEqual(outcome, 'held open', 'the listen stream must end on its own: no timer bounds it');
   assert.equal(outcome.status, 200);
-  // The acknowledgement names what the server honoured, which is nothing, and the stream then ends
-  // with a complete result rather than waiting for an event that cannot come.
   const [ack, result] = outcome.messages;
   assert.equal(ack.method, 'notifications/subscriptions/acknowledged');
   assert.deepEqual(ack.params.notifications, {});
@@ -239,8 +214,6 @@ test('the server advertises no listChanged on its tools, on either revision', as
   assert.notEqual(initialize.message.result.capabilities.tools.listChanged, true);
 });
 
-// --- 2025-era clients on the same endpoint ----------------------------------------------------
-
 test('a 2025-06-18 initialize and then a tools/call answer as before', async () => {
   const session = newSession();
   const init = await post(session, {
@@ -255,7 +228,6 @@ test('a 2025-06-18 initialize and then a tools/call answer as before', async () 
   assert.equal(init.message.result.serverInfo.version, '9.9.9');
   assert.match(init.message.result.instructions, /agent-readiness/);
 
-  // Stateless: the second request carries no session and no handshake, and is answered anyway.
   const call = await post(
     session,
     { jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: TOOL_NAME, arguments: { url: 'example.com' } } },
@@ -264,7 +236,6 @@ test('a 2025-06-18 initialize and then a tools/call answer as before', async () 
   assert.equal(call.status, 200);
   assert.equal(call.message.result.structuredContent.target.origin, 'https://example.com');
   assert.equal(call.message.result.content[0].type, 'text');
-  // The 2026 fields belong to the 2026 revision alone.
   assert.equal('resultType' in call.message.result, false);
   assert.equal(call.message.result._meta, undefined);
   assert.deepEqual(session.audited, ['example.com']);
@@ -296,8 +267,6 @@ test('every revision in the 2025-era list is negotiated back to the client', asy
 });
 
 test('the factory runs once per request on both revisions', async () => {
-  // The route hands the handler a server it has already built, so a second call would connect that
-  // one server twice. Pinned here because the SDK, not this repository, decides how often it asks.
   const modernSession = newSession();
   await post(modernSession, modern(1, 'tools/list'), modernHeaders('tools/list'));
   assert.equal(modernSession.factoryCalls, 1);

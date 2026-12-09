@@ -1,50 +1,4 @@
 #!/usr/bin/env node
-/**
- * Look at built pages, aimed at the text that changed:
- *
- *   npm run look -- [--label <name>] <path> [--find "<text>"] [<path> [--find "<text>"] ...]
- *
- * Builds the site without drafts, serves the build on 127.0.0.1 with the two fixture variables the
- * audits use, and for each path leaves in one folder:
- *
- * - a phone (390 px) and a desktop (1280 px) picture, one screen each, scrolled so the `--find`
- *   text sits mid-screen, or to the path's `#fragment`, or at the top when neither is given;
- * - the page's visible text and its rendered HTML, both taken at desktop width, and its markdown
- *   twin. The HTML is the document as the browser holds it once the page has loaded and settled:
- *   attributes, meta tags, structured data and accessibility labels are in it and not in the text.
- *   Lines break only between block-level elements, where whitespace changes nothing on the page;
- *   inside a paragraph the markup is exactly the browser's, so `</code>spends` and
- *   `</code> spends` stay different.
- *
- * The folder is the last line of the output: `.look/<time>` or, with `--label`, `.look/<time>-<label>`,
- * so a look taken before an edit and one taken after can be told apart.
- *
- * It exists so a fixer that edits a page can see the change before it pushes. The fixer runs it
- * from an allowlist, so the browser's fence is held here, not in the caller:
- *
- * - A path starts with a single `/` and is resolved against the local server only. A full URL, a
- *   protocol-relative `//host` or a backslash is refused.
- * - `--find` text is only ever matched against the page's text (Playwright's `getByText`, with
- *   the pattern `findPattern` builds from the escaped text, so the text cannot carry a pattern). It
- *   never becomes a URL, a selector source or a script, and it is refused if empty, over 200
- *   characters, or holding control characters.
- * - The browser aborts every request to any other origin, so a page cannot pull in, or send text
- *   to, anything outside the build.
- * - No drafts: SHOW_DRAFTS is removed before the build, so draft text cannot reach a picture, a
- *   text file or a public pull request body.
- * - The output folder, `.look/`, is inside the checkout and gitignored.
- *
- * The build itself runs the repository's code, as `npm test` does; the fence is the browser's.
- *
- * An aim is tried as written, then once more with source markup removed (`stripMarkup`), and the
- * output says when only the second matched. An aim that misses both fails: `--find` text that is
- * not on the page, or a `#fragment` with no target, is reported, its pictures are of the top, the
- * other paths still run, and the command exits 1. A fixer that aims at the sentence it has just written learns this way that the
- * sentence did not render as written, the joined word a picture can hide. Text that is on the page
- * but hidden at one width is a note. So are a path that is not an HTML page (`/agents.md`) and one
- * with no twin. Exit 1 also when the build or the server fails, an argument is refused, or a path
- * does not resolve.
- */
 
 import { spawn } from 'node:child_process';
 import { createWriteStream, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -55,13 +9,11 @@ import { markdownSiblingFor } from '../src/lib/markdown-negotiation.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 
-/** Phone and desktop widths; each height is the common screen for its width. */
 const WIDTHS = [
   { width: 390, height: 844 },
   { width: 1280, height: 800 },
 ];
 
-/** The width the text and HTML files are taken at. */
 const TEXT_WIDTH = 1280;
 
 const FIND_MAX = 200;
@@ -76,8 +28,6 @@ const CANNOT_SHOW = [
 ];
 
 /**
- * Why a path is refused, or null when it is a site path. Checked against a stand-in origin before
- * the build, so a bad argument fails in a second rather than after one.
  * @param {unknown} path
  */
 export function pathRefusal(path) {
@@ -97,8 +47,6 @@ export function pathRefusal(path) {
 }
 
 /**
- * Why `--find` text is refused, or null. The text is only matched against the page's own text,
- * so the rule is about keeping it a short piece of visible prose.
  * @param {unknown} text
  */
 export function findRefusal(text) {
@@ -109,13 +57,6 @@ export function findRefusal(text) {
 }
 
 /**
- * The pattern `--find` text is matched with, so it matches the text as a reader would type it.
- * This site's markdown (Astro's Sätteri) turns `'` into ‘ or ’, `"` into “ or ”, `--` into an en
- * dash, `---` into an em dash and `...` into …, and leaves a single hyphen alone. So each of
- * those, in either form, matches the other: quotes with quotes, any dash with any dash (a hyphen,
- * `--`, `---`, – and —), and `...` with …. A run of whitespace matches any run of whitespace, but
- * never none, so an aim that crosses two words still fails on a page where they are joined. Every
- * other character is escaped and matched as itself, case aside, as `getByText` does with a string.
  * @param {string} aim
  */
 export function findPattern(aim) {
@@ -149,10 +90,6 @@ export function findPattern(aim) {
 }
 
 /**
- * The text with every tag removed: `<`, an optional `/`, a letter, then anything up to the next
- * `>` with no `<` or `>` between. Anything that only looks like the start of a tag (`<b` with no
- * `>`, a lone `<` or `>`, `< b>`) stays. A scan over the characters rather than a regular
- * expression, so it reads as what it is: removing source markup from an aim, not sanitising HTML.
  * @param {string} text
  */
 function removeTags(text) {
@@ -178,15 +115,9 @@ function removeTags(text) {
 }
 
 /**
- * The aim with source markup removed, for the second try at a match: backticks, `**` and `*` used
- * for emphasis, a markdown link reduced to its text, and HTML tags. Underscores stay, because code
- * names such as `get_audit` hold them. Whitespace is left as it is, so a join stays a join.
  * @param {string} aim
  */
 export function stripMarkup(aim) {
-  // Repeated until nothing changes: one pass over nested input (`<scr<b>ipt>`, `[[a](b)](c)`,
-  // `****x****`) leaves a tag, a link or emphasis behind that the same rule would remove. Each
-  // replacement is assigned back to `text` on its own line, so its result is the next pass's input.
   let text = aim;
   let before;
   do {
@@ -201,8 +132,6 @@ export function stripMarkup(aim) {
 }
 
 /**
- * Why a label is refused, or null. It becomes part of a folder name, so letters, digits and
- * hyphens only.
  * @param {unknown} label
  */
 export function labelRefusal(label) {
@@ -213,9 +142,6 @@ export function labelRefusal(label) {
 }
 
 /**
- * The arguments as a label and a list of aims, each a path with its optional `--find` text, and
- * the refusals, each a line to print. `--find` belongs to the path before it; to aim at two
- * places on one page, name the page twice.
  * @param {string[]} argv
  */
 export function parseArgs(argv) {
@@ -263,7 +189,6 @@ export function parseArgs(argv) {
   return { label, aims, refusals };
 }
 
-/** A file name for a path: `/` -> `index`, `/writing/foo/#bar` -> `writing-foo-bar`. */
 export function slugFor(path) {
   const { pathname, hash } = new URL(path, 'http://127.0.0.1');
   const slug = `${pathname}${hash ? `-${hash.slice(1)}` : ''}`
@@ -274,11 +199,6 @@ export function slugFor(path) {
   return slug || 'index';
 }
 
-/**
- * Elements whose edges are block boundaries in the site's layout, document-level elements and
- * table parts included. Whitespace beside one of these renders as nothing, so a line break there
- * changes nothing on the page.
- */
 const BLOCK_TAGS = new Set([
   'address', 'article', 'aside', 'base', 'blockquote', 'body', 'caption', 'col', 'colgroup', 'dd',
   'details', 'dialog', 'div', 'dl', 'dt', 'fieldset', 'figcaption', 'figure', 'footer', 'form',
@@ -287,19 +207,11 @@ const BLOCK_TAGS = new Set([
   'table', 'tbody', 'td', 'template', 'tfoot', 'th', 'thead', 'title', 'tr', 'ul',
 ]);
 
-/** Elements whose content is copied as it is: code, scripts and styles. */
 const RAW_TAGS = new Set(['pre', 'script', 'style', 'textarea']);
 
-/** A tag, with quoted attribute values that may hold `>`. */
 const TAG = /<(?:[^>"']|"[^"]*"|'[^']*')*>/g;
 
 /**
- * The rendered HTML with line breaks between block-level elements, so a search for an attribute
- * or a label lands on a short line. A gap between two tags gets a line break only where it changes
- * nothing on the page: an empty gap between two block tags, or a whitespace gap beside one. Every
- * other byte is the browser's, so inline markup keeps its whitespace exactly (`</a> <a>` against
- * `</a><a>`, `</code> spends` against `</code>spends`), and `pre`, `script`, `style` and
- * `textarea` content is copied untouched.
  * @param {string} html
  */
 export function readableHtml(html) {
@@ -343,7 +255,6 @@ function freePort() {
   });
 }
 
-/** Run a command with its output in a log file. Resolves to the exit code. */
 function run(command, args, env, logFile) {
   return new Promise((resolveRun) => {
     const log = createWriteStream(logFile);
@@ -376,7 +287,6 @@ async function waitForServer(origin, server, timeoutMs = 30_000) {
   return false;
 }
 
-/** A browser context that reaches only `origin`. */
 async function fencedContext(browser, origin, options) {
   const context = await browser.newContext({ serviceWorkers: 'block', ...options });
   await context.route('**/*', (route) => {
@@ -388,7 +298,6 @@ async function fencedContext(browser, origin, options) {
   return context;
 }
 
-/** Two frames for layout and paint, then any image now in view, lazy ones included. */
 async function settle(page) {
   await page.evaluate(async () => {
     await document.fonts.ready;
@@ -405,17 +314,6 @@ async function settle(page) {
   });
 }
 
-/**
- * Scroll the page to what the aim names. Returns null when it got there as written; otherwise an
- * object with any of: `miss`, when the aim is not on the page at all (a failure); `note`, when it
- * is there but hidden at this width (the picture is then of the top); `markup`, the aim with its
- * markup removed, when only that form matched.
- *
- * The aim is tried as written first, because some pages show tags and backticks as visible text,
- * and an honest aim at such a sentence must match as it is. Only when nothing on the page matches
- * it is the aim tried once more without markup (`stripMarkup`), for a fixer that copied its
- * sentence from the source.
- */
 async function aimPage(page, url, find, width) {
   if (find !== null) {
     let pattern = findPattern(find);
@@ -473,11 +371,9 @@ async function main() {
 
   if (aims.length === 0) return finish(1);
 
-  // No drafts, whatever the caller's shell holds.
   const env = { ...process.env };
   delete env.SHOW_DRAFTS;
 
-  // npm sets npm_execpath to its own CLI script, which spares a shell on Windows.
   if (!process.env.npm_execpath) {
     console.log('Run this through npm: npm run look -- <path>.');
     return finish(1);
@@ -524,8 +420,6 @@ async function main() {
     }
 
     const { chromium } = await import('@playwright/test');
-    // Playwright's own Chromium by default. CHROME_PATH, as Steward reads it, points at another
-    // build for a machine whose browser does not match this Playwright release.
     browser = await chromium.launch(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : {});
     const used = new Set();
 
@@ -536,7 +430,6 @@ async function main() {
       const url = new URL(path, origin);
       const heading = find === null ? path : `${path} --find ${JSON.stringify(find)}`;
 
-      // The first width answers whether the path is a page at all.
       const probe = await fencedContext(browser, origin, {});
       let response;
       try {
@@ -566,9 +459,7 @@ async function main() {
 
       const aimed = [];
       const notes = new Set();
-      /** Why the aim failed, when it is not on the page at all. */
       let miss = null;
-      /** The widths whose picture is of the top because the aim was not found there. */
       const missed = [];
       for (const size of WIDTHS) {
         const viewport = { width: size.width, height: size.height };

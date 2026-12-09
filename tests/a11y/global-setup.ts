@@ -2,34 +2,8 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import type { FullConfig } from '@playwright/test';
 
-/**
- * Refuses to run the suite against a server that is not this checkout's build, started with the
- * fixture environment.
- *
- * `reuseExistingServer` makes Playwright adopt whatever already listens on 4321. On Windows an
- * orphaned `scripts/serve-built-site.mjs` survives its npm parent, so the adopted server can be an
- * earlier build, or one started without `AGENT_TRAFFIC_FIXTURE=1`. Either way the suite then
- * reports on the wrong thing, and the report looks like a real one: a green run on yesterday's
- * build, or a red /activity golden that is really an unavailable-state page.
- *
- * Two checks, both before any spec:
- *
- * 1. /build-stamp.txt from the server must equal dist/client/build-stamp.txt on disk. The server
- *    serves the stamp it read when it started, so a server that predates a rebuild fails here even
- *    though it reads the new files from disk. A 404 fails too: that is a server serving something,
- *    not nothing.
- * 2. /activity must render the fixture rows. The traffic tables read a store at request time, and
- *    the fixture is the only thing that fills them on a laptop or a runner. (/scorecard used to
- *    carry them; it prerenders now and cannot tell a fixture server from any other.)
- *
- * CI is unaffected: the workflow builds once and starts its one server with the fixture variables,
- * so both checks pass there at the cost of two fetches.
- */
-
 const STAMP_FILE = fileURLToPath(new URL('../../dist/client/build-stamp.txt', import.meta.url));
 
-// A row only the fixture renders (src/lib/agent-traffic.mjs, fixtureDayHashes). A server with no
-// store renders an empty-state sentence in its place.
 const FIXTURE_MARKER = 'perplexitybot';
 
 const PORT_HINT = 'Find the process with `netstat -ano | findstr 4321`, stop it with `taskkill /PID <pid> /F`, then run again.';

@@ -3,12 +3,6 @@ import test from 'node:test';
 import { satteri } from '@astrojs/markdown-satteri';
 import { rewriteVideoTags, videoEmbedHtml, videoEmbedMdastPlugin } from '../src/lib/video-embed.mjs';
 
-/**
- * The `<Video />` tag Keystatic writes, and the element three surfaces render
- * from it. The match is the interesting part: everything the helper leaves
- * untouched is a line that would otherwise be half-rewritten into broken HTML.
- */
-
 const TAG =
   '<Video src="/video/chatgpt-site-tools.mp4" poster="/video/chatgpt-site-tools-poster.jpg" width={1574} height={820} />';
 const ELEMENT =
@@ -20,8 +14,6 @@ test('the serialised tag becomes the video element', () => {
   assert.equal(videoEmbedHtml(TAG), ELEMENT);
 });
 
-// The serialiser writes text fields quoted and integer fields braced. Either
-// spelling parses, so a hand-typed tag works as well as a Keystatic-written one.
 test('both attribute forms parse, in any order', () => {
   assert.equal(
     videoEmbedHtml('<Video height="820" width="1574" poster="/p.jpg" src="/v.mp4" />'),
@@ -43,8 +35,6 @@ test('attribute values are escaped for HTML', () => {
 });
 
 test('a quote in a value cannot break out of the attribute', () => {
-  // The tag regex refuses an unescaped quote inside a quoted value, so the line
-  // is left alone rather than emitted with a broken attribute.
   assert.equal(videoEmbedHtml('<Video src="/a" onerror="x()" .mp4" poster="/p.jpg" width={1} height={1} />'), null);
 });
 
@@ -80,9 +70,6 @@ test('a body with no tag is returned unchanged', () => {
   assert.equal(rewriteVideoTags(body), body);
 });
 
-// The wiring, not just the helper: the same plugin astro.config.mjs installs,
-// run through the same Sätteri processor the site builds with. This is what
-// proves a post carrying the tag renders the element in a page.
 test('the site markdown pipeline renders the element', async () => {
   const renderer = await satteri({ mdastPlugins: [videoEmbedMdastPlugin] }).createRenderer({
     syntaxHighlight: false,
@@ -91,6 +78,5 @@ test('the site markdown pipeline renders the element', async () => {
 
   assert.ok(code.includes(ELEMENT), code);
   assert.ok(!code.includes('<Video'), 'no JSX tag may survive into the page');
-  // Block level, so the element is not wrapped in a paragraph.
   assert.match(code, /<\/p>\s*<video /);
 });

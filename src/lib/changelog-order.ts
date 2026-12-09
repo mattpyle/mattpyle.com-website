@@ -17,14 +17,6 @@ const significancePriority: Record<ChangelogSignificance, number> = {
   patch: 2,
 };
 
-/**
- * Newest-first public changelog order.
- *
- * `date` is the day the change shipped. `publishedAt`, when present, records
- * when its changelog entry was actually published and resolves same-day ties.
- * Older entries do not invent timestamps: they fall through to stable editorial
- * signals, then title and id so the result never depends on collection order.
- */
 export function compareChangelogEntries(
   a: ChangelogSortableEntry,
   b: ChangelogSortableEntry,

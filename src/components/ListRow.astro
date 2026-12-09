@@ -2,19 +2,13 @@
 interface Props {
   href: string;
   date: Date;
-  /** Already formatted for display (e.g. `formatSiteDate` or `fixDate`). */
   dateLabel: string;
   title: string;
   summary: string;
-  /** Optional trailing metadata in the third column. Omit for two-column homepage rows. */
   meta?: string;
-  /** Semantic colour for `meta` in Modern appearance (and maroon for `changelog` in Retro). */
   metaSection?: 'writing' | 'changelog';
-  /** Optional second trailing metadata line stacked below `meta` (e.g. changelog significance). */
   metaSecondary?: string;
-  /** Optional `data-type` attribute read by `FilterPills` on `/changelog`. */
   dataType?: string;
-  /** Optional extra class forwarded to the root `.list-row` anchor. */
   class?: string;
 }
 

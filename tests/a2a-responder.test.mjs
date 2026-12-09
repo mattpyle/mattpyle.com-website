@@ -18,7 +18,6 @@ const digest = JSON.parse(
   readFileSync(fileURLToPath(new URL('../src/data/a2a-digest.json', import.meta.url)), 'utf8')
 );
 
-/** Deterministic ids, so a reply can be asserted whole. */
 function ids() {
   let n = 0;
   return () => `id-${++n}`;
@@ -32,7 +31,6 @@ const call = (body, id = 1) =>
 
 const ask = (text) => call({ params: { message: { role: 'ROLE_USER', messageId: 'm1', parts: [{ text }] } } });
 
-/** The same question from a 0.x client: legacy method name, legacy text part. */
 const legacyAsk = (text, method = LEGACY_METHODS[0]) =>
   respond(
     JSON.stringify({
@@ -44,10 +42,7 @@ const legacyAsk = (text, method = LEGACY_METHODS[0]) =>
     { digest, newId: ids() }
   );
 
-/** The markdown the reply carries. */
 const said = (result) => result.payload.result.message.parts[0].text;
-
-/* ---------------------------------------------------------------- envelope validation */
 
 test('a valid SendMessage returns a direct Message, not a Task', async () => {
   const result = await ask('What is this site about?');
@@ -61,7 +56,6 @@ test('a valid SendMessage returns a direct Message, not a Task', async () => {
   assert.equal(task, undefined, 'the v1 has nothing to track, so it must not create a Task');
   assert.equal(message.role, 'ROLE_AGENT');
   assert.equal(message.messageId, 'id-1');
-  // Servers MUST set contextId (specification section 4.1.4).
   assert.ok(message.contextId);
   assert.equal(message.parts.length, 1);
   assert.equal(message.parts[0].mediaType, 'text/markdown');
@@ -106,11 +100,7 @@ test('the 0.x method name is accepted, and the 0.x text part shape with it', asy
   }
 });
 
-/* ---------------------------------------------------------------- the 0.x dialect */
-
 test('a legacy alias is answered in the 0.x response shape, not the 1.0 one', async () => {
-  // Measured against a2a-sdk 0.3.26 and @a2a-js/sdk compat/v0_3: `result` is the Message itself,
-  // discriminated by `kind`, with a lowercase role and text parts carrying their own `kind`.
   for (const method of LEGACY_METHODS) {
     const result = await legacyAsk('What is this site about?', method);
 
@@ -155,8 +145,6 @@ test('an inbound contextId is echoed on the legacy path too', async () => {
 });
 
 test('a current-form SendMessage reply is unchanged by the alias work', async () => {
-  // The whole payload, byte for byte. The 0.x shape is additive: nothing about it may leak into
-  // the answer a 1.0 client gets.
   const result = await ask('What is this site about?');
   assert.deepEqual(result.payload, {
     jsonrpc: '2.0',
@@ -174,9 +162,6 @@ test('a current-form SendMessage reply is unchanged by the alias work', async ()
 });
 
 test('an error on the legacy path stays readable to the client that sent it', async () => {
-  // 0.x types JSONRPCError.data as `Any | None`, so the 1.0 array of @type-carrying objects
-  // validates there unchanged; the error envelope is identical in both versions. Nothing to
-  // translate, which is the finding as much as the behaviour.
   const result = await respond(
     JSON.stringify({ jsonrpc: '2.0', id: 3, method: LEGACY_METHODS[0], params: { message: { parts: [] } } }),
     { digest, newId: ids() }
@@ -188,8 +173,6 @@ test('an error on the legacy path stays readable to the client that sent it', as
 });
 
 test('a legacy call is countable in the log line, separately from a current-form one', async () => {
-  // The outcome token is the endpoint's only dataset until the hit counter exists. The dialect
-  // rides it as a prefix, since the tokens already carry slashes of their own.
   assert.equal((await legacyAsk('What is this site about?')).outcome, 'legacy/ok/site');
   assert.equal((await ask('What is this site about?')).outcome, 'ok/site');
 
@@ -206,8 +189,6 @@ test('a legacy call is countable in the log line, separately from a current-form
   assert.equal(noText.outcome, 'legacy/invalid-params/no-text');
 });
 
-/* ---------------------------------------------------------------- error shapes */
-
 test('malformed JSON returns -32700 and says what failed', async () => {
   const result = await respond('{"jsonrpc": "2.0", oops', { digest, newId: ids() });
 
@@ -215,16 +196,12 @@ test('malformed JSON returns -32700 and says what failed', async () => {
   assert.equal(result.payload.id, null);
   assert.equal(result.payload.error.code, ERROR_CODES.parse);
   assert.match(result.payload.error.message, /did not parse as JSON/);
-  // Specification section 9.5: data is an array of objects each carrying an @type.
   assert.ok(Array.isArray(result.payload.error.data));
   assert.equal(result.payload.error.data[0]['@type'], 'type.googleapis.com/google.rpc.ErrorInfo');
   assert.equal(result.payload.error.data[0].reason, 'INVALID_JSON');
 });
 
 test('an unknown method returns -32601 naming the methods that work', async () => {
-  // `ListTasks`: a real A2A method this endpoint does not implement. It was `tasks/get` until the
-  // audit skill made that an alias, `CancelTask` until the consultant skill implemented it, and
-  // `SubscribeToTask` until streaming gave that one a refusal of its own.
   const result = await respond(
     JSON.stringify({ jsonrpc: '2.0', id: 9, method: 'ListTasks', params: {} }),
     { digest, newId: ids() }
@@ -288,8 +265,6 @@ test('a batch request is refused by name rather than half-handled', async () => 
 test('a message with no text returns -32602 pointing at the field', async () => {
   for (const [params, field] of [
     [{}, 'message'],
-    // A Message that exists but has no parts is a parts problem, and saying so is more use than
-    // pointing back at the object the caller clearly did send.
     [{ message: {} }, 'message.parts'],
     [{ message: { parts: [] } }, 'message.parts'],
     [{ message: { parts: [{ raw: 'AAAA', mediaType: 'image/png' }] } }, 'message.parts'],
@@ -309,8 +284,6 @@ test('missing params is distinguished from a message with no text', async () => 
   assert.equal(result.payload.error.data[0].fieldViolations[0].field, 'params');
   assert.match(result.payload.error.message, /SendMessageRequest/);
 });
-
-/* ---------------------------------------------------------------- the answers */
 
 test('every intent answers from the digest and cites a real site URL', async () => {
   const questions = {
@@ -334,9 +307,6 @@ test('every intent answers from the digest and cites a real site URL', async () 
 });
 
 test('the responder writes no em dashes of its own', async () => {
-  // House style, and on this repo an em dash reads as a generator fingerprint. Asserted against a
-  // digest whose content strings are scrubbed, because the raw reply also contains authored post
-  // and build descriptions, and this is a check on the responder's prose rather than on Matt's.
   const scrub = (value) =>
     typeof value === 'string'
       ? value.replaceAll('—', '-')
@@ -391,14 +361,10 @@ test('an unrecognised question says so and hands over the orientation answer', a
   const reply = said(await ask('zzzz qqqq'));
   assert.match(reply, /did not recognise the question/);
   assert.match(reply, /Sections/);
-  // The apology only belongs on a question that was actually asked.
   assert.doesNotMatch(said(await ask('What is this site about?')), /did not recognise/);
 });
 
 test('the question a real caller missed routes to the surfaces answer', async () => {
-  // The first recorded outside miss, 2026-08-15: a correct A2A 1.0 SendMessage call whose question
-  // scored zero surfaces keywords and got the front desk answer without even the apology, because
-  // "site" read as an oriented question. Verbatim, then the near neighbours it would arrive as.
   for (const question of [
     'What experiments on agent-facing web standards does this site run?',
     'What agent standards is this site experimenting with?',
@@ -415,8 +381,6 @@ test('the question a real caller missed routes to the surfaces answer', async ()
 });
 
 test('the surfaces vocabulary does not pull questions that route correctly today', async () => {
-  // Surfaces is ranked first for ties, so every word added to it can take a tie win from every
-  // other intent. These are the routings the new words came closest to.
   for (const [question, expected] of [
     ['What shipped recently?', 'changelog'],
     ['What articles has he written about standards?', 'writing'],
@@ -427,30 +391,23 @@ test('the surfaces vocabulary does not pull questions that route correctly today
     assert.equal(classify(question)?.id, expected, `"${question}" should stay ${expected}`);
   }
 
-  // Orientation is a fallback, not an intent, so it has no classification at all.
   assert.equal(classify('What is this site about?'), null);
 });
 
 test('a missed intent is countable in the log line, separately from an oriented one', async () => {
-  // Both fallbacks answer with the same orientation text. Without the split, the miss rate the
-  // vocabulary work is measured by is invisible in the function log.
   assert.equal((await ask('zzzz qqqq')).outcome, 'ok/site-unrecognised');
   assert.equal((await ask('What is this site about?')).outcome, 'ok/site');
   assert.equal((await legacyAsk('zzzz qqqq')).outcome, 'legacy/ok/site-unrecognised');
 
-  // The token splits into the same two fields as every other one, and a real intent is untouched.
   assert.equal((await ask('zzzz qqqq')).outcome.split('/').length, 2);
   assert.equal((await ask('What agent-readable surfaces does this site expose?')).outcome, 'ok/surfaces');
 
-  // Both still answer, and only the unrecognised one apologises first.
   assert.match(said(await ask('zzzz qqqq')), /Sections/);
   assert.match(said(await ask('zzzz qqqq')), /did not recognise the question/);
   assert.doesNotMatch(said(await ask('What is this site about?')), /did not recognise/);
 });
 
 test('keyword matching does not fire on substrings', async () => {
-  // "blog" contains "log", "newest" contains "new": unpadded matching would make the changelog
-  // intent win almost everything.
   assert.equal(classify('where is the blog?')?.id, 'writing');
   assert.equal(classify('what is in the log?')?.id, 'changelog');
 });

@@ -6,8 +6,6 @@ import { formatSkillsIndexLines } from '../lib/agent-skills.mjs';
 import skillsIndex from '../data/agent-skills-index.json';
 
 export const GET: APIRoute = async ({ site }) => {
-  // Derive the host from astro.config.mjs `site` so llms.txt can never emit a
-  // different host than the canonicals and sitemap do.
   const base = site!.toString().replace(/\/$/, '');
 
   const articles = (await getCollection('writing', ({ data }) => !data.draft)).sort(
@@ -54,8 +52,6 @@ export const GET: APIRoute = async ({ site }) => {
   lines.push('');
   lines.push(`- [WebMCP tool manifest](${base}/webmcp/tools.json): names, descriptions, and input schemas for the tools above, generated from the live tool objects.`);
   lines.push(`- [WebMCP content index](${base}/webmcp/index.json): the JSON index those tools read — author entity, section map, and every published article, project, and changelog entry.`);
-  // Enumerated from the generated index rather than named in prose, so publishing a skill stays
-  // "add a file in src/data/skills/" with no edit here.
   lines.push(...formatSkillsIndexLines(base, skillsIndex.skills));
   lines.push(`- [A2A Agent Card](${base}/.well-known/agent-card.json): Steward, this site's A2A agent. Three skills, answered by a JSON-RPC 2.0 endpoint at ${base}/a2a (A2A 1.0, no auth; methods SendMessage, SendStreamingMessage, GetTask and CancelTask): a message that names no skill goes to consult-on-a-site, where a Claude model audits a site you name and answers in a Task that completes with a plan; audit-a-site, named in metadata, returns the raw audit report with no model, its deep tier as a Task you poll with GetTask; and ask-about-site, named in metadata, returns a fixed answer about this site as a direct Message. Full calling notes are in agents.md.`);
   lines.push(`- [MCP server discovery](${base}/.well-known/mcp-server): the discovery document for this site's MCP endpoint, per draft-serra-mcp-discovery-uri. It names the streamable-HTTP endpoint at ${base}/mcp, which needs no auth; audit_site(url) runs the fast audit and answers in the same call, and tools/list enumerates the rest. Full notes are on the Steward page.`);
@@ -81,19 +77,6 @@ export const GET: APIRoute = async ({ site }) => {
   }
   lines.push('');
 
-  // TAGS AS PROSE, NOT AS LINKS. This block used to list each tag as a bullet linking
-  // `/writing/?tag=<tag>`, because the index's tag filter mirrored its selection into that
-  // param and a filtered view was therefore a real, linkable URL. Nothing has read the param
-  // since the filter was deleted with the index's legacy tree, so every one of those URLs
-  // answered 200 with an unfiltered page — the shape no validator catches, because the status
-  // code is fine and only the meaning is wrong.
-  //
-  // A PROSE LINE IS THE ONLY SHAPE THAT WORKS HERE. The format requires every list item inside
-  // a `##` section to lead with `[name](url)`, so a de-linked bullet is a conformance violation
-  // (`list-item-format`); the parser ignores non-bullet lines inside a section entirely, so a
-  // sentence passes. It carries the same two facts the bullets did, the tag names and their post
-  // counts, and it makes no promise about a URL. The `###` sub-heading went with the list: the
-  // parser never sees `###`, and a sub-heading over a single sentence reads as a stranded label.
   const writingTags = [...new Set(articles.flatMap(a => a.data.tags))].sort();
   if (writingTags.length > 0) {
     const tagCounts = writingTags.map(tag => {
@@ -106,11 +89,6 @@ export const GET: APIRoute = async ({ site }) => {
 
   lines.push('## Projects');
   lines.push('');
-  // Projects have no detail pages, so each bullet leads with the anchor of its card on /projects/
-  // (ProjectsBoard.astro puts the id on the card anchor). The llms.txt format says a list item leads
-  // with a link to somewhere with more detail, and a bullet that is only bold text is a dead end for
-  // a parser collecting links — Steward's own `llms-txt-list-items` check reports these, and this
-  // section was the site's one failure against it.
   for (const project of projects) {
     lines.push(
       `- [${project.data.title}](${base}/projects/#project-${project.id}) (${project.data.status}): ${project.data.description}`

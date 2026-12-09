@@ -7,13 +7,6 @@ import { A2A_METHOD, A2A_METHODS, CANCEL_TASK_METHOD, GET_TASK_METHOD, STREAM_ME
 import { A2A_METHODS_LEGEND } from '../src/lib/activity-summary.mjs';
 import { buildDigest } from '../scripts/generate-a2a-digest.mjs';
 
-/**
- * Change kind "an agent endpoint method". The method names and their phrases are written once in
- * src/lib/a2a-methods.mjs. The digest description, the unknown-method error and the activity
- * legend are built from it, and the two hand-written surfaces, public/agents.md and the A2A line in
- * src/pages/llms.txt.ts, are checked here to name every method. See CHANGE-KINDS.md.
- */
-
 const read = (path) => readFileSync(fileURLToPath(new URL(`../${path}`, import.meta.url)), 'utf8');
 
 test('the listed methods are the ones the responder dispatches on', () => {

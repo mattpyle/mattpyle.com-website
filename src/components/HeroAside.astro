@@ -7,13 +7,9 @@ export interface HeroAsideLink {
 }
 
 interface Props {
-  /** Plain-text label. Use the `label` slot instead when the label contains markup (`<br />`, `<time>`). */
   label?: string;
-  /** Optional monospace links styled in their section's semantic colour. */
   links?: HeroAsideLink[];
-  /** Keep the label and link on one wrapping row at <=720px (`HomeHero` 390px prototype). */
   inlineMobile?: boolean;
-  /** Optional extra class forwarded to the root `.hero-aside` element. */
   class?: string;
 }
 

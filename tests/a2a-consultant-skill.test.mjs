@@ -26,10 +26,6 @@ import {
   parseConsultantTaskId,
 } from '../src/lib/consultant-task-id.mjs';
 
-// Steward's model on A2A, pure: the routing, the ids, the state of each turn's task, the wait, the
-// approval words and the refusals, against a fake engine. tests in agents/consultant/tests/a2a-adapter.test.ts run the
-// same code against the real agent on a dev server.
-
 const read = (path) => readFileSync(fileURLToPath(new URL(`../${path}`, import.meta.url)), 'utf8');
 
 const ID = consultantTaskIdFor('0f8fad5b-d9cb-469f-a165-70867728950e');
@@ -125,7 +121,6 @@ const session = (over = {}) => ({
   replies: [{ turn: 1, text: 'The answer.' }],
   ...over,
 });
-/** A session two turns in, both answered. */
 const twoTurns = (over = {}) =>
   session({
     turns: 2,
@@ -163,7 +158,6 @@ test('the state mapping, row by row', () => {
   }
 });
 
-/** A fake engine that records calls. `reading` is one reading, or a function that returns the next. */
 function fakeEngine(reading) {
   const calls = [];
   return {
@@ -183,7 +177,6 @@ function fakeEngine(reading) {
   };
 }
 
-/** A clock a test moves: `sleep` advances it and returns at once. */
 function fakeClock() {
   let t = 1_000_000;
   const sleeps = [];
@@ -206,35 +199,27 @@ const answerOf = (task) => task.artifacts?.[0]?.parts?.[0]?.text;
 test('each turn is its own task: earlier turns stay completed, the latest follows the session', () => {
   const asking = status({ turn_active: true, pending_callbacks: [{ tool_id: 't1', tool_input: { question: 'Which site?' } }] });
   const cases = [
-    // [reading, turn asked, state, answer, extra]
     [open(), 1, 'completed', 'The answer.'],
     [open(), null, 'completed', 'The answer.'],
     [open({ session: twoTurns() }), 1, 'completed', 'The answer.'],
     [open({ session: twoTurns() }), 2, 'completed', 'Second answer.'],
     [open({ session: twoTurns() }), null, 'completed', 'Second answer.'],
     [open({ session: twoTurns() }), 3, null],
-    // Turn 2 is running: turn 1 is still completed.
     [open({ status: status({ turn_active: true }), session: session({ turns: 2 }) }), 1, 'completed', 'The answer.'],
     [open({ status: status({ turn_active: true }), session: session({ turns: 2 }) }), 2, 'working'],
     [open({ status: status({ turn_active: true }), session: session({ turns: 2 }) }), null, 'working'],
-    // A question in turn 2.
     [open({ status: asking, session: session({ turns: 2 }) }), 2, 'input_required', undefined, { awaiting: 'answer', text: 'Which site?' }],
     [open({ status: asking, session: session({ turns: 2 }) }), 1, 'completed', 'The answer.'],
-    // A message is admitted and its turn not yet counted.
     [open({ status: status({ pending_turns: [{}] }) }), 2, 'working'],
     [open({ status: status({ pending_turns: [{}] }) }), 1, 'completed', 'The answer.'],
     [open({ status: status({ pending_turns: [{}] }) }), null, 'working'],
-    // The first message, before its turn starts.
     [open({ status: status({ pending_turns: [{}] }), session: session({ turns: 0, lastReply: null, replies: [] }) }), 1, 'working'],
     [{ execution: 'RUNNING', status: null, session: null }, 1, 'submitted'],
-    // A cap or an idle close: the turn is completed and the session is closed.
     [open({ session: session({ ended: { reason: 'cap:turns', turn: 1 } }) }), 1, 'completed', 'The answer.', { ended: 'cap:turns', closed: true }],
     [{ execution: 'COMPLETED', status: status({ close_reason: 'idle_timeout_expired' }), session: twoTurns() }, 1, 'completed', 'The answer.', { ended: 'idle', closed: true }],
-    // A cancel: an answered turn stays completed, an open one is canceled.
     [{ execution: 'COMPLETED', status: status({ close_reason: 'requested' }), session: twoTurns() }, 2, 'completed', 'Second answer.', { closed: true }],
     [{ execution: 'COMPLETED', status: status({ close_reason: 'requested' }), session: session({ turns: 2 }) }, 2, 'canceled', undefined, { closed: true, text: 'The session was canceled.' }],
     [{ execution: 'COMPLETED', status: status({ close_reason: 'requested' }), session: session({ turns: 2 }) }, 1, 'completed', 'The answer.', { closed: true }],
-    // A failure: the same.
     [{ execution: 'FAILED', status: null, session: session({ turns: 2 }) }, 2, 'failed', undefined, { closed: true, text: 'The session failed before this turn was answered.' }],
     [{ execution: 'COMPLETED', status: status({ close_reason: 'idle_timeout_expired' }), session: session({ turns: 2 }) }, 2, 'completed', undefined, { closed: true, text: 'The session ended before this turn was answered.' }],
     [{ execution: 'FAILED', status: null, session: session({ turns: 2 }) }, 1, 'completed', 'The answer.'],
@@ -314,7 +299,6 @@ test('a send waits for its turn by reading, up to the budget, and then returns w
   assert.ok(reads.every(([, , within]) => within > 0 && within <= WAIT_BUDGET_MS), 'each read is told the time left');
   assert.ok(reads.at(-1)[2] < reads[0][2]);
 
-  // The budget counts from the request's arrival, not from the start of the wait.
   const late = fakeEngine(open({ status: status({ turn_active: true }), session: session({ turns: 1, lastReply: null, replies: [] }) }));
   const clock2 = fakeClock();
   const startedAt = clock2.clock.now();
@@ -366,7 +350,6 @@ test('a reply goes where the session is waiting, on the right task, and is never
   const consultant = { checkLimit: async () => assert.fail('a reply is not a new session'), engine: fake.engine, ...fakeClock() };
   const immediate = (text, extra) => ({ ...message(text, extra), configuration: { returnImmediately: true } });
 
-  // An answer and a decision belong to the open turn's task.
   const answered = await rpc(A2A_METHOD, immediate('example.com', { taskId: T1 }), consultant);
   assert.deepEqual(fake.calls.at(-1), ['answer', ID, 't1', 'example.com']);
   assert.equal(answered.payload.result.task.id, T1);
@@ -377,8 +360,6 @@ test('a reply goes where the session is waiting, on the right task, and is never
   await rpc(A2A_METHOD, immediate('no', { taskId: T1 }), consultant);
   assert.deepEqual(fake.calls.at(-1), ['decide', ID, 't2', false]);
 
-  // The next message is a new task, named by the context id alone, by a finished task's id, or by
-  // the bare session id an older client holds.
   reading.status = status();
   for (const extra of [{ contextId: ID }, { taskId: T1 }, { taskId: ID }, { taskId: T1, contextId: 'the-callers-own' }]) {
     const next = await rpc(A2A_METHOD, immediate('What next?', extra), consultant);
@@ -515,7 +496,6 @@ test('unreachable: a fixed reply, and the error text stays in the log detail', a
   }
   assert.match(UNAVAILABLE_TEXT, /^Steward could not be reached/);
 
-  // A failed write after a good read: the same.
   const fake = fakeEngine(open());
   fake.engine.send = async () => { throw leak; };
   const send = await rpc(A2A_METHOD, message('more', { taskId: T1 }), { checkLimit: allow, engine: fake.engine });
@@ -528,8 +508,6 @@ test('no handler in the two adapter files puts an error\'s own text into a reply
   for (const file of ['src/lib/a2a-consultant-skill.mjs', 'src/lib/a2a-consultant-temporal.mjs']) {
     const source = read(file);
     const echoes = [...source.matchAll(/error\.message|err\.message/g)].length;
-    // a2a-consultant-skill.mjs: once, into `detail`. a2a-consultant-temporal.mjs: once, into a
-    // reading's `queryError`, which no reply reads.
     assert.equal(echoes, 1, file);
   }
   assert.doesNotMatch(read('src/lib/a2a-consultant-skill.mjs'), /queryError/);
@@ -550,9 +528,6 @@ test('without a Temporal connection a named model skill says it is not configure
   assert.ok(plain.payload.result.message, 'a direct Message from ask-about-site');
 });
 
-// --- the streaming send -----------------------------------------------------------------------
-
-/** Run one streaming send to its end: the events it sent, and the log token it returned. */
 async function stream(params, consultant, id = 1) {
   const opened = await respondOrStream(JSON.stringify({ jsonrpc: '2.0', id, method: STREAM_METHOD, params }), {
     digest: {},

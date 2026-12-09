@@ -10,28 +10,9 @@ import * as mcpServer from '../src/lib/mcp-audit-server.mjs';
 import { createTools } from '../src/lib/webmcp-tools.mjs';
 import { buildDigest } from '../scripts/generate-a2a-digest.mjs';
 
-/**
- * Change kind "a new skill or tool", four families, one source each:
- *
- *   A2A skills    SKILL_IDS            src/lib/a2a-audit-skill.mjs
- *   Agent Skills  the files            src/data/skills/, read by readSkills() in src/lib/agent-skills.mjs
- *   MCP tools     MCP_TOOL_NAMES       src/lib/mcp-audit-server.mjs, with a test that it equals the
- *                                      names the file registers (the server had no list of its own)
- *   WebMCP tools  createTools()        src/lib/webmcp-tools.mjs; the read ones carry readOnlyHint
- *
- * What is data is generated: the digest's skill and tool counts (scripts/generate-a2a-digest.mjs).
- * What is prose is checked here, and a failure names the family, the member or the count, and the
- * file. A surface states a count where it states one and names every member where it lists them.
- * Nothing here writes a surface. See CHANGE-KINDS.md.
- */
-
 const read = (path) => readFileSync(fileURLToPath(new URL(`../${path}`, import.meta.url)), 'utf8');
 const capitalised = (word) => `${word[0].toUpperCase()}${word.slice(1)}`;
 
-/**
- * The count word a file states, found by `pattern` (one capture group), compared to the source's.
- * A pattern that no longer matches fails too: the sentence moved, so say where it went.
- */
 function assertCount(family, file, text, pattern, count, what) {
   const match = text.match(pattern);
   assert.ok(match, `${family}: ${file} no longer has the sentence that states ${what} (pattern ${pattern}); update the pattern in tests/change-kinds-skills.test.mjs`);
@@ -43,8 +24,6 @@ function assertNames(family, file, text, names) {
   assert.deepEqual(missing, [], `${family}: ${file} does not name ${missing.join(', ')}`);
 }
 
-/* ------------------------------------------------------------------ A2A skills */
-
 test('A2A skills: the prose states the count of SKILL_IDS and names every skill', () => {
   const ids = [...SKILL_IDS];
   const llms = read('src/pages/llms.txt.ts');
@@ -55,15 +34,12 @@ test('A2A skills: the prose states the count of SKILL_IDS and names every skill'
   assertNames('A2A skills', 'public/agents.md', agents, ids);
   assertCount('A2A skills', 'public/agents.md', agents, /between them they do (\w+) things/, ids.length, 'the A2A skill count');
 
-  // Checks only: the two JSON documents are not edited by this kind's tests.
   const card = JSON.parse(read('public/.well-known/agent-card.json'));
   assertCount('A2A skills', 'public/.well-known/agent-card.json', card.description, /\b(\w+) skills:/, ids.length, 'the A2A skill count');
   const ard = JSON.parse(read('public/.well-known/ard.json'));
   const a2a = ard.entries.find((entry) => entry.type === 'application/a2a-agent-card+json');
   assertCount('A2A skills', 'public/.well-known/ard.json', a2a.description, /\b(\w+) skills:/, ids.length, 'the A2A skill count');
 });
-
-/* ------------------------------------------------------------------ Agent Skills */
 
 test('Agent Skills: the digest is generated from the skill files', () => {
   const skills = readSkills();
@@ -75,8 +51,6 @@ test('Agent Skills: the digest is generated from the skill files', () => {
 });
 
 test('Agent Skills: the logged well-known paths equal the skill files', () => {
-  // src/lib/agent-surfaces.mjs is bundled into middleware.ts for the edge, and agent-skills.mjs
-  // reads the disk with node:fs, so the list stays hand-kept and this equality holds it.
   const listed = WELL_KNOWN_SURFACE_PATHS.filter((path) => /^\/\.well-known\/agent-skills\/[^/]+\/SKILL\.md$/.test(path)).sort();
   const expected = readSkills().map((skill) => skill.url).sort();
   assert.deepEqual(listed, expected, 'Agent Skills: WELL_KNOWN_SURFACE_PATHS in src/lib/agent-surfaces.mjs does not equal the skill files in src/data/skills/');
@@ -93,9 +67,6 @@ test('Agent Skills: llms.txt and agents.md state the count and agents.md names e
   assertCount('Agent Skills', 'public/agents.md', agents, /and the (\w+) Agent Skills/, skills.length, 'the Agent Skills count');
 });
 
-/* ------------------------------------------------------------------ MCP tools */
-
-/** Names `server.registerTool(...)` is called with in src/lib/mcp-audit-server.mjs. */
 function registeredMcpNames() {
   const source = read('src/lib/mcp-audit-server.mjs');
   return [...source.matchAll(/\bregisterTool\(\s*(?:'([^']+)'|([A-Za-z_]\w*))/g)].map(([, literal, identifier]) => {
@@ -109,15 +80,10 @@ test('MCP tools: MCP_TOOL_NAMES is exactly what the server registers', () => {
   assert.deepEqual([...mcpServer.MCP_TOOL_NAMES].sort(), registeredMcpNames().sort(), 'MCP tools: MCP_TOOL_NAMES in src/lib/mcp-audit-server.mjs differs from the names registered with registerTool');
 });
 
-/**
- * Surfaces that leave an MCP tool out on purpose, with the code that shows it is deliberate.
- * The discovery documents and llms.txt describe the fast tier and send a client to tools/list.
- */
 const FAST_ONLY = [mcpServer.DEEP_TOOL_NAME, mcpServer.GET_AUDIT_TOOL_NAME];
 const MCP_EXEMPT = {
   'public/.well-known/mcp-server': { names: FAST_ONLY, reason: 'the discovery document describes the fast tier only (scripts/validate-mcp-discovery.mjs)' },
   'public/mcp/server-card': { names: FAST_ONLY, reason: 'the Server Card describes the fast tier only (scripts/validate-mcp-discovery.mjs)' },
-  // src/pages/llms.txt.ts: the MCP line says "audit_site(url) runs the fast audit ... tools/list enumerates the rest".
   'src/pages/llms.txt.ts': { names: FAST_ONLY, reason: 'the MCP line names the fast tool and sends a client to tools/list' },
 };
 
@@ -139,8 +105,6 @@ test('MCP tools: each surface names every tool it is not exempt from', () => {
 test('MCP tools: the Steward page states the tool count', () => {
   assertCount('MCP tools', 'src/components/steward/StewardBody.astro', read('src/components/steward/StewardBody.astro'), /streamable-HTTP server with\s+(\w+)\s+tools/, mcpServer.MCP_TOOL_NAMES.length, 'the MCP tool count');
 });
-
-/* ------------------------------------------------------------------ WebMCP tools */
 
 const WEBMCP = createTools(() => Promise.reject(new Error('no index in a test')));
 const READ = WEBMCP.filter((tool) => tool.annotations?.readOnlyHint === true);
@@ -182,9 +146,6 @@ test('WebMCP tools: each surface states the counts it states today', () => {
 });
 
 test('WebMCP tools: llms-full.txt and agents.md name every tool', () => {
-  // run_audit is left out of the member list on purpose: /audit/ declares it in the form's own
-  // markup, it exists only while that page is open, and public/agents.md and tools.json list it
-  // apart from the site-wide tools (`pageTools`). createTools() does not return it.
   const names = WEBMCP.map((tool) => tool.name);
   assertNames('WebMCP tools', 'src/pages/llms-full.txt.ts', read('src/pages/llms-full.txt.ts'), names);
   assertNames('WebMCP tools', 'public/agents.md', read('public/agents.md'), names);

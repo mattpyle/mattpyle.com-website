@@ -11,11 +11,6 @@ import { createAuditReadersForTests } from '../src/lib/mcp-temporal.mjs';
 import { respond } from '../src/lib/a2a-responder.mjs';
 import { GET_TASK_METHOD } from '../src/lib/a2a-audit-skill.mjs';
 
-// The shared read path refuses anything that is not an audit, the same way for `/mcp` and `/a2a`.
-//
-// A fake Temporal client stands in for the real one. With `forbidAll` it fails the test if a
-// refused id reaches it, and it records every call so "refused before any query" is an assertion.
-
 const digest = JSON.parse(
   readFileSync(fileURLToPath(new URL('../src/data/a2a-digest.json', import.meta.url)), 'utf8'),
 );
@@ -33,10 +28,6 @@ const REPORT = {
   checks: [],
 };
 
-/**
- * A fake client. `runs` maps a workflow id to `{ type, status, state }`; an id not in the map is a
- * missing run. `calls` records each Temporal touch, in order.
- */
 function fakeTemporal(runs, { forbidAll = false } = {}) {
   const calls = [];
   const touch = (what) => {
@@ -135,8 +126,6 @@ test('a real audit reads as before in all three views and as a snapshot', async 
   assert.equal(snapshot.status.succeeded, true);
   assert.deepEqual(snapshot.result, REPORT);
 });
-
-/* ---------------------------------------------- the whole response, through each route */
 
 async function mcpCall(readers, workflowId) {
   const server = createAuditServer({

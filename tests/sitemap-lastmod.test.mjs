@@ -28,8 +28,6 @@ test('static routes resolve against the site-wide significant-change date', { sk
 });
 
 test('scorecard verification is derived from the newest archived run', { skip: !policy || !scorecardRuns }, () => {
-  // Asserts the derivation, not a literal date — the newest run's iso legitimately
-  // changes on every scorecard run, and a hardcoded fixture goes red with it.
   assert.deepEqual(policy.SCORECARD_VERIFIED, {
     iso: scorecardRuns[0].iso,
     label: policy.formatVerifiedLabel(scorecardRuns[0].iso),
@@ -43,16 +41,12 @@ test(
   () => {
     const [latest, ...history] = scorecardRuns;
 
-    // SCORECARD === runs[0] (spec §5.1) — same scope/tools/entry/metrics, and
-    // the same verified.iso the sitemap policy above already asserts.
     assert.equal(scorecardData.SCORECARD.scope, latest.scope);
     assert.deepEqual(scorecardData.SCORECARD.tools, latest.tools);
     assert.equal(scorecardData.SCORECARD.entry, latest.entry);
     assert.deepEqual(scorecardData.SCORECARD.metrics, latest.metrics);
     assert.equal(scorecardData.SCORECARD.verified.iso, latest.iso);
 
-    // SCORECARD_HISTORY === runs.slice(1), newest-first, verification derived
-    // per entry rather than copied from a hand-maintained object.
     assert.equal(scorecardData.SCORECARD_HISTORY.length, history.length);
     scorecardData.SCORECARD_HISTORY.forEach((run, i) => {
       assert.equal(run.id, history[i].id);

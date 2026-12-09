@@ -31,10 +31,6 @@ import {
   buildActivity,
 } from '../src/lib/activity-summary.mjs';
 
-// The MCP client census: every POST to /mcp counted by JSON-RPC method, and every initialize by the
-// client name and protocol revision it gives. The store is a fake that records what it was asked,
-// so nothing here touches a network.
-
 const AT = new Date('2026-10-23T20:00:00Z');
 const NOW = new Date('2026-10-23T20:30:00Z');
 
@@ -54,10 +50,6 @@ function initialize(name, protocolVersion, extra = {}) {
   };
 }
 
-/**
- * A store whose MCP hash for the day already names these fields. Answers HKEYS with them and every
- * other pipeline with a bare OK, recording each one.
- */
 function storeNaming(fields, { hkeys = 'answer' } = {}) {
   const calls = [];
   const impl = async (_url, init) => {
@@ -82,8 +74,6 @@ const bodySource = readFileSync(
 const jsonSource = readFileSync(fileURLToPath(new URL('../src/pages/activity.json.ts', import.meta.url)), 'utf8');
 const markdownSource = readFileSync(fileURLToPath(new URL('../src/pages/activity.md.ts', import.meta.url)), 'utf8');
 
-// --- the facts a body gives -------------------------------------------------------------------
-
 test('the four named methods keep their name and every other request is other-method', () => {
   for (const method of MCP_METHODS) {
     assert.equal(mcpFactsFrom({ jsonrpc: '2.0', id: 1, method }).method, method);
@@ -106,7 +96,6 @@ test('the four named methods keep their name and every other request is other-me
   }
 });
 
-/** A request of the 2026-07-28 revision: no handshake, the client in the `_meta` envelope. */
 function enveloped(method, { name, protocolVersion = '2026-07-28', params = {}, meta = {} } = {}) {
   return {
     jsonrpc: '2.0',
@@ -136,8 +125,6 @@ test('a request with the 2026-07-28 envelope carries a client and a revision on 
 });
 
 test('the envelope gives a name or a revision or both, and the missing half says so', () => {
-  // clientInfo is optional in the 2026-07-28 revision, so a request with a revision and no name is
-  // a client that did not identify itself, the same finding an initialize with no name is.
   assert.deepEqual(mcpFactsFrom(enveloped('tools/list')), {
     method: 'tools/list',
     clientName: UNNAMED_MCP_CLIENT,
@@ -164,7 +151,6 @@ test('a request without the envelope keys, or with a malformed _meta, carries no
     { _meta: null },
     { _meta: 'text' },
     { _meta: [] },
-    // A 2025-era call that only asks for progress: `_meta` is there and the envelope is not.
     { _meta: { progressToken: 'tok-1' } },
   ]) {
     assert.deepEqual(
@@ -213,7 +199,6 @@ test('a client name is lowercased, cut to 64 characters and held to a short list
   assert.equal(cleanMcpClientName('Visual Studio Code'), 'visual studio code');
   assert.equal(cleanMcpClientName('MCP Inspector (v2)'), 'mcp inspector (v2)');
   assert.equal(cleanMcpClientName('a'.repeat(200)), 'a'.repeat(64));
-  // The field delimiter, control characters and anything outside the list become an underscore.
   assert.equal(cleanMcpClientName('evil|name\n<script>'), 'evil_name__script_');
   assert.equal(cleanMcpClientName('  padded  '), 'padded');
   assert.equal(cleanMcpClientName('   '), UNNAMED_MCP_CLIENT);
@@ -229,8 +214,6 @@ test('a protocol revision is kept as given when it has the shape of one', () => 
   }
 });
 
-// --- the schema -------------------------------------------------------------------------------
-
 test('the census hash is a v2 key of its own, with a field for a method and a field for a client', () => {
   assert.equal(mcpKeyFor('2026-10-23'), KEY);
   assert.deepEqual(parseMcpField('20|method|tools/call'), { hour: '20', kind: 'method', method: 'tools/call' });
@@ -241,7 +224,6 @@ test('the census hash is a v2 key of its own, with a field for a method and a fi
     name: 'visual studio code',
     protocolVersion: '2025-06-18',
   });
-  // Not the parts the schema promises: dropped, never guessed at.
   for (const bad of [
     'xx|method|tools/call',
     '20|method|tools/delete',
@@ -275,18 +257,12 @@ test('a method count is one command, an initialize adds a second, and the day se
   ]);
 });
 
-// --- the caps ---------------------------------------------------------------------------------
-
 test('a day names at most sixteen clients and the seventeenth is other-client', () => {
   const named = Array.from({ length: MAX_MCP_CLIENTS_PER_DAY }, (_, i) => `client-${i}`);
   const facts = (clientName) => ({ clientName, protocolVersion: '2025-06-18' });
-  // Room left: a new name takes its name.
   assert.equal(mcpClientField(facts('new'), { names: named.slice(0, 3), versions: [] }).name, 'new');
-  // Already named today: keeps its name however full the day is.
   assert.equal(mcpClientField(facts('client-4'), { names: named, versions: [] }).name, 'client-4');
-  // Full: a new name is the bucket.
   assert.equal(mcpClientField(facts('seventeenth'), { names: named, versions: [] }).name, OTHER_MCP_CLIENT);
-  // The two fixed buckets are never counted towards the cap, and never capped.
   assert.equal(mcpClientField(facts(UNNAMED_MCP_CLIENT), { names: named, versions: [] }).name, UNNAMED_MCP_CLIENT);
   assert.equal(
     mcpClientField(facts('fifteenth-plus-one'), { names: [...named.slice(0, 15), OTHER_MCP_CLIENT, UNNAMED_MCP_CLIENT], versions: [] }).name,
@@ -315,8 +291,6 @@ test('the names and revisions a hash already holds come back without the buckets
   assert.deepEqual([...names], ['a']);
   assert.deepEqual([...versions].sort(), ['2025-03-26', '2025-06-18']);
 });
-
-// --- the write --------------------------------------------------------------------------------
 
 test('an initialize costs one read and writes its method and its client in one pipeline', async () => {
   const store = storeNaming(['07|client|earlier|2025-03-26']);
@@ -353,8 +327,6 @@ test('a 2026-era tools/call writes a Clients row from its envelope, with one rea
   assert.deepEqual(store.calls[0], [['HKEYS', KEY]]);
   assert.deepEqual(store.calls[1][0], ['HINCRBY', KEY, '20|method|tools/call', '1']);
   assert.deepEqual(store.calls[1][1], ['HINCRBY', KEY, '20|client|claude-ai|2026-07-28', '1']);
-  // The same three facts and nothing else: not the version of the client, the target or the
-  // capabilities the envelope declares.
   const sent = JSON.stringify(store.calls);
   for (const leaked of ['4.5.6', 'secret.example', 'sampling', 'listChanged', 'audit_site']) {
     assert.ok(!sent.includes(leaked), `leaked: ${leaked}`);
@@ -474,8 +446,6 @@ test('a store error is undercounting, never a throw', async () => {
   assert.equal(failed.ok, false);
 });
 
-// --- the surface hit --------------------------------------------------------------------------
-
 test('/mcp is a surface of its own, so the By client and By surface tables carry it', () => {
   assert.equal(MCP_ENDPOINT_PATH, '/mcp');
   assert.equal(counterPath('surface', '/mcp'), '/mcp');
@@ -483,9 +453,6 @@ test('/mcp is a surface of its own, so the By client and By surface tables carry
   assert.equal(counterPath('surface', '/mcp/other'), '/*');
 });
 
-// --- the read ---------------------------------------------------------------------------------
-
-/** A census hash built the way recordMcpRequest() would have built it, `hoursAgo` hours before NOW. */
 function census(hoursAgo, fields) {
   const at = new Date(NOW.getTime() - hoursAgo * 3_600_000);
   const day = at.toISOString().slice(0, 10);
@@ -556,8 +523,6 @@ test('the census counts nothing twice: it leaves the headline totals where they 
   assert.equal(withCensus.mcp.clients.rows.length, 1);
   assert.deepEqual(without.mcp.clients, { rows: [], omitted: 0 });
 });
-
-// --- the wiring -------------------------------------------------------------------------------
 
 test('the route counts every POST before it can refuse one, through the helper', () => {
   const parseError = routeSource.indexOf("countRequest(request, undefined)");

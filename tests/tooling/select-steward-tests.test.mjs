@@ -8,11 +8,6 @@ import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { DIRECTORY_READERS, FULL_GLOB, RULE_COPY_READERS, SITE_FOLDERS, SITE_READERS, UNREAD_FOLDERS, selectTests } from '../../scripts/select-steward-tests.mjs';
 
-/**
- * `scripts/select-steward-tests.mjs` on a small Steward tree built in a temp
- * directory, then on the real one for the edges the graph cannot see. The tree is
- * written here, not checked in, so the site's `astro check` never meets it.
- */
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const ts = createRequire(import.meta.url)('typescript');
 const S = 'agents/steward';
@@ -143,7 +138,6 @@ test('a site file Steward keeps a copy of selects the test that compares them', 
 test('content beside a Steward file adds its readers to what the graph selects', () => {
   const both = files('src/content/writing/post.md', `${S}/src/lib/b.ts`);
   assert.deepEqual(both, [...new Set([...files(`${S}/src/lib/b.ts`), ...readersOf('src/content/')])].sort());
-  // A page beside content adds nothing, and a module no test reaches leaves the readers alone.
   assert.deepEqual(files('src/content/writing/post.md', 'src/pages/index.astro', `${S}/src/lib/lonely.ts`), readersOf('src/content/'));
 });
 
@@ -182,7 +176,6 @@ test('the command line prints the glob, a list or an empty line, and reads stand
   assert.equal(run('', '--browser', `${S}/Dockerfile`), 'tests/lib/agent-audit-deep-chrome.test.ts' + String.fromCharCode(10));
 });
 
-// The real tree. Each assertion names an edge the import graph alone cannot see.
 const real = (...changed) => selectTests({ root: repo, changed, ts }).files;
 
 test('the real tree: the workflow bundle, the spawned CLI and the text readers are edges', () => {
@@ -198,9 +191,6 @@ test('the real tree: the replay suite rides with a workflow change', () => {
 });
 
 test('the real tree: a test that reads a source directory is named in DIRECTORY_READERS', () => {
-  // A test that lists a directory depends on every file in it, which no import
-  // shows. When this fails, add the test to DIRECTORY_READERS in the script, or add
-  // it here when the directory it reads sits outside agents/steward/src.
   const outsideSrc = new Set(['tests/activities/cspell-published.test.ts', 'tests/lib/fix-log-rules.test.ts']);
   const found = [];
   const walk = (dir) => {
@@ -217,11 +207,6 @@ test('the real tree: a test that reads a source directory is named in DIRECTORY_
 });
 
 test('the real tree: SITE_READERS names the tests that read the real src/content/ and src/data/', () => {
-  // A test reaches the site's real folders through tests/helpers/real-site.ts, which
-  // throws for a test that SITE_READERS does not name. So the list and the helper's
-  // importers must be the same set, and no test may spell its own path to the folders.
-  // When this fails, add the test to SITE_READERS in the script and take the path from
-  // the helper. Not seen here: a test that builds the repository root from pieces.
   const stewardDir = path.join(repo, S);
   const importers = [];
   const spelled = [];
@@ -258,10 +243,8 @@ test('the real tree: the nightly scorecard pull request runs the readers of src/
   assert.deepEqual(nightly.files, ['tests/lib/agent-audit-checks.test.ts', 'tests/lib/scorecard-aggregate.test.ts']);
   assert.ok(nightly.reasons.includes(`no test reads ${S}/reviews/_scorecard/ from disk (changed: ${archive})`), 'the log says why the archive adds nothing');
   assert.deepEqual(UNREAD_FOLDERS, [`${S}/reviews/_scorecard/`]);
-  // The archive alone selects nothing; the rest of reviews/ and other data under agents/steward still run everything.
   assert.equal(selectTests({ root: repo, changed: [archive], ts }).mode, 'none');
   assert.equal(selectTests({ root: repo, changed: [`${S}/reviews/writing/x/latest.json`], ts }).mode, 'all');
   assert.equal(selectTests({ root: repo, changed: [`${S}/reviews/_scorecard/2026-11-24.json`, `${S}/src/rubrics/ai-tells.md`], ts }).mode, 'all');
-  // A push still runs the whole suite.
   assert.equal(selectTests({ root: repo, changed: ['src/data/scorecard-runs.json', archive], ts, event: 'push' }).mode, 'all');
 });

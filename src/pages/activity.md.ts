@@ -16,41 +16,10 @@ import { flattenA2aHashes, flattenMcpHashes, flattenSignerHashes, flattenTraffic
 import { markdownSiblingFor } from '../lib/markdown-negotiation.mjs';
 import { SITE_ORIGIN } from '../data/site-origin.mjs';
 
-/**
- * The Markdown representation of /activity.
- *
- * Every other non-entry page's `.md` sibling is converted from its rendered HTML after the build
- * (scripts/emit-markdown-siblings.mjs). /activity cannot be: it renders on demand, so there is no
- * built HTML file to convert. This route replaces that conversion and joins writing/[slug].md.ts
- * and changelog/[slug].md.ts as a curated sibling — src/lib/markdown-negotiation.mjs lists it, and
- * scripts/validate-markdown-siblings.mjs fails the build if this file disappears.
- *
- * IT REPLACES src/pages/scorecard.md.ts, WHICH IS DELETED. That route existed for exactly the same
- * reason and stopped being needed the moment /scorecard went back to prerendering: the converter
- * has a built HTML file to work from again, so /scorecard.md is now an ordinary converted sibling.
- * The curated exception moved with the store read, not with the page.
- *
- * Curated is the better artifact here anyway. The converter would flatten the bar chart into a run
- * of orphan numbers; this emits real Markdown tables, which is what a model reading the page
- * actually wants.
- *
- * The numbers are included in full rather than summarised. This site's premise is that an agent
- * gets the same content a person does, and a page whose subject is agent traffic withholding it
- * from agents would be a joke at its own expense. Same store read, same rolling windows, same
- * cache window as the HTML.
- */
 export const prerender = false;
 
 const CANONICAL = `${SITE_ORIGIN}/activity/`;
 
-/**
- * Pipes inside a cell would end it early. Nothing here should contain one; belt and braces.
- *
- * Backslashes are escaped first, and that order is the whole point: escaping only pipes leaves a
- * value ending in a backslash able to consume the backslash of the pipe escape that follows it
- * ("a\" + "\|" reads as an escaped backslash and then a live pipe), which breaks the row it was
- * meant to protect.
- */
 function cell(value: string | number): string {
   return String(value).replace(/\\/g, '\\\\').replace(/\|/g, '\\|');
 }
@@ -77,8 +46,6 @@ export const GET: APIRoute = async () => {
   const sections: string[] = [
     [
       '---',
-      // Matches the HTML page's <title> (src/pages/activity.astro) so the two representations of
-      // this route describe themselves the same way.
       'title: "Activity: agent traffic to mattpyle.com"',
       'description: "Requests to this site\'s agent surfaces, pages served as Markdown, and pages read by named bots: the last 24 hours hour by hour, by surface, by client, and by page."',
       `canonical: ${CANONICAL}`,

@@ -19,7 +19,6 @@ const digest = JSON.parse(
   readFileSync(fileURLToPath(new URL('../src/data/a2a-digest.json', import.meta.url)), 'utf8')
 );
 
-/** Deterministic ids and a frozen clock, so a whole Task can be asserted as bytes. */
 function ids() {
   let n = 0;
   return () => `id-${++n}`;
@@ -28,7 +27,6 @@ const NOW = '2026-08-18T17:00:00.000Z';
 
 const WORKFLOW_ID = 'steward-audit-example.com-deep-1a2b3c4d';
 
-/** A report shaped like the real one where this skill touches it, and no deeper. */
 const REPORT = {
   schemaVersion: 3,
   tool: { name: 'steward-audit', version: '0.2.0' },
@@ -36,13 +34,6 @@ const REPORT = {
   checks: [{ id: 'llms-txt', status: 'fail' }],
 };
 
-/**
- * The audit engine, faked whole.
- *
- * Every piece of I/O the skill has is one of these six functions, which is the point of injecting
- * them: this file drives the entire lifecycle — a fast audit, a workflow start, five distinct
- * terminal and non-terminal states — with no Temporal, no network, and no deploy.
- */
 function engine(overrides = {}) {
   return {
     originFor: (url) => new URL(/^https?:\/\//i.test(url) ? url : `https://${url}`).origin,
@@ -55,7 +46,6 @@ function engine(overrides = {}) {
   };
 }
 
-/** The status documents src/lib/mcp-temporal.mjs assembles, for each state worth mapping. */
 const queued = () => ({
   workflowId: WORKFLOW_ID,
   url: 'https://example.com',
@@ -113,8 +103,6 @@ const send = (text, audit = engine(), extra = {}) =>
 const getTask = (params, audit = engine(), method = GET_TASK_METHOD) =>
   post({ jsonrpc: '2.0', id: 2, method, params }, audit);
 
-/* ---------------------------------------------------------------- asking for the skill */
-
 test('a request needs both an audit verb and a named site', async () => {
   for (const text of [
     'Audit example.com',
@@ -126,10 +114,8 @@ test('a request needs both an audit verb and a named site', async () => {
   }
 
   for (const text of [
-    // A verb with nothing to point it at.
     'Can you audit sites?',
     'What does the scorecard audit check?',
-    // A site with no verb: a question about this site that happens to name one.
     'What is mattpyle.com about?',
     'Tell me about example.com',
   ]) {
@@ -138,9 +124,6 @@ test('a request needs both an audit verb and a named site', async () => {
 });
 
 test('a dotted filename is never mistaken for a site to audit', async () => {
-  // This is the guard that keeps `ask-about-site` intact. Half of what the webmaster is asked
-  // about is spelled like a hostname, and every one of these questions carries an audit verb as
-  // well, so the extension denylist is the only thing standing between them and a stranger's audit.
   for (const text of [
     'audit what agents.md says',
     'scan the llms.txt for problems',
@@ -170,14 +153,11 @@ test('a caller may name the skill and the tier outright rather than guess the wo
     explicit: true,
   });
 
-  // And may pin the other skill, so a question that happens to look like an audit stays a question.
   assert.equal(
     routeMessage({ message: { metadata: { skill: ASK_SKILL_ID } } }, 'audit example.com').skill,
     ASK_SKILL_ID
   );
 });
-
-/* ---------------------------------------------------------------- the fast tier: a Message */
 
 test('the fast tier answers in the call, as a Message carrying both renderings', async () => {
   const result = await send('audit example.com');
@@ -204,8 +184,6 @@ test('a fast audit that throws is an error naming the target, not an empty repor
   assert.match(result.payload.error.message, /refused every request/);
 });
 
-/* ---------------------------------------------------------------- the deep tier: a Task */
-
 test('the deep tier answers with a Task whose id is the durable run', async () => {
   const result = await send('run a deep audit of example.com');
 
@@ -231,14 +209,10 @@ test('a deployment with no Temporal says so rather than failing as a broken task
   assert.match(result.payload.error.message, /fast tier .* is unaffected/);
 });
 
-/* ---------------------------------------------------------------- the lifecycle */
-
 test('every state of a durable run maps onto the A2A state that means it', async () => {
   assert.equal(taskStateFor(queued(), false), 'submitted');
   assert.equal(taskStateFor(running(), false), 'working');
   assert.equal(taskStateFor(finished(), true), 'completed');
-  // A completed run with no report is a failed audit, not a completed task with no artifact: the
-  // caller's next move would be to read an empty artifact list as a clean site.
   assert.equal(taskStateFor(finished(), false), 'failed');
   assert.equal(taskStateFor(failed(), false), 'failed');
   assert.equal(taskStateFor({ ...failed(), execution: 'CANCELED' }, false), 'canceled');
@@ -297,8 +271,6 @@ test('a failed run carries the reason the workflow gave, not a generic one', asy
   assert.equal(result.payload.result.status.message.parts[0].text, 'Chrome did not start within 60s');
 });
 
-/* ---------------------------------------------------------------- GetTask's refusals */
-
 test('an id that is not one of ours is TaskNotFound, before any Temporal call', async () => {
   let asked = false;
   const result = await getTask(
@@ -338,13 +310,9 @@ test('GetTask with no id names the field and shows a working call', async () => 
 });
 
 test('an audit request that names no site says what a working one looks like', async () => {
-  // Unchanged behaviour, and worth pinning: a bare 'audit' is a scorecard keyword and always was.
-  // Naming no site means this was never an audit request, so the keyword classifier still owns it.
   const result = await send('audit', engine());
   assert.equal(result.outcome, 'ok/scorecard');
 
-  // Named outright, though, a missing target is the audit skill refusing rather than the other
-  // skill answering.
   const explicit = await send('please', engine(), { metadata: { skill: AUDIT_SKILL_ID } });
   assert.equal(explicit.outcome, 'invalid-params/audit-no-target');
   assert.equal(explicit.payload.error.code, ERROR_CODES.invalidParams);
@@ -361,8 +329,6 @@ test('a target that is not an http site is refused before anything runs', async 
   assert.equal(result.outcome, 'invalid-params/audit-target');
   assert.equal(result.payload.error.code, ERROR_CODES.invalidParams);
 });
-
-/* ---------------------------------------------------------------- the shared budget */
 
 test('a refused caller is told which budget, and that the two endpoints share it', async () => {
   const result = await send(
@@ -415,8 +381,6 @@ test('GetTask spends no budget: polling politely must not lock a caller out', as
   assert.equal(asked, 0);
 });
 
-/* ---------------------------------------------------------------- the 0.x dialect */
-
 test('a 0.x caller gets a 0.x Task, discriminator and lowercase state and all', async () => {
   const result = await post(
     {
@@ -453,8 +417,6 @@ test('the 0.x tasks/get alias is accepted and answered in its own dialect', asyn
   assert.equal(task.status.state, 'completed');
   assert.deepEqual(task.artifacts[0].parts.map((part) => part.kind), ['text', 'data']);
 });
-
-/* ---------------------------------------------------------------- the endpoint without it */
 
 test('an endpoint with no audit engine refuses the skill rather than answering as the other', async () => {
   const result = await respond(

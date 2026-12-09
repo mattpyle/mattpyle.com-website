@@ -20,12 +20,6 @@ import { WEB_RING, ringMembers } from '../src/lib/web-ring.mjs';
 import { NOTE_MAX, WEBMASTER_NOTES_STORAGE_KEY, clampNote, fileNote, readNotes } from '../src/lib/webmaster-notes.mjs';
 import { VISITS_STORAGE_KEY, formatVisits, readVisits, recordVisit } from '../src/lib/visit-counter.mjs';
 
-/**
- * The guest book's whole claim is that the [SIGNED BY AGENT] badge is trustworthy. That rests on
- * exactly one property: provenance is set by the code path that wrote the entry, never by an
- * argument. These tests are what keeps that true after the next refactor.
- */
-
 function reset() {
   localStorage.removeItem(GUESTBOOK_STORAGE_KEY);
   localStorage.removeItem(WEBMASTER_NOTES_STORAGE_KEY);
@@ -41,8 +35,6 @@ test('the seeded book is five entries, newest first, numbered down to one', () =
 });
 
 test('every seed carries the same shape a written entry does', () => {
-  // A seeded easter egg and a real agent entry have to be indistinguishable in structure, or the
-  // client renderer and the server renderer diverge the first time somebody signs the book.
   for (const entry of SEED_ENTRIES) {
     assert.equal(typeof entry.name, 'string');
     assert.equal(typeof entry.message, 'string');
@@ -77,9 +69,6 @@ test('a written entry is prepended, numbered next, and stored', () => {
 });
 
 test('an entry identical to the most recent one is not written twice', () => {
-  // At-least-once delivery: a WebMCP client can replay a write it already made. The guard lives
-  // in the store, not in the tool, so the form inherits it — which is why this is the only place
-  // the form path needs covering.
   reset();
 
   const first = addEntry({ name: 'Ada', message: 'Sent once.' }, 'agent');
@@ -91,14 +80,10 @@ test('an entry identical to the most recent one is not written twice', () => {
   assert.equal(readStoredEntries().length, 1);
   assert.equal(nextEntryNumber(), 7, 'the book did not advance');
 
-  // Clamping happens before the comparison, so a replay that differs only in trimmed whitespace
-  // or an over-long tail is still recognised as the same entry.
   const padded = addEntry({ name: '  Ada  ', message: 'Sent once.\n\n\n\n' }, 'agent');
   assert.equal(padded.duplicate, true);
   assert.equal(readStoredEntries().length, 1);
 
-  // Only the most recent entry is compared: the same words after somebody else's entry are a
-  // second signature, not a replay.
   addEntry({ name: 'Grace', message: 'Interrupting.' }, 'human');
   const again = addEntry({ name: 'Ada', message: 'Sent once.' }, 'agent');
   assert.equal(again.duplicate, undefined);
@@ -107,9 +92,6 @@ test('an entry identical to the most recent one is not written twice', () => {
 });
 
 test('the replay guard never hands one code path the other one\'s entry', () => {
-  // source is part of the comparison. A replay comes back through the path that made the original
-  // call, so it still matches; what this excludes is a form submission inheriting an agent entry
-  // and wearing the [SIGNED BY AGENT] badge on a human's words.
   reset();
 
   const byAgent = addEntry({ name: 'x', message: 'y' }, 'agent');
@@ -173,22 +155,16 @@ test('entry numbers and dates print the way the book does', () => {
 });
 
 test('the machine-readable date is the local calendar day, not the UTC one', () => {
-  // 23:30 local on 2 August. In any timezone west of UTC this instant is already 3 August in UTC,
-  // so a toISOString()-derived iso would disagree with the visible date on the same entry. The
-  // Date is built from local components, so the assertion holds in whatever zone the runner is in.
   const evening = new Date(2026, 7, 2, 23, 30);
   assert.equal(toLocalIsoDate(evening), '2026-08-02');
   assert.equal(formatEntryDate(evening), '02 AUG 2026');
 
-  // Padding: single-digit months and days both keep two characters.
   assert.equal(toLocalIsoDate(new Date(2026, 0, 9, 0, 5)), '2026-01-09');
 });
 
 test('a written entry\'s iso and its displayed date are the same day', () => {
   reset();
 
-  // `T12:00:00` with no zone parses as local noon, so this reads the iso back as a calendar day
-  // and reprints it. If addEntry ever stamps iso from UTC again, an evening run fails here.
   const { entry } = addEntry({ name: 'Ada', message: 'Signed just now.' }, 'human');
   assert.equal(formatEntryDate(new Date(`${entry.iso}T12:00:00`)), entry.date);
 });
@@ -202,8 +178,6 @@ test('the ring ships with a real member and labelled open slots', () => {
     assert.ok(['member', 'open'].includes(member.status));
     assert.equal(typeof member.description, 'string');
     assert.ok(member.description.length > 0);
-    // An open slot has no url. A member does. Nothing in between, so no surface can render a
-    // dead link or an unlabelled placeholder.
     if (member.status === 'open') assert.equal(member.url, null);
     else assert.match(member.url, /^https:\/\//);
   }
@@ -230,7 +204,6 @@ test('the visit counter counts this browser and pads to a fixed width', () => {
   assert.equal(recordVisit(), 2);
   assert.equal(readVisits(), 2);
 
-  // Fixed width is what keeps replacing the server-rendered value from reflowing the box.
   assert.equal(formatVisits(1), '000001');
   assert.equal(formatVisits(1234), '001234');
   assert.equal(formatVisits(0), '000001', 'a counter never reads zero: you are here');

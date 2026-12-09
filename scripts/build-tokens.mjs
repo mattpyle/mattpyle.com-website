@@ -1,20 +1,3 @@
-/**
- * Compile W3C DTCG design tokens (`tokens/*.tokens.json`) using Style Dictionary into:
- *   1. `src/styles/tokens.css`                 - `@layer tokens` CSS custom properties read outside the workbench
- *   2. `src/styles/workbench-swatches.css`     - workbench-only catalogue custom properties, swatches, and spacing bars
- *   3. `scripts/lib/brand-tokens.mjs`          - sRGB hex constants for OG cards, favicons, and theme-color
- *   4. `src/data/design-tokens.generated.json` - machine-readable catalogue (swatches, scales, contrast)
- *
- * `src/styles/tokens.css` emits only properties referenced by `var(--name)` under `src/`
- * outside the `/design-system` workbench (plus any transitive `var(--dep)` referenced by an
- * emitted declaration), so every normal page loads only active tokens while the workbench
- * gets the remaining catalogue tokens from `src/styles/workbench-swatches.css`.
- *
- * Usage:
- *   node scripts/build-tokens.mjs          # write generated files
- *   node scripts/build-tokens.mjs --check  # exit 1 if any generated file differs from disk
- */
-
 import { readFileSync, readdirSync, writeFileSync, existsSync, mkdirSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -32,12 +15,6 @@ export { contrastRatio, oklchToHex, oklchToLinearRgb, parseOpaqueColor };
 const root = dirname(fileURLToPath(new URL('../package.json', import.meta.url)));
 const SRC_CODE_EXT = /\.(astro|css|html|svg|js|mjs|ts|tsx|jsx)$/i;
 
-/**
- * Scan `src/` (excluding generated token outputs and `/design-system` workbench files)
- * for `var(--name)` custom-property reads.
- * Only `var(--name)` occurrences in code and style files under `src/` are seen; a token
- * read from outside `src/` or dynamically by name (such as `getPropertyValue`) would be dropped.
- */
 function scanUsedCssVars(rootDir) {
   const srcDir = join(rootDir, 'src');
   const excluded = new Set([
@@ -70,7 +47,6 @@ function scanUsedCssVars(rootDir) {
   return used;
 }
 
-/** Expand a seed set of custom property names with any `var(--dep)` they reference in `candidates`. */
 function closeOverTransitiveRefs(seedVars, candidates) {
   const byName = new Map();
   for (const { varName, val } of candidates) {
@@ -99,24 +75,20 @@ function closeOverTransitiveRefs(seedVars, candidates) {
   return emitted;
 }
 
-/** Canonical CSS custom-property name for a Style Dictionary token. */
 function cssVarName(token) {
   const explicit = token.$extensions?.['com.mattpyle']?.cssVar;
   if (explicit) return explicit;
   return `--${token.path.join('-')}`;
 }
 
-/** Slug safe for a CSS class suffix (e.g. `--ink-6` -> `ink-6`). */
 function swatchSlug(varName) {
   return varName.replace(/^--/, '');
 }
 
-/** Extract resolved token value in Style Dictionary v4/v5 DTCG mode. */
 function resolvedValue(token) {
   return token.$value ?? token.value;
 }
 
-/** Extract original (pre-alias) token value in Style Dictionary v4/v5 DTCG mode. */
 function originalValue(token) {
   return token.original?.$value ?? token.original?.value ?? resolvedValue(token);
 }
@@ -133,12 +105,10 @@ async function resolveDictionary(sources) {
     },
   });
   await sd.hasInitialized;
-  // Build token dictionary in memory using Style Dictionary's official platform dictionary helper.
   const tokens = await sd.getPlatformTokens('css');
   return tokens;
 }
 
-/** Format all generated files purely in memory so `--check` and tests never need temp files. */
 export async function compileTokens() {
   const modernDict = await resolveDictionary([
     'tokens/primitives.tokens.json',
@@ -156,7 +126,6 @@ export async function compileTokens() {
   const modernByPath = new Map(modernAll.map((t) => [t.path.join('.'), t]));
   const retroByPath = new Map(retroAll.map((t) => [t.path.join('.'), t]));
 
-  /** Convert a DTCG reference like `{color.neutral.ink-6}` to `var(--ink-6)`. */
   function cssValueFor(token, lookup) {
     const raw = originalValue(token);
     if (typeof raw === 'string') {
@@ -169,7 +138,6 @@ export async function compileTokens() {
     return String(resolvedValue(token));
   }
 
-  // ── 1. src/styles/tokens.css & src/styles/workbench-swatches.css ───────────
   const rootCandidates = [];
   const swatchRules = [];
   const retroSwatchOverrides = [];
@@ -179,7 +147,6 @@ export async function compileTokens() {
     const val = cssValueFor(token, modernByPath);
     rootCandidates.push({ varName, val, top: token.path[0] });
 
-    // Emit backward-compatible legacy alias when declared (e.g. --control-border -> var(--ink-6)).
     const legacyAlias = token.$extensions?.['com.mattpyle']?.legacyAlias;
     if (legacyAlias) {
       rootCandidates.push({ varName: legacyAlias, val, top: token.path[0] });
@@ -188,9 +155,6 @@ export async function compileTokens() {
     if ((token.$type ?? token.type) === 'color') {
       const slug = swatchSlug(varName);
       swatchRules.push(`.ds-swatch--${slug} { background: var(${varName}); }`);
-      // In retro appearance, paint Modern palette preview swatches using their compiled sRGB hex
-      // (or translucent rgba fallback) so the swatch stays visually accurate while keeping
-      // `scripts/retro-sweep.mjs` free of computed oklch() findings.
       const resolved = String(resolvedValue(token));
       const parsed = parseOpaqueColor(resolved);
       if (parsed) {
@@ -242,8 +206,6 @@ export async function compileTokens() {
     .filter(({ varName }) => emittedVars.has(varName))
     .map(({ varName, val }) => `    ${varName}: ${val};`);
 
-  // Catalogue custom properties not emitted into sitewide tokens.css live only in
-  // workbench-swatches.css (excluding breakpoints, which cannot be read in CSS media queries).
   const workbenchRootDecls = rootCandidates
     .filter(({ varName, top }) => !emittedVars.has(varName) && top !== 'breakpoint')
     .map(({ varName, val }) => `    ${varName}: ${val};`);
@@ -295,7 +257,6 @@ export async function compileTokens() {
     '',
   ].join('\n');
 
-  // ── 2. scripts/lib/brand-tokens.mjs ────────────────────────────────────────
   function brandHex(pathKey) {
     const token = modernByPath.get(pathKey);
     if (!token) throw new Error(`build-tokens: missing brand token ${pathKey}`);
@@ -326,7 +287,6 @@ export async function compileTokens() {
     '',
   ].join('\n');
 
-  // ── 3. src/data/design-tokens.generated.json ───────────────────────────────
   const modernColors = modernAll
     .filter((t) => t.path[0] === 'color')
     .map((t) => {
@@ -400,9 +360,7 @@ export async function compileTokens() {
       }));
   }
 
-  // Required WCAG AA pairs verified both in tests and shown on the workbench.
   const contrastPairs = [
-    // Modern text & accents on --bg
     { appearance: 'modern', fg: 'color.neutral.ink', bg: 'color.neutral.bg', min: 4.5, role: 'Primary text on page ground' },
     { appearance: 'modern', fg: 'color.neutral.ink-2', bg: 'color.neutral.bg', min: 4.5, role: 'Prose text on page ground' },
     { appearance: 'modern', fg: 'color.neutral.ink-4', bg: 'color.neutral.bg', min: 4.5, role: 'Secondary text on page ground' },
@@ -416,7 +374,6 @@ export async function compileTokens() {
     { appearance: 'modern', fg: 'color.neutral.paper', bg: 'color.status.pass', min: 4.5, role: 'Pass badge text on pass fill' },
     { appearance: 'modern', fg: 'color.neutral.paper', bg: 'color.status.fail', min: 4.5, role: 'Fail badge text on fail fill' },
     { appearance: 'modern', fg: 'color.neutral.paper', bg: 'color.section.agents-pressed', min: 4.5, role: 'Button text on pressed agents fill' },
-    // Retro pairings
     { appearance: 'retro', fg: 'retro.color.ink', bg: 'retro.color.parchment', min: 4.5, role: 'Retro text on parchment' },
     { appearance: 'retro', fg: 'retro.color.ink-muted', bg: 'retro.color.parchment', min: 4.5, role: 'Retro muted text on parchment' },
     { appearance: 'retro', fg: 'retro.color.ink-muted', bg: 'retro.color.sidebar-bg', min: 4.5, role: 'Retro muted text on sidebar ground' },

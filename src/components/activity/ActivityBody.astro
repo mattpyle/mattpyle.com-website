@@ -19,9 +19,7 @@ import StatTiles from '../StatTiles.astro';
 import DataLinkBlock from '../DataLinkBlock.astro';
 
 interface Props {
-  /** The `buildActivity()` result, or null when the store did not answer. */
   activity: ReturnType<typeof import('../../lib/activity-summary.mjs').buildActivity> | null;
-  /** What to say when `activity` is null or has counted nothing. */
   emptyStateCopy: string;
 }
 

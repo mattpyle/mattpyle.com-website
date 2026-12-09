@@ -17,26 +17,16 @@ import {
   windowFor,
 } from '../src/lib/mcp-rate-limit.mjs';
 
-// The limit in front of /mcp. Four properties are what these tests exist for, because each one
-// fails silently and expensively: the stored key is a hash and not an address, a caller over the
-// limit is refused with a Retry-After, a caller over the limit does not spend the global budget,
-// and a store that cannot be reached refuses rather than admits.
-
 const IP = '203.0.113.7';
 const SECRET = 'a-test-secret';
 const NOW = new Date('2026-08-12T15:20:30.000Z');
 
-/** The env a working endpoint has. Individual tests take pieces away. */
 const ENV = {
   MCP_AUDIT_RATE_SECRET: SECRET,
   UPSTASH_REDIS_REST_URL: 'https://store.example',
   UPSTASH_REDIS_REST_TOKEN: 'token',
 };
 
-/**
- * A fake Upstash that answers a pipeline with the next count for whichever key it was handed, and
- * records every request so a test can assert what was stored.
- */
 function fakeStore({ counts = {}, fail = false } = {}) {
   const calls = [];
   const state = { ...counts };
@@ -51,7 +41,6 @@ function fakeStore({ counts = {}, fail = false } = {}) {
   return { fetchImpl, calls, state };
 }
 
-/** Every key any call in this run wrote to. */
 const keysOf = (store) => store.calls.map((call) => call.commands[0][1]);
 
 test('the limits come from the environment, with documented defaults', () => {
@@ -71,34 +60,25 @@ test('the limits come from the environment, with documented defaults', () => {
 });
 
 test('a malformed limit falls back to its default rather than throwing', () => {
-  // A limiter that refuses to start on a typo in a dashboard field is a limiter that gets switched
-  // off. Every one of these is a value someone could plausibly paste in.
   for (const bad of ['', 'ten', '0', '-5', 'NaN']) {
     assert.equal(readLimits({ MCP_AUDIT_RATE_PER_CALLER: bad }).perCaller, DEFAULT_PER_CALLER, bad);
   }
 });
 
 test('x-real-ip is preferred, because it is one value with nothing to parse', () => {
-  // Both headers are set by Vercel, which overwrites them rather than appending to what the caller
-  // sent — the guarantee this whole limit rests on. Between two platform-set values, the one that
-  // needs no parsing and carries no ambiguity about which entry is the client wins.
   const headers = new Headers({ 'x-real-ip': IP, 'x-forwarded-for': '198.51.100.1' });
   assert.equal(clientIpFrom(headers), IP);
 });
 
 test('x-forwarded-for is the fallback, and its first entry is the client', () => {
-  // Reading the last entry, the other common spelling, would key every caller behind the edge into
-  // one bucket: a limiter that blocks the whole site's callers as one or none of them.
   const headers = new Headers({ 'x-forwarded-for': `${IP}, 198.51.100.1, 198.51.100.2` });
   assert.equal(clientIpFrom(headers), IP);
 });
 
 test('no usable address at all is null, which refuses upstream', () => {
-  // Never a free pass: "the platform sent no address" must not be the cheapest unlimited audit.
   assert.equal(clientIpFrom(new Headers()), null);
   assert.equal(clientIpFrom(new Headers({ 'x-forwarded-for': '  ' })), null);
   assert.equal(clientIpFrom(new Headers({ 'x-real-ip': '  ' })), null);
-  // An empty x-real-ip falls through to x-forwarded-for rather than swallowing the request.
   assert.equal(clientIpFrom(new Headers({ 'x-real-ip': '  ', 'x-forwarded-for': IP })), IP);
 });
 
@@ -114,13 +94,10 @@ test('the stored key is the HMAC, and the address does not appear in it', () => 
 test('the same address hashes the same way and a different one does not', () => {
   assert.equal(callerHash(IP, SECRET), callerHash(IP, SECRET));
   assert.notEqual(callerHash(IP, SECRET), callerHash('198.51.100.9', SECRET));
-  // A different secret is a different key space, which is what makes rotating the secret a reset.
   assert.notEqual(callerHash(IP, SECRET), callerHash(IP, 'another-secret'));
 });
 
 test('the window is derived from the clock alone and its TTL is what is left of it', () => {
-  // Epoch-aligned, so nothing about the window has to be stored: the key names it and the TTL is
-  // exactly its remaining life.
   const { index, secondsRemaining } = windowFor(NOW, 3600);
   assert.equal(index, Math.floor(Date.UTC(2026, 7, 12, 15, 20, 30) / 1000 / 3600));
   assert.equal(secondsRemaining, 39 * 60 + 30);
@@ -167,8 +144,6 @@ test('a caller over the limit is refused, with the rest of the window as Retry-A
 });
 
 test('a caller refused by their own limit spends no global budget', async () => {
-  // The reason the two limits are two round trips rather than one pipeline. If a refused request
-  // still incremented the global counter, one caller in a loop could exhaust the day for everybody.
   const callerKey = callerKeyFor(callerHash(IP, SECRET), windowFor(NOW, DEFAULT_WINDOW_SECONDS).index);
   const store = fakeStore({ counts: { [callerKey]: DEFAULT_PER_CALLER } });
   await checkRateLimit({ ip: IP, env: ENV, now: NOW, fetchImpl: store.fetchImpl });
@@ -209,8 +184,6 @@ test('a store that throws refuses the audit', async () => {
 });
 
 test('a missing secret, a missing store and a missing address all refuse, without a network call', async () => {
-  // Fail closed on every configuration gap, and say which. An endpoint that admits everyone while
-  // its store is unconfigured is the failure this whole module exists to prevent.
   const never = async () => {
     throw new Error('the limiter must not call the store on a configuration failure');
   };
@@ -228,8 +201,6 @@ test('a missing secret, a missing store and a missing address all refuse, withou
 });
 
 test('the KV_REST_API_* env pair works as well as the UPSTASH_* one', async () => {
-  // Both pairs are live on Vercel projects depending on when the integration was provisioned; the
-  // read is shared with src/lib/agent-hits.mjs, and this asserts the limiter inherited it.
   const store = fakeStore();
   const verdict = await checkRateLimit({
     ip: IP,

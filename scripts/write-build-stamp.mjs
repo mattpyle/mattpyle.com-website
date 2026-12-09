@@ -1,18 +1,4 @@
 #!/usr/bin/env node
-/**
- * Write dist/client/build-stamp.txt: the git SHA, the build time and the input fingerprint, one line.
- *
- * The a11y suite adopts whatever is already serving on port 4321, which on Windows can be an
- * orphaned scripts/serve-built-site.mjs from an earlier build. The server reads this file once at
- * startup and serves that copy at /build-stamp.txt, and tests/a11y/global-setup.ts compares what
- * the server serves with the file on disk. A server older than the build it is being asked to
- * represent then fails the run before any spec.
- *
- * Runs last in `npm run build`, after every validator, so none of them sees the file.
- *
- * The SHA comes from VERCEL_GIT_COMMIT_SHA or GITHUB_SHA when set, then from git, then `unknown`.
- * The time makes two builds of one commit differ, which is what a rebuild after a local edit needs.
- */
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';

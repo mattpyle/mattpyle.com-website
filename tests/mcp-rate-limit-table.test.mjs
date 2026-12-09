@@ -2,16 +2,9 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { checkRateLimit } from '../src/lib/mcp-rate-limit.mjs';
 
-// The limiter's wire behaviour, written out as literals: every key, every TTL, every verdict, for
-// each tier and each way a check can end. The key builders are deliberately not imported, so a
-// change to how a key is assembled fails here even when the builders and `checkRateLimit` still
-// agree with each other. Stored counters are read by these exact strings, and a key that moves
-// starts every caller's window again.
-
 const IP = '203.0.113.7';
 const HASH = '5689b2211a4a900895af69e079f77c7e';
 const NOW = new Date('2026-08-15T15:20:30.000Z');
-// 15:20:30 UTC: 2370 seconds left in the hour, 31170 in the day. Hour 496335 since the epoch.
 const HOUR_TTL = '2370';
 const DAY_TTL = '31170';
 
@@ -45,7 +38,6 @@ const TIERS = {
   },
 };
 
-/** A store that answers each key with a set count, and records each request exactly as sent. */
 function fakeStore({ counts = {}, status = 200 } = {}) {
   const calls = [];
   const fetchImpl = async (url, init) => {
@@ -167,7 +159,6 @@ test('the environment moves each limit, and the fast window, without moving anot
     return { verdict, commands: store.calls.map((call) => call.commands) };
   };
 
-  // A ten-minute window: index 2978012, 570 seconds left at 15:20:30.
   const fast = await run('fast');
   assert.deepEqual(fast.commands[0], [
     ['INCR', `mcp:v1:caller:${HASH}:2978012`],
@@ -175,7 +166,6 @@ test('the environment moves each limit, and the fast window, without moving anot
   ]);
   assert.deepEqual([fast.verdict.caller.limit, fast.verdict.global.limit], [4, 40]);
 
-  // The fast window variable does not reach the daily tiers.
   const deep = await run('deep');
   assert.deepEqual(deep.commands[0][1], ['EXPIRE', `mcp:v1:deep:caller:${HASH}:2026-08-15`, DAY_TTL]);
   assert.deepEqual([deep.verdict.caller.limit, deep.verdict.global.limit], [5, 50]);
@@ -185,8 +175,6 @@ test('the environment moves each limit, and the fast window, without moving anot
 });
 
 test('a tier name the limiter does not know is counted as a fast audit', async () => {
-  // What `checkRateLimit` has always done with a name it was not taught: charge the fast counters
-  // and echo the name back. Names that are properties of every object are no exception.
   for (const tier of ['nonsense', 'constructor', 'toString']) {
     const store = fakeStore();
     const verdict = await checkRateLimit({ ip: IP, tier, env: ENV, now: NOW, fetchImpl: store.fetchImpl });

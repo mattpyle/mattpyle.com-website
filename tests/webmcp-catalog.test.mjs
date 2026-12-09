@@ -11,13 +11,6 @@ import { buildToolsPayload } from '../src/pages/webmcp/tools.json.ts';
 import { formatJson, tokenizeJson, BRACKET_DEPTH_COLOURS } from '../src/lib/format-json.mjs';
 import { buildToolSnippet } from '../src/lib/webmcp-snippet.mjs';
 
-/**
- * The join between the real tools and their editorial layer is the whole reason /webmcp and
- * /webmcp/tools.json can claim to be accurate. These tests are what makes that claim true after
- * the next tool is added: a new tool with no notes, or a note for a tool nobody registers, fails
- * here rather than shipping a page that describes a surface the site doesn't have.
- */
-
 const throwingGetIndex = () => {
   throw new Error('definitions only');
 };
@@ -26,10 +19,8 @@ const tools = createTools(throwingGetIndex);
 const BASE = 'https://www.mattpyle.com';
 const agentsMd = readFileSync(fileURLToPath(new URL('../public/agents.md', import.meta.url)), 'utf8');
 
-/** agents.md is prose, so it spells its counts. Indexed by count, not a lookup by name. */
 const NUMBER_WORDS = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'];
 
-/** Minimal JSON Schema check — enough for the four hand-written schemas, no dependency. */
 function validateAgainstSchema(schema, args, label) {
   const properties = schema.properties ?? {};
   const required = schema.required ?? [];
@@ -64,16 +55,6 @@ test('every registered tool has catalog notes, and every note has a tool', () =>
   assert.deepEqual(noteNames, toolNames, 'webmcp-catalog.mjs and webmcp-tools.mjs must name the same tools');
 });
 
-// ── Tools declared on a page, in markup ───────────────────────────────────────
-//
-// The catalog's join for the six site-wide tools reads the real tool objects. There are no objects
-// for a declarative tool: it is three attributes on a form, and Chrome builds the tool when it
-// parses the page. So the join on this side is against the markup itself — every `toolname` in
-// `src/` has a catalog entry, and every catalog entry has a form. Without it /webmcp could
-// advertise a tool no page declares, or a page could declare one /webmcp never mentions, which is
-// the same failure the six-tool join exists to prevent.
-
-/** Every `toolname="…"` (or `toolname={…}`) the site's own source declares, with the file it is in. */
 function declaredToolNames() {
   const roots = [new URL('../src/components/', import.meta.url), new URL('../src/pages/', import.meta.url)];
   const found = new Map();
@@ -100,8 +81,6 @@ function declaredToolNames() {
 test('every page-scoped tool is declared by a form, and every declaring form is in the catalog', () => {
   const declared = declaredToolNames();
 
-  // The one entry today is written as `toolname={TOOL.name}`, so the join runs through the copy
-  // module: the attribute and the catalog have to agree on the same constant, not on two literals.
   assert.deepEqual(
     [...declared.keys()].sort(),
     ['TOOL.name'],
@@ -117,8 +96,6 @@ test('every page-scoped tool is declared by a form, and every declaring form is 
 });
 
 test('a page-scoped tool never shares a name with a site-wide one', () => {
-  // They would be two different tools with one name in the same document. The site-wide six are
-  // registered on every page, including the page that declares this one.
   const siteWide = new Set(tools.map((tool) => tool.name));
   for (const tool of WEBMCP_PAGE_TOOLS) {
     assert.equal(siteWide.has(tool.name), false, `${tool.name} is registered site-wide as well`);
@@ -139,8 +116,6 @@ test('each page-scoped tool names a page this site serves, and says what calling
 });
 
 test('the manifest lists page-scoped tools apart from site-wide ones, with their page', () => {
-  // Flattening the two would tell an agent it can call run_audit from the homepage, which is false:
-  // a declarative tool exists only while the page carrying its form is open.
   const payload = buildToolsPayload(BASE);
 
   assert.equal(payload.pageTools.length, WEBMCP_PAGE_TOOLS.length);
@@ -208,8 +183,6 @@ test('the tools.json payload is serializable', () => {
 });
 
 test('the tools.json payload leaks no private working docs', () => {
-  // A leak has happened before. These are the private paths this repo keeps out of the public
-  // build (see .gitignore); none of them may reach a file an agent fetches.
   const serialized = JSON.stringify(buildToolsPayload(BASE));
   for (const forbidden of ['webmcp-retro', 'steward', 'backlog', 'CLAUDE.md']) {
     assert.ok(!serialized.includes(forbidden), `tools.json must not mention ${forbidden}`);
@@ -229,9 +202,6 @@ test('agents.md marks every write tool as a write and states its client-local sc
   assert.match(agentsMd, /\bwrite\b/i);
   assert.match(agentsMd, /localStorage/);
 
-  // The count in the prose is the thing that silently goes stale — it went stale once already,
-  // which is why the "three read-only" guard above exists. Assert the current numbers instead of
-  // banning last year's sentence.
   const readCount = tools.length - writeTools.length;
   assert.ok(
     agentsMd.includes(`${NUMBER_WORDS[tools.length]} WebMCP tools`),
@@ -248,16 +218,12 @@ test('agents.md marks every write tool as a write and states its client-local sc
 });
 
 test('agents.md documents every localStorage key the tools and their UI write', () => {
-  // A tool that writes to a key nobody has documented is exactly the sort of thing an agent
-  // should be able to find out about before it calls the tool.
   for (const key of ['mattpyle:appearance', 'mattpyle:guestbook', 'mattpyle:webmaster-notes', 'mattpyle:visits']) {
     assert.ok(agentsMd.includes(key), `public/agents.md must document the ${key} storage key`);
   }
 });
 
 test('agents.md states that tool-written guest-book entries are labelled as such', () => {
-  // The badge is the point of the build; a public doc that omits it lets an agent think its entry
-  // is indistinguishable from a human's.
   assert.match(agentsMd, /SIGNED BY AGENT/);
 });
 
@@ -272,7 +238,6 @@ test('formatJson tokenizes keys, strings, numbers, keywords, brackets, and punct
   const keys = tokens.filter((token) => token.kind === 'key').map((token) => token.text);
   assert.deepEqual(keys, ['"mode"', '"limit"', '"ok"', '"missing"']);
 
-  // true/false/null are keywords, not numbers — the split that stops `null` reading as a value.
   assert.deepEqual(tokens.filter((t) => t.kind === 'number').map((t) => t.text), ['5']);
   assert.deepEqual(tokens.filter((t) => t.kind === 'keyword').map((t) => t.text), ['true', 'null']);
 });
@@ -281,13 +246,11 @@ test('bracket pairs share a depth colour, and depth cycles every three levels', 
   const tokens = formatJson({ a: { b: { c: { d: [1] } } } });
   const brackets = tokens.filter((token) => token.kind === 'bracket');
 
-  // Openers descend 0,1,2,0,1 …; each closer matches its own opener, so the sequence mirrors.
   const openers = brackets.filter((b) => b.text === '{' || b.text === '[').map((b) => b.depth);
   const closers = brackets.filter((b) => b.text === '}' || b.text === ']').map((b) => b.depth);
   assert.deepEqual(openers, [0, 1, 2, 0, 1]);
   assert.deepEqual(closers, [...openers].reverse(), 'each closer must match its opener');
 
-  // Every depth is a valid index into the three-colour ramp.
   for (const bracket of brackets) {
     assert.ok(
       Number.isInteger(bracket.depth) && bracket.depth >= 0 && bracket.depth < BRACKET_DEPTH_COLOURS,
@@ -331,8 +294,6 @@ test('formatJson prints something rather than crashing on an undefined return', 
 });
 
 test('buildToolSnippet resolves a tool object first, then calls executeTool with an object', () => {
-  // Both halves are load-bearing (see webmcp-snippet.mjs): executeTool takes a RegisteredTool from
-  // getTools(), never a name, and an object, never a JSON string (Chrome M155+).
   assert.equal(
     buildToolSnippet('get_recent_writing', { limit: 5 }),
     "const tool = (await document.modelContext.getTools()).find(t => t.name === 'get_recent_writing');\n" +
@@ -346,8 +307,6 @@ test('buildToolSnippet resolves a tool object first, then calls executeTool with
 });
 
 test('no snippet passes a bare tool name to executeTool', () => {
-  // The exact regression that shipped to production: executeTool('name', …) throws
-  // "The provided value is not of type 'RegisteredTool'".
   for (const tool of tools) {
     const snippet = buildToolSnippet(tool.name, WEBMCP_TOOL_NOTES[tool.name].example);
     assert.ok(
@@ -359,7 +318,6 @@ test('no snippet passes a bare tool name to executeTool', () => {
 });
 
 test('buildToolSnippet passes an object literal, never a string, and keeps awkward payloads valid', () => {
-  // Chrome M155 rejects a string argument with TypeError.
   const snippet = buildToolSnippet('search_content', { query: "it's" });
   assert.ok(
     snippet.endsWith(`await document.modelContext.executeTool(tool, {"query":"it's"});`),

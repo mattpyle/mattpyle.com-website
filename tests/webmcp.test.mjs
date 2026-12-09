@@ -148,8 +148,6 @@ test('get_recent_writing filters by tag, case-insensitively', async () => {
 });
 
 test('a tag that matches nothing returns a result that diagnoses itself', async () => {
-  // Session 16: the inspector autofilled `tag` with "example_string" on every call. A bare
-  // `{ posts: [] }` reads as "this site has no writing", which is the worst available reading.
   const result = await toolsByName().get_recent_writing.execute({ limit: 5, tag: 'example_string' });
 
   assert.deepEqual(result.posts, []);
@@ -161,8 +159,6 @@ test('a tag that matches nothing returns a result that diagnoses itself', async 
 });
 
 test('a non-empty get_recent_writing result gains no diagnostic fields', async () => {
-  // The diagnosis is for the empty branch only: the success shape stays exactly what Session 16
-  // measured through the protocol.
   const result = await toolsByName().get_recent_writing.execute({ tag: 'agents' });
 
   assert.deepEqual(Object.keys(result), ['posts']);
@@ -184,8 +180,6 @@ test('search_content matches title, description, and tags across writing, projec
   const byDescription = await tool.execute({ query: 'crawlers' });
   assert.equal(byDescription.results[0].title, 'Fixture post two');
 
-  // "performance" appears in both the writing description ("performance snapshot" is a
-  // project, actually) — assert the changelog entry is found and carries its significance.
   const changelogHit = await tool.execute({ query: 'self-hosted fonts' });
   const clResult = changelogHit.results.find((r) => r.type === 'changelog');
   assert.ok(clResult, 'expected a changelog result for "self-hosted fonts"');
@@ -265,8 +259,6 @@ test('sign_guestbook writes an agent-provenance entry and names its number', asy
   assert.equal(result.entry.number, SEED_ENTRIES.length + 1);
   assert.equal(result.entry.label, '#006');
   assert.match(result.message, /#006/);
-  // The confirmation has to name where the entry landed: the tool registers on every route,
-  // including ones that do not render the book.
   assert.match(result.message, /guest book on the homepage/i);
   assert.match(result.message, /localStorage/);
 
@@ -276,8 +268,6 @@ test('sign_guestbook writes an agent-provenance entry and names its number', asy
 });
 
 test('a replayed sign_guestbook call does not grow the book, and says so', async () => {
-  // Session 16: the inspector replays its whole call history when its content script re-injects.
-  // The same call twice has to leave one entry and a confirmation that does not claim two.
   localStorage.removeItem(GUESTBOOK_STORAGE_KEY);
   const tool = toolsByName().sign_guestbook;
   const args = { name: 'a replaying client', message: 'Sent once, delivered twice.' };
@@ -295,8 +285,6 @@ test('a replayed sign_guestbook call does not grow the book, and says so', async
 });
 
 test('sign_guestbook writes an identical entry again once something else is on top', async () => {
-  // Deliberate: only the most recent entry is compared, so a visitor signing the same words after
-  // somebody else is a second signature, not a replay.
   localStorage.removeItem(GUESTBOOK_STORAGE_KEY);
   const tool = toolsByName().sign_guestbook;
   const args = { name: 'twice, on purpose', message: 'Hello again.' };
@@ -325,8 +313,6 @@ test('sign_guestbook cannot be talked out of the agent badge', async () => {
   localStorage.removeItem(GUESTBOOK_STORAGE_KEY);
   const tool = toolsByName().sign_guestbook;
 
-  // `source` is not a declared property, and Chrome does not enforce inputSchema — so an agent
-  // CAN pass it. The handler must ignore it, or the badge means nothing.
   const result = await tool.execute({ name: 'a human, honest', message: 'Not an agent.', source: 'human' });
 
   assert.equal(result.entry.source, 'agent');
@@ -348,7 +334,6 @@ test('list_related_sites returns the same ring array the page renders', async ()
     result.sites.map((site) => site.name),
     WEB_RING.map((member) => member.name)
   );
-  // Open slots ship as open slots: a null url is the honest value, not an omission.
   assert.ok(result.sites.some((site) => site.status === 'open' && site.url === null));
   assert.ok(result.sites.some((site) => site.status === 'member' && typeof site.url === 'string'));
 });
@@ -360,6 +345,5 @@ test('resolveModelContext prefers document, falls back to navigator, else null',
   assert.equal(resolveModelContext({ document: { modelContext: spec }, navigator: { modelContext: trial } }), spec);
   assert.equal(resolveModelContext({ document: {}, navigator: { modelContext: trial } }), trial);
   assert.equal(resolveModelContext({ document: {}, navigator: {} }), null);
-  // A namespace without registerTool is not usable — treat it as absent.
   assert.equal(resolveModelContext({ document: { modelContext: {} }, navigator: {} }), null);
 });

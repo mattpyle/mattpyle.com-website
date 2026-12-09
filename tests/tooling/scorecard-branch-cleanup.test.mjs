@@ -7,13 +7,6 @@ import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import { findBash } from '../helpers/bash.mjs';
 
-// The workflow that deletes a closed scorecard PR's head branch. It is a
-// YAML file, so the checks read its text: the job guard that keeps it off
-// merged PRs, forks and every other branch, and the step script, which runs
-// here under bash against a stub `gh` that records its arguments.
-
-// A Windows checkout delivers the workflow with CRLF (autocrlf); both the
-// string search below and the bash run need LF.
 const source = readFileSync(
   fileURLToPath(new URL('../../.github/workflows/scorecard-branch-cleanup.yml', import.meta.url)),
   'utf8',

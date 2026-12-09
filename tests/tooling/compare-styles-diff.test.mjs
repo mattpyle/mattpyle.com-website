@@ -1,8 +1,3 @@
-/**
- * The pairing, diff and summary code behind `npm run compare:styles`
- * (scripts/lib/style-diff.mjs), on small hand-built element trees.
- */
-
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildSummaryLines, diffTrees } from '../../scripts/lib/style-diff.mjs';
@@ -10,7 +5,6 @@ import { buildSummaryLines, diffTrees } from '../../scripts/lib/style-diff.mjs';
 const PROPERTIES = ['color', 'display'];
 const RESTING = { color: 'rgb(0, 0, 0)', display: 'block' };
 
-/** An element as the browser pass captures it. */
 function node(tag, { id = '', classes = [], hint = '', style = {}, before = null, children = [] } = {}) {
   const values = { ...RESTING, ...style };
   return {
@@ -27,7 +21,6 @@ function node(tag, { id = '', classes = [], hint = '', style = {}, before = null
   };
 }
 
-/** Diff two `<body>` child lists, as [selector, property, before, after] rows. */
 function diff(beforeChildren, afterChildren) {
   const snapshot = (children) => ({
     propNames: PROPERTIES,
@@ -74,7 +67,6 @@ test('a wrapper around an element with an id is one line, and the element still 
   ]);
 });
 
-/** A `div` with no id and one `h3`, in one colour throughout. */
 const box = (name, color = 'rgb(0, 0, 0)') =>
   node('div', { classes: [name], style: { color }, children: [node('h3', { style: { color } })] });
 const wrap = (...children) => node('div', { classes: ['wrap'], children });
@@ -161,7 +153,6 @@ test('an element replaced by a different one reads as removed and inserted', () 
     gone('html > body > div [.card]'),
     added('html > body > section [.promo]'),
   ]);
-  // Different heading text, which the browser pass puts in the hint.
   const titled = (hint) => node('div', { classes: ['card'], hint, children: [node('h3')] });
   assert.deepEqual(diff([titled('h:One')], [node('section', { children: [titled('h:Two')] })]), [
     gone('html > body > div [.card]'),
@@ -174,7 +165,6 @@ test('two identical elements, one wrapped, pair neither through the wrapper', ()
     gone('html > body > div:nth-of-type(1) > h3'),
     added('html > body > div:nth-of-type(1) > div [.card]'),
   ]);
-  // A copy added in a new wrapper beside the original is not the original wrapped.
   assert.deepEqual(diff([box('card')], [box('card'), wrap(box('card'))]), [
     added('html > body > div:nth-of-type(2) [.wrap]'),
   ]);
@@ -252,7 +242,6 @@ test('a pseudo-element that appeared is one line', () => {
   ]);
 });
 
-/** One difference as diffTrees records it, for the summary. */
 function record(property, before, after, { selector = 'main > div', width = 390 } = {}) {
   return {
     route: '/',
@@ -318,7 +307,6 @@ test('other properties keep one line per pair of exact values', () => {
     '  [modern 390px] / | a | color: rgb(0, 0, 0) -> rgb(255, 0, 0) (x1)',
     '  [modern 1280px] / | b | color: rgb(9, 9, 9) -> rgb(255, 0, 0) (x1)',
   ]);
-  // Padding is a length too, and is not one of the six size properties.
   assert.equal(buildSummaryLines(two('padding-top', ['1px', '2px'], ['3px', '4px'])).length, 2);
 });
 
@@ -336,7 +324,6 @@ test('height and block-size share a line only when their differences are identic
     [`${prefix}:hover width, inline-size: +4px to +8px (x2)`],
   );
 
-  // Same range and count, different values underneath: two lines.
   const other = two('block-size', ['40px', '48px'], ['50px', '54px']);
   assert.deepEqual(buildSummaryLines([...heights, ...other]), [
     `${prefix}block-size: +4px to +8px (x2)`,

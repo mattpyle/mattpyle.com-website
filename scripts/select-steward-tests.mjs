@@ -1,65 +1,4 @@
 #!/usr/bin/env node
-// Prints the Steward test files a pull request must run: every test whose
-// imports reach a changed file, every test that reads a changed folder of the
-// site's content or data, and the whole suite when the graph cannot say.
-//
-//   git diff --name-only origin/master | node scripts/select-steward-tests.mjs
-//   node scripts/select-steward-tests.mjs agents/steward/src/lib/findings.ts
-//
-// `--event <name>` names a non-pull-request event (the answer is the full suite).
-// `--browser` adds the real-Chrome test to a list, for a change that sets the
-// routing `browser` output.
-// `--root <dir>` points at another repository root, which the script's test uses.
-//
-// Changed files are repository-relative paths, as arguments or one per line on
-// standard input. Standard output is one line, relative to `agents/steward/`,
-// where the Steward job runs:
-//
-//   tests/**/*.test.ts            the full suite (the glob, for node to expand)
-//   tests/lib/a.test.ts tests/... a space-separated list of test files
-//   (empty)                       no test reaches the change: the typecheck is the check
-//
-// The reason for the answer goes to standard error. A nonzero exit is a failure
-// (TypeScript not installed, an unreadable tree); the Steward job treats it as
-// "run the full suite". The script needs the `typescript` package, so it runs in
-// the Steward job after `npm ci`.
-//
-// The graph. TypeScript's own `createProgram` builds the program `tsc` builds from
-// `agents/steward/tsconfig.json`, and each import specifier resolves with
-// `ts.resolveModuleName` under the options in that file, so an import resolves as
-// `tsc` resolves it. Packages are left unresolved: nothing in `node_modules` is a
-// Steward file, and parsing it would cost seconds. A test is selected when it is
-// a changed file itself or its transitive imports include one.
-//
-// Only imports that load code count. `import type`, `export type` and a type in
-// a `typeof import(...)` position are dropped: `tsx` erases them, so they cannot
-// change a test's result, and the typecheck, which still runs, sees them. Without
-// this the workflows' `import type * as activities` makes every workflow change
-// reach every activity, and one `src/lib` module reaches 45 of 130 tests.
-//
-// What the graph cannot see, and how this script covers it:
-//   1. A test that names a file as a string: `new URL('../../src/x.ts',
-//      import.meta.url)`, `path.join(SRC, 'worker.ts')`, a bundler path. Every
-//      string literal in a file under `tests/` that ends in .ts, .mts, .js or
-//      .mjs adds an edge to the file it names (a bare name adds one to every
-//      Steward file of that name, which over-selects and never under-selects).
-//   2. A test that reads a whole directory. `DIRECTORY_READERS` names them, and
-//      `tests/tooling/select-steward-tests.test.mjs` fails when a new one appears.
-//   3. Replay fixtures guard command sequences, which no import shows. A change
-//      under `src/workflows/` therefore adds `tests/workflows/replay.test.ts`.
-//   4. A test that reads the site's real `src/content/` or `src/data/`, which sit
-//      outside `agents/steward/`. `SITE_READERS` names them; a change under one of
-//      those folders selects its readers and nothing else.
-//
-// The full suite runs when the event is not a pull request, when a changed file
-// is one every test process loads or reads (see `FULL_*` below), or when a
-// changed file under `agents/steward/` is not TypeScript and no TypeScript folder
-// owns it: the graph cannot say who reads a rubric, a Vale style or a script.
-// The exception is a folder in `UNREAD_FOLDERS`, the scorecard archive, which
-// no test reads from disk: a change there selects nothing. A
-// file in a folder of TypeScript, such as `src/console/assets/findings.js`, counts
-// as a change to that folder's modules. A change to this file runs the
-// suite, like every routing script. The header of `ci.yml` has the table.
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
@@ -70,8 +9,6 @@ const REPLAY = 'tests/workflows/replay.test.ts';
 const CHROME = 'tests/lib/agent-audit-deep-chrome.test.ts';
 const STEWARD = 'agents/steward';
 
-// Exact paths whose change touches every test: the install, the compiler
-// options, and the files that decide what runs.
 const FULL_EXACT = new Set([
   'package.json',
   'package-lock.json',
@@ -81,26 +18,10 @@ const FULL_EXACT = new Set([
   'scripts/select-steward-tests.mjs',
   'scripts/vercel-ignore.sh',
 ]);
-// Folders every test process loads (helpers, fixtures).
 const FULL_PREFIXES = [`${STEWARD}/tests/helpers/`, `${STEWARD}/tests/fixtures/`];
 
-// Folders under `agents/steward/` that hold data no test reads from disk. A
-// change confined to one selects no test for it, and says so; any other
-// non-TypeScript file under `agents/steward/` still runs the full suite.
-//
-// The scorecard archive. The nightly scorecard pull request changes
-// `src/data/scorecard-runs.json` and adds one record here. Steward writes the
-// folder through the GitHub API (`SCORECARD_ARCHIVE_REL` in
-// `src/activities/scorecard.ts`), and every test that names it hands the path
-// to the fake GitHub or asserts on it as a string. `collectStats` and the study
-// read other folders of `reviews/`. To re-check, read every hit of
-//   git grep -n -e _scorecard -e SCORECARD_ARCHIVE_REL -- agents/steward/src agents/steward/tests ':!*.bin'
-// and of `REVIEWS_DIR` in `agents/steward/src/`: none may read the folder from
-// disk. A test that starts to must take this entry out.
 export const UNREAD_FOLDERS = [`${STEWARD}/reviews/_scorecard/`];
 
-// Tests that read a directory of Steward source and so depend on all of it. Paths
-// are relative to `agents/steward/`; a prefix ending in `/` means every file in it.
 export const DIRECTORY_READERS = {
   'tests/lib/long-retry.test.ts': ['src/activities/'],
   'tests/lib/steward-update.test.ts': ['src/workflows/'],
@@ -111,22 +32,6 @@ export const DIRECTORY_READERS = {
   'tests/workflows/bounded-workers.test.ts': ['tests/'],
 };
 
-// Tests that read the site's real content or data, and the folders each reads
-// (repository-relative). A change under a folder selects the tests that name it.
-//
-// Three things keep the list honest:
-//   1. In a test process `SITE_DIR` is an empty directory unless the test sets
-//      `STEWARD_SITE_DIR` (`resolveSiteDir` in `agents/steward/src/lib/site-dir.ts`),
-//      so a test that reaches real content through Steward source fails.
-//   2. `agents/steward/tests/helpers/real-site.ts` hands out the real root and
-//      throws for a test that is not listed here, or a folder not listed for it.
-//   3. `tests/tooling/select-steward-tests.test.mjs` fails when a listed test does not
-//      import that helper, or another test spells a path to these folders.
-// Not seen: a test that builds the repository root itself and reads these
-// folders without the helper, source that reads them through `REPO_ROOT`, and a
-// read through git or a spawned program. The full suite on every push to
-// `master` is the backstop, and it catches a missing entry only when the
-// content change breaks the missed test.
 export const SITE_FOLDERS = ['src/content/', 'src/data/'];
 export const SITE_READERS = {
   'tests/activities/cspell-published.test.ts': ['src/content/'],
@@ -136,10 +41,6 @@ export const SITE_READERS = {
   'tests/lib/scorecard-aggregate.test.ts': ['src/data/'],
 };
 
-// Tests that hold a Steward copy of a site file equal to the site's, and the site files
-// (repository-relative) each compares. A change to one selects its test, as a change
-// under `SITE_FOLDERS` does. `scripts/route-changes.sh` sends the same files to the
-// Steward job.
 export const RULE_COPY_READERS = {
   'tests/lib/fix-log-rules.test.ts': ['src/content.config.ts', 'scripts/fix-log-entries.mjs', 'scripts/lib/fix-metadata.mjs'],
 };
@@ -167,21 +68,11 @@ function walk(dir, keep, out = []) {
   return out;
 }
 
-/**
- * The runtime import graph of `agents/steward/`: file to the files it loads, both
- * as absolute paths. The program is the one `tsc` builds from `tsconfig.json`, and
- * each specifier resolves with the compiler options in that file. Imports that
- * only name types (`import type`, `export type`, `typeof import(...)` in a type
- * position) are left out: `tsx` erases them, so they cannot change a test's
- * result, and the typecheck still sees them.
- */
 function buildGraph(ts, stewardDir) {
   const configPath = path.join(stewardDir, 'tsconfig.json');
   const parsed = ts.parseJsonConfigFileContent(ts.readConfigFile(configPath, ts.sys.readFile).config, ts.sys, stewardDir);
   const options = { ...parsed.options, noEmit: true, noLib: true, types: [], skipLibCheck: true };
   const host = ts.createCompilerHost(options, false);
-  // Relative imports resolve as `tsc` resolves them; packages stay unresolved, so
-  // nothing in `node_modules` is parsed.
   host.resolveModuleNameLiterals = (literals, containingFile) =>
     literals.map((literal) =>
       literal.text.startsWith('.')
@@ -229,7 +120,6 @@ function buildGraph(ts, stewardDir) {
   return { edges, literalsOf };
 }
 
-/** Steward files that the string literals of one test file name, relative to `agents/steward/`. */
 function literalTargets(literals, file, stewardDir, byBasename) {
   const found = new Set();
   for (const literal of literals) {
@@ -246,12 +136,6 @@ function literalTargets(literals, file, stewardDir, byBasename) {
   return [...found];
 }
 
-/**
- * The TypeScript modules that own a file the graph cannot follow, such as a script
- * the console serves from `src/console/assets/`: the `.ts` files in the nearest
- * folder at or above it that holds any, no higher than `src/<folder>/`. A file
- * with no such owner (a rubric, a Vale style, a script outside `src/`) gets null.
- */
 function ownerModules(stewardDir, inner) {
   for (let dir = path.posix.dirname(inner); dir.startsWith('src/'); dir = path.posix.dirname(dir)) {
     const full = path.join(stewardDir, dir);
@@ -264,18 +148,16 @@ function ownerModules(stewardDir, inner) {
 
 /**
  * @param {object} input
- * @param {string} input.root          Repository root (holds `agents/steward/`).
- * @param {string[]} input.changed     Repository-relative changed paths.
- * @param {string} [input.event]       `pull_request` (default) or any other event.
- * @param {boolean} [input.browser]    The change sets the routing `browser` output.
- * @param {object} input.ts            The TypeScript module.
+ * @param {string} input.root
+ * @param {string[]} input.changed
+ * @param {string} [input.event]
+ * @param {boolean} [input.browser]
+ * @param {object} input.ts
  * @returns {{ mode: 'all' | 'list' | 'none', files: string[], reasons: string[] }}
  */
 export function selectTests(input) {
   const result = selectByGraph(input);
   if (!input.browser || result.mode === 'all') return result;
-  // The real-Chrome test guards the browser runners, the proxy and the Dockerfile;
-  // a Dockerfile change reaches it through no import.
   const files = result.files.includes(CHROME) ? result.files : [...result.files, CHROME].sort();
   return { mode: 'list', files, reasons: [...result.reasons, `${CHROME} runs for a change that sets browser`] };
 }
@@ -286,7 +168,6 @@ function selectByGraph(input) {
   }
   const graph = selectByImports(input);
   if (graph.mode === 'all') return graph;
-  // The site's content and data: the tests that read a changed folder.
   const files = new Set(graph.files);
   const reasons = [...(graph.mode === 'none' ? [] : graph.reasons), ...graph.notes];
   const paths = input.changed.map((p) => posix(p.trim())).filter(Boolean);
@@ -331,8 +212,8 @@ function selectByImports({ root, changed, ts }) {
     if (!p.startsWith(`${STEWARD}/`)) continue;
     const inner = p.slice(STEWARD.length + 1);
     if (inner.endsWith('.ts') && !inner.endsWith('.d.ts')) changedSteward.push(inner);
-    else if (/\.md$/.test(inner) && !inner.startsWith('src/')) continue; // documentation
-    else if (/^(Dockerfile|\.dockerignore|console\.cmd)$/.test(inner)) continue; // no test reads it
+    else if (/\.md$/.test(inner) && !inner.startsWith('src/')) continue;
+    else if (/^(Dockerfile|\.dockerignore|console\.cmd)$/.test(inner)) continue;
     else {
       const owners = ownerModules(stewardDir, inner);
       if (!owners) return all(`${p} is not TypeScript, so no import graph says who reads it`);
@@ -352,7 +233,6 @@ function selectByImports({ root, changed, ts }) {
     if (!byBasename.has(path.basename(f))) byBasename.set(path.basename(f), []);
     byBasename.get(path.basename(f)).push(f);
   }
-  // Edges the imports do not show: string-literal paths in files under `tests/`.
   for (const [file, literals] of literalsOf) {
     for (const target of literalTargets(literals, file, stewardDir, byBasename)) edges.get(file).add(target);
   }

@@ -2,25 +2,6 @@ import { test, expect, type Page } from '@playwright/test';
 import { PAGES } from './helpers/pages';
 import { installPageLoadCounter, gotoSettled } from './helpers/settle';
 
-/**
- * WCAG 2.3.3 (animation from interactions) and the spirit of 2.2.2.
- *
- * Emulates `prefers-reduced-motion: reduce` and asserts that nothing is left with
- * a running animation or a perceptible transition. global.css carries a blanket
- * `*` rule that clamps both to .01ms; this check is what keeps that rule honest
- * when a component ships its own `!important` or an inline animation.
- *
- * Retro mode gets its own row: that is where the actual motion lives (the marquee
- * strip, the animated dividers, the nav flourish), and retro.css has a separate
- * reduced-motion block that could drift from global.css's.
- *
- * The emulation is applied imperatively with page.emulateMedia() and then VERIFIED,
- * on purpose. The declarative `test.use({ reducedMotion: 'reduce' })` silently does
- * not reach the browser context in Playwright 1.62.1 — matchMedia keeps reporting
- * false — which makes the whole check pass while measuring nothing. A media-emulation
- * check that does not assert its own emulation is a green light with no bulb in it.
- */
-
 const THRESHOLD_SECONDS = 0.05;
 
 test.beforeEach(async ({ page }) => {
@@ -74,13 +55,10 @@ for (const spec of PAGES) {
 }
 
 test('retro mode homepage honours reduced motion', async ({ page }) => {
-  // The marquee, dividers and nav flourish only exist in retro; retro.css carries
-  // its own reduced-motion block, so global.css passing proves nothing here.
   await page.addInitScript(() => {
     try {
       localStorage.setItem('mattpyle:appearance', 'retro');
     } catch {
-      /* ignore */
     }
   });
   await gotoSettled(page, '/');
@@ -121,7 +99,6 @@ for (const appearance of ['modern', 'retro']) {
       try {
         localStorage.setItem('mattpyle:appearance', mode);
       } catch {
-        /* ignore */
       }
     }, appearance);
     await gotoSettled(page, '/');

@@ -11,17 +11,6 @@ import {
   utcDayFor,
 } from '../src/lib/mcp-rate-limit.mjs';
 
-// The deep tier's limits. Same machinery as the fast tier's and a separate key space, and these
-// tests exist for the three properties that separation is for:
-//
-//   1. A deep call spends only deep budget, so one deep audit cannot lock a caller out of the
-//      cheap tier and a fast audit cannot consume a deep slot.
-//   2. Both deep counters are the UTC day, so the cap that bounds a daily bill cannot be spent
-//      twice inside one day by waiting out an hourly window.
-//   3. It fails closed exactly as the fast limiter does — a deep audit that cannot be counted is a
-//      workflow that is never started, and that is the difference between a bounded bill and an
-//      unbounded one.
-
 const IP = '203.0.113.7';
 const SECRET = 'a-test-secret';
 const NOW = new Date('2026-08-15T15:20:30.000Z');
@@ -81,7 +70,6 @@ test('a deep audit is counted in its own key space, keyed by the UTC day', async
     deepCallerKeyFor(callerHash(IP, SECRET), DAY),
     deepGlobalKeyFor(DAY),
   ]);
-  // Never the address itself, in either key. The fast tier's property, held here too.
   for (const key of keysOf(store)) assert.ok(!key.includes(IP), key);
 });
 
@@ -95,7 +83,6 @@ test('the two tiers never spend each other budget', async () => {
   const fastKeys = written.filter((key) => !key.includes(':deep:'));
   assert.equal(deepKeys.length, 2);
   assert.equal(fastKeys.length, 2);
-  // Four distinct counters, not two shared ones with different ceilings.
   assert.equal(new Set(written).size, 4);
 });
 
@@ -109,10 +96,7 @@ test('the third deep audit of a UTC day from one caller is refused', async () =>
   assert.equal(verdict.scope, 'caller');
   assert.equal(verdict.limit, DEFAULT_DEEP_PER_CALLER);
   assert.match(verdict.reason, /deep audits/);
-  // The refusal costs no global budget: the caller check runs first and the global counter is only
-  // touched by a request that passed it.
   assert.deepEqual(keysOf(store), [callerKey]);
-  // Retry-After is the rest of the UTC day, not an hour.
   assert.equal(verdict.retryAfterSeconds, utcDayFor(NOW).secondsRemaining);
 });
 
@@ -127,8 +111,6 @@ test('the global deep cap refuses everyone past it', async () => {
 });
 
 test('a deep audit that cannot be counted is refused, not admitted', async () => {
-  // The whole posture, on the tier where it costs the most: an uncounted deep audit is minutes of
-  // paid worker time nobody bounded.
   const unreachable = fakeStore({ fail: true });
   const down = await checkRateLimit({ ...deep(), fetchImpl: unreachable.fetchImpl });
   assert.equal(down.allowed, false);
@@ -158,6 +140,5 @@ test('a deep audit that cannot be counted is refused, not admitted', async () =>
   assert.equal(noAddress.allowed, false);
   assert.equal(noAddress.scope, 'caller-unknown');
 
-  // Every refusal names the tier, so a 429 in the logs says which budget was involved.
   for (const verdict of [down, noSecret, noStore, noAddress]) assert.equal(verdict.tier, 'deep');
 });

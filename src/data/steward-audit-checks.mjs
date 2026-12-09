@@ -1,34 +1,3 @@
-/**
- * The fast-tier checks Steward runs, for the /steward page to list.
- *
- * A hand-kept copy of check specs that live in TypeScript inside the Steward workspace
- * (`agents/steward/src/lib/agent-audit/checks.ts`), and it has to be a copy: only `src/pages/mcp.ts`
- * may import from that workspace, and only through the one entry the exports map publishes, which
- * publishes the audit function rather than the specs behind it. A prerendered page importing
- * Steward would put the whole workspace in the static build's graph, which is the packaging rule
- * the /mcp docblock states.
- *
- * So the drift is guarded from the other side instead. `agents/steward/tests/lib/site-check-list
- * .test.ts` imports both this file and the real specs and asserts they are the same list in the
- * same order — a test can reach across the boundary that a build must not.
- *
- * `id`, `title`, `category` and `severity` are Steward's own words for each check, copied verbatim
- * so a reader of the page and a reader of a report see the same names. `plain` is this file's own:
- * one sentence naming what the check asks of a site, for someone who is reading about the auditor
- * rather than reading a report from it. It may mark a term as code with a pair of backticks, and
- * that is the only markup it carries.
- *
- * NO TOP-LEVEL SIDE EFFECTS — this is imported at build time.
- */
-
-/**
- * The 15 fast checks, in the order `runFastAudit` reports them.
- *
- * A sixteenth, `reading-budget-page`, exists only in a run given a page past the origin
- * (`steward audit-url https://example.com/some-page`): the same measurement as the two
- * reading-budget rows below, on the page named. The parity test audits an origin, so the row
- * is documented here rather than listed.
- */
 export const STEWARD_FAST_CHECKS = [
   {
     id: 'robots-txt',
@@ -144,7 +113,6 @@ export const STEWARD_FAST_CHECKS = [
   },
 ];
 
-/** The three fast-tier categories, in report order, with what each one is asking. */
 export const STEWARD_CHECK_CATEGORIES = [
   { id: 'crawlability', label: 'Crawlability', summary: 'What the site says an agent may do.' },
   { id: 'discovery', label: 'Discovery', summary: 'What an agent can find without being told where to look.' },

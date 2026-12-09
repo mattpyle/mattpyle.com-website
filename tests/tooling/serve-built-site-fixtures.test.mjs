@@ -11,7 +11,6 @@ import { fileURLToPath } from 'node:url';
 const SCRIPT = fileURLToPath(new URL('../../scripts/serve-built-site.mjs', import.meta.url));
 const VARIABLES = ['AGENT_TRAFFIC_FIXTURE', 'AUDIT_REPORT_FIXTURE'];
 
-// Stands in for the adapter's render function and answers with what the server process holds.
 const STUB_RENDERER = `export default {
   fetch: () => Response.json(Object.fromEntries(${JSON.stringify(VARIABLES)}.map((name) => [name, process.env[name] ?? null]))),
 };
@@ -47,7 +46,6 @@ function listening(server) {
   });
 }
 
-/** What the render function sees in a server started with these arguments and variables. */
 async function seenByRenderer(flags, variables = {}) {
   const folder = mkdtempSync(join(tmpdir(), 'serve-fixtures-'));
   let server;
