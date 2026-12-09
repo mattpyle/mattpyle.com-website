@@ -1,7 +1,3 @@
-/**
- * Shared fixtures of the fix log tests: a synthetic finding, a writing that passes every
- * check, and a scripted model that answers from a queue and records what it was sent.
- */
 import type Anthropic from '@anthropic-ai/sdk';
 import type { FixLogSend } from '../../src/lib/llm.js';
 
@@ -15,13 +11,11 @@ export function findingText(key: string, options: { status?: string; pr?: number
   return `---\nkey: synthetic-${key.toLowerCase()}\nkey_short: ${key}\nstatus: ${status}\nkind: defect\ntype: content\nfirst_seen: 2026-11-18\nverdict_at: 2026-11-19T03:04:05.678Z\nverify:\n  - url: "${ORIGIN}/about/"\n    kind: text\nlinks:\n  pr: https://github.com/mattpyle/mattpyle.com-website/pull/${options.pr ?? 900}\n---\n\n# A synthetic finding\n\n## What happened\n\n- URL: ${ORIGIN}/about/\n${verification}`;
 }
 
-/** A small spell check configuration in the site's shape: `cspell.json` importing the dictionary. */
 export const SPELLING = {
   config: '{ "version": "0.2", "import": ["./cspell.shared.yaml"] }\n',
   words: 'version: "0.2"\nlanguage: en-GB\nwords:\n  - webmcp\n',
 };
 
-/** {@link SPELLING} as files of a repository. */
 export const SPELLING_FILES = { 'cspell.json': SPELLING.config, 'cspell.shared.yaml': SPELLING.words };
 
 export const GOOD = {
@@ -36,7 +30,6 @@ export function reply(writing: Record<string, unknown>, usage = { inputTokens: 1
   return { text: JSON.stringify(writing), usage };
 }
 
-/** A model that answers from a queue, and records what it was sent. */
 export function scriptedModel(replies: Array<{ text: string; usage: { inputTokens: number; outputTokens: number } }>) {
   const calls: Array<{ system: string; messages: Anthropic.MessageParam[]; signal?: AbortSignal }> = [];
   const send: FixLogSend = async (system, messages, options) => {
@@ -48,7 +41,6 @@ export function scriptedModel(replies: Array<{ text: string; usage: { inputToken
   return { send, calls };
 }
 
-/** A reviewer that accepts every draft, and records what it was sent. */
 export function acceptingReviewer(usage = { inputTokens: 50, outputTokens: 5 }) {
   const calls: Array<{ system: string; messages: Anthropic.MessageParam[] }> = [];
   const send: FixLogSend = async (system, messages) => {
@@ -58,7 +50,6 @@ export function acceptingReviewer(usage = { inputTokens: 50, outputTokens: 5 }) 
   return { send, calls };
 }
 
-/** A reviewer's reply with these problems. */
 export function problems(list: Array<{ quote: string; rule: string; reason: string }>, usage = { inputTokens: 50, outputTokens: 5 }) {
   return { text: JSON.stringify({ verdict: 'problems', problems: list }), usage };
 }

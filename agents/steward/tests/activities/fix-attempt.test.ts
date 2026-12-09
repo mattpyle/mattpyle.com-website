@@ -28,13 +28,6 @@ import {
   type WorkOutcome,
 } from '../../src/activities/fix-attempt.js';
 
-/**
- * A fix attempt's activities (STW-756) against the fake GitHub, with `sudo` and
- * Claude Code stood in for. Work's path to a branch, each outcome it returns,
- * each failure it retries, each fault it does not, its cleanup on every
- * ending, its heartbeat and its records; then Publish.
- */
-
 const SITE = 'mattpyle-com';
 const FINDING_PATH = `sites/${SITE}/findings/${DEFECT_KEY}.md`;
 const WORKFLOW_ID = `fix-attempt/${SITE}/${DEFECT_KEY}/2026-12-05T091200Z`;
@@ -43,7 +36,6 @@ const BRANCH = fixAttemptBranch(WORKFLOW_ID);
 const CHANGED_PATH = 'src/pages/changelog/[slug].astro';
 const CHANGED_TEXT = 'const fixed = true;\n';
 const MODEL = 'claude-fix-test';
-// Built at run time: the gitleaks job scans full history for token-shaped literals.
 const TOKEN = ['stand', 'in', 'model', 'key', 'value'].join('-');
 const CLEANUP_LAST = `rm -rf ${FIX_WORKDIR}`;
 const KILL_ALL = "node -e try { process.kill(-1, 'SIGKILL') } catch {}";
@@ -57,7 +49,6 @@ afterEach(() => {
   fake = undefined;
 });
 
-/** The fake GitHub with the finding on the findings repository's `main`, and every blob text written. */
 function github(finding: string = DEFECT_FINDING, path: string = FINDING_PATH): { fake: FakeGitHub; blobs: string[]; commits: string[] } {
   fake = installFakeGitHub({ seed: { 'README.md': 'site\n' } });
   fake.branches.set('main', new Map([[path, { text: finding, sha: 'finding-sha' }]]));
@@ -81,23 +72,15 @@ function github(finding: string = DEFECT_FINDING, path: string = FINDING_PATH): 
 }
 
 interface Scripted {
-  /** Exit code of `sudo -n -u fixer true`. */
   sudo?: number;
-  /** Exit code of one command, by its line, such as `npm ci` or `npm run check`. */
   exits?: Record<string, number>;
-  /** What the agent leaves in the tree, as porcelain `-z` output. Empty means nothing. */
   porcelain?: string;
-  /** A file's text as `cat` prints it. */
   text?: string;
-  /** Changed paths that are symbolic links. */
   links?: string[];
-  /** The agent's outcome, over a clean finish. */
   agent?: Partial<Omit<ClaudeOutcome, 'state'>> & { state?: Partial<ClaudeOutcome['state']> };
-  /** The agent waits for its signal, as a long run would. */
   agentWaits?: boolean;
 }
 
-/** Stand-ins for `sudo` and Claude Code that record each call. */
 function deps(script: Scripted = {}, env: NodeJS.ProcessEnv = { [FIX_KEY_ENV]: TOKEN }) {
   const calls: string[] = [];
   const claudeRuns: ClaudeRunOptions[] = [];
@@ -212,21 +195,17 @@ test('Work runs as fixer, writes the commit and its branch as the App, opens no 
   assert.equal(result.claude?.costUsd, 0.42);
   assert.deepEqual(result.agentEnvNames, [FIX_KEY_ENV, 'PATH']);
 
-  // The clone: git config core.fileMode false before the install (record STW-755).
   const init = calls.indexOf('git init -q');
   const fileMode = calls.indexOf('git config core.fileMode false');
   assert.ok(init >= 0 && fileMode > init && calls.indexOf('npm ci') > fileMode, calls.join('\n'));
-  // Checks before refusals: the files are read after the checks passed.
   assert.ok(calls.indexOf(`cat -- ${CHANGED_PATH}`) > calls.indexOf('npm run check'));
   assert.equal(calls[calls.length - 1], CLEANUP_LAST, 'the clone is removed at the end');
-  // The key's life ends with the agent part: every fixer process is stopped before the tree is read.
   const sync = calls.indexOf('npx astro sync');
   const status = calls.indexOf('git status --porcelain=v1 -z --untracked-files=all');
   const stops = calls.map((line, i) => (line === KILL_ALL ? i : -1)).filter((i) => i >= 0);
   assert.ok(stops.some((i) => i > sync && i < status), `a stop between the agent and git status: ${calls.join(' | ')}`);
   assert.equal(stops.length, 3, 'at the start, after the agent, and at the end');
 
-  // The agent: as fixer, on the configured model, with the image's Chromium for look.
   assert.equal(claudeRuns.length, 1);
   const argv = claudeRuns[0].argv;
   assert.deepEqual(argv.slice(0, 10), ['-n', '-u', 'fixer', '-H', '--', 'env', '-C', FIX_WORKDIR, 'CHROME_PATH=/usr/bin/chromium', 'claude']);
@@ -235,7 +214,6 @@ test('Work runs as fixer, writes the commit and its branch as the App, opens no 
   assert.equal(claudeRuns[0].timeoutMs, PART_BOUNDS_MS.agent);
   assert.equal(claudeRuns[0].stallMs, AGENT_STALL_MS);
 
-  // The records: both looks, and each part's time and peaks, anon apart from file.
   assert.deepEqual(result.looks.map((look) => [look.label, look.ok]), [['before', true], ['after', true]]);
   assert.deepEqual(result.parts.map((part) => part.part), ['prepare', 'agent', 'checks', 'refusals', 'commit']);
   for (const part of result.parts.slice(0, 3)) {
@@ -246,7 +224,6 @@ test('Work runs as fixer, writes the commit and its branch as the App, opens no 
   }
   assert.ok(result.memoryBefore && result.memoryBefore.shmem !== null, 'the reading before holds shared memory');
 
-  // The heartbeat names the part, and never the key.
   const parts = new Set(beats.map((beat) => (beat as { part: string }).part));
   for (const part of ['prepare', 'agent', 'checks', 'refusals', 'commit']) assert.ok(parts.has(part), `a heartbeat named ${part}`);
   assert.ok(!JSON.stringify(beats).includes(TOKEN), 'no heartbeat holds the key');
@@ -428,10 +405,6 @@ test('the worker\'s startup cleanup stops fixer processes and removes the clone,
   assert.deepEqual(absent, ['true']);
 });
 
-// ---------------------------------------------------------------------------
-// The loop's mode (STW-760)
-// ---------------------------------------------------------------------------
-
 const LOOP: FixWorkInput = { ...INPUT, loop: true };
 const PR_ONE = 'https://github.com/mattpyle/mattpyle.com-website/pull/12';
 const OPPORTUNITY_KEY = 'ux-changelog-dates--writing';
@@ -457,7 +430,6 @@ const OPPORTUNITY = [
   '',
 ].join('\n');
 
-/** The defect as a finding that a merged fix did not mend, with that fix's pull request in `links.pr`. */
 const reopened = (status: string) => DEFECT_FINDING.replace(/^status: .*$/m, `status: ${status}\nlinks:\n  pr: ${PR_ONE}`);
 
 test("Work takes an approved opportunity and commits as a ready pull request's text", async () => {
@@ -550,13 +522,8 @@ test('Publish opens a draft pull request for the branch, and a repeat finds the 
   assert.equal(fake.pulls[0].head, BRANCH);
 });
 
-// ---------------------------------------------------------------------------
-// The base check (STW-763, card point 5.16)
-// ---------------------------------------------------------------------------
-
 const BASE_INPUT: FixBaseCheckInput = { repo: 'mattpyle/argus', site: SITE, key: DEFECT_KEY };
 
-/** The fake GitHub, with the requests to the check-runs route and each commit's parents recorded. */
 function githubWithReads(finding: string = DEFECT_FINDING, path: string = FINDING_PATH) {
   const setup = github(finding, path);
   const checkReads: URL[] = [];
@@ -642,7 +609,6 @@ test("the base check runs Work's gate first, with the same reason, and a refused
   assert.equal(refused.kind === 'refused' && refused.reason, byWork.reason, 'the same reason as Work gives');
   assert.equal(checkReads.length, 0);
 
-  // The gate takes an approved opportunity.
   restoreFetch?.();
   restoreFetch = undefined;
   fake?.restore();
@@ -715,7 +681,6 @@ test("Work's pull request body carries the agent's final message in its section,
 test("the base check reads the job by the name it has in ci.yml: a rename there fails here", async () => {
   const { readFile } = await import('node:fs/promises');
   const ci = await readFile(new URL('../../../../.github/workflows/ci.yml', import.meta.url), 'utf8');
-  // The `site` job: every push to master runs it, and it runs npm test and npm run check.
   const job = /^  site:\n    name: (.+)$/m.exec(ci);
   assert.ok(job, 'ci.yml has a site job with a name');
   assert.equal(job[1].trim(), BASE_CHECK_NAME);

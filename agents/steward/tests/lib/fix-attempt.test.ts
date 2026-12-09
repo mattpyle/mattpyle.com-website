@@ -32,8 +32,6 @@ import { attemptRefusal, parseFindingBody } from '../../src/lib/findings.js';
 import { checkOutputTail } from '../../src/lib/fixer.js';
 import { parseFrontmatter } from '../../src/lib/frontmatter.js';
 
-/** A fix attempt's pure parts (STW-756): who runs what, the branch, the endings, memory and the look record. */
-
 const TOKEN = ['stand', 'in', 'token', 'value'].join('-');
 
 test('every command runs as fixer through sudo -n, in the clone when a directory is given, with variables after env', () => {
@@ -111,14 +109,12 @@ test('the isolation probe prints booleans and names, and its line is parsed', ()
 });
 
 test('a plain word in a secret-named variable is not redacted; the guarded credentials and long secret values are', () => {
-  // Record STW-755: a secret-named variable that holds a plain word blanked the site's domain.
   const word = ['matt', 'pyle'].join('');
   const longValue = ['long', 'secret', 'shaped', 'value'].join('-');
   const shortGuarded = ['by', 'pass', '1234'].join('');
   const env = { SOME_AUTH_OWNER: word, OTHER_TOKEN: longValue, [FIX_KEY_ENV]: TOKEN, VERCEL_AUTOMATION_BYPASS_SECRET: shortGuarded };
   const text = `www.${word}.com ${longValue} ${TOKEN} bypass ${shortGuarded}`;
   assert.equal(redactFixSecrets(text, env), `www.${word}.com [redacted] [redacted] bypass [redacted]`);
-  // The check output and the final message go through the same rule.
   assert.equal(checkOutputTail(text, env, redactFixSecrets), `www.${word}.com [redacted] [redacted] bypass [redacted]`);
   assert.equal(checkOutputTail(text, env), `www.[redacted].com [redacted] [redacted] bypass [redacted]`, 'the fixer keeps its own rule');
 });
@@ -127,7 +123,6 @@ test('memory.stat gives anon, file and shared memory apart, and the meter keeps 
   assert.deepEqual(parseMemoryStat('anon 100\nfile 250\nshmem 40\nkernel 3\n'), { anon: 100, file: 250, shmem: 40 });
   assert.deepEqual(parseMemoryStat('anon 100\nfile 250\nkernel 3\n'), { anon: 100, file: 250, shmem: null }, 'a file with no shmem line still gives anon and file');
   assert.equal(parseMemoryStat('anon 100\n'), null);
-  // `shmem_thp` and `file_mapped` are other lines: the reading is of `shmem` alone.
   assert.equal(parseMemoryStat('anon 1\nfile 2\nshmem_thp 9\nshmem 5\n')?.shmem, 5);
 
   let now = 0;
@@ -149,7 +144,6 @@ test('memory.stat gives anon, file and shared memory apart, and the meter keeps 
   assert.equal(meter.part, null);
 });
 
-/** The defect finding with the status and the links the test sets. */
 function findingWith(status: string, links?: string): string {
   const text = DEFECT_FINDING.replace(/^status: .*$/m, `status: ${status}`);
   return links === undefined ? text : text.replace(/^status: .*$/m, `status: ${status}\nlinks:\n  pr: ${links}`);
@@ -289,11 +283,6 @@ test('the agent\'s endings: finished, retried, a fault, or the outcome agent fai
   assert.equal(classifyAgentExit(exit({ exitCode: 0, isError: true, finalMessage: 'Something went wrong.' })).kind, 'agent-failed');
 });
 
-// ---------------------------------------------------------------------------
-// The agent's section of the pull request body (STW-763, card point 5.17)
-// ---------------------------------------------------------------------------
-
-/** The fenced block between the markers: its fence and its content. */
 function fenced(body: string): { fence: string; content: string } {
   const section = body.slice(body.indexOf(AGENT_SECTION_START), body.indexOf(AGENT_SECTION_END));
   const open = /^(`{3,})text$/m.exec(section);

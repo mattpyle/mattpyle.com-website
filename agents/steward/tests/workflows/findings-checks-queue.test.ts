@@ -14,23 +14,6 @@ import { hostedRegistry } from '../../src/hosted-registry.js';
 import { DEFECT_FINDING, DEFECT_KEY, ORIGIN } from '../helpers/finding-fixtures.js';
 import { settings } from '../helpers/verdict-measure.js';
 
-/**
- * A verdict write is not held behind browser checks (STW-716).
- *
- * Two workers, as the hosted container runs them: `steward-findings` and
- * `steward-findings-checks`, each with the cap `hostedRegistry()` gives it.
- * Every activity is mocked. Two approved runs reach their verdict measurement
- * and `runFindingChecks` blocks, so both of the checks queue's slots are held.
- * A third run's verdict write then completes, and its own check waits for a
- * slot: the cap holds.
- *
- * Before the move both checks ran on `steward-findings` with its cap of two,
- * and the third verdict write waited for one of them to finish.
- *
- * A server per test. No test here waits on a timer: the runs are read through
- * the plain client, and every check is released before the runs close.
- */
-
 const SITE = 'mattpyle-com';
 const CHECK: VerifyCheck = { url: `${ORIGIN}/llms.txt`, kind: 'status', expect: 200 } as VerifyCheck;
 const ROW: VerificationRow = { n: 1, url: CHECK.url, kind: 'status', pass: false, expected: '200', measured: '404' };
@@ -92,7 +75,6 @@ test('a verdict write completes while two browser checks hold the checks queue',
     writeFindingVerdictMeasure: async () => ({ commitSha: 'm1' }),
   };
   const checksActivities = {
-    // A browser check that holds its slot until the test releases it.
     runFindingChecks: async (arg: RunFindingChecksInput) => {
       checksStarted.push(arg.key);
       await gate;
@@ -132,7 +114,6 @@ test('a verdict write completes while two browser checks hold the checks queue',
 
             handles.push(await start(keys[2]!));
             await until('the third verdict write', () => verdictWrites.includes(keys[2]!));
-            // The third run's own check is scheduled, and waits: the cap is two.
             await until('the third run at its measurement', async () => (await handles[2]!.describe()).raw.pendingActivities?.length === 1);
             const held = { checksStarted: [...checksStarted], verdictWrites: [...verdictWrites] };
 

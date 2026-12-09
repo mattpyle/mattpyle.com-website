@@ -21,17 +21,6 @@ import type { WatchFindingResult } from '../../src/activities/findings-watch.js'
 import type { FindingVerdict } from '../../src/lib/findings.js';
 import { MeasureNowRefused, requestMeasureNow } from '../../src/lib/finding-measure-now.js';
 
-/**
- * Stage 4 on the real `findingWorkflow` with mocked activities: a site with no
- * fixer whose settings say `watch` keeps its approved run open at `watching`,
- * and `watchFinding`, on its own queue, ends it.
- *
- * Each test has its own time-skipping server and awaits at most one thing
- * through the time-skipping client (a `result()` or one `env.sleep`), for the
- * reason `finding-lifecycle.test.ts` gives. Everything else goes through the
- * plain `client`, in real time.
- */
-
 const FINDINGS = 'steward-findings';
 const WATCH = 'steward-findings-watch';
 const SITE = 'temporal-io';
@@ -54,13 +43,11 @@ type Handle = WorkflowHandle<typeof findingWorkflow>;
 const APPROVE: FindingVerdict = { status: 'approved', reason: 'In the file.', source: 'file', at: '2026-11-25T09:00:00.000Z' };
 const REJECT: FindingVerdict = { status: 'rejected', reason: 'Not worth it.', source: 'cli', at: '2026-11-25T10:00:00.000Z' };
 
-/** The failure a still-present finding throws: benign, until the next day. */
 const stillPresent = () =>
   ApplicationFailure.create({ type: 'StillPresent', message: 'still present', nextRetryDelay: '1 day', category: ApplicationFailureCategory.BENIGN });
 
 interface Scene {
   settings?: FindingSettings;
-  /** What each `watchFinding` attempt does, by attempt across the run; the last repeats. */
   watch: Array<WatchFindingResult | 'still' | 'hold'>;
 }
 
@@ -125,7 +112,6 @@ async function waitFor(check: () => boolean, what: string): Promise<void> {
   }
 }
 
-/** The workflow worker on the findings queue and the watch worker on its own, as the hosted worker runs them. */
 async function workers(m: ReturnType<typeof mocks>) {
   const { watchFinding, ...rest } = m.activities;
   const findings = await Worker.create({
@@ -156,7 +142,6 @@ test('a watching run fails StillPresent, waits a day for the window, and measure
     const handle = await start('still-present');
     const state = await until(handle, (s) => s.step === 'watching', 'watching');
     await waitFor(() => m.attempts() === 1, 'the first attempt');
-    // The one time-skipping await: the server holds the retry for its day.
     await env.sleep('25 hours');
     await waitFor(() => m.attempts() === 2, 'the second attempt, a day later');
     const later = await handle.query(findingStateQuery);
@@ -171,7 +156,6 @@ test('a watching run fails StillPresent, waits a day for the window, and measure
   assert.equal(out.pending[0]?.activityType?.name, 'watchFinding');
   assert.ok((out.pending[0]?.attempt ?? 0) >= 2);
   assert.deepEqual([...new Set(queues)], [WATCH]);
-  // The settings read, then the watch: no gate, slot, issue or verify, and no write of its own.
   assert.deepEqual([...new Set(called)], ['readFindingSettings', 'watchFinding']);
 });
 
@@ -205,7 +189,6 @@ test('a site whose settings do not watch ends at the verdict and never schedules
 
 test('measure-now cancels the pending attempt and issues the watch again at once; elsewhere it is refused', async () => {
   const { out } = await run({ watch: ['still'] }, async (m, start) => {
-    // A run that is not watching refuses it.
     let refused: unknown;
     try {
       await requestMeasureNow(client, SITE, 'nobody', '2026-11-25T10:00:00.000Z');
@@ -219,7 +202,6 @@ test('measure-now cancels the pending attempt and issues the watch again at once
     const accepted = await requestMeasureNow(client, SITE, 'measure-now', '2026-11-25T10:00:00.000Z');
     await waitFor(() => m.attempts() === 2, 'the attempt measure-now asked for');
     const state = await until(handle, (s) => (s.watchIssues ?? 0) === 2, 'the second issue');
-    // A malformed one is refused by the validator.
     let malformed: unknown;
     try {
       await handle.executeUpdate(measureNowUpdate, { args: [{ source: 'nobody', at: 'x' } as never] });
@@ -254,10 +236,8 @@ test('the 30-day bound ends a watch held by its daily delay, and the run issues 
     const handle = await start('bound');
     await until(handle, (s) => s.step === 'watching', 'watching');
     await waitFor(() => m.attempts() === 1, 'the first attempt');
-    // The one time-skipping await: past the 30-day schedule-to-close bound.
     await env.sleep('32 days');
     const state = await until(handle, (s) => (s.watchIssues ?? 0) >= 2, 'the second issue');
-    // The second watch's first attempt runs at once and fails, so its pending attempt is 2.
     const deadline = Date.now() + 30_000;
     let pending = (await handle.describe()).raw.pendingActivities ?? [];
     while (!((pending[0]?.attempt ?? 0) >= 2)) {
@@ -276,11 +256,6 @@ test('the 30-day bound ends a watch held by its daily delay, and the run issues 
   assert.equal(out.pending[0]?.activityType?.name, 'watchFinding');
   const events = out.history.events ?? [];
   assert.equal(events.filter((e) => e.activityTaskScheduledEventAttributes?.activityType?.name === 'watchFinding').length, 2);
-  // The shape the server gives the bound when a delay would cross it: the last
-  // attempt's own failure with retry state TIMEOUT, not a TimeoutFailure.
-  // `isTimeout` in finding.ts reads the retry state, so both shapes re-issue.
-  // Probe (2026-11-25): an `isTimeout` that read only a TimeoutFailure cause left the
-  // run failing its first watch, and this test failed at the second issue; reverted.
   const close = events.find((e) => e.activityTaskFailedEventAttributes || e.activityTaskTimedOutEventAttributes);
   assert.ok(close?.activityTaskFailedEventAttributes, 'the first watch closed as ActivityTaskFailed');
   assert.equal(close.activityTaskFailedEventAttributes.retryState, 3, 'RETRY_STATE_TIMEOUT');

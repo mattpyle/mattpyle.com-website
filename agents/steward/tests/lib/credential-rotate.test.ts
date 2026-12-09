@@ -24,18 +24,6 @@ import {
   type RotateTimings,
 } from '../../src/lib/credential-rotate.js';
 
-/**
- * `steward credential rotate`, step by step, against fakes for tcld, op,
- * railway, the file system, the metrics endpoint and the prompt. Every secret is
- * built at run time: the gitleaks job scans full history.
- *
- * What these tests hold fixed:
- * 1. The order of the calls, and that a failed step stops the ones after it.
- * 2. That a rerun skips completed steps and never issues a second key.
- * 3. That nothing is deleted without a yes, and the new key is never deleted.
- * 4. That no log line carries a secret.
- */
-
 const fresh = (prefix: string) => `${prefix}${randomBytes(24).toString('hex')}`;
 const metrics = CREDENTIALS['temporal-metrics'];
 const healthcheck = CREDENTIALS['healthcheck-base'];
@@ -67,7 +55,6 @@ interface World {
   oldSecret: string;
   deployments: RailwayDeployment[];
   logsByDeployment: Map<string, string[]>;
-  // Knobs a test sets before the run.
   tcld: boolean;
   confirms: boolean[];
   lines: string[];
@@ -180,7 +167,6 @@ function world(overrides: Partial<World> = {}, oldKeyId: string | null = 'oldkey
       deleteKey: async (id) => {
         call(`tcld.delete:${id}`);
         w.deleted.push(id);
-        // The issuer answers at once with Pending and drops the key from its list a moment later.
         w.keyListLingers = 2;
         return 'Pending';
       },
@@ -195,12 +181,10 @@ function world(overrides: Partial<World> = {}, oldKeyId: string | null = 'oldkey
         if (w.editFails) throw new Error('1Password approval was refused');
         w.edits.push(template);
         for (const f of template.fields) {
-          // A field the vault does not accept lands empty, as the 2026-11-09 live run saw for expires.
           if (w.dropBookkeeping && f.id !== 'credential') continue;
           const target = w.item.fields.find((x) => x.id === f.id || (f.label && x.label === f.label));
           const value = w.corruptEdit && f.id === 'credential' ? 'something else' : (f.value as string);
           if (target && f.type === 'CONCEALED') target.type = 'CONCEALED';
-          // A template entry replaces the field it names by id: a label it omits is cleared, as the real vault did.
           if (target && f.id === target.id) target.label = typeof f.label === 'string' ? f.label : '';
           if (target) target.value = value;
           else w.item.fields.push({ id: `new-${f.label}`, label: String(f.label), type: String(f.type), value });
@@ -309,7 +293,6 @@ test('the 1Password template carries the value, the expiry in the item\'s own fo
   assert.equal(w.edits.length, 1);
   const byId = Object.fromEntries(w.edits[0].fields.map((f) => [String(f.id), f.value]));
   assert.equal(byId.credential, w.secret);
-  // The fake item stores expires as epoch seconds, so the template does too: 90 days after the fake clock's day.
   assert.match(String(byId.exp1), /^\d{9,}$/);
   assert.equal(byId.kid1, 'newkey456');
 });
@@ -389,7 +372,6 @@ test('the old key is kept when Matt declines, and a rerun asks again without rep
 
 test('without a key_id on the item, retire lists the service account\'s keys and deletes only the one Matt picks', async () => {
   const w = world({ keyList: [{ id: 'newkey456', name: 'the new one' }, { id: 'k-a', name: 'first' }, { id: 'k-b', name: 'second' }], lines: ['', '', '2'] }, null);
-  // lines: key id and expiry are not asked on the tcld path; the first answer is the pick.
   w.lines = ['2'];
   const result = await run(w);
   assert.equal(result.completed, true);
@@ -417,8 +399,6 @@ test('without a key_id and no other key on the account, there is nothing to dele
 test('retire refuses to delete a key whose id equals the new key\'s', async () => {
   const w = world({ lines: ['1'], keyList: [{ id: 'newkey456' }, { id: 'oldkey123' }] });
   w.item.fields.find((f) => f.label === 'key_id')!.value = 'newkey456';
-  // The old key id equals the new one only if the item already carried it; the store step then ignores
-  // it, retire lists the account's other keys, and the new key is not among them.
   const result = await run(w);
   assert.ok(!w.deleted.includes('newkey456'));
   assert.deepEqual(w.deleted, ['oldkey123']);
@@ -452,7 +432,6 @@ test('the item layout 1Password really holds: built-in expires by id with no lab
       { id: 'wuxmu2a3okectjag2eu5fyid5u', label: 'key_id', type: 'STRING', value: 'oldkey123' },
     ],
   };
-  // The fake edit matches a template field to the item's field by id or label.
   const result = await run(w);
   assert.deepEqual(result.warnings, [], 'expires and key_id read back by id and by label');
   assert.equal(result.completed, true);
@@ -477,7 +456,6 @@ test('an item that stays plain text after the write is a warning, not a stop', a
   w.item.fields[0] = { id: 'credential', label: '', type: 'STRING', value: w.oldSecret };
   const edit = w.deps.op.editItem;
   w.deps.op.editItem = async (item, template) => {
-    // This vault refuses the type change but takes the value.
     await edit(item, { fields: template.fields.map((f) => ({ ...f, type: f.id === 'credential' ? 'STRING' : f.type })) });
   };
   const result = await run(w);
@@ -486,7 +464,6 @@ test('an item that stays plain text after the write is a warning, not a stop', a
 });
 
 test('an empty built-in credential slot beside a filled custom field does not win', () => {
-  // The layout Matt rebuilt by hand: custom Password, Date and text fields, and the built-in slot left empty.
   const item: OpItem = {
     fields: [
       { id: 'credential', label: '', type: 'STRING', value: undefined },
@@ -498,7 +475,6 @@ test('an empty built-in credential slot beside a filled custom field does not wi
   assert.equal(pickValueField(item)?.id, 'zk3m9q');
   assert.equal(pickValueField(item)?.value, 'real');
   assert.deepEqual(secretValues(item), ['real']);
-  // The empty slot is still the answer when nothing else has a value.
   const empty: OpItem = { fields: [item.fields[0], { ...item.fields[1], value: undefined }] };
   assert.equal(pickValueField(empty)?.id, 'credential');
 });
@@ -587,7 +563,6 @@ test('an orphan deleted on a rerun is not taken for the old key, and retire asks
   assert.equal(first.step, 'store');
   assert.equal(w.states.get(metrics.name)?.orphanKeyId, 'newkey456');
 
-  // The rerun deletes the orphan, issues a fresh key, and the item still names the orphan as key_id.
   w.editFails = false;
   w.confirms = [true, true];
   w.deps.tcld.createKey = async () => ({ keyId: 'fresh111', token: w.secret });
@@ -629,7 +604,6 @@ test('once the value reads back, the key is no longer an orphan, even if a later
   assert.equal(saved.orphanKeyId, undefined, 'the saved state no longer calls the key an orphan');
   assert.ok(saved.done.includes('store'));
   assert.equal(saved.newKeyId, 'newkey456');
-  // A rerun does not offer to delete the key whose value sits in the item.
   w.deps.railway.setVariable = realSet;
   w.confirms = [true];
   await run(w);
@@ -721,7 +695,6 @@ test('a create whose output cannot be read still records the key tcld made, and 
     ],
     confirms: [true],
   });
-  // tcld creates the key, then its output fails to parse: the run never sees a key id or a secret.
   w.deps.tcld.createKey = async () => {
     w.calls.push('tcld.create');
     w.keyList.push({ id: 'orphan789', created: PUSHED });
@@ -733,7 +706,6 @@ test('a create whose output cannot be read still records the key tcld made, and 
   assert.equal(w.states.get(metrics.name)?.orphanKeyId, 'orphan789', 'only the key made during the step is recorded');
   assert.ok(w.logs.some((l) => l.includes('orphan789') && l.includes('not captured')));
 
-  // The rerun asks, deletes the orphan after the yes, and issues a fresh key.
   w.deps.tcld.createKey = async () => ({ keyId: 'fresh111', token: w.secret });
   w.confirms = [true, true];
   const result = await run(w);
@@ -894,8 +866,6 @@ test('--restart discards stored progress', async () => {
   await run(w, metrics, { restart: true });
   assert.equal(w.calls.filter((c) => c === 'tcld.create').length, 2, 'a restart issues a new key');
 });
-
-/* ---------------- pure helpers ---------------- */
 
 test('durationDays reads the forms tcld takes', () => {
   assert.equal(durationDays('90d'), 90);

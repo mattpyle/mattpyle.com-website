@@ -12,12 +12,6 @@ import {
 } from '../../src/activities/findings.js';
 import { OPPORTUNITY_FINDING, OPPORTUNITY_KEY } from '../helpers/finding-fixtures.js';
 
-/**
- * The dispatcher's activities against a scripted GitHub: the merge wait's
- * conflict read, the conflicting PR's close with its sibling, and a slot
- * request for a finding that names no path, which needs no dispatcher.
- */
-
 const SITE_REPO = 'mattpyle/mattpyle.com-website';
 const PR = `https://github.com/${SITE_REPO}/pull/402`;
 const SIBLING = `https://github.com/${SITE_REPO}/pull/401`;
@@ -41,7 +35,6 @@ interface Call {
   body: any;
 }
 
-/** Answers `METHOD /path` keys from a map, a function answer may read the body; anything else fails loudly. */
 function scriptGitHub(routes: Record<string, unknown | ((body: any) => unknown)>): Call[] {
   const calls: Call[] = [];
   appAuth?.restore();
@@ -60,10 +53,6 @@ function scriptGitHub(routes: Record<string, unknown | ((body: any) => unknown)>
   }) as typeof fetch);
   return calls;
 }
-
-// ---------------------------------------------------------------------------
-// The merge wait's conflict read
-// ---------------------------------------------------------------------------
 
 test('a conflict is mergeable false with state dirty; null is GitHub still computing', () => {
   assert.equal(prConflicts({ mergeable: false, mergeable_state: 'dirty' }), true);
@@ -89,10 +78,6 @@ test('a dispatched merge wait still polls while GitHub computes mergeability', a
   scriptGitHub({ [`GET /repos/${SITE_REPO}/pulls/402`]: { state: 'open', merged: false, mergeable: null, mergeable_state: 'unknown' } });
   await assert.rejects(awaitFixPrMerge(PR, { reportConflict: true }), (err: unknown) => (err as ApplicationFailure).type === 'PrStillOpen');
 });
-
-// ---------------------------------------------------------------------------
-// The close
-// ---------------------------------------------------------------------------
 
 function conflictRoutes(state: { closed: boolean }, existingComments: { body: string }[] = []) {
   return {
@@ -180,10 +165,6 @@ test('the mode picks the comment closeConflictingFixPr posts, and a retry on any
   }
 });
 
-// ---------------------------------------------------------------------------
-// The slot request
-// ---------------------------------------------------------------------------
-
 test('a finding whose cause names no path is granted by the activity, with no dispatcher', async () => {
   const path = `sites/mattpyle-com/findings/${OPPORTUNITY_KEY}.md`;
   fake = installFakeGitHub({ defaultBranch: 'main', seed: { [path]: OPPORTUNITY_FINDING } });
@@ -196,6 +177,5 @@ test('a finding whose cause names no path is granted by the activity, with no di
     ticket: 1,
     at: '2026-10-30T20:00:00.000Z',
   });
-  // No activity context was needed: a dispatched request would have read `Context.current()` and thrown.
   assert.deepEqual(requested, { paths: [], dispatched: false });
 });

@@ -16,23 +16,10 @@ import { findingWorkflowId, parseFindingsIndex } from '../../src/lib/findings.js
 import { checkUrls } from '../../src/lib/verify-checks.js';
 import { judgeWatch, summariseRecheck, WATCH_STALE_AFTER_MS, type PendingWatch, type WatchRun } from '../../src/lib/findings-recheck.js';
 
-/**
- * `recheckFindingsWorkflow` against the real test server, on a fixture store:
- * the fake GitHub holds a site's `config.yaml`, `INDEX.md` and finding files,
- * and the recheck's own activities read and write it for real. The checks and
- * the open-run list are mocked: a check passes when its URL has no `/broken`,
- * and fails to measure when it has `/down`.
- *
- * One test server per test, and one result awaited per test, as
- * `agents/steward/CLAUDE.md` asks. A plain client, except where a test has to
- * skip time past a retry.
- */
-
 const QUEUE = 'steward-findings';
 const REPO = 'mattpyle/argus';
 const SITE = 'temporal-io';
 const DIR = `sites/${SITE}/findings`;
-// 03:30 UTC on the 9th is the evening of the 8th in Vancouver: live_on must say the 8th.
 const RAN_AT = '2026-11-09T03:30:00.000Z';
 
 let env: TestWorkflowEnvironment;
@@ -97,7 +84,6 @@ const FILES: Record<string, string> = {
   'site-down': finding('site-down', 'TI-6', status('https://docs.temporal.io/down')),
   'has-run': finding('has-run', 'TI-7', status('https://temporal.io/broken')),
   'already-live': finding('already-live', 'TI-8', status('https://temporal.io/broken'), ['live_on: 2026-11-08', 'live_by: check']),
-  // Argus's verify labelled this one `review` on an earlier day; a failing recheck takes the label over.
   'review-labelled': finding('review-labelled', 'TI-9', status('https://temporal.io/broken'), ['live_on: 2026-11-07', 'live_by: review']),
 };
 
@@ -196,7 +182,6 @@ test('each approved finding gets one outcome, and only a still-present or fixed 
   assert.match(result.rows.find((row) => row.key === 'off-host')!.detail!, /refused: .*learn\.temporal\.io/);
   assert.match(result.rows.find((row) => row.key === 'site-down')!.detail!, /answered 503/);
 
-  // Resolved: the file carries the measurement, and the index line agrees.
   const fixed = file('fixed-on-site');
   assert.match(fixed, /^status: resolved$/m);
   assert.match(fixed, /^resolved_run: 2026-11-09T0330Z$/m);
@@ -206,28 +191,22 @@ test('each approved finding gets one outcome, and only a still-present or fixed 
   assert.equal(index.find((line) => line.key === 'fixed-on-site')?.status, 'resolved');
   assert.equal(index.find((line) => line.key === 'live-on-docs')?.status, 'approved');
 
-  // Still present, on a declared host: live_on is the Vancouver day, after lives_in, with live_by: check after it.
   assert.equal(file('live-on-docs'), FILES['live-on-docs'].replace('lives_in: page\n', 'lives_in: page\nlive_on: 2026-11-08\nlive_by: check\n'));
-  // A finding Argus labelled `review` reads `check` afterwards, as the one live_by line.
   assert.equal(
     file('review-labelled'),
     FILES['review-labelled'].replace('live_on: 2026-11-07\nlive_by: review\n', 'live_on: 2026-11-08\nlive_by: check\n'),
   );
   assert.equal(file('review-labelled').match(/^live_by:/gm)!.length, 1);
 
-  // Nothing written for the rest; the open run's finding was never measured.
   for (const key of ['no-block', 'empty-block', 'off-host', 'site-down', 'has-run', 'already-live']) {
     assert.equal(file(key), FILES[key], `${key} is unchanged`);
   }
   assert.ok(!ran.includes('has-run'), 'a finding with an open run is not measured');
   assert.equal(result.rows.find((row) => row.key === 'already-live')?.commitSha, null, 'the same day writes no commit');
 
-  // One commit per changed finding: the resolve and the two live_on writes.
   assert.equal(github.refUpdates.length, 3);
   assert.ok(github.refUpdates.every((update) => update.branch === 'main' && !update.force));
 
-  // The fixture holds two findings production could not be asked about, so the
-  // run pings /fail on the site's own check: the summary first, then the rows.
   assert.equal(pings.length, 1);
   assert.equal(pings[0]!.signal, 'findings-recheck:temporal-io');
   assert.equal(pings[0]!.shape.ok, false);
@@ -308,8 +287,6 @@ test('a finding with an open finding workflow is reported and left alone, even w
   assert.equal(index.find((line) => line.key === 'fixed-on-site')?.status, 'approved');
 });
 
-// A site that watches (STW-678): the recheck reads each run and measures nothing.
-
 const WATCH_CONFIG = `${CONFIG}after_verdict: watch\n`;
 
 function watchSeed(keys: string[]): Record<string, string> {
@@ -318,7 +295,6 @@ function watchSeed(keys: string[]): Record<string, string> {
 
 const ago = (hours: number) => new Date(Date.now() - hours * 3_600_000).toISOString();
 
-/** A pending `watchFinding` waiting for its next window, its last attempt `hours` old. */
 function waiting(hours: number, failureType: string | null = 'StillPresent', failureMessage = 'check 1: status 404'): WatchRun {
   return {
     state: 'open',
@@ -327,7 +303,6 @@ function waiting(hours: number, failureType: string | null = 'StillPresent', fai
   };
 }
 
-/** A `readWatchRun` that answers each key from its list, the last answer repeating. */
 function watchReads(answers: Record<string, WatchRun[]>) {
   const reads: string[] = [];
   return {
@@ -365,7 +340,6 @@ test('a watch site whose runs all measured in time pings healthy, and the rechec
 test('a stale, a broken and a missing watch each fail the ping, with what to do', async () => {
   const keys = ['fixed-on-site', 'live-on-docs', 'no-block', 'empty-block'];
   const files = watchSeed(keys);
-  // Resolved after the index was read: its closed run is not a missing one.
   files[`${DIR}/empty-block.md`] = files[`${DIR}/empty-block.md`]!.replace('status: approved', 'status: resolved');
   github = installFakeGitHub({ seed: files, defaultBranch: 'main' });
   const watch = watchReads({
@@ -402,7 +376,6 @@ test('a run with no pending watch is read again after a wait, and named by its s
     'no-block': [idle('done'), { state: 'no run' }],
   });
   const { activities: acts, pings } = activities({ readWatchRun: watch.readWatchRun });
-  // The time-skipping client, so the second read's wait passes at once.
   const worker = await createFindingsWorkers({
     connection: env.nativeConnection,
     workflowBundle: await workflowBundle(),
@@ -500,11 +473,8 @@ test('a watch is aged by its last attempt, and a stale one is stale whatever it 
 
   assert.equal(judge({ lastCompletedAt: at(WATCH_STALE_AFTER_MS - 1) }), 'watching');
   assert.equal(judge({ lastCompletedAt: at(WATCH_STALE_AFTER_MS) }), 'watch stale');
-  // A running attempt is aged by its start, not by the attempt before it.
   assert.equal(judge({ lastStartedAt: at(60_000), lastCompletedAt: at(WATCH_STALE_AFTER_MS) }), 'watching');
-  // A first attempt that never started is aged by when it was scheduled.
   assert.equal(judge({ attempt: 1, scheduledAt: at(WATCH_STALE_AFTER_MS), failureType: null }), 'watch stale');
-  // A later attempt's scheduled time is the next one, so with no other time it is not trusted.
   assert.equal(judge({ scheduledAt: at(-3_600_000) }), 'watch stale');
   assert.equal(judge({ lastCompletedAt: at(60_000), failureType: 'Timeout' }), 'watch broken');
   assert.equal(judge({ lastCompletedAt: at(WATCH_STALE_AFTER_MS), failureType: 'ChecksUnreadable' }), 'watch stale');
@@ -526,10 +496,8 @@ test('a permanent failure of the first read ends it at once and fails the run', 
   assert.equal(pings[0]!.shape.ok, false);
 });
 
-/** The first attempt that runs more than an hour after the first: the waits before it add up to 3722 seconds. */
 const AFTER_AN_HOUR = 13;
 
-/** The execution timeout the Schedule gives a firing. */
 const SCHEDULED_TIMEOUT = buildRecheckScheduleOptions({ taskQueue: QUEUE, input: { repo: REPO, site: SITE } }).action.workflowExecutionTimeout;
 
 test('a first read that GitHub fails for an hour is waited out, and the scheduled run completes', async () => {
@@ -550,7 +518,6 @@ test('a first read that GitHub fails for an hour is waited out, and the schedule
     activities: acts,
     taskQueue: QUEUE,
   });
-  // The environment's client, so the waits between attempts are skipped.
   const result = await worker.runUntil(
     bounded(
       env.client.workflow.execute(recheckFindingsWorkflow, {

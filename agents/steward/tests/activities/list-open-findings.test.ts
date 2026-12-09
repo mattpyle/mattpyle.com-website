@@ -5,12 +5,6 @@ import type { Client } from '@temporalio/client';
 import { listOpenFindingWorkflows } from '../../src/activities/findings.js';
 import { findingWorkflowId, listedRuns, type OpenFindingWorkflow } from '../../src/lib/findings.js';
 
-/**
- * `listOpenFindingWorkflows` in its two modes, against a fake client that
- * counts the `state` queries it is asked for. The cost is the number of
- * queries, so the count is what is asserted.
- */
-
 const IDS = ['k-approved', 'k-proposed', 'k-reopened'].map((key) => findingWorkflowId('a', key));
 
 function fakeClient(ids: string[]): { client: Client; queried: string[] } {

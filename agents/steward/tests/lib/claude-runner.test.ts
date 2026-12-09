@@ -6,15 +6,6 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { runClaude, type ClaudeRunOptions } from '../../src/lib/claude-runner.js';
 
-/**
- * The runner against a stub process in Claude Code's place: the four ways a
- * run ends that the spike's one live run never reached. No model is called.
- *
- * Each early end has to do two things, and both are asserted: name itself in
- * the outcome, and take the process down, so the promise resolves well inside
- * the test's own timeout rather than when the stub would have exited (never).
- */
-
 const STUB = fileURLToPath(new URL('../fixtures/claude-stub.mjs', import.meta.url));
 
 function options(mode: string, overrides: Partial<ClaudeRunOptions> = {}, extra: string[] = []): ClaudeRunOptions {
@@ -59,7 +50,6 @@ test('cancellation mid-turn: the abort kills the run and says cancelled', { time
     options('busy', {
       signal: controller.signal,
       onActivity: () => {
-        // Mid-turn: the first tool call is already on the stream.
         if (!aborted) {
           aborted = true;
           controller.abort();
@@ -87,7 +77,6 @@ test('a stalled run: no output for the stall limit stops it and says stalled, no
 });
 
 test('output resets the stall clock: a busy run outlives the stall limit', { timeout: 30_000 }, async () => {
-  // Events every 50ms against a 700ms stall limit, for 2s: only the deadline ends it.
   const run = await runClaude(options('busy', { stallMs: 700, timeoutMs: 2_000 }));
   assert.equal(run.stalled, false);
   assert.equal(run.timedOut, true);

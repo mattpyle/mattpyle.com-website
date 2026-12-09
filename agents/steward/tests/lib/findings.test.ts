@@ -17,8 +17,6 @@ import {
   waitingReasonLine,
 } from '../../src/lib/findings.js';
 
-/** The findings store's pure rules: ID, slug guard, index format, and the status lines. */
-
 test('the workflow ID round-trips and refuses anything else', () => {
   const id = findingWorkflowId('mattpyle-com', 'ux-a--about');
   assert.equal(id, 'finding/mattpyle-com/ux-a--about');
@@ -66,7 +64,6 @@ test('a discord verdict is written with its own source, and an unknown source is
   assert.ok(!isFindingVerdict({ ...verdict, source: 'discord', status: 'maybe' }));
   assert.ok(!isFindingVerdict(null));
 
-  // Only a verdict that is already in the file is left unwritten.
   assert.deepEqual(FINDING_VERDICT_SOURCES.filter(verdictSourceWrites), ['cli', 'discord']);
 });
 

@@ -4,14 +4,6 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 import type { FindingRow, FindingsModel } from '../../src/console/findings-model.js';
 
-/**
- * The findings page's script, run in a Node vm with no document: its pure half
- * turns a model and a state into the HTML the page places. Each test draws one
- * of the approved mock's states from a fixture model and asserts on that HTML.
- * The DOM half (placing the HTML, the clicks, the fetches) is checked by hand
- * in a browser; the server tests check the page that loads it.
- */
-
 const SCRIPT = fs.readFileSync(new URL('../../src/console/assets/findings.js', import.meta.url), 'utf8');
 
 function load(): any {
@@ -21,7 +13,6 @@ function load(): any {
 }
 const F = load();
 
-/** The text of a fragment with its tags dropped, for an assertion. A reader for tests, not a sanitiser. */
 function textOf(html: string): string {
   let out = '';
   let depth = 0;
@@ -203,7 +194,6 @@ test('after a verdict: the recorded verdict, commit and next step in the foot, t
   assert.match(v.foot, /<p class="next"><span class="status"><i class="dot" data-s="approved"><\/i>Approved<\/span><\/p>/);
   assert.match(v.foot, new RegExp(`data-act="next" data-id="${TI}/ti-proposed--docs">Next<`));
   assert.doesNotMatch(v.foot, /textarea|Undo/);
-  // The row stays in the list until the next load, with its new badge; the counts move.
   assert.match(v.list, /data-id="mattpyle-com\/ux-short--about" aria-current="true"[\s\S]*?data-s="approved"/);
   assert.equal(count(v.statuses, 'Proposed'), '2');
   assert.equal(count(v.statuses, 'Approved'), '3');
@@ -314,7 +304,6 @@ test('a verification event and an open run link to the Temporal Web UI', () => {
   assert.ok(doc(`${MP}/ux-verified--home`).includes(`<a href="${href}" target="_blank" rel="noopener noreferrer">verify/mattpyle-com/ux-verified--home/1</a>`));
   assert.doesNotMatch(doc(`${MP}/ux-verified--home`), /<dt>Run<\/dt>/, 'a closed run has no Run fact');
   assert.ok(doc(`${MP}/ux-fixing--blog`).includes(`<dt>Run</dt><dd><a href="${RUN_URL('finding/mattpyle-com/ux-fixing--blog')}"`));
-  // Without the server's two values the id shows as text and nothing is linked.
   const bare = F.view(model, { ...state, current: `${MP}/ux-fixing--blog` }, { timeZone: 'America/Vancouver', now: OPTIONS.now }).doc;
   assert.match(bare, /<dt>Run<\/dt><dd><code>finding\/mattpyle-com\/ux-fixing--blog<\/code>/);
 });
@@ -332,9 +321,7 @@ test('orphan runs and failed verifies show in a box above the list, count into t
   assert.match(v.list, /^<div class="drift-box"/);
   assert.ok(v.list.includes(`mattpyle.com: open run with no INDEX.md line: <a href="${RUN_URL('finding/mattpyle-com/ux-orphan--x')}"`));
   assert.ok(v.list.includes(`temporal.io: verify run closed as Failed on 30 Oct, 11:00: <a href="${RUN_URL('verify/temporal-io/ti-quiet--home/1')}"`));
-  // One drifting row (ux-drift--feed) plus the two site signals.
   assert.match(v.facets, /Drift<span class="count">3</);
-  // The site filter narrows the signals and the count.
   const ti = F.view(model, { ...state, site: TI }, OPTIONS);
   assert.doesNotMatch(ti.list, /ux-orphan--x/);
   assert.match(ti.list, /ti-quiet--home\/1/);
@@ -347,7 +334,6 @@ test('a failed load closes the open finding and leaves no foot', () => {
   assert.equal(state.current, null);
   assert.deepEqual({ ...gone }, { open: false, doc: '', foot: '' });
   assert.equal(state.foot.sending, false);
-  // The page nulls its model on a failed load; a click on a tab or chip then paints the controls without throwing.
   const v = F.view(null, state, OPTIONS);
   assert.match(v.statuses, /data-status="all"/);
   assert.equal(v.facets.includes('drift-chip'), false);

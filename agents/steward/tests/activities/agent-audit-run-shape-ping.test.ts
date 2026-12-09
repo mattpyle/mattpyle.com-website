@@ -1,21 +1,10 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
-// The credential guard runs here, before this file sets `STEWARD_HEALTHCHECK_BASE`. It blanks
-// once, so the `config.ts` load below keeps the loopback value in a run without the `--import`.
 import '../helpers/no-real-credentials.js';
 import type { AssembleDeepAuditInput } from '../../src/activities/agent-audit.js';
 import type { AuditResult } from '../../src/lib/agent-audit/result.js';
 import type { RenderedPageOutcome } from '../../src/lib/agent-audit/deep-assemble.js';
-
-/**
- * `assembleDeepAudit` pings `run-shape` on every deep audit: success when the
- * browser rendered a page of the sample, `/fail` when it rendered none. The
- * success ping is what clears a fail ping left by an earlier bad run.
- *
- * `HEALTHCHECK_BASE` is read once, when `config.ts` loads, so this file points
- * it at a loopback server and only then imports the activity.
- */
 
 const received: string[] = [];
 let server: http.Server;

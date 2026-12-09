@@ -29,16 +29,6 @@ import {
 import { bounded, createLocalEnv, createTestEnv } from '../helpers/test-env.js';
 import { workflowBundle } from '../helpers/workflow-bundle.js';
 
-/**
- * `fixAttemptWorkflow` (STW-756): Work, then Publish.
- *
- * The real workflow runs on the time-skipping server for the endings, the
- * retry rules and Publish's two phases. The stub (`tests/helpers/fix-attempt-stub.ts`)
- * runs the same body on a real dev server, with a three-second heartbeat
- * timeout, for the two cases that need wall time: a heartbeat timeout that
- * gets Work a second attempt, and a cancel that waits for Work's cleanup.
- */
-
 const WORKFLOW_ID = 'fix-attempt/mattpyle-com/a-key/2026-12-05T091200Z';
 const INPUT = { repo: 'mattpyle/argus', site: 'mattpyle-com', key: 'a-key' };
 const BRANCH = 'steward/fix-attempt/mattpyle-com/a-key/2026-12-05T091200Z';
@@ -92,14 +82,9 @@ test('the real values: Work\'s timeouts, retry, cancellation type and queue, and
   assert.ok(!('maximumAttempts' in FIX_PUBLISH_SLOW_OPTIONS.retry), 'the slow phase has no limit on attempts');
 });
 
-// ---------------------------------------------------------------------------
-// The real workflow, on the time-skipping server
-// ---------------------------------------------------------------------------
-
 let env: TestWorkflowEnvironment;
 
 async function runReal(activities: Activities) {
-  // One worker per queue the workflow names: the fix queue for Work, the findings queue for the workflow and Publish.
   const bundle = await workflowBundle();
   const findings = await Worker.create({
     connection: env.nativeConnection,
@@ -158,7 +143,6 @@ test('Work\'s branch goes to Publish, and the result is the pull request; Work g
   }
 });
 
-/** The commands a run issued, as its history shows them: each event's type, and each scheduled activity's name, queue and policy. */
 function commandsOf(history: { events?: proto.temporal.api.history.v1.IHistoryEvent[] | null }): string[] {
   return (history.events ?? []).map((event) => {
     const type = proto.temporal.api.enums.v1.EventType[event.eventType ?? 0];
@@ -226,12 +210,10 @@ test(`a closed proof run's input and the loop's issue the same commands, and bot
     assert.ok(scheduled[1].startsWith('EVENT_TYPE_ACTIVITY_TASK_SCHEDULED fixWork on steward-fix'), proof.join('\n'));
     assert.ok(proof.some((line) => line.startsWith('EVENT_TYPE_ACTIVITY_TASK_SCHEDULED fixPublish on steward-findings')), proof.join('\n'));
 
-    // The proof mode is gone (STW-762): a closed proof run's input is read as the loop's.
     const byId = (id: string) => inputs.find((input) => input.workflowId === id);
     assert.deepEqual(byId(proofId), { ...INPUT, workflowId: proofId, loop: true, baseSha: BASE_SHA }, 'a proof input is read past');
     assert.deepEqual(byId(loopId), { ...INPUT, workflowId: loopId, loop: true, baseSha: BASE_SHA });
     assert.deepEqual(byId(afterId), { ...INPUT, workflowId: afterId, loop: true, afterPr: earlier, baseSha: BASE_SHA });
-    // The base check takes the mode exactly as Work does, so both gates take the same branch.
     assert.deepEqual(checks, [{ ...INPUT, loop: true }, { ...INPUT, loop: true }, { ...INPUT, loop: true, afterPr: earlier }]);
   } finally {
     await env.teardown();
@@ -271,16 +253,11 @@ for (const [outcome, expected] of OUTCOMES) {
   });
 }
 
-// ---------------------------------------------------------------------------
-// The base check (STW-763, card point 5.16)
-// ---------------------------------------------------------------------------
-
 const RED = (sha = 'red-sha') =>
   ApplicationFailure.create({ type: 'BaseRed', message: 'red', details: [{ check: 'Site tests & astro check', sha, conclusion: 'failure', url: null }] });
 const NOT_KNOWN = (status: string | null = 'in_progress') =>
   ApplicationFailure.create({ type: 'BaseNotKnown', message: 'not known', details: [{ sha: 'pending-sha', status, conclusion: null }] });
 
-/** Runs the real workflow with a base check that fails each attempt as `fail` says, and counts Work. */
 async function withBaseCheck(fail: (attempt: number) => Error | null) {
   let works = 0;
   const attempts: number[] = [];
@@ -399,15 +376,11 @@ test('at the bound the child decides by the retry state and the whole chain of c
     return timeout;
   };
   const failure = (state: RetryState, cause: Error) => new ActivityFailure('failed', 'fixBaseCheck', '1', state, 'w', cause);
-  // ActivityFailure (TIMEOUT), then TimeoutFailure (SCHEDULE_TO_CLOSE), then the last read's BaseRed.
   const red = baseRedAtBound(failure(RetryState.TIMEOUT, underTimeout(RED('def456'))));
   assert.deepEqual(red?.base, { sha: 'def456', red: { check: 'Site tests & astro check', sha: 'def456' }, known: true });
-  // The last attempt timed out with no failure of its own under the bound.
   const bare = baseRedAtBound(failure(RetryState.TIMEOUT, underTimeout(new TimeoutFailure('start-to-close', undefined, TimeoutType.START_TO_CLOSE))));
   assert.equal(bare?.reason, 'CI gave no result for master in three days');
-  // No run on the commit at the last read.
   assert.match(baseRedAtBound(failure(RetryState.TIMEOUT, NOT_KNOWN(null)))?.reason ?? '', /the last read found no run on pending-sha$/);
-  // Not a timeout: a fault, which the child throws.
   assert.equal(baseRedAtBound(failure(RetryState.NON_RETRYABLE_FAILURE, RED())), null);
   assert.equal(baseRedAtBound(new Error('not an activity failure')), null);
 });
@@ -437,7 +410,6 @@ test('a fault ends the workflow after one attempt of Work', async () => {
     const { error } = await runReal({
       fixWork: async () => {
         attempts.push(Context.current().info.attempt);
-        // Thrown retryable on purpose: the workflow's own policy names the type.
         throw ApplicationFailure.create({ type: 'SudoRefused', message: 'sudo: a password is required' });
       },
       fixPublish: async () => ({ prUrl: PR_URL }),
@@ -498,10 +470,6 @@ test('a GitHub outage spends the fast phase, the slow phase opens the pull reque
   }
 });
 
-// ---------------------------------------------------------------------------
-// The stub, on a real dev server: the heartbeat timeout and the cancel
-// ---------------------------------------------------------------------------
-
 const STUB_QUEUE = 'fix-attempt-stub';
 const stubPath = fileURLToPath(new URL('../helpers/fix-attempt-stub.ts', import.meta.url));
 
@@ -522,7 +490,6 @@ test('a heartbeat timeout gets Work a second attempt, and the run ends in one pu
           const ctx = Context.current();
           attempts.push(ctx.info.attempt);
           if (ctx.info.attempt === 1) {
-            // A worker that died: one beat, then neither a beat nor a return.
             ctx.heartbeat({ part: 'agent', step: 'claude -p: starting' });
             await dead;
             throw new Error('released at the end of the test');
@@ -551,7 +518,6 @@ test('a heartbeat timeout gets Work a second attempt, and the run ends in one pu
     assert.equal(result.outcome, 'pull-request');
     assert.deepEqual(attempts, [1, 2]);
     assert.equal(publishes, 1);
-    // Work's started event: the base check (STW-763) starts first.
     const workScheduled = history.events?.find((event) => event.activityTaskScheduledEventAttributes?.activityType?.name === 'fixWork');
     const started = history.events?.find(
       (event) => String(event.activityTaskStartedEventAttributes?.scheduledEventId) === String(workScheduled?.eventId),
@@ -587,7 +553,6 @@ test('a cancel waits for Work to clean up, then the workflow ends cancelled', as
             await ctx.cancelled;
             throw new Error('unreachable');
           } catch (err) {
-            // Work's cleanup, which takes a moment, before it ends cancelled.
             await new Promise((resolve) => setTimeout(resolve, 500));
             order.push('cleaned up');
             throw err instanceof CancelledFailure ? err : new CancelledFailure('cancelled');

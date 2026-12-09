@@ -6,22 +6,6 @@ import { SCORECARD_ARCHIVE_BRANCH, SCORECARD_ARCHIVE_REL } from '../../src/confi
 import type { ScorecardArchiveRecord } from '../../src/activities/scorecard.js';
 import { installFakeGitHub, type FakeGitHub } from '../helpers/fake-github.js';
 
-/**
- * The archive is the append-only audit trail (spec §5.2) and is the only place
- * per-page detail survives — the public run-log never carries it. It was not
- * actually append-only: a second run on an already-archived day overwrote
- * `<iso>.json` outright. These are the tests for that.
- *
- * **Rewritten 2026-08-14, same properties, different storage.** The activity
- * writes to a branch through the GitHub API now rather than to a temp
- * directory, because it had to stop needing a checkout for the scorecard to run
- * on the hosted worker. Every assertion below is the one that was here before;
- * only the reader changed. The atomic claim that makes them true moved from
- * `writeFile`'s `flag: 'wx'` to a Contents `PUT` with no `sha`, and
- * `helpers/fake-github.ts` models that specific behaviour for exactly this
- * reason.
- */
-
 let hub: FakeGitHub;
 
 beforeEach(() => {
@@ -68,7 +52,6 @@ test('a second run the same day does not overwrite the first', async () => {
   assert.equal(one.archiveId, 'twice');
   assert.equal(two.archiveId, 'twice-2');
 
-  // The point of the whole fix: the first run's record still says what it said.
   assert.equal(readArchive('twice').reason, 'the first run');
   assert.equal(readArchive('twice-2').reason, 'the second run');
 });
@@ -85,10 +68,6 @@ test('a third and fourth run keep counting up rather than colliding', async () =
 });
 
 test('concurrent runs claiming the same day each get their own file', async () => {
-  // The read and the write are not one operation, so the create-only `PUT` is
-  // what actually makes claiming a name safe — the same role `wx` played
-  // against the filesystem. Firing them together is the only way to exercise
-  // that retry.
   const results = await Promise.all(
     [0, 1, 2, 3].map((n) => archiveScorecardRun(record({ id: 'racy', reason: `racer ${n}` }))),
   );
@@ -101,9 +80,6 @@ test('concurrent runs claiming the same day each get their own file', async () =
 });
 
 test('the run-log id is preserved when the archive id has to differ', async () => {
-  // A published run's `id` is its run-log identity and must not be rewritten to
-  // match a suffixed filename — that link is how an archived record is tied
-  // back to the public Scorecard.
   await archiveScorecardRun(record({ id: 'published-day' }));
   const second = await archiveScorecardRun(
     record({ id: 'published-day', decision: 'open-pr', prUrl: 'https://github.com/o/r/pull/1' }),
@@ -125,15 +101,7 @@ test('latest.json always mirrors the most recently archived run', async () => {
   assert.equal(latest.archiveId, 'latest-check-2');
 });
 
-// ---------------------------------------------------------------------------
-// What moving to the API added
-// ---------------------------------------------------------------------------
-
 test('a dry run computes the record and commits nothing', async () => {
-  // Spec §4.2 step 4 promises a dry run never touches GitHub. That cost nothing
-  // to honour while the archive was a local file and the publish leg was the
-  // only API caller; now that both go through the API it has to be enforced
-  // here, or `steward scorecard --dry-run` starts pushing commits.
   const result = await archiveScorecardRun(record({ id: 'dry', dryRun: true }));
 
   assert.equal(result.committed, false);
@@ -144,9 +112,6 @@ test('a dry run computes the record and commits nothing', async () => {
 });
 
 test('every run appends to one standing branch rather than opening a PR per night', async () => {
-  // The run-log PR appearing means a number moved (spec §6). That signal only
-  // survives if the archive — which is written on no-op nights too — has
-  // somewhere else to go.
   await archiveScorecardRun(record({ id: 'night-one' }));
   await archiveScorecardRun(record({ id: 'night-two' }));
   await archiveScorecardRun(record({ id: 'night-three' }));
@@ -159,9 +124,6 @@ test('every run appends to one standing branch rather than opening a PR per nigh
 });
 
 test('the archive branch is never reset, so earlier nights survive a later one', async () => {
-  // `publishScorecardRun` force-resets its branch to base on every run, which is
-  // right for a branch carrying one run's entry and would be catastrophic here:
-  // this branch's entire content is records nobody has merged yet.
   await archiveScorecardRun(record({ id: 'early' }));
   await archiveScorecardRun(record({ id: 'late' }));
 
@@ -174,13 +136,7 @@ test('the archive branch is never reset, so earlier nights survive a later one',
   );
 });
 
-// ---------------------------------------------------------------------------
-// One commit per run
-// ---------------------------------------------------------------------------
-
 test('a run adds exactly one commit, holding the record and latest.json', async () => {
-  // Two commits a second apart meant two Vercel previews that raced; one failed
-  // with git_info_fail on 2026-10-12 and turned a PR red.
   await archiveScorecardRun(record({ id: 'one-commit' }));
 
   assert.deepEqual(hub.history(SCORECARD_ARCHIVE_BRANCH), ['chore(scorecard): archive one-commit']);
@@ -189,7 +145,6 @@ test('a run adds exactly one commit, holding the record and latest.json', async 
   assert.equal(readArchive('one-commit').archiveId, 'one-commit');
   const latest = hub.json(SCORECARD_ARCHIVE_BRANCH, `${SCORECARD_ARCHIVE_REL}/latest.json`);
   assert.equal(latest.archiveId, 'one-commit');
-  // The tree is built on the branch's tree, so unrelated files survive.
   assert.ok(hub.file(SCORECARD_ARCHIVE_BRANCH, 'src/data/scorecard-runs.json'));
 });
 
@@ -210,7 +165,6 @@ test('a push between the read and the ref update is rebuilt from a fresh read, n
   globalThis.fetch = (async (input: any, init?: RequestInit) => {
     if ((init?.method ?? 'GET').toUpperCase() === 'PATCH' && !injected) {
       injected = true;
-      // Another writer takes the very name this attempt chose.
       hub.push(SCORECARD_ARCHIVE_BRANCH, `${SCORECARD_ARCHIVE_REL}/race.json`, '{"id":"other"}\n', 'other writer');
     }
     return realFetch(input, init);
@@ -262,13 +216,8 @@ test('an archive record without check results still writes', async () => {
   assert.equal(readArchive('old-shape').perPage[0].agenticChecks, undefined);
 });
 
-// ---------------------------------------------------------------------------
-// A retry commits no second record (STW-717)
-// ---------------------------------------------------------------------------
-
 const fileAt = (branch: string, name: string) => hub.file(branch, `${SCORECARD_ARCHIVE_REL}/${name}.json`);
 
-/** Lets the first request that `matches` reach GitHub, then loses its answer to a 500. */
 function loseOneReply(matches: (method: string, url: string) => boolean): void {
   const realFetch = globalThis.fetch;
   let lost = false;
@@ -319,7 +268,6 @@ test('a retry after the pull request opened finds its record under a suffixed na
 test('a retry after the archive pull request merged writes nothing', async () => {
   const input = record({ id: 'merged' });
   await archiveScorecardRun(input);
-  // The merge: the record reaches the default branch and the archive branch is deleted.
   hub.push('master', `${SCORECARD_ARCHIVE_REL}/merged.json`, fileAt(SCORECARD_ARCHIVE_BRANCH, 'merged')!.text);
   hub.branches.delete(SCORECARD_ARCHIVE_BRANCH);
   hub.pulls[0].state = 'closed';

@@ -10,23 +10,6 @@ import { bounded, createLocalEnv } from '../helpers/test-env.js';
 import { runFindingChecks, type RunFindingChecksInput } from '../../src/activities/verify-finding.js';
 import { DEFECT_KEY, ORIGIN } from '../helpers/finding-fixtures.js';
 
-/**
- * An attempt of `runFindingChecks` that stops heartbeating is retried when the
- * heartbeat timeout ends, not when the start-to-close timeout does.
- *
- * The workflow is a stub (`tests/helpers/check-heartbeat-stub.ts`) with a
- * three-second heartbeat timeout under a five-minute start-to-close, so the
- * test waits seconds. The real verifier would need its 30 seconds and a
- * 15-second backoff in wall time: a real dev server skips no time, and the
- * time-skipping server holds its clock while an attempt runs
- * (`untilBetweenAttempts` in `tests/helpers/test-env.ts`). That each real stub
- * carries the timeout is the source check in `heartbeat-timeouts.test.ts`.
- *
- * The first attempt stands in for a worker that died: it beats once and then
- * neither beats nor returns. The second is the real activity over a fetch that
- * serves one page.
- */
-
 const QUEUE = 'check-heartbeat';
 const workflowsPath = fileURLToPath(new URL('../helpers/check-heartbeat-stub.ts', import.meta.url));
 
@@ -72,7 +55,6 @@ test('an attempt that stops heartbeating is retried after the heartbeat timeout,
           });
           return { result: await handle.result(), history: await handle.fetchHistory() };
         } finally {
-          // The worker drains only once the stand-in attempt returns.
           release();
         }
       })(),

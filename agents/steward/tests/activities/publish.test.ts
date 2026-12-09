@@ -3,25 +3,11 @@ import assert from 'node:assert/strict';
 import { flipDraftFrontmatter, buildPrBody } from '../../src/activities/publish.js';
 import type { ReviewReport } from '../../src/lib/report.js';
 
-/**
- * `publishPost`'s pure parts (spec §8.7 step 4 and step 6).
- *
- * The git/GitHub halves are exercised by the live dry-run against a throwaway
- * branch of the real repo, which is the only thing that proves the REST calls
- * and the push actually work. What is unit-tested here is the frontmatter
- * surgery — the part that edits the human's prose file and therefore has to be
- * exactly right.
- */
-
 const TODAY = '2026-07-19';
 
 function post(fm: string, body = '\n## A heading\n\nSome prose.\n'): string {
   return `---\n${fm}\n---\n${body}`;
 }
-
-// ---------------------------------------------------------------------------
-// The draft flip.
-// ---------------------------------------------------------------------------
 
 test('flips draft: true to false', () => {
   const raw = post(`title: "A Post"\ndate: ${TODAY}\ndraft: true`);
@@ -50,8 +36,6 @@ test('the body is untouched, byte for byte', () => {
 });
 
 test('unrelated frontmatter keys keep their formatting and order', () => {
-  // Round-tripping through gray-matter's dump would reorder keys and normalise
-  // quotes, producing a PR diff where every line changed for a one-word edit.
   const fm = [
     'title: "A Post"',
     "description: 'single quoted'",
@@ -71,10 +55,6 @@ test('unrelated frontmatter keys keep their formatting and order', () => {
   );
 });
 
-// ---------------------------------------------------------------------------
-// The date rule (§8.7 step 4).
-// ---------------------------------------------------------------------------
-
 test('a recent date is left alone — the human may have set it deliberately', () => {
   const raw = post(`title: "A Post"\ndate: 2026-07-10\ndraft: true`);
   const result = flipDraftFrontmatter(raw, TODAY);
@@ -92,8 +72,6 @@ test('a date more than 30 days stale is refreshed to today', () => {
 });
 
 test('a date exactly at the boundary is left alone', () => {
-  // 2026-06-20 is 29 days before 2026-07-19. The rule is "more than 30 days",
-  // and a boundary that drifts is a boundary nobody can reason about.
   const raw = post(`title: "A Post"\ndate: 2026-06-20\ndraft: true`);
   assert.equal(flipDraftFrontmatter(raw, TODAY).dateAction, 'left');
 });
@@ -107,17 +85,11 @@ test('a missing date is added', () => {
 });
 
 test('updated: is never touched on first publish', () => {
-  // A spurious `updated` would feed a false modifiedTime into the freshness
-  // signals. The post has not been updated; it has been published.
   const raw = post(`title: "A Post"\ndate: 2026-01-01\nupdated: 2026-01-02\ndraft: true`);
   const result = flipDraftFrontmatter(raw, TODAY);
 
   assert.match(result.content, /^updated: 2026-01-02$/m);
 });
-
-// ---------------------------------------------------------------------------
-// Refusals.
-// ---------------------------------------------------------------------------
 
 test('a post with no frontmatter is refused rather than guessed at', () => {
   assert.throws(
@@ -138,10 +110,6 @@ test('CRLF line endings survive the flip', () => {
   assert.ok(result.content.includes('\r\n'), 'must not silently rewrite the file to LF');
   assert.ok(!/(?<!\r)\n/.test(result.content), 'must not produce mixed line endings');
 });
-
-// ---------------------------------------------------------------------------
-// The PR body.
-// ---------------------------------------------------------------------------
 
 function report(overrides: Partial<ReviewReport> = {}): ReviewReport {
   return {
@@ -196,12 +164,6 @@ test('the PR body carries the summary, the per-pass counts, and the report path'
 });
 
 test('the PR body keeps the blank lines markdown needs', () => {
-  // Regression: an earlier version filtered out every empty string to drop the
-  // absent dry-run banner, which also removed all seven intentional blank lines
-  // and collapsed the body into one run-on block. GitHub will not render a table
-  // that has no blank line before it. The original assertions all used regexes
-  // that were blind to this, so it survived a green suite and was caught only by
-  // reading the actual rendered PR.
   const body = buildPrBody(report(), 'p.json', false);
   const lines = body.split('\n');
   const tableStart = lines.findIndex((l) => l.startsWith('| Pass |'));
@@ -209,7 +171,6 @@ test('the PR body keeps the blank lines markdown needs', () => {
   assert.ok(tableStart > 0);
   assert.equal(lines[tableStart - 1], '', 'a markdown table needs a blank line before it');
   assert.ok(body.includes('\n\n'), 'the body must contain paragraph breaks');
-  // The summary must be its own paragraph, not glued to the verdict line.
   const summaryLine = lines.findIndex((l) => l.startsWith('FLAG —'));
   assert.equal(lines[summaryLine - 1], '');
 });
@@ -231,17 +192,6 @@ test('a dry-run PR body is unmistakably marked', () => {
   assert.match(body, /do not merge/i);
 });
 
-// ---------------------------------------------------------------------------
-// CRLF. Added after a real publish PR shipped a corrupted file.
-//
-// Every test above builds its fixture with `\n`, so the whole suite was
-// structurally incapable of catching a line-ending bug — and the author's
-// checkout is CRLF, so the bug was live on every real post while the suite
-// stayed green. The dry run missed it too: it used a fixture that happened to
-// be LF. This block exists so "green tests" and "works on the real machine"
-// stop being different claims.
-// ---------------------------------------------------------------------------
-
 import matter from 'gray-matter';
 
 function postCRLF(fm: string, body = '\r\n## A heading\r\n\r\nSome prose.\r\n'): string {
@@ -252,10 +202,6 @@ test('CRLF: the flipped frontmatter is still parseable YAML', () => {
   const raw = postCRLF(`title: "A Post"\ndate: 2026-07-18\ndraft: true`);
   const result = flipDraftFrontmatter(raw, TODAY);
 
-  // The strongest available assertion: the thing the site build actually does.
-  // The shipped bug welded the opening `---` onto the `title:` line, which made
-  // `date` read as undefined and failed the build with "published writing
-  // requires a date field" — a symptom two steps removed from its cause.
   const parsed = matter(result.content);
   assert.equal(parsed.data.title, 'A Post');
   assert.equal(parsed.data.draft, false);
@@ -266,7 +212,6 @@ test('CRLF: draft becomes exactly "false", not "falsee"', () => {
   const raw = postCRLF(`title: "A Post"\ndate: 2026-07-18\ndraft: true`);
   const result = flipDraftFrontmatter(raw, TODAY);
 
-  // The off-by-one re-appended the final `e` of `true` to the replacement.
   assert.match(result.content, /^draft: false\r?$/m);
   assert.doesNotMatch(result.content, /falsee/);
 });
@@ -285,7 +230,6 @@ test('CRLF: the body is byte-identical and line endings are preserved', () => {
   const result = flipDraftFrontmatter(raw, TODAY);
 
   assert.ok(result.content.endsWith(body), 'the body must not be touched at all');
-  // A file that went in CRLF must not come out half-converted.
   assert.equal((result.content.match(/(?<!\r)\n/g) ?? []).length, 0, 'a bare LF appeared in a CRLF file');
 });
 
@@ -299,7 +243,6 @@ test('CRLF: a missing date is inserted with CRLF, not LF', () => {
 });
 
 test('LF files are still handled correctly', () => {
-  // The fix must not trade one line-ending bug for its mirror image.
   const raw = post(`title: "A Post"\ndate: 2026-07-18\ndraft: true`);
   const result = flipDraftFrontmatter(raw, TODAY);
 

@@ -25,19 +25,6 @@ import type { WatchFindingResult } from '../../src/activities/findings-watch.js'
 import type { WriteFindingLookInput, WriteFindingLookResult } from '../../src/activities/findings-look.js';
 import type { FindingVerdict } from '../../src/lib/findings.js';
 
-/**
- * Stage 5's `record-look` on the real `findingWorkflow` with mocked
- * activities: a look accepted at `watching` cancels the pending watch, the
- * run writes it at `recording-look`, answers, and ends `resolved`; every
- * message that would compete with it is refused while it is asked for or
- * written; and each way the write can end settles the Update.
- *
- * Each test has its own time-skipping server and awaits at most one thing
- * through the time-skipping client, for the reason `finding-lifecycle.test.ts`
- * gives. A write held open is released before the run's result is awaited,
- * so skipped time never reaches its one-minute start-to-close.
- */
-
 const FINDINGS = 'steward-findings';
 const WATCH = 'steward-findings-watch';
 const SITE = 'temporal-io';
@@ -69,7 +56,6 @@ type LookStep = WriteFindingLookResult | 'hold' | { fail: string };
 
 interface Scene {
   watch: Array<WatchFindingResult | 'still'>;
-  /** What each `writeFindingLook` attempt does; the last repeats. */
   look?: LookStep[];
 }
 
@@ -165,7 +151,6 @@ function skipResult(handle: { workflowId: string }) {
   return env.client.workflow.getHandle<typeof findingWorkflow>(handle.workflowId).result();
 }
 
-/** A watching run, its first attempt failed and the retry pending. */
 async function watchingRun(m: ReturnType<typeof mocks>, start: (id: string) => Promise<Handle>, id: string): Promise<Handle> {
   const handle = await start(id);
   await until(handle, (s) => s.step === 'watching', 'watching');
@@ -173,7 +158,6 @@ async function watchingRun(m: ReturnType<typeof mocks>, start: (id: string) => P
   return handle;
 }
 
-/** The refusal a validator gave, as the client sees it. */
 async function refused(send: Promise<unknown>): Promise<string> {
   try {
     await send;
@@ -254,7 +238,6 @@ test('a run cancelled during the write answers its handler with LookWriteFailed 
       await new Promise((r) => setTimeout(r, 50));
       status = (await handle.describe()).status.name;
     }
-    // The held write ignores the cancel, as a GitHub commit in flight does; the worker drains once it returns.
     m.release();
     return { answer, status };
   });
@@ -276,7 +259,6 @@ test('a look whose body is missing fails LookBodyMissing, and the run goes back 
     }
     await waitFor(() => m.watchAttempts() === 2, 'the watch issued again');
     const state = await until(handle, (s) => s.step === 'watching' && (s.watchIssues ?? 0) === 2, 'watching again');
-    // The run takes a look again: the failure cleared the flag.
     const again = await refused(handle.executeUpdate(lookUpdate, { args: [{ ...LOOK, run: 'not-a-run' }] }));
     await handle.terminate('test over');
     return { answer, state, again };
@@ -313,7 +295,6 @@ test('the validator refuses a malformed look, another result, a run that is not 
     const injected = await send({ ...LOOK, run: `${RUN}\nstatus: rejected` });
     const state = await handle.query(findingStateQuery);
     await handle.terminate('test over');
-    // A run at its verdict wait, not watching.
     const waiting = await client.workflow.start(findingWorkflow, {
       workflowId: `finding/${SITE}/waiting`,
       taskQueue: FINDINGS,
@@ -336,7 +317,6 @@ test("looked_fixed read by the watch with no message: the run ends resolved, nam
     { watch: ['still', { outcome: 'resolved', commitSha: 'feed1234', rows: [], at: null, look: RUN }] },
     async (m, start) => {
       const handle = await watchingRun(m, start, 'by-file');
-      // The next daily attempt, asked for now: it reads the field.
       await handle.executeUpdate(measureNowUpdate, { args: [{ source: 'cli', at: '2026-11-26T09:00:00.000Z' }] });
       return await skipResult(handle);
     },

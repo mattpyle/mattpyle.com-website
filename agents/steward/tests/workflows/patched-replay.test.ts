@@ -6,30 +6,6 @@ import { Worker } from '@temporalio/worker';
 import { ApplicationFailure } from '@temporalio/activity';
 import { bounded, createLocalEnv } from '../helpers/test-env.js';
 
-/**
- * What `patched()` answers on replay at a site that ran BEFORE the marker was
- * recorded (STW-689). `findingWorkflow` reads its `failure-parks` marker at
- * several sites. A run could pass one site on the old code, stay open, and
- * record the marker later at another. If replay then answered true at the
- * first site, the run would take the new branch there and fail with
- * `TMPRL1100`.
- *
- * The history is recorded on `patch-probe-v1.ts`: the first activity fails, the
- * catch goes on, the run waits for a signal, and only then reads the marker
- * and records it. It is replayed on `patch-probe-v2.ts`, whose catch reads the
- * marker and, on true, issues a command the history does not hold.
- *
- * Result with the installed TypeScript SDK (2026-11-25): the replay passes, so
- * `patched()` answers false at the earlier site. The workflow learns of a
- * marker only when it replays the workflow task that recorded it, so a site
- * in an earlier task does not see it. Temporal's patching page
- * (docs.temporal.io/patching, "Behavior when replaying with marker after
- * current location") describes a non-determinism error for this case; it is
- * written for the Python, .NET and Ruby SDKs, and this test is the TypeScript
- * answer. The second test replays the same history on code whose catch issues
- * the new command with no guard, and that replay fails, so the first can fail.
- */
-
 const v1 = fileURLToPath(new URL('../fixtures/workflows/patch-probe-v1.ts', import.meta.url));
 const v2 = fileURLToPath(new URL('../fixtures/workflows/patch-probe-v2.ts', import.meta.url));
 const QUEUE = 'patch-probe';
@@ -54,7 +30,6 @@ async function recordOnV1() {
       bounded(
         (async () => {
           const handle = await client.workflow.start('patchProbe', { workflowId: 'patch-probe', taskQueue: QUEUE });
-          // The catch has run and the run waits before the signal arrives, so the marker lands in a later task.
           for (let i = 0; i < 200; i++) {
             const history = await handle.fetchHistory();
             if (history.events?.some((e) => e.activityTaskFailedEventAttributes)) break;

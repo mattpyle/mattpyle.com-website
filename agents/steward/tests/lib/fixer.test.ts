@@ -41,8 +41,6 @@ import {
   ORIGIN,
 } from '../helpers/finding-fixtures.js';
 
-// --- What a headless run may do ----------------------------------------------
-
 test('the allowlist carries no bare file tool, so no path outside the worktree is granted', () => {
   for (const tool of ['Read', 'Glob', 'Grep', 'Edit', 'Write']) {
     assert.ok(!FIXER_ALLOWED_TOOLS.includes(tool), `${tool} would be a rule for every path on the machine`);
@@ -51,9 +49,6 @@ test('the allowlist carries no bare file tool, so no path outside the worktree i
 });
 
 test('the allowlist covers the parts of the compound commands the spike saw refused', () => {
-  // `npm run build 2>&1 | tail -20`, `cd agents/steward && npm test`, and the
-  // environment prefix: each part needs its own rule.
-  // `npx tsc --noEmit; echo "tsc=$?"` is the form the first live run had refused.
   for (const rule of [
     'Bash(npm run *)',
     'Bash(tail *)',
@@ -81,8 +76,6 @@ test('curl is scoped to the built site and production, with no bare rule', () =>
 test('claudeArgs puts the prompt directly after -p, each list in one argument, and adds no directory', () => {
   const argv = claudeArgs({ prompt: 'Do the handoff below.', systemPrompt: 'sys' });
   assert.deepEqual(argv.slice(0, 2), ['-p', 'Do the handoff below.']);
-  // A variadic flag swallows every argument after it up to the next flag, so a
-  // list passed as several arguments would take whatever follows with it.
   assert.equal(argv[argv.indexOf('--allowedTools') + 1], FIXER_ALLOWED_TOOLS.join(','));
   assert.ok(!argv.includes('--add-dir'));
 });
@@ -95,14 +88,11 @@ test('the handoff rides in the prompt and the system prompt names no vault path'
   assert.match(system, /fix\/finding-x, cut from origin\/master/);
   assert.match(system, /docs\/ and steward\/ are absent/);
   assert.doesNotMatch(system, /[A-Za-z]:[\\/]/, 'no absolute path');
-  // The run reports nothing for the PR: Steward runs the checks itself.
   assert.doesNotMatch(system, /json block|"checks"/);
   assert.match(system, /the activity runs the Verify commands itself/);
 });
 
 test('no worker variable reaches the child, a secret added later included', () => {
-  // Every name `.env.example` documents, the two Upstash names the live `.env`
-  // holds, and one nobody has added yet.
   const example = readFileSync(new URL('../../.env.example', import.meta.url), 'utf8');
   const documented = [...example.matchAll(/^#?\s*([A-Z][A-Z0-9_]*)=/gm)].map((m) => m[1]);
   assert.ok(documented.includes('VERCEL_AUTOMATION_BYPASS_SECRET'), 'the parse found the example names');
@@ -111,11 +101,8 @@ test('no worker variable reaches the child, a secret added later included', () =
   const worker = Object.fromEntries([...secrets, ...parent].map((name) => [name, 'x']));
   const env = fixerChildEnv({ ...worker, Path: 'C:\\Windows', USERPROFILE: 'C:\\Users\\u', TEMP: 'C:\\t' });
   for (const name of [...secrets, ...parent]) assert.ok(!(name in env), `${name} reached the child`);
-  // Windows names match whatever their case.
   assert.deepEqual(env, { Path: 'C:\\Windows', USERPROFILE: 'C:\\Users\\u', TEMP: 'C:\\t' });
 });
-
-// --- The event stream --------------------------------------------------------
 
 test('the reducer follows a run from init to result', () => {
   const lines = [
@@ -152,8 +139,6 @@ test('the reducer follows a run from init to result', () => {
   assert.deepEqual(state.permissionDenials, ['Bash git push']);
 });
 
-// --- The generator's template ------------------------------------------------
-
 for (const [name, key, finding] of [
   ['a defect', DEFECT_KEY, DEFECT_FINDING],
   ['an opportunity', OPPORTUNITY_KEY, OPPORTUNITY_FINDING],
@@ -167,13 +152,10 @@ for (const [name, key, finding] of [
       skeleton.split('\n').filter((line) => line.startsWith('## ')).map((line) => line.slice(3)),
       [...HANDOFF_SECTIONS],
     );
-    // Everything before the finding is the fixed template: the same text for
-    // every finding but for the key.
     const fixed = prompt.slice(0, prompt.indexOf('<finding>'));
     assert.doesNotMatch(fixed, /Read first|## Document|## Close|docs\//);
     assert.match(fixed, /"How to measure"/);
     assert.match(fixed, /npm test -w @mattpyle\/steward/);
-    // It is told to read the checkout, and no longer that it sees nothing of it.
     assert.match(fixed, /read the code the finding's cause names/);
     assert.match(fixed, /Cases: a list of every case the code under change handles/);
     assert.doesNotMatch(fixed, /sees the finding and nothing/);
@@ -220,7 +202,6 @@ test('a handoff is refused for each way it can leave the template', () => {
   refused(MAPPED_HANDOFF.replace('`npx tsc', 'See docs/work/card.md. `npx tsc'), /docs\/ or steward\//);
   refused(MAPPED_HANDOFF.replace(DEFECT_KEY, 'another-key'), /"Finding:" line/);
   refused(MAPPED_HANDOFF.replace(/^1\. A unit test[\s\S]*?clean\.\n/m, 'Run the tests.\n'), /no numbered check/);
-  // Cases: absent, and present but empty of any case.
   refused(MAPPED_HANDOFF.replace(/## Cases\n\n[\s\S]*?(?=## Tasks)/, ''), /sections are/);
   refused(MAPPED_HANDOFF.replace(/(## Cases\n\n)[\s\S]*?(?=## Tasks)/, '$1'), /Cases section lists no case/);
   refused(MAPPED_HANDOFF.replace(/(## Cases\n\n)[\s\S]*?(?=## Tasks)/, '$1Every gate.\n\n'), /Cases section lists no case/);
@@ -228,7 +209,6 @@ test('a handoff is refused for each way it can leave the template', () => {
     MAPPED_HANDOFF.replace('Name the failing reason in scorecard commentary', 'x'.repeat(HANDOFF_TITLE_MAX + 1)),
     /title is 73 characters/,
   );
-  // A path under agents/steward/ is the repository's, not the vault's.
   assert.deepEqual(validateHandoff(MAPPED_HANDOFF, DEFECT_KEY, ORIGIN), []);
 });
 
@@ -247,8 +227,6 @@ test('parseHandoff takes the title without its label and the Verify checks one p
   assert.deepEqual(parseHandoff('# Handoff: x\n\n## Verify\n\n1. One check.\n').checks, ['One check.']);
 });
 
-// --- The checks Steward runs -------------------------------------------------
-
 test('a check names a repository command only when a backtick span is one, whole', () => {
   assert.equal(repoCommandFor('Run `npm test -w @mattpyle/steward`: all pass.')?.command, 'npm test -w @mattpyle/steward');
   assert.equal(repoCommandFor('`buildCommentary` is covered. `npm  test` passes.')?.command, 'npm test');
@@ -263,7 +241,6 @@ test('a check names a repository command only when a backtick span is one, whole
   }
 });
 
-/** What the activity's `exec` reports for one command. */
 function ran(exitCode: number, extra: Partial<RepoCommandRun> = {}): RepoCommandRun {
   return { exitCode, durationMs: 1200, timedOut: false, outputTail: exitCode === 0 ? 'ok' : 'Error: 1 failed', ...extra };
 }
@@ -282,14 +259,12 @@ test('a Verify command outside the repository set is not-run and never spawned',
       return ran(0);
     },
   );
-  // A pass keeps the exit code and the duration, and no output.
   assert.deepEqual(results, [
     { n: 1, status: 'not-run', command: null, reason: 'not a repository command' },
     { n: 2, status: 'pass', command: 'npm test -w @mattpyle/steward', exitCode: 0, durationMs: 1200 },
     { n: 3, status: 'not-run', command: null, reason: 'not a repository command' },
     { n: 4, status: 'pass', command: 'npx tsc --noEmit -p agents/steward', exitCode: 0, durationMs: 1200 },
   ]);
-  // What is spawned is the fixed entry's argv, not the handoff's text.
   assert.deepEqual(
     spawned.map((command) => [command.binary, ...command.args]),
     [
@@ -319,7 +294,6 @@ test('a non-zero exit is fail, a command two checks name runs once, and a fail m
   const body = buildFixerPrBody({ ...BODY_INPUT, results: checks.slice(0, 2) });
   assert.match(body, /^> \*\*2 checks failed\.\*\* Steward ran the Verify commands on this branch after the run\./);
   assert.match(body, /\n   - Result: fail\n   - Command: `npm test -w @mattpyle\/steward`\n   - Exit code 1, after 1 s\.\n/);
-  // The second check that names the command points at the first, not a second copy of its output.
   assert.match(body, /   - Output: under check 1, which ran the same command\./);
   assert.equal(body.split('<details>').length - 1, 1);
 });
@@ -403,11 +377,9 @@ test('the output tail is at most 8,000 characters and starts on a whole line', (
   assert.ok(tail.length <= 8_000, String(tail.length));
   assert.match(tail, /^\d\d x/);
   assert.match(tail, /^49 x+$/m);
-  // One line longer than the cap keeps its end.
   assert.equal(checkOutputTail('y'.repeat(20_000), {}).length, 8_000);
 });
 
-/** A stand-in secret, built at run time so the secret scan has no literal to flag. */
 function fakeSecret(label: string): string {
   return [label, 'f'.repeat(12)].join('-');
 }
@@ -433,13 +405,11 @@ test('a secret of the environment in the output is redacted before it leaves the
     checkOutputTail(output, env),
     ['GET /?x-vercel-protection-bypass=[redacted] 200', 'key=[redacted] token [redacted]', 'abc stays, /usr/bin stays, /home/steward stays'].join('\n'),
   );
-  // A secret that contains another goes whole.
   assert.equal(redactSecrets('AAAAAAAABBBB', { A_KEY: 'AAAAAAAA', AB_TOKEN: 'AAAAAAAABBBB' }), '[redacted]');
 });
 
 test('a secret is redacted before the character cap, so no half of one survives', () => {
-  // One line, 8,017 characters. Capped first, it would keep the secret's last ten.
-  const value = fakeSecret('cap-order-0123'); // 27 characters
+  const value = fakeSecret('cap-order-0123');
   const tail = checkOutputTail(`${value}${'z'.repeat(7_990)}`, { STEWARD_SECRET: value });
   assert.equal(tail, `[redacted]${'z'.repeat(7_990)}`);
   assert.doesNotMatch(tail, /f{4}/);
@@ -451,8 +421,6 @@ test('a duration reads in seconds, then minutes and seconds', () => {
   assert.equal(formatDuration(252_000), '4 min 12 s');
   assert.equal(formatDuration(600_000), '10 min');
 });
-
-// --- The PR body -------------------------------------------------------------
 
 const BODY_INPUT = {
   key: DEFECT_KEY,
@@ -471,7 +439,6 @@ test('the PR body is the finding: its line, evidence, cause, measure, the checks
   const body = buildFixerPrBody(BODY_INPUT);
   assert.match(body, /^Fixes one finding from Argus, the site's inspector: \/scorecard's run history says/);
   assert.match(body, /## Evidence\n\n- URL: https:\/\/www\.mattpyle\.com\/scorecard\/ \("Previous runs", 03 Sept 2026 row\)\n/);
-  // A hard-wrapped bullet reads as one line, and the cause has its own section.
   assert.match(body, /- What happened: the row reads "Accessibility: 100\/100 \(Fail\)\." The reason it failed is not on the page\./);
   assert.doesNotMatch(body.slice(body.indexOf('## Evidence'), body.indexOf('## Cause')), /Cause, from the source/);
   assert.match(body, /## Cause\n\n`agents\/steward\/src\/workflows\/scorecard-audit\.ts` line 558, `buildCommentary\(\)` formats/);
@@ -489,8 +456,6 @@ test('the PR body is the finding: its line, evidence, cause, measure, the checks
 });
 
 test('the PR body has no input for the model\'s final message', () => {
-  // The spike published the final message, attribution line and all. The body
-  // builder takes the finding and the results of checks Steward ran, nothing else.
   const body = buildFixerPrBody({ ...BODY_INPUT, ...({ finalMessage: 'SECRET-NARRATIVE 🤖' } as object) });
   assert.doesNotMatch(body, /SECRET-NARRATIVE|🤖/);
 });

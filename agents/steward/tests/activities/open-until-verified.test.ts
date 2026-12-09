@@ -17,13 +17,6 @@ import {
   setFrontmatterFix,
 } from '../../src/lib/findings.js';
 
-/**
- * The activities and lib functions behind a run that stays open after its fix
- * PR (STW-653): the one comment a park posts, the re-attempt's gate and its
- * `## Fix attempts` line, and the slow phase's retryable credential. Against
- * the fake GitHub.
- */
-
 const REPO = 'mattpyle/argus';
 const SITE = 'mattpyle-com';
 const FINDING = `sites/${SITE}/findings/${DEFECT_KEY}.md`;
@@ -33,7 +26,6 @@ const OLD_PR = `https://github.com/${SITE_REPO}/pull/401`;
 const NEW_PR = `https://github.com/${SITE_REPO}/pull/402`;
 const INDEX_TEXT = `${DEFECT_KEY} | reopened | defect | defect-hunt | A row reads "100/100 (Fail)" | Approved by Matt.\n`;
 
-/** The finding after a merged fix that failed its checks: `reopened`, with the fix's PR in its links. */
 const REOPENED = setFrontmatterFix(DEFECT_FINDING, OLD_PR).replace('status: fixing', 'status: reopened');
 
 let fake: FakeGitHub | undefined;
@@ -100,7 +92,6 @@ test('a re-attempt\'s write moves a reopened file to fixing and records the earl
   ]);
   assert.match(gh.file('main', INDEX)!.text, /\| fixing \|/);
 
-  // A retry writes the line once.
   assert.equal(setFindingFixAttempt(text, '2026-10-14T09:00:00.000Z', note), text);
 });
 
@@ -132,7 +123,6 @@ test('a park says what moves it, and only an unmerged PR\'s park refuses a new f
   assert.equal(parkTakesFix('verify'), true);
   assert.equal(parkMoves('k', 'merge'), '`steward finding resume k` waits on the merge again.');
   assert.equal(parkMoves('k', 'verify'), '`steward finding resume k` verifies again; `steward finding fix k` starts a new fix attempt.');
-  // The two parks before the lifecycle (STW-689) take no fix attempt.
   assert.equal(parkTakesFix('verdict'), false);
   assert.equal(parkTakesFix('settings'), false);
   assert.equal(

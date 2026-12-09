@@ -6,12 +6,6 @@ import { readPublishedScorecard, resolveAuditUrls, resolveRunStamp } from '../..
 import { SCORECARD_RUNS_PATH } from '../../src/config.js';
 import { installFakeGitHub, type FakeGitHub } from '../helpers/fake-github.js';
 
-/**
- * The failures of the scorecard's reads that no retry mends (STW-680). The
- * workflow retries these reads through an outage, so each of these must be
- * non-retryable, and a 5xx or a network failure on the same read must not be.
- */
-
 const INDEX = 'https://example.test/sitemap-index.xml';
 const CHILD = 'https://example.test/sitemap-0.xml';
 
@@ -24,7 +18,6 @@ afterEach(() => {
   hub = undefined;
 });
 
-/** Answers each URL with its status and body; a URL not named is a network failure. */
 function answers(map: Record<string, { status: number; body?: string }>): void {
   globalThis.fetch = (async (input: string | URL | Request) => {
     const answer = map[String(input)];

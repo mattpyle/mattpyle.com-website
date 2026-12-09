@@ -8,14 +8,8 @@ import { reviewDiff } from '../../src/activities/fixer.js';
 import { DIFF_REVIEW_MAX_CHARS } from '../../src/lib/diff-review.js';
 import { opensAsDraft } from '../../src/lib/fixer.js';
 
-/**
- * `reviewDiff` against a stub in Claude Code's place: the reply it gets back,
- * read into a review, for each case the handoff names. No model is called.
- */
-
 const STUB = fileURLToPath(new URL('../fixtures/claude-stub.mjs', import.meta.url));
 
-/** PR 336's hunk in `src/lib/a2a-responder.mjs`: the space after the comma is gone. */
 const DIFF = [
   'diff --git a/src/lib/a2a-responder.mjs b/src/lib/a2a-responder.mjs',
   '--- a/src/lib/a2a-responder.mjs',
@@ -51,7 +45,6 @@ test('no problems: a finished review with an empty list, and its tokens counted'
   assert.equal(reviewed.incomplete, null);
   assert.equal(reviewed.diffChars, DIFF.length);
   assert.deepEqual(reviewed.claude, { model: 'stub-model', costUsd: 0.02, durationMs: 10, inputTokens: 4503, outputTokens: 120 });
-  // The prompt went in on stdin, with the finding, the handoff and the diff.
   const prompt = fs.readFileSync(`${file}.stdin`, 'utf8');
   assert.match(prompt, /THE FINDING/);
   assert.match(prompt, /THE HANDOFF/);
@@ -67,7 +60,6 @@ test('one unexplained hunk is reported', { timeout: 30_000 }, async () => {
 });
 
 test('the map goes to the reviewer, and a changed file serving a surface it leaves out comes back unexplained', { timeout: 30_000 }, async () => {
-  // PR 336's map named /llms.txt and /agents.md; the A2A responder serves neither.
   const { file, result } = review(
     'problems:\n  - file: src/lib/a2a-responder.mjs\n    line: 119\n    kind: unexplained\n    note: The A2A answer is a surface the coverage map does not name.',
     DIFF,

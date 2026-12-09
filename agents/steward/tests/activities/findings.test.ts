@@ -10,14 +10,6 @@ import {
 } from '../../src/activities/findings.js';
 import { parseFrontmatter } from '../../src/lib/frontmatter.js';
 
-/**
- * The findings activities against the fake GitHub, seeded with the findings
- * store's layout on `main`. What is asserted is the two-writer contract
- * (design decision 19): the write changes the four verdict fields and the
- * index line and nothing else, a concurrent push surfaces as a retryable
- * failure, and a missing file as a permanent one.
- */
-
 const REPO = 'mattpyle/argus';
 const KEY = 'ux-portrait-tucks-under-sticky-header--about';
 const FINDING = `sites/mattpyle-com/findings/${KEY}.md`;
@@ -122,7 +114,6 @@ test('the write changes the four verdict fields and the index line, and nothing 
   assert.ok(data.verdict_at, 'verdict_at is set');
   assert.equal(content, parseFrontmatter(FINDING_TEXT).content, 'the body is untouched');
 
-  // Every line that is not one of the four is byte-identical.
   const before = FINDING_TEXT.split('\n');
   const after = written.split('\n');
   assert.equal(after.length, before.length);
@@ -165,7 +156,6 @@ test('a second write of the same verdict makes no commit', async () => {
 test('a concurrent push between read and write is a retryable failure', async () => {
   const gh = seed();
   const fetchWithPush = globalThis.fetch;
-  // Argus pushes to the finding right after the activity reads it.
   globalThis.fetch = (async (req: any, init?: RequestInit) => {
     const res = await fetchWithPush(req, init);
     const url = String(typeof req === 'string' ? req : req.url);
@@ -184,7 +174,6 @@ test('a concurrent push between read and write is a retryable failure', async ()
     assert.match(err.message, /409/);
     return true;
   });
-  // Argus's change survived.
   assert.match(gh.file('main', FINDING)!.text, /last_run: 2026-09-12T0730Z/);
 });
 
@@ -222,11 +211,6 @@ test('an index with no line for the key is a non-retryable failure', async () =>
   });
 });
 
-// ---------------------------------------------------------------------------
-// A file decided since the verdict was sent
-// ---------------------------------------------------------------------------
-
-/** The finding as a file holds it once a verdict has been written, at `status`. */
 function decided(status: string, source: string, at: string): string {
   return FINDING_TEXT.replace('status: proposed', `status: ${status}`)
     .replace('verdict_reason:', 'verdict_reason: "Earlier."')
@@ -258,7 +242,6 @@ test('the other verdict from another source, dated later, is not written over', 
   await assertMoved(decided('approved', 'discord', later), { status: 'rejected' });
   await assertMoved(decided('fixing', 'discord', later), { status: 'rejected' });
   await assertMoved(decided('reopened', 'discord', later), { status: 'rejected' });
-  // YAML reads a quoted time as text and an unquoted one as a date.
   await assertMoved(decided('rejected', 'discord', `'${later}'`), { status: 'approved' });
 });
 

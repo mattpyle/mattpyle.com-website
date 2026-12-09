@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import { renderReport } from '../../src/lib/render-report.js';
 import type { ReviewReport } from '../../src/lib/report.js';
 
-/** Strips ANSI colour codes so assertions can match on plain text. */
 function plain(s: string): string {
   return s.replace(/\x1b\[[0-9]+m/g, '');
 }
@@ -152,11 +151,6 @@ test('build audit section says Skipped when the pass did not run', () => {
   assert.match(out, /Skipped/);
 });
 
-// ---------------------------------------------------------------------------
-// The machine-voice section (spec §8.6b): citations by default, composite only
-// when asked for.
-// ---------------------------------------------------------------------------
-
 function citationsPass(): ReviewReport['passes'][number] {
   return {
     pass: 'tell_citations',
@@ -223,8 +217,6 @@ test('citations render as counts, densities and lines, with no composite in sigh
   assert.match(out, /2\s+0\.20\/100w\s+EM_DASH_DENSITY\s+lines 51, 55/);
   assert.match(out, /1\s+0\.10\/100w\s+RULE_OF_THREE\s+lines 63/);
   assert.match(out, /line 51/);
-  // The composite is what failed validation. Nothing about running the free half
-  // may print it, or the warning would have nothing to attach to.
   assert.doesNotMatch(out, /aiLikenessScore/);
   assert.doesNotMatch(out, /UNVALIDATED/);
 });
@@ -235,10 +227,7 @@ test('the composite appears only with the ai_tells pass, and never without its w
   assert.match(out, /aiLikenessScore: 62 \/ 100/);
   assert.match(out, /UNVALIDATED \(spec §9\.2\)/);
   assert.match(out, /r = 0\.813 against word count/);
-  // The LLM half's own findings still show; only the deterministic citations
-  // moved out of this pass.
   assert.match(out, /NOT_X_BUT_Y/);
-  // The warning belongs to the composite, not to the citations above it.
   assert.ok(out.indexOf('EM_DASH_DENSITY') < out.indexOf('UNVALIDATED'));
 });
 

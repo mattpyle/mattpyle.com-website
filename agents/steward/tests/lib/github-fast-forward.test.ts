@@ -5,11 +5,6 @@ import { REF_UPDATE_SETTLE, branchSha, commitFiles, ensureBranch, fastForwardBra
 import { installFakeGitHub, type FakeGitHub } from '../helpers/fake-github.js';
 import { installFakeAppCredentials, type FakeAppCredentials } from '../helpers/fake-github-app.js';
 
-/**
- * `fastForwardBranch` and GitHub's lag after a Git Data write (2026-12-05, MP-172):
- * a 422 "Object does not exist" is sent again, and every other answer is as before.
- */
-
 const REPO = 'mattpyle/mattpyle.com-website';
 const settle = { ...REF_UPDATE_SETTLE };
 let github: FakeGitHub | undefined;
@@ -31,7 +26,6 @@ afterEach(() => {
   Object.assign(REF_UPDATE_SETTLE, settle);
 });
 
-/** A branch cut from master and a commit on top of its head that nothing points at yet. */
 async function staged(): Promise<{ gh: FakeGitHub; sha: string }> {
   const gh = installFakeGitHub({ seed: { 'a.md': 'a' } });
   github = gh;

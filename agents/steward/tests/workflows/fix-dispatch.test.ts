@@ -33,45 +33,10 @@ import type { FindingVerdict } from '../../src/lib/findings.js';
 import { FIXING_FINDING, ORIGIN } from '../helpers/finding-fixtures.js';
 import { installFakeAppCredentials } from '../helpers/fake-github-app.js';
 
-/**
- * Fix dispatch by surface on the time-skipping server: real `findingWorkflow`
- * runs and the real `fixDispatchWorkflow` on one `steward-findings` worker, as
- * on the hosted container. The slot request is the real signal-with-start
- * through the worker's client, with the paths each test chooses per key in
- * place of a finding file. GitHub is mocked per test; the conflict test runs
- * the real merge wait and close against a scripted GitHub.
- *
- * Each test uses its own site, so each has its own dispatcher.
- *
- * **Each test has its own test server**, started in `beforeEach`. A shared
- * one let a test stall a later one. When a time-skipping `result()` returns,
- * the run's last workflow task completes and the server's time lock touches
- * zero before the client locks again. In that instant the server skips to the
- * next timer anywhere on it, such as an earlier test's idle dispatcher reaching
- * its 24-hour close. That timer schedules a workflow task just as the test's
- * worker shuts down; the task is never started, and the server keeps a time
- * lock for it from then on, so every later wait on time skipping stalls. On
- * CI on 2026-10-30 that was the sweep test, behind tests 1 and 3. A fresh
- * server per test has no earlier runs to fire, and a task lost at a test's end
- * goes with that test's server.
- *
- * For the same reason each test awaits at most one result through the
- * time-skipping client: the gap after a first await could strand a task the
- * second await then waits on.
- *
- * **The rollover test needs no test-only cap.** The server does not suggest a
- * continue-as-new in a test, and the workflow's own cap is `HISTORY_CAP`, 2,000
- * events. Every signal is one history event, so the test sends 2,100 releases
- * for a ticket nobody holds. The workflow is unchanged. With 1,000 signals the
- * same test fails at "the dispatcher continued as new" (2026-11-07).
- */
-
 const FINDINGS = 'steward-findings';
 const SITE_REPO = 'mattpyle/mattpyle.com-website';
 
 let env: TestWorkflowEnvironment;
-// A plain client for queries while runs idle: the time-skipping one skips time
-// while it awaits a result, which is wanted only where a test awaits one.
 let client: Client;
 
 beforeEach(async () => {
@@ -87,22 +52,12 @@ const APPROVE: FindingVerdict = { status: 'approved', reason: 'Real.', source: '
 const FIX = { source: 'cli' as const, at: '2026-10-30T18:05:00Z' };
 
 interface Script {
-  /** The repository paths each key's cause names. */
   paths: Record<string, string[]>;
-  /** How many PR polls answer "not yet" before an issue's PR opens. Default 0. */
   prPolls?: number;
-  /** Per PR number: how many merge polls answer "still open" before it merges. Default 0. */
   openPolls?: Record<number, number>;
-  /** Use the real merge wait and close, against whatever fetch the test installed. */
   realMerge?: boolean;
 }
 
-/**
- * The activities. Fix attempts are numbered from 101 in the order their fix
- * child starts (STW-762), and attempt n's PR is n + 300. `log` holds
- * `issue:<key>` when an attempt's child starts its base check, `pr:<key>` when
- * Publish opens its PR, and `live:<key>`, in the order they happened.
- */
 function mocks(script: Script) {
   const log: string[] = [];
   const issues: (FixBaseCheckInput & { number: number })[] = [];
@@ -130,7 +85,6 @@ function mocks(script: Script) {
       return { paths, dispatched: true };
     },
     runningWorkflowIds,
-    // The fix child (STW-762): the base check starts an attempt, Work writes its branch, Publish opens its PR.
     fixBaseCheck: async (input: FixBaseCheckInput): Promise<FixBaseCheckResult> => {
       if (Context.current().info.attempt === 1) {
         const number = 101 + issues.length;
@@ -169,7 +123,6 @@ function mocks(script: Script) {
       log.push(`live:${key}`);
       return { liveSha: input.mergeSha, deploymentId: 1 };
     },
-    // The verify child: one passing check.
     readFinding: async (_repo: string, path: string) => ({ path, text: FIXING_FINDING, sha: 's', data: parseFrontmatter(FIXING_FINDING).data }),
     readFixPr: async (prUrl: string) => ({ prUrl, merged: true, mergedAt: '2026-10-30T20:00:00Z' }),
     readVerifyBlock: async () => ({
@@ -184,7 +137,6 @@ function mocks(script: Script) {
       results: [{ n: 1, url: `${ORIGIN}/`, kind: 'text', pass: true, expected: 'contains "x"', measured: '1 occurrence' }],
     }),
     writeFindingVerification: async () => ({ findingCommitSha: null, indexCommitSha: null, commitSha: null }),
-    // The preview test between the PR and its merge wait: a ready preview, and the same passing check.
     awaitPrPreview: async () => ({ origin: 'https://preview.example.invalid', deploymentId: 1, sha: 'h1' }),
     reportPreviewChecks: async () => ({ posted: true, failed: [], draft: false }),
   };
@@ -226,7 +178,6 @@ async function startApproved(site: string, key: string): Promise<WorkflowHandle<
   return handle;
 }
 
-/** Polls the run's state with the plain client until `done` says so, in real time. */
 async function until(handle: WorkflowHandle, done: (s: FindingState) => boolean, ms = 20_000): Promise<FindingState> {
   const deadline = Date.now() + ms;
   for (;;) {
@@ -241,7 +192,6 @@ async function dispatchState(site: string): Promise<DispatchState> {
   return await client.workflow.getHandle(dispatchWorkflowId(site)).query(dispatchStateQuery);
 }
 
-/** The dispatcher's signals, decoded, in history order: `<signal> <key>#<ticket> [reason]`. */
 async function dispatchSignals(site: string): Promise<string[]> {
   const history = await client.workflow.getHandle(dispatchWorkflowId(site)).fetchHistory();
   return (history.events ?? [])
@@ -268,10 +218,6 @@ test('two findings naming one path: the second waits at waiting-slot, and its fi
     assert.deepEqual(slotBlocker(await dispatchState(site), second.workflowId), { key: a, path: 'src/shared.ts', held: true });
     assert.deepEqual(m.log, [`issue:${a}`, `pr:${a}`], 'no fix child for the second finding while the first is in flight');
 
-    // One await through the time-skipping client, which lets the merge polls
-    // run (see the file's docblock). The second run is granted only once the
-    // first is live, and the first needs no timer after that, so the plain
-    // client finishes it.
     const results: FindingWorkflowResult[] = [];
     const secondResult = (await env.client.workflow.getHandle(second.workflowId).result()) as FindingWorkflowResult;
     results.push((await first.result()) as FindingWorkflowResult, secondResult);
@@ -291,7 +237,6 @@ test('two findings naming one path: the second waits at waiting-slot, and its fi
 test('two findings naming different paths start their fixes within the same PR poll', async () => {
   const site = 'par-site';
   const [a, b] = ['content-left--page', 'content-right--page'];
-  // Publish retries in real time here, so no PR opens during the test.
   const m = mocks({ paths: { [a]: ['src/left.ts'], [b]: ['src/right.ts'] }, prPolls: 1_000 });
 
   await withWorker(m.activities, async () => {
@@ -301,7 +246,6 @@ test('two findings naming different paths start their fixes within the same PR p
     const children = [];
     for (const handle of [first, second]) {
       const s = await until(handle, (x) => x.step === 'fixing' && Boolean(x.fixWorkflowId));
-      // The run names its child just before the start: wait until the child exists.
       const child = client.workflow.getHandle(s.fixWorkflowId as string);
       for (const deadline = Date.now() + 20_000; ; ) {
         if (await child.describe().then(() => true, () => false)) break;
@@ -310,15 +254,11 @@ test('two findings naming different paths start their fixes within the same PR p
       }
       children.push(child);
     }
-    // Both children reach Publish, each in its own retry backoff: both fixes are in flight at once.
     for (const child of children) await untilBetweenAttempts(child, 'fixPublish');
     assert.ok(Date.now() - started < 20_000);
     assert.deepEqual([...m.log].sort(), [`issue:${a}`, `issue:${b}`]);
     assert.equal((await dispatchState(site)).holders.length, 2);
 
-    // A run that ends some other way gives its slot back, and cancels its child. Cancelled between
-    // Publish attempts: a run closed mid-attempt stops the test server's time skipping
-    // for every later test (`untilBetweenAttempts`).
     for (const [i, handle] of [first, second].entries()) {
       await untilBetweenAttempts(children[i]!, 'fixPublish');
       await handle.cancel();
@@ -337,7 +277,6 @@ test('a PR GitHub answers as conflicting is closed naming the sibling, its slot 
   const pr401 = { closed: false };
   const appAuth = installFakeAppCredentials();
   const routes: Record<string, () => unknown> = {
-    // Issue 101's PR, 401, conflicts after a sibling merged; issue 102's PR, 402, merges.
     [`GET /repos/${SITE_REPO}/pulls/401`]: () =>
       pr401.closed
         ? { state: 'closed', merged: false }
@@ -380,7 +319,6 @@ test('a PR GitHub answers as conflicting is closed naming the sibling, its slot 
   assert.match(posted[0], /since https:\/\/github\.com\/.+\/pull\/390 merged, on `public\/\.well-known\/mcp-server`\./);
   assert.equal(m.issues.length, 2);
   assert.equal(m.issues[0].afterPr, undefined);
-  // The re-cut's child is given the closed conflicting PR, so its gate reads the file's `fixing` as approved.
   assert.equal(m.issues[1].afterPr, `https://github.com/${SITE_REPO}/pull/401`);
   assert.equal(result.outcome, 'resolved');
   assert.equal(result.prUrl, `https://github.com/${SITE_REPO}/pull/402`);
@@ -396,7 +334,6 @@ test('a PR GitHub answers as conflicting is closed naming the sibling, its slot 
 test('a holder that ends without releasing is swept within the hour, and the run waiting behind it goes on to resolve', async () => {
   const site = 'sweep-site';
   const [holderKey, waiterKey] = ['content-holder--page', 'content-waiter--page'];
-  // The holder's PR never merges, so only the sweep can free its path.
   const m = mocks({ paths: { [holderKey]: ['src/x.ts'], [waiterKey]: ['src/x.ts'] }, openPolls: { 401: 1_000_000 } });
 
   const result = (await withWorker(m.activities, async () => {
@@ -405,13 +342,8 @@ test('a holder that ends without releasing is swept within the hour, and the run
     const waiter = await startApproved(site, waiterKey);
     await until(waiter, (s) => s.step === 'waiting-slot' && (s.slotPaths?.length ?? 0) > 0);
 
-    // Terminated: no `finally` runs, so no release is sent. Only between
-    // merge polls: `until` sees `waiting-merge` when the poll is scheduled,
-    // and a run terminated during its first attempt leaves the test server's
-    // time lock held, so the hourly sweep never comes (`untilBetweenAttempts`).
     await untilBetweenAttempts(holder, 'awaitFixPrMerge');
     await holder.terminate('abandoned for the test');
-    // Awaiting through the time-skipping client lets the hourly sweep fire.
     return await env.client.workflow.getHandle(waiter.workflowId).result();
   })) as FindingWorkflowResult;
 
@@ -433,8 +365,6 @@ test('a grant to a run that is not running is dropped, so it never blocks a path
       ticket: 1,
       at: '2026-10-30T20:00:00Z',
     });
-    // Until the grant's failure is in the dispatcher's history. A query before
-    // its first workflow task can fail, so a failed read is one more poll.
     const handle = client.workflow.getHandle(dispatchWorkflowId(site));
     const deadline = Date.now() + 30_000;
     let failed = false;
@@ -444,7 +374,6 @@ test('a grant to a run that is not running is dropped, so it never blocks a path
       failed = (history?.events ?? []).some((e) => e.signalExternalWorkflowExecutionFailedEventAttributes != null);
     }
     assert.ok(failed, 'the grant was sent and failed');
-    // The task that reads the failure drops the entry; it may still be running.
     let state = await dispatchState(site);
     while (state.holders.length + state.waiters.length > 0 && Date.now() < deadline) {
       await new Promise((r) => setTimeout(r, 100));
@@ -471,9 +400,6 @@ test('a dispatcher past its history cap continues as new with its holder and wai
       [a],
     );
 
-    // Each signal is one history event, so 2,100 of them take the run past
-    // HISTORY_CAP (2,000) with no change to the workflow. They release a
-    // ticket nobody holds: the dispatcher changes nothing and wakes for each.
     for (let from = 0; from < 2_100; from += 100) {
       await Promise.all(
         Array.from({ length: 100 }, (_, i) =>
@@ -482,7 +408,6 @@ test('a dispatcher past its history cap continues as new with its holder and wai
       );
     }
 
-    // The new run is the one the ID now names. The old run closed by continuing as new.
     const deadline = Date.now() + 30_000;
     let after = await dispatcher.describe();
     while (after.runId === before.runId && Date.now() < deadline) {
@@ -494,14 +419,11 @@ test('a dispatcher past its history cap continues as new with its holder and wai
     assert.equal(old.status.name, 'CONTINUED_AS_NEW');
     assert.ok(old.historyLength > 2_000, `the old run held ${old.historyLength} events`);
 
-    // Both entries came across, in order, and the holder still blocks the waiter.
     const state = await dispatchState(site);
     assert.deepEqual(state.holders.map((e) => e.key), [a]);
     assert.deepEqual(state.waiters.map((e) => e.key), [b]);
     assert.deepEqual(slotBlocker(state, second.workflowId), { key: a, path: 'src/shared.ts', held: true });
 
-    // One await through the time-skipping client, as in the first test. The
-    // holder's merge and release then reach the new run, which grants the waiter.
     const result = (await env.client.workflow.getHandle(second.workflowId).result()) as FindingWorkflowResult;
     assert.equal(result.outcome, 'resolved');
     assert.equal(((await first.result()) as FindingWorkflowResult).outcome, 'resolved');

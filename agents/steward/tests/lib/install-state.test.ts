@@ -41,8 +41,6 @@ test('a locked package that is not installed, and the reverse, are stale', () =>
   assert.match(installStaleReason(extra, lock('13.5.0')) ?? '', /left-pad is installed but not locked/);
 });
 
-// Shaped like the real lockfile on Windows: platform builds are locked as
-// optional and never installed.
 const platformLock = {
   packages: {
     '': {},

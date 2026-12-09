@@ -28,22 +28,6 @@ import { branchSha, ensureBranch } from '../../src/lib/github-contents.js';
 import type { FixLogSend } from '../../src/lib/llm.js';
 import { VERCEL_BYPASS_HEADER } from '../../src/lib/verify-checks.js';
 
-/**
- * The fix log entry step of `findingWorkflow` (STW-710) end to end: the real
- * preview test, the real `draftFixLogEntry` with an injected model, and the real
- * `commitFixLogEntry`, all against the fake GitHub, as `finding-retest.test.ts`
- * runs the retest. The merge wait is a mock that reads the PR branch's head
- * every 50 ms: merged, closed, a new head (when the run passed `retestAfter`), or
- * still open.
- *
- * The fake keeps a PR's head apart from its branch's head, so this file keeps
- * them together: every push, the fixer's or Steward's, is read from the branch,
- * and the PR and its preview follow it.
- *
- * A real dev server per test (`createLocalEnv`), for the reason
- * `finding-retest.test.ts` gives. No test waits on a timer.
- */
-
 const FINDINGS = 'steward-findings';
 const SITE = 'mattpyle-com';
 const SITE_REPO = 'mattpyle/mattpyle.com-website';
@@ -69,7 +53,6 @@ const BLOCK = [
   '      count: 0',
   '      of: "100/100 (Fail)"',
 ].join('\n');
-/** The finding as the run sees it after `writeFindingFix`: `fixing`, with its PR and its short key. */
 const WITH_BLOCK = DEFECT_FINDING.replace('status: approved', 'status: fixing').replace('references: []', `${FACTS}\n${BLOCK}`);
 const NO_CHECKS = DEFECT_FINDING.replace('status: approved', 'status: fixing').replace('references: []', FACTS);
 
@@ -79,7 +62,6 @@ let github: FakeGitHub | undefined;
 const page = { text: FAILING };
 const previous = { fetch: globalThis.fetch, secret: process.env[BYPASS_SECRET_ENV] };
 
-// The fake PR head follows the branch only through `follow`, so the commit's wait for it is one read here.
 Object.assign(PR_HEAD_SETTLE, { tries: 1, intervalMs: 0 });
 
 beforeEach(async () => {
@@ -98,13 +80,11 @@ afterEach(async () => {
 
 const head = (): Promise<string> => branchSha(BRANCH, SITE_REPO);
 
-/** A succeeded Preview deployment of `sha`, newest first as GitHub lists them. */
 function deploy(gh: FakeGitHub, sha: string): void {
   if (gh.deployments.some((d) => d.sha === sha)) return;
   gh.deployments.unshift({ id: gh.deployments.length + 10, sha, environment: 'Preview', statuses: [{ state: 'success', environment_url: `${PREVIEW}/` }] });
 }
 
-/** The PR and its preview follow the branch head. */
 async function follow(gh: FakeGitHub): Promise<string> {
   const sha = await head();
   gh.pulls[0].sha = sha;
@@ -113,14 +93,12 @@ async function follow(gh: FakeGitHub): Promise<string> {
 }
 
 let pushes = 0;
-/** A fixer push: one commit on the PR branch, its preview serving `text`. */
 async function pushFixer(gh: FakeGitHub, text: string): Promise<string> {
   page.text = text;
   gh.push(BRANCH, 'src/pages/scorecard.astro', `fix ${++pushes}`, `fixer push ${pushes}`);
   return follow(gh);
 }
 
-/** The fake GitHub: the brief and one entry on master, the finding on main, the PR's branch, and its preview. */
 async function stage(finding = WITH_BLOCK, text = FAILING): Promise<FakeGitHub> {
   const secret = ['bypass', Math.random().toString(36).slice(2)].join('-');
   process.env[BYPASS_SECRET_ENV] = secret;
@@ -152,7 +130,6 @@ async function stage(finding = WITH_BLOCK, text = FAILING): Promise<FakeGitHub> 
 
 const mergeCalls: AwaitFixPrMergeOptions[] = [];
 
-/** The merge wait as the fake branch answers it. A new head is followed by the PR and its preview, so a retest finds it. */
 async function awaitFixPrMerge(prUrl: string, options: AwaitFixPrMergeOptions = {}): Promise<FixPrOutcome> {
   mergeCalls.push(options);
   for (let i = 0; i < 400; i++) {
@@ -170,7 +147,6 @@ async function awaitFixPrMerge(prUrl: string, options: AwaitFixPrMergeOptions = 
   throw ApplicationFailure.retryable(`${prUrl} is still open.`, 'PrStillOpen');
 }
 
-/** The writer: every turn is the good draft, unless a test gives it something else. Counts its calls. */
 function writer(answer?: FixLogSend) {
   const calls: number[] = [];
   const send: FixLogSend = async (system, messages, options) => {
@@ -230,7 +206,6 @@ async function until(handle: WorkflowHandle, what: string, done: (s: FindingStat
   throw new Error(`the run did not reach: ${what} within ${limitMs / 1000} s (${last})`);
 }
 
-/** Waits until a merge poll matching `ready` has started. */
 async function mergeCall(ready: (o: AwaitFixPrMergeOptions) => boolean, limitMs = 5_000): Promise<void> {
   const deadline = Date.now() + limitMs;
   while (!mergeCalls.some(ready)) {
@@ -275,7 +250,6 @@ test('a first pass commits the entry, and the merge wait takes that commit as te
     assert.equal(entryCommits(gh), 1);
     assert.equal(model.calls.length, 1, 'one writer turn');
     await mergeCall((o) => o.retestAfter === steward);
-    // The wait sees its own commit as tested: no second test starts.
     await new Promise((resolve) => setTimeout(resolve, 500));
     assert.equal(((await handle.query(findingStateQuery)) as FindingState).previewTests, 1);
     assert.ok(!mergeCalls.some((o) => o.retestAfter === tested), 'the measured commit is not the one the wait watches');
@@ -309,7 +283,6 @@ test('a fixer push between the test and the commit is still tested', async () =>
   const gh = await stage(WITH_BLOCK, PASSING);
   const tested = gh.pulls[0].sha!;
   let pushedDuringDraft = '';
-  // The fixer pushes while the model writes: Steward's commit lands on the fixer's, not on the tested one.
   const model = writer(async () => {
     if (!pushedDuringDraft) {
       page.text = PASSING;
@@ -339,7 +312,6 @@ test('a finding with no checks writes its entry at once, and its merge wait is u
   });
 });
 
-/** The objection that the removal can serve: a whole sentence of the good story. */
 const OBJECTED = { quote: 'One of them had been removed.', rule: 'unsupported', reason: 'No source says it was removed.' };
 
 test('an objection the reviewer keeps is removed by code: the state line names the sentence, and no comment goes on the PR', async () => {
@@ -355,7 +327,6 @@ test('an objection the reviewer keeps is removed by code: the state line names t
     assert.equal(state.fixLogEntry, `${ENTRY_PATH} written as ${steward.slice(0, 7)}; removed 1 sentence the reviewer still objected to: "One of them had been removed." (unsupported)`);
     assert.doesNotMatch(gh.file(BRANCH, ENTRY_PATH)?.text ?? '', /One of them had been removed/);
     assert.equal(entryCommits(gh), 1);
-    // The preview test's own comment is there; no other comment, and none about the entry.
     const comments = gh.pulls[0].comments ?? [];
     assert.deepEqual(comments.filter((c) => !c.startsWith('<!-- steward:preview-checks -->')), [], 'no comment asks a person to mend a line');
   });

@@ -9,11 +9,6 @@ const exec = promisify(execFile);
 const STEWARD = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const CLI = path.join(STEWARD, 'src', 'cli.ts');
 
-/**
- * `steward finding`: the argument guards through the real CLI, every one of
- * which fails before `client()` so no server is needed.
- */
-
 async function runCli(args: string[]): Promise<{ code: number; out: string }> {
   try {
     const { stdout, stderr } = await exec(process.execPath, ['--import', 'tsx', CLI, ...args], { cwd: STEWARD });
@@ -49,7 +44,6 @@ test('verify takes one key or --all-fixing, never both or neither, and refuses b
   const key = await runCli(['finding', 'verify', '../../etc']);
   assert.equal(key.code, 1);
   assert.match(key.out, /Invalid key/);
-  // The checks run against one origin, and the origin is this site's.
   const site = await runCli(['finding', 'verify', 'some-key', '--site', 'temporal-io']);
   assert.equal(site.code, 1);
   assert.match(site.out, /production origin of mattpyle-com only, not temporal-io/);
@@ -102,7 +96,6 @@ test('the finding verbs are listed in help', async () => {
   for (const verb of ['list', 'status', 'approve', 'reject', 'fix']) {
     assert.match(out, new RegExp(`\\b${verb}\\b`));
   }
-  // Steward starts no finding's workflow by scanning an index: the reconciler's verbs are gone.
   for (const verb of ['schedule', 'sync']) {
     assert.doesNotMatch(out, new RegExp(`^\\s+${verb}\\b`, 'm'));
   }

@@ -23,15 +23,6 @@ import type {
   RenderPageInput,
 } from '../../src/activities/agent-audit.js';
 
-/**
- * Workflow-level tests: every activity mocked, asserting the fan-out's shape —
- * which activities run, in what order, what the query says while they run, and
- * what a failing page does to the ones after it.
- *
- * What the real checks find is `agent-audit-*.test.ts`'s job and is not
- * re-tested here.
- */
-
 const QUEUE_AUDIT = 'steward-audit';
 
 let env: TestWorkflowEnvironment;
@@ -167,9 +158,6 @@ function run(activities: Record<string, unknown>, input: AuditSiteInput) {
 }
 
 test('the workflow drives the deep tier with the same constants the tier itself applies', () => {
-  // The workflow cannot import `deep-assemble.ts` (it reads axe-core's version
-  // off disk), so it holds its own copies. This is the thing that holds them
-  // together — see the constants' docblock in the workflow.
   assert.equal(DEFAULT_MAX_PAGES, 3);
   assert.equal(DEFAULT_PAGE_TIMEOUT_MS, 90_000);
   assert.equal(MIN_PAGE_BUDGET_MS, 20_000);
@@ -206,8 +194,6 @@ test('the deep tier fans out: the fetch pass, one activity per page, then assemb
       'assembleDeepAudit',
     ],
   );
-  // Serial, in sample order — Lighthouse is not safe to run concurrently in one
-  // worker process, so the fan-out buys durability rather than speed.
   assert.deepEqual(
     calls.filter((c) => c.activity === 'auditRenderedPage').map((c) => c.url),
     THREE_PAGES,
@@ -270,7 +256,6 @@ test('a page the address guard refuses is skipped, and the pages after it still 
   });
   await run(activities, baseInput({ tier: 'deep', budgetSeconds: 420 }));
 
-  // Every page was attempted: the refusal is a fact about one page.
   assert.deepEqual(
     calls.filter((c) => c.activity === 'auditRenderedPage').map((c) => c.url),
     THREE_PAGES,
@@ -292,30 +277,18 @@ test('a browser that will not start stops the fan-out rather than repeating itse
   });
   await run(activities, baseInput({ tier: 'deep', budgetSeconds: 420 }));
 
-  // One *page* attempted, not three — and that page retried once, which is the
-  // retry rule in action: `BrowserUnavailable` is the infrastructure failure the
-  // policy exists for, and it is the only thing this activity ever throws.
   const rendered = calls.filter((c) => c.activity === 'auditRenderedPage');
   assert.equal(rendered.length, 2, 'expected one page, attempted twice');
   assert.deepEqual(new Set(rendered.map((c) => c.url)), new Set([THREE_PAGES[0]]));
-  // `assembleDeepAudit` still runs: a deep audit with no browser is a report
-  // whose rendered-experience checks are `error`, not a failed workflow.
   assert.equal(calls[calls.length - 1].activity, 'assembleDeepAudit');
   assert.match(String(assembled()?.browserFailure), /no Chrome installation found/);
   assert.equal(assembled()?.pages.length, 0);
-  // The remaining pages were never reached, so they are not in the skip list —
-  // `browserFailure` is what the checks report about them instead.
   assert.deepEqual(assembled()?.skipped, []);
   assert.equal(assembled()?.progressNotes.length, 1);
 });
 
 test('a budget too small to buy a page skips every page and says so', async () => {
   const { activities, calls, assembled } = mockActivities();
-  // Below `MIN_PAGE_BUDGET_MS`, so no page can be paid for at all. Asserted at
-  // this end of the scale rather than mid-fan-out because the environment skips
-  // time: with mocked activities the budget would otherwise never be spent, and
-  // a test that depends on real elapsed time is a test that passes on a fast
-  // machine and fails on a loaded one.
   await run(activities, baseInput({ tier: 'deep', budgetSeconds: 10 }));
 
   assert.deepEqual(
@@ -330,8 +303,6 @@ test('a budget too small to buy a page skips every page and says so', async () =
 });
 
 test('the query serves per-step progress while running and the whole document once complete', async () => {
-  // The first page parks until the test releases it, so the query is asked while
-  // the fan-out is genuinely mid-flight rather than in a race with its completion.
   let release!: () => void;
   const parked = new Promise<void>((resolve) => {
     release = resolve;
@@ -350,8 +321,6 @@ test('the query serves per-step progress while running and the whole document on
       args: [baseInput({ tier: 'deep', budgetSeconds: 420 })],
     });
 
-    // Poll until the workflow has reached the first page — the query is served
-    // from workflow state, so it is readable the moment the state exists.
     let running = await handle.query(getAuditState);
     for (let i = 0; i < 100 && running.progress.phase !== 'rendering'; i++) {
       await new Promise((resolve) => setTimeout(resolve, 50));
@@ -362,8 +331,6 @@ test('the query serves per-step progress while running and the whole document on
     assert.equal(running.progress.phase, 'rendering');
     assert.equal(running.result, undefined);
 
-    // The fetch pass is done, and its verdicts are already readable per check —
-    // which is the whole point of reporting checks separately from steps.
     const fetchStep = running.progress.steps.find((s) => s.kind === 'fetch');
     assert.equal(fetchStep?.state, 'done');
     assert.deepEqual(running.progress.checks, [
@@ -381,9 +348,6 @@ test('the query serves per-step progress while running and the whole document on
     release();
     await handle.result();
 
-    // Asked after completion: a query on a closed execution is answered from
-    // replayed history, which is what makes the report resource a poll rather
-    // than a race against the workflow finishing.
     const done = await handle.query(getAuditState);
     assert.equal(done.phase, 'complete');
     assert.equal(done.progress.phase, 'complete');

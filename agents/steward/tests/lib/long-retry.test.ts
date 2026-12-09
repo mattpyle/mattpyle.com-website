@@ -15,28 +15,20 @@ import {
 } from '../../src/lib/long-retry.js';
 import { createLastFailureGauge } from '../../src/lib/temporal-logger.js';
 
-/**
- * The last-failure gauge, driven through its interceptor with a fake context and
- * a fake gauge. `tests/workflows/long-retry.test.ts` runs it on a test server.
- */
-
 const HOUR = 60 * 60 * 1000;
 const T0 = Date.UTC(2026, 10, 1);
 
 interface Attempt {
   type?: string;
   attempt?: number;
-  /** When this attempt was scheduled, after the activity was first scheduled. */
   at: number;
   throws?: unknown;
-  /** The activity's cancellation signal had fired. */
   aborted?: boolean;
   retryPolicy?: { maximumAttempts?: number; nonRetryableErrorTypes?: string[] };
 }
 
 function harness(gauge?: LastFailureGauge) {
   const factory = longRetryAlarm(gauge);
-  /** Runs one attempt. Returns what the interceptor returned or threw. */
   const run = async (a: Attempt): Promise<{ result?: unknown; error?: unknown }> => {
     const ctx = {
       info: {
@@ -76,8 +68,6 @@ test('the activity result and its failure pass through unchanged', async () => {
 });
 
 const wait = (a: Attempt): Attempt => ({ type: 'awaitFixPrMerge', ...a });
-
-// --- the last-failure gauge -------------------------------------------------
 
 function fakeGauge() {
   const writes: { value: number; labels: unknown }[] = [];
@@ -170,17 +160,12 @@ test('a meter that throws gives no gauge and one warning', () => {
   assert.equal(warnings.length, 1);
 });
 
-// --- the lists --------------------------------------------------------------
-
 const ACTIVITIES = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'src', 'activities');
 
-/** Retryable failure types that are not a wait's "not yet". A fault, so counted. */
 const NOT_A_WAIT = new Set(['BranchMoved']);
 
-/** A function that throws a "not yet" for the activity registered under another name. */
 const HELPER_OF: Record<string, string> = { awaitPreviewDeploy: 'awaitPrPreview' };
 
-/** Every `ApplicationFailure.retryable(..., 'Type')` in the activities, with the function that throws it. */
 function retryableThrows(): { file: string; fn: string; type: string }[] {
   return fs
     .readdirSync(ACTIVITIES)
@@ -215,7 +200,6 @@ test('every activity that answers "not yet" is a listed wait, and every listed w
       .filter((t) => NOT_YET_FAILURE_TYPES.has(t.type))
       .map((t) => HELPER_OF[t.fn] ?? t.fn),
   );
-  // `watchFinding` says "not yet" with a benign failure instead.
   assert.deepEqual([...answering, 'watchFinding'].sort(), [...WAIT_ACTIVITY_TYPES].sort());
   const registered = new Set(hostedRegistry().flatMap((queue) => Object.keys(queue.activities)));
   for (const type of WAIT_ACTIVITY_TYPES) assert.ok(registered.has(type), `${type} is not a hosted activity`);

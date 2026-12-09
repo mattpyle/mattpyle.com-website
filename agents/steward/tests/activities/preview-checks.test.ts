@@ -17,12 +17,6 @@ import {
   type PreviewChecksReport,
 } from '../../src/lib/findings.js';
 
-/**
- * The pieces of the fix PR's preview test (fix-pr-runs-the-verify-block): the
- * verify block in the fix issue, the PR comment and the status line, the
- * preview wait, and the write that posts the comment once and drafts the PR.
- */
-
 const SITE = 'mattpyle-com';
 const SITE_REPO = 'mattpyle/mattpyle.com-website';
 const PR_NUMBER = 7;
@@ -66,10 +60,6 @@ const report = (results: PreviewCheckRow[] | null, note: string | null = null): 
   note,
 });
 
-// ---------------------------------------------------------------------------
-// The verify block in the fix issue
-// ---------------------------------------------------------------------------
-
 const BLOCK = [
   'verify:',
   '  # the claim, in the past tense',
@@ -97,7 +87,6 @@ test('the fix issue carries the finding\'s verify block verbatim, under a headin
   assert.ok(body.includes(['```yaml', BLOCK, '```'].join('\n')), 'the block in a fence, byte for byte');
   assert.match(body, /on this PR's Vercel preview before the merge, and on production after it/);
   assert.match(body, /search your tree for the path of every needle/);
-  // The marker is still last, and the Verdict line is where it was.
   assert.ok(body.trimEnd().endsWith(fixIssueMarker(SITE, DEFECT_KEY)));
   const lines = body.split('\n');
   assert.equal(lines[8], 'Verdict: approved.');
@@ -107,7 +96,6 @@ test('the fix issue carries the finding\'s verify block verbatim, under a headin
 test('the block ends at the next top-level key of the frontmatter', () => {
   const text = findingWith([BLOCK, 'links:', '  comment: https://example.com/c/1'].join('\n'));
   assert.equal(verifyBlockSource(text), BLOCK);
-  // A sequence at the key's own indent belongs to it.
   const flat = findingWith(['verify:', '- url: "https://www.mattpyle.com/"', '  kind: status', '  expect: 200', 'priority: low'].join('\n'));
   assert.equal(verifyBlockSource(flat), ['verify:', '- url: "https://www.mattpyle.com/"', '  kind: status', '  expect: 200'].join('\n'));
 });
@@ -119,10 +107,6 @@ test('a finding with no verify block, or an empty one, gets the issue it always 
   assert.equal(fixIssueBody(SITE, DEFECT_KEY, findingWith('verify: []'), 'Approved.'), plain);
   assert.equal(fixIssueBody(SITE, DEFECT_KEY, findingWith('verify: [] # unmeasurable'), 'Approved.'), plain);
 });
-
-// ---------------------------------------------------------------------------
-// The comment and the status line
-// ---------------------------------------------------------------------------
 
 test('the comment lists each check with its expected and measured value, and says a failure drafts the PR', () => {
   const comment = previewChecksComment(report([PASS, FAIL]));
@@ -155,10 +139,6 @@ test('the status line is one line for each outcome', () => {
   );
   assert.equal(previewResultLine(report(null, 'the build failed')), 'unmeasured: the build failed');
 });
-
-// ---------------------------------------------------------------------------
-// The write
-// ---------------------------------------------------------------------------
 
 test('a failing check posts one comment and drafts the PR; a retry posts nothing more and leaves the draft', async () => {
   const gh = stage();
@@ -205,10 +185,6 @@ test('a PR already a draft is left a draft and the call still succeeds', async (
   assert.ok(!gh.calls.includes('POST /graphql'));
 });
 
-// ---------------------------------------------------------------------------
-// The retest (STW-587): the comment's later shapes, the draft rule, the push
-// ---------------------------------------------------------------------------
-
 test('a failure names the three routes with the finding key; a closed PR is said to be left alone', () => {
   const comment = previewChecksComment(report([FAIL]), { key: DEFECT_KEY, draft: { kind: 'drafted' } });
   assert.match(comment, /1\. The fix is wrong: comment `@claude` on this PR with what to change\. Steward tests the new commit by itself\./);
@@ -239,7 +215,6 @@ test('a later pass says what happened to the draft, and lists each earlier resul
     /still a draft: mattpyle made it one, not Steward, so Steward leaves it\./,
   );
   assert.match(previewChecksComment(report([PASS]), { draft: { kind: 'kept', by: null } }), /still a draft, and Steward cannot tell who made it one/);
-  // An unmeasured retest keeps the history too.
   assert.match(previewChecksComment(report(null, 'the build failed'), { earlier }), /not measured\.\*\* the build failed[\s\S]*Earlier tests of this PR/);
 });
 
@@ -296,10 +271,6 @@ test('the merge wait ends with pushed only when asked, and only for another head
   gh.pulls[0].mergeSha = 'merge-7';
   assert.equal((await awaitFixPrMerge(PR, { retestAfter: 'abcdef1234567' })).state, 'merged', 'a merge beats a new head');
 });
-
-// ---------------------------------------------------------------------------
-// The preview wait
-// ---------------------------------------------------------------------------
 
 async function rejectsWith(promise: Promise<unknown>, type: string, nonRetryable: boolean): Promise<void> {
   let caught: unknown;

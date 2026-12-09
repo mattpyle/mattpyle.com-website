@@ -17,12 +17,6 @@ import {
 } from '../../src/lib/credential-rotate-deps.js';
 import { run } from '../../src/lib/proc.js';
 
-/**
- * The parsers and file edits behind `steward credential rotate`, and the one
- * change to `proc.ts` it needs. Fake secrets are built at run time (gitleaks
- * scans full history).
- */
-
 const fresh = () => randomBytes(20).toString('hex');
 
 test('parseTcldKey reads the three id spellings Temporal documents, and the token', () => {

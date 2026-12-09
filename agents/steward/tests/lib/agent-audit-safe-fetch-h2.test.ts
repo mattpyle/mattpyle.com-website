@@ -8,21 +8,12 @@ import type { AddressInfo, Socket } from 'node:net';
 import { BlockedTargetError, SafeFetcher } from '../../src/lib/agent-audit/safe-fetch.js';
 import { selfSignedCert } from '../helpers/self-signed-cert.js';
 
-/**
- * The pinned connection over HTTP/2. `agent-audit-safe-fetch.test.ts` holds the
- * same pin over plain HTTP, where HTTP/2 is never negotiated.
- *
- * The servers also accept HTTP/1.1, so a client that does not offer HTTP/2 gets
- * an answer and fails on the recorded protocol rather than on the handshake.
- */
-
 const HOST = 'rebind.test';
 const VETTED = '127.0.0.2';
 const REBOUND = '127.0.0.1';
 
 const { key, cert } = selfSignedCert(HOST);
 
-// Trust is added to this test process only: each test file runs in its own.
 const trusted = tls.getCACertificates('default');
 before(() => tls.setDefaultCACertificates([...trusted, cert]));
 after(() => tls.setDefaultCACertificates(trusted));
@@ -34,7 +25,6 @@ interface H2Mock {
   close: () => Promise<void>;
 }
 
-/** Answers `/start` with a redirect to `/moved`, and every other path with `name`. */
 async function h2Server(host: string, port: number, name: string): Promise<H2Mock> {
   const sockets = new Set<Socket>();
   const requests: H2Mock['requests'] = [];
@@ -74,11 +64,6 @@ async function h2Server(host: string, port: number, name: string): Promise<H2Moc
   };
 }
 
-/**
- * Two servers on one port and two loopback addresses, with one certificate, so
- * that only the pin decides which of them a request can reach. The second bind
- * can lose the port to another process, so it retries.
- */
 async function h2Pair(t: TestContext): Promise<{ port: number; vetted: H2Mock; rebound: H2Mock }> {
   for (let attempt = 0; ; attempt++) {
     const vetted = await h2Server(VETTED, 0, 'vetted');
@@ -96,10 +81,6 @@ async function h2Pair(t: TestContext): Promise<{ port: number; vetted: H2Mock; r
   }
 }
 
-/**
- * The vetting lookup answers `VETTED`. The lookup an unpinned connect would make
- * answers `REBOUND`, a private address. Returns the second one's mock.
- */
 function rebindDns(t: TestContext) {
   t.mock.method(dns, 'lookup', async () => [{ address: VETTED, family: 4 }]);
   return t.mock.method(dnsCallback, 'lookup', ((

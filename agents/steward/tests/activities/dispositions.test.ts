@@ -31,8 +31,6 @@ function cspellPass(findings: Finding[]): PassResult {
 
 test('only cspell unknown-word findings are recognised', () => {
   assert.equal(unknownWordOf(unknownFinding('Kimi')), 'Kimi');
-  // The "did you mean" shape is a known misspelling, not an unknown word — it
-  // already carries a suggestion and needs no disposition.
   const known = { ...unknownFinding('x'), message: '"utilising" — did you mean "utilizing"?' };
   assert.equal(unknownWordOf(known as Finding), null);
 });
@@ -44,8 +42,6 @@ test('a capitalised token mid-sentence leans proper noun', () => {
 });
 
 test('a capital explained by sentence position does NOT lean proper noun', () => {
-  // The whole signal is a capital the position does not account for. At the
-  // start of a sentence it accounts for itself, so this must fall through.
   const text = 'The agent replied.\n\nKimi handled the tool call correctly.';
   assert.equal(fallbackDisposition('Kimi', text).disposition, 'typo');
 });
@@ -59,8 +55,6 @@ test('a lowercase unknown word leans typo', () => {
 });
 
 test('the editorial pass overrides the deterministic fallback', () => {
-  // Position alone would call this a typo; the pass has read the post and knows
-  // better. That precedence is the point of asking it.
   const text = 'Kimi handled the tool call.';
   const passes = annotateDispositions(
     [cspellPass([unknownFinding('Kimi')])],
@@ -85,8 +79,6 @@ test('non-cspell passes are untouched', () => {
 });
 
 test('an unreadable post degrades to typo rather than losing the finding', () => {
-  // Synthesis passes empty text when the file cannot be read. The finding must
-  // still be there, and must not be nudged toward a dictionary add.
   const [out] = annotateDispositions([cspellPass([unknownFinding('Kimi')])], '', []);
   assert.match(out.findings[0].message, /likely typo/);
 });

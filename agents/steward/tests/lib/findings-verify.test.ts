@@ -17,8 +17,6 @@ import {
 import { parseFrontmatter } from '../../src/lib/frontmatter.js';
 import { DEFECT_KEY, FIXING_FINDING, FIX_PR } from '../helpers/finding-fixtures.js';
 
-/** The verifier's pure rules: the ID, the gate, the two statuses and the edit that writes a result. */
-
 const AT = '2026-10-13T04:12:33.527Z';
 const FIXING = FIXING_FINDING;
 
@@ -194,7 +192,6 @@ test('a measured result drops an earlier resolved_by, and a measured resolved ne
   assert.equal(parseFrontmatter(reopened).data.resolved_by, undefined);
   assert.equal(reopened.match(/^resolved_by:/gm), null);
   assert.equal(setFindingVerification(FIXING, verification('resolved', [ROWS[0]])).match(/^resolved_by:/gm), null);
-  // The same deploy result twice is one line, not two.
   const again = setFindingVerification(deployed, { ...verification('resolved', []), deploy: DEPLOY });
   assert.equal(again, deployed);
 });

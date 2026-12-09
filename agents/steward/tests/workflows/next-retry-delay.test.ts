@@ -8,13 +8,6 @@ import { Worker } from '@temporalio/worker';
 import { rateLimitFailure } from '../../src/lib/github.js';
 import { bounded, createTestEnv } from '../helpers/test-env.js';
 
-/**
- * A `RateLimited` failure carries `nextRetryDelay`, and GitHub's wait can be far
- * longer than a policy's `maximumInterval`. This shows the time-skipping test
- * server waits the delay the failure asks for and does not cut it to that
- * interval.
- */
-
 let env: TestWorkflowEnvironment;
 
 beforeEach(async () => {

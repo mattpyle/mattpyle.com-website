@@ -1,24 +1,4 @@
 #!/usr/bin/env node
-/**
- * Downloads the pinned Vale binary into `agents/steward/bin/` (gitignored).
- *
- * Vale is a single Go binary and deliberately not an npm package (spec §8.3), so
- * acquisition is ours to do. Three things this script is careful about:
- *
- * 1. **The version is pinned and the checksum is verified.** Vale emits `block`-
- *    adjacent editorial findings; silently upgrading the linter underneath a
- *    tuned `.vale.ini` would change verdicts with no diff to explain them.
- * 2. **The upstream repo moved.** Vale now lives at `vale-cli/vale`, not
- *    `errata-ai/vale`. The old org still resolves via redirect today; pinning the
- *    current one means we do not depend on that redirect surviving.
- * 3. **Asset names are not `<os>_<arch>`.** The spec anticipated
- *    `windows_amd64`; the real assets are `Windows_64-bit.zip`,
- *    `Linux_64-bit.tar.gz`, `macOS_arm64.tar.gz`, and so on. The mapping below is
- *    transcribed from the actual v3.15.1 release rather than constructed.
- *
- * Windows ships a zip, every other platform a tar.gz — handled separately
- * because Node has no built-in zip reader and `tar` is not on PATH on Windows.
- */
 import { createHash } from 'node:crypto';
 import fs from 'node:fs/promises';
 import { createWriteStream } from 'node:fs';
@@ -33,10 +13,6 @@ const execFileAsync = promisify(execFile);
 
 export const VALE_VERSION = '3.15.1';
 
-/**
- * SHA-256 of each release asset, from
- * https://github.com/vale-cli/vale/releases/download/v3.15.1/vale_3.15.1_checksums.txt
- */
 const ASSETS = {
   'win32-x64': {
     file: `vale_${VALE_VERSION}_Windows_64-bit.zip`,
@@ -91,10 +67,6 @@ async function sha256File(file) {
   return hash.digest('hex');
 }
 
-/**
- * Windows has no `tar` guarantee and Node has no zip reader, so shell out to
- * PowerShell's Expand-Archive. Elsewhere, `tar` is universally present.
- */
 async function extract(archive, destDir) {
   if (archive.endsWith('.zip')) {
     await execFileAsync(

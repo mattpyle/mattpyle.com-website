@@ -16,12 +16,6 @@ import {
 import { SafeFetcher } from '../../src/lib/agent-audit/safe-fetch.js';
 import { describeKeyPair, runKeysGenerate } from '../../src/lib/signing-keys-cli.js';
 
-/**
- * Steward's outbound signatures. Every key in this file is generated when the test runs and
- * dropped when it ends; the real key in `.env` is blanked by tests/helpers/no-real-credentials.ts
- * before any of this loads.
- */
-
 test('the headers follow the draft profile', () => {
   const { privateJwk } = generateSigningKey();
   const signer = signerFromJwk(privateJwk);
@@ -35,12 +29,10 @@ test('the headers follow the draft profile', () => {
   assert.ok(headers['signature-input'].includes(`;keyid="${signer.keyid}";alg="ed25519";`));
   assert.ok(headers['signature-input'].endsWith(';tag="web-bot-auth"'));
   assert.match(headers.signature, /^sig1=:[A-Za-z0-9+/]{86}==:$/);
-  // A fresh nonce each time, so two identical requests never carry one reusable value.
   assert.notEqual(signer.headersFor(new URL('https://example.com/'), 'GET', now).signature, headers.signature);
 });
 
 test('the keyid is the RFC 8037 thumbprint', () => {
-  // RFC 8037 appendix A.3: the thumbprint of the appendix A.1 public key.
   assert.equal(jwkThumbprint('11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo'), 'kPrK_qmxVWaYVA9wwBF6Iuo3vVzz7TxHCTwXBygrS4k');
   const { privateJwk, publicJwk } = generateSigningKey();
   assert.equal(signerFromJwk(privateJwk).keyid, jwkThumbprint(publicJwk.x));
@@ -54,7 +46,6 @@ test('no key, or a key that will not parse, is an unsigned fetcher and never a t
   assert.equal(signerFromEnv({ [SIGNING_KEY_ENV]: JSON.stringify({ kty: 'RSA' }) }), null);
   const { privateJwk } = generateSigningKey();
   assert.ok(signerFromEnv({ [SIGNING_KEY_ENV]: JSON.stringify(privateJwk) }));
-  // The test environment has the real key blanked, so the default fetcher signs nothing.
   assert.equal(new SafeFetcher().signer, null);
 });
 
@@ -85,8 +76,6 @@ test('the fetcher signs every hop, each for its own host and path', async () => 
       ['/start', '/end'],
     );
 
-    // Each hop's signature checks out over that hop's own authority and path. The site's suite
-    // (tests/steward-signing.test.mjs) checks the same signer through the site's verifier.
     const publicKey = createPublicKey({ key: { ...publicJwk }, format: 'jwk' });
     for (const { url, headers } of seen) {
       assert.ok(headers.signature && headers['signature-input'] && headers['signature-agent'], url);
@@ -135,7 +124,6 @@ test('keys generate prints both halves, writes nothing, and the private half sig
   const text = describeKeyPair(pair);
   assert.ok(text.some((line) => line.startsWith(`${SIGNING_KEY_ENV}={`)));
   assert.ok(text.some((line) => line.includes('src/data/steward-signing-keys.json')));
-  // The public line carries no private member.
   const publicLine = text.find((line) => line.startsWith('{') && line.includes('"kid"'));
   assert.ok(publicLine && !publicLine.includes('"d"'));
 });

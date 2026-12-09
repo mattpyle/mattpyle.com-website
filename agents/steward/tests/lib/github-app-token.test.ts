@@ -23,14 +23,6 @@ import {
   type FakeAppCredentials,
 } from '../helpers/fake-github-app.js';
 
-/**
- * The GitHub App token provider in `lib/github.ts`: the JWT it signs, the
- * installation it resolves, the token it caches and the 401 it recovers from.
- *
- * Every key here is generated at run time (`helpers/fake-github-app.ts`), never
- * written into a file: the gitleaks job scans full history.
- */
-
 const realFetch = globalThis.fetch;
 let app: FakeAppCredentials | undefined;
 
@@ -40,7 +32,6 @@ afterEach(() => {
   app = undefined;
 });
 
-/** A fake app in the environment, with `fetch` serving the app routes and `inner` answering the rest. */
 function withApp(inner: typeof fetch = (async () => new Response('{}', { status: 200 })) as typeof fetch): FakeAppCredentials {
   app = installFakeAppCredentials();
   globalThis.fetch = app.wrap(inner);
@@ -172,7 +163,6 @@ const TWO_INSTALLATIONS = [
   { id: 22, app_slug: 'steward-test', account: { login: 'other-org' } },
 ];
 
-/** A fake app whose installation list is `installations`, with every other call served as usual. */
 function withInstallations(installations: unknown[]): void {
   app = installFakeAppCredentials();
   globalThis.fetch = (async () => json(200, installations)) as typeof fetch;
@@ -192,7 +182,6 @@ test('two installations and no override stop with an AuthError that lists them a
   assert.match(err.message, /Set STEWARD_GITHUB_APP_INSTALLATION_ID to the one that owns both repositories/);
 });
 
-/** Runs `body` with the installation override set, and unsets it after. */
 async function withOverride(value: string, body: () => Promise<void>): Promise<void> {
   process.env.STEWARD_GITHUB_APP_INSTALLATION_ID = value;
   try {
@@ -267,10 +256,6 @@ test('one missing variable is named, and the message does not include the other 
   assert.match(err.message, /^STEWARD_GITHUB_APP_ID is not set/);
   assert.ok(!err.message.includes(testPrivateKeyBase64()));
 });
-
-// ---------------------------------------------------------------------------
-// The hosted worker's boot
-// ---------------------------------------------------------------------------
 
 test('boot resolves the installation and the ready line names the app and installation', async () => {
   withApp();

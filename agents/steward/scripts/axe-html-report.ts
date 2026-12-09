@@ -1,25 +1,3 @@
-/**
- * Runs axe over a generated `audit-url` HTML report.
- *
- * `npm run check:html-report -w @mattpyle/steward`
- *
- * The report claims to be accessible, and an agent-readiness report that fails
- * an accessibility scan argues against its own tool. This is the check behind
- * that claim, and it is a script rather than a test on purpose: it launches a
- * browser, and the Steward suite is plain `node --test` with no browser and no
- * network in it. Keeping this out of `npm test` keeps that property true.
- *
- * The runner is `runAxe` from `lib/audit-engine.ts` — the same one the audit
- * itself calls, and the same one behind /scorecard, so a violation here means
- * what a violation there means.
- *
- * The fixture is built to be worse than a real report: every status, every
- * severity, pass and fail and error tiles side by side, evidence of every shape,
- * and long text. A clean run against a site that passed everything would exercise
- * about half of the markup.
- *
- * With an argument, scans that file instead: `... -- path/to/report.html`.
- */
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -137,11 +115,6 @@ const CHECKS: CheckResult[] = [
     observed: 'not measured — the browser did not produce a result: connect ECONNREFUSED 127.0.0.1:9222',
     evidence: [{ note: 'connect ECONNREFUSED 127.0.0.1:9222' }],
   },
-  // An error that still carries a number, which puts the third tile state on the
-  // page. `deep.ts` does not emit this combination — a tier that reached no
-  // verdict attaches no metric — but the renderer styles `status-error` on a
-  // tile, and a state nothing renders is a state nothing scans. The schema
-  // allows it, so a newer check may yet produce it.
   {
     id: 'lighthouse-best-practices',
     title: 'Lighthouse best-practices clears 90 on the sampled pages',
@@ -168,8 +141,6 @@ const CHECKS: CheckResult[] = [
       { url: 'https://example.com/', note: 'axe-core 4.12.1: 3 violation(s) — color-contrast (serious) × 2, image-alt (critical) × 1' },
     ],
   },
-  // Out of the enums the renderer knows, which is a shape the schema allows and
-  // a newer auditor could write.
   {
     id: 'future-check',
     title: 'A check from a newer version of the tool',
@@ -183,7 +154,6 @@ const CHECKS: CheckResult[] = [
 
 const FIXTURE: AuditResult = {
   schemaVersion: 2,
-  // The real constants, so the fixture report is scanned with the header a real one carries.
   tool: { name: TOOL_NAME, version: TOOL_VERSION, userAgent: AUDIT_USER_AGENT },
   target: { input: 'example.com', origin: 'https://example.com' },
   startedAt: '2026-08-11T19:00:00.000Z',

@@ -127,7 +127,6 @@ test('the shim loads nothing from node_modules, which a failed npm ci may have e
   }
 });
 
-// Built at run time: the reference text holds no real item name.
 const REF = ['op:', '', 'Steward', 'DUMMY', 'credential'].join('/');
 
 test('envFileHasReference finds a reference value and ignores comments, plain values and key text', () => {

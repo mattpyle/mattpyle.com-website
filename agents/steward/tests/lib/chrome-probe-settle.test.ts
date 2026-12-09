@@ -5,21 +5,6 @@ import type { AddressInfo } from 'node:net';
 import { openChromeProbe, settleExpression, DEFAULT_SETTLE } from '../../src/lib/chrome-probe.js';
 import { runChecks, type VerifyCheck } from '../../src/lib/verify-checks.js';
 
-/**
- * The settle rule, in a real Chrome: a `selector` check measures an element
- * that appears two seconds after the load event, the way temporal.io's
- * consent banner does.
- *
- * Opt-in (`STEWARD_CHROME_TESTS=1`), like `agent-audit-deep-chrome.test.ts`.
- * CI sets the flag on a pull request that touches `chrome-probe.ts`. Run it
- * locally from `agents/steward`:
- *
- *   $env:STEWARD_CHROME_TESTS = '1'; node --import tsx --import ./tests/helpers/no-real-credentials.ts --test tests/lib/chrome-probe-settle.test.ts
- *
- * The second test is the probe that the first can fail: with no settle wait,
- * the same check measures before the element exists.
- */
-
 const ENABLED = process.env.STEWARD_CHROME_TESTS === '1';
 
 const LATE_PAGE = `<!doctype html><html><head><title>late</title></head><body><main>page</main>

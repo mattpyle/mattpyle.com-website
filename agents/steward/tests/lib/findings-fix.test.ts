@@ -14,8 +14,6 @@ import {
 import { parseFrontmatter } from '../../src/lib/frontmatter.js';
 import { DEFECT_FINDING, DEFECT_KEY, OPPORTUNITY_FINDING } from '../helpers/finding-fixtures.js';
 
-/** The fixer's pure rules: its names, what it reads out of a finding, what it refuses, and its two line edits. */
-
 const data = (text: string) => parseFrontmatter(text).data as Record<string, unknown>;
 
 test('the fixer has its own workflow ID, handoff path and branch prefix', () => {
@@ -31,7 +29,6 @@ test('a defect is read as its line, its evidence, its cause and its measure', ()
     parsed.evidence.map((b) => b.label),
     ['URL', 'Viewport and appearance', 'What they did', 'What happened', 'Expected', 'Artifact'],
   );
-  // Argus hard-wraps; a wrapped bullet is one line here.
   assert.equal(
     parsed.cause,
     '`agents/steward/src/workflows/scorecard-audit.ts` line 558, `buildCommentary()` formats every non-passing gate as `${m.name}: ${m.value}/${m.maximum} (${m.status})` and never uses `m.description`.',
@@ -60,7 +57,6 @@ test('the fixer takes an approved defect with a cause and a measure, and names w
   assert.match(fixRefusal(data(DEFECT_FINDING), { ...defect, measure: null }) ?? '', /no "How to measure"/);
 });
 
-/** The first real case: one link to add on one page, filed with a verify check on that page. */
 const ONE_PAGE = [
   '---',
   'key: study-uncited--changelog-entry',
@@ -92,7 +88,6 @@ const ONE_PAGE = [
   '',
 ].join('\n');
 
-/** The same finding with its verify block cut and its "What would serve them" replaced. */
 const withoutVerify = (serve: string) =>
   ONE_PAGE.replace(/verify:\n(  .*\n)+/, '').replace(/^Link the study.*$/m, serve);
 
@@ -149,14 +144,11 @@ test('an opportunity whose checks name a page and agents.md passes the gate', ()
 
 interface TestCheck {
   url: string | string[];
-  /** Default `text`, expecting `contains: "og:image"`. */
   kind?: string;
-  /** The `expect` lines under the check, already indented by six spaces. Default the `og:image` needle. */
   expect?: string[];
   extra?: string[];
 }
 
-/** A finding file whose verify block is the given checks. */
 function withChecks(...checks: (string | string[] | TestCheck)[]): string {
   const lines: string[] = ['---', 'key: share-card--steward', 'status: approved', 'kind: opportunity', 'verdict_reason: "approve"', 'verify:'];
   for (const raw of checks) {

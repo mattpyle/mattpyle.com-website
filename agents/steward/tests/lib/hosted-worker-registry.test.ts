@@ -19,26 +19,6 @@ import {
 } from '../../src/config.js';
 import { hostedRegistry } from '../../src/hosted-registry.js';
 
-/**
- * The hosted container runs six workers, and `src/hosted-registry.ts` is the
- * one list of what each of them is: its queue, its activities, whether it
- * carries the workflow bundle, and its cap. `worker-hosted.ts` builds its
- * `Worker.create` calls from that list and declares nothing of its own, so these
- * tests build the same list the container boots from. A wrong map wired to a
- * queue fails here by queue name.
- *
- * The entry point itself cannot be imported: it calls `main()` at module scope,
- * which connects to Temporal and refuses to start without a GitHub App credential. That
- * is why the registry is its own module. Nothing here reads `worker-hosted.ts`
- * as text, so nothing here cares how an object is spelled or in what order it
- * is declared.
- *
- * The caps are asserted against the constants too. The audit queue's one is a
- * correctness rule about Lighthouse; the fast queue's four is a throughput
- * choice for a public, synchronous tool. Swapping them would be a silent
- * regression in both directions at once, so the pair is asserted together.
- */
-
 const SRC = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'src');
 
 const AUDIT_ACTIVITIES = [
@@ -101,7 +81,6 @@ const FINDINGS_ACTIVITIES = [
   'fixBaseCheck',
 ];
 
-/** The registry entry for a queue, found by name so a test names the queue it is about. */
 function entryFor(taskQueue: string) {
   const entry = hostedRegistry().find((each) => each.taskQueue === taskQueue);
   assert.ok(entry, `the hosted registry has no entry for ${taskQueue}`);
@@ -110,11 +89,6 @@ function entryFor(taskQueue: string) {
 
 const names = (taskQueue: string) => Object.keys(entryFor(taskQueue).activities);
 
-/**
- * Every `proxyActivities` call in a workflow source: the activity names its
- * `Pick` names, and the queue it schedules on, resolved through the file's own
- * `const QUEUE_… = '…'` (determinism rule 9 duplicates the names there).
- */
 async function proxiesIn(file: string): Promise<{ activities: string[]; queue: string }[]> {
   const source = await fs.readFile(path.join(SRC, 'workflows', file), 'utf8');
   const constants = new Map([...source.matchAll(/const (QUEUE_\w+) = '([^']+)';/g)].map((m) => [m[1], m[2]]));
@@ -125,7 +99,6 @@ async function proxiesIn(file: string): Promise<{ activities: string[]; queue: s
   });
 }
 
-/** Each proxy's activities are registered on the queue it names, and `runFindingChecks` is on the checks queue. */
 function assertProxiesServed(file: string, proxies: { activities: string[]; queue: string }[]) {
   for (const proxy of proxies) {
     const registered = names(proxy.queue);
@@ -203,9 +176,7 @@ test('the fix queue registers fixWork alone, one at a time; Publish runs on stew
     assert.ok(!('fixWork' in entry.activities), `${entry.taskQueue} must not run a fix`);
   }
   assert.ok(names(QUEUE_FINDINGS).includes('fixPublish'));
-  // The base check (STW-763) reads GitHub only: steward-findings, and no other queue.
   assert.deepEqual(hostedRegistry().filter((entry) => 'fixBaseCheck' in entry.activities).map((entry) => entry.taskQueue), [QUEUE_FINDINGS]);
-  // Determinism rule 9: the workflow duplicates both queue names.
   const workflow = await fs.readFile(path.join(SRC, 'workflows', 'fix-attempt.ts'), 'utf8');
   assert.match(workflow, new RegExp(`const QUEUE_FIX = '${QUEUE_FIX}';`));
   assert.match(workflow, new RegExp(`const QUEUE_FINDINGS = '${QUEUE_FINDINGS}';`));
@@ -218,7 +189,6 @@ test('the fix queue registers fixWork alone, one at a time; Publish runs on stew
   assert.ok(BROWSER_ACTIVITY_TYPES.has('fixWork'), "the agent's npm run look launches Chromium, so Work arms the recycle");
 });
 
-/** Every `.ts` file under `src/`, as a path relative to it with forward slashes. */
 async function sourceFiles(dir = SRC): Promise<string[]> {
   const out: string[] = [];
   for (const entry of await fs.readdir(dir, { withFileTypes: true })) {
@@ -239,7 +209,6 @@ test('only Work runs as fixer: sudo and the fixer argv are reached from the fix 
   assert.deepEqual(await reaching(/'sudo'/), ['activities/fix-attempt.ts'], 'one file starts sudo');
   assert.deepEqual(await reaching(/\bfixerArgv\(/), ['activities/fix-attempt.ts', 'lib/fix-attempt.ts']);
   assert.deepEqual(await reaching(/\b(runAsFixer|cleanUpFixer)\b/),['activities/fix-attempt.ts', 'worker-hosted.ts'], 'the worker calls the startup cleanup, nothing else');
-  // In the activity file, only Work and the cleanup touch fixer: Publish is GitHub API calls.
   const activity = await fs.readFile(path.join(SRC, 'activities', 'fix-attempt.ts'), 'utf8');
   const publish = activity.slice(activity.indexOf('export async function fixPublish'));
   assert.doesNotMatch(publish, /fixer|sudo|claude/i);
@@ -264,14 +233,12 @@ test('every runFindingChecks proxy in the findings workflows schedules on the ch
     counts[file] = proxies.length;
     for (const proxy of proxies) assert.equal(proxy.queue, QUEUE_FINDINGS_CHECKS, `${file}: a check on ${proxy.queue} holds a slot a verdict write needs`);
   }
-  // The preview test and the verdict measurement; the verify's fast and slow phase; the recheck.
   assert.deepEqual(counts, { 'finding.ts': 2, 'verify-finding.ts': 2, 'recheck-findings.ts': 1 });
 });
 
 test('the watch queue registers watchFinding alone, the queue the workflow names, and the recycle policy counts it', async () => {
   assert.deepEqual(names(QUEUE_FINDINGS_WATCH), ['watchFinding']);
   assert.ok(!names(QUEUE_FINDINGS).includes('watchFinding'), 'a watch attempt on steward-findings would hold a verdict write\'s slot');
-  // Determinism rule 9: the workflow duplicates the queue name; a typo there would schedule onto a queue nobody polls.
   const workflow = await fs.readFile(path.join(SRC, 'workflows', 'finding.ts'), 'utf8');
   assert.match(workflow, new RegExp(`const QUEUE_FINDINGS_WATCH = '${QUEUE_FINDINGS_WATCH}';`));
   const { BROWSER_ACTIVITY_TYPES } = await import('../../src/lib/recycle-policy.js');
@@ -280,8 +247,6 @@ test('the watch queue registers watchFinding alone, the queue the workflow names
 
 test('each queue registers exactly its own activities, by name', () => {
   assert.deepEqual(names(QUEUE_AUDIT).sort(), [...AUDIT_ACTIVITIES].sort(), `${QUEUE_AUDIT}: the audit and scorecard activities`);
-  // The list is the contract with the queue: anything in it becomes work the public MCP endpoint
-  // can dispatch onto this container with no workflow in between.
   assert.deepEqual(names(QUEUE_AUDIT_FAST), ['auditSiteFast'], `${QUEUE_AUDIT_FAST}: the fast audit and nothing else`);
   assert.deepEqual(
     names(QUEUE_FINDINGS).sort(),
@@ -320,7 +285,6 @@ test('every activity the verifier schedules is registered on the queue its proxy
   const proxied = [...verifier.matchAll(/Pick<typeof activities, ([^>]*)>/g)].flatMap((m) =>
     [...m[1].matchAll(/'(\w+)'/g)].map((name) => name[1]),
   );
-  // Each activity twice since STW-653: the fast phase's stub and the slow phase's.
   assert.deepEqual([...new Set(proxied)].sort(), [
     'readFinding',
     'readFixPr',

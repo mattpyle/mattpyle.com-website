@@ -7,12 +7,6 @@ import { openFixerPr, type OpenFixerPrInput } from '../../src/activities/fixer.j
 import { parseFrontmatter } from '../../src/lib/frontmatter.js';
 import { DEFECT_FINDING, DEFECT_HANDOFF, DEFECT_KEY } from '../helpers/finding-fixtures.js';
 
-/**
- * The fixer's two GitHub activities against the fake: the write back to the
- * finding (the same two-writer contract as the verdict write, design decision
- * 19) and the PR, a draft when the run was incomplete.
- */
-
 const REPO = 'mattpyle/argus';
 const FINDING = `sites/mattpyle-com/findings/${DEFECT_KEY}.md`;
 const INDEX = 'sites/mattpyle-com/findings/INDEX.md';
@@ -77,7 +71,6 @@ test('a concurrent push between read and write is retryable, and the retry lands
   const realFetch = globalThis.fetch;
   const pushed = DEFECT_FINDING.replace('last_run: 2026-09-28T0730Z', 'last_run: 2026-10-10T0830Z');
   let pushedOnce = false;
-  // Argus pushes to the finding right after the activity reads it, once.
   globalThis.fetch = (async (req: any, init?: RequestInit) => {
     const res = await realFetch(req, init);
     const url = String(typeof req === 'string' ? req : req.url);
@@ -121,8 +114,6 @@ test('a missing finding file is a non-retryable failure', async () => {
     return true;
   });
 });
-
-// --- openFixerPr -------------------------------------------------------------
 
 function prInput(overrides: Partial<OpenFixerPrInput> = {}): OpenFixerPrInput {
   return {

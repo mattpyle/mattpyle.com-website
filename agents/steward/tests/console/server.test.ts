@@ -11,12 +11,6 @@ import {
 } from '../../src/lib/finding-verdict.js';
 import type { FindingsModel } from '../../src/console/findings-model.js';
 
-/**
- * The console's guards over real sockets, with no Temporal and no GitHub: the
- * page loader returns an empty model, and the verdict sender records what it
- * was asked. A refused request must never reach the sender.
- */
-
 const MODEL: FindingsModel = {
   generatedAt: '2026-10-31T12:00:00.000Z',
   repo: 'test/argus',
@@ -69,7 +63,6 @@ before(async () => {
     behindMaster: true,
     spawnReplacement: (port) => {
       spawned.push(port);
-      // The listener is still open when the replacement starts.
       events.push('spawn');
     },
     exitProcess: () => events.push('exit'),
@@ -266,13 +259,11 @@ test('the page, its stylesheet, its script and its icons are served with their t
   assert.match(csp, /connect-src 'self'/);
   assert.match(csp, /img-src 'self'/);
   assert.doesNotMatch(csp, /unsafe-inline|unsafe-eval/);
-  // Nothing inline: one stylesheet and one script, both from the console's own paths.
   assert.match(page.body, /<link rel="stylesheet" href="\/findings\.css">/);
   assert.match(page.body, /<script src="\/findings\.js" defer><\/script>/);
   assert.match(page.body, /<link rel="icon" href="\/icons\/steward-console\.svg" type="image\/svg\+xml">/);
   assert.doesNotMatch(page.body, /<style|<script>| style="| on[a-z]+="/i);
   assert.match(page.body, /data-time-zone="America\/Vancouver"/);
-  // The phase-one script is gone.
   assert.equal((await consoleRequest({ port: server.port, path: '/console.js' })).status, 404);
   assert.equal((await consoleRequest({ port: server.port, path: '/favicon.svg' })).status, 404);
 });
@@ -315,7 +306,6 @@ test('an unexpected failure on an API route answers a fixed sentence and logs th
   }
   assert.equal(lines.length, 1);
   assert.match(String(lines[0].at(-1)), /boom: secret detail/);
-  // A refusal still passes its own message through.
   const refused = await consoleRequest({ port: server.port, path: '/api/findings', method: 'POST' });
   assert.equal(refused.status, 405);
   assert.match(JSON.parse(refused.body).error, /GET only/);
@@ -358,6 +348,5 @@ test('POST /api/restart refuses GET, a foreign Origin, a missing Origin and a mi
   assert.equal((await restart({ method: 'POST', origin: origin(), json: { token: 'wrong' } })).status, 403);
   assert.deepEqual(spawned, []);
   assert.deepEqual(events, []);
-  // The console is still up.
   assert.equal((await consoleRequest({ port: server.port, path: '/api/findings' })).status, 200);
 });

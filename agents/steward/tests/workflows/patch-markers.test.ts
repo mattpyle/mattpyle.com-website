@@ -83,6 +83,40 @@ test('each README row names the constant and the workflow file that export its i
   }
 });
 
+const STEWARD = fileURLToPath(new URL('../../', import.meta.url));
+const UNREPLAYED = 'None: no fixture holds this marker';
+
+function escapeRegExp(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function lifecycleGuards(): { id: string; file: string; names: string[] }[] {
+  const section = fs.readFileSync(README, 'utf8').split('\n## Patch markers\n')[1].split('\n## ')[0];
+  return section
+    .split('\n')
+    .filter((line) => line.startsWith('| `'))
+    .map((line) => ({ id: line.match(/^\| `([^`]+)`/)![1], held: line.split(' | ')[3] }))
+    .filter(({ held }) => held.startsWith(UNREPLAYED))
+    .map(({ id, held }) => {
+      const file = held.match(/`(tests\/workflows\/[^`]+\.test\.ts)`/);
+      assert.ok(file, `the row for ${id} names the lifecycle test file that guards it`);
+      return { id, file: file[1], names: [...held.matchAll(/"([^"]+)"/g)].map((match) => match[1]) };
+    });
+}
+
+test('each lifecycle test a marker row quotes is declared once in the test file the row names', () => {
+  const guards = lifecycleGuards();
+  assert.ok(guards.length > 0, 'some rows name a lifecycle test instead of a fixture');
+  for (const { id, file, names } of guards) {
+    assert.ok(names.length > 0, `the row for ${id} quotes at least one test name`);
+    const source = fs.readFileSync(path.join(STEWARD, file), 'utf8');
+    for (const name of names) {
+      const declared = source.match(new RegExp(`\\b(?:it|test)(?:\\.\\w+)?\\(\\s*['"\`]${escapeRegExp(name)}['"\`]`, 'g')) ?? [];
+      assert.equal(declared.length, 1, `the row for ${id} quotes "${name}", declared ${declared.length} times in ${file}`);
+    }
+  }
+});
+
 test('no patch id appears twice, in the README table or among the exported markers', async () => {
   assert.deepEqual(duplicates(tableMarkers().map((marker) => marker.id)), [], 'ids with two README rows');
   assert.deepEqual(duplicates((await exportedMarkers()).map((marker) => marker.id)), [], 'ids exported by two constants');

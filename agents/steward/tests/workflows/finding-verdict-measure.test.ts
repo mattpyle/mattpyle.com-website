@@ -23,16 +23,6 @@ import type { VerifyCheck } from '../../src/lib/verify-checks.js';
 import { DEFECT_FINDING, DEFECT_KEY, ORIGIN } from '../helpers/finding-fixtures.js';
 import { settings } from '../helpers/verdict-measure.js';
 
-/**
- * The measurement at the approved verdict (STW-589), on the real
- * `findingWorkflow` with every activity mocked. Each test scripts what
- * production answers and what the write does, then reads where the run went:
- * on to the fix as before, resolved with no fix, or held at `waiting-fix`.
- *
- * A server per test, for the reason `finding-lifecycle.test.ts` gives. No test
- * here waits on a timer: the run is read through the plain client.
- */
-
 const FINDINGS = 'steward-findings';
 const SITE = 'mattpyle-com';
 const CHECK: VerifyCheck = { url: `${ORIGIN}/llms.txt`, kind: 'status', expect: 200 } as VerifyCheck;
@@ -52,9 +42,7 @@ afterEach(async () => {
 
 interface Scene {
   checks?: VerifyCheck[];
-  /** What production answers; a throw is production not answering. */
   production?: () => Promise<VerificationRow[]>;
-  /** What the write does; a throw is a refusal. */
   write?: (input: WriteFindingVerdictMeasureInput) => Promise<{ commitSha: string | null }>;
   autoFix?: boolean;
 }
@@ -80,11 +68,8 @@ function mocks(scene: Scene) {
       writes.push(input);
       return scene.write ? scene.write(input) : { commitSha: 'm1' };
     },
-    // The stop point before the measurement and the decision after it (STW-645).
     readFindingSettings: async () => (note('readFindingSettings'), settings({ autoFix: scene.autoFix ?? false })),
     requestFixSlot: async () => (note('requestFixSlot'), { paths: [], dispatched: false }),
-    // The fix child (STW-762) never gets past its base check in these tests: CI has no result for
-    // master, so the run sits at `fixing` with its child named.
     fixBaseCheck: async () => {
       if (Context.current().info.attempt === 1) note('fixBaseCheck');
       throw ApplicationFailure.retryable('no result for master yet', 'BaseNotKnown');
@@ -116,11 +101,6 @@ async function until(handle: WorkflowHandle, done: (state: FindingState) => bool
   throw new Error(`the run did not reach ${what}`);
 }
 
-/**
- * Until the fix child has called its base check. The run names its child just
- * before the start, so a test that stops at `fixWorkflowId` alone can end the run
- * before the child's first activity.
- */
 async function untilChildStarted(called: string[]): Promise<void> {
   const deadline = Date.now() + 30_000;
   while (!called.includes('fixBaseCheck')) {
@@ -129,7 +109,6 @@ async function untilChildStarted(called: string[]): Promise<void> {
   }
 }
 
-/** Until the run has started its one-day timer at the fix wait: its decision at the verdict is made. */
 async function untilDailyTimer(handle: WorkflowHandle): Promise<void> {
   const deadline = Date.now() + 30_000;
   for (;;) {
@@ -186,7 +165,6 @@ test('a failing check is written as the before, and the fix goes on as before', 
   assert.deepEqual(writes[0]?.measure.rows, [ROW(false)]);
   assert.equal(writes[0]?.verification, undefined, 'nothing is resolved');
   assert.equal(writes[0]?.measure.workflowId, `finding/${SITE}/${DEFECT_KEY}-a`);
-  // Measured once, after the verdict write and the stop point, and before the decision read and the slot.
   assert.deepEqual(called.slice(0, 7), [
     'writeFindingVerdict',
     'readFindingSettings',
@@ -264,7 +242,6 @@ test('a finding moved while it was measured opens no fix: the run holds at waiti
     `${DEFECT_KEY}-e`,
     async (handle) => {
       const state = await until(handle, (s) => s.step === 'waiting-fix', 'waiting-fix');
-      // The wait has read its settings and decided: it sleeps a day only once no attempt starts.
       await untilDailyTimer(handle);
       const after: FindingState = await handle.query(findingStateQuery);
       await handle.terminate('test over');
@@ -310,7 +287,6 @@ test('every check passing but the resolve write failing opens no fix: the run ho
     `${DEFECT_KEY}-g`,
     async (handle) => {
       await until(handle, (s) => s.step === 'waiting-fix', 'waiting-fix');
-      // The wait has read its settings and decided: it sleeps a day only once no attempt starts.
       await untilDailyTimer(handle);
       const after: FindingState = await handle.query(findingStateQuery);
       await handle.terminate('test over');

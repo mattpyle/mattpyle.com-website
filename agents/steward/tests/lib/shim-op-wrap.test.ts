@@ -6,23 +6,6 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
-/**
- * The `steward` launcher under `op run`, end to end, with a STAND-IN for `op`.
- *
- * What this exercises: the real `scripts/steward.mjs` and `shim-decision.mjs`, copied into
- * a scratch tree with a stub CLI, read that tree's `.env`, find `op` on PATH, put only the
- * reference lines whose key the shell has not set into the child's environment, run the
- * stub CLI as `op run -- <node> <tsx> <cli> <args>` (no `--env-file`, so a shell value wins),
- * pass the exit code through, and print a clear message when `op` is missing.
- *
- * What it does NOT exercise: the real 1Password CLI. The stand-in is node itself, renamed
- * `op` (or a shell script off Windows), that swaps any environment variable holding
- * the dummy reference for a dummy value, as `op run` does for references in the environment. Real `op` approval prompts, masking, Ctrl+C and TTY handling stay unproven here;
- * those are the live proof after the merge.
- *
- * The reference text and its value are built at run time (gitleaks scans full history).
- */
-
 const here = path.dirname(fileURLToPath(import.meta.url));
 const scripts = path.resolve(here, '..', '..', 'scripts');
 const win = process.platform === 'win32';
@@ -38,7 +21,6 @@ function scratchTree(envText: string | null, withOp: boolean) {
   for (const f of ['steward.mjs', 'shim-decision.mjs', 'node-modules-holders.mjs']) {
     fs.copyFileSync(path.join(scripts, f), path.join(pkg, 'scripts', f));
   }
-  // The stub "tsx" runs the stub CLI; the stub CLI reports what it received.
   fs.writeFileSync(
     path.join(root, 'node_modules', 'tsx', 'dist', 'cli.mjs'),
     "await import(new URL('file:///' + process.argv[2].replace(/\\\\/g, '/')).href);\n",
@@ -83,7 +65,6 @@ function scratchTree(envText: string | null, withOp: boolean) {
       ].join('\n'),
     );
     if (win) {
-      // node.exe renamed op.exe; NODE_OPTIONS preloads the resolver, which exits before node reads "run" as a script.
       fs.copyFileSync(process.execPath, path.join(bin, 'op.exe'));
     } else {
       fs.writeFileSync(path.join(bin, 'op'), `#!/bin/sh\nexec "${process.execPath}" "${resolver}" "$@"\n`, { mode: 0o755 });
@@ -99,7 +80,6 @@ function runShim(tree: ReturnType<typeof scratchTree>, args: string[], extra: No
     encoding: 'utf8',
     env: {
       ...process.env,
-      // The scratch bin first; node's own directory last, so a stray real `op` cannot win.
       PATH: [tree.bin, nodeDir].join(path.delimiter),
       FAKE_OP_REF: 'op://',
       FAKE_OP_VALUE: VALUE,
@@ -116,7 +96,6 @@ test('a reference line with no shell value reaches op run and the CLI sees the r
   try {
     const r = runShim(tree, ['inbox', '--flag']);
     assert.equal(r.status, 0, r.stderr);
-    // There is no --env-file: that would give the file precedence over the shell.
     assert.deepEqual(r.opArgs, ['run', '--']);
     assert.match(r.stdout, /cli-args=\["inbox","--flag"\]/);
     assert.ok(r.stdout.includes(`cli-dummy=${VALUE}`), 'the CLI saw the resolved value');

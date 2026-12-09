@@ -1,10 +1,3 @@
-/**
- * The fix log entry's two activities (STW-710) against the fake GitHub, with an
- * injected model: what the draft reads and from where, the draft that makes no
- * model call when the entry is on the branch, the commit's three outcomes, and
- * what the draft returns when its reviewer still objects (STW-752): the removed
- * sentences, or a withheld entry, and never a comment on the pull request. No network.
- */
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, test } from 'node:test';
 import { installFakeGitHub, type FakeGitHub } from '../helpers/fake-github.js';
@@ -19,7 +12,6 @@ const SITE_REPO = 'mattpyle/mattpyle.com-website';
 const PR = `https://github.com/${SITE_REPO}/pull/900`;
 const BRANCH = 'claude/issue-77-about';
 const OTHER = 'claude/issue-78-other';
-/** A fix attempt's branch (STW-756): its open pull request holds an entry too. */
 const ATTEMPT = 'steward/fix-attempt/mattpyle-com/a-key/2026-12-05T091200Z';
 const FINDING_PATH = 'sites/mattpyle-com/findings/synthetic-mp-950.md';
 const ENTRY_PATH = 'src/content/fixes/mp-950.md';
@@ -42,7 +34,6 @@ beforeEach(async () => {
   await ensureBranch('main', 'seed', SITE_REPO);
   gh.push('main', FINDING_PATH, findingText('MP-950', { status: 'fixing', verified: false }), 'the finding');
   await ensureBranch(BRANCH, 'seed', SITE_REPO);
-  // The fixer's own copy of the brief: the draft must never read it.
   gh.push(BRANCH, BRIEF_PATH, '# A brief the fixer wrote', 'the fixer edits the brief');
   await ensureBranch(OTHER, 'seed', SITE_REPO);
   gh.push(OTHER, 'src/content/fixes/mp-2.md', entry('MP-2', 'Another open fix'), 'another fix with its entry');
@@ -60,11 +51,6 @@ afterEach(() => {
   Object.assign(PR_HEAD_SETTLE, settle);
 });
 
-/**
- * The pulls API as GitHub served it on 2026-11-27: the fake's PR head follows the
- * branch's last ref update, except for the first `stale` reads after it, which still
- * show the head before. Returns the reads of the PR made after the ref moved.
- */
 function lagPrHead(stale: number): { reads: number } {
   const seen = { reads: 0 };
   const realFetch = globalThis.fetch;
@@ -81,7 +67,6 @@ function lagPrHead(stale: number): { reads: number } {
   return seen;
 }
 
-// The finding key is joined at run time: as one literal beside `key:`, the gitleaks job reads it as an API key.
 const draftInput = { repo: 'mattpyle/argus', findingPath: FINDING_PATH, key: ['synthetic', 'mp', '950'].join('-'), prUrl: PR };
 
 test('the draft reads the brief from master and the titles from master and every other open fix branch', async () => {
@@ -102,14 +87,12 @@ test('the draft reads the brief from master and the titles from master and every
 });
 
 test("the spell check's configuration is read from master, never from the PR branch", async () => {
-  // The fixer's own dictionary admits the word.
   gh.push(BRANCH, 'cspell.shared.yaml', `${SPELLING_FILES['cspell.shared.yaml']}  - unpassed\n`, 'the fixer adds a word');
   const model = scriptedModel([reply({ ...GOOD, story: 'Six were unpassed.' }), reply(GOOD)]);
   const out = await draftFixLogEntryWith(draftInput, { send: model.send, review: acceptingReviewer().send });
   assert.equal(out.state === 'drafted' && out.attempts, 2);
 });
 
-/** An entry that lists these PRs in `changes`, as the writer writes it. */
 const listing = (title: string, ...numbers: number[]) =>
   `---\nkey: MP-950\ntitle: ${title}\nslug: ${title.toLowerCase().replace(/ /g, '-')}\nstatus: fixed\nchanges:\n${numbers
     .map((n) => `  - number: ${n}\n    title: fix ${n}\n    opened: '2026-11-19T04:00:00Z'\n`)
@@ -217,7 +200,6 @@ test('a branch that moves while the commit is built is left alone', async () => 
   const realFetch = globalThis.fetch;
   globalThis.fetch = (async (input: any, init?: RequestInit) => {
     const url = String(input instanceof Request ? input.url : input);
-    // The fixer pushes after Steward read the head and before it moves the branch.
     if (init?.method === 'PATCH' && url.includes('/git/refs/heads/')) gh.push(BRANCH, 'src/pages/about.astro', 'a push', 'the fixer pushes');
     return realFetch(input, init);
   }) as typeof fetch;
@@ -229,8 +211,6 @@ test('a branch that moves while the commit is built is left alone', async () => 
     globalThis.fetch = realFetch;
   }
 });
-
-// ── The PR head after the commit (STW-710 follow-up) ─────────────────────────
 
 test('the commit waits until the PR shows it as head, so the merge wait does not read a stale head as a push', async () => {
   PR_HEAD_SETTLE.intervalMs = 0;

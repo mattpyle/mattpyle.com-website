@@ -12,14 +12,6 @@ import {
 import type { ScorecardRunRecord } from '../../src/lib/scorecard-aggregate.js';
 import { installFakeGitHub, type FakeGitHub } from '../helpers/fake-github.js';
 
-/**
- * `mergeScorecardPr` and `readScorecardPrChecks` against a fake GitHub.
- *
- * Every refusal the merge leg has is one test here: the activity decides from
- * GitHub at merge time, so each condition is proved by changing what GitHub says
- * and watching that the merge request is never sent.
- */
-
 const RUN: Omit<ScorecardRunRecord, 'id'> = {
   iso: '2026-11-10',
   timestamp: '2026-11-10T03:30:00-08:00',
@@ -86,10 +78,6 @@ test('an empty diff is refused as well', async () => {
   const outcome = await attempt();
   assert.equal(!outcome.merged && outcome.condition, 'extra-files');
 });
-
-// ---------------------------------------------------------------------------
-// The archive record in the run's pull request (STW-614)
-// ---------------------------------------------------------------------------
 
 const ARCHIVE = `${SCORECARD_ARCHIVE_REL}/2026-11-10.json`;
 const withArchive = () => mergeScorecardPr({ prNumber: number, branch, expectedHeadSha: sha, archivePath: ARCHIVE });
@@ -295,8 +283,6 @@ test('a run with no conclusion is pending, null or absent, whatever its status s
 });
 
 test('the check runs on the head of pull request 895, as GitHub reported them, read passing', () => {
-  // `gh api repos/<repo>/commits/c1cb312ee44a7910cfb82797429d0f1b3b820762/check-runs`, read 2026-12-06:
-  // 21 runs. "Secret scan (full history)" (run 144861767972) read in_progress with success, 20 hours after it finished.
   const done = (name: string, conclusion: string) => ({ name, status: 'completed', conclusion });
   const runs = [
     done('delete-branch', 'skipped'),

@@ -29,13 +29,6 @@ import {
 } from '../../src/lib/handoff-generator.js';
 import { DEFECT_FINDING, DEFECT_HANDOFF, DEFECT_KEY, MAPPED_HANDOFF, ORIGIN } from '../helpers/finding-fixtures.js';
 
-/**
- * The verifier's checks: the block's rules, then each of the six kinds run
- * against a mock origin. The four fetch kinds make real requests to it. The
- * two browser kinds run through a probe that answers for the page, since the
- * suite launches no browser; `chrome-probe.ts` is the real one.
- */
-
 const FEED = '<rss><channel><link>https://www.mattpyle.com/changelog/</link><item><link>https://www.mattpyle.com/changelog/a/</link></item></channel></rss>';
 
 let server: http.Server;
@@ -77,7 +70,6 @@ after(async () => {
   await new Promise((resolve) => server.close(resolve));
 });
 
-/** A probe that answers each expression from a table, and records what it was asked. */
 function fakeProbe(answers: (url: string, expression: string) => unknown) {
   const asked: { url: string; expression: string }[] = [];
   const sizes: Viewport[] = [];
@@ -112,10 +104,6 @@ async function run(checks: VerifyCheck[], probe: Pick<CheckRunner, 'openProbe'> 
 }
 
 const check = (path: string, kind: VerifyCheck['kind'], expect: unknown): VerifyCheck => ({ url: `${origin}${path}`, kind, expect });
-
-// ---------------------------------------------------------------------------
-// The block
-// ---------------------------------------------------------------------------
 
 const GOOD: VerifyCheck[] = [
   { url: `${ORIGIN}/steward.md`, kind: 'text', expect: { count: 0, of: 'data-astro-cid' } },
@@ -157,7 +145,6 @@ test('a block is refused for an unknown kind, a URL off the production origin, o
   refused([{ url: `${ORIGIN}/`, kind: 'text', expect: { contains: 'a', count: 1 } }], /none of/);
   refused([{ url: `${ORIGIN}/`, kind: 'js', expect: { expression: 'document.title' } }], /not \{expression, equals\}/);
   refused([{ url: `${ORIGIN}/`, kind: 'status', expect: 200, command: 'curl' }], /not \{url, kind, expect\}/);
-  // One bad check refuses the whole block, the good check beside it included.
   refused([...GOOD, { url: 'https://example.com/', kind: 'status', expect: 200 }], /verify check 3/);
   refused(Array.from({ length: 13 }, () => GOOD[0]), /13 checks, over 12/);
 });
@@ -168,7 +155,6 @@ test('a selector or js check may name a viewport, and keeps it', () => {
     { url: `${ORIGIN}/`, kind: 'selector', expect: { selector: '.nav-more', count: 1 }, viewport: '1280x800' },
   ];
   assert.deepEqual(validateVerifyBlock(phone, ORIGIN), { checks: phone, problems: [] });
-  // As Argus writes it: an unquoted value in YAML is a string too.
   const { raw } = parseVerifyReply(`verify:\n  - url: "${ORIGIN}/"\n    kind: "js"\n    expect: {expression: "innerWidth", equals: 390}\n    viewport: 390x844\n`);
   assert.equal(validateVerifyBlock(raw, ORIGIN).checks[0].viewport, '390x844');
   assert.ok(!('viewport' in validateVerifyBlock(GOOD, ORIGIN).checks[1]), 'a check with none gets none');
@@ -194,7 +180,6 @@ test('a text or markdown check may name the status it expects, and keeps it', ()
     { url: [`${ORIGIN}/a/`, `${ORIGIN}/b/`], kind: 'markdown', expect: { contains: 'x' }, status: 410 },
   ];
   assert.deepEqual(validateVerifyBlock(errors, ORIGIN), { checks: errors, problems: [] });
-  // As Argus writes it: a bare number in YAML is a number.
   const { raw } = parseVerifyReply(`verify:
   - url: "${ORIGIN}/x/"
     kind: "text"
@@ -221,7 +206,6 @@ test('a status on any other kind is refused, and so is one that is not an HTTP s
     const result = validateVerifyBlock([{ url: `${ORIGIN}/`, kind: 'text', expect: { contains: 'x' }, status }], ORIGIN);
     assert.match(result.problems.join('; '), /verify check 1 \(text\): status .* is not an HTTP status code, 100 to 599/, String(status));
   }
-  // A status and a viewport never ride together: a viewport belongs to the browser kinds.
   const both = validateVerifyBlock([{ url: `${ORIGIN}/`, kind: 'text', expect: { contains: 'x' }, status: 404, viewport: '390x844' }], ORIGIN);
   assert.match(both.problems.join('; '), /is not \{url, kind, expect\}/);
 });
@@ -250,7 +234,6 @@ test('a status, header, text or markdown check may name a list of URLs, and keep
     { url: Array.from({ length: 20 }, (_, i) => `${ORIGIN}/writing/${i}/`), kind: 'status', expect: 200 },
   ];
   assert.deepEqual(validateVerifyBlock(lists, ORIGIN), { checks: lists, problems: [] });
-  // As Argus writes it: a YAML list under `url`.
   const yaml = ['verify:', '  - url:', ...PAGES.map((url) => `      - "${url}"`), '    kind: "header"', '    expect: {name: "link", contains: "text/markdown"}'].join('\n');
   assert.deepEqual(validateVerifyBlock(parseVerifyReply(yaml).raw, ORIGIN).checks, [lists[0]]);
 });
@@ -312,7 +295,6 @@ test('a coverage map is admitted when every surface has checks or a reason and e
     { surface: 'the A2A answer', reason: 'A2A is a POST; no check kind sends one' },
   ];
   assert.deepEqual(validateVerifyCoverage(map, 2), { coverage: map, problems: [] });
-  // An empty block maps every surface to a reason.
   assert.deepEqual(validateVerifyCoverage([map[2]], 0).problems, []);
 });
 
@@ -322,21 +304,17 @@ test('a coverage map is refused for each way it can leave the rules', () => {
     assert.match(problems.join('; '), pattern);
     assert.deepEqual(coverage, [], 'a refused map holds no entry');
   };
-  // No coverage at all.
   refused(undefined, 1, /there is no coverage map/);
   refused(null, 1, /there is no coverage map/);
   refused({ surface: '/llms.txt', checks: [1] }, 1, /coverage is not a list/);
   refused([], 0, /coverage names no surface/);
-  // An entry with both, or neither, of checks and reason.
   refused([{ surface: '/llms.txt', checks: [1], reason: 'also this' }], 1, /entry 1 \(\/llms\.txt\) has both checks and a reason/);
   refused([{ surface: '/llms.txt', checks: [1] }, { surface: '/agents.md' }], 1, /entry 2 \(\/agents\.md\) has neither checks nor a reason/);
   refused([{ checks: [1] }], 1, /entry 1 has no surface/);
   refused([{ surface: '/llms.txt', checks: [] }], 0, /not a non-empty list/);
-  // A check number the block does not have.
   refused([{ surface: '/llms.txt', checks: [1, 3] }], 2, /names check 3, which the block does not have/);
   refused([{ surface: '/llms.txt', checks: [0] }], 1, /names check 0, which the block does not have/);
   refused([{ surface: '/llms.txt', checks: ['1'] }], 1, /names check 1, which the block does not have/);
-  // A check no entry names.
   refused([{ surface: '/llms.txt', checks: [1] }, { surface: 'A2A', reason: 'a POST' }], 3, /check 2, 3 is named by no coverage entry/);
 });
 
@@ -374,7 +352,6 @@ test('validateHandoff admits a good block and refuses a bad or a missing one', (
     /not the production origin/,
   );
   assert.match(problems(DEFECT_HANDOFF.replace('---\nverify: []\n---\n\n', '')), /no "verify" list/);
-  // The good block refused against another site's origin: the origin is an argument, not a constant.
   assert.match(validateHandoff(good, DEFECT_KEY, 'https://temporal.io').join('; '), /not the production origin/);
 });
 
@@ -394,7 +371,6 @@ test('a block is written into a handoff that has none, and reads back as the sam
   assert.ok(written.indexOf('verify_coverage:') > written.indexOf('verify:'), 'the map sits after the block');
   assert.deepEqual(validateHandoff(written, DEFECT_KEY, ORIGIN), []);
   assert.equal(withVerifyBlock(written, GOOD, map), written, 'writing the same block twice changes nothing');
-  // A block written again without a map drops the old one, whose numbers it no longer matches.
   assert.equal(readHandoffVerify(withVerifyBlock(written, [GOOD[0]])).coveragePresent, false);
 });
 
@@ -471,7 +447,6 @@ test('the guide teaches the retro check: a js expression that sets the attribute
   assert.match(guide, /fails on an empty match/);
   assert.match(guide, /a state a visitor has to set up cannot be a check, the retro appearance aside/);
 
-  // The worked example in the rule is itself a block the validator admits.
   const example = /`expect: (\{expression: "\(\(\) => \{ document[^`]*\})`/.exec(guide)?.[1];
   assert.ok(example, 'the rule carries an example expect');
   assert.match(example, /cells\.length > 0 && /);
@@ -480,10 +455,6 @@ test('the guide teaches the retro check: a js expression that sets the attribute
   assert.deepEqual(admitted.problems, []);
   assert.equal((admitted.checks[0].expect as { equals: unknown }).equals, true);
 });
-
-// ---------------------------------------------------------------------------
-// The six kinds
-// ---------------------------------------------------------------------------
 
 test('status: the code of a GET that follows no redirect', async () => {
   const rows = await run([check('/audit/', 'status', 200), check('/old/', 'status', 308), check('/nowhere/', 'status', 200)]);
@@ -581,7 +552,6 @@ test('selector: a count, a text and an attribute, each as one expression in the 
   assert.equal(rows[3].expected, '"footer nav" has aria-label="Social links"');
   assert.equal(rows[3].measured, '"Footer"');
   assert.equal(rows[4].measured, 'no element matches');
-  // The selector rides as a JSON string: its quotes cannot close the call.
   assert.equal(probe.asked[4].expression.includes('document.querySelector("nav[aria-label=\\"Social links\\"]")'), true);
   assert.deepEqual(probe.counts(), { opened: 1, closed: 1 }, 'one browser for the block, closed at the end');
 });
@@ -647,14 +617,12 @@ test('a list check fails when any URL fails, and its row names each failed URL w
   assert.deepEqual(rows[1].url, urls, 'the row carries the list as written');
   assert.equal(rows[2].url, `${origin}/audit/`, 'a single-URL row keeps its string');
   assert.equal(rows[2].measured, 'status 200');
-  // One URL that cannot be measured stops the block, as a single check does.
   await assert.rejects(run([{ url: [`${origin}/audit/`, `${origin}/down/`], kind: 'text', expect: { contains: 'x' } }]), CheckUnavailable);
 });
 
 test('a check that cannot be measured throws, and is never a failed row', async () => {
   await assert.rejects(run([check('/down/', 'text', { count: 0, of: 'x' })]), CheckUnavailable);
   await assert.rejects(run([{ url: 'http://127.0.0.1:1/', kind: 'status', expect: 200 }]), CheckUnavailable);
-  // A status check that expects the 5xx is a measurement.
   assert.equal((await run([check('/down/', 'status', 503)]))[0].pass, true);
 
   const probe = fakeProbe(() => {
@@ -663,8 +631,6 @@ test('a check that cannot be measured throws, and is never a failed row', async 
   await assert.rejects(run([check('/', 'js', { expression: 'nope(', equals: 1 })], probe.runner), CheckBroken);
   assert.deepEqual(probe.counts(), { opened: 1, closed: 1 }, 'the browser is closed on a throw too');
 });
-
-// The hosts a site declares (STW-543): `site.hosts` in its Argus config.yaml.
 
 const SITE = 'https://temporal.io';
 const HOSTS = ['temporal.io', 'docs.temporal.io', 'learn.temporal.io', 'trust.temporal.io'];

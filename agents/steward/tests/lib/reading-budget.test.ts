@@ -9,19 +9,10 @@ import {
   renderAgentText,
 } from '../../src/lib/agent-audit/reading-budget.js';
 
-/**
- * The reading budget against pages built here, never fetched: a page whose
- * header is most of what an agent reads, a page that is nothing but content, and
- * a page too short to fill the window. The exact rule is the module's docblock;
- * these pin the arithmetic and the rendering it depends on.
- */
-
-/** A paragraph of `words` words, about six characters each. */
 function prose(words: number): string {
   return Array.from({ length: words }, (_, i) => `word${i % 10}`).join(' ');
 }
 
-/** A navigation block of `n` links, the shape a mega-menu renders to. */
 function navigation(n: number): string {
   return `<nav>${Array.from({ length: n }, (_, i) => `<a href="/section-${i}/page/">Section ${i}</a>`).join(' ')}</nav>`;
 }
@@ -37,8 +28,6 @@ test('heavy chrome: a header of sixty links takes most of the window', () => {
   assert.equal(text.region, 'main');
   assert.ok(text.total > READING_BUDGET_CHARS, 'the page is longer than the window');
   assert.equal(text.measured, READING_BUDGET_CHARS);
-  // Sixty links of about 35 rendered characters each come before the first word
-  // of content, so the content starts a long way into the window.
   assert.ok(text.contentStart !== null && text.contentStart > 1500, `content starts at ${text.contentStart}`);
   assert.ok(text.share < 80, `share ${text.share}`);
   assert.ok(text.share > 50, `share ${text.share}`);
@@ -62,7 +51,6 @@ test('a short page is measured over its whole length, and says so', () => {
   assert.ok(text.total < READING_BUDGET_CHARS);
   assert.equal(text.measured, text.total);
   assert.match(describeFigure(text), /of all \d+ characters \(the whole page, shorter than 8,000\)/);
-  // The home link is `[Home](/)` plus a line break: eleven characters of chrome.
   assert.equal(text.content, text.total - 10);
 });
 
@@ -99,9 +87,6 @@ test('rendering: links keep their URL, images their alt text, and the head is go
 });
 
 test('rendering: a comment or script that only appears once its inner one is removed is still removed', () => {
-  // `<!-<!---->-` loses its inner comment and the pieces spell `<!--`, so a
-  // single pass leaves an opener behind. The strip repeats until nothing
-  // changes, and an opener with no close runs to the end of the document.
   const nested = page(`<main><p>Before</p><!-<!---->-<p>Hidden</p>--><p>After</p></main>`);
   const text = renderAgentText(nested).text;
   assert.equal(text.includes('<!--'), false, text);
@@ -110,8 +95,6 @@ test('rendering: a comment or script that only appears once its inner one is rem
   const unclosed = renderAgentText(page(`<main><p>Shown</p><!-- never closed <p>Gone</p></main>`)).text;
   assert.equal(unclosed, 'Shown');
 
-  // The inner pair goes first and the pieces spell a second script element,
-  // which the next pass removes; the paragraph after it is ordinary content.
   const script = page(`<main><p>Shown</p><scr<script></script>ipt>var x = 1;</script><p>Also shown</p></main>`);
   const stripped = renderAgentText(script).text;
   assert.equal(stripped.includes('var x'), false, stripped);

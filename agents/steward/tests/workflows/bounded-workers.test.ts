@@ -4,29 +4,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-/**
- * Every `runUntil` in the suite takes `bounded(...)` from
- * `tests/helpers/test-env.ts`, or a helper that calls it.
- *
- * Why: `Worker.runUntil` shuts its worker down only when its own promise
- * settles. A worker started inside another worker's bounded promise is not
- * stopped by that outer bound. On CI on 2026-11-11 and 2026-11-13 one such
- * worker outlived its test, `env.teardown()` threw "Cannot close connection
- * while Workers hold a reference to it", and the orphaned worker kept the
- * test file's process alive until the job hit its 15-minute limit (STW-593).
- * `--test-timeout` fails the test but cannot end the process.
- *
- * `scripts/select-steward-tests.mjs` names this test in `DIRECTORY_READERS`
- * for `tests/`, so a change to any test file runs it.
- */
-
 const TESTS = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
-/**
- * `bounded(`, or this file's `phase(`, which calls it. A chain such as
- * `light.runUntil(heavy.runUntil(bounded(fn())))` counts: the inner worker
- * settles when its bound fires, and the outer one settles with it.
- */
 const BOUNDING = /^(?:\w+\.runUntil\( ?)*(?:bounded|phase)\(/;
 
 function files(dir: string, out: string[] = []): string[] {

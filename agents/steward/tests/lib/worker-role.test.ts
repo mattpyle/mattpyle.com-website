@@ -12,12 +12,6 @@ import {
   parseWorkerRole,
 } from '../../src/worker-role.js';
 
-/**
- * STW-610: the public-audit role. Like the registry test, nothing here connects
- * to Temporal or needs a credential: the entry point cannot be imported, so the
- * role is a pure module and a registry, and these tests hold both.
- */
-
 const SRC = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'src');
 
 test('unset, empty and "default" are the default role; "public" is public', () => {

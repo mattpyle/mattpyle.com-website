@@ -15,16 +15,6 @@ import { findingWorkflowId, type FindingVerdict } from '../../src/lib/findings.j
 import { VERDICT_WRITE_FAILED, verdictSignal, verdictUpdate, type VerdictRecorded } from '../../src/workflows/finding.js';
 import { receivedVerdictsQuery, verdictStubBeforeUpdateWorkflow } from '../fixtures/workflows/verdict-stub.js';
 
-/**
- * `sendFindingVerdict` (STW-636): what it returns from the `record-verdict`
- * Update, and the sentence for each way the Update can fail. The handle is a
- * fake, so each case is one scripted answer and no test waits on a server.
- *
- * The last test is the exception. It runs a real server and a workflow with no
- * `record-verdict` handler, as a worker from before the Update serves a run,
- * to pin what the SDK does there and what the history holds afterwards.
- */
-
 const SITE = 'stub-site';
 const KEY = 'stub-finding--page';
 const REQUEST = { site: SITE, key: KEY, status: 'approved' as const, reason: 'Real.' };
@@ -55,7 +45,6 @@ function fakeClient(startUpdate: Start, status = 'RUNNING'): { client: VerdictCl
 const completes = (recorded: VerdictRecorded): Start => async () => ({ result: async () => recorded });
 const updateFailed = (message: string, type?: string) =>
   new WorkflowUpdateFailedError('Workflow Update failed', ApplicationFailure.nonRetryable(message, type));
-/** A refused Update, as the SDK hands it over: `startUpdate` resolves and `result()` throws. */
 const refuses = (message: string): Start => async () => ({
   result: async () => {
     throw updateFailed(message);
@@ -133,7 +122,6 @@ test('no open run: nothing is sent', async () => {
       /`steward finding fix` starts one/.test(err.message),
   );
   assert.deepEqual(closed.sent, []);
-  // The run closed between the look and the Update.
   const message = await refused(async () => {
     throw new WorkflowNotFoundError('gone', findingWorkflowId(SITE, KEY), undefined);
   }, 'no-run');
@@ -202,7 +190,6 @@ test('a run whose worker predates the handler: the SDK rejects the Update, the h
             taskQueue: 'verdict-before-update',
           });
 
-          // What the SDK does, unwrapped: `startUpdate` resolves, and `result()` throws the rejection.
           const update = await handle.startUpdate(verdictUpdate, { args: [SENT], waitForStage: 'ACCEPTED' });
           await assert.rejects(
             update.result(),
@@ -211,7 +198,6 @@ test('a run whose worker predates the handler: the SDK rejects the Update, the h
               (err.cause as Error).message === 'No registered handler for update: record-verdict',
           );
 
-          // What the caller reads.
           await assert.rejects(
             sendFindingVerdict(REQUEST, { client, now: () => NOW }),
             (err: unknown) => err instanceof FindingVerdictError && err.kind === 'old-worker',
@@ -220,7 +206,6 @@ test('a run whose worker predates the handler: the SDK rejects the Update, the h
           const types = ((await handle.fetchHistory()).events ?? []).map((event) =>
             Object.keys(event).find((k) => k.endsWith('EventAttributes')),
           );
-          // Two rejected Updates later, the history is the start and its one workflow task.
           assert.deepEqual(types, [
             'workflowExecutionStartedEventAttributes',
             'workflowTaskScheduledEventAttributes',
@@ -230,7 +215,6 @@ test('a run whose worker predates the handler: the SDK rejects the Update, the h
           assert.deepEqual(await handle.query(receivedVerdictsQuery), [], 'the run took no verdict');
           assert.equal((await handle.describe()).status.name, 'RUNNING');
 
-          // The path for such a run is still there.
           await handle.signal(verdictSignal, SENT);
           assert.deepEqual(await handle.query(receivedVerdictsQuery), [SENT]);
           await handle.terminate('test over');

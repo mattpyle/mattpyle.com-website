@@ -17,12 +17,6 @@ import {
   type WatchFindingInput,
 } from '../../src/activities/findings-watch.js';
 
-/**
- * `watchFinding` (stage 4) against the fake GitHub, with a fetch in
- * production's place: each of its outcomes, the daily window, the moved
- * branch retried inside the attempt, and the heartbeat over the whole body.
- */
-
 const REPO = 'mattpyle/argus';
 const SITE = 'temporal-io';
 const KEY = 'watch-test--sitewide';
@@ -37,7 +31,6 @@ const NOW = Date.UTC(2026, 10, 25, 8, 0, 0);
 
 const BLOCK = ['verify:', '  - url: https://temporal.io/pricing', '    kind: text', '    expect: {count: 0, of: "Contact sales"}'].join('\n');
 
-/** The defect fixture moved to temporal.io, with a block (or none) in its frontmatter. */
 function finding(block: string | null = BLOCK, over: (text: string) => string = (t) => t): string {
   const text = DEFECT_FINDING.replace(/^key: .*$/m, `key: ${KEY}`);
   const withBlock = block ? text.replace('references: []\n---', `references: []\n${block}\n---`) : text;
@@ -60,7 +53,6 @@ function seed(files: { config?: string | null; finding?: string | null } = {}): 
   return fake;
 }
 
-/** Production, answering every URL with this body. */
 function production(body: string): WatchFindingDeps['runner'] {
   return { fetch: (async () => new Response(body, { status: 200, headers: { 'content-type': 'text/html' } })) as typeof fetch };
 }
@@ -106,14 +98,10 @@ test('the daily window is 13:20 UTC plus a hashed offset of 0 to 20 minutes, at 
   assert.equal(watchOffsetSeconds(KEY), offset, 'the same key gets the same offset every day');
   assert.notEqual(watchOffsetSeconds('another--key'), offset);
   const window = Date.UTC(2026, 10, 25, 13, 20) + offset * 1000;
-  // Early in the day: today's window.
   assert.equal(NOW + watchRetryDelay(NOW, KEY), window);
-  // An attempt that ends inside the hour before its window waits for tomorrow's.
   const late = window - WATCH_MIN_GAP_MS + 1;
   assert.equal(late + watchRetryDelay(late, KEY), window + 24 * 60 * 60 * 1000);
-  // After the window: tomorrow's.
   assert.equal(window + 60_000 + watchRetryDelay(window + 60_000, KEY), window + 24 * 60 * 60 * 1000);
-  // Never more than a day and an hour away, which the policy's two-day maximum covers.
   for (let at = NOW; at < NOW + 2 * 86_400_000; at += 7 * 60_000) {
     const delay = watchRetryDelay(at, KEY);
     assert.ok(delay >= WATCH_MIN_GAP_MS && delay <= 25 * 60 * 60 * 1000, `delay ${delay} at ${new Date(at).toISOString()}`);
@@ -132,14 +120,12 @@ test('every check passes: the file, its Verification and its index line are reso
   assert.deepEqual(f.history('main'), ['seed', `watch ${KEY}: resolved (${WORKFLOW_ID})`]);
   assert.ok(heartbeats.includes(`watching ${KEY}`), 'the attempt heartbeats under its own name');
 
-  // A lost result: the next attempt reads the file this run resolved, and answers resolved again.
   const again = await run({ runner: production('<h1>Pricing</h1>') });
   assert.equal(again.outcome, 'resolved');
   assert.equal(f.history('main').length, 2, 'nothing written twice');
 });
 
 test('a check fails: live_on is written by a commit that names the run, and the attempt fails StillPresent, benign, until the window', async (t) => {
-  // The day is the one `runFindingChecks` stamps from the process clock, and it takes none as a dependency.
   mock.timers.enable({ apis: ['Date'], now: NOW });
   t.after(() => mock.timers.reset());
   const f = seed();

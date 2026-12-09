@@ -10,14 +10,6 @@ import { findingWorkflow, findingStateQuery } from '../../src/workflows/finding.
 import { readWatchRun } from '../../src/activities/findings-recheck.js';
 import type { WatchRun } from '../../src/lib/findings-recheck.js';
 
-/**
- * `readWatchRun` (STW-678) against a real dev server, on runs of the real
- * `findingWorkflow`: what the recheck is told about a run whose attempt waits,
- * one whose attempt never started, one with no attempt, and no run at all. A
- * dev server (`createLocalEnv`), because the time-skipping server reports a
- * waiting retry as started.
- */
-
 const FINDINGS = 'steward-findings';
 const WATCH = 'steward-findings-watch';
 const SITE = 'temporal-io';
@@ -72,7 +64,6 @@ test('a run is read by its ID: waiting, never started, not watching, closed and 
       (async () => {
         assert.deepEqual(await read(`finding/${SITE}/unknown`), { state: 'no run' });
 
-        // No watch worker yet: the first attempt is scheduled and never starts.
         const handle = await start('waits', true);
         while ((await handle.query(findingStateQuery)).step !== 'watching') await new Promise((r) => setTimeout(r, 50));
         const unstarted = await read(handle.workflowId);

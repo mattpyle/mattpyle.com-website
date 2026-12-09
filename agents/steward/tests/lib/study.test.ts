@@ -9,7 +9,6 @@ import {
 import type { StudyPiece, StudyRun } from '../../src/lib/study.js';
 import { TELL_CATEGORIES, type TellCategory } from '../../src/lib/tells.js';
 
-/** Strips ANSI colour codes so assertions can match on plain text. */
 function plain(s: string): string {
   return s.replace(/\x1b\[[0-9]+m/g, '');
 }
@@ -52,7 +51,6 @@ test('buildComparisonRows normalises tell counts per 100 words, not raw counts',
     runs: [run({ tellCounts: zeroCounts({ EM_DASH_DENSITY: 4 }) })],
   });
   const [row] = buildComparisonRows([p]);
-  // 4 hits over 200 words -> 2 per 100 words, not 4.
   assert.equal(row.tellsPer100?.EM_DASH_DENSITY, 2);
 });
 

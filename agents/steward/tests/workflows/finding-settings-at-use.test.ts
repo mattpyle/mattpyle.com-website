@@ -26,19 +26,6 @@ import type { FindingSettings } from '../../src/activities/findings.js';
 import type { FindingVerdict } from '../../src/lib/findings.js';
 import { DEFECT_FINDING, DEFECT_KEY, ORIGIN } from '../helpers/finding-fixtures.js';
 
-/**
- * Settings read when a finding run uses them (STW-645), on the real
- * `findingWorkflow` with mocked activities: the stop point, `auto_fix` and
- * the fixer's gate come from `readFindingSettings` at an approved verdict,
- * whatever the start input says, and a run parked at `waiting-fix` with no
- * issue reads them again once a day.
- *
- * Each test has its own time-skipping server and awaits at most one thing
- * through the time-skipping client, a `result()` or one `env.sleep`, for the
- * reason `finding-lifecycle.test.ts` gives. Everything else goes through the
- * plain `client`, in real time.
- */
-
 const FINDINGS = 'steward-findings';
 const SITE = 'mattpyle-com';
 const SITE_REPO = 'mattpyle/mattpyle.com-website';
@@ -59,16 +46,9 @@ afterEach(async () => {
 type Handle = WorkflowHandle<typeof findingWorkflow>;
 
 interface Scene {
-  /** What the settings read answers now. A test changes it while the run is parked. */
   now: FindingSettings;
-  /** How many reads fail first, retryably, as a rejected credential does. */
   failFirst?: number;
-  /**
-   * What the fix child's gate says on each attempt (STW-762): null accepts, a string refuses. The last
-   * entry repeats. Absent: every attempt is accepted.
-   */
   refusals?: (string | null)[];
-  /** The first merge poll answers closed unmerged: a person said no, and the run waits for a person. */
   closeOnce?: boolean;
 }
 
@@ -87,13 +67,11 @@ function mocks(scene: Scene) {
       }
       return scene.now;
     },
-    // The measurement at the verdict: a finding with no checks, recorded unmeasured.
     readFinding: async () => (note('readFinding'), { text: DEFECT_FINDING, sha: 'f1' }),
     readVerifyBlock: async () => (note('readVerifyBlock'), { handoff: null, hasBlock: false, checks: [], source: 'finding' as const }),
     writeFindingVerdictMeasure: async () => (note('writeFindingVerdictMeasure'), { commitSha: null }),
     readSiteAutoFix: async () => (note('readSiteAutoFix'), true),
     requestFixSlot: async () => (note('requestFixSlot'), { paths: [], dispatched: false }),
-    // The fix child (STW-762): its PR opens at once unless its gate refuses.
     ...fixChildActivities({
       prFor: () => PR,
       calls: called,
@@ -102,11 +80,9 @@ function mocks(scene: Scene) {
         return script[Math.min(n - 1, script.length - 1)] ?? null;
       },
     }),
-    // The park at `fix`, when the gate refuses.
     openFixNotice: async () => (note('openFixNotice'), { repo: SITE_REPO, number: 701, url: `https://github.com/${SITE_REPO}/issues/701`, reused: false }),
     writeFindingReturned: async () => (note('writeFindingReturned'), { findingCommitSha: null, indexCommitSha: null, commitSha: null }),
     writeFindingFix: async () => (note('writeFindingFix'), { findingCommitSha: null, indexCommitSha: null, commitSha: null }),
-    // A PR nobody merges: every poll answers "still open", quietly; with `closeOnce`, the first closes it.
     awaitFixPrMerge: async (prUrl: string) => {
       if (scene.closeOnce && merges++ === 0) return { prUrl, state: 'closed' as const, mergeSha: null, at: null };
       throw ApplicationFailure.create({ message: 'still open', type: 'FixPrOpen', nonRetryable: false, category: ApplicationFailureCategory.BENIGN });
@@ -130,7 +106,6 @@ function input(id: string, over: Partial<FindingWorkflowInput> = {}): FindingWor
   };
 }
 
-/** An input that holds identity only: what a start sends once the earlier fields are dropped. */
 function identityOnly(): FindingWorkflowInput {
   return {
     site: SITE,
@@ -163,7 +138,6 @@ async function run<T>(scene: Scene, body: (m: ReturnType<typeof mocks>, start: (
     activities: m.activities,
     taskQueue: FINDINGS,
   });
-  // The fix child's Work, on its own queue as the hosted container runs it.
   const fixWorker = await Worker.create({ connection: env.nativeConnection, activities: { fixWork: m.activities.fixWork }, taskQueue: QUEUE_FIX });
   const start = (id: string, args: FindingWorkflowInput = input(id)) =>
     client.workflow.start(findingWorkflow, { workflowId: `finding/${SITE}/at-use-${id}`, taskQueue: FINDINGS, args: [args] });
@@ -171,7 +145,6 @@ async function run<T>(scene: Scene, body: (m: ReturnType<typeof mocks>, start: (
   return { ...m, out };
 }
 
-/** The test's one time-skipping await when it is a result. */
 function skipResult(handle: { workflowId: string }) {
   return env.client.workflow.getHandle<typeof findingWorkflow>(handle.workflowId).result();
 }
@@ -198,7 +171,6 @@ test('a run started with waitsForPerson for an opportunity attempts its fix at t
   assert.equal(out.state.issueUrl, null, 'the child path opens no issue');
   assert.ok(out.state.fixWorkflowId, 'the run names its fix child');
   assert.equal(out.state.waitsForPerson, false);
-  // No `fix` signal, and no wait for one: the stop point, the measurement, the decision, the attempt.
   assert.deepEqual(called.slice(0, 7), [
     'readFindingSettings',
     'readFinding',
@@ -209,7 +181,6 @@ test('a run started with waitsForPerson for an opportunity attempts its fix at t
     'fixBaseCheck',
   ]);
   assert.ok(!called.includes('readSiteAutoFix'), 'the flag comes from the settings read');
-  // The settings marker stands in for the measure marker and the auto-fix marker.
   assert.ok(out.seen.some((list) => list.includes(SETTINGS_AT_USE_PATCH)));
   assert.ok(!out.seen.some((list) => list.includes('verdict-measure') || list.includes('fixer-auto-fix')));
 });
@@ -234,8 +205,6 @@ test('auto_fix turned on after the park: the daily re-read starts the attempt wi
   const { called, count, out } = await run(scene, async (m, start) => {
     const handle = await start('flag-later');
     await handle.signal(verdictSignal, APPROVE);
-    // The read is counted when the activity is called; `waitsForPerson` is set once its result is
-    // applied, and only then does the run start the one-day timer the sleep below must find.
     await until(
       handle,
       (s) => s.step === 'waiting-fix' && m.count('readFindingSettings') === 2 && s.waitsForPerson === false,
@@ -260,8 +229,6 @@ test('a parked run with no issue ends closed when its file is resolved or reject
   const { called, out } = await run(scene, async (m, start) => {
     const handle = await start('closed');
     await handle.signal(verdictSignal, APPROVE);
-    // The mock counts the read when the activity is called; the run sets `waitsForPerson` only once
-    // its result is applied, in a later workflow task. The wait covers the state it asserts.
     const parked = await until(
       handle,
       (s) => s.step === 'waiting-fix' && m.count('readFindingSettings') === 2 && s.waitsForPerson === true,
@@ -279,7 +246,6 @@ test('a parked run with no issue ends closed when its file is resolved or reject
 });
 
 test('a run whose child PR a person closed reads its file daily and is never re-attempted by the read', async () => {
-  // A person closed the child's PR unmerged: the run is back at waiting-fix, a person's to retry (STW-762).
   const scene: Scene = { now: settings({ autoFix: true }), closeOnce: true };
   const { count, out } = await run(scene, async (m, start) => {
     const handle = await start('has-issue');
@@ -287,7 +253,6 @@ test('a run whose child PR a person closed reads its file daily and is never re-
     await until(handle, (s) => s.step === 'waiting-fix' && s.fixAttempts === 1 && s.fixClosedUnmerged === true, 'waiting-fix after the close');
     const reads = m.count('readFindingSettings');
     const seen = await markers(handle);
-    // The file stays approved and the gate would accept: three daily reads, and no attempt.
     await env.sleep('73 hours');
     await until(handle, () => m.count('readFindingSettings') === reads + 3, 'three daily reads');
     const state = await handle.query(findingStateQuery);
@@ -311,7 +276,6 @@ test('a run whose child PR a person closed ends closed when its file is decided 
     await handle.signal(verdictSignal, APPROVE);
     await until(handle, (s) => s.step === 'waiting-fix' && s.fixAttempts === 1 && s.fixClosedUnmerged === true, 'waiting-fix after the close');
     assert.equal(m.count('readFindingSettings'), 2);
-    // The inspector's verify resolved the finding in its file.
     scene.now = settings({ autoFix: true, status: 'resolved', refusal: 'its status is resolved, not approved' });
     return (await skipResult(handle)) as FindingWorkflowResult;
   });
@@ -320,7 +284,6 @@ test('a run whose child PR a person closed ends closed when its file is decided 
   assert.equal(out.fixAttempts, 1);
   assert.equal(count('readFindingSettings'), 3, 'one read, a day after the park');
   assert.equal(count('fixBaseCheck'), 1);
-  // Nothing on GitHub is touched by the close: the last activity is the read.
   assert.equal(called[called.length - 1], 'readFindingSettings');
 });
 
@@ -344,7 +307,6 @@ test('a run started with a verdict in its input does not wait at the gate, write
   const scene: Scene = { now: settings({ autoFix: true }) };
   const { called, out } = await run(scene, async (_m, start) => {
     const handle = await start('input-verdict', input('input-verdict', { verdict: APPROVE }));
-    // No Signal and no Update: the input is the verdict.
     const state = await until(handle, (s) => s.step === 'waiting-merge', 'the merge wait');
     const again = await handle.executeUpdate(verdictUpdate, { args: [{ ...APPROVE, source: 'cli', reason: 'Again.' }] });
     let refused = '';
@@ -398,7 +360,6 @@ test('a run in its merge wait holds a slot and a PR: a decided file does not clo
 });
 
 test('an attempt the child gate refuses parks at fix with one notice, and is not tried again by itself', async () => {
-  // On the Action path such an attempt rested a day and was tried again; `finding-fix-wait-no-issue-pre.bin` replays it.
   const scene: Scene = { now: settings({ autoFix: true }), refusals: ['the fixer refused it', null] };
   const { count, out } = await run(scene, async (m, start) => {
     const handle = await start('retry');
@@ -473,7 +434,6 @@ test('a settings read that fails is retried, a rejected credential included: the
     assert.equal(reading.fixAttempts, 0);
     assert.ok(!m.called.includes('readFinding') && !m.called.includes('fixBaseCheck'), 'nothing runs on a guess');
     await env.sleep('10 minutes');
-    // `waitsForPerson` is set from the decision read, so the fifth read has answered.
     const state = await until(handle, (s) => s.step === 'waiting-fix' && s.waitsForPerson === false, 'the decision at waiting-fix');
     const status = (await handle.describe()).status.name;
     await handle.terminate('test over');

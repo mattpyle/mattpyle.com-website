@@ -1,9 +1,3 @@
-/**
- * Two findings in Argus's template, for the fixer's tests: an approved defect
- * with a cause in the source, hard-wrapped the way Argus writes, and an
- * approved opportunity with neither a cause nor a `kind` the fixer takes.
- */
-
 export const DEFECT_KEY = 'content-perfect-score-labelled-fail--scorecard';
 
 export const DEFECT_FINDING = [
@@ -98,22 +92,15 @@ export const OPPORTUNITY_FINDING = [
   '',
 ].join('\n');
 
-/** The PR a fixer run opened for the defect. */
 export const FIX_PR = 'https://github.com/mattpyle/mattpyle.com-website/pull/312';
 
-/** The defect once `writeFindingFix` has marked it: `fixing`, with the PR link. */
 export const FIXING_FINDING = DEFECT_FINDING.replace('status: approved', 'status: fixing').replace(
   'references: []',
   ['references: []', 'links:', `  pr: ${FIX_PR}`].join('\n'),
 );
 
-/** The production origin the fixtures' handoffs are validated against. */
 export const ORIGIN = 'https://www.mattpyle.com';
 
-/**
- * A handoff the generator's template asks for, as a model would return it. Its
- * verify list is empty: the finding's measure is a unit test.
- */
 export const DEFECT_HANDOFF = [
   '---',
   'verify: []',
@@ -157,12 +144,6 @@ export const DEFECT_HANDOFF = [
   '',
 ].join('\n');
 
-/**
- * The handoff as the generator now writes it: the same, with the coverage map
- * beside its empty block. The scorecard page is the one surface the finding
- * names, and a unit test is no check. `DEFECT_HANDOFF` stands for a handoff
- * written before the map.
- */
 export const MAPPED_HANDOFF = DEFECT_HANDOFF.replace(
   'verify: []\n',
   [

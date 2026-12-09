@@ -6,12 +6,6 @@ import { DEFECT_FINDING, DEFECT_KEY } from '../helpers/finding-fixtures.js';
 import { closeFixIssue, openFixIssue } from '../../src/activities/findings.js';
 import { fixIssueClosedMarker, fixIssueMarker } from '../../src/lib/findings.js';
 
-/**
- * The close of an old Action fix issue (STW-765, card STW-756 point 5.10): one
- * plain comment and a close, only for Steward's own fix issue of the finding.
- * No workflow calls it yet.
- */
-
 const REPO = 'mattpyle/argus';
 const SITE = 'mattpyle-com';
 const FINDING = `sites/${SITE}/findings/${DEFECT_KEY}.md`;

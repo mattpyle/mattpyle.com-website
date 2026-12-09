@@ -9,12 +9,6 @@ import { hasRecheckSection, isArgusRunId, setFindingLookResolved } from '../../s
 import { writeFindingLook, type WriteFindingLookInput } from '../../src/activities/findings-look.js';
 import { watchFinding } from '../../src/activities/findings-watch.js';
 
-/**
- * The look's write (stage 5) against the fake GitHub: the five cases of the
- * design's section 5, the moved branch, and `watchFinding` reading
- * `looked_fixed` when the Update never came.
- */
-
 const REPO = 'mattpyle/argus';
 const SITE = 'temporal-io';
 const KEY = 'look-test--sitewide';
@@ -27,7 +21,6 @@ const WATCHING = ['site:', '  url: https://temporal.io', '  stop_after: verdict'
 const INDEX_TEXT = ['# Findings index', '', `${KEY} | approved | defect | defect-hunt | A label | Approved.`, ''].join('\n');
 const RECHECK = [`## Re-check ${RUN}`, '', '- URL: https://temporal.io/pricing', '- Observed: the defect is gone.', ''].join('\n');
 
-/** The defect fixture on temporal.io: no checks, Argus's body appended, `looked_fixed` when asked. */
 function finding(opts: { recheck?: boolean; looked?: string | null; status?: string } = {}): string {
   let text = DEFECT_FINDING.replace(/^key: .*$/m, `key: ${KEY}`);
   if (opts.status) text = text.replace(/^status: .*$/m, `status: ${opts.status}`);
@@ -143,7 +136,6 @@ test('a branch that moves under the write fails BranchMoved, retryable, and the 
   globalThis.fetch = (async (url: string | URL | Request, init?: RequestInit) => {
     if (!moved && (init?.method ?? 'GET').toUpperCase() === 'PATCH' && String(url).includes('/git/refs/heads/main')) {
       moved = true;
-      // The watch's live_on lands first, as order 3 of the design's table.
       f.push('main', FINDING, finding().replace('references: []', 'references: []\nlive_on: 2026-11-26'), 'watch: live on');
     }
     return real(url as string, init);
@@ -167,7 +159,6 @@ function watch() {
 }
 
 test('watchFinding takes looked_fixed with its Re-check section as the look: it resolves the file and runs no check', async () => {
-  // No verify block: without the field the attempt would fail NoChecks.
   const f = seed(finding({ looked: RUN }));
   const out = await watch();
   assert.equal(out.outcome, 'resolved');
@@ -175,7 +166,6 @@ test('watchFinding takes looked_fixed with its Re-check section as the look: it 
   assert.equal(data(f).status, 'resolved');
   assert.equal(data(f).resolved_by, 'review');
   assert.equal(f.history('main').at(-1), `look ${KEY}: resolved by looked_fixed ${RUN} (${WORKFLOW_ID})`);
-  // A result lost after the commit reads as the same look on the next attempt.
   const again = await watch();
   assert.deepEqual(again, { outcome: 'resolved', commitSha: null, rows: [], at: null, look: RUN });
 });

@@ -177,11 +177,6 @@ test('the summary pluralizes "patch" correctly', async () => {
   assert.match(one.summary, /1 patch proposed/);
 });
 
-// --- Phase 1c: patch deduplication -----------------------------------------
-// cspell and the editorial pass reach the same conclusion about the same typo
-// often enough that Phase 1b shipped `accessibiltiy` as two patches. Identical
-// edits collapse; genuinely different edits over the same span do not.
-
 function patch(over: Partial<import('../../src/lib/report.js').PatchProposal> = {}) {
   return {
     id: 'patch-x',
@@ -209,8 +204,6 @@ test('byte-identical patches from two passes collapse into one', async () => {
 
   assert.equal(report.patches.length, 1, 'one edit, one patch');
   assert.equal(report.patches[0].id, 'patch-1');
-  // Differing rationale/source/findingId must not defeat the collapse — the same
-  // edit proposed for two stated reasons is still the same edit.
   assert.deepEqual(
     report.patches[0].sourcePasses,
     ['cspell', 'claims_structure'],
@@ -228,9 +221,6 @@ test('overlapping but non-identical patches both survive', async () => {
     ],
   });
 
-  // A genuine disagreement about the same span. Picking a winner would be the
-  // Steward making an editorial choice for the human (design rule 1); the
-  // all-or-nothing apply guard handles the conflict if both are selected.
   assert.equal(report.patches.length, 2, 'disagreement is preserved, not merged');
   assert.deepEqual(report.patches.map((p) => p.id), ['patch-1', 'patch-2']);
   assert.deepEqual(report.patches.map((p) => p.newText), ['accessibility', 'a11y']);
@@ -245,13 +235,6 @@ test('patches differing only by file are not collapsed', async () => {
   });
   assert.equal(report.patches.length, 2);
 });
-
-// ---------------------------------------------------------------------------
-// Informational findings (`pass` severity).
-//
-// The uncommitted-draft note is the first of these. It must survive into the
-// report — it is the whole point — without being counted as something to fix.
-// ---------------------------------------------------------------------------
 
 test('a `pass`-severity finding leaves the verdict alone and is not counted as a defect', async () => {
   const report = await synthesizeReport({
@@ -274,7 +257,6 @@ test('a `pass`-severity finding leaves the verdict alone and is not counted as a
 
   assert.equal(report.overall, 'pass');
   assert.equal(report.passes[0].findings.length, 1, 'the note survives synthesis');
-  // The most-read line in the report must not say "no findings" above a finding.
   assert.doesNotMatch(report.summary, /PASS — no findings/);
   assert.match(report.summary, /note/i);
 });

@@ -11,16 +11,6 @@ import { startMcpHttpServer, MCP_PATH, type McpHttpServer } from '../../src/mcp/
 import { GET_AUDIT_OUTPUT_SHAPE } from '../../src/mcp/get-audit-output.js';
 import type { AuditResult } from '../../src/lib/agent-audit/result.js';
 
-/**
- * End-to-end over the real transport: a real MCP client speaking Streamable HTTP
- * to the real server, backed by a real Temporal test server running the real
- * workflow, with only the audit activity itself mocked.
- *
- * Everything below the mocked activity is genuinely exercised — the tool's
- * workflow start, the resource templates, the status/report/summary reads, and
- * the refusals. What the checks find is `agent-audit-*.test.ts`'s job.
- */
-
 const workflowsPath = fileURLToPath(new URL('../../src/workflows/index.ts', import.meta.url));
 const QUEUE_AUDIT = 'steward-audit';
 
@@ -66,21 +56,9 @@ const AUDIT: AuditResult = {
   notes: [],
 };
 
-/**
- * The one target whose audit fails, so the failure path is exercised over the
- * same transport as the happy one. The message is the shape the real activity
- * produces when the address check refuses a target, which is what the status
- * resource has to carry through rather than flatten into "it ended FAILED".
- */
 const REFUSED_HOST = 'refused.example';
 const REFUSAL = 'refused to audit https://refused.example/: resolves to a private address';
 
-/**
- * The deep tier's three activities, mocked at the same boundary the fast tier is
- * mocked at. The fan-out itself is real: the workflow schedules the fetch pass,
- * one page, and assembly exactly as it would in production, so what this suite
- * exercises over the transport is the shape a client actually meets.
- */
 const activities = {
   auditSiteFast: async (url: string) => {
     if (url.includes(REFUSED_HOST)) throw ApplicationFailure.nonRetryable(REFUSAL, 'BlockedTarget');
@@ -115,8 +93,6 @@ before(async () => {
   const common = { connection: env.nativeConnection, workflowsPath, activities, bundlerOptions: {} };
   workers = [await Worker.create({ ...common, taskQueue: QUEUE_AUDIT })];
   running = workers.map((worker) => worker.run());
-  // Port 0: the OS picks a free one, so the suite cannot collide with a real
-  // `steward mcp-serve` on the default port.
   server = await startMcpHttpServer({ client: env.client, host: '127.0.0.1', port: 0 });
   endpoint = new URL(`http://127.0.0.1:${server.port}${MCP_PATH}`);
 }, { timeout: 180_000 });
@@ -124,16 +100,10 @@ before(async () => {
 after(async () => {
   await server?.close();
   for (const worker of workers) worker.shutdown();
-  // Teardown closes the connection, which throws while a worker still holds it.
   await Promise.allSettled(running);
   await env?.teardown();
 });
 
-/**
- * The text of a resource's one content block. Resource contents are text *or*
- * binary in the protocol's types, and every resource this server serves is text
- * — asserting that here is the narrowing.
- */
 function textOf(read: { contents: Array<Record<string, unknown>> }): string {
   const [content] = read.contents;
   assert.equal(typeof content.text, 'string', 'resource content was not text');
@@ -146,7 +116,6 @@ async function connect(): Promise<McpClient> {
   return client;
 }
 
-/** Reads the status resource until the audit is done, or gives up. */
 async function pollUntilDone(client: McpClient, statusUri: string): Promise<Record<string, unknown>> {
   for (let attempt = 0; attempt < 60; attempt++) {
     const read = await client.readResource({ uri: statusUri });
@@ -191,8 +160,6 @@ test('audit_site returns a workflow ID immediately, then the resources serve the
     assert.equal(out.origin, 'https://example.com');
     assert.equal(out.tier, 'fast');
     assert.equal(out.statusUri, `steward://audit/${out.workflowId}/status`);
-    // The point of the whole shape: the call returns a handle rather than the
-    // result. Ten seconds is the card's own bar and this is nowhere near it.
     assert.ok(handedBack < 10_000, `tool took ${handedBack}ms to hand back a handle`);
 
     const status = await pollUntilDone(client, out.statusUri);
@@ -209,7 +176,6 @@ test('audit_site returns a workflow ID immediately, then the resources serve the
 
     const summary = await client.readResource({ uri: out.summaryUri });
     assert.equal(summary.contents[0].mimeType, 'text/markdown');
-    // Derived from the same document, not measured again.
     assert.match(textOf(summary), /llms\.txt/);
   } finally {
     await client.close();
@@ -222,7 +188,6 @@ test('the deep tier is the default — fast is opt-in', async () => {
     const call = await client.callTool({ name: 'audit_site', arguments: { url: 'https://example.com/some/page' } });
     const out = call.structuredContent as Record<string, string>;
     assert.equal(out.tier, 'deep');
-    // The unit audited is a site: the path the caller typed is dropped.
     assert.equal(out.origin, 'https://example.com');
 
     const status = await pollUntilDone(client, out.statusUri);
@@ -254,15 +219,10 @@ test('a failed audit ends the polling loop and says what stopped it', async () =
     });
     const out = call.structuredContent as Record<string, string>;
 
-    // The whole point: the caller is told to poll until `done`, and a run that
-    // failed is a run that is over. A `done` meaning COMPLETED alone would spin
-    // here until the poll budget ran out.
     const status = await pollUntilDone(client, out.statusUri);
     assert.equal(status.done, true);
     assert.equal(status.succeeded, false);
     assert.equal(status.execution, 'FAILED');
-    // The activity's own words, not "the audit ended FAILED": a refused target,
-    // a heartbeat timeout and a crashed browser have to be distinguishable here.
     assert.equal(status.error, REFUSAL);
 
     await assert.rejects(() => client.readResource({ uri: out.reportUri }), new RegExp(REFUSAL));
@@ -271,7 +231,6 @@ test('a failed audit ends the polling loop and says what stopped it', async () =
   }
 });
 
-/** The text of a tool call's one content block. */
 function toolText(call: Record<string, unknown>): string {
   const [block] = call.content as Array<{ type: string; text?: string }>;
   assert.equal(block.type, 'text', 'tool content was not text');
@@ -286,9 +245,6 @@ test('get_audit serves the same three documents as the resources, byte for byte'
     const out = call.structuredContent as Record<string, string>;
     await pollUntilDone(client, out.statusUri);
 
-    // The rule this enforces: a tool-only client (claude.ai, Claude desktop,
-    // Cowork) must be able to reach exactly what a resource-capable one reads.
-    // Not "equivalent" — identical, because the two go through one renderer.
     for (const view of ['status', 'report', 'summary'] as const) {
       const viaTool = await client.callTool({
         name: 'get_audit',
@@ -310,10 +266,8 @@ test('get_audit declares an output schema, and every view it returns satisfies i
       | { type?: string; properties?: Record<string, { type?: string; properties?: object }> }
       | undefined;
 
-    // The card this closes: no tool on either MCP surface describes its output in prose alone.
     assert.ok(schema, 'get_audit must publish an outputSchema');
     assert.equal(schema.type, 'object');
-    // The field an outside client read as a list, which is the reason the schema exists.
     const progress = schema.properties?.progress;
     assert.equal(progress?.type, 'object');
     assert.deepEqual(Object.keys(progress?.properties ?? {}).sort(), ['checks', 'phase', 'steps']);
@@ -322,8 +276,6 @@ test('get_audit declares an output schema, and every view it returns satisfies i
     const out = call.structuredContent as Record<string, string>;
     await pollUntilDone(client, out.statusUri);
 
-    // Parsed against the declaration directly, so a mismatch names the field rather than arriving
-    // as a generic tool error. The documents are the real workflow's, not fixtures.
     for (const view of ['status', 'report', 'summary'] as const) {
       const result = await client.callTool({
         name: 'get_audit',
@@ -333,8 +285,6 @@ test('get_audit declares an output schema, and every view it returns satisfies i
       GET_AUDIT_OUTPUT_SHAPE.parse(result.structuredContent);
     }
 
-    // Status and report stay the document itself; only summary is wrapped, and its markdown is the
-    // same string as the text block beside it.
     const status = await client.callTool({
       name: 'get_audit',
       arguments: { workflowId: out.workflowId, view: 'status' },

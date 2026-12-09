@@ -2,19 +2,6 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { checkLlmsTxtConformance } from '../../src/lib/agent-audit/llms-txt-conformance.js';
 
-/**
- * The llms.txt v2 conformance rules.
- *
- * Same shape as `agent-audit-checks.test.ts`: one conforming document, and each case breaks
- * exactly one thing, so a reported violation is always attributable to the break.
- *
- * The BOM case is the reason this suite exists rather than the site simply parsing its own file.
- * llmstxt.org v2 (modified 2026-08-10) made a BOM explicitly optional, and a checker that has not
- * caught up reports the worst possible failure for it — `﻿# Title` does not start with `# `,
- * so the document reads as having no H1 at all. The site's own llms.txt will never carry a BOM, so
- * nothing that only reads the real file could ever notice getting this wrong.
- */
-
 const CONFORMING = [
   '# Matt Pyle',
   '',
@@ -29,7 +16,6 @@ const CONFORMING = [
   '',
 ].join('\n');
 
-/** The rule ids reported for a document, sorted, so an assertion names rules rather than indexes. */
 function rules(text: string): string[] {
   return checkLlmsTxtConformance(text)
     .violations.map((violation) => violation.rule)
@@ -48,8 +34,6 @@ test('a conforming document has no violations', () => {
 test('a byte order mark is optional in v2, not a failure', () => {
   const result = checkLlmsTxtConformance(`﻿${CONFORMING}`);
   assert.deepEqual(result.violations, []);
-  // The parse has to be identical, not merely non-failing: a BOM that survived into the title
-  // would poison every consumer downstream of it.
   assert.equal(result.parsed.title, 'Matt Pyle');
 });
 

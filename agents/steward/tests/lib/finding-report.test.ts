@@ -24,20 +24,6 @@ import {
   type RunGitHub,
 } from '../../src/lib/finding-report.js';
 
-/**
- * The report's row builder: a recorded history and canned GitHub answers in,
- * minutes out, no network.
- *
- * `finding-resolved-action.bin` is a real run from Temporal Cloud: the
- * 2026-10-15 approve of `content-every-call-spends-requests-claim--steward`,
- * issue 363, PR 364, a production deploy and a `resolved` verify. The canned
- * answers are GitHub's for those objects, read the same day. Its history
- * completed the merge wait at 05:40:01, seven seconds after GitHub's
- * `merged_at`, which is why the minutes come from GitHub.
- * `finding-child-fix-returned.bin` is the replay suite's custom-fixer run,
- * and `verify-finding-blockless.bin` its verify from before decision 30.
- */
-
 const fixture = (name: string) => fileURLToPath(new URL(`../fixtures/histories/${name}`, import.meta.url));
 const load = async (name: string) => proto.temporal.api.history.v1.History.decode(await fs.readFile(fixture(name)));
 
@@ -63,7 +49,6 @@ const CANNED: Record<string, unknown> = {
   [`/repos/${REPO}/deployments/7111872930/statuses?per_page=100`]: [{ state: 'success', created_at: '2026-10-16T05:40:24Z' }],
 };
 
-/** The tail of that run's job log: the Action's result block. */
 const JOB_LOG = [
   '2026-10-16T05:34:34.2818650Z {',
   '2026-10-16T05:34:34.2818985Z   "type": "result",',
@@ -139,12 +124,6 @@ test('a custom-fixer attempt whose PR closed unmerged is a row with gaps, not an
   assert.equal(row.outcome, 'open');
 });
 
-/**
- * A `findingWorkflow` history built in memory: approved at 20:00:00 UTC on
- * 2026-12-06, then each child attempt as the parent records it, the start and
- * the end with the whole result. A recorded child fixture holds `work.claude:
- * null`, so a cost needs a built one.
- */
 const T0 = Date.UTC(2026, 11, 6, 20, 0, 0) / 1000;
 const payload = (value: unknown) => ({ payloads: [defaultPayloadConverter.toPayload(value)] });
 const at = (id: number) => ({ eventId: id, eventTime: { seconds: T0 + id * 60, nanos: 0 } });
@@ -192,7 +171,6 @@ test('a fix child attempt gives the run its PR and the cost from Work in the chi
   assert.equal(facts.issueUrl, null);
   assert.equal(facts.childCostUsd, 0.53);
 
-  // The PR opened 12 minutes after the approve; the Action's cost is not asked for.
   const github: RunGitHub = {
     ...NO_GITHUB,
     prCreatedAt: '2026-12-06T20:12:00Z',
@@ -221,7 +199,6 @@ test('a fix child that ends with no PR leaves no PR, and the next child replaces
   assert.equal(second.prUrl, `https://github.com/${REPO}/pull/702`);
   assert.equal(second.childCostUsd, 0.2);
 
-  // Base red: Work never ran, so there is no agent run and no cost.
   const red = readRunHistory(childHistory([{ result: { outcome: 'base-red', prUrl: null, branch: null, reason: 'red', work: null } }]));
   assert.equal(red.childCostUsd, null);
 });
@@ -278,9 +255,7 @@ test('an open approved run with no issue reads waiting-fix and the days since ap
   assert.equal(row.outcome, 'waiting-fix 4d');
   assert.match(renderFindingReport([row], { markdown: false, timeZone: 'America/Vancouver' }), /waiting-fix 4d/);
 
-  // Approved the same day, still zero whole days.
   assert.equal(buildReportRow({ events: [] }, none, { ...parked, verdictAt: '2026-10-17T19:00:00.000Z' }, now)?.outcome, 'waiting-fix 0d');
-  // An attempt in flight, a rejected run and a closed run keep their own outcome.
   const issued = { ...parked, issueUrl: 'https://github.com/mattpyle/mattpyle.com-website/issues/1' };
   assert.equal(buildReportRow({ events: [] }, none, issued, now)?.outcome, 'open');
   const rejected = { ...parked, verdict: { ...parked.verdict!, status: 'rejected' as const } };
@@ -447,10 +422,6 @@ test('the table prints local time, dashes for gaps, and the same rows as markdow
   assert.equal(md[3], '| rejected-one | 2026-10-15 22:32 | - | - | - | - | - | - | rejected | - | - |');
 });
 
-// ---------------------------------------------------------------------------
-// Hand verifies (design decision 30)
-// ---------------------------------------------------------------------------
-
 const facts = (over: Partial<RunFacts>): RunFacts => ({
   workflowId: 'finding/mattpyle-com/k',
   site: 'mattpyle-com',
@@ -524,7 +495,6 @@ test('a hand verify leaves alone a run that ended on its own verify, a rejected 
   for (const run of [resolved, rejected, cancelledEarly]) {
     assert.deepEqual(applyHandVerifies([run], [hand({})]), [run]);
   }
-  // A run still at fixing is finished by a reopened hand verify too, and an unverifiable one is no ending.
   const stranded = facts({ outcome: 'unverifiable', prUrl: `https://github.com/${REPO}/pull/401`, deploymentId: 5 });
   assert.equal(applyHandVerifies([stranded], [hand({ outcome: 'unverifiable' })])[0].outcome, 'unverifiable');
   const reopened = applyHandVerifies([stranded], [hand({ outcome: 'reopened', prUrl: null, deploymentId: null })])[0];
@@ -539,7 +509,6 @@ test('a hand verify belongs to one run: the newest approved run of its finding b
   const [a, b] = applyHandVerifies([older, newer], [hand({})]);
   assert.equal(a.outcome, 'verdict');
   assert.equal(b.outcome, 'confirmed');
-  // Of two later verifies, a run that ended earlier takes the first.
   const [first] = applyHandVerifies([older], [hand({ ranAt: '2026-10-18T00:00:00.000Z', outcome: 'reopened' }), hand({})]);
   assert.equal(first.ranAt, '2026-10-17T05:00:00.000Z');
 });

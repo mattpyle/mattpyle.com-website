@@ -12,8 +12,6 @@ import {
   type LifecycleRunHandle,
 } from '../../src/lib/finding-verify.js';
 
-/** After a hand verify resolves a finding, its open lifecycle run is cancelled; a closed or missing one is left alone. */
-
 const ID = 'finding/mattpyle-com/ux-more-menu-never-closes--sitewide';
 
 function fakeRun(status: string | 'missing', closes = true) {
@@ -55,8 +53,6 @@ test('a run that does not close in time is reported as requested, not cancelled'
   assert.equal(await cancelLifecycleRun(run.handle, 20), 'requested');
   assert.deepEqual(run.calls, ['describe', 'cancel', 'result']);
 });
-
-/** `verify --pr`: an approved finding fixed outside its run is written fixing with a merged PR, and nothing else is. */
 
 const KEY = 'agent-readiness-list-items-run-into-one-paragraph--writing-md';
 const PR = 'https://github.com/mattpyle/mattpyle.com-website/pull/359';

@@ -24,16 +24,6 @@ import { DEFECT_FINDING, DEFECT_KEY, ORIGIN } from '../helpers/finding-fixtures.
 import { fixChildActivities } from '../helpers/fix-child.js';
 import { QUEUE_FIX } from '../../src/config.js';
 
-/**
- * A failure no retry mends parks a finding run (STW-689): the gate's verdict
- * write, the settings reads, the re-issue at a durable call's bound, and the
- * refusal of a second rejection while one is written. Mocked activities and
- * skipped time.
- *
- * A server per test, at most one time-skipping await in each, and a plain
- * client for everything else, as `finding-lifecycle.test.ts` explains.
- */
-
 const FINDINGS = 'steward-findings';
 const WATCH = 'steward-findings-watch';
 const SITE_REPO = 'mattpyle/mattpyle.com-website';
@@ -77,7 +67,6 @@ function input(id: string, over: Partial<FindingWorkflowInput> = {}): FindingWor
 
 async function withWorker<T>(activities: Record<string, unknown>, fn: () => Promise<T>): Promise<T> {
   const worker = await Worker.create({ connection: env.nativeConnection, workflowBundle: await workflowBundle(), activities: { ...FIX_LOG_ENTRY_PRESENT, ...activities }, taskQueue: FINDINGS });
-  // The fix child's Work (STW-762) runs on its own queue, as on the hosted worker.
   if (!activities.fixWork) return await worker.runUntil(bounded(fn()));
   const fix = await Worker.create({ connection: env.nativeConnection, activities: { fixWork: activities.fixWork }, taskQueue: QUEUE_FIX });
   return await fix.runUntil(worker.runUntil(bounded(fn())));
@@ -105,7 +94,6 @@ async function waitFor(check: () => boolean, what: string): Promise<void> {
   }
 }
 
-/** The one time-skipping await of a test. */
 function skipResult(handle: { workflowId: string }) {
   return env.client.workflow.getHandle<typeof findingWorkflow>(handle.workflowId).result();
 }
@@ -127,7 +115,6 @@ function markers(history: { events?: Array<{ markerRecordedEventAttributes?: { d
     .map((d) => (JSON.parse(Buffer.from(d).toString('utf8')) as { id: string }).id);
 }
 
-/** A gate whose first verdict write is refused for good, then lands, at a site that stops at the verdict. */
 function gateMocks() {
   const writes: Array<{ status: string; reason: string }> = [];
   return {
@@ -300,7 +287,6 @@ test("a settings read refused for good in the fix wait parks at settings and pos
       writeFindingVerdict: async () => commit,
       readFindingSettings: async () => {
         reads++;
-        // The gate's read, the decision, then the parked run's first daily read.
         if (reads === 3) throw notFound();
         return settings({ autoFix: true });
       },
@@ -320,9 +306,7 @@ test("a settings read refused for good in the fix wait parks at settings and pos
     async () => {
       const handle = await start('settings-lifecycle', { stopAfter: 'resolved', handoffPath: 'h.md', branch: 'fix/x', origin: ORIGIN });
       await handle.executeUpdate(verdictUpdate, { args: [APPROVE] });
-      // A child's PR closed unmerged waits for a person, as an Action PR did (STW-762).
       await until(handle, (s) => s.step === 'waiting-fix' && s.fixClosedUnmerged === true && (s.fixAttempts ?? 0) === 1, 'the fix wait after the closed PR');
-      // The one time-skipping await: past the parked run's one-day read.
       await env.sleep('25 hours');
       const parked = await until(handle, (s) => s.step === 'parked', 'the park');
       const fix = await refusal(handle.executeUpdate(requestFixUpdate, { args: [FIX] }));
@@ -337,7 +321,6 @@ test("a settings read refused for good in the fix wait parks at settings and pos
   assert.equal(out.parked.prUrl, PR, 'the earlier, closed PR is still in the state');
   assert.equal(out.parked.parked?.reason, "The site's settings could not be read: GitHub answered 404 for config.yaml.");
   assert.equal(out.parked.parked?.commentError ?? null, null);
-  // Probe (2026-11-25): a `park()` that posted at every stage failed this line; reverted.
   assert.deepEqual(comments, [], 'no comment on the closed PR');
   assert.match(out.fix, /cannot read its site's settings/);
   assert.equal(out.resumed.stage, 'settings');
@@ -351,7 +334,6 @@ test('a durable call that ends on its bound is issued again, and the run does no
     {
       writeFindingVerdict: async () => {
         if (Context.current().info.attempt === 1) schedules++;
-        // A delay past the 7-day bound: the server closes the call on its bound at once.
         if (schedules === 1) throw ApplicationFailure.create({ message: 'GitHub answered 500.', type: 'GitHubUnavailable', nextRetryDelay: '8 days' });
         return commit;
       },
@@ -385,7 +367,6 @@ test('a durable call refused for good never reads the marker: the fix record wri
       writeFindingVerdictMeasure: async () => ({ commitSha: null }),
       requestFixSlot: async () => ({ paths: [], dispatched: false }),
       ...fixChildActivities({ prFor: () => PR }),
-      // The child's PR is open; its record, a durable write, is refused for good (STW-762).
       writeFindingFix: async () => {
         throw notFound();
       },
@@ -402,8 +383,6 @@ test('a durable call refused for good never reads the marker: the fix record wri
   );
   assert.match(out.state.parked?.reason ?? '', /404/);
   assert.equal(out.state.parked?.prUrl, PR);
-  // Probe (2026-11-25): a `durable` that read the marker before testing the
-  // bound recorded it here, and this line failed; reverted.
   assert.ok(!markers(out.history).includes(FAILURE_PARKS_PATCH), 'no failure-parks marker');
 });
 
@@ -434,7 +413,6 @@ test('a second rejection while the first is being written is refused, at a watch
     findings.runUntil(
       bounded(
         (async () => {
-          // The verdict is in the file, so the gate writes nothing: every write is the rejection's.
           const handle = await start('second-rejection', { verdict: { ...APPROVE, source: 'file' } });
           await until(handle, (s) => s.step === 'watching', 'watching');
           await handle.startUpdate(verdictUpdate, { args: [REJECT], waitForStage: WorkflowUpdateStage.ACCEPTED });

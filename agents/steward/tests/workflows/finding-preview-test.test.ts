@@ -28,20 +28,6 @@ import { BYPASS_SECRET_ENV, runFindingChecks } from '../../src/activities/verify
 import { PREVIEW_CHECKS_MARKER, type FindingVerdict } from '../../src/lib/findings.js';
 import { VERCEL_BYPASS_HEADER } from '../../src/lib/verify-checks.js';
 
-/**
- * The preview test end to end (fix-pr-runs-the-verify-block): the real
- * `findingWorkflow` with the real `readFinding`, `readVerifyBlock`,
- * `awaitPrPreview`, `runFindingChecks` and `reportPreviewChecks`, against the
- * fake GitHub (the finding file, the PR, its preview deployment, its comments
- * and its draft flag) and a fake preview origin that answers only a request
- * that carries the bypass secret. The fix issue, the PR wait and the merge wait
- * are mocked: the PR closes at the first merge poll, which parks the run at
- * `waiting-fix` with the preview result in its state.
- *
- * A server per test, for the reason `finding-lifecycle.test.ts` gives. No test
- * here has a timer, so none needs time skipping.
- */
-
 const FINDINGS = 'steward-findings';
 const SITE = 'mattpyle-com';
 const SITE_REPO = 'mattpyle/mattpyle.com-website';
@@ -50,7 +36,6 @@ const PR = `https://github.com/${SITE_REPO}/pull/${PR_NUMBER}`;
 const PREVIEW = 'https://mattpyle-com-website-abc123-mattpyles-projects.vercel.app';
 const FINDING_PATH = `sites/${SITE}/findings/${DEFECT_KEY}.md`;
 
-/** Two checks: the page answers 200, and the label the finding wants gone is gone. */
 const WITH_BLOCK = DEFECT_FINDING.replace(
   'references: []',
   [
@@ -88,17 +73,12 @@ afterEach(async () => {
 });
 
 interface Scene {
-  /** The finding file the findings repository holds. */
   finding: string;
-  /** What the preview's `/scorecard/` says. */
   page: string;
-  /** Whether a succeeded Preview deployment of the PR head exists. */
   deployed?: boolean;
 }
 
-/** The fake GitHub, the fake preview origin and the PR with its deployment. */
 function stage(scene: Scene): FakeGitHub {
-  // A secret built at run time: the gitleaks job scans literals.
   secret = ['bypass', Math.random().toString(36).slice(2)].join('-');
   process.env[BYPASS_SECRET_ENV] = secret;
   const gh = installFakeGitHub({ defaultBranch: 'main', seed: { [FINDING_PATH]: scene.finding } });
@@ -119,8 +99,6 @@ function stage(scene: Scene): FakeGitHub {
       statuses: [{ state: 'success', environment_url: `${PREVIEW}/` }],
     });
   }
-  // The preview answers a request with the bypass secret and refuses the rest,
-  // as Vercel Authentication does. Everything else goes to the fake GitHub.
   const fakeGitHub = globalThis.fetch;
   globalThis.fetch = (async (input: any, init?: RequestInit) => {
     const url = new URL(input instanceof Request ? input.url : String(input));
@@ -136,13 +114,11 @@ function stage(scene: Scene): FakeGitHub {
 const none = { findingCommitSha: null, indexCommitSha: null, commitSha: null };
 
 const activities = {
-  // The real ones.
   readFinding,
   readVerifyBlock,
   awaitPrPreview,
   runFindingChecks,
   reportPreviewChecks,
-  // The mocked rest: the fix child, its PR, and a PR that closes unmerged.
   readSiteAutoFix: async () => false,
   requestFixSlot: async () => ({ paths: [], dispatched: false }),
   ...fixChildActivities({ prFor: () => PR }),
@@ -175,7 +151,6 @@ async function untilParked(handle: WorkflowHandle): Promise<FindingState> {
   throw new Error('the run did not park at waiting-fix');
 }
 
-/** Runs one attempt to the point where its PR has closed and the preview test has finished. */
 async function runAttempt(id: string): Promise<FindingState> {
   const worker = await createFindingsWorkers({
     connection: env.nativeConnection,
@@ -212,7 +187,6 @@ test('one check fails on the preview: the comment carries both measured values a
   assert.ok(comment.includes(PREVIEW_CHECKS_MARKER), 'the hidden marker');
   assert.match(comment, /commit `head-50`/);
   assert.match(comment, /\*\*Check 2 fails on the preview\.\*\* Steward made this PR a draft, so that it does not merge by accident\./);
-  // The rows name the preview URL the checks ran on.
   assert.match(comment, /1\. `status` https:\/\/mattpyle-com-website-abc123-mattpyles-projects\.vercel\.app\/scorecard\/\n {3}- Expects: .*\n {3}- Measured: .*\n {3}- Pass\./);
   assert.match(comment, /2\. `text` https:\/\/mattpyle-com-website-abc123-mattpyles-projects\.vercel\.app\/scorecard\/\n {3}- Expects: .*100\/100 \(Fail\).*\n {3}- Measured: .*\n {3}- Fail\./);
   assert.equal(pull.draft, true, 'the PR is a draft');

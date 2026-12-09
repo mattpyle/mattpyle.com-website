@@ -4,13 +4,6 @@ import { Writable } from 'node:stream';
 import pino from 'pino';
 import { bridgeLogEntry, sdkMetricsOptions, sdkMetricsState, temporalLogger } from '../../src/lib/temporal-logger.js';
 
-/**
- * The bridge from the Temporal Runtime logger to pino (STW-549). Tested on the
- * function and a pino instance writing to a buffer; `Runtime.install` itself
- * runs once per process in the worker entry points and is not called here,
- * because the test environment installs a Runtime of its own.
- */
-
 function capture() {
   const lines: string[] = [];
   const stream = new Writable({
@@ -80,8 +73,6 @@ test('the Runtime logger passes INFO and above and drops DEBUG', () => {
   assert.equal(parsed[0].state, 'RUNNING');
 });
 
-// SDK metrics options (STW-575). Stand-in secrets are built at run time so no
-// literal reaches the gitleaks scan.
 const USER = ['u', String(Date.now())].join('-');
 const TOKEN = ['t', Math.random().toString(36).slice(2), 'x'].join('-');
 const URL_OK = 'https://otlp-gateway-prod-test.grafana.net/otlp/v1/metrics';

@@ -3,15 +3,6 @@ import assert from 'node:assert/strict';
 import path from 'node:path';
 import { assertValidSlug, isValidSlug, postRelPath, urlPathFor } from '../../src/config.js';
 
-/**
- * These tests exist because `agents/steward/CLAUDE.md` states the private-docs
- * guarantee as *architectural* — "every LLM-bound read resolves through
- * `postRelPath`, which hard-codes the content collections". Hard-coding the
- * prefix was never enough on its own: `path.join` normalises traversal away, so
- * an unvalidated slug walked straight out of the content directory and into the
- * files that must never reach an external API.
- */
-
 test('real slugs are accepted', () => {
   for (const slug of ['hello-world', 'accessibility-and-ai', 'astro-rebuild', 'webmcp-tools']) {
     assert.equal(isValidSlug(slug), true, slug);
@@ -24,17 +15,17 @@ test('digits and hyphenated numerics are fine', () => {
 });
 
 const REJECTED = [
-  '../../../steward/steward-spec', // the leak: resolves to a real private doc
+  '../../../steward/steward-spec',
   '../../../CLAUDE',
   '..',
   'a/b',
-  'a\\b', // Windows separator — this repo runs on Windows
+  'a\\b',
   '/etc/passwd',
-  'hello-world.md', // extension already supplied by postRelPath
-  'Hello-World', // case: would resolve differently per filesystem
+  'hello-world.md',
+  'Hello-World',
   'hello_world',
   'hello world',
-  'hello--world', // empty segment
+  'hello--world',
   '-hello',
   'hello-',
   '',
@@ -50,14 +41,11 @@ for (const slug of REJECTED) {
 }
 
 test('the traversal this closes really did escape the collection', () => {
-  // Demonstrates the bug rather than asserting the fix in the abstract: the
-  // unvalidated interpolation normalises to a private file outside src/content.
   const unguarded = `src/content/writing/${'../../../steward/steward-spec'}.md`;
   assert.equal(path.join(unguarded), path.join('steward/steward-spec.md'));
-  assert.equal(unguarded.startsWith('src/content/'), true); // looks contained...
-  assert.equal(path.join(unguarded).startsWith('src'), false); // ...but is not.
+  assert.equal(unguarded.startsWith('src/content/'), true);
+  assert.equal(path.join(unguarded).startsWith('src'), false);
 
-  // And is now unreachable through the documented choke point.
   assert.throws(() => postRelPath('../../../steward/steward-spec'), /Invalid slug/);
 });
 

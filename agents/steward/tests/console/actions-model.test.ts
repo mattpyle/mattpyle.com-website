@@ -3,13 +3,6 @@ import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import { createFindingsLoader, type ConsoleClient } from '../../src/console/findings-model.js';
 
-/**
- * `row.actions`: the loader decides, on the server, which buttons a row's foot offers. Fix is for an
- * approved finding that `fixRefusal` accepts and whose run is absent or parked at `waiting-fix` with no
- * issue (findings-model-hold.test.ts has the parked case); Verify is for a fixing finding whose PR is
- * merged. A merged PR is asked about once per process.
- */
-
 const REPO = 'test/argus';
 const MP = 'mattpyle-com';
 const MERGED = 'https://github.com/mattpyle/mattpyle.com-website/pull/600';

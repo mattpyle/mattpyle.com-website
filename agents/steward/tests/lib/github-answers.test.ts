@@ -21,12 +21,6 @@ import {
   type FakeAppCredentials,
 } from '../helpers/fake-github-app.js';
 
-/**
- * What each GitHub answer becomes: the rate limits that arrive as 403 or 429,
- * the errors that stay as they were, a body that is not JSON, and a connection
- * that hangs.
- */
-
 const realFetch = globalThis.fetch;
 const realTimeouts = { ...GITHUB_TIMEOUTS };
 let app: FakeAppCredentials | undefined;
@@ -42,14 +36,12 @@ afterEach(() => {
   Object.assign(GITHUB_TIMEOUTS, realTimeouts);
 });
 
-/** A fake app in the environment, with `inner` answering every repository call. */
 function withApp(inner: typeof fetch): void {
   restore();
   app = installFakeAppCredentials();
   globalThis.fetch = app.wrap(inner);
 }
 
-/** A fake app whose every request, the app's own included, goes to `all`. */
 function withEverything(all: typeof fetch): FakeAppCredentials {
   restore();
   app = installFakeAppCredentials();
@@ -141,7 +133,6 @@ test('every other answer keeps its type', async () => {
     [503, null, false],
   ];
   for (const [status, type, permanent] of cases) {
-    // A 403 with budget left is a permission refusal, not a limit.
     answering(status, { message: 'Resource not accessible by integration' }, { 'x-ratelimit-remaining': '4999' });
     const err = await failure(gh('/repos/o/r'));
     if (type === null) {
@@ -183,10 +174,6 @@ test('ghResponse and ghText throw a rate limit rather than answer it', async () 
   assert.equal(refused.status, 403);
 });
 
-/**
- * A file too large to be inlined, served by `download`. That request carries no
- * token, so it goes round the fake app, which answers 401 to one that has none.
- */
 function withDownload(download: typeof fetch): void {
   withApp((async () =>
     new Response(
@@ -217,19 +204,13 @@ test('a rate-limited token mint: the boot goes on unresolved, and the next call 
   assert.deepEqual(await resolveGitHubApp(), { slug: FAKE_APP_SLUG, installationId: FAKE_INSTALLATION_ID });
 });
 
-// ---------------------------------------------------------------------------
-// A connection that hangs
-// ---------------------------------------------------------------------------
-
 test('a call may take 20 seconds, and the job log read 45', () => {
   assert.deepEqual(realTimeouts, { call: 20_000, log: 45_000 });
 });
 
-/** A `fetch` that answers after `ms`, and honours the abort signal as the real one does. */
 function slow(ms = 30_000): typeof fetch {
   return (async (_input: unknown, init?: RequestInit) =>
     new Promise<Response>((resolve, reject) => {
-      // The timer also holds the process open: `AbortSignal.timeout`'s own does not.
       const timer = setTimeout(() => resolve(new Response('log text')), ms);
       init?.signal?.addEventListener('abort', () => {
         clearTimeout(timer);

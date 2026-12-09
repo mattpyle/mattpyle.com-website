@@ -13,13 +13,6 @@ import { parseFrontmatter } from '../../src/lib/frontmatter.js';
 import { verifyWorkflowId } from '../../src/lib/findings.js';
 import { DEFECT_FINDING, DEFECT_HANDOFF, DEFECT_KEY, FIXING_FINDING, FIX_PR, ORIGIN } from '../helpers/finding-fixtures.js';
 
-/**
- * The verifier's activities: the two GitHub ones against the fake (the block
- * read, and the write back under the two-writer contract of design decision
- * 19), and the check run with a fetch in production's place.
- */
-
-/** The activity in a mock activity context: it heartbeats and reads its cancellation signal, so it needs one. */
 const runFindingChecks = (...args: Parameters<typeof runFindingChecksActivity>) =>
   new MockActivityEnvironment().run(() => runFindingChecksActivity(...args)) as ReturnType<typeof runFindingChecksActivity>;
 
@@ -93,15 +86,9 @@ async function failure(run: Promise<unknown>): Promise<ApplicationFailure> {
   assert.fail('the call did not fail');
 }
 
-// ---------------------------------------------------------------------------
-// readVerifyBlock
-// ---------------------------------------------------------------------------
-
-/** The finding with a `verify` key of its own, set after its `status`. */
 const withOwnBlock = (block: string) => FIXING.replace('status: fixing', `status: fixing\n${block}`);
 
 test("a finding with no verify key has no checks, and the handoff is not read even when it has a block", async () => {
-  // The handoff holds a valid block; before decision 29 it would have run.
   const github = seed({ handoff: DEFECT_HANDOFF.replace('verify: []', BLOCK) });
   assert.deepEqual(await readVerifyBlock({ repo: REPO, findingPath: FINDING, findingText: FIXING, handoffPath: HANDOFF, origin: ORIGIN }), {
     handoff: null,
@@ -153,10 +140,6 @@ test("an invalid block on the finding fails naming the finding, and a bare key i
     assert.ok(invalid.message.startsWith(`The verify block in ${FINDING} was refused: `), invalid.message);
   }
 });
-
-// ---------------------------------------------------------------------------
-// writeFindingVerification
-// ---------------------------------------------------------------------------
 
 test('a pass writes resolved, resolved_run and the section into the file, and resolved into the index line', async () => {
   const gh = seed();
@@ -213,7 +196,6 @@ test('a finding that is not fixing or reopened is not overruled', async () => {
     assert.equal(gh.calls.filter((call) => call.startsWith('PUT')).length, 0, status);
     gh.restore();
   }
-  // A finding another run resolved is not this run's retry either.
   const gh = seed();
   await writeFindingVerification(input('resolved'));
   const other = input('resolved');
@@ -228,10 +210,6 @@ test('a missing finding file is a non-retryable failure', async () => {
   const err = await failure(writeFindingVerification(input('resolved', { findingPath: 'sites/mattpyle-com/findings/none.md' })));
   assert.equal(err.type, 'FindingMissing');
 });
-
-// ---------------------------------------------------------------------------
-// runFindingChecks
-// ---------------------------------------------------------------------------
 
 test('the check run reports each row and whether all passed, and a failed row is not a failure', async () => {
   const pages: Record<string, string> = {
@@ -275,11 +253,6 @@ test('production answering 5xx is a retryable failure, never a reopened finding'
   );
 });
 
-// ---------------------------------------------------------------------------
-// runFindingChecks: the heartbeat and the cancellation
-// ---------------------------------------------------------------------------
-
-/** A probe that records its `close()` and whose page never answers until it is closed, as a wedged Chrome. */
 function hangingProbe() {
   const state = { opened: 0, closed: 0, evaluating: 0 };
   let fail: ((err: Error) => void) | undefined;

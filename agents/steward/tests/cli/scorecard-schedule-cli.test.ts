@@ -14,15 +14,6 @@ const CLI = path.resolve(
   'cli.ts',
 );
 
-/**
- * The `scorecard-schedule` verb's argument guards, run through the real CLI.
- *
- * Every case here fails **before** `client()` is called, so no Temporal server
- * is needed and the test is safe on a machine with the stack down — which is
- * also the property that keeps it honest: a guard that only fires after a
- * connection attempt would hang here rather than pass.
- */
-
 async function runCli(args: string[]): Promise<{ code: number; out: string }> {
   try {
     const { stdout, stderr } = await exec(process.execPath, ['--import', 'tsx', CLI, ...args], {

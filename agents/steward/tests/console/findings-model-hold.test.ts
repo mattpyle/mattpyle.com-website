@@ -6,11 +6,6 @@ import { fixOffered } from '../../src/lib/finding-actions.js';
 import { findingWorkflowId } from '../../src/lib/findings.js';
 import type { FindingState } from '../../src/workflows/finding.js';
 
-/**
- * What the console says about an approved row whose run waits at `waiting-fix`,
- * and whether it offers Fix: the loader over a fake store with open runs.
- */
-
 const REPO = 'test/argus';
 const SITE = 'mattpyle-com';
 const ISSUE = 'https://github.com/mattpyle/mattpyle.com-website/issues/900';
@@ -43,7 +38,6 @@ const KEYS = {
   refused: ['opportunity', 'Change the lede on /about and the footer on /contact.'],
   failed: ['opportunity', 'Change the lede on /about.'],
   issued: ['defect', 'Change the lede on /about.'],
-  // No open run: the loader's state map below names none of them.
   idle: ['opportunity', 'Change the lede on /about.'],
   'idle-refused': ['opportunity', 'Change the lede on /about and the footer on /contact.'],
 } as const;
@@ -57,7 +51,6 @@ function files(autoFix: boolean): Record<string, string> {
   };
   for (const [key, [kind, serve]] of Object.entries(KEYS)) {
     const body = finding(key, kind, serve);
-    // A defect names its cause in the source.
     out[`sites/${SITE}/findings/${key}.md`] = kind === 'defect' ? body.replace('- URL:', '- Cause, from the source: a missing rule.\n- URL:') : body;
   }
   return out;
@@ -177,7 +170,6 @@ test('a resolved or rejected row whose run is parked says the run ends itself; o
     assert.equal(rows[key].quietReason, 'Its run ends itself at its next daily read.');
     assert.equal(rows[key].holdLine, 'Its run ends itself at its next daily read.', 'the page renders the hold line');
   }
-  // A file rejected by hand: nothing carries the edit to the run, so the row says so.
   assert.deepEqual(rows['no-go-verdict'].drift, ['rejected, but the run still waits for a verdict']);
   assert.equal(rows['no-go-verdict'].quietReason, null);
   assert.deepEqual(rows['done-fixing'].drift, ['resolved with an open run'], 'a run that will not end itself is still drift');
@@ -190,7 +182,6 @@ test('a run measuring its checks at the verdict shows a hold line, and its resol
   const run: FindingRunView = { open: true, since: null, step: 'measuring', queried: true, queryError: null, prUrl: null, issueUrl: null, previewResult: null, lastFixError: null, slotLine: null };
   assert.equal(holdLineFor({ status: 'approved', run, refusal: null, autoFix: true }), HOLD_MEASURING);
   assert.deepEqual(assessRow('approved', 'approved', run), { drift: [], quietReason: null });
-  // The measurement's commit resolves the row a moment before the run ends.
   assert.deepEqual(assessRow('resolved', 'resolved', run), { drift: [], quietReason: QUIET_RESOLVED_AT_VERDICT });
 });
 
@@ -200,7 +191,6 @@ test('a watching run shows as watching, not as no fixer, and its resolve is not 
   const approved = assessRow('approved', 'approved', run, { stopAfter: 'verdict' });
   assert.deepEqual(approved, { drift: [], quietReason: null });
   assert.notEqual(approved.quietReason, QUIET_NO_FIXER);
-  // The watch's own commit resolves the row a moment before the run ends.
   assert.deepEqual(assessRow('resolved', 'resolved', run, { stopAfter: 'verdict' }), { drift: [], quietReason: QUIET_RESOLVED_BY_WATCH });
 });
 
@@ -217,12 +207,10 @@ test('a run parked after its fix PR holds its row with where it parked and what 
   assert.equal(parkHoldLine(run), `Parked at verify: Production at m1 failed check 1. ${parked.moves}`);
   assert.equal(parkHoldLine({ ...run, step: 'waiting-merge', parked: null, waitNote: 'PR was not merged within 30 days.' }), 'Waiting past its bound: PR was not merged within 30 days.');
   assert.equal(parkHoldLine({ ...run, open: false }), null);
-  // The two parks before the lifecycle (STW-689) name what is held.
   const atVerdict = { ...parked, stage: 'verdict' as const, reason: 'The approved verdict was not written: GitHub refused the credential.', moves: 'resume writes it again.' };
   assert.equal(parkHoldLine({ ...run, parked: atVerdict }), `Parked before its verdict was written: ${atVerdict.reason} ${atVerdict.moves}`);
   const atSettings = { ...parked, stage: 'settings' as const, reason: "The site's settings could not be read: 404.", moves: 'resume reads them again.' };
   assert.equal(parkHoldLine({ ...run, parked: atSettings }), `Parked at the site's settings read: ${atSettings.reason} ${atSettings.moves}`);
-  // Fix is offered on a parked reopened row, but not at an unmerged PR's park.
   const offer = { site: 'mattpyle-com', status: 'reopened', runOpen: true, runStep: 'parked', stopAfter: null, data: {}, text: '' };
   assert.equal(fixOffered({ ...offer, parkTakesFix: true }), true);
   assert.equal(fixOffered({ ...offer, parkTakesFix: false }), false);
