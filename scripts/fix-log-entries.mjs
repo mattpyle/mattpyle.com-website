@@ -31,7 +31,7 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import yaml from 'js-yaml';
+import { CORE_SCHEMA, dump, loadAll, mergeTag, timestampTag } from 'js-yaml';
 import { ENTRIES_DIR } from './lib/fix-metadata.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -42,12 +42,14 @@ const REPO = 'mattpyle/mattpyle.com-website';
 /** Strings an entry must never hold: they come from workflow ids, previews and private paths. */
 export const FORBIDDEN = ['verify/', 'finding/', 'vercel.app', 'docs/', '.claude/'];
 
+const READ_SCHEMA = CORE_SCHEMA.withTags(timestampTag, mergeTag);
+
 // ── Reading a finding ─────────────────────────────────────────────────────
 
 function splitFrontmatter(text) {
   const m = text.match(/^---\n([\s\S]*?)\n---\n?([\s\S]*)$/);
   if (!m) return null;
-  return { data: yaml.load(m[1]) ?? {}, body: m[2] };
+  return { data: loadAll(m[1], { schema: READ_SCHEMA })[0] ?? {}, body: m[2] };
 }
 
 /** The text of the last `## <name>` section, up to the next `## ` heading. */
@@ -190,7 +192,7 @@ export function entryText(f, pr) {
     changes: [pr.merged ? pr : { number: pr.number, title: pr.title, opened: pr.opened }],
     checks: f.checks,
   };
-  const head = yaml.dump(facts, { lineWidth: -1, quotingType: '"', noRefs: true });
+  const head = dump(facts, { lineWidth: -1, quoteStyle: 'double', noRefs: true });
   return `---\n${head}---\n`;
 }
 
