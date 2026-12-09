@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
+import { matcherEntries } from './helpers/middleware-matcher.mjs';
 import {
   AGENT_SURFACE_PATHS,
   WELL_KNOWN_SURFACE_PATHS,
@@ -12,14 +13,6 @@ import { readSkills, skillUrlFor, SKILLS_INDEX_PATH } from '../src/lib/agent-ski
 import { NEGOTIABLE_PAGE_MATCHER } from '../src/lib/markdown-negotiation.mjs';
 import { ON_DEMAND_PATHS } from '../src/lib/on-demand-routes.mjs';
 import { RETIRED_URL_MATCHER } from '../src/lib/retired-urls.mjs';
-
-const middlewareSource = readFileSync(fileURLToPath(new URL('../middleware.ts', import.meta.url)), 'utf8');
-
-function matcherEntries() {
-  const block = middlewareSource.match(/matcher:\s*\[([\s\S]*?)\]/);
-  assert.ok(block, 'middleware.ts must export a config.matcher array');
-  return [...block[1].matchAll(/'([^']+)'/g)].map((match) => match[1]);
-}
 
 test('every advertised surface is recognised', () => {
   for (const path of AGENT_SURFACE_PATHS) {

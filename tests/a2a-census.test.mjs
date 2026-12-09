@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
+import { matcherEntries } from './helpers/middleware-matcher.mjs';
 import {
   A2A_ENDPOINT_PATH,
   A2A_METHODS_COUNTED,
@@ -53,7 +54,6 @@ const send = (text, extra = {}, method = A2A_METHOD) => ({
 });
 
 const routeSource = readFileSync(fileURLToPath(new URL('../src/pages/a2a.ts', import.meta.url)), 'utf8');
-const middlewareSource = readFileSync(fileURLToPath(new URL('../middleware.ts', import.meta.url)), 'utf8');
 const bodySource = readFileSync(
   fileURLToPath(new URL('../src/components/activity/ActivityBody.astro', import.meta.url)),
   'utf8'
@@ -313,8 +313,7 @@ test('a GET is not counted', () => {
 });
 
 test('the middleware matcher still leaves /a2a out', () => {
-  const matcher = middlewareSource.slice(middlewareSource.indexOf('export const config'));
-  assert.ok(!matcher.includes('a2a'), 'a slash rule reaching /a2a would 308 a JSON-RPC POST');
+  assert.ok(!matcherEntries().some((entry) => entry.includes('a2a')), 'a slash rule reaching /a2a would 308 a JSON-RPC POST');
 });
 
 test('the three renders carry the A2A legends and read the same rows', () => {

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
+import { matcherEntries } from './helpers/middleware-matcher.mjs';
 import { trailingSlashRedirectFor } from '../src/lib/trailing-slash.mjs';
 import { AGENT_SURFACE_PATHS, WELL_KNOWN_SURFACE_PATHS } from '../src/lib/agent-surfaces.mjs';
 import { ON_DEMAND_PATHS } from '../src/lib/on-demand-routes.mjs';
@@ -78,9 +79,7 @@ test('the redirect runs after the markdown negotiation branch', () => {
 });
 
 test('the JSON-RPC POST endpoints are absent from the matcher, so the redirect can never reach them', () => {
-  const block = middlewareSource.match(/matcher:\s*\[([\s\S]*?)\]/);
-  assert.ok(block, 'middleware.ts must export a config.matcher array');
-  const matcher = [...block[1].matchAll(/'([^']+)'/g)].map((match) => match[1]);
+  const matcher = matcherEntries();
   for (const path of ['/a2a', '/mcp']) {
     assert.ok(!matcher.includes(path), `config.matcher must not include ${path}`);
     assert.ok(!matcher.includes(`${path}/`), `config.matcher must not include ${path}/`);

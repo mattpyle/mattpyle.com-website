@@ -2,16 +2,11 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
+import { matcherEntries } from './helpers/middleware-matcher.mjs';
 import { RETIRED_SECTIONS, RETIRED_URL_MATCHER, retiredUrlRedirect } from '../src/lib/retired-urls.mjs';
 import { NEGOTIABLE_PAGE_MATCHER } from '../src/lib/markdown-negotiation.mjs';
 
 const middlewareSource = readFileSync(fileURLToPath(new URL('../middleware.ts', import.meta.url)), 'utf8');
-
-function matcherEntries() {
-  const block = middlewareSource.match(/matcher:\s*\[([\s\S]*?)\]/);
-  assert.ok(block, 'middleware.ts must export a config.matcher array');
-  return [...block[1].matchAll(/'([^']+)'/g)].map((match) => match[1]);
-}
 
 test('every shape a retired section URL arrives in redirects to the same shape', () => {
   const cases = [

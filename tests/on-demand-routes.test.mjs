@@ -2,16 +2,11 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
+import { matcherEntries } from './helpers/middleware-matcher.mjs';
 import { ON_DEMAND_PATHS, canonicalOnDemandPath } from '../src/lib/on-demand-routes.mjs';
 import { trailingSlashRedirectFor } from '../src/lib/trailing-slash.mjs';
 
 const middlewareSource = readFileSync(fileURLToPath(new URL('../middleware.ts', import.meta.url)), 'utf8');
-
-function matcherEntries() {
-  const block = middlewareSource.match(/matcher:\s*\[([\s\S]*?)\]/);
-  assert.ok(block, 'middleware.ts must export a config.matcher array');
-  return [...block[1].matchAll(/'([^']+)'/g)].map((match) => match[1]);
-}
 
 test('a query string on an on-demand path canonicalises to the fully canonical path', () => {
   const expected = {

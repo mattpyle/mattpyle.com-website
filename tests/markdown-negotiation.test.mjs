@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
+import { matcherEntries } from './helpers/middleware-matcher.mjs';
 import {
   NEGOTIABLE_PAGE_MATCHER,
   hasCuratedSibling,
@@ -9,16 +10,9 @@ import {
   prefersMarkdown,
 } from '../src/lib/markdown-negotiation.mjs';
 
-const middlewareSource = readFileSync(fileURLToPath(new URL('../middleware.ts', import.meta.url)), 'utf8');
 const vercelConfig = JSON.parse(
   readFileSync(fileURLToPath(new URL('../vercel.json', import.meta.url)), 'utf8')
 );
-
-function matcherEntries() {
-  const block = middlewareSource.match(/matcher:\s*\[([\s\S]*?)\]/);
-  assert.ok(block, 'middleware.ts must export a config.matcher array');
-  return [...block[1].matchAll(/'([^']+)'/g)].map((match) => match[1]);
-}
 
 test('a literal text/markdown token outranking html triggers negotiation', () => {
   assert.equal(prefersMarkdown('text/markdown'), true);
