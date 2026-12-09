@@ -1498,9 +1498,14 @@ test('a recheck that asks for each run by ID replays with its marker', { timeout
  * client and `fetchHistory()`, written with `History.encode(...).finish()`.
  * They hold no real finding text.
  */
-const preOpenUntilVerified = ['reopened', 'verify-failed', 'merge-timeout', 'deploy-timeout'].map((ending) => ({
+const preOpenUntilVerified = [
+  { ending: 'reopened', file: 'finding-reopened-pre.bin' },
+  { ending: 'verify-failed', file: 'finding-verify-failed-pre.bin' },
+  { ending: 'merge-timeout', file: 'finding-merge-timeout-pre.bin' },
+  { ending: 'deploy-timeout', file: 'finding-deploy-timeout-pre.bin' },
+].map(({ ending, file }) => ({
   ending,
-  path: fileURLToPath(new URL(`../fixtures/histories/finding-${ending}-pre.bin`, import.meta.url)),
+  path: fileURLToPath(new URL(`../fixtures/histories/${file}`, import.meta.url)),
 }));
 
 for (const { ending, path } of preOpenUntilVerified) {

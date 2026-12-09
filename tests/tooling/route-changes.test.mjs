@@ -342,3 +342,9 @@ test('a change to the Vercel ignore script builds and tests the site and runs no
   assert.equal(out.steward, 'false');
   assert.equal(out.browser, 'false');
 });
+
+test('the Steward fixtures README is a Steward change that the selection script routes', () => {
+  const routed = route('agents/steward/tests/fixtures/histories/README.md');
+  assert.equal(routed.steward, 'true');
+  assert.equal(routed.steward_tests, 'select');
+});

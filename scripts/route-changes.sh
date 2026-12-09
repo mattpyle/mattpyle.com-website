@@ -99,7 +99,7 @@ if [ "$full" = false ]; then
     # serves or builds from (`public/agents.md`, the skills under `src/data/`),
     # or Steward source.
     case "$file" in
-      src/content/*|src/data/*|public/*|agents/steward/src/*) ;;
+      src/content/*|src/data/*|public/*|agents/steward/src/*|agents/steward/tests/fixtures/*) ;;
       *.md) continue ;;
     esac
     case "$file" in

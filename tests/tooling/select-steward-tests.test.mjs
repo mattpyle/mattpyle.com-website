@@ -6,7 +6,7 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
-import { DIRECTORY_READERS, FULL_GLOB, RULE_COPY_READERS, SITE_FOLDERS, SITE_READERS, UNREAD_FOLDERS, selectTests } from '../../scripts/select-steward-tests.mjs';
+import { DIRECTORY_READERS, FIXTURES_README, FIXTURES_README_READERS, FULL_GLOB, RULE_COPY_READERS, SITE_FOLDERS, SITE_READERS, UNREAD_FOLDERS, selectTests } from '../../scripts/select-steward-tests.mjs';
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const ts = createRequire(import.meta.url)('typescript');
@@ -247,4 +247,12 @@ test('the real tree: the nightly scorecard pull request runs the readers of src/
   assert.equal(selectTests({ root: repo, changed: [`${S}/reviews/writing/x/latest.json`], ts }).mode, 'all');
   assert.equal(selectTests({ root: repo, changed: [`${S}/reviews/_scorecard/2026-11-24.json`, `${S}/src/rubrics/ai-tells.md`], ts }).mode, 'all');
   assert.equal(selectTests({ root: repo, changed: ['src/data/scorecard-runs.json', archive], ts, event: 'push' }).mode, 'all');
+});
+
+test('the real tree: a change to the fixtures README alone selects the two tests that read it', () => {
+  const selected = selectTests({ root: repo, changed: [FIXTURES_README], ts });
+  assert.equal(selected.mode, 'list');
+  assert.deepEqual(selected.files, [...FIXTURES_README_READERS].sort());
+  assert.ok(FIXTURES_README_READERS.includes('tests/workflows/fixture-table.test.ts'));
+  assert.ok(FIXTURES_README_READERS.includes('tests/workflows/patch-markers.test.ts'));
 });
