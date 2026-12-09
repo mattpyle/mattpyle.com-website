@@ -113,6 +113,7 @@ export const GET: APIRoute = async ({ site }) => {
     lines.push(`URL: ${base}/writing/${article.id}/`);
     lines.push(`Markdown: ${base}/writing/${article.id}.md`);
     lines.push(`Date: ${formatDate(article.data.date)}`);
+    if (article.data.updated) lines.push(`Updated: ${formatDate(article.data.updated)}`);
     lines.push(`Tags: ${article.data.tags.join(', ')}`);
     lines.push('');
     lines.push(article.data.description);
@@ -149,6 +150,9 @@ export const GET: APIRoute = async ({ site }) => {
     lines.push('');
     lines.push(`URL: ${base}/changelog/${entry.id}/`);
     lines.push(`Date: ${formatDate(entry.data.date)}`);
+    if (entry.data.updated && entry.data.updated.getTime() !== entry.data.date.getTime()) {
+      lines.push(`Updated: ${formatDate(entry.data.updated)}`);
+    }
     if (entry.data.publishedAt) lines.push(`Published: ${entry.data.publishedAt.toISOString()}`);
     lines.push(`Type: ${entry.data.type}`);
     lines.push(`Significance: ${entry.data.significance}`);
