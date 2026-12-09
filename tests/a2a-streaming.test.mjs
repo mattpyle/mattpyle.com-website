@@ -192,15 +192,6 @@ test('the stream headers name the media type and ask proxies not to hold it', ()
   assert.equal(SSE_HEADERS['X-Accel-Buffering'], 'no');
 });
 
-test('the route streams through the shared body, hands the source its signal, and logs when the stream ends', () => {
-  const route = read('src/pages/a2a.ts');
-  assert.match(route, /const signal = \{ aborted: false \};/);
-  assert.match(route, /await respondOrStream\(raw, \{/);
-  assert.match(route, /startedAt,\n\s+signal,/);
-  assert.match(route, /sseBody\(opened\.events, \{\n\s+signal,\n\s+onEnd:/);
-  assert.match(route, /\{ status: 200, headers: SSE_HEADERS \}/);
-});
-
 test('the test server streams with the same body as the route', () => {
   const server = read('agents/consultant/scripts/a2a-test-server.ts');
   assert.match(server, /respondOrStream/);

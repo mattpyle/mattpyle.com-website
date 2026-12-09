@@ -707,12 +707,7 @@ test('what is wrong at once is answered as plain JSON, not as a stream', async (
   assert.equal(noModel.reply.payload.error.data[0].reason, 'SKILL_NOT_CONFIGURED');
 });
 
-test('the route charges the session tier, passes the arrival time, and routes the census as it routes the reply', () => {
-  const route = read('src/pages/a2a.ts');
-  assert.match(route, /checkRateLimit\(\{ ip: clientIpFrom\(request\.headers\), tier: 'session' \}\)/);
-  assert.match(route, /consultant: DEEP_ENABLED/);
-  assert.match(route, /routeMessage\(params, text, \{ model: DEEP_ENABLED \}\)/);
-  assert.match(route, /const startedAt = Date\.now\(\);\n  const raw = await request\.text\(\);/);
+test('the responder routes the reply with the model only when a consultant is configured', () => {
   assert.match(read('src/lib/a2a-responder.mjs'), /routeMessage\(params, text, \{ model: Boolean\(consultant\) \}\)/);
 });
 

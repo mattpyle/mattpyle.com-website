@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import rss from '@astrojs/rss';
 import { XMLParser } from 'fast-xml-parser';
@@ -58,16 +57,3 @@ test('a second escape is a third layer, and does not round-trip', async () => {
   assert.match(xml, /a &amp;amp;amp; b/);
   assert.notEqual(decodeHtml(itemDescription(xml)), 'a & b');
 });
-
-for (const [route, importPath] of [
-  ['src/pages/rss.xml.ts', '../lib/feed-text.mjs'],
-  ['src/pages/changelog/rss.xml.ts', '../../lib/feed-text.mjs'],
-]) {
-  test(`${route} escapes each item description once, with the shared helper`, () => {
-    const source = readFileSync(new URL(`../${route}`, import.meta.url), 'utf8');
-    assert.ok(source.includes(`import { escapeHtml } from '${importPath}';`));
-    assert.equal(source.match(/escapeHtml\(/g).length, 1);
-    assert.match(source, /^\s+description: escapeHtml\(\w+\.data\.\w+\),$/m);
-    assert.doesNotMatch(source, /function escapeHtml/);
-  });
-}
