@@ -161,7 +161,6 @@ export function parseFrontmatter(source, where) {
     }
 
     const key = line.match(/^([A-Za-z_][A-Za-z0-9_]*):(?:\s+(.*))?$/);
-    // hazard: throw on a line this reader cannot parse; a skipped field leaves content out of the generated digest.
     if (!key) throw new Error(`${at}: not a "key: value" line — ${line}`);
 
     const [, name, rawValue] = key;

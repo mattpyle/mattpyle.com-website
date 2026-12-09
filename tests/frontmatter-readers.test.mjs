@@ -147,6 +147,7 @@ test('content-frontmatter reads the whole editor-written shape at once', () => {
 test('content-frontmatter still refuses what it does not understand', () => {
   const cases = [
     ['---\nnested:\n  key: "value"\n---\n', /nested map/],
+    ['---\nthis is not a key line\n---\n', /not a "key: value" line/],
     ['---\ntext: |2\n  explicit indent\n---\n', /does not support/],
     ['---\ntags:\n  - one:\n      two: three\n---\n', /does not support|must be scalars/],
     ['---\ntags:\n  -\n---\n', /sequence item with no value/],
