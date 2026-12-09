@@ -1321,7 +1321,7 @@ program
     const refusal = readOnlyKeyRefusal();
     if (refusal) fail(refusal);
 
-    const { prepareUpdate, UpdateRefused } = await import('./lib/steward-update.js');
+    const { prepareUpdate, spawnThenReplayCheck, UpdateRefused } = await import('./lib/steward-update.js');
     const { waitUntilNoOrphans, killOrphans } = await import('./lib/stack.js');
     const { run, killTree, tsxCommand } = await import('./lib/proc.js');
     const { REPO_ROOT, STEWARD_DIR } = await import('./config.js');
@@ -1361,15 +1361,53 @@ program
     console.log(`\n  steward now runs ${head.stdout.trim()}\n`);
 
     const { binary, args } = tsxCommand('src/cli.ts');
-    const child = spawn(binary, [...args, 'up'], {
-      cwd: STEWARD_DIR,
-      stdio: 'inherit',
-      windowsHide: true,
-      shell: false,
+    const { runReplayCheck, DEFAULT_WORKFLOWS_FILE } = await import('./lib/replay-check.js');
+    const { LOCAL_WORKER_QUEUES } = await import('./config.js');
+    await spawnThenReplayCheck({
+      spawnWorker: () => {
+        const child = spawn(binary, [...args, 'up'], {
+          cwd: STEWARD_DIR,
+          stdio: 'inherit',
+          windowsHide: true,
+          shell: false,
+        });
+        process.on('SIGINT', () => {});
+        process.on('SIGTERM', () => killTree(child.pid));
+        child.once('exit', (code) => process.exit(code ?? 1));
+      },
+      replayCheck: async () => {
+        await runReplayCheck({
+          queues: LOCAL_WORKER_QUEUES,
+          workflowsPath: DEFAULT_WORKFLOWS_FILE,
+          print: (line) => console.log(`  ${line}`),
+        });
+      },
+      log: (line) => console.log(`  ${line}`),
     });
-    process.on('SIGINT', () => {});
-    process.on('SIGTERM', () => killTree(child.pid));
-    child.once('exit', (code) => process.exit(code ?? 1));
+  });
+
+program
+  .command('replay-check')
+  .description(
+    'Replay every running workflow on the hosted queues against the workflow code in this checkout. ' +
+      'Exit 0 verified, 1 a run would fail, 2 could not verify',
+  )
+  .option('--public', 'check the public audit role: steward-audit against the public-audit workflows')
+  .option('--queues <list>', 'comma-separated task queues, in place of the default for the role')
+  .option('--workflows <file>', 'workflow entry file, in place of the default for the role')
+  .action(async (opts: { public?: boolean; queues?: string; workflows?: string }) => {
+    const check = await import('./lib/replay-check.js');
+    const queues = opts.queues
+      ? opts.queues.split(',').map((queue) => queue.trim()).filter(Boolean)
+      : opts.public
+        ? check.PUBLIC_REPLAY_QUEUES
+        : check.DEFAULT_REPLAY_QUEUES;
+    const report = await check.runReplayCheck({
+      queues,
+      workflowsPath: opts.workflows ?? (opts.public ? check.PUBLIC_WORKFLOWS_FILE : check.DEFAULT_WORKFLOWS_FILE),
+      print: (line) => console.log(line),
+    });
+    process.exit(check.replayCheckExitCode(report));
   });
 
 program

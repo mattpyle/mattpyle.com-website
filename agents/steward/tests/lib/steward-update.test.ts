@@ -8,6 +8,7 @@ import {
   UpdateRefused,
   findBusyWorkflows,
   prepareUpdate,
+  spawnThenReplayCheck,
   type GitResult,
   type ListingClient,
   type UpdateDeps,
@@ -261,4 +262,19 @@ test('a fresh install right after the shim installed goes on without a reinstall
   const h = harness({ installedByShim: true, head: [OLD] });
   const result = await prepareUpdate({ force: false }, h.deps);
   assert.equal(result.reinstallReason, null);
+});
+
+test('the replay check runs after the worker is spawned, and its failure does not stop the update', async () => {
+  const order: string[] = [];
+  const logs: string[] = [];
+  await spawnThenReplayCheck({
+    spawnWorker: () => void order.push('spawn'),
+    replayCheck: async () => {
+      order.push('check');
+      throw new Error('no bundle');
+    },
+    log: (line) => void logs.push(line),
+  });
+  assert.deepEqual(order, ['spawn', 'check']);
+  assert.deepEqual(logs, ['replay check could not run: no bundle']);
 });

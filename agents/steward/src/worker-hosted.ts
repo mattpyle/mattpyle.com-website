@@ -1,5 +1,6 @@
 import { fileURLToPath } from 'node:url';
-import { NativeConnection, Worker } from '@temporalio/worker';
+import { Client } from '@temporalio/client';
+import { NativeConnection, Worker, bundleWorkflowCode } from '@temporalio/worker';
 import {
   HEALTHCHECK_BASE,
   METRICS_API_KEY,
@@ -19,8 +20,10 @@ import { log } from './lib/logger.js';
 import { FIX_KEY_ENV } from './lib/fix-attempt.js';
 import { cleanUpFixer } from './activities/fix-attempt.js';
 import { longRetryAlarm } from './lib/long-retry.js';
+import { clientSource, runReplayGateAtStart } from './lib/replay-gate.js';
 import {
   createLastFailureGauge,
+  temporalLogger,
   installTemporalRuntime,
   sdkMetricsOptions,
   sdkMetricsState,
@@ -134,12 +137,23 @@ async function main() {
   const [audit, fast, findings, watch, checks, fix] = entries;
   const queues = () => entries.map((entry) => entry.taskQueue);
 
+  const workflowBundle = await bundleWorkflowCode({
+    workflowsPath: isPublic ? publicWorkflowsPath : workflowsPath,
+    logger: temporalLogger(),
+  });
+  const workflowQueues = entries.filter((entry) => entry.carriesWorkflows).map((entry) => entry.taskQueue);
+  await runReplayGateAtStart({
+    source: clientSource(new Client({ connection, namespace: NAMESPACE })),
+    bundle: workflowBundle,
+    queues: workflowQueues,
+  });
+
   const createWorker = (entry: HostedQueue) => {
     if (longRetry) alarmedQueues.push(entry.taskQueue);
     return Worker.create({
       connection,
       namespace: NAMESPACE,
-      ...(entry.carriesWorkflows ? { workflowsPath: isPublic ? publicWorkflowsPath : workflowsPath } : {}),
+      ...(entry.carriesWorkflows ? { workflowBundle } : {}),
       activities: entry.activities,
       taskQueue: entry.taskQueue,
       maxConcurrentActivityTaskExecutions: entry.maxConcurrentActivityTaskExecutions,
@@ -198,7 +212,7 @@ async function main() {
   };
   running.catch(stopAll);
   const recycle = watchForRecycle(workers, tracker);
-  const recycled = await Promise.race([recycle.triggered, running.then(() => false)]);
+  await Promise.race([recycle.triggered, running.then(() => false)]);
   recycle.stop();
   stopAll();
   await running;
@@ -206,7 +220,7 @@ async function main() {
     { queues: queues() },
     'steward hosted worker drained and stopped',
   );
-  if (recycled) process.exit(0);
+  process.exit(0);
 }
 
 main().catch((err) => {
