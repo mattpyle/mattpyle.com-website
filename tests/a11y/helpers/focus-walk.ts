@@ -2,6 +2,7 @@ import type { Page } from '@playwright/test';
 import { readActive, type Stop } from './keyboard';
 
 export interface RingStop extends Stop {
+  name: string;
   video: boolean;
   ratio: number;
   cutOff: string[];
