@@ -243,3 +243,12 @@ test('a link to the page own markdown file is dropped', () => {
   assert.equal(markdown.includes('view markdown'), false);
   assert.match(markdown, /\[other\]\(\/other\.md\)/);
 });
+
+test('adjacent elements inside code are not separated by a space', () => {
+  const block = pageToMarkdown(
+    page('<h1>Page</h1><pre><code><span>const</span><span>a</span></code></pre>')
+  );
+  assert.match(block, /```\nconsta\n```/);
+  const inline = pageToMarkdown(page('<h1>Page</h1><p><code><span>x</span><span>y</span></code></p>'));
+  assert.match(inline, /`xy`/);
+});

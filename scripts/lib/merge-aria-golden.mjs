@@ -192,7 +192,6 @@ export function mergeAriaGolden(golden, tree) {
   const pageSource = lines(tree);
   const page = pageSource.map(line => parseLine(line, true));
 
-  // hazard: keep the +1 for equal depth; it breaks a tie between two old lines that both match.
   const weigh = (i, j) => {
     const kind = compare(oldLines[i], page[j]);
     if (!kind) return 0;

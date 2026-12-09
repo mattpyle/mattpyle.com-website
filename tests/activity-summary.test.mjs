@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import postcss from 'postcss';
 import {
   BAR_CEILING_PERCENT,
   CHART_HOURS,
@@ -187,4 +190,26 @@ test('the Signers table is built from its own row list and is empty without one'
 
   assert.ok(SIGNER_HOST_NOTES[OTHER_SIGNER_HOST]);
   assert.match(SIGNERS_LEGEND, /key directory/);
+});
+
+test('the activity page has a bar rule for every percent the chart can return', () => {
+  const percents = new Set([0]);
+  for (let count = 1; count <= 200; count += 1) {
+    for (const bucket of hourlySeries([row(0, 'curl', '/a', 200), row(1, 'curl', '/b', count)], NOW)) {
+      percents.add(bucket.percent);
+    }
+  }
+  assert.ok(percents.size > 2);
+
+  const source = readFileSync(
+    fileURLToPath(new URL('../src/components/activity/ActivityBody.astro', import.meta.url)),
+    'utf8',
+  );
+  const css = source.match(/<style>([\s\S]*?)<\/style>/)[1];
+  const ruled = new Set();
+  postcss.parse(css).walkRules((rule) => {
+    for (const match of rule.selector.matchAll(/\.bar--h(\d+)\b/g)) ruled.add(Number(match[1]));
+  });
+
+  assert.deepEqual([...percents].filter((percent) => !ruled.has(percent)), []);
 });

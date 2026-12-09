@@ -57,7 +57,6 @@ function decodeEntities(value) {
 
 const asArray = (collection) => Array.prototype.slice.call(collection);
 
-// hazard: skip PRE and CODE; whitespace there is content.
 function separateAdjacentElements(node) {
   if (node.tagName === 'PRE' || node.tagName === 'CODE') return;
 

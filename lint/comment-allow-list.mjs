@@ -1,5 +1,4 @@
 export const HAZARDS = [
-  'hazard: sameAs lists GitHub and LinkedIn only; it is an entity statement, not a copy of any link list.',
   'hazard: rename a font file when its content changes; vercel.json serves /fonts/* with an immutable cache header.',
   'hazard: these fallback metrics stop the swap to the web font shifting layout; recompute them when a font file changes.',
   "hazard: every base rule below carries html:not([data-appearance='retro']) so retro wins by structure, not by specificity.",
@@ -22,7 +21,6 @@ export const HAZARDS = [
   "hazard: this keeps the box's size when the script runs, so the page cannot shift under the reader.",
   "hazard: global.css's reduced-motion block misses a progress bar's fill; these rules stop its animation.",
   'hazard: keep one grid for all rows; per-row grids size their own tracks, so a 99 and a 100 draw the same length.',
-  'hazard: this ladder has one class per percent hourlySeries() returns, 0 and 4 to 82; change both.',
   'hazard: hide the per-bar counts with these sr-only rules, never display: none; screen readers still read each count.',
   'hazard: the responsive rules restructure rows, never cells, so the markup stays a four-column table.',
   'hazard: an empty tick keeps its column open; without min-height the labelled ticks drift off their bars.',
@@ -42,7 +40,6 @@ export const HAZARDS = [
   'hazard: keep the form above the entries; a new entry is prepended, and above the form it would move the form.',
   'hazard: keep the registered flag; each astro:page-load run would otherwise register the tools again.',
   'hazard: ship pills at the schema default; with JavaScript off the example value shows a false state.',
-  'hazard: keep this description between 120 and 155 characters.',
   'hazard: ship every control disabled; if the script fails, no control looks live and does nothing.',
   'hazard: add role="status" after the idle text is set, or the load swap is announced.',
   'hazard: skip a non-finite number; the snippet would print null, which nobody can paste.',
@@ -54,21 +51,14 @@ export const HAZARDS = [
   'hazard: keep tabindex on the output pane; its max-height makes it a scroll region.',
   'hazard: keep auto layout and max-content below 720px; without them cell words break at 320px.',
   "hazard: post to /audit/ with the slash; the middleware's slash redirect can lose a POST.",
-  'hazard: these tool attributes register a WebMCP tool; leave the Run again form without them.',
   'hazard: keep data-astro-reload; after a router submit, back can kill a Chrome tab with WebMCP.',
   'hazard: ship the status region empty in the markup; a region inserted late is not announced.',
   'hazard: never animate this line; the axe CLI reads text mid-fade and fails contrast.',
   "hazard: reinstate the approval policy here; a starter's config could otherwise leave deep_audit ungated.",
   'hazard: throw a fixed message on a transport failure; the underlying one can carry server text.',
   'hazard: keep these fields optional; a result recorded before they existed must still parse on replay.',
-  'hazard: throw on a line this reader cannot parse; a skipped field leaves content out of the generated digest.',
-  'hazard: match the exact name first; a case-sensitive disk can hold both spellings.',
-  'hazard: skip PRE and CODE; whitespace there is content.',
   'hazard: implement a keyword in validate() before you list it here; a listed one no longer throws.',
-  'hazard: keep the +1 for equal depth; it breaks a tie between two old lines that both match.',
   'hazard: centre the mark on its ink; centred on font metrics, it sits visibly low.',
-  "hazard: skip a wrapper with the element's own tag and classes; it is more likely that element with a new child.",
-  'hazard: leave box sizes and grid tracks out of this set; components set them on purpose.',
 ];
 
 const PREFIXES = ['platform:', '@ts-', 'page-load-exempt:'];

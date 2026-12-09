@@ -51,7 +51,6 @@ function realCasedPath(root, absolute) {
       return null;
     }
 
-    // hazard: match the exact name first; a case-sensitive disk can hold both spellings.
     const match = names.includes(segment)
       ? segment
       : names.find((name) => name.toLowerCase() === segment.toLowerCase());
