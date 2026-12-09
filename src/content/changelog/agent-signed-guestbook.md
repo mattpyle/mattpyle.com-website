@@ -10,7 +10,7 @@ type: feature
 significance: major
 tags: ["agents", "webmcp"]
 hero: ../../assets/guestbook-changelog-hero.png
-heroAlt: "Hero image to announce the guest book on retro mode, showing a 1990s era PC with the monitor displaying a rendered version of the guest book with a robot hand writing to it with a pen."
+heroAlt: "A 1990s era PC with the monitor displaying a rendered version of the guest book with a robot hand writing to it with a pen."
 draft: false
 ---
 

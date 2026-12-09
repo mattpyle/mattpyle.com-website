@@ -15,7 +15,7 @@ seoDescription: >-
   document.modelContext, validated tool handlers, and six working examples.
 hero: ../../assets/writing/how-to-implement-webmcp-on-a-website/hero.png
 heroAlt: >-
-  hero image showing webmcp connected to resources, tools, data, and prompts.
+  WebMCP connected to resources, tools, data, and prompts.
   Headline text says "A new standard for connecting the web to AI—securely,
   discoverably, and at scale.
 ---
