@@ -22,6 +22,15 @@ async function open(page: Page, path: string, appearance: 'modern' | 'retro', wi
   const html = page.locator('html');
   if (appearance === 'retro') await expect(html).toHaveAttribute('data-appearance', 'retro');
   else await expect(html).not.toHaveAttribute('data-appearance', 'retro');
+  await page.waitForFunction(() =>
+    [...document.querySelectorAll('video')].every(video => video.readyState >= HTMLMediaElement.HAVE_METADATA));
+}
+
+function isInsideNativeMediaControls(page: Page): Promise<boolean> {
+  return page.evaluate(() => {
+    const focused = document.activeElement;
+    return focused instanceof HTMLVideoElement && focused.controls && !focused.matches(':focus-visible');
+  });
 }
 
 function focusRing(page: Page): Promise<{ name: string; ratio: number; cutOff: string[] }> {
@@ -96,15 +105,20 @@ function focusRing(page: Page): Promise<{ name: string; ratio: number; cutOff: s
   });
 }
 
-async function faintRingsOverTabPresses(page: Page, presses: number): Promise<string[]> {
+async function faintRingsOverTabPresses(page: Page, stops: number): Promise<{ faint: string[]; mediaControlStops: number }> {
   const faint: string[] = [];
-  for (let press = 0; press < presses; press++) {
+  let mediaControlStops = 0;
+  for (let press = 0; press < stops + mediaControlStops; press++) {
     await page.keyboard.press('Tab');
+    if (await isInsideNativeMediaControls(page)) {
+      mediaControlStops++;
+      continue;
+    }
     const { name, ratio, cutOff } = await focusRing(page);
     if (cutOff.length) faint.push(`${name} is cut off on the ${cutOff.join(', ')}`);
     else if (ratio < 3) faint.push(`${name} at ${ratio.toFixed(2)}:1`);
   }
-  return faint;
+  return { faint, mediaControlStops };
 }
 
 for (const appearance of ['modern', 'retro'] as const) {
@@ -118,7 +132,10 @@ for (const appearance of ['modern', 'retro'] as const) {
         const stops = await markTabbables(page);
         expect(stops.length, 'the page has no tab stops').toBeGreaterThan(0);
         const known = KNOWN_FAULTS.filter(entry => entry.page === spec.name && entry.width === width);
-        expect(await faintRingsOverTabPresses(page, stops.length)).toEqual(known.map(entry => entry.fault));
+        const { faint, mediaControlStops } = await faintRingsOverTabPresses(page, stops.length);
+        expect(faint).toEqual(known.map(entry => entry.fault));
+        const videos = await page.locator('video[controls]').count();
+        expect(mediaControlStops > 0, 'Tab enters the controls of a loaded video, and only of a video').toBe(videos > 0);
       });
     }
   }
@@ -129,6 +146,6 @@ for (const appearance of ['modern', 'retro'] as const) {
     await page.keyboard.press('Enter');
     const links = page.locator('.nav-panel-link:visible');
     await expect(links.first()).toBeVisible();
-    expect(await faintRingsOverTabPresses(page, await links.count())).toEqual([]);
+    expect((await faintRingsOverTabPresses(page, await links.count())).faint).toEqual([]);
   });
 }

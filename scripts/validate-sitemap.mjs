@@ -14,9 +14,6 @@ import {
 import { SITE_ORIGIN } from '../src/data/site-origin.mjs';
 
 const root = dirname(fileURLToPath(new URL('../package.json', import.meta.url)));
-// The @astrojs/vercel adapter (needed for the on-demand /writing/[slug].md
-// endpoint) makes Astro write static output to dist/client/, not dist/ —
-// dist/ itself now only holds the adapter's server bundle.
 const dist = join(root, 'dist', 'client');
 const onDemandPaths = new Set(ON_DEMAND_PAGES);
 const renderFunctionDir = join(root, '.vercel', 'output', 'functions', '_render.func');
@@ -106,12 +103,6 @@ for (const item of urls) {
   const pathname = new URL(location).pathname;
   const htmlPath = builtHtmlPath(pathname);
 
-  // An on-demand page has no file to inspect, so the two checks below (self-canonical, noindex)
-  // cannot run against it. What can be checked is that it is on demand on purpose: a prerendered
-  // file at its path means the `prerender = false` was dropped and this exemption is now hiding a
-  // page nobody is checking, and a missing render function means the adapter emitted nothing to
-  // serve it with. Its rendered HTML is exercised instead by the a11y suite, which serves the real
-  // function (scripts/serve-built-site.mjs).
   if (onDemandPaths.has(pathname)) {
     if (existsSync(htmlPath)) {
       failures.push(`${location}: listed as on-demand but prerendered a file at ${htmlPath}`);
@@ -153,9 +144,6 @@ if (!robots.includes(`Sitemap: ${siteOrigin}/sitemap-index.xml`)) {
   failures.push('robots.txt: missing canonical sitemap-index.xml reference');
 }
 
-// The two RSS feeds are declared as sitemaps after the index (Google reads RSS as a sitemap
-// format). The index stays first: Steward's audit fetches declared sitemaps in order and stops
-// at three. The match is line-based, so '/rss.xml' cannot be satisfied by '/changelog/rss.xml'.
 const declaredSitemaps = robots
   .split(/\r?\n/)
   .filter((line) => line.startsWith('Sitemap: '))
@@ -171,8 +159,6 @@ if (expectedSitemaps.every((sitemap) => declaredSitemaps.includes(sitemap))
   failures.push(`robots.txt: expected Sitemap order ${expectedSitemaps.join(', ')}; received ${declaredSitemaps.join(', ')}`);
 }
 
-// Each feed carries a lastBuildDate that parses as a date. The value is the newest item date,
-// set in src/pages/rss.xml.ts and src/pages/changelog/rss.xml.ts via src/lib/feed-build-date.mjs.
 for (const [filename, feed] of [['rss.xml', 'writing'], ['changelog/rss.xml', 'changelog']]) {
   const channel = parseXml(filename).rss?.channel;
   const lastBuildDate = channel?.lastBuildDate;
