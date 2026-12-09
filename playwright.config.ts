@@ -1,9 +1,15 @@
 import { defineConfig, devices } from '@playwright/test';
 
 const PORT = 4321;
+const FOCUS_SPECS = ['focus-ring-contrast.spec.ts'];
+const GROUP = process.env.A11Y_GUARD_GROUP;
+const FOCUS_MATCH = FOCUS_SPECS.map((file) => `**/${file}`);
+const GROUP_SCOPE =
+  GROUP === 'focus' ? { testMatch: FOCUS_MATCH } : GROUP === 'rest' ? { testIgnore: FOCUS_MATCH } : {};
 
 export default defineConfig({
   testDir: './tests/a11y',
+  ...GROUP_SCOPE,
   globalSetup: './tests/a11y/global-setup.ts',
   snapshotPathTemplate: '{testDir}/__snapshots__/{arg}{ext}',
   fullyParallel: true,
