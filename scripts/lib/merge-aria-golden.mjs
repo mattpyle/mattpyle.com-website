@@ -1,4 +1,4 @@
-import yaml from 'js-yaml';
+import { FAILSAFE_SCHEMA, load } from 'js-yaml';
 
 const KEY = /^(\S+)(?: ("(?:[^"\\]|\\.)*"|\/.*\/))?((?: \[[^\]]*\])*)$/;
 
@@ -16,7 +16,7 @@ function parseLine(line, fromPage) {
   const fail = () => new Error(`merge-aria-golden: cannot read the line ${JSON.stringify(body)}`);
   if (!body.startsWith('- ') || body.startsWith('- /children:')) throw fail();
 
-  const item = /** @type {any[]} */ (yaml.load(body, { schema: yaml.FAILSAFE_SCHEMA }))[0];
+  const item = /** @type {any[]} */ (load(body, { schema: FAILSAFE_SCHEMA }))[0];
   const kids = body.endsWith(':');
   let key = item;
   let value;

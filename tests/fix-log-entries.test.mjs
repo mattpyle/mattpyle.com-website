@@ -286,3 +286,15 @@ test('an unconfirmed, unmerged fix is extracted without verified or merged', () 
   assert.match(text, /opened: "2026-10-02T04:00:00Z"/);
 });
 
+
+test('an unquoted first_seen datetime is published as its date alone', () => {
+  const text = finding({ key: 'MP-906', body: '' }).replace('first_seen: 2026-10-01', 'first_seen: 2026-10-01T08:30:00Z');
+  withFindings({ 'dated.md': text }, (dir) => assert.equal(readFinding(path.join(dir, 'dated.md')).found, '2026-10-01'));
+});
+
+test('an entry with an empty or comment-only frontmatter block reads as no data', () => {
+  withFindings({ 'empty.md': '---\n\n---\nBody.\n', 'comment.md': '---\n# nothing\n---\nBody.\n' }, (dir) => {
+    for (const entry of readEntries(dir)) assert.deepEqual([entry.data, entry.body], [{}, 'Body.\n'], entry.file);
+    assert.equal(readEntries(dir).length, 2);
+  });
+});
