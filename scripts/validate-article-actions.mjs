@@ -3,10 +3,6 @@ import { readFileSync } from 'node:fs';
 import { chatGptUrl, claudeUrl } from '../src/lib/article-actions.mjs';
 import { SITE_ORIGIN } from '../src/data/site-origin.mjs';
 
-// The four affordances — view markdown, copy markdown, ask ChatGPT, ask Claude —
-// used to ship twice on this page: once in the legacy ArticleActions section and
-// once in the post rail. The legacy tree is deleted, so the rail is the only copy
-// and this contract now reads it there.
 const slug = 'accessibility-and-ai';
 const canonicalUrl = `${SITE_ORIGIN}/writing/${slug}/`;
 const markdownUrl = `/writing/${slug}.md`;
@@ -33,8 +29,6 @@ assert.equal((railHtml.match(/rel="noopener noreferrer"/g) ?? []).length, 2, 'ex
 assert.match(railHtml, /<button[^>]*class="[^"]*\brail-action\b[^"]*"[^>]*disabled[^>]*data-rail-copy/);
 assert.match(railHtml, /id="rail-copy-status"[^>]*role="status"[^>]*aria-live="polite"/);
 
-// The rail is shown in BOTH appearances now, so nothing may hide it from one of
-// them. `.modern-skin` on this element would blank all four actions in retro.
 assert.ok(!/<aside[^>]*class="[^"]*modern-skin/.test(railHtml), 'the rail must not carry .modern-skin');
 
 console.log('validate-article-actions: rendered rail action contract is valid.');
