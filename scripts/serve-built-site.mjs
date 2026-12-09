@@ -89,6 +89,7 @@ const CONTENT_TYPES = {
   '.avif': 'image/avif',
   '.ico': 'image/x-icon',
   '.woff2': 'font/woff2',
+  '.mp4': 'video/mp4',
 };
 
 /**
@@ -201,13 +202,27 @@ const server = createServer(async (request, response) => {
 
   const file = staticFileFor(pathname);
   if (file) {
-    response.writeHead(200, {
+    const headers = {
       'Content-Type':
         PATH_CONTENT_TYPES[pathname] ??
         CONTENT_TYPES[extname(file).toLowerCase()] ??
         'application/octet-stream',
       'Cache-Control': 'no-store',
-    });
+    };
+    const range = /^bytes=(\d+)-(\d*)$/.exec(request.headers.range ?? '');
+    const { size } = statSync(file);
+    const start = Number(range?.[1]);
+    if (range && start < size) {
+      const end = Math.min(Number(range[2] || size - 1), size - 1);
+      response.writeHead(206, {
+        ...headers,
+        'Content-Range': `bytes ${start}-${end}/${size}`,
+        'Content-Length': end - start + 1,
+      });
+      createReadStream(file, { start, end }).pipe(response);
+      return;
+    }
+    response.writeHead(200, { ...headers, 'Accept-Ranges': 'bytes', 'Content-Length': size });
     createReadStream(file).pipe(response);
     return;
   }
