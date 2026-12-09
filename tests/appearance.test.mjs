@@ -56,3 +56,19 @@ test('setAppearance dispatches APPEARANCE_CHANGE_EVENT with the resolved mode', 
   setAppearance('nonsense');
   assert.deepEqual(received, { mode: 'modern' });
 });
+
+test('setAppearance still applies and announces the mode when storage refuses the write', (t) => {
+  setAppearance('modern');
+  t.mock.method(localStorage, 'setItem', () => {
+    throw new Error('QuotaExceededError');
+  });
+  let announced;
+  document.addEventListener(APPEARANCE_CHANGE_EVENT, (event) => {
+    announced = event.detail.mode;
+  });
+
+  assert.equal(setAppearance('retro'), 'retro');
+  assert.equal(document.documentElement.dataset.appearance, 'retro');
+  assert.equal(announced, 'retro');
+  setAppearance('modern');
+});

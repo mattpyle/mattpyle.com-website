@@ -1,3 +1,5 @@
+import { saveToLocalStorage } from './local-storage.mjs';
+
 export const APPEARANCES = ['modern', 'retro'];
 export const DEFAULT_APPEARANCE = 'modern';
 export const STORAGE_KEY = 'mattpyle:appearance';
@@ -32,12 +34,7 @@ function applyAttribute(mode) {
 export function setAppearance(mode) {
   const resolved = resolve(mode);
   applyAttribute(resolved);
-  try {
-    localStorage.setItem(STORAGE_KEY, resolved);
-  } catch {
-    // Storage unavailable (private mode, quota, etc.) — the attribute is still
-    // applied for this page view; it just won't persist. Degrade, don't throw.
-  }
+  saveToLocalStorage(STORAGE_KEY, resolved);
   document.dispatchEvent(new CustomEvent(APPEARANCE_CHANGE_EVENT, { detail: { mode: resolved } }));
   return resolved;
 }

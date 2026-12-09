@@ -4,7 +4,7 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { ASK_SKILL_ID, AUDIT_SKILL_ID } from '../src/lib/a2a-audit-skill.mjs';
 import { A2A_METHOD, ERROR_CODES, STREAM_METHOD, respond, respondOrStream } from '../src/lib/a2a-responder.mjs';
-import { KEEP_ALIVE_MS, SSE_HEADERS, sseBody, sseEvent } from '../src/lib/a2a-sse.mjs';
+import { KEEP_ALIVE_MS, SSE_HEADERS, closeStream, sseBody, sseEvent } from '../src/lib/a2a-sse.mjs';
 
 const read = (path) => readFileSync(fileURLToPath(new URL(`../${path}`, import.meta.url)), 'utf8');
 const digest = JSON.parse(read('src/data/a2a-digest.json'));
@@ -205,4 +205,30 @@ test('the test server streams with the same body as the route', () => {
   const server = read('agents/consultant/scripts/a2a-test-server.ts');
   assert.match(server, /respondOrStream/);
   assert.match(server, /sseBody/);
+});
+
+test('an onEnd that throws still leaves a complete stream', async () => {
+  const events = [{ jsonrpc: '2.0', id: 1, result: { task: { id: 't' } } }];
+  const out = await text(
+    sseBody(from(events, { outcome: 'stream/ok' }), {
+      onEnd: () => {
+        throw new Error('log sink');
+      },
+    }),
+  );
+  assert.equal(out, `: stream open
+
+${events.map(sseEvent).join('')}`);
+});
+
+test('closeStream closes an open stream, and reports a stream that is already closed without throwing', () => {
+  let closes = 0;
+  assert.equal(closeStream({ close: () => { closes += 1; } }), true);
+  assert.equal(closes, 1);
+  const alreadyClosed = {
+    close: () => {
+      throw new TypeError('Invalid state: Controller is already closed');
+    },
+  };
+  assert.equal(closeStream(alreadyClosed), false);
 });

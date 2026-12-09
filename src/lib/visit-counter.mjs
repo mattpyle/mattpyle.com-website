@@ -1,3 +1,5 @@
+import { saveToLocalStorage } from './local-storage.mjs';
+
 export const VISITS_STORAGE_KEY = 'mattpyle:visits';
 
 export const VISIT_DIGITS = 6;
@@ -18,10 +20,6 @@ export function readVisits() {
 
 export function recordVisit() {
   const next = readVisits() + 1;
-  try {
-    localStorage.setItem(VISITS_STORAGE_KEY, String(next));
-  } catch {
-    // Storage unavailable. Degrade to an honest 1, do not throw.
-  }
+  saveToLocalStorage(VISITS_STORAGE_KEY, String(next));
   return next;
 }

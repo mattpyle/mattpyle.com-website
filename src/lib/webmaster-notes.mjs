@@ -1,4 +1,5 @@
 import { toLocalIsoDate } from './guestbook.mjs';
+import { saveToLocalStorage } from './local-storage.mjs';
 
 export const WEBMASTER_NOTES_STORAGE_KEY = 'mattpyle:webmaster-notes';
 
@@ -32,12 +33,7 @@ export function fileNote(message) {
 
   const notes = readNotes();
   notes.push({ message: text, iso: toLocalIsoDate(new Date()) });
-  try {
-    localStorage.setItem(WEBMASTER_NOTES_STORAGE_KEY, JSON.stringify(notes));
-  } catch {
-    // Storage unavailable. The note is filed for this page view only, which is a difference of
-    // degree rather than of kind: it was never going anywhere.
-  }
+  saveToLocalStorage(WEBMASTER_NOTES_STORAGE_KEY, JSON.stringify(notes));
 
   return { ok: true, drawer: notes.length, of: notes.length };
 }

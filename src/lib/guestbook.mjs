@@ -1,3 +1,5 @@
+import { saveToLocalStorage } from './local-storage.mjs';
+
 export const GUESTBOOK_STORAGE_KEY = 'mattpyle:guestbook';
 export const GUESTBOOK_CHANGE_EVENT = 'guestbook:change';
 
@@ -175,17 +177,12 @@ export function addEntry(fields, source) {
   };
 
   existing.push(entry);
-  try {
-    localStorage.setItem(GUESTBOOK_STORAGE_KEY, JSON.stringify(existing));
-  } catch {
-    // Storage unavailable (private mode, quota). The entry is still returned and still rendered
-    // for this page view; it just will not survive a reload. Degrade, do not throw.
-  }
+  saveToLocalStorage(GUESTBOOK_STORAGE_KEY, JSON.stringify(existing));
 
   try {
     document.dispatchEvent(new CustomEvent(GUESTBOOK_CHANGE_EVENT, { detail: { entry } }));
   } catch {
-    // No document (build-time import, or a test without the DOM stub). Nothing to announce to.
+    return { ok: true, entry };
   }
 
   return { ok: true, entry };

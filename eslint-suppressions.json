@@ -9,55 +9,14 @@
       "count": 1
     }
   },
-  "src/lib/a2a-sse.mjs": {
-    "comments/comment-allow-list": {
-      "count": 2
-    }
-  },
-  "src/lib/agent-hits.mjs": {
-    "comments/comment-allow-list": {
-      "count": 1
-    }
-  },
   "src/lib/agent-traffic.mjs": {
     "@typescript-eslint/no-unused-vars": {
       "count": 1
-    },
-    "comments/comment-allow-list": {
-      "count": 1
-    }
-  },
-  "src/lib/appearance.mjs": {
-    "comments/comment-allow-list": {
-      "count": 2
-    }
-  },
-  "src/lib/guestbook.mjs": {
-    "comments/comment-allow-list": {
-      "count": 3
     }
   },
   "src/lib/markdown-images.mjs": {
-    "comments/comment-allow-list": {
-      "count": 1
-    },
     "no-useless-escape": {
       "count": 5
-    }
-  },
-  "src/lib/visit-counter.mjs": {
-    "comments/comment-allow-list": {
-      "count": 1
-    }
-  },
-  "src/lib/web-bot-auth.mjs": {
-    "comments/comment-allow-list": {
-      "count": 2
-    }
-  },
-  "src/lib/webmaster-notes.mjs": {
-    "comments/comment-allow-list": {
-      "count": 2
     }
   },
   "src/pages/webmcp/index.astro": {

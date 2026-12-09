@@ -138,11 +138,11 @@ export function findImageTargets(body) {
  */
 export function sourcePathFor(filePath, target) {
   const clean = target.replace(/[?#].*$/, '');
-  let decoded = clean;
+  let decoded;
   try {
     decoded = decodeURI(clean);
   } catch {
-    // A stray `%` is a literal character in a file name, not an escape.
+    decoded = clean;
   }
   return posix.normalize(posix.join(posix.dirname(filePath.replaceAll('\\', '/')), decoded));
 }

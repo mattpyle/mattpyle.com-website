@@ -209,3 +209,28 @@ test('the visit counter counts this browser and pads to a fixed width', () => {
   assert.equal(formatVisits(0), '000001', 'a counter never reads zero: you are here');
   assert.equal(formatVisits(99999999).length, 6, 'the box never grows a seventh digit');
 });
+
+test('when storage refuses every write, signing, filing and counting still succeed for this page view', (t) => {
+  reset();
+  t.mock.method(localStorage, 'setItem', () => {
+    throw new Error('QuotaExceededError');
+  });
+
+  const signed = addEntry({ name: 'Ada', message: 'Hello.' });
+  assert.equal(signed.ok, true);
+  assert.equal(signed.entry.name, 'Ada');
+  assert.deepEqual(fileNote('Hello webmaster.'), { ok: true, drawer: 1, of: 1 });
+  assert.equal(recordVisit(), 1);
+  assert.equal(readStoredEntries().length, 0);
+});
+
+test('with no document to announce to, signing still returns the entry', (t) => {
+  reset();
+  t.mock.method(document, 'dispatchEvent', () => {
+    throw new ReferenceError('document is not defined');
+  });
+
+  const signed = addEntry({ name: 'Ada', message: 'Hello.' });
+  assert.equal(signed.ok, true);
+  assert.equal(signed.entry.message, 'Hello.');
+});

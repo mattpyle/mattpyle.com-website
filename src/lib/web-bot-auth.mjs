@@ -258,7 +258,7 @@ export async function verifiersFromKeySet(keySet) {
     try {
       verifiers.push(await verifierFromJWK(jwk));
     } catch {
-      // A key this verifier cannot use is a key it ignores, not a reason to drop the set.
+      continue;
     }
   }
   return verifiers.length > 0 ? verifiers : null;
@@ -380,7 +380,7 @@ export async function verifyRequestSignature(request, options = {}) {
       try {
         return { identifier: await attempt(label) };
       } catch {
-        // The next label.
+        continue;
       }
     }
     return null;
