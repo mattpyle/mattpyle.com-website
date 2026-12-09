@@ -5,7 +5,7 @@ import {
   normaliseTarget,
   renderMarkdownSummary,
 } from '@mattpyle/steward/agent-audit/fast';
-import { originFor } from '../lib/mcp-audit-server.mjs';
+import { originFor, runKeyFor } from '../lib/mcp-audit-server.mjs';
 import { readPointer } from '../lib/audit-pointer.mjs';
 import { classifyRunFailure } from '../lib/audit-report.mjs';
 import { canonicalAuditRedirect } from '../lib/audit-canonical.mjs';
@@ -52,7 +52,7 @@ export const GET: APIRoute = async ({ url }) => {
     ? null
     : (reportFixture({ env: process.env, now, origin }) ??
       (await (async () => {
-        const pointer = await readPointer({ origin });
+        const pointer = await readPointer({ origin: runKeyFor(asked!, normaliseTarget) });
         if (!pointer) return null;
         return pointer.report ?? (await readActivityResult(pointer.activityId!));
       })()));
