@@ -9,7 +9,7 @@ name: Built-site checks (axe-core, HTML validity, llms.txt)
 #
 #   axe-cli         the axe-core CLI audit, then the audit-url report scan, the HTML validity run
 #                   and the llms.txt assertion
-#   axe-playwright  the Playwright axe audit (retro appearance, 320px scroll regions), then the
+#   axe-playwright  the Playwright axe audit (retro appearance), then the
 #                   aria goldens
 #   guard           the Playwright guard checks, in two shards on two runners
 #
@@ -186,11 +186,9 @@ jobs:
       # is a real axe run, it is just driven by a browser that can set localStorage before the
       # first paint.
       #
-      # @axe selects two specs, not one. tests/a11y/scrollable-region.spec.ts joined the tag on
-      # 2026-09-03: it asserts axe's `scrollable-region-focusable` (serious) at 320px, the width
-      # the CLI never audits, by measuring scrollWidth against clientWidth rather than by
-      # injecting axe. Same class of finding, same gate. Both are dropped from the `guard` job by
-      # its --grep-invert, so each scan runs once per workflow.
+      # @axe selects tests/a11y/axe-retro.spec.ts only. The scrollable-region check
+      # (axe's `scrollable-region-focusable` at 320px, measured by scrollWidth against clientWidth)
+      # runs in the 320px rows of tests/a11y/reflow.spec.ts, so the `guard` job holds it.
       #
       # a11y:run, not a11y: the build above is this commit's build, already served on 4321.
       # A11Y_REUSE_SERVER tells playwright.config.ts to use that server rather than start a second
@@ -251,8 +249,7 @@ jobs:
       #
       # --grep-invert drops two families. @golden is the aria snapshots, which the axe-playwright
       # job runs as a gate; they match their golden as a subset, so an added element never fails
-      # one. @axe is the retro scan and the 320px scroll-region check,
-      # which run in the axe-playwright job; leaving them in would scan every retro route twice.
+      # one. @axe is the retro scan, which runs in the axe-playwright job; leaving it in would scan every retro route twice.
       - name: Run accessibility guard checks (Playwright)
         env:
           A11Y_REUSE_SERVER: '1'

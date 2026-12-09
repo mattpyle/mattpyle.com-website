@@ -696,11 +696,6 @@
       "count": 1
     }
   },
-  "tests/a11y/focus-visible.spec.ts": {
-    "comments/comment-allow-list": {
-      "count": 1
-    }
-  },
   "tests/a11y/global-setup.ts": {
     "comments/comment-allow-list": {
       "count": 3
@@ -728,12 +723,7 @@
   },
   "tests/a11y/keyboard.spec.ts": {
     "comments/comment-allow-list": {
-      "count": 14
-    }
-  },
-  "tests/a11y/load-motion.spec.ts": {
-    "comments/comment-allow-list": {
-      "count": 7
+      "count": 8
     }
   },
   "tests/a11y/narrow-layout.spec.ts": {
@@ -748,22 +738,17 @@
   },
   "tests/a11y/reflow.spec.ts": {
     "comments/comment-allow-list": {
-      "count": 15
+      "count": 3
     }
   },
   "tests/a11y/retro-furniture.spec.ts": {
     "comments/comment-allow-list": {
-      "count": 36
+      "count": 34
     }
   },
   "tests/a11y/router-focus.spec.ts": {
     "comments/comment-allow-list": {
       "count": 9
-    }
-  },
-  "tests/a11y/scrollable-region.spec.ts": {
-    "comments/comment-allow-list": {
-      "count": 10
     }
   },
   "tests/a11y/touch-hover.spec.ts": {
@@ -886,21 +871,6 @@
       "count": 3
     }
   },
-  "tests/tooling/check-install.test.mjs": {
-    "comments/comment-allow-list": {
-      "count": 2
-    }
-  },
-  "tests/tooling/check-updated-date.test.mjs": {
-    "comments/comment-allow-list": {
-      "count": 2
-    }
-  },
-  "tests/tooling/compare-styles-diff.test.mjs": {
-    "comments/comment-allow-list": {
-      "count": 9
-    }
-  },
   "tests/component-scripts-bind-on-page-load.test.mjs": {
     "comments/comment-allow-list": {
       "count": 25
@@ -909,11 +879,6 @@
   "tests/content-references.test.mjs": {
     "comments/comment-allow-list": {
       "count": 5
-    }
-  },
-  "tests/tooling/convert-checkout-to-lf.test.mjs": {
-    "comments/comment-allow-list": {
-      "count": 2
     }
   },
   "tests/design-tokens.test.mjs": {
@@ -984,11 +949,6 @@
   "tests/inline-tag-wrapping-tree.test.mjs": {
     "comments/comment-allow-list": {
       "count": 1
-    }
-  },
-  "tests/tooling/look-command.test.mjs": {
-    "comments/comment-allow-list": {
-      "count": 3
     }
   },
   "tests/markdown-images.test.mjs": {
@@ -1071,34 +1031,9 @@
       "count": 11
     }
   },
-  "tests/tooling/placeholders.test.mjs": {
-    "comments/comment-allow-list": {
-      "count": 1
-    }
-  },
   "tests/retired-urls.test.mjs": {
     "comments/comment-allow-list": {
       "count": 13
-    }
-  },
-  "tests/tooling/route-changes.test.mjs": {
-    "comments/comment-allow-list": {
-      "count": 12
-    }
-  },
-  "tests/tooling/scorecard-branch-cleanup.test.mjs": {
-    "comments/comment-allow-list": {
-      "count": 6
-    }
-  },
-  "tests/tooling/select-steward-tests.test.mjs": {
-    "comments/comment-allow-list": {
-      "count": 13
-    }
-  },
-  "tests/tooling/serve-built-site-fixtures.test.mjs": {
-    "comments/comment-allow-list": {
-      "count": 2
     }
   },
   "tests/sitemap-lastmod.test.mjs": {
@@ -1126,14 +1061,64 @@
       "count": 12
     }
   },
-  "tests/tooling/summarise-generated-diff.test.mjs": {
+  "tests/title-fill.test.mjs": {
+    "comments/comment-allow-list": {
+      "count": 3
+    }
+  },
+  "tests/tooling/check-install.test.mjs": {
+    "comments/comment-allow-list": {
+      "count": 2
+    }
+  },
+  "tests/tooling/check-updated-date.test.mjs": {
+    "comments/comment-allow-list": {
+      "count": 2
+    }
+  },
+  "tests/tooling/compare-styles-diff.test.mjs": {
+    "comments/comment-allow-list": {
+      "count": 9
+    }
+  },
+  "tests/tooling/convert-checkout-to-lf.test.mjs": {
+    "comments/comment-allow-list": {
+      "count": 2
+    }
+  },
+  "tests/tooling/look-command.test.mjs": {
+    "comments/comment-allow-list": {
+      "count": 3
+    }
+  },
+  "tests/tooling/placeholders.test.mjs": {
     "comments/comment-allow-list": {
       "count": 1
     }
   },
-  "tests/title-fill.test.mjs": {
+  "tests/tooling/route-changes.test.mjs": {
     "comments/comment-allow-list": {
-      "count": 3
+      "count": 12
+    }
+  },
+  "tests/tooling/scorecard-branch-cleanup.test.mjs": {
+    "comments/comment-allow-list": {
+      "count": 6
+    }
+  },
+  "tests/tooling/select-steward-tests.test.mjs": {
+    "comments/comment-allow-list": {
+      "count": 13
+    }
+  },
+  "tests/tooling/serve-built-site-fixtures.test.mjs": {
+    "comments/comment-allow-list": {
+      "count": 2
+    }
+  },
+  "tests/tooling/summarise-generated-diff.test.mjs": {
+    "comments/comment-allow-list": {
+      "count": 1
     }
   },
   "tests/trailing-slash.test.mjs": {
