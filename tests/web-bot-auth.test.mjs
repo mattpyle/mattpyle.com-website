@@ -548,3 +548,33 @@ test('nothing the middleware imports uses an import attribute', () => {
     assert.doesNotMatch(source, /^import[^;]+\bwith\s*\{/m, file);
   }
 });
+
+test('a key set keeps the keys it can use and skips the one it cannot', async () => {
+  const { publicJwk } = await throwawayKey();
+  const verifiers = await verifiersFromKeySet({ keys: [{ kty: 'OKP', crv: 'Ed25519', x: 42 }, publicJwk] });
+  assert.equal(verifiers?.length, 1);
+});
+
+test('a request with two signatures verifies on the second when the first names an unpublished key', async () => {
+  const url = 'https://www.mattpyle.com/llms.txt';
+  const agent = 'first="https://signer.example", second="https://signer.example"';
+  const unpublished = await throwawayKey();
+  const published = await throwawayKey();
+  const first = await signedRequest({ url, privateJwk: unpublished.privateJwk, agent, label: 'first' });
+  const second = await signedRequest({ url, privateJwk: published.privateJwk, agent, label: 'second' });
+  const request = new Request(url, {
+    headers: {
+      'User-Agent': 'curl/8.7.1',
+      'Signature-Agent': agent,
+      'Signature-Input': `${first.headers.get('Signature-Input')}, ${second.headers.get('Signature-Input')}`,
+      Signature: `${first.headers.get('Signature')}, ${second.headers.get('Signature')}`,
+    },
+  });
+  const fetchImpl = documents({ [`https://signer.example${DIRECTORY_PATH}`]: { keys: [published.publicJwk] } });
+
+  assert.deepEqual(await identifyRequest(request, { cache: createKeyCache(), fetchImpl }), {
+    family: 'curl',
+    verification: 'signed',
+    signerHost: 'signer.example',
+  });
+});

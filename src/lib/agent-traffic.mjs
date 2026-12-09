@@ -573,7 +573,7 @@ async function rollUp(store, dayHashes, fetchImpl) {
     const commands = rollupCommands(dayHashes);
     if (commands.length > 0) await pipeline(store, commands, fetchImpl);
   } catch {
-    // Deliberately swallowed: see above. The lock's TTL means the next render retries.
+    return;
   }
 }
 

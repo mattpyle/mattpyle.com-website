@@ -9,6 +9,15 @@ export const KEEP_ALIVE_MS = 2_000;
 const OPEN_COMMENT = ': stream open\n\n';
 const KEEP_ALIVE_COMMENT = ': keep-alive\n\n';
 
+export function closeStream(controller) {
+  try {
+    controller.close();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export function sseEvent(payload) {
   return `data: ${JSON.stringify(payload)}\n\n`;
 }
@@ -58,17 +67,11 @@ export function sseBody(events, { signal = { aborted: false }, keepAliveMs = KEE
         }
         const wasClosed = closed;
         stop();
-        if (!wasClosed) {
-          try {
-            controller.close();
-          } catch {
-            // Already closed by the consumer.
-          }
-        }
+        if (!wasClosed) closeStream(controller);
         try {
           onEnd?.(result, { events: count, aborted: signal.aborted, ...(error === undefined ? {} : { error }) });
         } catch {
-          // The log line is never worth a broken stream.
+          return;
         }
       })();
     },

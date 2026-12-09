@@ -165,6 +165,7 @@ test('a built path with a space is percent-encoded', () => {
     `![x](<${ORIGIN}/_astro/two%20words.abc.png>)`
   );
   assert.equal(sourcePathFor(FILE, '../../assets/two%20words.png?v=1#top'), 'src/assets/two words.png');
+  assert.equal(sourcePathFor(FILE, '../../assets/100%.png'), 'src/assets/100%.png');
 });
 
 test('findImageTargets reports every image outside code, with its line', () => {

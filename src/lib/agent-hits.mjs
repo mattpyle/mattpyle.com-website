@@ -705,7 +705,7 @@ export function a2aFactsFrom(body, routeFor) {
       if (typeof route.tier === 'string' && A2A_TIERS_COUNTED.includes(route.tier)) facts.tier = route.tier;
     }
   } catch {
-    // Deliberately empty: a throwing router leaves skill and tier at none.
+    return facts;
   }
   return facts;
 }
