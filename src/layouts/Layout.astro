@@ -88,7 +88,6 @@ const ogImageURL = new URL(image ?? '/og-fallback.png', Astro.site);
 const twitterImageURL = new URL(image ?? '/og-fallback-twitter.png', Astro.site);
 const twitterCard = 'summary_large_image';
 
-// hazard: sameAs lists GitHub and LinkedIn only; it is an entity statement, not a copy of any link list.
 const jsonLdGraph: Record<string, unknown>[] = [
   {
     '@type': 'Person',

@@ -1,5 +1,4 @@
 export const HAZARDS = [
-  'hazard: sameAs lists GitHub and LinkedIn only; it is an entity statement, not a copy of any link list.',
   'hazard: rename a font file when its content changes; vercel.json serves /fonts/* with an immutable cache header.',
   'hazard: these fallback metrics stop the swap to the web font shifting layout; recompute them when a font file changes.',
   "hazard: every base rule below carries html:not([data-appearance='retro']) so retro wins by structure, not by specificity.",
