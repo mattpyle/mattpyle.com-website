@@ -11,45 +11,10 @@ import {
 } from './git.js';
 import { resolvePostPayload } from './post-payload.js';
 
-/**
- * `steward cleanup <slug>` — post-publish reconciliation of the author's own
- * checkout.
- *
- * **Why this exists.** Steward reads the draft from the primary checkout but
- * commits it in its own worktree (design rule 3), so a draft the author never
- * committed survives the whole flow as an untracked local file. Once the publish
- * PR merges, that file is a stale twin of a now-published post — it still says
- * `draft: true` — and `git pull` refuses with "untracked working tree file would
- * be overwritten by merge" until someone deletes it by hand. Hit for real on the
- * `accessibility-and-ai` publish (PR 52), where the leftover read as either a
- * failed flag flip or a broken pull.
- *
- * **Operator-invoked, never automatic.** An automatic version would fire while
- * the checkout sits on another branch mid-edit — precisely the class of surprise
- * design rule 3 exists to prevent. So this is a verb the human types, after the
- * merge, when they are ready.
- *
- * **Three guards, and a refusal touches nothing.** Every refusal returns the
- * exact manual commands instead, because a cleanup command that half-acts and
- * then explains itself is worse than one that never acted at all.
- */
-
 export interface CleanupInput {
-  /** The primary checkout — the author's working directory. */
   repoDir: string;
-  /** Repo-relative path of the published post. */
   relPath: string;
   slug: string;
-  /**
-   * The SHA-256 of the exact bytes the gate reviewed, from the archived report.
-   *
-   * This is what makes deletion provably lossless, and it cannot be softened
-   * into a frontmatter or length check: `publishPost` refuses to publish unless
-   * the on-disk file hashes to this value, so a local file that still matches it
-   * is byte-for-byte the thing that was published, and nothing is lost by
-   * removing it. A file that does not match holds edits made after the review,
-   * which exist nowhere else.
-   */
   reviewedSha256: string;
 }
 
@@ -57,26 +22,16 @@ export type CleanupGuard = 'lossless' | 'branch' | 'fast-forward';
 
 export interface CleanupRefusal {
   guard: CleanupGuard;
-  /** Plain-language statement of what stopped it. */
   why: string;
-  /** The exact commands to run by hand instead. Never empty. */
   commands: string[];
 }
 
 export type CleanupResult =
   | {
       ok: true;
-      /** False when there was no twin to remove — the idempotent second run. */
       deleted: boolean;
-      /** Untracked twins of the post's other payload files that were removed. */
       companionsDeleted: string[];
-      /**
-       * Tracked files riding the publish commit whose local edit was dropped
-       * because `origin/<base>` already carries those exact bytes. In practice:
-       * `cspell.shared.yaml` after a publish that carried a `dict-add`.
-       */
       companionsRestored: string[];
-      /** False when the checkout was already at origin's tip. */
       pulled: boolean;
       base: string;
       from: string;
@@ -92,14 +47,6 @@ function refuse(guard: CleanupGuard, why: string, commands: string[]): CleanupRe
   return { ok: false, refusal: { guard, why, commands } };
 }
 
-/**
- * True if the file on disk is byte-identical to origin's copy at the same path.
- *
- * Compared through git's own blob hashes rather than by reading both files:
- * `hash-object` applies the checkout's line-ending and filter rules, so this
- * asks the question git will ask at merge time rather than a subtly different
- * one about raw bytes.
- */
 async function matchesUpstream(repoDir: string, base: string, posix: string): Promise<boolean> {
   try {
     const upstream = await git(repoDir, ['rev-parse', `origin/${base}:${posix}`]);
@@ -110,7 +57,6 @@ async function matchesUpstream(repoDir: string, base: string, posix: string): Pr
   }
 }
 
-/** True if `origin/<base>` holds anything at all at this path. */
 async function carriedUpstream(repoDir: string, base: string, posix: string): Promise<boolean> {
   try {
     await git(repoDir, ['cat-file', '-e', `origin/${base}:${posix}`]);
@@ -120,7 +66,6 @@ async function carriedUpstream(repoDir: string, base: string, posix: string): Pr
   }
 }
 
-/** Repo-relative paths with any pending change, staged or not, tracked or not. */
 async function dirtyPaths(repoDir: string): Promise<string[]> {
   const out = await git(repoDir, ['status', '--porcelain']);
   return out
@@ -128,8 +73,6 @@ async function dirtyPaths(repoDir: string): Promise<string[]> {
     .map((line) => line.trim())
     .filter(Boolean)
     .map((line) => {
-      // `XY path` or, for a rename, `XY old -> new`. The destination is the one
-      // the working tree holds.
       const rest = line.slice(line.indexOf(' ') + 1).trim();
       const arrow = rest.lastIndexOf(' -> ');
       return arrow === -1 ? rest : rest.slice(arrow + 4);
@@ -152,9 +95,6 @@ export async function cleanupPublishedTwin(input: CleanupInput): Promise<Cleanup
     );
   }
 
-  // Fetching is not touching: it moves a remote-tracking ref and nothing in the
-  // working tree. Every guard below needs to know what origin actually holds,
-  // and a stale `origin/<base>` would make all three answer about the past.
   try {
     await git(repoDir, ['fetch', 'origin', base]);
   } catch (err) {
@@ -165,14 +105,10 @@ export async function cleanupPublishedTwin(input: CleanupInput): Promise<Cleanup
     );
   }
 
-  // --- Guard 1: deleting the twin must be provably lossless -----------------
   let twin: Buffer | null = null;
   try {
     twin = await fs.readFile(abs);
   } catch {
-    // No local file. Not a refusal: this is the idempotent second run, or a
-    // publish where the author had already tidied up by hand. The fast-forward
-    // is still worth doing, so fall through with nothing to delete.
   }
 
   if (twin) {
@@ -184,17 +120,8 @@ export async function cleanupPublishedTwin(input: CleanupInput): Promise<Cleanup
       ]);
     }
     if (state === 'clean' && (await matchesUpstream(repoDir, base, posix))) {
-      // Already reconciled. This is the second run of the same command, or a
-      // publish someone tidied up by hand: the file on disk is not a twin at
-      // all, it is origin's published copy. Saying "tracked, refusing" here
-      // would report a finished job as a problem.
       twin = null;
     } else if (state !== 'untracked') {
-      // Tracked means git is holding a copy: staged, or committed locally. The
-      // committed-but-unpushed case is the one that stings — the merge brings
-      // its own copy of the same path and you get an add/add conflict — but
-      // deleting the file would not fix that and would throw away a commit's
-      // worth of intent, so this is the human's call.
       return refuse(
         'lossless',
         `${posix} is tracked by git (${state === 'clean' ? 'committed' : 'staged or modified'}), ` +
@@ -226,11 +153,6 @@ export async function cleanupPublishedTwin(input: CleanupInput): Promise<Cleanup
         );
       }
 
-      // The twin's bytes must survive the deletion somewhere, and
-      // `origin/<base>` carrying the published post is that somewhere. Without
-      // this check, running cleanup before the PR merges would delete the only
-      // copy of the draft in existence — Steward's own worktree branch is not a
-      // copy the author can find.
       try {
         await git(repoDir, ['cat-file', '-e', `origin/${base}:${posix}`]);
       } catch {
@@ -245,46 +167,21 @@ export async function cleanupPublishedTwin(input: CleanupInput): Promise<Cleanup
     }
   }
 
-  // --- Guard 1b: everything else riding the publish commit ------------------
-  //
-  // The post is not the only file the publish carries:
-  // its asset folder, the `public/` files it names, `cspell.shared.yaml` when it
-  // changed all ride the same commit.
-  // Every one of them is an
-  // untracked twin in this checkout for exactly the same reason the post is,
-  // and `git pull` refuses on the FIRST such path the merge would overwrite —
-  // so cleaning up the post alone leaves the pull blocked on the hero image
-  // instead.
-  //
-  // Losslessness is proved differently here than for the post. There is no
-  // reviewed hash for an image, so the proof is `origin/<base>` already holding
-  // a byte-identical copy: what is on disk exists in published history, and
-  // removing it loses nothing. A companion that does NOT match is a refusal —
-  // the same call the tracked-file guard makes about the post.
   const companionsDeleted: string[] = [];
   const companionsRestored: string[] = [];
   const handled = new Set<string>([posix]);
 
-  // Compared against HEAD rather than origin: the question here is what is dirty
-  // in this checkout and therefore in the pull's way, not what differed at
-  // publish time.
   let companions: string[] = [];
   try {
     const payload = await resolvePostPayload(repoDir, relPath, { compareRef: 'HEAD' });
     companions = payload.files.filter((f) => f !== payload.post);
   } catch {
-    // No post on disk (the idempotent second run), or a reference that no longer
-    // resolves. Neither is a reason to refuse the fast-forward: the companions
-    // were handled on the first run, or they are not there to handle.
   }
 
   for (const companion of companions) {
     const state = await pathState(repoDir, companion);
     if (state === 'clean' || state === 'unknown') continue;
 
-    // A path origin does not carry is not in the merge's way, so it is none of
-    // cleanup's business: an image the author added after the publish, or a
-    // `public/` file the PR never picked up. Leaving it is the whole action.
     if (!(await carriedUpstream(repoDir, base, companion))) continue;
 
     if (!(await matchesUpstream(repoDir, base, companion))) {
@@ -305,16 +202,10 @@ export async function cleanupPublishedTwin(input: CleanupInput): Promise<Cleanup
     if (state === 'untracked') {
       companionsDeleted.push(companion);
     } else {
-      // Tracked and modified, with origin holding the identical bytes: the local
-      // edit is the same edit the merge brings in, so dropping it back to HEAD
-      // loses nothing and lets the fast-forward through. This is the dictionary
-      // after a publish that carried a `dict-add`; without it every such cleanup
-      // would refuse on a file whose content already agrees with origin.
       companionsRestored.push(companion);
     }
   }
 
-  // --- Guard 2: the checkout is on the base branch, mid-nothing -------------
   const branch = await currentBranch(repoDir);
   if (branch !== base) {
     return refuse(
@@ -335,7 +226,6 @@ export async function cleanupPublishedTwin(input: CleanupInput): Promise<Cleanup
     );
   }
 
-  // --- Guard 3: the pull must be a fast-forward -----------------------------
   const from = await headSha(repoDir);
   const target = await git(repoDir, ['rev-parse', `origin/${base}`]);
 
@@ -358,10 +248,6 @@ export async function cleanupPublishedTwin(input: CleanupInput): Promise<Cleanup
     );
   }
 
-  // `--ff-only` would refuse on its own if the incoming commits touched a file
-  // the author is mid-edit on — but only *after* the twin had been deleted,
-  // leaving exactly the half-done state these guards exist to prevent. So the
-  // collision is detected before anything is removed.
   const incoming = (await git(repoDir, ['diff', '--name-only', 'HEAD', `origin/${base}`]))
     .split('\n')
     .map((s) => s.trim())
@@ -381,11 +267,6 @@ export async function cleanupPublishedTwin(input: CleanupInput): Promise<Cleanup
     );
   }
 
-  // --- Act ------------------------------------------------------------------
-  //
-  // Every companion's bytes are held before it is touched, for the same reason
-  // the post's are: if the pull fails after all three guards passed, the disk
-  // goes back exactly as it was found.
   const held = new Map<string, Buffer>();
   for (const companion of [...companionsDeleted, ...companionsRestored]) {
     held.set(companion, await fs.readFile(path.join(repoDir, companion)));
@@ -406,9 +287,6 @@ export async function cleanupPublishedTwin(input: CleanupInput): Promise<Cleanup
   try {
     await git(repoDir, ['pull', '--ff-only', 'origin', base]);
   } catch (err) {
-    // Put it back. The guards said this would work; if git disagrees, the
-    // author's disk goes back to how it was found rather than losing the twin to
-    // a failure nobody predicted.
     if (twin) await fs.writeFile(abs, twin);
     for (const [companion, bytes] of held) {
       await fs.mkdir(path.dirname(path.join(repoDir, companion)), { recursive: true });

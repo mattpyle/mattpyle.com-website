@@ -1,4 +1,3 @@
-/** Escape text for an HTML text node or a quoted attribute value. */
 export function escapeHtml(value: string): string {
   return value
     .replace(/&/g, '&amp;')

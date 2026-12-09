@@ -8,39 +8,20 @@ import { recheckFindingsWorkflow } from '../workflows/recheck-findings.js';
 import type { RecheckFindingsInput } from './findings-recheck.js';
 import type { ScorecardScheduleClientLike } from './scorecard-schedule.js';
 
-/**
- * The daily Temporal Schedule that runs `recheckFindingsWorkflow` for one site.
- * One Schedule per site, since the site is frozen into its action.
- *
- * A sibling of `scorecard-schedule.ts`, with the same shape: a calendar spec,
- * `overlap: SKIP`, frozen arguments and a `trigger` that cannot bypass SKIP.
- * Client-side only: nothing here runs in a workflow.
- *
- * **Why a run may last 12 hours** ({@link RECHECK_EXECUTION_TIMEOUT}). The
- * run waits out an outage, and one activity may retry for 6 hours, so the
- * execution timeout has to be above that: the server ends a run at it with no
- * workflow code run, so no `/fail` ping. It is below the 24 hours between
- * firings, so `SKIP` cannot swallow the next one.
- */
-
 export function recheckScheduleId(site: string): string {
   return `steward-findings-recheck-${site}`;
 }
 
-/** The base ID for scheduled starts; the server appends the nominal time. */
 export function recheckScheduledWorkflowId(site: string): string {
   return `steward-findings-recheck-scheduled-${site}`;
 }
 
-/** 06:20 in America/Vancouver: the day's `live_on` is written before Matt's day starts. */
 export const RECHECK_SCHEDULE_HOUR = 6;
 export const RECHECK_SCHEDULE_MINUTE = 20;
 export const RECHECK_SCHEDULE_TIMEZONE = 'America/Vancouver';
 
-/** A firing missed during an outage is taken late within six hours, or dropped for the next day's. */
 export const RECHECK_SCHEDULE_CATCHUP_WINDOW = '6 hours';
 
-/** The longest a recheck may stay open, scheduled or started by hand. The module docblock says why. */
 export const RECHECK_EXECUTION_TIMEOUT = '12 hours';
 
 export const RECHECK_SCHEDULE_ACTIONS = ['create', 'describe', 'pause', 'unpause', 'trigger'] as const;
@@ -51,7 +32,6 @@ export function isRecheckScheduleAction(value: string): value is RecheckSchedule
 }
 
 export interface RecheckScheduleParams {
-  /** Frozen into every firing: the repository and the site. */
   input: RecheckFindingsInput;
   taskQueue: string;
 }
@@ -69,10 +49,6 @@ export function buildRecheckScheduleOptions(params: RecheckScheduleParams): Sche
       workflowId: recheckScheduledWorkflowId(params.input.site),
       taskQueue: params.taskQueue,
       args: [params.input],
-      // A run is one finding after another, the browser ones up to a minute
-      // each. The timeout turns a run no worker picks up into a failed action
-      // instead of a Running execution that SKIP would let suppress every
-      // later firing.
       workflowExecutionTimeout: RECHECK_EXECUTION_TIMEOUT,
     },
     policies: {
@@ -102,7 +78,6 @@ export async function runRecheckScheduleAction(
     schedule: ScorecardScheduleClientLike;
     options?: ScheduleOptions;
     note?: string;
-    /** The zone firing times are printed in. */
     timeZone: string;
   },
 ): Promise<RecheckScheduleOutcome> {

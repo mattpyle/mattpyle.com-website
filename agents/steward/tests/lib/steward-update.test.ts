@@ -234,7 +234,7 @@ test('HEAVY_ACTIVITY_TYPES matches the activities the workflows schedule on stew
       const end = i + 1 < proxies.length ? proxies[i + 1].index! : source.length;
       const options = source.slice(m.index! + m[0].length, end);
       // The options object, or the shared constant for it, is the first thing after the call.
-      const head = options.slice(0, 400);
+      const head = options.slice(0, options.indexOf(')') + 1);
       const heavy = /^\s*HEAVY_ACTIVITY_OPTIONS/.test(head) || /taskQueue:\s*QUEUE_HEAVY/.test(head);
       if (!heavy) continue;
       for (const name of m[1].split('|').map((n) => n.trim().replace(/^'|'$/g, ''))) found.add(name);

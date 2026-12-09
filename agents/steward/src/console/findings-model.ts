@@ -20,30 +20,8 @@ import { dispatchWorkflowId, waitingSlotLine, type DispatchState } from '../lib/
 import { findingStateQuery, type FindingState } from '../workflows/finding.js';
 import { dispatchStateQuery } from '../workflows/fix-dispatch.js';
 
-/**
- * What `/findings` shows, read from the three sources the design names: the
- * store on GitHub (INDEX.md and the finding files), the open runs from the
- * Temporal list, and the `state` query of the runs that need watching.
- *
- * **What a refresh costs.** Temporal Cloud bills a query as one action; a list
- * is free. So only rows whose file says `approved` or `fixing` and that have an
- * open run are queried, about 15, plus one dispatcher query for a site with a
- * run at `waiting-slot`. A `proposed` or `reopened` row with an open run is at
- * `waiting-verdict` by construction. A `resolved` or `rejected` row has no run
- * to ask unless one is still open, which ends itself at its next daily read, and
- * then the step says whether it will. At 20 refreshes a day that is about 9,000 actions a month, or
- * $0.45.
- *
- * GitHub costs one tree call per refresh. Blob text is cached in this process
- * by blob sha, so after the first load a refresh reads only the files that
- * changed. The first load reads every finding file once, about 220 calls of
- * the token's 5,000 an hour.
- */
-
-// `reopened`: a run that verified a failed fix stays open, parked, behind a reopened line.
 export const STATE_QUERIED_STATUSES = ['approved', 'fixing', 'reopened', 'resolved', 'rejected'] as const;
 
-/** How the page groups a row, by its file status. */
 export type RowGroup = 'verdict' | 'flight' | 'done' | 'other';
 
 export function rowGroup(status: string): RowGroup {
@@ -55,30 +33,22 @@ export function rowGroup(status: string): RowGroup {
 
 export interface FindingRunView {
   open: boolean;
-  /** ISO 8601 start of the open run. */
   since: string | null;
-  /** From the `state` query, or `waiting-verdict` by construction; null when unknown. */
   step: string | null;
-  /** True when this refresh asked the run's `state`. */
   queried: boolean;
   queryError: string | null;
   prUrl: string | null;
   issueUrl: string | null;
   previewResult: string | null;
   lastFixError: string | null;
-  /** At `waiting-slot`: what holds the slot, from the site's dispatcher. */
   slotLine: string | null;
-  /** At `parked`: what happened, where, and what moves the run. */
   parked?: FindingPark | null;
-  /** A merge or deploy wait gone past its first bound. */
   waitNote?: string | null;
 }
 
-/** The hold line of a parked run, or one waiting past a bound; null for any other run. */
 export function parkHoldLine(run: Pick<FindingRunView, 'open' | 'step' | 'parked' | 'waitNote'>): string | null {
   if (!run.open) return null;
   if (run.step === 'parked' && run.parked) {
-    // The two parks before the lifecycle name what is held, not a stage of the fix.
     const where =
       run.parked.stage === 'verdict'
         ? 'Parked before its verdict was written'
@@ -98,62 +68,38 @@ export function parkHoldLine(run: Pick<FindingRunView, 'open' | 'step' | 'parked
 export interface FindingRow {
   site: string;
   key: string;
-  /** The INDEX.md status. */
   status: string;
-  /** The finding file's own `status`; null when there is no file. */
   fileStatus: string | null;
-  /** The `kind` field: defect, opportunity or direction. Never joined with `type`. */
   kind: string;
-  /** The `type` field: content, accessibility and so on; null when the file has none. */
   type: string | null;
   title: string;
-  /** `title_short` when the file has it; the server never invents one. */
   titleShort: string | null;
-  /** `summary` when the file has it. */
   summary: string | null;
-  /** A short key when Argus writes one; null until it does. */
   keyShort: string | null;
   reason: string;
   priority: string | null;
   verdictAt: string | null;
   verdictSource: string | null;
-  /** `first_seen` from the file as YYYY-MM-DD; null when the file has none. */
   opened: string | null;
-  /** The line's position in INDEX.md from 0, the order Argus wrote them: the fallback for `opened`. */
   index: number;
-  /** `links.pr` from the file, else the run's PR. */
   prUrl: string | null;
   fileMissing: boolean;
   run: FindingRunView;
   verification: ParsedVerification | null;
-  /** Where the file and the run disagree, one line each. Empty when they agree. */
   drift: string[];
-  /** Why a row with no open run is as designed, in one quiet line; not a drift flag. */
   quietReason: string | null;
-  /** Why an approved row with a run at `waiting-fix` has not been taken by the fixer; null otherwise. */
   holdLine: string | null;
-  /** The finding's body below the H1, rendered as safe HTML. Empty without a file. */
   body: string;
-  /** The H2 sections in file order, each as safe HTML. */
   sections: FindingSection[];
-  /** Dated history, oldest first. */
   events: FindingEvent[];
-  /**
-   * The buttons the foot offers: only where the CLI's own gate accepts the verb (`fixRefusal`, the verifier's
-   * gate with a merged PR). Decided on the server; the page never re-derives them. Fix is for a row with no
-   * open run, or a run parked at `waiting-fix` with no issue, so it is settled after the state queries.
-   */
   actions: { fix: boolean; verify: boolean };
 }
 
 export interface SiteSection {
   site: string;
   rows: FindingRow[];
-  /** INDEX.md lines per status. */
   counts: Record<string, number>;
-  /** Open `findingWorkflow` runs under `finding/<site>/`, as `steward finding list` counts them. */
   openRuns: number;
-  /** Open runs whose key has no INDEX.md line. */
   orphanRuns: string[];
 }
 
@@ -170,49 +116,29 @@ export interface FindingsModel {
   repo: string;
   sites: SiteSection[];
   failedVerifies: FailedVerifyRun[];
-  /** What this refresh cost, so the footer can show it against the design's line. */
   cost: { treeCalls: number; blobReads: number; stateQueries: number; dispatcherQueries: number };
 }
 
-/** What a site's `config.yaml` changes about a row with no open run. */
 export interface DriftContext {
-  /** The site's `stop_after`; `verdict` means no fixer runs, so an approved row ends with no run. */
   stopAfter?: string | null;
 }
 
 export const QUIET_NO_FIXER = 'no fixer for this site';
 
-/**
- * What a `resolved` or `rejected` row says while its run is still parked at `waiting-fix`: the run
- * reads its file once a day and ends `closed`. A run that took its verdict before settings were
- * read at use never reads; if the line stays, cancel that run.
- */
 export const QUIET_RUN_CLOSING = 'Its run ends itself at its next daily read.';
 
-/** What an approved row says while its run measures the checks at the verdict. */
 export const HOLD_MEASURING = 'Steward is measuring its checks on production, before any fix.';
 
-/** What an approved row says while its run watches production (stage 4). */
 export const HOLD_WATCHING = 'Steward measures it on production once a day until the fix is live.';
 
-/** What an approved row says while its run writes Argus's look (stage 5). */
 export const HOLD_RECORDING_LOOK = "Argus saw it fixed; Steward is writing it resolved.";
 
-/** What a `resolved` row says while its run, which resolved it by its watch, ends (stage 4). */
 export const QUIET_RESOLVED_BY_WATCH = 'Resolved by its own watch; the run is ending.';
 
-/** What a `resolved` row says while its run, which wrote Argus's look, ends (stage 5). */
 export const QUIET_RESOLVED_BY_LOOK = "Resolved by Argus's look; the run is ending.";
 
-/** What a `resolved` row says while its run, which resolved it at the verdict, ends. */
 export const QUIET_RESOLVED_AT_VERDICT = 'Resolved at the verdict; the run is ending.';
 
-/**
- * What holds an approved row, in one line: the gate's refusal as the file
- * stands now, else (for a run at `waiting-fix`) the run's last failure, else the
- * wait itself. An approved row with no open run waits for a person: Fix starts
- * its run. Null for any other row.
- */
 export function holdLineFor(input: { status: string; run: FindingRunView; refusal: string | null; autoFix: boolean }): string | null {
   const { run } = input;
   if (input.status !== 'approved') return null;
@@ -227,10 +153,6 @@ export function holdLineFor(input: { status: string; run: FindingRunView; refusa
   return input.autoFix ? 'Waits for the fixer; its run reads its settings again within a day.' : 'Waits for you: the site has no auto_fix, so Fix starts it.';
 }
 
-/**
- * Where a row's file and run disagree. `run.step` is only known for a queried
- * row; an unqueried row is judged on whether a run is open at all.
- */
 export function driftFor(
   status: string,
   fileStatus: string | null,
@@ -240,11 +162,6 @@ export function driftFor(
   return assessRow(status, fileStatus, run, context).drift;
 }
 
-/**
- * Drift plus the quiet reason. An approved row with no run is designed, not
- * drift, on a site that stops at the verdict. Elsewhere Fix starts its run,
- * and the hold line says so.
- */
 export function assessRow(
   status: string,
   fileStatus: string | null,
@@ -269,17 +186,11 @@ export function assessRow(
       else if (run.step === 'done') drift.push(`${status}, but the run is done`);
       break;
     case 'done':
-      // A run parked at `waiting-fix` behind a decided line ends itself at its daily read. A run still
-      // at `waiting-verdict` was never told: the file was edited by hand, and nothing carries that
-      // edit to the run, so it is drift. Any other open run is drift too.
       if (run.open) {
         if (run.step === 'waiting-fix') quietReason = QUIET_RUN_CLOSING;
         else if (run.step === 'waiting-verdict') drift.push(`${status}, but the run still waits for a verdict`);
-        // The measurement's own commit resolves the row a moment before its run ends.
         else if (status === 'resolved' && run.step === 'measuring') quietReason = QUIET_RESOLVED_AT_VERDICT;
-        // So does the watch's (stage 4).
         else if (status === 'resolved' && run.step === 'watching') quietReason = QUIET_RESOLVED_BY_WATCH;
-        // And the look's (stage 5).
         else if (status === 'resolved' && run.step === 'recording-look') quietReason = QUIET_RESOLVED_BY_LOOK;
         else drift.push(`${status} with an open run`);
       }
@@ -291,10 +202,8 @@ export function assessRow(
   return { drift, quietReason };
 }
 
-// Moved beside `siteAutoFix`, where a finding run's settings read uses it too.
 export { siteStopAfter };
 
-/** The H1 of a finding file, the finding in one line. */
 export function findingTitle(body: string): string {
   const h1 = /^#\s+(.+?)\s*$/m.exec(body);
   return h1 ? h1[1] : '';
@@ -306,11 +215,6 @@ function str(value: unknown): string | null {
   return String(value);
 }
 
-// ---------------------------------------------------------------------------
-// The loader
-// ---------------------------------------------------------------------------
-
-/** One entry of a workflow list, as the console reads it. */
 export interface ConsoleWorkflowInfo {
   workflowId: string;
   startTime: Date;
@@ -318,7 +222,6 @@ export interface ConsoleWorkflowInfo {
   status: { name: string };
 }
 
-/** The part of a Temporal `Client` the loader uses. */
 export interface ConsoleClient {
   workflow: {
     list(options: { query: string }): AsyncIterable<ConsoleWorkflowInfo>;
@@ -327,9 +230,7 @@ export interface ConsoleClient {
 }
 
 export interface FindingsSources {
-  /** `owner/name` of the findings store. */
   repo: string;
-  /** A GitHub REST GET returning parsed JSON: `gh` from `lib/github.ts`. */
   ghJson: (pathname: string) => Promise<any>;
   client: ConsoleClient;
   now?: () => Date;
@@ -356,13 +257,8 @@ function errorLine(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }
 
-/**
- * A loader with its blob cache. One per console process: the cache is the
- * reason a refresh stays at one GitHub call when nothing changed.
- */
 export function createFindingsLoader(sources: FindingsSources): { load(): Promise<FindingsModel> } {
   const blobs = new Map<string, string>();
-  // A merged PR stays merged, so a yes is asked once per process; a no is asked again on the next refresh.
   const mergedPrs = new Set<string>();
   const prMerged = async (prUrl: string): Promise<boolean> => {
     if (mergedPrs.has(prUrl)) return true;
@@ -402,7 +298,6 @@ export function createFindingsLoader(sources: FindingsSources): { load(): Promis
         .filter((s): s is string => !!s && isFindingSlug(s))
         .sort();
 
-      // The open runs: one free list for every site.
       const openRuns = new Map<string, ConsoleWorkflowInfo>();
       for await (const info of sources.client.workflow.list({
         query: "WorkflowType='findingWorkflow' AND ExecutionStatus='Running'",
@@ -418,7 +313,6 @@ export function createFindingsLoader(sources: FindingsSources): { load(): Promis
         const configText = configSha ? await readBlob(configSha) : null;
         const stopAfter = configText !== null ? siteStopAfter(configText) : null;
         const autoFix = configText !== null && siteAutoFix(configText);
-        // The gate's view of each file, kept for the pass after the state queries settles Fix and the hold line.
         const gates = new Map<string, { data: Record<string, unknown>; text: string; refusal: string | null }>();
 
         const rows = await mapLimit(lines, PARALLEL, async (line, index): Promise<FindingRow> => {
@@ -486,7 +380,6 @@ export function createFindingsLoader(sources: FindingsSources): { load(): Promis
           };
         });
 
-        // The billed part: the runs that need watching, and nothing else.
         const watched = rows.filter(
           (row) => row.run.open && (STATE_QUERIED_STATUSES as readonly string[]).includes(row.status),
         );
@@ -512,7 +405,6 @@ export function createFindingsLoader(sources: FindingsSources): { load(): Promis
           }
         });
 
-        // One dispatcher query for the site, only when a run waits for a slot.
         const slotted = rows.filter((row) => row.run.step === 'waiting-slot');
         if (slotted.length > 0) {
           cost.dispatcherQueries++;
@@ -550,10 +442,7 @@ export function createFindingsLoader(sources: FindingsSources): { load(): Promis
             });
             row.holdLine = row.quietReason ? null : holdLineFor({ status: row.status, run: row.run, refusal: gate.refusal, autoFix });
           }
-          // The page renders the hold line, not the quiet reason, so a row about to lose its run says so there.
           if (assessed.quietReason === QUIET_RUN_CLOSING) row.holdLine = QUIET_RUN_CLOSING;
-          // A run parked after its fix PR, whatever the file says: the page says where, and
-          // its Verify resumes the run rather than starting a verify beside it.
           const parked = parkHoldLine(row.run);
           if (parked) row.holdLine = parked;
           if (row.run.open && row.run.step === 'parked' && row.run.parked?.stage === 'verify') row.actions.verify = true;
@@ -574,7 +463,6 @@ export function createFindingsLoader(sources: FindingsSources): { load(): Promis
         });
       }
 
-      // Failed verifies: a closed `verify/...` run writes nothing to the file, so this list is the only place it shows.
       const since = new Date(now.getTime() - FAILED_VERIFY_DAYS * 24 * 60 * 60 * 1000).toISOString();
       const failedVerifies: FailedVerifyRun[] = [];
       for await (const info of sources.client.workflow.list({

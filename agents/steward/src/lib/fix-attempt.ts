@@ -2,51 +2,18 @@ import { attemptRefusal, parseFindingBody } from './findings.js';
 import { redactSecrets } from './fixer.js';
 import { TEST_GUARDED_VARIABLES } from './test-credential-guard.js';
 
-/**
- * A fix attempt: one fix for one finding, as a short workflow on the
- * hosted worker. `workflows/fix-attempt.ts` runs Work, then Publish;
- * `activities/fix-attempt.ts` holds both activities. This module holds their
- * pure parts.
- *
- * The agent, the install and the checks run as the image's `fixer` user, never
- * as `node`. A process running as `node` can read `/proc/<pid>/environ` of the
- * worker, of `npm` above it and of PID 1, which hold every Steward secret, so
- * an allowlisted environment alone does not keep a child from them. Work is the
- * only code that runs as `fixer`, and its queue runs one attempt at a time:
- * that is what makes "stop every `fixer` process" a safe cleanup.
- */
-
-/**
- * Steward's model key, which the worker already holds. Claude Code, run as
- * `fixer`, bills it: no subscription token and no new secret.
- */
 export const FIX_KEY_ENV = 'ANTHROPIC_API_KEY';
 
-/** The image's unprivileged user for the agent and its checks (`agents/steward/Dockerfile`). */
 export const FIXER_USER = 'fixer';
 
-/** The clone's directory, made by `fixer` with mode 700 and removed after each attempt. */
 export const FIX_WORKDIR = '/tmp/steward-fix';
 
-/** Debian's `secure_path`, which `sudo` sets for the target user anyway. */
 export const FIXER_PATH = '/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin';
 
-/**
- * The image's Chromium. `npm run look` launches it when `CHROME_PATH` names it
- * (`scripts/look.mjs`), so the agent's `look` needs no browser download.
- * `sudo` resets the environment, so the agent's argv sets it through `env`.
- */
 export const FIXER_CHROME_PATH = '/usr/bin/chromium';
 
-/** The first line of a pull request or commit: what made the change. */
 const LOOP_LEAD = "Steward's fix attempt made this change on its hosted worker.";
 
-/**
- * `sudo`'s argv for one command as `fixer` in `cwd`. `-n` makes a refusal an
- * exit code rather than a password prompt. `env -C` changes directory as
- * `fixer`, since `node` cannot enter the mode-700 clone; `vars` are set by
- * `env` too, after `sudo` has reset the environment.
- */
 export function fixerArgv(command: string, args: string[], cwd?: string, vars: Record<string, string> = {}): string[] {
   return [
     '-n',
@@ -62,24 +29,14 @@ export function fixerArgv(command: string, args: string[], cwd?: string, vars: R
   ];
 }
 
-/**
- * The environment `sudo` is started with. `sudo` resets it and keeps only the
- * model key, by the sudoers `env_keep` line, so the key reaches the one command
- * that is given it here: Claude Code.
- */
 export function fixerSudoEnv(env: NodeJS.ProcessEnv, opts: { key: boolean }): NodeJS.ProcessEnv {
   const out: NodeJS.ProcessEnv = { PATH: FIXER_PATH };
   if (opts.key && env[FIX_KEY_ENV]) out[FIX_KEY_ENV] = env[FIX_KEY_ENV];
   return out;
 }
 
-/** The fix child's workflow ID; it lives in `lib/findings.ts`, which the workflow bundle imports. */
 export { fixAttemptWorkflowId } from './findings.js';
 
-/**
- * The branch, from the workflow ID: a retried Work finds the branch an earlier
- * attempt wrote, and a second run for one finding never meets the first one's.
- */
 export function fixAttemptBranch(workflowId: string): string {
   const safe = workflowId
     .replace(/[^A-Za-z0-9._/-]+/g, '-')
@@ -89,24 +46,16 @@ export function fixAttemptBranch(workflowId: string): string {
   return `steward/${safe}`;
 }
 
-/**
- * Why the finding cannot go to the loop's fixer, or null when it can:
- * {@link attemptRefusal}, the gate `openFixIssue` has. An approved defect or
- * opportunity passes; a finding that an earlier merged fix did not mend passes
- * when `afterPr` names that fix's pull request; a proposed finding does not.
- */
 export function fixLoopRefusal(data: Record<string, unknown>, text: string, afterPr: string | null | undefined): string | null {
   return attemptRefusal(data, parseFindingBody(text), afterPr);
 }
 
-/** The prompt: the rules, then the finding file as it is. */
 export function fixAttemptPrompt(findingText: string, opts: { baseChecked?: boolean } = {}): string {
   return [
     'Fix the finding below in this checkout.',
     '',
     'Rules: one finding, one fix. Change every place that states the fact the finding names, and nothing that is not this fact. Search the whole tree for the old words. Run `npm test` and `npm run check` before you finish and leave both passing. Leave `src/content/fixes/` alone.',
     '',
-    // The base check read CI's result on this commit before Work cloned it.
     ...(opts.baseChecked === true
       ? ['CI ran `npm test` and `npm run check` on this commit, and both passed. A failure after your edit is your own to fix.', '']
       : []),
@@ -117,12 +66,6 @@ export function fixAttemptPrompt(findingText: string, opts: { baseChecked?: bool
   ].join('\n');
 }
 
-/**
- * What a headless run must be told that a person at a keyboard would see. The
- * `look` lines are `claude.yml`'s, without the ones that push, open a pull
- * request or link a run artefact: the activity commits, and Publish opens the
- * pull request.
- */
 export function fixAttemptSystemPrompt(): string {
   return [
     'You are running headless inside a Steward activity. Nobody can answer a question, so decide and record the decision.',
@@ -137,12 +80,10 @@ export function fixAttemptSystemPrompt(): string {
 }
 
 export interface ChangedPath {
-  /** The two-letter porcelain status, such as ` M` or `??`. */
   status: string;
   path: string;
 }
 
-/** `git status --porcelain=v1 -z` output, as status and path pairs. A rename's source path is dropped. */
 export function parsePorcelainZ(output: string): ChangedPath[] {
   const fields = output.split('\0');
   const out: ChangedPath[] = [];
@@ -156,19 +97,10 @@ export function parsePorcelainZ(output: string): ChangedPath[] {
   return out;
 }
 
-/**
- * True for a path under `.github/`. A workflow file changed there would run on
- * the pull request with the repository's secrets, and the agent works from a
- * finding nobody may have approved.
- */
 export function isGitHubPath(path: string): boolean {
   return path.split('/')[0].toLowerCase() === '.github';
 }
 
-/**
- * Why Work cannot commit these changes, or null. It commits added and
- * modified text files outside `.github/`.
- */
 export function unsupportedChange(changes: ChangedPath[]): string | null {
   const github = changes.filter((change) => isGitHubPath(change.path));
   if (github.length > 0) {
@@ -180,19 +112,11 @@ export function unsupportedChange(changes: ChangedPath[]): string | null {
 }
 
 export interface IsolationProbe {
-  /** The variable names the `fixer` process held. Names only. */
   envNames: string[];
-  /** Whether `fixer` could read PID 1's environment. */
   pid1Environ: boolean;
-  /** Whether `fixer` could read the worker process's environment. */
   workerEnviron: boolean;
 }
 
-/**
- * A script run as `fixer` with `node -e`: it tries the two environments a
- * same-user child could read, and prints booleans and the names it held. It
- * prints no value.
- */
 export function isolationProbeScript(workerPid: number): string {
   return [
     "const fs = require('node:fs');",
@@ -201,7 +125,6 @@ export function isolationProbeScript(workerPid: number): string {
   ].join(' ');
 }
 
-/** The probe's line, or null when it printed something else. */
 export function parseIsolationProbe(stdout: string): IsolationProbe | null {
   try {
     const parsed = JSON.parse(stdout.trim().split('\n').pop() ?? '');
@@ -214,24 +137,8 @@ export function parseIsolationProbe(stdout: string): IsolationProbe | null {
   }
 }
 
-// ---------------------------------------------------------------------------
-// Secrets in what Work reports
-// ---------------------------------------------------------------------------
-
-/** A secret-named variable outside the guarded list is redacted only from this length. */
 const OTHER_SECRET_MIN_LENGTH = 16;
 
-/**
- * Replaces the worker's secrets in `text` with `[redacted]`, for what Work
- * puts in its heartbeat and its result.
- *
- * The variables in `TEST_GUARDED_VARIABLES`, the credentials Steward holds,
- * are redacted at the fixer's eight characters. Any other variable whose name
- * looks secret is redacted only from {@link OTHER_SECRET_MIN_LENGTH}
- * characters. A secret-named variable that holds a plain eight-letter word
- * would blank the site's own domain in the agent's final message;
- * a value that short and that plain is no credential.
- */
 export function redactFixSecrets(text: string, env: NodeJS.ProcessEnv): string {
   const guarded = new Set(TEST_GUARDED_VARIABLES);
   const kept: NodeJS.ProcessEnv = {};
@@ -242,31 +149,16 @@ export function redactFixSecrets(text: string, env: NodeJS.ProcessEnv): string {
   return redactSecrets(text, kept);
 }
 
-// ---------------------------------------------------------------------------
-// Memory, by part
-// ---------------------------------------------------------------------------
-
-/** The parts of Work, in order. */
 export const FIX_PARTS = ['prepare', 'agent', 'checks', 'refusals', 'commit'] as const;
 export type FixPart = (typeof FIX_PARTS)[number];
 
-/** One reading of the container's cgroup v2 memory, in bytes. */
 export interface MemorySample {
-  /** `memory.current`: everything the cgroup is charged, page cache included. */
   current: number;
-  /** `memory.stat` `anon`: process memory, which the kernel cannot drop. */
   anon: number;
-  /** `memory.stat` `file`: page cache, which the kernel drops under pressure. Shared memory is part of it. */
   file: number;
-  /**
-   * `memory.stat` `shmem`: shared memory, such as the browser's, which is part
-   * of `file` and which the kernel cannot drop. Null when the file has no such
-   * line. `file` less `shmem` is what the kernel can drop.
-   */
   shmem: number | null;
 }
 
-/** `anon`, `file` and `shmem` from cgroup v2 `memory.stat`, or null when `anon` or `file` is missing. */
 export function parseMemoryStat(text: string): { anon: number; file: number; shmem: number | null } | null {
   const read = (name: string) => {
     const match = text.match(new RegExp(`^${name} (\\d+)$`, 'm'));
@@ -277,18 +169,15 @@ export function parseMemoryStat(text: string): { anon: number; file: number; shm
   return anon === null || file === null ? null : { anon, file, shmem: read('shmem') };
 }
 
-/** One part's time and peaks. Peaks are null where the container has no cgroup v2 memory files. */
 export interface PartRecord {
   part: FixPart;
   ms: number;
   peakCurrent: number | null;
   peakAnon: number | null;
   peakFile: number | null;
-  /** Peak shared memory, apart from the file cache it is part of. Absent in a record written before the field existed. */
   peakShmem?: number | null;
 }
 
-/** Keeps each part's time and its peak memory readings. */
 export class PartMeter {
   readonly #records: PartRecord[] = [];
   #current: { record: PartRecord; startedAt: number } | null = null;
@@ -299,7 +188,6 @@ export class PartMeter {
     return this.#current?.record.part ?? null;
   }
 
-  /** Ends the running part, if any, and starts `part`. */
   start(part: FixPart): void {
     this.end();
     const record: PartRecord = { part, ms: 0, peakCurrent: null, peakAnon: null, peakFile: null, peakShmem: null };
@@ -307,7 +195,6 @@ export class PartMeter {
     this.#current = { record, startedAt: this.now() };
   }
 
-  /** Adds a reading to the running part's peaks. */
   sample(sample: MemorySample | null): void {
     if (!sample || !this.#current) return;
     const record = this.#current.record;
@@ -328,37 +215,24 @@ export class PartMeter {
   }
 }
 
-// ---------------------------------------------------------------------------
-// The agent's `npm run look` runs, read from its event stream
-// ---------------------------------------------------------------------------
-
 export interface LookRun {
-  /** The `--label` value, or null when the command had none. */
   label: string | null;
-  /** False when Claude Code reported the tool call as an error. Null when no result arrived. */
   ok: boolean | null;
-  /** The exit code the tool result names, when it names one. */
   exitCode: number | null;
   durationMs: number | null;
 }
 
-/** The `--label` of an `npm run look` command, or null. */
 function lookLabel(command: string): string | null {
   const match = command.match(/--label[= ]+["']?([A-Za-z0-9_.-]+)/);
   return match ? match[1] : null;
 }
 
-/** The text of a tool result's content, which is a string or a list of text blocks. */
 function resultText(content: unknown): string {
   if (typeof content === 'string') return content;
   if (Array.isArray(content)) return content.map((block) => (typeof block?.text === 'string' ? block.text : '')).join('\n');
   return '';
 }
 
-/**
- * Watches Claude Code's `stream-json` lines for `npm run look` tool calls and
- * their results. Only the label, the outcome and the time are kept: no output.
- */
 export class LookWatcher {
   readonly #runs: LookRun[] = [];
   readonly #open = new Map<string, { run: LookRun; at: number }>();
@@ -402,18 +276,10 @@ export class LookWatcher {
   }
 }
 
-// ---------------------------------------------------------------------------
-// How the agent's run ended
-// ---------------------------------------------------------------------------
-
-/** What the agent's exit means for Work. */
 export type AgentEnding =
   | { kind: 'finished' }
-  /** Retried by Temporal: the model API failed, or the kernel killed the agent. */
   | { kind: 'retry'; type: 'ModelApiFailed' | 'AgentKilled'; message: string }
-  /** A fault: the key was refused. Not retried. */
   | { kind: 'fault'; type: 'KeyRejected'; message: string }
-  /** The outcome "agent failed": the run parks. */
   | { kind: 'agent-failed'; reason: string };
 
 export interface AgentExit {
@@ -425,18 +291,9 @@ export interface AgentExit {
   stderrTail: string;
 }
 
-/** Claude Code's words for a model API failure that a later attempt may not meet. */
 const MODEL_API_TRANSIENT = /API Error:?\s*(5\d\d|429)|overloaded|rate[_ ]limit|Connection error|ECONNRESET|ETIMEDOUT|socket hang up|fetch failed/i;
-/** Claude Code's words for a key the API refused. */
 const MODEL_API_KEY = /API Error:?\s*401|invalid x-api-key|authentication_error|Invalid API key/i;
 
-/**
- * Classifies the agent's exit. A stall and a time limit are the outcome "agent
- * failed". An exit by SIGKILL (`-1`, or 137 where a shell reports it) that is
- * neither is the kernel, and is retried. An error result whose words name a
- * transient API failure is retried; one that names a refused key is a fault;
- * any other error or non-zero exit is "agent failed".
- */
 export function classifyAgentExit(exit: AgentExit): AgentEnding {
   if (exit.stalled) return { kind: 'agent-failed', reason: 'Claude Code said nothing for too long and was stopped' };
   if (exit.timedOut) return { kind: 'agent-failed', reason: 'Claude Code ran out of time and was stopped' };
@@ -451,10 +308,6 @@ export function classifyAgentExit(exit: AgentExit): AgentEnding {
   }
   return { kind: 'agent-failed', reason: `Claude Code exited ${exit.exitCode}${exit.isError ? ' with an error result' : ''}` };
 }
-
-// ---------------------------------------------------------------------------
-// The pull request
-// ---------------------------------------------------------------------------
 
 export interface FixCheck {
   command: string;
@@ -472,23 +325,12 @@ export function fixCommitMessage(args: { title: string; key: string; workflowId:
   return `${args.title}\n\nFinding: ${args.key}\nWorkflow: ${args.workflowId}`;
 }
 
-/** The comment markers around the agent's section of a pull request body. The fix log cuts what lies between them. */
 export const AGENT_SECTION_START = '<!-- steward:agent-message -->';
 export const AGENT_SECTION_END = '<!-- /steward:agent-message -->';
-/** The word both markers share. Inside the agent's message it is broken with a zero-width space, so the message cannot end the section early. */
 const AGENT_MARKER_WORD = /steward:agent-message/gi;
 
-/** What the pull request says about the agent: its final message, or that an earlier attempt ran it. */
 export type AgentAccount = { kind: 'message'; text: string | null } | { kind: 'reused' };
 
-/**
- * The agent's section of a pull request body: a
- * heading, then the agent's final message as Work kept it (cut and redacted),
- * in a fenced code block whose fence is longer than any run of backticks in it,
- * so GitHub renders no mention, reference or closing keyword from it. Two
- * comment markers wrap the section. Where an earlier attempt wrote the branch,
- * the section says that attempt ran the agent and its message was not kept.
- */
 export function agentSection(account: AgentAccount): string[] {
   const lines = [AGENT_SECTION_START, '', "### The agent's final message", ''];
   if (account.kind === 'reused') {
@@ -505,7 +347,6 @@ export function agentSection(account: AgentAccount): string[] {
   return lines;
 }
 
-/** A pull request body without the agent's section: the fix log's sources hold none of the agent's words. */
 export function withoutAgentSection(body: string): string {
   let out = body;
   for (;;) {
@@ -516,19 +357,12 @@ export function withoutAgentSection(body: string): string {
   }
 }
 
-/**
- * The loop's pull request body: public and short. It names the finding and the
- * workflow, lists the files, and gives the checks Work ran. Where an earlier
- * attempt wrote the branch (`checks` is null), the files come from the commit
- * and the body says the checks are not known.
- */
 export function fixPrBody(args: {
   key: string;
   keyShort: string | null;
   workflowId: string;
   files: string[];
   checks: FixCheck[] | null;
-  /** What the agent said, or that an earlier attempt ran it. */
   agent: AgentAccount;
 }): string {
   const name = args.keyShort ? `${args.keyShort} (\`${args.key}\`)` : `\`${args.key}\``;

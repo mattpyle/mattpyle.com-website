@@ -19,75 +19,16 @@ import { listWords, unknownWords, type SpellingConfig, type UnknownWord } from '
 import { stripFences, type FixLogSend } from './llm.js';
 import { withoutAgentSection } from './fix-attempt.js';
 
-/**
- * Drafts one fix log entry with the model, checks it against Steward's copy of the
- * entry rules (`fix-log-rules.ts`) and the site's spell check (`fix-log-spelling.ts`),
- * sends a failing draft back with its reasons, and has a second, independent model call
- * review the passing draft against its sources.
- *
- * SHAPED AS AN ACTIVITY. Slice 3 of the fix log writer runs this as `draftFixLogEntry`
- * in `findingWorkflow`; today only `steward fix-log backfill` calls it. So: plain JSON
- * in and out, the models behind injected `send` and `review`, the caller's cancellation
- * `signal` passed to each call, `onAttempt` and `onReview` hooks where an activity
- * heartbeats, and the last failure non-retryable (Temporal skill, `core/ai-patterns.md`).
- * Every loop is bounded inside the call, so a Temporal retry starts a fresh conversation.
- * One call makes at most 2 x {@link FIX_LOG_MAX_ATTEMPTS} writer turns and
- * {@link FIX_LOG_REVIEW_ROUNDS} reviews; slice 3 sizes the activity's timeout for that.
- *
- * WHAT THE MODEL WRITES. Only the text: title, lead, `visual`, `screen`, one measure or
- * one changed-text pair, and the story. Steward writes every fact from the finding and
- * the pull request, and derives the slug from the title, so a clash or a slug over the
- * limit is a title problem and the correction asks for a new title.
- *
- * THE REVIEW. The mechanical checks hold the rules a program can test; the first
- * backfill met all of them and still invented judgement and numbers. So a passing draft
- * goes to a reviewer: a separate call that reads the brief, the finding, the pull
- * request, the facts Steward wrote (as true) and the writer's fields, and none of the
- * writer's conversation, so it does not inherit the writer's reasoning. It answers
- * accept or a list of problems. A problem that quotes only a fact is dropped, since no
- * correction can change a fact. The rest go back as one correction turn, and the new
- * draft runs the checks and the review again: at most {@link FIX_LOG_REVIEW_ROUNDS}
- * reviews.
- *
- * WHAT THE REVIEWER STILL OBJECTS TO. No person mends an entry afterwards. A
- * draft the reviewer still objects to at the bound, or the last passing draft when the
- * corrected one cannot pass the checks, goes to {@link removeObjected}: code deletes each
- * whole sentence of a prose field that holds a problem's quote verbatim. Code, not a model
- * turn, because a model asked only to remove can still drop a "not". Each quote must be
- * gone afterwards, and the draft runs `checkEntry` and the spell check again. A draft that
- * passes returns with `removed` naming each sentence. Anything else throws
- * `FixLogEntryWithheld`, non-retryable, with the notes in its details: a quote not in the
- * text verbatim or only in a field that quotes the site, a removal that empties a field, a
- * draft that then fails a check, and a review that could not be read.
- *
- * SPELLING. A word the site's spell check does not know fails the draft, so no entry
- * with one is returned. The writer is sent the words of its own fields. A word in a
- * fact, such as the pull request's title, is not the writer's to mend: once every
- * unknown word is in a fact, the round ends at once and the error names the words,
- * their fields and the remedies.
- *
- * The brief and the spell check's configuration are the caller's to read, from `master`
- * only: the fixer must not steer what Steward publishes by editing either in its own
- * pull request.
- */
-
-/** Writer turns within one round: the first draft and two mechanical corrections. */
 export const FIX_LOG_MAX_ATTEMPTS = 3;
-/** Reviews of one entry: the first draft's, and the corrected draft's. */
 export const FIX_LOG_REVIEW_ROUNDS = 2;
-/** The diff the model reads, cut here with a marker line. */
 export const DIFF_MAX_CHARS = 60_000;
 
 export interface DraftFixLogEntryInput {
   finding: { key: string; text: string };
   pr: { number: number; title: string; body: string; diff: string; opened: string; merged: string | null };
-  /** `agents/steward/briefs/fix-log.md`, as `master` holds it. */
   brief: string;
-  /** The site's spell check configuration, as `master` holds it. */
   spelling: SpellingConfig;
-  /** The titles and slugs every other entry holds. */
   taken: Taken;
-  /** Today, as an ISO date or time. Defaults to now; the brief's tense rule reads it. */
   today?: string;
 }
 
@@ -96,25 +37,20 @@ export interface TokenUsage {
   outputTokens: number;
 }
 
-/** The writer's and the reviewer's tokens, counted apart. */
 export interface DraftUsage {
   writer: TokenUsage;
   reviewer: TokenUsage;
 }
 
-/** One problem the reviewer found: the writer's text, the brief's rule, and why. */
 export interface ReviewProblem {
   quote: string;
   rule: string;
   reason: string;
 }
 
-/** One sentence code deleted because the reviewer still objected to it. */
 export interface RemovedSentence {
-  /** The prose field it stood in: `title`, `lead`, `story` or `measure label`. */
   field: string;
   sentence: string;
-  /** The reviewer's problem that named it. */
   quote: string;
   rule: string;
   reason: string;
@@ -122,37 +58,27 @@ export interface RemovedSentence {
 
 export interface DraftFixLogEntryResult {
   key: string;
-  /** Repository-relative: `src/content/fixes/<key>.md`. */
   path: string;
   text: string;
   title: string;
   slug: string;
-  /** Writer turns used. 1 means the first draft passed every check and the review. */
   attempts: number;
-  /** Reviews run: 1 or 2. */
   reviewRounds: number;
-  /** The sentences code removed after the last review. Empty when the reviewer accepted. */
   removed: RemovedSentence[];
   usage: DraftUsage;
 }
 
-/** The error type of an entry Steward writes no file for: the review's objections cannot be removed. */
 export const FIX_LOG_WITHHELD = 'FixLogEntryWithheld';
 
 export interface DraftDeps {
   send: FixLogSend;
-  /** The reviewer's model. Defaults to `send`; the same model setting serves both. */
   review?: FixLogSend;
   signal?: AbortSignal;
-  /** Called before each writer turn; an activity heartbeats here. */
   onAttempt?: (attempt: number) => void;
-  /** Called before each review; an activity heartbeats here. */
   onReview?: (round: number) => void;
-  /** Called when the spell check fails a draft, with the words it does not know. */
   onSpelling?: (attempt: number, words: string[]) => void;
 }
 
-/** The answer the model gives: the text fields, as JSON. */
 export const writingSchema = z
   .object({
     title: z.string().min(1),
@@ -167,7 +93,6 @@ export const writingSchema = z
 
 export type ModelWriting = z.infer<typeof writingSchema>;
 
-/** The reviewer's answer. */
 export const reviewSchema = z.discriminatedUnion('verdict', [
   z.object({ verdict: z.literal('accept') }).strict(),
   z
@@ -222,12 +147,10 @@ Return one JSON object and nothing else: no prose and no code fences. Either:
 
 Report only real problems. Do not rewrite the entry, and ask for no change the brief does not ask for.`;
 
-/** The system prompt: the brief, then the answer's shape. */
 export function systemPrompt(brief: string): string {
   return `${brief.trim()}\n\n${OUTPUT_CONTRACT}\n`;
 }
 
-/** The reviewer's system prompt: the brief, then the review's task and shape. */
 export function reviewSystemPrompt(brief: string): string {
   return `${brief.trim()}\n\n${REVIEW_CONTRACT}\n`;
 }
@@ -239,7 +162,6 @@ function cutDiff(diff: string): string {
 
 const DAY_MS = 86_400_000;
 
-/** The dates the tense rule reads: the merge (or the opening), today, and the days between. */
 export function timing(input: Pick<DraftFixLogEntryInput, 'pr' | 'today'>): string {
   const fixed = input.pr.merged ?? input.pr.opened;
   const today = input.today ?? new Date().toISOString();
@@ -256,7 +178,6 @@ function sources(input: DraftFixLogEntryInput): string[] {
     '',
     `## The fix pull request: #${input.pr.number} ${input.pr.title}`,
     '',
-    // The agent's own account is not evidence for a public entry: both prompts read the body through here.
     withoutAgentSection(input.pr.body).trim() || '(no body)',
     '',
     '## Its diff',
@@ -265,7 +186,6 @@ function sources(input: DraftFixLogEntryInput): string[] {
   ];
 }
 
-/** The first user turn: the facts Steward will write, the finding, the pull request and the titles taken. */
 export function userPrompt(input: DraftFixLogEntryInput, facts: FindingFacts): string {
   const shown = {
     status: facts.status,
@@ -293,7 +213,6 @@ export function userPrompt(input: DraftFixLogEntryInput, facts: FindingFacts): s
   ].join('\n');
 }
 
-/** The reviewer's one user turn: the sources, the facts as true, and the writer's fields. */
 export function reviewPrompt(input: DraftFixLogEntryInput, facts: Record<string, unknown>, writing: ModelWriting): string {
   return [
     `Review the fix log entry for ${input.finding.key}.`,
@@ -332,7 +251,6 @@ function reviewCorrection(problems: ReviewProblem[]): string {
   ].join('\n');
 }
 
-/** Whether the writer can change an unknown word: it is in the story or a field the writer wrote. */
 const writers = (w: UnknownWord): boolean => w.field === 'story' || WRITER_FIELDS.has(w.field);
 
 const writerSpelling = (words: UnknownWord[]): RuleFailure => ({
@@ -347,7 +265,6 @@ const factSpelling = (words: UnknownWord[]): RuleFailure => ({
   } the word with \`steward dict-add\` and merge the dictionary to master`,
 });
 
-/** The reply as writing, or the reasons it is not. */
 function parseWriting(raw: string): { writing: ModelWriting } | { failures: RuleFailure[] } {
   let json: unknown;
   try {
@@ -362,12 +279,10 @@ function parseWriting(raw: string): { writing: ModelWriting } | { failures: Rule
   };
 }
 
-/** The rule of the problem that stands for a review that could not be read. */
 export const UNREAD_REVIEW_RULE = 'review';
 
 const unread = (reason: string): ReviewProblem => ({ quote: '(the whole entry)', rule: UNREAD_REVIEW_RULE, reason });
 
-/** The reviewer's reply as a list of problems: empty means accept. An unreadable reply is one problem. */
 export function parseReview(raw: string): ReviewProblem[] {
   let json: unknown;
   try {
@@ -384,7 +299,6 @@ export function parseReview(raw: string): ReviewProblem[] {
 
 const squash = (s: string): string => s.replace(/\s+/g, ' ').trim().toLowerCase();
 
-/** Every string in a value, for finding a quote in. */
 function strings(value: unknown, out: string[] = []): string[] {
   if (typeof value === 'string') out.push(value);
   else if (Array.isArray(value)) for (const v of value) strings(v, out);
@@ -392,12 +306,6 @@ function strings(value: unknown, out: string[] = []): string[] {
   return out;
 }
 
-/**
- * The problems the writer can mend. A problem whose quote is in the facts and not in
- * the writer's fields is dropped: no correction turn can change a fact. A quote found in
- * neither stays, since a reviewer may paraphrase the writer. The unread-review problem
- * is never the writer's to mend.
- */
 export function mendable(problems: ReviewProblem[], writing: ModelWriting, facts: Record<string, unknown>): ReviewProblem[] {
   const written = squash(strings(writing).join('\n'));
   const factText = squash(strings(facts).join('\n'));
@@ -410,7 +318,6 @@ export function mendable(problems: ReviewProblem[], writing: ModelWriting, facts
 
 const collapse = (s: string): string => s.replace(/\s+/g, ' ').trim();
 
-/** `text` without the given ranges and the blanks after each, with no blank line left where a paragraph went. */
 function cutRanges(text: string, ranges: ReadonlyArray<readonly [number, number]>): string {
   let out = text;
   for (const [start, end] of [...ranges].sort((a, b) => b[0] - a[0])) {
@@ -423,18 +330,6 @@ function cutRanges(text: string, ranges: ReadonlyArray<readonly [number, number]
 
 export type Removal = { writing: ModelWriting; removed: RemovedSentence[] } | { withheld: string };
 
-/**
- * Removes every whole sentence of the writer's prose fields (title, lead, story and the
- * measure's label) that holds a problem's quote verbatim, as one run of words: the quote
- * and the sentence are compared with their white space collapsed, and in nothing else.
- * Nothing is reworded, so no word of a kept sentence changes. Returns the writing without
- * them and each sentence removed, or why no removal can serve:
- *
- * 1. A quote that no sentence of a prose field holds. It may be nowhere in the entry, only
- *    in a field that quotes the site (a measure's value, a specimen), or across two sentences.
- * 2. A removal that leaves a field empty, such as the title or the lead.
- * 3. A quote still in any writer field afterwards, such as one that stood in two fields.
- */
 export function removeObjected(writing: ModelWriting, notes: ReviewProblem[]): Removal {
   const next: ModelWriting = structuredClone(writing);
   const fields: Array<{ field: string; get: () => string; set: (s: string) => void }> = [
@@ -483,7 +378,6 @@ export function removeObjected(writing: ModelWriting, notes: ReviewProblem[]): R
   return { writing: next, removed };
 }
 
-/** The fields of an entry's data that the writer wrote; every other field is a fact. */
 const WRITER_FIELDS = new Set(['title', 'slug', 'lead', 'visual', 'screen', 'measures', 'text']);
 
 function factsOf(data: object): Record<string, unknown> {
@@ -501,15 +395,6 @@ const addUsage = (into: TokenUsage, u: TokenUsage): void => {
   into.outputTokens += u.outputTokens;
 };
 
-/**
- * One entry, drafted, checked and reviewed. The returned text passes `checkEntry` and the
- * site's spell check. Throws `ApplicationFailure.nonRetryable` with type
- * `FixLogEntryWithheld` when the reviewer's objections cannot be removed (see the file's
- * docblock), with type `FixLogEntryInvalid` when the first round's last draft still fails either, or when a
- * word the writer cannot change fails the spell check; `FixLogSpellingUnreadable` when the
- * spelling configuration does not load; and `FindingNotInLog` when the finding has no fix
- * pull request or names another one.
- */
 export async function draftFixLogEntry(input: DraftFixLogEntryInput, deps: DraftDeps): Promise<DraftFixLogEntryResult> {
   const facts = findingFacts(input.finding.text);
   if (!facts || facts.key !== input.finding.key) {
@@ -542,13 +427,8 @@ export async function draftFixLogEntry(input: DraftFixLogEntryInput, deps: Draft
     return { data, text: entryFileText(data, w.story) };
   };
 
-  /**
-   * Up to FIX_LOG_MAX_ATTEMPTS writer turns, from the conversation as it stands, until a
-   * draft passes the checks. `unmendable` ends the round early: no turn could pass.
-   */
   const writeRound = async (): Promise<{ passed: Passed } | { failures: RuleFailure[]; unmendable?: boolean }> => {
     let failures: RuleFailure[] = [];
-    /** The spell check's failure on facts, kept out of the correction turn. */
     let inFacts: RuleFailure[] = [];
     for (let turn = 1; turn <= FIX_LOG_MAX_ATTEMPTS; turn++) {
       attempts++;
@@ -591,7 +471,6 @@ export async function draftFixLogEntry(input: DraftFixLogEntryInput, deps: Draft
     usage,
   });
 
-  /** Throws the withheld entry: Steward commits nothing, and the notes ride in the details. */
   function withhold(reason: string, notes: ReviewProblem[], reviewRounds: number): never {
     throw ApplicationFailure.nonRetryable(`${facts!.key}: the entry is withheld: ${reason}`, FIX_LOG_WITHHELD, {
       reason,
@@ -602,11 +481,6 @@ export async function draftFixLogEntry(input: DraftFixLogEntryInput, deps: Draft
     });
   }
 
-  /**
-   * The draft after the last review. With no problems, it is the result. Otherwise code
-   * removes the sentences the problems quote, and the draft passes the checks and the spell
-   * check again or the entry is withheld. An unreadable review withholds it at once.
-   */
   const finish = async (p: Passed, reviewRounds: number, notes: ReviewProblem[]): Promise<DraftFixLogEntryResult> => {
     if (notes.length === 0) return done(p, reviewRounds, []);
     const unreadable = notes.filter((n) => n.rule === UNREAD_REVIEW_RULE);
@@ -643,15 +517,12 @@ export async function draftFixLogEntry(input: DraftFixLogEntryInput, deps: Draft
     const problems = parseReview(verdict.text);
     const toMend = mendable(problems, current.writing, current.facts);
     const unreadable = problems.filter((p) => p.rule === UNREAD_REVIEW_RULE);
-    // Accepted, or every problem quoted a fact the writer cannot change.
     if (toMend.length === 0 && unreadable.length === 0) return done(current, round, []);
     if (round >= FIX_LOG_REVIEW_ROUNDS) return finish(current, round, [...unreadable, ...toMend]);
-    // An unreadable review and nothing to mend: the next round reviews the same draft.
     if (toMend.length === 0) continue;
 
     messages.push({ role: 'user', content: reviewCorrection(toMend) });
     const next = await writeRound();
-    // The corrected draft cannot pass the checks: the last one that did, without the sentences its problems quote.
     if ('failures' in next) return finish(current, round, toMend);
     current = next.passed;
   }

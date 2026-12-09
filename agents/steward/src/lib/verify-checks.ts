@@ -1,79 +1,43 @@
 import matter from 'gray-matter';
 import { parseFrontmatter } from './frontmatter.js';
 
-/**
- * The verifier's pure half: the `verify` block a generated handoff carries in
- * its frontmatter, the rules that admit one, and the code that runs it.
- *
- * A block is data. Each check names a production URL, one of six kinds and
- * what to expect, and {@link runChecks} measures it with Steward's own fetch
- * and Steward's own browser probe. Nothing in a block is ever spawned.
- *
- * Temporal-free like the rest of `lib/`. The fetch and the browser are handed
- * in, so every kind is testable against a mock origin.
- */
-
 export const VERIFY_KINDS = ['status', 'header', 'text', 'markdown', 'selector', 'js'] as const;
 export type VerifyKind = (typeof VERIFY_KINDS)[number];
 
 export interface VerifyCheck {
-  /** One URL, or a list of 1 to {@link VERIFY_URLS_MAX} for one fact measured across many pages. */
   url: string | string[];
   kind: VerifyKind;
-  /** A status code for `status`; one of the kind's forms (see {@link VERIFY_BLOCK_GUIDE}) for the rest. */
   expect: unknown;
-  /** `selector` and `js` only: the size the page is opened at, `<width>x<height>`. Absent means {@link DEFAULT_VIEWPORT}. */
   viewport?: string;
-  /** `text` and `markdown` only: the HTTP status the page answers with, 100 to 599. Absent means 200. */
   status?: number;
 }
 
 export interface VerifyCheckResult {
-  /** 1-based, the check's place in the block. */
   n: number;
-  /** The check's `url` as written: one URL, or the list. */
   url: string | string[];
   kind: VerifyKind;
-  /** For a list, true only when every URL passes. */
   pass: boolean;
-  /** What the check asked for, in words. */
   expected: string;
-  /** What production answered. */
   measured: string;
-  /** `selector` and `js` only: the size the page was opened at. */
   viewport?: string;
 }
 
-/** The most checks one block may carry: a measure is one or two facts, not a suite. */
 export const VERIFY_CHECKS_MAX = 12;
 
-/**
- * The most URLs one check may list. A kind of page on this site is at most
- * this many, and the cap keeps one check from becoming a crawl.
- */
 export const VERIFY_URLS_MAX = 20;
 
-/** The two kinds that open the page in a browser, and so the only two a viewport applies to. */
 export const BROWSER_KINDS: readonly VerifyKind[] = ['selector', 'js'];
 
-/** The two kinds that judge a body, and so the only two a `status` qualifier applies to. */
 export const BODY_KINDS: readonly VerifyKind[] = ['text', 'markdown'];
 
-/** A check's `url` as a list: the one URL, or every URL it names. */
 export function checkUrls(url: string | string[]): string[] {
   return Array.isArray(url) ? url : [url];
 }
 
-/** A check's `url` for a line of prose: the URL, or the count and every URL in the list. */
 export function urlLabel(url: string | string[]): string {
   return Array.isArray(url) ? `${url.length} URLs (${url.join(', ')})` : url;
 }
 
-/**
- * The size a `selector` or `js` check runs at when it names none: the desktop
- * viewport Argus measures at (`run.viewports` in its `config.yaml`). Without
- * it the probe would open whatever window headless Chrome gives it.
- */
 export const DEFAULT_VIEWPORT = '1280x800';
 
 export interface Viewport {
@@ -81,7 +45,6 @@ export interface Viewport {
   height: number;
 }
 
-/** `390x844` as a width and a height, or null for anything else. Each side is 100 to 4096 pixels. */
 export function parseViewport(value: unknown): Viewport | null {
   const match = typeof value === 'string' ? /^([1-9]\d{2,3})x([1-9]\d{2,3})$/.exec(value) : null;
   if (!match) return null;
@@ -91,26 +54,12 @@ export function parseViewport(value: unknown): Viewport | null {
 
 const STRING_MAX = 2_000;
 
-/**
- * The origins a check may name: the site's own, then `https://<host>` for each
- * other host the site declares (`site.hosts` in its Argus `config.yaml`). A
- * declared host is https on the default port, so a block cannot reach a plain
- * http service or an odd port on it.
- */
 export function checkOrigins(origin: string, hosts: readonly string[] = []): string[] {
   const own = new URL(origin).origin;
   const others = hosts.map((host) => `https://${host.toLowerCase()}`).filter((other) => other !== own);
   return [own, ...new Set(others)];
 }
 
-/**
- * What a generator is told about the block. One text for both prompts, so a
- * handoff written whole and a block written alone follow the same rules.
- *
- * The schema only: it names no finding section. Each caller says where its
- * checks come from, and Argus's `argus-inspect` skill carries a copy of this
- * text under its own source rule.
- */
 export function verifyBlockGuide(origin: string, hosts: readonly string[] = []): string[] {
   return [
     `Each check is \`{url, kind, expect}\`. \`url\` is a full URL on ${checkOrigins(origin, hosts).join(', ')} and nowhere else. \`kind\` is one of ${VERIFY_KINDS.map((k) => `\`${k}\``).join(', ')}.`,
@@ -132,11 +81,6 @@ export function verifyBlockGuide(origin: string, hosts: readonly string[] = []):
   ];
 }
 
-/**
- * What a generator is told about the coverage map it writes beside a block.
- * Apart from {@link verifyBlockGuide}, whose text Argus copies: a finding's own
- * block carries no map.
- */
 export function verifyCoverageGuide(): string[] {
   return [
     "Beside `verify`, write `coverage`: one entry for every surface the finding names. A surface is a URL, an endpoint, a file or a page that the finding's What or its How to measure names. List every one, including those no check can measure.",
@@ -148,28 +92,16 @@ export function verifyCoverageGuide(): string[] {
   ];
 }
 
-// ---------------------------------------------------------------------------
-// The block in a handoff
-// ---------------------------------------------------------------------------
-
-/** The frontmatter key a handoff stores its coverage map under, beside `verify`. */
 export const COVERAGE_KEY = 'verify_coverage';
 
-/** One surface the finding names: the checks that measure it, or why none can. */
 export type VerifyCoverageEntry = { surface: string; checks: number[] } | { surface: string; reason: string };
 
 export interface HandoffVerify {
-  /** True when the frontmatter has a `verify` key, whatever it holds. */
   present: boolean;
-  /** The key's value as parsed, unvalidated. */
   raw: unknown;
-  /** True when the frontmatter has a `verify_coverage` key. */
   coveragePresent: boolean;
-  /** The `verify_coverage` value as parsed, unvalidated. */
   coverageRaw: unknown;
-  /** The handoff without its frontmatter. */
   body: string;
-  /** The other frontmatter keys, kept when the block is written back. */
   data: Record<string, unknown>;
 }
 
@@ -186,11 +118,6 @@ export function readHandoffVerify(markdown: string): HandoffVerify {
   };
 }
 
-/**
- * The handoff with `verify` and `verify_coverage` set in its frontmatter and
- * its body kept. With no `coverage`, a map already there is dropped, since it
- * numbers checks the new block may not have.
- */
 export function withVerifyBlock(markdown: string, checks: VerifyCheck[], coverage?: VerifyCoverageEntry[]): string {
   const { body, data } = readHandoffVerify(markdown);
   const { verify: _verify, [COVERAGE_KEY]: _coverage, ...rest } = data;
@@ -202,15 +129,12 @@ export function withVerifyBlock(markdown: string, checks: VerifyCheck[], coverag
 }
 
 export interface VerifyReply {
-  /** True when the reply has a `verify` key. */
   present: boolean;
   raw: unknown;
-  /** True when the reply has a `coverage` key. */
   coveragePresent: boolean;
   coverageRaw: unknown;
 }
 
-/** A model's reply as the values of its `verify` and `coverage` keys: an outer fence removed, the YAML parsed. */
 export function parseVerifyReply(raw: string): VerifyReply {
   let text = raw.replace(/\r\n/g, '\n').trim();
   const fenced = /^```(?:ya?ml)?\n([\s\S]*)\n```$/.exec(text);
@@ -229,10 +153,6 @@ export function parseVerifyReply(raw: string): VerifyReply {
     coverageRaw: data.coverage,
   };
 }
-
-// ---------------------------------------------------------------------------
-// Validation
-// ---------------------------------------------------------------------------
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -296,19 +216,6 @@ function expectProblem(kind: VerifyKind, expect: unknown): string | null {
   }
 }
 
-/**
- * The checks a `verify` value holds and what is wrong with it, one line each.
- * A block with a problem is never run: `checks` is empty whenever `problems`
- * is not.
- *
- * `origin` is the production origin. `hosts` is the other hostnames the site
- * declares, checked over https on the default port (see {@link checkOrigins}).
- * A URL on any other origin is refused, so a block can make Steward fetch the
- * site it verifies and nothing else. A caller with no `hosts` admits the
- * production origin alone, as before hosts existed. A list
- * of URLs is refused when it is empty, longer than {@link VERIFY_URLS_MAX},
- * names any other origin, or sits on a browser kind.
- */
 export function validateVerifyBlock(
   raw: unknown,
   origin: string,
@@ -346,7 +253,6 @@ export function validateVerifyBlock(
         try {
           url = new URL(String(value));
         } catch {
-          /* reported below */
         }
         if (typeof value !== 'string' || !url) problems.push(list ? `${which} is not a full URL` : `${at} has no full URL`);
         else if (!allowed.includes(url.origin)) {
@@ -383,18 +289,8 @@ export function validateVerifyBlock(
   return problems.length > 0 ? { checks: [], problems } : { checks, problems };
 }
 
-/** The most entries one map may carry. */
 export const VERIFY_COVERAGE_MAX = 24;
 
-/**
- * The entries a coverage map holds and what is wrong with it, one line each,
- * for a block of `checkCount` checks. `coverage` is empty whenever `problems`
- * is not.
- *
- * A map is refused when it is missing or empty, when an entry has both or
- * neither of `checks` and `reason`, when it names a check the block does not
- * have, and when a check is named by no entry.
- */
 export function validateVerifyCoverage(
   raw: unknown,
   checkCount: number,
@@ -451,7 +347,6 @@ export function validateVerifyCoverage(
   return problems.length > 0 ? { coverage: [], problems } : { coverage, problems };
 }
 
-/** A generated block and its map, validated together: the block's problems, then the map's against its length. */
 export function validateGeneratedBlock(
   verify: unknown,
   coverage: unknown,
@@ -465,22 +360,12 @@ export function validateGeneratedBlock(
     : { checks: block.checks, coverage: map.coverage, problems };
 }
 
-/** The entries no check measures. */
 export function unmeasuredSurfaces(coverage: VerifyCoverageEntry[]): { surface: string; reason: string }[] {
   return coverage.filter((entry): entry is { surface: string; reason: string } => 'reason' in entry);
 }
 
-// ---------------------------------------------------------------------------
-// A block on a preview
-// ---------------------------------------------------------------------------
-
-/**
- * The header Vercel reads its Protection Bypass for Automation secret from. A
- * request that carries it passes the preview's Vercel Authentication.
- */
 export const VERCEL_BYPASS_HEADER = 'x-vercel-protection-bypass';
 
-/** The block with the origin of each check's URLs swapped for `origin`. Path, query and expectation are kept. */
 export function onOrigin(checks: VerifyCheck[], origin: string): VerifyCheck[] {
   const target = new URL(origin);
   const swap = (value: string) => {
@@ -492,20 +377,12 @@ export function onOrigin(checks: VerifyCheck[], origin: string): VerifyCheck[] {
   return checks.map((check) => ({ ...check, url: Array.isArray(check.url) ? check.url.map(swap) : swap(check.url) }));
 }
 
-/**
- * `value` with every occurrence of the origin `from` read as the origin `to`.
- *
- * An occurrence ends where the host ends: `https://a.app` inside `https://a.app.evil`
- * or `https://a.app-x` is another host and stays. Strings only; `from` equal to
- * `to` changes nothing.
- */
 export function readOriginAs(value: string, from: string, to: string): string {
   if (from === to) return value;
   const escaped = from.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   return value.replace(new RegExp(`${escaped}(?![A-Za-z0-9-]|\\.[A-Za-z0-9])`, 'g'), () => to);
 }
 
-/** {@link readOriginAs} over every string inside a JSON value. */
 function readJsonAs(value: unknown, from: string, to: string): unknown {
   if (typeof value === 'string') return readOriginAs(value, from, to);
   if (Array.isArray(value)) return value.map((item) => readJsonAs(item, from, to));
@@ -515,17 +392,8 @@ function readJsonAs(value: unknown, from: string, to: string): unknown {
   return value;
 }
 
-/** Most redirects {@link bypassFetch} follows before it hands back the last answer. */
 const REDIRECTS_MAX = 10;
 
-/**
- * `fetch` that sends the bypass secret to `origin` and to no other origin.
- *
- * It follows redirects itself, so the header is set or left off per hop: a
- * redirect from the preview to production, or anywhere else, never carries the
- * secret there. A caller that asks for `redirect: 'manual'` gets the first
- * answer, as it would from `fetch`.
- */
 export function bypassFetch(origin: string, secret: string, base: typeof fetch = fetch): typeof fetch {
   const allowed = new URL(origin).origin;
   return (async (input: string | URL | Request, init: RequestInit = {}) => {
@@ -544,48 +412,23 @@ export function bypassFetch(origin: string, secret: string, base: typeof fetch =
   }) as typeof fetch;
 }
 
-// ---------------------------------------------------------------------------
-// Running a block
-// ---------------------------------------------------------------------------
-
-/** One rendered page, asked one question. `chrome-probe.ts` is the real one. */
 export interface PageProbe {
-  /** The JSON value `expression` evaluates to in the page at `url`, opened at `viewport` and loaded. */
   evaluate(url: string, expression: string, viewport: Viewport): Promise<unknown>;
 }
 
 export interface CheckRunner {
   fetch: typeof fetch;
-  /** Called at most once, and only when the block has a `selector` or `js` check. */
   openProbe: () => Promise<PageProbe & { close(): Promise<void> }>;
   userAgent: string;
   timeoutMs?: number;
-  /**
-   * Aborted when the run should stop: the activity's cancellation. A request in
-   * flight is aborted, no further check starts, and the probe is closed at once,
-   * which ends the page it is waiting on. The run then throws the signal's reason.
-   */
   signal?: AbortSignal;
-  /**
-   * A block run on a preview: `from` is the preview's own origin and `to` the
-   * production origin the finding's expectations name. Every measured string
-   * (the body, a header value, a selector's text or attribute, a `js` result)
-   * is read with `from` as `to` before it is compared; the expectations stay as
-   * written. Absent on production, where nothing is read differently.
-   */
   readAs?: { from: string; to: string };
 }
 
-/**
- * A check that could not be measured: the origin answered 5xx, or never
- * answered. Thrown rather than recorded, because "production was down" is not
- * "the fix did not take", and only the second may reopen a finding.
- */
 export class CheckUnavailable extends Error {
   override name = 'CheckUnavailable';
 }
 
-/** A check whose own expression or selector does not run. The block is wrong, not the site. */
 export class CheckBroken extends Error {
   override name = 'CheckBroken';
 }
@@ -624,7 +467,6 @@ function judgeText(body: string, expect: Record<string, unknown>): Verdict {
   };
 }
 
-/** The expression a `selector` check runs in the page. The selector rides as a JSON string. */
 function selectorExpression(expect: Record<string, unknown>): string {
   const selector = JSON.stringify(expect.selector);
   if ('count' in expect) return `document.querySelectorAll(${selector}).length`;
@@ -650,7 +492,6 @@ function judgeSelector(value: unknown, expect: Record<string, unknown>): Verdict
   };
 }
 
-/** Structural equality over JSON values: what `returnByValue` hands back. */
 function sameJson(a: unknown, b: unknown): boolean {
   if (a === b) return true;
   if (typeof a !== 'object' || typeof b !== 'object' || a === null || b === null) return false;
@@ -659,29 +500,11 @@ function sameJson(a: unknown, b: unknown): boolean {
   return ka.length === kb.length && ka.every((k) => sameJson((a as any)[k], (b as any)[k]));
 }
 
-/**
- * Runs a validated block against the origin its URLs name, production or a
- * preview, and returns one row per check.
- *
- * A `selector` or `js` check opens its page at its own viewport, or at
- * {@link DEFAULT_VIEWPORT}, and its row names the size it ran at.
- *
- * A check with a list of URLs measures each one and passes only when every one
- * passes. Its row says how many passed and names each URL that failed with
- * the value it measured there: "14 of 16 pass; failed: <url> (absent), …".
- *
- * A row is a measurement: pass or fail, with both values. A check that could
- * not be measured throws {@link CheckUnavailable}, and one whose own selector
- * or expression does not run throws {@link CheckBroken}; neither is a row.
- */
 export async function runChecks(checks: VerifyCheck[], runner: CheckRunner): Promise<VerifyCheckResult[]> {
   const timeoutMs = runner.timeoutMs ?? 30_000;
   const signal = runner.signal;
   let probe: (PageProbe & { close(): Promise<void> }) | undefined;
-  // Closing the probe kills the browser, so the evaluate it is waiting on
-  // rejects and the run reaches `stopped` below. `close` is safe to call twice.
   const onAbort = () => void probe?.close().catch(() => {});
-  /** Throws the signal's reason once it has aborted, whatever the run threw meanwhile. */
   const stopped = () => signal?.throwIfAborted();
 
   const read = (text: string): string => (runner.readAs ? readOriginAs(text, runner.readAs.from, runner.readAs.to) : text);
@@ -744,7 +567,6 @@ export async function runChecks(checks: VerifyCheck[], runner: CheckRunner): Pro
       case 'selector':
       case 'js': {
         probe ??= await runner.openProbe();
-        // An abort during the launch found no probe to close; the `finally` closes this one.
         stopped();
         const expression = check.kind === 'js' ? String(expect.expression) : selectorExpression(expect);
         const viewport = check.viewport ?? DEFAULT_VIEWPORT;
@@ -785,8 +607,6 @@ export async function runChecks(checks: VerifyCheck[], runner: CheckRunner): Pro
     }
     return results;
   } catch (err) {
-    // A closed probe or an aborted request fails as whatever it was doing; the
-    // cause is the abort, and that is what the caller is told.
     stopped();
     throw err;
   } finally {

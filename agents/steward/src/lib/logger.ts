@@ -2,18 +2,12 @@ import pino from 'pino';
 
 const level = process.env.STEWARD_LOG_LEVEL ?? 'info';
 
-/**
- * pino-pretty only when attached to a TTY. Under `node --test` and under the
- * Temporal test environment the transport worker keeps the process alive, so
- * plain JSON is the safer default there.
- */
 export const log = pino(
   process.stdout.isTTY
     ? { level, transport: { target: 'pino-pretty', options: { colorize: true } } }
     : { level },
 );
 
-/** Times an activity body and logs start/end + duration (spec §8, general rules). */
 export async function timed<T>(
   name: string,
   fn: () => Promise<T>,

@@ -7,7 +7,6 @@ import type { z } from 'zod';
 import { FIX_LOG_MODEL, MODEL, RUBRICS_DIR } from '../config.js';
 import { log } from './logger.js';
 
-/** Spec §13: one place controls model and max_tokens. */
 export const LLM_SETTINGS = {
   model: MODEL,
   // platform: thinking counts toward max_tokens.
@@ -18,18 +17,11 @@ export const LLM_SETTINGS = {
 
 export interface LoadedRubric {
   name: string;
-  /** Repo-relative path, for the report's `rubric.path`. */
   path: string;
   sha256: string;
   content: string;
 }
 
-/**
- * Spec §8.6 step 1, and design rule 6: prompts are versioned artifacts. The
- * report records the rubric's path *and* content hash so a verdict can always be
- * traced back to the exact text that produced it — a rubric edited after the
- * fact cannot silently claim credit for an older finding.
- */
 export async function loadRubric(rubricName: string): Promise<LoadedRubric> {
   const abs = path.join(RUBRICS_DIR, `${rubricName}.md`);
   let content: string;
@@ -46,39 +38,14 @@ export async function loadRubric(rubricName: string): Promise<LoadedRubric> {
   };
 }
 
-/**
- * Spec §8.6 step 2: the post is handed to the model with line numbers prepended
- * to every line, so a cited `line` is verifiable rather than a guess. Without
- * this the model counts lines itself and is reliably wrong on long posts.
- */
 export function withLineNumbers(text: string): string {
   const lines = text.split('\n');
   const width = String(lines.length).length;
   return lines.map((line, i) => `${String(i + 1).padStart(width, ' ')}| ${line}`).join('\n');
 }
 
-/** Any fenced block anywhere in the response. Global, so the last one can win. */
 const FENCED_BLOCK = /```(?:json)?[ \t]*\r?\n([\s\S]*?)\r?\n?```/g;
 
-/**
- * Strips ```json fences, which models add despite being told not to.
- *
- * The usual case is a response that is entirely one fenced block. **When there
- * is more than one, the LAST wins.** Observed live on the first real
- * `eprime-alternatives` run: the model emitted a complete answer, then wrote
- * "Wait, let me reconsider properly.", then emitted a second, better one. The
- * previous whole-string pattern was anchored `^…$` and so matched from the first
- * fence to the last, capturing the prose and the inner fences along with it —
- * `JSON.parse` died on that, and the single in-activity retry came back with a
- * *worse* answer than the one already sitting in the discarded response. A model
- * that reconsiders means the reconsidered block, so the last one is the answer.
- *
- * Scanning for blocks rather than special-casing the whole-string shape is what
- * fixes it: the common case is simply "exactly one block found".
- *
- * A response with no fence at all is returned untouched, so a plain JSON reply —
- * including one containing a literal ``` inside a string — is unaffected.
- */
 export function stripFences(raw: string): string {
   const trimmed = raw.trim();
   const blocks = [...trimmed.matchAll(FENCED_BLOCK)];
@@ -86,39 +53,21 @@ export function stripFences(raw: string): string {
   return trimmed;
 }
 
-/**
- * The injectable transport. Exported so callers can declare a test double
- * without importing the Anthropic SDK's types themselves.
- */
 export type RubricSend = (messages: Anthropic.MessageParam[]) => Promise<string>;
 
 export interface CallRubricOptions<T> {
   rubric: LoadedRubric;
-  /** The post, already line-numbered. */
   userContent: string;
   schema: z.ZodType<T>;
-  /** Injected in tests so the validation/retry path runs with no network. */
   send?: RubricSend;
 }
 
 export interface CallRubricResult<T> {
   data: T;
-  /** How many times the model had to be asked. 1 = valid first try. */
   attempts: number;
   usage?: { inputTokens: number; outputTokens: number };
 }
 
-/**
- * Spec §8.6 steps 2–3, and design rule 5: structured output or failure.
- *
- * A response that fails Zod validation is retried **once**, in-activity, with
- * the validation error appended as a new turn — models correct a named schema
- * error far more often than they repeat a random one. A second failure throws,
- * which fails the activity and lets Temporal's retry policy take over. Nothing
- * is fuzzily parsed around: there is no "best effort" branch that salvages a
- * malformed response, because a half-parsed editorial verdict is worse than no
- * verdict.
- */
 export async function callRubric<T>(options: CallRubricOptions<T>): Promise<CallRubricResult<T>> {
   const send = options.send ?? defaultSend(options.rubric.content);
 
@@ -168,11 +117,7 @@ export async function callRubric<T>(options: CallRubricOptions<T>): Promise<Call
   );
 }
 
-// ── The fix log's model call ─────────────────────────────────────────────────
-
-/** One attempt's ceiling: under the 5 minutes a slice 3 activity attempt allows. */
 export const FIX_LOG_TIMEOUT_MS = 240_000;
-/** An entry is a few hundred words; this is a backstop against a runaway answer. */
 export const FIX_LOG_MAX_TOKENS = 8000;
 
 export interface FixLogReply {
@@ -180,23 +125,12 @@ export interface FixLogReply {
   usage: { inputTokens: number; outputTokens: number };
 }
 
-/** The injectable transport of `draftFixLogEntry`. */
 export type FixLogSend = (
   system: string,
   messages: Anthropic.MessageParam[],
   options?: { signal?: AbortSignal },
 ) => Promise<FixLogReply>;
 
-/**
- * The fix log's model call, shaped for a Temporal activity (Temporal skill,
- * `core/ai-patterns.md`): the SDK's own retries are off, so Temporal's retry
- * policy is the only one; one call has a timeout under the activity's 5
- * minutes; the caller's `signal` (an activity's cancellation) aborts it. The
- * failures that a retry cannot mend are non-retryable `ApplicationFailure`s:
- * a missing key, a refused or malformed request (400, 401, 403, 404) and a
- * truncated answer. A rate limit, an overload, a 5xx and a timeout stay
- * retryable.
- */
 export function fixLogSend(model: string = FIX_LOG_MODEL): FixLogSend {
   return async (system, messages, options = {}) => {
     if (!process.env.ANTHROPIC_API_KEY) {
@@ -236,10 +170,8 @@ export function fixLogSend(model: string = FIX_LOG_MODEL): FixLogSend {
   };
 }
 
-/** The status codes a retry cannot mend: a malformed request, a refused key, a model that does not exist. */
 const PERMANENT_MODEL_STATUSES = new Set([400, 401, 403, 404, 413, 422]);
 
-/** A model client error as Temporal should treat it, with the HTTP status as its details. Exported for the tests. */
 export function classifyModelError(err: unknown): unknown {
   if (err instanceof Anthropic.APIUserAbortError) return err;
   if (err instanceof Anthropic.APIError && typeof err.status === 'number' && PERMANENT_MODEL_STATUSES.has(err.status)) {
@@ -255,11 +187,6 @@ export function classifyModelError(err: unknown): unknown {
   return err;
 }
 
-/**
- * The real Anthropic call. Kept behind the injectable `send` seam so every unit
- * test in this repo runs offline (spec §11: Steward's tests must not touch
- * the network).
- */
 function defaultSend(system: string) {
   return async (messages: Anthropic.MessageParam[]): Promise<string> => {
     if (!process.env.ANTHROPIC_API_KEY) {

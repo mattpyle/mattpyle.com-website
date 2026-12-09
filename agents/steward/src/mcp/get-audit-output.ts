@@ -1,34 +1,6 @@
 import { z } from 'zod';
 
-/**
- * `get_audit`'s output schema on the local server: one object covering all three views.
- *
- * The mirror of the declaration on the public endpoint (`src/lib/mcp-audit-server.mjs` in the site
- * repo), and the two are separate on purpose — a prerendered site page may not import this
- * workspace, and the two servers do not serve the same status document anyway. This one carries
- * `reportUri` and `summaryUri`, because this server registers resources and the hosted one does
- * not, and it has no `queued` half, because queue position is a property of the one hosted worker.
- *
- * Three decisions, all of which apply on both sides:
- *
- * **One flat object rather than a union.** The MCP SDK publishes an `outputSchema` only when it
- * normalises to an object schema; a `z.union` is dropped from `tools/list` and then fails
- * validation on every call. So every field is optional and each one names the view it belongs to.
- *
- * **The status and report views are not wrapped.** Their `structuredContent` is the parse of the
- * text block beside it and nothing else — one document, two renderings, unable to disagree.
- * The summary view had no structured half at all, so it takes the envelope
- * `{ view: "summary", markdown }`: additive for existing callers, and somewhere for the markdown to
- * live now that the SDK requires `structuredContent` on every result of a tool that declares a
- * schema.
- *
- * **Nested objects are loose.** The canonical shapes are `deep-contract.ts` and `result.ts`; this
- * is a declaration of them, and a strict copy would turn a successful read into an output
- * validation error the day the two drift. A caller seeing an unannounced field is a far better
- * failure than a caller getting nothing.
- */
 export const GET_AUDIT_OUTPUT_SHAPE = z.looseObject({
-  // ---- the summary view, the only one with a shape of its own ----
   view: z
     .literal('summary')
     .optional()
@@ -38,7 +10,6 @@ export const GET_AUDIT_OUTPUT_SHAPE = z.looseObject({
     .optional()
     .describe('summary view: the report as markdown, the same text as the text content.'),
 
-  // ---- the status view ----
   workflowId: z.string().optional().describe('status view: the ID this audit was started under.'),
   url: z.string().optional().describe('status view: exactly what the caller asked to audit.'),
   tier: z.string().optional().describe('status view: fast or deep.'),
@@ -87,7 +58,6 @@ export const GET_AUDIT_OUTPUT_SHAPE = z.looseObject({
     .optional()
     .describe('status view: why a finished run has no report. Absent otherwise.'),
 
-  // ---- the report view ----
   schemaVersion: z.number().optional().describe('report view: the audit document schema version.'),
   tool: z
     .looseObject({ name: z.string(), version: z.string() })
@@ -129,7 +99,6 @@ export const GET_AUDIT_OUTPUT_SHAPE = z.looseObject({
     .optional()
     .describe('report view: what the audit could not do, in its own words.'),
 
-  // ---- shared by the status and report views, and the same field in both ----
   startedAt: z.string().optional(),
   finishedAt: z.string().optional(),
   integrity: z

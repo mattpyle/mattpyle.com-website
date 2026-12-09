@@ -2,16 +2,6 @@ import { FLOORS } from './audit-map.js';
 import type { PassResult, ReviewReport, Verdict } from './report.js';
 import { formatTellGroup, groupArchivedCitations } from './tell-citations.js';
 
-/**
- * `steward report <slug>` and the tail of `steward review` (build-log "readable
- * report") — the human-readable render of an archived `ReviewReport`.
- *
- * Pure and side-effect-free: takes a validated report, returns a string. Neither
- * `report` nor `review` duplicate this logic — both call it and `console.log`
- * the result. Terminal-only; no TUI framework, matching spec §10.
- */
-
-/** Exported so other renderers (e.g. `steward study`'s comparison table) share one palette. */
 export const RESET = '\x1b[0m';
 export const BOLD = '\x1b[1m';
 export const DIM = '\x1b[2m';
@@ -21,7 +11,6 @@ export const GREEN = '\x1b[32m';
 export const CYAN = '\x1b[36m';
 
 const VERDICT_COLOR: Record<Verdict, string> = { pass: GREEN, flag: AMBER, block: RED };
-/** Same bracket shape the CLI's `render()` already used for `status`/`review` — kept, just colourised. */
 const BADGE_TEXT: Record<Verdict, string> = { pass: '[ PASS]', flag: '[ FLAG]', block: '[BLOCK]' };
 const RANK: Record<Verdict, number> = { block: 2, flag: 1, pass: 0 };
 
@@ -43,22 +32,9 @@ function formatWhen(iso: string): string {
   return d.toISOString().replace('T', ' ').replace(/\.\d+Z$/, ' UTC');
 }
 
-/**
- * `claims_structure` always leads, ahead of every mechanical pass and
- * regardless of its own verdict. It is the one pass whose findings answer the
- * question Matt actually reads this report for — is the *post* good — and
- * burying it behind cspell/vale noise (which usually has far more findings,
- * just cheaper ones) was the specific failure this renderer exists to fix.
- * Everything else sorts worst-verdict-first.
- */
 const SECTIONED_PASSES: readonly PassResult['pass'][] = [
   'claims_structure',
   'build_audit',
-  // Both halves of the ai-tells taxonomy have their own section below, and both
-  // read badly in the generic finding list: the citations because twenty-one of
-  // them at three lines each would bury every other check, the composite because
-  // it is a metric rather than a finding and has to be rendered with its
-  // validation warning attached.
   'tell_citations',
   'ai_tells',
 ];
@@ -70,23 +46,6 @@ function orderOtherPasses(passes: PassResult[]): PassResult[] {
     .sort((a, b) => RANK[b.verdict] - RANK[a.verdict]);
 }
 
-/**
- * The machine-voice section: deterministic citations by default, the composite
- * only when it was asked for.
- *
- * **The split this renders is the whole point of the section.** The citations
- * are counted in code and name the line they fired on, so a wrong one costs the
- * reader two seconds to disprove. `aiLikenessScore` is a different kind of
- * object: its pre-registered study found it correlates 0.813 with word count and
- * ranked the one human-edited post in the corpus as the most AI-like. It is
- * printed only when `--ai-tells` asked for it, and never without the warning —
- * displayed casually it would anchor the author toward shortening posts to move
- * a number that mostly measured length.
- *
- * Citations render as counts, densities and line numbers rather than as one
- * entry per hit. A post with fifteen triads does not need fifteen paragraphs
- * telling it so; it needs the number and the lines.
- */
 function renderMachineVoice(report: ReviewReport): string[] {
   const citations = report.passes.find((p) => p.pass === 'tell_citations');
   const aiTells = report.passes.find((p) => p.pass === 'ai_tells');
@@ -200,7 +159,6 @@ function nextHint(report: ReviewReport): string {
 export function renderReport(report: ReviewReport): string {
   const lines: string[] = [];
 
-  // --- Header -----------------------------------------------------------
   const label = report.collection === 'writing' ? report.slug : `${report.collection}/${report.slug}`;
   const modeTag = report.mode === 'audit' ? `  ${paint('· mode: audit (advisory)', DIM)}` : '';
   lines.push('');
@@ -211,9 +169,6 @@ export function renderReport(report: ReviewReport): string {
   lines.push('');
   lines.push(`  ${report.summary}`);
 
-  // --- Editorial quality (claims_structure) — the substance --------------
-  // Always rendered as its own labelled section, whether or not the pass ran,
-  // so its absence is as visible as its findings — see the module docblock.
   const claims = report.passes.find((p) => p.pass === 'claims_structure');
   lines.push('');
   lines.push(
@@ -226,10 +181,8 @@ export function renderReport(report: ReviewReport): string {
     lines.push('      Pass did not run.');
   }
 
-  // --- Machine voice (tell_citations, and the composite only if asked for) --
   lines.push(...renderMachineVoice(report));
 
-  // --- Other checks -------------------------------------------------------
   const others = orderOtherPasses(report.passes);
   if (others.length) {
     lines.push('');
@@ -239,7 +192,6 @@ export function renderReport(report: ReviewReport): string {
     }
   }
 
-  // --- Proposed patches ----------------------------------------------------
   lines.push('');
   lines.push(`  ${BOLD}PROPOSED PATCHES${RESET} (${report.patches.length})`);
   if (report.patches.length === 0) {
@@ -251,7 +203,6 @@ export function renderReport(report: ReviewReport): string {
     }
   }
 
-  // --- Build audit ---------------------------------------------------------
   const build = report.passes.find((p) => p.pass === 'build_audit');
   lines.push('');
   lines.push(`  ${BOLD}BUILD AUDIT${RESET}`);
@@ -279,7 +230,6 @@ export function renderReport(report: ReviewReport): string {
     }
   }
 
-  // --- Next -----------------------------------------------------------------
   lines.push('');
   lines.push(`  next: ${nextHint(report)}`);
   lines.push('');

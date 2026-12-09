@@ -18,42 +18,21 @@ import {
   type VerifyCheckResult,
 } from './verify-checks.js';
 
-/**
- * One `claude -p` run that turns a finding into a handoff, reading the checkout
- * it is started in.
- *
- * **What the model can reach.** `--tools` names `Read`, `Grep` and `Glob` and
- * nothing else, so it has no shell and no write tool. `--strict-mcp-config`
- * with no config is no MCP server. `--safe-mode` drops every customization
- * (`CLAUDE.md`, plugins, hooks, settings files) and confines the file tools to
- * the working directory, so the checkout and the finding are all it reads.
- *
- * Apart from the activity so a handoff can be regenerated against any checkout
- * without a write to the findings repository.
- */
-
-/** A dozen reads and one long reply: ten minutes is a hung run. */
 export const GENERATOR_TIMEOUT_MS = 10 * 60_000;
 
-/** The stream carries an event per turn, and a read returns in seconds. */
 export const GENERATOR_STALL_MS = 4 * 60_000;
 
 export interface HandoffDraftOptions {
   key: string;
-  /** The finding file, frontmatter included. */
   findingText: string;
-  /** A checkout of the commit the fix will branch from. */
   cwd: string;
-  /** The production origin the handoff's verify checks name. */
   origin: string;
   signal: AbortSignal;
   onActivity?: (activity: string) => void;
 }
 
 export interface HandoffDraft {
-  /** The cleaned reply, or null when the run ended without one. */
   handoff: string | null;
-  /** What {@link validateHandoff} refuses in it; empty when it may go to the fixer. */
   problems: string[];
   cancelled: boolean;
   exitCode: number;
@@ -74,7 +53,6 @@ export function handoffGeneratorArgs(prompt: string, systemPrompt: string = HAND
     systemPrompt,
     '--strict-mcp-config',
     '--safe-mode',
-    // One argument: the flag is variadic and would take whatever followed.
     '--tools',
     HANDOFF_GENERATOR_TOOLS.join(','),
   ];
@@ -109,11 +87,9 @@ export async function draftHandoff(options: HandoffDraftOptions): Promise<Handof
   };
 }
 
-/** The block generator's whole system prompt. */
 export const VERIFY_BLOCK_SYSTEM_PROMPT =
   'You turn a finding about a website into checks a program runs against the live site. You read the code first, with the read-only tools you have. Your final message is one YAML document and nothing else: no preamble, no code fence around it, no closing remark.';
 
-/** The shape of the block generator's reply: the block and its coverage map. */
 const VERIFY_REPLY_TEMPLATE = [
   'verify:',
   '  - url: <a URL on the production origin>',
@@ -126,10 +102,6 @@ const VERIFY_REPLY_TEMPLATE = [
   '    reason: <why no check can measure it>',
 ];
 
-/**
- * What the block generator is sent: a finding whose fix is live, the handoff
- * the fix was built from, and the rules of the block.
- */
 export function verifyBlockPrompt(args: { key: string; finding: string; handoff: string; origin: string }): string {
   return [
     'Write the checks that show one fixed finding is fixed on the live site.',
@@ -159,28 +131,12 @@ export function verifyBlockPrompt(args: { key: string; finding: string; handoff:
   ].join('\n');
 }
 
-/**
- * What the handoff's first block measured on production before the fix: every
- * check's row, or the reason the test could not finish. The regeneration is
- * told it, so it can see which checks do not show the defect.
- */
 export interface VerifyBlockRejection {
-  /** The block as it was run. */
   checks: VerifyCheck[];
-  /** One row per check, or null when a check's own expression did not run. */
   results: VerifyCheckResult[] | null;
-  /** Why the test could not finish, when it could not. */
   broken: string | null;
 }
 
-/**
- * What the block generator is sent when the handoff's block failed its
- * production test: the finding, the handoff, the first block and what each of
- * its checks measured on production before the fix.
- *
- * Unlike {@link verifyBlockPrompt}, the fix is not written yet. The checkout is
- * the commit the fix will branch from, so a check must fail against it.
- */
 export function verifyBlockRetryPrompt(args: {
   key: string;
   finding: string;
@@ -231,11 +187,8 @@ export function verifyBlockRetryPrompt(args: {
 }
 
 export interface VerifyBlockDraft {
-  /** The validated checks, or null when the run ended without a block or with one that was refused. */
   checks: VerifyCheck[] | null;
-  /** The validated coverage map, or null whenever `checks` is. */
   coverage: VerifyCoverageEntry[] | null;
-  /** What {@link validateGeneratedBlock} refuses in the reply. */
   problems: string[];
   cancelled: boolean;
   exitCode: number;
@@ -245,11 +198,6 @@ export interface VerifyBlockDraft {
   claude: HandoffDraft['claude'];
 }
 
-/**
- * One `claude -p` run, with the handoff generator's tools and limits, that
- * writes the `verify` block for a handoff that has none, or writes it again
- * when `rejected` says the first one passed on production before the fix.
- */
 export async function draftVerifyBlock(
   options: HandoffDraftOptions & { handoff: string; rejected?: VerifyBlockRejection },
 ): Promise<VerifyBlockDraft> {

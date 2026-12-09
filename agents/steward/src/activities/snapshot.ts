@@ -28,13 +28,6 @@ async function listDraftSlugs(collection: Collection): Promise<string[]> {
   return drafts;
 }
 
-/**
- * Spec §8.1. Reads the post's bytes, pins them with SHA-256, parses frontmatter.
- *
- * Note the hash is over the raw file bytes, not the parsed content: that is what
- * makes design rule 2 (verdicts pinned to content) hold for whitespace-only edits
- * too.
- */
 export async function snapshotDraft(
   slug: string,
   collection: Collection = 'writing',
@@ -65,11 +58,6 @@ export async function snapshotDraft(
   return result;
 }
 
-/**
- * Cheap re-read used by the approve path (spec §7.3 step 4) to detect that the
- * file changed under the review. Separate from snapshotDraft so the workflow can
- * ask "is this still the thing I reviewed?" without redoing the parse.
- */
 export async function currentContentHash(
   slug: string,
   collection: Collection = 'writing',

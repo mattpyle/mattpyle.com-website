@@ -16,7 +16,6 @@ import { killTree, tsxCommand } from './proc.js';
 
 const execFileAsync = promisify(execFile);
 
-/** The one live database (README, "Runbook"). Always resolved from REPO_ROOT. */
 export const DB_PATH = path.join(REPO_ROOT, 'agents', 'steward', '.cache', 'temporal-dev.db');
 
 interface OrphanProcess {
@@ -35,13 +34,6 @@ interface OrphanScan {
   ports: BoundPort[];
 }
 
-/**
- * Operational rule 0 (README): a worker or server left running from an earlier
- * session competes for the same queue/port rather than failing loudly. One
- * PowerShell call checks all three signs at once — a stray `worker.ts` process,
- * a stray `temporal.exe`, and a bound 7233/8233 — because any one of them means
- * `up` would start a second, competing process rather than the first.
- */
 async function scanForOrphans(): Promise<OrphanScan> {
   const script = `
     $workers = Get-CimInstance Win32_Process -Filter "Name='node.exe'" |
@@ -65,12 +57,6 @@ async function scanForOrphans(): Promise<OrphanScan> {
   };
 }
 
-/**
- * Refuses to start a second stack on top of a stray one (README rule 0). Prints
- * the offending processes and the exact `taskkill` command rather than killing
- * anything itself — a bare kill here would take down a stack someone else is
- * using without them ever seeing why.
- */
 export async function refuseIfOrphaned(): Promise<void> {
   const scan = await scanForOrphans();
   const pids = new Set<number>();
@@ -98,7 +84,6 @@ export async function refuseIfOrphaned(): Promise<void> {
   process.exit(1);
 }
 
-/** Best-effort teardown of anything matching the orphan signature. Used by `steward down`. */
 export async function killOrphans(): Promise<number> {
   const scan = await scanForOrphans();
   const pids = new Set<number>();
@@ -109,18 +94,12 @@ export async function killOrphans(): Promise<number> {
   return pids.size;
 }
 
-/**
- * Waits for the stray processes a teardown just signalled to leave: `taskkill`
- * is fire-and-forget, and `refuseIfOrphaned` would read a dying worker as a
- * live one. `steward update` kills and starts in one command, with no human
- * pause between them.
- */
 export async function waitUntilNoOrphans(timeoutMs = 15_000): Promise<void> {
   const deadline = Date.now() + timeoutMs;
   for (;;) {
     const scan = await scanForOrphans();
     if (scan.workers.length + scan.servers.length + scan.ports.length === 0) return;
-    if (Date.now() > deadline) return; // `up` reports whatever is left, with the taskkill commands.
+    if (Date.now() > deadline) return;
     await new Promise((r) => setTimeout(r, 500));
   }
 }
@@ -135,8 +114,6 @@ async function waitForServer(timeoutMs = 30_000): Promise<void> {
   const deadline = Date.now() + timeoutMs;
   for (;;) {
     try {
-      // `Connection.connect` (unlike `Connection.lazy`) verifies connectivity
-      // itself via `getSystemInfo` — no need to make the RPC call again here.
       const connection = await Connection.connect({ address: TEMPORAL_ADDRESS });
       await connection.close();
       return;
@@ -176,25 +153,12 @@ async function waitForWorker(worker: ChildProcess, timeoutMs = 30_000): Promise<
 }
 
 export interface RunningStack {
-  /**
-   * The local dev server, or `null` against Temporal Cloud — there is no server
-   * of ours to start or to kill, only a worker pointed at somebody else's.
-   */
   server: ChildProcess | null;
   worker: ChildProcess;
   dbPath: string | null;
   dbExisted: boolean;
 }
 
-/**
- * Starts the worker, and the local dev server too when that is what Steward is
- * pointed at. Does not resolve until the server is reachable AND the worker has
- * registered on both queues — a ready banner that lies is worse than none.
- *
- * Against Cloud the server half is skipped rather than started and ignored.
- * Starting a dev server nobody connects to would bind 7233 and leave the next
- * local run tripping the orphan guard for a process that was never used.
- */
 export async function startStack(): Promise<RunningStack> {
   await refuseIfOrphaned();
 
@@ -233,8 +197,6 @@ export async function startStack(): Promise<RunningStack> {
 
   const { binary, args } = tsxCommand('src/worker.ts');
   const stewardDir = path.join(REPO_ROOT, 'agents', 'steward');
-  // Built from the constants, not written out: a hand-written list under-reported the audit queue,
-  // which reads as "the audit queue is hosted-only" and is the opposite of true.
   console.log(`  starting worker (queues: ${LOCAL_WORKER_QUEUES.join(', ')})`);
   const worker = spawn(binary, args, {
     cwd: stewardDir,

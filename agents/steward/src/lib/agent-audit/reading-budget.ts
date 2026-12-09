@@ -1,94 +1,26 @@
-/**
- * The reading budget: how much of an agent's first read of a page is content.
- *
- * Peec AI's Deep Research study (docs.peec.ai/research/deep-research-reading-budget,
- * 2026-06) read an agent's session logs and found that a page open returns a capped
- * window of text, about 5,700 characters at the median and about 8,000 at most, and
- * that links eat it: real content was about 78% of the window on pages with under 20
- * links and about 33% on pages with 60 or more. A page is read in source order, so a
- * header full of links is read before the first sentence of the body, whatever the
- * screen shows.
- *
- * This module measures that one number for a page, twice: once over the HTML
- * rendered to text the way a markdown converter would read it, and once over the
- * page's markdown twin, the thing a client that sent `Accept: text/markdown` gets.
- * The two together say whether negotiating markdown buys an agent anything here.
- *
- * ## The rule, exactly
- *
- * The window is the first `READING_BUDGET_CHARS` characters of what the agent reads.
- * A page shorter than that is measured over its whole length, and the figure says so.
- * The share is the characters in the window that belong to the main content, as a
- * whole-number percentage of the characters measured.
- *
- * As text, the HTML is rendered like this:
- *
- * 1. `head`, `script`, `style`, `template`, `noscript`, `svg`, `iframe` and `title`
- *    elements are dropped with their contents, and so are comments.
- * 2. A link becomes `[text](href)` and an image `![alt](src)`, because that is what
- *    the converters agents fetch through produce and what the study says costs the
- *    characters. Every other tag is removed; block-level tags become a line break.
- * 3. Entities are decoded, runs of spaces collapse to one, blank lines are dropped.
- *
- * The main content is the first `main` element, or the first `article` when there
- * is no `main`. A page with neither has no content by this rule and scores 0: the
- * measurement cannot see where the body starts, and nor can an agent.
- *
- * As markdown, the window is the first 8,000 characters of the response as served,
- * with CRLF read as LF. The main content is everything after the YAML front matter
- * that is not a navigation list: a block whose every line is a list item holding one
- * markdown link and nothing else. A list whose items carry prose is content.
- *
- * ## No threshold
- *
- * The study gives bands, not a target, so nothing here passes or fails. The check
- * built on this reports the figure; what to do about it is the reader's decision.
- *
- * Pure: no I/O, no clock, and no dependency, so the serverless fast tier and the
- * nightly scorecard measure with the same code.
- */
-
-/** The window the study observed: the most an agent saw of a page on first read. */
 export const READING_BUDGET_CHARS = 8000;
 
 export interface BudgetFigure {
-  /** Content characters as a whole-number percentage of the characters measured. */
   share: number;
-  /** Characters inside the measured window that belong to the main content. */
   content: number;
-  /** Characters measured: the window, or the whole text when it is shorter. */
   measured: number;
-  /** The whole length of what the agent would read. */
   total: number;
 }
 
 export interface TextBudget extends BudgetFigure {
-  /** Which element was taken as the main content; `null` when the page has neither. */
   region: 'main' | 'article' | null;
-  /** Where the main content starts in the rendered text; `null` without a region. */
   contentStart: number | null;
 }
 
 export interface MarkdownBudget extends BudgetFigure {
-  /** Characters of YAML front matter at the top, counted against the window. */
   frontMatter: number;
-  /** How many blocks were set aside as navigation lists. */
   navigationLists: number;
 }
 
-/**
- * The compact figure that travels: through a workflow history, into a run record
- * and onto a page. `markdown` is `null` when the page has no markdown twin to
- * measure, which the negotiation checks report on their own.
- */
 export interface ReadingBudget {
   text: { share: number; measured: number };
   markdown: { share: number; measured: number } | null;
 }
-
-// ---------------------------------------------------------------------------
-// HTML to text
-// ---------------------------------------------------------------------------
 
 const DROPPED_ELEMENTS = ['head', 'script', 'style', 'template', 'noscript', 'svg', 'iframe', 'title'];
 
@@ -99,12 +31,6 @@ const BLOCK_TAGS =
 
 const BLOCK_TAG_PATTERN = new RegExp(`</?(?:${BLOCK_TAGS})\\b[^>]*>`, 'gi');
 
-/**
- * HTML 4's Latin-1 entities, in code-point order from U+00A0: the set a page's own
- * text uses (`&nbsp;`, `&deg;`, `&eacute;`), decoded so each costs one character
- * as it would in a converter's output rather than six. The typographic handful
- * below it covers what prose adds. Anything else stays as written.
- */
 const LATIN1_ENTITIES =
   'nbsp iexcl cent pound curren yen brvbar sect uml copy ordf laquo not shy reg macr deg plusmn ' +
   'sup2 sup3 acute micro para middot cedil sup1 ordm raquo frac14 frac12 frac34 iquest Agrave ' +
@@ -145,30 +71,18 @@ function decodeEntities(text: string): string {
 }
 
 
-/** The value of one attribute on a tag, unquoted and entity-decoded, or `null`. */
 function attribute(tag: string, name: string): string | null {
   const m = new RegExp(`\\s${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s"'>]+))`, 'i').exec(tag);
   if (!m) return null;
   return decodeEntities(m[1] ?? m[2] ?? m[3] ?? '');
 }
 
-/** Tags gone, entities decoded, whitespace collapsed to single spaces: one line of text. */
 function inlineText(fragment: string): string {
   return decodeEntities(fragment.replace(/<[^>]*>/g, ' '))
     .replace(/\s+/g, ' ')
     .trim();
 }
 
-/**
- * Replaces `pattern` with nothing until the text stops changing.
- *
- * One pass is not a removal: `<!-<!---->-` loses its inner comment and the
- * pieces left behind spell `<!--`. This is a character count and not output
- * sanitisation, so a survivor would cost four characters rather than a script
- * run, but CodeQL's js/incomplete-multi-character-sanitization reads a single
- * pass as the sanitiser it looks like, and the complete removal is also the
- * truer count: an agent's converter does not stop at the first match either.
- */
 function stripUntilStable(text: string, pattern: RegExp): string {
   let current = text;
   for (;;) {
@@ -178,17 +92,8 @@ function stripUntilStable(text: string, pattern: RegExp): string {
   }
 }
 
-/** Raw-text elements: an unclosed one runs to the end of the document, as it does in a parser. */
 const RAW_TEXT_ELEMENTS = ['script', 'style'];
 
-/**
- * Drops the elements an agent never reads, contents included, plus comments.
- *
- * Each pattern is applied until it stops matching, and an opener left without
- * its close is taken to run to the end of the document: that is what the HTML
- * parser does with an unclosed comment or an unclosed `script`, so nothing an
- * agent would not read survives into the count.
- */
 function dropUnreadElements(html: string): string {
   let out = stripUntilStable(html, /<!--[\s\S]*?-->/g).replace(/<!--[\s\S]*$/, '');
   for (const name of DROPPED_ELEMENTS) {
@@ -200,15 +105,6 @@ function dropUnreadElements(html: string): string {
   return out;
 }
 
-/**
- * One HTML fragment, already stripped of unread elements, rendered to text.
- *
- * Links and images are rewritten first, so their text and URL survive the tag
- * strip; block tags become line breaks; everything else goes. Regular expressions
- * rather than a parser, on purpose: this runs inside the serverless fast tier, where
- * a DOM library is weight the import graph must not carry, and a count of characters
- * does not need a tree.
- */
 function renderFragment(fragment: string): string {
   const linked = fragment
     .replace(/<a\b([^>]*)>([\s\S]*?)<\/a\s*>/gi, (_, attrs: string, inner: string) => {
@@ -230,10 +126,6 @@ function renderFragment(fragment: string): string {
     .join('\n');
 }
 
-/**
- * Finds the main content's element in the (already stripped) HTML: the first
- * `main`, else the first `article`. Returns the offsets of its inner HTML.
- */
 function locateMainContent(
   html: string,
 ): { region: 'main' | 'article'; innerStart: number; innerEnd: number } | null {
@@ -248,12 +140,6 @@ function locateMainContent(
   return null;
 }
 
-/**
- * The HTML as an agent reads it, with the main content's position marked.
- *
- * Rendered in three parts, before, inside and after the main element, and joined
- * with line breaks, so the content's start is the length of what precedes it.
- */
 export function renderAgentText(html: string): {
   text: string;
   region: 'main' | 'article' | null;
@@ -273,10 +159,6 @@ export function renderAgentText(html: string): {
   return { text, region: located.region, contentStart, contentLength: inside.length };
 }
 
-// ---------------------------------------------------------------------------
-// The figures
-// ---------------------------------------------------------------------------
-
 function figure(total: number, content: number): BudgetFigure {
   const measured = Math.min(total, READING_BUDGET_CHARS);
   const clamped = Math.max(0, Math.min(content, measured));
@@ -288,7 +170,6 @@ function figure(total: number, content: number): BudgetFigure {
   };
 }
 
-/** The content share of the first 8,000 characters of a page read as text. */
 export function measureTextBudget(html: string): TextBudget {
   const rendered = renderAgentText(html);
   const total = rendered.text.length;
@@ -301,10 +182,8 @@ export function measureTextBudget(html: string): TextBudget {
   return { ...figure(total, content), region: rendered.region, contentStart: rendered.contentStart };
 }
 
-/** A list item that is one markdown link and nothing else. */
 const LINK_ONLY_ITEM = /^\s*(?:[-*+]|\d+[.)])\s+\[[^\]]*\]\([^)]*\)\s*$/;
 
-/** Half-open character ranges of what is not content. */
 type Range = [start: number, end: number];
 
 function overlap(ranges: Range[], windowEnd: number): number {
@@ -316,7 +195,6 @@ function overlap(ranges: Range[], windowEnd: number): number {
   return sum;
 }
 
-/** The content share of the first 8,000 characters of a page's markdown twin. */
 export function measureMarkdownBudget(markdown: string): MarkdownBudget {
   const text = markdown.replace(/^﻿/, '').replace(/\r\n?/g, '\n');
   const total = text.length;
@@ -326,8 +204,6 @@ export function measureMarkdownBudget(markdown: string): MarkdownBudget {
   const frontMatterLength = frontMatter ? frontMatter[0].length : 0;
   if (frontMatterLength > 0) chrome.push([0, frontMatterLength]);
 
-  // Blocks are runs of non-blank lines. Each is classified whole, with its
-  // position tracked in the original text so the window can be cut across it.
   let navigationLists = 0;
   let blockStart: number | null = null;
   let blockLines: string[] = [];
@@ -357,7 +233,6 @@ export function measureMarkdownBudget(markdown: string): MarkdownBudget {
   return { ...figure(total, content), frontMatter: frontMatterLength, navigationLists };
 }
 
-/** Both figures for one page, in the compact shape that travels. */
 export function measureReadingBudget(page: { html: string; markdown: string | null }): {
   text: TextBudget;
   markdown: MarkdownBudget | null;
@@ -375,18 +250,8 @@ export function measureReadingBudget(page: { html: string; markdown: string | nu
   };
 }
 
-// ---------------------------------------------------------------------------
-// Saying it
-// ---------------------------------------------------------------------------
-
 const digits = new Intl.NumberFormat('en-US');
 
-/**
- * One figure as a sentence fragment: "61% of the first 8,000 characters", or, for
- * a page the window did not fill, "94% of all 3,120 characters (the whole page,
- * shorter than 8,000)". The reader is told which of the two they are looking at,
- * because 100% of a short page and 100% of a long one are different claims.
- */
 export function describeFigure(fig: BudgetFigure): string {
   if (fig.total > READING_BUDGET_CHARS) {
     return `${fig.share}% of the first ${digits.format(READING_BUDGET_CHARS)} characters`;

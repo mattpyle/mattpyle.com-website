@@ -1,19 +1,3 @@
-/**
- * Renders the operator doc units in `steward/docs/` as one self-contained HTML
- * file at `steward/docs.html`, the surface `steward/quickref.html` used to be.
- *
- * Three rules shape the code:
- *
- * 1. **Self-contained.** The output makes zero network requests: CSS and JS are
- *    inline, there are no webfonts and no images. It has to open from `file://`
- *    on a laptop with no server and no connection.
- * 2. **Deterministic.** Same units in, byte-identical file out. Nothing here
- *    reads the clock, the environment, or the filesystem's ordering: the unit
- *    order comes from the index, and the freshness date in the footer is the
- *    newest `updated` across the units, not the build time.
- * 3. **CLI-side only.** Nothing in this module may be reached from a workflow or
- *    from either published exports entry (see the workspace's package.json).
- */
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import matter from 'gray-matter';
@@ -21,17 +5,11 @@ import { Marked, type RendererObject, type Tokens } from 'marked';
 import { REPO_ROOT } from '../config.js';
 import { escapeHtml } from './html.js';
 
-/**
- * Anchored on `REPO_ROOT`, never `SITE_DIR`: the units are Steward's own
- * artifacts, and a redirected content tree must not move them (config.ts).
- */
 export const DOCS_DIR = path.join(REPO_ROOT, 'steward', 'docs');
 export const DOCS_HTML_PATH = path.join(REPO_ROOT, 'steward', 'docs.html');
 
-/** Files in `steward/docs/` that are not units. */
 const NON_UNIT_FILES = new Set(['README.md', '_inventory.md']);
 
-/** Thrown with the offending file named, so a parse failure says which one. */
 export class DocsUnitError extends Error {
   constructor(file: string, message: string) {
     super(`${file}: ${message}`);
@@ -45,13 +23,10 @@ export interface DocUnit {
   task: string;
   commands: string[];
   updated: string;
-  /** The index's question for this unit; empty when the index does not list it. */
   question: string;
   group: string;
-  /** The unit's markdown, minus its leading `# h1` (the section header shows the title). */
   body: string;
   html: string;
-  /** Lowercased plain text, what the client-side search matches against. */
   searchText: string;
 }
 
@@ -65,27 +40,14 @@ export interface DocsViewerResult {
   html: string;
   units: DocUnit[];
   groups: DocGroup[];
-  /** Non-fatal notes: a unit the index does not list, and the like. */
   warnings: string[];
-  /** Pages in the directory that README.md does not list. They still render, under "Not in the index". */
   unlisted: string[];
 }
 
-/** The exit code `steward docs` returns: non-zero when a page is missing from the README index. */
 export function docsExitCode(result: Pick<DocsViewerResult, 'unlisted'>): number {
   return result.unlisted.length > 0 ? 1 : 0;
 }
 
-// ---------------------------------------------------------------------------
-// Parsing
-// ---------------------------------------------------------------------------
-
-/**
- * YAML turns an unquoted `YYYY-MM-DD` into a Date at UTC midnight, so read the
- * date back in UTC. Taking the local calendar day here would move the shown date
- * by one for anyone west of Greenwich, and would make the output depend on the
- * machine's timezone, which rule 2 forbids.
- */
 function isoDate(value: unknown, file: string): string {
   if (value instanceof Date) return value.toISOString().slice(0, 10);
   if (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}/.test(value.trim())) {
@@ -120,16 +82,10 @@ function readCommands(value: unknown, file: string): string[] {
   });
 }
 
-/** Drops the unit's own `# h1`; the rendered section header carries the title. */
 function stripLeadingH1(markdown: string): string {
   return markdown.replace(/^\s*#\s+[^\n]*\n?/, '').replace(/^\s+/, '');
 }
 
-/**
- * What the search matches: the markdown with its scaffolding removed. Link
- * targets go and link text stays, so a unit that merely *links* to
- * `reject-a-review.md` does not answer a search for "reject".
- */
 function toSearchText(markdown: string): string {
   return markdown
     .replace(/```[a-z]*/gi, ' ')
@@ -140,11 +96,6 @@ function toSearchText(markdown: string): string {
     .toLowerCase();
 }
 
-/**
- * One slugifier for both sides of an in-page link: the id a body heading takes,
- * and the fragment a `unit.md#some-heading` link carries. They have to agree or
- * the link lands nowhere.
- */
 function slugifyAnchor(text: string): string {
   return text
     .toLowerCase()
@@ -157,32 +108,18 @@ function headingId(unitSlug: string, text: string): string {
   return anchor ? `${unitSlug}--${anchor}` : unitSlug;
 }
 
-/**
- * Rewrites a link from a unit into something the flat file can follow.
- *
- * Every inter-unit link becomes an in-page anchor. A link to a markdown file
- * that is not a unit stays a file link, resolved relative to `steward/docs.html`
- * rather than to the units' own directory.
- */
 function resolveHref(href: string, unitSlugs: ReadonlySet<string>): string {
   if (/^(https?:|mailto:|#)/i.test(href)) return href;
   const [target = '', fragment] = href.split('#', 2);
   if (!target.endsWith('.md')) return href;
   const base = path.posix.basename(target).replace(/\.md$/, '');
 
-  // A link into another unit becomes an anchor, keeping its heading fragment:
-  // body heading ids are `${slug}--${anchor}`, so the two halves join here.
   if (unitSlugs.has(base)) {
     const anchor = fragment ? slugifyAnchor(fragment) : '';
     return anchor ? `#${base}--${anchor}` : `#${base}`;
   }
   if (base === 'README') return '#index';
 
-  // Anything else stays a file link, and the two directories differ: the unit
-  // wrote the path relative to `steward/docs/`, and the page that follows it
-  // sits in `steward/`. Resolve against the first, re-relativise against the
-  // second, so `../steward-spec.md` becomes `steward-spec.md` while
-  // `_inventory.md` becomes `docs/_inventory.md`.
   const resolved = path.posix.normalize(path.posix.join('docs', target));
   return `${resolved}${fragment ? `#${fragment}` : ''}`;
 }
@@ -190,8 +127,6 @@ function resolveHref(href: string, unitSlugs: ReadonlySet<string>): string {
 function renderMarkdown(markdown: string, unitSlug: string, unitSlugs: ReadonlySet<string>): string {
   const renderer: RendererObject = {
     heading(token: Tokens.Heading) {
-      // A unit's body starts at `##`, and the section header above it is an
-      // `<h2>`, so every body heading drops one level to keep the outline sane.
       const level = Math.min(token.depth + 1, 6);
       const id = headingId(unitSlug, token.text);
       const inner = this.parser.parseInline(token.tokens);
@@ -204,7 +139,6 @@ function renderMarkdown(markdown: string, unitSlug: string, unitSlugs: ReadonlyS
       if (/^https?:/i.test(href)) {
         return `<a href="${escapeHtml(href)}"${title} rel="noopener noreferrer" target="_blank">${inner}</a>`;
       }
-      // `mailto:` is neither an anchor nor a file, so it takes neither class.
       if (/^mailto:/i.test(href)) {
         return `<a href="${escapeHtml(href)}"${title}>${inner}</a>`;
       }
@@ -222,19 +156,11 @@ function renderMarkdown(markdown: string, unitSlug: string, unitSlugs: ReadonlyS
   const md = new Marked({ gfm: true, breaks: false });
   md.use({ renderer });
   const html = md.parse(markdown, { async: false });
-  // Tables are the unit format's workhorse and the longest rows overflow a
-  // narrow window; give each one its own scroll container.
   return html
     .replace(/<table>/g, '<div class="table-wrap"><table>')
     .replace(/<\/table>/g, '</table></div>');
 }
 
-/**
- * Reads the index's grouping: one group per `##` heading, the units in the order
- * its table lists them, with the question column kept as each unit's subtitle.
- * Sections whose tables link no unit (the other-documents table, Conventions)
- * fall out on their own.
- */
 export function parseIndex(markdown: string): {
   groups: DocGroup[];
   questions: Map<string, string>;
@@ -261,7 +187,6 @@ export function parseIndex(markdown: string): {
   return { groups: groups.filter((group) => group.slugs.length > 0), questions };
 }
 
-/** Reads and frontmatter-parses every unit file, unordered and unrendered. */
 async function readUnits(
   docsDir: string,
 ): Promise<Map<string, { data: Record<string, unknown>; body: string }>> {
@@ -288,10 +213,6 @@ async function readUnits(
 
   return units;
 }
-
-// ---------------------------------------------------------------------------
-// Building
-// ---------------------------------------------------------------------------
 
 export async function collectUnits(docsDir: string = DOCS_DIR): Promise<{
   units: DocUnit[];
@@ -408,17 +329,8 @@ function renderUnit(unit: DocUnit): string {
   ].join('\n');
 }
 
-/**
- * The search index rides in an `application/json` block rather than a JS
- * literal, and every angle bracket and ampersand is escaped, so no unit's prose
- * can close the script element early.
- */
 function renderSearchIndex(units: DocUnit[]): string {
   const payload = units.map((unit) => {
-    // `head` is the unit's own identity — title, question, task, commands. A
-    // query that matches it is answered *by* this unit; a query that only
-    // matches `text` may be a passing mention, which is why the two are
-    // separate fields and the nav promotes the first kind.
     const head = [unit.title, unit.question, unit.task, unit.commands.join(' ')]
       .join(' ')
       .toLowerCase();
@@ -730,7 +642,6 @@ export function buildHtml(input: { units: DocUnit[]; groups: DocGroup[]; intro: 
   return lines.join('\n');
 }
 
-/** Reads the units and writes `steward/docs.html`. */
 export async function generateDocsViewer(
   options: { docsDir?: string; outPath?: string } = {},
 ): Promise<DocsViewerResult> {

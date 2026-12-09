@@ -8,7 +8,6 @@ import type { PassResult, Finding, PatchProposal } from '../lib/report.js';
 import { worstVerdict } from '../lib/report.js';
 import { timed } from '../lib/logger.js';
 
-/** Plain Levenshtein. Small inputs (single words), so the naive DP is fine. */
 export function editDistance(a: string, b: string): number {
   const m = a.length;
   const n = b.length;
@@ -27,14 +26,6 @@ export function editDistance(a: string, b: string): number {
   return prev[n];
 }
 
-/**
- * "Unambiguous" (spec §8.2) means: exactly one suggestion sits at the minimum
- * edit distance, and that distance is <= 2.
- *
- * cspell's own `isPreferred` flag is too narrow on its own — `refacrtor` gets no
- * preferred suggestion, yet `refactor` (distance 1) is obviously the fix while
- * the runner-up `reactor` is distance 2. A preferred suggestion always wins.
- */
 export function pickSuggestion(
   word: string,
   suggestions: { word: string; isPreferred?: boolean }[],
@@ -49,29 +40,8 @@ export function pickSuggestion(
   return winners.length === 1 ? winners[0].word : null;
 }
 
-/**
- * Loads `cspell.shared.yaml` — the dictionary shared with the site's own
- * `npm run spellcheck` — through cspell's own config loader rather than parsing
- * the YAML by hand.
- *
- * A hand-rolled `words:` scanner was the first attempt and it silently dropped
- * every word that followed a comment line inside the list — the dictionary
- * looked complete in the file and was half-empty at runtime. For a check that
- * emits `block` verdicts, a silently-narrow dictionary is the worst failure
- * mode there is: it manufactures findings against correct prose.
- */
 async function loadSettings(): Promise<CSpellSettings> {
-  // cspell-lib caches config files and compiled dictionaries process-wide. The
-  // worker is long-lived, so without this the dictionary is frozen at whatever
-  // it was when the worker booted: `steward dict-add Kimi` followed by a
-  // `rereview` re-flagged `Kimi` anyway, and the only cure was restarting the
-  // worker. Found by running the round trip, not by reading the code — a stale
-  // dictionary produces a plausible finding, not an error.
   await clearCachedFiles();
-  // cspell 10's `readConfigFile` returns a *wrapper* — `{ url, settings }` — not
-  // the settings object. Passing the wrapper straight through silently yields an
-  // empty dictionary, which is indistinguishable from a working one until real
-  // jargon starts blocking.
   const loaded = await readConfigFile(CSPELL_CONFIG);
   const settings = (loaded as { settings?: CSpellSettings }).settings ?? (loaded as CSpellSettings);
   if (!settings.words?.length) {
@@ -83,11 +53,6 @@ async function loadSettings(): Promise<CSpellSettings> {
   return settings;
 }
 
-/**
- * Spec §8.2. Runs cspell in-process (cspell-lib) rather than spawning the CLI:
- * no process spawn to make Windows-safe, and the issue objects carry the
- * suggestion metadata the JSON reporter flattens away.
- */
 export async function runCspell(file: string): Promise<PassResult> {
   const { result, startedAt, durationMs } = await timed('runCspell', async () => {
     const abs = path.join(SITE_DIR, file);
@@ -111,9 +76,6 @@ export async function runCspell(file: string): Promise<PassResult> {
         isPreferred: s.isPreferred,
       }));
       const pick = pickSuggestion(issue.text, suggestions);
-      // Derived from the document offset rather than cspell's `line.position`,
-      // which is present at runtime but absent from the published `TextOffset`
-      // type — relying on it means relying on an untyped implementation detail.
       const line = text.slice(0, issue.offset).split('\n').length;
       findings.push({
         id,

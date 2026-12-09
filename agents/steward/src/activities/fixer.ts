@@ -38,51 +38,18 @@ import {
 } from '../lib/verify-checks.js';
 import { npmCommand } from './build-audit.js';
 
-/**
- * The fixer's local activities: write the handoff, choose its checks and
- * write them again when they do not show the defect, run Claude Code on it,
- * open the PR. `fixFindingWorkflow` runs them in that order between a read of
- * the finding and the write back to it.
- *
- * All three need this machine: the first two its Claude Code login and its
- * checkout, the second its git credentials as well. They run on `steward-heavy`, which only the
- * local worker polls.
- *
- * `runFixer` follows `buildAndAuditDraft`, the other activity that is minutes
- * long and owns a child process: a background heartbeat pump, the child killed
- * as a tree on cancellation, cleanup in `finally`.
- */
-
 const HEARTBEAT_MS = 5_000;
 
-/** The findings repository's only branch. */
 const FINDINGS_BRANCH = 'main';
 
-/**
- * How long Claude Code may run. The stub's 75 minutes leave a cold `npm ci`
- * before it and the Verify commands, the commit and the push after it.
- */
 const CLAUDE_TIMEOUT_MS = 30 * 60_000;
 
-/**
- * How long Claude Code may say nothing. The stream carries an event per turn
- * and none during a tool call, and one Bash call may run for ten minutes, so
- * the limit sits above that.
- */
 const CLAUDE_STALL_MS = 12 * 60_000;
 
 const INSTALL_STATE = path.join(STEWARD_DIR, '.cache', 'fixer-worktree-install.json');
 
-/** Project instructions the worktree lacks because they are gitignored. */
 const INSTRUCTION_FILES = ['CLAUDE.md', 'AGENTS.md'];
 
-/**
- * One run at a time, across both activities that use the fixer worktree. It is
- * single, and a module-level flag is a correct guard for the same reason
- * `worktree-lock.ts`'s is: every activity runs in the one worker process. A
- * second run fails rather than queues, because queueing behind a 30-minute
- * model turn inside a 75-minute timeout is a timeout with extra steps.
- */
 let busy: string | undefined;
 
 function claimWorktree(key: string): void {
@@ -90,7 +57,6 @@ function claimWorktree(key: string): void {
   busy = key;
 }
 
-/** The site repository's default branch, fetched, with the fixer worktree present. */
 async function fetchBase(): Promise<string> {
   const base: string = (await gh(`/repos/${GITHUB_REPO}`)).default_branch;
   await git(SITE_DIR, ['fetch', 'origin', base]);
@@ -101,11 +67,6 @@ async function fetchBase(): Promise<string> {
   return base;
 }
 
-/**
- * The fixer worktree, detached at the head of the default branch, for a model
- * that only reads. The copied instruction files are removed: what the model
- * writes is published to the findings repository, and they are private.
- */
 async function checkoutBaseForReading(): Promise<{ base: string; baseSha: string }> {
   const base = await fetchBase();
   const baseSha = await git(SITE_DIR, ['rev-parse', `origin/${base}`]);
@@ -117,10 +78,6 @@ async function checkoutBaseForReading(): Promise<{ base: string; baseSha: string
   return { base, baseSha };
 }
 
-/**
- * npm or npx under the current Node binary, skipping the `.cmd` shim for the
- * reason `npmCommand` gives.
- */
 function repoCommandProcess(command: RepoCommand): { binary: string; args: string[] } {
   if (command.binary === 'npm') return npmCommand(command.args);
   if (process.platform !== 'win32') return { binary: 'npx', args: command.args };
@@ -128,46 +85,23 @@ function repoCommandProcess(command: RepoCommand): { binary: string; args: strin
   return { binary: process.execPath, args: [npxCli, ...command.args] };
 }
 
-// ---------------------------------------------------------------------------
-// generateHandoff
-// ---------------------------------------------------------------------------
-
 export interface GenerateHandoffInput {
-  /** `owner/name` of the findings repository. */
   repo: string;
   key: string;
-  /** The finding file as the workflow read it, frontmatter included. */
   findingText: string;
-  /** `sites/<site>/handoffs/<key>.md` */
   handoffPath: string;
-  /** The production origin the handoff's verify checks name. The site's own when absent. */
   origin?: string;
 }
 
 export interface GenerateHandoffResult {
-  /** The handoff, as written to the findings repository. */
   handoff: string;
   title: string;
-  /** The commit that wrote it, or null when the file already held this text. */
   commitSha: string | null;
-  /** The site repository's default branch. */
   base: string;
-  /** The commit the handoff was written against. The fix branches from it. */
   baseSha: string;
   claude: { model: string | null; costUsd: number | null; durationMs: number | null; numTurns: number | null };
 }
 
-/**
- * One `claude -p` run with read-only tools that turns a finding into a handoff,
- * then one Contents API write of it (design decision 20).
- *
- * The run's working directory is the fixer worktree, detached at the head of
- * the default branch: the commit `runFixer` then branches from, so the lines
- * and cases the handoff names are the ones the fixer finds. The copied
- * instruction files are removed first, since the handoff is published and they
- * are private. `draftHandoff` has what the model can reach. A reply that fails
- * `validateHandoff` fails the activity, and the retry asks again.
- */
 export async function generateHandoff(input: GenerateHandoffInput): Promise<GenerateHandoffResult> {
   const ctx = Context.current();
   claimWorktree(input.key);
@@ -225,64 +159,25 @@ export async function generateHandoff(input: GenerateHandoffInput): Promise<Gene
   }
 }
 
-// ---------------------------------------------------------------------------
-// generateVerifyBlock
-// ---------------------------------------------------------------------------
-
-// Started by nothing since findings-loop design decision 29: the verifier reads the finding's own block.
 
 export interface GenerateVerifyBlockInput {
-  /** `owner/name` of the findings repository. */
   repo: string;
   key: string;
-  /** The finding file as the workflow read it, frontmatter included. */
   findingText: string;
-  /** `sites/<site>/handoffs/<key>.md` */
   handoffPath: string;
-  /** The production origin every check must name. */
   origin: string;
-  /**
-   * The handoff's block and what it measured on production before the fix.
-   * When present the block is written again, whatever the handoff holds.
-   */
   rejected?: VerifyBlockRejection;
 }
 
 export interface GenerateVerifyBlockResult {
   checks: VerifyCheck[];
-  /**
-   * The block's coverage map. Null when the handoff already held a block and
-   * no map, which a handoff written before the map does. Absent from a result
-   * that predates it.
-   */
   coverage?: VerifyCoverageEntry[] | null;
-  /** The handoff as written back with the new block, or null when nothing was written. */
   handoff?: string | null;
-  /** The commit that wrote the block into the handoff, or null when it was already there. */
   commitSha: string | null;
-  /** The site commit the model read, or null when no model ran. */
   baseSha: string | null;
   claude: { model: string | null; costUsd: number | null; durationMs: number | null; numTurns: number | null };
 }
 
-/**
- * Writes the `verify` block for a handoff that predates it: one `claude -p`
- * run with the handoff generator's read-only tools, then one Contents API
- * write of the block into the handoff's frontmatter.
- *
- * The run reads the head of the default branch, which holds the merged fix, so
- * a check expects what the site serves now. A reply {@link validateVerifyBlock}
- * refuses fails the activity, and the retry asks again.
- *
- * **Safe to retry.** The handoff is read first, and one that already carries a
- * valid block is returned as it is, with no model run and no write.
- *
- * **Before the fix**, `rejected` carries the handoff's block and what each
- * check measured on production. The block is written again with that in the
- * prompt, against the commit the fix will branch from, and replaces the first
- * one in the handoff. A retry after the write asks again rather than trust a
- * block the first attempt wrote, since nothing has tested it.
- */
 export async function generateVerifyBlock(input: GenerateVerifyBlockInput): Promise<GenerateVerifyBlockResult> {
   const ctx = Context.current();
   const noRun = { model: null, costUsd: null, durationMs: null, numTurns: null };
@@ -359,47 +254,21 @@ export async function generateVerifyBlock(input: GenerateVerifyBlockInput): Prom
   }
 }
 
-// ---------------------------------------------------------------------------
-// readFixChecks
-// ---------------------------------------------------------------------------
-
 export interface ReadFixChecksInput {
   key: string;
-  /** `sites/<site>/findings/<key>.md`, named when the finding's block is refused. */
   findingPath: string;
-  /** The finding as the workflow read it. */
   findingText: string;
-  /** The handoff `generateHandoff` wrote. */
   handoff: string;
-  /** The production origin every check must name. The site's own when absent. */
   origin?: string;
 }
 
 export interface ReadFixChecksResult {
-  /** The production origin the checks were validated against. */
   origin: string;
   source: 'finding' | 'handoff';
-  /** The block to test. Empty when its owner judged the measure unmeasurable by checks. */
   checks: VerifyCheck[];
-  /**
-   * The handoff's coverage map. Null for a finding's own block, which has
-   * none, and for a handoff written before the map. Absent from a result that
-   * predates it.
-   */
   coverage?: VerifyCoverageEntry[] | null;
 }
 
-/**
- * The checks a fix is judged by: the finding's own `verify` block when its
- * frontmatter has the key, else the handoff's. The verifier's rule
- * (`readVerifyBlock`), applied to the handoff just written rather than a read
- * of it.
- *
- * A finding's block that fails {@link validateVerifyBlock} fails the fix as
- * `VerifyBlockInvalid`, as it would fail the verifier: a typo must not hand the
- * definition of fixed to the handoff. The handoff's block was validated when
- * it was generated.
- */
 export async function readFixChecks(input: ReadFixChecksInput): Promise<ReadFixChecksResult> {
   const origin = input.origin ?? PROD_ORIGIN;
   const own = readHandoffVerify(input.findingText);
@@ -421,35 +290,22 @@ export async function readFixChecks(input: ReadFixChecksInput): Promise<ReadFixC
   return { origin, source, checks, coverage };
 }
 
-// ---------------------------------------------------------------------------
-// runFixer
-// ---------------------------------------------------------------------------
-
 export interface RunFixerInput {
   key: string;
-  /** The handoff markdown. It rides in the prompt; the run is given no path. */
   handoff: string;
-  /** The branch to create and push. */
   branch: string;
-  /** The commit the handoff was written against. The branch is cut from it. */
   baseSha: string;
 }
 
 export interface RunFixerResult {
   branch: string;
-  /** The site repository's default branch, which the PR points at. */
   base: string;
   commitSha: string;
   filesChanged: string[];
-  /** The handoff's Verify checks, as Steward ran them after the model's turn. */
   checks: FixerCheckResult[];
   claude: {
     exitCode: number;
     timedOut: boolean;
-    /**
-     * What the model said it did, capped at `FINAL_MESSAGE_MAX`. It stays here,
-     * in the workflow history: nothing publishes it.
-     */
     finalMessage: string | null;
     model: string | null;
     sessionId: string | null;
@@ -457,31 +313,10 @@ export interface RunFixerResult {
     costUsd: number | null;
     permissionDenials: string[];
   };
-  /** True when `npm ci` ran, false when the lockfile-hash cache held. */
   npmCi: boolean;
   timingsMs: { worktree: number; install: number; claude: number; checks: number; push: number; total: number };
 }
 
-/**
- * Claude Code, headless, on one handoff, in the fixer's own worktree. It ends
- * with the branch pushed; `openFixerPr` opens the PR.
- *
- * **The checks are Steward's.** After the model's turn and the commit, the
- * activity runs each Verify command that is one of `REPO_COMMANDS` and records
- * pass or fail from the exit code. Any other check is `not-run`: a command a
- * model wrote is never spawned. They run on the committed tree, with the
- * worker's secrets out of the environment, and a failure makes the PR a draft.
- *
- * **How a run can end**, and what the activity does with each:
- *
- * | The run | The activity |
- * |---|---|
- * | exits 0 with changes | commits, runs the checks, pushes, returns |
- * | exits non-zero, or is killed at 30 minutes, with changes | the same, and the result says so, which makes the PR a draft |
- * | ends any way with no changes | fails, `FixerProducedNothing` |
- * | says nothing for 12 minutes | kills it and fails, `FixerStalled` |
- * | is cancelled | kills it and reports the cancellation |
- */
 export async function runFixer(input: RunFixerInput): Promise<RunFixerResult> {
   const ctx = Context.current();
   const signal = ctx.cancellationSignal;
@@ -502,19 +337,11 @@ export async function runFixer(input: RunFixerInput): Promise<RunFixerResult> {
   };
 
   try {
-    // --- 1. Base branch -----------------------------------------------------
-    // Asked of GitHub first, which also proves the token before a model turn is
-    // spent on a run that could not open its PR.
     step('reading the default branch');
     const worktreeStarted = Date.now();
     const base = await fetchBase();
 
-    // --- 2. Worktree --------------------------------------------------------
     step('preparing the worktree');
-    // `-B` and `--force`: a re-run starts from the base again, whatever an
-    // earlier run left in the tree. `clean` without `-x` keeps `node_modules`.
-    // The base is the commit the handoff was written against, not the branch
-    // head: a merge between the two activities must not move the lines it names.
     await git(FIXER_WORKTREE_DIR, ['checkout', '--force', '-B', input.branch, input.baseSha]);
     await git(FIXER_WORKTREE_DIR, ['clean', '-fd']);
     for (const name of INSTRUCTION_FILES) {
@@ -522,14 +349,12 @@ export async function runFixer(input: RunFixerInput): Promise<RunFixerResult> {
     }
     const worktreeMs = Date.now() - worktreeStarted;
 
-    // --- 3. Dependencies ----------------------------------------------------
     step('checking dependencies');
     const installStarted = Date.now();
     const install = await needsInstall(FIXER_WORKTREE_DIR, INSTALL_STATE);
     if (install.needed) {
       step('npm ci');
       const ci = npmCommand(['ci']);
-      // Install scripts are third-party code, so they get the child environment too.
       const res = await runCancellable(ci.binary, ci.args, { cwd: FIXER_WORKTREE_DIR, exactEnv: fixerChildEnv(process.env), signal });
       if (signal.aborted) throw new CancelledFailure('cancelled during npm ci');
       if (res.exitCode !== 0) {
@@ -539,7 +364,6 @@ export async function runFixer(input: RunFixerInput): Promise<RunFixerResult> {
     }
     const installMs = Date.now() - installStarted;
 
-    // --- 4. Claude Code -----------------------------------------------------
     step('claude -p: starting');
     const claudeStarted = Date.now();
     const run = await runClaude({
@@ -582,18 +406,13 @@ export async function runFixer(input: RunFixerInput): Promise<RunFixerResult> {
       );
     }
 
-    // --- 5. Commit ----------------------------------------------------------
     step('committing');
     const pushStarted = Date.now();
-    // `add -A` is safe here and nowhere else: this tree was reset to the base a
-    // moment ago, so everything unignored in it is the run's own work.
     await git(FIXER_WORKTREE_DIR, ['add', '-A']);
     const staged = await git(FIXER_WORKTREE_DIR, ['diff', '--cached', '--name-only']);
     if (staged) {
       await git(FIXER_WORKTREE_DIR, ['commit', '-m', handoff.title, '-m', `Finding: ${input.key}`]);
     }
-    // Compared against the base rather than read off `staged`, so a run that
-    // committed for itself despite the deny rule still counts as having worked.
     const filesChanged = (await git(FIXER_WORKTREE_DIR, ['diff', '--name-only', input.baseSha, 'HEAD']))
       .split('\n')
       .filter(Boolean);
@@ -607,9 +426,6 @@ export async function runFixer(input: RunFixerInput): Promise<RunFixerResult> {
     const commitSha = await git(FIXER_WORKTREE_DIR, ['rev-parse', 'HEAD']);
     const commitMs = Date.now() - pushStarted;
 
-    // --- 6. The Verify checks -------------------------------------------------
-    // After the commit, so whatever a build writes into the tree stays out of
-    // it, and before the push, so the PR opens with its results.
     const checksStarted = Date.now();
     const env = fixerChildEnv(process.env);
     const checks = await runVerifyChecks(handoff.checks, async (command) => {
@@ -627,8 +443,6 @@ export async function runFixer(input: RunFixerInput): Promise<RunFixerResult> {
         exitCode: res.exitCode,
         durationMs: Date.now() - started,
         timedOut: limit.aborted,
-        // The worker's whole environment, not only the child's: a superset, so
-        // a secret the child reached some other way is redacted too.
         outputTail: checkOutputTail(res.output, process.env),
       };
       log.info(
@@ -639,12 +453,9 @@ export async function runFixer(input: RunFixerInput): Promise<RunFixerResult> {
     });
     const checksMs = Date.now() - checksStarted;
 
-    // --- 7. Push, then let go of the branch ----------------------------------
     step('pushing');
     const pushAgain = Date.now();
     await git(FIXER_WORKTREE_DIR, ['push', '--force-with-lease', '-u', 'origin', input.branch]);
-    // Same reason `publishPost` detaches: a branch checked out in any worktree
-    // cannot be deleted, including by the human cleaning up after the merge.
     await git(FIXER_WORKTREE_DIR, ['checkout', '--detach']).catch(() => {});
     const pushMs = commitMs + (Date.now() - pushAgain);
 
@@ -671,34 +482,21 @@ export async function runFixer(input: RunFixerInput): Promise<RunFixerResult> {
   }
 }
 
-// ---------------------------------------------------------------------------
-// reviewFixDiff
-// ---------------------------------------------------------------------------
-
-/** One reply, no tools: five minutes is a hung run. */
 const REVIEW_TIMEOUT_MS = 5 * 60_000;
 
-/** The reply arrives as one event, so the stall limit is the timeout's. */
 const REVIEW_STALL_MS = REVIEW_TIMEOUT_MS;
 
 export interface ReviewFixDiffInput {
   key: string;
-  /** The finding as the workflow read it. */
   findingText: string;
-  /** The handoff the fixer ran. */
   handoff: string;
-  /** The commit the branch was cut from. */
   baseSha: string;
-  /** The branch head `runFixer` pushed. */
   headSha: string;
-  /** The coverage map of the block the fix is tested by, when it has one. */
   coverage?: VerifyCoverageEntry[] | null;
 }
 
 export interface ReviewFixDiffResult extends FixerDiffReview {
-  /** Characters in `git diff <base>...<head>`. */
   diffChars: number;
-  /** The reviewer's reply as it came, capped at `FINAL_MESSAGE_MAX`, or null when there was none. Nothing publishes it. */
   reply: string | null;
   claude: {
     model: string | null;
@@ -709,19 +507,6 @@ export interface ReviewFixDiffResult extends FixerDiffReview {
   } | null;
 }
 
-/**
- * A second model call that reads the fix's diff against the finding and the
- * handoff, and reports hunks neither calls for and new mistakes in changed
- * lines. It gets nothing from the fixer's run, has no tools and edits nothing.
- *
- * **It never fails.** A diff over `DIFF_REVIEW_MAX_CHARS`, a run that errors
- * and a reply that does not parse each return `incomplete` with the reason,
- * which opens the PR as a draft. Only a cancellation is thrown.
- *
- * The diff is read from git objects, `<base>...<head>`, so it is the same
- * whatever the fixer worktree has checked out since; the worktree is not
- * claimed.
- */
 export async function reviewFixDiff(input: ReviewFixDiffInput): Promise<ReviewFixDiffResult> {
   const ctx = Context.current();
   let diff: string;
@@ -743,10 +528,6 @@ function unfinishedReview(key: string, reason: string, diffChars = 0): ReviewFix
   return { problems: [], incomplete: reason, diffChars, reply: null, claude: null };
 }
 
-/**
- * The review of a diff already read: the size cap, the one model call, and the
- * reply parsed. `reviewer` puts a stub in Claude Code's place for the tests.
- */
 export async function reviewDiff(options: {
   key: string;
   findingText: string;
@@ -807,15 +588,9 @@ export async function reviewDiff(options: {
   return { problems: parsed.problems, incomplete: null, diffChars: diff.length, reply, claude };
 }
 
-// ---------------------------------------------------------------------------
-// openFixerPr
-// ---------------------------------------------------------------------------
-
 export interface OpenFixerPrInput {
   key: string;
-  /** The finding file, frontmatter included: the body is written from it. */
   findingText: string;
-  /** The handoff, for its title and its Verify checks. */
   handoff: string;
   branch: string;
   base: string;
@@ -823,31 +598,15 @@ export interface OpenFixerPrInput {
   checks: FixerCheckResult[];
   exitCode: number;
   timedOut: boolean;
-  /** The `verify` block's tests so far. Absent from a run that predates them. */
   site?: FixerSiteChecks | null;
-  /** The diff review. Absent from a run that predates it. */
   review?: FixerDiffReview | null;
 }
 
 export interface OpenFixerPrResult {
   prUrl: string;
-  /** True when the run was incomplete or a check failed, and the PR was opened as a draft. */
   draft: boolean;
 }
 
-/**
- * Opens the PR for a pushed fixer branch, or updates the one already open
- * against it, with the body {@link buildFixerPrBody} writes from the finding.
- *
- * An incomplete run (a non-zero exit, or the 30-minute kill) opens a draft, and
- * so does a run with a failed check, a `verify` block that failed a test, or a
- * diff review that reported a problem or did not finish. The body's first lines
- * say which. Steward never merges either kind.
- *
- * **The second call**, once the preview is measured, updates the body and turns
- * an open PR into a draft when the preview test failed. It never turns a draft
- * back to ready: that is a person's call.
- */
 export async function openFixerPr(input: OpenFixerPrInput): Promise<OpenFixerPrResult> {
   const handoff = parseHandoff(input.handoff);
   const draft = opensAsDraft(input);
@@ -869,7 +628,6 @@ export async function openFixerPr(input: OpenFixerPrInput): Promise<OpenFixerPrR
   return { prUrl, draft };
 }
 
-/** Turns an open PR into a draft; see {@link convertPrToDraft}. */
 async function markDraft(prUrl: string): Promise<void> {
   const pr = parsePrUrl(prUrl);
   if (!pr) throw ApplicationFailure.nonRetryable(`${prUrl} is not a pull request URL.`, 'FindingMalformed');

@@ -1,7 +1,3 @@
-/* The Steward console's one stylesheet: the findings page and the message page.
-   Built from the approved findings mock (round three, mock 4 "Focus c"). The tokens come first:
-   type, spacing, then colour for light and dark. Everything below reads them. */
-
 @font-face {
   font-family: "IBM Plex Sans";
   src: url("/fonts/ibm-plex-sans-latin.woff2") format("woff2");
@@ -17,17 +13,13 @@
   unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
 }
 
-/* ---------- Tokens ---------- */
-
 :root {
-  /* Type: one sans, three sizes. Mono is for the key alone. */
   --font: "IBM Plex Sans", -apple-system, "Segoe UI", system-ui, sans-serif;
   --mono: ui-monospace, "Cascadia Mono", Consolas, monospace;
   --t-body: 16px;
   --t-mid: 20px;
   --t-title: 32px;
 
-  /* Space. */
   --gutter: 56px;
   --panel-w: clamp(480px, 40vw, 600px);
   --rail-w: clamp(300px, 26vw, 380px);
@@ -37,7 +29,6 @@
   --facts-w: 220px;
   --ease: cubic-bezier(0.22, 1, 0.36, 1);
 
-  /* Neutrals. */
   --bg: #ffffff;
   --panel: #ffffff;
   --rail: oklch(0.982 0.002 255);
@@ -53,7 +44,6 @@
   --on-fill: #ffffff;
   --shadow: oklch(0 0 0 / 0.18);
 
-  /* Status dots and the High mark. */
   --s-proposed: oklch(0.7 0.15 65);
   --s-fixing: oklch(0.42 0 0);
   --s-approved: oklch(0.42 0 0);
@@ -61,17 +51,14 @@
   --s-rejected: oklch(0.7 0 0);
   --p-high: oklch(0.6 0.19 32);
 
-  /* Drift: the flag, the chip and the box. */
   --drift: oklch(0.6 0.17 45);
   --on-drift: #ffffff;
   --drift-bg: oklch(0.97 0.025 55);
   --drift-line: oklch(0.88 0.06 55);
 
-  /* Kind icons. */
   --kind-defect: oklch(0.58 0.16 25);
   --kind-opportunity: oklch(0.6 0.13 95);
 
-  /* Type tags: a soft tint and an ink of the same hue. */
   --cat-content: oklch(0.95 0.03 250);   --cat-content-ink: oklch(0.42 0.08 250);
   --cat-a11y: oklch(0.95 0.035 300);     --cat-a11y-ink: oklch(0.43 0.1 300);
   --cat-agent: oklch(0.95 0.035 200);    --cat-agent-ink: oklch(0.4 0.07 200);
@@ -120,14 +107,11 @@
     --cat-seo: oklch(0.3 0.045 130);      --cat-seo-ink: oklch(0.86 0.06 130);
     --cat-other: oklch(0.29 0.004 255);   --cat-other-ink: oklch(0.82 0.006 255);
 
-    /* The mattpyle.com favicon is a black square; a faint ring holds its edge. */
     --site-ring: 0 0 0 1px var(--line-strong);
 
     color-scheme: dark;
   }
 }
-
-/* ---------- Base ---------- */
 
 * { box-sizing: border-box; }
 body {
@@ -141,8 +125,6 @@ button, input, textarea { font: inherit; color: inherit; }
 :focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 
-/* ---------- The frame: the list, and the finding beside it ---------- */
-
 .app {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 0px;
@@ -151,8 +133,6 @@ button, input, textarea { font: inherit; color: inherit; }
 .is-open .app { grid-template-columns: minmax(0, 1fr) var(--panel-w); }
 .page { min-width: 0; padding: 48px var(--gutter) 96px; container-type: inline-size; }
 .is-open .page { --gutter: 40px; }
-
-/* ---------- Header ---------- */
 
 .head { display: flex; align-items: center; justify-content: space-between; gap: 24px; }
 .head h1 { margin: 0; font-size: var(--t-title); font-weight: 600; letter-spacing: -0.015em; line-height: 1.2; }
@@ -177,14 +157,11 @@ button, input, textarea { font: inherit; color: inherit; }
 .menu-error { color: var(--ink); }
 @keyframes spin { to { transform: rotate(360deg); } }
 
-/* ---------- The toolbar: status tabs at the left; drift, site, priority, sort and search at the right ---------- */
-
 .toolbar {
   display: flex; align-items: flex-end; justify-content: space-between; gap: 8px 24px; flex-wrap: nowrap;
   margin-top: 24px; border-bottom: 1px solid var(--line);
 }
 
-/* Status: text tabs with a grey count and an underline. They fade at the right edge and scroll sideways. */
 .statuses {
   display: flex; gap: 24px; flex: 1 1 auto; min-width: 0; flex-wrap: nowrap;
   overflow-x: auto; scrollbar-width: none; padding-right: 24px;
@@ -228,10 +205,8 @@ button, input, textarea { font: inherit; color: inherit; }
 .menu-item .tick { visibility: hidden; color: var(--ink); }
 .menu-item[aria-checked="true"] .tick { visibility: visible; }
 
-/* The status dropdown stands in for the tabs when the toolbar runs out of room. */
 .facet-status { display: none; }
 
-/* Search: an icon until it is used. Closed, it opens over the tools, to the left of its icon, so nothing moves. */
 .search { position: relative; display: flex; align-items: center; }
 .search-btn {
   width: 34px; height: 34px; border: 0; border-radius: 50%; background: none; color: var(--ink-2);
@@ -253,7 +228,6 @@ body:not(.is-open) .search[data-open] input {
 }
 body:not(.is-open) .search[data-open] .search-btn { left: auto; right: calc(280px - 34px); top: 0; z-index: 4; }
 
-/* Drift: a chip in the toolbar that shows only when a finding drifts. */
 .drift { display: inline-flex; color: var(--drift); flex: none; }
 .drift-icon { flex: none; }
 .drift-icon .mark { stroke: var(--on-drift); }
@@ -277,19 +251,15 @@ body:not(.is-open) .search[data-open] .search-btn { left: auto; right: calc(280p
   .facet-status .menu { left: 0; right: auto; }
 }
 
-/* ---------- The list: fixed columns with headings ---------- */
-
 .listbox { container-type: inline-size; margin: 0 -16px; }
 .cols {
   display: grid;
-  /* Key, finding, priority, site, type, kind, status, age. */
   --cols: 64px minmax(0, 1fr) 96px 40px 172px 40px 104px 56px;
   grid-template-columns: var(--cols);
   column-gap: var(--col-gap);
   align-items: baseline;
   padding: 0 16px;
 }
-/* Sorted by priority, the groups carry it, so the column goes. */
 body[data-sort="priority"] .cols { --cols: 64px minmax(0, 1fr) 40px 172px 40px 104px 56px; }
 body[data-sort="priority"] .c-pri { display: none; }
 .c-ref { color: var(--ink-2); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -301,7 +271,6 @@ body[data-sort="priority"] .c-pri { display: none; }
 .list-head > span { white-space: nowrap; }
 .list-head .c-site, .list-head .c-kind { overflow: visible; }
 
-/* The Age heading is the sort control. */
 .sort-head {
   display: inline-flex; align-items: center; justify-content: flex-end; gap: 4px;
   border: 0; background: none; padding: 0; color: inherit; cursor: pointer;
@@ -309,7 +278,6 @@ body[data-sort="priority"] .c-pri { display: none; }
 .sort-head:hover { color: var(--ink); }
 .sort-head[aria-sort="ascending"], .sort-head[aria-sort="descending"] { color: var(--ink); font-weight: 500; }
 
-/* Sorted by priority, a group per level, its heading the level and its count. */
 .group + .group { margin-top: 28px; }
 .group-head { display: flex; align-items: baseline; gap: 10px; margin: 0 0 6px; padding: 0 16px; font-size: var(--t-body); font-weight: 600; }
 .group-head .count { color: var(--ink-2); font-weight: 400; font-variant-numeric: tabular-nums; }
@@ -327,7 +295,6 @@ body[data-sort="priority"] .c-pri { display: none; }
 .row .c-title { display: flex; align-items: center; gap: 8px; min-width: 0; color: var(--ink); font-weight: 600; }
 .row .c-title .t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .row .c-pri[data-p="high"] { color: var(--ink); }
-/* Site and kind in the table: a 20px icon alone; the word is the tooltip and stays for screen readers. */
 .row .c-site, .row .c-kind { align-self: center; display: flex; }
 .row .c-site .lbl, .row .c-kind .lbl {
   position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap;
@@ -335,14 +302,11 @@ body[data-sort="priority"] .c-pri { display: none; }
 
 .linkish { border: 0; background: none; padding: 0; cursor: pointer; color: var(--ink); text-decoration: underline; text-decoration-color: var(--line-strong); text-underline-offset: 3px; }
 .linkish:hover { text-decoration-color: currentColor; }
-/* The controls row's Clear filters: the same link, sized and spaced like the chips beside it. */
 .clear-filters { align-self: center; min-height: 34px; padding: 0 8px; color: var(--ink-2); white-space: nowrap; }
 .clear-filters:hover { color: var(--ink); }
 .empty { padding: 48px 16px; color: var(--ink-2); }
 .empty p { margin: 0 0 8px; color: var(--ink); }
 .loading { padding: 48px 16px; margin: 0; color: var(--ink-2); }
-
-/* ---------- Symbols: status, priority, site, type, kind ---------- */
 
 .status { display: inline-flex; align-items: baseline; gap: 10px; }
 .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--s-proposed); flex: none; align-self: center; }
@@ -352,7 +316,6 @@ body[data-sort="priority"] .c-pri { display: none; }
 .dot[data-s="resolved"] { background: var(--s-resolved); }
 .dot[data-s="rejected"] { background: var(--s-rejected); }
 
-/* Priority: the word and a three-bar mark. High is the one warm mark. */
 .pri { display: inline-flex; align-items: baseline; gap: 8px; }
 .pri-mark { align-self: center; flex: none; fill: var(--ink-2); }
 .pri-mark .off { fill: var(--line-strong); }
@@ -378,8 +341,6 @@ body[data-sort="priority"] .c-pri { display: none; }
 .kind[data-k="defect"] svg { color: var(--kind-defect); }
 .kind[data-k="opportunity"] svg { color: var(--kind-opportunity); }
 
-/* ---------- The rail: a finding is open and the list narrows to key, title, status and age ---------- */
-
 @container (max-width: 520px) {
   .cols, body[data-sort="priority"] .cols {
     grid-template-columns: 64px minmax(0, 1fr) auto;
@@ -395,8 +356,6 @@ body[data-sort="priority"] .c-pri { display: none; }
   .c-pri, .c-cat { display: none; }
 }
 
-/* ---------- The panel ---------- */
-
 .side { position: sticky; top: 0; height: 100vh; overflow: hidden; }
 .panel {
   width: 100%; height: 100%;
@@ -410,7 +369,6 @@ body[data-sort="priority"] .c-pri { display: none; }
 }
 .close:hover { background: var(--tint); color: var(--ink); }
 
-/* The finding as a document: a reading column and a facts card beside it. */
 .doc {
   flex: 1; overflow-y: auto; overscroll-behavior: contain;
   display: grid; grid-template-columns: minmax(0, var(--reading)) var(--facts-w); column-gap: 56px;
@@ -419,7 +377,6 @@ body[data-sort="priority"] .c-pri { display: none; }
 }
 .doc > * { grid-column: 1; }
 
-/* The head: where the finding lives and its key, the title, then the summary line. */
 .doc-head { padding-bottom: 24px; margin-bottom: 28px; border-bottom: 1px solid var(--line); }
 .doc-ref { display: flex; align-items: center; gap: 8px; margin: 0 0 12px; color: var(--ink-2); font-variant-numeric: tabular-nums; min-width: 0; }
 .doc-ref .site { gap: 6px; }
@@ -434,7 +391,6 @@ body[data-sort="priority"] .c-pri { display: none; }
 .drift-lines { margin: 0; padding: 0; list-style: none; font-weight: 500; }
 .drift-lines li + li { margin-top: 4px; }
 
-/* Facts: a quiet card, label above value, a hairline between pairs. */
 .facts {
   grid-column: 2; grid-row: 1 / span 40; align-self: start;
   position: sticky; top: 0; margin: 4px 0 0;
@@ -450,7 +406,6 @@ body[data-sort="priority"] .c-pri { display: none; }
 .facts .kind svg { width: 18px; height: 18px; }
 .facts .site-mark { width: 18px; height: 18px; }
 
-/* The key: the whole key is the copy control. Hover tints it and shows the copy icon; a click shows a tick and "Copied". */
 .key-copy {
   display: inline-flex; align-items: flex-start; gap: 8px; margin: -4px -8px; padding: 4px 8px;
   border: 0; border-radius: 8px; background: none; color: inherit; text-align: left; cursor: pointer;
@@ -482,7 +437,6 @@ body[data-sort="priority"] .c-pri { display: none; }
 .prose strong { font-weight: 600; }
 .prose h2, .prose h3, .prose h4 { margin: 16px 0 8px; font-size: var(--t-body); font-weight: 600; }
 
-/* Timeline: events only, oldest first; every dot the same, so colour carries no meaning here. */
 .timeline { list-style: none; margin: 0; padding: 0; }
 .timeline li { position: relative; display: grid; grid-template-columns: 1fr auto; gap: 16px; padding: 6px 0 6px 24px; }
 .timeline li::before { content: ""; position: absolute; left: 3px; top: 15px; width: 8px; height: 8px; border-radius: 50%; background: var(--ink-2); }
@@ -490,8 +444,6 @@ body[data-sort="priority"] .c-pri { display: none; }
 .timeline li:last-child::after { display: none; }
 .timeline time { color: var(--ink-2); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .timeline a { color: inherit; text-underline-offset: 3px; }
-
-/* ---------- The verdict, fixed at the panel's foot ---------- */
 
 .foot { flex: none; border-top: 1px solid var(--line); padding: 20px max(48px, calc((100% - var(--reading) - 276px) / 2)) 24px; background: var(--panel); }
 .foot[hidden] { display: none; }
@@ -521,10 +473,7 @@ body[data-sort="priority"] .c-pri { display: none; }
 .btn-fill:hover { background: var(--fill); opacity: 0.88; }
 .btn:disabled { cursor: progress; opacity: 0.6; }
 
-/* ---------- Open: the list becomes a rail and the finding gets the page ---------- */
-
 @media (min-width: 1041px) {
-  /* The open and closed track lists do not interpolate, so the transition only held the rail layout for the first half on close. */
   .app { transition: none; }
   .is-open .app { grid-template-columns: var(--rail-w) minmax(0, 1fr); transition: none; }
   .is-open .page { padding: 28px 16px 64px 24px; }
@@ -539,9 +488,6 @@ body[data-sort="priority"] .c-pri { display: none; }
   .is-open .group + .group { margin-top: 16px; }
   .is-open .panel { animation: focus-in 260ms var(--ease); }
 
-  /* One scrollbar each: with a finding open, the window does not scroll; the rail and the finding scroll themselves, thinly.
-     The frame is pinned to the viewport. In the flow, a window already scrolled down the list keeps its offset under
-     overflow: hidden, and the 100vh frame slides up by it, leaving only the foot of the panel on screen. */
   html:has(.is-open) { overflow: hidden; }
   .is-open .app { position: fixed; inset: 0; }
   .is-open .page { height: 100vh; overflow-y: auto; }
@@ -554,7 +500,6 @@ body[data-sort="priority"] .c-pri { display: none; }
   .doc { grid-template-columns: minmax(0, 1fr) 200px; column-gap: 32px; padding-inline: 40px; }
 }
 
-/* Too narrow for the rail beside the finding: the finding opens over the list. */
 @media (max-width: 1040px) {
   .is-open .app { grid-template-columns: minmax(0, 1fr) 0px; }
   .side {
@@ -572,15 +517,12 @@ body[data-sort="priority"] .c-pri { display: none; }
   .foot { padding-left: 20px; padding-right: 20px; }
 }
 
-/* No slide on first paint, and no transitions or animations while the window is being resized. */
 .no-motion *, .no-motion *::before, .no-motion *::after,
 .resizing *, .resizing *::before, .resizing *::after { transition: none !important; animation: none !important; }
 @media (prefers-reduced-motion: reduce) {
   .app, .side { transition: none; }
   .is-open .panel, .refresh[aria-busy="true"] svg { animation: none; }
 }
-
-/* ---------- The message page: a refusal, an error, or a verdict sent with scripts off ---------- */
 
 .message { max-width: 720px; margin: 0 auto; padding: 48px var(--gutter) 96px; }
 .message h1 { margin: 0 0 24px; font-size: var(--t-title); font-weight: 600; letter-spacing: -0.015em; line-height: 1.2; }

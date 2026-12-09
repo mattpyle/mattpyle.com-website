@@ -14,33 +14,6 @@ import { SPELLING_CONFIG_PATH, SPELLING_WORDS_PATH, type SpellingConfig } from '
 import { parseFrontmatter } from './frontmatter.js';
 import type { FixLogSend } from './llm.js';
 
-/**
- * `steward fix-log backfill`: the fix log entries for every merged fix that has none,
- * drafted with `draftFixLogEntry`, committed one file at a time to one branch, and one
- * pull request against `master`. It never merges.
- *
- * A COMMAND, NOT A WORKFLOW. About 22 model calls, run once by a person who reads the
- * output. A second run is the retry: it skips every entry already on the branch and
- * reads titles and slugs from the branch, so it repeats nothing and clashes with
- * nothing it wrote before.
- *
- * THE SET. The launch set of `scripts/fix-log-entries.mjs`: a finding that is `resolved`
- * or `reopened` and has a merged fix pull request. A merged fix whose finding is not yet
- * decided is listed and skipped; the step in `findingWorkflow` covers it later. The facts
- * are as they are after the merge, so a confirmed fix carries `verified` and its checks.
- *
- * THE REVIEW. Each draft is reviewed by a second model pass (`fix-log-draft.ts`). What
- * the reviewer still objects to, code removes sentence by sentence, and the pull request
- * body lists each removed sentence per entry. When code cannot remove it, the entry is
- * withheld: nothing is committed for it, the run goes on, and the report and
- * the pull request body list it. A second run drafts a withheld entry again.
- *
- * A CREDENTIAL FAILURE STOPS THE RUN. A missing model key or a 401 fails every entry the
- * same way, so the run stops at the first, says so, and lists the entries not tried.
- *
- * Every GitHub call goes through {@link BackfillGitHub}, so the tests run it in memory.
- */
-
 export const BACKFILL_BRANCH = 'steward/fix-log-backfill';
 export const BRIEF_PATH = 'agents/steward/briefs/fix-log.md';
 const BASE = 'master';
@@ -54,7 +27,6 @@ export interface PullRequestFacts {
   merged: string | null;
 }
 
-/** The GitHub reads and writes the backfill makes. The CLI passes the real ones. */
 export interface BackfillGitHub {
   readFile(repo: string, path: string, ref: string): Promise<string | undefined>;
   listDir(repo: string, dir: string, ref: string): Promise<string[] | undefined>;
@@ -67,22 +39,16 @@ export interface BackfillGitHub {
 }
 
 export interface BackfillOptions {
-  /** The site repository: `mattpyle/mattpyle.com-website`. */
   siteRepo: string;
-  /** The findings store: `mattpyle/argus`. */
   findingsRepo: string;
-  /** The findings store's site folder: `mattpyle-com`. */
   site: string;
   dryRun: boolean;
-  /** Short keys in capitals, full keys as they are (`parseFindingKey`); either picks a finding. */
   only?: ReadonlySet<string>;
 }
 
 export interface BackfillDeps {
   github: BackfillGitHub;
-  /** The model, or undefined for a dry run. */
   send?: FixLogSend;
-  /** The reviewer's model. Defaults to `send`. */
   review?: FixLogSend;
   print: (line: string) => void;
 }
@@ -98,23 +64,16 @@ export interface BackfillDrafted {
 }
 
 export interface BackfillReport {
-  /** Keys that would be drafted (a dry run) or were attempted. */
   wanted: string[];
   drafted: BackfillDrafted[];
   failed: Array<{ key: string; reason: string; usage?: DraftUsage }>;
-  /** Entries Steward wrote no file for: the reviewer's objections could not be removed. */
   withheld: Array<{ key: string; reason: string; notes: ReviewProblem[]; usage?: DraftUsage }>;
-  /** Merged fixes whose finding is not yet `resolved` or `reopened`. */
   undecided: string[];
-  /** Fixes that already have an entry on `master` or the branch. */
   existing: string[];
   prUrl?: string;
-  /** The writer's and the reviewer's tokens, counted apart. */
   usage: DraftUsage;
   correctionTurns: number;
-  /** Why the run stopped early: a credential failure. */
   stopped?: string;
-  /** The keys a stopped run did not try. */
   notTried: string[];
 }
 
@@ -127,7 +86,6 @@ interface Candidate {
   confirmed: boolean;
 }
 
-/** The site's spell check configuration at `ref`: the two files a draft is checked with. */
 export async function readSpellingConfig(github: BackfillGitHub, repo: string, ref: string): Promise<SpellingConfig> {
   const read = async (file: string): Promise<string> => {
     const text = await github.readFile(repo, file, ref);
@@ -137,7 +95,6 @@ export async function readSpellingConfig(github: BackfillGitHub, repo: string, r
   return { config: await read(SPELLING_CONFIG_PATH), words: await read(SPELLING_WORDS_PATH) };
 }
 
-/** The titles and slugs of every entry on `master` and on the branch, and the file names on each. */
 export async function readEntries(github: BackfillGitHub, repo: string, refs: string[]) {
   const titles: string[] = [];
   const slugs: string[] = [];
@@ -159,10 +116,8 @@ export async function readEntries(github: BackfillGitHub, repo: string, refs: st
   return { titles, slugs, files };
 }
 
-/** Statuses no fix pull request can have reached: the backfill reads no file for them. */
 const BEFORE_A_FIX = ['proposed', 'rejected', 'approved'];
 
-/** The index's findings that may have a fix pull request. */
 async function findingKeys(github: BackfillGitHub, repo: string, site: string): Promise<string[]> {
   const index = await github.readFile(repo, findingsIndexPath(site), FINDINGS_BRANCH);
   if (!index) throw new Error(`${findingsIndexPath(site)} is not in ${repo}.`);
@@ -179,14 +134,12 @@ function addUsage(into: DraftUsage, u: DraftUsage): void {
   }
 }
 
-/** A failure no other entry would escape: no model key, or a key the model refused as unauthorised. */
 export function isCredentialFailure(err: unknown): boolean {
   if (!(err instanceof ApplicationFailure)) return false;
   if (err.type === 'ModelKeyMissing') return true;
   return err.type === 'ModelRequestRefused' && (err.details?.[0] as { status?: number } | undefined)?.status === 401;
 }
 
-/** Note text on one line, with its backslashes escaped first and then its pipes, so markdown shows it as written. */
 export const noteText = (s: string): string => s.replace(/\r?\n/g, ' ').replace(/\\/g, '\\\\').replace(/\|/g, '\\|');
 
 function removedSection(drafted: BackfillDrafted[]): string[] {
@@ -239,7 +192,6 @@ export async function runFixLogBackfill(options: BackfillOptions, deps: Backfill
     notTried: [],
   };
 
-  // The brief and the spell check's configuration from master only, never from a pull request's head.
   const brief = await github.readFile(options.siteRepo, BRIEF_PATH, BASE);
   if (!brief) throw new Error(`${BRIEF_PATH} is not on ${BASE} in ${options.siteRepo}.`);
   const spelling = await readSpellingConfig(github, options.siteRepo, BASE);
@@ -249,7 +201,6 @@ export async function runFixLogBackfill(options: BackfillOptions, deps: Backfill
   const entries = await readEntries(github, options.siteRepo, refs);
   const hasEntry = (key: string): boolean => [...entries.files.values()].some((names) => names.has(entryFile(key)));
 
-  // The launch set: resolved or reopened, with a merged fix pull request.
   const candidates: Candidate[] = [];
   for (const slug of await findingKeys(github, options.findingsRepo, options.site)) {
     const text = await github.readFile(options.findingsRepo, findingPath(options.site, slug), FINDINGS_BRANCH);
@@ -324,7 +275,6 @@ export async function runFixLogBackfill(options: BackfillOptions, deps: Backfill
       }
       continue;
     }
-    // A second writer may have put the file there since the listing: never overwrite.
     if (await github.readFile(options.siteRepo, draft.path, BACKFILL_BRANCH)) {
       report.existing.push(c.key);
       print(`  ${c.key}: already on ${BACKFILL_BRANCH}; skipped.`);

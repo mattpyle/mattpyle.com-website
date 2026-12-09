@@ -16,44 +16,10 @@ import {
 import { parseFrontmatter } from '../lib/frontmatter.js';
 import { readFinding } from './findings.js';
 
-/**
- * The fix log confirmation: three
- * activities on `steward-findings`, run on the hosted worker after a fix's verify
- * answers.
- *
- * **Kept for replay only**. A new `findingWorkflow` run records
- * `fix-log-no-confirm` and schedules none of them; a history that recorded
- * `fix-log-confirm` replays them, so they stay registered. They can go when no
- * open run carries that marker: `WorkflowType = 'findingWorkflow' AND
- * ExecutionStatus = 'Running' AND TemporalChangeVersion = 'fix-log-confirm'`
- * lists none. Then `FIX_LOG_NO_CONFIRM_PATCH` in `finding.ts` becomes
- * `deprecatePatch` and the old branch goes with these three.
- *
- * `openFixLogConfirmation` completes the entry on `master` from the finding after
- * the verify (`lib/fix-log-confirm.ts`), commits it on `master`'s head to its own
- * branch, and opens the pull request. It does nothing, and says why, when the
- * entry is not on `master`, the finding holds no verification, or the entry is
- * already confirmed by this verification. A retry finds the open or merged pull
- * request of its branch and returns it.
- *
- * `readFixLogConfirmationChecks` reads the check runs on the exact commit, by the
- * Scorecard merge leg's rule (`evaluateScorecardChecks`).
- *
- * `mergeFixLogConfirmation` merges as `mergeScorecardPr` does, deciding from
- * GitHub at merge time: the pull request is the one this step opened, its head
- * has not moved, its diff is the one entry file, the file differs from `master`
- * in the confirmed fields only, and the checks pass. Any miss is a returned
- * refusal and the pull request stays open for a person. Idempotent: a pull
- * request already merged from the expected head reads as merged.
- */
-
 export interface FixLogConfirmInput {
-  /** `owner/name` of the findings repository. */
   repo: string;
   findingPath: string;
-  /** The finding's key, for the log line. */
   key: string;
-  /** The fix pull request production just verified. */
   prUrl: string;
 }
 
@@ -62,7 +28,6 @@ export type OpenFixLogConfirmationResult =
   | { state: 'opened'; key: string; path: string; repo: string; prNumber: number; prUrl: string; branch: string; headSha: string; reused: boolean }
   | { state: 'merged'; key: string; path: string; repo: string; prNumber: number; prUrl: string; mergeSha: string };
 
-/** The rules an entry Steward rewrites must pass. The prose rules are the writer's; this step writes facts. */
 const STRUCTURE_RULES = new Set(['frontmatter', 'schema', 'forbidden']);
 
 interface PullDetails {
@@ -86,7 +51,6 @@ async function pullDetails(repo: string, number: number): Promise<PullDetails> {
   };
 }
 
-/** The newest pull request from `branch`, open or not. */
 async function branchPull(repo: string, branch: string): Promise<PullDetails | undefined> {
   const owner = repo.split('/')[0];
   const listed = await gh(`/repos/${repo}/pulls?head=${encodeURIComponent(`${owner}:${branch}`)}&state=all&per_page=100`);
@@ -105,7 +69,6 @@ function prBody(key: string, path: string, verified: number): string {
   ].join('\n');
 }
 
-/** `openFixLogConfirmation`, the activity. */
 export async function openFixLogConfirmation(input: FixLogConfirmInput): Promise<OpenFixLogConfirmationResult> {
   const finding = await readFinding(input.repo, input.findingPath);
   const facts = findingFacts(finding.text);
@@ -117,7 +80,6 @@ export async function openFixLogConfirmation(input: FixLogConfirmInput): Promise
   const branch = confirmationBranch(facts.key, pr.number, facts.verified);
   const base = await defaultBranch(pr.repo);
 
-  // A retry of this step finds its own pull request.
   const existing = await branchPull(pr.repo, branch);
   if (existing?.merged && existing.mergeSha) {
     return { state: 'merged', key: facts.key, path, repo: pr.repo, prNumber: existing.number, prUrl: existing.url, mergeSha: existing.mergeSha };
@@ -133,7 +95,6 @@ export async function openFixLogConfirmation(input: FixLogConfirmInput): Promise
   if (fix.merged !== true) return { state: 'skipped', reason: `PR ${pr.number} is not merged` };
   const change: EntryChange = { number: pr.number, title: String(fix.title ?? ''), opened: String(fix.created_at ?? ''), merged: String(fix.merged_at) };
 
-  // The merge time of each other listed pull request that lacks one.
   const listed: Array<Record<string, unknown>> = (parseFrontmatter(entry.text).data as Record<string, any>).changes ?? [];
   const mergedTimes = new Map<number, string | null>();
   for (const c of Array.isArray(listed) ? listed : []) {
@@ -156,7 +117,6 @@ export async function openFixLogConfirmation(input: FixLogConfirmInput): Promise
     );
   }
 
-  // The branch is cut from master's head every time, so a stale branch of a closed pull request is replaced.
   const parent = await branchSha(base, pr.repo);
   const sha = await commitFiles({ repo: pr.repo, parent, message: `Fix log: confirm the entry for ${facts.key}`, files: [{ path, text: confirmed.text }] });
   await resetBranch(branch, parent, pr.repo);
@@ -178,7 +138,6 @@ export interface FixLogConfirmationChecksInput {
   headSha: string;
 }
 
-/** `readFixLogConfirmationChecks`, the activity: the check runs on one exact commit. Throws on a GitHub error. */
 export async function readFixLogConfirmationChecks(input: FixLogConfirmationChecksInput): Promise<ScorecardChecksResult> {
   const runs = await gh(`/repos/${input.repo}/commits/${input.headSha}/check-runs?per_page=100`);
   const list: CheckRunLike[] = (runs?.check_runs ?? []).map((r: CheckRunLike) => ({ name: r.name, status: r.status, conclusion: r.conclusion }));
@@ -189,16 +148,12 @@ export interface MergeFixLogConfirmationInput {
   repo: string;
   prNumber: number;
   branch: string;
-  /** The commit `openFixLogConfirmation` made. GitHub refuses the merge if the head moved off it. */
   expectedHeadSha: string;
-  /** The entry's path: the one file the diff may hold. */
   path: string;
 }
 
-/** Why the confirmation stayed open. The Scorecard leg's conditions, and a content change beyond the confirmed fields. */
 export type FixLogMergeOutcome = ScorecardMergeOutcome | { merged: false; condition: 'beyond-confirmation'; detail: string };
 
-/** `mergeFixLogConfirmation`, the activity. */
 export async function mergeFixLogConfirmation(input: MergeFixLogConfirmationInput): Promise<FixLogMergeOutcome> {
   const repo = input.repo;
   const data = await gh(`/repos/${repo}/pulls/${input.prNumber}`);

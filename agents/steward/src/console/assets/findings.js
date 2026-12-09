@@ -1,23 +1,12 @@
-// The Steward console's findings page: the client over GET /api/findings and POST /api/verdict.
-// Built from the approved findings mock (round three, mock 4 "Focus c"). No framework and no build step.
-//
-// The top half is pure: it turns the model and a state object into HTML strings, and the tests run it in a
-// Node vm. The bottom half places that HTML in the page and wires the clicks. Every value from the model is
-// escaped here except `body` and `sections[].html`, which the server renders as safe HTML.
 (function () {
   'use strict';
 
-  // ---------- Words and symbols ----------
-
-  // The lifecycle, in order. Reopened shows only when a finding has it.
   const STATUSES = ['proposed', 'reopened', 'approved', 'fixing', 'resolved', 'rejected'];
   const WORD = { proposed: 'Proposed', reopened: 'Reopened', approved: 'Approved', fixing: 'Fixing', resolved: 'Resolved', rejected: 'Rejected' };
   const PRI = { high: 'High', medium: 'Medium', low: 'Low' };
   const LEVELS = ['high', 'medium', 'low'];
   const KIND = { defect: 'Defect', opportunity: 'Opportunity', direction: 'Direction' };
   const TYPE = { accessibility: 'Accessibility', 'agent-readiness': 'Agent readiness', content: 'Content', seo: 'SEO', security: 'Security', ux: 'UX', feature: 'Feature' };
-  // The sites the console knows: the name on the page, the mark the console serves, and whether an approval
-  // starts a fix (mattpyle.com) or only records the verdict (temporal.io stops at the verdict).
   const SITES = {
     'mattpyle-com': { name: 'mattpyle.com', icon: '/icons/mattpyle-com-16.png', fixes: true },
     'temporal-io': { name: 'temporal.io', icon: '/icons/temporal-io.svg', fixes: false },
@@ -26,18 +15,15 @@
   const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  // Only the next-step sentence uses this: the CLI writes it with markdown backticks, and the foot shows plain text.
   const plain = (s) => String(s ?? '').replace(/`/g, '');
   const siteName = (site) => (SITES[site] ? SITES[site].name : site);
   const idOf = (row) => `${row.site}/${row.key}`;
   const prNum = (url) => (url ? String(url).replace(/\/+$/, '').split('/').pop() : null);
   const safeUrl = (url) => (/^https?:\/\//i.test(String(url ?? '')) ? esc(url) : null);
 
-  // ---------- Dates, in the console's time zone ----------
-
   const isDay = (v) => /^\d{4}-\d{2}-\d{2}$/.test(String(v));
   const runIso = (v) => {
-    const m = String(v).match(/^(\d{4}-\d{2}-\d{2})T(\d{2})(\d{2})Z$/); // run ids: 2026-10-23T0416Z
+    const m = String(v).match(/^(\d{4}-\d{2}-\d{2})T(\d{2})(\d{2})Z$/);
     return m ? `${m[1]}T${m[2]}:${m[3]}:00Z` : String(v);
   };
   const dayParts = (v) => String(v).split('-').map(Number);
@@ -45,7 +31,6 @@
   function clock(tz) {
     const fmt = (v, o) => new Date(runIso(v)).toLocaleString('en-GB', { ...o, timeZone: tz });
     const part = (v, o) => +fmt(v, o);
-    // A bare day is a date with no time: shown as it is, never shifted by a zone.
     const day = (v) => {
       if (isDay(v)) { const [, m, d] = dayParts(v); return `${d} ${MONTHS[m - 1]}`; }
       return `${part(v, { day: 'numeric' })} ${MONTHS[part(v, { month: 'numeric' }) - 1]}`;
@@ -55,8 +40,7 @@
       ? new Date(`${v}T12:00:00Z`).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' })
       : fmt(v, { weekday: 'short', day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' }));
     const dayTime = (v) => (isDay(v) ? day(v) : `${day(v)}, ${time(v)}`);
-    const today = (now) => new Date(now).toLocaleDateString('en-CA', { timeZone: tz }); // YYYY-MM-DD
-    // "2h", "3d", then the date past seven days. A bare day counts whole days.
+    const today = (now) => new Date(now).toLocaleDateString('en-CA', { timeZone: tz });
     const age = (v, now) => {
       if (isDay(v)) {
         const [y, m, d] = dayParts(v);
@@ -75,8 +59,6 @@
     return { day, time, full, dayTime, age };
   }
 
-  // ---------- The rows and the state ----------
-
   function rowsOf(model) {
     return (model && model.sites ? model.sites : []).flatMap((s) => s.rows.map((r) => ({ ...r, site: r.site || s.site })));
   }
@@ -84,16 +66,15 @@
   function createState() {
     return {
       status: 'proposed', site: 'all', pri: 'all', sort: 'priority', drift: false, q: '', menu: null,
-      appMenu: false, // the header's menu
-      restart: null, // null, 'restarting', or the sentence a failed restart left
-      ran: {}, // id -> { verb, workflowId, nextStep } or { verb, error }: Fix or Verify started from the page since it opened
-      current: null, // the open row's id, site/key
-      decided: {}, // id -> { status, reason, at, result }: verdicts sent from this page since the last load
+      appMenu: false,
+      restart: null,
+      ran: {},
+      current: null,
+      decided: {},
       foot: { error: null, sending: false, reasonError: false },
     };
   }
 
-  // What the page shows for a row: the short fields when Argus writes them, else the long ones.
   const shortTitle = (r) => r.titleShort || r.title || r.key;
   const refOf = (r) => r.keyShort || r.key;
   const statusOf = (r, state) => (state.decided[idOf(r)] ? state.decided[idOf(r)].status : r.status);
@@ -105,7 +86,6 @@
   }
 
   const inSite = (state) => (r) => state.site === 'all' || r.site === state.site;
-  // The chosen tab applies whether or not the box holds text: a query searches within the status, and the All tab searches everything.
   const shownStatus = (state) => state.status;
   const inStatus = (state) => (r) => shownStatus(state) === 'all' || r.status === shownStatus(state);
   const inPri = (state) => (r) => state.pri === 'all' || r.priority === state.pri;
@@ -113,13 +93,9 @@
     const q = state.q.trim().toLowerCase();
     return (r) => !q || `${refOf(r)} ${shortTitle(r)} ${r.title} ${r.key} ${siteName(r.site)}`.toLowerCase().includes(q);
   };
-  // The Clear filters button shows while a query, a tab other than the default (Proposed), the drift chip, a site or a priority narrows the list.
   const filtering = (state) => !!state.q.trim() || state.status !== 'proposed' || state.drift || state.site !== 'all' || state.pri !== 'all';
-  // What Clear filters sets: every control back to All, the query empty, and the drift chip's remembered tab forgotten so a later toggle cannot restore it.
   const clearedFilters = () => ({ site: 'all', pri: 'all', drift: false, statusBeforeDrift: null, status: 'all', q: '', menu: null });
 
-  // A count moves with a verdict sent from this page; the list keeps the row where it was until the next load.
-  // A tab's count reads how many rows it will show, so it follows the query as well as the site and priority.
   function count(rows, state, { site = inSite(state), status = (s) => shownStatus(state) === 'all' || s === shownStatus(state), pri = inPri(state), query = matchesQuery(state) } = {}) {
     return rows.filter((r) => site(r) && status(statusOf(r, state)) && pri(r) && query(r)).length;
   }
@@ -136,8 +112,6 @@
     else out.sort((a, b) => priOrder(a) - priOrder(b) || newest(a, b));
     return out;
   }
-
-  // ---------- Symbols as HTML ----------
 
   const statusHTML = (s) => `<span class="status"><i class="dot" data-s="${esc(s)}"></i>${esc(WORD[s] || s)}</span>`;
   const priHTML = (p) => {
@@ -156,7 +130,6 @@
     feature: '<path d="M8 2.5v11M2.5 8h11" fill="none"/>',
   };
   const catHTML = (t) => (t ? `<span class="cat" data-t="${esc(t)}" title="${esc(TYPE[t] || t)}"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" fill="currentColor">${ICON[t] || ICON.feature}</svg>${esc(TYPE[t] || t)}</span>` : '');
-  // The list hides the label at narrow widths (`.lbl`); the facet menu and the panel header always show it.
   const siteHTML = (site, { alwaysShowLabel = false } = {}) => {
     const known = SITES[site];
     const mark = known ? `<img class="site-mark" src="${known.icon}" width="20" height="20" alt="">` : '';
@@ -174,8 +147,6 @@
   const CHEV = '<svg class="chev" width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
   const TICK = '<svg class="tick" width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 
-  // A run's link in the Temporal Web UI, built from the two values the server gives the page and the workflow id.
-  // Without them (a page opened some other way) the id shows as text.
   function runLinker(options) {
     const base = safeUrl(options.webUi);
     const ns = options.namespace;
@@ -186,11 +157,7 @@
     };
   }
 
-  // ---------- Signals the rows do not carry ----------
-
-  // Per site: open runs with no INDEX.md line, and verify runs closed other than Completed in the last seven days.
   function siteSignals(model, state) {
-    // `model` is null after a failed load; the page still paints its controls.
     const sites = ((model && model.sites) || []).filter((s) => state.site === 'all' || s.site === state.site);
     const failed = ((model && model.failedVerifies) || []).filter((f) => state.site === 'all' || f.site === state.site);
     return { orphans: sites.flatMap((s) => (s.orphanRuns || []).map((id) => ({ site: s.site, id }))), failed };
@@ -210,9 +177,6 @@
     return `<div class="drift-box" role="note"><p class="drift-title">${DRIFT_ICON}Drift</p><ul class="drift-lines">${lines.join('')}</ul></div>`;
   }
 
-  // ---------- The toolbar ----------
-
-  // Site, priority, sort and (when narrow) status each fold into one chip that opens a short menu.
   function facetHTML(state, name, label, options, value, word) {
     const on = value !== 'all';
     const open = state.menu === name;
@@ -240,7 +204,6 @@
     const statusOpts = [...knownStatuses(rows), 'all'].map((x) => [x, x === 'all' ? 'All' : esc(WORD[x] || x), count(rows, state, { status: (y) => x === 'all' || y === x })]);
     const drifting = rows.filter((r) => r.drift.length > 0 && inSite(state)(r)).length + signalCount(model, state);
     const siteWord = (v) => siteHTML(v, { alwaysShowLabel: true });
-    // First in the row: the open search box covers the right-hand end, and the row is anchored right, so a button added here grows leftward and moves nothing.
     const clear = filtering(state) ? '<button class="linkish clear-filters" type="button" data-act="clear">Clear filters</button>' : '';
     return clear + facetHTML(state, 'status', 'All', statusOpts, shownStatus(state), (v) => `${esc(WORD[v] || v)}<span class="count">${count(rows, state, { status: (y) => y === v })}</span>`)
       + (drifting ? `<button class="drift-chip" type="button" data-act="drift" aria-pressed="${state.drift}" title="Findings whose index, file and run disagree, and runs no finding accounts for">${DRIFT_ICON}Drift<span class="count">${drifting}</span></button>` : '')
@@ -248,8 +211,6 @@
       + facetHTML(state, 'pri', 'Priority', priOpts, state.pri, priHTML)
       + facetHTML(state, 'sort', 'Sort', sortOpts, state.sort === 'priority' ? 'all' : state.sort, (v) => SORTS[v]);
   }
-
-  // ---------- The list ----------
 
   function rowHTML(r, state, c, now) {
     const id = idOf(r);
@@ -265,7 +226,6 @@
     </button></li>`;
   }
 
-  // Sorted by priority, the list groups under High, Medium and Low with their counts. Sorted by age, it is one list.
   function renderList(rows, state, c, now) {
     const shown = visible(rows, state);
     if (!shown.length) {
@@ -283,9 +243,6 @@
     return groups.join('');
   }
 
-  // ---------- The finding ----------
-
-  // The timeline lists events only, oldest first, each with its date. A verdict sent from this page joins it.
   function timeline(r, state) {
     const events = [...(r.events || [])];
     const d = state.decided[idOf(r)];
@@ -339,10 +296,6 @@
       <section class="section"><h3>Timeline</h3><ol class="timeline">${timeline(r, state).map((e) => eventHTML(e, c, link)).join('')}</ol></section>`;
   }
 
-  // ---------- The verbs run from the page ----------
-
-  // The line "approved with no open run" offers Fix: the same button the foot holds. A proposed finding with no
-  // open run has no button: Argus starts its workflow, and starts a missing one when it sends a verdict.
   function driftRemedy(r, line, state) {
     const ran = state.ran[idOf(r)];
     if (line === 'approved with no open run' && r.actions && r.actions.fix && !(ran && ran.workflowId)) {
@@ -351,20 +304,17 @@
     return '';
   }
 
-  // What Fix or Verify answered, in the foot: the run's id and what happens next, or the refusal.
   function ranHTML(ran, link) {
     if (!ran) return '';
     if (ran.error) return `<div class="result"><p class="reason-error" role="alert">${esc(ran.error)}</p></div>`;
     return `<div class="result" role="status"><p>${ran.verb === 'fix' ? 'Fix' : 'Verify'} started: ${link(ran.workflowId)}</p><p>${esc(plain(ran.nextStep))}</p></div>`;
   }
 
-  // The next proposed finding after a verdict, in the list's order and within the chosen site.
   function nextProposed(rows, state, after) {
     const order = visible(rows, { ...state, status: 'proposed', pri: 'all', drift: false, q: '', sort: 'priority' });
     return order.find((r) => idOf(r) !== idOf(after) && !state.decided[idOf(r)]) || null;
   }
 
-  // The foot holds the controls. After a verdict it shows what was recorded, the commit and the next step.
   function renderFoot(r, rows, state, link) {
     const s = statusOf(r, state);
     const d = state.decided[idOf(r)];
@@ -412,9 +362,6 @@
     return buttons.length || note ? `${note}${buttons.length ? `<div class="actions">${buttons.join('')}</div>` : ''}` : '';
   }
 
-  // ---------- The header menu: the running commit and a restart ----------
-
-  // Empty while the menu is closed. The restart never pulls, so the note shows only when master has moved on.
   function menuHtml(model, state) {
     if (!state.appMenu) return '';
     const commit = model && model.commit ? model.commit : 'unknown';
@@ -424,8 +371,6 @@
       : `<button class="menu-item" type="button" role="menuitem" data-act="restart"><span>Restart console</span></button>${state.restart ? `<p class="menu-note menu-error" role="alert">${esc(state.restart)}</p>` : ''}`;
     return `<div class="menu menu-app" role="menu"><p class="menu-note">Running commit <code>${esc(commit)}</code></p>${note}${action}</div>`;
   }
-
-  // ---------- The whole view ----------
 
   function view(model, state, options) {
     const c = clock(options.timeZone);
@@ -447,7 +392,6 @@
     };
   }
 
-  // A load that failed leaves no open finding and no foot: a verdict never goes out against a model that did not load.
   function loadFailed(state) {
     state.current = null;
     state.foot = { error: null, sending: false, reasonError: false };
@@ -459,12 +403,9 @@
 
   if (typeof document === 'undefined' || !document.querySelector('.app')) return;
 
-  // ---------- The page ----------
-
   const $ = (sel) => document.querySelector(sel);
   const zone = document.documentElement.dataset.timeZone;
   const timeZone = zone && !zone.includes('{') ? zone : 'America/Vancouver';
-  // The Web UI origin and namespace the server put on the page; absent, run ids show as text.
   const given = (v) => (v && !v.includes('{') ? v : '');
   const webUi = given(document.documentElement.dataset.webUi);
   const namespace = given(document.documentElement.dataset.namespace);
@@ -490,7 +431,6 @@
   }
   const render = () => paint(['controls', 'list']);
 
-  // With a finding open the frame is pinned and the window cannot scroll, so closing returns the list to where it was.
   let listScroll = 0;
   function open(id) {
     if (!state.current) listScroll = window.scrollY;
@@ -515,7 +455,6 @@
       token = data.token;
       state.decided = {};
       const rows = rowsOf(model);
-      // The page opens on the list, with no finding selected and the panel closed.
       if (!rows.some((r) => idOf(r) === state.current)) state.current = null;
       paint(['controls', 'list', 'doc', 'foot', 'menu']);
     } catch (err) {
@@ -568,7 +507,6 @@
     }
   }
 
-  // Fix and Verify post to /api/run/<verb>: the CLI's own functions, answered as JSON.
   async function runPost(verb, fields) {
     const res = await fetch(`/api/run/${verb}`, {
       method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json' }, body: JSON.stringify({ token, ...fields }),
@@ -577,7 +515,6 @@
     if (!res.ok) throw new Error(data.error || `The console answered ${res.status}.`);
     return data;
   }
-  // A repaint that leaves the open finding where the reader scrolled it.
   function repaint(parts) {
     const top = el.doc.scrollTop;
     paint(parts);
@@ -599,9 +536,6 @@
     repaint(['foot', 'doc']);
   }
 
-  // ---------- Events ----------
-
-  // Empties the box and returns every control to All.
   function clearFilters() {
     Object.assign(state, clearedFilters());
     el.input.value = '';
@@ -633,7 +567,6 @@
       return;
     }
     if (e.target.closest('[data-act="drift"]')) {
-      // The chip counts drift in every status, so turning it on shows them all; turning it off returns to the tab.
       state.drift = !state.drift;
       if (state.drift) { state.statusBeforeDrift = state.status; state.status = 'all'; }
       else if (state.statusBeforeDrift) { state.status = state.statusBeforeDrift; state.statusBeforeDrift = null; }
@@ -661,15 +594,12 @@
       if (btn) btn.focus();
     }
   });
-  // Search sits behind an icon; it stays open while it holds a query.
   $('.search-btn').addEventListener('click', () => { el.search.dataset.open = 'true'; el.input.focus(); });
   el.input.addEventListener('blur', () => { if (!el.input.value.trim()) delete el.search.dataset.open; });
   el.input.addEventListener('input', () => { state.q = el.input.value; paint(['controls', 'list']); });
   $('.close').addEventListener('click', close);
   el.refresh.addEventListener('click', () => load());
 
-  // The header menu: the running commit and Restart console. The restart posts, then waits for a process
-  // with a new token (each process draws its own) to answer /api/commit, then reloads the page.
   function setAppMenu(on) {
     state.appMenu = on;
     paint(['menu']);
@@ -696,7 +626,7 @@
         const res = await fetch('/api/commit', { cache: 'no-store', headers: { accept: 'application/json' } });
         const data = res.ok ? await res.json() : null;
         if (data && data.token && data.token !== oldToken) { location.reload(); return; }
-      } catch (err) { /* the old process has closed and the new one is not listening yet */ }
+      } catch (err) { }
     }
     state.restart = 'The console did not come back. See agents/steward/.cache/console-restart.log.';
     paint(['menu']);
@@ -706,14 +636,12 @@
     if (e.target.closest('[data-act="restart"]')) restart();
   });
   document.addEventListener('click', (e) => {
-    // The path, not `e.target`: a click that repaints the menu detaches its button before this runs.
     const inside = e.composedPath().some((n) => n.classList && n.classList.contains('app-menu'));
     if (state.appMenu && state.restart !== 'restarting' && !inside) setAppMenu(false);
   });
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && state.appMenu && state.restart !== 'restarting') { setAppMenu(false); el.menuBtn.focus(); }
   });
-  // The Age heading sorts: oldest first, then newest first.
   el.age.addEventListener('click', () => { state.sort = state.sort === 'oldest' ? 'newest' : 'oldest'; render(); });
 
   el.doc.addEventListener('click', (e) => {
@@ -735,7 +663,6 @@
     if (act === 'approve' || act === 'reject') sendVerdict(act);
     if (act === 'fix' || act === 'verify') runRow(act);
   });
-  // The drift box's remedies are the same buttons.
   el.doc.addEventListener('click', (e) => {
     const btn = e.target.closest('.drift-lines [data-act]');
     if (!btn || btn.disabled) return;
@@ -756,6 +683,5 @@
     resizeTimer = setTimeout(() => document.body.classList.remove('resizing'), 200);
   });
 
-  // Open without the slide on first paint.
   load().finally(() => requestAnimationFrame(() => requestAnimationFrame(() => document.body.classList.remove('no-motion'))));
 })();

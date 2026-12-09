@@ -7,29 +7,6 @@ import {
   type CheckResult,
 } from './result.js';
 
-/**
- * The markdown summary — the second of the report's three renderings (the JSON
- * itself is the first; the interactive HTML file is `render-html.ts`).
- *
- * A pure function of the canonical result and nothing else. That is the point
- * of the schema: if this renderer ever needs a fact the JSON does not carry,
- * the JSON is wrong, not this file.
- *
- * Written to be pasted into a chat window and read once: what was audited,
- * how many checks passed per category, then the failures as a ranked list of
- * things to go and do, each carrying the evidence it was decided on. **No
- * composite score** — per-category counts only, by the card's decision.
- *
- * **Every value out of the audit goes through `safe()` on the way out.** Most
- * of them are, at some remove, text the audited site chose: a title, a header
- * value, a quoted body. `excerpt()` already strips control characters as the
- * evidence is built, and this is the second layer, covering the strings that
- * never passed through it — `observed` lines with a page title interpolated
- * into them, raw header values, an id from a future check. The output of this
- * function lands in a terminal, so an unstripped `ESC [` in it is a site
- * deciding what the operator's screen says.
- */
-
 const STATUS_MARK: Record<CheckResult['status'], string> = {
   pass: '✅',
   fail: '❌',
@@ -44,10 +21,6 @@ const CATEGORY_LABEL: Record<string, string> = {
   'rendered-experience': 'Rendered experience',
 };
 
-/**
- * Read out of the document rather than invented here: the classes are declared in
- * result.ts, and this map only says what each one is called in prose.
- */
 const DECISION_CLASS_LABEL: Record<string, string> = {
   provenBlocker: 'Proven blocker',
   bestPractice: 'Best practice',
@@ -55,7 +28,6 @@ const DECISION_CLASS_LABEL: Record<string, string> = {
   emergingConvention: 'Emerging convention',
 };
 
-/** Anything interpolated into the output passes through here. See the docblock. */
 function safe(value: string): string {
   return stripControlChars(value);
 }
@@ -100,10 +72,6 @@ export function renderMarkdownSummary(audit: AuditResult): string {
   );
   out.push('');
 
-  // Above the counts, not below the fix list. A reader who is going to act on
-  // this report has to be told the report is missing a half before they read the
-  // half that is there — and a model summarising it will lead with whatever came
-  // first. See `ReportIntegrity` in result.ts.
   if (audit.integrity && audit.integrity.status !== 'clean') {
     out.push(`> **This report is ${safe(audit.integrity.status)}.** ${safe(audit.integrity.reason ?? '')}`);
     out.push('');
@@ -122,10 +90,6 @@ export function renderMarkdownSummary(audit: AuditResult): string {
   out.push('Per-category counts, deliberately not rolled into one number.');
   out.push('');
 
-  // Absent from a report written before the field existed, and the section is
-  // then absent too. Printing four zeros for a document that never carried the
-  // counts would state that this site has no findings of any class, which is a
-  // different claim from "this report predates the field".
   if (audit.decisionClasses) {
     const counts = audit.decisionClasses;
     out.push('## Findings by decision class');

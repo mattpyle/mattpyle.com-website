@@ -150,14 +150,6 @@ import { findingStateQuery, type FindingState, type FindingWorkflowResult } from
 import { dispatchStateQuery } from './workflows/fix-dispatch.js';
 import { dispatchWorkflowId, slotBlocker, waitingSlotLine, type DispatchState } from './lib/fix-dispatch.js';
 
-/**
- * `audit-url`'s default time budgets, per tier.
- *
- * The fast tier is a dozen HTTP round trips and 120s is generous for it. The
- * deep tier launches a browser per sampled page, and 120s would spend the whole
- * budget before the second page started — the default has to match what the
- * default run actually does.
- */
 const FAST_BUDGET_SECONDS = 120;
 const DEEP_BUDGET_SECONDS = 420;
 
@@ -170,7 +162,6 @@ function deepLink(slug: string, collection: Collection = 'writing'): string {
   return `${WEB_UI}/namespaces/${NAMESPACE}/workflows/${workflowIdFor(slug, collection)}`;
 }
 
-/** Parses the `<collection>` argument shared by the audit verb. */
 function parseCollection(value: string): Collection {
   if (!isCollection(value)) {
     fail(`Unknown collection "${value}". Expected one of: ${COLLECTIONS.join(', ')}.`);
@@ -180,16 +171,6 @@ function parseCollection(value: string): Collection {
 
 const SLUG_HELP = 'content slug — lowercase kebab-case, e.g. hello-world';
 
-/**
- * Commander argument coercion, wired into every `<slug>` argument so the check
- * is uniform rather than remembered per command.
- *
- * `postRelPath` enforces this too, and that is the load-bearing guard (see
- * `assertValidSlug` in config.ts — an unvalidated slug traverses out of the
- * content collections and into the private docs, which then go to the LLM).
- * This one exists so the operator gets a one-line message at parse time instead
- * of a failed activity and a stack trace several seconds into a workflow.
- */
 function parseSlug(value: string): string {
   if (!isValidSlug(value)) {
     fail(
@@ -206,16 +187,6 @@ async function fetchReport(c: Client, slug: string, collection: Collection = 'wr
   return { handle, state };
 }
 
-/**
- * Spec §10 rendering: plain text, no TUI framework.
- *
- * The report itself (header, findings, patches, build audit, next hint) is
- * `renderReport` — the same pure renderer `steward report` calls — so this
- * function only adds the workflow-state framing that isn't part of the
- * archived report: the live state name, the deep link, a stale reason, and the
- * report's path. When no report has been archived yet (mid fan-out), it falls
- * back to the workflow query's own `summary`.
- */
 async function render(
   c: Client,
   slug: string,
@@ -247,14 +218,6 @@ async function render(
   console.log('');
 }
 
-/**
- * Finds an audit-mode review of `slug` in any collection, if one exists.
- *
- * Deliberately queries every collection rather than taking one as an argument:
- * `apply` is invoked with a bare slug, and the failure this guards against is a
- * human reaching for the verb they know from gate reviews. Refusing only when
- * they happen to name the right collection would miss exactly that case.
- */
 async function findAuditedReport(
   c: Client,
   slug: string,
@@ -265,13 +228,8 @@ async function findAuditedReport(
       const handle = c.workflow.getHandle(workflowIdFor(slug, collection));
       state = await handle.query(getReviewState);
     } catch {
-      // No workflow for this collection, or it predates the query — not an audit.
       continue;
     }
-    // Deliberately outside the catch: per design rule 11, an unreadable report
-    // for a workflow that *does* exist is a bug, not an absence, and must not be
-    // downgraded to "not an audit" — that would let `apply` proceed against
-    // content the audit was supposed to protect.
     const report = await readArchivedReport(state);
     if (report?.mode === 'audit') return { collection, reportPath: state.reportPath };
   }
@@ -280,8 +238,6 @@ async function findAuditedReport(
 
 const TERMINAL: ReviewStateResult['state'][] = [
   'approved',
-  // An audit completes on its own the moment the report is archived — it is
-  // terminal without any human decision, which is the whole point of the mode.
   'audited',
   'published',
   'rejected',
@@ -333,10 +289,6 @@ program
     const c = await client();
     const workflowId = workflowIdFor(slug);
 
-    // "Already open" has to be decided by the execution *status*, not by whether
-    // a query succeeds: a completed, terminated, or failed workflow still answers
-    // `getReviewState` perfectly happily, so a query-based guard permanently
-    // refuses to start a second review of any slug ever reviewed.
     try {
       const description = await c.workflow.getHandle(workflowId).describe();
       if (description.status.name === 'RUNNING') {
@@ -354,34 +306,15 @@ program
     await c.workflow.start(reviewPost, {
       workflowId,
       taskQueue: QUEUE_LIGHT,
-      // Duplicates while a review is *open* are refused by the status guard
-      // above. Once a review has closed, starting a new one for the same slug is
-      // the normal case (the post got edited), so the server-side policy must
-      // allow it — ALLOW_DUPLICATE_FAILED_ONLY would permanently lock out any
-      // slug whose review completed.
       workflowIdReusePolicy: 'ALLOW_DUPLICATE',
-      // Both gates collapse to one boolean here, because the workflow sandbox
-      // cannot read config: the phase gate turns the pass on at all, and the
-      // flag lets a human skip it for a fast mechanical-only review.
       args: [
         {
           slug,
           collection: 'writing',
           mode: 'gate',
           skipBuildAudit: opts.skipBuildAudit === true || !ENABLE_BUILD_AUDIT,
-          // Resolved here, never read in the workflow — design rule 10. The
-          // flag turns the pass on at all; the CLI option turns it on for one
-          // run without a config change, which is what the validation study
-          // needs (it must not flip a global while a review sits parked).
           enableAiTells: opts.aiTells === true || ENABLE_AI_TELLS,
-          // No CLI flag on purpose: the citations are free, deterministic, and
-          // cite the line they fired on, so there is nothing to opt into. The
-          // constant exists for the case where the pass itself turns out to be
-          // unwanted, not as a cost control.
           enableTellCitations: ENABLE_TELL_CITATIONS,
-          // Resolved here for the same reason, and read in the workflow as
-          // `=== true` rather than defaulted, so a history predating the field
-          // replays unchanged even though this config default is `true`.
           enableEprimeAlternatives: ENABLE_EPRIME_ALTERNATIVES,
         },
       ],
@@ -438,9 +371,6 @@ program
     });
 
     console.log(`  started ${workflowId} (audit)`);
-    // An audit has no verdict to park on: it archives the report and completes.
-    // A closed workflow still answers queries, so polling to the terminal state
-    // is safe even if it finishes before the first poll.
     const state = await pollUntil(c, slug, (s) => TERMINAL.includes(s.state), 1000, 15 * 60 * 1000, collection);
     await render(c, slug, state, collection);
     console.log('  Advisory only. Findings are not applied — take them through your normal git flow.\n');
@@ -453,10 +383,6 @@ program
   .description('Query the current review state')
   .action(async (slug: string) => {
     const c = await client();
-    // Only the *query* may be reported as "no review found". Rendering is outside
-    // the catch on purpose (design rule 11): an unreadable archived report would
-    // otherwise be misreported as a missing review, which is the same
-    // path-bug-looks-like-absence failure the rule exists to stop.
     let state: ReviewStateResult;
     try {
       ({ state } = await fetchReport(c, slug));
@@ -484,26 +410,11 @@ program
     const collection = parseCollection(opts.collection);
     const report = await readLatestReport(collection, slug);
     if (!report) {
-      // Which verb to name depends on the file, not on a guess: `review` is gate
-      // mode and refuses a published post, so the old unconditional "run
-      // `steward review`" sent the reader to a second refusal.
       fail(describeMissingReport(collection, slug, await readPostState(collection, slug)));
     }
     console.log(renderReport(report));
   });
 
-/**
- * Every RUNNING `reviewPost` execution — the "OPEN reviews" `inbox` lists by
- * default.
- *
- * `WorkflowType='reviewPost' AND ExecutionStatus='Running'` is confirmed
- * reliable against this project's dev server (verified live, alongside a
- * `WorkflowId STARTS_WITH 'steward-review-'` variant that also works — see
- * the build log). The fallback below exists for a visibility store that
- * doesn't support `WorkflowType` in a custom query at all: list everything
- * running and filter by type in code rather than trust an untested query on
- * whatever server this actually runs against.
- */
 async function listOpenReviews(c: Client): Promise<WorkflowExecutionInfo[]> {
   const results: WorkflowExecutionInfo[] = [];
   try {
@@ -521,7 +432,6 @@ async function listOpenReviews(c: Client): Promise<WorkflowExecutionInfo[]> {
   }
 }
 
-/** Same shape, most-recently-closed first, capped — `--all`'s second section. */
 async function listClosedReviews(c: Client, limit: number): Promise<WorkflowExecutionInfo[]> {
   const results: WorkflowExecutionInfo[] = [];
   try {
@@ -548,16 +458,9 @@ interface InboxRow {
   hint: string;
   yourTurn: boolean;
   deepLink: string;
-  /** True when the worker was unreachable and this row is server-truth-only. */
   degraded: boolean;
 }
 
-/**
- * Resolves one row. `getReviewState` is worker-executed (queries always are),
- * so a down worker fails it — caught here and degraded to `describe()`,
- * server-side truth that needs no worker at all (rule 5 of the brief; mirrors
- * how `status`'s README troubleshooting entry already treats this).
- */
 async function inboxRow(c: Client, info: WorkflowExecutionInfo): Promise<InboxRow> {
   const { slug, collection } = parseWorkflowId(info.workflowId);
   const label = collection === 'writing' ? slug : `${collection}/${slug}`;
@@ -579,11 +482,6 @@ async function inboxRow(c: Client, info: WorkflowExecutionInfo): Promise<InboxRo
     };
   }
 
-  // Only the parked-mid-publish shape needs the PR URL, and it comes from the
-  // archived report, not from parsing `staleReason` text — the report schema
-  // is the stable source, free text is not. Design rule 11: this must not be
-  // swallowed into a blank hint on failure, so it is not wrapped in a catch —
-  // a broken archive read here is a real bug and should crash the command.
   const prUrl =
     state.state === 'publishing' && state.staleReason
       ? (await readArchivedReport(state))?.publish.prUrl
@@ -667,8 +565,6 @@ program
         return;
       }
 
-      // Composite + the two aggregates, sorted by composite descending. RANK is
-      // the unit of comparison across collections, never the raw score gap.
       console.log('  slug                        collection  words  score  all/100w  voice/100w  fmt/100w');
       for (const s of [...scored].sort((a, b) => (b.aiLikenessScore ?? 0) - (a.aiLikenessScore ?? 0))) {
         console.log(
@@ -724,10 +620,6 @@ program
   .argument('<file>', 'path to a markdown file — repo-relative or absolute')
   .description('Deterministic tell citations for one file. No workflow, no worker, no API call.')
   .action(async (fileArg: string) => {
-    // Lazy, like `suggest`/`score`/`study`: this verb must not drag in the
-    // Temporal client, and the import graph is what keeps "no API call" a
-    // property rather than a promise — nothing reachable from here imports
-    // `lib/llm.ts`.
     const { computeDeterministicTells } = await import('./lib/tells.js');
     const { bodyWordCount, groupTellCitations, formatTellGroup } = await import(
       './lib/tell-citations.js'
@@ -736,14 +628,6 @@ program
     const fsp = await import('node:fs/promises');
     const nodePath = await import('node:path');
 
-    // **An arbitrary path is accepted here, and only here, on purpose.** Every
-    // other verb resolves content through `postRelPath` precisely so a slug can
-    // never traverse out of the content collections and send a private document
-    // to a rubric (`agents/steward/CLAUDE.md` §4). That guard protects the
-    // *network*, and this verb makes no network call: it reads the file, runs
-    // five regexes, and prints. Scanning the private vault with local code is
-    // explicitly the sanctioned way to benchmark it. Keep it that way — the
-    // moment anything here calls a model, it needs `postRelPath` back.
     const abs = nodePath.isAbsolute(fileArg) ? fileArg : nodePath.resolve(REPO_ROOT, fileArg);
     let text: string;
     try {
@@ -799,20 +683,12 @@ program
   )
   .option('--quiet', 'write the files without printing the summary')
   .action(async (urlArg: string, opts: { json?: string; out?: string; html?: string; budget?: string; fast?: boolean; quiet?: boolean }) => {
-    // Lazy, like `tells`: this verb makes no Temporal connection and no API
-    // call, and keeping it out of the eager import graph is what makes that a
-    // property rather than a claim. The browser is one level lazier again — the
-    // deep tier is loaded by the `loadDeep` thunk below, which `--fast` never
-    // passes, so `--fast` never loads Lighthouse.
     const { runAudit, normaliseTarget } = await import('./lib/agent-audit/checks.js');
     const { renderMarkdownSummary } = await import('./lib/agent-audit/render.js');
     const { renderHtmlReport } = await import('./lib/agent-audit/render-html.js');
     const { BlockedTargetError } = await import('./lib/agent-audit/safe-fetch.js');
     const { AUDIT_OUT_DIR } = await import('./config.js');
 
-    // The deep tier renders up to three pages and a browser is slower than a
-    // fetch by two orders of magnitude, so the default budget follows the mode
-    // rather than making every deep run pass a flag to be usable.
     const budgetSeconds = Number(
       opts.budget ?? (opts.fast ? FAST_BUDGET_SECONDS : DEEP_BUDGET_SECONDS),
     );
@@ -827,8 +703,6 @@ program
       fail(`"${urlArg}" is not a URL. Try https://example.com, or just example.com.`);
     }
 
-    // The audit's own date, in Matt's timezone rather than UTC — an evening run
-    // must not file itself under tomorrow (repo convention).
     const today = new Intl.DateTimeFormat('en-CA', {
       timeZone: STEWARD_TIMEZONE,
       year: 'numeric',
@@ -855,16 +729,10 @@ program
           : { loadDeep: () => import('./lib/agent-audit/deep.js') }),
       });
     } catch (err) {
-      // A refused target is the guard doing its job, not a crash: say which
-      // rule refused it rather than printing a stack trace.
       if (err instanceof BlockedTargetError) fail(`Refused to audit ${err.url}: ${err.reason}`);
       throw err;
     }
 
-    // Three renderings, one result. The JSON is the source of truth and the
-    // other two are pure functions of it, written from the same object in the
-    // same breath — an artifact that disagrees with its siblings is not a state
-    // this verb can reach.
     const summary = renderMarkdownSummary(audit);
     const html = renderHtmlReport(audit);
     await fs.mkdir(path.dirname(jsonPath), { recursive: true });
@@ -902,8 +770,6 @@ program
     const max = Number(opts.max);
     if (!Number.isInteger(max) || max < 1) fail(`--max must be a positive integer, got "${opts.max}"`);
 
-    // Imported lazily, exactly as `score` and `study` do: this verb sits outside
-    // the write->publish flow and must not drag the Temporal client in.
     const { eprimeAlternativesPass } = await import('./activities/editorial.js');
     const { runVale } = await import('./activities/vale.js');
     const { selectEprimeFindings } = await import('./lib/eprime.js');
@@ -923,11 +789,6 @@ program
     const words = text.replace(/^---[\s\S]*?\n---/, '').split(/\s+/).filter(Boolean).length;
     console.log(`\n  ${BOLD}${collection}/${slug}${RESET}  ·  ${words} words\n`);
 
-    // --- Free, deterministic, no API call ---------------------------------
-    // Printed first and unconditionally, because it costs nothing and answers a
-    // different question than the suggestions do: not "what should I rewrite"
-    // but "where is the machine voice". EM_DASH_DENSITY counts as a voice tell
-    // here (see lib/tells.ts) — this author does not use em dashes.
     const tells = computeDeterministicTells(text);
     const byCategory = new Map<string, number[]>();
     for (const t of tells) {
@@ -947,14 +808,12 @@ program
       }
     }
 
-    // --- Vale, then the one LLM call --------------------------------------
     const vale = await runVale(file);
     const eprimeFindings = selectEprimeFindings([vale]);
     console.log(
       `\n  ${BOLD}E-PRIME${RESET} — Vale found ${eprimeFindings.length} instance${eprimeFindings.length === 1 ? '' : 's'}`,
     );
 
-    // The same skip the workflow makes: nothing to select from, no API call.
     if (eprimeFindings.length === 0) {
       console.log('      Nothing to select from, so no API call was made.\n');
       return;
@@ -1011,9 +870,6 @@ program
     const { postRelPath } = await import('./config.js');
 
     const file = postRelPath(slug, collection);
-    // Read from the file, not from a previous study record: `draft` is a fact
-    // about the post, and taking it from the saved record made it silently
-    // always false on a first run.
     const { words, draft } = await readPieceMeta(collection, slug);
 
     console.log(`\n  scoring ${collection}/${slug} — ${words} words, ${runs} run(s)\n`);
@@ -1041,8 +897,6 @@ program
         .join(' ');
       console.log(`  run ${i}: score ${String(score).padStart(3)}  ${result.findings.length} findings  ${result.durationMs}ms`);
       console.log(`          ${fired || '(no tells fired)'}`);
-      // The rubric forbids patches; a non-zero count is a finding about the
-      // model, not about the post, and must not pass silently.
       if (dropped > 0) console.log(`          ! ${dropped} patch(es) proposed and dropped (clamp 3)`);
     }
 
@@ -1070,13 +924,6 @@ program
   )
   .action(async (opts: { deterministic?: boolean }) => {
     if (opts.deterministic) {
-      // A dedicated early return, not a branch buried in the LLM-study output
-      // below: that path imports `lib/llm.js` (for `loadRubric`) purely to
-      // print the rubric text, and reads `reviews/_study/*.json`, which is
-      // archived LLM output. Neither belongs anywhere near a path whose whole
-      // point is "this makes zero API calls" — keeping it a separate function
-      // (`scanCorpusDeterministic`, `lib/corpus-scan.ts`) makes that a
-      // property of the import graph, not just a comment.
       const { scanCorpusDeterministic, renderCorpusScan } = await import('./lib/corpus-scan.js');
       const rows = await scanCorpusDeterministic();
       if (rows.length === 0) {
@@ -1120,7 +967,6 @@ program
       );
     }
 
-    // --- The pre-registered hypothesis ------------------------------------
     console.log('\n  === Against the pre-registered hypothesis ===\n');
 
     const unstable = rows.filter((r) => !r.stable);
@@ -1128,7 +974,6 @@ program
     console.log(`      ${rows.length - unstable.length} of ${rows.length} pieces stable.` +
       (unstable.length ? `  UNSTABLE: ${unstable.map((r) => r.piece.slug).join(', ')}` : '  (a) HOLDS.'));
 
-    // (a') binding: unstable pieces are not rankable.
     const rankable = rows.filter((r) => r.stable);
     if (unstable.length) {
       console.log(`      (a') binding: ${unstable.length} piece(s) reported UNINTERPRETABLE and excluded from (b)/(c).`);
@@ -1157,11 +1002,6 @@ program
     console.log('\n  Reminder: (b) rests on n=1 human-edited piece. Directional, not inferential.');
     console.log('  Raw counts are never compared across collections; ranks and per-100w densities only.');
 
-    // --- The readable comparison -------------------------------------------
-    // Answers a different, narrower question than (a)/(b)/(c) above: does any
-    // SINGLE tell category separate the provenance groups, visible by eye,
-    // without collapsing everything into one composite score. Built entirely
-    // from the already-archived StudyPiece records above — no LLM call.
     console.log(renderComparison(buildComparisonRows(pieces)));
     console.log(
       '\n  Note: findings are stored as per-category COUNTS only, not per-finding text or line',
@@ -1174,7 +1014,6 @@ program
     );
     console.log('  findings inspected directly (a fresh, disclosed API call), not this archive.\n');
 
-    // --- The lever: the actual rubric sent to the model ---------------------
     const { loadRubric } = await import('./lib/llm.js');
     const rubric = await loadRubric('ai-tells');
     console.log(paint('  === RUBRIC — src/rubrics/ai-tells.md (the actual instructions sent to the LLM) ===', DIM));
@@ -1214,12 +1053,6 @@ program
   .action(async (slug: string, opts: { force?: boolean }) => {
     const c = await client();
     const handle = c.workflow.getHandle(workflowIdFor(slug));
-    // The phase gate is resolved HERE, by the caller, and travels in the signal
-    // payload — the same pattern as `skipBuildAudit` in the input, and for the
-    // same reason: the decision ends up in history, so a replay reproduces what
-    // was actually decided rather than what the flag happens to say today. See
-    // the `approve` signal's own docblock for why this one rides on the signal
-    // rather than the input.
     await handle.signal(approveSignal, opts.force === true, ENABLE_PUBLISH_LEG);
     console.log(`  approve signal sent${opts.force ? ' (--force)' : ''}`);
     if (!ENABLE_PUBLISH_LEG) {
@@ -1231,18 +1064,9 @@ program
       slug,
       (s) => TERMINAL.includes(s.state) || s.staleReason !== undefined,
       1000,
-      // The publish leg's verification loop sleeps 90s between attempts and may
-      // legitimately run for ~15 minutes before parking, so the approve poll
-      // cannot use the two-minute budget that sufficed when approve was a
-      // record-and-complete.
       ENABLE_PUBLISH_LEG ? 20 * 60 * 1000 : 2 * 60 * 1000,
     );
     await render(c, slug, state);
-    // The publish is verified against production, and the author's own checkout
-    // is the one thing the flow deliberately never touched (design rule 3). This
-    // is the moment that gap is real and actionable, so it is the moment the
-    // command gets named — not a warning at review time about something that has
-    // not happened yet.
     if (state.state === 'published') {
       console.log(`  Next: \`steward cleanup ${slug}\` to remove the local draft twin and`);
       console.log(`  fast-forward your checkout. It refuses rather than guesses.\n`);
@@ -1280,13 +1104,6 @@ program
 
     const c = await client();
 
-    // Refuse before signalling, and say why.
-    //
-    // The workflow already discards decisions in audit mode, so nothing would be
-    // applied either way — but "signal sent" followed by silence is a terrible
-    // way to learn that. An audit's patches are suggestions about content that
-    // is already live; acting on them is a git operation the human performs,
-    // not something Steward does behind an approve.
     const auditedReport = await findAuditedReport(c, slug);
     if (auditedReport) {
       fail(
@@ -1301,9 +1118,6 @@ program
     await handle.signal(applyPatchesSignal, ids);
     console.log(`  applyPatches signal sent (${ids.join(', ')})`);
 
-    // The apply lands in one of two terminal-for-this-signal states: `stale` on
-    // success, or back to `awaiting_verdict` with a staleReason if the patch
-    // refused to apply. Both set staleReason, so wait for either.
     const state = await pollUntil(
       c,
       slug,
@@ -1321,20 +1135,6 @@ program
     await c.connection.close();
   });
 
-/**
- * Post-publish reconciliation, and the only CLI verb that touches the author's
- * own checkout.
- *
- * Deliberately a verb the human types rather than a step inside the publish
- * workflow: the workflow finishes when production is verified, which may be
- * hours after the approve, and by then the checkout could be on any branch
- * mid-anything. Design rule 3 keeps Steward out of the primary checkout for
- * exactly that reason — so reconciliation is offered, guarded, and invoked, not
- * performed behind the author's back.
- *
- * No Temporal client: the archived report is the only input, and the workflow is
- * usually long gone by the time this runs.
- */
 program
   .command('cleanup')
   .argument('<slug>', SLUG_HELP, parseSlug)
@@ -1397,10 +1197,6 @@ program
         : `      ${result.base} was already at origin's tip (${result.to.slice(0, 8)})`,
     );
 
-    // The checkout has just caught up with the merge, so the post file now says
-    // `draft: false` and its held review has become publishable. This is the one
-    // moment in the routine where that is reliably true, which is why promotion
-    // rides here rather than anywhere in the workflow.
     const { promoted } = await promoteReviews();
     for (const p of promoted) {
       console.log(`      promoted the held review into the dataset: ${p.to}/`);
@@ -1408,15 +1204,6 @@ program
     console.log('');
   });
 
-/**
- * `steward promote-reviews` — the same move, on demand.
- *
- * `cleanup` covers the normal path, but it is a per-slug verb with three guards
- * and a human can reasonably skip it (a draft that was committed rather than
- * left untracked has no twin to reconcile). Without a standalone verb, a review
- * held for a post that shipped months ago would stay held forever with nothing
- * to say so.
- */
 program
   .command('promote-reviews')
   .description('Move held reviews of now-published posts into the committed dataset')
@@ -1451,24 +1238,12 @@ program
     await handle.signal(rereviewSignal);
     console.log('  rereview signal sent');
 
-    // The fan-out passes through `running`; wait for it to start before waiting
-    // for it to finish, otherwise a fast query can catch the pre-signal
-    // `awaiting_verdict` and return the *old* report as if it were the new one.
     await pollUntil(c, slug, (s) => s.state === 'running', 250, 60 * 1000).catch(() => undefined);
     const state = await pollUntil(c, slug, (s) => s.state !== 'running');
     await render(c, slug, state);
     await c.connection.close();
   });
 
-/**
- * `steward up` starts a worker from whatever `node_modules` holds, so it checks
- * the install against `package-lock.json` first. `steward update` makes the same
- * check after its pull (`lib/steward-update.ts`). Neither installs: the CLI runs
- * under tsx, whose `esbuild.exe` child locks a file `npm ci` must delete. A stale
- * install exits with `REINSTALL_EXIT_CODE`, and the shim (`scripts/steward.mjs`)
- * runs `npm ci` and re-runs the verb. When the shim just did, a still-stale
- * install refuses with the reason. The worker's startup guard is the backstop.
- */
 async function requireFreshInstall(): Promise<void> {
   const { readInstallStaleReason } = await import('./lib/install-state.js');
   const { REPO_ROOT } = await import('./config.js');
@@ -1480,21 +1255,15 @@ async function requireFreshInstall(): Promise<void> {
   exitForReinstall(reason);
 }
 
-/** True on the run the shim started right after its own `npm ci`. */
 function installedByShim(): boolean {
   return process.env[INSTALLED_BY_SHIM_ENV] === '1';
 }
 
-/** Prints why, then exits for the shim to run `npm ci` and re-run this verb. */
 function exitForReinstall(reason: string): never {
   console.log(`\n  ${reason}: handing off to the shim for npm ci`);
   process.exit(REINSTALL_EXIT_CODE);
 }
 
-/**
- * Starts the stack and stays up until Ctrl+C or a child dies. The body of `up`,
- * a function so `update` can name the same behaviour without copying it.
- */
 async function serveStack(): Promise<void> {
   const { startStack, printReadyBanner, teardownStack } = await import('./lib/stack.js');
   const stack = await startStack();
@@ -1510,9 +1279,6 @@ async function serveStack(): Promise<void> {
   process.on('SIGINT', onSignal);
   process.on('SIGTERM', onSignal);
 
-  // Either child dying on its own takes the other down with it — a lone
-  // worker with no server, or a server with no worker polling it, is not a
-  // stack worth staying up for.
   stack.server?.once('exit', (code) => {
     if (tearingDown) return;
     tearingDown = true;
@@ -1555,8 +1321,6 @@ program
     const refusal = readOnlyKeyRefusal();
     if (refusal) fail(refusal);
 
-    // Every module the update uses loads **before** the pull. A lazy import after
-    // it would mix the old code already running with the new files on disk.
     const { prepareUpdate, UpdateRefused } = await import('./lib/steward-update.js');
     const { waitUntilNoOrphans, killOrphans } = await import('./lib/stack.js');
     const { run, killTree, tsxCommand } = await import('./lib/proc.js');
@@ -1591,16 +1355,11 @@ program
       throw err;
     }
 
-    // The pull and the stop are done. The shim installs and re-runs this verb,
-    // which finds nothing left to pull or stop and goes on to start the stack.
     if (result.reinstallReason) exitForReinstall(result.reinstallReason);
 
     const head = await runGit(['log', '-1', '--format=%h %s']);
     console.log(`\n  steward now runs ${head.stdout.trim()}\n`);
 
-    // A fresh process starts the stack, so it runs the code that was just pulled.
-    // This one stays as its parent and leaves Ctrl+C to the child, which shares
-    // the console and tears the stack down itself.
     const { binary, args } = tsxCommand('src/cli.ts');
     const child = spawn(binary, [...args, 'up'], {
       cwd: STEWARD_DIR,
@@ -1626,7 +1385,6 @@ program
   .command('docs')
   .description('Re-render the operator docs viewer at steward/docs.html and print its path')
   .action(async () => {
-    // Lazy: the markdown parser is only ever needed by this verb.
     const { generateDocsViewer, DocsUnitError, docsExitCode } = await import('./lib/docs-viewer.js');
     try {
       const result = await generateDocsViewer();
@@ -1637,16 +1395,12 @@ program
       console.log(`  ${outPath}`);
       console.log(`  ${paint('Open it in a browser; it needs no server and no connection.', DIM)}`);
       console.log('');
-      // The viewer is written and the names are printed above. The exit code tells a caller (a
-      // hook, a session) that the index is out of date, which a warning line alone does not.
       if (unlisted.length > 0) {
         console.error(`  Not in the README index: ${unlisted.join(', ')}. Add each page to steward/docs/README.md.`);
         console.error('');
       }
       process.exitCode = docsExitCode(result);
     } catch (err) {
-      // A unit that will not parse is the operator's own typo, and the exit code
-      // is what a caller (or a future pre-commit hook) reads.
       if (err instanceof DocsUnitError) fail(err.message);
       throw err;
     }
@@ -1672,10 +1426,6 @@ program
     if (opts.date && !/^\d{4}-\d{2}-\d{2}$/.test(opts.date)) {
       fail(`--date must be YYYY-MM-DD, got "${opts.date}"`);
     }
-    // Checked here, before the workflow starts, rather than only in
-    // `publishScorecardRun`. The activity's `assertTimelessCommentary` is a hard
-    // block and stays the backstop, but reaching it costs a full ~12-minute
-    // audit first — for a typo the operator can fix in seconds.
     const note = opts.note?.trim();
     if (opts.note !== undefined && !note) {
       fail('--note needs some text.');
@@ -1695,9 +1445,6 @@ program
       : undefined;
 
     const c = await client();
-    // Timestamped, not slug-keyed: unlike a review, a scorecard run has no
-    // natural single-instance identity to collide on, and each run is its own
-    // execution rather than something resumed via signal.
     const workflowId = `steward-scorecard-${new Date().toISOString().replace(/[:.]/g, '-')}`;
 
     console.log(`\n  starting scorecard audit${opts.dryRun ? ' (dry run — will not publish)' : ''}...`);
@@ -1708,14 +1455,7 @@ program
 
     const result = await c.workflow.execute(scorecardAuditWorkflow, {
       workflowId,
-      // The audit queue, not the light one: the scorecard's
-      // activities have no local dependency left, so a manual run is served by
-      // whichever worker is up — the local worker, which registers all three
-      // queues, or the hosted one.
       taskQueue: QUEUE_AUDIT,
-      // Decisions resolved HERE, by the CLI, and frozen into the workflow
-      // input (design rule 3) — the sitemap URL, publish mode, and staleness
-      // threshold are never re-read from config once the workflow starts.
       args: [
         {
           urls,
@@ -1807,14 +1547,7 @@ program
         fail(`Unknown action "${actionArg}". Expected one of: ${SCORECARD_SCHEDULE_ACTIONS.join(', ')}.`);
       }
 
-      // Options that only `create` reads are refused rather than ignored on the
-      // other four verbs: `--at 09:00` typed against `unpause` looks like it
-      // rescheduled something, and silently doing nothing is how an operator
-      // ends up believing a schedule fires at an hour it does not.
       const given = (name: string) => command.getOptionValueSource(name) === 'cli';
-      // Commander keys options camelCase; an operator types the long flag. The
-      // message has to name the flag they typed, or following it verbatim gets
-      // them "unknown option --dryRun".
       const flag = (name: string) =>
         command.options.find((o) => o.attributeName() === name)?.long ?? `--${name}`;
       const createOnly = (['at', 'dryRun', 'maxAgeDays'] as const).filter(given);
@@ -1840,14 +1573,7 @@ program
         options = buildScorecardScheduleOptions({
           at,
           timeZone: STEWARD_TIMEZONE,
-          // The queue the hosted worker polls. A Schedule in Cloud fires whether
-          // or not the PC is on, so its action has to land somewhere a
-          // container can claim it — see `scorecard-schedule.ts`.
           taskQueue: QUEUE_AUDIT,
-          // Resolved HERE and frozen into the Schedule's action, exactly as the
-          // manual verb resolves them into the workflow input (design rule 3) —
-          // a scheduled run must not pick up a config change made months after
-          // the schedule was created.
           input: {
             sitemapUrl: SITEMAP_URL,
             publishMode: opts.dryRun ? ('dry-run' as const) : ('pr' as const),
@@ -1876,11 +1602,6 @@ program
     },
   );
 
-// ---------------------------------------------------------------------------
-// steward finding: the findings gate (findings-loop design, decisions 16 to 19)
-// ---------------------------------------------------------------------------
-
-/** A `--pr` value: a GitHub pull request URL, refused before anything connects. */
 function parsePrOption(value: string): string {
   if (!parsePrUrl(value)) fail(`--pr ${value} is not a GitHub pull request URL.`);
   return value;
@@ -1906,10 +1627,6 @@ function parseFindingSlug(label: string) {
 
 const KEY_HELP = 'finding key, short (MP-187) or full';
 
-/**
- * Commander coercion for every `<key>`: refuses what is neither form, so a key
- * that could traverse never reaches a read. {@link fullKey} resolves the rest.
- */
 function parseKeyArgument(value: string): string {
   const parsed = parseFindingKey(value);
   if (!parsed) {
@@ -1918,15 +1635,10 @@ function parseKeyArgument(value: string): string {
   return parsed!.form === 'short' ? parsed!.keyShort : parsed!.key;
 }
 
-/** The full key a verb acts on, from either form typed (src/lib/finding-key.ts). */
 async function fullKey(site: string, key: string): Promise<string> {
   return (await resolveFindingKey({ repo: ARGUS_REPO, site, key })).key;
 }
 
-/**
- * The verbs' side of {@link sendVerdict}: the same Update the console sends,
- * printed as the verbs always printed it.
- */
 async function sendFindingVerdict(site: string, key: string, status: FindingVerdict['status'], reason: string) {
   const c = await client();
   try {
@@ -1961,10 +1673,6 @@ async function sendFindingVerdict(site: string, key: string, status: FindingVerd
   }
 }
 
-/**
- * A site's fix dispatcher state, or null when none runs or it does not answer:
- * the status line then says so rather than failing the command.
- */
 async function readDispatchState(c: Client, site: string): Promise<DispatchState | null> {
   try {
     return await c.workflow.getHandle(dispatchWorkflowId(site)).query(dispatchStateQuery);
@@ -1973,13 +1681,6 @@ async function readDispatchState(c: Client, site: string): Promise<DispatchState
   }
 }
 
-/**
- * How a finding run's execution stands, from the server and not the state
- * query: the query answers for a closed run too, so the gate's `done` never
- * said whether the run was still waiting. A closed run's result (completed) or
- * failure message (cancelled, failed, terminated, timed out) comes from
- * `result()`, which returns at once for a closed run.
- */
 async function readRunEnd(handle: WorkflowHandle): Promise<{ end: RunEnd; description: Awaited<ReturnType<WorkflowHandle['describe']>> }> {
   const description = await handle.describe();
   const end: RunEnd = { status: description.status.name, closeTime: description.closeTime };
@@ -2012,8 +1713,6 @@ finding
         rows.push(info);
       }
       rows.sort((a, b) => a.startTime.getTime() - b.startTime.getTime());
-      // One dispatcher query per site, not a state query per run: a waiting
-      // run is a waiter in its site's dispatcher.
       const dispatchers = new Map<string, DispatchState | null>();
       for (const row of rows) {
         const site = row.workflowId.split('/')[1];
@@ -2029,12 +1728,10 @@ finding
           timeStyle: 'short',
           hour12: false,
         }).format(row.startTime);
-        // Argus's start puts the index line's status in the memo as `indexStatus`.
         const reopened = row.memo?.indexStatus === 'reopened' ? '  reopened' : '';
         const dispatch = dispatchers.get(row.workflowId.split('/')[1] ?? '');
         const blocker = dispatch ? slotBlocker(dispatch, row.workflowId) : null;
         const slot = blocker ? `  waiting-slot (${blocker.path}, behind ${blocker.key})` : '';
-        // A run parked or waiting past a bound after its fix PR says what it waits for.
         const waitsFor = typeof row.memo?.waitsFor === 'string' ? `\n    ${row.memo.waitsFor}` : '';
         console.log(`  ${row.workflowId}  since ${since}${reopened}${slot}${waitsFor}`);
       }
@@ -2062,23 +1759,16 @@ finding
         if (err instanceof WorkflowNotFoundError) fail(`No workflow ${id}. \`steward finding list\` shows the open ones.`);
         throw err;
       }
-      // The execution's own status leads: the gate's `done` says the verdict is
-      // recorded, not that the run has ended.
       const { end, description } = await readRunEnd(handle);
       const run = runStateLines(end);
-      // A wait that is retrying (a PR still open, a token being rotated) is
-      // visible only to the server: the query state knows the step, not the
-      // attempt or what the last one said.
       const pending = description.raw.pendingActivities ?? [];
       console.log('');
       console.log(`  ${id}`);
       for (const line of run.lines) console.log(`  ${line}`);
-      // A closed run's state is history, not a wait.
       if (run.closed) console.log('  last state:');
       const at = run.closed ? '    ' : '  ';
       const step = stepLine(state);
       if (step) console.log(`${at}${step}`);
-      // Parked at `verdict`: the verdict is held, not written.
       console.log(
         state.status === 'held'
           ? `${at}gate: held (the ${state.verdict?.status ?? 'held'} verdict is not written)`
@@ -2090,8 +1780,6 @@ finding
         const next = nextMeasurementLine(activity);
         if (next) console.log(`${at}${next}`);
       }
-      // The run knows its PR before `writeFindingFix` lands, and that write can
-      // retry for days: while it is pending, the PR is this attempt's.
       const recordingPr = state.step === 'fixing' && state.prUrl && pending.some((a) => a.activityType?.name === 'writeFindingFix');
       if (recordingPr) {
         console.log(`${at}PR: ${state.prUrl}  (open; its record is being written)`);
@@ -2122,12 +1810,10 @@ finding
         console.log(`${at}parked at ${state.parked.stage} since ${state.parked.since} (${state.parked.kind}): ${state.parked.reason}`);
         console.log(`${at}moves it: ${state.parked.moves}`);
         if (state.parked.commentError) console.log(`${at}the PR comment was not posted: ${state.parked.commentError}`);
-        // The fix park: its notice, and what stopped the notice or the daily read.
         if (state.parked.noticeUrl) console.log(`${at}notice: ${state.parked.noticeUrl}`);
         if (state.parked.noticeError) console.log(`${at}the notice was not opened: ${state.parked.noticeError}`);
         if (state.parked.readError) console.log(`${at}the last daily read failed: ${state.parked.readError}`);
       }
-      // The fix child: a person finds and cancels it here.
       if (state.fixWorkflowId && (state.step === 'fixing' || state.step === 'parked' || state.step === 'waiting-fix')) {
         const how = state.step === 'fixing' && !state.fixResult ? '  (running; cancel it to stop the fix)' : '';
         console.log(`${at}fix child: ${state.fixWorkflowId}${how}`);
@@ -2162,8 +1848,6 @@ finding
       const reader = { json: gh, text: ghText };
       const rows: ReportRow[] = [];
       const notes: string[] = [];
-      // Hand verifies: a run left short of its own verify takes its row's
-      // outcome from the one that finished it.
       const verifies: HandVerify[] = [];
       for await (const info of c.workflow.list({
         query: "WorkflowType='verifyFindingWorkflow' AND ExecutionStatus='Completed'",
@@ -2196,7 +1880,6 @@ finding
       if (rows.length === 0) console.log('  No finding run has received a verdict.');
       else console.log(renderFindingReport(rows, { markdown: opts.markdown === true, timeZone: STEWARD_TIMEZONE }));
       console.log('');
-      // Notes go to stderr, so a redirected or pasted table stays a table.
       for (const note of notes) console.error(paint(note, DIM));
     } finally {
       await c.connection.close();
@@ -2320,7 +2003,6 @@ finding
       console.log(`  ${FIX_NEXT_STEP}`);
       console.log(`  ${webUrl}\n`);
 
-      // The run's state is the answer. Ctrl-C here stops the watching, not the fix.
       const elapsed = () => paint(`${Math.round((Date.now() - started) / 1000)}s`.padStart(6), DIM);
       let fixed;
       try {
@@ -2341,7 +2023,6 @@ finding
         return;
       }
       if (fixed.running) {
-        // The child outlived the wait. Say what it waits for, from its pending activity.
         const childId = fixed.running.fixWorkflowId;
         const pending = (await c.workflow.getHandle(childId).describe()).raw.pendingActivities ?? [];
         const names = pending.map((a) => a.activityType?.name ?? '');
@@ -2544,7 +2225,6 @@ credential
     },
   );
 
-/** Opens a URL in the default browser, detached, without waiting for it. */
 async function openInBrowser(url: string): Promise<void> {
   const { spawn } = await import('node:child_process');
   const [command, args] =
@@ -2558,12 +2238,6 @@ async function openInBrowser(url: string): Promise<void> {
   child.unref();
 }
 
-/**
- * Starts a detached `steward console --no-open --port <port>` for `POST /api/restart`. It goes through the
- * shim, so it runs whatever the checkout holds now. Its output goes to `.cache/console-restart.log`, its own
- * file: the cmd redirect that started this process from the launcher holds `console.log` without write
- * sharing, so a second open for append fails with EBUSY on Windows. No log beats no restart.
- */
 function spawnReplacementConsole(port: number): void {
   const cacheDir = path.join(STEWARD_DIR, '.cache');
   fsSync.mkdirSync(cacheDir, { recursive: true });
@@ -2623,7 +2297,6 @@ program
     try {
       server = await startConsoleServer(options);
     } catch (err) {
-      // A replacement started by POST /api/restart reaches the port before the old process has released it.
       let last = err;
       for (let waited = 0; process.env.STEWARD_CONSOLE_REPLACES && (last as NodeJS.ErrnoException).code === 'EADDRINUSE' && waited < 15_000; waited += 250) {
         await new Promise((resolve) => setTimeout(resolve, 250));
@@ -2670,7 +2343,6 @@ program
     [] as string[],
   )
   .action(async (opts: { port?: string; host?: string; allowHost: string[] }) => {
-    // Lazy: the MCP SDK is a large import graph and no other verb needs it.
     const { startMcpHttpServer, MCP_PATH } = await import('./mcp/http.js');
 
     const port = Number(opts.port ?? MCP_PORT);
@@ -2702,9 +2374,6 @@ program
     console.log(`  ${paint('Ctrl-C to stop.', DIM)}`);
     console.log('');
 
-    // The verb is the server: it holds the process open until the operator stops
-    // it, and closes the Temporal connection on the way out so a repeated
-    // start/stop cycle does not leak one per run.
     const stop = async () => {
       await server.close();
       await c.connection.close();
@@ -2715,12 +2384,6 @@ program
     await new Promise(() => {});
   });
 
-/**
- * A failed workflow reaches the CLI as `WorkflowFailedError: Workflow
- * execution failed` with the real reason buried on `.cause` — which told the
- * operator nothing at all. Walk the chain and print the innermost message that
- * says something specific, so a guard that fires actually explains itself.
- */
 function describeCliError(err: unknown): string {
   const GENERIC = ['Workflow execution failed', 'Activity task failed'];
   let current: unknown = err;
@@ -2732,13 +2395,6 @@ function describeCliError(err: unknown): string {
   return best || (err instanceof Error ? err.message : String(err));
 }
 
-/**
- * One verify run, start to result. The input is resolved HERE and frozen into
- * the workflow (design rule 10): the repository, the paths, the origin and the
- * instant the ID is stamped with. A `--root` puts the paths under a scratch
- * copy, and the finding's lifecycle run is then left alone: it belongs to the
- * real finding, not the copy.
- */
 async function verifyOneFinding(
   c: Client,
   site: string,
@@ -2767,7 +2423,6 @@ async function verifyOneFinding(
         console.log(`  ${paint(`${Math.round((Date.now() - started) / 1000)}s`.padStart(5), DIM)}  ${step}`);
       }
     } catch {
-      /* no worker yet, or the workflow just closed: the result says which */
     }
     await Promise.race([result.catch(() => undefined), new Promise((r) => setTimeout(r, 3000))]);
   }
@@ -2836,7 +2491,6 @@ finding
       fail('--root verifies one scratch copy as it stands; give its key, without --all-fixing or --pr.');
     }
     if (opts.reason !== undefined && !opts.reason.trim()) fail('--reason must say something, or be left out.');
-    // The origin is this site's. Another site's would ride in its own config.
     if (opts.site !== FINDINGS_DEFAULT_SITE) {
       fail(`verify knows the production origin of ${FINDINGS_DEFAULT_SITE} only, not ${opts.site}.`);
     }
@@ -2867,11 +2521,8 @@ finding
     try {
       for (const one of keys) {
         try {
-          // A run parked after its fix PR verifies inside itself: a
-          // verify beside it would decide the file without telling the run.
           const parked = !opts.root && !opts.pr ? await parkedRun(c, opts.site, one) : null;
           if (parked) {
-            // Only a park at its verify is a verify; any other names the command that moves it.
             if (parked.parked?.stage !== 'verify') throw new Error(parkedElsewhereLine(one, parked));
             const accepted = await requestResume(c, opts.site, one, new Date().toISOString());
             console.log(`\n  ${one} is parked in ${accepted.workflowId}, so the run verifies it.\n  ${resumedLine(one, accepted)}\n`);
@@ -2881,7 +2532,6 @@ finding
           outcomes.push({ key: one, outcome: (await verifyOneFinding(c, opts.site, one, opts.reason?.trim(), opts.root)).outcome });
         } catch (err) {
           if (!opts.allFixing) throw err;
-          // One finding's failure must not stop the rest of the list.
           const cause = describeCliError(err);
           console.log(`  ${paint('failed', RED)}: ${cause}\n`);
           outcomes.push({ key: one, outcome: `failed: ${cause}` });
@@ -2908,7 +2558,6 @@ fixLog
   .option('--dry-run', 'list what it would draft; write nothing and open nothing', false)
   .option('--only <keys>', 'limit it to these finding keys, comma-separated, short or full (MP-1,MP-2)')
   .action(async (opts: { site: string; dryRun: boolean; only?: string }) => {
-    // The run reads every finding, so it matches either form itself.
     const only = opts.only
       ? new Set(opts.only.split(',').map((k) => k.trim()).filter(Boolean).map(parseKeyArgument))
       : undefined;

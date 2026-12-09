@@ -1,20 +1,3 @@
-/**
- * Address classification for the audit fetcher — the "is this address allowed to
- * be connected to" half of the SSRF guard (hosted-mcp-server card, Security).
- *
- * Pure and network-free on purpose: the ranges are the part of the guard most
- * likely to be wrong, and a table of literal addresses in a unit test is the
- * only way to know they are not. `safe-fetch.ts` owns DNS, redirects and caps
- * and calls in here for the verdict.
- *
- * The rule this module encodes: an auditor that will fetch any URL a stranger
- * hands it is a proxy into whatever network it runs on. Everything that is not
- * a globally-routable unicast address is refused, rather than a denylist of the
- * addresses known to be interesting (169.254.169.254 and friends) — a denylist
- * of interesting targets misses the next interesting target.
- */
-
-/** Why an address was refused; `null` means it is allowed. */
 export type BlockReason = string;
 
 interface Range4 {
@@ -22,10 +5,6 @@ interface Range4 {
   reason: string;
 }
 
-/**
- * IPv4 ranges refused before connecting. Reasons are written to be printed at a
- * human: they end up verbatim in the CLI's refusal message.
- */
 const BLOCKED_V4: Range4[] = [
   { cidr: '0.0.0.0/8', reason: '"this network" (RFC 1122)' },
   { cidr: '10.0.0.0/8', reason: 'private network (RFC 1918)' },
@@ -44,15 +23,11 @@ const BLOCKED_V4: Range4[] = [
   { cidr: '240.0.0.0/4', reason: 'reserved — includes 255.255.255.255 broadcast' },
 ];
 
-/** Dotted-quad to a 32-bit unsigned integer, or `null` if it is not one. */
 export function parseIPv4(ip: string): number | null {
   const parts = ip.split('.');
   if (parts.length !== 4) return null;
   let value = 0;
   for (const part of parts) {
-    // Reject "01", "+1", "0x7f" and friends explicitly. Several historical SSRF
-    // bypasses are exactly this: a parser that accepts an octal or hex octet
-    // where the checker assumed decimal.
     if (!/^(0|[1-9][0-9]{0,2})$/.test(part)) return null;
     const n = Number(part);
     if (n > 255) return null;
@@ -71,17 +46,9 @@ function inCidr4(addr: number, cidr: string): boolean {
   return (addr & mask) >>> 0 === (baseAddr & mask) >>> 0;
 }
 
-/**
- * Expands an IPv6 literal into its eight 16-bit groups, or `null`.
- *
- * Handles `::` compression, an embedded IPv4 tail (`::ffff:1.2.3.4`), and a
- * zone id (`fe80::1%eth0`) — the last of which is stripped rather than parsed,
- * since a scoped address is link-local and refused anyway.
- */
 export function expandIPv6(ip: string): number[] | null {
   let text = ip.split('%')[0];
   if (text.includes('.')) {
-    // An IPv4 tail: convert it to the two trailing hextets and re-parse.
     const lastColon = text.lastIndexOf(':');
     const tail = text.slice(lastColon + 1);
     const v4 = parseIPv4(tail);
@@ -126,14 +93,6 @@ function inCidr6(groups: number[], prefix: string, bits: number): boolean {
   return true;
 }
 
-/**
- * The verdict on one resolved address: a human-readable reason to refuse it, or
- * `null` for "globally routable, go ahead".
- *
- * Anything that does not parse as an address is refused too. A string that
- * reached here and is not an IP means DNS returned something unexpected, and
- * "unrecognised" is not a safe default to connect to.
- */
 export function classifyAddress(ip: string): BlockReason | null {
   const v4 = parseIPv4(ip);
   if (v4 !== null) {
@@ -146,10 +105,6 @@ export function classifyAddress(ip: string): BlockReason | null {
   const groups = expandIPv6(ip);
   if (!groups) return `${ip} is not a recognised IP address`;
 
-  // IPv4-mapped (::ffff:0:0/96) and IPv4-translated (::ffff:0:0:0/96, 64:ff9b::/96)
-  // addresses carry a v4 address inside a v6 one — a documented way to smuggle
-  // 127.0.0.1 past a v6-only check. Unwrap and judge the v4 address on its own
-  // terms, then keep going in case the wrapper itself is also blocked.
   const embedded =
     inCidr6(groups, '::ffff:0:0', 96) || inCidr6(groups, '64:ff9b::', 96)
       ? `${(groups[6] >> 8) & 0xff}.${groups[6] & 0xff}.${(groups[7] >> 8) & 0xff}.${groups[7] & 0xff}`
@@ -160,18 +115,10 @@ export function classifyAddress(ip: string): BlockReason | null {
     return null;
   }
 
-  // **Allowlist, not denylist** — the same rule the IPv4 half follows in spirit,
-  // and now in fact for v6 too. Global unicast is 2000::/3 and everything else
-  // (loopback, unspecified, ULA fc00::/7, link-local fe80::/10, multicast
-  // ff00::/8, the discard prefix, and every range IANA has not handed out yet)
-  // falls outside it. Listing the blocked prefixes instead, which is what this
-  // did first, quietly allowed anything IANA assigns next.
   if (!inCidr6(groups, '2000::', 3)) {
     return `${ip} is outside 2000::/3 — not a global unicast address`;
   }
 
-  // The carve-outs *inside* global unicast: ranges that are routable in form
-  // but are not somebody's website.
   const specialInsideGlobal: Array<[string, number, string]> = [
     ['2001::', 32, 'Teredo tunnelling (RFC 4380) — reaches whatever is behind the tunnel'],
     ['2001:2::', 48, 'benchmarking range (RFC 5180)'],

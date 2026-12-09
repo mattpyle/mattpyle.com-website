@@ -1,135 +1,47 @@
-/**
- * The generic credential-rotation runner behind `steward credential rotate
- * <name>`: it takes one credential through issue, store, push, env, wait, verify
- * and retire. It names nothing of Steward's: a credential is a row
- * ({@link CredentialSpec}) and the place it lives is a {@link RotateTarget}, both
- * supplied by `credentials.ts`, so the same runner can rotate another repository's
- * keys later.
- *
- * ## Why one command
- *
- * A rotation copies one new value into several systems by hand, and the copy
- * most likely to be missed (the second one, on the host) is the one that stops
- * the service. The command does every copy, reads the service's ready line after
- * the redeploy, proves the new value works, and only then offers to delete the
- * old key.
- *
- * ## Where it runs
- *
- * On Matt's machine only. `tcld login` and the 1Password approval are
- * interactive, and no hosted path exists. This file decides; every call that
- * leaves the process (`tcld`, `op`, `railway`, the GraphQL endpoint, fetch, the
- * file system, the prompt, the verify function) goes through {@link RotateDeps},
- * so the tests run each step against fakes. `credential-rotate-deps.ts` wires the
- * real calls.
- *
- * ## The steps
- *
- * 1. `issue`: `tcld apikey create` for a credential whose issuer has an API, or
- *    a pasted value from a hidden prompt when `tcld` is absent or the issuer has
- *    no API (healthchecks.io).
- * 2. `store`: the value, the expiry and the issuer's key id go into the
- *    credential's 1Password item, and the command reads the item back.
- * 3. `push`: `railway variable set` over stdin. The redeploy is the point, so
- *    the call does not skip it.
- * 4. `env`: one line of the credential's `.env` file is rewritten in place.
- * 5. `wait`: the new Railway deployment, then its log for the ready line.
- * 6. `verify`: the thing the ready line cannot say, that the value works. The
- *    row names a verify function; the caller supplies it.
- * 7. `retire`: the old key is deleted at the issuer, after Matt confirms.
- *
- * ## Secrets
- *
- * A secret never appears in argv or a log line. It reaches `op` and `railway`
- * over stdin, and every message the command prints passes through
- * {@link redactSecrets}. After `store` the command holds the value only for the
- * length of one step and reads it back from 1Password the next time it needs it.
- *
- * ## Resume
- *
- * Each completed step is written to a state file in the `.cache/` folder beside
- * the `.env` file (gitignored). The file holds key ids, a deployment id and
- * dates, and never a secret value. The command stops at the first failure, says
- * what remains, and a rerun skips the completed steps. One gap cannot resume: a
- * key issued but not yet stored. The state records that key's id as an orphan,
- * and the rerun offers to delete it.
- */
-
 export const ROTATE_STEPS = ['issue', 'store', 'push', 'env', 'wait', 'verify', 'retire'] as const;
 export type RotateStep = (typeof ROTATE_STEPS)[number];
 
-/** Where a credential lives: the host service that reads it and the vault that holds it. */
 export interface RotateTarget {
-  /** The Railway project the CLI must be linked to. A different link stops the run. */
   railwayProject: string;
   railwayService: string;
   railwayEnvironment: string;
-  /** The 1Password vault that holds one item per variable. */
   opVault: string;
-  /** The text of the service's ready log line, which carries the facts the row checks. */
   readyMarker: string;
 }
 
 export interface CredentialSpec {
-  /** The name on the command line. */
   name: string;
-  /** The variable in the `.env` file. */
   envVar: string;
-  /** The 1Password item title. */
   opItem: string;
-  /** The variable on the Railway service. */
   railwayVariable: string;
-  /** Who issues it. `tcld` has an API; `manual` is a console with none. */
   issuer: 'tcld' | 'manual';
-  /** For `tcld`: the name of the service account that owns the key. */
   serviceAccount?: string;
-  /** For `tcld`: the key's display name in Cloud. */
   keyDisplayName?: string;
-  /** What the person pastes, in the prompt text. */
   pasteLabel: string;
-  /** The Cloud or console steps printed when the command takes a pasted value. */
   manualSteps: string[];
-  /** Whether the credential has an expiry date that 1Password tracks. */
   dated: boolean;
-  /** The key of the verify function the caller supplies in {@link RotateDeps.verifiers}. */
   verify: string;
-  /** The plan line for the verify step, after "verify: ". */
   verifyPlan: string;
-  /** The log line when verify passes. */
   verifyDone: string;
-  /** The ready-line field and value that say the service holds the variable. */
   readyField: string;
   readyValue: string;
-  /** A shape check on a pasted value. Returns a complaint, or null when it is fine. */
   checkValue(value: string): string | null;
 }
 
-/* ------------------------------------------------------------------ */
-/* State                                                                */
-/* ------------------------------------------------------------------ */
-
-/** Everything a rerun needs, and no secret. */
 export interface RotateState {
   version: 1;
   credential: string;
   startedAt: string;
   done: RotateStep[];
   duration: string;
-  /** The new key's id at the issuer, when known. */
   newKeyId?: string;
-  /** The key being replaced, read from the item's `key_id` field before the store. */
   oldKeyId?: string;
-  /** A key issued but not yet stored. The rerun offers to delete it. */
   orphanKeyId?: string;
-  /** Orphans this command deleted. The item may still name one as its `key_id`, and it is not the old key. */
   deletedKeyIds?: string[];
-  /** YYYY-MM-DD. */
   expires?: string;
-  /** The latest Railway deployment before the push. */
   priorDeploymentId?: string;
   pushedAt?: string;
   deploymentId?: string;
-  /** Set when retire ended without a delete, with the reason. */
   retireNote?: string;
 }
 
@@ -154,7 +66,6 @@ export interface TcldListedKey {
   name?: string;
   expires?: string;
   disabled?: boolean;
-  /** When the issuer created it, RFC 3339. */
   created?: string;
 }
 
@@ -168,7 +79,6 @@ export interface RotateDeps {
   now(): Date;
   sleep(ms: number): Promise<void>;
   log(line: string): void;
-  /** Today in the operator's zone, YYYY-MM-DD, plus the given days. */
   isoDatePlus(from: Date, days: number): string;
   prompt: {
     secret(label: string): Promise<string>;
@@ -180,56 +90,39 @@ export interface RotateDeps {
     save(name: string, state: RotateState): Promise<void>;
     clear(name: string): Promise<void>;
   };
-  /** Pure file-system checks, safe in a dry run. */
   hasTcld(): boolean;
-  /** Checks the tools, the Railway link and the env file. Returns what is wrong. */
   preflight(): Promise<string[]>;
   tcld: {
     resolveServiceAccount(name: string): Promise<string>;
     createKey(args: { serviceAccountId: string; name: string; description: string; duration: string }): Promise<TcldKey>;
     listKeys(serviceAccountId: string): Promise<TcldListedKey[]>;
-    /** Asks the issuer to delete the key. Returns the request state it answered, for example `Pending`. */
     deleteKey(keyId: string): Promise<string | undefined>;
   };
   op: {
     readItem(item: string): Promise<OpItem>;
-    /** Edits the item from a JSON template piped over stdin. */
     editItem(item: string, template: { fields: Array<Record<string, unknown>> }): Promise<void>;
   };
   railway: {
     latestDeploymentId(): Promise<string | null>;
-    /** Sets the variable over stdin, with a redeploy. */
     setVariable(name: string, value: string): Promise<void>;
     deployments(): Promise<RailwayDeployment[]>;
     logs(deploymentId: string): Promise<string[]>;
   };
   env: {
     path: string;
-    /**
-     * Writes the line, or returns 'kept-reference' without writing when the line is a
-     * 1Password reference: the item is the local copy then, and the push step already updated it.
-     */
     setLine(key: string, value: string): Promise<void | 'kept-reference'>;
   };
-  /**
-   * The verify functions, by the key a row names in `verify`. One takes the new
-   * value, returns when it works and throws when it does not.
-   */
   verifiers: Record<string, (value: string) => Promise<void>>;
 }
 
 export interface RotateOptions {
   duration: string;
   dryRun: boolean;
-  /** The new value is already in 1Password: skip issue and store. */
   fromOp: boolean;
-  /** Discard a stored state and start again. */
   restart: boolean;
-  /** Overrides the service account lookup by name. */
   serviceAccountId?: string;
 }
 
-/** Timings. A test passes small ones. */
 export interface RotateTimings {
   deployPollMs: number;
   deployTimeoutMs: number;
@@ -237,7 +130,6 @@ export interface RotateTimings {
   verifyTimeoutMs: number;
   verifyFirstDelayMs: number;
   verifyMaxDelayMs: number;
-  /** How long retire watches for the deleted key to leave the issuer's list, and how often it looks. */
   deleteTimeoutMs: number;
   deletePollMs: number;
 }
@@ -252,7 +144,6 @@ export const DEFAULT_TIMINGS: RotateTimings = {
   deletePollMs: 5_000,
 };
 
-/** Thrown at the first failure. The CLI prints it and exits 1. */
 export class RotateStopped extends Error {
   readonly name = 'RotateStopped';
   constructor(
@@ -269,20 +160,13 @@ export interface RotateResult {
   deploymentId?: string;
   newKeyId?: string;
   expires?: string;
-  /** Bookkeeping that did not land, for Matt to fix by hand. The value itself is stored. */
   warnings: string[];
-  /** What retire did: deleted, left to Matt, declined, or not applicable. */
   retire: 'deleted' | 'manual' | 'declined' | 'not-applicable' | 'pending';
   remaining: RotateStep[];
 }
 
-/* ------------------------------------------------------------------ */
-/* Pure helpers                                                         */
-/* ------------------------------------------------------------------ */
-
 const DURATION_PATTERN = /^(\d+(\.\d+)?[ywdh])+$/;
 
-/** `90d`, `4d12h` and `1.5y` as whole days, rounded up. Null for anything else. */
 export function durationDays(duration: string): number | null {
   if (!DURATION_PATTERN.test(duration)) return null;
   let hours = 0;
@@ -293,7 +177,6 @@ export function durationDays(duration: string): number | null {
   return Math.ceil(hours / 24);
 }
 
-/** Replaces every secret in `text` with a marker, longest first. */
 export function redactSecrets(text: string, secrets: readonly string[]): string {
   let out = text;
   for (const secret of [...secrets].filter((s) => s.length >= 6).sort((a, b) => b.length - a.length)) {
@@ -304,17 +187,10 @@ export function redactSecrets(text: string, secrets: readonly string[]): string 
 
 const isValueName = (name: string): boolean => name.toLowerCase() === 'credential' || name.toLowerCase() === 'password';
 
-/** A field named `credential` or `password` by id (the built-in slot) or by label (a custom field). */
 function isValueField(f: OpField): boolean {
   return isValueName(f.id) || isValueName(f.label);
 }
 
-/**
- * The 1Password field that holds the value: a field named `credential` or `password`
- * by id or by label, or else the one concealed field. When an empty built-in slot sits
- * beside a filled custom field, the field with a value wins, so the empty slot is never
- * the one read or written.
- */
 export function pickValueField(item: OpItem): OpField | null {
   const named = item.fields.filter(isValueField);
   if (named.length > 0) return named.find((f) => f.value) ?? named[0];
@@ -322,32 +198,17 @@ export function pickValueField(item: OpItem): OpField | null {
   return concealed.length === 1 ? concealed[0] : null;
 }
 
-/**
- * A field by its label or its id, case-insensitive. 1Password's built-in fields
- * (`expires` on an API credential) have an id and no label, and a field Matt added
- * has a label and a random id, so either may name the one wanted.
- */
 export function fieldByLabel(item: OpItem, name: string): OpField | undefined {
   const wanted = name.toLowerCase();
   return item.fields.find((f) => f.label.toLowerCase() === wanted || f.id.toLowerCase() === wanted);
 }
 
-/**
- * Every value in the item that must never reach a log: concealed fields, and the
- * `credential` or `password` field whatever its type (an API credential item holds
- * its key in a plain STRING field).
- */
 export function secretValues(item: OpItem): string[] {
   return item.fields
     .filter((f) => f.value && (f.type === 'CONCEALED' || isValueField(f)))
     .map((f) => f.value!);
 }
 
-/**
- * The expiry in the form the item already uses: epoch seconds when the existing
- * value is a long run of digits, otherwise an ISO date. The store step reads the
- * item back, so a form the vault rejects fails there, not silently.
- */
 export function expiresValueFor(existing: OpField | undefined, isoDate: string): string {
   if (existing?.value && /^\d{9,}$/.test(existing.value)) {
     return String(Math.floor(Date.parse(`${isoDate}T12:00:00Z`) / 1000));
@@ -355,7 +216,6 @@ export function expiresValueFor(existing: OpField | undefined, isoDate: string):
   return isoDate;
 }
 
-/** Reads an item's expiry back to YYYY-MM-DD, whichever form the vault stored. */
 export function expiresAsIso(value: string | undefined): string | null {
   if (!value) return null;
   if (/^\d{9,}$/.test(value)) return new Date(Number(value) * 1000).toISOString().slice(0, 10);
@@ -363,10 +223,6 @@ export function expiresAsIso(value: string | undefined): string | null {
   return m ? m[1] : null;
 }
 
-/**
- * The JSON template `op item edit` takes on stdin. Fields are named by id when
- * the item has them and by label when it does not (1Password then creates one).
- */
 export function buildTemplate(args: {
   item: OpItem;
   valueField: OpField;
@@ -374,17 +230,12 @@ export function buildTemplate(args: {
   keyId?: string;
   expires?: string;
 }): { fields: Array<Record<string, unknown>> } {
-  // A template entry for an existing field replaces that field, so it restates the label and the
-  // type. An entry with only an id and a value would clear the label (a live run lost
-  // the label of `key_id` that way, and the next lookup by label found nothing).
   const keep = (existing: OpField, type: string, value: string): Record<string, unknown> => ({
     id: existing.id,
     ...(existing.label ? { label: existing.label } : {}),
     type,
     value,
   });
-  // CONCEALED, so the value is masked in the app and in `op item get`. An item made before this
-  // rotation may hold the key in a plain STRING field; the write converts it.
   const fields: Array<Record<string, unknown>> = [keep(args.valueField, 'CONCEALED', args.value)];
   if (args.expires) {
     const existing = fieldByLabel(args.item, 'expires');
@@ -398,18 +249,12 @@ export function buildTemplate(args: {
   return { fields };
 }
 
-/** The ready-line check. The hosted worker logs JSON; a terminal logs `field: value`. */
 export function readyLineSays(line: string, field: string, value: string): boolean {
   return new RegExp(`${field}"?\\s*[:=]\\s*"?${value}\\b`).test(line);
 }
 
 const FAILED_DEPLOYMENT = new Set(['FAILED', 'CRASHED', 'REMOVED', 'SKIPPED']);
 
-/* ------------------------------------------------------------------ */
-/* The command                                                          */
-/* ------------------------------------------------------------------ */
-
-/** The plan, one line per step, for `--dry-run`. Makes no call. */
 export function describePlan(
   spec: CredentialSpec,
   target: RotateTarget,
@@ -499,7 +344,6 @@ export async function rotateCredential(
     say('store', `WARNING: ${text}`);
   };
 
-  // An earlier run issued a key and died before it stored the value.
   if (st.orphanKeyId && !isDone('store')) {
     deps.log(`An earlier run issued key ${st.orphanKeyId} and did not store it. Nothing holds its value.`);
     if (spec.issuer === 'tcld' && hasTcld) {
@@ -520,7 +364,6 @@ export async function rotateCredential(
     }
   }
 
-  // 1 and 2: issue and store, which resume as one unit.
   if (!isDone('store')) {
     let value: string | null = null;
     let keyId: string | undefined;
@@ -548,8 +391,6 @@ export async function rotateCredential(
         await deps.state.save(spec.name, st);
         say('issue', `issued key ${keyId}, expires ${expires}`);
       } catch (err) {
-        // tcld may have created a key whose secret this run never saw (an output it could not read).
-        // Record any key made since this step began, so the rerun offers to delete it.
         if (saId) {
           try {
             const made = (await deps.tcld.listKeys(saId))
@@ -561,7 +402,6 @@ export async function rotateCredential(
               say('issue', `key ${made[0].id} was created and its value was not captured; the rerun offers to delete it`);
             }
           } catch {
-            /* The original error is the one to report. */
           }
         }
         stop('issue', err);
@@ -613,8 +453,6 @@ export async function rotateCredential(
       } catch (err) {
         stop('store', err);
       }
-      // The value is safe in 1Password from here. The key is no longer an orphan, and the step is done
-      // before the bookkeeping fields are checked: a wrong date is a warning for Matt, not a reason to stop.
       st.newKeyId = keyId;
       st.expires = expires;
       st.orphanKeyId = undefined;
@@ -644,7 +482,6 @@ export async function rotateCredential(
     say('store', 'already done');
   }
 
-  /** The stored value, read from 1Password for the step that needs it. */
   const stored = async (step: RotateStep): Promise<string> => {
     try {
       const field = pickValueField(await deps.op.readItem(spec.opItem));
@@ -656,7 +493,6 @@ export async function rotateCredential(
     }
   };
 
-  // 3: push
   if (!isDone('push')) {
     const value = await stored('push');
     try {
@@ -673,7 +509,6 @@ export async function rotateCredential(
     say('push', 'already done');
   }
 
-  // 4: env
   if (!isDone('env')) {
     const value = await stored('env');
     let kept = false;
@@ -693,7 +528,6 @@ export async function rotateCredential(
     say('env', 'already done');
   }
 
-  // 5: wait for the redeploy, then the ready line
   if (!isDone('wait')) {
     try {
       const t0 = Date.now();
@@ -735,7 +569,6 @@ export async function rotateCredential(
     say('wait', `already done: deployment ${st.deploymentId ?? 'unknown'}`);
   }
 
-  // 6: verify
   if (!isDone('verify')) {
     const value = await stored('verify');
     try {
@@ -748,7 +581,6 @@ export async function rotateCredential(
           await verifier(value);
           break;
         } catch (err) {
-          // A new key answers Access Denied for its first seconds.
           if (Date.now() - t0 + delay > timings.verifyTimeoutMs) throw err;
           say('verify', `not yet (${(err instanceof Error ? err.message : String(err)).slice(0, 120)}); retrying in ${Math.round(delay / 1000)}s`);
           await deps.sleep(delay);
@@ -764,7 +596,6 @@ export async function rotateCredential(
     say('verify', 'already done');
   }
 
-  // 7: retire
   if (!isDone('retire')) {
     if (spec.issuer !== 'tcld') {
       retire = 'not-applicable';
@@ -805,8 +636,6 @@ export async function rotateCredential(
           if (await deps.prompt.confirm(`Delete the old key ${oldId} at Temporal Cloud?`)) {
             const requested = await deps.tcld.deleteKey(oldId);
             retire = 'deleted';
-            // The issuer answers at once with a pending request and finishes within seconds. The
-            // delete is asked for and cannot be undone, so retire is done from here; the poll only reports.
             say('retire', `delete requested for old key ${oldId}${requested ? ` (issuer state: ${requested})` : ''}`);
             await finish('retire');
             try {

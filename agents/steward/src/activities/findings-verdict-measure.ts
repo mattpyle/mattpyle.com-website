@@ -11,14 +11,6 @@ import {
   type Verification,
 } from '../lib/findings.js';
 
-/**
- * The write of a finding's measurement at its approved verdict.
- *
- * Like the other findings activities it is a GitHub API call against the
- * findings repository and opens no local file, so the hosted worker registers
- * it on `steward-findings`.
- */
-
 const BRANCH = 'main';
 
 export interface WriteFindingVerdictMeasureInput {
@@ -27,40 +19,20 @@ export interface WriteFindingVerdictMeasureInput {
   findingPath: string;
   indexPath: string;
   measure: VerdictMeasure;
-  /** Set when every check passed: the finding is resolved in the same commit. */
   verification?: Verification;
 }
 
 export interface WriteFindingVerdictMeasureResult {
-  /** Null when the files already held this result. */
   commitSha: string | null;
 }
 
-/**
- * One commit on `main`. It always writes the `## Measured at the verdict`
- * section. With `verification` it also resolves the finding: `status:
- * resolved`, `resolved_run`, the `## Verification` section and the INDEX.md
- * line, as the recheck does.
- *
- * The file must read `approved` with no `resolved_run`. A file that already
- * holds this run's section (and, when resolving, reads `resolved`) is the
- * retry case and writes nothing. Any other state means a person or another run
- * moved the finding while the checks ran, and the write refuses with
- * `FindingMoved`. A branch that moved between the read and the commit is
- * retried by the activity's retry policy.
- */
 export async function writeFindingVerdictMeasure(input: WriteFindingVerdictMeasureInput): Promise<WriteFindingVerdictMeasureResult> {
   const { findingPath, indexPath, measure, verification } = input;
-  // The head first, then the files at the branch: a commit that moved the
-  // branch in between makes the files newer than `head`, and the fast-forward
-  // then refuses, so the retry builds on the new head.
   const head = await branchSha(BRANCH, input.repo);
   const finding = await readRepoFile(findingPath, BRANCH, input.repo);
   if (!finding) throw ApplicationFailure.nonRetryable(`${findingPath} is not in ${input.repo} at ${BRANCH}.`, 'FindingMissing');
   const before = (parseFrontmatter(finding.text).data ?? {}) as Record<string, unknown>;
 
-  // The exact section, time included: a later run on the same finding has the
-  // same workflow ID, so the ID alone would read its first approval as a retry.
   const written = finding.text.replace(/\r\n/g, '\n').includes(buildVerdictMeasureSection(measure));
   const retry = written && (verification ? before.status === 'resolved' : before.status === 'approved');
   if (retry) return { commitSha: null };

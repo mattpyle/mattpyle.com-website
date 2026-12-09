@@ -1,17 +1,6 @@
 import { Marked, type Tokens } from 'marked';
 import { escapeHtml } from '../lib/html.js';
 
-/**
- * A finding's markdown as HTML the console client can place with `innerHTML`.
- *
- * Argus writes the files and the evidence in them comes from pages it visited,
- * so the text is not trusted. Raw HTML in the markdown is escaped to text,
- * never passed through; a link keeps only an http, https or mailto target and
- * opens in a new tab; an image becomes a link to its source. Nothing here
- * emits a script, a style or an event attribute.
- */
-
-/** The target when it is safe to link, else null. A relative path is not linkable from a loopback page. */
 function safeHref(href: string | null | undefined): string | null {
   if (!href) return null;
   const trimmed = href.trim();
@@ -42,16 +31,10 @@ export function renderFindingMarkdown(markdown: string): string {
 }
 
 export interface FindingSection {
-  /** The H2 heading's text. */
   heading: string;
   html: string;
 }
 
-/**
- * The body below the H1 as one HTML string, and the H2 sections in file order,
- * each rendered alone. Text between the H1 and the first H2 belongs to no
- * section. A heading inside a fenced code block does not start a section.
- */
 export function renderFindingBody(body: string): { body: string; sections: FindingSection[] } {
   const lines = body.split(/\r?\n/);
   const sections: { heading: string; lines: string[] }[] = [];
