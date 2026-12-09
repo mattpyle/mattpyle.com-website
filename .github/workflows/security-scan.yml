@@ -141,46 +141,6 @@ jobs:
 
           exit "$status"
 
-      # Scheduled and manual runs only. On a PR this would be noise: the counts
-      # move when Dependabot opens a PR, not when Matt edits a post.
-      #
-      # Never fails, whatever it finds. The 2026-08 audit established a standing
-      # advisory count with nothing in the production request path (the Steward
-      # chain, and path-to-regexp under @astrojs/vercel), so a job that failed on
-      # a non-zero count would be red every month by default and would stop being
-      # read. The number in the summary is the signal: watch it move.
-      #
-      # No `npm ci` first — `npm audit` resolves against package-lock.json alone,
-      # so this step installs nothing and runs no lifecycle scripts.
-      - name: Dependency audit (advisory, never fails)
-        if: ${{ always() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}
-        run: |
-          set -uo pipefail
-          # Same reason as the step above: `npm audit` exits non-zero whenever
-          # it finds anything, and this step must never fail.
-          set +e
-          npm audit --json > "${RUNNER_TEMP}/npm-audit.json"
-
-          {
-            echo "## npm audit"
-            echo
-            if jq -e '.metadata.vulnerabilities' "${RUNNER_TEMP}/npm-audit.json" > /dev/null 2>&1; then
-              echo "| Severity | Count |"
-              echo "|---|---|"
-              jq -r '.metadata.vulnerabilities | to_entries[] | "| \(.key) | \(.value) |"' \
-                "${RUNNER_TEMP}/npm-audit.json"
-              echo
-              echo "Advisory. Compare against the standing count in \`docs/reference/security-audit-2026-08.md\`; a jump is the thing to look at, and Dependabot files the individual advisories."
-            else
-              echo "\`npm audit\` produced no parseable summary. Output head:"
-              echo
-              echo '```'
-              head -c 2000 "${RUNNER_TEMP}/npm-audit.json"
-              echo
-              echo '```'
-            fi
-          } | tee -a "$GITHUB_STEP_SUMMARY"
-
   # The other half of the leak problem on a public repo. Push protection and
   # gitleaks both look for secret-shaped strings; the private prose here (the
   # vault, the steward docs, the security audit, every handoff) is kept out of
