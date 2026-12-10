@@ -26,7 +26,7 @@ import {
   decideStart,
   drainOnStop,
   gateCounts,
-  queueHasPollers,
+  queuePollers,
   readinessHold,
   serveOrRefuse,
   startReadinessListener,
@@ -127,7 +127,7 @@ async function main() {
   const hold = readinessHold(process.env);
   const readiness = new Readiness(mode);
   const listener = await startReadinessListener(process.env, readiness);
-  drainOnStop(readiness);
+  const stopDrainOnStop = drainOnStop(readiness);
   if (hold.set) log.warn({ variable: READINESS_HOLD_ENV, matches: hold.matches, reason: hold.reason }, 'readiness hold');
   const lighthouse = assertLighthouseMatchesLock(REPO_ROOT);
   let githubApp = 'none (public role)';
@@ -196,7 +196,7 @@ async function main() {
     refusal: {
       readiness,
       queue: ownQueue,
-      otherPollers: () => queueHasPollers(connection.workflowService, NAMESPACE, ownQueue),
+      otherPollers: () => queuePollers(connection.workflowService, NAMESPACE, ownQueue),
       close: listener.close,
     },
     startWorkers: async () => {
@@ -270,6 +270,8 @@ async function main() {
     { queues: queues() },
     'steward hosted worker drained and stopped',
   );
+  stopDrainOnStop();
+  await listener.close();
   process.exit(0);
 }
 

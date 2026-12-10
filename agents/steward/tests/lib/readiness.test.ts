@@ -14,7 +14,7 @@ import {
   decideStart,
   gateCounts,
   holdRefusal,
-  queueHasPollers,
+  queuePollers,
   readinessHold,
   serveOrRefuse,
   startReadinessListener,
@@ -215,6 +215,19 @@ test('a refusal answers 503 with state, mode, reason, counts and the bundle hash
     assert.equal(answer.body.mode, 'enforce');
     assert.equal((answer.body.counts as { failures: number }).failures, 1);
     assert.doesNotMatch(JSON.stringify(answer.body), /wf-1|run-1|TMPRL1100/);
+    assert.equal(answer.body.reason, 'new-failure: a running run would fail on this bundle');
+
+    const missing = decideStart({
+      mode: 'enforce',
+      hold: { set: false },
+      bundleFallback: true,
+      bundleReason: '/app/agents/steward/.workflow-bundles/default.js could not be read: ENOENT: no such file or directory',
+      gate: ran(),
+    });
+    readiness.record(missing, gateCounts(ran()), 'f00d');
+    const missingAnswer = await get(listener.port!);
+    assert.equal(missingAnswer.body.reason, 'missing-bundle: the image has no readable workflow bundle file');
+    assert.doesNotMatch(JSON.stringify(missingAnswer.body), /\/app|ENOENT/);
   } finally {
     await listener.close();
   }
@@ -230,12 +243,13 @@ function refusalHarness(polled: (call: number) => boolean | Promise<boolean>) {
   const pings: string[] = [];
   let startedWorkers = 0;
   const decision: StartDecision = { action: 'refuse', rule: 'new-failure', reason: '1 running run(s) would fail on this bundle' };
+  readiness.record(decision, gateCounts(ran(NEW_FAILURE)), 'f00d');
   const result = serveOrRefuse({
     decision,
     refusal: {
       readiness,
       queue: 'steward-findings',
-      otherPollers: async () => polled(++calls),
+      otherPollers: async () => ((await polled(++calls)) ? { workflow: 1, activity: 0 } : { workflow: 0, activity: 0 }),
       fallbackMs: 100,
       recheckMs: 50,
       signals,
@@ -262,19 +276,31 @@ function refusalHarness(polled: (call: number) => boolean | Promise<boolean>) {
 }
 
 test('a refusal answers 503, does not exit, stays refused while another worker polls, and serves after the fallback window', async () => {
-  const harness = refusalHarness((call) => call < 3);
+  const harness = refusalHarness((call) => ![3, 5, 6].includes(call));
   await sleep(60);
   assert.equal(harness.readiness.state, 'refused');
   assert.equal(harness.readiness.answer().status, 503);
   assert.equal(harness.started(), 0);
   const { refusedMs } = await harness.result;
-  assert.equal(harness.calls(), 3);
+  assert.equal(harness.calls(), 6);
   assert.ok((refusedMs ?? 0) >= 100);
   assert.equal(harness.started(), 1);
   assert.deepEqual(harness.exits, []);
   assert.equal(harness.readiness.answer().status, 200);
+  assert.equal(harness.readiness.answer().body.reason, 'new-failure: refused, then served because no other worker polled the queue');
   assert.match(harness.pings[0] ?? '', /^replay gate: refusing to serve: /);
   assert.match(harness.pings[1] ?? '', /^replay gate: refused for \d+ min with no other worker on steward-findings; serving anyway: /);
+});
+
+test('one empty poller read followed by a listed poller keeps the container refused', async () => {
+  const harness = refusalHarness((call) => call !== 2);
+  await sleep(400);
+  assert.ok(harness.calls() >= 5);
+  assert.equal(harness.started(), 0);
+  assert.equal(harness.readiness.state, 'refused');
+  harness.signals.emit('SIGTERM', 'SIGTERM');
+  await sleep(20);
+  assert.deepEqual(harness.exits, [0]);
 });
 
 test('after the fallback, a stop signal no longer exits the process: the refusal\'s handlers are gone', async () => {
@@ -305,7 +331,7 @@ test('a stop signal during a refusal exits 0, clears the fallback, and no worker
   harness.signals.emit('SIGTERM', 'SIGTERM');
   await sleep(300);
   assert.deepEqual(harness.exits, [0]);
-  assert.equal(harness.calls(), 0);
+  assert.equal(harness.calls(), 1);
   assert.equal(harness.started(), 0);
   assert.equal(harness.readiness.state, 'draining');
   assert.equal(harness.readiness.answer().status, 503);
@@ -318,7 +344,7 @@ test('a stop signal before the refusal exits 0 at once', async () => {
   void holdRefusal({
     readiness,
     queue: 'steward-findings',
-    otherPollers: async () => false,
+    otherPollers: async () => ({ workflow: 0, activity: 0 }),
     fallbackMs: 50,
     signals: new EventEmitter(),
     exit: (code) => exits.push(code),
@@ -337,7 +363,7 @@ test('a stop signal during the start of a serving worker exits 0 and creates no 
   let startedWorkers = 0;
   void serveOrRefuse({
     decision: { action: 'serve', rule: 'verified', reason: 'verified' },
-    refusal: { readiness, queue: 'steward-findings', otherPollers: async () => false, signals, exit: (code) => exits.push(code) },
+    refusal: { readiness, queue: 'steward-findings', otherPollers: async () => ({ workflow: 0, activity: 0 }), signals, exit: (code) => exits.push(code) },
     startWorkers: async () => {
       startedWorkers++;
       return [fakeWorker('RUNNING')];
@@ -359,15 +385,15 @@ test('the poller check reads both task-queue types of the own queue, and any lis
       return { pollers: pollers[request.taskQueueType] ?? [] };
     },
   });
-  assert.equal(await queueHasPollers(describer({}), 'ns', 'steward-findings'), false);
+  assert.deepEqual(await queuePollers(describer({}), 'ns', 'steward-findings'), { workflow: 0, activity: 0 });
   assert.deepEqual(calls, [TASK_QUEUE_TYPE_WORKFLOW, TASK_QUEUE_TYPE_ACTIVITY]);
-  assert.equal(await queueHasPollers(describer({ [TASK_QUEUE_TYPE_WORKFLOW]: [{ identity: 'old' }] }), 'ns', 'steward-findings'), true);
-  assert.equal(await queueHasPollers(describer({ [TASK_QUEUE_TYPE_ACTIVITY]: [{ identity: 'old' }] }), 'ns', 'steward-findings'), true);
+  const listed = describer({ [TASK_QUEUE_TYPE_WORKFLOW]: [{ identity: 'a' }, { identity: 'b' }], [TASK_QUEUE_TYPE_ACTIVITY]: [{ identity: 'a' }] });
+  assert.deepEqual(await queuePollers(listed, 'ns', 'steward-findings'), { workflow: 2, activity: 1 });
 });
 
 test('a hung describe call fails within its deadline', async () => {
   const hung: TaskQueueDescriber = { describeTaskQueue: () => new Promise(() => undefined) };
-  await assert.rejects(queueHasPollers(hung, 'ns', 'steward-findings', 50), /longer than/);
+  await assert.rejects(queuePollers(hung, 'ns', 'steward-findings', 50), /longer than/);
 });
 
 test('only a refusal and rows 5 and 6 in enforce ping run-shape; rows 7 and 8 only warn', () => {

@@ -85,6 +85,20 @@ export interface StartDecision {
   warn?: string;
 }
 
+export const RULE_TEXT: Readonly<Record<StartRule, string>> = {
+  off: 'the replay gate is switched off',
+  hold: 'held by STEWARD_READINESS_HOLD for this commit',
+  'missing-bundle': 'the image has no readable workflow bundle file',
+  'new-failure': 'a running run would fail on this bundle',
+  errored: 'the replay check threw',
+  'could-not-verify': 'the replay check could not verify',
+  'still-failing': 'a run still fails, or one is unverified',
+  unverified: 'a run is unverified',
+  verified: 'the replay check verified every running run',
+};
+
+export const FALLBACK_TEXT = 'refused, then served because no other worker polled the queue';
+
 export function decideStart(facts: StartFacts): StartDecision {
   const enforce = facts.mode === 'enforce';
   const { gate } = facts;
@@ -144,7 +158,8 @@ export interface ReadinessBody {
 
 export class Readiness {
   state: ReadinessState = 'starting';
-  reason?: string;
+  rule?: StartRule;
+  fellBack = false;
   counts?: GateCounts;
   bundleSha256?: string;
   private workers: readonly PollingWorker[] = [];
@@ -156,7 +171,7 @@ export class Readiness {
   }
 
   record(decision: StartDecision, counts: GateCounts, bundleSha256: string): void {
-    this.reason = decision.reason;
+    this.rule = decision.rule;
     this.counts = counts;
     this.bundleSha256 = bundleSha256;
   }
@@ -165,9 +180,9 @@ export class Readiness {
     if (this.state !== 'draining') this.state = 'refused';
   }
 
-  serve(workers: readonly PollingWorker[], reason?: string): void {
+  serve(workers: readonly PollingWorker[], fellBack = false): void {
     this.workers = workers;
-    if (reason !== undefined) this.reason = reason;
+    this.fellBack = fellBack;
     if (this.state !== 'draining') this.state = 'ready';
   }
 
@@ -180,7 +195,7 @@ export class Readiness {
     const body: ReadinessBody = {
       state: this.state,
       mode: this.mode,
-      ...(this.reason !== undefined ? { reason: this.reason } : {}),
+      ...(this.rule !== undefined ? { reason: `${this.rule}: ${this.fellBack ? FALLBACK_TEXT : RULE_TEXT[this.rule]}` } : {}),
       ...(this.counts ? { counts: this.counts } : {}),
       ...(this.bundleSha256 ? { bundleSha256: this.bundleSha256 } : {}),
     };
@@ -304,26 +319,35 @@ function withDeadline<T>(work: Promise<T>, ms: number): Promise<T> {
   return Promise.race([work, deadline]).finally(() => clearTimeout(timer));
 }
 
-export async function queueHasPollers(
+export interface PollerCounts {
+  workflow: number;
+  activity: number;
+}
+
+export async function queuePollers(
   service: TaskQueueDescriber,
   namespace: string,
   queue: string,
   timeoutMs: number = DESCRIBE_TIMEOUT_MS,
-): Promise<boolean> {
-  for (const taskQueueType of [TASK_QUEUE_TYPE_WORKFLOW, TASK_QUEUE_TYPE_ACTIVITY]) {
+): Promise<PollerCounts> {
+  const count = async (taskQueueType: number) => {
     const response = await withDeadline(
       service.describeTaskQueue({ namespace, taskQueue: { name: queue, kind: TASK_QUEUE_KIND_NORMAL }, taskQueueType }),
       timeoutMs,
     );
-    if ((response.pollers ?? []).length > 0) return true;
-  }
-  return false;
+    return (response.pollers ?? []).length;
+  };
+  const workflow = await count(TASK_QUEUE_TYPE_WORKFLOW);
+  const activity = await count(TASK_QUEUE_TYPE_ACTIVITY);
+  return { workflow, activity };
 }
+
+export const EMPTY_READS_TO_SERVE = 2;
 
 export interface RefusalOptions {
   readiness: Readiness;
   queue: string;
-  otherPollers: () => Promise<boolean>;
+  otherPollers: () => Promise<PollerCounts>;
   fallbackMs?: number;
   recheckMs?: number;
   signals?: SignalSource;
@@ -362,20 +386,28 @@ export function holdRefusal(options: RefusalOptions): Promise<{ refusedMs: numbe
       onSignal('drain before the refusal');
       return;
     }
-    const check = async () => {
-      if (settled) return;
-      let polled = true;
+    let emptyReads = 0;
+    const read = async (phase: 'at refusal' | 'fallback'): Promise<PollerCounts | undefined> => {
       try {
-        polled = await options.otherPollers();
+        const pollers = await options.otherPollers();
+        log.info({ queue, phase, ...pollers }, 'readiness: poller check');
+        return pollers;
       } catch (err) {
         log.warn(
-          { queue, err: err instanceof Error ? err.message : String(err) },
+          { queue, phase, err: err instanceof Error ? err.message : String(err) },
           'readiness: could not read the queue\'s pollers; staying refused',
         );
+        return undefined;
       }
+    };
+    const check = async () => {
       if (settled) return;
-      if (polled) {
-        log.info({ queue, recheckMs }, 'readiness: another worker polls the queue; staying refused');
+      const pollers = await read('fallback');
+      if (settled) return;
+      const empty = pollers !== undefined && pollers.workflow + pollers.activity === 0;
+      emptyReads = empty ? emptyReads + 1 : 0;
+      if (emptyReads < EMPTY_READS_TO_SERVE) {
+        log.info({ queue, emptyReads, recheckMs }, 'readiness: staying refused');
         timer = setTimeout(() => void check(), recheckMs);
         return;
       }
@@ -383,6 +415,7 @@ export function holdRefusal(options: RefusalOptions): Promise<{ refusedMs: numbe
       detach();
       resolve({ refusedMs: now() - refusedAt });
     };
+    void read('at refusal');
     timer = setTimeout(() => void check(), fallbackMs);
   });
 }
@@ -413,12 +446,11 @@ export async function serveOrRefuse<W extends PollingWorker>(input: ServeOrRefus
   const send = input.send ?? sendHealthPing;
   announceDecision(decision, send);
   let refusedMs: number | undefined;
-  let reason = decision.reason;
   if (decision.action === 'refuse') {
     refusal.readiness.refuse();
     ({ refusedMs } = await holdRefusal(refusal));
     const minutes = Math.round(refusedMs / 60_000);
-    reason = `refused for ${minutes} min with no other worker on ${refusal.queue}; serving anyway: ${decision.reason}`;
+    const reason = `refused for ${minutes} min with no other worker on ${refusal.queue}; serving anyway: ${decision.reason}`;
     log.error({ rule: decision.rule, refusedMs, queue: refusal.queue }, 'readiness: refusal fallback; serving the refused code');
     void send('run-shape', { ok: false, summary: `replay gate: ${reason}` }).catch(() => undefined);
   }
@@ -429,6 +461,6 @@ export async function serveOrRefuse<W extends PollingWorker>(input: ServeOrRefus
     return new Promise<never>(() => undefined);
   }
   const workers = await input.startWorkers();
-  refusal.readiness.serve(workers, reason);
+  refusal.readiness.serve(workers, refusedMs !== undefined);
   return { workers, ...(refusedMs !== undefined ? { refusedMs } : {}) };
 }

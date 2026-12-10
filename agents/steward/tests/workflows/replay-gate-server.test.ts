@@ -10,7 +10,7 @@ import {
   Readiness,
   decideStart,
   gateCounts,
-  queueHasPollers,
+  queuePollers,
   serveOrRefuse,
 } from '../../src/lib/readiness.js';
 import type { sendHealthPing } from '../../src/lib/health-ping.js';
@@ -119,9 +119,9 @@ test('enforce refuses an incompatible bundle, starts no poller while the old wor
             queue: QUEUE,
             otherPollers: async () => {
               pollerChecks++;
-              const polled = await queueHasPollers(env.nativeConnection.workflowService, env.namespace ?? 'default', QUEUE);
-              pollerAnswers.push(polled);
-              return polled;
+              const pollers = await queuePollers(env.nativeConnection.workflowService, env.namespace ?? 'default', QUEUE);
+              pollerAnswers.push(pollers.workflow + pollers.activity > 0);
+              return pollers;
             },
             fallbackMs: 200,
             recheckMs: 200,
