@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { Worker, bundleWorkflowCode } from '@temporalio/worker';
+import { fixtureWorkflowId } from '../helpers/fixture-workflow-ids.js';
 
 const entry = fileURLToPath(new URL('../../src/workflows/public-audit.ts', import.meta.url));
 const history = fileURLToPath(new URL('../fixtures/histories/stage3-audit-site-fanout.json', import.meta.url));
@@ -12,7 +13,7 @@ test('the audit history replays against the public role\'s narrow bundle', { tim
   await Worker.runReplayHistory(
     { workflowBundle },
     JSON.parse(await fs.readFile(history, 'utf8')),
-    'steward-audit-www.mattpyle.com-deep-fanout1',
+    fixtureWorkflowId(history),
   );
 });
 

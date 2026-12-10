@@ -6,6 +6,8 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { assertA11yPortBindable } from './lib/a11y-port.mjs';
+
 const root = fileURLToPath(new URL('..', import.meta.url));
 const LOCK_MAX_AGE_MS = 15 * 60 * 1000;
 
@@ -122,6 +124,8 @@ if (buildFirst) {
   const { status } = spawnSync(process.execPath, ['scripts/build-if-stale.mjs'], { cwd: root, stdio: 'inherit' });
   if (status !== 0) process.exit(status ?? 1);
 }
+
+await assertA11yPortBindable();
 
 const cli = createRequire(import.meta.url).resolve('@playwright/test/cli');
 const child = spawn(process.execPath, [cli, 'test', ...args], { cwd: root, stdio: 'inherit' });

@@ -88,6 +88,8 @@ Other scripts:
 | `npm run test` | Node's built-in test runner over `tests/*.test.mjs`. |
 | `npm run validate:sitemap` | Checks the generated sitemap against the content collections. |
 
+On a developer machine, each checkout serves the suite's build on its own port, from 10000 to 32767, derived from the checkout path, so two worktrees can run it at once. CI serves on 4321.
+
 The a11y suite runs on Playwright's headless shell. It needs that browser once per machine:
 `npx playwright install chromium`.
 

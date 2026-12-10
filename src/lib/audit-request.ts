@@ -5,6 +5,7 @@ import {
 } from '@mattpyle/steward/agent-audit/fast';
 import { originFor, runKeyFor } from './mcp-audit-server.mjs';
 import { createSiteFastAudit } from './fast-audit.mjs';
+import { FastAuditFailed } from './mcp-fast-standalone.mjs';
 import { checkRateLimit, clientIpFrom } from './mcp-rate-limit.mjs';
 import { writeRunPointer } from './audit-pointer.mjs';
 import { readStoredAudit } from './audit-stored';
@@ -150,6 +151,7 @@ async function readRequest({ url, env, now }: { url: URL; env: Env; now: Date })
   if (stored.readFailure !== null) {
     printAuditLine({ path: '/audit', outcome: 'result-read-failed', reason: stored.readFailure });
   }
+  if (stored.expired) printAuditLine({ path: '/audit', outcome: 'result-expired', origin });
 
   if (stored.audit) {
     const report = reportView(stored.audit, now);
@@ -173,7 +175,7 @@ async function readRequest({ url, env, now }: { url: URL; env: Env; now: Date })
   };
 }
 
-function refusedPost(address: string, failure: ErrorView, headers: AuditHeaders = {}): PostResult {
+function refusedPost(address: string, failure: ErrorView, headers: AuditHeaders = {}): Rendered<PostView> {
   return {
     kind: 'page',
     status: failure.status,
@@ -181,6 +183,14 @@ function refusedPost(address: string, failure: ErrorView, headers: AuditHeaders 
     head: headFor(null, failure, ''),
     view: { address, report: null, failure },
   };
+}
+
+export function runFailureView(
+  err: unknown,
+  { address, origin }: { address: string; origin: string }
+): Rendered<PostView> {
+  if (!(err instanceof FastAuditFailed)) throw err;
+  return refusedPost(address, errorView(err.kind, { origin }));
 }
 
 async function postRequest({ request, env, now }: { request: Request; env: Env; now: Date }): Promise<PostResult> {
@@ -209,7 +219,14 @@ async function postRequest({ request, env, now }: { request: Request; env: Env; 
 
   const started = Date.now();
   const runKey = runKeyFor(address, normaliseTarget);
-  const audit = await runAudit(address, { fresh: false, origin: runKey });
+  let audit;
+  try {
+    audit = await runAudit(address, { fresh: false, origin: runKey });
+  } catch (err) {
+    const failed = runFailureView(err, { address, origin });
+    printAuditLine({ path: '/audit', http: 'POST', outcome: `run/${failed.view.failure.kind}`, auditPath: 'error', ms: Date.now() - started });
+    return failed;
+  }
   const kind = classifyRunFailure(audit, FAILURE_MARKERS);
   printAuditLine({
     path: '/audit',

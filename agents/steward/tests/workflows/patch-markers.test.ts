@@ -50,7 +50,7 @@ function tableMarkers(): Marker[] {
   const text = fs.readFileSync(README, 'utf8');
   const after = text.split('\n## Patch markers\n')[1];
   assert.ok(after, 'the fixtures README has a "## Patch markers" section');
-  const section = after.split('\n## ')[0];
+  const section = after.split('\n## ')[0].split('\n### ')[0];
   return section
     .split('\n')
     .filter((line) => line.startsWith('| `'))
@@ -84,14 +84,14 @@ test('each README row names the constant and the workflow file that export its i
 });
 
 const STEWARD = fileURLToPath(new URL('../../', import.meta.url));
-const UNREPLAYED = 'None: no fixture holds this marker';
+const UNREPLAYED = 'None: lifecycle test';
 
 function escapeRegExp(text: string): string {
   return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
 function lifecycleGuards(): { id: string; file: string; names: string[] }[] {
-  const section = fs.readFileSync(README, 'utf8').split('\n## Patch markers\n')[1].split('\n## ')[0];
+  const section = fs.readFileSync(README, 'utf8').split('\n## Patch markers\n')[1].split('\n## ')[0].split('\n### ')[0];
   return section
     .split('\n')
     .filter((line) => line.startsWith('| `'))

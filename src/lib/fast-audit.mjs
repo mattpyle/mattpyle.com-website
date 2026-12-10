@@ -4,6 +4,8 @@ import { getClient, readTemporalConfig } from './mcp-temporal.mjs';
 
 export const AUDIT_BUDGET_MS = 45_000;
 
+export const VERCEL_FUNCTION_LIMIT_SECONDS = 300;
+
 export const TEMPORAL_ENABLED = readTemporalConfig() !== null;
 
 /**

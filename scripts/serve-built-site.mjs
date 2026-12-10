@@ -180,6 +180,11 @@ const server = createServer(async (request, response) => {
   }
 });
 
+server.on('error', (/** @type {NodeJS.ErrnoException} */ error) => {
+  console.error(`serve-built-site: cannot listen on ${host}:${port}: ${error.code ?? error.message}`);
+  process.exit(1);
+});
+
 server.listen(port, host, () => {
   console.log(`serve-built-site: ${root} on http://${host}:${port} (on-demand routes rendered${fixtures ? ', fixtures on' : ''})`);
 });

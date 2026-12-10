@@ -14,6 +14,7 @@ export const README = path.join(HISTORIES_DIR, 'README.md');
 export const FIXTURES_HEADING = '## Fixtures';
 export const PATCH_MARKERS_HEADING = '## Patch markers';
 export const NOT_STATED = 'not stated';
+export const WORKFLOW_IDS_FILE = 'workflow-ids.json';
 
 export const COLUMNS = ['File', 'Workflow', 'Events', 'Last event', 'Markers', 'Replayed by', 'Added in', 'Recorded from'] as const;
 export const DECODED_COLUMNS = ['File', 'Workflow', 'Events', 'Last event', 'Markers', 'Replayed by'] as const;
@@ -28,7 +29,7 @@ export interface Decoded {
 }
 
 export function isHistoryFile(name: string): boolean {
-  return name.endsWith('.bin') || name.endsWith('.json');
+  return name !== WORKFLOW_IDS_FILE && (name.endsWith('.bin') || name.endsWith('.json'));
 }
 
 export function loadHistory(file: string): History {
@@ -175,6 +176,37 @@ export function parsePatchMarkerHolds(readme: string): Map<string, string[]> {
     holds.set(id, cell.startsWith('None:') ? [] : [...cell.matchAll(/`([^`]+\.(?:bin|json))`/g)].map((m) => m[1]));
   }
   return holds;
+}
+
+export const MISSING_BRANCHES_HEADING = '### Branches no fixture replays';
+export const MISSING_BRANCH_COLUMNS = ['Marker', 'Branch', 'Reason', 'Decided by'] as const;
+
+export interface MissingBranch {
+  marker: string;
+  branch: 'new' | 'old';
+  reason: string;
+  decidedBy: string;
+}
+
+export function parsePatchMarkerIds(readme: string): string[] {
+  const table = section(readme, PATCH_MARKERS_HEADING).split(`\n${MISSING_BRANCHES_HEADING}\n`)[0];
+  return table.split('\n').flatMap((line) => line.match(/^\| `([^`]+)` \(`[A-Z0-9_]+`\) \|/)?.[1] ?? []);
+}
+
+export function parseMissingBranches(readme: string): MissingBranch[] {
+  const parts = section(readme, PATCH_MARKERS_HEADING).split(`\n${MISSING_BRANCHES_HEADING}\n`);
+  if (parts.length !== 2) throw new Error(`the "${PATCH_MARKERS_HEADING}" section needs exactly one "${MISSING_BRANCHES_HEADING}" heading`);
+  const lines = parts[1].split('\n').filter((line) => line.startsWith('|'));
+  const header = cells(lines[0] ?? '');
+  if (header.join('|') !== MISSING_BRANCH_COLUMNS.join('|')) throw new Error(`the missing-branch table's header is not: ${MISSING_BRANCH_COLUMNS.join(' | ')}`);
+  return lines.slice(2).map((line) => {
+    const [marker, branch, reason, decidedBy, ...rest] = cells(line);
+    const id = marker?.match(/^`([^`]+)`$/)?.[1];
+    if (!id || (branch !== 'new' && branch !== 'old') || !reason || !decidedBy || rest.length > 0) {
+      throw new Error(`a missing-branch row reads as a marker, new or old, a reason and what decides it: ${line}`);
+    }
+    return { marker: id, branch, reason, decidedBy };
+  });
 }
 
 export function renderFixtureTable(rows: Row[]): string {

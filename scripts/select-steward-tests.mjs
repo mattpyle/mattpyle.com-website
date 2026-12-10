@@ -32,10 +32,11 @@ export const DIRECTORY_READERS = {
   'tests/workflows/bounded-workers.test.ts': ['tests/'],
   'tests/workflows/patch-markers.test.ts': ['src/workflows/'],
   'tests/workflows/fixture-table.test.ts': ['tests/'],
+  'tests/workflows/patch-branches.test.ts': ['tests/'],
 };
 
 export const FIXTURES_README = `${STEWARD}/tests/fixtures/histories/README.md`;
-export const FIXTURES_README_READERS = ['tests/workflows/fixture-table.test.ts', 'tests/workflows/patch-markers.test.ts'];
+export const FIXTURES_README_READERS = ['tests/workflows/fixture-table.test.ts', 'tests/workflows/patch-branches.test.ts', 'tests/workflows/patch-markers.test.ts'];
 
 export const SITE_FOLDERS = ['src/content/', 'src/data/'];
 export const SITE_READERS = {

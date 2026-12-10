@@ -184,7 +184,7 @@ function instructionsFor(userAgent, withDeep) {
     'is one visitor in the target log. ';
   const fast =
     `\`${TOOL_NAME}\` runs those checks and returns the finished report in the same call, in ` +
-    'seconds — there is nothing to poll.';
+    'seconds, or a tool error that says why it could not finish — there is nothing to poll.';
   if (!withDeep) {
     return `${base}${fast} Rendered-page checks (Lighthouse, axe) are not part of this endpoint.`;
   }
@@ -201,7 +201,8 @@ function instructionsFor(userAgent, withDeep) {
 }
 
 const TOOL_DESCRIPTION =
-  'Audits one site for agent-readiness and returns the finished report in this call — there is ' +
+  'Audits one site for agent-readiness and returns the finished report in this call, or a tool ' +
+  'error that says why it could not finish — there is ' +
   'nothing to poll and no second request to make. Takes seconds. structuredContent carries the ' +
   'canonical JSON, one entry per check with evidence and a fix; the text content is the same ' +
   'report as a markdown summary, ready to read to a person. The unit audited is a site, not a ' +
