@@ -1,4 +1,4 @@
-import { Worker, type WorkflowBundle } from '@temporalio/worker';
+import { Worker, type WorkflowBundleOption } from '@temporalio/worker';
 import type { Client } from '@temporalio/client';
 import { sendHealthPing } from './health-ping.js';
 import { log } from './logger.js';
@@ -126,7 +126,7 @@ export function clientSource(client: Pick<Client, 'workflow'>): ReplayGateSource
 
 export interface ReplayGateInput {
   source: ReplayGateSource;
-  bundle: WorkflowBundle;
+  bundle: WorkflowBundleOption;
   queues: readonly string[];
   bounds?: Partial<ReplayBounds>;
   env?: Record<string, string | undefined>;
@@ -301,6 +301,7 @@ export function announceReplayGate(
   report: ReplayGateReport,
   queues: readonly string[],
   send: typeof sendHealthPing = sendHealthPing,
+  bundle?: Record<string, unknown>,
 ): void {
   for (const run of report.failures) {
     log.error({ ...run }, 'replay gate: run would fail on this bundle');
@@ -320,6 +321,7 @@ export function announceReplayGate(
       fixedByBundle: report.fixedByBundle.length,
       unverified: report.unverified.length,
       ms: report.ms,
+      ...(bundle ? { bundle } : {}),
     },
     'replay gate',
   );
@@ -337,6 +339,7 @@ export interface ReplayGateAtStart extends ReplayGateInput {
   env?: Record<string, string | undefined>;
   run?: typeof replayOpenRuns;
   send?: typeof sendHealthPing;
+  describeBundle?: Record<string, unknown>;
 }
 
 export async function runReplayGateAtStart(input: ReplayGateAtStart): Promise<'skipped' | 'ran' | 'errored'> {
@@ -347,7 +350,7 @@ export async function runReplayGateAtStart(input: ReplayGateAtStart): Promise<'s
   }
   try {
     const report = await (input.run ?? replayOpenRuns)(input);
-    announceReplayGate(report, input.queues, input.send);
+    announceReplayGate(report, input.queues, input.send, input.describeBundle);
     return 'ran';
   } catch (err) {
     log.error({ err }, 'replay gate: the check threw; starting anyway');

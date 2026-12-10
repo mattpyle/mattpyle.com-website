@@ -4,7 +4,7 @@ import { commentsPlugin } from '../../lint/comment-allow-list.mjs';
 import { historyCommentsPlugin } from './lint/no-history-comments.mjs';
 
 export default [
-  globalIgnores(['.cache/**']),
+  globalIgnores(['.cache/**', '.workflow-bundles/**']),
   {
     files: ['**/*.{ts,mts,cts,tsx,mjs,js,cjs,jsx}'],
     languageOptions: { parser: tseslint.parser },

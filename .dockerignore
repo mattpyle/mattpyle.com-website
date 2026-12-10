@@ -34,6 +34,7 @@ public/og/
 agents/steward/.cache/
 agents/steward/.temporal/
 agents/steward/bin/
+agents/steward/.workflow-bundles/
 
 # --- The site. The worker audits it over HTTP; it does not build it. --------
 # `src/`, `scripts/` and `tests/` at the root are the website's, not Steward's.

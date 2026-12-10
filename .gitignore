@@ -67,6 +67,7 @@ agents/steward/.temporal/
 agents/steward/.cache/
 agents/steward/.env
 agents/steward/bin/
+agents/steward/.workflow-bundles/
 # Reviews of posts that have NOT published yet. A review file quotes the post
 # line by line and carries its critique, so committing one publishes an
 # unpublished draft and its criticism into history, which cannot be recalled.

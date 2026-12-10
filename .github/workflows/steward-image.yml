@@ -5,8 +5,10 @@ name: Steward worker image build
 # was Railway's, after merge, about 12 minutes later. Nothing is pushed.
 #
 # The filter is the image's inputs: the Dockerfile, the root `.dockerignore`, the
-# manifests it copies for `npm ci`, and this file. Source under agents/steward/
-# is COPY'd last and cannot break the build, so it does not trigger this job.
+# manifests it copies for `npm ci`, the workflow bundle scripts, and this file.
+# Source under agents/steward/ can break the build, which bundles the workflows,
+# but does not trigger this job: `tests/lib/workflow-bundle-files.test.ts` in the
+# Steward suite runs the same bundle build on a source change.
 on:
   pull_request:
     paths:
@@ -15,6 +17,9 @@ on:
       - package.json
       - package-lock.json
       - agents/steward/package.json
+      - agents/steward/scripts/build-workflow-bundles.ts
+      - agents/steward/scripts/check-workflow-bundles.ts
+      - agents/steward/src/lib/workflow-bundle-files.ts
       - .github/workflows/steward-image.yml
   workflow_dispatch:
 
@@ -61,4 +66,7 @@ jobs:
             cd /app/agents/steward
             npx tsx --version
             npx chromedriver --version
+            test "$STEWARD_WORKFLOW_BUNDLES" = prebuilt
+            test -s .workflow-bundles/default.js
+            test -s .workflow-bundles/public.js
           '
