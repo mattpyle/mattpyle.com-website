@@ -66,6 +66,36 @@ test('no file under src/workflows holds a queue name as a string literal', async
   assert.deepEqual(found, [], 'import the name from src/lib/task-queues.ts');
 });
 
+const QUEUE_SOURCES = new Map([
+  ['../lib/task-queues.js', null],
+  ['../lib/agent-audit/deep-contract.js', 'audit-site.ts'],
+]);
+
+test('workflow files import queue names from task-queues.ts, and only audit-site.ts takes its one from deep-contract.ts', async () => {
+  const found: string[] = [];
+  for (const file of await workflowFiles()) {
+    const source = await parse(file);
+    for (const statement of source.statements) {
+      if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier)) continue;
+      const bindings = statement.importClause?.namedBindings;
+      if (!bindings || !ts.isNamedImports(bindings)) continue;
+      const from = statement.moduleSpecifier.text;
+      for (const element of bindings.elements) {
+        const imported = (element.propertyName ?? element.name).text;
+        if (element.isTypeOnly || !(imported.startsWith('QUEUE_') || imported.endsWith('_TASK_QUEUE'))) continue;
+        const only = QUEUE_SOURCES.get(from);
+        if (only === undefined || (only !== null && only !== path.basename(file))) {
+          found.push(`${where(source, element)} ${imported} from ${from}`);
+        }
+      }
+      if (path.basename(file) === 'audit-site.ts' && from.endsWith('/task-queues.js')) {
+        found.push(`${where(source, statement)} the public bundle would take in every queue name`);
+      }
+    }
+  }
+  assert.deepEqual(found, []);
+});
+
 test('no file under src/workflows re-exports a queue name', async () => {
   const found: string[] = [];
   for (const file of await workflowFiles()) {
