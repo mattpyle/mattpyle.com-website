@@ -110,22 +110,6 @@ export function firstSentence(description) {
 }
 
 /**
- * @param {string} base
- * @param {{ name: string, description: string, url: string }[]} skills
- * @returns {string[]}
- */
-export function formatSkillsIndexLines(base, skills) {
-  const count = skills.length;
-  const lines = [
-    `- [Agent Skills index](${base}${SKILLS_INDEX_PATH}): the Agent Skills Discovery RFC v0.2.0 index. It lists ${count} skill${count === 1 ? '' : 's'}, each with a sha256 digest of the artifact so a client can verify what it downloaded.`,
-  ];
-  for (const skill of skills) {
-    lines.push(`  - [${skill.name}](${base}${skill.url}): ${firstSentence(skill.description)}`);
-  }
-  return lines;
-}
-
-/**
  * @param {string} [dir]
  */
 export function buildSkillsIndex(dir = SKILLS_DIR) {

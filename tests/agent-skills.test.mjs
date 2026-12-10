@@ -11,7 +11,6 @@ import {
   SKILLS_SCHEMA_URI,
   digestOf,
   firstSentence,
-  formatSkillsIndexLines,
   isValidSkillName,
   normaliseSkillBody,
   parseSkillFrontmatter,
@@ -19,6 +18,8 @@ import {
   skillUrlFor,
 } from '../src/lib/agent-skills.mjs';
 import { readSchema, validateSkillsIndex } from '../scripts/validate-agent-skills-index.mjs';
+import { llmsResourceLines } from '../src/lib/agent-lists.mjs';
+import { countWord } from '../src/lib/count-words.mjs';
 
 const generated = JSON.parse(
   readFileSync(fileURLToPath(new URL('../src/data/agent-skills-index.json', import.meta.url)), 'utf8')
@@ -194,27 +195,23 @@ test('a duplicate skill name is caught', () => {
   );
 });
 
-const llmsRoute = readFileSync(
-  fileURLToPath(new URL('../src/pages/llms.txt.ts', import.meta.url)),
-  'utf8'
+const llmsSources = ['src/pages/llms.txt.ts', 'src/data/site-resources.mjs', 'src/lib/agent-lists.mjs'].map((path) =>
+  readFileSync(fileURLToPath(new URL(`../${path}`, import.meta.url)), 'utf8')
 );
 
 test('the llms.txt skills lines enumerate every generated skill', () => {
   const base = 'https://www.example.com';
-  const lines = formatSkillsIndexLines(base, generated.skills);
+  const lines = llmsResourceLines(base, { skills: generated.skills, ardEntryCount: 4 });
+  const at = lines.findIndex((line) => line.includes(`(${base}${SKILLS_INDEX_PATH})`));
 
-  assert.equal(lines.length, generated.skills.length + 1);
+  assert.ok(at !== -1, 'no llms.txt line links the index as a markdown target');
   assert.ok(
-    lines[0].includes(`(${base}${SKILLS_INDEX_PATH})`),
-    `index line does not link the index as a markdown target: ${lines[0]}`
-  );
-  assert.ok(
-    lines[0].includes(`lists ${generated.skills.length} skill${generated.skills.length === 1 ? '' : 's'}`),
-    `index line does not state the skill count: ${lines[0]}`
+    lines[at].includes(`lists ${countWord(generated.skills.length)} skills`),
+    `index line does not state the skill count: ${lines[at]}`
   );
 
   generated.skills.forEach((skill, i) => {
-    const line = lines[i + 1];
+    const line = lines[at + i + 1];
     assert.ok(line.startsWith('  - '), `skill line is not nested under the index line: ${line}`);
     assert.ok(line.includes(`[${skill.name}](${base}${skill.url})`), `skill line does not link ${skill.name}`);
     assert.ok(skill.description.startsWith(firstSentence(skill.description)));
@@ -224,8 +221,8 @@ test('the llms.txt skills lines enumerate every generated skill', () => {
 test('llms.txt names no skill of its own', () => {
   for (const skill of generated.skills) {
     assert.ok(
-      !llmsRoute.includes(skill.name),
-      `llms.txt.ts hard-codes the skill name "${skill.name}"; it should enumerate from the index`
+      !llmsSources.some((source) => source.includes(skill.name)),
+      `the llms.txt sources hard-code the skill name "${skill.name}"; they should enumerate from the index`
     );
   }
 });

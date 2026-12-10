@@ -1,6 +1,7 @@
 ﻿import { methodsClause } from '../src/lib/a2a-methods.mjs';
-import { countWord, joinAnd } from '../src/lib/count-words.mjs';
-import { readSkills } from '../src/lib/agent-skills.mjs';
+import { countWord } from '../src/lib/count-words.mjs';
+import { readSiteFacts } from '../src/lib/site-facts.mjs';
+import { siteResources } from '../src/data/site-resources.mjs';
 import { modifiedInstant } from '../src/lib/entry-dates.mjs';
 import { createTools } from '../src/lib/webmcp-tools.mjs';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -20,12 +21,27 @@ import {
 const CONTENT = fileURLToPath(new URL('../src/content/', import.meta.url));
 export const DIGEST_PATH = fileURLToPath(new URL('../src/data/a2a-digest.json', import.meta.url));
 
-const AGENT_SKILLS = readSkills();
 const WEBMCP_TOOLS = createTools(() => Promise.reject(new Error('no index at build time')));
 const WEBMCP_READ_TOOLS = WEBMCP_TOOLS.filter((tool) => tool.annotations?.readOnlyHint === true);
 const capitalised = (word) => `${word[0].toUpperCase()}${word.slice(1)}`;
 
 const CHANGELOG_LIMIT = 10;
+const ROOT = fileURLToPath(new URL('../', import.meta.url));
+
+/**
+ * @param {string} base
+ */
+export function digestResources(base) {
+  const surfaces = [];
+  for (const record of siteResources(base, readSiteFacts(ROOT))) {
+    if (record.path === null) continue;
+    surfaces.push({ name: record.name, url: `${base}${record.path}`, description: record.summary });
+    for (const child of record.children ?? []) {
+      surfaces.push({ name: child.name, url: `${base}${child.path}`, description: child.summary });
+    }
+  }
+  return surfaces;
+}
 
 /**
  * @param {string} value
@@ -121,21 +137,7 @@ export function buildDigest(base = SITE_ORIGIN, contentDir = CONTENT) {
       pages: sitePages(base),
     },
     surfaces: [
-      {
-        name: 'agents.md',
-        url: `${base}/agents.md`,
-        description: 'Plain-language brief for agents reading, summarising, or citing the site.',
-      },
-      {
-        name: 'llms.txt',
-        url: `${base}/llms.txt`,
-        description: 'Concise markdown index of every page and machine-readable resource.',
-      },
-      {
-        name: 'llms-full.txt',
-        url: `${base}/llms-full.txt`,
-        description: 'Full plain-text export of all published content plus the scorecard snapshot.',
-      },
+      ...digestResources(base),
       {
         name: 'Raw markdown per entry',
         url: `${base}/writing/`,
@@ -148,11 +150,6 @@ export function buildDigest(base = SITE_ORIGIN, contentDir = CONTENT) {
         description: `${capitalised(countWord(WEBMCP_TOOLS.length))} tools registered on document.modelContext for in-browser agents, ${countWord(WEBMCP_READ_TOOLS.length)} read and ${countWord(WEBMCP_TOOLS.length - WEBMCP_READ_TOOLS.length)} write. Callable only from a browser that implements WebMCP; the definitions are at ${base}/webmcp/tools.json and the data they read is at ${base}/webmcp/index.json.`,
       },
       {
-        name: 'A2A Agent Card',
-        url: `${base}/.well-known/agent-card.json`,
-        description: 'This agent, described for A2A clients.',
-      },
-      {
         name: 'A2A endpoint',
         url: `${base}/a2a`,
         description: `This endpoint. JSON-RPC 2.0: ${methodsClause()}.`,
@@ -161,63 +158,6 @@ export function buildDigest(base = SITE_ORIGIN, contentDir = CONTENT) {
         name: 'MCP server',
         url: `${base}/mcp`,
         description: `Streamable-HTTP MCP endpoint, no auth. audit_site(url) runs the fast agent-readiness audit, the same work as the audit-a-site skill; tools/list enumerates the rest. Discovery document at ${base}/.well-known/mcp-server.`,
-      },
-      {
-        name: 'MCP Server Card',
-        url: `${base}/mcp/server-card`,
-        description: `The MCP endpoint's identity, transport and protocol versions, per SEP-2127. Also served at ${base}/.well-known/mcp/server-card.json.`,
-      },
-      {
-        name: 'Agent Skills index',
-        url: `${base}/.well-known/agent-skills/index.json`,
-        description: `Agent Skills Discovery index listing ${AGENT_SKILLS.length} skills with sha256 digests: ${joinAnd(AGENT_SKILLS.map((skill) => `${base}${skill.url}`))}.`,
-      },
-      {
-        name: 'ARD catalogue',
-        url: `${base}/.well-known/ard.json`,
-        description: `Agentic Resource Discovery publisher catalogue pointing at the A2A Agent Card, the MCP Server Card and the ${countWord(AGENT_SKILLS.length)} Agent Skills.`,
-      },
-      {
-        name: 'Poppy discovery document',
-        url: `${base}/.well-known/poppy.json`,
-        description:
-          'Personal Agent Protocol poppy.json, draft 0.2: protocol version, organization and an empty web object only, because the draft requires an OAuth issuer for every other member and this site has no sign-in.',
-      },
-      {
-        name: "Steward's Signature Agent Card",
-        url: `${base}/.well-known/signature-agent-card`,
-        description:
-          'The Web Bot Auth identity of the steward-audit auditor and its OAuth Client ID Metadata Document. Signed Steward requests name it in Signature-Agent with type=cimd.',
-      },
-      {
-        name: "Steward's key directory",
-        url: `${base}/.well-known/http-message-signatures-directory`,
-        description: 'The Ed25519 public keys that verify Steward request signatures, as a JWK Set.',
-      },
-      {
-        name: 'scorecard.json',
-        url: `${base}/scorecard.json`,
-        description: 'Every scorecard run as JSON, the same numbers the scorecard page displays.',
-      },
-      {
-        name: 'activity.json',
-        url: `${base}/activity.json`,
-        description: 'Agent-traffic counts as JSON, at UTC-hour resolution.',
-      },
-      {
-        name: 'Writing feed',
-        url: `${base}/rss.xml`,
-        description: 'RSS feed of the writing, for subscribing to new posts.',
-      },
-      {
-        name: 'Changelog feed',
-        url: `${base}/changelog/rss.xml`,
-        description: 'RSS feed of the changelog, for following what ships on this site.',
-      },
-      {
-        name: 'Sitemap',
-        url: `${base}/sitemap-index.xml`,
-        description: 'Every published URL, with lastmod.',
       },
     ],
     writing,

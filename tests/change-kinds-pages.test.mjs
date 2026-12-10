@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { builtPages, canon, read } from './helpers/built-pages.mjs';
 import { sitePages, siteSections } from '../src/data/site-sections.mjs';
+import { llmsPageLines } from '../src/lib/agent-lists.mjs';
 
 /**
  * @type {Record<string, string>}
@@ -11,15 +12,9 @@ const EXEMPT = {
   '/design-system': 'unlisted design-system workbench, kept out of navigation and indexes until promoted',
 };
 
-/** @param {string} source */
-export function llmsPages(source) {
-  const start = source.indexOf("lines.push('## Pages');");
-  const end = source.indexOf("lines.push('## ", start + 1);
-  assert.ok(start !== -1 && end !== -1, 'src/pages/llms.txt.ts has a "## Pages" section');
-  const fixLogPath = /path:\s*'([^']+)'/.exec(read('src/lib/fix-log-name.ts'))?.[1];
-  assert.ok(fixLogPath, 'src/lib/fix-log-name.ts names the fix log path');
-  const section = source.slice(start, end).replaceAll('${FIX_LOG.path}', fixLogPath);
-  return new Set([...section.matchAll(/\]\(\$\{base\}(\/[^)\s]*)\)/g)].map((match) => canon(match[1])));
+/** @param {string[]} lines */
+export function llmsPages(lines) {
+  return new Set(lines.map((line) => /^- \[[^\]]+\]\((\/[^)\s]*)\)/.exec(line)?.[1]).filter(Boolean).map(canon));
 }
 
 /** @param {string} markdown */
@@ -42,7 +37,7 @@ export function surfaceProblems({ built, registry, llms, agents, exempt = EXEMPT
     if (!registry.has(page)) problems.push(`${page} is built but missing from the section registry (src/data/site-sections.mjs)`);
   }
   for (const page of [...registry].sort()) {
-    if (!llms.has(page)) problems.push(`${page} is in the section registry but missing from llms.txt (src/pages/llms.txt.ts)`);
+    if (!llms.has(page)) problems.push(`${page} is in the section registry but missing from llms.txt (src/lib/agent-lists.mjs)`);
     if (!agents.has(page)) problems.push(`${page} is in the section registry but missing from agents.md (public/agents.md, Content structure)`);
   }
   return problems;
@@ -54,7 +49,7 @@ test('every built page is on the registry, llms.txt and agents.md', () => {
   const problems = surfaceProblems({
     built: builtPages(),
     registry,
-    llms: llmsPages(read('src/pages/llms.txt.ts')),
+    llms: llmsPages(llmsPageLines('')),
     agents: agentsPages(read('public/agents.md')),
   });
   assert.deepEqual(problems, [], `\n${problems.join('\n')}`);
