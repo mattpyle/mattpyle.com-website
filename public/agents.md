@@ -241,10 +241,10 @@ const tool = (await document.modelContext.getTools()).find(t => t.name === 'desc
 const result = await document.modelContext.executeTool(tool, {});  // a plain object; result is a JSON string
 ```
 
-- `document.modelContext.getTools()` returns the registered tools as `Tool` objects. Measured on Chromium 159.0.8154.6, each has `name`, `title`, `description`, `inputSchema`, `annotations`, `origin` and `window`, and `JSON.stringify(tool)` returns `"{}"`, so read the properties directly. Chrome's WebMCP updates page (published 2026-11-26) says Chrome 160 renames `window` to `source`.
-- `executeTool` takes a **registered tool object**, not a tool name — on Chromium 159.0.8154.6 a name throws `TypeError: Failed to execute 'executeTool' on 'ModelContext': parameter 1 is not of type 'Tool'.`
+- `document.modelContext.getTools()` returns the registered tools as `Tool` objects. Measured on Chrome 160.0.8195.19, each has `name`, `title`, `description`, `inputSchema`, `outputSchema`, `annotations`, `origin` and `source`, where `source` is the window that registered the tool. Chromium 159.0.8154.6 names that field `window` and has no `source`. In both, `JSON.stringify(tool)` returns `"{}"`, so read the properties directly, and a tool registered without annotations reads `annotations: null`.
+- `executeTool` takes a **registered tool object**, not a tool name — on Chrome 160.0.8195.19 and Chromium 159.0.8154.6 a name throws `TypeError: Failed to execute 'executeTool' on 'ModelContext': parameter 1 is not of type 'Tool'.`
 - The second argument is a plain **object**. Chrome M155 and later reject a JSON string with a `TypeError`; Chrome 154 and earlier took a JSON string and rejected an object. Both arguments are required.
-- Results come back as a **JSON string**.
+- Results come back as a **JSON string**. Each tool declares an `outputSchema` for the parsed result, and `/webmcp/tools.json` lists it.
 - Chrome does **not** enforce the declared `inputSchema` — `required`, `maximum`, and `enum` were each ignored and the value passed straight to the handler — so the tools validate their own inputs.
 
 The tools require no authentication, expose no personal data beyond the public bio, and make no network requests beyond a same-origin fetch of the index.

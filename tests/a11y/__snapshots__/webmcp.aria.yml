@@ -80,6 +80,17 @@
       - strong
       - code
     - paragraph:
+      - text: Each tool declares an
+      - code
+      - link "tools.json":
+        - /url: /webmcp/tools.json
+        - code
+      - text: /lists it\. Measured on Chrome \d+\.\d+\.\d+\.\d+,/
+      - code
+      - code
+      - text: /Chromium \d+\.\d+\.\d+\.\d+ names the same field/
+      - code
+    - paragraph:
       - code
   - region "Testing them yourself":
     - heading "Testing them yourself" [level=2]
@@ -88,7 +99,9 @@
       - text: "/For that: Chrome \\d+ or later with the WebMCP origin trial,/"
       - code
     - paragraph:
-      - text: /All six tools have been driven that way on Chrome \d+\.\d+\.\d+\.\d+, on/
+      - text: All six tools have been called through
+      - code
+      - text: /on Chrome \d+\.\d+\.\d+\.\d+, on/
       - time: /\d+ \w+ \d+/
       - code
       - code

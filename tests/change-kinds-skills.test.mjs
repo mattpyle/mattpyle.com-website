@@ -141,7 +141,7 @@ test('WebMCP tools: each surface states the counts it states today', () => {
   assertCount('WebMCP tools', 'src/pages/webmcp/index.astro', index, /, (\w+) that write\./, WRITE.length, 'the WebMCP write count');
   assertCount('WebMCP tools', 'src/components/webmcp/WebmcpHero.astro', read('src/components/webmcp/WebmcpHero.astro'), /(\w+) typed tools/, total, 'the WebMCP tool count');
   const body = read('src/components/webmcp/WebmcpBody.astro');
-  assertCount('WebMCP tools', 'src/components/webmcp/WebmcpBody.astro', body, /All (\w+) tools have been driven/, total, 'the WebMCP tool count');
+  assertCount('WebMCP tools', 'src/components/webmcp/WebmcpBody.astro', body, /All (\w+) tools have been called/, total, 'the WebMCP tool count');
   assertCount('WebMCP tools', 'src/components/webmcp/WebmcpBody.astro', body, /behind all (\w+) tools/, total, 'the WebMCP tool count');
 });
 

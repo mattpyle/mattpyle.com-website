@@ -25,6 +25,7 @@ export function buildToolsPayload(base: string) {
         description: tool.description,
         kind: notes.kind,
         inputSchema: tool.inputSchema,
+        outputSchema: tool.outputSchema,
         ...('annotations' in tool ? { annotations: tool.annotations } : {}),
         returns: notes.returns,
         example: notes.example,

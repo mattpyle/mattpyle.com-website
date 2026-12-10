@@ -1,5 +1,5 @@
 <script>
-  import { resolveModelContext, registerTools } from '../lib/webmcp-tools.mjs';
+  import { resolveModelContext, registerToolsAndSignal } from '../lib/webmcp-tools.mjs';
 
   // hazard: keep the registered flag; each astro:page-load run would otherwise register the tools again.
   declare global {
@@ -15,7 +15,7 @@
     let pending;
     const getIndex = () => (pending ??= fetch('/webmcp/index.json').then((r) => r.json()));
 
-    registerTools(mc, getIndex).catch((error) => {
+    registerToolsAndSignal(mc, getIndex).catch((error) => {
       window.__webmcpRegistered = false;
       console.warn('[webmcp] tool registration failed', error);
     });

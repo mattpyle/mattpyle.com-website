@@ -1,6 +1,7 @@
 import { APPEARANCES, getAppearance, setAppearance } from './appearance.mjs';
 import { MESSAGE_MAX, NAME_MAX, addEntry, formatEntryNumber } from './guestbook.mjs';
 import { WEB_RING, WEB_RING_DESCRIPTION, WEB_RING_NAME } from './web-ring.mjs';
+import { OUTPUT_SCHEMAS } from './webmcp-output-schemas.mjs';
 
 /**
  * @typedef {object} WebmcpIndex
@@ -41,7 +42,7 @@ function collectTags(entries) {
 
 /**
  * @param {() => Promise<WebmcpIndex>} getIndex
- * @returns {Array<{ name: string, description: string, inputSchema: object, execute: (args?: any) => Promise<any> }>}
+ * @returns {Array<{ name: string, description: string, inputSchema: object, outputSchema: object, execute: (args?: any) => Promise<any> }>}
  */
 export function createTools(getIndex) {
   return [
@@ -51,6 +52,7 @@ export function createTools(getIndex) {
       description:
         "Describe mattpyle.com: who the author is, what the site is, and which sections it has. Call this first for context about the site you're on.",
       inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+      outputSchema: OUTPUT_SCHEMAS.describe_site,
       execute: async () => {
         const { site } = await getIndex();
         return { person: site.person, site: { name: site.name, url: site.url, description: site.description }, sections: site.sections, pages: site.pages };
@@ -79,6 +81,7 @@ export function createTools(getIndex) {
         },
         additionalProperties: false,
       },
+      outputSchema: OUTPUT_SCHEMAS.get_recent_writing,
       execute: async (args = {}) => {
         const { writing } = await getIndex();
         const rawLimit = Number.isInteger(args.limit) ? args.limit : 5;
@@ -127,6 +130,7 @@ export function createTools(getIndex) {
         required: ['query'],
         additionalProperties: false,
       },
+      outputSchema: OUTPUT_SCHEMAS.search_content,
       execute: async (args = {}) => {
         const { writing, projects, changelog = [] } = await getIndex();
         const query = normalize(args.query).trim();
@@ -193,6 +197,7 @@ export function createTools(getIndex) {
         required: ['mode'],
         additionalProperties: false,
       },
+      outputSchema: OUTPUT_SCHEMAS.set_appearance,
       execute: async (args = {}) => {
         const resolved = setAppearance(args.mode);
         return {
@@ -228,6 +233,7 @@ export function createTools(getIndex) {
         required: ['name', 'message'],
         additionalProperties: false,
       },
+      outputSchema: OUTPUT_SCHEMAS.sign_guestbook,
       execute: async (args = {}) => {
         const result = addEntry({ name: args.name, message: args.message }, 'agent');
 
@@ -286,6 +292,7 @@ export function createTools(getIndex) {
       description:
         'List the sites in the web ring on mattpyle.com: a hand-picked, one-directional ring of sites experimenting with the agentic web. Read-only. The ring is still being filled, so some entries are open slots with no URL.',
       inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+      outputSchema: OUTPUT_SCHEMAS.list_related_sites,
       execute: async () => ({
         ring: { name: WEB_RING_NAME, description: WEB_RING_DESCRIPTION },
         sites: WEB_RING.map((member) => ({
@@ -307,4 +314,23 @@ export async function registerTools(mc, getIndex) {
   for (const tool of createTools(getIndex)) {
     await mc.registerTool(tool);
   }
+}
+
+/**
+ * @param {any} mc
+ * @param {() => Promise<WebmcpIndex>} getIndex
+ * @returns {Promise<void>}
+ */
+export function registerToolsAndSignal(mc, getIndex) {
+  const registration = registerTools(mc, getIndex);
+  if (typeof mc.waitForToolsUntil !== 'function') return registration;
+
+  const warnSignalFailed = (error) =>
+    console.warn('[webmcp] waitForToolsUntil failed; the tools still register', error);
+  try {
+    Promise.resolve(mc.waitForToolsUntil(registration)).catch(warnSignalFailed);
+  } catch (error) {
+    warnSignalFailed(error);
+  }
+  return registration;
 }

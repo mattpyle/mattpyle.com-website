@@ -104,12 +104,12 @@ const tool = (await document.modelContext.getTools()).find(t => t.name === 'desc
 const result = await document.modelContext.executeTool(tool, {});  // a plain object
 ```
 
-- `executeTool` takes the **registered tool object**, not its name. On Chromium 159.0.8154.6 a name throws `TypeError: Failed to execute 'executeTool' on 'ModelContext': parameter 1 is not of type 'Tool'.`
+- `executeTool` takes the **registered tool object**, not its name. On Chrome 160.0.8195.19 and Chromium 159.0.8154.6 a name throws `TypeError: Failed to execute 'executeTool' on 'ModelContext': parameter 1 is not of type 'Tool'.`
 - The second argument is a plain **object**. Chrome M155 and later reject a JSON string with a `TypeError`; Chrome 154 and earlier took a JSON string and rejected an object. Both arguments are required.
 - Results come back as **JSON strings**. Parse them.
 - Chrome does **not** enforce the declared `inputSchema`. `required`, `maximum`, and `enum` were each ignored and passed straight through, so the tools validate their own inputs and you should not rely on the browser rejecting a bad call.
 
-On Chromium 159.0.8154.6, `getTools()` returns `Tool` objects and `JSON.stringify(tool)` returns `"{}"`, so read `name`, `description` and `inputSchema` directly.
+On Chrome 160.0.8195.19, `getTools()` returns `Tool` objects and `JSON.stringify(tool)` returns `"{}"`, so read `name`, `description`, `inputSchema` and `outputSchema` directly. `outputSchema` describes the parsed result. The window that registered a tool is its `source` field; Chromium 159.0.8154.6 names that field `window`.
 
 ## Write something, safely
 
