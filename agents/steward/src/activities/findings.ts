@@ -392,7 +392,7 @@ function waitDelay(kind: WaitKind): number | undefined {
 
 function retryIn(failure: ApplicationFailure, nextRetryDelay: number | undefined): ApplicationFailure {
   if (nextRetryDelay === undefined) return failure;
-  return ApplicationFailure.create({ message: failure.message, type: failure.type, nonRetryable: false, nextRetryDelay });
+  return ApplicationFailure.create({ message: failure.message, type: failure.type ?? undefined, nonRetryable: false, nextRetryDelay });
 }
 
 export interface CloseConflictingFixPrResult {
