@@ -68,6 +68,7 @@
   "recheck-findings-pre-heartbeat.bin": "recheck/temporal-io/test",
   "recheck-findings-watch-pre.bin": "recheck/temporal-io/test",
   "recheck-findings-watching.bin": "recheck/temporal-io/test",
+  "review-post-publish-failure-pre.bin": "wf-publish-failure-fixture",
   "review-post-publish-verify.bin": "wf-publish-fixture",
   "scorecard-dry-run.json": "steward-scorecard-2026-08-20T04-31-04-076Z",
   "scorecard-hold-unhealthy.bin": "sc-zero-2",

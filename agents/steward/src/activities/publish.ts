@@ -1,11 +1,12 @@
 import { createHash } from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { ApplicationFailure } from '@temporalio/activity';
+import { ApplicationFailure, type Context } from '@temporalio/activity';
 import { log } from '../lib/logger.js';
 import { parseFrontmatter } from '../lib/frontmatter.js';
-import { GITHUB_REPO, SITE_DIR, WORKTREE_DIR, postRelPath, type Collection } from '../config.js';
-import { git, worktreeExists } from '../lib/git.js';
+import { GITHUB_REPO, SITE_DIR, STEWARD_TIMEZONE, WORKTREE_DIR, postRelPath, type Collection } from '../config.js';
+import { clearStaleGitLocks, git, worktreeExists } from '../lib/git.js';
+import { withOptionalHeartbeat } from './heartbeat.js';
 import {
   MissingReferenceError,
   resolvePostPayload,
@@ -124,8 +125,9 @@ export async function writeAndStagePayload(args: {
   worktreeDir: string;
   payload: PostPayload;
   postContent: string;
+  signal?: AbortSignal;
 }): Promise<string[]> {
-  const { siteDir, worktreeDir, payload, postContent } = args;
+  const { siteDir, worktreeDir, payload, postContent, signal } = args;
 
   for (const rel of payload.files) {
     const dest = path.join(worktreeDir, rel);
@@ -135,8 +137,8 @@ export async function writeAndStagePayload(args: {
   }
 
   const paths = payload.files;
-  await git(worktreeDir, ['add', '--', ...paths]);
-  const porcelain = await git(worktreeDir, ['status', '--porcelain', '--', ...paths]);
+  await git(worktreeDir, ['add', '--', ...paths], { signal });
+  const porcelain = await git(worktreeDir, ['status', '--porcelain', '--', ...paths], { signal });
   return porcelain
     .split('\n')
     .map((line) => line.trim())
@@ -174,67 +176,164 @@ export async function publishPost(input: PublishPostInput): Promise<PublishPostR
     );
   }
 
+  return withOptionalHeartbeat(`publishPost:${report.slug}`, (ctx) =>
+    publishWithin(input, { raw, relPath, collection, branch }, ctx?.cancellationSignal, publishDay(ctx)),
+  );
+}
+
+export function localIsoDate(epochMs: number, timeZone: string): string {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(new Date(epochMs));
+}
+
+function publishDay(ctx: Context | undefined): string {
+  return localIsoDate(ctx?.info.scheduledTimestampMs ?? Date.now(), STEWARD_TIMEZONE);
+}
+
+const PUSH_REFUSED = /\[rejected\]|\[remote rejected\]|stale info|non-fast-forward|pre-receive hook declined|protected branch/i;
+const GIT_AUTH_REFUSED = /Authentication failed|could not read Username|Permission to \S+ denied|The requested URL returned error: 40[13]|Permission denied \(publickey\)/i;
+
+const PUSH_NOT_SENT = /error: failed to push some refs/;
+const REF_STATUS_REPORT = /^\s*(To \S|! \[)/m;
+const GIT_FATAL = /^fatal:/m;
+
+export function localPrePushHookLines(message: string): string[] | null {
+  const exit = /failed \(exit (\d+)\): /.exec(message);
+  if (!exit || exit[1] !== '1') return null;
+  const output = message.slice(exit.index + exit[0].length);
+  if (!PUSH_NOT_SENT.test(output) || REF_STATUS_REPORT.test(output) || GIT_FATAL.test(output)) return null;
+  return output
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => line && !PUSH_NOT_SENT.test(line) && !line.startsWith('remote:'));
+}
+
+export function classifyGitFailure(err: unknown, step: 'fetch' | 'push'): unknown {
+  if (!(err instanceof Error) || err instanceof ApplicationFailure) return err;
+  const hook = step === 'push' ? localPrePushHookLines(err.message) : null;
+  if (hook) {
+    return ApplicationFailure.nonRetryable(
+      `The local pre-push hook refused the push before it reached GitHub: ${hook.join(' / ') || 'it printed nothing'}`,
+      'PrePushHookFailed',
+    );
+  }
+  if (GIT_AUTH_REFUSED.test(err.message)) {
+    return ApplicationFailure.nonRetryable(`git ${step} was refused the credential: ${err.message}`, 'AuthError');
+  }
+  if (step === 'push' && PUSH_REFUSED.test(err.message)) {
+    return ApplicationFailure.nonRetryable(
+      `GitHub refused the push, and a retry would be refused the same way: ${err.message}`,
+      'PushRejected',
+    );
+  }
+  return err;
+}
+
+async function findMergedPull(owner: string, branch: string): Promise<string | null> {
+  const closed = await gh(
+    `/repos/${GITHUB_REPO}/pulls?head=${encodeURIComponent(`${owner}:${branch}`)}&state=closed&per_page=30`,
+  );
+  if (!Array.isArray(closed)) return null;
+  const merged = closed.find((p: { merged_at?: string | null }) => typeof p.merged_at === 'string');
+  return merged ? String(merged.html_url) : null;
+}
+
+async function publishWithin(
+  input: PublishPostInput,
+  post: { raw: string; relPath: string; collection: Collection; branch: string },
+  signal: AbortSignal | undefined,
+  today: string,
+): Promise<PublishPostResult> {
+  const { report } = input;
+  const { raw, relPath, collection, branch } = post;
+  const owner = GITHUB_REPO.split('/')[0];
   const repoInfo = await gh(`/repos/${GITHUB_REPO}`);
   const base: string = repoInfo.default_branch;
 
-  await git(SITE_DIR, ['fetch', 'origin', base]);
-
-  let payload;
-  try {
-    payload = await resolvePostPayload(SITE_DIR, relPath, { compareRef: `origin/${base}` });
-  } catch (err) {
-    if (err instanceof MissingReferenceError) {
-      throw ApplicationFailure.nonRetryable(err.message, 'MissingReference');
-    }
-    throw err;
-  }
-  log.info(
-    { activity: 'publishPost', slug: report.slug, files: payload.files },
-    'resolved the post payload',
-  );
-
-  const { flipped, committed } = await withWorktreeLock(
+  const outcome = await withWorktreeLock(
     `publishPost:${report.slug}`,
-    async () => {
-      if (!(await worktreeExists(SITE_DIR, WORKTREE_DIR))) {
-        await git(SITE_DIR, ['worktree', 'add', '--detach', WORKTREE_DIR, `origin/${base}`]);
-      }
-      await git(WORKTREE_DIR, ['fetch', 'origin', base]);
-      await git(WORKTREE_DIR, ['checkout', '-B', branch, `origin/${base}`]);
-      await git(WORKTREE_DIR, ['clean', '-fd', '-e', 'node_modules', '-e', 'dist']);
+    async (): Promise<{ flipped: FlipResult; committed: boolean; mergedPrUrl: string | null }> => {
+      signal?.throwIfAborted();
+      await git(SITE_DIR, ['fetch', 'origin', base]).catch((err) => {
+        throw classifyGitFailure(err, 'fetch');
+      });
+      signal?.throwIfAborted();
 
-      const today = new Date().toISOString().slice(0, 10);
+      let payload;
+      try {
+        payload = await resolvePostPayload(SITE_DIR, relPath, { compareRef: `origin/${base}` });
+      } catch (err) {
+        if (err instanceof MissingReferenceError) {
+          throw ApplicationFailure.nonRetryable(err.message, 'MissingReference');
+        }
+        throw err;
+      }
+      log.info(
+        { activity: 'publishPost', slug: report.slug, files: payload.files },
+        'resolved the post payload',
+      );
+
+      if (!(await worktreeExists(SITE_DIR, WORKTREE_DIR))) {
+        await fs.rm(WORKTREE_DIR, { recursive: true, force: true });
+        await git(SITE_DIR, ['worktree', 'add', '--detach', WORKTREE_DIR, `origin/${base}`], { signal });
+      }
+      const cleared = await clearStaleGitLocks(WORKTREE_DIR, branch);
+      if (cleared.length > 0) {
+        log.warn({ activity: 'publishPost', slug: report.slug, cleared }, 'removed git locks a stopped attempt left');
+      }
+      await git(WORKTREE_DIR, ['reset', '--hard'], { signal });
+      await git(WORKTREE_DIR, ['checkout', '-B', branch, `origin/${base}`], { signal });
+      await git(WORKTREE_DIR, ['clean', '-fd', '-e', 'node_modules', '-e', 'dist'], { signal });
+
       const flipped = flipDraftFrontmatter(raw, today);
       const staged = await writeAndStagePayload({
         siteDir: SITE_DIR,
         worktreeDir: WORKTREE_DIR,
         payload,
         postContent: flipped.content,
+        signal,
       });
 
       let committed = false;
       if (staged.length > 0) {
-        await git(WORKTREE_DIR, ['commit', '-m', `chore(steward): publish ${report.slug}`]);
+        await git(WORKTREE_DIR, ['commit', '-m', `chore(steward): publish ${report.slug}`], { signal });
         committed = true;
       } else {
+        const mergedPrUrl = await findMergedPull(owner, branch);
+        if (mergedPrUrl) {
+          log.info(
+            { activity: 'publishPost', slug: report.slug, prUrl: mergedPrUrl },
+            'the publish pull request has already merged',
+          );
+          await git(WORKTREE_DIR, ['checkout', '--detach']).catch(() => {});
+          return { flipped, committed, mergedPrUrl };
+        }
         log.info(
           { activity: 'publishPost', slug: report.slug, branch },
           'nothing to commit — base already carries the published post',
         );
       }
-      await git(WORKTREE_DIR, ['push', '--force-with-lease', '-u', 'origin', branch]);
+      await git(WORKTREE_DIR, ['push', '--force-with-lease', '-u', 'origin', branch], { signal }).catch((err) => {
+        throw classifyGitFailure(err, 'push');
+      });
 
       await git(WORKTREE_DIR, ['checkout', '--detach']).catch(() => {});
 
-      return { flipped, committed };
+      return { flipped, committed, mergedPrUrl: null };
     },
   );
+  const { flipped, committed } = outcome;
+  if (outcome.mergedPrUrl) return { branch, prUrl: outcome.mergedPrUrl, title: flipped.title, committed };
 
-  const owner = GITHUB_REPO.split('/')[0];
   const reportPath = `agents/steward/reviews/${collection}/${report.slug}/${report.contentSha256.slice(0, 12)}.json`;
   const body = buildPrBody(report, reportPath, input.dryRun === true);
   const title = `${input.dryRun ? '[dry run] ' : ''}Publish: ${flipped.title}`;
 
+  signal?.throwIfAborted();
   const existing = await gh(
     `/repos/${GITHUB_REPO}/pulls?head=${encodeURIComponent(`${owner}:${branch}`)}&state=open`,
   );

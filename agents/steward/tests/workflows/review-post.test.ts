@@ -5,6 +5,7 @@ import type { TestWorkflowEnvironment } from '@temporalio/testing';
 import { bounded, createTestEnv } from '../helpers/test-env.js';
 import { workflowBundle } from '../helpers/workflow-bundle.js';
 import { Worker } from '@temporalio/worker';
+import { ApplicationFailure } from '@temporalio/common';
 import type { DraftSnapshot, PassResult, ReviewReport } from '../../src/lib/report.js';
 import {
   reviewPost,
@@ -825,10 +826,49 @@ async function waitForStaleReason(
   throw new Error(`staleReason never matched ${pattern} (last seen: ${JSON.stringify(last)})`);
 }
 
-test('a publish failure parks the review instead of destroying it', async () => {
+test('a GitHub 5xx during publish is retried by Temporal, and the run publishes without a second approve', async () => {
+  let publishCalls = 0;
+  const { activities } = mockActivities({
+    runVale: async () => valePassWithEprime(1),
+    publishPost: async () => {
+      publishCalls += 1;
+      if (publishCalls === 1) throw new Error('GitHub 502 for /repos/o/r/pulls: Bad Gateway');
+      return {
+        branch: 'steward/publish-fixture-post',
+        prUrl: 'https://github.com/o/r/pull/1',
+        title: 'Fixture Post',
+        committed: true,
+      };
+    },
+  });
+
+  await withWorker(activities, async () => {
+    const handle = await startWithEprime('wf-publish-5xx', true);
+    await waitForState(handle, 'awaiting_verdict');
+    await handle.signal(approve, false, true);
+    const report = await handle.result();
+
+    assert.equal(publishCalls, 2, 'the second attempt is Temporal\'s retry, not a person\'s approve');
+    assert.equal(report.publish.prUrl, 'https://github.com/o/r/pull/1');
+    assert.equal(report.publish.deployVerified, true);
+
+    const scheduled = new Map<string, { heartbeatTimeout?: unknown; scheduleToCloseTimeout?: unknown; retryPolicy?: unknown }>();
+    for (const event of (await handle.fetchHistory()).events ?? []) {
+      const attrs = event.activityTaskScheduledEventAttributes;
+      if (attrs?.activityType?.name) scheduled.set(attrs.activityType.name, attrs as never);
+    }
+    const seconds = (d: unknown) => Number((d as { seconds?: unknown } | null | undefined)?.seconds ?? 0);
+    assert.equal(seconds(scheduled.get('publishPost')?.heartbeatTimeout), 60);
+    assert.equal(seconds(scheduled.get('publishPost')?.scheduleToCloseTimeout), 24 * 60 * 60);
+    assert.equal(seconds(scheduled.get('editorialPass')?.heartbeatTimeout), 30);
+    assert.equal(seconds(scheduled.get('eprimeAlternativesPass')?.heartbeatTimeout), 30);
+  });
+});
+
+test('a publish failure that a retry cannot heal parks the review instead of destroying it', async () => {
   const { activities } = mockActivities({
     publishPost: async () => {
-      throw new Error('Bad credentials');
+      throw ApplicationFailure.nonRetryable('GitHub rejected the credential (401): Bad credentials', 'AuthError');
     },
   });
 
@@ -853,7 +893,9 @@ test('a parked publish failure resumes on the next approve once the cause is fix
   const { activities } = mockActivities({
     publishPost: async () => {
       publishCalls += 1;
-      if (publishCalls === 1) throw new Error('Bad credentials');
+      if (publishCalls === 1) {
+        throw ApplicationFailure.nonRetryable('GitHub rejected the credential (401): Bad credentials', 'AuthError');
+      }
       return {
         branch: 'steward/publish-fixture-post',
         prUrl: 'https://github.com/o/r/pull/1',

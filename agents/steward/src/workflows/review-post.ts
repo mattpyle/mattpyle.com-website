@@ -30,6 +30,29 @@ export const rereview = wf.defineSignal<[]>('rereview');
 
 export const getReviewState = wf.defineQuery<ReviewStateResult>('getReviewState');
 
+export const PUBLISH_ACTIVITY_OPTIONS = {
+  taskQueue: QUEUE_LIGHT,
+  startToCloseTimeout: '20 minutes',
+  heartbeatTimeout: '1 minute',
+  scheduleToCloseTimeout: '24 hours',
+  retry: {
+    initialInterval: '5 seconds',
+    backoffCoefficient: 2,
+    maximumInterval: '10 minutes',
+    nonRetryableErrorTypes: [
+      'ContentHashMismatch',
+      'AuthError',
+      'NotFound',
+      'MalformedPost',
+      'PostMissing',
+      'UnprocessableRequest',
+      'MissingReference',
+      'PushRejected',
+      'PrePushHookFailed',
+    ],
+  },
+} satisfies wf.ActivityOptions;
+
 const light = {
   snapshot: wf.proxyActivities<Pick<typeof activities, 'snapshotDraft' | 'currentContentHash'>>({
     taskQueue: QUEUE_LIGHT,
@@ -54,6 +77,7 @@ const light = {
   editorial: wf.proxyActivities<Pick<typeof activities, 'editorialPass'>>({
     taskQueue: QUEUE_LIGHT,
     startToCloseTimeout: '3 minutes',
+    heartbeatTimeout: '30 seconds',
     retry: { maximumAttempts: 3, backoffCoefficient: 2 },
   }),
   tells: wf.proxyActivities<Pick<typeof activities, 'tellCitations'>>({
@@ -64,6 +88,7 @@ const light = {
   eprime: wf.proxyActivities<Pick<typeof activities, 'eprimeAlternativesPass'>>({
     taskQueue: QUEUE_LIGHT,
     startToCloseTimeout: '3 minutes',
+    heartbeatTimeout: '30 seconds',
     retry: { maximumAttempts: 3, backoffCoefficient: 2 },
   }),
   patching: wf.proxyActivities<Pick<typeof activities, 'applyPatchesActivity'>>({
@@ -71,21 +96,7 @@ const light = {
     startToCloseTimeout: '1 minute',
     retry: { maximumAttempts: 1 },
   }),
-  publishing: wf.proxyActivities<Pick<typeof activities, 'publishPost'>>({
-    taskQueue: QUEUE_LIGHT,
-    startToCloseTimeout: '20 minutes',
-    retry: {
-      maximumAttempts: 1,
-      nonRetryableErrorTypes: [
-        'ContentHashMismatch',
-        'AuthError',
-        'NotFound',
-        'MalformedPost',
-        'PostMissing',
-        'UnprocessableRequest',
-      ],
-    },
-  }),
+  publishing: wf.proxyActivities<Pick<typeof activities, 'publishPost'>>(PUBLISH_ACTIVITY_OPTIONS),
   verifying: wf.proxyActivities<Pick<typeof activities, 'verifyDeploy' | 'checkPrChecks'>>({
     taskQueue: QUEUE_LIGHT,
     startToCloseTimeout: '2 minutes',

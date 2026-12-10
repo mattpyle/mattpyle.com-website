@@ -392,6 +392,19 @@ test('a review approved with publish replays publishPost and the deploy verifica
   );
 });
 
+const reviewPublishFailurePrePath = fileURLToPath(
+  new URL('../fixtures/histories/review-post-publish-failure-pre.bin', import.meta.url),
+);
+
+test('a review whose publish failed once and parked replays under the retrying publish options', { timeout: 120_000 }, async () => {
+  const history = proto.temporal.api.history.v1.History.decode(await fs.readFile(reviewPublishFailurePrePath));
+  await Worker.runReplayHistory(
+    { workflowBundle: await workflowBundle() },
+    history,
+    fixtureWorkflowId('review-post-publish-failure-pre.bin'),
+  );
+});
+
 const scorecardNightlyMergedPath = fileURLToPath(
   new URL('../fixtures/histories/scorecard-nightly-merged-pre.bin', import.meta.url),
 );
