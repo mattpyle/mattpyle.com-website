@@ -237,7 +237,14 @@ export interface FixUpdateRequest {
 
 export interface FixAccepted {
   attempt: number;
+  priorIssueUrl?: string | null;
+  priorPrUrl?: string | null;
+  priorFixWorkflowId?: string | null;
 }
+
+export const FIX_ENDS_AT_VERDICT = 'This run ends at the verdict, so it opens no fix.';
+export const FIX_NO_VERDICT = 'The run has no verdict yet: approve the finding first.';
+const BEFORE_FIX: ReadonlyArray<FindingState['step']> = ['waiting-verdict', 'reading-settings', 'measuring'];
 
 export interface MeasureNowRequest {
   source: 'cli' | 'console';
@@ -646,7 +653,12 @@ export async function findingWorkflow(input: FindingWorkflowInput): Promise<Find
   });
 
   const fix = { requested: false };
+  const fixAsk = { waiting: false };
   wf.setHandler(fixSignal, (request) => {
+    if (fixAsk.waiting) {
+      wf.log.info('ignoring a fix signal: a request-fix Update already waits for the run', { key: input.key, at: request?.at });
+      return;
+    }
     const accepting =
       state.stopAfter === 'resolved' &&
       state.verdict?.status === 'approved' &&
@@ -686,7 +698,7 @@ export async function findingWorkflow(input: FindingWorkflowInput): Promise<Find
   const rejection: ParkRejection = { verdict: null, done: false, failed: null };
   const gate: GatePark = { open: false, replaced: false };
   const look: ArgusLook = { request: null, answer: null, failed: null };
-  const asks: ParkAsks = { resume, fix, rejection, gate, look };
+  const asks: ParkAsks = { resume, fix, rejection, gate, look, fixAsk };
   wf.setHandler(
     resumeUpdate,
     (): ResumeAccepted => {
@@ -700,16 +712,33 @@ export async function findingWorkflow(input: FindingWorkflowInput): Promise<Find
       },
     },
   );
+  const takeFix = (): FixAccepted => {
+    fix.requested = true;
+    return {
+      attempt: (state.fixAttempts ?? 0) + 1,
+      priorIssueUrl: state.issueUrl ?? null,
+      priorPrUrl: state.prUrl ?? null,
+      priorFixWorkflowId: state.fixWorkflowId ?? null,
+    };
+  };
   wf.setHandler(
     requestFixUpdate,
-    (): FixAccepted => {
-      fix.requested = true;
-      return { attempt: (state.fixAttempts ?? 0) + 1 };
+    (request: FixUpdateRequest): FixAccepted | Promise<FixAccepted> => {
+      if (!BEFORE_FIX.includes(state.step)) return takeFix();
+      fixAsk.waiting = true;
+      return wf.condition(() => !BEFORE_FIX.includes(state.step)).then(() => {
+        fixAsk.waiting = false;
+        const refusal = requestFixRefusal(state, asks, request);
+        if (refusal) throw wf.ApplicationFailure.nonRetryable(refusal, 'FixRefused');
+        return takeFix();
+      });
     },
     {
       validator: (request: FixUpdateRequest): void => {
         const refusal = requestFixRefusal(state, asks, request);
-        if (refusal) throw new Error(refusal);
+        if (!refusal) return;
+        const type = refusal === FIX_ENDS_AT_VERDICT ? 'EndsAtVerdict' : refusal === FIX_NO_VERDICT ? 'NoVerdict' : 'FixRefused';
+        throw wf.ApplicationFailure.nonRetryable(refusal, type);
       },
     },
   );
@@ -866,7 +895,7 @@ export async function findingWorkflow(input: FindingWorkflowInput): Promise<Find
           ? VERDICT_CANCELLED
           : `The verdict was not written: ${describeError(err)}`;
         if (wf.isCancellation(err) || !gaveUp(err) || !wf.patched(FAILURE_PARKS_PATCH)) {
-          await wf.CancellationScope.nonCancellable(() => wf.condition(wf.allHandlersFinished));
+          await wf.CancellationScope.nonCancellable(() => wf.condition(() => wf.allHandlersFinished() || fixAsk.waiting));
           throw err;
         }
         if (isFindingMoved(err)) {
@@ -895,7 +924,7 @@ export async function findingWorkflow(input: FindingWorkflowInput): Promise<Find
     }
   }
   state.status = 'done';
-  await wf.condition(wf.allHandlersFinished);
+  await wf.condition(() => wf.allHandlersFinished() || fixAsk.waiting);
 
   const base = { site: input.site, key: input.key, verdict, commitSha: state.commitSha };
 
@@ -906,6 +935,7 @@ export async function findingWorkflow(input: FindingWorkflowInput): Promise<Find
     if (settings.stopAfter !== 'resolved' || !settings.origin) {
       if (settings.watch === true) return await watchProduction(input, state, base, rejection, measure, look);
       state.step = 'done';
+      await wf.condition(wf.allHandlersFinished);
       return base;
     }
     const atUse: LifecycleInput = {
@@ -921,14 +951,17 @@ export async function findingWorkflow(input: FindingWorkflowInput): Promise<Find
 
   if (input.stopAfter === 'verdict') {
     state.step = 'done';
+    await wf.condition(wf.allHandlersFinished);
     return base;
   }
   if (verdict.status === 'rejected') {
     state.step = 'done';
+    await wf.condition(wf.allHandlersFinished);
     return { ...base, outcome: 'rejected', note: 'Rejected at the gate.' };
   }
   if (input.stopAfter !== 'resolved') {
     state.step = 'done';
+    await wf.condition(wf.allHandlersFinished);
     return base;
   }
 
@@ -963,6 +996,7 @@ interface ParkAsks {
   rejection: ParkRejection;
   gate: GatePark;
   look: ArgusLook;
+  fixAsk: { waiting: boolean };
 }
 
 function rejectsAtPark(state: FindingState, verdict: FindingVerdict): boolean {
@@ -1210,10 +1244,11 @@ function requestFixRefusal(state: FindingState, asks: ParkAsks, request: FixUpda
       ? 'The verdict is not written yet: send resume, or a new verdict.'
       : "The run cannot read its site's settings yet: send resume so it reads them again.";
   }
-  if (state.stopAfter !== 'resolved') return 'This run ends at the verdict, so it opens no fix.';
-  if (!state.verdict) return 'The run has no verdict yet: approve the finding first.';
+  if (state.stopAfter !== 'resolved') return FIX_ENDS_AT_VERDICT;
+  if (!state.verdict) return FIX_NO_VERDICT;
   if (state.verdict.status !== 'approved') return 'The verdict is rejected, so there is nothing to fix.';
   if (asks.fix.requested) return 'A fix is already asked for.';
+  if (asks.fixAsk.waiting) return 'A fix is already asked for: the run takes it once it waits for a fix.';
   const pr = state.prUrl ?? 'the fix PR';
   switch (state.step) {
     case 'waiting-fix':
@@ -1229,9 +1264,8 @@ function requestFixRefusal(state: FindingState, asks: ParkAsks, request: FixUpda
       return otherAsk(asks, 'fix');
     case 'waiting-verdict':
     case 'reading-settings':
-      return 'The run is taking its verdict now: ask again once it waits for a fix.';
     case 'measuring':
-      return 'The run is measuring the checks at its verdict: ask again once it waits for a fix.';
+      return null;
     case 'testing-preview':
     case 'writing-fix-log':
     case 'waiting-merge':
@@ -1249,7 +1283,9 @@ function requestFixRefusal(state: FindingState, asks: ParkAsks, request: FixUpda
       }
       return `A fix is in flight: the run is at ${state.step}${state.issueUrl ? ` with ${state.issueUrl}` : ''}${state.step === 'fixing' && state.fixWorkflowId && !state.fixResult ? `, child ${state.fixWorkflowId}; cancel it to stop the fix` : ''}.`;
     case 'done':
-      return 'The run has ended.';
+      return state.verdictMeasure
+        ? `The run resolved the finding at its verdict (${state.verdictMeasure}), so there is nothing to fix.`
+        : 'The run has ended.';
     default:
       return `The run is at ${state.step ?? 'an unknown step'}, not waiting for a fix.`;
   }
@@ -1919,7 +1955,9 @@ async function lifecycle(
     if (atUse || wf.patched(VERDICT_MEASURE_PATCH)) {
       const measured = await measureAtVerdict();
       if (measured === 'resolved') {
-        return end('resolved', `Resolved at the verdict: ${state.verdictMeasure}, so no fix was opened.`);
+        const resolved = end('resolved', `Resolved at the verdict: ${state.verdictMeasure}, so no fix was opened.`);
+        await wf.condition(wf.allHandlersFinished);
+        return resolved;
       }
       if (measured === 'hold') {
         heldAtVerdict = true;
