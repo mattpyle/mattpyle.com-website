@@ -389,3 +389,30 @@ export function fixPrBody(args: {
   ].join('\n');
 }
 
+
+export interface CommitPlaceInput {
+  baseSha: string;
+  head: string | null;
+  compared: { status: string; paths: string[] | null } | null;
+  changed: string[];
+  recutOnOverlap: boolean;
+}
+
+export type CommitPlace =
+  | { kind: 'commit'; parent: string; why: string }
+  | { kind: 'base-moved'; head: string; overlap: string[]; why: string };
+
+export function commitPlace(input: CommitPlaceInput): CommitPlace {
+  const { baseSha, head, compared, changed } = input;
+  const onBase = (why: string): CommitPlace => ({ kind: 'commit', parent: baseSha, why });
+  if (head === null) return onBase('the head of master could not be read');
+  if (head === baseSha) return onBase('master has not moved');
+  if (compared === null) return onBase('the compare with the head of master failed');
+  if (compared.paths === null) return onBase(`the compare with ${head} gave no complete file list`);
+  const moved = (overlap: string[], why: string): CommitPlace =>
+    input.recutOnOverlap ? { kind: 'base-moved', head, overlap, why } : onBase(`${why}; committed on the old base`);
+  if (compared.status !== 'ahead') return moved([], `master is ${compared.status} of the base, not ahead`);
+  const overlap = changed.filter((path) => compared.paths?.includes(path)).sort();
+  if (overlap.length > 0) return moved(overlap, `master changed ${overlap.join(', ')} since the base`);
+  return { kind: 'commit', parent: head, why: `master moved to ${head} without touching the changed files` };
+}

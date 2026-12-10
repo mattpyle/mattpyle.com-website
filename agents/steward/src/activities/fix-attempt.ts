@@ -4,7 +4,7 @@ import { FIX_MODEL, GITHUB_REPO } from '../config.js';
 import { runClaude, type ClaudeOutcome, type ClaudeRunOptions } from '../lib/claude-runner.js';
 import { claudeArgs, checkOutputTail, FINAL_MESSAGE_MAX } from '../lib/fixer.js';
 import { findingPath } from '../lib/findings.js';
-import { branchSha, commitFilePaths, commitFiles, defaultBranch, openOrUpdatePr, resetBranch } from '../lib/github-contents.js';
+import { branchSha, commitFilePaths, commitFiles, comparePaths, defaultBranch, openOrUpdatePr, resetBranch, type ComparedPaths } from '../lib/github-contents.js';
 import { gh } from '../lib/github.js';
 import { log } from '../lib/logger.js';
 import { runCancellable } from '../lib/proc.js';
@@ -15,6 +15,7 @@ import {
   LookWatcher,
   PartMeter,
   classifyAgentExit,
+  commitPlace,
   fixAttemptBranch,
   fixAttemptPrompt,
   fixAttemptSystemPrompt,
@@ -31,6 +32,7 @@ import {
   redactFixSecrets,
   unsupportedChange,
   type AgentAccount,
+  type CommitPlace,
   type FixCheck,
   type FixPart,
   type IsolationProbe,
@@ -67,6 +69,7 @@ export interface FixWorkInput {
   loop?: true;
   afterPr?: string;
   baseSha?: string;
+  recutOnOverlap?: true;
 }
 
 export interface PullRequestText {
@@ -76,7 +79,8 @@ export interface PullRequestText {
 }
 
 export type WorkOutcome =
-  | { kind: 'branch'; branch: string; commitSha: string | null; files: string[]; reused: boolean; pr: PullRequestText }
+  | { kind: 'branch'; branch: string; commitSha: string | null; files: string[]; reused: boolean; pr: PullRequestText; parent?: string }
+  | { kind: 'base-moved'; base: string; head: string; overlap: string[]; reason: string; finalMessage: string | null }
   | { kind: 'checks-failed'; check: string; exitCode: number; timedOut: boolean; tail: string }
   | { kind: 'refused'; reason: string }
   | { kind: 'no-change'; finalMessage: string | null }
@@ -470,16 +474,23 @@ export async function work(input: FixWorkInput, deps: FixWorkDeps): Promise<FixW
       files.push({ path: change.path, text: read.stdout });
     }
 
-    enter('commit', 'committing through the API');
+    enter('commit', 'reading the head of master');
     const paths = files.map((file) => file.path);
+    const place = await placeCommit(baseSha, paths, input.recutOnOverlap === true, input.key);
+    if (place.kind === 'base-moved') {
+      return await finish({ kind: 'base-moved', base: baseSha, head: place.head, overlap: place.overlap, reason: place.why, finalMessage });
+    }
+    at('committing through the API');
+    if (signal.aborted) throw stopped(signal);
     const commitSha = await commitFiles({
-      parent: baseSha,
+      parent: place.parent,
       message: fixCommitMessage({ title, key: input.key, workflowId: input.workflowId }),
       files,
     });
     at('writing the branch');
+    if (signal.aborted) throw stopped(signal);
     await resetBranch(branch, commitSha);
-    return await finish({ kind: 'branch', branch, commitSha, files: paths, reused: false, pr: pr(paths, finalMessage) });
+    return await finish({ kind: 'branch', branch, commitSha, files: paths, reused: false, pr: pr(paths, finalMessage), parent: place.parent });
   } catch (err) {
     if (signal.aborted) throw stopped(signal);
     throw err;
@@ -490,6 +501,20 @@ export async function work(input: FixWorkInput, deps: FixWorkDeps): Promise<FixW
       await cleanUp(deps.fixer).catch(() => {});
     }
   }
+}
+
+async function placeCommit(baseSha: string, changed: string[], recutOnOverlap: boolean, key: string): Promise<CommitPlace> {
+  let head: string | null = null;
+  let compared: ComparedPaths | null = null;
+  try {
+    head = await branchSha(await defaultBranch());
+    if (head !== baseSha) compared = await comparePaths(baseSha, head);
+  } catch (err) {
+    log.warn({ activity: 'fixWork', key, baseSha, head, error: err instanceof Error ? err.message : String(err) }, 'fix work: the base compare failed; committing on the base');
+  }
+  const place = commitPlace({ baseSha, head, compared, changed, recutOnOverlap });
+  log.info({ activity: 'fixWork', key, baseSha, head, place: place.kind, why: place.why }, 'fix work: where the commit goes');
+  return place;
 }
 
 async function cleanUp(fixer: FixWorkDeps['fixer']): Promise<void> {

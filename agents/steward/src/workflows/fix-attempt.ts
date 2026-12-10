@@ -32,6 +32,10 @@ export const FIX_WORK_OPTIONS = {
 
 export const FIX_BASE_CHECK_PATCH = 'fix-attempt-base-check';
 
+export const FIX_RECUT_BEFORE_PR_PATCH = 'fix-attempt-recut-before-pr';
+
+export const RECUT_BEFORE_PR_LIMIT = 1;
+
 export const FIX_BASE_CHECK_OPTIONS = {
   taskQueue: QUEUE_FINDINGS,
   startToCloseTimeout: '1 minute',
@@ -71,6 +75,7 @@ interface FixAttemptCommon {
   branch: string | null;
   reason: string | null;
   base?: FixAttemptBase | null;
+  recuts?: number;
 }
 
 export type FixAttemptResult =
@@ -128,8 +133,7 @@ export async function runFixAttempt(input: FixAttemptInput, steps: FixAttemptSte
   const workflowId = wf.workflowInfo().workflowId;
   const mode = { loop: true as const, ...(input.afterPr ? { afterPr: input.afterPr } : {}) };
 
-  let base: FixAttemptBase | null = null;
-  if (wf.patched(FIX_BASE_CHECK_PATCH)) {
+  const checkBase = async (): Promise<FixAttemptBase | FixAttemptResult> => {
     let checked: FixBaseCheckResult;
     try {
       checked = await steps.baseCheck({ repo: input.repo, site: input.site, key: input.key, ...mode });
@@ -142,36 +146,63 @@ export async function runFixAttempt(input: FixAttemptInput, steps: FixAttemptSte
     if (checked.kind === 'refused') {
       return { outcome: 'refused', prUrl: null, branch: null, reason: checked.reason, work: null, base: null };
     }
-    base = { sha: checked.sha, red: null, known: true };
+    return { sha: checked.sha, red: null, known: true };
+  };
+
+  let base: FixAttemptBase | null = null;
+  if (wf.patched(FIX_BASE_CHECK_PATCH)) {
+    const checked = await checkBase();
+    if ('outcome' in checked) return checked;
+    base = checked;
   }
 
-  const work = await steps.work({
-    repo: input.repo,
-    site: input.site,
-    key: input.key,
-    workflowId,
-    ...mode,
-    ...(base?.sha ? { baseSha: base.sha } : {}),
-  });
+  const recutBeforePr = base !== null && wf.patched(FIX_RECUT_BEFORE_PR_PATCH);
+  let recuts = 0;
+  let work: FixWorkResult;
+  for (;;) {
+    const recutOnOverlap = recutBeforePr && recuts < RECUT_BEFORE_PR_LIMIT;
+    work = await steps.work({
+      repo: input.repo,
+      site: input.site,
+      key: input.key,
+      workflowId,
+      ...mode,
+      ...(base?.sha ? { baseSha: base.sha } : {}),
+      ...(recutOnOverlap ? { recutOnOverlap: true as const } : {}),
+    });
+    if (work.outcome.kind !== 'base-moved' || !recutOnOverlap) break;
+    recuts++;
+    wf.log.info('fix work: master changed the fixed files; cutting again before any pull request', {
+      base: work.outcome.base,
+      head: work.outcome.head,
+      overlap: work.outcome.overlap,
+    });
+    const checked = await checkBase();
+    if ('outcome' in checked) return { ...checked, recuts };
+    base = checked;
+  }
+  const counted = recuts > 0 ? { recuts } : {};
   const outcome = work.outcome;
   switch (outcome.kind) {
     case 'checks-failed':
-      return { outcome: 'checks-failed', prUrl: null, branch: null, reason: `${outcome.check} exited ${outcome.exitCode}${outcome.timedOut ? ' (timed out)' : ''}`, work, base };
+      return { outcome: 'checks-failed', prUrl: null, branch: null, reason: `${outcome.check} exited ${outcome.exitCode}${outcome.timedOut ? ' (timed out)' : ''}`, work, base, ...counted };
     case 'refused':
-      return { outcome: 'refused', prUrl: null, branch: null, reason: outcome.reason, work, base };
+      return { outcome: 'refused', prUrl: null, branch: null, reason: outcome.reason, work, base, ...counted };
     case 'no-change':
-      return { outcome: 'no-change', prUrl: null, branch: null, reason: 'the agent changed nothing', work, base };
+      return { outcome: 'no-change', prUrl: null, branch: null, reason: 'the agent changed nothing', work, base, ...counted };
     case 'agent-failed':
-      return { outcome: 'agent-failed', prUrl: null, branch: null, reason: outcome.reason, work, base };
+      return { outcome: 'agent-failed', prUrl: null, branch: null, reason: outcome.reason, work, base, ...counted };
+    case 'base-moved':
+      return { outcome: 'agent-failed', prUrl: null, branch: null, reason: `Work answered base-moved without being asked to: ${outcome.reason}`, work, base, ...counted };
     case 'branch':
       break;
   }
 
   const publishInput: FixPublishInput = { branch: outcome.branch, pr: outcome.pr };
-  const refused = (why: string): FixAttemptResult => ({ outcome: 'publish-refused', prUrl: null, branch: outcome.branch, reason: why, work, base });
+  const refused = (why: string): FixAttemptResult => ({ outcome: 'publish-refused', prUrl: null, branch: outcome.branch, reason: why, work, base, ...counted });
   try {
     const { prUrl } = await steps.publishFast(publishInput);
-    return { outcome: 'pull-request', prUrl, branch: outcome.branch, reason: null, work, base };
+    return { outcome: 'pull-request', prUrl, branch: outcome.branch, reason: null, work, base, ...counted };
   } catch (err) {
     if (wf.isCancellation(err)) throw err;
     const why = refusedByGitHub(err);
@@ -180,7 +211,7 @@ export async function runFixAttempt(input: FixAttemptInput, steps: FixAttemptSte
   }
   try {
     const { prUrl } = await steps.publishSlow(publishInput);
-    return { outcome: 'pull-request', prUrl, branch: outcome.branch, reason: null, work, base };
+    return { outcome: 'pull-request', prUrl, branch: outcome.branch, reason: null, work, base, ...counted };
   } catch (err) {
     const why = refusedByGitHub(err);
     if (why) return refused(why);

@@ -32,6 +32,7 @@ import { parseFrontmatter } from '../../src/lib/frontmatter.js';
 import type { FindingVerdict } from '../../src/lib/findings.js';
 import { FIXING_FINDING, ORIGIN } from '../helpers/finding-fixtures.js';
 import { installFakeAppCredentials } from '../helpers/fake-github-app.js';
+import { runDispatchWiden } from '../helpers/dispatch-widen-run.js';
 
 const FINDINGS = 'steward-findings';
 const SITE_REPO = 'mattpyle/mattpyle.com-website';
@@ -430,4 +431,14 @@ test('a dispatcher past its history cap continues as new with its holder and wai
   });
 
   assert.deepEqual(m.log, [`issue:${a}`, `pr:${a}`, `live:${a}`, `issue:${b}`, `pr:${b}`, `live:${b}`]);
+});
+
+test('a holder that widens its slot to its changed files holds a later finding naming one of them until it releases', async () => {
+  const run = await runDispatchWiden(env);
+  assert.deepEqual(run.firstGrants, [1]);
+  assert.deepEqual(run.waitingState.waiters.map((e) => e.key), ['second']);
+  assert.deepEqual(run.waitingState.holders.map((e) => e.paths), [['src/a.ts', 'src/b.ts']]);
+  assert.deepEqual(slotBlocker(run.waitingState, run.waitingState.waiters[0].workflowId), { key: 'first', path: 'src/b.ts', held: true });
+  assert.deepEqual(run.secondGrants, [1], 'granted once the widened holder released');
+  await run.dispatcher.terminate('done');
 });

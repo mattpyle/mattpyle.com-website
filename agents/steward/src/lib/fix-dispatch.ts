@@ -12,6 +12,7 @@ export interface SlotRequest {
 
 export interface SlotEntry extends SlotRequest {
   grantedAt?: string;
+  sharedWith?: string[];
 }
 
 export interface DispatchState {
@@ -28,6 +29,17 @@ export interface SlotRelease {
 
 export interface SlotGrant {
   ticket: number;
+}
+
+export interface SlotWiden {
+  workflowId: string;
+  ticket: number;
+  paths: string[];
+}
+
+export interface WidenApplied {
+  added: string[];
+  shared: Array<{ workflowId: string; key: string; paths: string[] }>;
 }
 
 const LINE_SUFFIX = /(?::\d+(?:-\d+)?|#L\d+(?:-L?\d+)?)$/;
@@ -71,13 +83,43 @@ export function applyRelease(state: DispatchState, release: Pick<SlotRelease, 'w
   const before = state.holders.length + state.waiters.length;
   state.holders = state.holders.filter((e) => !named(e));
   state.waiters = state.waiters.filter((e) => !named(e));
-  return state.holders.length + state.waiters.length !== before;
+  const dropped = state.holders.length + state.waiters.length !== before;
+  if (dropped) forgetShared(state, [release.workflowId]);
+  return dropped;
+}
+
+function forgetShared(state: DispatchState, gone: string[]): void {
+  for (const holder of state.holders) {
+    if (!holder.sharedWith) continue;
+    const left = holder.sharedWith.filter((id) => !gone.includes(id));
+    if (left.length > 0) holder.sharedWith = left;
+    else delete holder.sharedWith;
+  }
+}
+
+export function applyWiden(state: DispatchState, widen: SlotWiden): WidenApplied | null {
+  const holder = state.holders.find((e) => e.workflowId === widen.workflowId && e.ticket === widen.ticket);
+  if (!holder) return null;
+  const added = [...new Set(widen.paths)].filter((path) => !holder.paths.includes(path)).sort();
+  if (added.length === 0) return { added, shared: [] };
+  holder.paths = [...holder.paths, ...added].sort();
+  const shared: WidenApplied['shared'] = [];
+  for (const other of state.holders) {
+    if (other === holder) continue;
+    const common = added.filter((path) => other.paths.includes(path));
+    if (common.length === 0) continue;
+    holder.sharedWith = [...new Set([...(holder.sharedWith ?? []), other.workflowId])].sort();
+    other.sharedWith = [...new Set([...(other.sharedWith ?? []), holder.workflowId])].sort();
+    shared.push({ workflowId: other.workflowId, key: other.key, paths: common });
+  }
+  return { added, shared };
 }
 
 export function dropEnded(state: DispatchState, running: Set<string>): string[] {
   const ended = [...state.holders, ...state.waiters].map((e) => e.workflowId).filter((id) => !running.has(id));
   state.holders = state.holders.filter((e) => running.has(e.workflowId));
   state.waiters = state.waiters.filter((e) => running.has(e.workflowId));
+  forgetShared(state, ended);
   return [...new Set(ended)];
 }
 

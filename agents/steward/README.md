@@ -118,7 +118,12 @@ that's the property being dogfooded here, on a low-stakes, real target.
   `findingWorkflow` sends it the repository paths its finding's cause names and parks at
   `waiting-slot`. A fix that names a path an in-flight fix names waits until that fix is live, so
   its PR is cut from the new `master`; fixes that share no path run side by side. Every exit from
-  the fix loop releases the slot. A dispatched PR that GitHub computes as conflicting is closed with
+  the fix loop releases the slot. A `slot-widen` signal adds paths to a held slot, matched on the run and its
+  ticket; a widen for no held slot is ignored and never makes an entry. A widen issues no command and frees no
+  waiter, and a widen onto a path another holder holds is kept and recorded on both entries as `sharedWith`,
+  because revoking a grant would stop an agent run. Nothing recovers a lost widen: the slot keeps its cause paths,
+  and a conflict falls back to the re-cut below. A dispatcher that has recorded a widen does not replay on code
+  from before the handler, so the handler cannot be rolled back once a widen is recorded. A dispatched PR that GitHub computes as conflicting is closed with
   a comment naming the sibling PR and re-cut under a new issue (a child's PR is re-cut as a new fix attempt, capped as above). `steward finding status` names the
   path and the fix a waiting run is behind, and `steward finding list` tags it.
 - **`fixFindingWorkflow`**: the fixer, one execution per approved finding (`fix/<site>/<key>`),
@@ -144,12 +149,18 @@ that's the property being dogfooded here, on a low-stakes, real target.
   result, and at that bound the attempt ends `base-red`. Then Work (`fixWork`, on `steward-fix`) clones the
   commit the base check found green, writes its commit on that commit, and runs Claude Code on the
   finding (with `npm run look` before and after its edit), runs `npm test` and `npm run check`, refuses what a
-  fix never commits, and writes the commit and its branch through the API as the App. Publish (`fixPublish`, on
+  fix never commits, and writes the commit and its branch through the API as the App. Before it commits, Work
+  compares its base with the head of `master`. When `master` moved without touching a file the agent changed,
+  the commit holds the same texts on the new head, with no second agent run. When `master` changed one of them,
+  Work commits nothing and answers `base-moved`, and the attempt runs the base check and Work once more before
+  any pull request exists (`RECUT_BEFORE_PR_LIMIT`, 1; it is part of the command sequence, so changing it needs
+  a new marker). The second Work commits on its own base whatever `master` did since, and GitHub's merge check
+  decides from there. A compare that fails, or gives no complete file list, commits on the base as before. Publish (`fixPublish`, on
   `steward-findings`) opens the pull request, retrying fast and then slowly with no limit. The pull
   request body holds Steward's lines, then the agent's final message in a fenced block between two comment
   markers, which the fix log's sources cut out. The result names its outcome: `pull-request`,
   `checks-failed`, `refused`, `no-change`, `agent-failed`, `publish-refused` or `base-red`, and its `base`
-  says what the base check read. A fault fails the workflow; a cancel waits for Work's cleanup. Work's result gives each
+  says what the base check read, and `recuts` how many times it cut again. A fault fails the workflow; a cancel waits for Work's cleanup. Work's result gives each
   part's time and peak memory, process memory apart from page cache, shared memory (part of the cache, which
   the kernel cannot drop) apart again, and each `look` the agent ran.
 

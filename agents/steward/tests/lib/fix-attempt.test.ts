@@ -10,6 +10,7 @@ import {
   LookWatcher,
   PartMeter,
   classifyAgentExit,
+  commitPlace,
   fixAttemptBranch,
   fixAttemptPrompt,
   fixAttemptSystemPrompt,
@@ -276,7 +277,7 @@ test('the agent\'s endings: finished, retried, a fault, or the outcome agent fai
   );
   assert.equal((classifyAgentExit(exit({ exitCode: 1, stderrTail: 'Connection error.' })) as { type?: string }).type, 'ModelApiFailed');
   assert.equal(
-    (classifyAgentExit(exit({ exitCode: 1, isError: true, finalMessage: 'Invalid API key · Please run /login' })) as { type?: string }).type,
+    (classifyAgentExit(exit({ exitCode: 1, isError: true, finalMessage: 'Invalid API key Â· Please run /login' })) as { type?: string }).type,
     'KeyRejected',
   );
   assert.equal(classifyAgentExit(exit({ exitCode: 1, finalMessage: 'I could not find the file.' })).kind, 'agent-failed');
@@ -335,4 +336,40 @@ test('the prompt says CI passed both checks on the commit only when the base che
   const told = fixAttemptPrompt(DEFECT_FINDING, { baseChecked: true });
   assert.match(told, /CI ran `npm test` and `npm run check` on this commit, and both passed\. A failure after your edit is your own to fix\./);
   assert.doesNotMatch(fixAttemptPrompt(DEFECT_FINDING), /CI ran/, 'a Work input with no base commit is told nothing new');
+});
+
+test('commitPlace: master moved without touching the changed files commits on the new head', () => {
+  assert.deepEqual(
+    commitPlace({ baseSha: 'b', head: 'h', compared: { status: 'ahead', paths: ['README.md'] }, changed: ['src/a.ts'], recutOnOverlap: true }),
+    { kind: 'commit', parent: 'h', why: 'master moved to h without touching the changed files' },
+  );
+});
+
+test('commitPlace: an overlap, or a master not ahead of the base, re-cuts when asked, and commits on the base when not', () => {
+  const cases = [
+    { status: 'ahead', paths: ['src/a.ts'], overlap: ['src/a.ts'] },
+    { status: 'diverged', paths: [], overlap: [] },
+    { status: 'behind', paths: [], overlap: [] },
+  ];
+  for (const { status, paths, overlap } of cases) {
+    const input = { baseSha: 'b', head: 'h', compared: { status, paths }, changed: ['src/a.ts'] };
+    const moved = commitPlace({ ...input, recutOnOverlap: true });
+    assert.equal(moved.kind, 'base-moved', status);
+    assert.deepEqual(moved.kind === 'base-moved' ? moved.overlap : null, overlap);
+    const kept = commitPlace({ ...input, recutOnOverlap: false });
+    assert.deepEqual([kept.kind, kept.kind === 'commit' ? kept.parent : null], ['commit', 'b'], status);
+  }
+});
+
+test('commitPlace: no head, no compare, no complete file list or an unmoved master commits on the base, whatever the flag', () => {
+  const inputs = [
+    { head: null, compared: null },
+    { head: 'h', compared: null },
+    { head: 'h', compared: { status: 'ahead', paths: null } },
+    { head: 'b', compared: null },
+  ];
+  for (const { head, compared } of inputs) {
+    const place = commitPlace({ baseSha: 'b', head, compared, changed: ['src/a.ts'], recutOnOverlap: true });
+    assert.deepEqual([place.kind, place.kind === 'commit' ? place.parent : null], ['commit', 'b'], JSON.stringify({ head, compared }));
+  }
 });

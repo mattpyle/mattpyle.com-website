@@ -13,7 +13,7 @@ import {
 import { fixtureWorkflowIds } from '../helpers/fixture-workflow-ids.js';
 import { patchedShimBundle, replayForAnswers, type FixtureAnswers, type ReplayedAnswers } from '../helpers/patch-answers.js';
 
-const MISSING_BRANCH_CEILING = 11;
+const MISSING_BRANCH_CEILING = 10;
 
 const histories = fs.readdirSync(HISTORIES_DIR).filter(isHistoryFile).sort();
 const findingHistories = histories.filter((file) => decode(file).workflow === 'findingWorkflow');

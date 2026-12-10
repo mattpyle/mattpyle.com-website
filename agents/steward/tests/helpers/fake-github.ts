@@ -216,6 +216,28 @@ export function installFakeGitHub(options: FakeGitHubOptions = {}): FakeGitHub {
       }
       return response(200, { sha: commitRoute[1], files });
     }
+    const compareRoute = /^\/compare\/([^/.]+)\.\.\.([^/.]+)$/.exec(route);
+    if (method === 'GET' && compareRoute) {
+      const [, baseSha, headSha] = compareRoute;
+      const baseSnap = snapshots.get(baseSha);
+      const headSnap = snapshots.get(headSha);
+      if (!baseSnap || !headSnap) return response(404, { message: 'Not Found' });
+      let ahead = false;
+      for (let at: string | undefined = headSha; at; at = snapshots.get(at)?.parent) {
+        if (at === baseSha) {
+          ahead = true;
+          break;
+        }
+      }
+      const files: Array<{ filename: string; status: string }> = [];
+      for (const [path, file] of headSnap.files) {
+        const before = baseSnap.files.get(path);
+        if (!before) files.push({ filename: path, status: 'added' });
+        else if (before.text !== file.text) files.push({ filename: path, status: 'modified' });
+      }
+      for (const path of baseSnap.files.keys()) if (!headSnap.files.has(path)) files.push({ filename: path, status: 'removed' });
+      return response(200, { status: baseSha === headSha ? 'identical' : ahead ? 'ahead' : 'diverged', files });
+    }
     if (method === 'POST' && route === '/git/trees') {
       const files = new Map(trees.get(String(body.base_tree)));
       for (const entry of body.tree as Array<{ path: string; sha: string }>) {

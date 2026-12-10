@@ -3,12 +3,14 @@ import type * as activities from '../activities/index.js';
 import {
   applyRelease,
   applyRequest,
+  applyWiden,
   dropEnded,
   planGrants,
   type DispatchState,
   type SlotGrant,
   type SlotRelease,
   type SlotRequest,
+  type SlotWiden,
 } from '../lib/fix-dispatch.js';
 
 const QUEUE_FINDINGS = 'steward-findings';
@@ -33,6 +35,7 @@ export interface FixDispatchResult {
 export const requestSlotSignal = wf.defineSignal<[SlotRequest]>('slot-request');
 export const releaseSlotSignal = wf.defineSignal<[SlotRelease]>('slot-release');
 export const slotGrantSignal = wf.defineSignal<[SlotGrant]>('slot-grant');
+export const widenSlotSignal = wf.defineSignal<[SlotWiden]>('slot-widen');
 export const dispatchStateQuery = wf.defineQuery<DispatchState>('dispatch-state');
 
 const sweeping = wf.proxyActivities<Pick<typeof activities, 'runningWorkflowIds'>>({
@@ -67,6 +70,21 @@ export async function fixDispatchWorkflow(input: FixDispatchInput): Promise<FixD
       wf.log.info('slot released', { workflowId: release.workflowId, ticket: release.ticket, reason: release.reason });
     }
     dirty = true;
+  });
+  wf.setHandler(widenSlotSignal, (widen) => {
+    if (!widen || typeof widen.workflowId !== 'string' || typeof widen.ticket !== 'number' || !Array.isArray(widen.paths)) {
+      wf.log.warn('ignoring a malformed slot widen', { site: input.site });
+      return;
+    }
+    const applied = applyWiden(state, widen);
+    if (!applied) {
+      wf.log.info('ignoring a widen for no held slot', { workflowId: widen.workflowId, ticket: widen.ticket });
+      return;
+    }
+    if (applied.added.length > 0) wf.log.info('slot widened', { workflowId: widen.workflowId, ticket: widen.ticket, added: applied.added });
+    for (const shared of applied.shared) {
+      wf.log.warn('a widened slot shares paths with another holder', { workflowId: widen.workflowId, other: shared.workflowId, paths: shared.paths });
+    }
   });
 
   const grant = async (workflowId: string, ticket: number): Promise<boolean> => {

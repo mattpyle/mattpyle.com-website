@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   applyRelease,
   applyRequest,
+  applyWiden,
   causePaths,
   dispatchWorkflowId,
   dropEnded,
@@ -188,4 +189,54 @@ test('the status line names the path and the fix it waits behind', () => {
     'waiting-slot: granted, the run is taking it (names src/x.ts)',
   );
   assert.equal(waitingSlotLine(empty(), 'finding/mattpyle-com/z', []), "waiting-slot: names no path; not in the dispatcher's queue yet");
+});
+
+test("a widen adds the fix's changed files to its held slot, and a later request naming one of them waits", () => {
+  const state = empty();
+  applyRequest(state, request('a', ['src/a.ts']));
+  planGrants(state, AT);
+  const a = request('a', ['src/a.ts']);
+  assert.deepEqual(applyWiden(state, { workflowId: a.workflowId, ticket: 1, paths: ['src/b.ts', 'src/a.ts'] }), { added: ['src/b.ts'], shared: [] });
+  assert.deepEqual(state.holders[0].paths, ['src/a.ts', 'src/b.ts']);
+  applyRequest(state, request('b', ['src/b.ts']));
+  assert.deepEqual(planGrants(state, AT), [], 'the second finding waits behind the widened slot');
+  assert.deepEqual(slotBlocker(state, request('b', []).workflowId), { key: 'a', path: 'src/b.ts', held: true });
+  applyRelease(state, { workflowId: a.workflowId, ticket: 1 });
+  assert.deepEqual(planGrants(state, AT).map((e) => e.key), ['b']);
+});
+
+test('a widen for a stale ticket, a waiter or an unknown run changes nothing and creates no entry', () => {
+  const state = empty();
+  applyRequest(state, request('a', ['src/a.ts']));
+  planGrants(state, AT);
+  applyRequest(state, request('b', ['src/a.ts']));
+  const before = JSON.stringify(state);
+  assert.equal(applyWiden(state, { workflowId: request('a', []).workflowId, ticket: 2, paths: ['src/x.ts'] }), null);
+  assert.equal(applyWiden(state, { workflowId: request('b', []).workflowId, ticket: 1, paths: ['src/x.ts'] }), null);
+  assert.equal(applyWiden(state, { workflowId: 'finding/mattpyle-com/gone', ticket: 1, paths: ['src/x.ts'] }), null);
+  assert.equal(JSON.stringify(state), before);
+});
+
+test('a widen never frees a waiter: planGrants after it grants nothing new', () => {
+  const state = empty();
+  applyRequest(state, request('a', ['src/a.ts']));
+  planGrants(state, AT);
+  applyRequest(state, request('b', ['src/a.ts']));
+  planGrants(state, AT);
+  applyWiden(state, { workflowId: request('a', []).workflowId, ticket: 1, paths: ['src/c.ts'] });
+  assert.deepEqual(planGrants(state, AT), []);
+});
+
+test('a widen onto a path another holder holds is accepted and recorded on both, and a release clears the record', () => {
+  const state = empty();
+  applyRequest(state, request('a', ['src/a.ts']));
+  applyRequest(state, request('b', ['src/b.ts']));
+  planGrants(state, AT);
+  const a = request('a', []).workflowId;
+  const b = request('b', []).workflowId;
+  const applied = applyWiden(state, { workflowId: a, ticket: 1, paths: ['src/b.ts'] });
+  assert.deepEqual(applied?.shared, [{ workflowId: b, key: 'b', paths: ['src/b.ts'] }]);
+  assert.deepEqual(state.holders.map((e) => [e.key, e.sharedWith]), [['a', [b]], ['b', [a]]], 'both keep their grants');
+  applyRelease(state, { workflowId: b, ticket: 1 });
+  assert.equal(state.holders[0].sharedWith, undefined);
 });
