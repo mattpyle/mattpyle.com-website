@@ -622,7 +622,8 @@ test('a broken check parks the run, and a fix Update starts a second attempt in 
 
     broken = false;
     const accepted = await handle.executeUpdate(requestFixUpdate, { args: [{ source: 'cli', at: '2026-10-14T09:00:00Z' }] });
-    assert.deepEqual(accepted, { attempt: 2 });
+    assert.equal(accepted.attempt, 2);
+    assert.equal(accepted.priorPrUrl, PR_1);
     return (await handle.result()) as FindingWorkflowResult;
   });
 
@@ -1265,7 +1266,7 @@ test('a run cancelled while parked ends cancelled, with its slot already given b
   assert.equal(status, 'CANCELLED');
 });
 
-test('request-fix is refused while the run measures at its verdict, and accepted once it waits for a fix', async () => {
+test('request-fix sent while the run measures at its verdict waits, and takes the fix once the run waits for one', async () => {
   const mocks = lifecycle({ merge: {} });
   let release!: () => void;
   const measured = new Promise<void>((resolve) => (release = resolve));
@@ -1291,12 +1292,9 @@ test('request-fix is refused while the run measures at its verdict, and accepted
         });
         await handle.signal(verdictSignal, APPROVE);
         await untilState(handle, (s) => s.step === 'measuring', 'measuring');
-        await assert.rejects(handle.executeUpdate(requestFixUpdate, { args: [{ source: 'cli', at: '2026-10-14T09:00:00Z' }] }), (err) =>
-          /^The run is measuring the checks at its verdict: ask again once it waits for a fix\.$/.test(refusalOf(err)),
-        );
+        const taken = handle.executeUpdate(requestFixUpdate, { args: [{ source: 'cli', at: '2026-10-14T09:00:00Z' }] });
         release();
-        await untilState(handle, (s) => s.step === 'waiting-fix', 'waiting-fix');
-        assert.deepEqual(await handle.executeUpdate(requestFixUpdate, { args: [{ source: 'cli', at: '2026-10-14T09:01:00Z' }] }), { attempt: 1 });
+        assert.equal((await taken).attempt, 1);
         await untilState(handle, (s) => (s.fixAttempts ?? 0) === 1, 'the attempt started');
         await handle.terminate('test over');
       })(),
