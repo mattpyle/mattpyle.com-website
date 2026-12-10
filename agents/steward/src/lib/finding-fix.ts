@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import {
   ApplicationFailure,
+  CancelledFailure,
   WorkflowNotFoundError,
   WorkflowUpdateFailedError,
   WorkflowUpdateStage,
@@ -156,7 +157,9 @@ function ranOut(err: unknown): boolean {
 }
 
 function endedBeforeAnswer(err: unknown): boolean {
-  return err instanceof WorkflowUpdateFailedError && err.cause instanceof ApplicationFailure && err.cause.type === 'AcceptedUpdateCompletedWorkflow';
+  if (!(err instanceof WorkflowUpdateFailedError)) return false;
+  if (err.cause instanceof CancelledFailure) return true;
+  return err.cause instanceof ApplicationFailure && err.cause.type === 'AcceptedUpdateCompletedWorkflow';
 }
 
 export function fixAnswerText(id: string, err: unknown): string | null {

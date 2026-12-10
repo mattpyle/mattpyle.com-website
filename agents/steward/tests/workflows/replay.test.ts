@@ -636,6 +636,7 @@ const fixChildFixtures = [
   { file: 'finding-child-attempt-preview.bin', what: 'a fix child attempt through the preview test' },
   { file: 'finding-fix-park-request-fix.bin', what: 'a fix park and its request-fix' },
   { file: 'finding-request-fix-waiting-fix-pre.bin', what: 'a request-fix taken at waiting-fix on a first attempt, from before the early wait' },
+  { file: 'finding-request-fix-early.bin', what: 'a request-fix accepted during the verdict write that waits to waiting-fix and starts the child' },
 ];
 
 for (const { file, what } of fixChildFixtures) {
