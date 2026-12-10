@@ -7,6 +7,8 @@ import { CancelledFailure } from '@temporalio/common';
 import { MockActivityEnvironment } from '@temporalio/testing';
 import { auditSiteFast, auditSiteFetchChecks } from '../../src/activities/agent-audit.js';
 import { runFastAudit, runFetchChecks } from '../../src/lib/agent-audit/checks.js';
+import { HEARTBEAT_MS as PUMP_MS } from '../../src/activities/heartbeat.js';
+import { HEARTBEAT_MS } from '../../src/lib/agent-audit/deep-contract.js';
 
 interface Target {
   origin: string;
@@ -191,3 +193,8 @@ for (const activity of activities) {
     assert.equal(lookup.calls(), 0);
   });
 }
+
+test('the heartbeat pump beats at the interval the fast audit contract states', () => {
+  assert.equal(PUMP_MS, HEARTBEAT_MS);
+  assert.equal(PUMP_MS, 5_000);
+});
