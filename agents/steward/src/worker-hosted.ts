@@ -1,6 +1,5 @@
-import { fileURLToPath } from 'node:url';
 import { Client } from '@temporalio/client';
-import { NativeConnection, Worker, bundleWorkflowCode } from '@temporalio/worker';
+import { NativeConnection, Worker } from '@temporalio/worker';
 import {
   HEALTHCHECK_BASE,
   METRICS_API_KEY,
@@ -21,6 +20,7 @@ import { FIX_KEY_ENV } from './lib/fix-attempt.js';
 import { cleanUpFixer } from './activities/fix-attempt.js';
 import { longRetryAlarm } from './lib/long-retry.js';
 import { clientSource, runReplayGateAtStart } from './lib/replay-gate.js';
+import { describeBundle, prepareHostedWorkflows, resolveHostedBundle } from './lib/workflow-bundle-files.js';
 import {
   createLastFailureGauge,
   temporalLogger,
@@ -34,9 +34,6 @@ import {
   shouldRecycle,
   trackActivityExecution,
 } from './lib/recycle-policy.js';
-
-const workflowsPath = fileURLToPath(new URL('./workflows/index.ts', import.meta.url));
-const publicWorkflowsPath = fileURLToPath(new URL('./workflows/public-audit.ts', import.meta.url));
 
 process.on('unhandledRejection', (reason) => {
   log.error({ reason }, 'unhandled rejection — logged, not fatal (see worker.ts)');
@@ -137,16 +134,18 @@ async function main() {
   const [audit, fast, findings, watch, checks, fix] = entries;
   const queues = () => entries.map((entry) => entry.taskQueue);
 
-  const workflowBundle = await bundleWorkflowCode({
-    workflowsPath: isPublic ? publicWorkflowsPath : workflowsPath,
-    logger: temporalLogger(),
-  });
   const workflowQueues = entries.filter((entry) => entry.carriesWorkflows).map((entry) => entry.taskQueue);
-  await runReplayGateAtStart({
-    source: clientSource(new Client({ connection, namespace: NAMESPACE })),
-    bundle: workflowBundle,
-    queues: workflowQueues,
+  const hostedBundle = await prepareHostedWorkflows({
+    resolve: () => resolveHostedBundle(isPublic ? 'public' : 'default', process.env, { logger: temporalLogger() }),
+    gate: (bundle) =>
+      runReplayGateAtStart({
+        source: clientSource(new Client({ connection, namespace: NAMESPACE })),
+        bundle: bundle.option,
+        describeBundle: describeBundle(bundle),
+        queues: workflowQueues,
+      }),
   });
+  const workflowBundle = hostedBundle.option;
 
   const createWorker = (entry: HostedQueue) => {
     if (longRetry) alarmedQueues.push(entry.taskQueue);
@@ -186,6 +185,7 @@ async function main() {
     activityConcurrency: audit.maxConcurrentActivityTaskExecutions,
     fastActivityConcurrency: fast.maxConcurrentActivityTaskExecutions,
     sdkMetrics: sdkMetricsState(process.env),
+    workflowBundle: describeBundle(hostedBundle),
   };
   log.info(
     findings

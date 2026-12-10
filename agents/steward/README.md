@@ -208,6 +208,12 @@ local worker.
 
 Both workers log through pino. A Temporal Runtime logger passes the SDK's workflow, activity and worker entries to pino, one JSON line each. Core logs at WARN.
 
+### The hosted worker's workflow bundle
+
+The image builds the workflow code once. After the source `COPY`, the Dockerfile runs `scripts/build-workflow-bundles.ts`, which writes `.workflow-bundles/default.js` (from `src/workflows/index.ts`) and `.workflow-bundles/public.js` (from `src/workflows/public-audit.ts`), then `scripts/check-workflow-bundles.ts`, which replays one committed fixture against each file with no network. A bundle that does not build or replay fails the image build, and the deployment before it keeps serving. `src/lib/workflow-bundle-files.ts` is the one place that names the folder, the files and the fixtures.
+
+At start, the hosted worker loads its role's file through `workflowBundle: { codePath }`, and the replay gate replays the same file, so a start and a recycle run no webpack. The ready line's `workflowBundle` field and the `replay gate` line's `bundle` field name the file and its SHA-256, which is also the suffix of the worker's default build ID. The image sets `STEWARD_WORKFLOW_BUNDLES=prebuilt`. If the file is missing or unreadable there, the worker logs an error, sends the `run-shape` fail ping with a body that starts `workflow bundle:`, bundles the workflows at start, and serves; the ready line says `built at start` with the reason. Outside the image the variable is unset, and the worker always bundles at start from the checkout's source and reads no file.
+
 ### The last-failure gauge
 
 In its default role the hosted worker records the time of each activity type's last counted failure in the gauge `steward_activity_last_failure_timestamp_seconds` (labels `activity_type` and `kind`), when SDK metrics are configured. A Grafana rule on that series is the alarm for an activity that keeps failing. A success, a cancellation, a benign failure and a polling wait's "not yet" write nothing. `src/lib/long-retry.ts` holds the rules; the ready line's `longRetryAlarm` field names the queues that carry the interceptor.

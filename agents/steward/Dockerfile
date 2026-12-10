@@ -150,6 +150,11 @@ USER node
 
 COPY --chown=node:node agents/steward/ ./agents/steward/
 
+RUN cd agents/steward \
+  && npx tsx scripts/build-workflow-bundles.ts \
+  && npx tsx scripts/check-workflow-bundles.ts
+ENV STEWARD_WORKFLOW_BUNDLES=prebuilt
+
 # Chrome is launched with `--no-sandbox` (see `lib/audit-engine.ts`), which is
 # the usual container arrangement and is why this image needs no seccomp
 # profile. Running as a non-root user is what keeps that acceptable: the
