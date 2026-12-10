@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { Client } from '@modelcontextprotocol/client';
 import { InMemoryTransport } from '@modelcontextprotocol/server';
@@ -8,6 +9,7 @@ import { isAuditTaskId } from '../src/lib/audit-task-id.mjs';
 import {
   createAuditServer,
   DEEP_TOOL_NAME,
+  IDEMPOTENCY_KEY_BINDING_DAYS,
   IDEMPOTENCY_KEY_SCHEMA,
   keyedDeepCallFrom,
 } from '../src/lib/mcp-audit-server.mjs';
@@ -357,4 +359,10 @@ test('a refused verdict carries the caller count and what it charged, for either
   assert.equal(byGlobal.scope, 'global');
   assert.deepEqual(byGlobal.caller, { used: 1, limit: 1 });
   assert.equal(typeof byGlobal.callerHash, 'string');
+});
+
+test('public/agents.md names the same number of days a key stays bound as the tool does', () => {
+  const agents = readFileSync(new URL('../public/agents.md', import.meta.url), 'utf8');
+  const named = [...agents.matchAll(/key stays bound to its audit for (\d+) days/g)].map((match) => Number(match[1]));
+  assert.deepEqual(named, [IDEMPOTENCY_KEY_BINDING_DAYS]);
 });
