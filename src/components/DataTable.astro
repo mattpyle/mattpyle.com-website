@@ -1,24 +1,26 @@
 ---
 import type { HTMLAttributes } from 'astro/types';
 
-interface Props extends HTMLAttributes<'table'> {
-  scrollLabel?: string;
-  scrollLabelledby?: string;
-}
+type ScrollChoice =
+  | { scrollLabel: string; scrollLabelledby?: never; fitsWidth?: never }
+  | { scrollLabelledby: string; scrollLabel?: never; fitsWidth?: never }
+  | { fitsWidth: true; scrollLabel?: never; scrollLabelledby?: never };
 
-const { scrollLabel, scrollLabelledby, class: className, ...attrs } = Astro.props;
+type Props = HTMLAttributes<'table'> & ScrollChoice;
+
+const { scrollLabel, scrollLabelledby, fitsWidth, class: className, ...attrs } = Astro.props;
 ---
 
-{scrollLabel || scrollLabelledby ? (
+{fitsWidth ? (
+  <table class:list={['data-table', className]} {...attrs}>
+    <slot />
+  </table>
+) : (
   <div class="data-table-scroll" role="region" tabindex="0" aria-label={scrollLabel} aria-labelledby={scrollLabelledby}>
     <table class:list={['data-table', className]} {...attrs}>
       <slot />
     </table>
   </div>
-) : (
-  <table class:list={['data-table', className]} {...attrs}>
-    <slot />
-  </table>
 )}
 
 <style>

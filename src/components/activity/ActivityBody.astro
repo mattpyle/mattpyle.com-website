@@ -86,7 +86,7 @@ function mcpVersionNote(version: string): string | undefined {
         </SectionHeading>
 
         {activity.lastHour.rows.length > 0 ? (
-          <DataTable class="grid-table hour-table">
+          <DataTable class="grid-table hour-table" fitsWidth>
             <thead>
               <tr>
                 <th scope="col" class="c-marker"><span class="sr-only">bot or agent</span></th>
@@ -116,7 +116,7 @@ function mcpVersionNote(version: string): string | undefined {
 
       <section class="rd-section band-surfaces" aria-labelledby="activity-surfaces-title">
         <SectionHeading id="activity-surfaces-title" title="By surface" section="agents" />
-        <DataTable class="grid-table surface-table">
+        <DataTable class="grid-table surface-table" fitsWidth>
           <thead>
             <tr>
               <th scope="col" class="c-path">Surface</th>
@@ -144,7 +144,7 @@ function mcpVersionNote(version: string): string | undefined {
       <section class="rd-section band-bot-pages" aria-labelledby="activity-bot-pages-title">
         <SectionHeading id="activity-bot-pages-title" title="Pages read by bots" section="agents" />
         {activity.botPages.rows.length > 0 ? (
-          <DataTable class="grid-table bot-page-table">
+          <DataTable class="grid-table bot-page-table" fitsWidth>
             <thead>
               <tr>
                 <th scope="col" class="c-path">Page</th>
@@ -180,7 +180,7 @@ function mcpVersionNote(version: string): string | undefined {
           <SectionHeading id="activity-clients-title" title="By client" section="agents">
             <span class="legend"><span class="legend-swatch" aria-hidden="true"></span> bot/agent</span>
           </SectionHeading>
-          <DataTable class="grid-table client-table">
+          <DataTable class="grid-table client-table" fitsWidth>
             <thead>
               <tr>
                 <th scope="col" class="c-marker"><span class="sr-only">bot or agent</span></th>
@@ -214,7 +214,7 @@ function mcpVersionNote(version: string): string | undefined {
         <section class="table-half" aria-labelledby="activity-markdown-title">
           <SectionHeading id="activity-markdown-title" title="Markdown negotiation" section="agents" />
           {activity.pages.rows.length > 0 ? (
-            <DataTable class="grid-table markdown-table">
+            <DataTable class="grid-table markdown-table" fitsWidth>
               <thead>
                 <tr>
                   <th scope="col" class="c-path">Page</th>
@@ -248,7 +248,7 @@ function mcpVersionNote(version: string): string | undefined {
       <section class="rd-section band-signers" aria-labelledby="activity-signers-title">
         <SectionHeading id="activity-signers-title" title="Signers" section="agents" />
         {activity.signers.rows.length > 0 ? (
-          <DataTable class="grid-table signer-table">
+          <DataTable class="grid-table signer-table" fitsWidth>
             <thead>
               <tr>
                 <th scope="col" class="c-client">Host</th>
@@ -282,7 +282,7 @@ function mcpVersionNote(version: string): string | undefined {
         <section class="table-half" aria-labelledby="activity-mcp-clients-title">
           <SectionHeading id="activity-mcp-clients-title" title="MCP clients" section="agents" />
           {activity.mcp.clients.rows.length > 0 ? (
-            <DataTable class="grid-table mcp-client-table">
+            <DataTable class="grid-table mcp-client-table" fitsWidth>
               <thead>
                 <tr>
                   <th scope="col" class="c-client">Client</th>
@@ -316,7 +316,7 @@ function mcpVersionNote(version: string): string | undefined {
 
         <section class="table-half" aria-labelledby="activity-mcp-methods-title">
           <SectionHeading id="activity-mcp-methods-title" title="MCP methods" section="agents" />
-          <DataTable class="grid-table mcp-method-table">
+          <DataTable class="grid-table mcp-method-table" fitsWidth>
             <thead>
               <tr>
                 <th scope="col" class="c-client">Method</th>
@@ -341,7 +341,7 @@ function mcpVersionNote(version: string): string | undefined {
       <div class="rd-section band-tables band-mcp">
         <section class="table-half" aria-labelledby="activity-a2a-methods-title">
           <SectionHeading id="activity-a2a-methods-title" title="A2A methods" section="agents" />
-          <DataTable class="grid-table a2a-method-table">
+          <DataTable class="grid-table a2a-method-table" fitsWidth>
             <thead>
               <tr>
                 <th scope="col" class="c-client">Method</th>
@@ -364,7 +364,7 @@ function mcpVersionNote(version: string): string | undefined {
 
         <section class="table-half" aria-labelledby="activity-a2a-skills-title">
           <SectionHeading id="activity-a2a-skills-title" title="A2A skills and tiers" section="agents" />
-          <DataTable class="grid-table a2a-skill-table">
+          <DataTable class="grid-table a2a-skill-table" fitsWidth>
             <thead>
               <tr>
                 <th scope="col" class="c-client">Value</th>

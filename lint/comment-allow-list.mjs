@@ -36,7 +36,6 @@ export const HAZARDS = [
   'hazard: ship every control disabled; if the script fails, no control looks live and does nothing.',
   'hazard: add role="status" after the idle text is set, or the load swap is announced.',
   "hazard: the page's script finds these controls by class and data- attribute; rename both together.",
-  'hazard: keep scrollLabel on this table; it makes the wrapper a keyboard-reachable scroll region.',
   'hazard: keep these two --json overrides; the shipped values were tuned for a different ground.',
   'hazard: keep overflow-wrap on th too; fixed columns otherwise spill header words past the page.',
   'hazard: keep tabindex on the output pane; its max-height makes it a scroll region.',

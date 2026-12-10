@@ -108,7 +108,6 @@ const IDLE_COMMENT = '// Nothing has been called yet.';
 
             <p class="tool-desc">{entry.description}</p>
 
-            {/* hazard: keep scrollLabel on this table; it makes the wrapper a keyboard-reachable scroll region. */}
             {entry.fields.length > 0 && (
                 <DataTable class="schema-table" scrollLabel={`Inputs for ${entry.name}`}>
                   <thead>
