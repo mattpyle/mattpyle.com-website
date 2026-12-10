@@ -32,8 +32,9 @@ function machine(t) {
       mkdirSync(dirname(join(root, file)), { recursive: true });
       writeFileSync(join(root, file), content);
     };
-    mkdirSync(join(root, 'scripts'), { recursive: true });
+    mkdirSync(join(root, 'scripts/lib'), { recursive: true });
     copyFileSync(join(REPO, 'scripts/run-a11y.mjs'), join(root, 'scripts/run-a11y.mjs'));
+    copyFileSync(join(REPO, 'scripts/lib/a11y-port.mjs'), join(root, 'scripts/lib/a11y-port.mjs'));
     write('node_modules/@playwright/test/package.json', JSON.stringify({ name: '@playwright/test', exports: { './cli': './cli.js' } }));
     write('node_modules/@playwright/test/cli.js', STUB);
     write('tests/a11y/keyboard.spec.ts', 'spec\n');
