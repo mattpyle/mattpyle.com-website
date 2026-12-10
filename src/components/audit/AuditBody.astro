@@ -84,7 +84,6 @@ const { address, failure, report, byGroup } = Astro.props;
   {!report && (
     <>
       <div class="rd-section band band--form">
-        {/* hazard: post to /audit/ with the slash; the middleware's slash redirect can lose a POST. */}
         {/* hazard: keep data-astro-reload; after a router submit, back can kill a Chrome tab with WebMCP. */}
         <form
           class="audit-form"
@@ -153,7 +152,6 @@ const { address, failure, report, byGroup } = Astro.props;
             <p class="run-stamp">
               {REPORT.ran(report.ranDate, report.ranTime)} · {REPORT.took(report.requests, report.seconds)}
             </p>
-            {/* hazard: post to /audit/ with the slash; the middleware's slash redirect can lose a POST. */}
             {/* hazard: keep data-astro-reload; after a router submit, back can kill a Chrome tab with WebMCP. */}
             {report.aged && (
               <form method="post" action="/audit/" class="rerun" data-astro-reload data-audit-form>

@@ -414,6 +414,12 @@ test('buildToolSnippet resolves a tool object first, then calls executeTool with
   );
 });
 
+test('buildToolSnippet drops a non-finite number rather than printing null', () => {
+  const snippet = buildToolSnippet('get_recent_writing', { limit: Number.NaN, offset: Infinity, floor: -Infinity, page: 2 });
+  assert.ok(snippet.endsWith('executeTool(tool, {"page":2});'), snippet);
+  assert.ok(!snippet.includes('null'), snippet);
+});
+
 test('no snippet passes a bare tool name to executeTool', () => {
   for (const tool of tools) {
     const snippet = buildToolSnippet(tool.name, WEBMCP_TOOL_NOTES[tool.name].example);

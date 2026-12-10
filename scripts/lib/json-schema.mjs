@@ -1,11 +1,3 @@
-const KNOWN_KEYWORDS = new Set([
-  '$schema', '$comment', '$defs',
-  // hazard: implement a keyword in validate() before you list it here; a listed one no longer throws.
-  '$ref', 'type', 'properties', 'additionalProperties', 'required', 'items',
-  'propertyNames', 'enum', 'pattern', 'anyOf', 'minimum', 'maximum',
-  'minLength', 'maxLength',
-]);
-
 export function typeOf(value) {
   if (value === null) return 'null';
   if (Array.isArray(value)) return 'array';
@@ -19,6 +11,107 @@ function matchesType(value, type) {
   return typeOf(value) === type || (type === 'number' && typeOf(value) === 'integer');
 }
 
+const STOP = true;
+
+const at = (path) => path || '/';
+
+const isObject = (value) => typeOf(value) === 'object';
+
+const codePointCount = (value) => [...value].length;
+
+const annotation = () => {};
+
+export const KEYWORDS = {
+  $schema: annotation,
+  $comment: annotation,
+  $defs: annotation,
+
+  $ref(value, ref, { root, path, errors }) {
+    const name = ref.replace('#/$defs/', '');
+    const target = root.$defs?.[name];
+    if (!target) throw new Error(`${at(path)}: unresolvable $ref ${ref}`);
+    validate(value, target, root, path, errors);
+    return STOP;
+  },
+
+  anyOf(value, branches, { root, path, errors }) {
+    const matched = branches.some((branch) => validate(value, branch, root, path, []).length === 0);
+    if (!matched) errors.push(`${at(path)}: matches none of the allowed forms`);
+    return STOP;
+  },
+
+  type(value, type, { path, errors }) {
+    if (matchesType(value, type)) return;
+    errors.push(`${at(path)}: expected ${type}, got ${typeOf(value)}`);
+    return STOP;
+  },
+
+  enum(value, allowed, { path, errors }) {
+    if (!allowed.includes(value)) errors.push(`${at(path)}: ${JSON.stringify(value)} is not one of ${allowed.join(', ')}`);
+  },
+
+  pattern(value, pattern, { path, errors }) {
+    if (typeof value === 'string' && !new RegExp(pattern).test(value)) errors.push(`${at(path)}: does not match ${pattern}`);
+  },
+
+  minLength(value, minimum, { path, errors }) {
+    if (typeof value !== 'string') return;
+    const characters = codePointCount(value);
+    if (characters < minimum) errors.push(`${at(path)}: ${characters} characters, under the minimum of ${minimum}`);
+  },
+
+  maxLength(value, maximum, { path, errors }) {
+    if (typeof value !== 'string') return;
+    const characters = codePointCount(value);
+    if (characters > maximum) errors.push(`${at(path)}: ${characters} characters, over the maximum of ${maximum}`);
+  },
+
+  minimum(value, minimum, { path, errors }) {
+    if (typeof value === 'number' && value < minimum) errors.push(`${at(path)}: ${value} is under the minimum of ${minimum}`);
+  },
+
+  maximum(value, maximum, { path, errors }) {
+    if (typeof value === 'number' && value > maximum) errors.push(`${at(path)}: ${value} is over the maximum of ${maximum}`);
+  },
+
+  items(value, items, { root, path, errors }) {
+    if (!Array.isArray(value)) return;
+    value.forEach((item, index) => validate(item, items, root, `${path}[${index}]`, errors));
+  },
+
+  required(value, names, { path, errors }) {
+    if (!isObject(value)) return;
+    for (const name of names) {
+      if (!(name in value)) {
+        errors.push(`${at(path)}: missing required property "${name}"`);
+        continue;
+      }
+      if (Array.isArray(value[name]) && value[name].length === 0) errors.push(`${path}/${name}: required array is empty`);
+    }
+  },
+
+  properties(value, properties, { root, path, errors }) {
+    if (!isObject(value)) return;
+    for (const [name, child] of Object.entries(value)) {
+      if (properties[name]) validate(child, properties[name], root, `${path}/${name}`, errors);
+    }
+  },
+
+  additionalProperties(value, additional, { schema, root, path, errors }) {
+    if (!isObject(value)) return;
+    for (const [name, child] of Object.entries(value)) {
+      if (schema.properties?.[name]) continue;
+      if (additional === false) errors.push(`${path}/${name}: property is not allowed by this schema`);
+      else if (additional && typeof additional === 'object') validate(child, additional, root, `${path}/${name}`, errors);
+    }
+  },
+
+  propertyNames(value, names, { root, path, errors }) {
+    if (!isObject(value)) return;
+    for (const name of Object.keys(value)) validate(name, names, root, `${path}/${name}`, errors);
+  },
+};
+
 /**
  * @param {unknown} value
  * @param {object} schema
@@ -30,79 +123,15 @@ export function validate(value, schema, root, path = '', errors = []) {
   if (schema.$comment && !schema.$ref && !schema.type && !schema.properties) return errors;
 
   for (const keyword of Object.keys(schema)) {
-    if (!KNOWN_KEYWORDS.has(keyword)) {
-      throw new Error(`${path || '/'}: schema uses unimplemented keyword "${keyword}"`);
+    if (!Object.hasOwn(KEYWORDS, keyword)) {
+      throw new Error(`${at(path)}: schema uses unimplemented keyword "${keyword}"`);
     }
   }
 
-  if (schema.$ref) {
-    const name = schema.$ref.replace('#/$defs/', '');
-    const target = root.$defs?.[name];
-    if (!target) throw new Error(`${path || '/'}: unresolvable $ref ${schema.$ref}`);
-    return validate(value, target, root, path, errors);
+  const context = { schema, root, path, errors };
+  for (const [keyword, handler] of Object.entries(KEYWORDS)) {
+    if (!Object.hasOwn(schema, keyword)) continue;
+    if (handler(value, schema[keyword], context) === STOP) break;
   }
-
-  if (schema.anyOf) {
-    const matched = schema.anyOf.some((branch) => validate(value, branch, root, path, []).length === 0);
-    if (!matched) errors.push(`${path || '/'}: matches none of the allowed forms`);
-    return errors;
-  }
-
-  if (schema.type && !matchesType(value, schema.type)) {
-    errors.push(`${path || '/'}: expected ${schema.type}, got ${typeOf(value)}`);
-    return errors;
-  }
-
-  if (schema.enum && !schema.enum.includes(value)) {
-    errors.push(`${path || '/'}: ${JSON.stringify(value)} is not one of ${schema.enum.join(', ')}`);
-  }
-  if (schema.pattern && typeof value === 'string' && !new RegExp(schema.pattern).test(value)) {
-    errors.push(`${path || '/'}: does not match ${schema.pattern}`);
-  }
-  if (typeof value === 'string') {
-    // platform: .length counts UTF-16 units; the spec's limits count characters.
-    const characters = [...value].length;
-    if (schema.minLength !== undefined && characters < schema.minLength) {
-      errors.push(`${path || '/'}: ${characters} characters, under the minimum of ${schema.minLength}`);
-    }
-    if (schema.maxLength !== undefined && characters > schema.maxLength) {
-      errors.push(`${path || '/'}: ${characters} characters, over the maximum of ${schema.maxLength}`);
-    }
-  }
-
-  if (schema.type === 'array' && Array.isArray(value)) {
-    if (schema.items) {
-      value.forEach((item, index) => validate(item, schema.items, root, `${path}[${index}]`, errors));
-    }
-    return errors;
-  }
-
-  if (typeOf(value) === 'object' && (schema.properties || schema.additionalProperties !== undefined)) {
-    for (const name of schema.required ?? []) {
-      if (!(name in value)) {
-        errors.push(`${path || '/'}: missing required property "${name}"`);
-        continue;
-      }
-      if (Array.isArray(value[name]) && value[name].length === 0) {
-        errors.push(`${path}/${name}: required array is empty`);
-      }
-    }
-
-    for (const [name, child] of Object.entries(value)) {
-      const childSchema = schema.properties?.[name];
-      if (childSchema) {
-        validate(child, childSchema, root, `${path}/${name}`, errors);
-        continue;
-      }
-      if (schema.additionalProperties === false) {
-        errors.push(`${path}/${name}: property is not allowed by this schema`);
-        continue;
-      }
-      if (schema.additionalProperties && typeof schema.additionalProperties === 'object') {
-        validate(child, schema.additionalProperties, root, `${path}/${name}`, errors);
-      }
-    }
-  }
-
   return errors;
 }

@@ -120,6 +120,11 @@
     transition: color .15s ease;
   }
 
+  .prose a,
+  .text-links a {
+    text-decoration-line: underline;
+  }
+
   @media (hover: hover) {
     a:hover {
       color: var(--color-accent-hover);
@@ -182,7 +187,6 @@
 
 .prose a {
   color: var(--color-accent);
-  text-decoration: underline;
   text-underline-offset: 3px;
   text-decoration-color: var(--color-accent-underline);
   transition: text-decoration-color .15s ease;
@@ -582,7 +586,6 @@ html:not([data-appearance='retro']) body.skin-redesign .prose strong {
 
 html:not([data-appearance='retro']) body.skin-redesign .prose a {
   color: var(--writing);
-  text-decoration: underline;
   text-underline-offset: 3px;
   text-decoration-thickness: 1px;
   text-decoration-color: var(--rule);

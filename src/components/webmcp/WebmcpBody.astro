@@ -86,7 +86,7 @@ const IDLE_COMMENT = '// Nothing has been called yet.';
 
   <section class="rd-section band-what" aria-labelledby="rd-what-title">
     <SectionHeading id="rd-what-title" title="What WebMCP is" section="agents" />
-    <div class="band-prose">
+    <div class="band-prose text-links">
       <p>An agent driving an ordinary web page has to infer everything: which element is the search box, what a button does, whether a click worked. WebMCP replaces the inference with a contract. A page calls <code>registerTool</code> with a name, a description, and a JSON Schema for its inputs; the agent gets a function it can call and a return value it can parse. The same shape the Model Context Protocol gives a server-side tool, running in the page, with the page's own data and the visitor's own session.</p>
       <p>Registration is feature-detected and additive. In a browser with no <code>modelContext</code> — which today is every browser except Chrome with the trial — the code returns immediately, writes no DOM and reads no layout. Remove the tools and the site is byte-for-byte what it was.</p>
     </div>
@@ -108,7 +108,6 @@ const IDLE_COMMENT = '// Nothing has been called yet.';
 
             <p class="tool-desc">{entry.description}</p>
 
-            {/* hazard: keep scrollLabel on this table; it makes the wrapper a keyboard-reachable scroll region. */}
             {entry.fields.length > 0 && (
                 <DataTable class="schema-table" scrollLabel={`Inputs for ${entry.name}`}>
                   <thead>
@@ -234,7 +233,7 @@ const IDLE_COMMENT = '// Nothing has been called yet.';
 
   <section class="rd-section band-page-tools" aria-labelledby="rd-page-tools-title">
     <SectionHeading id="rd-page-tools-title" title="Declared on a page" section="agents" />
-    <div class="band-prose">
+    <div class="band-prose text-links">
       <p>These are not registered in script. They are forms this site already had, carrying <code>toolname</code> and <code>tooldescription</code> attributes, and Chrome builds the tool — input schema included — from the form's own controls when it parses the page. So the tool an agent calls and the form a visitor fills in are the same thing, and each one exists only while its page is open.</p>
     </div>
     <dl class="page-tool-list">
@@ -253,7 +252,7 @@ const IDLE_COMMENT = '// Nothing has been called yet.';
   <div class="rd-section band-columns">
     <section aria-labelledby="rd-uses-title">
       <SectionHeading id="rd-uses-title" title="How an agent uses them" section="agents" />
-      <div class="band-prose">
+      <div class="band-prose text-links">
         <p>Every page registers the tools on <code>document.modelContext</code> as it loads, including after a client-side navigation. An agent in the browser discovers them there and invokes one by name. Nothing is exposed over the network, there is no endpoint and no authentication — the tools live in the page you already have open.</p>
         <p>Arguments go over as a plain <strong>object</strong>. Chrome changed this in M155: earlier versions took a JSON string, and from M155 a string is rejected with a <code>TypeError</code>. Results come back as a JSON string.</p>
         <p>Each tool declares an <code>outputSchema</code> for the parsed result, and <a href="/webmcp/tools.json"><code>tools.json</code></a> lists it. Measured on Chrome 160.0.8195.19, <code>getTools()</code> gives each tool a <code>source</code> field: the window that registered it. Chromium 159.0.8154.6 names the same field <code>window</code>.</p>
@@ -262,7 +261,7 @@ const IDLE_COMMENT = '// Nothing has been called yet.';
     </section>
     <section aria-labelledby="rd-testing-title">
       <SectionHeading id="rd-testing-title" title="Testing them yourself" section="agents" />
-      <div class="band-prose">
+      <div class="band-prose text-links">
         <p>The run controls above work in any browser with no setup, because they call the handler directly. What they do not exercise is the protocol.</p>
         <p>For that: Chrome 155 or later with the WebMCP origin trial, <code>chrome://flags/#enable-webmcp-testing</code>, and a client on the agent side — the Model Context Tool Inspector extension is the straightforward one.</p>
         <p>All six tools have been called through <code>document.modelContext.executeTool</code> on Chrome {WEBMCP_VERIFIED.chrome}, on <time datetime={WEBMCP_VERIFIED.iso}>{verifiedLabel}</time>, against this production site. The read tools returned what the page renders, <code>set_appearance</code> flipped that browser's view, and <code>sign_guestbook</code> wrote an entry that appeared while the guest book was open, badged as agent-written.</p>
@@ -307,10 +306,8 @@ const IDLE_COMMENT = '// Nothing has been called yet.';
     color: var(--ink);
   }
 
-  /* hazard: keep the underline; colour alone does not mark a link inside a paragraph (WCAG 1.4.1). */
   .band-prose a {
     color: var(--agents);
-    text-decoration: underline;
     text-underline-offset: 3px;
     text-decoration-thickness: 1px;
     text-decoration-color: var(--rule);

@@ -154,11 +154,11 @@ const REACH = [
     <SideRail part="block" class="rail-facts">
       <div class="rail-fact">
         <span class="rail-label">day job</span>
-        <span class="rail-value">Director of Growth, <a href="https://temporal.io/" target="_blank" rel="noopener noreferrer">Temporal Technologies<span class="sr-only"> (opens in a new tab)</span></a></span>
+        <span class="rail-value text-links">Director of Growth, <a href="https://temporal.io/" target="_blank" rel="noopener noreferrer">Temporal Technologies<span class="sr-only"> (opens in a new tab)</span></a></span>
       </div>
       <div class="rail-fact">
         <span class="rail-label">writing here since</span>
-        <span class="rail-value">July 2026</span>
+        <span class="rail-value text-links">July 2026</span>
       </div>
       {markdownUrl && (
         <div class="rail-fact">
@@ -342,10 +342,8 @@ const REACH = [
       color: var(--ink);
     }
 
-    /* hazard: keep the underline; colour alone does not mark a link inside a paragraph (WCAG 1.4.1). */
     .rail-value a {
       color: var(--agents);
-      text-decoration: underline;
       text-decoration-color: var(--rule);
       text-underline-offset: 3px;
     }
