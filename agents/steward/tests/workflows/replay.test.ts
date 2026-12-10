@@ -613,6 +613,18 @@ test('a proof fix attempt from before the base check replays straight to Work', 
   );
 });
 
+const fixLockReplays = [
+  { file: 'fix-attempt-recut-before-pr.bin', what: 'a fix attempt that cut again before any pull request replays its second base check and Work' },
+  { file: 'fix-dispatch-widen.bin', what: 'a dispatcher whose holder widened its slot holds a later waiter until the release' },
+];
+
+for (const { file, what } of fixLockReplays) {
+  test(what, { timeout: 120_000 }, async () => {
+    const history = proto.temporal.api.history.v1.History.decode(await fs.readFile(fileURLToPath(new URL(`../fixtures/histories/${file}`, import.meta.url))));
+    await Worker.runReplayHistory({ workflowBundle: await workflowBundle() }, history, fixtureWorkflowId(file));
+  });
+}
+
 const fixChildFixtures = [
   { file: 'finding-waiting-slot-pre.bin', what: 'a run waiting for its slot before the fix child' },
   { file: 'finding-await-fix-pr-pending-pre.bin', what: 'a run with awaitFixPr pending before the fix child' },

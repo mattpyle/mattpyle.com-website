@@ -133,7 +133,7 @@ test('Work\'s branch goes to Publish, and the result is the pull request; Work g
     assert.equal(result?.prUrl, PR_URL);
     assert.deepEqual(
       inputs,
-      [{ ...INPUT, workflowId: WORKFLOW_ID, loop: true, baseSha: BASE_SHA }],
+      [{ ...INPUT, workflowId: WORKFLOW_ID, loop: true, baseSha: BASE_SHA, recutOnOverlap: true }],
       "with no proof flag, Work is told it is the loop's fixer, and gets the commit the base check found green",
     );
     assert.deepEqual(result?.base, { sha: BASE_SHA, red: null, known: true });
@@ -211,9 +211,9 @@ test(`a closed proof run's input and the loop's issue the same commands, and bot
     assert.ok(proof.some((line) => line.startsWith('EVENT_TYPE_ACTIVITY_TASK_SCHEDULED fixPublish on steward-findings')), proof.join('\n'));
 
     const byId = (id: string) => inputs.find((input) => input.workflowId === id);
-    assert.deepEqual(byId(proofId), { ...INPUT, workflowId: proofId, loop: true, baseSha: BASE_SHA }, 'a proof input is read past');
-    assert.deepEqual(byId(loopId), { ...INPUT, workflowId: loopId, loop: true, baseSha: BASE_SHA });
-    assert.deepEqual(byId(afterId), { ...INPUT, workflowId: afterId, loop: true, afterPr: earlier, baseSha: BASE_SHA });
+    assert.deepEqual(byId(proofId), { ...INPUT, workflowId: proofId, loop: true, baseSha: BASE_SHA, recutOnOverlap: true }, 'a proof input is read past');
+    assert.deepEqual(byId(loopId), { ...INPUT, workflowId: loopId, loop: true, baseSha: BASE_SHA, recutOnOverlap: true });
+    assert.deepEqual(byId(afterId), { ...INPUT, workflowId: afterId, loop: true, afterPr: earlier, baseSha: BASE_SHA, recutOnOverlap: true });
     assert.deepEqual(checks, [{ ...INPUT, loop: true }, { ...INPUT, loop: true }, { ...INPUT, loop: true, afterPr: earlier }]);
   } finally {
     await env.teardown();
@@ -589,5 +589,64 @@ test('a cancel waits for Work to clean up, then the workflow ends cancelled', as
     assert.ok(activityCancelled < types.indexOf(E.EVENT_TYPE_WORKFLOW_EXECUTION_CANCELED), 'the workflow waited for it');
   } finally {
     await local.teardown();
+  }
+});
+
+test('master changed a fixed file: Work answers base-moved once, the base is checked again, and the second Work commits with no re-cut left', async () => {
+  env = await createTestEnv();
+  try {
+    const inputs: FixWorkInput[] = [];
+    const bases = ['base-before', 'base-after'];
+    const published: FixPublishInput[] = [];
+    const { result } = await runReal({
+      fixBaseCheck: async () => ({ kind: 'green', sha: bases.shift() ?? 'base-extra' }),
+      fixWork: async (input) => {
+        inputs.push(input);
+        if (inputs.length === 1) {
+          return workResult({ kind: 'base-moved', base: 'base-before', head: 'base-after', overlap: ['a.md'], reason: 'master changed a.md since the base', finalMessage: null });
+        }
+        return workResult(BRANCH_OUTCOME);
+      },
+      fixPublish: async (input) => {
+        published.push(input);
+        return { prUrl: PR_URL };
+      },
+    });
+    assert.equal(result?.outcome, 'pull-request');
+    assert.equal(result?.recuts, 1);
+    assert.deepEqual(result?.base, { sha: 'base-after', red: null, known: true });
+    assert.deepEqual(
+      inputs,
+      [
+        { ...INPUT, workflowId: WORKFLOW_ID, loop: true, baseSha: 'base-before', recutOnOverlap: true },
+        { ...INPUT, workflowId: WORKFLOW_ID, loop: true, baseSha: 'base-after' },
+      ],
+      'the second Work runs on the new green base and may not answer base-moved again',
+    );
+    assert.equal(published.length, 1, 'one pull request, after the re-cut');
+  } finally {
+    await env.teardown();
+  }
+});
+
+test('a re-cut whose second base check is refused ends refused, with no second Work and no pull request', async () => {
+  env = await createTestEnv();
+  try {
+    let checks = 0;
+    let works = 0;
+    const { result } = await runReal({
+      fixBaseCheck: async () => (++checks === 1 ? { kind: 'green', sha: 'base-before' } : { kind: 'refused', reason: 'the finding moved' }),
+      fixWork: async () => {
+        works++;
+        return workResult({ kind: 'base-moved', base: 'base-before', head: 'base-after', overlap: ['a.md'], reason: 'moved', finalMessage: null });
+      },
+      fixPublish: async () => assert.fail('no pull request after a refusal'),
+    });
+    assert.equal(result?.outcome, 'refused');
+    assert.equal(result?.reason, 'the finding moved');
+    assert.equal(result?.recuts, 1);
+    assert.equal(works, 1);
+  } finally {
+    await env.teardown();
   }
 });

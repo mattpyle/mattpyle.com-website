@@ -155,6 +155,28 @@ export async function commitFilePaths(sha: string, repo: string = GITHUB_REPO): 
   return (commit.files ?? []).map((file) => String(file.filename ?? '')).filter((name) => name !== '');
 }
 
+export const COMPARE_FILE_CAP = 300;
+
+export interface ComparedPaths {
+  status: string;
+  paths: string[] | null;
+}
+
+export async function comparePaths(base: string, head: string, repo: string = GITHUB_REPO): Promise<ComparedPaths> {
+  const answer = (await gh(`/repos/${repo}/compare/${base}...${head}`)) as {
+    status?: string;
+    files?: Array<{ filename?: string; previous_filename?: string }>;
+  };
+  const status = typeof answer.status === 'string' ? answer.status : 'unknown';
+  if (!Array.isArray(answer.files) || answer.files.length >= COMPARE_FILE_CAP) return { status, paths: null };
+  const paths = new Set<string>();
+  for (const file of answer.files) {
+    if (file.filename) paths.add(file.filename);
+    if (file.previous_filename) paths.add(file.previous_filename);
+  }
+  return { status, paths: [...paths].sort() };
+}
+
 export const REF_UPDATE_SETTLE = { tries: 10, intervalMs: 1000 };
 
 export async function fastForwardBranch(

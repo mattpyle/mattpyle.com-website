@@ -634,18 +634,84 @@ test("a credential GitHub refuses ends the base check at once: gh's AuthError is
   await rejects(baseCheck(), 'AuthError', true);
 });
 
-test('Work clones the commit the base check returned and writes its commit on it, though master moved in between', async () => {
-  const { fake, parents } = githubWithReads();
+test('master moved without touching the changed file: Work commits the same text on the new head, with one agent run', async () => {
+  const { fake, parents, blobs } = githubWithReads();
   const checked = await masterHead();
   fake.push('master', 'README.md', 'a later commit\n', 'someone else merged');
   const moved = await masterHead();
   assert.notEqual(moved, checked);
   const { deps: d, calls, claudeRuns } = deps();
-  const result = await mock().env.run(() => work({ ...INPUT, baseSha: checked }, d));
-  outcomeOf(result, 'branch');
-  assert.ok(calls.includes(`git fetch -q --depth 1 origin ${checked}`), calls.join('\n'));
-  assert.deepEqual(parents, [[checked]], 'the commit is parented on the green commit, not the new head');
+  const outcome = outcomeOf(await mock().env.run(() => work({ ...INPUT, baseSha: checked, recutOnOverlap: true }, d)), 'branch');
+  assert.ok(calls.includes(`git fetch -q --depth 1 origin ${checked}`), 'the agent ran on the checked commit');
+  assert.equal(claudeRuns.length, 1);
+  assert.deepEqual(parents, [[moved]], 'the commit is parented on the new head');
+  assert.equal(outcome.parent, moved);
+  assert.deepEqual(blobs, [CHANGED_TEXT], 'the same text the agent wrote');
   assert.match(String(claudeRuns[0].argv.join(' ')), /CI ran `npm test` and `npm run check` on this commit, and both passed/);
+});
+
+test('master changed a file the agent changed: with recutOnOverlap Work answers base-moved and writes no commit and no branch', async () => {
+  const { fake, parents } = githubWithReads();
+  const checked = await masterHead();
+  fake.push('master', CHANGED_PATH, 'someone else\n', 'someone else merged the same file');
+  const moved = await masterHead();
+  const outcome = outcomeOf(await mock().env.run(() => work({ ...INPUT, baseSha: checked, recutOnOverlap: true }, deps().deps)), 'base-moved');
+  assert.deepEqual({ base: outcome.base, head: outcome.head, overlap: outcome.overlap }, { base: checked, head: moved, overlap: [CHANGED_PATH] });
+  assert.deepEqual(parents, []);
+  assert.equal(fake.branches.has(BRANCH), false);
+});
+
+test('master changed a file the agent changed: without recutOnOverlap Work commits on the checked base, as before', async () => {
+  const { fake, parents } = githubWithReads();
+  const checked = await masterHead();
+  fake.push('master', CHANGED_PATH, 'someone else\n', 'someone else merged the same file');
+  const outcome = outcomeOf(await mock().env.run(() => work({ ...INPUT, baseSha: checked }, deps().deps)), 'branch');
+  assert.deepEqual(parents, [[checked]]);
+  assert.equal(outcome.parent, checked);
+});
+
+test('a compare GitHub refuses never fails Work: it commits on the checked base', async () => {
+  const { fake, parents } = githubWithReads();
+  const checked = await masterHead();
+  fake.push('master', 'README.md', 'a later commit\n', 'someone else merged');
+  const inner = globalThis.fetch;
+  globalThis.fetch = (async (input: any, init?: RequestInit) => {
+    const url = new URL(typeof input === 'string' ? input : input.url);
+    if (url.pathname.includes('/compare/')) return new Response(JSON.stringify({ message: 'Server Error' }), { status: 500 });
+    return inner(input, init);
+  }) as typeof fetch;
+  const restoreInner = restoreFetch;
+  restoreFetch = () => {
+    globalThis.fetch = inner;
+    restoreInner?.();
+  };
+  outcomeOf(await mock().env.run(() => work({ ...INPUT, baseSha: checked, recutOnOverlap: true }, deps().deps)), 'branch');
+  assert.deepEqual(parents, [[checked]]);
+});
+
+test('a Work cancelled while it reads the head of master writes no commit and no branch', async () => {
+  const { fake, parents } = githubWithReads();
+  const checked = await masterHead();
+  fake.push('master', 'README.md', 'a later commit\n', 'someone else merged');
+  const { env } = mock();
+  const inner = globalThis.fetch;
+  globalThis.fetch = (async (input: any, init?: RequestInit) => {
+    const url = new URL(typeof input === 'string' ? input : input.url);
+    if (url.pathname.includes('/compare/')) env.cancel('CANCELLED', new ActivityCancellationDetails({ cancelRequested: true }));
+    return inner(input, init);
+  }) as typeof fetch;
+  const restoreInner = restoreFetch;
+  restoreFetch = () => {
+    globalThis.fetch = inner;
+    restoreInner?.();
+  };
+  const err = await env.run(() => work({ ...INPUT, baseSha: checked, recutOnOverlap: true }, deps().deps)).then(
+    () => assert.fail('expected a cancellation'),
+    (e: unknown) => e,
+  );
+  assert.ok(err instanceof CancelledFailure, String(err));
+  assert.deepEqual(parents, []);
+  assert.equal(fake.branches.has(BRANCH), false);
 });
 
 test('a Work input with no base commit reads the head of master itself and tells the agent nothing about CI, as before', async () => {
