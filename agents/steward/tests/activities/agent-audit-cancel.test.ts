@@ -71,7 +71,7 @@ function promptly<T>(running: Promise<T>): Promise<T> {
   return Promise.race([running, late]).finally(() => clearTimeout(timer));
 }
 
-const engines = [
+const engines: Array<{ name: string; run: (origin: string, signal: AbortSignal) => Promise<unknown> }> = [
   { name: 'runFastAudit', run: (origin: string, signal: AbortSignal) => runFastAudit(origin, { policy: POLICY, signal }) },
   {
     name: 'runFetchChecks',
@@ -156,7 +156,7 @@ for (const engine of engines) {
   });
 }
 
-const activities = [
+const activities: Array<{ name: string; run: (env: MockActivityEnvironment) => Promise<unknown> }> = [
   { name: 'auditSiteFast', run: (env: MockActivityEnvironment) => env.run(auditSiteFast, 'https://audit-target.example', { budgetMs: 30_000 }) },
   {
     name: 'auditSiteFetchChecks',
