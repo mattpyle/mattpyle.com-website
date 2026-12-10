@@ -355,8 +355,8 @@ test('a corrected draft that cannot pass the checks gives back the last passing 
 
 test('a quote that is the whole lead empties it, and the entry is withheld with the notes in its details', async () => {
   const flagged = { quote: 'the heading the page promised', rule: 'unsupported', reason: 'Searched the finding and the diff for a heading; none.' };
-  const model = scriptedModel([reply(GOOD), reply(GOOD)]);
-  const review = scriptedModel([problems([flagged]), problems([flagged])]);
+  const model = scriptedModel([reply(GOOD), reply(GOOD), reply(GOOD)]);
+  const review = scriptedModel([problems([flagged]), problems([flagged]), problems([flagged])]);
   await assert.rejects(draftFixLogEntry(input(), { send: model.send, review: review.send }), (err: unknown) => {
     assert.ok(err instanceof ApplicationFailure);
     assert.equal(err.type, FIX_LOG_WITHHELD);
@@ -365,20 +365,20 @@ test('a quote that is the whole lead empties it, and the entry is withheld with 
     assert.match(err.message, /MP-950: the entry is withheld: removing the sentence of the lead .* leaves the lead empty/);
     const details = err.details?.[0] as { notes: unknown; reason: string; attempts: number; reviewRounds: number; usage: unknown };
     assert.deepEqual(details.notes, [flagged]);
-    assert.equal(details.reviewRounds, 2);
-    assert.equal(details.attempts, 2);
-    assert.deepEqual(details.usage, { writer: { inputTokens: 200, outputTokens: 40 }, reviewer: { inputTokens: 100, outputTokens: 10 } });
+    assert.equal(details.reviewRounds, 3, 'one last mend and its review before the removal');
+    assert.equal(details.attempts, 3);
+    assert.deepEqual(details.usage, { writer: { inputTokens: 300, outputTokens: 60 }, reviewer: { inputTokens: 150, outputTokens: 15 } });
     return true;
   });
 });
 
 test('a quote that is nowhere in the entry withholds it', async () => {
   const flagged = { quote: 'a sentence the writer never wrote', rule: 'unsupported', reason: 'No source.' };
-  const model = scriptedModel([reply(GOOD), reply(GOOD)]);
-  const review = scriptedModel([problems([flagged]), problems([flagged])]);
+  const model = scriptedModel([reply(GOOD), reply(GOOD), reply(GOOD)]);
+  const review = scriptedModel([problems([flagged]), problems([flagged]), problems([flagged])]);
   await assert.rejects(draftFixLogEntry(input(), { send: model.send, review: review.send }), (err: unknown) => {
     assert.ok(err instanceof ApplicationFailure && err.type === FIX_LOG_WITHHELD);
-    assert.match(err.message, /no one sentence of the title, lead, story or measure label holds the quote "a sentence the writer never wrote" \(it is not in the entry\)/);
+    assert.match(err.message, /no sentence of the title, lead, story or measure label holds the quote "a sentence the writer never wrote" \(it is not in the entry\)/);
     return true;
   });
 });
@@ -386,7 +386,7 @@ test('a quote that is nowhere in the entry withholds it', async () => {
 test('a draft that fails a check after the removal withholds the entry', async () => {
   const taken = { titles: [] as string[], slugs: [] as string[] };
   const flagged = { quote: 'One of them had been removed.', rule: 'unsupported', reason: 'No source.' };
-  const model = scriptedModel([reply(GOOD), reply(GOOD)]);
+  const model = scriptedModel(Array.from({ length: 2 + FIX_LOG_MAX_ATTEMPTS }, () => reply(GOOD)));
   const review = scriptedModel([problems([flagged]), problems([flagged])]);
   await assert.rejects(
     draftFixLogEntry(input({ taken }), { send: model.send, review: review.send, onReview: (round) => round === 2 && taken.titles.push(GOOD.title) }),
@@ -541,12 +541,22 @@ test('a sentence in two fields goes from both, and a quote that stays in a field
   assert.match((kept as { withheld: string }).withheld, /still in the entry after the removal/);
 
   const onlyThere = removeObjected(writing({ measure: { ...GOOD.measure, before: 'A value the site printed' } }), [note('A value the site printed')]);
-  assert.match((onlyThere as { withheld: string }).withheld, /in a field that quotes the site, or runs across two sentences/);
+  assert.match((onlyThere as { withheld: string }).withheld, /in a field code does not cut/);
 });
 
-test('a quote across two sentences, an empty quote and a story with nothing left all withhold', () => {
+test('a quote across sentences removes each sentence it spans, and only those', () => {
+  const out = removeObjected(writing({ story: 'Opening line.\n\nOne thing. Another thing. A third thing.\n\nClosing line.' }), [note('thing. Another')]);
+  assert.ok('writing' in out);
+  assert.equal(out.writing.story, 'Opening line.\n\nA third thing.\n\nClosing line.');
+  assert.deepEqual(out.removed.map((r) => r.sentence), ['One thing.', 'Another thing.']);
+  const paragraphs = removeObjected(writing({ story: 'Kept here.\n\nEnd of one.\n\nStart of two. Kept too.' }), [note('End of one. Start of two.')]);
+  assert.ok('writing' in paragraphs);
+  assert.equal(paragraphs.writing.story, 'Kept here.\n\nKept too.');
+});
+
+test('a quote across all of a field, an empty quote and a story with nothing left all withhold', () => {
   const across = removeObjected(writing({ story: 'One thing. Another thing.' }), [note('thing. Another')]);
-  assert.match((across as { withheld: string }).withheld, /runs across two sentences/);
+  assert.match((across as { withheld: string }).withheld, /leaves the story empty/);
   assert.match((removeObjected(writing(), [note('  ')]) as { withheld: string }).withheld, /quotes no text/);
   assert.match((removeObjected(writing({ story: 'Only this.' }), [note('Only this.')]) as { withheld: string }).withheld, /leaves the story empty/);
 });
