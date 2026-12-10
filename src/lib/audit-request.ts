@@ -10,7 +10,7 @@ import { checkRateLimit, clientIpFrom } from './mcp-rate-limit.mjs';
 import { writeRunPointer } from './audit-pointer.mjs';
 import { readStoredAudit } from './audit-stored';
 import { classifyRunFailure, formatTime, reportView, secondsLeftInHour } from './audit-report.mjs';
-import { PAGE_SEO_TITLE, errorView } from '../data/audit-copy.mjs';
+import { CANCELLED_RETRY_AFTER_SECONDS, PAGE_SEO_TITLE, errorView } from '../data/audit-copy.mjs';
 import { canonicalAuditRedirect } from './audit-canonical.mjs';
 import { markdownSiblingFor } from './markdown-negotiation.mjs';
 
@@ -190,7 +190,9 @@ export function runFailureView(
   { address, origin }: { address: string; origin: string }
 ): Rendered<PostView> {
   if (!(err instanceof FastAuditFailed)) throw err;
-  return refusedPost(address, errorView(err.kind, { origin }));
+  const headers: AuditHeaders =
+    err.kind === 'cancelled' ? { 'Retry-After': String(CANCELLED_RETRY_AFTER_SECONDS) } : {};
+  return refusedPost(address, errorView(err.kind, { origin }), headers);
 }
 
 async function postRequest({ request, env, now }: { request: Request; env: Env; now: Date }): Promise<PostResult> {

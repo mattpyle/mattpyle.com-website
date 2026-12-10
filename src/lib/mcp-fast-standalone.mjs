@@ -2,11 +2,13 @@ import { randomUUID } from 'node:crypto';
 import {
   ActivityExecutionFailedError,
   ApplicationFailure,
+  CancelledFailure,
   TimeoutFailure,
   isGrpcDeadlineError,
 } from '@temporalio/client';
 import {
   AUDIT_FAST_ACTIVITY_TYPE,
+  AUDIT_FAST_HEARTBEAT_TIMEOUT_MS,
   AUDIT_FAST_TASK_QUEUE,
   fastAuditActivityIdFor,
 } from '@mattpyle/steward/agent-audit/deep-contract';
@@ -34,11 +36,12 @@ const FAILURE_TEXT = {
   refused: (target) =>
     `The audit worker could not finish the audit of ${target}, and it was not run a second time. Try again in a few minutes.`,
   'bad-address': (target) => `${target} cannot be audited: give a public website address, such as example.com.`,
+  cancelled: (target) => `The audit of ${target} was stopped before it finished. Run it again.`,
 };
 
 export class FastAuditFailed extends Error {
   /**
-   * @param {'timeout' | 'refused' | 'bad-address'} kind
+   * @param {'timeout' | 'refused' | 'bad-address' | 'cancelled'} kind
    * @param {string} target
    * @param {string} reason
    * @param {unknown} cause
@@ -53,7 +56,7 @@ export class FastAuditFailed extends Error {
 
 class AttemptMayHaveRun extends Error {
   /**
-   * @param {'timeout' | 'refused' | 'bad-address'} kind
+   * @param {'timeout' | 'refused' | 'bad-address' | 'cancelled'} kind
    * @param {unknown} cause
    */
   constructor(kind, cause) {
@@ -117,6 +120,7 @@ function failureAnswer(err) {
   if (cause instanceof ApplicationFailure && cause.type === BLOCKED_TARGET) {
     return new AttemptMayHaveRun('bad-address', err);
   }
+  if (cause instanceof CancelledFailure) return new AttemptMayHaveRun('cancelled', err);
   return new AttemptMayHaveRun('refused', err);
 }
 
@@ -187,6 +191,7 @@ async function standalone({ url, fresh, origin, getClient, now, randomSuffix, re
         scheduleToStartTimeout: SCHEDULE_TO_START_MS,
         startToCloseTimeout: START_TO_CLOSE_MS,
         scheduleToCloseTimeout: SCHEDULE_TO_CLOSE_MS,
+        heartbeatTimeout: AUDIT_FAST_HEARTBEAT_TIMEOUT_MS,
         retry: { maximumAttempts: MAXIMUM_ATTEMPTS },
         ...(fresh
           ? {}
