@@ -427,7 +427,7 @@ function spans(list: Sentence[], quote: string): Array<[number, number]> {
   return out;
 }
 
-export type Removal ={ writing: ModelWriting; removed: RemovedSentence[] } | { withheld: string };
+export type Removal = { writing: ModelWriting; removed: RemovedSentence[] } | { withheld: string };
 
 export function removeObjected(writing: ModelWriting, notes: ReviewProblem[]): Removal {
   const next: ModelWriting = structuredClone(writing);

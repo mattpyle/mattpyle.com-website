@@ -4,7 +4,7 @@ import { BRIEF_PATH, readEntries, readSpellingConfig } from '../lib/fix-log-back
 import { backfillGitHub, diffOf } from '../lib/fix-log-backfill-github.js';
 import { addAttemptChange, confirmationDiffRefusal } from '../lib/fix-log-confirm.js';
 import { parseFrontmatter } from '../lib/frontmatter.js';
-import { entryFile, entryPath, findingFacts } from '../lib/fix-log-rules.js';
+import { entryFile, entryPath, findingFacts, type FindingFacts } from '../lib/fix-log-rules.js';
 import { parsePrUrl } from '../lib/findings.js';
 import { branchSha, commitFiles, fastForwardBranch, readRepoFile } from '../lib/github-contents.js';
 import { gh } from '../lib/github.js';
@@ -103,9 +103,8 @@ export function withheldNotice(key: string, type: string, reason: string): strin
   ].join('\n');
 }
 
-async function noticeWithheld(input: DraftFixLogEntryActivityInput, err: unknown): Promise<void> {
+async function noticeWithheld(input: DraftFixLogEntryActivityInput, key: string, err: unknown): Promise<void> {
   if (!(err instanceof ApplicationFailure) || (err.type !== FIX_LOG_WITHHELD && err.type !== FIX_LOG_INVALID)) return;
-  const key = findingKeyShort(err.message) ?? input.key;
   try {
     await commentOnFixPr({ prUrl: input.prUrl, marker: withheldMarker(key), body: withheldNotice(key, err.type, err.message) });
   } catch (postErr) {
@@ -116,26 +115,29 @@ async function noticeWithheld(input: DraftFixLogEntryActivityInput, err: unknown
   }
 }
 
-const findingKeyShort = (message: string): string | undefined => message.match(/^(MP-\d+):/)?.[1];
-
 export async function draftFixLogEntryWith(
   input: DraftFixLogEntryActivityInput,
   deps: DraftActivityDeps,
 ): Promise<DraftFixLogEntryActivityResult> {
-  try {
-    return await draftOrRefuse(input, deps);
-  } catch (err) {
-    await noticeWithheld(input, err);
-    throw err;
-  }
-}
-
-async function draftOrRefuse(input: DraftFixLogEntryActivityInput, deps: DraftActivityDeps): Promise<DraftFixLogEntryActivityResult> {
   const finding = await readFinding(input.repo, input.findingPath);
   const facts = findingFacts(finding.text);
   if (!facts) {
     throw ApplicationFailure.nonRetryable(`${input.findingPath} has no fix pull request in links.pr.`, 'FindingNotInLog');
   }
+  try {
+    return await draftOrRefuse(input, deps, finding, facts);
+  } catch (err) {
+    await noticeWithheld(input, facts.key, err);
+    throw err;
+  }
+}
+
+async function draftOrRefuse(
+  input: DraftFixLogEntryActivityInput,
+  deps: DraftActivityDeps,
+  finding: { text: string },
+  facts: FindingFacts,
+): Promise<DraftFixLogEntryActivityResult> {
   const pull = await readPull(input.prUrl);
   const path = entryPath(facts.key);
   const onBranch = await readRepoFile(path, pull.branch, pull.repo);

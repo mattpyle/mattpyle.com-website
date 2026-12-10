@@ -200,6 +200,18 @@ test('a draft that breaks a writing rule after every repair throws FixLogEntryIn
   assert.match(comments[0], /title-length/);
 });
 
+test("the notice and its marker take the short key from the finding's key_short, whatever the site's prefix", async () => {
+  gh.push('main', FINDING_PATH, findingText('TS-12', { status: 'fixing', verified: false }), 'a finding of another site');
+  const bad = reply({ ...GOOD, title: `The about page ${'x'.repeat(90)}` });
+  await assert.rejects(draftFixLogEntryWith(draftInput, { send: scriptedModel([bad, bad, bad]).send, review: acceptingReviewer().send }));
+  await assert.rejects(draftFixLogEntryWith(draftInput, { send: scriptedModel([bad, bad, bad]).send, review: acceptingReviewer().send }));
+  const comments = gh.pulls[0].comments ?? [];
+  assert.equal(comments.length, 1, 'the marker dedupes on the same key');
+  assert.match(comments[0], /^Steward wrote no fix log entry for TS-12, because/);
+  assert.match(comments[0], /<!-- steward:fix-log-withheld:TS-12 -->$/);
+  assert.doesNotMatch(comments[0], /MP-950|synthetic/);
+});
+
 test('a notice that cannot be posted leaves the refusal the workflow sees as it was', async () => {
   const ghost = { quote: 'a sentence nobody wrote', rule: 'unsupported', reason: 'No source.' };
   const model = scriptedModel([reply(GOOD), reply(GOOD), reply(GOOD)]);
