@@ -397,3 +397,68 @@ test('a run that completes while request-fix still waits answers AcceptedUpdateC
   );
   assert.match(fixAnswerText('finding/mattpyle-com/k', err) ?? '', /ended before it waited for a fix, so it took no fix request/);
 });
+
+const SLOW_MS = 300;
+
+function slowClient(delayed: string[]): Client {
+  const service = new Proxy(env.connection.workflowService, {
+    get(target, prop, receiver) {
+      const value = Reflect.get(target, prop, receiver) as unknown;
+      if (prop !== 'updateWorkflowExecution' && prop !== 'pollWorkflowExecutionUpdate') return value;
+      return async (...args: unknown[]) => {
+        delayed.push(String(prop));
+        await new Promise((resolve) => setTimeout(resolve, SLOW_MS));
+        return (value as (...a: unknown[]) => Promise<unknown>).apply(target, args);
+      };
+    },
+  });
+  const connection = new Proxy(env.connection, {
+    get(target, prop, receiver) {
+      if (prop === 'workflowService') return service;
+      const value = Reflect.get(target, prop, receiver) as unknown;
+      return typeof value === 'function' ? (value as (...a: unknown[]) => unknown).bind(target) : value;
+    },
+  });
+  return new Client({ connection, namespace: env.namespace });
+}
+
+test('on a link that holds every Update call past the old grace, a run that ends at its verdict still takes the replace path', async () => {
+  const key = 'wait-slow-link-verdict-run--page';
+  await scene({}, async () => {
+    const old = await client.workflow.start(findingWorkflow, {
+      workflowId: findingWorkflowId(SITE, key),
+      taskQueue: FINDINGS,
+      args: [{ ...lifecycleInput(key), stopAfter: 'verdict' }],
+    });
+    await until(old, (s) => s.step === 'waiting-verdict', 'waiting-verdict');
+    const delayed: string[] = [];
+    const ids: string[] = [];
+    const requested = await requestFix({ ...cliDeps([], ids), client: slowClient(delayed) }, SITE, key);
+    assert.ok(delayed.filter((call) => call === 'updateWorkflowExecution').length >= 2, 'both sends went through the slow link');
+    assert.equal(requested.replacedVerdictRun, true, 'the refusal was read, not taken for acceptance');
+    assert.equal(ids.length, 2);
+    assert.equal((await requested.accepted!.result()).attempt, 1);
+    await until(client.workflow.getHandle(findingWorkflowId(SITE, key)), (s) => s.step === 'fixing', 'fixing');
+    await client.workflow.getHandle(findingWorkflowId(SITE, key)).terminate('test over');
+  });
+});
+
+test('on the same slow link, a run with no verdict still takes the signalWithStart path', async () => {
+  const key = 'wait-slow-link-no-verdict--page';
+  await scene({}, async () => {
+    const handle = await client.workflow.start(findingWorkflow, {
+      workflowId: findingWorkflowId(SITE, key),
+      taskQueue: FINDINGS,
+      args: [lifecycleInput(key)],
+    });
+    await until(handle, (s) => s.step === 'waiting-verdict', 'waiting-verdict');
+    const delayed: string[] = [];
+    const ids: string[] = [];
+    const requested = await requestFix({ ...cliDeps([], ids), client: slowClient(delayed) }, SITE, key);
+    assert.ok(delayed.length >= 2);
+    assert.equal(ids.length, 2, 'the NoVerdict refusal sent the verdict and asked again');
+    assert.equal(requested.started, false);
+    assert.equal((await requested.accepted!.result()).attempt, 1);
+    await handle.terminate('test over');
+  });
+});

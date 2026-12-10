@@ -2,12 +2,13 @@ import { randomUUID } from 'node:crypto';
 import {
   ApplicationFailure,
   CancelledFailure,
+  Client,
   WorkflowNotFoundError,
   WorkflowUpdateFailedError,
   WorkflowUpdateStage,
   isGrpcDeadlineError,
-  type Client,
   type WorkflowHandle,
+  type WorkflowStartUpdateOutput,
 } from '@temporalio/client';
 import {
   findingHandoffPath,
@@ -174,42 +175,43 @@ export function fixAnswerText(id: string, err: unknown): string | null {
   return null;
 }
 
-export const ANSWER_GRACE_MS = 50;
-
-async function answeredWithStart<T>(outcome: Promise<T>): Promise<{ error: unknown } | null> {
-  let timer: NodeJS.Timeout | undefined;
-  const later = new Promise<null>((resolve) => {
-    timer = setTimeout(() => resolve(null), ANSWER_GRACE_MS);
+async function sendFix(deps: FindingFixDeps, workflowId: string, updateId: string, deadline: number): Promise<FixSend> {
+  let started: WorkflowStartUpdateOutput | undefined;
+  const watching = new Client({
+    connection: deps.client.connection,
+    namespace: deps.client.options.namespace,
+    dataConverter: deps.client.options.dataConverter,
+    interceptors: {
+      workflow: [
+        {
+          startUpdate: async (input, next) => {
+            started = await next(input);
+            return started;
+          },
+        },
+      ],
+    },
   });
   try {
-    return await Promise.race([outcome.then(() => null, (error: unknown) => ({ error })), later]);
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
-async function sendFix(deps: FindingFixDeps, handle: WorkflowHandle, updateId: string, deadline: number): Promise<FixSend> {
-  try {
-    const update = await deps.client.withDeadline(deadline, () =>
-      handle.startUpdate(requestFixUpdate, {
+    const update = await watching.withDeadline(deadline, () =>
+      watching.workflow.getHandle(workflowId).startUpdate(requestFixUpdate, {
         args: [{ source: deps.source ?? 'cli', at: new Date().toISOString() }],
         updateId,
         waitForStage: WorkflowUpdateStage.ACCEPTED,
       }),
     );
     const outcome = update.result();
-    outcome.catch(() => undefined);
-    const refused = await answeredWithStart(outcome);
-    if (refused) throw refused.error;
+    if (started?.outcome) await outcome;
+    else outcome.catch(() => undefined);
     return { accepted: { result: () => outcome } };
   } catch (err) {
     if (err instanceof WorkflowNotFoundError) return { refused: 'NoRun' };
     const type = failureType(err);
     if (type === 'NoVerdict' || type === 'EndsAtVerdict') return { refused: type };
     if (ranOut(err)) {
-      throw new FixRefused(`${handle.workflowId} did not take the fix request within ${Math.round((deps.waitMs ?? 60_000) / 1000)}s. Is the hosted worker running?`);
+      throw new FixRefused(`${workflowId} did not take the fix request within ${Math.round((deps.waitMs ?? 60_000) / 1000)}s. Is the hosted worker running?`);
     }
-    const text = fixAnswerText(handle.workflowId, err);
+    const text = fixAnswerText(workflowId, err);
     if (text) throw new FixRefused(text);
     throw err;
   }
@@ -221,7 +223,7 @@ export async function requestFix(deps: FindingFixDeps, site: string, key: string
   const id = findingWorkflowId(site, key);
   const lifecycle = deps.client.workflow.getHandle(id);
 
-  const first = await sendFix(deps, lifecycle, newUpdateId(), Date.now() + waitMs);
+  const first = await sendFix(deps, id, newUpdateId(), Date.now() + waitMs);
   if ('accepted' in first) {
     deps.say(`fix request accepted by ${id}`);
     return { lifecycle, started: false, returnedFrom: null, replacedVerdictRun: false, accepted: first.accepted };
@@ -260,7 +262,7 @@ export async function requestFix(deps: FindingFixDeps, site: string, key: string
   });
   if (started) deps.say(`started ${id} (stop after resolved), verdict approved from the file`);
 
-  const second = await sendFix(deps, signalled, newUpdateId(), Date.now() + waitMs);
+  const second = await sendFix(deps, signalled.workflowId, newUpdateId(), Date.now() + waitMs);
   if (!('accepted' in second)) {
     throw new FixRefused(
       second.refused === 'EndsAtVerdict'
