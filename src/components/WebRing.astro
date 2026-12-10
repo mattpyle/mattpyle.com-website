@@ -105,7 +105,7 @@ const first = WEB_RING[0];
 </style>
 
 <script>
-  import { WEB_RING } from '../lib/web-ring.mjs';
+  import { WEB_RING, pickOtherIndex } from '../lib/web-ring.mjs';
 
   type Member = { name: string; url: string | null; description: string; status: string };
 
@@ -148,13 +148,7 @@ const first = WEB_RING[0];
 
     prev.addEventListener('click', () => show(index - 1));
     next.addEventListener('click', () => show(index + 1));
-    random.addEventListener('click', () => {
-      // hazard: keep the length check; with one member the loop below never ends.
-      if (ring.length < 2) return;
-      let pick = index;
-      while (pick === index) pick = Math.floor(Math.random() * ring.length);
-      show(pick);
-    });
+    random.addEventListener('click', () => show(pickOtherIndex(index, ring.length)));
   }
 
   document.addEventListener('astro:page-load', () => {

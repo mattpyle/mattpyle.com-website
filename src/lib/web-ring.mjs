@@ -47,3 +47,13 @@ export const WEB_RING = Object.freeze(
 export function ringMembers() {
   return WEB_RING.filter((member) => member.status === 'member');
 }
+
+/**
+ * @param {number} index
+ * @param {number} length
+ * @param {() => number} [random]
+ * @returns {number}
+ */
+export function pickOtherIndex(index, length, random = Math.random) {
+  return (index + 1 + Math.floor(random() * (length - 1))) % length;
+}
