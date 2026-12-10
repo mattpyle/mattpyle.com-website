@@ -5,6 +5,7 @@ import { parseFrontmatter } from '../lib/frontmatter.js';
 import { readRepoFile, writeRepoFile } from '../lib/github-contents.js';
 import { authRetryable, convertPrToDraft, gh, lastDraftedBy, markPrReady, stewardBotLogin } from '../lib/github.js';
 import { log } from '../lib/logger.js';
+import { FIRST_INTERVAL_MS, waitRetryDelayMs, type WaitKind } from '../lib/wait-delay.js';
 import {
   attemptRefusal,
   compareContains,
@@ -361,7 +362,7 @@ export async function awaitFixPrMerge(prUrl: string, options: AwaitFixPrMergeOpt
   const data = await authRetryable(() => gh(`/repos/${pr.repo}/pulls/${pr.number}`));
   if (data.merged === true) {
     const mergeSha = (data.merge_commit_sha as string | null) ?? null;
-    if (!mergeSha) throw ApplicationFailure.retryable(`${prUrl} is merged but GitHub has no merge commit yet.`, 'PrStillOpen');
+    if (!mergeSha) throw retryIn(ApplicationFailure.retryable(`${prUrl} is merged but GitHub has no merge commit yet.`, 'PrStillOpen'), FIRST_INTERVAL_MS.merge);
     return { prUrl, state: 'merged', mergeSha, at: (data.merged_at as string | null) ?? null };
   }
   if (data.state === 'closed') {
@@ -376,7 +377,22 @@ export async function awaitFixPrMerge(prUrl: string, options: AwaitFixPrMergeOpt
     log.info({ activity: 'awaitFixPrMerge', pr: prUrl }, 'the fix PR conflicts with its base');
     return { prUrl, state: 'conflicting', mergeSha: null, at: null };
   }
-  throw ApplicationFailure.retryable(`${prUrl} is still open.`, 'PrStillOpen');
+  throw retryIn(ApplicationFailure.retryable(`${prUrl} is still open.`, 'PrStillOpen'), waitDelay('merge'));
+}
+
+function waitDelay(kind: WaitKind): number | undefined {
+  let schedule;
+  try {
+    schedule = Context.current().info;
+  } catch {
+    return undefined;
+  }
+  return waitRetryDelayMs(kind, schedule, Date.now());
+}
+
+function retryIn(failure: ApplicationFailure, nextRetryDelay: number | undefined): ApplicationFailure {
+  if (nextRetryDelay === undefined) return failure;
+  return ApplicationFailure.create({ message: failure.message, type: failure.type ?? undefined, nonRetryable: false, nextRetryDelay });
 }
 
 export interface CloseConflictingFixPrResult {
@@ -874,8 +890,7 @@ export interface ProductionDeploy {
 
 export async function awaitProductionDeploy(input: AwaitProductionDeployInput): Promise<ProductionDeploy> {
   const read = await authRetryable(() => readLive(input));
-  if (!read.live) throw ApplicationFailure.retryable(read.why, 'DeployNotLive');
-  if (!read.contains) throw ApplicationFailure.retryable(read.why, 'DeployNotLive');
+  if (!read.live || !read.contains) throw retryIn(ApplicationFailure.retryable(read.why, 'DeployNotLive'), waitDelay('deploy'));
   log.info({ activity: 'awaitProductionDeploy', mergeSha: input.mergeSha, liveSha: read.live.sha }, 'the merge commit is live');
   return { liveSha: read.live.sha, deploymentId: read.live.id };
 }
