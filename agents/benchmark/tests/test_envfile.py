@@ -26,7 +26,7 @@ def _write(tmp_path, text=FILE):
 def test_it_sets_variables_that_are_not_set(tmp_path):
     environ: dict[str, str] = {}
     loaded = load_env_file(_write(tmp_path), environ)
-    assert environ["DEEPSEEK_API_KEY"] == "from-file"
+    assert environ["DEEPSEEK_API_KEY"] == "planted-to-fail"
     assert environ["TEMPORAL_ADDRESS"] == "ns.acct.tmprl.cloud:7233"
     assert environ["TEMPORAL_NAMESPACE"] == "ns.acct"
     assert "DEEPSEEK_API_KEY" in loaded and "not" not in environ

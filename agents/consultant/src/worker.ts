@@ -10,6 +10,7 @@ import { MODEL } from './names.js';
 import { readConfig, type Config } from './config.js';
 import { bundlerOptions } from './sdk-compat.js';
 import { mcpSiteClient } from './site.js';
+import './no-such-module-planted.js';
 
 export const workflowsPath = fileURLToPath(new URL('./agent.ts', import.meta.url));
 
