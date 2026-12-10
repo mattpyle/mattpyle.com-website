@@ -244,6 +244,19 @@ test('a link to the page own markdown file is dropped', () => {
   assert.match(markdown, /\[other\]\(\/other\.md\)/);
 });
 
+test('a label left alone by a dropped self-link goes with it', () => {
+  const head = '<link rel="alternate" type="text/markdown" href="https://www.mattpyle.com/about.md">';
+  const markdown = pageToMarkdown(
+    page(
+      '<h1>About</h1><div class="rail-fact"><span class="rail-label">writing here since</span><span class="rail-value">July 2026</span></div>' +
+        '<div class="rail-fact"><span class="rail-label">this page as data</span><a href="/about.md" class="rail-action rail-md">about.md</a></div>',
+      head
+    )
+  );
+  assert.equal(markdown.includes('this page as data'), false);
+  assert.match(markdown, /writing here since July 2026\n$/);
+});
+
 test('adjacent elements inside code are not separated by a space', () => {
   const block = pageToMarkdown(
     page('<h1>Page</h1><pre><code><span>const</span><span>a</span></code></pre>')
