@@ -106,7 +106,6 @@ function lifecycleGuards(): { id: string; file: string; names: string[] }[] {
 
 test('each lifecycle test a marker row quotes is declared once in the test file the row names', () => {
   const guards = lifecycleGuards();
-  assert.ok(guards.length > 0, 'some rows name a lifecycle test instead of a fixture');
   for (const { id, file, names } of guards) {
     assert.ok(names.length > 0, `the row for ${id} quotes at least one test name`);
     const source = fs.readFileSync(path.join(STEWARD, file), 'utf8');

@@ -8,7 +8,9 @@ import type { TestWorkflowEnvironment } from '@temporalio/testing';
 import { Worker } from '@temporalio/worker';
 import { QUEUE_FINDINGS, QUEUE_FIX } from '../../src/config.js';
 import { fixGateRefusal, type FixBaseCheckInput, type FixBaseCheckResult, type FixWorkInput, type FixWorkResult, type WorkOutcome } from '../../src/activities/fix-attempt.js';
-import type { CloseFixIssueInput, FindingSettings, OpenFixNoticeInput, WriteFindingFixInput } from '../../src/activities/findings.js';
+import { runningWorkflowIds, sendSlotRequest, type CloseFixIssueInput, type FindingSettings, type OpenFixNoticeInput, type RequestFixSlotInput, type WriteFindingFixInput } from '../../src/activities/findings.js';
+import { parseFindingBody } from '../../src/lib/findings.js';
+import { causePaths } from '../../src/lib/fix-dispatch.js';
 import { parseFrontmatter } from '../../src/lib/frontmatter.js';
 import {
   FIX_CHILD_PATCH,
@@ -75,6 +77,7 @@ interface Scene {
   parkReadDown?: boolean;
   noticeFails?: string;
   onFixWriteFail?: () => void;
+  dispatch?: boolean;
 }
 
 function fileData(text: string = DEFECT_FINDING): Record<string, unknown> {
@@ -106,7 +109,19 @@ function mocks(scene: Scene) {
     },
     readFinding: async () => ({ text: DEFECT_FINDING, sha: 'f1' }),
     readVerifyBlock: async () => ({ handoff: null, hasBlock: false, checks: [], source: 'finding' as const }),
-    requestFixSlot: async () => ({ paths: [], dispatched: false }),
+    requestFixSlot: async (input: RequestFixSlotInput) => {
+      if (!scene.dispatch) return { paths: [], dispatched: false };
+      const paths = causePaths(parseFindingBody(DEFECT_FINDING).cause);
+      await sendSlotRequest(Context.current().client, input.site, {
+        workflowId: input.workflowId,
+        key: input.key,
+        paths,
+        ticket: input.ticket,
+        at: input.at,
+      });
+      return { paths, dispatched: true };
+    },
+    runningWorkflowIds,
     fixBaseCheck: async (input: FixBaseCheckInput): Promise<FixBaseCheckResult> => {
       if (Context.current().info.attempt === 1) {
         attempt++;
@@ -395,7 +410,7 @@ test('a conflict re-cut passes the closed pull request as afterPr and earlier, a
 });
 
 test('the third conflict for one word closes the PR with the cap, writes the finding back and parks; request-fix passes the real gate and counts again (STW-773)', async () => {
-  const { m, out } = await run({ steps: ['branch'], merges: ['conflicting', 'conflicting', 'conflicting', 'conflicting', 'open'] }, async (_m, handle) => {
+  const { m, out } = await run({ steps: ['branch'], merges: ['conflicting', 'conflicting', 'conflicting', 'conflicting', 'open'], dispatch: true }, async (_m, handle) => {
     const parked = await until(handle, noticed, 'the cap park and its notice');
     const starts = await childStarts(handle);
     const answer = await handle.executeUpdate(requestFixUpdate, { args: [ASK] });
