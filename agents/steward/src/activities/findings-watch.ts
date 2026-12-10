@@ -8,6 +8,7 @@ import { log } from '../lib/logger.js';
 import { findingsIndexPath, siteConfigPath, type Verification } from '../lib/findings.js';
 import { vancouverDay } from '../lib/findings-recheck.js';
 import { validateVerifyBlock, type CheckRunner, type VerifyCheckResult } from '../lib/verify-checks.js';
+import { boundFailure, clipBytes, failureChain, FAILURE_MESSAGE_BYTES, utf8Bytes } from '../lib/bounded-failure.js';
 import { siteHosts, writeFindingRecheck, type WriteFindingRecheckInput } from './findings-recheck.js';
 import { watchesAfterVerdict } from './findings.js';
 import { withHeartbeat } from './heartbeat.js';
@@ -72,7 +73,7 @@ export async function watchFinding(input: WatchFindingInput, deps: WatchFindingD
     try {
       return await attempt(input, deps.runner ?? {}, now);
     } catch (err) {
-      throw asRetry(err, input.key, now());
+      throw bounded(asRetry(err, input.key, now()), err, input.key);
     }
   });
 }
@@ -147,8 +148,8 @@ async function attempt(input: WatchFindingInput, runner: Partial<CheckRunner>, n
   }
   const day = vancouverDay(run.ranAt);
   await write({ repo: input.repo, site: input.site, key: input.key, liveOn: day, by: workflowId });
-  const failed = run.results.filter((row) => !row.pass).map((row) => `check ${row.n}: ${row.measured}`);
-  throw untilWindow('StillPresent', `Still present on ${day}: ${failed.join('; ')}`, input.key, true, now());
+  log.info({ activity: 'watchFinding', key: input.key, day, failed: run.results.filter((row) => !row.pass) }, 'still present');
+  throw untilWindow('StillPresent', stillPresentMessage(day, run.results), input.key, true, now());
 }
 
 async function lookWrite(input: WriteFindingLookInput) {
@@ -178,6 +179,39 @@ function asRetry(err: unknown, key: string, now: number): unknown {
   if (!(err instanceof ApplicationFailure) || !err.nonRetryable) return err;
   if (err.type === 'AuthError' || err.type === 'FindingMoved') return ApplicationFailure.create({ type: err.type, message: err.message, nonRetryable: false });
   return untilWindow(err.type ?? 'WatchFailed', err.message, key, false, now);
+}
+
+const SHORT_MEASURED_BYTES = 48;
+const LIST_HEAD = /^(\d+ of \d+ pass)(?:; failed: [\s\S]*)?$/;
+
+export function stillPresentMessage(day: string, rows: VerifyCheckResult[], budget = FAILURE_MESSAGE_BYTES): string {
+  const prefix = `Still present on ${day}: `;
+  const parts = rows
+    .filter((row) => !row.pass)
+    .map((row) => {
+      const full = `check ${row.n}: ${row.measured}`;
+      const head = Array.isArray(row.url) ? LIST_HEAD.exec(row.measured)?.[1] : undefined;
+      return { full, short: `check ${row.n}: ${head ?? clipBytes(row.measured, SHORT_MEASURED_BYTES)}` };
+    });
+  const shorts = parts.map((part) => part.short);
+  let spare = budget - utf8Bytes(prefix + shorts.join('; '));
+  const chosen = parts.map((part, i) => {
+    if (spare <= 0 || part.full === part.short) return shorts[i];
+    const room = utf8Bytes(part.short) + spare;
+    const text = utf8Bytes(part.full) <= room ? part.full : clipBytes(part.full, room);
+    spare -= utf8Bytes(text) - utf8Bytes(part.short);
+    return text;
+  });
+  return clipBytes(prefix + chosen.join('; '), budget);
+}
+
+function bounded(failure: unknown, original: unknown, key: string): unknown {
+  if (failure instanceof CancelledFailure || Context.current().cancellationSignal.aborted) return failure;
+  const out = boundFailure(failure);
+  if (out.category !== ApplicationFailureCategory.BENIGN) {
+    log.warn({ activity: 'watchFinding', key, type: out.type, chain: failureChain(original) }, 'watch attempt failed');
+  }
+  return out;
 }
 
 function messageOf(err: unknown): string {

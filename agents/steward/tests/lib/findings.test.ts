@@ -8,6 +8,7 @@ import {
   parseFindingWorkflowId,
   parseFindingsIndex,
   pendingActivityLine,
+  readableFailure,
   nextMeasurementLine,
   stepLine,
   runStateLines,
@@ -85,6 +86,29 @@ test('a retrying activity is one line: the type, the attempt and the last failur
   );
   assert.equal(pendingActivityLine({ activityType: { name: 'awaitFixPr' }, attempt: 3, lastFailure: null }), 'awaitFixPr attempt 3');
   assert.equal(pendingActivityLine({ attempt: 4 }), null, 'no type, no line');
+});
+
+test("a failure the server wrapped for its size reads as its cause's type and message", () => {
+  const wrapped = {
+    message: 'Failure exceeds size limit.',
+    serverFailureInfo: { nonRetryable: false },
+    cause: { message: 'Still present on 2026-12-08: check 1: 0 of 20 pass', applicationFailureInfo: { type: 'StillPresent' } },
+  };
+  assert.deepEqual(readableFailure(wrapped), { type: 'StillPresent', message: 'Still present on 2026-12-08: check 1: 0 of 20 pass' });
+  assert.equal(
+    pendingActivityLine({ activityType: { name: 'watchFinding' }, attempt: 2, lastFailure: wrapped }),
+    'watchFinding attempt 2: Still present on 2026-12-08: check 1: 0 of 20 pass',
+  );
+  assert.deepEqual(readableFailure({ message: 'a', applicationFailureInfo: { type: 'NoChecks' }, cause: wrapped }), { type: 'NoChecks', message: 'a' });
+  assert.deepEqual(readableFailure({ message: 'activity timeout', timeoutFailureInfo: {}, cause: wrapped.cause }), {
+    type: 'Timeout',
+    message: 'activity timeout',
+  });
+  assert.deepEqual(readableFailure({ message: 'Failure exceeds size limit.', cause: { message: 'no type here' } }), {
+    type: 'Failure',
+    message: 'Failure exceeds size limit.',
+  });
+  assert.deepEqual(readableFailure({ message: 'plain', applicationFailureInfo: { type: '' } }), { type: 'Failure', message: 'plain' });
 });
 
 test('a run parked for its kind says so in `steward finding status`, and no other run does', () => {

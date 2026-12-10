@@ -1054,17 +1054,36 @@ export function waitingReasonLine(state: { waitsForPerson?: boolean }): string |
   return state.waitsForPerson === true ? 'waits for a person: kind is not defect, so no fix was attempted' : null;
 }
 
+export interface FailureNode {
+  message?: string | null;
+  applicationFailureInfo?: { type?: string | null } | null;
+  timeoutFailureInfo?: unknown;
+  cause?: FailureNode | null;
+}
+
+export function readableFailure(failure: FailureNode): { type: string; message: string | null } {
+  if (!failure.applicationFailureInfo && !failure.timeoutFailureInfo) {
+    for (let node = failure.cause; node; node = node.cause) {
+      if (node.applicationFailureInfo) return { type: node.applicationFailureInfo.type || 'Failure', message: node.message ?? null };
+    }
+  }
+  return {
+    type: failure.applicationFailureInfo?.type || (failure.timeoutFailureInfo ? 'Timeout' : 'Failure'),
+    message: failure.message ?? null,
+  };
+}
+
 export interface PendingActivitySummary {
   activityType?: { name?: string | null } | null;
   attempt?: number | null;
-  lastFailure?: { message?: string | null } | null;
+  lastFailure?: FailureNode | null;
 }
 
 export function pendingActivityLine(info: PendingActivitySummary): string | null {
   const name = info.activityType?.name;
   if (!name) return null;
   const attempt = info.attempt ?? 1;
-  const failure = info.lastFailure?.message?.trim();
+  const failure = info.lastFailure ? readableFailure(info.lastFailure).message?.trim() : undefined;
   if (attempt <= 1 && !failure) return null;
   return `${name} attempt ${attempt}${failure ? `: ${failure}` : ''}`;
 }

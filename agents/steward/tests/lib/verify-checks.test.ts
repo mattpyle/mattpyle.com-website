@@ -507,6 +507,18 @@ test('markdown: the negotiated body, and a fail when the answer is not markdown'
   assert.equal(seen.at(-1)!.accept, 'text/markdown');
 });
 
+test('markdown: a long content-type is clipped like every other measured value', async () => {
+  const type = `text/html; ${'q'.repeat(5_000)}`;
+  const [row] = await runChecks([{ url: 'https://temporal.io/x', kind: 'markdown', expect: { contains: 'x' } }], {
+    fetch: (async () => new Response('# x', { status: 200, headers: { 'content-type': type } })) as typeof fetch,
+    userAgent: 'steward-test/1',
+    ...noBrowser,
+  });
+  assert.equal(row.pass, false);
+  assert.ok(row.measured.length < 330, `${row.measured.length} characters`);
+  assert.match(row.measured, /^content-type "text\/html; q+…, not markdown$/);
+});
+
 test('text and markdown: a declared status passes the body judgement on that status and fails on any other', async () => {
   const rows = await run([
     { ...check('/nowhere/', 'text', { contains: 'Not found' }), status: 404 },

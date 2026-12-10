@@ -7,6 +7,7 @@ import {
   findingPath,
   findingWorkflowId,
   findingsIndexPath,
+  readableFailure,
   setFindingVerification,
   setIndexStatus,
   siteConfigPath,
@@ -82,13 +83,13 @@ export async function readWatchRun(input: ReadWatchRunInput): Promise<WatchRun> 
     (activity) => activity.activityType?.name === 'watchFinding' && activity.state !== PENDING_CANCEL_REQUESTED,
   );
   if (info) {
-    const failure = info.lastFailure;
+    const failure = info.lastFailure ? readableFailure(info.lastFailure) : null;
     const pending: PendingWatch = {
       attempt: info.attempt ?? 1,
       lastStartedAt: isoOf(info.lastStartedTime),
       lastCompletedAt: isoOf(info.lastAttemptCompleteTime),
       scheduledAt: isoOf(info.scheduledTime),
-      failureType: failure ? failure.applicationFailureInfo?.type || (failure.timeoutFailureInfo ? 'Timeout' : 'Failure') : null,
+      failureType: failure?.type ?? null,
       failureMessage: failure?.message ?? null,
     };
     return { state: 'open', pending, step: null };
