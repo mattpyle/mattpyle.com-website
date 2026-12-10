@@ -1,0 +1,95 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import {
+  HISTORIES_DIR,
+  README,
+  decode,
+  isHistoryFile,
+  parseMissingBranches,
+  parsePatchMarkerIds,
+  type MissingBranch,
+} from '../../scripts/fixture-table.js';
+import { fixtureWorkflowIds } from '../helpers/fixture-workflow-ids.js';
+import { patchedShimBundle, replayForAnswers, type FixtureAnswers } from '../helpers/patch-answers.js';
+
+const MISSING_BRANCH_CEILING = 11;
+
+const histories = fs.readdirSync(HISTORIES_DIR).filter(isHistoryFile).sort();
+const findingHistories = histories.filter((file) => decode(file).workflow === 'findingWorkflow');
+const otherHistories = histories.filter((file) => !findingHistories.includes(file));
+
+const replays = new Map<string, Promise<FixtureAnswers[]>>();
+
+function replayed(files: string[]): Promise<FixtureAnswers[]> {
+  const key = files.join('\n');
+  if (!replays.has(key)) replays.set(key, replayForAnswers(files));
+  return replays.get(key)!;
+}
+
+function failures(results: FixtureAnswers[]): string[] {
+  return results.filter((r) => r.error).map((r) => `${r.file}: ${r.error!.message}`);
+}
+
+async function allAnswers(): Promise<FixtureAnswers[]> {
+  return [...(await replayed(findingHistories)), ...(await replayed(otherHistories))];
+}
+
+function branchKey({ marker, branch }: Pick<MissingBranch, 'marker' | 'branch'>): string {
+  return `${marker} ${branch}`;
+}
+
+async function measuredMissing(): Promise<Set<string>> {
+  const results = await allAnswers();
+  const missing = new Set<string>();
+  for (const marker of parsePatchMarkerIds(fs.readFileSync(README, 'utf8'))) {
+    const answered = results.flatMap((r) => r.answers.get(marker) ?? []);
+    if (!answered.includes(true)) missing.add(branchKey({ marker, branch: 'new' }));
+    if (!answered.includes(false)) missing.add(branchKey({ marker, branch: 'old' }));
+  }
+  return missing;
+}
+
+test('workflow-ids.json names a workflow ID for every history file, and no file that is not one', () => {
+  const named = Object.keys(fixtureWorkflowIds()).sort();
+  assert.deepEqual(histories.filter((file) => !named.includes(file)), [], 'history files with no workflow ID');
+  assert.deepEqual(named.filter((file) => !histories.includes(file)), [], 'workflow IDs for no history file');
+  for (const [file, id] of Object.entries(fixtureWorkflowIds())) assert.ok(id.trim().length > 0, `the workflow ID for ${file} is empty`);
+});
+
+test('the workflow bundle that reports each patched() answer compiles', async () => {
+  await patchedShimBundle();
+});
+
+test('every findingWorkflow history replays on the bundle that reports patched() answers', async () => {
+  assert.ok(findingHistories.length > 0, 'some histories are findingWorkflow runs');
+  assert.deepEqual(failures(await replayed(findingHistories)), [], 'histories that fail to replay');
+});
+
+test('every other history replays on the bundle that reports patched() answers', async () => {
+  assert.ok(otherHistories.length > 0, 'some histories are not findingWorkflow runs');
+  assert.deepEqual(failures(await replayed(otherHistories)), [], 'histories that fail to replay');
+});
+
+test('every patch marker has a fixture that answers true and one that answers false, or the missing branch is listed', async () => {
+  const listed = new Set(parseMissingBranches(fs.readFileSync(README, 'utf8')).map(branchKey));
+  const unlisted = [...(await measuredMissing())].filter((key) => !listed.has(key)).sort();
+  assert.deepEqual(unlisted, [], 'marker branches no fixture replays, missing from "Branches no fixture replays" in the fixtures README');
+});
+
+test('every branch listed as missing is still missing from every fixture', async () => {
+  const missing = await measuredMissing();
+  const replayedNow = parseMissingBranches(fs.readFileSync(README, 'utf8')).map(branchKey).filter((key) => !missing.has(key)).sort();
+  assert.deepEqual(replayedNow, [], 'listed branches that a fixture now replays: remove their rows and lower MISSING_BRANCH_CEILING');
+});
+
+test('the missing-branch table names table markers once per branch and does not grow', () => {
+  const readme = fs.readFileSync(README, 'utf8');
+  const markers = new Set(parsePatchMarkerIds(readme));
+  const rows = parseMissingBranches(readme);
+  assert.deepEqual(rows.filter((row) => !markers.has(row.marker)).map(branchKey), [], 'missing-branch rows for a marker with no patch-marker row');
+  const keys = rows.map(branchKey);
+  assert.deepEqual([...new Set(keys.filter((key, i) => keys.indexOf(key) !== i))], [], 'missing-branch rows listed twice');
+  assert.ok(rows.length <= MISSING_BRANCH_CEILING, `the table lists ${rows.length} missing branches, above the ceiling of ${MISSING_BRANCH_CEILING}: the count may only fall`);
+  assert.equal(rows.length, MISSING_BRANCH_CEILING, `the table lists ${rows.length} missing branches: lower MISSING_BRANCH_CEILING to ${rows.length}`);
+});
