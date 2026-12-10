@@ -34,16 +34,14 @@
 #      `src/console/` or `tests/console/`, assets included. The findings console
 #      is an island: nothing outside it imports it except the `steward console`
 #      verb in `src/cli.ts`, which loads it on demand, and the console tests read
-#      its assets by path. This rule comes first because the graph would add the
-#      CLI tests that reach the console. `steward_nonconsole` marks the changes
+#      its assets by path. `steward_nonconsole` marks the changes
 #      that are not console-only.
 #   3. `select`, for any other change under `agents/steward/`, and for a change
 #      under `src/content/` or `src/data/`, which `steward_site` marks: the
 #      script's `SITE_READERS` names the few tests that read those folders, and its
 #      `RULE_COPY_READERS` the site files Steward keeps a copy of. The Steward
 #      job then runs `scripts/select-steward-tests.mjs` on `steward_changed`, the
-#      changed files written here, after its `npm ci`, because the script needs
-#      the installed `typescript`. This script stays free of node so that
+#      changed files written here. This script stays free of node so that
 #      `a11y.yml`'s job and `vercel-ignore.sh` run it with nothing installed.
 # `steward_changed` is written only for `select`.
 set -euo pipefail
@@ -64,7 +62,7 @@ tooling=false
 steward_wide=false
 # Set by the site's content and data; it hands the choice to the script's list.
 steward_site=false
-# Set by any Steward file outside the console; it hands the choice to the graph.
+# Set by any Steward file outside the console; it hands the choice to the selection script.
 steward_nonconsole=false
 full=false
 if [ "$event_name" != "pull_request" ]; then
