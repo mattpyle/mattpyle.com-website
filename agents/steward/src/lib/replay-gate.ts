@@ -335,6 +335,17 @@ export function announceReplayGate(
 
 export const REPLAY_GATE_ENV = 'STEWARD_REPLAY_GATE';
 
+export type ReplayGateMode = 'report' | 'enforce' | 'off';
+
+export const REPLAY_GATE_MODES: readonly ReplayGateMode[] = ['report', 'enforce', 'off'];
+
+export function replayGateMode(env: Record<string, string | undefined>): { mode: ReplayGateMode; unknown?: string } {
+  const raw = (env[REPLAY_GATE_ENV] ?? '').trim().toLowerCase();
+  if (raw === '') return { mode: 'report' };
+  if ((REPLAY_GATE_MODES as readonly string[]).includes(raw)) return { mode: raw as ReplayGateMode };
+  return { mode: 'report', unknown: raw };
+}
+
 export interface ReplayGateAtStart extends ReplayGateInput {
   env?: Record<string, string | undefined>;
   run?: typeof replayOpenRuns;
@@ -342,18 +353,27 @@ export interface ReplayGateAtStart extends ReplayGateInput {
   describeBundle?: Record<string, unknown>;
 }
 
-export async function runReplayGateAtStart(input: ReplayGateAtStart): Promise<'skipped' | 'ran' | 'errored'> {
+export type ReplayGateResult =
+  | { status: 'skipped' }
+  | { status: 'ran'; report: ReplayGateReport }
+  | { status: 'errored'; error: string };
+
+export async function runReplayGateAtStart(input: ReplayGateAtStart): Promise<ReplayGateResult> {
   const env = input.env ?? process.env;
-  if ((env[REPLAY_GATE_ENV] ?? '').trim().toLowerCase() === 'off') {
+  const { mode, unknown } = replayGateMode(env);
+  if (unknown !== undefined) {
+    log.warn({ variable: REPLAY_GATE_ENV, value: unknown, modes: REPLAY_GATE_MODES }, 'replay gate: unknown mode, running as report');
+  }
+  if (mode === 'off') {
     log.warn({ variable: REPLAY_GATE_ENV }, 'replay gate: skipped, switched off by the environment');
-    return 'skipped';
+    return { status: 'skipped' };
   }
   try {
     const report = await (input.run ?? replayOpenRuns)(input);
     announceReplayGate(report, input.queues, input.send, input.describeBundle);
-    return 'ran';
+    return { status: 'ran', report };
   } catch (err) {
     log.error({ err }, 'replay gate: the check threw; starting anyway');
-    return 'errored';
+    return { status: 'errored', error: message(err) };
   }
 }

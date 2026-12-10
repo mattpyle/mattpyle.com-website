@@ -95,6 +95,7 @@ export interface HostedBundle {
   file?: string;
   sha256: string;
   reason?: string;
+  fallback: boolean;
 }
 
 export interface ResolveHostedBundleDeps {
@@ -114,11 +115,16 @@ export function describeBundle(bundle: HostedBundle): { source: HostedBundle['so
   };
 }
 
-async function buildAtStart(role: BundleRole, reason: string, deps: ResolveHostedBundleDeps): Promise<HostedBundle> {
+async function buildAtStart(
+  role: BundleRole,
+  reason: string,
+  fallback: boolean,
+  deps: ResolveHostedBundleDeps,
+): Promise<HostedBundle> {
   const logger = deps.logger ?? new DefaultLogger('WARN');
   const bundle = deps.bundle ?? ((entry: string, each: Logger) => bundleWorkflowCode({ workflowsPath: entry, logger: each }));
   const { code } = await bundle(WORKFLOW_ENTRIES[role], logger);
-  return { option: { code }, source: 'built at start', sha256: sha256(code), reason };
+  return { option: { code }, source: 'built at start', sha256: sha256(code), reason, fallback };
 }
 
 export async function resolveHostedBundle(
@@ -129,12 +135,12 @@ export async function resolveHostedBundle(
   if (env[PREBUILT_BUNDLES_ENV] !== PREBUILT_BUNDLES_VALUE) {
     const reason = `not in the image: ${PREBUILT_BUNDLES_ENV} is not "${PREBUILT_BUNDLES_VALUE}"`;
     log.info({ role, reason }, 'workflow bundle built at start');
-    return buildAtStart(role, reason, deps);
+    return buildAtStart(role, reason, false, deps);
   }
   const file = bundleFilePath(role, deps.dir);
   try {
     const bytes = await (deps.readFile ?? fs.readFile)(file);
-    return { option: { codePath: file }, source: 'file', file, sha256: sha256(bytes) };
+    return { option: { codePath: file }, source: 'file', file, sha256: sha256(bytes), fallback: false };
   } catch (err) {
     const reason = `${file} could not be read: ${err instanceof Error ? err.message : String(err)}`;
     log.error({ role, file, reason }, 'workflow bundle: the image has no readable bundle file; building it at start');
@@ -142,15 +148,15 @@ export async function resolveHostedBundle(
       ok: false,
       summary: `workflow bundle: ${reason}; the ${role} worker built its bundle at start and serves`,
     }).catch(() => undefined);
-    return buildAtStart(role, reason, deps);
+    return buildAtStart(role, reason, true, deps);
   }
 }
 
-export async function prepareHostedWorkflows(steps: {
+export async function prepareHostedWorkflows<G>(steps: {
   resolve: () => Promise<HostedBundle>;
-  gate: (bundle: HostedBundle) => Promise<unknown>;
-}): Promise<HostedBundle> {
+  gate: (bundle: HostedBundle) => Promise<G>;
+}): Promise<{ bundle: HostedBundle; gate: G }> {
   const bundle = await steps.resolve();
-  await steps.gate(bundle);
-  return bundle;
+  const gate = await steps.gate(bundle);
+  return { bundle, gate };
 }

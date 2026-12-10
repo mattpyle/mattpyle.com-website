@@ -217,7 +217,32 @@ Both workers log through pino. A Temporal Runtime logger passes the SDK's workfl
 
 The image builds the workflow code once. After the source `COPY`, the Dockerfile runs `scripts/build-workflow-bundles.ts`, which writes `.workflow-bundles/default.js` (from `src/workflows/index.ts`) and `.workflow-bundles/public.js` (from `src/workflows/public-audit.ts`), then `scripts/check-workflow-bundles.ts`, which replays one committed fixture against each file with no network. A bundle that does not build or replay fails the image build, and the deployment before it keeps serving. `src/lib/workflow-bundle-files.ts` is the one place that names the folder, the files and the fixtures.
 
-At start, the hosted worker loads its role's file through `workflowBundle: { codePath }`, and the replay gate replays the same file, so a start and a recycle run no webpack. The ready line's `workflowBundle` field and the `replay gate` line's `bundle` field name the file and its SHA-256, which is also the suffix of the worker's default build ID. The image sets `STEWARD_WORKFLOW_BUNDLES=prebuilt`. If the file is missing or unreadable there, the worker logs an error, sends the `run-shape` fail ping with a body that starts `workflow bundle:`, bundles the workflows at start, and serves; the ready line says `built at start` with the reason. Outside the image the variable is unset, and the worker always bundles at start from the checkout's source and reads no file.
+At start, the hosted worker loads its role's file through `workflowBundle: { codePath }`, and the replay gate replays the same file, so a start and a recycle run no webpack. The ready line's `workflowBundle` field and the `replay gate` line's `bundle` field name the file and its SHA-256, which is also the suffix of the worker's default build ID. The image sets `STEWARD_WORKFLOW_BUNDLES=prebuilt`. If the file is missing or unreadable there, the worker logs an error, sends the `run-shape` fail ping with a body that starts `workflow bundle:`, bundles the workflows at start, and serves; the ready line says `built at start` with the reason. In `enforce` mode it refuses instead, as the next section says. Outside the image the variable is unset, and the worker always bundles at start from the checkout's source and reads no file.
+
+### The hosted worker's replay gate and readiness listener
+
+Before any Worker polls, the hosted worker replays every running workflow on its workflow queues against the bundle it will serve (`src/lib/replay-gate.ts`). `STEWARD_REPLAY_GATE` sets what it does with the result:
+
+| Value | What the worker does |
+|---|---|
+| `report` (the default, and any unknown value) | Logs and alerts as below, and always serves |
+| `enforce` | Refuses to serve on a new replay failure or a missing bundle file; serves on every other result |
+| `off` | Skips the check and serves, even on a missing bundle file |
+
+With `PORT` set, `src/lib/readiness.ts` answers every HTTP request on that port, on host `::`. It answers 200 only when the decision is to serve and every Worker's state is `RUNNING`, and 503 otherwise, with a JSON body of the state, the mode, the reason (the rule and a fixed text), the gate's counts and the bundle's SHA-256. Run IDs, paths and errors stay in the log. With `PORT` unset there is no listener. The `readiness listener` line at start names the bound port, or says `none` and why, and the ready line repeats it in its `readiness` field with the mode and the rule that decided. A Railway healthcheck path on this listener keeps the deployment before it serving until the new one answers 200.
+
+The decision, first match wins (`decideStart`):
+
+| Gate result | `report` | `enforce` |
+|---|---|---|
+| `STEWARD_READINESS_HOLD` equals the full SHA in `RAILWAY_GIT_COMMIT_SHA` | Refuse | Refuse |
+| The image's bundle file was unreadable | Serve | Refuse |
+| A run that replayed clean before now fails | Serve | Refuse |
+| The check threw, or could not verify | Serve | Serve, with a `run-shape` fail ping |
+| A run still failing, or a run unverified | Serve | Serve, with a warning line |
+| Verified, or fixed by this bundle | Serve | Serve |
+
+A refusing worker creates no Worker, so nothing polls, and it never exits, so the restart policy does not loop it. It sends a `run-shape` fail ping that starts `replay gate: refusing to serve:`. A stop signal during a refusal, or before the Workers start, exits 0 at once and creates no Worker. The refusal reads its own queue's pollers (`steward-findings` in the default role, `steward-audit` in the public one) for both task-queue types once when it refuses, and logs the counts as `readiness: poller check`. After 10 minutes it reads them again each minute. A listed poller means another deployment serves, and a failed read proves nothing; either keeps it refused. Only two empty reads in a row, a minute apart, let it serve the refused code, with an error line and a second ping. That covers a restart of the only deployment, which no healthcheck sees. `STEWARD_READINESS_HOLD` exists to prove the refusal on a live deploy; a value that names another commit, or a missing `RAILWAY_GIT_COMMIT_SHA`, does nothing but log a warning.
 
 ### The last-failure gauge
 
