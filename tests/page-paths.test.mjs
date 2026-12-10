@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import {
@@ -9,6 +8,7 @@ import {
 } from '../scripts/generate-page-paths.mjs';
 import { readCollection } from '../scripts/lib/content-frontmatter.mjs';
 import { PAGE_PATHS } from '../src/data/page-paths.mjs';
+import { CHANGELOG_PAGE_SIZE } from '../src/lib/changelog-order.ts';
 
 test('the generated module exports exactly what the generator built', () => {
   assert.deepEqual(PAGE_PATHS, buildPagePaths());
@@ -23,14 +23,7 @@ test('the section roots are derived from the page files, not transcribed', () =>
 });
 
 test('the changelog pager size matches the page that does the paginating', () => {
-  const source = readFileSync(
-    fileURLToPath(new URL('../src/pages/changelog/[...page].astro', import.meta.url)),
-    'utf8'
-  );
-  const declared = source.match(/const PAGE_SIZE = (\d+);/);
-  assert.ok(declared, 'the pager still declares PAGE_SIZE');
-
-  const size = Number(declared[1]);
+  const size = CHANGELOG_PAGE_SIZE;
   assert.equal(pageCount(size), 1);
   assert.equal(pageCount(size + 1), 2);
   assert.equal(pageCount(0), 1, 'an empty changelog is still one page');

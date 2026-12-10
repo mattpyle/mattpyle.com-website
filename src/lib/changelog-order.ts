@@ -49,3 +49,13 @@ export function compareChangelogEntries(
 
   return a.id.localeCompare(b.id, 'en', { sensitivity: 'base' });
 }
+
+export const CHANGELOG_PAGE_SIZE = 20;
+
+export function changelogPaths<T extends ChangelogSortableEntry, R>(
+  entries: readonly T[],
+  paginate: (data: T[], args: { pageSize: number; props: { latest: Date | null } }) => R,
+): R {
+  const sorted = [...entries].sort(compareChangelogEntries);
+  return paginate(sorted, { pageSize: CHANGELOG_PAGE_SIZE, props: { latest: sorted[0]?.data.date ?? null } });
+}

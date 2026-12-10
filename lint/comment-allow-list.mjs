@@ -29,7 +29,6 @@ export const HAZARDS = [
   "hazard: this is the idle form's height; measure both states again when the copy changes.",
   'hazard: FILL_MAX_CHARS in src/lib/title-fill.mjs assumes this 34px floor at 320px; change both.',
   'hazard: count once per document load; astro:page-load also fires on every soft navigation.',
-  "hazard: read latest on page one only; page.data[0] on a later page is that page's newest entry.",
   "hazard: keep these h2s outside the .prose divs; inside one, retro's .prose h2 rule styles them twice.",
   'hazard: scripts/lib/html-to-markdown.mjs selects this class to build the .md twins; rename both.',
   'hazard: keep this over-length check; sign_guestbook clamps to MESSAGE_MAX too, so the form refuses what the tool would cut.',
