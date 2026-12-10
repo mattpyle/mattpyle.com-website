@@ -249,7 +249,7 @@ test('the real tree: the nightly scorecard pull request runs the readers of src/
   assert.equal(selectTests({ root: repo, changed: ['src/data/scorecard-runs.json', archive], ts, event: 'push' }).mode, 'all');
 });
 
-test('the real tree: a change to the fixtures README alone selects the two tests that read it', () => {
+test('the real tree: a change to the fixtures README alone selects the tests that read it', () => {
   const selected = selectTests({ root: repo, changed: [FIXTURES_README], ts });
   assert.equal(selected.mode, 'list');
   assert.deepEqual(selected.files, [...FIXTURES_README_READERS].sort());
