@@ -370,3 +370,45 @@ test('a push with a lint file and another Steward reason still runs the full Ste
     assert.equal(routePush(dir, before).steward_tests, FULL, other);
   }
 });
+
+test('a benchmark-only change runs the benchmark job and the tooling suite, and no site suite, preview, Steward or consultant', () => {
+  for (const file of ['agents/benchmark/uv.lock', 'agents/benchmark/pyproject.toml', 'agents/benchmark/benchmark/fetch.py']) {
+    const out = route(file);
+    assert.equal(out.benchmark, 'true', file);
+    assert.equal(out.tooling, 'true', file);
+    assert.equal(out.site, 'false', file);
+    assert.equal(out.steward, 'false', file);
+    assert.equal(out.consultant, 'false', file);
+  }
+});
+
+test('a change to the benchmark and the site still runs the site suite', () => {
+  const out = route('agents/benchmark/uv.lock', 'src/pages/index.astro');
+  assert.equal(out.benchmark, 'true');
+  assert.equal(out.site, 'true');
+});
+
+test('the benchmark job runs on the routing files and on nothing that cannot reach the rig', () => {
+  for (const file of ['.github/workflows/ci.yml', 'scripts/route-changes.sh']) {
+    assert.equal(route(file).benchmark, 'true', file);
+  }
+  for (const file of ['agents/benchmark/README.md', 'src/pages/index.astro', 'agents/steward/src/lib/findings.ts', 'agents/consultant/src/agent.ts', 'package-lock.json', 'scripts/look.mjs']) {
+    assert.equal(route(file).benchmark, 'false', file);
+  }
+});
+
+test('a push with no usable base runs the benchmark job, and a site-only push does not', () => {
+  const { dir, git, commit } = pushRepo();
+  const before = git('rev-parse', 'HEAD');
+  commit('src/pages/a-page.astro', 'a page');
+  assert.equal(routePush(dir, before).benchmark, 'false');
+  assert.equal(routePush(dir, '').benchmark, 'true');
+});
+
+test('the benchmark job is skipped by its routing output, and installs from the lockfile', () => {
+  const { jobs } = parse(readFileSync(fileURLToPath(new URL('../../.github/workflows/ci.yml', import.meta.url)), 'utf8'));
+  assert.equal(jobs.changes.outputs.benchmark, '${{ steps.route.outputs.benchmark }}');
+  assert.equal(jobs.benchmark.if, "needs.changes.outputs.benchmark == 'true'");
+  const runs = jobs.benchmark.steps.map((step) => step.run).filter(Boolean);
+  assert.deepEqual(runs, ['uv sync --locked', 'uv run --locked pytest']);
+});
