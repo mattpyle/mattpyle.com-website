@@ -62,17 +62,13 @@ name: CI (tests & typecheck)
 #                                                        nightly scorecard PR, this and
 #                                                        src/data/scorecard-runs.json, runs the
 #                                                        two readers of src/data/
-#   agents/steward/tests/helpers/** or tests/fixtures/**,
-#     agents/steward/package.json, any tsconfig,
-#     a non-TypeScript file nothing in a TypeScript
-#     folder owns (a rubric, a Vale style, a script),
-#     other than the scorecard archive above             tests/**
+#   agents/steward/tests/fixtures/histories/README.md
+#     alone                                              the three tests that read it
+#   agents/steward/Dockerfile                            the real-Chrome test
+#   agents/steward/.dockerignore, console.cmd            nothing; the typecheck is the check
 #   only under agents/steward/src/console/ or
 #     agents/steward/tests/console/, assets included     tests/console/**
-#   any other file under agents/steward/                 the test files whose imports reach it
-#   a change under agents/steward/src/workflows/         the same, plus tests/workflows/replay.test.ts
-#   a change no test reaches                             nothing; the typecheck is the check
-#   a change that sets `browser`                         the same, plus the real-Chrome test
+#   any other file under agents/steward/                 tests/**
 #
 # Why those rows. A few Steward tests read the published content and the
 # scorecard data, so those paths run it, on those tests alone. The shared
@@ -83,18 +79,11 @@ name: CI (tests & typecheck)
 #
 # The `steward_tests` rows. A change confined to the findings console runs
 # `tests/console/**` and the typecheck: the console is an island that the CLI
-# loads on demand and whose assets its tests read by path, so the graph would
-# only add the CLI tests. Every other change under `agents/steward/` goes to
-# `scripts/select-steward-tests.mjs`, which builds the import
-# graph of `agents/steward/` with TypeScript's own program, so an import resolves
-# as `tsc` resolves it, and selects every test whose runtime imports reach a
-# changed file. Type-only imports do not count: `tsx` erases them and the
-# typecheck, which runs in every case, still sees them. The graph misses what a
-# test names as a string (the workflow bundle's entry, the CLI a test spawns, a
-# file read as text); the script's header says how it covers those. The full
-# suite stays for what every test process loads: the helpers, the fixtures, the
-# install and the compiler options. The replay suite rides with a workflow
-# change because its fixtures guard command sequences, which no import shows.
+# loads on demand and whose assets its tests read by path. Every other change
+# under `agents/steward/` runs the full suite, sharded, except the few files a
+# static rule in `scripts/select-steward-tests.mjs` names: the scorecard
+# archive, the fixtures README, the Dockerfile, `.dockerignore` and
+# `console.cmd`.
 # When a selection is empty the test step is skipped and the job log says so.
 #
 # The content and data row. A post has no import to follow, so the script keeps
@@ -320,21 +309,17 @@ jobs:
       # `steward_tests` from the routing job is the full glob, the console glob, or
       # `select`. For `select` this runs the selection script on the changed files; its
       # reasons print above the answer. The output `tests` is then the glob, a
-      # space-separated list, or empty. Browser changes add the real-Chrome test,
-      # which a Dockerfile change reaches through no import. A failure of the script
+      # space-separated list, or empty. A failure of the script
       # runs the full suite: a selector that breaks must not skip tests.
       - name: Select Steward tests
         id: select
         env:
           STEWARD_TESTS: ${{ needs.changes.outputs.steward_tests }}
           STEWARD_CHANGED: ${{ needs.changes.outputs.steward_changed }}
-          BROWSER: ${{ needs.changes.outputs.browser }}
         run: |
           tests="$STEWARD_TESTS"
           if [ "$STEWARD_TESTS" = select ]; then
-            flags=()
-            [ "$BROWSER" = true ] && flags+=(--browser)
-            if ! tests="$(printf '%s\n' "$STEWARD_CHANGED" | node scripts/select-steward-tests.mjs "${flags[@]}")"; then
+            if ! tests="$(printf '%s\n' "$STEWARD_CHANGED" | node scripts/select-steward-tests.mjs)"; then
               echo "::warning::select-steward-tests.mjs failed; running the full Steward suite"
               tests='tests/**/*.test.ts'
             fi
