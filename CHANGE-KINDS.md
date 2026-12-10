@@ -96,6 +96,7 @@ WebMCP tools:
 | Counts on the `/webmcp` page | `src/pages/webmcp/index.astro` | `tests/change-kinds-skills.test.mjs` fails and names the count |
 | Editorial notes per tool | `src/data/webmcp-catalog.mjs` | `tests/webmcp-catalog.test.mjs` |
 | The object the tools register on, and the API names Chrome removed | `resolveModelContext()` in `src/lib/webmcp-tools.mjs`, and `API_DOCUMENTS` in the test | `tests/webmcp-catalog.test.mjs` fails and names the file and the removed name. A name Chrome removes next is one line in `REMOVED_API_NAMES` |
+| Each tool's result shape | `OUTPUT_SCHEMAS` in `src/lib/webmcp-output-schemas.mjs`, read by `createTools()` and the tool manifest | `tests/webmcp.test.mjs` fails and names the tool when a result its tests produce does not match the schema. `tests/webmcp-catalog.test.mjs` fails when a tool or the manifest carries another schema, and when `src/` imports `ajv`, the test-only validator |
 
 A surface left out of a family on purpose goes on the exemption list in `tests/change-kinds-skills.test.mjs`, with a reason. Not held: the "Four entries" count of catalogue entries in `llms.txt` and `agents.md`.
 

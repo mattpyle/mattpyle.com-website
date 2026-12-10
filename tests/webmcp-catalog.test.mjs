@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
+import Ajv from 'ajv';
 import './helpers/dom-stub.mjs';
 import { createTools, resolveModelContext } from '../src/lib/webmcp-tools.mjs';
 import { WEBMCP_PAGE_TOOLS, WEBMCP_TOOL_NOTES, WEBMCP_VERIFIED, ORIGIN_TRIAL_EXPIRY } from '../src/data/webmcp-catalog.mjs';
@@ -10,6 +11,7 @@ import { PAGE_PATHS } from '../src/data/page-paths.mjs';
 import { buildToolsPayload } from '../src/pages/webmcp/tools.json.ts';
 import { formatJson, tokenizeJson, BRACKET_DEPTH_COLOURS } from '../src/lib/format-json.mjs';
 import { buildToolSnippet } from '../src/lib/webmcp-snippet.mjs';
+import { OUTPUT_SCHEMAS } from '../src/lib/webmcp-output-schemas.mjs';
 
 const throwingGetIndex = () => {
   throw new Error('definitions only');
@@ -182,6 +184,44 @@ test('the tools.json payload carries one complete entry per registered tool', ()
   assert.equal(payload.docs, `${BASE}/webmcp/`);
   assert.equal(payload.index, `${BASE}/webmcp/index.json`);
   assert.equal(payload.verified.date, WEBMCP_VERIFIED.iso);
+});
+
+test('every script tool declares the outputSchema from the one schema module, and each compiles strictly', () => {
+  const ajv = new Ajv({ strict: true, allowUnionTypes: true });
+
+  assert.deepEqual(Object.keys(OUTPUT_SCHEMAS), tools.map((tool) => tool.name));
+  for (const tool of tools) {
+    assert.equal(tool.outputSchema, OUTPUT_SCHEMAS[tool.name], `${tool.name}: outputSchema must come from OUTPUT_SCHEMAS`);
+    assert.equal(tool.outputSchema.type, 'object', `${tool.name}: outputSchema must describe an object`);
+    assert.doesNotThrow(() => ajv.compile(tool.outputSchema), `${tool.name}: outputSchema must compile in strict mode`);
+  }
+});
+
+test('the tools.json payload carries the same outputSchema each tool registers', () => {
+  const payload = buildToolsPayload(BASE);
+  for (const entry of payload.tools) {
+    assert.deepEqual(entry.outputSchema, OUTPUT_SCHEMAS[entry.name], `${entry.name}: tools.json outputSchema differs`);
+  }
+});
+
+test('nothing under src/ imports ajv, which is a test-only dependency', () => {
+  const offenders = [];
+  const walk = (dir) => {
+    for (const entry of readdirSync(fileURLToPath(dir), { withFileTypes: true })) {
+      const child = new URL(`${entry.name}${entry.isDirectory() ? '/' : ''}`, dir);
+      if (entry.isDirectory()) {
+        walk(child);
+        continue;
+      }
+      if (!/\.(astro|ts|tsx|mts|mjs|js|cjs|jsx)$/.test(entry.name)) continue;
+      const source = readFileSync(fileURLToPath(child), 'utf8');
+      if (/(?:from\s*|import\s*\(\s*|require\s*\(\s*|import\s+)['"]ajv(?:\/[^'"]*)?['"]/.test(source)) {
+        offenders.push(fileURLToPath(child));
+      }
+    }
+  };
+  walk(new URL('../src/', import.meta.url));
+  assert.deepEqual(offenders, []);
 });
 
 test('the tools.json payload is serializable', () => {

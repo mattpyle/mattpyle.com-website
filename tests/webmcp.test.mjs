@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import Ajv from 'ajv';
 import './helpers/dom-stub.mjs';
-import { createTools, registerTools, resolveModelContext } from '../src/lib/webmcp-tools.mjs';
+import { createTools, registerTools, registerToolsAndSignal, resolveModelContext } from '../src/lib/webmcp-tools.mjs';
+import { sitePages } from '../src/data/site-sections.mjs';
 import { STORAGE_KEY } from '../src/lib/appearance.mjs';
 import { GUESTBOOK_STORAGE_KEY, MESSAGE_MAX, NAME_MAX, SEED_ENTRIES } from '../src/lib/guestbook.mjs';
 import { WEB_RING, WEB_RING_NAME } from '../src/lib/web-ring.mjs';
@@ -20,6 +22,7 @@ const INDEX = {
       sameAs: ['https://github.com/mattpyle', 'https://linkedin.com/in/matt-pyle'],
     },
     sections: [{ name: 'Writing', url: 'https://www.mattpyle.com/writing', summary: 'All writing.' }],
+    pages: sitePages('https://www.mattpyle.com'),
   },
   writing: [
     {
@@ -67,7 +70,27 @@ const INDEX = {
 };
 
 const getIndex = async () => INDEX;
-const toolsByName = () => Object.fromEntries(createTools(getIndex).map((t) => [t.name, t]));
+
+const ajv = new Ajv({ strict: true, allErrors: true, allowUnionTypes: true });
+
+function deliveredResultErrors(tool, result) {
+  const validate = ajv.compile(tool.outputSchema);
+  return validate(JSON.parse(JSON.stringify(result))) ? null : ajv.errorsText(validate.errors);
+}
+
+function schemaCheckedTools(indexSource) {
+  return createTools(indexSource).map((tool) => ({
+    ...tool,
+    execute: async (args) => {
+      const result = await tool.execute(args);
+      const errors = deliveredResultErrors(tool, result);
+      assert.equal(errors, null, `${tool.name} returned a result its outputSchema rejects: ${errors}`);
+      return result;
+    },
+  }));
+}
+
+const toolsByName = () => Object.fromEntries(schemaCheckedTools(getIndex).map((t) => [t.name, t]));
 
 test('registers the four read tools plus the two write tools', async () => {
   const registered = [];
@@ -191,7 +214,7 @@ test('search_content matches title, description, and tags across writing, projec
 
 test('search_content still works when the index predates the changelog field', async () => {
   const legacyIndex = { ...INDEX, changelog: undefined };
-  const [tool] = createTools(async () => legacyIndex).filter((t) => t.name === 'search_content');
+  const [tool] = schemaCheckedTools(async () => legacyIndex).filter((t) => t.name === 'search_content');
   const { results } = await tool.execute({ query: 'screen reader' });
   assert.equal(results.length, 1);
 });
@@ -347,4 +370,46 @@ test('resolveModelContext reads document.modelContext only, else null', () => {
   assert.equal(resolveModelContext({ document: {} }), null);
   assert.equal(resolveModelContext({ document: { modelContext: {} } }), null);
   assert.equal(resolveModelContext({}), null);
+});
+
+test('an outputSchema rejects a result with an extra field, a wrong type, or a missing field', async () => {
+  const tools = Object.fromEntries(createTools(getIndex).map((t) => [t.name, t]));
+
+  const site = await tools.describe_site.execute({});
+  assert.notEqual(deliveredResultErrors(tools.describe_site, { ...site, extra: true }), null);
+
+  const appearance = await tools.set_appearance.execute({ mode: 'retro' });
+  assert.notEqual(deliveredResultErrors(tools.set_appearance, { ...appearance, mode: 'chaos' }), null);
+
+  const { posts } = await tools.get_recent_writing.execute({});
+  const withoutUrl = { ...posts[0] };
+  delete withoutUrl.url;
+  assert.notEqual(deliveredResultErrors(tools.get_recent_writing, { posts: [withoutUrl] }), null);
+
+  const signed = await tools.sign_guestbook.execute({ name: 'schema test', message: 'Checking the schema.' });
+  assert.notEqual(deliveredResultErrors(tools.sign_guestbook, { ...signed, ok: false }), null);
+});
+
+test('registration asks agents to wait for the same promise it returns, when the browser offers waitForToolsUntil', async () => {
+  const registered = [];
+  const waitedOn = [];
+  const mc = {
+    registerTool: async (tool) => registered.push(tool.name),
+    waitForToolsUntil: (promise) => waitedOn.push(promise),
+  };
+
+  const registration = registerToolsAndSignal(mc, getIndex);
+
+  assert.equal(waitedOn.length, 1);
+  assert.equal(waitedOn[0], registration);
+  await registration;
+  assert.equal(registered.length, 6);
+});
+
+test('registration still completes in a browser without waitForToolsUntil', async () => {
+  const registered = [];
+  const mc = { registerTool: async (tool) => registered.push(tool.name) };
+
+  await assert.doesNotReject(registerToolsAndSignal(mc, getIndex));
+  assert.equal(registered.length, 6);
 });

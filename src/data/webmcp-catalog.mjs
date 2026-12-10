@@ -28,7 +28,7 @@ export const WEBMCP_PAGE_TOOLS = Object.freeze([
 export const WEBMCP_TOOL_NOTES = Object.freeze({
   describe_site: Object.freeze({
     kind: 'read',
-    returns: 'An object with person, site, and sections.',
+    returns: 'An object with person, site, sections, and pages.',
     example: Object.freeze({}),
   }),
 
