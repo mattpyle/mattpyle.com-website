@@ -61,6 +61,16 @@ const POLICY = { allowedPrivateHosts: ['127.0.0.1'], perRequestTimeoutMs: 20_000
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 300));
 
+const PROMPT_MS = 2_000;
+
+function promptly<T>(running: Promise<T>): Promise<T> {
+  let timer: NodeJS.Timeout | undefined;
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error(`the audit did not stop within ${PROMPT_MS} ms of the abort`)), PROMPT_MS);
+  });
+  return Promise.race([running, late]).finally(() => clearTimeout(timer));
+}
+
 const engines = [
   { name: 'runFastAudit', run: (origin: string, signal: AbortSignal) => runFastAudit(origin, { policy: POLICY, signal }) },
   {
@@ -85,7 +95,7 @@ for (const engine of engines) {
       const abortedAt = Date.now();
       controller.abort(reason);
 
-      await assert.rejects(running, (err) => err === reason);
+      await assert.rejects(promptly(running), (err) => err === reason);
       await settle();
       assert.deepEqual(target.requests, ['/robots.txt']);
       assert.deepEqual(target.requestsAfter(abortedAt), []);
@@ -124,7 +134,7 @@ for (const engine of engines) {
     controller.abort(reason);
     lookup.release();
 
-    await assert.rejects(running, (err) => err === reason);
+    await assert.rejects(promptly(running), (err) => err === reason);
     await settle();
     assert.deepEqual(target.requests, []);
     assert.equal(lookup.calls(), 1);
@@ -141,7 +151,7 @@ for (const engine of engines) {
     const reason = new CancelledFailure('CANCELLED');
     controller.abort(reason);
 
-    await assert.rejects(running, (err) => err === reason);
+    await assert.rejects(promptly(running), (err) => err === reason);
     assert.deepEqual(target.requests, []);
   });
 }
@@ -165,7 +175,7 @@ for (const activity of activities) {
       env.cancel(reason);
       lookup.release();
 
-      await assert.rejects(running, (err) => err instanceof CancelledFailure && err.message === reason);
+      await assert.rejects(promptly(running), (err) => err instanceof CancelledFailure && err.message === reason);
       assert.equal(env.context.cancellationSignal.reason, await running.catch((err: unknown) => err));
       await settle();
       assert.equal(lookup.calls(), 1);
