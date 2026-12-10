@@ -232,7 +232,7 @@ The live pages register six WebMCP tools: four that read published content, and 
 
 The guest book and the web ring are retro-only furniture: they exist in the page in both appearances and are displayed in retro mode. `sign_guestbook` works in either mode and always writes the entry.
 
-**Only in-browser agents can call these.** The tools are registered on `document.modelContext` (identical to `navigator.modelContext` — on Chrome 150 they are the same object) when a page is loaded in a browser that implements WebMCP. As of mid-2026 that means Chrome with the WebMCP origin trial or the `enable-webmcp-testing` flag, driving an agent or the Model Context Tool Inspector extension. If you are reading this file as text rather than executing JavaScript on the live page, **you cannot invoke them** — fetch `/webmcp/tools.json` for the definitions and `/webmcp/index.json` for the same data these tools read.
+**Only in-browser agents can call these.** The tools are registered on `document.modelContext` when a page is loaded in a browser that implements WebMCP. As of mid-2026 that means Chrome with the WebMCP origin trial or the `enable-webmcp-testing` flag, driving an agent or the Model Context Tool Inspector extension. If you are reading this file as text rather than executing JavaScript on the live page, **you cannot invoke them** — fetch `/webmcp/tools.json` for the definitions and `/webmcp/index.json` for the same data these tools read.
 
 Calling convention, for Chrome M155 and later:
 
@@ -241,8 +241,8 @@ const tool = (await document.modelContext.getTools()).find(t => t.name === 'desc
 const result = await document.modelContext.executeTool(tool, {});  // a plain object; result is a JSON string
 ```
 
-- `document.modelContext.getTools()` returns the registered tools as objects (`name`, `description`, `inputSchema`, `title`, `origin`, `window`).
-- `executeTool` takes a **registered tool object**, not a tool name — a name throws `TypeError: The provided value is not of type 'RegisteredTool'`.
+- `document.modelContext.getTools()` returns the registered tools as `Tool` objects (`name`, `title`, `description`, `inputSchema`, `annotations`, `origin`, and `source`, which was `window` before Chrome 160). Read their properties directly: `JSON.stringify(tool)` returns `"{}"`.
+- `executeTool` takes a **registered tool object**, not a tool name — a name throws `TypeError: Failed to execute 'executeTool' on 'ModelContext': parameter 1 is not of type 'Tool'.`
 - The second argument is a plain **object**. Chrome M155 and later reject a JSON string with a `TypeError`; Chrome 154 and earlier took a JSON string and rejected an object. Both arguments are required.
 - Results come back as a **JSON string**.
 - Chrome does **not** enforce the declared `inputSchema` — `required`, `maximum`, and `enum` were each ignored and the value passed straight to the handler — so the tools validate their own inputs.

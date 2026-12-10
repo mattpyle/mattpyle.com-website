@@ -338,12 +338,13 @@ test('list_related_sites returns the same ring array the page renders', async ()
   assert.ok(result.sites.some((site) => site.status === 'member' && typeof site.url === 'string'));
 });
 
-test('resolveModelContext prefers document, falls back to navigator, else null', () => {
-  const spec = { registerTool() {} };
-  const trial = { registerTool() {} };
+test('resolveModelContext reads document.modelContext only, else null', () => {
+  const mc = { registerTool() {} };
+  const navigatorOnly = { document: {}, navigator: { modelContext: mc } };
 
-  assert.equal(resolveModelContext({ document: { modelContext: spec }, navigator: { modelContext: trial } }), spec);
-  assert.equal(resolveModelContext({ document: {}, navigator: { modelContext: trial } }), trial);
-  assert.equal(resolveModelContext({ document: {}, navigator: {} }), null);
-  assert.equal(resolveModelContext({ document: { modelContext: {} }, navigator: {} }), null);
+  assert.equal(resolveModelContext({ document: { modelContext: mc } }), mc);
+  assert.equal(resolveModelContext(navigatorOnly), null);
+  assert.equal(resolveModelContext({ document: {} }), null);
+  assert.equal(resolveModelContext({ document: { modelContext: {} } }), null);
+  assert.equal(resolveModelContext({}), null);
 });
