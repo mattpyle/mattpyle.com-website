@@ -48,7 +48,8 @@ that's the property being dogfooded here, on a low-stakes, real target.
   inspector agent, Argus. One `findingWorkflow` per finding (`finding/<site>/<key>`) waits for a
   verdict. Argus starts it when it files the finding, and starts a missing one at its next run or
   when a verdict sent through it finds none; it starts nothing when the finding's last run
-  completed, and `steward finding fix` starts one for an approved finding. When the
+  completed, and `steward finding fix` starts one for an approved finding, with `signalWithStart`, so the start and the
+  file's verdict are one call. When the
   verdict's source is `cli` (`steward finding approve|reject` and the console) or `discord` (a sender outside Steward) it writes the verdict
   fields and the index line back through the GitHub Contents API, guarded by the blob sha, and the
   file's `verdict_source` is the source sent. A `file` verdict is already in the file, and the
@@ -326,7 +327,7 @@ steward finding list             # open finding workflows, one per line; a run w
 steward finding status <key>     # opens with `run: open`, or how and when a closed run ended (and its outcome); a closed run's step, gate and verdict follow under `last state:`
 steward finding approve <key>    # send the verdict as an Update; the workflow writes it into the file and answers
 steward finding reject <key> --reason "why"
-steward finding fix <key>        # ask the finding's lifecycle for a fix attempt (a `request-fix` Update; refused with the reason), or start it for an approved finding
+steward finding fix <key>        # ask the finding's lifecycle for a fix attempt: a `request-fix` Update, sent first, with no describe or query; a run still at its verdict, its settings read or its measurement accepts it and takes the fix when it reaches `waiting-fix`; refused with the reason. A run with no verdict, none at all, or one that ends at the verdict is started or replaced with `signalWithStart` and the file's verdict, then asked again
 steward finding resume <key>     # a parked run runs its stage again: the verdict write, the settings read, the verify, the merge or deploy wait, or the returned write
 steward finding retest <key>     # test the open fix PR's head on its preview again (a Workflow Update; refused with the reason when there is no open fix PR)
 steward finding verify <key>     # fixing or reopened finding to resolved or reopened, measured on production; a parked run is resumed instead, so it verifies inside itself
