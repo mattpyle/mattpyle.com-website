@@ -30,7 +30,6 @@ export const HAZARDS = [
   'hazard: keep the filing card dashed and cream; solid maroon reads as the error state.',
   "hazard: this is the idle form's height; measure both states again when the copy changes.",
   'hazard: FILL_MAX_CHARS in src/lib/title-fill.mjs assumes this 34px floor at 320px; change both.',
-  'hazard: keep the wired flag; each astro:page-load run would otherwise bind a second listener.',
   'hazard: count once per document load; astro:page-load also fires on every soft navigation.',
   'hazard: keep the length check; with one member the loop below never ends.',
   "hazard: read latest on page one only; page.data[0] on a later page is that page's newest entry.",
