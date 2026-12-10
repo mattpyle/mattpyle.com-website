@@ -360,7 +360,7 @@ test('the run keeps five fields of the child result, never work, and every outco
   const red = fixChildEnding({ ...base, outcome: 'base-red', work: null });
   assert.equal(red.kind === 'park' && red.parkKind, 'fix-base-red');
   const pr = fixChildEnding({ ...base, outcome: 'pull-request', prUrl: PR1, branch: 'b', reason: null, work: workResult(branchOutcome(1)) });
-  assert.deepEqual(pr, { kind: 'pull-request', prUrl: PR1, branch: 'b', summary: `pull-request on abcdef1: ${PR1}` });
+  assert.deepEqual(pr, { kind: 'pull-request', prUrl: PR1, branch: 'b', files: ['src/pages/scorecard.astro'], summary: `pull-request on abcdef1: ${PR1}` });
 });
 
 test('a child that returns a pull request records the marker, writes fixing with the PR, and takes the preview test to the merge wait', async () => {

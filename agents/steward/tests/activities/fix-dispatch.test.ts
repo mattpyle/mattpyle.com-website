@@ -1,6 +1,8 @@
 import { test, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { ApplicationFailure } from '@temporalio/activity';
+import type { Client } from '@temporalio/client';
+import { MockActivityEnvironment } from '@temporalio/testing';
 import { installFakeGitHub, type FakeGitHub } from '../helpers/fake-github.js';
 import { installFakeAppCredentials, type FakeAppCredentials } from '../helpers/fake-github-app.js';
 import {
@@ -10,7 +12,9 @@ import {
   recutComment,
   requestFixSlot,
 } from '../../src/activities/findings.js';
-import { OPPORTUNITY_FINDING, OPPORTUNITY_KEY } from '../helpers/finding-fixtures.js';
+import { DEFECT_FINDING, OPPORTUNITY_FINDING, OPPORTUNITY_KEY } from '../helpers/finding-fixtures.js';
+import { causePaths } from '../../src/lib/fix-dispatch.js';
+import { parseFindingBody } from '../../src/lib/findings.js';
 
 const SITE_REPO = 'mattpyle/mattpyle.com-website';
 const PR = `https://github.com/${SITE_REPO}/pull/402`;
@@ -176,6 +180,49 @@ test('a finding whose cause names no path is granted by the activity, with no di
     workflowId: `finding/mattpyle-com/${OPPORTUNITY_KEY}`,
     ticket: 1,
     at: '2026-10-30T20:00:00.000Z',
+  });
+  assert.deepEqual(requested, { paths: [], dispatched: false });
+});
+
+test("a re-cut request adds the closed pull request's files to the paths its cause names, and the slot request carries them all", async () => {
+  const sent: unknown[] = [];
+  const fakeClient = {
+    workflow: { signalWithStart: async (_type: string, options: { signalArgs: unknown[] }) => void sent.push(options.signalArgs[0]) },
+    withAbortSignal: <T>(_signal: AbortSignal, fn: () => T) => fn(),
+  };
+  const client = fakeClient as unknown as Client;
+  const path = 'sites/mattpyle-com/findings/defect.md';
+  fake = installFakeGitHub({ defaultBranch: 'main', seed: { [path]: DEFECT_FINDING } });
+  const named = causePaths(parseFindingBody(DEFECT_FINDING).cause);
+  const requested = await new MockActivityEnvironment(undefined, { client }).run(() =>
+    requestFixSlot({
+      repo: 'mattpyle/argus',
+      site: 'mattpyle-com',
+      key: 'defect',
+      findingPath: path,
+      workflowId: 'finding/mattpyle-com/defect',
+      ticket: 2,
+      at: '2026-10-30T20:00:00.000Z',
+      extraPaths: ['src/lib/changed.ts', named[0]!],
+    }),
+  );
+  const expected = [...new Set([...named, 'src/lib/changed.ts'])].sort();
+  assert.deepEqual(requested, { paths: expected, dispatched: true });
+  assert.deepEqual((sent[0] as { paths: string[] }).paths, expected);
+});
+
+test("a finding whose cause names no path stays undispatched even with a re-cut's files", async () => {
+  const path = `sites/mattpyle-com/findings/${OPPORTUNITY_KEY}.md`;
+  fake = installFakeGitHub({ defaultBranch: 'main', seed: { [path]: OPPORTUNITY_FINDING } });
+  const requested = await requestFixSlot({
+    repo: 'mattpyle/argus',
+    site: 'mattpyle-com',
+    key: OPPORTUNITY_KEY,
+    findingPath: path,
+    workflowId: `finding/mattpyle-com/${OPPORTUNITY_KEY}`,
+    ticket: 2,
+    at: '2026-10-30T20:00:00.000Z',
+    extraPaths: ['src/lib/changed.ts'],
   });
   assert.deepEqual(requested, { paths: [], dispatched: false });
 });

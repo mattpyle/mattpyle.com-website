@@ -54,6 +54,7 @@ const FIX = { source: 'cli' as const, at: '2026-10-30T18:05:00Z' };
 
 interface Script {
   paths: Record<string, string[]>;
+  files?: Record<string, string[]>;
   prPolls?: number;
   openPolls?: Record<number, number>;
   realMerge?: boolean;
@@ -74,8 +75,9 @@ function mocks(script: Script) {
     writeFindingFix: async () => ({ findingCommitSha: null, indexCommitSha: null, commitSha: null }),
     writeFindingReturned: async () => ({ findingCommitSha: null, indexCommitSha: null, commitSha: null }),
     requestFixSlot: async (input: RequestFixSlotInput) => {
-      const paths = script.paths[input.key] ?? [];
-      if (paths.length === 0) return { paths, dispatched: false };
+      const named = script.paths[input.key] ?? [];
+      if (named.length === 0) return { paths: named, dispatched: false };
+      const paths = [...new Set([...named, ...(input.extraPaths ?? [])])].sort();
       await sendSlotRequest(Context.current().client, input.site, {
         workflowId: input.workflowId,
         key: input.key,
@@ -98,7 +100,7 @@ function mocks(script: Script) {
     fixWork: async (input: FixWorkInput) => {
       const branch = `steward/${input.workflowId}`;
       numberOfBranch.set(branch, lastNumberOfKey.get(input.key) as number);
-      return workResult({ kind: 'branch', branch, commitSha: 'c', files: ['src/x.ts'], reused: false, pr: { title: 't', body: 'b' } });
+      return workResult({ kind: 'branch', branch, commitSha: 'c', files: script.files?.[input.key] ?? ['src/x.ts'], reused: false, pr: { title: 't', body: 'b' } });
     },
     fixPublish: async (input: FixPublishInput) => {
       const attempt = numberOfBranch.get(input.branch) as number;
@@ -229,10 +231,12 @@ test('two findings naming one path: the second waits at waiting-slot, and its fi
   const signals = await dispatchSignals(site);
   assert.deepEqual(signals, [
     `slot-request ${a}#1`,
+    `slot-widen ${a}#1`,
     `slot-request ${b}#1`,
     `slot-release ${a}#1 live`,
+    `slot-widen ${b}#1`,
     `slot-release ${b}#1 live`,
-  ]);
+  ], 'each published fix widens its slot to src/x.ts, which neither finding names');
 });
 
 test('two findings naming different paths start their fixes within the same PR poll', async () => {
@@ -326,10 +330,11 @@ test('a PR GitHub answers as conflicting is closed naming the sibling, its slot 
   assert.equal(result.fixAttempts, 2, 'the re-cut is a second attempt, with no fix signal');
   assert.deepEqual(await dispatchSignals(site), [
     `slot-request ${key}#1`,
+    `slot-widen ${key}#1`,
     `slot-release ${key}#1 conflict`,
     `slot-request ${key}#2`,
     `slot-release ${key}#2 live`,
-  ]);
+  ], "the re-cut asks for the closed pull request's files with its own, so its second fix needs no widen");
 });
 
 test('a holder that ends without releasing is swept within the hour, and the run waiting behind it goes on to resolve', async () => {
@@ -441,4 +446,36 @@ test('a holder that widens its slot to its changed files holds a later finding n
   assert.deepEqual(slotBlocker(run.waitingState, run.waitingState.waiters[0].workflowId), { key: 'first', path: 'src/b.ts', held: true });
   assert.deepEqual(run.secondGrants, [1], 'granted once the widened holder released');
   await run.dispatcher.terminate('done');
+});
+
+test('a published fix holds the files it changed: a second finding naming one of them waits until the first is live', async () => {
+  const site = 'widen-site';
+  const [a, b] = ['content-widens--page', 'content-names-changed--page'];
+  const m = mocks({
+    paths: { [a]: ['src/named.ts'], [b]: ['src/changed.ts'] },
+    files: { [a]: ['src/changed.ts', 'src/named.ts'], [b]: ['src/changed.ts'] },
+    openPolls: { 401: 2 },
+  });
+
+  await withWorker(m.activities, async () => {
+    const first = await startApproved(site, a);
+    const merging = await until(first, (s) => s.step === 'waiting-merge');
+    assert.deepEqual(merging.slotPaths, ['src/changed.ts', 'src/named.ts'], 'the run shows the widened slot');
+    const second = await startApproved(site, b);
+    await until(second, (s) => s.step === 'waiting-slot' && (s.slotPaths?.length ?? 0) > 0);
+    assert.deepEqual(slotBlocker(await dispatchState(site), second.workflowId), { key: a, path: 'src/changed.ts', held: true });
+    assert.deepEqual(m.log, [`issue:${a}`, `pr:${a}`], 'no fix child for the second finding while the first holds its changed file');
+    const secondResult = (await env.client.workflow.getHandle(second.workflowId).result()) as FindingWorkflowResult;
+    const results = [(await first.result()) as FindingWorkflowResult, secondResult];
+    assert.deepEqual(results.map((r) => r.outcome), ['resolved', 'resolved']);
+  });
+
+  assert.deepEqual(m.log, [`issue:${a}`, `pr:${a}`, `live:${a}`, `issue:${b}`, `pr:${b}`, `live:${b}`]);
+  assert.deepEqual(await dispatchSignals(site), [
+    `slot-request ${a}#1`,
+    `slot-widen ${a}#1`,
+    `slot-request ${b}#1`,
+    `slot-release ${a}#1 live`,
+    `slot-release ${b}#1 live`,
+  ], 'the second fix changed only its own named file, so it sends no widen');
 });
