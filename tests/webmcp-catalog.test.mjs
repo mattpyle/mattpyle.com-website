@@ -85,7 +85,12 @@ function declaredToolNames() {
 }
 
 test('exactly one form in src/ declares a page-scoped tool', () => {
-  assert.equal(toolDeclarations().length, WEBMCP_PAGE_TOOLS.length);
+  const declarations = toolDeclarations();
+  assert.equal(
+    declarations.length,
+    WEBMCP_PAGE_TOOLS.length,
+    `toolname declarations in src/: ${declarations.map(([name, file]) => `${name} in ${file}`).join('; ')}`,
+  );
 });
 
 test('every page-scoped tool is declared by a form, and every declaring form is in the catalog', () => {
