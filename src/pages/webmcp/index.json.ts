@@ -1,6 +1,7 @@
 import type { APIRoute } from 'astro';
 import { getCollection } from 'astro:content';
 import { compareChangelogEntries } from '../../lib/changelog-order';
+import { modifiedInstant } from '../../lib/entry-dates.mjs';
 import {
   SITE_DESCRIPTION,
   SITE_NAME,
@@ -39,7 +40,9 @@ export const GET: APIRoute = async ({ site }) => {
       slug: article.id,
       url: `${base}/writing/${article.id}/`,
       date: article.data.date.toISOString(),
-      ...(article.data.updated ? { updated: article.data.updated.toISOString() } : {}),
+      ...(article.data.updated
+        ? { updated: modifiedInstant(article.data.updated, article.data.date).toISOString() }
+        : {}),
       tags: article.data.tags,
       description: article.data.description,
     })),
@@ -60,7 +63,9 @@ export const GET: APIRoute = async ({ site }) => {
       url: `${base}/changelog/${entry.id}/`,
       date: entry.data.date.toISOString(),
       ...(entry.data.publishedAt ? { publishedAt: entry.data.publishedAt.toISOString() } : {}),
-      ...(entry.data.updated ? { updated: entry.data.updated.toISOString() } : {}),
+      ...(entry.data.updated
+        ? { updated: modifiedInstant(entry.data.updated, entry.data.publishedAt ?? entry.data.date).toISOString() }
+        : {}),
       type: entry.data.type,
       significance: entry.data.significance,
       tags: entry.data.tags,

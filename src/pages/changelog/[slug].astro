@@ -41,7 +41,7 @@ const revisedOn = updated && updated.getTime() !== date.getTime() ? updated : nu
   type="article"
   image={`/og/changelog/${entry.id}.png`}
   publishedTime={publishedAt ?? date}
-  modifiedTime={updated}
+  modifiedTime={revisedOn ?? undefined}
   noindex={draft}
   markdownAlternate={markdownUrl}
   feedAlternate={{ href: '/changelog/rss.xml', title: 'Matt Pyle — Changelog' }}
