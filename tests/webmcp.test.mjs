@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import Ajv from 'ajv';
 import './helpers/dom-stub.mjs';
-import { createTools, registerTools, registerToolsAndSignal, resolveModelContext } from '../src/lib/webmcp-tools.mjs';
+import { createTools, registerTools, registerToolsAndSignal, registerToolsOnce, resolveModelContext } from '../src/lib/webmcp-tools.mjs';
 import { sitePages } from '../src/data/site-sections.mjs';
 import { STORAGE_KEY } from '../src/lib/appearance.mjs';
 import { GUESTBOOK_STORAGE_KEY, MESSAGE_MAX, NAME_MAX, SEED_ENTRIES } from '../src/lib/guestbook.mjs';
@@ -454,4 +454,47 @@ test('a waitForToolsUntil that returns a rejecting promise neither stops registr
   assert.deepEqual(unhandled, []);
   assert.equal(warn.mock.callCount(), 1);
   assert.match(String(warn.mock.calls[0].arguments[0]), /waitForToolsUntil failed/);
+});
+
+test('registerToolsOnce registers the tools once for a model context, however many page loads call it', async () => {
+  const registered = [];
+  const mc = { registerTool: async (tool) => registered.push(tool.name) };
+
+  assert.equal(await registerToolsOnce(mc, getIndex), true);
+  assert.equal(await registerToolsOnce(mc, getIndex), false);
+  assert.equal(await registerToolsOnce(mc, getIndex), false);
+
+  assert.equal(registered.length, 6);
+});
+
+test('registerToolsOnce skips a call made while the first registration is still running', async () => {
+  const registered = [];
+  const mc = { registerTool: async (tool) => registered.push(tool.name) };
+
+  const results = await Promise.all([registerToolsOnce(mc, getIndex), registerToolsOnce(mc, getIndex)]);
+
+  assert.deepEqual(results, [true, false]);
+  assert.equal(registered.length, 6);
+});
+
+test('registerToolsOnce tries again on the next page load after a failed registration, and warns', async (t) => {
+  const warn = t.mock.method(console, 'warn', () => {});
+  const registered = [];
+  let failNext = true;
+  const mc = {
+    registerTool: async (tool) => {
+      if (failNext) {
+        failNext = false;
+        throw new Error('the browser refused the tool');
+      }
+      registered.push(tool.name);
+    },
+  };
+
+  assert.equal(await registerToolsOnce(mc, getIndex), false);
+  assert.equal(warn.mock.callCount(), 1);
+  assert.match(String(warn.mock.calls[0].arguments[0]), /tool registration failed/);
+
+  assert.equal(await registerToolsOnce(mc, getIndex), true);
+  assert.equal(registered.length, 6);
 });

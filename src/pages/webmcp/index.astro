@@ -320,10 +320,8 @@ const breadcrumbs = [
 
       shells.forEach((shell) => {
         shell.querySelectorAll<HTMLElement>('.tool-console').forEach((root) => {
-          if (root.dataset.wired) return;
           const tool = tools.get(root.dataset.tool!);
           if (!tool) return;
-          root.dataset.wired = 'true';
           root.querySelectorAll<HTMLElement>('.mode-pills').forEach((group) => {
             const { pills, select } = wirePillGroup(group);
 

@@ -120,11 +120,7 @@ const panelItems = mobileOrder.slice(LINKS_ALWAYS_IN_ROW).map(markCollapsible);
   }
 
   document.addEventListener('astro:page-load', () => {
-    document.querySelectorAll<HTMLDetailsElement>('details.nav-more').forEach((more) => {
-      if (more.dataset.wired) return;
-      more.dataset.wired = 'true';
-      wire(more);
-    });
+    document.querySelectorAll<HTMLDetailsElement>('details.nav-more').forEach(wire);
   });
 </script>
 
