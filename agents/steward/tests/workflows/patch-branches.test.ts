@@ -11,7 +11,7 @@ import {
   type MissingBranch,
 } from '../../scripts/fixture-table.js';
 import { fixtureWorkflowIds } from '../helpers/fixture-workflow-ids.js';
-import { patchedShimBundle, replayForAnswers, type FixtureAnswers } from '../helpers/patch-answers.js';
+import { patchedShimBundle, replayForAnswers, type FixtureAnswers, type ReplayedAnswers } from '../helpers/patch-answers.js';
 
 const MISSING_BRANCH_CEILING = 11;
 
@@ -19,20 +19,22 @@ const histories = fs.readdirSync(HISTORIES_DIR).filter(isHistoryFile).sort();
 const findingHistories = histories.filter((file) => decode(file).workflow === 'findingWorkflow');
 const otherHistories = histories.filter((file) => !findingHistories.includes(file));
 
-const replays = new Map<string, Promise<FixtureAnswers[]>>();
+const replays = new Map<string, Promise<ReplayedAnswers>>();
 
-function replayed(files: string[]): Promise<FixtureAnswers[]> {
+function replayed(files: string[]): Promise<ReplayedAnswers> {
   const key = files.join('\n');
   if (!replays.has(key)) replays.set(key, replayForAnswers(files));
   return replays.get(key)!;
 }
 
-function failures(results: FixtureAnswers[]): string[] {
-  return results.filter((r) => r.error).map((r) => `${r.file}: ${r.error!.message}`);
+function assertReplayed(files: string[], { results, unclaimed }: ReplayedAnswers): void {
+  assert.deepEqual(results.map((r) => r.file).sort(), [...files].sort(), 'each history gives one replay result');
+  assert.deepEqual(results.filter((r) => r.error).map((r) => `${r.file}: ${r.error!.message}`), [], 'histories that fail to replay');
+  assert.deepEqual(unclaimed, [], "patched() answers that arrived after their history's replay result");
 }
 
 async function allAnswers(): Promise<FixtureAnswers[]> {
-  return [...(await replayed(findingHistories)), ...(await replayed(otherHistories))];
+  return [...(await replayed(findingHistories)).results, ...(await replayed(otherHistories)).results];
 }
 
 function branchKey({ marker, branch }: Pick<MissingBranch, 'marker' | 'branch'>): string {
@@ -63,12 +65,12 @@ test('the workflow bundle that reports each patched() answer compiles', async ()
 
 test('every findingWorkflow history replays on the bundle that reports patched() answers', async () => {
   assert.ok(findingHistories.length > 0, 'some histories are findingWorkflow runs');
-  assert.deepEqual(failures(await replayed(findingHistories)), [], 'histories that fail to replay');
+  assertReplayed(findingHistories, await replayed(findingHistories));
 });
 
 test('every other history replays on the bundle that reports patched() answers', async () => {
   assert.ok(otherHistories.length > 0, 'some histories are not findingWorkflow runs');
-  assert.deepEqual(failures(await replayed(otherHistories)), [], 'histories that fail to replay');
+  assertReplayed(otherHistories, await replayed(otherHistories));
 });
 
 test('every patch marker has a fixture that answers true and one that answers false, or the missing branch is listed', async () => {
