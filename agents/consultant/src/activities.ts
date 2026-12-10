@@ -1,4 +1,5 @@
-import { Context, heartbeat, sleep } from '@temporalio/activity';
+import { createHash } from 'node:crypto';
+import { Context, heartbeat, sleep, type Info } from '@temporalio/activity';
 import type { Client } from '@temporalio/client';
 import type { Caps } from './caps.js';
 import { normaliseOrigin, projectReport, projectSiteFacts } from './project.js';
@@ -8,7 +9,7 @@ export type SiteCall = { ok: true; data: unknown } | { ok: false; reason: 'rate_
 
 export interface SiteClient {
   fastAudit(origin: string): Promise<SiteCall>;
-  startDeepAudit(origin: string): Promise<SiteCall>;
+  startDeepAudit(origin: string, idempotencyKey: string): Promise<SiteCall>;
   readDeepAudit(workflowId: string, view: 'status' | 'report'): Promise<SiteCall>;
   siteFacts(): Promise<SiteCall>;
 }
@@ -19,6 +20,11 @@ export interface DeepAuditHandle {
 }
 
 const DEEP_WORKFLOW_ID = /^[A-Za-z0-9._:-]{1,200}$/;
+
+export function deepAuditKeyFor(info: Pick<Info, 'workflowExecution' | 'activityId'>): string {
+  const { workflowId = '', runId = '' } = info.workflowExecution ?? {};
+  return createHash('sha256').update(`${workflowId}:${runId}:${info.activityId}`).digest('hex');
+}
 
 export interface ActivityDeps {
   site: SiteClient;
@@ -51,11 +57,12 @@ export function createActivities({ site, caps, client, pollMs = 10_000 }: Activi
     async consultantStartDeepAudit({ url }: { url: string }): Promise<DeepAuditHandle | Refusal> {
       const origin = normaliseOrigin(url);
       if (!origin) return refused('invalid_url');
-      const prior = Context.current().info.heartbeatDetails as Partial<DeepAuditHandle> | undefined;
+      const { info } = Context.current();
+      const prior = info.heartbeatDetails as Partial<DeepAuditHandle> | undefined;
       if (typeof prior?.workflowId === 'string' && prior.origin === origin) {
         return { workflowId: prior.workflowId, origin };
       }
-      const call = await site.startDeepAudit(origin);
+      const call = await site.startDeepAudit(origin, deepAuditKeyFor(info));
       if (!call.ok) return refused(call.reason);
       const workflowId = (call.data as { workflowId?: unknown } | null)?.workflowId;
       if (typeof workflowId !== 'string' || !DEEP_WORKFLOW_ID.test(workflowId)) return refused('error');

@@ -15,8 +15,9 @@ import {
   TOOL_NAME,
 } from '../lib/mcp-audit-server.mjs';
 import { createSiteFastAudit, TEMPORAL_ENABLED } from '../lib/fast-audit.mjs';
-import { checkRateLimit, clientIpFrom } from '../lib/mcp-rate-limit.mjs';
-import { readAuditView, startDeepAudit } from '../lib/mcp-temporal.mjs';
+import { checkRateLimit, clientIpFrom, refundRateLimit } from '../lib/mcp-rate-limit.mjs';
+import { findDeepAudit, readAuditView, startDeepAudit } from '../lib/mcp-temporal.mjs';
+import { chargedDeepStart, overCapDeepStart } from '../lib/mcp-deep-start.mjs';
 import { MCP_ENDPOINT_PATH, recordHit, recordMcpRequest } from '../lib/agent-hits.mjs';
 import { identifyRequest } from '../lib/web-bot-auth.mjs';
 import { createMcpHandler } from '@modelcontextprotocol/server';
@@ -48,6 +49,12 @@ function idOf(body: unknown): string | number | null {
 }
 
 type AuditFacts = { auditPath: string; ms: number };
+
+type DeepFacts = { deepStart: string; refund: string };
+
+type Charged = { key: string; ttlSeconds: number }[];
+
+const refundCharged = (charged: Charged) => refundRateLimit({ charged });
 
 function auditFields(facts: AuditFacts | null): Record<string, string | number> {
   return facts ? { auditPath: facts.auditPath, ms: facts.ms } : {};
@@ -96,13 +103,31 @@ export const POST: APIRoute = async ({ request }) => {
     return jsonResponse(refusal.payload, refusal.status);
   }
 
+  let deepFacts: DeepFacts | null = null;
+  const onDeepStart = (deepStart: string, refund: string) => {
+    deepFacts = { deepStart, refund };
+  };
+  let deepStart: ((origin: string, url: string, keyed?: { key: string; href: string }) => Promise<{ workflowId: string; reused?: boolean }>) | null = null;
+
   const tier = tierFor(body);
   if (tier) {
     const verdict = await checkRateLimit({ ip: clientIpFrom(request.headers), tier });
     if (verdict.allowed && verdict.counted === false) {
       log({ path: '/mcp', http: 'POST', outcome: `rate-uncounted/${tier}/${verdict.scope ?? 'unknown'}`, ua });
     }
-    if (!verdict.allowed) {
+    if (tier === 'deep' && DEEP_ENABLED) {
+      deepStart = verdict.allowed
+        ? chargedDeepStart({ verdict, start: startDeepAudit, refund: refundCharged, onStart: onDeepStart })
+        : await overCapDeepStart({
+            verdict,
+            body,
+            normaliseTarget,
+            find: findDeepAudit,
+            refund: refundCharged,
+            onStart: onDeepStart,
+          });
+    }
+    if (!verdict.allowed && !deepStart) {
       log({
         path: '/mcp',
         http: 'POST',
@@ -153,7 +178,7 @@ export const POST: APIRoute = async ({ request }) => {
     ...(DEEP_ENABLED
       ? {
           deep: {
-            startAudit: startDeepAudit,
+            startAudit: deepStart ?? ((origin: string, url: string) => startDeepAudit(origin, url)),
             readView: (workflowId: string, view: 'status' | 'report' | 'summary') =>
               readAuditView(workflowId, view, renderMarkdownSummary),
           },
@@ -173,6 +198,7 @@ export const POST: APIRoute = async ({ request }) => {
       status: response.status,
       bytes: raw.length,
       ...auditFields(audited as AuditFacts | null),
+      ...((deepFacts as DeepFacts | null) ?? {}),
       ua,
     });
     const headers = new Headers(response.headers);

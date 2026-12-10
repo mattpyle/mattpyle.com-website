@@ -36,7 +36,9 @@ that's the property being dogfooded here, on a low-stakes, real target.
 - **`auditSiteWorkflow`** — one agent-readiness audit of *any* site, run durably: the fetch-based
   checks, and on the deep tier one browser-rendered page per activity, then assembly. Started by the
   local MCP server (`steward mcp-serve`) and by the site's public `/mcp` endpoint's `deep_audit` tool;
-  both hand back a workflow ID immediately and serve the report by polling. `steward audit-url` runs
+  both hand back a workflow ID immediately and serve the report by polling. The public tool's
+  optional `idempotencyKey` derives the ID from the caller, the target and the key, and starts it
+  with reuse policy `REJECT_DUPLICATE`; the workflow is the same either way. `steward audit-url` runs
   the same engine in-process with no worker and no Temporal.
 - **`recheckFindingsWorkflow`** — a site's approved findings, measured again on production. A
   daily Schedule per site (`steward finding recheck-schedule create --site <site>`) starts it on

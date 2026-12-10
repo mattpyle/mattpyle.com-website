@@ -133,6 +133,17 @@ test('a deep-audit start that fails after starting is retried without a second s
   assert.ok(h.site.calls.includes('read report'));
 });
 
+test('a deep-audit start whose answer was lost is retried with the same idempotency key', async () => {
+  h.site.startFailures = 1;
+  h.script.set([{ tool: 'deep_audit', input: { url: 'example.com' } }, { text: 'Read it.' }]);
+  const s = await open('deepkey');
+  await s.ask('Run a deep audit of example.com', caller('example.com', true));
+  assert.equal(h.site.startKeys.length, 2, 'the start reached the site twice');
+  assert.match(h.site.startKeys[0]!, /^[0-9a-f]{64}$/);
+  assert.equal(h.site.startKeys[1], h.site.startKeys[0], 'both attempts sent one key');
+  assert.ok(h.site.calls.includes('read report'));
+});
+
 test('a second deep audit in one session is refused by the cap', async () => {
   h.script.set([
     { tool: 'deep_audit', input: { url: 'example.com' } },

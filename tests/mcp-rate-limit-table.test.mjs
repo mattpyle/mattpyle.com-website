@@ -49,6 +49,8 @@ function fakeStore({ counts = {}, status = 200 } = {}) {
   return { calls, fetchImpl };
 }
 
+const charge = (counter) => ({ key: counter.key, ttlSeconds: Number(counter.ttl) });
+
 const request = (counter) => ({
   url: 'https://store.example/pipeline',
   method: 'POST',
@@ -69,6 +71,8 @@ for (const [tier, expected] of Object.entries(TIERS)) {
       tier,
       caller: { used: 1, limit: expected.caller.limit },
       global: { used: 1, limit: expected.global.limit },
+      callerHash: HASH,
+      charged: [charge(expected.caller), charge(expected.global)],
     });
   });
 
@@ -85,6 +89,9 @@ for (const [tier, expected] of Object.entries(TIERS)) {
       retryAfterSeconds: expected.callerRetry,
       used,
       limit: expected.caller.limit,
+      caller: { used, limit: expected.caller.limit },
+      callerHash: HASH,
+      charged: [charge(expected.caller)],
     });
   });
 
@@ -101,6 +108,9 @@ for (const [tier, expected] of Object.entries(TIERS)) {
       retryAfterSeconds: 31170,
       used,
       limit: expected.global.limit,
+      caller: { used: 1, limit: expected.caller.limit },
+      callerHash: HASH,
+      charged: [charge(expected.caller), charge(expected.global)],
     });
   });
 
@@ -184,6 +194,8 @@ test('a tier name the limiter does not know is counted as a fast audit', async (
       tier,
       caller: { used: 1, limit: 10 },
       global: { used: 1, limit: 500 },
+      callerHash: HASH,
+      charged: [charge(TIERS.fast.caller), charge(TIERS.fast.global)],
     });
   }
 });

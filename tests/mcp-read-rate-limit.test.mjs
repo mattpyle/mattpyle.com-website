@@ -120,6 +120,9 @@ test('the 61st read in a window is refused, and the next window allows again', a
     retryAfterSeconds: 30,
     used: 61,
     limit: 60,
+    caller: { used: 61, limit: 60 },
+    callerHash: HASH,
+    charged: [{ key: READ_KEY, ttlSeconds: 30 }],
   });
   assert.equal(store.calls.length, 61);
 

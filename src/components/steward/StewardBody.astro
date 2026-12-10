@@ -226,6 +226,8 @@ const GUARANTEES = [
           true, then read <code>view: "report"</code> for the canonical JSON or <code>"summary"</code> for markdown. While it
           runs, the status view lists each unit of work with its state, and anything being retried
           carries its attempt number, straight from Temporal rather than from a count kept by hand.
+          Send an <code>idempotencyKey</code> to make a retry safe: a repeat of one key for one site returns
+          the first audit with <code>reused: true</code>, and the daily cap is not charged twice.
         </p>
 
         <dl class="guarantees">
