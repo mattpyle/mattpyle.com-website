@@ -367,7 +367,9 @@ function registerDeepTools(server, deep, normaliseTarget) {
         'per caller and per day; if you only need the HTTP-level checks, call audit_site instead ' +
         'and get the whole report in one call. Send an idempotencyKey to make a retry safe: a ' +
         'repeat of the same key for the same site from the same caller returns the first audit, ' +
-        'with "reused": true, and is not counted against the cap. A key stays bound to its audit ' +
+        'with "reused": true, and starts nothing. ' +
+        "A caller's first five repeats in a UTC day are " +
+        'not counted against the cap; later repeats are, and meet the cap like any call. A key stays bound to its audit ' +
         'for 90 days after the audit ends, even if it failed, so send a new key for a new audit.',
       inputSchema: z.object({
         url: z
@@ -392,7 +394,8 @@ function registerDeepTools(server, deep, normaliseTarget) {
           .optional()
           .describe(
             'Present and true when this idempotencyKey already started this audit: no new audit ' +
-              'started and the call was not counted against the cap. Absent on a new start.',
+              "started. The caller's first five repeats in a UTC day are not counted against the cap; " +
+              'later ones are. Absent on a new start.',
           ),
         expectedDuration: z.string(),
         nextStep: z.string(),
@@ -417,9 +420,9 @@ function registerDeepTools(server, deep, normaliseTarget) {
         nextStep: `${GET_AUDIT_TOOL_NAME}("${workflowId}", "status")`,
       };
       const opening = reused
-        ? `This idempotencyKey already started a deep audit of ${origin}, so no new audit started ` +
-          'and this call was not counted against the cap. **It may still be running, and there are ' +
-          'no findings in this response.**\n'
+        ? `This idempotencyKey already started a deep audit of ${origin}, so no new audit started. ` +
+          'Your first five repeats in a UTC day are not counted against the cap; later ones are. ' +
+          '**It may still be running, and there are no findings in this response.**\n'
         : `Started a deep audit of ${origin}. **This is running now and is not finished, and ` +
           'there are no findings in this response.**\n';
       return {

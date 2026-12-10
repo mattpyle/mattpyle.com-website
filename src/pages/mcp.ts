@@ -15,7 +15,7 @@ import {
   TOOL_NAME,
 } from '../lib/mcp-audit-server.mjs';
 import { createSiteFastAudit, TEMPORAL_ENABLED } from '../lib/fast-audit.mjs';
-import { checkRateLimit, clientIpFrom, refundRateLimit } from '../lib/mcp-rate-limit.mjs';
+import { checkRateLimit, clientIpFrom, refundReusedStart } from '../lib/mcp-rate-limit.mjs';
 import { findDeepAudit, readAuditView, startDeepAudit } from '../lib/mcp-temporal.mjs';
 import { chargedDeepStart, overCapDeepStart } from '../lib/mcp-deep-start.mjs';
 import { MCP_ENDPOINT_PATH, recordHit, recordMcpRequest } from '../lib/agent-hits.mjs';
@@ -52,9 +52,10 @@ type AuditFacts = { auditPath: string; ms: number };
 
 type DeepFacts = { deepStart: string; refund: string };
 
-type Charged = { key: string; ttlSeconds: number }[];
+type Counter = { key: string; ttlSeconds: number };
 
-const refundCharged = (charged: Charged) => refundRateLimit({ charged });
+const refundReused = (verdict: { charged?: Counter[]; reuse?: Counter }) =>
+  refundReusedStart({ charged: verdict.charged ?? [], reuse: verdict.reuse as Counter });
 
 function auditFields(facts: AuditFacts | null): Record<string, string | number> {
   return facts ? { auditPath: facts.auditPath, ms: facts.ms } : {};
@@ -117,13 +118,12 @@ export const POST: APIRoute = async ({ request }) => {
     }
     if (tier === 'deep' && DEEP_ENABLED) {
       deepStart = verdict.allowed
-        ? chargedDeepStart({ verdict, start: startDeepAudit, refund: refundCharged, onStart: onDeepStart })
+        ? chargedDeepStart({ verdict, start: startDeepAudit, refund: refundReused, onStart: onDeepStart })
         : await overCapDeepStart({
             verdict,
             body,
             normaliseTarget,
             find: findDeepAudit,
-            refund: refundCharged,
             onStart: onDeepStart,
           });
     }

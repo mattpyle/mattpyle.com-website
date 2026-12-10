@@ -18,18 +18,17 @@ export function mayLookUpOverCap(verdict) {
   );
 }
 
-async function refunded(refund, charged) {
-  if (!charged || charged.length === 0) return 'none';
+async function refunded(refund, verdict) {
+  if (!verdict.charged || verdict.charged.length === 0 || !verdict.reuse) return 'none';
   try {
-    await refund(charged);
-    return 'ok';
+    return await refund(verdict);
   } catch {
     return 'failed';
   }
 }
 
 /**
- * @param {{ verdict: { callerHash?: string, charged?: { key: string, ttlSeconds: number }[] }, start: Function, refund: Function, onStart?: (outcome: string, refund: string) => void }} input
+ * @param {{ verdict: { callerHash?: string, charged?: { key: string, ttlSeconds: number }[], reuse?: { key: string, ttlSeconds: number } }, start: Function, refund: (verdict: object) => Promise<string>, onStart?: (outcome: string, refund: string) => void }} input
  * @returns {(origin: string, url: string, keyed?: { key: string, href: string }) => Promise<{ workflowId: string, reused?: true }>}
  */
 export function chargedDeepStart({ verdict, start, refund, onStart = () => {} }) {
@@ -37,7 +36,7 @@ export function chargedDeepStart({ verdict, start, refund, onStart = () => {} })
     const withCaller = keyed && verdict.callerHash ? { ...keyed, callerHash: verdict.callerHash } : undefined;
     const started = await start(origin, url, withCaller);
     if (started.reused) {
-      onStart('reused', await refunded(refund, verdict.charged));
+      onStart('reused', await refunded(refund, verdict));
     } else {
       onStart(withCaller ? 'started-keyed' : 'started', 'none');
     }
@@ -46,10 +45,10 @@ export function chargedDeepStart({ verdict, start, refund, onStart = () => {} })
 }
 
 /**
- * @param {{ verdict: { scope?: string, caller?: { used: number, limit: number }, callerHash?: string, charged?: { key: string, ttlSeconds: number }[] }, body: unknown, normaliseTarget: (input: string) => { origin: string, url: URL }, find: (workflowId: string) => Promise<boolean>, refund: Function, onStart?: (outcome: string, refund: string) => void }} input
+ * @param {{ verdict: { scope?: string, caller?: { used: number, limit: number }, callerHash?: string }, body: unknown, normaliseTarget: (input: string) => { origin: string, url: URL }, find: (workflowId: string) => Promise<boolean>, onStart?: (outcome: string, refund: string) => void }} input
  * @returns {Promise<null | (() => Promise<{ workflowId: string, reused: true }>)>}
  */
-export async function overCapDeepStart({ verdict, body, normaliseTarget, find, refund, onStart = () => {} }) {
+export async function overCapDeepStart({ verdict, body, normaliseTarget, find, onStart = () => {} }) {
   if (!mayLookUpOverCap(verdict)) return null;
   const call = keyedDeepCallFrom(body);
   if (!call) return null;
@@ -72,7 +71,7 @@ export async function overCapDeepStart({ verdict, body, normaliseTarget, find, r
   if (!found) return null;
 
   return async () => {
-    onStart('reused-overcap', await refunded(refund, verdict.charged));
+    onStart('reused-overcap', 'none');
     return { workflowId, reused: true };
   };
 }

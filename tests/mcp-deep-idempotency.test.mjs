@@ -12,7 +12,7 @@ import {
   keyedDeepCallFrom,
 } from '../src/lib/mcp-audit-server.mjs';
 import { chargedDeepStart, mayLookUpOverCap, overCapDeepStart } from '../src/lib/mcp-deep-start.mjs';
-import { checkRateLimit, refundRateLimit } from '../src/lib/mcp-rate-limit.mjs';
+import { checkRateLimit, DEEP_FREE_REUSES_PER_DAY, refundReusedStart } from '../src/lib/mcp-rate-limit.mjs';
 import { createDeepStartersForTests, keyedDeepWorkflowId } from '../src/lib/mcp-temporal.mjs';
 
 const ENV = {
@@ -24,6 +24,8 @@ const IP = '203.0.113.7';
 const NOW = new Date('2026-12-10T17:00:00.000Z');
 const KEY = 'consultant-key-0001';
 const CALLER = 'a'.repeat(32);
+
+const REUSE = { key: 'mcp:v1:deep:reuse:x:2026-12-10', ttlSeconds: 100 };
 
 const normaliseTarget = (input) => {
   const url = new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(input) ? input : `https://${input}`);
@@ -125,7 +127,11 @@ test('a repeat with one key returns the first audit with reused: true, and only 
   const temporal = fakeTemporal();
   const refunds = [];
   const charged = [{ key: 'mcp:v1:deep:caller:x:2026-12-10', ttlSeconds: 100 }];
-  const start = chargedDeepStart({ verdict: { callerHash: CALLER, charged }, start: temporal.startDeepAudit, refund: async (keys) => refunds.push(keys) });
+  const refund = async (verdict) => {
+    refunds.push(verdict.charged);
+    return 'refunded';
+  };
+  const start = chargedDeepStart({ verdict: { callerHash: CALLER, charged, reuse: REUSE }, start: temporal.startDeepAudit, refund });
   const { client, close } = await connect(start);
   t.after(close);
 
@@ -149,7 +155,7 @@ test('a repeat with one key returns the first audit with reused: true, and only 
 test('the same key for a different target starts a new audit and is charged', async (t) => {
   const temporal = fakeTemporal();
   const refunds = [];
-  const start = chargedDeepStart({ verdict: { callerHash: CALLER, charged: [] }, start: temporal.startDeepAudit, refund: async (keys) => refunds.push(keys) });
+  const start = chargedDeepStart({ verdict: { callerHash: CALLER, charged: [], reuse: REUSE }, start: temporal.startDeepAudit, refund: async (verdict) => refunds.push(verdict) });
   const { client, close } = await connect(start);
   t.after(close);
 
@@ -180,7 +186,7 @@ test('two calls with one key leave a net count of one on both counters', async (
   const call = async () => {
     const verdict = await checkRateLimit({ ip: IP, tier: 'deep', env: ENV, now: NOW, fetchImpl: store.fetchImpl });
     assert.equal(verdict.allowed, true);
-    const refund = (charged) => refundRateLimit({ charged, env: ENV, fetchImpl: store.fetchImpl });
+    const refund = ({ charged, reuse }) => refundReusedStart({ charged, reuse, env: ENV, fetchImpl: store.fetchImpl });
     return chargedDeepStart({ verdict, start: temporal.startDeepAudit, refund })('https://example.com', 'example.com', {
       key: KEY,
       href: 'https://example.com/',
@@ -189,14 +195,49 @@ test('two calls with one key leave a net count of one on both counters', async (
   const [one, two] = await Promise.all([call(), call()]);
   assert.equal(one.workflowId, two.workflowId);
   assert.equal([one.reused, two.reused].filter(Boolean).length, 1);
-  assert.deepEqual([...store.counts.values()], [1, 1]);
+  assert.deepEqual(countsOf(store), { caller: 1, global: 1, reuse: 1 });
+});
+
+function countsOf(store) {
+  const named = (part) => [...store.counts].find(([key]) => key.includes(part))?.[1] ?? 0;
+  return { caller: named(':deep:caller:'), global: named(':deep:global:'), reuse: named(':deep:reuse:') };
+}
+
+async function keyedCallThroughTheStore(store, temporal, env = ENV) {
+  const verdict = await checkRateLimit({ ip: IP, tier: 'deep', env, now: NOW, fetchImpl: store.fetchImpl });
+  assert.equal(verdict.allowed, true);
+  const refund = ({ charged, reuse }) => refundReusedStart({ charged, reuse, env, fetchImpl: store.fetchImpl });
+  return chargedDeepStart({ verdict, start: temporal.startDeepAudit, refund })('https://example.com', 'example.com', {
+    key: KEY,
+    href: 'https://example.com/',
+  });
+}
+
+test('the fifth reuse in a UTC day is refunded', async () => {
+  const store = fakeStore();
+  const temporal = fakeTemporal();
+  const env = { ...ENV, MCP_DEEP_RATE_PER_CALLER: '20', MCP_DEEP_RATE_GLOBAL_PER_DAY: '20' };
+  await keyedCallThroughTheStore(store, temporal, env);
+  for (let reuse = 1; reuse <= DEEP_FREE_REUSES_PER_DAY; reuse += 1) {
+    assert.equal((await keyedCallThroughTheStore(store, temporal, env)).reused, true);
+  }
+  assert.deepEqual(countsOf(store), { caller: 1, global: 1, reuse: 5 });
+});
+
+test('the sixth reuse in a UTC day is not refunded', async () => {
+  const store = fakeStore();
+  const temporal = fakeTemporal();
+  const env = { ...ENV, MCP_DEEP_RATE_PER_CALLER: '20', MCP_DEEP_RATE_GLOBAL_PER_DAY: '20' };
+  await keyedCallThroughTheStore(store, temporal, env);
+  for (let reuse = 1; reuse <= DEEP_FREE_REUSES_PER_DAY + 1; reuse += 1) await keyedCallThroughTheStore(store, temporal, env);
+  assert.deepEqual(countsOf(store), { caller: 2, global: 2, reuse: 6 });
 });
 
 test('a refund that fails still returns the reused audit, and says so to the log', async () => {
   const temporal = fakeTemporal();
   const outcomes = [];
   const start = chargedDeepStart({
-    verdict: { callerHash: CALLER, charged: [{ key: 'k', ttlSeconds: 1 }] },
+    verdict: { callerHash: CALLER, charged: [{ key: 'k', ttlSeconds: 1 }], reuse: REUSE },
     start: temporal.startDeepAudit,
     refund: async () => {
       throw new Error('store down');
@@ -216,13 +257,12 @@ function overCapVerdict(extra = {}) {
     scope: 'caller',
     caller: { used: 3, limit: 2 },
     callerHash: CALLER,
-    charged: [{ key: 'mcp:v1:deep:caller:x:2026-12-10', ttlSeconds: 100 }],
     ...extra,
   };
 }
 
-const overCap = (temporal, verdict, args = { url: 'example.com', idempotencyKey: KEY }, refund = async () => {}) =>
-  overCapDeepStart({ verdict, body: deepCall(args), normaliseTarget, find: temporal.findDeepAudit, refund });
+const overCap = (temporal, verdict, args = { url: 'example.com', idempotencyKey: KEY }) =>
+  overCapDeepStart({ verdict, body: deepCall(args), normaliseTarget, find: temporal.findDeepAudit });
 
 test('a keyed call over the cap gets the existing audit, and the server never calls workflow.start', async (t) => {
   const temporal = fakeTemporal();
@@ -233,8 +273,7 @@ test('a keyed call over the cap gets the existing audit, and the server never ca
   );
   temporal.starts.length = 0;
 
-  const refunds = [];
-  const attach = await overCap(temporal, overCapVerdict(), undefined, async (keys) => refunds.push(keys));
+  const attach = await overCap(temporal, overCapVerdict());
   assert.equal(typeof attach, 'function');
   const { client, close } = await connect(attach);
   t.after(close);
@@ -242,7 +281,25 @@ test('a keyed call over the cap gets the existing audit, and the server never ca
   assert.equal(result.structuredContent.workflowId, first.workflowId);
   assert.equal(result.structuredContent.reused, true);
   assert.equal(temporal.starts.length, 0, 'no start on the over-cap path');
-  assert.equal(refunds.length, 1);
+});
+
+test('an over-cap attach leaves the caller count risen', async () => {
+  const store = fakeStore();
+  const temporal = fakeTemporal();
+  const env = { ...ENV, MCP_DEEP_RATE_PER_CALLER: '1' };
+  await keyedCallThroughTheStore(store, temporal, env);
+  const refused = await checkRateLimit({ ip: IP, tier: 'deep', env, now: NOW, fetchImpl: store.fetchImpl });
+  assert.equal(refused.scope, 'caller');
+  const refund = ({ charged, reuse }) => refundReusedStart({ charged, reuse, env, fetchImpl: store.fetchImpl });
+  const attach = await overCapDeepStart({
+    verdict: { ...refused, charged: [{ key: [...store.counts.keys()][0], ttlSeconds: 100 }], reuse: REUSE },
+    body: deepCall({ url: 'example.com', idempotencyKey: KEY }),
+    normaliseTarget,
+    find: temporal.findDeepAudit,
+    refund,
+  });
+  assert.equal((await attach()).reused, true);
+  assert.deepEqual(countsOf(store), { caller: 2, global: 1, reuse: 0 });
 });
 
 test('a keyed call over the cap with no existing audit gets the 429', async () => {
@@ -296,10 +353,8 @@ test('a refused verdict carries the caller count and what it charged, for either
   const byCaller = await check(IP);
   assert.equal(byCaller.scope, 'caller');
   assert.deepEqual(byCaller.caller, { used: 2, limit: 1 });
-  assert.equal(byCaller.charged.length, 1);
   const byGlobal = await check('198.51.100.9');
   assert.equal(byGlobal.scope, 'global');
   assert.deepEqual(byGlobal.caller, { used: 1, limit: 1 });
-  assert.equal(byGlobal.charged.length, 2);
   assert.equal(typeof byGlobal.callerHash, 'string');
 });

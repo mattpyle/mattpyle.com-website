@@ -11,6 +11,8 @@ export const DEFAULT_GLOBAL_PER_DAY = 500;
 export const DEFAULT_DEEP_PER_CALLER = 2;
 export const DEFAULT_DEEP_GLOBAL_PER_DAY = 10;
 
+export const DEEP_FREE_REUSES_PER_DAY = 5;
+
 export const DEFAULT_SESSION_PER_CALLER = 3;
 export const DEFAULT_SESSION_GLOBAL_PER_DAY = 20;
 
@@ -45,6 +47,7 @@ const TIERS = Object.freeze({
     window: 'utc-day',
     callerPrefix: 'deep:caller',
     globalPrefix: 'deep:global',
+    reusePrefix: 'deep:reuse',
     unit: 'deep audits',
     onFailure: 'refuse',
     storeTimeoutMs: STORE_TIMEOUT_MS,
@@ -289,7 +292,7 @@ async function increment(store, fetchImpl, key, ttlSeconds, timeoutMs) {
 
 /**
  * @param {{ ip: string | null, tier?: 'fast' | 'deep' | 'session' | 'read', env?: Record<string, string | undefined>, now?: Date, fetchImpl?: typeof fetch, }} input
- * @returns {Promise<{ allowed: true, tier: string, caller?: { used: number, limit: number }, global?: { used: number, limit: number }, callerHash?: string, charged?: { key: string, ttlSeconds: number }[], counted?: false, scope?: string, reason?: string } | { allowed: false, tier: string, scope: string, reason: string, retryAfterSeconds: number, used?: number, limit?: number, caller?: { used: number, limit: number }, callerHash?: string, charged?: { key: string, ttlSeconds: number }[] }>}
+ * @returns {Promise<{ allowed: true, tier: string, caller?: { used: number, limit: number }, global?: { used: number, limit: number }, callerHash?: string, charged?: { key: string, ttlSeconds: number }[], reuse?: { key: string, ttlSeconds: number }, counted?: false, scope?: string, reason?: string } | { allowed: false, tier: string, scope: string, reason: string, retryAfterSeconds: number, used?: number, limit?: number, caller?: { used: number, limit: number }, callerHash?: string }>}
  */
 export async function checkRateLimit({
   ip,
@@ -336,7 +339,6 @@ export async function checkRateLimit({
         limit: limits.perCaller,
         caller,
         callerHash: hash,
-        charged: [{ key: callerKey, ttlSeconds: window.secondsRemaining }],
       };
     }
 
@@ -357,10 +359,6 @@ export async function checkRateLimit({
         limit: limits.globalPerDay,
         caller,
         callerHash: hash,
-        charged: [
-          { key: callerKey, ttlSeconds: window.secondsRemaining },
-          { key: globalKey, ttlSeconds: day.secondsRemaining },
-        ],
       };
     }
 
@@ -374,6 +372,9 @@ export async function checkRateLimit({
         { key: callerKey, ttlSeconds: window.secondsRemaining },
         { key: globalKey, ttlSeconds: day.secondsRemaining },
       ],
+      ...(spec.reusePrefix
+        ? { reuse: { key: keyFor(spec.reusePrefix, hash, day.day), ttlSeconds: day.secondsRemaining } }
+        : {}),
     };
   } catch (error) {
     return uncounted(
@@ -394,13 +395,20 @@ export function refundCommands(charged) {
   ]);
 }
 
+export function deepReuseKeyFor(hash, day) {
+  return keyFor(TIERS.deep.reusePrefix, hash, day);
+}
+
 /**
- * @param {{ charged: { key: string, ttlSeconds: number }[], env?: Record<string, string | undefined>, fetchImpl?: typeof fetch }} input
- * @returns {Promise<void>}
+ * @param {{ charged: { key: string, ttlSeconds: number }[], reuse: { key: string, ttlSeconds: number }, env?: Record<string, string | undefined>, fetchImpl?: typeof fetch }} input
+ * @returns {Promise<'refunded' | 'capped'>}
  */
-export async function refundRateLimit({ charged, env = process.env, fetchImpl = fetch }) {
+export async function refundReusedStart({ charged, reuse, env = process.env, fetchImpl = fetch }) {
   const store = readStoreConfig(env);
   if (!store) throw new Error('the endpoint has no rate-limit store configured');
+  const reuses = await increment(store, fetchImpl, reuse.key, reuse.ttlSeconds, STORE_TIMEOUT_MS);
+  if (reuses > DEEP_FREE_REUSES_PER_DAY) return 'capped';
   const body = await pipeline(store, fetchImpl, refundCommands(charged), STORE_TIMEOUT_MS);
   if (!Array.isArray(body) || body.some((reply) => reply?.error)) throw new Error('the store refused the refund');
+  return 'refunded';
 }
