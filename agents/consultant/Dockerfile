@@ -17,7 +17,7 @@
 #   CONSULTANT_CAP_*                      overrides for src/caps.ts
 # With a required value missing, the worker starts nothing and exits non-zero.
 
-FROM node:24-bookworm-slim
+FROM node:24-bookworm-slim-no-such-tag
 
 RUN apt-get update \
   && apt-get install -y --no-install-recommends ca-certificates dumb-init \
