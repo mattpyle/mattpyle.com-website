@@ -241,8 +241,8 @@ const tool = (await document.modelContext.getTools()).find(t => t.name === 'desc
 const result = await document.modelContext.executeTool(tool, {});  // a plain object; result is a JSON string
 ```
 
-- `document.modelContext.getTools()` returns the registered tools as `Tool` objects (`name`, `title`, `description`, `inputSchema`, `annotations`, `origin`, and `source`, which was `window` before Chrome 160). Read their properties directly: `JSON.stringify(tool)` returns `"{}"`.
-- `executeTool` takes a **registered tool object**, not a tool name — a name throws `TypeError: Failed to execute 'executeTool' on 'ModelContext': parameter 1 is not of type 'Tool'.`
+- `document.modelContext.getTools()` returns the registered tools as `Tool` objects. Measured on Chromium 159.0.8154.6, each has `name`, `title`, `description`, `inputSchema`, `annotations`, `origin` and `window`, and `JSON.stringify(tool)` returns `"{}"`, so read the properties directly. Chrome's WebMCP updates page (published 2026-11-26) says Chrome 160 renames `window` to `source`.
+- `executeTool` takes a **registered tool object**, not a tool name — on Chromium 159.0.8154.6 a name throws `TypeError: Failed to execute 'executeTool' on 'ModelContext': parameter 1 is not of type 'Tool'.`
 - The second argument is a plain **object**. Chrome M155 and later reject a JSON string with a `TypeError`; Chrome 154 and earlier took a JSON string and rejected an object. Both arguments are required.
 - Results come back as a **JSON string**.
 - Chrome does **not** enforce the declared `inputSchema` — `required`, `maximum`, and `enum` were each ignored and the value passed straight to the handler — so the tools validate their own inputs.
