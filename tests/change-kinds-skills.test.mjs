@@ -9,6 +9,7 @@ import { countWord } from '../src/lib/count-words.mjs';
 import * as mcpServer from '../src/lib/mcp-audit-server.mjs';
 import { createTools } from '../src/lib/webmcp-tools.mjs';
 import { buildDigest } from '../scripts/generate-a2a-digest.mjs';
+import { llmsListText } from './helpers/llms-lists.mjs';
 
 const read = (path) => readFileSync(fileURLToPath(new URL(`../${path}`, import.meta.url)), 'utf8');
 const capitalised = (word) => `${word[0].toUpperCase()}${word.slice(1)}`;
@@ -26,9 +27,9 @@ function assertNames(family, file, text, names) {
 
 test('A2A skills: the prose states the count of SKILL_IDS and names every skill', () => {
   const ids = [...SKILL_IDS];
-  const llms = read('src/pages/llms.txt.ts');
-  assertNames('A2A skills', 'src/pages/llms.txt.ts', llms, ids);
-  assertCount('A2A skills', 'src/pages/llms.txt.ts', llms, /\b(\w+) skills, answered by a JSON-RPC/, ids.length, 'the A2A skill count');
+  const llms = llmsListText();
+  assertNames('A2A skills', 'llms.txt', llms, ids);
+  assertCount('A2A skills', 'llms.txt', llms, /\b(\w+) skills, answered by a JSON-RPC/, ids.length, 'the A2A skill count');
 
   const agents = read('public/agents.md');
   assertNames('A2A skills', 'public/agents.md', agents, ids);
@@ -44,8 +45,9 @@ test('A2A skills: the prose states the count of SKILL_IDS and names every skill'
 test('Agent Skills: the digest is generated from the skill files', () => {
   const skills = readSkills();
   const index = buildDigest().surfaces.find((surface) => surface.name === 'Agent Skills index').description;
-  assert.ok(index.includes(`listing ${skills.length} skills`), `Agent Skills: the digest description does not state ${skills.length} skills`);
-  for (const skill of skills) assert.ok(index.includes(skill.url), `Agent Skills: the digest description does not name ${skill.name}`);
+  assert.ok(index.includes(`lists ${countWord(skills.length)} skills`), `Agent Skills: the digest description does not state ${skills.length} skills`);
+  const urls = buildDigest().surfaces.map((surface) => surface.url);
+  for (const skill of skills) assert.ok(urls.some((url) => url.endsWith(skill.url)), `Agent Skills: the digest surfaces do not list ${skill.name}`);
   const ard = buildDigest().surfaces.find((surface) => surface.name === 'ARD catalogue').description;
   assert.ok(ard.includes(`the ${countWord(skills.length)} Agent Skills`), 'Agent Skills: the digest ARD description does not state the skill count');
 });
@@ -59,8 +61,8 @@ test('Agent Skills: the logged well-known paths equal the skill files', () => {
 test('Agent Skills: llms.txt and agents.md state the count and agents.md names every skill', () => {
   const skills = readSkills();
   const names = skills.map((skill) => skill.name);
-  const llms = read('src/pages/llms.txt.ts');
-  assertCount('Agent Skills', 'src/pages/llms.txt.ts', llms, /and the (\w+) Agent Skills/, skills.length, 'the Agent Skills count');
+  const llms = llmsListText();
+  assertCount('Agent Skills', 'llms.txt', llms, /and the (\w+) Agent Skills/, skills.length, 'the Agent Skills count');
   const agents = read('public/agents.md');
   assertNames('Agent Skills', 'public/agents.md', agents, names);
   assertCount('Agent Skills', 'public/agents.md', agents, /It lists (\w+) skills/, skills.length, 'the Agent Skills count');
@@ -84,7 +86,7 @@ const FAST_ONLY = [mcpServer.DEEP_TOOL_NAME, mcpServer.GET_AUDIT_TOOL_NAME];
 const MCP_EXEMPT = {
   'public/.well-known/mcp-server': { names: FAST_ONLY, reason: 'the discovery document describes the fast tier only (scripts/validate-mcp-discovery.mjs)' },
   'public/mcp/server-card': { names: FAST_ONLY, reason: 'the Server Card describes the fast tier only (scripts/validate-mcp-discovery.mjs)' },
-  'src/pages/llms.txt.ts': { names: FAST_ONLY, reason: 'the MCP line names the fast tool and sends a client to tools/list' },
+  'llms.txt': { names: FAST_ONLY, reason: 'the MCP line names the fast tool and sends a client to tools/list' },
 };
 
 test('MCP tools: every exemption has a reason and names a real tool', () => {
@@ -98,7 +100,7 @@ test('MCP tools: each surface names every tool it is not exempt from', () => {
   const files = ['public/agents.md', 'src/components/steward/StewardBody.astro', ...Object.keys(MCP_EXEMPT)];
   for (const file of files) {
     const exempt = MCP_EXEMPT[file]?.names ?? [];
-    assertNames('MCP tools', file, read(file), mcpServer.MCP_TOOL_NAMES.filter((name) => !exempt.includes(name)));
+    assertNames('MCP tools', file, file === 'llms.txt' ? llmsListText() : read(file), mcpServer.MCP_TOOL_NAMES.filter((name) => !exempt.includes(name)));
   }
 });
 
@@ -118,10 +120,10 @@ test('WebMCP tools: the digest is generated from createTools()', () => {
 
 test('WebMCP tools: each surface states the counts it states today', () => {
   const total = WEBMCP.length;
-  const llms = read('src/pages/llms.txt.ts');
-  assertCount('WebMCP tools', 'src/pages/llms.txt.ts', llms, /the (\w+) WebMCP tools this site registers/, total, 'the WebMCP tool count');
-  assertCount('WebMCP tools', 'src/pages/llms.txt.ts', llms, /\((\w+) read, \w+ write\)/, READ.length, 'the WebMCP read count');
-  assertCount('WebMCP tools', 'src/pages/llms.txt.ts', llms, /\(\w+ read, (\w+) write\)/, WRITE.length, 'the WebMCP write count');
+  const llms = llmsListText();
+  assertCount('WebMCP tools', 'llms.txt', llms, /the (\w+) WebMCP tools this site registers/, total, 'the WebMCP tool count');
+  assertCount('WebMCP tools', 'llms.txt', llms, /\((\w+) read, \w+ write\)/, READ.length, 'the WebMCP read count');
+  assertCount('WebMCP tools', 'llms.txt', llms, /\(\w+ read, (\w+) write\)/, WRITE.length, 'the WebMCP write count');
 
   const full = read('src/pages/llms-full.txt.ts');
   assertCount('WebMCP tools', 'src/pages/llms-full.txt.ts', full, /register (\w+) WebMCP tools/, total, 'the WebMCP tool count');

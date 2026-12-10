@@ -35,6 +35,8 @@
     "brand:assets": "node scripts/generate-brand-assets.mjs",
     "tokens:build": "node scripts/build-tokens.mjs",
     "tokens:check": "node scripts/build-tokens.mjs --check",
+    "agents:build": "node scripts/build-agents-md.mjs",
+    "agents:check": "node scripts/build-agents-md.mjs --check",
     "pretest": "node scripts/check-install.mjs && npm run generate",
     "test": "node --test --test-concurrency=8 tests/*.test.mjs",
     "posttest": "node scripts/check-updated-date.mjs",

@@ -6,6 +6,7 @@ import { A2A_METHOD_PHRASES, A2A_METHODS as LISTED, methodsClause } from '../src
 import { A2A_METHOD, A2A_METHODS, CANCEL_TASK_METHOD, GET_TASK_METHOD, STREAM_METHOD, respond } from '../src/lib/a2a-responder.mjs';
 import { A2A_METHODS_LEGEND } from '../src/lib/activity-summary.mjs';
 import { buildDigest } from '../scripts/generate-a2a-digest.mjs';
+import { llmsLists } from './helpers/llms-lists.mjs';
 
 const read = (path) => readFileSync(fileURLToPath(new URL(`../${path}`, import.meta.url)), 'utf8');
 
@@ -38,8 +39,8 @@ test('agents.md names every method', () => {
 });
 
 test('the A2A line in llms.txt names every method', () => {
-  const line = read('src/pages/llms.txt.ts').split('\n').find((text) => text.includes('[A2A Agent Card]'));
-  assert.ok(line, 'src/pages/llms.txt.ts has an A2A Agent Card line');
+  const line = llmsLists().resources.find((text) => text.includes('[A2A Agent Card]'));
+  assert.ok(line, 'llms.txt has an A2A Agent Card line (src/data/site-resources.mjs)');
   const missing = LISTED.filter((name) => !line.includes(name));
-  assert.deepEqual(missing, [], `the A2A line in src/pages/llms.txt.ts does not name: ${missing.join(', ')}`);
+  assert.deepEqual(missing, [], `the A2A line in llms.txt (src/data/site-resources.mjs) does not name: ${missing.join(', ')}`);
 });

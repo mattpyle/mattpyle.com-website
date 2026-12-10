@@ -6,6 +6,7 @@ import { compareChangelogEntries } from '../src/lib/changelog-order.ts';
 import { parseFrontmatter } from '../scripts/lib/content-frontmatter.mjs';
 import { PRODUCTION_ORIGIN } from '../src/data/site-origin.mjs';
 import { siteSections } from '../src/data/site-sections.mjs';
+import { llmsLists } from './helpers/llms-lists.mjs';
 
 const generated = JSON.parse(
   readFileSync(fileURLToPath(new URL('../src/data/a2a-digest.json', import.meta.url)), 'utf8')
@@ -78,19 +79,11 @@ test('the digest lists the agent surfaces, including both A2A ones', () => {
 });
 
 test("the digest surfaces cover every URL in llms.txt's machine-readable resources", () => {
-  const source = readFileSync(
-    fileURLToPath(new URL('../src/pages/llms.txt.ts', import.meta.url)),
-    'utf8'
-  );
-  const section = source
-    .split("lines.push('## Machine-readable resources');")[1]
-    .split("lines.push('## Writing');")[0];
+  const section = llmsLists(PRODUCTION_ORIGIN).resources.join('\n');
   const skills = JSON.parse(
     readFileSync(fileURLToPath(new URL('../src/data/agent-skills-index.json', import.meta.url)), 'utf8')
   ).skills;
-  const expected = new Set(
-    [...section.matchAll(/\$\{base\}(\/[^\s)`]*)/g)].map((m) => `${PRODUCTION_ORIGIN}${m[1].replace(/[,.;:]+$/, '')}`)
-  );
+  const expected = new Set([...section.matchAll(/\]\((https:[^\s)]+)\)/g)].map((m) => m[1]));
   for (const skill of skills) expected.add(`${PRODUCTION_ORIGIN}${skill.url}`);
   assert.ok(expected.size > 10, 'expected to find the llms.txt URLs');
 
