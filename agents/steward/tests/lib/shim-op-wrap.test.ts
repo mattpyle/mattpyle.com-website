@@ -4,10 +4,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
+import { copyShimFiles } from '../helpers/shim-files.js';
 
-const here = path.dirname(fileURLToPath(import.meta.url));
-const scripts = path.resolve(here, '..', '..', 'scripts');
 const win = process.platform === 'win32';
 const REF = ['op:', '', 'Steward', 'DUMMY', 'credential'].join('/');
 const VALUE = `dummy-${Math.random().toString(36).slice(2)}`;
@@ -18,9 +16,7 @@ function scratchTree(envText: string | null, withOp: boolean) {
   fs.mkdirSync(path.join(pkg, 'scripts'), { recursive: true });
   fs.mkdirSync(path.join(pkg, 'src'), { recursive: true });
   fs.mkdirSync(path.join(root, 'node_modules', 'tsx', 'dist'), { recursive: true });
-  for (const f of ['steward.mjs', 'shim-decision.mjs', 'node-modules-holders.mjs', 'npm-cli-command.mjs']) {
-    fs.copyFileSync(path.join(scripts, f), path.join(pkg, 'scripts', f));
-  }
+  copyShimFiles(pkg);
   fs.writeFileSync(
     path.join(root, 'node_modules', 'tsx', 'dist', 'cli.mjs'),
     "await import(new URL('file:///' + process.argv[2].replace(/\\\\/g, '/')).href);\n",

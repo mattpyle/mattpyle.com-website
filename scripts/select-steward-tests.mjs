@@ -23,6 +23,7 @@ export const UNREAD_FOLDERS = [`${STEWARD}/reviews/_scorecard/`];
 
 export const DIRECTORY_READERS = {
   'tests/lib/long-retry.test.ts': ['src/activities/'],
+  'tests/lib/npm-cli-command.test.ts': ['src/', 'scripts/'],
   'tests/lib/steward-update.test.ts': ['src/workflows/'],
   'tests/lib/fix-park.test.ts': ['src/workflows/'],
   'tests/workflows/finding-fix-path.test.ts': ['src/'],
