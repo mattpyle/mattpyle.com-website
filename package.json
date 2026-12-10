@@ -111,6 +111,9 @@
     },
     "@mapbox/node-pre-gyp": {
       "tar": "^8.0.2"
+    },
+    "svgo": {
+      "css-what": "^8.1.0"
     }
   },
   "allowScripts": {
