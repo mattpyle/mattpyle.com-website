@@ -46,6 +46,7 @@ import {
   type Collection,
 } from './config.js';
 import type { ReviewStateResult, Verdict } from './lib/report.js';
+import { describeVerdictSend, sendReviewVerdict, type ReviewVerdict } from './lib/review-verdict.js';
 import {
   describeMissingReport,
   readArchivedReport,
@@ -59,10 +60,6 @@ import { promoteReviews } from './lib/promote-reviews.js';
 import { runKeysGenerate } from './lib/signing-keys-cli.js';
 import {
   reviewPost,
-  approve as approveSignal,
-  reject as rejectSignal,
-  applyPatches as applyPatchesSignal,
-  rereview as rereviewSignal,
   getReviewState,
 } from './workflows/review-post.js';
 import { scorecardAuditWorkflow } from './workflows/scorecard-audit.js';
@@ -265,6 +262,21 @@ async function pollUntil(
     if (Date.now() > deadline) throw new Error(`Timed out waiting on ${slug} (last state: ${state.state})`);
     await new Promise((r) => setTimeout(r, intervalMs));
   }
+}
+
+async function sendReviewVerdictFromCli(c: Client, slug: string, verdict: ReviewVerdict): Promise<ReviewStateResult | null> {
+  const send = await sendReviewVerdict(c, workflowIdFor(slug), verdict);
+  const { lines, ok } = describeVerdictSend(send, slug);
+  if (!ok) process.exitCode = 1;
+  if (send.kind !== 'answered' && send.kind !== 'refused') {
+    for (const line of lines) console.log(line);
+    return null;
+  }
+  const state = await c.workflow.getHandle(workflowIdFor(slug)).query(getReviewState);
+  await render(c, slug, state);
+  for (const line of lines) console.log(line);
+  console.log('');
+  return state;
 }
 
 function fail(message: string): never {
@@ -1052,26 +1064,13 @@ program
   .description('Approve the review')
   .action(async (slug: string, opts: { force?: boolean }) => {
     const c = await client();
-    const handle = c.workflow.getHandle(workflowIdFor(slug));
-    await handle.signal(approveSignal, opts.force === true, ENABLE_PUBLISH_LEG);
-    console.log(`  approve signal sent${opts.force ? ' (--force)' : ''}`);
     if (!ENABLE_PUBLISH_LEG) {
       console.log('  (publish leg disabled — the decision is recorded and the review completes)');
     }
-
-    const state = await pollUntil(
-      c,
-      slug,
-      (s) => TERMINAL.includes(s.state) || s.staleReason !== undefined,
-      1000,
-      ENABLE_PUBLISH_LEG ? 20 * 60 * 1000 : 2 * 60 * 1000,
-    );
-    await render(c, slug, state);
-    if (state.state === 'published') {
-      console.log(`  Next: \`steward cleanup ${slug}\` to remove the local draft twin and`);
-      console.log(`  fast-forward your checkout. It refuses rather than guesses.\n`);
+    const state = await sendReviewVerdictFromCli(c, slug, { verb: 'approve', force: opts.force === true, publish: ENABLE_PUBLISH_LEG });
+    if (state?.state === 'waiting_for_merge') {
+      console.log(`  Next: merge ${state.prUrl ?? 'the pull request'}. Steward waits for the merge, then verifies production.\n`);
     }
-    if (!TERMINAL.includes(state.state)) process.exitCode = 1;
     await c.connection.close();
   });
 
@@ -1082,11 +1081,7 @@ program
   .description('Reject the review')
   .action(async (slug: string, opts: { reason: string }) => {
     const c = await client();
-    const handle = c.workflow.getHandle(workflowIdFor(slug));
-    await handle.signal(rejectSignal, opts.reason);
-    console.log('  reject signal sent');
-    const state = await pollUntil(c, slug, (s) => TERMINAL.includes(s.state), 1000, 60 * 1000);
-    await render(c, slug, state);
+    await sendReviewVerdictFromCli(c, slug, { verb: 'reject', reason: opts.reason });
     await c.connection.close();
   });
 
@@ -1114,23 +1109,9 @@ program
       );
     }
 
-    const handle = c.workflow.getHandle(workflowIdFor(slug));
-    await handle.signal(applyPatchesSignal, ids);
-    console.log(`  applyPatches signal sent (${ids.join(', ')})`);
-
-    const state = await pollUntil(
-      c,
-      slug,
-      (s) => s.state === 'stale' || s.staleReason !== undefined,
-      1000,
-      2 * 60 * 1000,
-    );
-    await render(c, slug, state);
-
-    if (state.state === 'stale') {
+    const state = await sendReviewVerdictFromCli(c, slug, { verb: 'apply', ids });
+    if (state?.state === 'stale') {
       console.log(`  Next: run \`steward rereview ${slug}\` to re-check the edited file.\n`);
-    } else {
-      process.exitCode = 1;
     }
     await c.connection.close();
   });
@@ -1234,13 +1215,7 @@ program
   .description('Re-run the checks against the current file and render the new report')
   .action(async (slug: string) => {
     const c = await client();
-    const handle = c.workflow.getHandle(workflowIdFor(slug));
-    await handle.signal(rereviewSignal);
-    console.log('  rereview signal sent');
-
-    await pollUntil(c, slug, (s) => s.state === 'running', 250, 60 * 1000).catch(() => undefined);
-    const state = await pollUntil(c, slug, (s) => s.state !== 'running');
-    await render(c, slug, state);
+    await sendReviewVerdictFromCli(c, slug, { verb: 'rereview' });
     await c.connection.close();
   });
 

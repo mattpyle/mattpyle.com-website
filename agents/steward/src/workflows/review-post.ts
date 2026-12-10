@@ -7,7 +7,9 @@ import {
   type ReviewReport,
   type ReviewState,
   type ReviewStateResult,
+  type ReviewVerdictOutcome,
 } from '../lib/report.js';
+import { RetryState } from '@temporalio/common';
 import { selectEprimeFindings } from '../lib/eprime.js';
 
 const QUEUE_LIGHT = 'steward-light';
@@ -27,6 +29,14 @@ export const approve = wf.defineSignal<[boolean?, boolean?]>('approve');
 export const reject = wf.defineSignal<[string]>('reject');
 export const applyPatches = wf.defineSignal<[string[]]>('applyPatches');
 export const rereview = wf.defineSignal<[]>('rereview');
+
+export const approveReview = wf.defineUpdate<ReviewVerdictOutcome, [boolean, boolean]>('approveReview');
+export const rejectReview = wf.defineUpdate<ReviewVerdictOutcome, [string]>('rejectReview');
+export const applyReviewPatches = wf.defineUpdate<ReviewVerdictOutcome, [string[]]>('applyReviewPatches');
+export const rereviewReview = wf.defineUpdate<ReviewVerdictOutcome, []>('rereviewReview');
+
+export const MERGE_WAIT_PATCH = 'review-post-merge-wait';
+export const MERGE_WAIT_RESUME_PATCH = 'review-post-merge-wait-resume';
 
 export const getReviewState = wf.defineQuery<ReviewStateResult>('getReviewState');
 
@@ -104,6 +114,19 @@ const light = {
   }),
 };
 
+export const MERGE_WAIT_OPTIONS = {
+  taskQueue: QUEUE_LIGHT,
+  startToCloseTimeout: '1 minute',
+  scheduleToCloseTimeout: '30 days',
+  retry: {
+    initialInterval: '5 minutes',
+    backoffCoefficient: 1,
+    nonRetryableErrorTypes: ['NotFound', 'UnprocessableRequest', 'FindingMalformed', 'UnexpectedPrState'],
+  },
+} satisfies wf.ActivityOptions;
+
+const merging = wf.proxyActivities<Pick<typeof activities, 'awaitPublishPrMerge'>>(MERGE_WAIT_OPTIONS);
+
 const VERIFY_MAX_ATTEMPTS = 10;
 const VERIFY_INTERVAL = '90 seconds';
 
@@ -132,11 +155,19 @@ function describeActivityError(err: unknown): string {
   return best || (err instanceof Error ? err.message : String(err));
 }
 
-type Decision =
+type DecisionBody =
   | { kind: 'approve'; force: boolean; publish: boolean }
   | { kind: 'reject'; reason: string }
   | { kind: 'applyPatches'; ids: string[] }
   | { kind: 'rereview' };
+
+type Decision = DecisionBody & { id?: string };
+
+const IN_FLIGHT: Partial<Record<ReviewState, string>> = {
+  running: 'The checks are still running. Wait for the report, then send the verdict.',
+  applying_patches: 'Patches are being applied. Wait for them, then send the verdict.',
+  verifying_deploy: 'The deploy is being verified against production.',
+};
 
 export async function reviewPost(input: ReviewPostInput): Promise<ReviewReport> {
   const collection = input.collection ?? 'writing';
@@ -149,6 +180,9 @@ export async function reviewPost(input: ReviewPostInput): Promise<ReviewReport> 
   let publishInfo: { branch: string; prUrl: string; title: string } | undefined;
 
   const pending: Decision[] = [];
+  const outcomes = new Map<string, ReviewVerdictOutcome>();
+  let decisions = 0;
+  let closing = false;
 
   wf.setHandler(getReviewState, (): ReviewStateResult => ({
     state,
@@ -157,7 +191,83 @@ export async function reviewPost(input: ReviewPostInput): Promise<ReviewReport> 
     reportPath,
     staleReason,
     pendingPatches: report?.patches.map((p) => ({ id: p.id, rationale: p.rationale })),
+    runId: wf.workflowInfo().runId,
+    decisions,
+    prUrl: publishInfo?.prUrl,
   }));
+
+  function answer(decision: Decision, outcome: Omit<ReviewVerdictOutcome, 'state'> & { state?: ReviewState }): void {
+    if (decision.id === undefined) return;
+    outcomes.set(decision.id, {
+      reportPath,
+      overall: report?.overall,
+      ...outcome,
+      state: outcome.state ?? state,
+    });
+  }
+
+  async function verdict(body: DecisionBody): Promise<ReviewVerdictOutcome> {
+    const id = wf.currentUpdateInfo()?.id;
+    if (id === undefined) throw new Error('A verdict Update ran without its Update ID.');
+    pending.push({ ...body, id });
+    await wf.condition(() => outcomes.has(id));
+    return outcomes.get(id)!;
+  }
+
+  function refuseUnlessOpen(): void {
+    if (mode === 'audit') throw new Error('This review ran in audit mode, so it takes no verdict.');
+    if (closing) throw new Error(`The review has ended as ${state}.`);
+    const busy = IN_FLIGHT[state];
+    if (busy) throw new Error(busy);
+    if (state === 'waiting_for_merge') {
+      throw new Error(`Waiting for ${publishInfo?.prUrl ?? 'the pull request'} to merge. Merge it to publish, or close it to reject the review.`);
+    }
+    if (state === 'publishing' && publishInfo === undefined) throw new Error('The publish is running.');
+  }
+
+  function refuseUnlessVerdictState(verb: string): void {
+    if (state !== 'awaiting_verdict' && state !== 'stale') {
+      throw new Error(`\`${verb}\` needs a review awaiting its verdict; this one is ${state}.`);
+    }
+  }
+
+  wf.setHandler(approveReview, (force: boolean, publish: boolean) =>
+    verdict({ kind: 'approve', force: force === true, publish: publish === true }), {
+    validator: (_force: boolean, _publish: boolean) => {
+      refuseUnlessOpen();
+      if (state === 'stale') throw new Error(`The review is stale: ${staleReason ?? 'the file changed'} Send \`rereview\` first.`);
+    },
+  });
+  wf.setHandler(rejectReview, (reason: string) => verdict({ kind: 'reject', reason }), {
+    validator: (reason: string) => {
+      refuseUnlessOpen();
+      if (typeof reason !== 'string' || reason.trim() === '') throw new Error('A rejection needs a reason.');
+    },
+  });
+  wf.setHandler(applyReviewPatches, (ids: string[]) => verdict({ kind: 'applyPatches', ids }), {
+    validator: (ids: string[]) => {
+      refuseUnlessOpen();
+      refuseUnlessVerdictState('apply');
+      if (!Array.isArray(ids) || ids.length === 0) throw new Error('No patch IDs given.');
+      const offered = new Set(report?.patches.map((p) => p.id) ?? []);
+      const unknown = ids.filter((id) => !offered.has(id));
+      if (unknown.length > 0) throw new Error(`The report offers no patch ${unknown.join(', ')}.`);
+    },
+  });
+  wf.setHandler(rereviewReview, () => verdict({ kind: 'rereview' }), {
+    validator: () => {
+      refuseUnlessOpen();
+      refuseUnlessVerdictState('rereview');
+    },
+  });
+
+  async function finish(): Promise<void> {
+    closing = true;
+    for (const queued of pending.splice(0)) {
+      answer(queued, { accepted: false, reason: `The review ended as ${state} before this verdict ran.` });
+    }
+    await wf.condition(wf.allHandlersFinished);
+  }
 
   wf.setHandler(approve, (force?: boolean, publish?: boolean) => {
     pending.push({ kind: 'approve', force: force === true, publish: publish === true });
@@ -242,7 +352,7 @@ export async function reviewPost(input: ReviewPostInput): Promise<ReviewReport> 
     state = 'awaiting_verdict';
   }
 
-  async function runVerification(): Promise<boolean> {
+  async function runVerification(merged = false): Promise<boolean> {
     state = 'verifying_deploy';
     staleReason = undefined;
 
@@ -283,8 +393,11 @@ export async function reviewPost(input: ReviewPostInput): Promise<ReviewReport> 
 
     const failed = report!.publish.verification?.filter((v) => !v.ok).map((v) => v.check) ?? [];
     state = 'publishing';
-    staleReason =
-      `PR open, awaiting merge: ${publishInfo!.prUrl}. ` +
+    staleReason = merged
+      ? `${publishInfo!.prUrl} merged, but production did not pass verification after ${VERIFY_MAX_ATTEMPTS} attempts ` +
+        `(still failing: ${failed.join(', ') || 'none recorded'}). ` +
+        `Check the deploy, then send \`approve\` again to verify again.`
+      : `PR open, awaiting merge: ${publishInfo!.prUrl}. ` +
       `Verification against production did not pass after ${VERIFY_MAX_ATTEMPTS} attempts ` +
       `(still failing: ${failed.join(', ') || 'none recorded'}). ` +
       `This is the expected state until the PR is merged — Steward never merges. ` +
@@ -293,19 +406,52 @@ export async function reviewPost(input: ReviewPostInput): Promise<ReviewReport> 
     return false;
   }
 
+  async function awaitMergeThenVerify(): Promise<'published' | 'rejected' | 'parked'> {
+    const prUrl = publishInfo!.prUrl;
+    state = 'waiting_for_merge';
+    staleReason = undefined;
+    let outcome: { state: 'merged' | 'closed' };
+    try {
+      outcome = await merging.awaitPublishPrMerge(prUrl);
+    } catch (err) {
+      state = 'publishing';
+      staleReason =
+        err instanceof wf.ActivityFailure && err.retryState === RetryState.TIMEOUT
+          ? `${prUrl} did not merge in 30 days. Merge it, then send \`approve\` again.`
+          : `Steward could not read ${prUrl}: ${describeActivityError(err)}. Fix the cause, then send \`approve\` again.`;
+      reportPath = (await light.reporting.archiveReport(report!)).reportPath;
+      return 'parked';
+    }
+    if (outcome.state === 'closed') {
+      report!.human = {
+        ...report!.human,
+        decision: 'rejected',
+        reason: `${prUrl} was closed without merging.`,
+        decidedAt: workflowNow(),
+      };
+      reportPath = (await light.reporting.archiveReport(report!)).reportPath;
+      state = 'rejected';
+      return 'rejected';
+    }
+    return (await runVerification(true)) ? 'published' : 'parked';
+  }
+
   await runFanOut();
 
   if (mode === 'audit') {
     state = 'audited';
+    await finish();
     return report!;
   }
 
   for (;;) {
     await wf.condition(() => pending.length > 0);
     const decision = pending.shift()!;
+    decisions += 1;
 
     if (decision.kind === 'rereview') {
       await runFanOut();
+      answer(decision, { accepted: true });
       continue;
     }
 
@@ -322,9 +468,11 @@ export async function reviewPost(input: ReviewPostInput): Promise<ReviewReport> 
 
         state = 'stale';
         staleReason = `Applied ${applied.applied.join(', ')} to ${applied.file}. The file has changed, so this review is stale — send \`rereview\` to re-run the checks against the new bytes.`;
+        answer(decision, { accepted: true, applied: applied.applied, reason: staleReason });
       } catch (err) {
         state = 'awaiting_verdict';
         staleReason = `Patch application failed and nothing was written: ${describeActivityError(err)}`;
+        answer(decision, { accepted: false, reason: staleReason });
       }
       continue;
     }
@@ -338,17 +486,32 @@ export async function reviewPost(input: ReviewPostInput): Promise<ReviewReport> 
       };
       reportPath = (await light.reporting.archiveReport(report!)).reportPath;
       state = 'rejected';
+      answer(decision, { accepted: true });
+      await finish();
       return report!;
     }
 
     if (publishInfo) {
-      if (await runVerification()) return report!;
+      if (wf.patched(MERGE_WAIT_RESUME_PATCH)) {
+        answer(decision, { accepted: true, state: 'waiting_for_merge', prUrl: publishInfo.prUrl });
+        if ((await awaitMergeThenVerify()) !== 'parked') {
+          await finish();
+          return report!;
+        }
+        continue;
+      }
+      answer(decision, { accepted: true, state: 'verifying_deploy', prUrl: publishInfo.prUrl });
+      if (await runVerification()) {
+        await finish();
+        return report!;
+      }
       continue;
     }
 
     if (report!.overall === 'block' && !decision.force) {
       staleReason =
         'Approve refused: the report has blocking findings. Fix them and send `rereview`, or approve with --force.';
+      answer(decision, { accepted: false, reason: staleReason });
       continue;
     }
 
@@ -359,6 +522,7 @@ export async function reviewPost(input: ReviewPostInput): Promise<ReviewReport> 
         currentHash === null
           ? 'Approve refused: the post file no longer exists.'
           : `Approve refused: the file changed since it was reviewed (reviewed ${report!.contentSha256.slice(0, 12)}, on disk ${currentHash.slice(0, 12)}). Send \`rereview\`.`;
+      answer(decision, { accepted: false, reason: staleReason });
       continue;
     }
 
@@ -372,6 +536,8 @@ export async function reviewPost(input: ReviewPostInput): Promise<ReviewReport> 
     if (!decision.publish) {
       reportPath = (await light.reporting.archiveReport(report!)).reportPath;
       state = 'approved';
+      answer(decision, { accepted: true });
+      await finish();
       return report!;
     }
 
@@ -386,17 +552,33 @@ export async function reviewPost(input: ReviewPostInput): Promise<ReviewReport> 
         `The review is intact and still approved-pending — fix the cause ` +
         `(credentials and remote are the usual ones) and send \`approve\` again.`;
       reportPath = (await light.reporting.archiveReport(report!)).reportPath;
+      answer(decision, { accepted: false, reason: staleReason });
       continue;
     }
+
+    const waitsForMerge = wf.patched(MERGE_WAIT_PATCH);
     publishInfo = published;
     report!.publish = {
       ...report!.publish,
       branch: published.branch,
       prUrl: published.prUrl,
     };
+    if (waitsForMerge) state = 'waiting_for_merge';
     reportPath = (await light.reporting.archiveReport(report!)).reportPath;
+    answer(decision, { accepted: true, prUrl: published.prUrl });
 
-    if (await runVerification()) return report!;
+    if (waitsForMerge) {
+      if ((await awaitMergeThenVerify()) !== 'parked') {
+        await finish();
+        return report!;
+      }
+      continue;
+    }
+
+    if (await runVerification()) {
+      await finish();
+      return report!;
+    }
     continue;
   }
 }

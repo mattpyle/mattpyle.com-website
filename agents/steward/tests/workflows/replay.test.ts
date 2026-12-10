@@ -405,6 +405,20 @@ test('a review whose publish failed once and parked replays under the retrying p
   );
 });
 
+for (const [file, what] of [
+  ['review-post-merge-park-pre.bin', 'a review parked after ten verifications and resumed by a second approve, from before the merge wait'],
+  ['review-post-merge-wait.bin', 'a review approved by Update that waits for the merge through three open polls, then publishes'],
+  ['review-post-merge-closed.bin', 'a review whose pull request is closed without merging records the rejection'],
+  ['review-post-merge-resume-crossing.bin', 'a review parked by the old code and resumed by an Update on the new code'],
+] as const) {
+  test(`${what} replays`, { timeout: 120_000 }, async () => {
+    const history = proto.temporal.api.history.v1.History.decode(
+      await fs.readFile(fileURLToPath(new URL(`../fixtures/histories/${file}`, import.meta.url))),
+    );
+    await Worker.runReplayHistory({ workflowBundle: await workflowBundle() }, history, fixtureWorkflowId(file));
+  });
+}
+
 const scorecardNightlyMergedPath = fileURLToPath(
   new URL('../fixtures/histories/scorecard-nightly-merged-pre.bin', import.meta.url),
 );

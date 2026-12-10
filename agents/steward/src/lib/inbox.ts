@@ -35,6 +35,9 @@ export function deriveInboxHint({ state, staleReason, prUrl }: DeriveInboxHintIn
     case 'verifying_deploy':
       return { yourTurn: false, hint: 'in progress: verifying production deploy' };
 
+    case 'waiting_for_merge':
+      return { yourTurn: true, hint: `your turn: merge ${prLabel(prUrl)}; Steward picks it up on its own` };
+
     case 'publishing':
       if (!staleReason) {
         return { yourTurn: false, hint: 'in progress: publishing' };
