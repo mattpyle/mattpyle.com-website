@@ -6,10 +6,6 @@
 <script>
   import { getAppearance, setAppearance, APPEARANCE_CHANGE_EVENT } from '../lib/appearance.mjs';
 
-  declare global {
-    interface Window { __appearanceUIWired?: boolean }
-  }
-
   function syncToggles() {
     const mode = getAppearance();
     const isRetro = mode === 'retro';
@@ -26,31 +22,26 @@
     if (region) region.textContent = message;
   }
 
-  document.addEventListener('astro:page-load', () => {
-    syncToggles();
+  document.addEventListener('astro:page-load', syncToggles);
 
-    if (window.__appearanceUIWired) return;
-    window.__appearanceUIWired = true;
+  document.addEventListener('click', (event) => {
+    const target = event.target as HTMLElement;
 
-    document.addEventListener('click', (event) => {
-      const target = event.target as HTMLElement;
+    const toggle = target.closest<HTMLElement>('[data-appearance-toggle]');
+    if (toggle) {
+      const next = getAppearance() === 'retro' ? 'modern' : 'retro';
+      setAppearance(next);
+      return;
+    }
 
-      const toggle = target.closest<HTMLElement>('[data-appearance-toggle]');
-      if (toggle) {
-        const next = getAppearance() === 'retro' ? 'modern' : 'retro';
-        setAppearance(next);
-        return;
-      }
-
-      if (target.closest('#appearance-exit')) {
-        setAppearance('modern');
-        document.getElementById('main')?.focus({ preventScroll: true });
-      }
-    });
-
-    document.addEventListener(APPEARANCE_CHANGE_EVENT, ((event: CustomEvent<{ mode: string }>) => {
-      syncToggles();
-      announce(event.detail.mode === 'retro' ? 'Retro mode on' : 'Modern mode on');
-    }) as EventListener);
+    if (target.closest('#appearance-exit')) {
+      setAppearance('modern');
+      document.getElementById('main')?.focus({ preventScroll: true });
+    }
   });
+
+  document.addEventListener(APPEARANCE_CHANGE_EVENT, ((event: CustomEvent<{ mode: string }>) => {
+    syncToggles();
+    announce(event.detail.mode === 'retro' ? 'Retro mode on' : 'Modern mode on');
+  }) as EventListener);
 </script>
