@@ -162,7 +162,7 @@ export function utcStamp(at) {
  * @param {Date} now
  * @param {{ signers?: Array<{ hour: number | null, host: string, count: number }>, mcp?: ReturnType<typeof import('./agent-traffic.mjs').flattenMcpHashes>, a2a?: ReturnType<typeof import('./agent-traffic.mjs').flattenA2aHashes> }} [extra]
  */
-export function buildActivity(rows, now = new Date(), { signers = [], mcp = [], a2a = [] } = {}) {
+export function buildActivity(rows, now, { signers = [], mcp = [], a2a = [] } = {}) {
   const summary = summarizeTraffic(rows, now);
   const hours = hourlySeries(rows, now);
   const lastHour = lastHourRows(rows, now);

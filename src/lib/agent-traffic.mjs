@@ -460,10 +460,10 @@ async function pipeline(store, commands, fetchImpl) {
 }
 
 /**
- * @param {{ env?: Record<string, string | undefined>, fetchImpl?: typeof fetch, now?: Date, fixture?: string | null }} options
+ * @param {{ env?: Record<string, string | undefined>, fetchImpl?: typeof fetch, now: Date, fixture?: string | null }} options
  * @returns {Promise<{ ok: true, dayHashes: Array<{ day: string, version: string, fields: Record<string, string> }>, monthHashes: Array<{ month: string, version: string, fields: Record<string, string> }>, signerHashes: Array<{ day: string, fields: Record<string, string> }>, mcpHashes: Array<{ day: string, fields: Record<string, string> }>, a2aHashes: Array<{ day: string, fields: Record<string, string> }> } | { ok: false, reason: string }>}
  */
-export async function readAgentTraffic({ env = process.env, fetchImpl = fetch, now = new Date(), fixture = null } = {}) {
+export async function readAgentTraffic({ env = process.env, fetchImpl = fetch, now, fixture = null }) {
   try {
     if (env.AGENT_TRAFFIC_FIXTURE === '1' && !env.VERCEL) {
       if (fixture === 'empty') {

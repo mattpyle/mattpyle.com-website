@@ -503,6 +503,7 @@ test('HGETALL is accepted as a flat array or as an object', () => {
 test('no store configured makes no network call at all', async () => {
   let called = false;
   const result = await readAgentTraffic({
+    now: NOW,
     env: {},
     fetchImpl: async () => {
       called = true;
@@ -616,6 +617,7 @@ test('a month name the schema would not have written is never turned into a key'
 
 test('two empty sets are a successful read of nothing', async () => {
   const result = await readAgentTraffic({
+    now: NOW,
     env: { KV_REST_API_URL: 'https://store.example', KV_REST_API_TOKEN: 't' },
     fetchImpl: async () =>
       new Response(JSON.stringify([{ result: [] }, { result: [] }, { result: [] }, { result: [] }]), { status: 200 }),
@@ -625,12 +627,14 @@ test('two empty sets are a successful read of nothing', async () => {
 
 test('a store that errors is a reason, never a throw', async () => {
   const status = await readAgentTraffic({
+    now: NOW,
     env: { KV_REST_API_URL: 'https://store.example', KV_REST_API_TOKEN: 't' },
     fetchImpl: async () => new Response('nope', { status: 500 }),
   });
   assert.equal(status.ok, false);
 
   const thrown = await readAgentTraffic({
+    now: NOW,
     env: { KV_REST_API_URL: 'https://store.example', KV_REST_API_TOKEN: 't' },
     fetchImpl: async () => {
       throw new Error('ECONNRESET');
@@ -639,6 +643,7 @@ test('a store that errors is a reason, never a throw', async () => {
   assert.equal(thrown.ok, false);
 
   const garbage = await readAgentTraffic({
+    now: NOW,
     env: { KV_REST_API_URL: 'https://store.example', KV_REST_API_TOKEN: 't' },
     fetchImpl: async () => new Response('{"not":"an array"}', { status: 200 }),
   });

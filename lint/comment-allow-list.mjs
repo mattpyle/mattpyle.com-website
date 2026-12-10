@@ -12,7 +12,6 @@ export const HAZARDS = [
   "hazard: add no bottom padding; SiteFooter's top margin is the gap, and padding here doubles it.",
   "hazard: .is-pinned must not change the rail's height; this test measures the height before pinning.",
   'hazard: open the details on wide screens; it is what shows the list where ::details-content is unsupported.',
-  'hazard: pass one clock to every read, so the windows, the chart and the stamp agree.',
   'hazard: keep the underline; colour alone does not mark a link inside a paragraph (WCAG 1.4.1).',
   'hazard: keep syncUrlParam; without it every /changelog/?type= link opens unfiltered.',
   "hazard: this selector's weight is set against the retro rules in retro.css; adding or removing a class flips which one wins.",
