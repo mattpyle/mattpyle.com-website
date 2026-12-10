@@ -323,6 +323,14 @@ export async function registerTools(mc, getIndex) {
  */
 export function registerToolsAndSignal(mc, getIndex) {
   const registration = registerTools(mc, getIndex);
-  if (typeof mc.waitForToolsUntil === 'function') mc.waitForToolsUntil(registration);
+  if (typeof mc.waitForToolsUntil !== 'function') return registration;
+
+  const warnSignalFailed = (error) =>
+    console.warn('[webmcp] waitForToolsUntil failed; the tools still register', error);
+  try {
+    Promise.resolve(mc.waitForToolsUntil(registration)).catch(warnSignalFailed);
+  } catch (error) {
+    warnSignalFailed(error);
+  }
   return registration;
 }

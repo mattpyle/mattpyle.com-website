@@ -413,3 +413,45 @@ test('registration still completes in a browser without waitForToolsUntil', asyn
   await assert.doesNotReject(registerToolsAndSignal(mc, getIndex));
   assert.equal(registered.length, 6);
 });
+
+test('a waitForToolsUntil that throws neither stops registration nor escapes, and warns', async (t) => {
+  const warn = t.mock.method(console, 'warn', () => {});
+  const registered = [];
+  const mc = {
+    registerTool: async (tool) => registered.push(tool.name),
+    waitForToolsUntil: () => {
+      throw new DOMException('called too late', 'InvalidStateError');
+    },
+  };
+
+  let registration;
+  assert.doesNotThrow(() => {
+    registration = registerToolsAndSignal(mc, getIndex);
+  });
+  await assert.doesNotReject(registration);
+  assert.equal(registered.length, 6);
+  assert.equal(warn.mock.callCount(), 1);
+  assert.match(String(warn.mock.calls[0].arguments[0]), /waitForToolsUntil failed/);
+});
+
+test('a waitForToolsUntil that returns a rejecting promise neither stops registration nor escapes, and warns', async (t) => {
+  const warn = t.mock.method(console, 'warn', () => {});
+  const unhandled = [];
+  const onUnhandled = (reason) => unhandled.push(reason);
+  process.on('unhandledRejection', onUnhandled);
+  t.after(() => process.off('unhandledRejection', onUnhandled));
+
+  const registered = [];
+  const mc = {
+    registerTool: async (tool) => registered.push(tool.name),
+    waitForToolsUntil: () => Promise.reject(new Error('the browser refused to wait')),
+  };
+
+  await assert.doesNotReject(registerToolsAndSignal(mc, getIndex));
+  await new Promise((resolve) => setImmediate(resolve));
+
+  assert.equal(registered.length, 6);
+  assert.deepEqual(unhandled, []);
+  assert.equal(warn.mock.callCount(), 1);
+  assert.match(String(warn.mock.calls[0].arguments[0]), /waitForToolsUntil failed/);
+});
