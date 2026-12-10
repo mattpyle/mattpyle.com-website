@@ -32,7 +32,7 @@ function draft(title: string): string {
   return ['---', `title: "${title}"`, 'draft: true', '---', '', 'Body text.', ''].join('\n');
 }
 
-const SLUGS = ['retry-post', 'locked-post', 'cancelled-post'];
+const SLUGS = ['retry-post', 'locked-post', 'cancelled-post', 'hooked-post', 'declined-post'];
 
 let fake: FakeGitHub;
 
@@ -178,6 +178,50 @@ test('a timed-out attempt stops its git before the retry runs any', async () => 
   assert.match(await publishedBytes('cancelled-post'), /^draft: false$/m);
 });
 
+test('a push the local pre-push hook refuses stops at once, and carries the hook\'s own line', async () => {
+  const hook = path.join(site, '.git', 'hooks', 'pre-push');
+  await fs.writeFile(
+    hook,
+    '#!/bin/sh\necho \'pre-push: this worktree has no install. Run `npm ci`, then push again.\' >&2\nexit 1\n',
+    { mode: 0o755 },
+  );
+  try {
+    await assert.rejects(
+      attempt(1, FIRST_SCHEDULED).run(publishPost, { report: await reportFor('hooked-post') }),
+      (err: unknown) => {
+        assert.ok(err instanceof ApplicationFailure, `expected an ApplicationFailure, got ${String(err)}`);
+        assert.equal(err.type, 'PrePushHookFailed');
+        assert.equal(err.nonRetryable, true);
+        assert.match(err.message, /pre-push: this worktree has no install\. Run `npm ci`, then push again\./);
+        assert.doesNotMatch(err.message, /failed to push some refs/);
+        return true;
+      },
+    );
+  } finally {
+    await fs.rm(hook, { force: true });
+  }
+});
+
+test('a push the remote refuses is PushRejected, not a local hook failure', async () => {
+  const hook = path.join(origin, 'hooks', 'pre-receive');
+  await fs.mkdir(path.dirname(hook), { recursive: true });
+  await fs.writeFile(hook, '#!/bin/sh\necho "branch rule says no" >&2\nexit 1\n', { mode: 0o755 });
+  try {
+    await assert.rejects(
+      attempt(1, FIRST_SCHEDULED).run(publishPost, { report: await reportFor('declined-post') }),
+      (err: unknown) => {
+        assert.ok(err instanceof ApplicationFailure, `expected an ApplicationFailure, got ${String(err)}`);
+        assert.equal(err.type, 'PushRejected');
+        assert.equal(err.nonRetryable, true);
+        assert.match(err.message, /pre-receive hook declined/);
+        return true;
+      },
+    );
+  } finally {
+    await fs.rm(hook, { force: true });
+  }
+});
+
 test('a refused push or a refused credential stops the retries at once; a network failure does not', () => {
   const rejected = classifyGitFailure(
     new Error('git push failed (exit 1): ! [rejected] steward/publish-x -> steward/publish-x (stale info)'),
@@ -186,6 +230,16 @@ test('a refused push or a refused credential stops the retries at once; a networ
   assert.ok(rejected instanceof ApplicationFailure);
   assert.equal(rejected.type, 'PushRejected');
   assert.equal(rejected.nonRetryable, true);
+
+  const lease = classifyGitFailure(
+    new Error(
+      'git push --force-with-lease -u origin steward/publish-x failed (exit 1): To https://github.com/o/r.git\n' +
+        ' ! [rejected]        steward/publish-x -> steward/publish-x (stale info)\n' +
+        "error: failed to push some refs to 'https://github.com/o/r.git'",
+    ),
+    'push',
+  );
+  assert.equal((lease as InstanceType<typeof ApplicationFailure>).type, 'PushRejected', 'a lease refusal has a ref status line, so it is not a hook failure');
 
   const hook = classifyGitFailure(new Error('git push failed (exit 1): ! [remote rejected] x -> x (pre-receive hook declined)'), 'push');
   assert.equal((hook as InstanceType<typeof ApplicationFailure>).type, 'PushRejected');

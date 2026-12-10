@@ -197,8 +197,30 @@ function publishDay(ctx: Context | undefined): string {
 const PUSH_REFUSED = /\[rejected\]|\[remote rejected\]|stale info|non-fast-forward|pre-receive hook declined|protected branch/i;
 const GIT_AUTH_REFUSED = /Authentication failed|could not read Username|Permission to \S+ denied|The requested URL returned error: 40[13]|Permission denied \(publickey\)/i;
 
+const PUSH_NOT_SENT = /error: failed to push some refs/;
+const REF_STATUS_REPORT = /^\s*(To \S|! \[)/m;
+const GIT_FATAL = /^fatal:/m;
+
+export function localPrePushHookLines(message: string): string[] | null {
+  const exit = /failed \(exit (\d+)\): /.exec(message);
+  if (!exit || exit[1] !== '1') return null;
+  const output = message.slice(exit.index + exit[0].length);
+  if (!PUSH_NOT_SENT.test(output) || REF_STATUS_REPORT.test(output) || GIT_FATAL.test(output)) return null;
+  return output
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => line && !PUSH_NOT_SENT.test(line) && !line.startsWith('remote:'));
+}
+
 export function classifyGitFailure(err: unknown, step: 'fetch' | 'push'): unknown {
   if (!(err instanceof Error) || err instanceof ApplicationFailure) return err;
+  const hook = step === 'push' ? localPrePushHookLines(err.message) : null;
+  if (hook) {
+    return ApplicationFailure.nonRetryable(
+      `The local pre-push hook refused the push before it reached GitHub: ${hook.join(' / ') || 'it printed nothing'}`,
+      'PrePushHookFailed',
+    );
+  }
   if (GIT_AUTH_REFUSED.test(err.message)) {
     return ApplicationFailure.nonRetryable(`git ${step} was refused the credential: ${err.message}`, 'AuthError');
   }

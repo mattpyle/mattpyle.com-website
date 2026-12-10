@@ -48,6 +48,7 @@ export const PUBLISH_ACTIVITY_OPTIONS = {
       'UnprocessableRequest',
       'MissingReference',
       'PushRejected',
+      'PrePushHookFailed',
     ],
   },
 } satisfies wf.ActivityOptions;
