@@ -244,6 +244,8 @@ It must not have any of these, and refuses to start if one is set (the error nam
 
 **The namespace must allow standalone activities.** The fast tier starts `auditSiteFast` as a standalone activity on `steward-audit-fast` (`src/lib/mcp-fast-standalone.mjs`). If the namespace does not support them, the start fails, the site's function logs `fast-audit-fallback` with the reason, and it runs the fast audit inside the function itself with what is left of the request's time budget. The caller still gets a report, but the audit then runs on the function instead of the worker. The deep tier uses an ordinary workflow start and has no such fallback: it needs a worker polling `steward-audit` in that namespace.
 
+**A cancel or a timeout stops the fast audit's requests.** `auditSiteFast` and `auditSiteFetchChecks` pass the activity's cancellation signal to the fetcher. Once it fires, the audit sends no further request, and the activity ends as cancelled, not as a report of checks it could not judge. The signal fires when a heartbeat answer carries the cancel, or about 5 s after a start-to-close or heartbeat timeout, which the worker times itself. The worker sends a heartbeat at most every 0.8 times the heartbeat timeout. The standalone start sets 15 s (`AUDIT_FAST_HEARTBEAT_TIMEOUT_MS`), so a cancel arrives within about 12 s; the workflow path sets 30 s, so within about 24 s. The activity beats every 5 s (`HEARTBEAT_MS`). Nothing in the site sends a cancel: it comes from an operator, a cancelled workflow or a timeout. The site answers a cancelled standalone audit with the `cancelled` failure: a 503 with `Retry-After` on `/audit`, and a tool error on `/mcp`.
+
 ### The publish leg
 
 Approving a gate review doesn't publish anything by itself. It opens a pull request, waits for a person to merge it, then checks production:
@@ -414,7 +416,7 @@ site's `src/` may import from here.
 | Entry | What it publishes | What guards it |
 |---|---|---|
 | `@mattpyle/steward/agent-audit/fast` | The fast-tier audit, run inside the Vercel function | `tests/steward-fast-audit-packaging.test.mjs`: the graph may reach `undici` and `node:` and nothing else, and never `@temporalio/*`, `chrome-launcher`, `lighthouse` or the axe CLI |
-| `@mattpyle/steward/agent-audit/deep-contract` | The deep tier's names and types: workflow type, task queue, query name, ID scheme, budgets, state shape | `tests/steward-deep-contract-packaging.test.mjs`: **no value imports at all**, so the bundle inherits nothing |
+| `@mattpyle/steward/agent-audit/deep-contract` | The deep tier's names and types: workflow type, task queue, query name, ID scheme, budgets, the fast audit's heartbeat interval and timeout, state shape | `tests/steward-deep-contract-packaging.test.mjs`: **no value imports at all**, so the bundle inherits nothing |
 
 That constraint is why `runAudit` takes the deep tier as an injected `loadDeep` thunk rather than
 importing it: a dynamic import is lazy for Node and eager for every bundler. A third entry has to

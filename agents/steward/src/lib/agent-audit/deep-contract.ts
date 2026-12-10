@@ -60,6 +60,10 @@ export const AUDIT_FAST_ACTIVITY_TYPE = 'auditSiteFast';
 
 export const AUDIT_FAST_TASK_QUEUE = 'steward-audit-fast';
 
+export const HEARTBEAT_MS = 5_000;
+
+export const AUDIT_FAST_HEARTBEAT_TIMEOUT_MS = 15_000;
+
 export function fastAuditActivityIdFor(origin: string, at: Date): string {
   const hour = at.toISOString().slice(0, 13);
   return `audit:${origin}:${hour}`;

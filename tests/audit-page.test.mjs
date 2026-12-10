@@ -623,6 +623,7 @@ test('every error state has a status code, and no two states share a title', () 
       ['bad-address', 400],
       ['refused', 502],
       ['timeout', 504],
+      ['cancelled', 503],
     ],
   );
   const titles = Object.keys(ERRORS).map((kind) => errorView(kind, { origin: 'https://example.org' }).title);

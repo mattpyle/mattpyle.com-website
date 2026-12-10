@@ -159,10 +159,33 @@ export class SafeFetcher {
   private readonly deadline: number;
   private requestCount = 0;
 
-  constructor(policy: Partial<FetchPolicy> = {}, now: number = Date.now(), signer: RequestSigner | null = signerFromEnv()) {
+  constructor(
+    policy: Partial<FetchPolicy> = {},
+    now: number = Date.now(),
+    signer: RequestSigner | null = signerFromEnv(),
+    readonly signal?: AbortSignal,
+  ) {
     this.policy = { ...DEFAULT_POLICY, ...policy };
     this.deadline = now + this.policy.totalBudgetMs;
     this.signer = signer;
+  }
+
+  throwIfStopped(): void {
+    if (this.signal?.aborted) throw this.signal.reason;
+  }
+
+  private untilStopped<T>(work: Promise<T>): Promise<T> {
+    const signal = this.signal;
+    if (!signal) return work;
+    return new Promise<T>((resolve, reject) => {
+      const stop = () => reject(signal.reason);
+      if (signal.aborted) {
+        stop();
+        return;
+      }
+      signal.addEventListener('abort', stop, { once: true });
+      work.then(resolve, reject).finally(() => signal.removeEventListener('abort', stop));
+    });
   }
 
   remainingMs(): number {
@@ -185,11 +208,14 @@ export class SafeFetcher {
     }
 
     for (let hop = 0; ; hop++) {
+      this.throwIfStopped();
       const remaining = this.remainingMs();
       if (remaining <= 0) throw new BudgetExhaustedError(current.href);
-      const pinned = await vetAndResolve(current, this.policy);
+      const pinned = await this.untilStopped(vetAndResolve(current, this.policy));
+      this.throwIfStopped();
 
       const controller = new AbortController();
+      const signal = this.signal ? AbortSignal.any([controller.signal, this.signal]) : controller.signal;
       const budgeted = Math.min(this.policy.perRequestTimeoutMs, remaining);
       const timeout = setTimeout(
         () => controller.abort(new Error(`request exceeded ${budgeted}ms (headers and body)`)),
@@ -203,7 +229,7 @@ export class SafeFetcher {
         const res = await undiciFetch(current.href, {
           method,
           redirect: 'manual',
-          signal: controller.signal,
+          signal,
           ...(dispatcher ? { dispatcher } : {}),
           headers: {
             'user-agent': AUDIT_USER_AGENT,
@@ -244,6 +270,9 @@ export class SafeFetcher {
           redirects,
           elapsedMs: Date.now() - started,
         };
+      } catch (err) {
+        this.throwIfStopped();
+        throw err;
       } finally {
         clearTimeout(timeout);
         if (dispatcher) await dispatcher.destroy().catch(() => {});

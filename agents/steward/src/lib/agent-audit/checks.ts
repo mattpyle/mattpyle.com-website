@@ -73,6 +73,7 @@ class AuditContext {
         parsed = parseRobots(res.body);
       }
     } catch {
+      this.fetcher.throwIfStopped();
       parsed = null;
     }
     this.robotsByOrigin.set(origin, parsed);
@@ -95,6 +96,7 @@ class AuditContext {
 
   async get(pathOrUrl: string, headers?: Record<string, string>): Promise<GetOutcome> {
     const url = this.url(pathOrUrl);
+    this.fetcher.throwIfStopped();
     if (this.aborted) return { kind: 'error', url, message: this.aborted, fatal: true };
 
     const detail = await this.robotsDetail(url);
@@ -103,6 +105,7 @@ class AuditContext {
     try {
       return { kind: 'ok', res: await this.fetcher.fetch(url, { headers }) };
     } catch (err) {
+      this.fetcher.throwIfStopped();
       if (err instanceof BudgetExhaustedError) {
         this.aborted = `the audit ${RUN_FAILURE_MARKERS.budgetExhausted}`;
         return { kind: 'error', url, message: this.aborted, fatal: true };
@@ -1232,6 +1235,7 @@ export interface RunAuditOptions {
   now?: () => Date;
   deep?: false | DeepOptions;
   loadDeep?: () => Promise<{ runDeepChecks: typeof import('./deep.js').runDeepChecks }>;
+  signal?: AbortSignal;
 }
 
 export function runFastAudit(
@@ -1254,7 +1258,7 @@ async function runFastPass(input: string, opts: RunAuditOptions): Promise<FastPa
   const now = opts.now ?? (() => new Date());
   const { origin } = normaliseTarget(input);
   const started = now();
-  const fetcher = new SafeFetcher(opts.policy, started.getTime());
+  const fetcher = new SafeFetcher(opts.policy, started.getTime(), undefined, opts.signal);
   const ctx = new AuditContext(origin, fetcher);
 
   const checks: CheckResult[] = [];

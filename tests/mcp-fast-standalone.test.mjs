@@ -2,12 +2,16 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   AUDIT_FAST_ACTIVITY_TYPE,
+  AUDIT_FAST_HEARTBEAT_TIMEOUT_MS,
   AUDIT_FAST_TASK_QUEUE,
+  HEARTBEAT_MS,
 } from '@mattpyle/steward/agent-audit/deep-contract';
 import {
   ActivityExecutionFailedError,
   ApplicationFailure,
+  CancelledFailure,
   ServiceError,
+  TerminatedFailure,
   TimeoutFailure,
 } from '@temporalio/client';
 import {
@@ -187,6 +191,16 @@ test('a healthy start runs one attempt on the fast queue and reports the standal
   assert.equal(options.scheduleToStartTimeout, SCHEDULE_TO_START_MS);
   assert.equal(options.startToCloseTimeout, START_TO_CLOSE_MS);
   assert.equal(options.scheduleToCloseTimeout, SCHEDULE_TO_CLOSE_MS);
+  assert.equal(options.heartbeatTimeout, AUDIT_FAST_HEARTBEAT_TIMEOUT_MS);
+});
+
+test('the heartbeat timeout leaves a missed beat of slack and sits inside the activity budget', () => {
+  const throttleMs = AUDIT_FAST_HEARTBEAT_TIMEOUT_MS * 0.8;
+  assert.equal(AUDIT_FAST_HEARTBEAT_TIMEOUT_MS, 15_000);
+  assert.equal(HEARTBEAT_MS, 5_000);
+  assert.ok(2 * HEARTBEAT_MS <= throttleMs, 'the worker sends a beat at least two pump beats apart');
+  assert.ok(AUDIT_FAST_HEARTBEAT_TIMEOUT_MS < ACTIVITY_BUDGET_MS);
+  assert.ok(AUDIT_FAST_HEARTBEAT_TIMEOUT_MS < START_TO_CLOSE_MS);
 });
 
 test('the timeouts nest: activity budget and margin, start-to-close, schedule-to-close, backstop, request budget, function limit', async () => {
@@ -367,6 +381,7 @@ const PLAIN_TEXT = {
   refused:
     'The audit worker could not finish the audit of https://example.com, and it was not run a second time. Try again in a few minutes.',
   'bad-address': 'https://example.com cannot be audited: give a public website address, such as example.com.',
+  cancelled: 'The audit of https://example.com was stopped before it finished. Run it again.',
 };
 
 test('a fallback with under five seconds left is a timeout answer, not an empty audit', async () => {
@@ -402,6 +417,14 @@ const NO_SECOND_AUDIT = [
   ['a refused target', () => closedWith(ApplicationFailure.nonRetryable('refused to audit', 'BlockedTarget')), 'bad-address'],
   ['an activity failure', () => closedWith(ApplicationFailure.create({ message: 'engine crashed' })), 'refused'],
   ['a lost connection while waiting', () => new ServiceError('Failed to get activity result'), 'refused'],
+  ['a cancel', () => closedWith(new CancelledFailure('Activity cancelled')), 'cancelled'],
+  ['a terminate', () => closedWith(new TerminatedFailure('Activity terminated')), 'refused'],
+  [
+    'a worker shutdown',
+    () => closedWith(ApplicationFailure.retryable('Worker is shutting down and this activity did not complete in time', 'WorkerShutdown')),
+    'refused',
+  ],
+  ['a cancel reason nested under an application failure', () => closedWith(ApplicationFailure.create({ message: 'wrapped', cause: new CancelledFailure('CANCELLED') })), 'refused'],
 ];
 
 for (const [what, makeError, kind] of NO_SECOND_AUDIT) {

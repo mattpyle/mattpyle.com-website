@@ -90,10 +90,17 @@ export const ERRORS = {
     title: () => 'The audit ran out of time',
     body: ({ origin }) => `${origin} answered too slowly to finish. Try again later.`,
   },
+  cancelled: {
+    status: 503,
+    title: () => 'The audit was stopped',
+    body: () => 'The audit was stopped before it finished. Run it again.',
+  },
 };
 
+export const CANCELLED_RETRY_AFTER_SECONDS = 60;
+
 /**
- * @param {'rate-limited' | 'bad-address' | 'refused' | 'timeout'} kind
+ * @param {'rate-limited' | 'bad-address' | 'refused' | 'timeout' | 'cancelled'} kind
  * @param {{ origin?: string, time?: string }} values
  */
 export function errorView(kind, values = {}) {

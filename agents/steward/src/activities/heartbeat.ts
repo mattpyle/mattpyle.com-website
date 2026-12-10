@@ -1,6 +1,7 @@
 import { Context } from '@temporalio/activity';
+import { HEARTBEAT_MS } from '../lib/agent-audit/deep-contract.js';
 
-export const HEARTBEAT_MS = 5_000;
+export { HEARTBEAT_MS };
 
 export async function withHeartbeat<T>(what: string, run: () => Promise<T>): Promise<T> {
   const ctx = Context.current();

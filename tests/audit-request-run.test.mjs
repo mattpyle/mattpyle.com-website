@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { register } from 'tsx/esm/api';
-import { ERRORS, PAGE_SEO_TITLE } from '../src/data/audit-copy.mjs';
+import { CANCELLED_RETRY_AFTER_SECONDS, ERRORS, PAGE_SEO_TITLE } from '../src/data/audit-copy.mjs';
 import { fixtureAudit } from '../src/lib/audit-fixture.mjs';
 import { writeRunPointer } from '../src/lib/audit-pointer.mjs';
 import { secondsLeftInHour } from '../src/lib/audit-report.mjs';
@@ -284,6 +284,7 @@ for (const [kind, status] of [
   ['timeout', 504],
   ['refused', 502],
   ['bad-address', 400],
+  ['cancelled', 503],
 ]) {
   test(`a fast audit that failed with kind ${kind} is the ${status} page, with the run key named and no report`, () => {
     const err = new FastAuditFailed(kind, TARGET, 'activity StartToClose timeout', new Error('raw'));
@@ -297,6 +298,23 @@ for (const [kind, status] of [
     assert.doesNotMatch(JSON.stringify(result), /StartToClose/, 'the raw reason stays in the log line');
   });
 }
+
+test('a stopped audit says to run it again after a short wait, and the other failures name no wait', () => {
+  const stopped = runFailureView(new FastAuditFailed('cancelled', TARGET, 'Activity cancelled', new Error('raw')), {
+    address: 'target.example',
+    origin: TARGET,
+  });
+  assert.equal(stopped.headers['Retry-After'], String(CANCELLED_RETRY_AFTER_SECONDS));
+  assert.equal(stopped.view.failure.title, 'The audit was stopped');
+  assert.equal(stopped.view.failure.body, 'The audit was stopped before it finished. Run it again.');
+  for (const kind of ['timeout', 'refused', 'bad-address']) {
+    const other = runFailureView(new FastAuditFailed(kind, TARGET, 'raw', new Error('raw')), {
+      address: 'target.example',
+      origin: TARGET,
+    });
+    assert.equal(other.headers['Retry-After'], undefined);
+  }
+});
 
 test('an error that is not a fast audit answer is rethrown, not shown as a page', () => {
   const err = new Error('"nope" is not a URL.');
