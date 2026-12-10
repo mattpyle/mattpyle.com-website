@@ -63,12 +63,12 @@ that's the property being dogfooded here, on a low-stakes, real target.
   `## Re-check` section, resolves the finding through `writeFindingLook` on `steward-findings`. The input's `stopAfter` decides only
   for a run approved before that read existed. Any other site carries an approved finding the rest
   of the way in the same execution: it waits for a `fix` signal, runs `fixFindingWorkflow` as a child, polls the PR until
-  it merges or closes (every 5 minutes, up to 30 days), polls GitHub's `Production` deployments until
-  production serves a commit containing the merge (every 2 minutes, up to 24 hours), then runs
+  it merges or closes (every 5 minutes for the first hour, then every 30 minutes, up to 30 days), polls GitHub's `Production` deployments until
+  production serves a commit containing the merge (every 2 minutes for the first hour, then every 30 minutes, up to 24 hours), then runs
   `verifyFindingWorkflow` as a child and completes with `resolved` or `confirmed`. A PR
   closed unmerged writes `status: approved` back with a note, and the run waits for the next `fix`.
   After its fix PR a run does not end with the finding undecided (STW-653). A merge or deploy wait
-  that runs out its bound says so once on the PR and keeps waiting (the deploy wait every 15 minutes).
+  that runs out its bound says so once on the PR and keeps waiting, polling once an hour.
   A write that cannot reach GitHub retries with backoff up to every 15 minutes for up to 7 days
   (STW-680), and so does the verdict measurement's read; at 7 days the run issues it again
   (STW-689). A verdict write or settings read that fails in a way no retry mends parks the run at

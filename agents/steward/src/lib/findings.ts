@@ -1032,7 +1032,7 @@ export function waitExpiredComment(wait: 'merge' | 'deploy', note: string, workf
   const goesOn =
     wait === 'merge'
       ? 'The run keeps waiting: it goes on when this PR is merged or closed.'
-      : 'The run keeps waiting, now every 15 minutes: it goes on when production serves this merge.';
+      : 'The run keeps waiting, now every hour: it goes on when production serves this merge.';
   return [note, '', `${goesOn} The finding's run is \`${workflowId}\`.`].join('\n');
 }
 

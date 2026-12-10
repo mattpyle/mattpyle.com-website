@@ -1,6 +1,7 @@
 import { test, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { ApplicationFailure } from '@temporalio/activity';
+import { MockActivityEnvironment } from '@temporalio/testing';
 import { installFakeGitHub, type FakeGitHub } from '../helpers/fake-github.js';
 import { installFakeAppCredentials, type FakeAppCredentials } from '../helpers/fake-github-app.js';
 import {
@@ -92,6 +93,34 @@ test('an open PR is a retryable PrStillOpen', async () => {
   await rejectsWith(awaitFixPrMerge(FIX_PR), 'PrStillOpen', false);
 });
 
+function inWait<T>(scheduleToCloseTimeoutMs: number, sinceScheduleMs: number, run: () => Promise<T>): Promise<T> {
+  const env = new MockActivityEnvironment({ scheduleToCloseTimeoutMs, scheduledTimestampMs: Date.now() - sinceScheduleMs });
+  return env.run(run) as Promise<T>;
+}
+
+function delayOf(err: ApplicationFailure): number | undefined {
+  return typeof err.nextRetryDelay === 'number' ? err.nextRetryDelay : undefined;
+}
+
+const MINUTE = 60_000;
+const THIRTY_DAYS = 30 * 24 * 60 * MINUTE;
+
+test('the merge wait asks for its next attempt in 5 minutes in its first hour, 30 after it, and 60 with no bound', async () => {
+  scriptGitHub({ [`/repos/${SITE_REPO}/pulls/312`]: { state: 'open', merged: false } });
+  const first = await rejectsWith(inWait(THIRTY_DAYS, 10 * MINUTE, () => awaitFixPrMerge(FIX_PR)), 'PrStillOpen', false);
+  assert.equal(delayOf(first), 5 * MINUTE);
+  const later = await rejectsWith(inWait(THIRTY_DAYS, 3 * 60 * MINUTE, () => awaitFixPrMerge(FIX_PR)), 'PrStillOpen', false);
+  assert.equal(delayOf(later), 30 * MINUTE);
+  const unbounded = await rejectsWith(inWait(0, 10 * MINUTE, () => awaitFixPrMerge(FIX_PR)), 'PrStillOpen', false);
+  assert.equal(delayOf(unbounded), 60 * MINUTE);
+});
+
+test('a merged PR with no merge commit yet is asked again in 5 minutes, however long the wait has run', async () => {
+  scriptGitHub({ [`/repos/${SITE_REPO}/pulls/312`]: { state: 'closed', merged: true, merge_commit_sha: null } });
+  const err = await rejectsWith(inWait(THIRTY_DAYS, 5 * 60 * MINUTE, () => awaitFixPrMerge(FIX_PR)), 'PrStillOpen', false);
+  assert.equal(delayOf(err), 5 * MINUTE);
+});
+
 test('a merged PR returns its merge commit, and a closed one returns closed with none', async () => {
   scriptGitHub({
     [`/repos/${SITE_REPO}/pulls/312`]: { state: 'closed', merged: true, merge_commit_sha: 'abc123', merged_at: AT },
@@ -138,6 +167,14 @@ test('a live commit that predates the merge, or none at all, is a retryable Depl
 
   scriptGitHub({ [DEPLOYS]: [] });
   await rejectsWith(awaitProductionDeploy(input), 'DeployNotLive', false);
+});
+
+test('the deploy wait asks for its next attempt in 2 minutes in its first hour, 30 after it, and 60 with no bound', async () => {
+  scriptGitHub({ [DEPLOYS]: [] });
+  const day = 24 * 60 * MINUTE;
+  assert.equal(delayOf(await rejectsWith(inWait(day, MINUTE, () => awaitProductionDeploy(input)), 'DeployNotLive', false)), 2 * MINUTE);
+  assert.equal(delayOf(await rejectsWith(inWait(day, 2 * 60 * MINUTE, () => awaitProductionDeploy(input)), 'DeployNotLive', false)), 30 * MINUTE);
+  assert.equal(delayOf(await rejectsWith(inWait(0, MINUTE, () => awaitProductionDeploy(input)), 'DeployNotLive', false)), 60 * MINUTE);
 });
 
 function rejectGitHub(status: number): void {
