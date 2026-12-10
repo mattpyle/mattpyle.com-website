@@ -26,6 +26,7 @@ name: CI (tests & typecheck)
 #   Markdown outside src/content/, src/data/,
 #     public/ and agents/steward/src/                   no       no    no       no
 #   agents/consultant/** (not Markdown)                 no       no    no       yes
+#   agents/benchmark/** (not Markdown)                  no       no    no       yes
 #   agents/steward/** (not Markdown outside
 #     agents/steward/src/)                              yes      no    no       yes
 #   agents/steward/src/lib/agent-audit/**, and
@@ -50,6 +51,12 @@ name: CI (tests & typecheck)
 # a2a-responder.mjs, mcp-temporal.mjs) also sets it, because the adapter's
 # integration test runs in the package against the real agent.
 #
+# A sixth output, `benchmark`, runs the benchmark rig's Python tests. It is set by
+# agents/benchmark/** (not Markdown), this file and scripts/route-changes.sh, and by
+# a push with no usable base. Nothing on the site or in Steward reads the rig, so a
+# change confined to it sets only `benchmark` and `tooling`: no site suite and no
+# Vercel preview.
+#
 #   Change                                              steward_tests runs
 #   package.json, package-lock.json, this file, a
 #     routing script                                     tests/**
@@ -57,6 +64,8 @@ name: CI (tests & typecheck)
 #                                                        (SITE_READERS in the selection script)
 #   lint/**, eslint.config.mjs                           nothing: the typecheck and the comment lint
 #                                                        are the check
+#                                                        (on a push too, unless another file
+#                                                        reaches Steward)
 #   agents/steward/reviews/_scorecard/**                 nothing: no test reads the scorecard
 #                                                        archive from disk (UNREAD_FOLDERS). The
 #                                                        nightly scorecard PR, this and
@@ -152,6 +161,7 @@ jobs:
       steward_tests: ${{ steps.route.outputs.steward_tests }}
       steward_changed: ${{ steps.route.outputs.steward_changed }}
       consultant: ${{ steps.route.outputs.consultant }}
+      benchmark: ${{ steps.route.outputs.benchmark }}
       tooling: ${{ steps.route.outputs.tooling }}
     steps:
       - name: Checkout
@@ -467,3 +477,34 @@ jobs:
 
       - name: Run audit consultant tests
         run: npm test -w @mattpyle/consultant
+
+  benchmark:
+    name: Benchmark tests
+    needs: changes
+    if: needs.changes.outputs.benchmark == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: agents/benchmark
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      # uv reads `.python-version` and fetches that Python itself.
+      - name: Set up uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          working-directory: agents/benchmark
+          enable-cache: true
+          cache-dependency-glob: uv.lock
+
+      # `--locked` fails when uv.lock no longer matches pyproject.toml, instead of
+      # rewriting it.
+      - name: Install from uv.lock
+        run: uv sync --locked
+
+      # The tests use invented fixtures and a transport that never reaches the
+      # network, so they need no key and no Temporal server.
+      - name: Run benchmark tests
+        run: uv run --locked pytest

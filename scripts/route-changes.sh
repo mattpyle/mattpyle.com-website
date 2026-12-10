@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Sorts a pull request's changed files into the routing outputs and writes
-# them to $GITHUB_OUTPUT: `site`, `steward`, `browser`, `consultant` and `tooling`, plus `steward_tests`,
+# them to $GITHUB_OUTPUT: `site`, `steward`, `browser`, `consultant`, `benchmark` and `tooling`, plus `steward_tests`,
 # which says how the Steward job picks its tests, and `steward_changed`, the
 # changed files it picks from.
 #
@@ -56,6 +56,7 @@ site=false
 steward=false
 browser=false
 consultant=false
+benchmark=false
 tooling=false
 # Set by the install, the workflow file and the routing scripts, and by any
 # event but a pull request; it keeps the full glob.
@@ -64,6 +65,10 @@ steward_wide=false
 steward_site=false
 # Set by any Steward file outside the console; it hands the choice to the selection script.
 steward_nonconsole=false
+# Set by every rule that reaches Steward except the comment rule's row. On a push,
+# a change that reaches Steward only through `lint/*` or `eslint.config.mjs` keeps
+# the selection, which names no test for them, so only the typecheck and lint run.
+steward_beyond_lint=false
 full=false
 if [ "$event_name" != "pull_request" ]; then
   site=true
@@ -76,6 +81,7 @@ if [ "$event_name" != "pull_request" ]; then
     full=true
     steward=true
     consultant=true
+    benchmark=true
     steward_wide=true
   fi
 else
@@ -107,6 +113,7 @@ if [ "$full" = false ]; then
     case "$file" in
       agents/steward/*)
         steward=true
+        steward_beyond_lint=true
         case "$file" in
           agents/steward/src/console/*|agents/steward/tests/console/*) ;;
           *) steward_nonconsole=true ;;
@@ -120,18 +127,25 @@ if [ "$full" = false ]; then
         # The audit consultant: its own package and its own job. The site never imports it.
         consultant=true
         ;;
+      agents/benchmark/*)
+        # The benchmark rig: Python, its own job. Nothing on the site or in Steward reads it.
+        benchmark=true
+        ;;
       *)
         site=true
         case "$file" in
-          src/content/*|src/data/*) steward=true; steward_site=true ;;
+          src/content/*|src/data/*) steward=true; steward_site=true; steward_beyond_lint=true ;;
           # Steward holds a copy of the fix log's rules; RULE_COPY_READERS in select-steward-tests.mjs.
-          src/content.config.ts|scripts/fix-log-entries.mjs|scripts/lib/fix-metadata.mjs) steward=true; steward_site=true ;;
-          package.json|package-lock.json|.github/workflows/ci.yml|scripts/route-changes.sh|scripts/select-steward-tests.mjs) steward=true; steward_wide=true ;;
+          src/content.config.ts|scripts/fix-log-entries.mjs|scripts/lib/fix-metadata.mjs) steward=true; steward_site=true; steward_beyond_lint=true ;;
+          package.json|package-lock.json|.github/workflows/ci.yml|scripts/route-changes.sh|scripts/select-steward-tests.mjs) steward=true; steward_wide=true; steward_beyond_lint=true ;;
           # The comment rule and its configs: Steward and the consultant lint with them; no Steward test reads them.
           lint/*|eslint.config.mjs) steward=true; steward_site=true; consultant=true ;;
         esac
         case "$file" in
           package-lock.json|.github/workflows/ci.yml|scripts/route-changes.sh|scripts/select-steward-tests.mjs) browser=true ;;
+        esac
+        case "$file" in
+          .github/workflows/ci.yml|scripts/route-changes.sh) benchmark=true ;;
         esac
         case "$file" in
           package.json|package-lock.json|.github/workflows/ci.yml|scripts/route-changes.sh) consultant=true ;;
@@ -143,7 +157,7 @@ if [ "$full" = false ]; then
   done < "$scratch/changed.txt"
   if [ "$event_name" != pull_request ]; then
     browser=false
-    [ "$steward" = false ] || steward_wide=true
+    [ "$steward_beyond_lint" = false ] || steward_wide=true
   fi
   echo "Changed files: $(wc -l < "$scratch/changed.txt")"
 fi
@@ -159,6 +173,7 @@ echo "site=$site" >> "$output"
 echo "steward=$steward" >> "$output"
 echo "browser=$browser" >> "$output"
 echo "consultant=$consultant" >> "$output"
+echo "benchmark=$benchmark" >> "$output"
 echo "tooling=$tooling" >> "$output"
 echo "steward_tests=$steward_tests" >> "$output"
 if [ "$steward_tests" = select ]; then
@@ -168,4 +183,4 @@ if [ "$steward_tests" = select ]; then
     echo "CHANGED_FILES_EOF"
   } >> "$output"
 fi
-echo "Routing: site=$site steward=$steward browser=$browser consultant=$consultant tooling=$tooling steward_tests=$steward_tests"
+echo "Routing: site=$site steward=$steward browser=$browser consultant=$consultant benchmark=$benchmark tooling=$tooling steward_tests=$steward_tests"

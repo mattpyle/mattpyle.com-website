@@ -240,6 +240,8 @@ cd agents\benchmark
 uv run pytest
 ```
 
+CI runs them in the `Benchmark tests` job of `ci.yml`, after `uv sync --locked`, on every pull request that changes this folder.
+
 Two things worth knowing before changing the rig:
 
 - **One process is one run.** The fetch tool keeps its counters — fetches used, the wall-time clock
