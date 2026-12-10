@@ -8,7 +8,7 @@ type: feature
 significance: major
 tags: ["agents", "webmcp", "accessibility"]
 hero: ../../assets/retro-mode.png
-heroAlt: "Hero image to announce the Retro 1997 mode, showing a 1990s era PC with the monitor displaying a rendered version of the retro mode website layout"
+heroAlt: "A 1990s era PC with the monitor displaying a rendered version of the retro mode website layout"
 draft: false
 ---
 
