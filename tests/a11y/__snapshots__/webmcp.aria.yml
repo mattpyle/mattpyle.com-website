@@ -31,7 +31,12 @@
     - definition:
       - link "origin trial in Chrome":
         - /url: https://developer.chrome.com/docs/ai/webmcp
-      - text: /from version \d+\. No other engine implements it\./
+      - text: /from version \d+ to version \d+ on desktop, as/
+      - link "Chrome Platform Status":
+        - /url: https://chromestatus.com/feature/5117755740913664
+      - text: recorded it on
+      - time: /\d+ \w+ \d+/
+      - text: . No other engine implements it.
     - term: This site's token
     - definition:
       - time: /\d+ \w+ \d+/

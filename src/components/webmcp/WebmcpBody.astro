@@ -1,5 +1,5 @@
 ---
-import { ORIGIN_TRIAL_EXPIRY, WEBMCP_PAGE_TOOLS, WEBMCP_VERIFIED } from '../../data/webmcp-catalog.mjs';
+import { ORIGIN_TRIAL_EXPIRY, ORIGIN_TRIAL_RANGE, WEBMCP_PAGE_TOOLS, WEBMCP_VERIFIED } from '../../data/webmcp-catalog.mjs';
 import SectionHeading from '../SectionHeading.astro';
 import CodePanel from '../CodePanel.astro';
 import DataTable from '../DataTable.astro';
@@ -34,10 +34,11 @@ interface CatalogEntry {
 interface Props {
   catalog: CatalogEntry[];
   expiryLabel: string;
+  trialReadLabel: string;
   verifiedLabel: string;
 }
 
-const { catalog, expiryLabel, verifiedLabel } = Astro.props;
+const { catalog, expiryLabel, trialReadLabel, verifiedLabel } = Astro.props;
 
 const RESOURCES = [
   {
@@ -70,7 +71,7 @@ const IDLE_COMMENT = '// Nothing has been called yet.';
       </div>
       <div class="standard-cell">
         <dt>Browser support</dt>
-        <dd>An <a href="https://developer.chrome.com/docs/ai/webmcp" rel="noopener">origin trial in Chrome</a> from version 149. No other engine implements it.</dd>
+        <dd>An <a href="https://developer.chrome.com/docs/ai/webmcp" rel="noopener">origin trial in Chrome</a> from version {ORIGIN_TRIAL_RANGE.first} to version {ORIGIN_TRIAL_RANGE.last} on desktop, as <a href={ORIGIN_TRIAL_RANGE.source} rel="noopener">Chrome Platform Status</a> recorded it on <time datetime={ORIGIN_TRIAL_RANGE.read}>{trialReadLabel}</time>. No other engine implements it.</dd>
       </div>
       <div class="standard-cell">
         <dt>This site's token</dt>

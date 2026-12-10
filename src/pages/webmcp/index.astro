@@ -3,7 +3,7 @@ import Layout from '../../layouts/Layout.astro';
 import WebmcpHero from '../../components/webmcp/WebmcpHero.astro';
 import WebmcpBody from '../../components/webmcp/WebmcpBody.astro';
 import { createTools } from '../../lib/webmcp-tools.mjs';
-import { WEBMCP_TOOL_NOTES, WEBMCP_VERIFIED, ORIGIN_TRIAL_EXPIRY } from '../../data/webmcp-catalog.mjs';
+import { WEBMCP_TOOL_NOTES, WEBMCP_VERIFIED, ORIGIN_TRIAL_EXPIRY, ORIGIN_TRIAL_RANGE } from '../../data/webmcp-catalog.mjs';
 import { formatVerifiedLabel } from '../../data/sitemap-lastmod.mjs';
 import { buildToolSnippet } from '../../lib/webmcp-snippet.mjs';
 import { markdownSiblingFor } from '../../lib/markdown-negotiation.mjs';
@@ -98,6 +98,7 @@ const description =
 const canonical = new URL(Astro.url.pathname, Astro.site).toString();
 const personId = `${new URL('/', Astro.site).toString()}#person`;
 const expiryLabel = formatVerifiedLabel(ORIGIN_TRIAL_EXPIRY);
+const trialReadLabel = formatVerifiedLabel(ORIGIN_TRIAL_RANGE.read);
 
 const verifiedLabel = formatVerifiedLabel(WEBMCP_VERIFIED.iso);
 
@@ -144,7 +145,7 @@ const breadcrumbs = [
   markdownAlternate={markdownUrl}
 >
   <WebmcpHero />
-  <WebmcpBody catalog={catalog} expiryLabel={expiryLabel} verifiedLabel={verifiedLabel} />
+  <WebmcpBody catalog={catalog} expiryLabel={expiryLabel} trialReadLabel={trialReadLabel} verifiedLabel={verifiedLabel} />
 
   <script>
     // hazard: ship every control disabled; if the script fails, no control looks live and does nothing.
