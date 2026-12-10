@@ -35,11 +35,18 @@ export interface AuditActivityOptions {
   budgetMs?: number;
 }
 
-function engineOptions(options: AuditActivityOptions) {
-  return options.budgetMs === undefined ? {} : { policy: { totalBudgetMs: options.budgetMs } };
+function engineOptions(options: AuditActivityOptions, signal: AbortSignal) {
+  return options.budgetMs === undefined
+    ? { signal }
+    : { signal, policy: { totalBudgetMs: options.budgetMs } };
 }
 
-function asBlockedFailure(err: unknown): never {
+function throwIfCancelled(signal: AbortSignal): void {
+  if (signal.aborted) throw signal.reason;
+}
+
+function asBlockedFailure(err: unknown, signal: AbortSignal): never {
+  throwIfCancelled(signal);
   if (err instanceof BlockedTargetError) {
     throw ApplicationFailure.nonRetryable(`refused to audit ${err.url}: ${err.reason}`, 'BlockedTarget');
   }
@@ -64,13 +71,15 @@ export async function auditSiteFast(
   input: string,
   options: AuditActivityOptions = {},
 ): Promise<AuditResult> {
+  const signal = Context.current().cancellationSignal;
   return withHeartbeat(`fast audit of ${input}`, async () => {
     try {
-      const audit = await runFastAudit(input, engineOptions(options));
+      const audit = await runFastAudit(input, engineOptions(options, signal));
+      throwIfCancelled(signal);
       logAudit('auditSiteFast', audit, 'fast');
       return audit;
     } catch (err) {
-      return asBlockedFailure(err);
+      return asBlockedFailure(err, signal);
     }
   });
 }
@@ -83,16 +92,18 @@ export async function auditSiteFetchChecks(
   input: string,
   options: FetchChecksOptions,
 ): Promise<FetchChecksOutcome> {
+  const signal = Context.current().cancellationSignal;
   return withHeartbeat(`fetch checks for ${input}`, async () => {
     try {
       const outcome = await runFetchChecks(input, {
-        ...engineOptions(options),
+        ...engineOptions(options, signal),
         maxPages: options.maxPages,
       });
+      throwIfCancelled(signal);
       logAudit('auditSiteFetchChecks', outcome.result, 'fetch-pass');
       return outcome;
     } catch (err) {
-      return asBlockedFailure(err);
+      return asBlockedFailure(err, signal);
     }
   });
 }
