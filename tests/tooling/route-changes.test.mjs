@@ -348,3 +348,25 @@ test('the Steward fixtures README is a Steward change that the selection script 
   assert.equal(routed.steward, 'true');
   assert.equal(routed.steward_tests, 'select');
 });
+
+test('a push that reaches Steward only through the comment rule runs the Steward typecheck and lint, not the full suite', () => {
+  for (const file of ['lint/comment-allow-list.mjs', 'eslint.config.mjs']) {
+    const { dir, git, commit } = pushRepo();
+    const before = git('rev-parse', 'HEAD');
+    commit(file, 'a lint change');
+    const out = routePush(dir, before);
+    assert.equal(out.steward, 'true', file);
+    assert.equal(out.steward_tests, 'select', file);
+    assert.equal(out.consultant, 'true', file);
+  }
+});
+
+test('a push with a lint file and another Steward reason still runs the full Steward suite', () => {
+  for (const other of ['agents/steward/src/lib/findings.ts', 'src/content/writing/post.md']) {
+    const { dir, git, commit } = pushRepo();
+    const before = git('rev-parse', 'HEAD');
+    commit('lint/comment-allow-list.mjs', 'a lint change');
+    commit(other, 'another change');
+    assert.equal(routePush(dir, before).steward_tests, FULL, other);
+  }
+});

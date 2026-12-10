@@ -64,6 +64,10 @@ steward_wide=false
 steward_site=false
 # Set by any Steward file outside the console; it hands the choice to the selection script.
 steward_nonconsole=false
+# Set by every rule that reaches Steward except the comment rule's row. On a push,
+# a change that reaches Steward only through `lint/*` or `eslint.config.mjs` keeps
+# the selection, which names no test for them, so only the typecheck and lint run.
+steward_beyond_lint=false
 full=false
 if [ "$event_name" != "pull_request" ]; then
   site=true
@@ -107,6 +111,7 @@ if [ "$full" = false ]; then
     case "$file" in
       agents/steward/*)
         steward=true
+        steward_beyond_lint=true
         case "$file" in
           agents/steward/src/console/*|agents/steward/tests/console/*) ;;
           *) steward_nonconsole=true ;;
@@ -123,10 +128,10 @@ if [ "$full" = false ]; then
       *)
         site=true
         case "$file" in
-          src/content/*|src/data/*) steward=true; steward_site=true ;;
+          src/content/*|src/data/*) steward=true; steward_site=true; steward_beyond_lint=true ;;
           # Steward holds a copy of the fix log's rules; RULE_COPY_READERS in select-steward-tests.mjs.
-          src/content.config.ts|scripts/fix-log-entries.mjs|scripts/lib/fix-metadata.mjs) steward=true; steward_site=true ;;
-          package.json|package-lock.json|.github/workflows/ci.yml|scripts/route-changes.sh|scripts/select-steward-tests.mjs) steward=true; steward_wide=true ;;
+          src/content.config.ts|scripts/fix-log-entries.mjs|scripts/lib/fix-metadata.mjs) steward=true; steward_site=true; steward_beyond_lint=true ;;
+          package.json|package-lock.json|.github/workflows/ci.yml|scripts/route-changes.sh|scripts/select-steward-tests.mjs) steward=true; steward_wide=true; steward_beyond_lint=true ;;
           # The comment rule and its configs: Steward and the consultant lint with them; no Steward test reads them.
           lint/*|eslint.config.mjs) steward=true; steward_site=true; consultant=true ;;
         esac
@@ -143,7 +148,7 @@ if [ "$full" = false ]; then
   done < "$scratch/changed.txt"
   if [ "$event_name" != pull_request ]; then
     browser=false
-    [ "$steward" = false ] || steward_wide=true
+    [ "$steward_beyond_lint" = false ] || steward_wide=true
   fi
   echo "Changed files: $(wc -l < "$scratch/changed.txt")"
 fi

@@ -57,6 +57,8 @@ name: CI (tests & typecheck)
 #                                                        (SITE_READERS in the selection script)
 #   lint/**, eslint.config.mjs                           nothing: the typecheck and the comment lint
 #                                                        are the check
+#                                                        (on a push too, unless another file
+#                                                        reaches Steward)
 #   agents/steward/reviews/_scorecard/**                 nothing: no test reads the scorecard
 #                                                        archive from disk (UNREAD_FOLDERS). The
 #                                                        nightly scorecard PR, this and
