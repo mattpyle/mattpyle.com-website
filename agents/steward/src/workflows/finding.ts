@@ -42,7 +42,7 @@ import { isArgusRunId, type LookResolvedBy } from '../lib/finding-look.js';
 import { SLOW_INTERVAL, slowPhaseFor } from '../lib/retry-phases.js';
 import { fixAttemptWorkflow, type FixAttemptResult } from './fix-attempt.js';
 import { fixFindingWorkflow } from './fix-finding.js';
-import { releaseSlotSignal, slotGrantSignal } from './fix-dispatch.js';
+import { releaseSlotSignal, slotGrantSignal, widenSlotSignal } from './fix-dispatch.js';
 import { verifyFindingWorkflow } from './verify-finding.js';
 
 const QUEUE_FINDINGS = 'steward-findings';
@@ -81,6 +81,8 @@ export const FIX_LOG_NO_CONFIRM_PATCH = 'fix-log-no-confirm';
 export const FIX_CHILD_PATCH = 'fix-child';
 
 export const FIX_RECUT_CAP_PATCH = 'recut-cap';
+
+export const FIX_SLOT_WIDEN_PATCH = 'fix-slot-widen';
 
 export const RECUT_LIMIT = 2;
 
@@ -1330,7 +1332,7 @@ async function lifecycle(
   };
   const workflowId = wf.workflowInfo().workflowId;
 
-  const takeSlot = async (ticket: number): Promise<void> => {
+  const takeSlot = async (ticket: number, extraPaths: string[]): Promise<void> => {
     slot.ticket = ticket;
     slot.granted = false;
     slot.active = true;
@@ -1343,6 +1345,7 @@ async function lifecycle(
       workflowId,
       ticket,
       at: nowIso(),
+      ...(extraPaths.length > 0 ? { extraPaths } : {}),
     };
     const requested = await durable(() => writing.requestFixSlot(request));
     state.slotPaths = requested.paths;
@@ -1351,6 +1354,21 @@ async function lifecycle(
     while (!(await wf.condition(() => slot.granted, SLOT_RESEND))) {
       const again = await durable(() => writing.requestFixSlot({ ...request, at: nowIso() }));
       if (!again.dispatched) return;
+    }
+  };
+
+  const widenSlot = async (files: string[]): Promise<void> => {
+    if (!slot.active || !slot.dispatched || !wf.patched(FIX_SLOT_WIDEN_PATCH)) return;
+    const held = state.slotPaths ?? [];
+    if (files.every((path) => held.includes(path))) return;
+    try {
+      await wf
+        .getExternalWorkflowHandle(dispatchWorkflowId(input.site))
+        .signal(widenSlotSignal, { workflowId, ticket: slot.ticket, paths: files });
+      state.slotPaths = [...new Set([...held, ...files])].sort();
+    } catch (err) {
+      if (wf.isCancellation(err)) throw err;
+      wf.log.warn('the slot widen did not reach the dispatcher', { key: input.key, error: describeError(err) });
     }
   };
 
@@ -1956,6 +1974,7 @@ async function lifecycle(
     let recutFrom: string | null = null;
     let recutPrs: string[] = [];
     let recutNumber = 0;
+    let recutFiles: string[] = [];
     const unanswered: number[] = [];
     let bounds = 0;
     let reopen = false;
@@ -1990,7 +2009,8 @@ async function lifecycle(
       let child: FixChildEnding | null = null;
       try {
         if (dispatched) {
-          await takeSlot(fixAttempts);
+          await takeSlot(fixAttempts, recutFiles);
+          recutFiles = [];
           state.step = 'fixing';
         }
         if (wf.patched(FIX_CHILD_PATCH)) {
@@ -2094,6 +2114,7 @@ async function lifecycle(
           }
         }
         prUrl = child.prUrl;
+        await widenSlot(child.files);
         takenPrs.push(prUrl);
         state.prUrl = prUrl;
         const earlier =
@@ -2236,6 +2257,7 @@ async function lifecycle(
         recut = true;
         if (child) {
           recutFrom = prUrl;
+          recutFiles = child.kind === 'pull-request' ? child.files : [];
           recutPrs.push(prUrl);
           recutNumber = recutPrs.length;
         }
@@ -2384,7 +2406,7 @@ function failedChecksLine(checks: { n: number; url: string | string[]; kind: str
 }
 
 export type FixChildEnding =
-  | { kind: 'pull-request'; prUrl: string; branch: string | null; summary: string }
+  | { kind: 'pull-request'; prUrl: string; branch: string | null; files: string[]; summary: string }
   | { kind: 'park'; parkKind: FixParkKind; reason: string; summary: string };
 
 export function fixChildEnding(result: FixAttemptResult): FixChildEnding {
@@ -2401,7 +2423,7 @@ export function fixChildEnding(result: FixAttemptResult): FixChildEnding {
       if (!prUrl) {
         return { kind: 'park', parkKind: 'fix-failed', reason: 'The fix answered pull-request with no pull request.', summary: 'pull-request with no URL' };
       }
-      return { kind: 'pull-request', prUrl, branch, summary: `pull-request${on}: ${prUrl}` };
+      return { kind: 'pull-request', prUrl, branch, files: result.work?.outcome.kind === 'branch' ? result.work.outcome.files : [], summary: `pull-request${on}: ${prUrl}` };
     case 'checks-failed':
       return park('fix-checks-failed');
     case 'refused':

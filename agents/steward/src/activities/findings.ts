@@ -1388,6 +1388,7 @@ export interface RequestFixSlotInput {
   workflowId: string;
   ticket: number;
   at: string;
+  extraPaths?: string[];
 }
 
 export interface FixSlotRequested {
@@ -1407,8 +1408,9 @@ export async function sendSlotRequest(client: Client, site: string, request: Slo
 
 export async function requestFixSlot(input: RequestFixSlotInput): Promise<FixSlotRequested> {
   const finding = await readFinding(input.repo, input.findingPath);
-  const paths = causePaths(parseFindingBody(finding.text).cause);
-  if (paths.length === 0) return { paths, dispatched: false };
+  const named = causePaths(parseFindingBody(finding.text).cause);
+  if (named.length === 0) return { paths: named, dispatched: false };
+  const paths = [...new Set([...named, ...(input.extraPaths ?? [])])].sort();
   await sendSlotRequest(Context.current().client, input.site, {
     workflowId: input.workflowId,
     key: input.key,

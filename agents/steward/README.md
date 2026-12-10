@@ -118,7 +118,11 @@ that's the property being dogfooded here, on a low-stakes, real target.
   `findingWorkflow` sends it the repository paths its finding's cause names and parks at
   `waiting-slot`. A fix that names a path an in-flight fix names waits until that fix is live, so
   its PR is cut from the new `master`; fixes that share no path run side by side. Every exit from
-  the fix loop releases the slot. A `slot-widen` signal adds paths to a held slot, matched on the run and its
+  the fix loop releases the slot. When a fix child returns a pull request, the run sends the dispatcher one
+  `slot-widen` with the files the fix changed, before it records the fix, so a later fix that names one of those
+  files waits until this one is live (`fix-slot-widen`; a run that sees only files its slot already holds sends
+  nothing). A re-cut after a conflict asks for its slot with the closed pull request's files beside its cause
+  paths (`extraPaths`); a finding whose cause names no path stays undispatched. A `slot-widen` signal adds paths to a held slot, matched on the run and its
   ticket; a widen for no held slot is ignored and never makes an entry. A widen issues no command and frees no
   waiter, and a widen onto a path another holder holds is kept and recorded on both entries as `sharedWith`,
   because revoking a grant would stop an agent run. Nothing recovers a lost widen: the slot keeps its cause paths,

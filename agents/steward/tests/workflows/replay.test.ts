@@ -616,6 +616,9 @@ test('a proof fix attempt from before the base check replays straight to Work', 
 const fixLockReplays = [
   { file: 'fix-attempt-recut-before-pr.bin', what: 'a fix attempt that cut again before any pull request replays its second base check and Work' },
   { file: 'fix-dispatch-widen.bin', what: 'a dispatcher whose holder widened its slot holds a later waiter until the release' },
+  { file: 'finding-child-started-pre.bin', what: 'a finding run with its fix child started, from before the slot widen, replays to the child' },
+  { file: 'finding-slot-widen-crossing.bin', what: 'a finding run whose child ended after the deploy widens its slot once, then writes the fix' },
+  { file: 'finding-slot-widen-recut-crossing.bin', what: 'a finding run re-cut across the deploy replays attempt one without the widen and records it on attempt two' },
 ];
 
 for (const { file, what } of fixLockReplays) {
