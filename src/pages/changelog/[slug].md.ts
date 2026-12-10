@@ -2,6 +2,7 @@ import type { APIRoute } from 'astro';
 import { getCollection } from 'astro:content';
 import { formatLogLine } from '../../lib/agent-surfaces.mjs';
 import { withPublicImages } from '../../lib/content-image-urls';
+import { modifiedInstant } from '../../lib/entry-dates.mjs';
 import { showDrafts } from '../../lib/show-drafts';
 
 export const prerender = false;
@@ -37,7 +38,7 @@ export const GET: APIRoute = async ({ params, site, request }) => {
     `author: ${yamlString(AUTHOR)}`,
     `datePublished: ${(publishedAt ?? date).toISOString()}`,
     `dateShipped: ${date.toISOString()}`,
-    ...(revisedOn ? [`dateModified: ${revisedOn.toISOString()}`] : []),
+    ...(revisedOn ? [`dateModified: ${modifiedInstant(revisedOn, publishedAt ?? date).toISOString()}`] : []),
     `description: ${yamlString(summary)}`,
     `type: ${yamlString(type)}`,
     `significance: ${yamlString(significance)}`,

@@ -1,6 +1,7 @@
 ﻿import { methodsClause } from '../src/lib/a2a-methods.mjs';
 import { countWord, joinAnd } from '../src/lib/count-words.mjs';
 import { readSkills } from '../src/lib/agent-skills.mjs';
+import { modifiedInstant } from '../src/lib/entry-dates.mjs';
 import { createTools } from '../src/lib/webmcp-tools.mjs';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
@@ -55,7 +56,14 @@ export function buildDigest(base = SITE_ORIGIN, contentDir = CONTENT) {
       url: `${base}/writing/${slug}/`,
       markdownUrl: `${base}/writing/${slug}.md`,
       date: isoDate(data.date, `writing/${slug} date`),
-      ...(data.updated ? { updated: isoDate(data.updated, `writing/${slug} updated`) } : {}),
+      ...(data.updated
+        ? {
+            updated: modifiedInstant(
+              new Date(isoDate(data.updated, `writing/${slug} updated`)),
+              new Date(isoDate(data.date, `writing/${slug} date`)),
+            ).toISOString(),
+          }
+        : {}),
       tags: data.tags ?? [],
       description: requireString(data.description, `writing/${slug} description`),
     }))

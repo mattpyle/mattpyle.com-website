@@ -3,6 +3,7 @@ import { getCollection } from 'astro:content';
 import { formatLogLine } from '../../lib/agent-surfaces.mjs';
 import { withPublicImages } from '../../lib/content-image-urls';
 import { showDrafts } from '../../lib/show-drafts';
+import { modifiedInstant } from '../../lib/entry-dates.mjs';
 import { rewriteVideoTags } from '../../lib/video-embed.mjs';
 
 export const prerender = false;
@@ -36,7 +37,7 @@ export const GET: APIRoute = async ({ params, site, request }) => {
     `title: ${yamlString(title)}`,
     `author: ${yamlString(AUTHOR)}`,
     `datePublished: ${date.toISOString()}`,
-    ...(updated ? [`dateModified: ${updated.toISOString()}`] : []),
+    ...(updated ? [`dateModified: ${modifiedInstant(updated, date).toISOString()}`] : []),
     `description: ${yamlString(description)}`,
     ...(tags.length > 0 ? [`tags: ${yamlList(tags)}`] : []),
     `canonical: ${canonicalUrl}`,
