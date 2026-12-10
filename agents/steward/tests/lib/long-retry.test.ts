@@ -24,6 +24,7 @@ interface Attempt {
   at: number;
   throws?: unknown;
   aborted?: boolean;
+  details?: Partial<Record<'notFound' | 'cancelRequested' | 'paused' | 'timedOut' | 'workerShutdown' | 'reset', boolean>>;
   retryPolicy?: { maximumAttempts?: number; nonRetryableErrorTypes?: string[] };
 }
 
@@ -41,6 +42,7 @@ function harness(gauge?: LastFailureGauge) {
         retryPolicy: a.retryPolicy,
       },
       cancellationSignal: { aborted: a.aborted ?? false },
+      cancellationDetails: a.details,
     };
     const inbound = factory(ctx as never).inbound!;
     const next = async () => {
@@ -203,4 +205,43 @@ test('every activity that answers "not yet" is a listed wait, and every listed w
   assert.deepEqual([...answering, 'watchFinding'].sort(), [...WAIT_ACTIVITY_TYPES].sort());
   const registered = new Set(hostedRegistry().flatMap((queue) => Object.keys(queue.activities)));
   for (const type of WAIT_ACTIVITY_TYPES) assert.ok(registered.has(type), `${type} is not a hosted activity`);
+});
+
+const localTimeout = { timedOut: true, notFound: true };
+
+test('a timed-out activity that honours its signal is counted', async (t) => {
+  mock.timers.enable({ apis: ['Date'], now: T0 + 999 });
+  t.after(() => mock.timers.reset());
+  const g = fakeGauge();
+  const h = harness(g.gauge);
+  const error = new CancelledFailure('TIMED_OUT');
+  assert.equal((await h.run({ type: 'auditSiteFast', at: 0, attempt: 1, throws: error, aborted: true, details: localTimeout })).error, error);
+  await h.run({ type: 'auditSiteFast', at: 0, attempt: 1, throws: new Error('fetch aborted'), aborted: true, details: localTimeout });
+  const fast = { value: T0 / 1000, labels: { activity_type: 'auditSiteFast', kind: 'call' } };
+  assert.deepEqual(g.writes, [fast, fast]);
+});
+
+test('an activity that finishes after its timeout is counted and its result passes through', async (t) => {
+  mock.timers.enable({ apis: ['Date'], now: T0 + 999 });
+  t.after(() => mock.timers.reset());
+  const g = fakeGauge();
+  const h = harness(g.gauge);
+  assert.equal((await h.run({ type: 'auditSiteFetchChecks', at: 0, attempt: 1, aborted: true, details: localTimeout })).result, 'result');
+  assert.deepEqual(g.writes, [{ value: T0 / 1000, labels: { activity_type: 'auditSiteFetchChecks', kind: 'call' } }]);
+});
+
+test('a requested cancel, a closed workflow and a worker shutdown write nothing', async () => {
+  const g = fakeGauge();
+  const h = harness(g.gauge);
+  const unwritten: Attempt[] = [
+    { at: 0, throws: new CancelledFailure('CANCELLED'), aborted: true, details: { cancelRequested: true } },
+    { at: 0, throws: new CancelledFailure('NOT_FOUND'), aborted: true, details: { notFound: true } },
+    { at: 0, throws: new CancelledFailure('WORKER_SHUTDOWN'), aborted: true, details: { workerShutdown: true } },
+    { at: 0, throws: new CancelledFailure('WORKER_SHUTDOWN'), aborted: true, details: {} },
+    { at: 0, aborted: true, details: { cancelRequested: true } },
+    { at: 0, aborted: true, details: { notFound: true } },
+    { at: 0, aborted: true, details: { workerShutdown: true } },
+  ];
+  for (const attempt of unwritten) await h.run({ ...attempt, type: 'auditSiteFast', attempt: 1 });
+  assert.deepEqual(g.writes, []);
 });

@@ -27,8 +27,12 @@ export const WAIT_ACTIVITY_TYPES: ReadonlySet<string> = new Set([
 
 export type LastFailureGauge = Pick<MetricGauge, 'set'>;
 
+function timedOut(ctx: Context): boolean {
+  return ctx.cancellationSignal.aborted && ctx.cancellationDetails?.timedOut === true;
+}
+
 function isCounted(ctx: Context, error: unknown): boolean {
-  if (error instanceof CancelledFailure || ctx.cancellationSignal.aborted) return false;
+  if (error instanceof CancelledFailure || ctx.cancellationSignal.aborted) return timedOut(ctx);
   if (error instanceof ApplicationFailure) {
     if (NOT_YET_FAILURE_TYPES.has(error.type ?? '')) return false;
     if (error.category === ApplicationFailureCategory.BENIGN) return false;
@@ -56,7 +60,9 @@ export function longRetryAlarm(lastFailure?: LastFailureGauge): ActivityIntercep
         next: Next<ActivityInboundCallsInterceptor, 'execute'>,
       ): Promise<unknown> {
         try {
-          return await next(input);
+          const result = await next(input);
+          if (timedOut(ctx)) recordFailure(ctx);
+          return result;
         } catch (error) {
           if (isCounted(ctx, error)) recordFailure(ctx);
           throw error;

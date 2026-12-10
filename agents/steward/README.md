@@ -216,7 +216,7 @@ At start, the hosted worker loads its role's file through `workflowBundle: { cod
 
 ### The last-failure gauge
 
-In its default role the hosted worker records the time of each activity type's last counted failure in the gauge `steward_activity_last_failure_timestamp_seconds` (labels `activity_type` and `kind`), when SDK metrics are configured. A Grafana rule on that series is the alarm for an activity that keeps failing. A success, a cancellation, a benign failure and a polling wait's "not yet" write nothing. `src/lib/long-retry.ts` holds the rules; the ready line's `longRetryAlarm` field names the queues that carry the interceptor.
+In its default role the hosted worker records the time of each activity type's last counted failure in the gauge `steward_activity_last_failure_timestamp_seconds` (labels `activity_type` and `kind`), when SDK metrics are configured. A Grafana rule on that series is the alarm for an activity that keeps failing. A success, a requested cancel, a closed workflow, a worker shutdown, a benign failure and a polling wait's "not yet" write nothing. An attempt the worker times out counts, whether the activity throws on the cancel or finishes late; one that the server times out first reaches the activity as "not found" and does not count. The public role carries no interceptor, so an activity it runs never counts. `src/lib/long-retry.ts` holds the rules; the ready line's `longRetryAlarm` field names the queues that carry the interceptor.
 
 ### The public-audit role
 
