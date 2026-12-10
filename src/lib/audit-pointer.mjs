@@ -21,17 +21,18 @@ async function pipeline(store, fetchImpl, commands) {
   return body;
 }
 
+export const ACTIVITY_ID_POINTERS_GONE_BY = '2027-03-09';
+
 /**
- * @param {{ origin: string, activityId?: string, report?: unknown, env?: Record<string, string | undefined>, fetchImpl?: typeof fetch }} input
+ * @param {{ origin: string, report: unknown, env?: Record<string, string | undefined>, fetchImpl?: typeof fetch }} input
  * @returns {Promise<{ ok: boolean, reason?: string }>}
  */
-export async function writePointer({ origin, activityId, report, env = process.env, fetchImpl = fetch }) {
+export async function writePointer({ origin, report, env = process.env, fetchImpl = fetch }) {
   const store = readStoreConfig(env);
   if (!store) return { ok: false, reason: 'no-store' };
-  const envelope = activityId ? { v: 1, activityId } : { v: 1, report };
   try {
     await pipeline(store, fetchImpl, [
-      ['SET', pointerKeyFor(origin), JSON.stringify(envelope), 'EX', String(POINTER_TTL_SECONDS)],
+      ['SET', pointerKeyFor(origin), JSON.stringify({ v: 1, report }), 'EX', String(POINTER_TTL_SECONDS)],
     ]);
     return { ok: true };
   } catch (error) {
@@ -39,18 +40,12 @@ export async function writePointer({ origin, activityId, report, env = process.e
   }
 }
 
-const ACTIVITY_PATHS = ['standalone', 'standalone-shared'];
-
 /**
- * @param {{ runKey: string, audit: { tool?: { path?: unknown, activityId?: unknown } }, env?: Record<string, string | undefined> }} input
+ * @param {{ runKey: string, audit: unknown, env?: Record<string, string | undefined>, fetchImpl?: typeof fetch }} input
  * @returns {Promise<{ ok: boolean, reason?: string }>}
  */
-export function writeRunPointer({ runKey, audit, env = process.env }) {
-  const activityId = audit.tool?.activityId;
-  const onActivity = typeof activityId === 'string' && activityId !== '' && ACTIVITY_PATHS.includes(String(audit.tool?.path));
-  return onActivity
-    ? writePointer({ origin: runKey, activityId, env })
-    : writePointer({ origin: runKey, report: audit, env });
+export function writeRunPointer({ runKey, audit, env = process.env, fetchImpl = fetch }) {
+  return writePointer({ origin: runKey, report: audit, env, fetchImpl });
 }
 
 /**

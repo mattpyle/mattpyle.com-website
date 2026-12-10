@@ -10,7 +10,14 @@ import { fixtureAudit } from '../src/lib/audit-fixture.mjs';
 import { wireRunningState } from '../src/lib/audit-running-state.mjs';
 import { auditMarkdownDocument } from '../src/lib/audit-markdown.mjs';
 import { hasCuratedSibling } from '../src/lib/markdown-negotiation.mjs';
-import { pointerKeyFor, readPointer, writePointer } from '../src/lib/audit-pointer.mjs';
+import {
+  ACTIVITY_ID_POINTERS_GONE_BY,
+  POINTER_TTL_SECONDS,
+  pointerKeyFor,
+  readPointer,
+  writePointer,
+  writeRunPointer,
+} from '../src/lib/audit-pointer.mjs';
 import {
   GROUPS,
   classifyRunFailure,
@@ -409,28 +416,45 @@ test('both envelope shapes read back as what they carry', async () => {
   assert.deepEqual(byValue, { report: { target: { origin: 'https://example.org' } } });
 });
 
-test('the pointer is written under one key per origin, with the 90-day retention', async () => {
+test('the pointer is written under one key per origin, with the report and the 90-day life', async () => {
   let sent;
   const capture = async (_url, init) => {
     sent = JSON.parse(init.body);
     return new Response('[{"result":"OK"}]', { status: 200 });
   };
-  const written = await writePointer({
-    origin: 'https://example.org',
-    activityId: 'audit:https://example.org:2026-09-05T13',
-    env: STORE_ENV,
-    fetchImpl: capture,
-  });
+  const report = { target: { origin: 'https://example.org' } };
+  const written = await writePointer({ origin: 'https://example.org', report, env: STORE_ENV, fetchImpl: capture });
   assert.equal(written.ok, true);
   assert.deepEqual(sent, [
-    [
-      'SET',
-      pointerKeyFor('https://example.org'),
-      JSON.stringify({ v: 1, activityId: 'audit:https://example.org:2026-09-05T13' }),
-      'EX',
-      String(90 * 24 * 60 * 60),
-    ],
+    ['SET', pointerKeyFor('https://example.org'), JSON.stringify({ v: 1, report }), 'EX', String(90 * 24 * 60 * 60)],
   ]);
+});
+
+test('a report of a real run’s size round-trips through the pointer write and read', async () => {
+  const values = new Map();
+  const store = async (_url, init) => {
+    const answers = JSON.parse(init.body).map(([name, key, value]) => {
+      if (name === 'SET') values.set(key, value);
+      return { result: name === 'SET' ? 'OK' : (values.get(key) ?? null) };
+    });
+    return new Response(JSON.stringify(answers), { status: 200 });
+  };
+  const report = {
+    target: { origin: 'https://example.org' },
+    tool: { path: 'standalone', activityId: 'audit:https://example.org:2026-12-09T21' },
+    checks: Array.from({ length: 15 }, (_, index) => ({ id: `check-${index}`, observed: 'x'.repeat(830) })),
+  };
+  const bytes = Buffer.byteLength(JSON.stringify({ v: 1, report }));
+  assert.ok(bytes >= 13_000, `the envelope is ${bytes} bytes, at least the 12.8 KB measured on a real run`);
+
+  await writeRunPointer({ runKey: 'https://example.org', audit: report, env: STORE_ENV, fetchImpl: store });
+  assert.deepEqual(await readPointer({ origin: 'https://example.org', env: STORE_ENV, fetchImpl: store }), { report });
+});
+
+test('pointers that hold only an activity id are gone one pointer life after the last was written', () => {
+  const lastWritten = Date.parse('2026-12-09T00:00:00.000Z');
+  const goneBy = new Date(lastWritten + POINTER_TTL_SECONDS * 1000).toISOString().slice(0, 10);
+  assert.equal(ACTIVITY_ID_POINTERS_GONE_BY, goneBy);
 });
 
 test('a write that fails is reported and never thrown', async () => {

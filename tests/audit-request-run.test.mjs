@@ -262,23 +262,19 @@ function runOn(path, activityId) {
   return { ...audit, tool: { ...audit.tool, path, ...(activityId ? { activityId } : {}) } };
 }
 
-test('a run on a standalone activity, started or attached while it ran, stores the runner’s activity id byte for byte', async () => {
+test('every run path stores the whole report, so a page view never reads a result from Temporal', async () => {
   const id = `audit:${TARGET}/docs:2026-12-09T10`;
-  const written = await writeRunPointer({ runKey: `${TARGET}/docs`, audit: runOn('standalone', id), env: process.env });
-  assert.deepEqual(written, { ok: true });
-  assert.deepEqual(storedEnvelope(edges.storeCalls), { key: `audit:last:${TARGET}/docs`, envelope: { v: 1, activityId: id } });
-});
-
-test('a run that read back the hour’s already-completed activity stores that activity’s id, not one rebuilt from the clock', async () => {
-  const id = `audit:${TARGET}:2026-12-09T09`;
-  await writeRunPointer({ runKey: TARGET, audit: runOn('standalone-shared', id), env: process.env });
-  assert.deepEqual(storedEnvelope(edges.storeCalls).envelope, { v: 1, activityId: id });
-});
-
-test('a run in the function, or on an activity path with no id, stores the whole report', async () => {
-  for (const audit of [runOn('function'), runOn('standalone')]) {
+  for (const audit of [runOn('standalone', id), runOn('standalone-shared', id), runOn('function'), runOn('standalone')]) {
     edges.storeCalls = [];
-    await writeRunPointer({ runKey: TARGET, audit, env: process.env });
-    assert.deepEqual(storedEnvelope(edges.storeCalls).envelope, { v: 1, report: audit });
+    const written = await writeRunPointer({ runKey: `${TARGET}/docs`, audit, env: process.env });
+    assert.deepEqual(written, { ok: true });
+    assert.deepEqual(storedEnvelope(edges.storeCalls), { key: `audit:last:${TARGET}/docs`, envelope: { v: 1, report: audit } });
   }
+});
+
+test('a stored report keeps the activity id the run was started with, byte for byte', async () => {
+  const id = `audit:${TARGET}:2026-12-09T09`;
+  edges.storeCalls = [];
+  await writeRunPointer({ runKey: TARGET, audit: runOn('standalone-shared', id), env: process.env });
+  assert.equal(storedEnvelope(edges.storeCalls).envelope.report.tool.activityId, id);
 });
