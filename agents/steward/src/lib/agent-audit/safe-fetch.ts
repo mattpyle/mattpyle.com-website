@@ -174,6 +174,20 @@ export class SafeFetcher {
     if (this.signal?.aborted) throw this.signal.reason;
   }
 
+  private untilStopped<T>(work: Promise<T>): Promise<T> {
+    const signal = this.signal;
+    if (!signal) return work;
+    return new Promise<T>((resolve, reject) => {
+      const stop = () => reject(signal.reason);
+      if (signal.aborted) {
+        stop();
+        return;
+      }
+      signal.addEventListener('abort', stop, { once: true });
+      work.then(resolve, reject).finally(() => signal.removeEventListener('abort', stop));
+    });
+  }
+
   remainingMs(): number {
     return Math.max(0, this.deadline - Date.now());
   }
@@ -197,7 +211,7 @@ export class SafeFetcher {
       this.throwIfStopped();
       const remaining = this.remainingMs();
       if (remaining <= 0) throw new BudgetExhaustedError(current.href);
-      const pinned = await vetAndResolve(current, this.policy);
+      const pinned = await this.untilStopped(vetAndResolve(current, this.policy));
       this.throwIfStopped();
 
       const controller = new AbortController();

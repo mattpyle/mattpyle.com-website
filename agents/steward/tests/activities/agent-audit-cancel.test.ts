@@ -103,6 +103,7 @@ function holdDns(t: TestContext, address = '127.0.0.1'): { calls: () => number; 
   const called = new Promise<void>((resolve) => {
     signalCalled = resolve;
   });
+  t.after(() => release());
   t.mock.method(dns, 'lookup', async () => {
     count++;
     signalCalled();
@@ -127,6 +128,21 @@ for (const engine of engines) {
     await settle();
     assert.deepEqual(target.requests, []);
     assert.equal(lookup.calls(), 1);
+  });
+}
+
+for (const engine of engines) {
+  test(`${engine.name}: an abort during an address lookup that never returns ends the audit at once`, async (t) => {
+    const target = await stallingTarget(t, (res) => res.end('ok'));
+    const lookup = holdDns(t);
+    const controller = new AbortController();
+    const running = engine.run(target.origin, controller.signal);
+    await lookup.called;
+    const reason = new CancelledFailure('CANCELLED');
+    controller.abort(reason);
+
+    await assert.rejects(running, (err) => err === reason);
+    assert.deepEqual(target.requests, []);
   });
 }
 
