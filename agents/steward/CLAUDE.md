@@ -88,7 +88,3 @@ Run it with `npm test -w @mattpyle/steward`. Typecheck Steward with `npx tsc --n
 Run a verb from the repository root with `npm run steward -w @mattpyle/steward -- <verb>`. `steward <verb> --help` prints its real options. When a command fails silently, run `npx tsx src/cli.ts <verb>` from `agents/steward` instead: the npm and shim wrappers can swallow the CLI's own error.
 
 The `steward finding` verbs reach Temporal through the client and need no local worker. A `reviewPost` run advances only while `steward up` is running.
-
-## Secrets
-
-Never read `agents/steward/.env`, not even masked: a masked read still leaks comment lines and multi-line values. To learn whether a value is set, ask code for a boolean, such as `IS_TEMPORAL_CLOUD` from `src/config.ts`, or ask Matt. The variable names are in `.env.example`.
