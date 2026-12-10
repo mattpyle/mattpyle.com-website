@@ -4,7 +4,24 @@ import {
   AUDIT_FAST_ACTIVITY_TYPE,
   AUDIT_FAST_TASK_QUEUE,
 } from '@mattpyle/steward/agent-audit/deep-contract';
-import { createFastAuditRunner, withPath } from '../src/lib/mcp-fast-standalone.mjs';
+import {
+  ActivityExecutionFailedError,
+  ApplicationFailure,
+  ServiceError,
+  TimeoutFailure,
+} from '@temporalio/client';
+import {
+  ACTIVITY_BUDGET_MS,
+  ACTIVITY_MARGIN_MS,
+  BACKSTOP_MS,
+  FastAuditFailed,
+  MAXIMUM_ATTEMPTS,
+  SCHEDULE_TO_CLOSE_MS,
+  SCHEDULE_TO_START_MS,
+  START_TO_CLOSE_MS,
+  createFastAuditRunner,
+  withPath,
+} from '../src/lib/mcp-fast-standalone.mjs';
 
 const NOW = new Date('2026-09-04T17:42:11.000Z');
 
@@ -32,13 +49,32 @@ function alreadyStarted() {
   return err;
 }
 
+const DEADLINE_EXCEEDED = 4;
+
+function deadlineExceeded() {
+  const grpc = Object.assign(new Error('4 DEADLINE_EXCEEDED: Deadline exceeded'), {
+    code: DEADLINE_EXCEEDED,
+    details: 'Deadline exceeded',
+    metadata: {},
+  });
+  return new ServiceError('Failed to get activity result', { cause: grpc });
+}
+
+function closedWith(cause) {
+  return new ActivityExecutionFailedError('Activity execution failed', cause, HOUR_ID, 'run-1');
+}
+
+function timedOut(timeoutType) {
+  return closedWith(new TimeoutFailure(`activity ${timeoutType} timeout`, undefined, timeoutType));
+}
+
 function runnerWith({ makeClient, clientError, runInFunction, budgetMs = 45_000, suffix = 'aabbccdd', clock } = {}) {
-  const calls = { started: [], handles: [], inFunction: [], logged: [] };
+  const calls = { started: [], handles: [], inFunction: [], logged: [], deadlines: [], stopped: [] };
   let ticks = 0;
   const runner = createFastAuditRunner({
     getClient: async () => {
       if (clientError) throw clientError;
-      return makeClient(calls);
+      return withGrpcDeadline(makeClient(calls), calls);
     },
     runInFunction: async (url, budget) => {
       calls.inFunction.push({ url, budget });
@@ -50,6 +86,42 @@ function runnerWith({ makeClient, clientError, runInFunction, budgetMs = 45_000,
     log: (fields) => calls.logged.push(fields),
   });
   return { runner, calls };
+}
+
+function withGrpcDeadline(client, calls) {
+  let inside = 0;
+  const guard = (handle) =>
+    handle && {
+      ...handle,
+      result: () => {
+        assert.ok(inside > 0, 'every call to Temporal carries the client deadline');
+        return handle.result();
+      },
+      cancel: async () => {
+        calls.stopped.push('cancel');
+      },
+      terminate: async () => {
+        calls.stopped.push('terminate');
+      },
+    };
+  return {
+    withDeadline: async (deadline, fn) => {
+      calls.deadlines.push(deadline);
+      inside++;
+      try {
+        return await fn();
+      } finally {
+        inside--;
+      }
+    },
+    activity: {
+      start: async (type, options) => {
+        assert.ok(inside > 0, 'the start carries the client deadline');
+        return guard(await client.activity.start(type, options));
+      },
+      getHandle: (id) => guard(client.activity.getHandle(id)),
+    },
+  };
 }
 
 function clientReturning(audit) {
@@ -67,7 +139,23 @@ function clientReturning(audit) {
   });
 }
 
-test('a healthy start runs the activity on the fast queue and reports the standalone path', async () => {
+function clientFailingWith(error) {
+  return (calls) => ({
+    activity: {
+      start: async (type, options) => {
+        calls.started.push({ type, options });
+        return {
+          result: async () => {
+            throw error;
+          },
+        };
+      },
+      getHandle: () => assert.fail('a started run is never read back by handle'),
+    },
+  });
+}
+
+test('a healthy start runs one attempt on the fast queue and reports the standalone path', async () => {
   const { runner, calls } = runnerWith({
     makeClient: clientReturning(auditFor('example.com', 'activity')),
   });
@@ -93,10 +181,57 @@ test('a healthy start runs the activity on the fast queue and reports the standa
     'ALLOW_DUPLICATE_FAILED_ONLY',
     'a completed run is shared, a failed one is replaced rather than locking the hour',
   );
-  assert.deepEqual(options.args, ['example.com', { budgetMs: 30_000 }]);
-  assert.equal(options.retry.maximumAttempts, 2, 'every attempt is a billable Action and a visit');
-  assert.equal(options.scheduleToStartTimeout, 8_000);
-  assert.equal(options.startToCloseTimeout, 40_000);
+  assert.deepEqual(options.args, ['example.com', { budgetMs: ACTIVITY_BUDGET_MS }]);
+  assert.equal(options.retry.maximumAttempts, 1, 'a second attempt is a second visit to the target');
+  assert.equal(options.scheduleToStartTimeout, SCHEDULE_TO_START_MS);
+  assert.equal(options.startToCloseTimeout, START_TO_CLOSE_MS);
+  assert.equal(options.scheduleToCloseTimeout, SCHEDULE_TO_CLOSE_MS);
+});
+
+test('the timeouts nest: activity budget and margin, start-to-close, schedule-to-close, backstop, request budget, function limit', async () => {
+  const { register } = await import('tsx/esm/api');
+  register();
+  const { AUDIT_BUDGET_MS, VERCEL_FUNCTION_LIMIT_SECONDS } = await import('../src/lib/fast-audit.mjs');
+  const { readFileSync } = await import('node:fs');
+  const config = readFileSync(new URL('../astro.config.mjs', import.meta.url), 'utf8');
+  const stated = /adapter: vercel\(\{\n(?: {4}.*\n)*? {4}maxDuration: (\d+),\n/.exec(config);
+  assert.ok(stated, 'the Vercel adapter states maxDuration in astro.config.mjs');
+  assert.equal(Number(stated[1]), VERCEL_FUNCTION_LIMIT_SECONDS, 'the code and the config state one limit');
+
+  assert.equal(MAXIMUM_ATTEMPTS, 1);
+  assert.ok(ACTIVITY_BUDGET_MS + ACTIVITY_MARGIN_MS < START_TO_CLOSE_MS);
+  assert.ok(START_TO_CLOSE_MS <= SCHEDULE_TO_CLOSE_MS);
+  assert.ok(SCHEDULE_TO_START_MS < SCHEDULE_TO_CLOSE_MS);
+  assert.ok(SCHEDULE_TO_CLOSE_MS < BACKSTOP_MS);
+  assert.ok(BACKSTOP_MS < AUDIT_BUDGET_MS);
+  assert.ok(AUDIT_BUDGET_MS < VERCEL_FUNCTION_LIMIT_SECONDS * 1000);
+});
+
+test('the backstop is a gRPC deadline on the start and the result, never past the request budget', async () => {
+  const { runner, calls } = runnerWith({
+    makeClient: clientReturning(auditFor('example.com', 'activity')),
+    clock: () => NOW,
+  });
+
+  await runner('example.com', { fresh: false, origin: 'https://example.com' });
+
+  assert.deepEqual(
+    calls.deadlines.map((deadline) => deadline.getTime()),
+    [NOW.getTime() + BACKSTOP_MS, NOW.getTime() + BACKSTOP_MS],
+  );
+
+  const late = [NOW.getTime(), NOW.getTime() + 8_000];
+  let index = 0;
+  const slow = runnerWith({
+    makeClient: clientReturning(auditFor('example.com', 'activity')),
+    clock: () => new Date(late[Math.min(index++, late.length - 1)]),
+  });
+  await slow.runner('example.com', { fresh: false, origin: 'https://example.com' });
+  assert.equal(
+    slow.calls.deadlines[0].getTime(),
+    NOW.getTime() + 45_000,
+    'a slow connect does not push the backstop past the request budget',
+  );
 });
 
 test('a start refused as a duplicate reads the finished result back and says it was shared', async () => {
@@ -169,7 +304,7 @@ test('fresh: true adds a suffix and drops both dedup policies', async () => {
   );
 });
 
-test('trigger 1: no Temporal configuration falls back into the function', async () => {
+test('fallback 1: no Temporal client runs the audit in the function', async () => {
   const { runner, calls } = runnerWith({
     clientError: new Error('The deep tier is not configured on this deployment'),
   });
@@ -183,7 +318,7 @@ test('trigger 1: no Temporal configuration falls back into the function', async 
   assert.match(calls.logged[0].reason, /not configured/);
 });
 
-test('trigger 2: a start that fails falls back, and the caller never sees the Temporal error', async () => {
+test('fallback 2: a start the server answered with an error runs the audit in the function', async () => {
   const { runner, calls } = runnerWith({
     makeClient: () => ({
       activity: {
@@ -202,61 +337,106 @@ test('trigger 2: a start that fails falls back, and the caller never sees the Te
   assert.match(calls.logged[0].reason, /UNAVAILABLE/);
 });
 
-test('trigger 3: a schedule-to-start timeout falls back, and the log names the timeout', async () => {
-  const wrapped = new Error('Activity execution failed', {
-    cause: new Error('activity ScheduleToStart timeout'),
+test('fallback 3: a schedule-to-start timeout runs the audit in the function, because no attempt started', async () => {
+  const { runner, calls } = runnerWith({ makeClient: clientFailingWith(timedOut('SCHEDULE_TO_START')) });
+
+  const audit = await runner('example.com', { fresh: false, origin: 'https://example.com' });
+
+  assert.equal(audit.tool.path, 'function');
+  assert.equal(calls.logged[0].reason, 'activity SCHEDULE_TO_START timeout');
+});
+
+test('the fallback gets the rest of the request budget, capped at the activity budget', async () => {
+  const times = [NOW.getTime(), NOW.getTime() + 20_000];
+  let index = 0;
+  const { runner, calls } = runnerWith({
+    clientError: new Error('no configuration'),
+    clock: () => new Date(times[Math.min(index++, times.length - 1)]),
   });
-  wrapped.name = 'ActivityExecutionFailedError';
+  await runner('example.com', { fresh: false, origin: 'https://example.com' });
+  assert.equal(calls.inFunction[0].budget, 25_000);
+
+  const quick = runnerWith({ clientError: new Error('no configuration'), clock: () => NOW });
+  await quick.runner('example.com', { fresh: false, origin: 'https://example.com' });
+  assert.equal(quick.calls.inFunction[0].budget, ACTIVITY_BUDGET_MS);
+});
+
+const NO_SECOND_AUDIT = [
+  ['a start-to-close timeout', () => timedOut('START_TO_CLOSE'), 'timeout'],
+  ['a schedule-to-close timeout', () => timedOut('SCHEDULE_TO_CLOSE'), 'timeout'],
+  ['a heartbeat timeout', () => timedOut('HEARTBEAT'), 'timeout'],
+  ['the backstop deadline', () => deadlineExceeded(), 'timeout'],
+  ['a refused target', () => closedWith(ApplicationFailure.nonRetryable('refused to audit', 'BlockedTarget')), 'bad-address'],
+  ['an activity failure', () => closedWith(ApplicationFailure.create({ message: 'engine crashed' })), 'refused'],
+  ['a lost connection while waiting', () => new ServiceError('Failed to get activity result'), 'refused'],
+];
+
+for (const [what, makeError, kind] of NO_SECOND_AUDIT) {
+  test(`${what} after the start is an error answer of kind ${kind}, with no audit in the function`, async () => {
+    const { runner, calls } = runnerWith({ makeClient: clientFailingWith(makeError()) });
+
+    const failure = await runner('example.com', { fresh: false, origin: 'https://example.com' }).then(
+      () => assert.fail('an attempt that may have run is never followed by a second audit'),
+      (err) => err,
+    );
+
+    assert.ok(failure instanceof FastAuditFailed);
+    assert.equal(failure.kind, kind);
+    assert.equal(calls.inFunction.length, 0);
+    assert.equal(calls.logged[0].outcome, 'fast-audit-failed');
+    assert.deepEqual(calls.stopped, [], 'the runner never cancels or terminates an activity');
+  });
+}
+
+test('a start cut off by its deadline may have landed, so it is an error answer, not a fallback', async () => {
+  const { runner, calls } = runnerWith({
+    makeClient: () => ({
+      activity: {
+        start: async () => {
+          throw deadlineExceeded();
+        },
+        getHandle: () => assert.fail('a start that timed out is not a duplicate'),
+      },
+    }),
+  });
+
+  await assert.rejects(runner('example.com', { fresh: false, origin: 'https://example.com' }), (err) => {
+    assert.ok(err instanceof FastAuditFailed);
+    assert.equal(err.kind, 'timeout');
+    return true;
+  });
+  assert.equal(calls.inFunction.length, 0);
+});
+
+test('a backstop that fires ends the long poll through the deadline and leaves no poll open', async () => {
+  let open = 0;
   const { runner, calls } = runnerWith({
     makeClient: () => ({
       activity: {
         start: async () => ({
           result: async () => {
-            throw wrapped;
+            open++;
+            try {
+              throw deadlineExceeded();
+            } finally {
+              open--;
+            }
           },
         }),
       },
     }),
   });
 
-  const audit = await runner('example.com', { fresh: false, origin: 'https://example.com' });
-
-  assert.equal(audit.tool.path, 'function');
-  assert.equal(calls.logged[0].reason, 'activity ScheduleToStart timeout');
+  await assert.rejects(runner('example.com', { fresh: false, origin: 'https://example.com' }), FastAuditFailed);
+  assert.equal(open, 0);
+  assert.equal(calls.deadlines.length, 2);
+  assert.deepEqual(calls.stopped, []);
 });
 
-test('trigger 4: no result inside the budget falls back, with what is left of the budget', async () => {
-  const times = [NOW.getTime(), NOW.getTime(), NOW.getTime() + 40_000];
-  let index = 0;
-  const { runner, calls } = runnerWith({
-    makeClient: () => ({ activity: { start: async () => ({ result: () => new Promise(() => {}) }) } }),
-    budgetMs: 60,
-    clock: () => new Date(times[Math.min(index++, times.length - 1)]),
-  });
-
-  const audit = await runner('example.com', { fresh: false, origin: 'https://example.com' });
-
-  assert.equal(audit.tool.path, 'function');
-  assert.match(calls.logged[0].reason, /did not answer within/);
-  assert.equal(
-    calls.inFunction[0].budget,
-    10_000,
-    'a fallback that starts late gets the floor, so one call can never spend two whole budgets',
-  );
-});
-
-test('the fallback gets the rest of the budget when the standalone attempt was cheap', async () => {
-  const times = [NOW.getTime(), NOW.getTime() + 8_000];
-  let index = 0;
-  const { runner, calls } = runnerWith({
-    clientError: new Error('no configuration'),
-    budgetMs: 45_000,
-    clock: () => new Date(times[Math.min(index++, times.length - 1)]),
-  });
-
-  await runner('example.com', { fresh: false, origin: 'https://example.com' });
-
-  assert.equal(calls.inFunction[0].budget, 37_000);
+test('the runner source names no cancel or terminate call', async () => {
+  const { readFileSync } = await import('node:fs');
+  const source = readFileSync(new URL('../src/lib/mcp-fast-standalone.mjs', import.meta.url), 'utf8');
+  assert.doesNotMatch(source, /\.(cancel|terminate)\s*\(/);
 });
 
 test('a fallback audit that itself fails is still a tool error, not a silent empty report', async () => {

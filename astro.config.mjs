@@ -43,6 +43,7 @@ export default defineConfig({
   site: `${SITE_ORIGIN}/`,
   adapter: vercel({
     webAnalytics: { enabled: true },
+    maxDuration: 300,
   }),
   markdown: {
     syntaxHighlight: false,

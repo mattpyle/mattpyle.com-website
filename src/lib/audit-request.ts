@@ -5,6 +5,7 @@ import {
 } from '@mattpyle/steward/agent-audit/fast';
 import { originFor, runKeyFor } from './mcp-audit-server.mjs';
 import { createSiteFastAudit } from './fast-audit.mjs';
+import { FastAuditFailed } from './mcp-fast-standalone.mjs';
 import { checkRateLimit, clientIpFrom } from './mcp-rate-limit.mjs';
 import { writeRunPointer } from './audit-pointer.mjs';
 import { readStoredAudit } from './audit-stored';
@@ -209,7 +210,14 @@ async function postRequest({ request, env, now }: { request: Request; env: Env; 
 
   const started = Date.now();
   const runKey = runKeyFor(address, normaliseTarget);
-  const audit = await runAudit(address, { fresh: false, origin: runKey });
+  let audit;
+  try {
+    audit = await runAudit(address, { fresh: false, origin: runKey });
+  } catch (err) {
+    if (!(err instanceof FastAuditFailed)) throw err;
+    printAuditLine({ path: '/audit', http: 'POST', outcome: `run/${err.kind}`, auditPath: 'error', ms: Date.now() - started });
+    return refusedPost(address, errorView(err.kind, { origin }));
+  }
   const kind = classifyRunFailure(audit, FAILURE_MARKERS);
   printAuditLine({
     path: '/audit',
