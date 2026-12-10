@@ -272,7 +272,7 @@ test('the environment switch skips the gate and lists nothing', async () => {
     queues: QUEUES,
     env: { STEWARD_REPLAY_GATE: 'off' },
   });
-  assert.equal(result, 'skipped');
+  assert.deepEqual(result, { status: 'skipped' });
   assert.equal(listed, false);
 });
 
@@ -286,7 +286,7 @@ test('a check that throws is logged and the start goes on', async () => {
       throw new Error('unexpected');
     },
   });
-  assert.equal(result, 'errored');
+  assert.deepEqual(result, { status: 'errored', error: 'unexpected' });
 });
 
 test('TEMPORAL_DEBUG makes the gate refuse to replay and report could-not-verify', async () => {

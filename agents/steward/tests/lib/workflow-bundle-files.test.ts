@@ -83,6 +83,7 @@ test('in the image the worker loads the file by its absolute path and hashes its
     assert.ok(path.isAbsolute(file));
     assert.deepEqual(bundle.option, { codePath: file });
     assert.equal(bundle.source, 'file');
+    assert.equal(bundle.fallback, false);
     assert.equal(bundle.file, file);
     assert.equal(bundle.sha256, written.find((each) => each.role === role)!.sha256);
   }
@@ -101,6 +102,7 @@ test('in the image a missing file pings, builds the bundle at start and does not
   assert.equal(bundle.source, 'built at start');
   assert.deepEqual(bundle.option, { code: `built from ${WORKFLOW_ENTRIES.public}` });
   assert.match(bundle.reason ?? '', /could not be read/);
+  assert.equal(bundle.fallback, true);
   assert.equal(pings.length, 1);
   assert.equal(pings[0]!.signal, 'run-shape');
   assert.equal(pings[0]!.ok, false);
@@ -122,12 +124,13 @@ test('outside the image the worker bundles at start and never reads a file', asy
   assert.equal(bundle.source, 'built at start');
   assert.deepEqual(bundle.option, { code: `built from ${WORKFLOW_ENTRIES.default}` });
   assert.match(bundle.reason ?? '', /not in the image/);
+  assert.equal(bundle.fallback, false);
 });
 
 test('the bundle is resolved before the gate, and the gate gets the object the workers get', async () => {
   const steps: string[] = [];
   let gated: HostedBundle | undefined;
-  const resolved: HostedBundle = { option: { codePath: '/bundle.js' }, source: 'file', file: '/bundle.js', sha256: 'ab' };
+  const resolved: HostedBundle = { option: { codePath: '/bundle.js' }, source: 'file', file: '/bundle.js', sha256: 'ab', fallback: false };
   const result = await prepareHostedWorkflows({
     resolve: async () => {
       steps.push('resolve');
@@ -136,12 +139,14 @@ test('the bundle is resolved before the gate, and the gate gets the object the w
     gate: async (bundle) => {
       steps.push('gate');
       gated = bundle;
+      return 'gate result';
     },
   });
   assert.deepEqual(steps, ['resolve', 'gate']);
-  assert.equal(result, resolved);
+  assert.equal(result.bundle, resolved);
+  assert.equal(result.gate, 'gate result');
   assert.equal(gated, resolved);
-  assert.equal(gated?.option, result.option);
+  assert.equal(gated?.option, result.bundle.option);
 });
 
 test('the printed SHA-256 is the suffix of the worker\'s default build ID', { timeout: 120_000 }, async () => {

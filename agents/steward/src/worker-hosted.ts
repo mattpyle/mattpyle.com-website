@@ -19,7 +19,18 @@ import { log } from './lib/logger.js';
 import { FIX_KEY_ENV } from './lib/fix-attempt.js';
 import { cleanUpFixer } from './activities/fix-attempt.js';
 import { longRetryAlarm } from './lib/long-retry.js';
-import { clientSource, runReplayGateAtStart } from './lib/replay-gate.js';
+import { clientSource, replayGateMode, runReplayGateAtStart } from './lib/replay-gate.js';
+import {
+  READINESS_HOLD_ENV,
+  Readiness,
+  decideStart,
+  drainOnStop,
+  gateCounts,
+  queueHasPollers,
+  readinessHold,
+  serveOrRefuse,
+  startReadinessListener,
+} from './lib/readiness.js';
 import { describeBundle, prepareHostedWorkflows, resolveHostedBundle } from './lib/workflow-bundle-files.js';
 import {
   createLastFailureGauge,
@@ -112,6 +123,12 @@ function watchForRecycle(
 async function main() {
   const role = parseWorkerRole(process.env);
   const isPublic = role === 'public';
+  const { mode } = replayGateMode(process.env);
+  const hold = readinessHold(process.env);
+  const readiness = new Readiness(mode);
+  const listener = await startReadinessListener(process.env, readiness);
+  drainOnStop(readiness);
+  if (hold.set) log.warn({ variable: READINESS_HOLD_ENV, matches: hold.matches, reason: hold.reason }, 'readiness hold');
   const lighthouse = assertLighthouseMatchesLock(REPO_ROOT);
   let githubApp = 'none (public role)';
   if (isPublic) {
@@ -135,7 +152,8 @@ async function main() {
   const queues = () => entries.map((entry) => entry.taskQueue);
 
   const workflowQueues = entries.filter((entry) => entry.carriesWorkflows).map((entry) => entry.taskQueue);
-  const hostedBundle = await prepareHostedWorkflows({
+  readiness.gating();
+  const { bundle: hostedBundle, gate } = await prepareHostedWorkflows({
     resolve: () => resolveHostedBundle(isPublic ? 'public' : 'default', process.env, { logger: temporalLogger() }),
     gate: (bundle) =>
       runReplayGateAtStart({
@@ -146,6 +164,16 @@ async function main() {
       }),
   });
   const workflowBundle = hostedBundle.option;
+  const decision = decideStart({
+    mode,
+    hold,
+    bundleFallback: hostedBundle.fallback,
+    bundleReason: hostedBundle.reason,
+    gate,
+  });
+  const counts = gateCounts(gate);
+  readiness.record(decision, counts, hostedBundle.sha256);
+  const ownQueue = (isPublic ? audit : findings ?? audit).taskQueue;
 
   const createWorker = (entry: HostedQueue) => {
     if (longRetry) alarmedQueues.push(entry.taskQueue);
@@ -162,13 +190,27 @@ async function main() {
     });
   };
 
-  const worker = await createWorker(audit);
-  const fastWorker = await createWorker(fast);
-  const findingsWorker = findings ? await createWorker(findings) : undefined;
-  const watchWorker = watch ? await createWorker(watch) : undefined;
-  const checksWorker = checks ? await createWorker(checks) : undefined;
-  const fixCleanup = fix ? await cleanUpFixer().catch((err: unknown) => `failed: ${err instanceof Error ? err.message : String(err)}`) : undefined;
-  const fixWorker = fix ? await createWorker(fix) : undefined;
+  let fixCleanup: string | undefined;
+  const { workers } = await serveOrRefuse({
+    decision,
+    refusal: {
+      readiness,
+      queue: ownQueue,
+      otherPollers: () => queueHasPollers(connection.workflowService, NAMESPACE, ownQueue),
+      close: listener.close,
+    },
+    startWorkers: async () => {
+      const created = [await createWorker(audit), await createWorker(fast)];
+      if (findings) created.push(await createWorker(findings));
+      if (watch) created.push(await createWorker(watch));
+      if (checks) created.push(await createWorker(checks));
+      if (fix) {
+        fixCleanup = await cleanUpFixer().catch((err: unknown) => `failed: ${err instanceof Error ? err.message : String(err)}`);
+        created.push(await createWorker(fix));
+      }
+      return created;
+    },
+  });
 
   const common = {
     role,
@@ -186,6 +228,14 @@ async function main() {
     fastActivityConcurrency: fast.maxConcurrentActivityTaskExecutions,
     sdkMetrics: sdkMetricsState(process.env),
     workflowBundle: describeBundle(hostedBundle),
+    readiness: {
+      port: listener.port ?? 'none',
+      ...(listener.reason ? { reason: listener.reason } : {}),
+      mode,
+      decision: decision.rule,
+      ...(hold.set ? { hold: hold.reason } : {}),
+    },
+    replayGate: counts,
   };
   log.info(
     findings
@@ -205,7 +255,6 @@ async function main() {
     WORKER_READY_LOG,
   );
 
-  const workers = [worker, fastWorker, findingsWorker, watchWorker, checksWorker, fixWorker].filter((each): each is Worker => each !== undefined);
   const running = Promise.all(workers.map((each) => each.run()));
   const stopAll = () => {
     for (const each of workers) if (each.getState() === 'RUNNING') each.shutdown();
@@ -213,6 +262,7 @@ async function main() {
   running.catch(stopAll);
   const recycle = watchForRecycle(workers, tracker);
   await Promise.race([recycle.triggered, running.then(() => false)]);
+  readiness.drain();
   recycle.stop();
   stopAll();
   await running;
