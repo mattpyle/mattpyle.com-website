@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { HEARTBEAT_MS } from '../../src/activities/heartbeat.js';
 
 const BROWSER_ACTIVITIES = [
   ['../../src/workflows/audit-site.ts', 'auditRenderedPage'],
@@ -71,4 +72,33 @@ test('the publish stubs deliberately have no heartbeatTimeout', () => {
   const publish = proxyBlocks(source).filter((b) => b.includes("'publishPost'"));
   assert.equal(publish.length, 1);
   assert.doesNotMatch(publish[0], /heartbeatTimeout:/);
+});
+
+const THROTTLE_FACTOR = 0.8;
+
+function heartbeatSeconds(relPath: string, activity: string): number {
+  const source = fs.readFileSync(fileURLToPath(new URL(relPath, import.meta.url)), 'utf8');
+  const blocks = proxyBlocks(source).filter((b) => b.includes(`'${activity}'`));
+  assert.equal(blocks.length, 1, `expected exactly one stub naming ${activity} in ${relPath}`);
+  const found = blocks[0].match(/heartbeatTimeout: '(\d+) seconds'/);
+  assert.ok(found, `${activity}'s stub has no heartbeatTimeout in whole seconds`);
+  return Number(found[1]);
+}
+
+for (const activity of ['auditSiteFast', 'auditSiteFetchChecks'] as const) {
+  test(`${activity}'s stub sets a 15-second heartbeatTimeout`, () => {
+    assert.equal(heartbeatSeconds('../../src/workflows/audit-site.ts', activity), 15);
+  });
+
+  test(`${activity}'s throttle window holds two heartbeats, so one missed beat cannot time it out`, () => {
+    const timeoutMs = heartbeatSeconds('../../src/workflows/audit-site.ts', activity) * 1000;
+    assert.ok(
+      timeoutMs * THROTTLE_FACTOR >= 2 * HEARTBEAT_MS,
+      `${timeoutMs} ms throttles at ${timeoutMs * THROTTLE_FACTOR} ms, under two ${HEARTBEAT_MS} ms heartbeats`,
+    );
+  });
+}
+
+test("auditRenderedPage's stub keeps its 30-second heartbeatTimeout", () => {
+  assert.equal(heartbeatSeconds('../../src/workflows/audit-site.ts', 'auditRenderedPage'), 30);
 });
