@@ -100,7 +100,6 @@ const revisedOn = updated && updated.getTime() !== date.getTime() ? updated : nu
 
 <style>
   /* platform: markdown nodes carry no Astro scope attribute, so these selectors need :global(a). */
-  /* hazard: keep the underline; colour alone does not mark a link inside a paragraph (WCAG 1.4.1). */
   .prose :global(a) { color: var(--changelog); }
   @media (hover: hover) {
     .prose :global(a:hover) { color: var(--changelog-hover); }

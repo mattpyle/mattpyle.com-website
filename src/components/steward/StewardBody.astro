@@ -68,13 +68,13 @@ const GUARANTEES = [
     <SectionHeading id="rd-steward-logs" title="Did Steward just fetch your site?" section="agents" />
     <div class="band-body band-body--logs">
       <div class="logs-main">
-        <p class="lead">
+        <p class="lead text-links">
           Then somebody asked for a report on it. Steward reads what a site says about itself over
           plain HTTP, writes the report for whoever ran it, and leaves. It does not index anything
           and it does not come back on a schedule.
         </p>
 
-        <table class="facts" tabindex="0">
+        <table class="facts text-links" tabindex="0">
           <caption class="sr-only">What one Steward request is</caption>
           <tbody>
             <tr>
@@ -117,7 +117,7 @@ const GUARANTEES = [
           </tbody>
         </table>
 
-        <p class="secondary">
+        <p class="secondary text-links">
           <strong>It obeys your robots.txt.</strong> Every URL is checked against your rules before
           it is requested; only <code>/robots.txt</code> is fetched without asking. Anything you
           disallow is reported as “not checked”, never as a finding against your site.
@@ -138,19 +138,19 @@ const GUARANTEES = [
   <section class="rd-section band" aria-labelledby="rd-steward-what">
     <SectionHeading id="rd-steward-what" title="What Steward is" section="agents" />
     <div class="band-body band-body--stack">
-      <p class="lead">
+      <p class="lead text-links">
         Steward is this site's editorial agent. It reviews a draft — spelling, prose linting, an
         editorial pass, a real production build with accessibility and performance audits — waits
         durably for Matt to approve it, publishes by pull request, then verifies production. The
         agent-readiness audit started as one step of that review and turned out to be the half worth
         pointing at other people's sites.
       </p>
-      <p class="lead">
+      <p class="lead text-links">
         It checks behaviour rather than presence. A <code>200</code> from <code>/llms.txt</code> that
         is really the site's HTML 404 page is a failure here — the most common way a site passes a
         presence check while giving an agent nothing.
       </p>
-      <p class="lead">
+      <p class="lead text-links">
         The code is open: <a href={`${repoUrl}/tree/master/agents/steward`} rel="noopener"><code>agents/steward</code></a>{' '}
         holds the workflows and a README on how they work.
       </p>
@@ -201,13 +201,13 @@ const GUARANTEES = [
     <SectionHeading id="rd-steward-running" title="Running an audit yourself" section="agents" />
     <div class="band-body band-body--running">
       <div class="running-main">
-        <p class="lead">
+        <p class="lead text-links">
           Point an MCP client at <code>{endpoint}</code> — a stateless streamable-HTTP server with
           three tools. No account, no key. <code>audit_site(url)</code> runs the fast checks and the
           report comes back in the call, with nothing to poll. With no client to hand, <a href="/audit/">the audit page</a> runs
           the same fast checks from a form.
         </p>
-        <p class="secondary">
+        <p class="secondary text-links">
           Two renderings ship in one response: the canonical JSON in <code>structuredContent</code>,
           one entry per check with its evidence, and the same report as a markdown summary in the
           text content. A <code>GET</code> on <a href={endpoint}>the endpoint itself</a> answers <code>405</code> with
@@ -219,7 +219,7 @@ const GUARANTEES = [
         </p>
 
         <h3>The deep tier</h3>
-        <p class="secondary">
+        <p class="secondary text-links">
           A deep audit takes longer than any MCP client holds a tool call open, so <code>deep_audit(url)</code> returns
           a workflow ID straight away and <code>get_audit(workflowId, view)</code> reads it back — there
           are no findings in the <code>deep_audit</code> response, and it says so. Poll <code>view: "status"</code> until <code>done</code> is
@@ -237,7 +237,7 @@ const GUARANTEES = [
           ))}
         </dl>
 
-        <p class="secondary credit">
+        <p class="secondary credit text-links">
           <strong>Powered by <a href="https://temporal.io" rel="noopener">Temporal</a>.</strong> Matt
           works at Temporal, so that is disclosure as much as it is a credit.
         </p>
@@ -275,7 +275,7 @@ const GUARANTEES = [
               ))}
             </tbody>
           </DataTable>
-          <p class="limits-note">
+          <p class="limits-note text-links">
             A refusal is a JSON-RPC error with a <code>Retry-After</code> header naming which limit
             was hit and how long to wait. The first fast audit of a site in each UTC hour spends a
             dozen requests at somebody else's origin under this site's name; later calls that hour
@@ -295,7 +295,7 @@ const GUARANTEES = [
   <section class="rd-section band" aria-labelledby="rd-steward-contact">
     <SectionHeading id="rd-steward-contact" title="Contact" section="agents" />
     <div class="band-body band-body--contact">
-      <p class="lead">
+      <p class="lead text-links">
         If Steward misbehaved on your site — ignored a rule, requested something it should not have,
         or reported something that is not true — open an issue. It is <a href={repoUrl} rel="noopener">the same repository</a> the
         auditor's code lives in, and it is read.
@@ -415,12 +415,10 @@ const GUARANTEES = [
     a:hover { color: var(--agents-hover); }
   }
 
-  /* hazard: keep the underline; colour alone does not mark a link inside a paragraph (WCAG 1.4.1). */
   .lead a,
   .secondary a,
   .limits-note a,
   :global(html:not([data-appearance='retro'])) .facts a {
-    text-decoration: underline;
     text-underline-offset: 3px;
     text-decoration-thickness: 1px;
     text-decoration-color: var(--rule);
