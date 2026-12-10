@@ -7,7 +7,7 @@ import type { TestWorkflowEnvironment } from '@temporalio/testing';
 import { Client, WorkflowNotFoundError } from '@temporalio/client';
 import { Worker } from '@temporalio/worker';
 import { QUEUE_FIX } from '../../src/config.js';
-import { bounded, createTestEnv } from '../helpers/test-env.js';
+import { bounded, createLocalEnv } from '../helpers/test-env.js';
 import { fixChildActivities } from '../helpers/fix-child.js';
 import { workflowBundle } from '../helpers/workflow-bundle.js';
 import { skipVerdictMeasure } from '../helpers/verdict-measure.js';
@@ -34,7 +34,7 @@ let env: TestWorkflowEnvironment;
 let client: Client;
 
 before(async () => {
-  env = await createTestEnv();
+  env = await createLocalEnv();
   client = new Client({ connection: env.connection, namespace: env.namespace });
 }, { timeout: 120_000 });
 
@@ -324,10 +324,12 @@ test('an open lifecycle run waiting for a fix is signalled, not replaced', async
     const again = await followFix(second, () => undefined, { pollMs: 50, onChild: (id) => children.push(id) });
     assert.equal(again.prUrl, NEXT_PR, 'never the PR the last attempt took');
     const state: FindingState = await second.lifecycle.query(findingStateQuery);
-    assert.ok(second.priorFixWorkflowId, 'the first attempt named its child');
+    const taken = await second.accepted!.result();
+    assert.equal(taken.attempt, 2);
+    assert.ok(taken.priorFixWorkflowId, 'the first attempt named its child');
     assert.equal(state.fixAttempts, 2);
     assert.deepEqual(children, [state.fixWorkflowId]);
-    assert.notEqual(state.fixWorkflowId, second.priorFixWorkflowId, 'the second child is reported, never the first');
+    assert.notEqual(state.fixWorkflowId, taken.priorFixWorkflowId, 'the second child is reported, never the first');
     assert.match(state.fixWorkflowId ?? '', /-2$/);
     await closeRun(key);
   });

@@ -1,7 +1,10 @@
+import { randomUUID } from 'node:crypto';
 import {
-  WorkflowExecutionAlreadyStartedError,
+  ApplicationFailure,
   WorkflowNotFoundError,
   WorkflowUpdateFailedError,
+  WorkflowUpdateStage,
+  isGrpcDeadlineError,
   type Client,
   type WorkflowHandle,
 } from '@temporalio/client';
@@ -23,6 +26,7 @@ import {
   verdictSignal,
   type FindingState,
   type FindingWorkflowInput,
+  type FixAccepted,
 } from '../workflows/finding.js';
 
 export interface FindingFixDeps {
@@ -45,6 +49,7 @@ export interface FindingFixDeps {
   source?: 'cli' | 'console';
   waitMs?: number;
   pollMs?: number;
+  updateId?: () => string;
 }
 
 export function approvedNextStep(key: string, autoFix: boolean): string {
@@ -67,22 +72,14 @@ export interface FixRequested {
   started: boolean;
   returnedFrom: string | null;
   replacedVerdictRun: boolean;
-  priorAttempts: number;
-  priorIssueUrl: string | null;
+  accepted?: { result: () => Promise<FixAccepted> };
+  priorAttempts?: number;
+  priorIssueUrl?: string | null;
   priorPrUrl?: string | null;
   priorFixWorkflowId?: string | null;
 }
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-
-async function describeOpen(handle: WorkflowHandle): Promise<boolean> {
-  try {
-    return (await handle.describe()).status.name === 'RUNNING';
-  } catch (err) {
-    if (err instanceof WorkflowNotFoundError) return false;
-    throw err;
-  }
-}
 
 async function queryState(handle: WorkflowHandle, deadline: number, pollMs: number): Promise<FindingState> {
   for (;;) {
@@ -141,116 +138,140 @@ async function prepareFromFile(deps: FindingFixDeps, site: string, key: string):
   return { verdict, returnedFrom };
 }
 
+type FixSend =
+  | { accepted: FixRequested['accepted'] & object }
+  | { refused: 'NoVerdict' | 'EndsAtVerdict' | 'NoRun' };
+
+function failureType(err: unknown): string | undefined {
+  return err instanceof WorkflowUpdateFailedError && err.cause instanceof ApplicationFailure ? (err.cause.type ?? undefined) : undefined;
+}
+
+function causeText(err: unknown): string {
+  if (err instanceof WorkflowUpdateFailedError) return err.cause instanceof Error ? err.cause.message : err.message;
+  return err instanceof Error ? err.message : String(err);
+}
+
+function ranOut(err: unknown): boolean {
+  return isGrpcDeadlineError(err) || (err instanceof Error && err.name === 'WorkflowUpdateRPCTimeoutOrCancelledError');
+}
+
+function endedBeforeAnswer(err: unknown): boolean {
+  return err instanceof WorkflowUpdateFailedError && err.cause instanceof ApplicationFailure && err.cause.type === 'AcceptedUpdateCompletedWorkflow';
+}
+
+export function fixAnswerText(id: string, err: unknown): string | null {
+  if (endedBeforeAnswer(err)) {
+    return `${id} ended before it waited for a fix, so it took no fix request. \`steward finding status\` shows why it ended; ask again if the finding still needs a fix.`;
+  }
+  if (err instanceof WorkflowUpdateFailedError) {
+    const text = causeText(err);
+    const atGate = /send resume/.test(text);
+    return `${id} refused the fix: ${text}${atGate ? ' Resume the run with `steward finding resume`, then ask for the fix again.' : ''}`;
+  }
+  return null;
+}
+
+export const ANSWER_GRACE_MS = 50;
+
+async function answeredWithStart<T>(outcome: Promise<T>): Promise<{ error: unknown } | null> {
+  let timer: NodeJS.Timeout | undefined;
+  const later = new Promise<null>((resolve) => {
+    timer = setTimeout(() => resolve(null), ANSWER_GRACE_MS);
+  });
+  try {
+    return await Promise.race([outcome.then(() => null, (error: unknown) => ({ error })), later]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function sendFix(deps: FindingFixDeps, handle: WorkflowHandle, updateId: string, deadline: number): Promise<FixSend> {
+  try {
+    const update = await deps.client.withDeadline(deadline, () =>
+      handle.startUpdate(requestFixUpdate, {
+        args: [{ source: deps.source ?? 'cli', at: new Date().toISOString() }],
+        updateId,
+        waitForStage: WorkflowUpdateStage.ACCEPTED,
+      }),
+    );
+    const outcome = update.result();
+    outcome.catch(() => undefined);
+    const refused = await answeredWithStart(outcome);
+    if (refused) throw refused.error;
+    return { accepted: { result: () => outcome } };
+  } catch (err) {
+    if (err instanceof WorkflowNotFoundError) return { refused: 'NoRun' };
+    const type = failureType(err);
+    if (type === 'NoVerdict' || type === 'EndsAtVerdict') return { refused: type };
+    if (ranOut(err)) {
+      throw new FixRefused(`${handle.workflowId} did not take the fix request within ${Math.round((deps.waitMs ?? 60_000) / 1000)}s. Is the hosted worker running?`);
+    }
+    const text = fixAnswerText(handle.workflowId, err);
+    if (text) throw new FixRefused(text);
+    throw err;
+  }
+}
+
 export async function requestFix(deps: FindingFixDeps, site: string, key: string): Promise<FixRequested> {
   const waitMs = deps.waitMs ?? 60_000;
-  const pollMs = deps.pollMs ?? 1000;
+  const newUpdateId = deps.updateId ?? (() => `request-fix-${randomUUID()}`);
   const id = findingWorkflowId(site, key);
+  const lifecycle = deps.client.workflow.getHandle(id);
 
-  let lifecycle: WorkflowHandle | undefined = deps.client.workflow.getHandle(id);
-  let verdictRun: WorkflowHandle | undefined;
-  if (await describeOpen(lifecycle)) {
-    const state = await queryState(lifecycle, Date.now() + waitMs, pollMs);
-    if ((state.stopAfter ?? 'verdict') !== 'resolved') {
-      verdictRun = lifecycle;
-      lifecycle = undefined;
-    }
-  } else {
-    lifecycle = undefined;
+  const first = await sendFix(deps, lifecycle, newUpdateId(), Date.now() + waitMs);
+  if ('accepted' in first) {
+    deps.say(`fix request accepted by ${id}`);
+    return { lifecycle, started: false, returnedFrom: null, replacedVerdictRun: false, accepted: first.accepted };
   }
 
-  let started = false;
-  let returnedFrom: string | null = null;
-  if (!lifecycle) {
-    if (!deps.origin) {
-      throw new FixRefused(`Steward knows no production origin for ${site}, so a fix could not be verified.`);
-    }
-    const prepared = await prepareFromFile(deps, site, key);
-    returnedFrom = prepared.returnedFrom;
-
-    if (verdictRun) {
-      await verdictRun.cancel();
-      await verdictRun.result().catch(() => undefined);
-      deps.say(`cancelled ${id}: it stopped at the verdict, and a lifecycle run replaces it`);
-    }
-
-    const input: FindingWorkflowInput = {
-      site,
-      key,
-      repo: deps.repo,
-      findingPath: findingPath(site, key),
-      indexPath: findingsIndexPath(site),
-      stopAfter: 'resolved',
-      handoffPath: findingHandoffPath(site, key),
-      branch: fixBranch(key),
-      origin: deps.origin,
-    };
-    try {
-      lifecycle = await deps.client.workflow.start('findingWorkflow', {
-        workflowId: id,
-        taskQueue: deps.taskQueue,
-        args: [input],
-        workflowIdReusePolicy: 'ALLOW_DUPLICATE',
-      });
-      started = true;
-    } catch (err) {
-      if (!(err instanceof WorkflowExecutionAlreadyStartedError)) throw err;
-      lifecycle = deps.client.workflow.getHandle(id);
-    }
-    await lifecycle.signal(verdictSignal, prepared.verdict);
-    if (started) deps.say(`started ${id} (stop after resolved), verdict approved from the file`);
+  if (!deps.origin) {
+    throw new FixRefused(`Steward knows no production origin for ${site}, so a fix could not be verified.`);
+  }
+  const prepared = await prepareFromFile(deps, site, key);
+  const replacing = first.refused === 'EndsAtVerdict';
+  if (replacing) {
+    await lifecycle.cancel();
+    await lifecycle.result().catch(() => undefined);
+    deps.say(`cancelled ${id}: it stopped at the verdict, and a lifecycle run replaces it`);
   }
 
-  const deadline = Date.now() + waitMs;
-  let state = await queryState(lifecycle, deadline, pollMs);
-  if (
-    state.step !== 'waiting-verdict' &&
-    state.step !== 'reading-settings' &&
-    state.step !== 'measuring' &&
-    state.step !== 'waiting-fix' &&
-    state.step !== 'parked'
-  ) {
-    throw new FixRefused(`${id} is ${state.step}, not waiting for a fix.`);
-  }
-  if (!state.verdict && !started) {
-    const prepared = await prepareFromFile(deps, site, key);
-    returnedFrom = prepared.returnedFrom;
-    await lifecycle.signal(verdictSignal, prepared.verdict);
-  }
-  while (state.step !== 'waiting-fix' && state.step !== 'parked') {
-    if (state.step === 'done' && state.verdict?.status === 'approved' && state.verdictMeasure) {
-      throw new FixRefused(`${id} resolved the finding at its verdict (${state.verdictMeasure}), so there is nothing to fix.`);
-    }
-    if (state.step === 'done' || state.verdict?.status === 'rejected') {
-      throw new FixRefused(`${id} has a rejected verdict, so there is nothing to fix.`);
-    }
-    if ((state.fixAttempts ?? 0) > 0) {
-      throw new FixRefused(`${id} is ${state.step}: the site's auto_fix started the fix. \`steward finding status\` shows it.`);
-    }
-    if (Date.now() > deadline) {
-      throw new FixRefused(`${id} is still ${state.step} after ${waitMs / 1000}s. Is the hosted worker running?`);
-    }
-    await sleep(pollMs);
-    state = await queryState(lifecycle, deadline, pollMs);
-  }
+  const input: FindingWorkflowInput = {
+    site,
+    key,
+    repo: deps.repo,
+    findingPath: findingPath(site, key),
+    indexPath: findingsIndexPath(site),
+    stopAfter: 'resolved',
+    handoffPath: findingHandoffPath(site, key),
+    branch: fixBranch(key),
+    origin: deps.origin,
+  };
+  const started = first.refused !== 'NoVerdict';
+  const signalled = await deps.client.workflow.signalWithStart('findingWorkflow', {
+    workflowId: id,
+    taskQueue: deps.taskQueue,
+    args: [input],
+    workflowIdReusePolicy: 'ALLOW_DUPLICATE',
+    signal: verdictSignal,
+    signalArgs: [prepared.verdict],
+  });
+  if (started) deps.say(`started ${id} (stop after resolved), verdict approved from the file`);
 
-  try {
-    await lifecycle.executeUpdate(requestFixUpdate, { args: [{ source: deps.source ?? 'cli', at: new Date().toISOString() }] });
-  } catch (err) {
-    if (err instanceof WorkflowUpdateFailedError) {
-      throw new FixRefused(`${id} refused the fix: ${err.cause instanceof Error ? err.cause.message : err.message}`);
-    }
-    throw err;
+  const second = await sendFix(deps, signalled, newUpdateId(), Date.now() + waitMs);
+  if (!('accepted' in second)) {
+    throw new FixRefused(
+      second.refused === 'EndsAtVerdict'
+        ? `${id} still ends at the verdict after the verdict from the file, so it opens no fix.`
+        : `${id} has no verdict after the verdict from the file was sent. \`steward finding status\` shows the run.`,
+    );
   }
   deps.say(`fix request accepted by ${id}`);
   return {
-    lifecycle,
+    lifecycle: deps.client.workflow.getHandle(id),
     started,
-    returnedFrom,
-    replacedVerdictRun: Boolean(verdictRun),
-    priorAttempts: state.fixAttempts ?? 0,
-    priorIssueUrl: state.issueUrl ?? null,
-    priorPrUrl: state.prUrl ?? null,
-    priorFixWorkflowId: state.fixWorkflowId ?? null,
+    returnedFrom: prepared.returnedFrom,
+    replacedVerdictRun: replacing,
+    accepted: second.accepted,
   };
 }
 
@@ -272,13 +293,40 @@ export async function followFix(
   const slotGraceMs = opts.slotGraceMs ?? 30_000;
   const id = requested.lifecycle.workflowId;
   const deadline = Date.now() + waitMs;
+  if (requested.accepted) {
+    let taken: FixAccepted;
+    let timer: NodeJS.Timeout | undefined;
+    try {
+      taken = await Promise.race([
+        requested.accepted.result(),
+        new Promise<never>((_, reject) => {
+          timer = setTimeout(
+            () => reject(new Error(`${id} took the fix request but did not reach the fix within ${Math.round(waitMs / 60_000)} minutes. \`steward finding status\` shows the step.`)),
+            waitMs,
+          );
+        }),
+      ]);
+    } catch (err) {
+      throw new Error(fixAnswerText(id, err) ?? (err instanceof Error ? err.message : String(err)));
+    } finally {
+      clearTimeout(timer);
+    }
+    requested = {
+      ...requested,
+      priorAttempts: taken.attempt - 1,
+      priorIssueUrl: taken.priorIssueUrl ?? null,
+      priorPrUrl: taken.priorPrUrl ?? null,
+      priorFixWorkflowId: taken.priorFixWorkflowId ?? null,
+    };
+  }
+  const priorAttempts = requested.priorAttempts ?? 0;
   let reported: string | null = null;
   let reportedChild: string | null = null;
   let slotSince: number | null = null;
 
   for (;;) {
     const state = await queryState(requested.lifecycle, deadline, pollMs);
-    if ((state.fixAttempts ?? 0) > requested.priorAttempts) {
+    if ((state.fixAttempts ?? 0) > priorAttempts) {
       const ours =
         state.issueAttempt === undefined
           ? state.issueUrl !== requested.priorIssueUrl
@@ -315,7 +363,7 @@ export async function followFix(
     }
     if (Date.now() > deadline) {
       const child = state.fixWorkflowId ?? null;
-      if ((state.fixAttempts ?? 0) > requested.priorAttempts && state.step === 'fixing' && child && child !== (requested.priorFixWorkflowId ?? null)) {
+      if ((state.fixAttempts ?? 0) > priorAttempts && state.step === 'fixing' && child && child !== (requested.priorFixWorkflowId ?? null)) {
         return { issueUrl: null, prUrl: null, running: { fixWorkflowId: child } };
       }
       throw new Error(`${id} has no PR after ${Math.round(waitMs / 60_000)} minutes. \`steward finding status\` shows the step.`);
