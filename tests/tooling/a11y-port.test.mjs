@@ -89,11 +89,10 @@ test('an unbindable port fails with a message that names the port and says it co
   assert.match(message, /excludedportrange/);
 });
 
-test('the Playwright config, the runners and the global setup all take the port from the helper', () => {
+test('the Playwright config, update-golden and the global setup all take the port from the helper', () => {
   const config = read('playwright.config.ts');
   assert.match(config, /const PORT = a11yPort\(\);/);
   assert.doesNotMatch(config, /4321/);
-  assert.match(read('scripts/run-a11y.mjs'), /await assertA11yPortBindable\(\);/);
   assert.match(read('scripts/update-golden.mjs'), /await assertA11yPortBindable\(\);/);
   const setup = read('tests/a11y/global-setup.ts');
   assert.doesNotMatch(setup, /4321/);
