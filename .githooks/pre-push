@@ -1,10 +1,56 @@
 #!/bin/sh
-lint=
-while read -r _ local_oid _; do
-  case $local_oid in *[!0]*) lint=yes ;; esac
-done
-[ -n "$lint" ] || exit 0
+# Lints only when the push adds a commit that changes a path the lint covers
+# (lint-scope.sh). The commits counted are the ones no remote-tracking ref of
+# this remote holds yet. When the hook cannot tell, it lints. Stale tracking refs
+# and merge commits (`-m` lists each parent's diff) can only add files, so both
+# err toward linting; keep it that way.
+. "$(dirname "$0")/lint-scope.sh"
 
+remote=$1
+tracked=$(git for-each-ref --count=1 --format=x "refs/remotes/$remote/" 2> /dev/null)
+pushed=
+lint=
+reason=
+while read -r _ local_oid _ remote_oid; do
+  case $local_oid in *[!0]*) ;; *) continue ;; esac
+  pushed=yes
+  [ -z "$lint" ] || continue
+  if [ -z "$tracked" ]; then
+    lint=yes
+    reason="no remote-tracking refs for $remote, so the changed files are unknown"
+    continue
+  fi
+  known=
+  case $remote_oid in
+    *[!0]*) git cat-file -e "$remote_oid^{commit}" 2> /dev/null < /dev/null && known="^$remote_oid" ;;
+  esac
+  if ! files=$(git -c core.quotePath=false log -m --format= --name-only "$local_oid" $known --not --remotes="$remote" < /dev/null); then
+    lint=yes
+    reason="could not list the pushed commits"
+    continue
+  fi
+  if printf '%s\n' "$files" | {
+    while IFS= read -r file; do
+      case $file in '"'*) exit 0 ;; esac
+      [ -n "$file" ] && lints_path "$file" && exit 0
+    done
+    exit 1
+  }; then
+    lint=yes
+    reason="the push changes a file the lint covers"
+  fi
+done
+
+if [ -z "$pushed" ]; then
+  echo 'pre-push: the push only deletes refs, lint skipped' >&2
+  exit 0
+fi
+if [ -z "$lint" ]; then
+  echo 'pre-push: no linted file in this push, lint skipped' >&2
+  exit 0
+fi
+
+echo "pre-push: $reason, running npm run lint" >&2
 if [ ! -f node_modules/.package-lock.json ]; then
   echo 'pre-push: this worktree has no install. Run `npm ci`, then push again.' >&2
   exit 1
