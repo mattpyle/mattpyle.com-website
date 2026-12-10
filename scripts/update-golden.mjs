@@ -5,6 +5,7 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 
 import { PAGES } from '../tests/a11y/helpers/pages.ts';
+import { assertA11yPortBindable } from './lib/a11y-port.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const names = PAGES.map(page => page.name);
@@ -29,6 +30,8 @@ function run(script, scriptArgs, env = {}) {
 }
 
 if (build) run('scripts/build-if-stale.mjs', []);
+
+await assertA11yPortBindable();
 
 const playwright = createRequire(import.meta.url).resolve('@playwright/test/cli');
 const only = ['test', 'tests/a11y/aria-snapshot.spec.ts', '--grep', ` ${name} \\(`];

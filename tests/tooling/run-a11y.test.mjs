@@ -32,8 +32,9 @@ function machine(t) {
       mkdirSync(dirname(join(root, file)), { recursive: true });
       writeFileSync(join(root, file), content);
     };
-    mkdirSync(join(root, 'scripts'), { recursive: true });
+    mkdirSync(join(root, 'scripts/lib'), { recursive: true });
     copyFileSync(join(REPO, 'scripts/run-a11y.mjs'), join(root, 'scripts/run-a11y.mjs'));
+    copyFileSync(join(REPO, 'scripts/lib/a11y-port.mjs'), join(root, 'scripts/lib/a11y-port.mjs'));
     write('node_modules/@playwright/test/package.json', JSON.stringify({ name: '@playwright/test', exports: { './cli': './cli.js' } }));
     write('node_modules/@playwright/test/cli.js', STUB);
     write('tests/a11y/keyboard.spec.ts', 'spec\n');
@@ -138,6 +139,29 @@ test('with CI set every form runs as it did, and takes no lock', (t) => {
   for (const args of forms) assert.equal(run(args, { CI: 'true' }).status, 0, args.join(' '));
   assert.deepEqual(calls(), forms.map((args) => ['test', ...args]));
   assert.equal(existsSync(join(temp, 'mattpyle-a11y-full-run.lock')), false);
+});
+
+test('a port the OS refuses stops the run before Playwright starts, naming the port', (t) => {
+  const { checkout } = machine(t);
+  const { root, run, calls } = checkout('one');
+  copyFileSync(join(REPO, 'scripts/lib/a11y-port.mjs'), join(root, 'scripts/lib/a11y-port-real.mjs'));
+  writeFileSync(
+    join(root, 'scripts/lib/a11y-port.mjs'),
+    [
+      "import { a11yPort, unbindableMessage } from './a11y-port-real.mjs';",
+      'export async function assertA11yPortBindable() {',
+      "  console.error(unbindableMessage(a11yPort(), 'EACCES'));",
+      '  process.exit(1);',
+      '}',
+    ].join('\n'),
+  );
+  for (const args of [['tests/a11y/keyboard.spec.ts'], ['--all']]) {
+    const result = run(args);
+    assert.notEqual(result.status, 0, args.join(' '));
+    assert.match(result.stderr, /cannot listen on 127\.0\.0\.1:\d+ \(EACCES\)/);
+    assert.match(result.stderr, /derived from the checkout path/);
+  }
+  assert.deepEqual(calls(), []);
 });
 
 test('both a11y scripts go through the wrapper', () => {

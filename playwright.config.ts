@@ -1,6 +1,8 @@
 import { defineConfig, devices } from '@playwright/test';
 
-const PORT = 4321;
+import { a11yPort } from './scripts/lib/a11y-port.mjs';
+
+const PORT = a11yPort();
 const FOCUS_SPECS = ['focus-ring-contrast.spec.ts'];
 const GROUP = process.env.A11Y_GUARD_GROUP;
 const FOCUS_MATCH = FOCUS_SPECS.map((file) => `**/${file}`);
