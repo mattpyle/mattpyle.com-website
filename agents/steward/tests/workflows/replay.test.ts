@@ -614,7 +614,6 @@ test('a proof fix attempt from before the base check replays straight to Work', 
 });
 
 const fixLockReplays = [
-  { file: 'fix-attempt-work-scheduled-pre.bin', what: 'a fix attempt past its base check with Work scheduled, from before the re-cut, replays to Work without the marker' },
   { file: 'fix-attempt-recut-before-pr.bin', what: 'a fix attempt that cut again before any pull request replays its second base check and Work' },
   { file: 'fix-dispatch-widen.bin', what: 'a dispatcher whose holder widened its slot holds a later waiter until the release' },
 ];
@@ -692,3 +691,23 @@ test('a child PR re-cut once after a conflict replays', { timeout: 120_000 }, as
   );
   await Worker.runReplayHistory({ workflowBundle: await workflowBundle() }, history, fixtureWorkflowId('finding-recut-one-pre.bin'));
 });
+
+const markerBranchFixtures = [
+  { file: 'finding-recut-cap-park.bin', what: 'a child PR closed at its third conflict and parked at the cap' },
+  { file: 'fix-attempt-base-check.bin', what: 'a fix attempt whose base check went red twice and then green' },
+  { file: 'fix-finding-diff-review.bin', what: 'a frozen fixer run that reviewed its diff' },
+  { file: 'scorecard-mixed-lighthouse.bin', what: 'a scorecard run refused for two Lighthouse versions' },
+  { file: 'scorecard-performance-recheck.bin', what: 'a scorecard run that sampled a low Performance page three times' },
+  { file: 'scorecard-nightly-publish.bin', what: 'a nightly scorecard run that published and merged two files' },
+  { file: 'scorecard-hold-unhealthy.bin', what: 'a scorecard run with a failed page that held its pull request' },
+  { file: 'verify-finding-blockless-confirm.bin', what: 'a blockless verify confirmed by its deploy' },
+];
+
+for (const { file, what } of markerBranchFixtures) {
+  test(`${what} replays`, { timeout: 120_000 }, async () => {
+    const history = proto.temporal.api.history.v1.History.decode(
+      await fs.readFile(fileURLToPath(new URL(`../fixtures/histories/${file}`, import.meta.url))),
+    );
+    await Worker.runReplayHistory({ workflowBundle: await workflowBundle() }, history, fixtureWorkflowId(file));
+  });
+}

@@ -163,10 +163,10 @@ test('the draft removes what its reviewer still objects to, and the commit posts
   assert.equal((gh.pulls[0].comments ?? []).length, 0, NO_COMMENTS);
 });
 
-test('a draft whose objection code cannot remove throws FixLogEntryWithheld, and nothing is committed or commented', async () => {
+test('a draft whose objection code cannot remove throws FixLogEntryWithheld, commits nothing, and says so once on the pull request', async () => {
   const ghost = { quote: 'a sentence nobody wrote', rule: 'unsupported', reason: 'No source.' };
-  const model = scriptedModel([reply(GOOD), reply(GOOD)]);
-  const review = scriptedModel([problems([ghost]), problems([ghost])]);
+  const model = scriptedModel([reply(GOOD), reply(GOOD), reply(GOOD)]);
+  const review = scriptedModel([problems([ghost]), problems([ghost]), problems([ghost])]);
   await assert.rejects(draftFixLogEntryWith(draftInput, { send: model.send, review: review.send }), (err: unknown) => {
     assert.equal((err as { type?: string }).type, 'FixLogEntryWithheld');
     assert.equal((err as { nonRetryable?: boolean }).nonRetryable, true);
@@ -174,7 +174,65 @@ test('a draft whose objection code cannot remove throws FixLogEntryWithheld, and
     return true;
   });
   assert.equal(gh.file(BRANCH, ENTRY_PATH), undefined);
-  assert.equal((gh.pulls[0].comments ?? []).length, 0, NO_COMMENTS);
+  const comments = gh.pulls[0].comments ?? [];
+  assert.equal(comments.length, 1);
+  assert.match(comments[0], /^Steward wrote no fix log entry for MP-950, because its reviewer still objected to the draft after the last repair, and Steward could not remove the objection without breaking the entry\.\n/);
+  assert.match(comments[0], /The entry can be written later with `steward fix-log backfill`\./);
+  assert.match(comments[0], /MP-950: the entry is withheld: no sentence of the title, lead, story or measure label holds the quote "a sentence nobody wrote"/);
+  assert.match(comments[0], /<!-- steward:fix-log-withheld:MP-950 -->$/);
+
+  const again = scriptedModel([reply(GOOD), reply(GOOD), reply(GOOD)]);
+  const reviewAgain = scriptedModel([problems([ghost]), problems([ghost]), problems([ghost])]);
+  await assert.rejects(draftFixLogEntryWith(draftInput, { send: again.send, review: reviewAgain.send }));
+  assert.equal((gh.pulls[0].comments ?? []).length, 1, 'a second refusal for the same finding posts no second comment');
+});
+
+test('a draft that breaks a writing rule after every repair throws FixLogEntryInvalid and says so in plain words on the pull request', async () => {
+  const bad = reply({ ...GOOD, title: `The about page ${'x'.repeat(90)}` });
+  const model = scriptedModel([bad, bad, bad]);
+  await assert.rejects(draftFixLogEntryWith(draftInput, { send: model.send, review: acceptingReviewer().send }), (err: unknown) => {
+    assert.equal((err as { type?: string }).type, 'FixLogEntryInvalid');
+    return true;
+  });
+  const comments = gh.pulls[0].comments ?? [];
+  assert.equal(comments.length, 1);
+  assert.match(comments[0], /^Steward wrote no fix log entry for MP-950, because the draft still broke one of the fix log's writing rules after every repair\.\n/);
+  assert.match(comments[0], /title-length/);
+});
+
+test("the notice and its marker take the short key from the finding's key_short, whatever the site's prefix", async () => {
+  gh.push('main', FINDING_PATH, findingText('TS-12', { status: 'fixing', verified: false }), 'a finding of another site');
+  const bad = reply({ ...GOOD, title: `The about page ${'x'.repeat(90)}` });
+  await assert.rejects(draftFixLogEntryWith(draftInput, { send: scriptedModel([bad, bad, bad]).send, review: acceptingReviewer().send }));
+  await assert.rejects(draftFixLogEntryWith(draftInput, { send: scriptedModel([bad, bad, bad]).send, review: acceptingReviewer().send }));
+  const comments = gh.pulls[0].comments ?? [];
+  assert.equal(comments.length, 1, 'the marker dedupes on the same key');
+  assert.match(comments[0], /^Steward wrote no fix log entry for TS-12, because/);
+  assert.match(comments[0], /<!-- steward:fix-log-withheld:TS-12 -->$/);
+  assert.doesNotMatch(comments[0], /MP-950|synthetic/);
+});
+
+test('a notice that cannot be posted leaves the refusal the workflow sees as it was', async () => {
+  const ghost = { quote: 'a sentence nobody wrote', rule: 'unsupported', reason: 'No source.' };
+  const model = scriptedModel([reply(GOOD), reply(GOOD), reply(GOOD)]);
+  const review = scriptedModel([problems([ghost]), problems([ghost]), problems([ghost])]);
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = (async (input: any, init?: RequestInit) => {
+    const url = String(input instanceof Request ? input.url : input);
+    if (/\/issues\/900\/comments/.test(url)) return new Response(JSON.stringify({ message: 'Server Error' }), { status: 500 });
+    return realFetch(input, init);
+  }) as typeof fetch;
+  try {
+    await assert.rejects(draftFixLogEntryWith(draftInput, { send: model.send, review: review.send }), (err: unknown) => {
+      assert.equal((err as { type?: string }).type, 'FixLogEntryWithheld');
+      assert.equal((err as { nonRetryable?: boolean }).nonRetryable, true);
+      assert.match((err as Error).message, /^MP-950: the entry is withheld/);
+      return true;
+    });
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+  assert.equal((gh.pulls[0].comments ?? []).length, 0);
 });
 
 test('the commit lands on the branch head it read', async () => {

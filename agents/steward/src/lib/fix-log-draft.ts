@@ -11,8 +11,11 @@ import {
   sentences,
   slugFromTitle,
   textPairSchema,
+  longSentences,
+  SENTENCE_MAX_WORDS,
   type FindingFacts,
   type RuleFailure,
+  type Sentence,
   type Taken,
 } from './fix-log-rules.js';
 import { listWords, unknownWords, type SpellingConfig, type UnknownWord } from './fix-log-spelling.js';
@@ -147,6 +150,40 @@ Return one JSON object and nothing else: no prose and no code fences. Either:
 
 Report only real problems. Do not rewrite the entry, and ask for no change the brief does not ask for.`;
 
+export const shorteningSchema = z
+  .object({
+    replacements: z.array(z.object({ sentence: z.string().min(1), with: z.string().min(1) }).strict()).min(1),
+  })
+  .strict();
+
+const SHORTEN_CONTRACT = `## Your task: shorten sentences
+
+Above is the brief a writer followed. The user turn lists sentences from one fix log entry that are too long. Every sentence must be under 20 words: ${SENTENCE_MAX_WORDS} at most.
+
+Rewrite each listed sentence as one or two sentences, each of ${SENTENCE_MAX_WORDS} words or fewer. Keep its meaning and its facts, and add nothing. Count the words of each sentence you write.
+
+## What you return
+
+Return one JSON object and nothing else: no prose and no code fences. {"replacements": [{"sentence", "with"}]}, one item per listed sentence. "sentence" is the listed sentence exactly as given. "with" is your rewrite.`;
+
+export function shortenSystemPrompt(brief: string): string {
+  return `${brief.trim()}\n\n${SHORTEN_CONTRACT}\n`;
+}
+
+export interface LongSentence {
+  field: string;
+  text: string;
+  words: number;
+}
+
+export function shortenPrompt(long: LongSentence[]): string {
+  return [
+    'Shorten each of these sentences. Each is in the named field of the entry.',
+    '',
+    ...long.map((s) => `- ${s.field}, ${s.words} words, cut at least ${s.words - SENTENCE_MAX_WORDS} or split it: "${s.text}"`),
+  ].join('\n');
+}
+
 export function systemPrompt(brief: string): string {
   return `${brief.trim()}\n\n${OUTPUT_CONTRACT}\n`;
 }
@@ -279,6 +316,53 @@ function parseWriting(raw: string): { writing: ModelWriting } | { failures: Rule
   };
 }
 
+const proseOf = (w: ModelWriting): Array<{ field: string; get: () => string; set: (s: string) => void }> => {
+  const out = [
+    { field: 'title', get: () => w.title, set: (s: string) => (w.title = s) },
+    { field: 'lead', get: () => w.lead, set: (s: string) => (w.lead = s) },
+    { field: 'story', get: () => w.story, set: (s: string) => (w.story = s) },
+  ];
+  const measure = w.measure;
+  if (measure) out.push({ field: 'measure label', get: () => measure.label, set: (s: string) => (measure.label = s) });
+  return out;
+};
+
+export function longSentencesOf(writing: ModelWriting): LongSentence[] {
+  return proseOf(writing).flatMap(({ field, get }) => longSentences(get()).map((s) => ({ field, text: s.text, words: s.words })));
+}
+
+export function applyShortening(writing: ModelWriting, long: LongSentence[], raw: string): { writing: ModelWriting } | { failures: RuleFailure[] } {
+  let json: unknown;
+  try {
+    json = JSON.parse(stripFences(raw));
+  } catch (err) {
+    return { failures: [{ rule: 'json', reason: `the shortening reply is not one JSON object: ${err instanceof Error ? err.message : String(err)}` }] };
+  }
+  const parsed = shorteningSchema.safeParse(json);
+  if (!parsed.success) {
+    return { failures: [{ rule: 'shape', reason: `the shortening reply has the wrong shape: ${parsed.error.issues.map((i) => `${i.path.join('.') || '(reply)'}: ${i.message}`).join('; ')}` }] };
+  }
+  const next: ModelWriting = structuredClone(writing);
+  const fields = proseOf(next);
+  const failures: RuleFailure[] = [];
+  for (const s of long) {
+    const given = parsed.data.replacements.find((r) => collapse(r.sentence) === collapse(s.text));
+    if (!given) {
+      failures.push({ rule: 'sentence-length', reason: `the shortening gave no rewrite of the ${s.field} sentence "${s.text}"` });
+      continue;
+    }
+    const rewrite = collapse(given.with);
+    const still = longSentences(rewrite);
+    if (still.length > 0) {
+      failures.push({ rule: 'sentence-length', reason: `the rewrite of the ${s.field} sentence still holds a sentence of ${still[0].words} words: "${still[0].text}"` });
+      continue;
+    }
+    const field = fields.find((f) => f.field === s.field)!;
+    field.set(field.get().replace(s.text, rewrite));
+  }
+  return failures.length > 0 ? { failures } : { writing: next };
+}
+
 export const UNREAD_REVIEW_RULE = 'review';
 
 const unread = (reason: string): ReviewProblem => ({ quote: '(the whole entry)', rule: UNREAD_REVIEW_RULE, reason });
@@ -328,6 +412,21 @@ function cutRanges(text: string, ranges: ReadonlyArray<readonly [number, number]
   return out.replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
 }
 
+function spans(list: Sentence[], quote: string): Array<[number, number]> {
+  const out: Array<[number, number]> = [];
+  for (let from = 0; from < list.length; from++) {
+    let joined = '';
+    for (let to = from; to < list.length; to++) {
+      joined = collapse(`${joined} ${list[to].text}`);
+      if (!joined.includes(quote)) continue;
+      const shorter = to > from && collapse(list.slice(from + 1, to + 1).map((s) => s.text).join(' ')).includes(quote);
+      if (!shorter) out.push([from, to]);
+      break;
+    }
+  }
+  return out;
+}
+
 export type Removal = { writing: ModelWriting; removed: RemovedSentence[] } | { withheld: string };
 
 export function removeObjected(writing: ModelWriting, notes: ReviewProblem[]): Removal {
@@ -348,11 +447,18 @@ export function removeObjected(writing: ModelWriting, notes: ReviewProblem[]): R
   const removed: RemovedSentence[] = [];
   for (const { field, get, set } of fields) {
     const text = get();
+    const list = sentences(text);
+    const heldBy = new Map<number, number>();
+    quotes.forEach((q, n) => {
+      for (const [from, to] of spans(list, q)) {
+        matched.add(n);
+        for (let k = from; k <= to; k++) if (!heldBy.has(k)) heldBy.set(k, n);
+      }
+    });
     const ranges: Array<[number, number]> = [];
-    for (const sentence of sentences(text)) {
-      const held = quotes.findIndex((q) => collapse(sentence.text).includes(q));
-      if (held < 0) continue;
-      quotes.forEach((q, i) => collapse(sentence.text).includes(q) && matched.add(i));
+    for (const [k, sentence] of list.entries()) {
+      const held = heldBy.get(k);
+      if (held === undefined) continue;
       ranges.push([sentence.start, sentence.end]);
       removed.push({ field, sentence: sentence.text, quote: notes[held].quote, rule: notes[held].rule, reason: notes[held].reason });
     }
@@ -366,8 +472,8 @@ export function removeObjected(writing: ModelWriting, notes: ReviewProblem[]): R
     if (!matched.has(i)) {
       const elsewhere = collapse(strings(writing).join('\n')).includes(quotes[i]);
       return {
-        withheld: `no one sentence of the title, lead, story or measure label holds the quote "${note.quote}"${
-          elsewhere ? ' (it is in a field that quotes the site, or runs across two sentences)' : ' (it is not in the entry)'
+        withheld: `no sentence of the title, lead, story or measure label holds the quote "${note.quote}"${
+          elsewhere ? ' (it is in a field code does not cut, such as a changed-text label, or runs across two fields)' : ' (it is not in the entry)'
         }`,
       };
     }
@@ -427,9 +533,32 @@ export async function draftFixLogEntry(input: DraftFixLogEntryInput, deps: Draft
     return { data, text: entryFileText(data, w.story) };
   };
 
+  const check = async (w: ModelWriting): Promise<{ passed: Passed } | { failures: RuleFailure[] }> => {
+    const { data, text } = build(w);
+    const failures = checkEntry(text, input.taken, { newEntry: true });
+    const unknown = await unknownWords(entryPath(facts.key), text, input.spelling);
+    if (unknown.length > 0) failures.push(writerSpelling(unknown));
+    return failures.length > 0 ? { failures } : { passed: { writing: w, text, facts: factsOf(data) } };
+  };
+
+  const shortenRound = async (w: ModelWriting): Promise<{ passed: Passed } | { failures: RuleFailure[] }> => {
+    const long = longSentencesOf(w);
+    if (long.length === 0) return { failures: [] };
+    attempts++;
+    deps.onAttempt?.(attempts);
+    const reply = await deps.send(shortenSystemPrompt(input.brief), [{ role: 'user', content: shortenPrompt(long) }], { signal: deps.signal });
+    addUsage(usage.writer, reply.usage);
+    const shortened = applyShortening(w, long, reply.text);
+    if ('failures' in shortened) return shortened;
+    const checked = await check(shortened.writing);
+    if ('passed' in checked) messages[messages.length - 1] = { role: 'assistant', content: JSON.stringify(shortened.writing) };
+    return checked;
+  };
+
   const writeRound = async (): Promise<{ passed: Passed } | { failures: RuleFailure[]; unmendable?: boolean }> => {
     let failures: RuleFailure[] = [];
     let inFacts: RuleFailure[] = [];
+    let last: ModelWriting | null = null;
     for (let turn = 1; turn <= FIX_LOG_MAX_ATTEMPTS; turn++) {
       attempts++;
       deps.onAttempt?.(attempts);
@@ -438,6 +567,7 @@ export async function draftFixLogEntry(input: DraftFixLogEntryInput, deps: Draft
       messages.push({ role: 'assistant', content: reply.text });
 
       const read = parseWriting(reply.text);
+      last = 'writing' in read ? read.writing : null;
       if ('writing' in read) {
         const w = read.writing;
         const { data, text } = build(w);
@@ -455,6 +585,11 @@ export async function draftFixLogEntry(input: DraftFixLogEntryInput, deps: Draft
         inFacts = [];
       }
       if (turn < FIX_LOG_MAX_ATTEMPTS) messages.push({ role: 'user', content: correction(failures) });
+    }
+    if (last && inFacts.length === 0 && failures.length > 0 && failures.every((f) => f.rule === 'sentence-length')) {
+      const shortened = await shortenRound(last);
+      if ('passed' in shortened) return shortened;
+      if (shortened.failures.length > 0) failures = shortened.failures;
     }
     return { failures: [...failures, ...inFacts] };
   };
@@ -481,20 +616,27 @@ export async function draftFixLogEntry(input: DraftFixLogEntryInput, deps: Draft
     });
   }
 
-  const finish = async (p: Passed, reviewRounds: number, notes: ReviewProblem[]): Promise<DraftFixLogEntryResult> => {
-    if (notes.length === 0) return done(p, reviewRounds, []);
+  const settle = async (
+    p: Passed,
+    reviewRounds: number,
+    notes: ReviewProblem[],
+  ): Promise<{ result: DraftFixLogEntryResult } | { withheld: string }> => {
+    if (notes.length === 0) return { result: done(p, reviewRounds, []) };
     const unreadable = notes.filter((n) => n.rule === UNREAD_REVIEW_RULE);
-    if (unreadable.length > 0) withhold(`the review could not be read: ${unreadable.map((n) => n.reason).join('; ')}`, notes, reviewRounds);
+    if (unreadable.length > 0) return { withheld: `the review could not be read: ${unreadable.map((n) => n.reason).join('; ')}` };
     const removal = removeObjected(p.writing, notes);
-    if ('withheld' in removal) withhold(removal.withheld, notes, reviewRounds);
-    const { data, text } = build(removal.writing);
-    const failures = checkEntry(text, input.taken, { newEntry: true });
-    const unknown = await unknownWords(entryPath(facts.key), text, input.spelling);
-    if (unknown.length > 0) failures.push(writerSpelling(unknown));
-    if (failures.length > 0) {
-      withhold(`the draft fails after the removal: ${failures.map((f) => `${f.rule}: ${f.reason}`).join('; ')}`, notes, reviewRounds);
+    if ('withheld' in removal) return { withheld: removal.withheld };
+    const checked = await check(removal.writing);
+    if ('failures' in checked) {
+      return { withheld: `the draft fails after the removal: ${checked.failures.map((f) => `${f.rule}: ${f.reason}`).join('; ')}` };
     }
-    return done({ writing: removal.writing, text, facts: factsOf(data) }, reviewRounds, removal.removed);
+    return { result: done(checked.passed, reviewRounds, removal.removed) };
+  };
+
+  const finish = async (p: Passed, reviewRounds: number, notes: ReviewProblem[]): Promise<DraftFixLogEntryResult> => {
+    const settled = await settle(p, reviewRounds, notes);
+    if ('withheld' in settled) withhold(settled.withheld, notes, reviewRounds);
+    return settled.result;
   };
 
   const first = await writeRound();
@@ -508,6 +650,7 @@ export async function draftFixLogEntry(input: DraftFixLogEntryInput, deps: Draft
   }
 
   let current = first.passed;
+  let lastMend = false;
   for (let round = 1; ; round++) {
     deps.onReview?.(round);
     const verdict = await review(reviewSystem, [{ role: 'user', content: reviewPrompt(input, current.facts, current.writing) }], {
@@ -518,7 +661,18 @@ export async function draftFixLogEntry(input: DraftFixLogEntryInput, deps: Draft
     const toMend = mendable(problems, current.writing, current.facts);
     const unreadable = problems.filter((p) => p.rule === UNREAD_REVIEW_RULE);
     if (toMend.length === 0 && unreadable.length === 0) return done(current, round, []);
-    if (round >= FIX_LOG_REVIEW_ROUNDS) return finish(current, round, [...unreadable, ...toMend]);
+    if (round >= FIX_LOG_REVIEW_ROUNDS) {
+      const notes = [...unreadable, ...toMend];
+      const settled = await settle(current, round, notes);
+      if ('result' in settled) return settled.result;
+      if (lastMend || unreadable.length > 0) withhold(settled.withheld, notes, round);
+      lastMend = true;
+      messages.push({ role: 'user', content: reviewCorrection(toMend) });
+      const mended = await writeRound();
+      if ('failures' in mended) withhold(settled.withheld, notes, round);
+      current = mended.passed;
+      continue;
+    }
     if (toMend.length === 0) continue;
 
     messages.push({ role: 'user', content: reviewCorrection(toMend) });
