@@ -25,6 +25,8 @@ export const IDEMPOTENCY_KEY_SCHEMA = z
   .max(128)
   .regex(/^[A-Za-z0-9._:-]+$/);
 
+export const IDEMPOTENCY_KEY_BINDING_DAYS = 30;
+
 /**
  * @param {unknown} body
  * @returns {{ url: string, key: string } | null}
@@ -370,7 +372,7 @@ function registerDeepTools(server, deep, normaliseTarget) {
         'with "reused": true, and starts nothing. ' +
         "A caller's first five repeats in a UTC day are " +
         'not counted against the cap; later repeats are, and meet the cap like any call. A key stays bound to its audit ' +
-        'for 90 days after the audit ends, even if it failed, so send a new key for a new audit.',
+        `for ${IDEMPOTENCY_KEY_BINDING_DAYS} days after the audit ends, even if it failed, so send a new key for a new audit.`,
       inputSchema: z.object({
         url: z
           .string()
