@@ -64,7 +64,7 @@ export const GET: APIRoute = async ({ site }) => {
   lines.push('# Matt Pyle — Full Content Export');
   lines.push('');
   lines.push(
-    `${SITE_ROLE_LINE} ${SITE_MAKER_LINE} This exports every published article and project plus the current public scorecard snapshot from mattpyle.com, generated at build time from the same content that backs the live site.`
+    `${SITE_ROLE_LINE} ${SITE_MAKER_LINE} This exports, from mattpyle.com, a note on the WebMCP tools, the current public scorecard snapshot, every published article and project, the changelog and the fix log, generated at build time from the same content that backs the live site.`
   );
   lines.push('');
   lines.push(`See ${base}/agents.md for citation guidance.`);
