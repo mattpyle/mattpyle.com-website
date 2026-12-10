@@ -44,11 +44,7 @@ import { fixAttemptWorkflow, type FixAttemptResult } from './fix-attempt.js';
 import { fixFindingWorkflow } from './fix-finding.js';
 import { releaseSlotSignal, slotGrantSignal, widenSlotSignal } from './fix-dispatch.js';
 import { verifyFindingWorkflow } from './verify-finding.js';
-
-const QUEUE_FINDINGS = 'steward-findings';
-const QUEUE_HEAVY = 'steward-heavy';
-const QUEUE_FINDINGS_WATCH = 'steward-findings-watch';
-const QUEUE_FINDINGS_CHECKS = 'steward-findings-checks';
+import { QUEUE_FINDINGS, QUEUE_FINDINGS_CHECKS, QUEUE_FINDINGS_WATCH, QUEUE_HEAVY } from '../lib/task-queues.js';
 
 export const ACTION_ADAPTER_PATCH = 'fixer-action-adapter';
 

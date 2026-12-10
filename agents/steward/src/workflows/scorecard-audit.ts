@@ -17,8 +17,7 @@ import {
 } from '../lib/scorecard-aggregate.js';
 import type { ReadingBudget } from '../lib/agent-audit/reading-budget.js';
 import { scorecardRunShape, type RunShape, type ScorecardMergeShape, type ScorecardShapeInput } from '../lib/run-health.js';
-
-const QUEUE_AUDIT = 'steward-audit';
+import { QUEUE_AUDIT } from '../lib/task-queues.js';
 
 export const RUN_SHAPE_RECOVERY_PATCH = 'scorecard-run-shape-recovery';
 

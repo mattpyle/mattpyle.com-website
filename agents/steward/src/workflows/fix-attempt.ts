@@ -11,9 +11,7 @@ import type {
   FixWorkInput,
   FixWorkResult,
 } from '../activities/fix-attempt.js';
-
-const QUEUE_FIX = 'steward-fix';
-const QUEUE_FINDINGS = 'steward-findings';
+import { QUEUE_FINDINGS, QUEUE_FIX } from '../lib/task-queues.js';
 
 const WORK_FAULT_TYPES = ['KeyMissing', 'KeyRejected', 'SudoRefused', 'ChangesUnreadable'];
 

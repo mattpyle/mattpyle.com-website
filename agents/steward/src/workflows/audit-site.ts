@@ -1,15 +1,14 @@
 import * as wf from '@temporalio/workflow';
 import type * as activities from '../activities/index.js';
 import type { AuditResult } from '../lib/agent-audit/result.js';
-import type {
-  AuditSiteInput,
-  AuditSiteState,
-  AuditStep,
-  AuditTier,
+import {
+  AUDIT_TASK_QUEUE as QUEUE_AUDIT,
+  type AuditSiteInput,
+  type AuditSiteState,
+  type AuditStep,
+  type AuditTier,
 } from '../lib/agent-audit/deep-contract.js';
 import type { RenderedPageOutcome, SkippedPage } from '../lib/agent-audit/deep-assemble.js';
-
-const QUEUE_AUDIT = 'steward-audit';
 
 const MAX_PAGES = 3;
 const PAGE_TIMEOUT_MS = 90_000;

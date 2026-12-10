@@ -4,8 +4,7 @@ import { defectFixRefusal, parseFindingBody, parsePrUrl } from '../lib/findings.
 import type { FixerDiffReview } from '../lib/diff-review.js';
 import type { FixerSiteChecks } from '../lib/fixer.js';
 import type { VerifyCheck, VerifyCheckResult } from '../lib/verify-checks.js';
-
-const QUEUE_HEAVY = 'steward-heavy';
+import { QUEUE_HEAVY } from '../lib/task-queues.js';
 
 export const PREVIEW_VERIFY_PATCH = 'fixer-preview-verify';
 
