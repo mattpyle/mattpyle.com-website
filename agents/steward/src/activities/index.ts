@@ -10,7 +10,7 @@ export { synthesizeReport } from './synthesize.js';
 export { archiveReport } from './archive.js';
 export { publishPost } from './publish.js';
 export { verifyDeploy } from './verify-deploy.js';
-export { checkPrChecks } from './publish.js';
+export { checkPrChecks, awaitPublishPrMerge } from './publish.js';
 export {
   auditSiteFast,
   auditSiteFetchChecks,

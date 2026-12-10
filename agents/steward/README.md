@@ -20,7 +20,8 @@ that's the property being dogfooded here, on a low-stakes, real target.
   linting ([Vale](https://vale.sh)), an LLM editorial pass, and — for unpublished drafts — a real
   `astro build` audited with axe and Lighthouse. All of it fans out in parallel, gets synthesized into
   one report, and archives to disk. In **gate** mode (an unpublished draft) it then parks durably on a
-  human `approve`/`reject` signal. In **audit** mode (already-published content) it stops there —
+  human verdict: `approve`, `reject`, `apply` or `rereview`, each sent by the CLI as an Update that
+  answers with its outcome. In **audit** mode (already-published content) it stops there —
   advisory only, no verdict, no publish leg.
 - **`scorecardAuditWorkflow`** — a separate, scheduled-or-manual sweep of the *live* site (not a
   draft) against a fixed set of public conformance metrics (axe violations, Lighthouse categories,
@@ -244,20 +245,20 @@ It must not have any of these, and refuses to start if one is set (the error nam
 
 ### The publish leg
 
-Approving a gate review doesn't publish anything by itself — it starts a sequence that opens a PR,
-polls the live origin for propagation, and can end up **parked mid-publish** waiting for a human to
-merge:
+Approving a gate review doesn't publish anything by itself. It opens a pull request, waits for a person to merge it, then checks production:
 
 ```
-approve → publishing (branch, commit, push, open PR)
+approve → publishing (branch, commit, push, open PR); the approve answers with the PR's URL
+        → waiting_for_merge (awaitPublishPrMerge polls the PR: every 5 min for the first hour, then every 30 min, for up to 30 days)
         → verifying deploy (checks the live origin, retries for ~15 min)
-        → parked, if you haven't merged yet — resume by approving again
         → published, once the checks against production pass
 ```
 
-Steward opens the pull request. **A human merges it.** That's the only thing that triggers the
-Vercel deploy, and it's deliberately never automated. Re-sending `approve` after merging is an
-idempotent resume — it re-checks the live site, it does not re-run the publish.
+Steward opens the pull request. **A human merges it.** That's the only thing that triggers the Vercel deploy, and it's deliberately never automated. Steward notices the merge on its own: nobody re-sends `approve`. Closing the pull request without merging rejects the review. While the run waits for the merge it refuses another `approve`, a `reject`, an `apply` and a `rereview`.
+
+The run parks at `publishing` when the pull request has not merged in 30 days, when GitHub cannot be read, or when production does not pass after the merge. Sending `approve` again resumes it: it waits for the merge again, then verifies. It never re-runs the publish.
+
+The four verdicts are Updates (`approveReview`, `rejectReview`, `applyReviewPatches`, `rereviewReview`). Each validator refuses by state, without touching the run, and each answer carries the outcome: a refusal with its reason, the pull request's URL, or the new state. The CLI sends each verdict to the run its query read, with the ID `<verb>-<runId>-<decisions>`, so a retry of one send attaches to the same verdict. When no worker answers in 60 s, it tells you to run `steward up`, check `steward status`, and send again. It never falls back to a signal. The `approve`, `reject`, `applyPatches` and `rereview` signals still work, for runs that hold them and for an older CLI.
 
 A failed publish retries without a person. Temporal retries `publishPost` from 5 seconds, doubling to every 10 minutes, for up to 24 hours; a GitHub 5xx, a dropped push or a stopped worker heals on its own. A retry writes the same bytes: the post's `date` is the day the publish was first scheduled, in `STEWARD_TIMEZONE`. A retry after the pull request has merged answers with that pull request. A timed-out attempt stops its git, and removes the `index.lock` and branch locks it left, before the next attempt runs. A failure no retry can heal parks the review at `awaiting_verdict` at once: a changed post, a missing reference, a refused credential, a refused push (`PushRejected`), a push the local pre-push hook refuses (`PrePushHookFailed`, which quotes the hook's own lines), or a pull request GitHub will not open. So does a failure that lasts 24 hours. Fix the cause and send `approve` again.
 
@@ -319,7 +320,7 @@ Then, in another terminal:
 ```bash
 steward review my-draft-slug     # runs the checks, parks on your verdict
 steward status my-draft-slug     # see where it's at
-steward approve my-draft-slug    # opens the publish PR, then verifies once merged
+steward approve my-draft-slug    # opens the publish PR and answers with it; Steward waits for your merge, then verifies
 steward cleanup my-draft-slug    # after the merge: drop the local draft twin and fast-forward
 steward inbox                    # every review waiting on you, across every slug
 steward audit-url example.com    # agent-readiness checks against any site

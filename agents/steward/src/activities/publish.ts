@@ -7,6 +7,7 @@ import { parseFrontmatter } from '../lib/frontmatter.js';
 import { GITHUB_REPO, SITE_DIR, STEWARD_TIMEZONE, WORKTREE_DIR, postRelPath, type Collection } from '../config.js';
 import { clearStaleGitLocks, git, worktreeExists } from '../lib/git.js';
 import { withOptionalHeartbeat } from './heartbeat.js';
+import { awaitFixPrMerge } from './findings.js';
 import {
   MissingReferenceError,
   resolvePostPayload,
@@ -364,6 +365,21 @@ export interface PrChecksResult {
   state: PrChecksState;
   failing: string[];
   pending: string[];
+}
+
+export interface PublishPrOutcome {
+  prUrl: string;
+  state: 'merged' | 'closed';
+  mergeSha: string | null;
+  at: string | null;
+}
+
+export async function awaitPublishPrMerge(prUrl: string): Promise<PublishPrOutcome> {
+  const outcome = await awaitFixPrMerge(prUrl);
+  if (outcome.state !== 'merged' && outcome.state !== 'closed') {
+    throw ApplicationFailure.nonRetryable(`${prUrl} answered ${outcome.state}, which a publish wait never asks for.`, 'UnexpectedPrState');
+  }
+  return { prUrl: outcome.prUrl, state: outcome.state, mergeSha: outcome.mergeSha, at: outcome.at };
 }
 
 export async function checkPrChecks(branch: string): Promise<PrChecksResult> {

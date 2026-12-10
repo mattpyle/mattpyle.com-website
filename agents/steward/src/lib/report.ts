@@ -23,6 +23,7 @@ export const ReviewState = z.enum([
   'approved',
   'audited',
   'publishing',
+  'waiting_for_merge',
   'verifying_deploy',
   'published',
   'rejected',
@@ -136,6 +137,19 @@ export interface ReviewStateResult {
   reportPath?: string;
   staleReason?: string;
   pendingPatches?: { id: string; rationale: string }[];
+  runId?: string;
+  decisions?: number;
+  prUrl?: string;
+}
+
+export interface ReviewVerdictOutcome {
+  accepted: boolean;
+  state: ReviewState;
+  reason?: string;
+  prUrl?: string;
+  reportPath?: string;
+  overall?: Verdict;
+  applied?: string[];
 }
 
 const RANK: Record<Verdict, number> = { pass: 0, flag: 1, block: 2 };

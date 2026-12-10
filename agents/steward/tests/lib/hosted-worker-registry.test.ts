@@ -161,6 +161,32 @@ test('the local worker serves two queues on Cloud, four on the local dev server,
   assert.doesNotMatch(local, /QUEUE_FINDINGS/, 'the ready line lists the queues the local worker serves');
 });
 
+test('the local worker registers awaitPublishPrMerge, which reviewPost schedules on steward-light', async () => {
+  const local = await fs.readFile(path.join(SRC, 'worker.ts'), 'utf8');
+  const reviewPost = await fs.readFile(path.join(SRC, 'workflows', 'review-post.ts'), 'utf8');
+  const activities = await import('../../src/activities/index.js');
+  const { MERGE_WAIT_OPTIONS } = await import('../../src/workflows/review-post.js');
+  const { QUEUE_LIGHT, localWorkerQueues } = await import('../../src/config.js');
+  assert.equal(typeof activities.awaitPublishPrMerge, 'function', 'the activities index exports it');
+  assert.match(local, /import \* as activities from '\.\/activities\/index\.js'/, 'the local worker registers the whole index');
+  assert.match(local, /\{ \.\.\.common, taskQueue \}/, 'every local Worker takes the same activities');
+  assert.equal(MERGE_WAIT_OPTIONS.taskQueue, QUEUE_LIGHT);
+  assert.ok(localWorkerQueues(true).includes(QUEUE_LIGHT) && localWorkerQueues(false).includes(QUEUE_LIGHT));
+  assert.match(reviewPost, /merging\.awaitPublishPrMerge\(/);
+  assert.ok(
+    !hostedRegistry().some((each) => Object.keys(each.activities).includes('awaitPublishPrMerge')),
+    'the publish merge wait needs no hosted poller: steward-light is local only',
+  );
+});
+
+test('no worker sets a patchActivationCallback, so patched() answers as the SDK documents', async () => {
+  const files = ['worker.ts', 'worker-hosted.ts', 'hosted-registry.ts', path.join('lib', 'replay-gate.ts')];
+  for (const file of files) {
+    const text = await fs.readFile(path.join(SRC, file), 'utf8');
+    assert.doesNotMatch(text, /patchActivationCallback/, `${file} sets no patch activation callback`);
+  }
+});
+
 test('the registry serves six distinct queues, audit then fast then findings then watch then checks then fix', () => {
   const queues = [QUEUE_AUDIT, QUEUE_AUDIT_FAST, QUEUE_FINDINGS, QUEUE_FINDINGS_WATCH, QUEUE_FINDINGS_CHECKS, QUEUE_FIX];
   assert.deepEqual(hostedRegistry().map((each) => each.taskQueue), queues);

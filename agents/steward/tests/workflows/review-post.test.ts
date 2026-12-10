@@ -14,7 +14,12 @@ import {
   rereview,
   applyPatches,
   getReviewState,
+  approveReview,
+  rejectReview,
+  applyReviewPatches,
+  rereviewReview,
 } from '../../src/workflows/review-post.js';
+import { WorkflowUpdateFailedError } from '@temporalio/client';
 
 const QUEUE = 'steward-light';
 const QUEUE_HEAVY = 'steward-heavy';
@@ -84,6 +89,13 @@ interface MockOverrides {
     failing: string[];
     pending: string[];
   }>;
+  beforeArchive?: (report: ReviewReport) => Promise<void>;
+  awaitPublishPrMerge?: (prUrl: string) => Promise<{
+    prUrl: string;
+    state: 'merged' | 'closed';
+    mergeSha: string | null;
+    at: string | null;
+  }>;
   verifyDeploy?: (input: {
     slug: string;
     collection?: string;
@@ -129,6 +141,12 @@ function mockActivities(overrides: MockOverrides = {}) {
     checkPrChecks:
       overrides.checkPrChecks ??
       (async () => ({ state: 'pending' as const, failing: [], pending: [] })),
+    awaitPublishPrMerge:
+      overrides.awaitPublishPrMerge ??
+      (async (prUrl: string) => {
+        calls.push('awaitPublishPrMerge');
+        return { prUrl, state: 'merged' as const, mergeSha: 'm'.repeat(40), at: '2026-07-18T00:00:00.000Z' };
+      }),
     snapshotDraft: overrides.snapshotDraft ?? (async () => snapshot()),
     currentContentHash: overrides.currentContentHash ?? (async () => SHA),
     runCspell: overrides.runCspell ?? (async () => passResult()),
@@ -207,6 +225,7 @@ function mockActivities(overrides: MockOverrides = {}) {
       };
     },
     archiveReport: async (report: ReviewReport) => {
+      await overrides.beforeArchive?.(report);
       archived.push(structuredClone(report));
       return {
         reportPath: `agents/steward/reviews/${report.slug}/${report.contentSha256.slice(0, 12)}.json`,
@@ -751,7 +770,7 @@ test('test 6 — deploy-wait: verifyDeploy fails 3 times then succeeds → publi
   });
 });
 
-test('verification exhausting parks on the open PR rather than failing the workflow', async () => {
+test('verification exhausting after the merge parks rather than failing the workflow', async () => {
   const { activities } = mockActivities({
     verifyDeploy: async () => ({ deployVerified: false, verification: FAIL_ROWS }),
   });
@@ -762,9 +781,8 @@ test('verification exhausting parks on the open PR rather than failing the workf
     await handle.signal(approve, false, true);
 
     const state = await waitForStateSkipping(handle, 'publishing');
-    assert.match(state.staleReason ?? '', /awaiting merge/i);
-    assert.match(state.staleReason ?? '', /pull\/1/);
-    assert.match(state.staleReason ?? '', /never merges/i);
+    assert.match(state.staleReason ?? '', /pull\/1 merged, but production did not pass/);
+    assert.match(state.staleReason ?? '', /approve.*again/);
 
     const desc = await handle.describe();
     assert.equal(desc.status.name, 'RUNNING', 'a park must not be a failure');
@@ -807,7 +825,7 @@ test('a repeat approve after a park is an idempotent resume: it re-verifies and 
     assert.equal(report.publish.deployVerified, true);
     assert.equal(publishCalls, 1, 'a resume must never open a second PR');
     assert.equal(verifyCalls, 11);
-    assert.equal(calls.length, 0);
+    assert.deepEqual(calls, ['awaitPublishPrMerge', 'awaitPublishPrMerge'], 'the publish and the resume each wait for the merge');
   });
 });
 
@@ -1213,5 +1231,239 @@ test('the eprime pass never contributes a patch', async () => {
     assert.equal(pass.findings.length, 1);
     assert.deepEqual(pass.patches, []);
     assert.deepEqual(report.patches, []);
+  });
+});
+
+async function refusal(promise: Promise<unknown>): Promise<string> {
+  try {
+    await promise;
+  } catch (err) {
+    assert.ok(err instanceof WorkflowUpdateFailedError, `expected a refused Update, got ${String(err)}`);
+    return err.cause instanceof Error ? err.cause.message : err.message;
+  }
+  throw new Error('the Update was accepted');
+}
+
+test('an approve Update publishes, answers with the PR, and the run reaches the merge after several polls without a second approve', async () => {
+  let polls = 0;
+  let publishCalls = 0;
+  const { activities } = mockActivities({
+    publishPost: async () => {
+      publishCalls += 1;
+      return { branch: 'steward/publish-fixture-post', prUrl: 'https://github.com/o/r/pull/1', title: 'Fixture Post', committed: true };
+    },
+    awaitPublishPrMerge: async (prUrl) => {
+      polls += 1;
+      if (polls <= 3) throw ApplicationFailure.create({ message: `${prUrl} is still open.`, type: 'PrStillOpen', nextRetryDelay: '5 minutes' });
+      return { prUrl, state: 'merged', mergeSha: 'm'.repeat(40), at: null };
+    },
+  });
+
+  await withWorker(activities, async () => {
+    const handle = await start('wf-update-merge-polls');
+    await waitForState(handle, 'awaiting_verdict');
+    const answer = await handle.executeUpdate(approveReview, { args: [false, true], updateId: 'approve-1' });
+    assert.equal(answer.accepted, true);
+    assert.equal(answer.state, 'waiting_for_merge');
+    assert.equal(answer.prUrl, 'https://github.com/o/r/pull/1');
+
+    const report = await handle.result();
+    assert.equal(report.publish.deployVerified, true);
+    assert.equal(polls, 4, 'three open polls, then the merge');
+    assert.equal(publishCalls, 1);
+  });
+});
+
+test('a pull request closed without merging records the rejection and completes', async () => {
+  const { activities } = mockActivities({
+    awaitPublishPrMerge: async (prUrl) => ({ prUrl, state: 'closed', mergeSha: null, at: null }),
+  });
+
+  await withWorker(activities, async () => {
+    const handle = await start('wf-update-closed');
+    await waitForState(handle, 'awaiting_verdict');
+    await handle.executeUpdate(approveReview, { args: [false, true], updateId: 'approve-1' });
+    const report = await handle.result();
+    assert.equal(report.human.decision, 'rejected');
+    assert.match(report.human.reason ?? '', /pull\/1 was closed without merging/);
+  });
+});
+
+test('each verdict Update answers its outcome: a refused approve, applied, rereviewed, rejected', async () => {
+  const NEW_SHA = 'b'.repeat(64);
+  let snapHash = SHA;
+  let blocked = true;
+  const { activities } = mockActivities({
+    snapshotDraft: async () => snapshot({ contentSha256: snapHash }),
+    currentContentHash: async () => snapHash,
+    runCspell: async () => passResult({ verdict: blocked ? 'block' : 'pass' }),
+    synthesizePatches: () => [
+      { id: 'patch-1', findingId: 'cspell-1', file: 'src/content/writing/fixture-post.md', oldText: 'a', newText: 'b', rationale: 'typo', source: 'mechanical' as const },
+    ],
+    applyPatchesActivity: async (input) => {
+      snapHash = NEW_SHA;
+      return { applied: input.patchIds, file: input.report.file, contentSha256: NEW_SHA };
+    },
+  });
+
+  await withWorker(activities, async () => {
+    const handle = await start('wf-update-outcomes');
+    await waitForState(handle, 'awaiting_verdict');
+
+    const refused = await handle.executeUpdate(approveReview, { args: [false, false], updateId: 'approve-1' });
+    assert.equal(refused.accepted, false);
+    assert.match(refused.reason ?? '', /blocking findings/);
+
+    const applied = await handle.executeUpdate(applyReviewPatches, { args: [['patch-1']], updateId: 'apply-1' });
+    assert.equal(applied.accepted, true);
+    assert.deepEqual(applied.applied, ['patch-1']);
+    assert.equal(applied.state, 'stale');
+
+    blocked = false;
+    const fresh = await handle.executeUpdate(rereviewReview, { updateId: 'rereview-1' });
+    assert.equal(fresh.accepted, true);
+    assert.equal(fresh.state, 'awaiting_verdict');
+    assert.equal(fresh.overall, 'pass');
+
+    const state = await handle.query(getReviewState);
+    assert.equal(state.decisions, 3, 'the query counts the decisions the loop consumed');
+    assert.equal(state.runId, (await handle.describe()).runId);
+
+    const rejected = await handle.executeUpdate(rejectReview, { args: ['not this week'], updateId: 'reject-1' });
+    assert.equal(rejected.accepted, true);
+    assert.equal(rejected.state, 'rejected');
+    const report = await handle.result();
+    assert.equal(report.human.reason, 'not this week');
+  });
+});
+
+test('an approve Update without the publish leg answers approved and completes', async () => {
+  const { activities } = mockActivities();
+  await withWorker(activities, async () => {
+    const handle = await start('wf-update-approved');
+    await waitForState(handle, 'awaiting_verdict');
+    const answer = await handle.executeUpdate(approveReview, { args: [false, false], updateId: 'approve-1' });
+    assert.equal(answer.accepted, true);
+    assert.equal(answer.state, 'approved');
+    assert.equal((await handle.result()).human.decision, 'approved');
+  });
+});
+
+test('validators refuse a verdict by state, and a refused Update never reaches the loop', async () => {
+  let release: () => void = () => undefined;
+  const holdMerge = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  let snapshots = 0;
+  const { activities } = mockActivities({
+    snapshotDraft: async () => {
+      snapshots += 1;
+      if (snapshots === 1) await new Promise((r) => setTimeout(r, 1500));
+      return snapshot();
+    },
+    awaitPublishPrMerge: async (prUrl) => {
+      await holdMerge;
+      return { prUrl, state: 'merged', mergeSha: 'm'.repeat(40), at: null };
+    },
+  });
+
+  await withWorker(activities, async () => {
+    const handle = await start('wf-update-validators');
+    assert.match(await refusal(handle.executeUpdate(approveReview, { args: [false, true], updateId: 'early' })), /still running/);
+    await waitForState(handle, 'awaiting_verdict');
+
+    assert.match(await refusal(handle.executeUpdate(rejectReview, { args: ['  '], updateId: 'r-empty' })), /needs a reason/);
+    assert.match(await refusal(handle.executeUpdate(applyReviewPatches, { args: [['patch-9']], updateId: 'a-unknown' })), /offers no patch patch-9/);
+    assert.match(await refusal(handle.executeUpdate(applyReviewPatches, { args: [[]], updateId: 'a-empty' })), /No patch IDs/);
+
+    const answer = await handle.executeUpdate(approveReview, { args: [false, true], updateId: 'approve-1' });
+    assert.equal(answer.state, 'waiting_for_merge');
+    await waitForState(handle, 'waiting_for_merge');
+
+    assert.match(await refusal(handle.executeUpdate(approveReview, { args: [false, true], updateId: 'again' })), /Waiting for .*pull\/1 to merge/);
+    assert.match(await refusal(handle.executeUpdate(rejectReview, { args: ['nope'], updateId: 'r-merge' })), /close it to reject/);
+    assert.match(await refusal(handle.executeUpdate(rereviewReview, { updateId: 'rr-merge' })), /Waiting for/);
+    assert.match(await refusal(handle.executeUpdate(applyReviewPatches, { args: [['patch-1']], updateId: 'a-merge' })), /Waiting for/);
+    assert.equal((await handle.query(getReviewState)).decisions, 1, 'refused Updates never reach the loop');
+
+    release();
+    const report = await handle.result();
+    assert.equal(report.publish.deployVerified, true);
+  });
+});
+
+test('a stale review refuses an approve Update and points at rereview', async () => {
+  const NEW_SHA = 'b'.repeat(64);
+  let diskHash = SHA;
+  const { activities } = mockActivities({ currentContentHash: async () => diskHash });
+  await withWorker(activities, async () => {
+    const handle = await start('wf-update-stale');
+    await waitForState(handle, 'awaiting_verdict');
+    diskHash = NEW_SHA;
+    const answer = await handle.executeUpdate(approveReview, { args: [false, false], updateId: 'approve-1' });
+    assert.equal(answer.accepted, false);
+    assert.equal(answer.state, 'stale');
+    assert.match(await refusal(handle.executeUpdate(approveReview, { args: [false, false], updateId: 'approve-2' })), /stale.*rereview/s);
+    await handle.executeUpdate(rejectReview, { args: ['done'], updateId: 'reject-1' });
+  });
+});
+
+test('an audit run refuses every verdict Update', async () => {
+  const { activities } = mockActivities({
+    snapshotDraft: async () => {
+      await new Promise((r) => setTimeout(r, 1500));
+      return snapshot({ collection: 'changelog', frontmatter: { draft: false, title: 't' } });
+    },
+  });
+
+  await withWorker(activities, async () => {
+    const handle = await startAudit('wf-update-audit');
+    assert.match(await refusal(handle.executeUpdate(rereviewReview, { updateId: 'rr' })), /audit mode/);
+    const report = await handle.result();
+    assert.equal(report.mode, 'audit');
+  });
+});
+
+test('an Update queued behind the verdict that ends the run is answered, and the run does not hang', async () => {
+  const { activities } = mockActivities({
+    beforeArchive: async (report) => {
+      if (report.human.decision === 'rejected') await new Promise((r) => setTimeout(r, 1500));
+    },
+  });
+
+  await withWorker(activities, async () => {
+    const handle = await start('wf-update-queued-behind-end');
+    await waitForState(handle, 'awaiting_verdict');
+    const ending = handle.executeUpdate(rejectReview, { args: ['no'], updateId: 'reject-1' });
+    await new Promise((r) => setTimeout(r, 300));
+    const queued = handle.executeUpdate(approveReview, { args: [false, false], updateId: 'approve-1' });
+
+    const [endingAnswer, queuedAnswer] = await Promise.all([ending, queued]);
+    assert.equal(endingAnswer.state, 'rejected');
+    assert.equal(queuedAnswer.accepted, false);
+    assert.match(queuedAnswer.reason ?? '', /ended as rejected before this verdict ran/);
+    const report = await handle.result();
+    assert.equal(report.human.decision, 'rejected');
+  });
+});
+
+test('a run that fails with an Update waiting gives its caller an error, not a hang', async () => {
+  let snapshots = 0;
+  const { activities } = mockActivities({
+    snapshotDraft: async () => {
+      snapshots += 1;
+      return snapshots === 1 ? snapshot() : snapshot({ frontmatter: { draft: false, title: 't' } });
+    },
+  });
+
+  await withWorker(activities, async () => {
+    const handle = await start('wf-update-failure-end');
+    await waitForState(handle, 'awaiting_verdict');
+    await assert.rejects(handle.executeUpdate(rereviewReview, { updateId: 'rereview-1' }), (err: unknown) => {
+      assert.ok(err instanceof WorkflowUpdateFailedError, `expected WorkflowUpdateFailedError, got ${String(err)}`);
+      assert.match(String((err.cause as { type?: string } | undefined)?.type ?? err.cause), /AcceptedUpdateCompletedWorkflow/);
+      return true;
+    });
+    await assert.rejects(handle.result());
   });
 });
