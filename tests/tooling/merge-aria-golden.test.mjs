@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { mergeAriaGolden, stripCopy } from '../../scripts/lib/merge-aria-golden.mjs';
+import { mergeAriaGolden, planGoldenUpdate, stripCopy } from '../../scripts/lib/merge-aria-golden.mjs';
 
 const doc = (...lines) => lines.join('\n');
 
@@ -152,13 +152,76 @@ test('7 of 15 against 5 of 15 in a paragraph is not a change', () => {
   assert.equal(result.changed, false);
 });
 
-test('a pattern that no longer matches is dropped, and its copy is not written back', () => {
+test('a pattern that no longer matches is reported lost with its line, and its copy is not written back', () => {
   const golden = doc('- paragraph: /\\d+ checks/', "- 'row /Fast Per caller \\d+ One hour/':", '  - cell /\\d+/');
   const tree = doc('- paragraph: no checks', '- \'row "Fast Per team: 10 One hour"\':', '  - cell "10"');
 
   const result = mergeAriaGolden(golden, tree);
 
   assert.equal(result.text, doc('- paragraph', '- row:', '  - cell /\\d+/'));
+  assert.deepEqual(result.lostPatterns, [
+    { line: 1, text: '- paragraph: /\\d+ checks/' },
+    { line: 2, text: "- 'row /Fast Per caller \\d+ One hour/':" },
+  ]);
+});
+
+const PATH = 'tests/a11y/__snapshots__/page.aria.yml';
+
+test('a stale pattern stops the update, writes nothing, and names the pattern, the file, the line and both choices', () => {
+  const golden = doc('- main:', '  - heading "Testing" [level=2]', '  - paragraph:', '    - text: /driven that way on Chrome \\d+/', '    - code');
+  const tree = doc('- main:', '  - heading "Testing" [level=2]', '  - paragraph:', '    - text: called through', '    - code: executeTool');
+
+  const plan = planGoldenUpdate({ name: 'page', path: PATH, golden, tree });
+
+  assert.equal(plan.ok, false);
+  assert.equal(plan.text, undefined);
+  assert.match(plan.error, /page\.aria\.yml was not written/);
+  assert.ok(plan.error.includes(`${PATH}:4  - text: /driven that way on Chrome \\d+/`), plan.error);
+  assert.match(plan.error, /rewrite the pattern so it matches the page/);
+  assert.match(plan.error, /delete the line/);
+  assert.match(plan.error, /npm run a11y:golden -- page/);
+});
+
+test('a matching hand-written pattern is kept, and the update goes ahead', () => {
+  const golden = doc('- main:', '  - paragraph:', '    - text: /on Chrome \\d+\\.\\d+, on/', '    - time: /\\d+ \\w+ \\d+/');
+  const tree = doc('- main:', '  - paragraph:', '    - text: on Chrome 160.0, on', '    - time: 9 December 2026', '  - button "Run"');
+
+  const plan = planGoldenUpdate({ name: 'page', path: PATH, golden, tree });
+
+  assert.equal(plan.ok, true);
+  assert.ok(plan.text.includes('    - text: /on Chrome \\d+\\.\\d+, on/'), plan.text);
+  assert.ok(plan.text.includes('    - time: /\\d+ \\w+ \\d+/'), plan.text);
+});
+
+test('a link path that left the page is structure, not a lost pattern', () => {
+  const golden = doc('- main:', '  - link "Audit":', '    - /url: /audit/');
+  const tree = doc('- main:', '  - link "Audit":', '    - /url: /audit/run/');
+
+  const plan = planGoldenUpdate({ name: 'page', path: PATH, golden, tree });
+
+  assert.equal(plan.ok, true);
+  assert.deepEqual(mergeAriaGolden(golden, tree).lostPatterns, []);
+});
+
+test('removed copy is reported as not kept by design, with the pattern that would keep it', () => {
+  const golden = doc('- main:', '  - definition:', '    - text: recorded it on', '    - time: /\\d+ \\w+ \\d+/', '    - text: . No other engine implements it.');
+  const tree = doc('- main:', '  - definition:', '    - text: recorded it on', '    - time: 9 December 2026', '    - text: . No other engine implements it.');
+
+  const plan = planGoldenUpdate({ name: 'page', path: PATH, golden, tree });
+
+  assert.equal(plan.ok, true);
+  assert.equal(plan.text, doc('- main:', '  - definition:', '    - time: /\\d+ \\w+ \\d+/'));
+  assert.match(plan.report, /2 removed line\(s\) held page copy\. Copy is not kept, by design: a golden holds structure, not page text\./);
+  assert.match(plan.report, /A line meant to survive must be a \/…\/ pattern, such as - text: \/recorded it on\//);
+});
+
+test('an unchanged golden is not written and says so', () => {
+  const golden = doc('- main:', '  - text: /\\d+ min read/');
+  const plan = planGoldenUpdate({ name: 'page', path: PATH, golden, tree: doc('- main:', '  - text: 9 min read') });
+
+  assert.equal(plan.ok, true);
+  assert.equal(plan.text, null);
+  assert.match(plan.report, /every line still matches the page\. Not written\./);
 });
 
 test('a pattern in a name, and one inside a quoted YAML value, are kept', () => {
@@ -229,4 +292,5 @@ test('two old lines that both match one page line: the one at the same depth is 
 
   assert.equal(result.text, doc('- main:', '  - link /Go n.+/'));
   assert.deepEqual(result.removed, ['- link /Go .+/']);
+  assert.deepEqual(result.lostPatterns, [{ line: 2, text: '- link /Go .+/' }]);
 });
