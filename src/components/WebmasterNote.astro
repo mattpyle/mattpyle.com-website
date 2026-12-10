@@ -197,10 +197,6 @@ import TextField from './TextField.astro';
   }
 
   document.addEventListener('astro:page-load', () => {
-    document.querySelectorAll<HTMLElement>('[data-module="webmaster-note"]').forEach((panel) => {
-      if (panel.dataset.wired) return;
-      panel.dataset.wired = 'true';
-      wire(panel);
-    });
+    document.querySelectorAll<HTMLElement>('[data-module="webmaster-note"]').forEach(wire);
   });
 </script>

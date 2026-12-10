@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
+import { WEB_RING } from '../../src/lib/web-ring.mjs';
 import { installPageLoadCounter, gotoSettled } from './helpers/settle';
 
 test.beforeEach(async ({ page }) => {
@@ -190,6 +191,23 @@ test('the ring cycles its members without moving the controls', async ({ page })
 
   await expect(page.locator('[data-ring-visit]')).toContainText('No link yet');
 });
+
+for (const width of [390, 1280]) {
+  test(`at ${width}px every ring member fits the box the first one sets, so cycling never moves the page`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 });
+    await gotoRetroHome(page);
+
+    const member = page.locator('[data-ring-member]');
+    const position = page.locator('[data-ring-position]');
+    const first = (await member.boundingBox())!.height;
+
+    for (let site = 2; site <= WEB_RING.length; site += 1) {
+      await page.locator('[data-ring-next]').click();
+      await expect(position).toContainText(`Site ${site} of`);
+      expect((await member.boundingBox())!.height, `member ${site} of ${WEB_RING.length}`).toBe(first);
+    }
+  });
+}
 
 test('the visit counter reads a real count and says it in words for a screen reader', async ({ page }) => {
   await gotoRetroHome(page);

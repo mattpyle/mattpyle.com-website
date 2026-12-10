@@ -334,3 +334,24 @@ export function registerToolsAndSignal(mc, getIndex) {
   }
   return registration;
 }
+
+/** @type {WeakSet<object>} */
+const registeredContexts = new WeakSet();
+
+/**
+ * @param {any} mc
+ * @param {() => Promise<WebmcpIndex>} getIndex
+ * @returns {Promise<boolean>}
+ */
+export async function registerToolsOnce(mc, getIndex) {
+  if (registeredContexts.has(mc)) return false;
+  registeredContexts.add(mc);
+  try {
+    await registerToolsAndSignal(mc, getIndex);
+    return true;
+  } catch (error) {
+    registeredContexts.delete(mc);
+    console.warn('[webmcp] tool registration failed', error);
+    return false;
+  }
+}

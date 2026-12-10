@@ -179,23 +179,17 @@ const SURFACES = [
     background: var(--agents);
     border-radius: 999px;
     transform-origin: left;
-    animation: barGrow 900ms cubic-bezier(.2, .8, .2, 1) both;
   }
 
   .gate-bar::-moz-progress-bar {
     background: var(--agents);
     border-radius: 999px;
     transform-origin: left;
-    animation: barGrow 900ms cubic-bezier(.2, .8, .2, 1) both;
   }
 
-  @media (prefers-reduced-motion: reduce) {
-    .gate-bar::-webkit-progress-value { animation: none; }
-  }
-
-  /* hazard: global.css's reduced-motion block misses a progress bar's fill; these rules stop its animation. */
-  @media (prefers-reduced-motion: reduce) {
-    .gate-bar::-moz-progress-bar { animation: none; }
+  @media (prefers-reduced-motion: no-preference) {
+    .gate-bar::-webkit-progress-value { animation: barGrow 900ms cubic-bezier(.2, .8, .2, 1) both; }
+    .gate-bar::-moz-progress-bar { animation: barGrow 900ms cubic-bezier(.2, .8, .2, 1) both; }
   }
 
   .gate-score {

@@ -126,14 +126,11 @@ const contents = headings.filter(heading => heading.depth === 2);
 
   window.addEventListener('resize', updateRailPin);
 
-  // hazard: keep the Ready flags; each astro:page-load run would otherwise bind a second listener.
   function initializePostRail() {
     document.querySelectorAll<HTMLElement>('.post-rail').forEach(rail => rails.add(rail));
     updateRailPin();
 
     document.querySelectorAll<HTMLDetailsElement>('[data-rail-details]').forEach(details => {
-      if (details.dataset.railDetailsReady === 'true') return;
-      details.dataset.railDetailsReady = 'true';
       // hazard: open the details on wide screens; it is what shows the list where ::details-content is unsupported.
       if (window.matchMedia('(min-width: 901px)').matches) details.open = true;
     });
@@ -168,7 +165,6 @@ const contents = headings.filter(heading => heading.depth === 2);
     });
   }
 
-  initializePostRail();
   document.addEventListener('astro:page-load', initializePostRail);
 </script>
 

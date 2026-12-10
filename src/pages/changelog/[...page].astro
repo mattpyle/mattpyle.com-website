@@ -5,18 +5,15 @@ import Layout from '../../layouts/Layout.astro';
 import ChangelogHero from '../../components/changelog/ChangelogHero.astro';
 import ChangelogLog from '../../components/changelog/ChangelogLog.astro';
 import { showDrafts } from '../../lib/show-drafts';
-import { compareChangelogEntries } from '../../lib/changelog-order';
+import { changelogPaths } from '../../lib/changelog-order';
 import { markdownSiblingFor } from '../../lib/markdown-negotiation.mjs';
 
-export const getStaticPaths = (async ({ paginate }) => {
-  const PAGE_SIZE = 20;
-  const entries = (await getCollection('changelog', ({ data }) => showDrafts || !data.draft))
-    .sort(compareChangelogEntries);
-  return paginate(entries, { pageSize: PAGE_SIZE });
-}) satisfies GetStaticPaths;
+export const getStaticPaths = (async ({ paginate }) =>
+  changelogPaths(await getCollection('changelog', ({ data }) => showDrafts || !data.draft), paginate)
+) satisfies GetStaticPaths;
 
 type Entry = Awaited<ReturnType<typeof getCollection<'changelog'>>>[number];
-const { page } = Astro.props as { page: Page<Entry> };
+const { page, latest: newest } = Astro.props as { page: Page<Entry>; latest: Date | null };
 
 const typeDefinitions = {
   launch:     'a new page, section, or capability going live',
@@ -38,8 +35,7 @@ const typePills = [
 const shownThrough = page.end + 1;
 const isFirst = page.currentPage === 1;
 
-// hazard: read latest on page one only; page.data[0] on a later page is that page's newest entry.
-const latest = isFirst ? (page.data[0]?.data.date ?? null) : null;
+const latest = isFirst ? newest : null;
 
 const description = "What's shipped on this site — launches, features, and the occasional experiment.";
 const seoDescription = 'Everything shipped on this site, newest first: launches, features, infrastructure work, and the occasional experiment that did not pan out.';

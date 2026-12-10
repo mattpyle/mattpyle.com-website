@@ -661,11 +661,6 @@ const { address, failure, report, byGroup } = Astro.props;
   import { wireRunningState } from '../../lib/audit-running-state.mjs';
 
   document.addEventListener('astro:page-load', () => {
-    document.querySelectorAll<HTMLFormElement>('[data-audit-form]').forEach((form) => {
-      // hazard: flag each element, never window; a soft navigation back brings fresh DOM to wire.
-      if (form.dataset.wired) return;
-      form.dataset.wired = 'true';
-      wireRunningState(form, window);
-    });
+    document.querySelectorAll<HTMLFormElement>('[data-audit-form]').forEach((form) => wireRunningState(form, window));
   });
 </script>
