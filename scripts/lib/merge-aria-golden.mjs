@@ -118,6 +118,13 @@ const without = (list, pool) => {
 /** @param {string} text */
 const lines = text => text.split(/\r?\n/).filter(line => line.trim() !== '');
 
+/** @param {string} text */
+const lineNumbers = text =>
+  text
+    .split(/\r?\n/)
+    .map((line, index) => (line.trim() === '' ? 0 : index + 1))
+    .filter(Boolean);
+
 const VALUE_ROLES = new Set([
   'text',
   'paragraph',
@@ -132,6 +139,12 @@ const VALUE_ROLES = new Set([
   'status',
 ]);
 const NAME_ROLES = new Set(['cell', 'row']);
+
+/** @param {ReturnType<typeof parseLine>} parsed */
+const isHandWrittenPattern = parsed =>
+  !parsed.role.startsWith('/') &&
+  (Boolean(parsed.name?.pattern) ||
+    (VALUE_ROLES.has(parsed.role) && parsed.value !== undefined && isSlashed(parsed.value)));
 
 const keyText = (key, role) =>
   key === role || /^[\w-]+(?: \[[^\]]*\])*$/.test(key) ? key : `'${key.replaceAll("'", "''")}'`;
@@ -185,10 +198,17 @@ export function stripCopy(text, fromPage = false) {
 /**
  * @param {string} golden
  * @param {string} tree
- * @returns {{ text: string, changed: boolean, added: string[], removed: string[], slashed: string[], loose: { omittedPart: number, noValue: number, emptyText: number } }}
+ * @returns {{ text: string, changed: boolean, added: string[], removed: string[], slashed: string[], lostPatterns: { line: number, text: string }[], loose: { omittedPart: number, noValue: number, emptyText: number } }}
  */
 export function mergeAriaGolden(golden, tree) {
   const oldLines = lines(golden).map(line => parseLine(line, false));
+  const oldNumbers = lineNumbers(golden);
+  /** @type {{ line: number, text: string }[]} */
+  const lostPatterns = [];
+  /** @param {number} index */
+  const dropOld = index => {
+    if (isHandWrittenPattern(oldLines[index])) lostPatterns.push({ line: oldNumbers[index], text: oldLines[index].body });
+  };
   const pageSource = lines(tree);
   const page = pageSource.map(line => parseLine(line, true));
 
@@ -221,6 +241,7 @@ export function mergeAriaGolden(golden, tree) {
       i++;
       j++;
     } else if (i < oldLines.length && best[i][j] === best[i + 1][j]) {
+      dropOld(i);
       i++;
     } else {
       const stripped = stripLine(page[j], true);
@@ -234,6 +255,8 @@ export function mergeAriaGolden(golden, tree) {
       j++;
     }
   }
+
+  for (; i < oldLines.length; i++) dropOld(i);
 
   const merged = stripCopy(out.join('\n'));
   const before = lines(golden).map(line => line.trim());
@@ -249,6 +272,69 @@ export function mergeAriaGolden(golden, tree) {
     added,
     removed,
     slashed,
+    lostPatterns,
     loose,
   };
+}
+
+/** @param {string} line */
+function isCopyLine(line) {
+  const parsed = parseLine(line, false);
+  if (parsed.role.startsWith('/') || isHandWrittenPattern(parsed)) return false;
+  return VALUE_ROLES.has(parsed.role) && parsed.value !== undefined;
+}
+
+/** @param {string} text */
+const asPattern = text => `/${text.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')}/`;
+
+/** @param {string} line */
+function patternFor(line) {
+  const parsed = parseLine(line, false);
+  return `- ${parsed.role}: ${asPattern(String(parsed.value).trim())}`;
+}
+
+/**
+ * @param {{ name: string, path: string, golden: string, tree: string }} input
+ * @returns {{ ok: false, error: string } | { ok: true, text: string | null, report: string }}
+ */
+export function planGoldenUpdate({ name, path, golden, tree }) {
+  const result = mergeAriaGolden(golden, tree);
+  const file = `${name}.aria.yml`;
+
+  if (result.lostPatterns.length) {
+    return {
+      ok: false,
+      error: [
+        `${file} was not written: ${result.lostPatterns.length} hand-written pattern(s) no longer match the page.`,
+        ...result.lostPatterns.map(({ line, text }) => `  ${path}:${line}  ${text}`),
+        'A person wrote each pattern, so the command will not drop it. For each line above, either:',
+        '  1. rewrite the pattern so it matches the page as it is now, or',
+        '  2. delete the line, if what it held is gone from the page.',
+        `Then run npm run a11y:golden -- ${name} again.`,
+      ].join('\n'),
+    };
+  }
+
+  const copy = result.removed.filter(isCopyLine);
+  const { omittedPart, noValue, emptyText } = result.loose;
+  const report = [
+    result.changed
+      ? `${file}: ${result.added.length} line(s) written, ${result.removed.length} removed.`
+      : `${file}: every line still matches the page. Not written.`,
+    ...result.removed.map(line => `  - ${line}`),
+    ...result.added.map(line => `  + ${line}`),
+    ...(copy.length
+      ? [
+          `${copy.length} removed line(s) held page copy. Copy is not kept, by design: a golden holds structure, not page text. ` +
+            `A line meant to survive must be a /…/ pattern, such as ${patternFor(copy[0])}`,
+        ]
+      : []),
+    ...(result.slashed.length
+      ? [`Written with a /…/ value, which Playwright reads as a pattern: ${result.slashed.join(' | ')}`]
+      : []),
+    `${omittedPart + noValue + emptyText} line(s) kept under a looser form that does not check the whole line: ` +
+      `${omittedPart} with no name or attribute, ${noValue} with no value, ${emptyText} with empty text.`,
+  ].join('\n');
+
+  return { ok: true, text: result.changed ? result.text : null, report };
 }

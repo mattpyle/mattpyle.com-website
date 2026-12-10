@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url';
 
 import { test, expect } from '@playwright/test';
 
-import { mergeAriaGolden } from '../../scripts/lib/merge-aria-golden.mjs';
+import { planGoldenUpdate } from '../../scripts/lib/merge-aria-golden.mjs';
 import { PAGES, type PageSpec } from './helpers/pages';
 import { installPageLoadCounter, gotoSettled } from './helpers/settle';
 
@@ -17,24 +17,15 @@ const UPDATE_GOLDEN = process.env.UPDATE_GOLDEN;
 
 async function updateGolden(page: import('@playwright/test').Page, name: string): Promise<void> {
   const file = fileURLToPath(new URL(`./__snapshots__/${name}.aria.yml`, import.meta.url));
-  const result = mergeAriaGolden(readFileSync(file, 'utf8'), await page.locator('body').ariaSnapshot());
-  if (result.changed) writeFileSync(file, result.text);
-
-  const { omittedPart, noValue, emptyText } = result.loose;
-  console.log(
-    [
-      result.changed
-        ? `${name}.aria.yml: ${result.added.length} line(s) written, ${result.removed.length} removed.`
-        : `${name}.aria.yml: every line still matches the page. Not written.`,
-      ...result.removed.map(line => `  - ${line}`),
-      ...result.added.map(line => `  + ${line}`),
-      ...(result.slashed.length
-        ? [`Written with a /…/ value, which Playwright reads as a pattern: ${result.slashed.join(' | ')}`]
-        : []),
-      `${omittedPart + noValue + emptyText} line(s) kept under a looser form that does not check the whole line: ` +
-        `${omittedPart} with no name or attribute, ${noValue} with no value, ${emptyText} with empty text.`,
-    ].join('\n'),
-  );
+  const plan = planGoldenUpdate({
+    name,
+    path: `tests/a11y/__snapshots__/${name}.aria.yml`,
+    golden: readFileSync(file, 'utf8'),
+    tree: await page.locator('body').ariaSnapshot(),
+  });
+  if (!plan.ok) throw new Error(plan.error);
+  if (plan.text !== null) writeFileSync(file, plan.text);
+  console.log(plan.report);
 }
 
 async function prune(page: import('@playwright/test').Page, spec: PageSpec): Promise<void> {
