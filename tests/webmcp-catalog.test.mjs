@@ -315,6 +315,21 @@ test('no API document or registration file names a WebMCP surface Chrome has rem
   }
 });
 
+test('the documents that describe a Tool state its source field as measured on the verified Chrome, not as announced', () => {
+  const describesToolFields = [
+    'public/agents.md',
+    'src/data/skills/using-mattpyle-com.md',
+    'src/components/webmcp/WebmcpBody.astro',
+    'src/pages/llms-full.txt.ts',
+  ];
+  for (const path of describesToolFields) {
+    const text = readRepoFile(path);
+    assert.ok(text.includes('source'), `${path} must name the source field`);
+    assert.ok(text.includes(`Chrome ${WEBMCP_VERIFIED.chrome}`), `${path} must name Chrome ${WEBMCP_VERIFIED.chrome}`);
+    assert.ok(!/\bannounc/i.test(text), `${path} still words a WebMCP change as announced`);
+  }
+});
+
 test('formatJson tokenizes keys, strings, numbers, keywords, brackets, and punctuation', () => {
   const tokens = formatJson({ mode: 'retro', limit: 5, ok: true, missing: null });
   const kinds = new Set(tokens.map((token) => token.kind));

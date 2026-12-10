@@ -1,4 +1,4 @@
-export const WEBMCP_VERIFIED = Object.freeze({ iso: '2026-08-02', chrome: '150.0.7871.187' });
+export const WEBMCP_VERIFIED = Object.freeze({ iso: '2026-12-09', chrome: '160.0.8195.19' });
 
 export const ORIGIN_TRIAL_EXPIRY = '2027-03-30';
 

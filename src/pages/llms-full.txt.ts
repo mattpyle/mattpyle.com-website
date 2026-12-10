@@ -79,7 +79,8 @@ export const GET: APIRoute = async ({ site }) => {
   );
   lines.push('');
   lines.push(
-    'They are callable only by in-browser agents that implement WebMCP; a doc-reading agent cannot invoke them from this file.'
+    'They are callable only by in-browser agents that implement WebMCP; a doc-reading agent cannot invoke them from this file. ' +
+      'Each tool declares an outputSchema for its parsed result. Measured on Chrome 160.0.8195.19, document.modelContext.getTools() returns each tool with a source field, the window that registered it; Chromium 159.0.8154.6 names that field window.'
   );
   lines.push('');
   lines.push(
