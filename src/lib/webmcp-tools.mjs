@@ -11,14 +11,11 @@ import { WEB_RING, WEB_RING_DESCRIPTION, WEB_RING_NAME } from './web-ring.mjs';
  */
 
 /**
- * @param {{ document?: any, navigator?: any }} [scope]
+ * @param {{ document?: any }} [scope]
  * @returns {any|null}
  */
 export function resolveModelContext(scope = globalThis) {
-  const mc =
-    (scope.document && scope.document.modelContext) ||
-    (scope.navigator && scope.navigator.modelContext) ||
-    null;
+  const mc = scope.document?.modelContext ?? null;
   return mc && typeof mc.registerTool === 'function' ? mc : null;
 }
 

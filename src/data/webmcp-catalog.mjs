@@ -2,6 +2,13 @@ export const WEBMCP_VERIFIED = Object.freeze({ iso: '2026-08-02', chrome: '150.0
 
 export const ORIGIN_TRIAL_EXPIRY = '2027-03-30';
 
+export const ORIGIN_TRIAL_RANGE = Object.freeze({
+  first: 149,
+  last: 162,
+  source: 'https://chromestatus.com/feature/5117755740913664',
+  read: '2026-12-09',
+});
+
 export const WEBMCP_PAGE_TOOLS = Object.freeze([
   Object.freeze({
     name: 'run_audit',

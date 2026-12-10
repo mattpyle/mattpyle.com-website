@@ -3,7 +3,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import './helpers/dom-stub.mjs';
-import { createTools } from '../src/lib/webmcp-tools.mjs';
+import { createTools, resolveModelContext } from '../src/lib/webmcp-tools.mjs';
 import { WEBMCP_PAGE_TOOLS, WEBMCP_TOOL_NOTES, WEBMCP_VERIFIED, ORIGIN_TRIAL_EXPIRY } from '../src/data/webmcp-catalog.mjs';
 import { TOOL as AUDIT_TOOL } from '../src/data/audit-copy.mjs';
 import { PAGE_PATHS } from '../src/data/page-paths.mjs';
@@ -233,6 +233,46 @@ test('agents.md documents every localStorage key the tools and their UI write', 
 
 test('agents.md states that tool-written guest-book entries are labelled as such', () => {
   assert.match(agentsMd, /SIGNED BY AGENT/);
+});
+
+const API_DOCUMENTS = [
+  'public/agents.md',
+  'src/data/skills/using-mattpyle-com.md',
+  'src/components/webmcp/WebmcpBody.astro',
+  'src/pages/llms-full.txt.ts',
+  'src/lib/webmcp-snippet.mjs',
+  'src/content/writing/how-to-implement-webmcp-on-a-website.md',
+];
+const API_CODE = ['src/lib/webmcp-tools.mjs', 'src/components/WebMCP.astro'];
+const REMOVED_API_NAMES = [
+  { name: 'provideContext', chrome: 147 },
+  { name: 'clearContext', chrome: 147 },
+  { name: 'unregisterTool', chrome: 148 },
+  { name: 'toolparamtitle', chrome: 148 },
+  { name: 'navigator.modelContext', chrome: 152 },
+  { name: 'window.ontoolactivated', chrome: 156 },
+  { name: 'window.ontoolcancel', chrome: 156 },
+  { name: 'RegisteredTool', chrome: 160 },
+];
+const readRepoFile = (path) => readFileSync(fileURLToPath(new URL(`../${path}`, import.meta.url)), 'utf8');
+
+test('the code registers on document.modelContext, the object every API document names', () => {
+  const mc = { registerTool() {} };
+  const navigatorOnly = { document: {}, navigator: { modelContext: mc } };
+  assert.equal(resolveModelContext({ document: { modelContext: mc } }), mc);
+  assert.equal(resolveModelContext(navigatorOnly), null);
+  for (const path of API_DOCUMENTS) {
+    assert.ok(readRepoFile(path).includes('document.modelContext'), `${path} must name document.modelContext`);
+  }
+});
+
+test('no API document or registration file names a WebMCP surface Chrome has removed', () => {
+  for (const path of [...API_DOCUMENTS, ...API_CODE]) {
+    const text = readRepoFile(path);
+    for (const { name, chrome } of REMOVED_API_NAMES) {
+      assert.ok(!text.includes(name), `${path} names ${name}, which Chrome ${chrome} removed or replaced`);
+    }
+  }
 });
 
 test('formatJson tokenizes keys, strings, numbers, keywords, brackets, and punctuation', () => {

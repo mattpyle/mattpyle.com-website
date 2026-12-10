@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import type { TestWorkflowEnvironment } from '@temporalio/testing';
 import { Client, type WorkflowHandle } from '@temporalio/client';
 import { ApplicationFailure, Context } from '@temporalio/activity';
+import { waitIsBounded } from '../../src/lib/wait-delay.js';
 import { ApplicationFailureCategory, type Duration } from '@temporalio/common';
 import proto from '@temporalio/proto';
 import { bounded, createTestEnv } from '../helpers/test-env.js';
@@ -115,6 +116,7 @@ function lifecycle(script: Script) {
   const mergePolls: Record<string, number> = {};
   let deployPolls = 0;
   let liveReads = 0;
+  const bounded: { merge: boolean[]; deploy: boolean[] } = { merge: [], deploy: [] };
   const seen: {
     children: FixBaseCheckInput[];
     notices: OpenFixNoticeInput[];
@@ -222,6 +224,7 @@ function lifecycle(script: Script) {
       return { posted: true, failed, draft: failed.length > 0 };
     },
     awaitFixPrMerge: async (prUrl: string): Promise<FixPrOutcome> => {
+      bounded.merge.push(waitIsBounded(Context.current().info));
       const n = (mergePolls[prUrl] = (mergePolls[prUrl] ?? 0) + 1);
       const plan = script.merge[prUrl];
       if (n <= plan.openPolls) throw notYet(`${prUrl} is still open.`, 'PrStillOpen', script.mergePollDelay);
@@ -229,6 +232,7 @@ function lifecycle(script: Script) {
       return plan.outcome;
     },
     awaitProductionDeploy: async (input: AwaitProductionDeployInput): Promise<ProductionDeploy> => {
+      bounded.deploy.push(waitIsBounded(Context.current().info));
       seen.deploy.push(input);
       const timeline = script.deploys ?? [];
       const list = timeline[Math.min(deployPolls, timeline.length - 1)] ?? [];
@@ -316,6 +320,7 @@ function lifecycle(script: Script) {
     mergePolls: () => mergePolls,
     deployPolls: () => deployPolls,
     liveReads: () => liveReads,
+    bounded,
   };
 }
 
@@ -718,7 +723,7 @@ test('an attempt that parks at fix is retried by request-fix, then runs to resol
   assert.equal(mocks.calls.at(-1), 'writeFindingVerification:resolved');
 });
 
-test('a deploy that never serves the merge commit: after 24 hours the run says so once and keeps waiting, every 15 minutes', async () => {
+test('a deploy that never serves the merge commit: after 24 hours the run says so once and keeps waiting', async () => {
   const mocks = lifecycle({
     merge: { [PR_1]: { openPolls: 0, outcome: merged(PR_1, 'm1') } },
     deploys: [[{ id: 1, sha: 'old', state: 'success' }]],
@@ -738,7 +743,8 @@ test('a deploy that never serves the merge commit: after 24 hours the run says s
   const polls = mocks.deployPolls();
   assert.ok(polls >= 740 && polls <= 775, `polled ${polls} times`);
   assert.equal(mocks.seen.comments.length, 1, 'said once on the PR');
-  assert.match(mocks.seen.comments[0].body, /^Production did not serve m1 within 24 hours of the merge\.\n\nThe run keeps waiting, now every 15 minutes/);
+  assert.match(mocks.seen.comments[0].body, /^Production did not serve m1 within 24 hours of the merge\.\n\nThe run keeps waiting, now every hour/);
+  assertBoundedThenUnbounded(mocks.bounded.deploy, 'deploy');
   assert.ok(!mocks.calls.some((c) => c.startsWith('writeFindingVerification')), 'nothing was verified');
 });
 
@@ -775,7 +781,15 @@ test('a PR nobody merges or closes: after 30 days the run says so once and keeps
   assert.equal(mocks.seen.comments.length, 1);
   assert.match(mocks.seen.comments[0].body, /was not merged or closed within 30 days\.\n\nThe run keeps waiting: it goes on when this PR is merged or closed\./);
   assert.equal(mocks.deployPolls(), 0);
+  assertBoundedThenUnbounded(mocks.bounded.merge, 'merge');
 });
+
+function assertBoundedThenUnbounded(seen: boolean[], wait: string): void {
+  const firstUnbounded = seen.indexOf(false);
+  assert.ok(firstUnbounded > 0, `the ${wait} wait's attempts read ${JSON.stringify(seen)}: bounded first, then unbounded`);
+  assert.ok(seen.slice(0, firstUnbounded).every(Boolean), `the bounded ${wait} wait read as bounded on every attempt`);
+  assert.ok(seen.slice(firstUnbounded).every((b) => !b), `the ${wait} wait past its bound read as unbounded on every attempt`);
+}
 
 test('two merges close together: production skips the first one\'s deploy, and the later commit that contains it ends the wait', async () => {
   const mocks = lifecycle({
