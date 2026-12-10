@@ -35,7 +35,6 @@ export const HAZARDS = [
   'hazard: ship pills at the schema default; with JavaScript off the example value shows a false state.',
   'hazard: ship every control disabled; if the script fails, no control looks live and does nothing.',
   'hazard: add role="status" after the idle text is set, or the load swap is announced.',
-  'hazard: skip a non-finite number; the snippet would print null, which nobody can paste.',
   "hazard: the page's script finds these controls by class and data- attribute; rename both together.",
   'hazard: keep scrollLabel on this table; it makes the wrapper a keyboard-reachable scroll region.',
   'hazard: keep these two --json overrides; the shipped values were tuned for a different ground.',

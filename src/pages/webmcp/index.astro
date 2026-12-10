@@ -240,7 +240,6 @@ const breadcrumbs = [
           if (!value) continue;
           if (input.dataset.kind === 'number') {
             const parsed = Number(value);
-            // hazard: skip a non-finite number; the snippet would print null, which nobody can paste.
             if (!Number.isFinite(parsed)) continue;
             args[input.dataset.field!] = parsed;
           } else {
