@@ -20,7 +20,7 @@ const edges = installOfflineEdges({
 });
 
 register();
-const { POST } = await import('../src/pages/mcp.ts');
+const { GET, POST } = await import('../src/pages/mcp.ts');
 
 /**
  * @param {unknown} body
@@ -202,4 +202,47 @@ test('a counter store that never answers or rejects does not delay or fail the r
     assert.equal(response.status, 200, name);
     assert.equal((await rpcBody(response)).result.tools[0].name, TOOL_NAME, name);
   }
+});
+
+test('every kind of /mcp answer carries the one Cache-Control value no-store', async (t) => {
+  quietLog(t);
+  const modernMeta = {
+    'io.modelcontextprotocol/protocolVersion': MODERN_PROTOCOL_VERSION,
+    'io.modelcontextprotocol/clientCapabilities': {},
+    'io.modelcontextprotocol/clientInfo': { name: 'offline-test', version: '1.0' },
+  };
+  const kinds = {
+    'GET, 405': () => GET(/** @type {any} */ ({ request: new Request('https://site.test/mcp') })),
+    'body not JSON, 400': () => post('{not json'),
+    'batch, 400': () => post([call(TOOL_NAME, { url: 'a.example' }), call(TOOL_NAME, { url: 'b.example' })]),
+    'rate limited, 429': () => {
+      storeCountsCallersAt(DEFAULT_PER_CALLER + 1);
+      return post(call(TOOL_NAME, { url: 'example.com' }));
+    },
+    'older revision, event stream': () => post({ jsonrpc: '2.0', id: 1, method: 'tools/list' }),
+    'older revision notification, 202': () => post({ jsonrpc: '2.0', method: 'notifications/initialized' }),
+    'modern revision, JSON': () =>
+      post(
+        { jsonrpc: '2.0', id: 1, method: 'tools/list', params: { _meta: modernMeta } },
+        { 'MCP-Protocol-Version': MODERN_PROTOCOL_VERSION, 'Mcp-Method': 'tools/list' },
+      ),
+  };
+  const seen = {};
+  for (const [kind, send] of Object.entries(kinds)) {
+    edges.answerStore = answerEveryCommand;
+    const response = await send();
+    seen[kind] = `${response.status} ${response.headers.get('content-type')?.split(';')[0]}`;
+    assert.equal(response.headers.get('cache-control'), 'no-store', kind);
+    await response.text();
+    await edges.settle();
+  }
+  assert.deepEqual(seen, {
+    'GET, 405': '405 application/json',
+    'body not JSON, 400': '400 application/json',
+    'batch, 400': '400 application/json',
+    'rate limited, 429': '429 application/json',
+    'older revision, event stream': '200 text/event-stream',
+    'older revision notification, 202': '202 text/plain',
+    'modern revision, JSON': '200 application/json',
+  });
 });

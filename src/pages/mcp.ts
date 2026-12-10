@@ -175,10 +175,9 @@ export const POST: APIRoute = async ({ request }) => {
       ...auditFields(audited as AuditFacts | null),
       ua,
     });
-    return new Response(text, {
-      status: response.status,
-      headers: { ...Object.fromEntries(response.headers), 'Cache-Control': 'no-store' },
-    });
+    const headers = new Headers(response.headers);
+    headers.set('Cache-Control', 'no-store');
+    return new Response(text, { status: response.status, headers });
   } finally {
     await handler.close();
   }
