@@ -88,7 +88,7 @@ test('on Windows the real shim and process scan refuse npm ci while a process ru
   put('package.json', '{}');
   put('node_modules/tsx/dist/cli.mjs', `process.exit(${REINSTALL_EXIT_CODE});`);
   put('node_modules/sleeper.mjs', "process.stdout.write('up'); setInterval(() => {}, 1000);");
-  for (const f of ['steward.mjs', 'shim-decision.mjs', 'node-modules-holders.mjs']) {
+  for (const f of ['steward.mjs', 'shim-decision.mjs', 'node-modules-holders.mjs', 'npm-cli-command.mjs']) {
     put(`agents/steward/scripts/${f}`, fs.readFileSync(new URL(`../../scripts/${f}`, import.meta.url), 'utf8'));
   }
   const holder = spawn(process.execPath, [path.join(repo, 'node_modules', 'sleeper.mjs')], {
