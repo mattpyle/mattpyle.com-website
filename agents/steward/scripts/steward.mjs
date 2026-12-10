@@ -12,6 +12,7 @@ import {
   nextShimStep,
 } from './shim-decision.mjs';
 import { scanNodeModulesHolders } from './node-modules-holders.mjs';
+import { npmCliCommand } from './npm-cli-command.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const packageRoot = path.resolve(here, '..');
@@ -50,12 +51,6 @@ if (plan.kind === 'error') {
   process.exit(1);
 }
 
-function npmCommand(args) {
-  if (process.platform !== 'win32') return { binary: 'npm', args };
-  const npmCli = path.join(path.dirname(process.execPath), 'node_modules', 'npm', 'bin', 'npm-cli.js');
-  return { binary: process.execPath, args: [npmCli, ...args] };
-}
-
 function runCli(env) {
   return new Promise((resolve) => {
     const cliCommand = [process.execPath, tsxCli, cliEntry, ...process.argv.slice(2)];
@@ -79,7 +74,7 @@ function runCli(env) {
 }
 
 function runNpmCi() {
-  const { binary, args } = npmCommand(['ci']);
+  const { binary, args } = npmCliCommand('npm', ['ci']);
   return new Promise((resolve) => {
     const child = spawn(binary, args, { cwd: repoRoot, stdio: 'inherit', windowsHide: true, shell: false });
     child.on('error', (err) => {
