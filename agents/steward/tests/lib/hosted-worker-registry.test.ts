@@ -18,6 +18,7 @@ import {
   QUEUE_FIX,
 } from '../../src/config.js';
 import { hostedRegistry } from '../../src/hosted-registry.js';
+import * as taskQueues from '../../src/lib/task-queues.js';
 
 const SRC = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'src');
 
@@ -91,10 +92,10 @@ const names = (taskQueue: string) => Object.keys(entryFor(taskQueue).activities)
 
 async function proxiesIn(file: string): Promise<{ activities: string[]; queue: string }[]> {
   const source = await fs.readFile(path.join(SRC, 'workflows', file), 'utf8');
-  const constants = new Map([...source.matchAll(/const (QUEUE_\w+) = '([^']+)';/g)].map((m) => [m[1], m[2]]));
+  const constants = new Map<string, string>(Object.entries(taskQueues));
   return [...source.matchAll(/proxyActivities<\s*Pick<typeof activities,\s*([^>]*)>\s*>\(\{\s*taskQueue: (\w+),/g)].map((m) => {
     const queue = constants.get(m[2]);
-    assert.ok(queue, `${file}: ${m[2]} is not declared in the file`);
+    assert.ok(queue, `${file}: ${m[2]} is not a name src/lib/task-queues.ts exports`);
     return { activities: [...m[1].matchAll(/'(\w+)'/g)].map((name) => name[1]), queue };
   });
 }
@@ -178,8 +179,8 @@ test('the fix queue registers fixWork alone, one at a time; Publish runs on stew
   assert.ok(names(QUEUE_FINDINGS).includes('fixPublish'));
   assert.deepEqual(hostedRegistry().filter((entry) => 'fixBaseCheck' in entry.activities).map((entry) => entry.taskQueue), [QUEUE_FINDINGS]);
   const workflow = await fs.readFile(path.join(SRC, 'workflows', 'fix-attempt.ts'), 'utf8');
-  assert.match(workflow, new RegExp(`const QUEUE_FIX = '${QUEUE_FIX}';`));
-  assert.match(workflow, new RegExp(`const QUEUE_FINDINGS = '${QUEUE_FINDINGS}';`));
+  assert.match(workflow, /import \{[^}]*\bQUEUE_FIX\b[^}]*\} from '\.\.\/lib\/task-queues\.js';/);
+  assert.match(workflow, /import \{[^}]*\bQUEUE_FINDINGS\b[^}]*\} from '\.\.\/lib\/task-queues\.js';/);
   const { FIX_BASE_CHECK_OPTIONS, FIX_WORK_OPTIONS, FIX_PUBLISH_FAST_OPTIONS, FIX_PUBLISH_SLOW_OPTIONS } = await import('../../src/workflows/fix-attempt.js');
   assert.equal(FIX_BASE_CHECK_OPTIONS.taskQueue, QUEUE_FINDINGS);
   assert.equal(FIX_WORK_OPTIONS.taskQueue, QUEUE_FIX);
@@ -240,7 +241,7 @@ test('the watch queue registers watchFinding alone, the queue the workflow names
   assert.deepEqual(names(QUEUE_FINDINGS_WATCH), ['watchFinding']);
   assert.ok(!names(QUEUE_FINDINGS).includes('watchFinding'), 'a watch attempt on steward-findings would hold a verdict write\'s slot');
   const workflow = await fs.readFile(path.join(SRC, 'workflows', 'finding.ts'), 'utf8');
-  assert.match(workflow, new RegExp(`const QUEUE_FINDINGS_WATCH = '${QUEUE_FINDINGS_WATCH}';`));
+  assert.match(workflow, /import \{[^}]*\bQUEUE_FINDINGS_WATCH\b[^}]*\} from '\.\.\/lib\/task-queues\.js';/);
   const { BROWSER_ACTIVITY_TYPES } = await import('../../src/lib/recycle-policy.js');
   assert.ok(BROWSER_ACTIVITY_TYPES.has('watchFinding'), 'an activity that can launch Chromium arms the recycle');
 });

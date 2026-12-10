@@ -137,24 +137,20 @@ export function temporalConnectionOptions(): TemporalConnectionOptions {
   return resolveTemporalConnection(TEMPORAL_ADDRESS, NAMESPACE, TEMPORAL_API_KEY);
 }
 
-export const QUEUE_LIGHT = 'steward-light';
-export const QUEUE_HEAVY = 'steward-heavy';
-
-export const QUEUE_FINDINGS = 'steward-findings';
-
-export const QUEUE_FINDINGS_WATCH = 'steward-findings-watch';
-
-export const QUEUE_FINDINGS_CHECKS = 'steward-findings-checks';
-
-export const QUEUE_FIX = 'steward-fix';
-
-export { AUDIT_TASK_QUEUE as QUEUE_AUDIT } from './lib/agent-audit/deep-contract.js';
-
-export { AUDIT_FAST_TASK_QUEUE as QUEUE_AUDIT_FAST } from './lib/agent-audit/deep-contract.js';
-import { AUDIT_FAST_TASK_QUEUE, AUDIT_TASK_QUEUE } from './lib/agent-audit/deep-contract.js';
+export {
+  QUEUE_AUDIT,
+  QUEUE_AUDIT_FAST,
+  QUEUE_FINDINGS,
+  QUEUE_FINDINGS_CHECKS,
+  QUEUE_FINDINGS_WATCH,
+  QUEUE_FIX,
+  QUEUE_HEAVY,
+  QUEUE_LIGHT,
+} from './lib/task-queues.js';
+import { QUEUE_AUDIT, QUEUE_AUDIT_FAST, QUEUE_HEAVY, QUEUE_LIGHT } from './lib/task-queues.js';
 
 export function localWorkerQueues(isCloud: boolean): readonly string[] {
-  return isCloud ? [QUEUE_LIGHT, QUEUE_HEAVY] : [QUEUE_LIGHT, QUEUE_HEAVY, AUDIT_TASK_QUEUE, AUDIT_FAST_TASK_QUEUE];
+  return isCloud ? [QUEUE_LIGHT, QUEUE_HEAVY] : [QUEUE_LIGHT, QUEUE_HEAVY, QUEUE_AUDIT, QUEUE_AUDIT_FAST];
 }
 
 export const LOCAL_WORKER_QUEUES: readonly string[] = localWorkerQueues(IS_TEMPORAL_CLOUD);

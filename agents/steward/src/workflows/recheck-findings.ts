@@ -12,6 +12,7 @@ import {
   type RecheckRow,
   type WatchRun,
 } from '../lib/findings-recheck.js';
+import { QUEUE_FINDINGS, QUEUE_FINDINGS_CHECKS } from '../lib/task-queues.js';
 
 export type { RecheckFindingsInput, RecheckFindingsResult } from '../lib/findings-recheck.js';
 
@@ -19,9 +20,6 @@ export type { RecheckFindingsInput, RecheckFindingsResult } from '../lib/finding
 // determinism: recheck-findings-pre-heartbeat.bin and recheck-findings-watch-pre.bin lack it.
 // determinism: recheck-findings-owner-by-id.bin holds the path with the marker.
 export const RECHECK_OWNER_BY_ID_PATCH = 'recheck-owner-by-id';
-
-const QUEUE_FINDINGS = 'steward-findings';
-const QUEUE_FINDINGS_CHECKS = 'steward-findings-checks';
 
 const WATCH_SECOND_READ_DELAY = '30 seconds';
 

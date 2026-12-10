@@ -8,9 +8,7 @@ import {
   type VerifyOutcome,
 } from '../lib/findings.js';
 import { SLOW_INTERVAL, slowPhaseFor } from '../lib/retry-phases.js';
-
-const QUEUE_FINDINGS = 'steward-findings';
-const QUEUE_FINDINGS_CHECKS = 'steward-findings-checks';
+import { QUEUE_FINDINGS, QUEUE_FINDINGS_CHECKS } from '../lib/task-queues.js';
 
 export const BLOCKLESS_CONFIRM_PATCH = 'verify-blockless-confirm';
 

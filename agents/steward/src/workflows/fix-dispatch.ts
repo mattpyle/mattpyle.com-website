@@ -12,8 +12,7 @@ import {
   type SlotRequest,
   type SlotWiden,
 } from '../lib/fix-dispatch.js';
-
-const QUEUE_FINDINGS = 'steward-findings';
+import { QUEUE_FINDINGS } from '../lib/task-queues.js';
 
 const IDLE_CLOSE = '24 hours';
 

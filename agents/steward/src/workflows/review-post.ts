@@ -9,9 +9,7 @@ import {
   type ReviewStateResult,
 } from '../lib/report.js';
 import { selectEprimeFindings } from '../lib/eprime.js';
-
-const QUEUE_LIGHT = 'steward-light';
-const QUEUE_HEAVY = 'steward-heavy';
+import { QUEUE_HEAVY, QUEUE_LIGHT } from '../lib/task-queues.js';
 
 export interface ReviewPostInput {
   slug: string;
