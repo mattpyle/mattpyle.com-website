@@ -80,6 +80,38 @@ test('a slash-less page redirects to the slash form with its query, and is not c
   assert.deepEqual(await recordedHits(), []);
 });
 
+test('a POST to a slash-less path passes through to the page instead of a 308 the client must follow', async (t) => {
+  captureLog(t);
+  const response = await middleware(
+    new Request(`${ORIGIN}/audit`, { method: 'POST', headers: { accept: HTML, 'user-agent': BROWSER } })
+  );
+
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get('x-middleware-next'), '1');
+  assert.equal(response.headers.get('location'), null);
+});
+
+test('a POST that prefers markdown reaches the page, not the markdown sibling', async (t) => {
+  captureLog(t);
+  siblingAnswers('/audit.md', '# Audit\n');
+
+  const response = await middleware(
+    new Request(`${ORIGIN}/audit/`, { method: 'POST', headers: { accept: MARKDOWN, 'user-agent': BROWSER } })
+  );
+
+  assert.equal(response.headers.get('x-middleware-next'), '1');
+  assert.notEqual(response.headers.get('content-type'), 'text/markdown; charset=utf-8');
+});
+
+test('a GET and a HEAD to a slash-less path still redirect to the slash form', async (t) => {
+  captureLog(t);
+  for (const method of ['GET', 'HEAD']) {
+    const response = await middleware(new Request(`${ORIGIN}/audit?url=x`, { method, headers: { accept: HTML } }));
+    assert.equal(response.status, 308, method);
+    assert.equal(response.headers.get('location'), '/audit/?url=x', method);
+  }
+});
+
 test('a slash-less page asked for as markdown gets the markdown, not the slash redirect', async (t) => {
   captureLog(t);
   siblingAnswers('/about.md');

@@ -40,7 +40,6 @@ export const HAZARDS = [
   'hazard: keep overflow-wrap on th too; fixed columns otherwise spill header words past the page.',
   'hazard: keep tabindex on the output pane; its max-height makes it a scroll region.',
   'hazard: keep auto layout and max-content below 720px; without them cell words break at 320px.',
-  "hazard: post to /audit/ with the slash; the middleware's slash redirect can lose a POST.",
   'hazard: keep data-astro-reload; after a router submit, back can kill a Chrome tab with WebMCP.',
   'hazard: ship the status region empty in the markup; a region inserted late is not announced.',
   'hazard: never animate this line; the axe CLI reads text mid-fade and fails contrast.',

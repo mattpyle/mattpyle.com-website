@@ -14,6 +14,10 @@ const RETIRED_WRITING_SLUGS: Record<string, string> = {
 
 const RETIRABLE = /^\/writing\/([^/.]+?)(\.md)?\/?$/;
 
+const READ_METHODS = new Set(['GET', 'HEAD']);
+
+const isRead = (request: Request): boolean => READ_METHODS.has(request.method);
+
 const ENTRY_PAGE = /^\/(?:writing|changelog|fix-log)\/(?!\d+\/?$)[^/.]+\/?$/;
 
 function countHit(event: 'surface' | 'markdown' | 'page', path: string, request: Request): void {
@@ -29,7 +33,7 @@ function canonicalPageUrl(url: URL): string {
 }
 
 function slashRedirectOrNext(url: URL, request: Request, isPage: boolean): Response {
-  const slashed = trailingSlashRedirectFor(url.pathname);
+  const slashed = isRead(request) ? trailingSlashRedirectFor(url.pathname) : null;
   if (!slashed) {
     if (isPage) countHit('page', url.pathname, request);
     const entrySibling = ENTRY_PAGE.test(url.pathname) ? markdownSiblingFor(url.pathname) : null;
@@ -84,7 +88,7 @@ export default async function middleware(request: Request) {
 
   const sibling = markdownSiblingFor(url.pathname);
   const accept = request.headers.get('accept');
-  if (!sibling || !prefersMarkdown(accept)) return slashRedirectOrNext(url, request, Boolean(sibling));
+  if (!sibling || !isRead(request) || !prefersMarkdown(accept)) return slashRedirectOrNext(url, request, Boolean(sibling));
 
   const target = new URL(url);
   target.pathname = sibling;
