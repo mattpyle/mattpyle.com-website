@@ -2,11 +2,20 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import type { FullConfig } from '@playwright/test';
 
+import { CI_PORT } from '../../scripts/lib/a11y-port.mjs';
+
 const STAMP_FILE = fileURLToPath(new URL('../../dist/client/build-stamp.txt', import.meta.url));
 
 const FIXTURE_MARKER = 'perplexitybot';
 
-const PORT_HINT = 'Find the process with `netstat -ano | findstr 4321`, stop it with `taskkill /PID <pid> /F`, then run again.';
+function portHint(baseURL: string): string {
+  const port = new URL(baseURL).port;
+  const origin =
+    Number(port) === CI_PORT
+      ? `Port ${port} is the CI port.`
+      : `Port ${port} is derived from this checkout's path, and another checkout's server may hold it.`;
+  return `${origin} Find the process with \`netstat -ano | findstr :${port}\`, stop it with \`taskkill /PID <pid> /F\`, then run again.`;
+}
 
 function excerpt(text: string): string {
   const flat = text.trim().replace(/\s+/g, ' ');
@@ -35,7 +44,7 @@ export default async function globalSetup(config: FullConfig) {
         `a11y global setup: the server on ${baseURL} is not serving this checkout's build.`,
         `  expected stamp: ${expected}`,
         `  found stamp:    ${shown}`,
-        `A server left over from an earlier build was adopted. ${PORT_HINT}`,
+        `A server left over from an earlier build, or another checkout's server, was adopted. ${portHint(baseURL)}`,
       ].join('\n')
     );
   }
@@ -46,7 +55,7 @@ export default async function globalSetup(config: FullConfig) {
       [
         `a11y global setup: /activity on ${baseURL} does not show the traffic fixture rows.`,
         'The server was started without AGENT_TRAFFIC_FIXTURE=1, so every traffic table renders its unavailable state.',
-        `A server left over from a manual \`npm run serve\` was adopted. ${PORT_HINT}`,
+        `A server left over from a manual \`npm run serve\` was adopted. ${portHint(baseURL)}`,
       ].join('\n')
     );
   }
