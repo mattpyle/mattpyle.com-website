@@ -28,7 +28,8 @@ export const GET: APIRoute = async ({ params, site, request }) => {
 
   const base = site!.toString().replace(/\/$/, '');
   const canonicalUrl = `${base}/changelog/${entry.id}/`;
-  const { title, date, publishedAt, summary, type, significance, tags } = entry.data;
+  const { title, date, publishedAt, updated, summary, type, significance, tags } = entry.data;
+  const revisedOn = updated && updated.getTime() !== date.getTime() ? updated : null;
 
   const frontmatter = [
     '---',
@@ -36,6 +37,7 @@ export const GET: APIRoute = async ({ params, site, request }) => {
     `author: ${yamlString(AUTHOR)}`,
     `datePublished: ${(publishedAt ?? date).toISOString()}`,
     `dateShipped: ${date.toISOString()}`,
+    ...(revisedOn ? [`dateModified: ${revisedOn.toISOString()}`] : []),
     `description: ${yamlString(summary)}`,
     `type: ${yamlString(type)}`,
     `significance: ${yamlString(significance)}`,
