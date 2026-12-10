@@ -24,7 +24,8 @@ const edges = installOfflineEdges({
 });
 
 register();
-const { auditRequest } = await import('../src/lib/audit-request.ts');
+const { auditRequest, runFailureView } = await import('../src/lib/audit-request.ts');
+const { FastAuditFailed } = await import('../src/lib/mcp-fast-standalone.mjs');
 
 const callerHeaders = { 'x-real-ip': CALLER, 'x-forwarded-for': `${CALLER}, 10.0.0.1` };
 
@@ -277,4 +278,27 @@ test('a stored report keeps the activity id the run was started with, byte for b
   edges.storeCalls = [];
   await writeRunPointer({ runKey: TARGET, audit: runOn('standalone-shared', id), env: process.env });
   assert.equal(storedEnvelope(edges.storeCalls).envelope.report.tool.activityId, id);
+});
+
+for (const [kind, status] of [
+  ['timeout', 504],
+  ['refused', 502],
+  ['bad-address', 400],
+]) {
+  test(`a fast audit that failed with kind ${kind} is the ${status} page, with the run key named and no report`, () => {
+    const err = new FastAuditFailed(kind, TARGET, 'activity StartToClose timeout', new Error('raw'));
+    const result = runFailureView(err, { address: 'target.example', origin: TARGET });
+    assert.equal(result.kind, 'page');
+    assert.equal(result.status, status);
+    assert.equal(result.status, ERRORS[kind].status);
+    assert.equal(result.view.address, 'target.example');
+    assert.equal(result.view.report, null);
+    assert.equal(result.view.failure.kind, kind);
+    assert.doesNotMatch(JSON.stringify(result), /StartToClose/, 'the raw reason stays in the log line');
+  });
+}
+
+test('an error that is not a fast audit answer is rethrown, not shown as a page', () => {
+  const err = new Error('"nope" is not a URL.');
+  assert.throws(() => runFailureView(err, { address: 'nope', origin: 'https://nope' }), (thrown) => thrown === err);
 });

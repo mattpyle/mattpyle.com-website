@@ -14,6 +14,7 @@ import {
   ACTIVITY_BUDGET_MS,
   ACTIVITY_MARGIN_MS,
   BACKSTOP_MS,
+  FALLBACK_MINIMUM_MS,
   FastAuditFailed,
   MAXIMUM_ATTEMPTS,
   SCHEDULE_TO_CLOSE_MS,
@@ -361,6 +362,38 @@ test('the fallback gets the rest of the request budget, capped at the activity b
   assert.equal(quick.calls.inFunction[0].budget, ACTIVITY_BUDGET_MS);
 });
 
+const PLAIN_TEXT = {
+  timeout: 'The audit of https://example.com ran out of time and was not run a second time. Try again in a few minutes.',
+  refused:
+    'The audit worker could not finish the audit of https://example.com, and it was not run a second time. Try again in a few minutes.',
+  'bad-address': 'https://example.com cannot be audited: give a public website address, such as example.com.',
+};
+
+test('a fallback with under five seconds left is a timeout answer, not an empty audit', async () => {
+  const spentTo = (left) => {
+    const times = [NOW.getTime(), NOW.getTime() + 45_000 - left];
+    let index = 0;
+    return runnerWith({
+      clientError: new Error('no configuration'),
+      clock: () => new Date(times[Math.min(index++, times.length - 1)]),
+    });
+  };
+
+  const short = spentTo(FALLBACK_MINIMUM_MS - 1);
+  await assert.rejects(short.runner('example.com', { fresh: false, origin: 'https://example.com' }), (err) => {
+    assert.ok(err instanceof FastAuditFailed);
+    assert.equal(err.kind, 'timeout');
+    assert.equal(err.message, PLAIN_TEXT.timeout);
+    return true;
+  });
+  assert.equal(short.calls.inFunction.length, 0, 'nothing is fetched to fill an empty report');
+
+  const enough = spentTo(FALLBACK_MINIMUM_MS);
+  const audit = await enough.runner('example.com', { fresh: false, origin: 'https://example.com' });
+  assert.equal(audit.tool.path, 'function');
+  assert.equal(enough.calls.inFunction[0].budget, FALLBACK_MINIMUM_MS);
+});
+
 const NO_SECOND_AUDIT = [
   ['a start-to-close timeout', () => timedOut('START_TO_CLOSE'), 'timeout'],
   ['a schedule-to-close timeout', () => timedOut('SCHEDULE_TO_CLOSE'), 'timeout'],
@@ -382,6 +415,10 @@ for (const [what, makeError, kind] of NO_SECOND_AUDIT) {
 
     assert.ok(failure instanceof FastAuditFailed);
     assert.equal(failure.kind, kind);
+    assert.equal(failure.message, PLAIN_TEXT[kind]);
+    assert.doesNotMatch(failure.message, /Activity|DEADLINE_EXCEEDED|TIMEOUT|timeout|ApplicationFailure/);
+    assert.equal(calls.logged[0].reason, failure.reason, 'the raw reason goes to the log line, not the caller');
+    assert.notEqual(failure.reason, failure.message);
     assert.equal(calls.inFunction.length, 0);
     assert.equal(calls.logged[0].outcome, 'fast-audit-failed');
     assert.deepEqual(calls.stopped, [], 'the runner never cancels or terminates an activity');

@@ -25,17 +25,40 @@ export const BACKSTOP_MS = 40_000;
 
 export const MAXIMUM_ATTEMPTS = 1;
 
+export const FALLBACK_MINIMUM_MS = 5_000;
+
 const BLOCKED_TARGET = 'BlockedTarget';
+
+const FAILURE_TEXT = {
+  timeout: (target) => `The audit of ${target} ran out of time and was not run a second time. Try again in a few minutes.`,
+  refused: (target) =>
+    `The audit worker could not finish the audit of ${target}, and it was not run a second time. Try again in a few minutes.`,
+  'bad-address': (target) => `${target} cannot be audited: give a public website address, such as example.com.`,
+};
 
 export class FastAuditFailed extends Error {
   /**
    * @param {'timeout' | 'refused' | 'bad-address'} kind
-   * @param {string} message
+   * @param {string} target
+   * @param {string} reason
    * @param {unknown} cause
    */
-  constructor(kind, message, cause) {
-    super(message, { cause });
+  constructor(kind, target, reason, cause) {
+    super(FAILURE_TEXT[kind](target), { cause });
     this.name = 'FastAuditFailed';
+    this.kind = kind;
+    this.reason = reason;
+  }
+}
+
+class AttemptMayHaveRun extends Error {
+  /**
+   * @param {'timeout' | 'refused' | 'bad-address'} kind
+   * @param {unknown} cause
+   */
+  constructor(kind, cause) {
+    super(describeFailure(cause), { cause });
+    this.name = 'AttemptMayHaveRun';
     this.kind = kind;
   }
 }
@@ -85,17 +108,24 @@ function neverStarted(err) {
 
 /**
  * @param {unknown} err
- * @returns {FastAuditFailed}
+ * @returns {AttemptMayHaveRun}
  */
 function failureAnswer(err) {
-  const reason = describeFailure(err);
-  if (isGrpcDeadlineError(err)) return new FastAuditFailed('timeout', reason, err);
+  if (isGrpcDeadlineError(err)) return new AttemptMayHaveRun('timeout', err);
   const cause = err instanceof ActivityExecutionFailedError ? err.cause : undefined;
-  if (cause instanceof TimeoutFailure) return new FastAuditFailed('timeout', reason, err);
+  if (cause instanceof TimeoutFailure) return new AttemptMayHaveRun('timeout', err);
   if (cause instanceof ApplicationFailure && cause.type === BLOCKED_TARGET) {
-    return new FastAuditFailed('bad-address', reason, err);
+    return new AttemptMayHaveRun('bad-address', err);
   }
-  return new FastAuditFailed('refused', reason, err);
+  return new AttemptMayHaveRun('refused', err);
+}
+
+function targetFor(url, origin) {
+  try {
+    return new URL(origin ?? url).origin;
+  } catch {
+    return String(origin ?? url);
+  }
 }
 
 /**
@@ -115,14 +145,19 @@ export function createFastAuditRunner({
     try {
       return await standalone({ url, fresh, origin, getClient, now, randomSuffix, requestEnd: startedAt + budgetMs });
     } catch (err) {
+      const target = targetFor(url, origin);
       if (!(err instanceof NoAttemptStarted)) {
-        const answer = err instanceof FastAuditFailed ? err : failureAnswer(err);
-        log({ path: '/mcp', outcome: 'fast-audit-failed', kind: answer.kind, reason: answer.message });
-        throw answer;
+        const attempt = err instanceof AttemptMayHaveRun ? err : failureAnswer(err);
+        log({ path: '/mcp', outcome: 'fast-audit-failed', kind: attempt.kind, reason: attempt.message });
+        throw new FastAuditFailed(attempt.kind, target, attempt.message, err);
       }
-      log({ path: '/mcp', outcome: 'fast-audit-fallback', reason: err.message });
       const spent = now().getTime() - startedAt;
       const remaining = Math.min(ACTIVITY_BUDGET_MS, Math.max(0, budgetMs - spent));
+      if (remaining < FALLBACK_MINIMUM_MS) {
+        log({ path: '/mcp', outcome: 'fast-audit-failed', kind: 'timeout', reason: `${err.message}; ${remaining} ms left for the fallback` });
+        throw new FastAuditFailed('timeout', target, err.message, err);
+      }
+      log({ path: '/mcp', outcome: 'fast-audit-fallback', reason: err.message });
       return withPath(await runInFunction(url, remaining), 'function');
     }
   };
