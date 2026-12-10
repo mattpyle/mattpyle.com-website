@@ -35,14 +35,14 @@ const PAGE_TIMEOUT = '5 minutes';
 const fetching = wf.proxyActivities<Pick<typeof activities, 'auditSiteFetchChecks'>>({
   taskQueue: QUEUE_AUDIT,
   startToCloseTimeout: FETCH_TIMEOUT,
-  heartbeatTimeout: '30 seconds',
+  heartbeatTimeout: '15 seconds',
   retry: { maximumAttempts: 1 },
 });
 
 const fast = wf.proxyActivities<Pick<typeof activities, 'auditSiteFast'>>({
   taskQueue: QUEUE_AUDIT,
   startToCloseTimeout: FAST_TIMEOUT,
-  heartbeatTimeout: '30 seconds',
+  heartbeatTimeout: '15 seconds',
   retry: { maximumAttempts: 1 },
 });
 
