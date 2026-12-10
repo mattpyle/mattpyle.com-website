@@ -338,10 +338,10 @@ const failures: Array<{ name: string; over: (gh: FakeGitHub) => Record<string, u
     over: () => ({
       draftFixLogEntry: (i: DraftFixLogEntryActivityInput) => {
         const ghost = { quote: 'a sentence nobody wrote', rule: 'unsupported', reason: 'No source holds it.' };
-        return draftFixLogEntryWith(i, { send: writer().send, review: scriptedModel([problems([ghost]), problems([ghost])]).send });
+        return draftFixLogEntryWith(i, { send: writer().send, review: scriptedModel([problems([ghost]), problems([ghost]), problems([ghost])]).send });
       },
     }),
-    line: /not written: MP-950: the entry is withheld: no one sentence of the title, lead, story or measure label holds the quote "a sentence nobody wrote"/,
+    line: /not written: MP-950: the entry is withheld: no sentence of the title, lead, story or measure label holds the quote "a sentence nobody wrote"/,
   },
   {
     name: 'a missing model key',

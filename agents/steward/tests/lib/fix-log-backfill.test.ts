@@ -211,19 +211,19 @@ test('a draft the reviewer still objects to is committed without the sentence, a
 test('a withheld entry is skipped and listed in the report, and the run goes on', async () => {
   const w = world(THREE);
   const ghost = { quote: 'a sentence nobody wrote', rule: 'unsupported', reason: 'No source holds it.' };
-  const review = scriptedModel([problems([ghost]), problems([ghost]), { text: JSON.stringify({ verdict: 'accept' }), usage: { inputTokens: 50, outputTokens: 5 } }]);
-  const model = scriptedModel([reply(GOOD), reply(GOOD), reply({ ...GOOD, title: 'The second finding left a stale line on its page' })]);
+  const review = scriptedModel([problems([ghost]), problems([ghost]), problems([ghost]), { text: JSON.stringify({ verdict: 'accept' }), usage: { inputTokens: 50, outputTokens: 5 } }]);
+  const model = scriptedModel([reply(GOOD), reply(GOOD), reply(GOOD), reply({ ...GOOD, title: 'The second finding left a stale line on its page' })]);
   const lines: string[] = [];
   const report = await runFixLogBackfill(options(), { github: github(w), send: model.send, review: review.send, print: (l) => lines.push(l) });
   assert.deepEqual(report.withheld.map((x) => x.key), ['MP-10']);
   assert.deepEqual(report.withheld[0].notes, [ghost]);
-  assert.match(report.withheld[0].reason, /the entry is withheld: no one sentence/);
+  assert.match(report.withheld[0].reason, /the entry is withheld: no sentence/);
   assert.deepEqual(report.failed, [], 'a withheld entry is not a failure');
   assert.deepEqual(report.drafted.map((d) => d.key), ['MP-11']);
   assert.equal(w.writes.length, 1, 'nothing is committed for the withheld entry');
   assert.ok(lines.some((l) => l.includes('MP-10: withheld.')), lines.join('\n'));
   assert.match(w.opened[0].body, /Withheld, the reviewer's objections could not be removed: MP-10\./);
-  assert.deepEqual(report.usage.writer, { inputTokens: 300, outputTokens: 60 }, 'its tokens are counted');
+  assert.deepEqual(report.usage.writer, { inputTokens: 400, outputTokens: 80 }, 'its tokens are counted, the last mend included');
 });
 test('a credential failure stops the run at once and lists the entries not tried', async () => {
   const { ApplicationFailure } = await import('@temporalio/activity');

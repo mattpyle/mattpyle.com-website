@@ -1,16 +1,16 @@
 import { ApplicationFailure, Context } from '@temporalio/activity';
-import { draftFixLogEntry as draftEntry, type DraftUsage, type RemovedSentence } from '../lib/fix-log-draft.js';
+import { FIX_LOG_WITHHELD, draftFixLogEntry as draftEntry, type DraftUsage, type RemovedSentence } from '../lib/fix-log-draft.js';
 import { BRIEF_PATH, readEntries, readSpellingConfig } from '../lib/fix-log-backfill.js';
 import { backfillGitHub, diffOf } from '../lib/fix-log-backfill-github.js';
 import { addAttemptChange, confirmationDiffRefusal } from '../lib/fix-log-confirm.js';
 import { parseFrontmatter } from '../lib/frontmatter.js';
-import { entryFile, entryPath, findingFacts } from '../lib/fix-log-rules.js';
+import { entryFile, entryPath, findingFacts, type FindingFacts } from '../lib/fix-log-rules.js';
 import { parsePrUrl } from '../lib/findings.js';
 import { branchSha, commitFiles, fastForwardBranch, readRepoFile } from '../lib/github-contents.js';
 import { gh } from '../lib/github.js';
 import { fixLogSend, type FixLogSend } from '../lib/llm.js';
 import { log } from '../lib/logger.js';
-import { readFinding } from './findings.js';
+import { commentOnFixPr, readFinding } from './findings.js';
 
 const BASE = 'master';
 export const FIX_BRANCH_PREFIXES = ['claude/issue-', 'steward/fix-attempt/'] as const;
@@ -81,6 +81,40 @@ export interface DraftActivityDeps {
   review?: FixLogSend;
 }
 
+export const FIX_LOG_INVALID = 'FixLogEntryInvalid';
+
+export const withheldMarker = (key: string): string => `<!-- steward:fix-log-withheld:${key} -->`;
+
+export function withheldNotice(key: string, type: string, reason: string): string {
+  const why =
+    type === FIX_LOG_WITHHELD
+      ? 'its reviewer still objected to the draft after the last repair, and Steward could not remove the objection without breaking the entry'
+      : "the draft still broke one of the fix log's writing rules after every repair";
+  return [
+    `Steward wrote no fix log entry for ${key}, because ${why}.`,
+    '',
+    'The fix itself is not affected. The entry can be written later with `steward fix-log backfill`.',
+    '',
+    "<details><summary>Steward's reason</summary>",
+    '',
+    reason,
+    '',
+    '</details>',
+  ].join('\n');
+}
+
+async function noticeWithheld(input: DraftFixLogEntryActivityInput, key: string, err: unknown): Promise<void> {
+  if (!(err instanceof ApplicationFailure) || (err.type !== FIX_LOG_WITHHELD && err.type !== FIX_LOG_INVALID)) return;
+  try {
+    await commentOnFixPr({ prUrl: input.prUrl, marker: withheldMarker(key), body: withheldNotice(key, err.type, err.message) });
+  } catch (postErr) {
+    log.warn(
+      { activity: 'draftFixLogEntry', key: input.key, pr: input.prUrl, error: postErr instanceof Error ? postErr.message : String(postErr) },
+      'the withheld fix log entry could not be noted on the PR',
+    );
+  }
+}
+
 export async function draftFixLogEntryWith(
   input: DraftFixLogEntryActivityInput,
   deps: DraftActivityDeps,
@@ -90,6 +124,20 @@ export async function draftFixLogEntryWith(
   if (!facts) {
     throw ApplicationFailure.nonRetryable(`${input.findingPath} has no fix pull request in links.pr.`, 'FindingNotInLog');
   }
+  try {
+    return await draftOrRefuse(input, deps, finding, facts);
+  } catch (err) {
+    await noticeWithheld(input, facts.key, err);
+    throw err;
+  }
+}
+
+async function draftOrRefuse(
+  input: DraftFixLogEntryActivityInput,
+  deps: DraftActivityDeps,
+  finding: { text: string },
+  facts: FindingFacts,
+): Promise<DraftFixLogEntryActivityResult> {
   const pull = await readPull(input.prUrl);
   const path = entryPath(facts.key);
   const onBranch = await readRepoFile(path, pull.branch, pull.repo);
@@ -156,7 +204,7 @@ function entryOnBranch(
   }
   const refusal = confirmationDiffRefusal(text, added.text);
   if (refusal) {
-    throw ApplicationFailure.nonRetryable(`The update of ${path} for PR ${pull.number} changes more than its facts: ${refusal}.`, 'FixLogEntryInvalid');
+    throw ApplicationFailure.nonRetryable(`${key}: the update of ${path} for PR ${pull.number} changes more than its facts: ${refusal}.`, FIX_LOG_INVALID);
   }
   const data = parseFrontmatter(text.replace(/\r\n/g, '\n')).data as Record<string, unknown>;
   log.info({ activity: 'draftFixLogEntry', key: input.key, pr: input.prUrl }, 'the entry is on the PR branch; this PR is added to its changes');
