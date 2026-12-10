@@ -311,8 +311,19 @@ export function installFakeGitHub(options: FakeGitHubOptions = {}): FakeGitHub {
         return response(200, pulls.map((p) => ({ number: p.number, html_url: prUrl(p.number), head: { ref: p.head } })));
       }
       const branch = head.split(':')[1] ?? '';
-      const open = pulls.filter((p) => p.head === branch);
-      return response(200, open.map((p) => ({ number: p.number, html_url: prUrl(p.number) })));
+      const wanted = url.searchParams.get('state');
+      const listed = pulls.filter(
+        (p) => p.head === branch && (wanted === null || wanted === 'all' || (p.state ?? 'open') === wanted),
+      );
+      return response(
+        200,
+        listed.map((p) => ({
+          number: p.number,
+          html_url: prUrl(p.number),
+          state: p.state ?? 'open',
+          merged_at: p.merged === true ? '2026-11-27T20:00:00Z' : null,
+        })),
+      );
     }
 
     if (method === 'GET' && route === '/issues') {

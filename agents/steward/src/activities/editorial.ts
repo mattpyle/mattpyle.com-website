@@ -7,6 +7,7 @@ import type { Finding, PassKind, PassResult, PatchProposal, Verdict } from '../l
 import { worstVerdict } from '../lib/report.js';
 import { log, timed } from '../lib/logger.js';
 import { TellCategory, TELL_CATEGORIES } from '../lib/tells.js';
+import { withOptionalHeartbeat } from './heartbeat.js';
 
 export const ClaimsCategory = z.enum([
   'overclaiming',
@@ -313,6 +314,13 @@ export async function eprimeAlternativesPass(
   input: EprimeAlternativesInput,
   options: EditorialPassOptions = {},
 ): Promise<PassResult> {
+  return withOptionalHeartbeat('eprime-alternatives pass', () => runEprimeAlternativesPass(input, options));
+}
+
+async function runEprimeAlternativesPass(
+  input: EprimeAlternativesInput,
+  options: EditorialPassOptions,
+): Promise<PassResult> {
   const limit = resolveMaxSuggestions(input.maxSuggestions);
 
   const { result, startedAt, durationMs } = await timed('eprimeAlternativesPass', async () => {
@@ -487,6 +495,14 @@ export async function editorialPass(
   file: string,
   rubricName: string,
   options: EditorialPassOptions = {},
+): Promise<PassResult> {
+  return withOptionalHeartbeat(`editorial pass: ${rubricName}`, () => runEditorialPass(file, rubricName, options));
+}
+
+async function runEditorialPass(
+  file: string,
+  rubricName: string,
+  options: EditorialPassOptions,
 ): Promise<PassResult> {
   const pass = RUBRIC_TO_PASS[rubricName];
   if (!pass) throw new Error(`Unknown rubric "${rubricName}".`);

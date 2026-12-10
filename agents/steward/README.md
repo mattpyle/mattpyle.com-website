@@ -259,6 +259,8 @@ Steward opens the pull request. **A human merges it.** That's the only thing tha
 Vercel deploy, and it's deliberately never automated. Re-sending `approve` after merging is an
 idempotent resume — it re-checks the live site, it does not re-run the publish.
 
+A failed publish retries without a person. Temporal retries `publishPost` from 5 seconds, doubling to every 10 minutes, for up to 24 hours; a GitHub 5xx, a dropped push or a stopped worker heals on its own. A retry writes the same bytes: the post's `date` is the day the publish was first scheduled, in `STEWARD_TIMEZONE`. A retry after the pull request has merged answers with that pull request. A timed-out attempt stops its git, and removes the `index.lock` and branch locks it left, before the next attempt runs. A failure no retry can heal parks the review at `awaiting_verdict` at once: a changed post, a missing reference, a refused credential, a refused push (`PushRejected`), or a pull request GitHub will not open. So does a failure that lasts 24 hours. Fix the cause and send `approve` again.
+
 Steward never touches your working directory to do any of this: the branch, the commit, and the
 push all happen in its own git worktree. The commit carries the post's whole payload, not only its
 markdown: everything under `src/assets/<collection>/<slug>/`, any `src/assets/` file the post
