@@ -2,7 +2,9 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Client } from '@modelcontextprotocol/client';
 import { InMemoryTransport } from '@modelcontextprotocol/server';
+import { ActivityExecutionFailedError, ApplicationFailure, ServiceError, TimeoutFailure } from '@temporalio/client';
 import { createAuditServer, originFor, SERVER_NAME, TOOL_NAME } from '../src/lib/mcp-audit-server.mjs';
+import { createFastAuditRunner } from '../src/lib/mcp-fast-standalone.mjs';
 
 function auditFor(url) {
   return {
@@ -206,4 +208,100 @@ test('a non-boolean fresh is refused by the schema before anything is audited', 
   });
   assert.equal(result.isError, true);
   assert.deepEqual(asked, [], 'a refused call must not reach the auditor');
+});
+
+function closedWith(cause) {
+  return new ActivityExecutionFailedError('Activity execution failed', cause, 'audit:https://example.com:2026-12-09T10', 'run-1');
+}
+
+function backstopFired() {
+  const grpc = Object.assign(new Error('4 DEADLINE_EXCEEDED: Deadline exceeded'), {
+    code: 4,
+    details: 'Deadline exceeded',
+    metadata: {},
+  });
+  return new ServiceError('Failed to get activity result', { cause: grpc });
+}
+
+function runnerOver({ result, runInFunction }) {
+  return createFastAuditRunner({
+    getClient: async () => ({
+      withDeadline: (_deadline, fn) => fn(),
+      activity: { start: async () => ({ result }) },
+    }),
+    runInFunction: runInFunction ?? (async () => assert.fail('an attempt that may have run is never followed by a second audit')),
+    budgetMs: 45_000,
+  });
+}
+
+const MCP_FAILURES = [
+  [
+    'a start-to-close timeout',
+    () => closedWith(new TimeoutFailure('activity StartToClose timeout', undefined, 'START_TO_CLOSE')),
+    'The audit of https://example.com ran out of time and was not run a second time. Try again in a few minutes.',
+  ],
+  [
+    'the backstop deadline',
+    backstopFired,
+    'The audit of https://example.com ran out of time and was not run a second time. Try again in a few minutes.',
+  ],
+  [
+    'a failure on the audit worker',
+    () => closedWith(ApplicationFailure.create({ message: 'Activity task failed' })),
+    'The audit worker could not finish the audit of https://example.com, and it was not run a second time. Try again in a few minutes.',
+  ],
+  [
+    'a target the worker refused',
+    () => closedWith(ApplicationFailure.nonRetryable('refused to audit http://10.0.0.1/: private address', 'BlockedTarget')),
+    'https://example.com cannot be audited: give a public website address, such as example.com.',
+  ],
+];
+
+for (const [what, makeError, text] of MCP_FAILURES) {
+  test(`audit_site answers ${what} with a tool error in plain words, not the Temporal failure`, async (t) => {
+    const runAudit = runnerOver({
+      result: async () => {
+        throw makeError();
+      },
+    });
+    const { client, close } = await connect({ runAudit });
+    t.after(close);
+
+    const result = await client.callTool({ name: TOOL_NAME, arguments: { url: 'example.com' } });
+    assert.equal(result.isError, true);
+    assert.equal(result.content[0].text, text);
+    assert.doesNotMatch(result.content[0].text, /Activity|DEADLINE_EXCEEDED|StartToClose|BlockedTarget|10\.0\.0\.1/);
+  });
+}
+
+test('a blocked target answers the same through the activity and through the function', async (t) => {
+  const { register } = await import('tsx/esm/api');
+  register();
+  const { runFastAudit } = await import('@mattpyle/steward/agent-audit/fast');
+  const blocked = await runFastAudit('http://10.0.0.1', { policy: { totalBudgetMs: 5_000 } });
+  assert.equal(blocked.requests, 0, 'a private address is refused before anything is fetched');
+
+  const viaActivity = await connect({ runAudit: runnerOver({ result: async () => blocked }) });
+  t.after(viaActivity.close);
+  const viaFunction = await connect({
+    runAudit: createFastAuditRunner({
+      getClient: async () => {
+        throw new Error('no configuration');
+      },
+      runInFunction: async () => blocked,
+      budgetMs: 45_000,
+    }),
+  });
+  t.after(viaFunction.close);
+
+  const [activity, inFunction] = await Promise.all(
+    [viaActivity, viaFunction].map(({ client }) => client.callTool({ name: TOOL_NAME, arguments: { url: 'http://10.0.0.1' } })),
+  );
+  const withoutPath = ({ structuredContent }) => ({ ...structuredContent, tool: { ...structuredContent.tool, path: undefined, activityId: undefined } });
+
+  assert.equal(activity.isError, undefined);
+  assert.equal(inFunction.isError, undefined);
+  assert.deepEqual(withoutPath(activity), withoutPath(inFunction));
+  assert.deepEqual(activity.content, inFunction.content);
+  assert.deepEqual([activity.structuredContent.tool.path, inFunction.structuredContent.tool.path], ['standalone', 'function']);
 });
