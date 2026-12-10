@@ -159,16 +159,32 @@ async function scrollElementUnder(
   targetY: number,
 ): Promise<void> {
   await page.evaluate(
-    async ({ sel, y }) => {
+    ({ sel, y }) => {
       const el = document.querySelector(sel);
       if (!el) throw new Error(`Missing element ${sel}`);
-      const rect = el.getBoundingClientRect();
-      window.scrollBy({ top: rect.top - y, behavior: 'instant' });
-      await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+      window.scrollBy({ top: el.getBoundingClientRect().top - y, behavior: 'instant' });
     },
     { sel: selector, y: targetY },
   );
-  await page.waitForTimeout(150);
+  await expect
+    .poll(
+      () =>
+        page.evaluate(
+          async ({ sel, y }) => {
+            const el = document.querySelector(sel)!;
+            const before = window.scrollY;
+            await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+            const max = document.documentElement.scrollHeight - window.innerHeight;
+            const top = el.getBoundingClientRect().top;
+            const still = window.scrollY === before;
+            const placed = Math.abs(top - y) <= 1 || Math.abs(window.scrollY - max) <= 1;
+            return still && placed ? 'settled' : `top=${top} scrollY=${window.scrollY} max=${max}`;
+          },
+          { sel: selector, y: targetY },
+        ),
+      { message: `${selector} did not settle at ${targetY}px under the header`, timeout: 5000 },
+    )
+    .toBe('settled');
 }
 
 async function measureElementContrast(
@@ -368,78 +384,114 @@ for (const appearance of ['modern', 'retro'] as const) {
   );
 
   for (const width of [390, 320] as const) {
+    const retroKeeps = width === 320;
+
+    if (appearance === 'modern') {
+      test(
+        `${appearance}: open more panel links clear 4.5:1 over body text on /writing/accessibility-and-ai/ at ${width}px`,
+        async ({ page }) => {
+          await page.setViewportSize({ width, height: 844 });
+          await gotoAppearance(page, '/writing/accessibility-and-ai/', appearance);
+          await scrollElementUnder(page, 'main p:nth-of-type(3)', 60);
+          await openMorePanel(page);
+          await measureOpenPanelLinks(page, `${appearance} /writing/accessibility-and-ai/ ${width}px`);
+        },
+      );
+
+      test(
+        `${appearance}: open more panel links clear 4.5:1 over body text on /about at ${width}px`,
+        async ({ page }) => {
+          await page.setViewportSize({ width, height: 844 });
+          await gotoAppearance(page, '/about', appearance);
+          await scrollElementUnder(page, 'main p', 60);
+          await openMorePanel(page);
+          await measureOpenPanelLinks(page, `${appearance} /about ${width}px`);
+        },
+      );
+    }
+
+    if (appearance === 'modern' || retroKeeps) {
+      test(
+        `${appearance}: open more panel links clear 4.5:1 over dark post image at ${width}px`,
+        async ({ page }) => {
+          await page.setViewportSize({ width, height: 844 });
+          await gotoAppearance(page, '/writing/accessibility-and-ai/', appearance);
+          await scrollElementUnder(page, 'main img', 52);
+          await openMorePanel(page);
+          await measureOpenPanelLinks(page, `${appearance} dark image ${width}px`);
+        },
+      );
+    }
+
+    if (appearance === 'modern') {
+      test(
+        `${appearance}: open more panel links clear 4.5:1 over solid --ink fill at ${width}px`,
+        async ({ page }) => {
+          await page.setViewportSize({ width, height: 844 });
+          await gotoAppearance(page, '/about', appearance);
+          await page.evaluate(() => {
+            document.body.style.setProperty('background', 'var(--ink)', 'important');
+            const main = document.querySelector('main');
+            if (main) {
+              main.style.setProperty('background', 'var(--ink)', 'important');
+              main.style.setProperty('min-height', '800px', 'important');
+            }
+          });
+          await openMorePanel(page);
+          await measureOpenPanelLinks(page, `${appearance} solid --ink ${width}px`);
+        },
+      );
+    }
+  }
+
+  if (appearance === 'modern') {
     test(
-      `${appearance}: open more panel links clear 4.5:1 over body text on /writing/accessibility-and-ai/ at ${width}px`,
+      `${appearance}: Chromium reports expected backdrop-filter on header and panel`,
       async ({ page }) => {
-        await page.setViewportSize({ width, height: 844 });
+        await page.setViewportSize({ width: 390, height: 844 });
         await gotoAppearance(page, '/writing/accessibility-and-ai/', appearance);
-        await scrollElementUnder(page, 'main p:nth-of-type(3)', 60);
         await openMorePanel(page);
-        await measureOpenPanelLinks(page, `${appearance} /writing/accessibility-and-ai/ ${width}px`);
+
+        const headerBackdrop = await page
+          .locator('[data-module="site-header"]')
+          .evaluate(el => getComputedStyle(el).backdropFilter);
+        const panelBackdrop = await page
+          .locator('.nav-panel')
+          .evaluate(el => getComputedStyle(el).backdropFilter);
+
+        expect(headerBackdrop).toBe('blur(8px)');
+        expect(panelBackdrop).toBe('blur(14px)');
       },
     );
-
+  } else {
     test(
-      `${appearance}: open more panel links clear 4.5:1 over body text on /about at ${width}px`,
+      `${appearance}: header and open panel paint opaque fills with no backdrop-filter at 390px and 320px`,
       async ({ page }) => {
-        await page.setViewportSize({ width, height: 844 });
-        await gotoAppearance(page, '/about', appearance);
-        await scrollElementUnder(page, 'main p', 60);
-        await openMorePanel(page);
-        await measureOpenPanelLinks(page, `${appearance} /about ${width}px`);
-      },
-    );
-
-    test(
-      `${appearance}: open more panel links clear 4.5:1 over dark post image at ${width}px`,
-      async ({ page }) => {
-        await page.setViewportSize({ width, height: 844 });
+        await page.setViewportSize({ width: 390, height: 844 });
         await gotoAppearance(page, '/writing/accessibility-and-ai/', appearance);
-        await scrollElementUnder(page, 'main img', 52);
-        await openMorePanel(page);
-        await measureOpenPanelLinks(page, `${appearance} dark image ${width}px`);
-      },
-    );
-
-    test(
-      `${appearance}: open more panel links clear 4.5:1 over solid --ink fill at ${width}px`,
-      async ({ page }) => {
-        await page.setViewportSize({ width, height: 844 });
-        await gotoAppearance(page, '/about', appearance);
-        await page.evaluate(() => {
-          document.body.style.setProperty('background', 'var(--ink)', 'important');
-          const main = document.querySelector('main');
-          if (main) {
-            main.style.setProperty('background', 'var(--ink)', 'important');
-            main.style.setProperty('min-height', '800px', 'important');
+        for (const width of [390, 320] as const) {
+          await page.setViewportSize({ width, height: 844 });
+          if (!(await page.locator('details.nav-more[open]').count())) await openMorePanel(page);
+          for (const selector of ['[data-module="site-header"]', '.nav-panel']) {
+            const paint = await page.locator(selector).evaluate(el => {
+              const style = getComputedStyle(el);
+              return {
+                background: style.backgroundColor,
+                backdrop: style.backdropFilter,
+                opacity: style.opacity,
+              };
+            });
+            const channels = paint.background.match(/[\d.]+/g)?.map(Number) ?? [];
+            const alpha = channels.length === 4 ? channels[3] : channels.length === 3 ? 1 : NaN;
+            expect(
+              { alpha, backdrop: paint.backdrop, opacity: paint.opacity },
+              `${appearance} ${selector} at ${width}px must paint an opaque fill, so the retro rows dropped for it measure nothing new (background ${paint.background})`,
+            ).toEqual({ alpha: 1, backdrop: 'none', opacity: '1' });
           }
-        });
-        await openMorePanel(page);
-        await measureOpenPanelLinks(page, `${appearance} solid --ink ${width}px`);
+        }
       },
     );
   }
-
-  test(
-    `${appearance}: Chromium reports expected backdrop-filter on header and panel`,
-    async ({ page }) => {
-      await page.setViewportSize({ width: 390, height: 844 });
-      await gotoAppearance(page, '/writing/accessibility-and-ai/', appearance);
-      await openMorePanel(page);
-
-      const headerBackdrop = await page
-        .locator('[data-module="site-header"]')
-        .evaluate(el => getComputedStyle(el).backdropFilter);
-      const panelBackdrop = await page
-        .locator('.nav-panel')
-        .evaluate(el => getComputedStyle(el).backdropFilter);
-
-      const expectedHeader = appearance === 'modern' ? 'blur(8px)' : 'none';
-      const expectedPanel = appearance === 'modern' ? 'blur(14px)' : 'none';
-      expect(headerBackdrop).toBe(expectedHeader);
-      expect(panelBackdrop).toBe(expectedPanel);
-    },
-  );
 
   test(
     `${appearance}: desktop nav links share one text baseline on /writing/`,
