@@ -1,6 +1,7 @@
 import { defineCollection } from 'astro:content';
 import { glob } from 'astro/loaders';
 import { z } from 'astro/zod';
+import { refuseUpdatedBeforeDate } from './lib/entry-dates.mjs';
 
 const writing = defineCollection({
   loader: glob({ pattern: '**/*.{md,mdx}', base: './src/content/writing' }),
@@ -16,7 +17,7 @@ const writing = defineCollection({
     seoDescription: z.string().optional(),
     hero:        image().optional(),
     heroAlt:     z.string().optional(),
-  }),
+  }).superRefine(refuseUpdatedBeforeDate),
 });
 
 const projects = defineCollection({
@@ -49,7 +50,7 @@ const changelog = defineCollection({
     hero:         image().optional(),
     heroAlt:      z.string().optional(),
     draft:        z.boolean().default(false),
-  }),
+  }).superRefine(refuseUpdatedBeforeDate),
 });
 
 const lines = z.object({
