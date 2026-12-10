@@ -6,12 +6,16 @@ import type { Client } from '@temporalio/client';
 import { installFakeGitHub, type FakeGitHub } from '../helpers/fake-github.js';
 import { DEFECT_FINDING } from '../helpers/finding-fixtures.js';
 import { parseFrontmatter } from '../../src/lib/frontmatter.js';
-import { CheckBroken } from '../../src/lib/verify-checks.js';
+import { ApplicationFailureCategory, DefaultFailureConverter, defaultPayloadConverter, ensureApplicationFailure } from '@temporalio/common';
+import proto from '@temporalio/proto';
+import { log } from '../../src/lib/logger.js';
+import { CheckBroken, type VerifyCheckResult } from '../../src/lib/verify-checks.js';
 import {
   WATCH_MIN_GAP_MS,
   WATCH_SPREAD_SECONDS,
   watchFinding as watchFindingActivity,
   watchOffsetSeconds,
+  stillPresentMessage,
   watchRetryDelay,
   type WatchFindingDeps,
   type WatchFindingInput,
@@ -246,4 +250,216 @@ test("the run's own write commits while its execution is open, and asks Temporal
   assert.equal(frontmatter(f).status, 'resolved');
   assert.deepEqual(f.history('main'), ['seed', `watch ${KEY}: resolved (${WORKFLOW_ID})`]);
   assert.deepEqual(described, []);
+});
+
+const encodedSize = (err: unknown): number =>
+  proto.temporal.api.failure.v1.Failure.encode(new DefaultFailureConverter().errorToFailure(ensureApplicationFailure(err), defaultPayloadConverter)).finish()
+    .length;
+const FAILURE_BUDGET = 2_048;
+const longUrl = (i: number) => `https://temporal.io/${String(i).padStart(4, '0')}/${'p'.repeat(1_990)}`;
+const failingMarkdown = (): WatchFindingDeps['runner'] => ({
+  fetch: (async () => new Response('# Page', { status: 200, headers: { 'content-type': `text/html; ${'q'.repeat(6_000)}` } })) as typeof fetch,
+});
+const jsBlock = ['verify:', '  - url: https://temporal.io/pricing', '    kind: js', '    expect: {expression: "document.title", equals: "x"}'].join('\n');
+const throwingProbe = (err: unknown): WatchFindingDeps['runner'] => ({
+  openProbe: async () => {
+    throw err;
+  },
+});
+
+async function thrownBy(attempt: Promise<unknown>): Promise<unknown> {
+  try {
+    await attempt;
+  } catch (err) {
+    return err;
+  }
+  assert.fail('the attempt did not fail');
+}
+
+function runAs(input: WatchFindingInput, deps: WatchFindingDeps = {}) {
+  const env = new MockActivityEnvironment({ workflowExecution: { workflowId: `finding/${SITE}/${input.key}`, runId: 'run-1' } });
+  return env.run(() => watchFindingActivity(input, { now: () => NOW, ...deps })) as ReturnType<typeof watchFindingActivity>;
+}
+
+class ProbeDown extends Error {}
+
+test('every path a failure leaves the attempt by encodes under 2,048 bytes at its worst', async (t) => {
+  const warned = t.mock.method(log, 'warn', () => {});
+  const huge = 'h'.repeat(100_000);
+  const cases: { path: string; type: string; arrange: () => Promise<unknown> }[] = [
+    {
+      path: 'a: the site config does not read',
+      type: 'ChecksUnreadable',
+      arrange: () => {
+        const hosts = Array.from({ length: 400 }, (_, i) => `    - "NOT A HOST ${i} ${'z'.repeat(200)}"`);
+        seed({ config: ['site:', '  url: https://temporal.io', '  hosts:', ...hosts, '  after_verdict: watch', ''].join('\n') });
+        return thrownBy(run());
+      },
+    },
+    {
+      path: 'b: no checks, under the longest key a workflow ID allows',
+      type: 'NoChecks',
+      arrange: () => {
+        const key = `k${'e'.repeat(960)}`;
+        const path = `sites/${SITE}/findings/${key}.md`;
+        fake = installFakeGitHub({ defaultBranch: 'main', seed: { [INDEX]: INDEX_TEXT, [CONFIG]: WATCHING, [path]: finding(null) } });
+        return thrownBy(runAs({ ...INPUT, key, findingPath: path }));
+      },
+    },
+    {
+      path: 'c: the verify block is refused',
+      type: 'ChecksUnreadable',
+      arrange: () => {
+        const checks = Array.from({ length: 200 }, () => [`  - url: https://temporal.io/x`, `    kind: "${'k'.repeat(1_900)}"`, '    expect: 200']);
+        seed({ finding: finding(['verify:', ...checks.flat()].join('\n')) });
+        return thrownBy(run());
+      },
+    },
+    {
+      path: 'd: a check does not run',
+      type: 'ChecksUnreadable',
+      arrange: () => {
+        seed({ finding: finding(jsBlock) });
+        return thrownBy(run({ runner: throwingProbe(new CheckBroken(huge)) }));
+      },
+    },
+    {
+      path: 'e: still present on 12 checks of 20 long URLs',
+      type: 'StillPresent',
+      arrange: () => {
+        const checks = Array.from({ length: 12 }, (_, c) => [
+          '  - url:',
+          ...Array.from({ length: 20 }, (_, u) => `      - ${longUrl(c * 20 + u)}`),
+          '    kind: markdown',
+          '    expect: {contains: "Pricing"}',
+        ]);
+        seed({ finding: finding(['verify:', ...checks.flat()].join('\n')) });
+        return thrownBy(run({ runner: failingMarkdown() }));
+      },
+    },
+    {
+      path: 'f: a permanent failure is made retryable',
+      type: 'ProbeRefused',
+      arrange: () => {
+        seed({ finding: finding(jsBlock) });
+        return thrownBy(run({ runner: throwingProbe(ApplicationFailure.nonRetryable(huge, 'ProbeRefused')) }));
+      },
+    },
+    {
+      path: 'g: a retryable failure with details and a cause',
+      type: 'RateLimited',
+      arrange: () => {
+        seed({ finding: finding(jsBlock) });
+        const err = ApplicationFailure.create({ type: 'RateLimited', message: huge, nextRetryDelay: 60_000, details: [huge], cause: new Error(huge) });
+        return thrownBy(run({ runner: throwingProbe(err) }));
+      },
+    },
+    {
+      path: 'g: a plain error with a cause',
+      type: 'ProbeDown',
+      arrange: () => {
+        seed({ finding: finding(jsBlock) });
+        return thrownBy(run({ runner: throwingProbe(new ProbeDown(huge, { cause: new Error(huge) })) }));
+      },
+    },
+  ];
+  for (const { path, type, arrange } of cases) {
+    fake?.restore();
+    fake = undefined;
+    const err = await arrange();
+    assert.ok(err instanceof ApplicationFailure, path);
+    assert.equal(err.type, type, `${path}: ${err.message.slice(0, 200)}`);
+    const size = encodedSize(err);
+    assert.ok(size < FAILURE_BUDGET, `${path}: ${size} bytes`);
+  }
+  assert.ok(warned.mock.callCount() >= 6, 'every failure that is not benign is logged');
+});
+
+test('bounding keeps the retry: the delay, the category and a plain error name as its type', async (t) => {
+  t.mock.method(log, 'warn', () => {});
+  const huge = 'h'.repeat(10_000);
+
+  seed({ finding: finding(jsBlock) });
+  const plain = await thrownBy(run({ runner: throwingProbe(new ProbeDown(huge)) }));
+  assert.ok(plain instanceof ApplicationFailure);
+  assert.equal(plain.type, 'ProbeDown');
+  assert.equal(plain.nextRetryDelay, undefined);
+  assert.equal(plain.category, undefined);
+  assert.equal(plain.nonRetryable, false);
+
+  fake?.restore();
+  seed({ finding: finding(jsBlock) });
+  const bare = await thrownBy(run({ runner: throwingProbe(new Error(huge)) }));
+  assert.ok(bare instanceof ApplicationFailure);
+  assert.equal(bare.type, 'Error');
+
+  fake?.restore();
+  seed({ finding: finding(jsBlock) });
+  const limited = await thrownBy(
+    run({ runner: throwingProbe(ApplicationFailure.create({ type: 'RateLimited', message: huge, nextRetryDelay: 60_000 })) }),
+  );
+  assert.ok(limited instanceof ApplicationFailure);
+  assert.equal(limited.type, 'RateLimited');
+  assert.equal(limited.nextRetryDelay, 60_000);
+  assert.equal(limited.category, undefined);
+
+  fake?.restore();
+  seed();
+  const present = await thrownBy(run({ runner: production('<a>Contact sales</a>') }));
+  assert.ok(present instanceof ApplicationFailure);
+  assert.equal(present.category, ApplicationFailureCategory.BENIGN);
+  assert.equal(present.nextRetryDelay, watchRetryDelay(NOW, KEY));
+});
+
+test('a failure that is not benign is logged in full, its cause chain included, before it is bounded', async (t) => {
+  const warned = t.mock.method(log, 'warn', () => {});
+  const huge = 'h'.repeat(10_000);
+  seed({ finding: finding(jsBlock) });
+  await thrownBy(run({ runner: throwingProbe(new ProbeDown(huge, { cause: new TypeError(`${huge}!`) })) }));
+  const [fields] = warned.mock.calls.at(-1)!.arguments as unknown as [{ type: string; chain: { type: string; message: string }[] }];
+  assert.equal(fields.type, 'ProbeDown');
+  assert.deepEqual(fields.chain, [
+    { type: 'ProbeDown', message: huge },
+    { type: 'TypeError', message: `${huge}!` },
+  ]);
+
+  warned.mock.resetCalls();
+  fake?.restore();
+  seed();
+  await thrownBy(run({ runner: production('<a>Contact sales</a>') }));
+  assert.equal(warned.mock.callCount(), 0, 'StillPresent is benign');
+});
+
+test('a bounded StillPresent names the day, every failing check with its pass count, and the first failing URL whole', () => {
+  const rows: VerifyCheckResult[] = Array.from({ length: 12 }, (_, c) => {
+    const urls = Array.from({ length: 20 }, (_, u) => `https://temporal.io/${c}/${u}/${'p'.repeat(200)}`);
+    return {
+      n: c + 1,
+      url: urls,
+      kind: 'text',
+      pass: false,
+      expected: 'contains "x"',
+      measured: `${c} of 20 pass; failed: ${urls.slice(c).map((url) => `${url} (0 occurrences)`).join(', ')}`,
+    };
+  });
+  const message = stillPresentMessage('2026-12-08', rows);
+  assert.ok(Buffer.byteLength(message) <= 1_200, `${Buffer.byteLength(message)} bytes`);
+  assert.match(message, /^Still present on 2026-12-08: check 1: 0 of 20 pass; failed: https:\/\/temporal\.io\/0\/0\/p{200} \(0 occurrences\)/);
+  for (const row of rows) assert.ok(message.includes(`check ${row.n}: ${row.n - 1} of 20 pass`), `check ${row.n}`);
+
+  const short: VerifyCheckResult[] = [
+    { n: 1, url: 'https://temporal.io/a', kind: 'status', pass: false, expected: 'status 200', measured: 'status 404' },
+    { n: 2, url: 'https://temporal.io/b', kind: 'status', pass: true, expected: 'status 200', measured: 'status 200' },
+  ];
+  assert.equal(stillPresentMessage('2026-12-08', short), 'Still present on 2026-12-08: check 1: status 404');
+});
+
+test('a first failing URL longer than the budget is clipped with an ellipsis', () => {
+  const url = `https://temporal.io/${'p'.repeat(5_000)}`;
+  const message = stillPresentMessage('2026-12-08', [
+    { n: 1, url: [url], kind: 'status', pass: false, expected: 'status 200', measured: `0 of 1 pass; failed: ${url} (status 404)` },
+  ]);
+  assert.ok(Buffer.byteLength(message) <= 1_200);
+  assert.ok(message.endsWith('…'));
+  assert.match(message, /^Still present on 2026-12-08: check 1: 0 of 1 pass; failed: https:\/\/temporal\.io\/p+…$/);
 });

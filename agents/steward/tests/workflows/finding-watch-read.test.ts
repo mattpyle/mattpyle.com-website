@@ -92,3 +92,54 @@ test('a run is read by its ID: waiting, never started, not watching, closed and 
     ),
   );
 });
+
+test('a StillPresent the server wrapped for its size reads as StillPresent', async () => {
+  const oversized = `Still present on 2026-12-08: check 1: 0 of 20 pass; failed: ${'https://temporal.io/x (0 occurrences), '.repeat(120)}`;
+  const findings = await Worker.create({
+    connection: env.nativeConnection,
+    workflowBundle: await workflowBundle(),
+    activities: { readFindingSettings: async () => ({ ...STOPS_AT_VERDICT, watch: true }) },
+    taskQueue: FINDINGS,
+  });
+  const watch = await Worker.create({
+    connection: env.nativeConnection,
+    activities: {
+      watchFinding: async () => {
+        throw ApplicationFailure.create({ type: 'StillPresent', message: oversized, nextRetryDelay: '1 day' });
+      },
+    },
+    taskQueue: WATCH,
+  });
+  const key = 'wrapped';
+  await findings.runUntil(
+    bounded(
+      (async () => {
+        const handle = await env.client.workflow.start(findingWorkflow, {
+          workflowId: `finding/${SITE}/${key}`,
+          taskQueue: FINDINGS,
+          args: [
+            {
+              site: SITE,
+              key,
+              repo: 'mattpyle/argus',
+              findingPath: `sites/${SITE}/findings/${key}.md`,
+              indexPath: `sites/${SITE}/findings/INDEX.md`,
+              verdict: { status: 'approved' as const, reason: 'r', source: 'file' as const, at: '2026-12-08T09:00:00.000Z' },
+            },
+          ],
+        });
+        await watch.runUntil(bounded(untilBetweenAttempts(handle, 'watchFinding')));
+        const raw = (await handle.describe()).raw.pendingActivities?.find((a) => a.activityType?.name === 'watchFinding');
+        assert.equal(raw?.lastFailure?.message, 'Failure exceeds size limit.', 'the server wrapped the failure');
+        assert.equal(raw?.lastFailure?.applicationFailureInfo, null);
+
+        const waiting = await read(handle.workflowId);
+        assert.ok(waiting.state === 'open' && waiting.pending);
+        assert.equal(waiting.pending.failureType, 'StillPresent');
+        const message = waiting.pending.failureMessage ?? '';
+        assert.ok(message.length > 1_000 && oversized.startsWith(message), "the message is the cause's own, as far as the server kept it");
+        await handle.terminate();
+      })(),
+    ),
+  );
+});

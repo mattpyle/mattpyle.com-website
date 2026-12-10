@@ -560,7 +560,7 @@ export async function runChecks(checks: VerifyCheck[], runner: CheckRunner): Pro
         if (wanted !== 200) verdict.expected = `${verdict.expected}, on status ${wanted}`;
         if (res.status !== wanted) return { ...verdict, pass: false, measured: `status ${res.status}` };
         if (markdown && !type.includes('text/markdown')) {
-          return { ...verdict, pass: false, measured: `content-type ${show(type)}, not markdown` };
+          return { ...verdict, pass: false, measured: `content-type ${clip(show(type))}, not markdown` };
         }
         return verdict;
       }
