@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { createServer } from 'node:net';
-import { resolve, sep } from 'node:path';
+import { posix, win32 } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 export const CI_PORT = 4321;
@@ -15,8 +15,8 @@ const REPO_ROOT = fileURLToPath(new URL('../..', import.meta.url));
  * @param {NodeJS.Platform} platform
  */
 export function checkoutKey(root, platform = process.platform) {
-  const full = resolve(root).replace(/[\\/]+$/, '');
-  return platform === 'win32' ? full.replaceAll('/', sep).toLowerCase() : full;
+  if (platform === 'win32') return win32.resolve(root).replace(/\\+$/, '').toLowerCase();
+  return posix.resolve(root).replace(/\/+$/, '');
 }
 
 /**

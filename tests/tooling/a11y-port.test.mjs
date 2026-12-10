@@ -10,6 +10,7 @@ import {
   LOCAL_PORT_LOW,
   a11yPort,
   bindRefusal,
+  checkoutKey,
   unbindableMessage,
 } from '../../scripts/lib/a11y-port.mjs';
 
@@ -42,10 +43,22 @@ test('a checkout keeps one port across runs, and its port sits in the local rang
   assert.ok(new Set(roots.map((root) => a11yPort({ ci: false, root, platform: 'linux' }))).size > 190);
 });
 
-test('two worktrees of one repository get different ports', () => {
-  const main = 'C:\\Users\\dev\\site';
-  const tree = 'C:\\Users\\dev\\site\\.claude\\worktrees\\frosty-bohr';
-  assert.notEqual(a11yPort({ ci: false, root: main, platform: 'win32' }), a11yPort({ ci: false, root: tree, platform: 'win32' }));
+test('two worktrees of one repository get different ports, on either path flavour', () => {
+  const pairs = {
+    win32: ['C:\\Users\\dev\\site', 'C:\\Users\\dev\\site\\.claude\\worktrees\\frosty-bohr'],
+    linux: ['/home/dev/site', '/home/dev/site/.claude/worktrees/frosty-bohr'],
+  };
+  for (const [platform, [main, tree]] of Object.entries(pairs)) {
+    assert.notEqual(checkoutKey(main, platform), checkoutKey(tree, platform), platform);
+    assert.notEqual(a11yPort({ ci: false, root: main, platform }), a11yPort({ ci: false, root: tree, platform }), platform);
+  }
+});
+
+test('the platform, not the host, chooses how a path is normalised', () => {
+  assert.equal(checkoutKey('C:\\Users\\dev\\site', 'win32'), 'c:\\users\\dev\\site');
+  assert.equal(checkoutKey('c:/users/dev/site/', 'win32'), 'c:\\users\\dev\\site');
+  assert.equal(checkoutKey('/home/dev/Site/', 'linux'), '/home/dev/Site');
+  assert.notEqual(checkoutKey('/home/dev/Site', 'linux'), checkoutKey('/home/dev/site', 'linux'));
 });
 
 test('on Windows, case, slash direction and a trailing separator do not move the port', () => {
