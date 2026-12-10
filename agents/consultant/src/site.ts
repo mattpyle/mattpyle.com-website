@@ -37,7 +37,7 @@ export function mcpSiteClient(endpoint: URL, fetchImpl?: typeof fetch): SiteClie
 
   return {
     fastAudit: (origin) => call('audit_site', { url: origin }),
-    startDeepAudit: (origin) => call('deep_audit', { url: origin }),
+    startDeepAudit: (origin, idempotencyKey) => call('deep_audit', { url: origin, idempotencyKey }),
     readDeepAudit: (workflowId, view) => call('get_audit', { workflowId, view }),
     async siteFacts() {
       let response: Response;

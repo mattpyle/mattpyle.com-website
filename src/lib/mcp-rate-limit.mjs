@@ -11,6 +11,8 @@ export const DEFAULT_GLOBAL_PER_DAY = 500;
 export const DEFAULT_DEEP_PER_CALLER = 2;
 export const DEFAULT_DEEP_GLOBAL_PER_DAY = 10;
 
+export const DEEP_FREE_REUSES_PER_DAY = 5;
+
 export const DEFAULT_SESSION_PER_CALLER = 3;
 export const DEFAULT_SESSION_GLOBAL_PER_DAY = 20;
 
@@ -45,6 +47,7 @@ const TIERS = Object.freeze({
     window: 'utc-day',
     callerPrefix: 'deep:caller',
     globalPrefix: 'deep:global',
+    reusePrefix: 'deep:reuse',
     unit: 'deep audits',
     onFailure: 'refuse',
     storeTimeoutMs: STORE_TIMEOUT_MS,
@@ -263,18 +266,22 @@ export function counterCommands(key, ttlSeconds) {
   ];
 }
 
-async function increment(store, fetchImpl, key, ttlSeconds, timeoutMs) {
+async function pipeline(store, fetchImpl, commands, timeoutMs) {
   const response = await fetchImpl(`${store.url}/pipeline`, {
     method: 'POST',
     headers: {
       Authorization: `Bearer ${store.token}`,
       'Content-Type': 'application/json',
     },
-    body: JSON.stringify(counterCommands(key, ttlSeconds)),
+    body: JSON.stringify(commands),
     signal: AbortSignal.timeout(timeoutMs),
   });
   if (!response.ok) throw new Error(`store returned ${response.status}`);
-  const body = await response.json();
+  return response.json();
+}
+
+async function increment(store, fetchImpl, key, ttlSeconds, timeoutMs) {
+  const body = await pipeline(store, fetchImpl, counterCommands(key, ttlSeconds), timeoutMs);
   if (!Array.isArray(body) || body.length === 0) throw new Error('store returned an unexpected body');
   const [incr] = body;
   if (incr?.error) throw new Error(`store refused INCR: ${incr.error}`);
@@ -285,7 +292,7 @@ async function increment(store, fetchImpl, key, ttlSeconds, timeoutMs) {
 
 /**
  * @param {{ ip: string | null, tier?: 'fast' | 'deep' | 'session' | 'read', env?: Record<string, string | undefined>, now?: Date, fetchImpl?: typeof fetch, }} input
- * @returns {Promise<{ allowed: true, tier: string, caller?: { used: number, limit: number }, global?: { used: number, limit: number }, counted?: false, scope?: string, reason?: string } | { allowed: false, tier: string, scope: string, reason: string, retryAfterSeconds: number, used?: number, limit?: number }>}
+ * @returns {Promise<{ allowed: true, tier: string, caller?: { used: number, limit: number }, global?: { used: number, limit: number }, callerHash?: string, charged?: { key: string, ttlSeconds: number }[], reuse?: { key: string, ttlSeconds: number }, counted?: false, scope?: string, reason?: string } | { allowed: false, tier: string, scope: string, reason: string, retryAfterSeconds: number, used?: number, limit?: number, caller?: { used: number, limit: number }, callerHash?: string }>}
  */
 export async function checkRateLimit({
   ip,
@@ -320,6 +327,7 @@ export async function checkRateLimit({
 
   try {
     const callerUsed = await increment(store, fetchImpl, callerKey, window.secondsRemaining, spec.storeTimeoutMs);
+    const caller = { used: callerUsed, limit: limits.perCaller };
     if (callerUsed > limits.perCaller) {
       return {
         allowed: false,
@@ -329,11 +337,13 @@ export async function checkRateLimit({
         retryAfterSeconds: window.secondsRemaining,
         used: callerUsed,
         limit: limits.perCaller,
+        caller,
+        callerHash: hash,
       };
     }
 
     if (spec.globalPrefix === null) {
-      return { allowed: true, tier, caller: { used: callerUsed, limit: limits.perCaller } };
+      return { allowed: true, tier, caller };
     }
 
     const globalKey = keyFor(spec.globalPrefix, day.day);
@@ -347,14 +357,24 @@ export async function checkRateLimit({
         retryAfterSeconds: day.secondsRemaining,
         used: globalUsed,
         limit: limits.globalPerDay,
+        caller,
+        callerHash: hash,
       };
     }
 
     return {
       allowed: true,
       tier,
-      caller: { used: callerUsed, limit: limits.perCaller },
+      caller,
       global: { used: globalUsed, limit: limits.globalPerDay },
+      callerHash: hash,
+      charged: [
+        { key: callerKey, ttlSeconds: window.secondsRemaining },
+        { key: globalKey, ttlSeconds: day.secondsRemaining },
+      ],
+      ...(spec.reusePrefix
+        ? { reuse: { key: keyFor(spec.reusePrefix, hash, day.day), ttlSeconds: day.secondsRemaining } }
+        : {}),
     };
   } catch (error) {
     return uncounted(
@@ -362,4 +382,33 @@ export async function checkRateLimit({
       `the rate-limit store could not be reached: ${error instanceof Error ? error.name : 'error'}`
     );
   }
+}
+
+/**
+ * @param {{ key: string, ttlSeconds: number }[]} charged
+ * @returns {string[][]}
+ */
+export function refundCommands(charged) {
+  return charged.flatMap(({ key, ttlSeconds }) => [
+    ['DECR', key],
+    ['EXPIRE', key, String(ttlSeconds)],
+  ]);
+}
+
+export function deepReuseKeyFor(hash, day) {
+  return keyFor(TIERS.deep.reusePrefix, hash, day);
+}
+
+/**
+ * @param {{ charged: { key: string, ttlSeconds: number }[], reuse: { key: string, ttlSeconds: number }, env?: Record<string, string | undefined>, fetchImpl?: typeof fetch }} input
+ * @returns {Promise<'refunded' | 'capped'>}
+ */
+export async function refundReusedStart({ charged, reuse, env = process.env, fetchImpl = fetch }) {
+  const store = readStoreConfig(env);
+  if (!store) throw new Error('the endpoint has no rate-limit store configured');
+  const reuses = await increment(store, fetchImpl, reuse.key, reuse.ttlSeconds, STORE_TIMEOUT_MS);
+  if (reuses > DEEP_FREE_REUSES_PER_DAY) return 'capped';
+  const body = await pipeline(store, fetchImpl, refundCommands(charged), STORE_TIMEOUT_MS);
+  if (!Array.isArray(body) || body.some((reply) => reply?.error)) throw new Error('the store refused the refund');
+  return 'refunded';
 }

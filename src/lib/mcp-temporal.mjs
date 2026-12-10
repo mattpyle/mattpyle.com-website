@@ -1,5 +1,12 @@
-import { Client, Connection, WorkflowNotFoundError } from '@temporalio/client';
-import { randomUUID } from 'node:crypto';
+import {
+  Client,
+  Connection,
+  WorkflowExecutionAlreadyStartedError,
+  WorkflowIdConflictPolicy,
+  WorkflowIdReusePolicy,
+  WorkflowNotFoundError,
+} from '@temporalio/client';
+import { createHash, randomUUID } from 'node:crypto';
 import {
   AUDIT_STATE_QUERY,
   AUDIT_TASK_QUEUE,
@@ -68,25 +75,94 @@ export async function getClient() {
   return clientPromise;
 }
 
+export const KEYED_ID_VERSION = 'deep-idem:v1';
+
+const KEYED_ID_HEX_LENGTH = 24;
+
+const KEYED_START_POLICIES = Object.freeze({
+  workflowIdReusePolicy: WorkflowIdReusePolicy.REJECT_DUPLICATE,
+  workflowIdConflictPolicy: WorkflowIdConflictPolicy.FAIL,
+});
+
+/**
+ * @param {string} origin
+ * @param {{ callerHash: string, href: string, key: string }} keyed
+ * @returns {string}
+ */
+export function keyedDeepWorkflowId(origin, { callerHash, href, key }) {
+  const digest = createHash('sha256')
+    .update([KEYED_ID_VERSION, callerHash, href, key].join('\n'))
+    .digest('hex')
+    .slice(0, KEYED_ID_HEX_LENGTH);
+  return auditWorkflowIdFor(origin, 'deep', `k${digest}`);
+}
+
 /**
  * @param {string} origin
  * @param {string} url
+ * @param {{ callerHash: string, href: string, key: string }} [keyed]
+ * @returns {Promise<{ workflowId: string, origin: string, tier: 'deep', reused?: true }>}
  */
-export async function startDeepAudit(origin, url) {
-  const client = await getClient();
-  const workflowId = auditWorkflowIdFor(origin, 'deep', randomUUID().slice(0, 8));
+export async function startDeepAudit(origin, url, keyed) {
+  return startWith(getClient, origin, url, keyed);
+}
 
-  await withDeadline(
-    client.workflow.start(AUDIT_WORKFLOW_TYPE, {
-      workflowId,
-      taskQueue: AUDIT_TASK_QUEUE,
-      args: [{ url, tier: 'deep', budgetSeconds: DEEP_BUDGET_SECONDS }],
-    }),
-    DESCRIBE_TIMEOUT_MS,
-    'Temporal Cloud',
-  );
+async function startWith(clientFor, origin, url, keyed) {
+  const client = await clientFor();
+  const workflowId = keyed
+    ? keyedDeepWorkflowId(origin, keyed)
+    : auditWorkflowIdFor(origin, 'deep', randomUUID().slice(0, 8));
+
+  try {
+    await withDeadline(
+      client.workflow.start(AUDIT_WORKFLOW_TYPE, {
+        workflowId,
+        taskQueue: AUDIT_TASK_QUEUE,
+        args: [{ url, tier: 'deep', budgetSeconds: DEEP_BUDGET_SECONDS }],
+        ...(keyed ? KEYED_START_POLICIES : {}),
+      }),
+      DESCRIBE_TIMEOUT_MS,
+      'Temporal Cloud',
+    );
+  } catch (err) {
+    if (keyed && err instanceof WorkflowExecutionAlreadyStartedError) {
+      return { workflowId, origin, tier: 'deep', reused: true };
+    }
+    throw err;
+  }
 
   return { workflowId, origin, tier: 'deep' };
+}
+
+/**
+ * @param {string} workflowId
+ * @returns {Promise<boolean>}
+ */
+export async function findDeepAudit(workflowId) {
+  return findWith(getClient, workflowId);
+}
+
+async function findWith(clientFor, workflowId) {
+  if (!isAuditTaskId(workflowId)) return false;
+  const client = await clientFor();
+  try {
+    const description = await withDeadline(
+      client.workflow.getHandle(workflowId).describe(),
+      DESCRIBE_TIMEOUT_MS,
+      'Temporal Cloud',
+    );
+    return description.type === AUDIT_WORKFLOW_TYPE;
+  } catch (err) {
+    if (err instanceof WorkflowNotFoundError) return false;
+    throw err;
+  }
+}
+
+export function createDeepStartersForTests(clientFor) {
+  return {
+    startDeepAudit: (origin, url, keyed) => startWith(clientFor, origin, url, keyed),
+    findDeepAudit: (workflowId) => findWith(clientFor, workflowId),
+  };
 }
 
 async function queuePositionFor(client, workflowId, startedAt) {

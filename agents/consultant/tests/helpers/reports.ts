@@ -147,8 +147,16 @@ export class StubSite implements SiteClient {
     return this.fast;
   }
 
-  async startDeepAudit(origin: string): Promise<SiteCall> {
+  startKeys: string[] = [];
+  startFailures = 0;
+
+  async startDeepAudit(origin: string, idempotencyKey: string): Promise<SiteCall> {
     this.calls.push(`start ${origin}`);
+    this.startKeys.push(idempotencyKey);
+    if (this.startFailures > 0) {
+      this.startFailures -= 1;
+      throw new Error('could not reach the MCP endpoint for deep_audit');
+    }
     return this.start;
   }
 

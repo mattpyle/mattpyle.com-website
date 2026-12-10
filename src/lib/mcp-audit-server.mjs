@@ -19,6 +19,24 @@ export const MCP_TOOL_NAMES = Object.freeze([TOOL_NAME, DEEP_TOOL_NAME, GET_AUDI
 
 export const STATUS_POLL_SECONDS = 5;
 
+export const IDEMPOTENCY_KEY_SCHEMA = z
+  .string()
+  .min(8)
+  .max(128)
+  .regex(/^[A-Za-z0-9._:-]+$/);
+
+/**
+ * @param {unknown} body
+ * @returns {{ url: string, key: string } | null}
+ */
+export function keyedDeepCallFrom(body) {
+  if (tierFor(body) !== 'deep') return null;
+  const args = body.params?.arguments;
+  if (typeof args?.url !== 'string' || args.url === '') return null;
+  const key = IDEMPOTENCY_KEY_SCHEMA.safeParse(args.idempotencyKey);
+  return key.success ? { url: args.url, key: key.data } : null;
+}
+
 /**
  * @param {unknown} body
  * @returns {'fast' | 'deep' | 'read' | null}
@@ -263,7 +281,7 @@ export function runKeyFor(url, normalise) {
 }
 
 /**
- * @param {{ runAudit: (url: string, options: { fresh: boolean, origin: string }) => Promise<any>, renderSummary: (audit: any) => string, normaliseTarget: (input: string) => { origin: string, url: URL }, version: string, userAgent: string, deep?: { startAudit: (origin: string, url: string) => Promise<{ workflowId: string }>, readView: (workflowId: string, view: 'status' | 'report' | 'summary') => Promise<string>, }, }} engine
+ * @param {{ runAudit: (url: string, options: { fresh: boolean, origin: string }) => Promise<any>, renderSummary: (audit: any) => string, normaliseTarget: (input: string) => { origin: string, url: URL }, version: string, userAgent: string, deep?: { startAudit: (origin: string, url: string, keyed?: { key: string, href: string }) => Promise<{ workflowId: string, reused?: boolean }>, readView: (workflowId: string, view: 'status' | 'report' | 'summary') => Promise<string>, }, }} engine
  * @returns {McpServer}
  */
 export function createAuditServer({
@@ -347,7 +365,12 @@ function registerDeepTools(server, deep, normaliseTarget) {
         `checks. It takes minutes. Poll ${GET_AUDIT_TOOL_NAME}(workflowId, view: "status") until ` +
         '"done" is true, then read view "report" or "summary". Deep audits are strictly capped ' +
         'per caller and per day; if you only need the HTTP-level checks, call audit_site instead ' +
-        'and get the whole report in one call.',
+        'and get the whole report in one call. Send an idempotencyKey to make a retry safe: a ' +
+        'repeat of the same key for the same site from the same caller returns the first audit, ' +
+        'with "reused": true, and starts nothing. ' +
+        "A caller's first five repeats in a UTC day are " +
+        'not counted against the cap; later repeats are, and meet the cap like any call. A key stays bound to its audit ' +
+        'for 90 days after the audit ends, even if it failed, so send a new key for a new audit.',
       inputSchema: z.object({
         url: z
           .string()
@@ -356,11 +379,24 @@ function registerDeepTools(server, deep, normaliseTarget) {
             'The site to audit: https://example.com, or just example.com. A path names one extra ' +
               'page, measured in the reading-budget-page row; the unit audited is a site.',
           ),
+        idempotencyKey: IDEMPOTENCY_KEY_SCHEMA.optional().describe(
+          'Optional. 8 to 128 characters of letters, digits and . _ : -. Use the same key on every ' +
+            'retry of one request, and a new key for each new audit. Without a key every call ' +
+            'starts a new audit.',
+        ),
       }),
       outputSchema: z.object({
         workflowId: z.string().describe('Pass this to get_audit. Valid while Temporal keeps the run.'),
         origin: z.string(),
         tier: z.literal('deep'),
+        reused: z
+          .boolean()
+          .optional()
+          .describe(
+            'Present and true when this idempotencyKey already started this audit: no new audit ' +
+              "started. The caller's first five repeats in a UTC day are not counted against the cap; " +
+              'later ones are. Absent on a new start.',
+          ),
         expectedDuration: z.string(),
         nextStep: z.string(),
       }),
@@ -371,24 +407,31 @@ function registerDeepTools(server, deep, normaliseTarget) {
         openWorldHint: true,
       },
     },
-    async ({ url }) => {
+    async ({ url, idempotencyKey }) => {
       const origin = originFor(url, normaliseTarget);
-      const { workflowId } = await deep.startAudit(origin, url);
+      const keyed = idempotencyKey ? { key: idempotencyKey, href: normaliseTarget(url).url.href } : undefined;
+      const { workflowId, reused } = await deep.startAudit(origin, url, keyed);
       const structuredContent = {
         workflowId,
         origin,
         tier: 'deep',
+        ...(reused ? { reused: true } : {}),
         expectedDuration: 'a few minutes',
         nextStep: `${GET_AUDIT_TOOL_NAME}("${workflowId}", "status")`,
       };
+      const opening = reused
+        ? `This idempotencyKey already started a deep audit of ${origin}, so no new audit started. ` +
+          'Your first five repeats in a UTC day are not counted against the cap; later ones are. ' +
+          '**It may still be running, and there are no findings in this response.**\n'
+        : `Started a deep audit of ${origin}. **This is running now and is not finished, and ` +
+          'there are no findings in this response.**\n';
       return {
         structuredContent,
         content: [
           {
             type: 'text',
             text:
-              `Started a deep audit of ${origin}. **This is running now and is not finished, and ` +
-              'there are no findings in this response.**\n' +
+              opening +
               `Workflow ID: ${workflowId}\n` +
               `Call ${GET_AUDIT_TOOL_NAME}("${workflowId}", "status") until "done" is true — ` +
               'expect a few minutes — then call it with view "report" if "succeeded" is true. If ' +
