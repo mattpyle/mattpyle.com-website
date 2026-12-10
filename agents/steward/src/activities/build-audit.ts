@@ -22,12 +22,8 @@ import {
 } from '../lib/audit-map.js';
 import type { Finding, PassResult } from '../lib/report.js';
 import { log } from '../lib/logger.js';
+import { npmCliCommand } from '../../scripts/npm-cli-command.mjs';
 
-export function npmCommand(args: string[]): { binary: string; args: string[] } {
-  if (process.platform !== 'win32') return { binary: 'npm', args };
-  const npmCli = path.join(path.dirname(process.execPath), 'node_modules', 'npm', 'bin', 'npm-cli.js');
-  return { binary: process.execPath, args: [npmCli, ...args] };
-}
 const INSTALL_STATE = path.join(STEWARD_DIR, '.cache', 'worktree-install.json');
 
 
@@ -65,7 +61,7 @@ export async function buildAndAuditDraft(
       const install = await needsInstall(WORKTREE_DIR, INSTALL_STATE);
       if (install.needed) {
         step('npm ci');
-        const ci = npmCommand(['ci']);
+        const ci = npmCliCommand('npm', ['ci']);
         const res = await runCancellable(ci.binary, ci.args, { cwd: WORKTREE_DIR, signal });
         if (res.exitCode !== 0) {
           throw new Error(`npm ci failed (exit ${res.exitCode}):\n${res.stderr.slice(-4000)}`);
@@ -75,7 +71,7 @@ export async function buildAndAuditDraft(
 
       step('building (SHOW_DRAFTS=true)');
       const buildStarted = Date.now();
-      const runBuild = npmCommand(['run', 'build']);
+      const runBuild = npmCliCommand('npm', ['run', 'build']);
       const build = await runCancellable(runBuild.binary, runBuild.args, {
         cwd: WORKTREE_DIR,
         env: { SHOW_DRAFTS: 'true' },

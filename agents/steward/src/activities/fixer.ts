@@ -24,7 +24,6 @@ import {
   runVerifyChecks,
   type FixerCheckResult,
   type FixerSiteChecks,
-  type RepoCommand,
 } from '../lib/fixer.js';
 import { DIFF_REVIEW_MAX_CHARS, diffReviewArgs, diffReviewPrompt, parseDiffReviewReply, type FixerDiffReview } from '../lib/diff-review.js';
 import { draftHandoff, draftVerifyBlock, type VerifyBlockRejection } from '../lib/handoff-generator.js';
@@ -36,7 +35,7 @@ import {
   type VerifyCheck,
   type VerifyCoverageEntry,
 } from '../lib/verify-checks.js';
-import { npmCommand } from './build-audit.js';
+import { npmCliCommand } from '../../scripts/npm-cli-command.mjs';
 
 const HEARTBEAT_MS = 5_000;
 
@@ -76,13 +75,6 @@ async function checkoutBaseForReading(): Promise<{ base: string; baseSha: string
     await fs.rm(path.join(FIXER_WORKTREE_DIR, name), { force: true });
   }
   return { base, baseSha };
-}
-
-function repoCommandProcess(command: RepoCommand): { binary: string; args: string[] } {
-  if (command.binary === 'npm') return npmCommand(command.args);
-  if (process.platform !== 'win32') return { binary: 'npx', args: command.args };
-  const npxCli = path.join(path.dirname(process.execPath), 'node_modules', 'npm', 'bin', 'npx-cli.js');
-  return { binary: process.execPath, args: [npxCli, ...command.args] };
 }
 
 export interface GenerateHandoffInput {
@@ -354,7 +346,7 @@ export async function runFixer(input: RunFixerInput): Promise<RunFixerResult> {
     const install = await needsInstall(FIXER_WORKTREE_DIR, INSTALL_STATE);
     if (install.needed) {
       step('npm ci');
-      const ci = npmCommand(['ci']);
+      const ci = npmCliCommand('npm', ['ci']);
       const res = await runCancellable(ci.binary, ci.args, { cwd: FIXER_WORKTREE_DIR, exactEnv: fixerChildEnv(process.env), signal });
       if (signal.aborted) throw new CancelledFailure('cancelled during npm ci');
       if (res.exitCode !== 0) {
@@ -430,7 +422,7 @@ export async function runFixer(input: RunFixerInput): Promise<RunFixerResult> {
     const env = fixerChildEnv(process.env);
     const checks = await runVerifyChecks(handoff.checks, async (command) => {
       step(`check: ${command.command}`);
-      const proc = repoCommandProcess(command);
+      const proc = npmCliCommand(command.binary, command.args);
       const started = Date.now();
       const limit = AbortSignal.timeout(CHECK_TIMEOUT_MS);
       const res = await runCancellable(proc.binary, proc.args, {
