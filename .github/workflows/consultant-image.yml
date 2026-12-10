@@ -1,0 +1,70 @@
+name: Audit consultant image build
+
+# Builds the audit consultant's worker image on a PR that can change it, as
+# steward-image.yml does for Steward's. No machine in this project has Docker, so
+# without this job the first build of a Dockerfile or lockfile change was
+# Railway's, after merge. Nothing is pushed.
+#
+# The filter is the image's inputs: the Dockerfile, the root `.dockerignore`, the
+# manifests it copies for `npm ci`, the two files its command starts, and this
+# file. tests/tooling/workflow-checks.test.mjs holds the list.
+on:
+  pull_request:
+    paths:
+      - agents/consultant/Dockerfile
+      - .dockerignore
+      - package.json
+      - package-lock.json
+      - agents/consultant/package.json
+      - agents/consultant/src/worker.ts
+      - agents/consultant/src/sdk-compat.ts
+      - .github/workflows/consultant-image.yml
+  workflow_dispatch:
+
+concurrency:
+  group: consultant-image-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build and smoke-test the consultant image
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up Buildx
+        uses: docker/setup-buildx-action@v4
+
+      # The context is the repo root, as the Dockerfile header says.
+      - name: Build
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: agents/consultant/Dockerfile
+          tags: audit-consultant:ci
+          load: true
+          push: false
+
+      - name: Check the image's user
+        run: docker run --rm --entrypoint sh audit-consultant:ci -euc 'test "$(whoami)" = node'
+
+      # The image's own entrypoint and command, with no environment. The worker
+      # imports every module before it reads its config, so reaching the config
+      # message proves the import graph loads in the image, the native Temporal
+      # core bridge included. A missing module also exits 1, so the step needs
+      # the exit code and the message together.
+      - name: Smoke test
+        run: |
+          set +e
+          docker run --rm audit-consultant:ci > "$RUNNER_TEMP/out.txt" 2>&1
+          status=$?
+          set -e
+          cat "$RUNNER_TEMP/out.txt"
+          test "$status" -eq 1
+          grep -q '^audit-consultant worker not started:' "$RUNNER_TEMP/out.txt"
+          grep -q 'TEMPORAL_ADDRESS is not set' "$RUNNER_TEMP/out.txt"
