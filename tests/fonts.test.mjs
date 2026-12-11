@@ -189,7 +189,8 @@ test('each optical size matches the font-size of the rules that draw its font', 
     for (const selector of selectors) {
       const rule = rules.find((candidate) => candidate.selector === selector);
       assert.ok(rule, `global.css has no rule ${selector}; update the rules for ${family} in OPTICAL_SIZES`);
-      assert.match(rule.body, new RegExp(`font-family:\\s*${stack.replace(/[()]/g, '\\$&')}\\s*;`), `${selector} no longer sets font-family: ${stack}`);
+      const fontFamily = /font-family:\s*([^;]+);/.exec(rule.body)?.[1].trim();
+      assert.equal(fontFamily, stack, `${selector} sets font-family: ${fontFamily}, not ${stack}`);
       const fontSize = /font-size:\s*([^;]+);/.exec(rule.body)?.[1].trim();
       assert.equal(fontSize, `${opticalSize}px`, `${selector} draws ${family} at ${fontSize}; set its opticalSize in OPTICAL_SIZES and the fallback metrics to match`);
     }
