@@ -12,7 +12,6 @@ export const HAZARDS = [
   'hazard: open the details on wide screens; it is what shows the list where ::details-content is unsupported.',
   "hazard: this selector's weight is set against the retro rules in retro.css; adding or removing a class flips which one wins.",
   'hazard: keep the full guard; the .prose overlay in global.css is (0,3,2), and a shorter selector loses to it silently.',
-  'hazard: keep one grid for all rows; per-row grids size their own tracks, so a 99 and a 100 draw the same length.',
   'hazard: these rules take two classes to outrank the shared .rd-hero rule; with one class they lose silently.',
   'hazard: FILL_MAX_CHARS in src/lib/title-fill.mjs assumes this 34px floor at 320px; change both.',
   "hazard: keep these h2s outside the .prose divs; inside one, retro's .prose h2 rule styles them twice.",
