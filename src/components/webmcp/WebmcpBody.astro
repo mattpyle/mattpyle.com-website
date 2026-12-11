@@ -95,7 +95,6 @@ const IDLE_COMMENT = '// Nothing has been called yet.';
   <section class="rd-section band-catalog" aria-labelledby="rd-catalog-title">
     <SectionHeading id="rd-catalog-title" title="The tool catalog" section="agents" />
 
-    {/* hazard: the page's script finds these controls by class and data- attribute; rename both together. */}
     <div class="tool-list">
       {catalog.map((entry, index) => (
         <article class="tool-card">
@@ -391,7 +390,6 @@ const IDLE_COMMENT = '// Nothing has been called yet.';
   .band-what { padding-top: 76px; }
 
   .band-catalog {
-    /* hazard: keep these two --json overrides; the shipped values were tuned for a different ground. */
     --json-string: var(--agents);
     --json-punctuation: var(--ink-6);
     padding-top: 76px;
@@ -456,9 +454,10 @@ const IDLE_COMMENT = '// Nothing has been called yet.';
 
   .tool-def :global(.data-table-scroll) { margin-top: 4px; }
 
-  .schema-table { table-layout: fixed; }
+  @media (width > 720px) {
+    .schema-table { table-layout: fixed; }
+  }
 
-  /* hazard: keep overflow-wrap on th too; fixed columns otherwise spill header words past the page. */
   .schema-table th,
   .schema-table td { overflow-wrap: anywhere; }
 
@@ -560,7 +559,6 @@ const IDLE_COMMENT = '// Nothing has been called yet.';
     text-align: right;
   }
 
-  /* hazard: keep tabindex on the output pane; its max-height makes it a scroll region. */
   .output-body {
     overflow: auto;
     min-height: 120px;
@@ -766,10 +764,6 @@ const IDLE_COMMENT = '// Nothing has been called yet.';
       white-space: normal;
     }
 
-    /* hazard: keep auto layout and max-content below 720px; without them cell words break at 320px. */
-    .schema-table { table-layout: auto; }
-
-    /* hazard: keep auto layout and max-content below 720px; without them cell words break at 320px. */
     .schema-table {
       width: max-content;
       min-width: 100%;

@@ -109,7 +109,40 @@ function textPastItsCell(page: Page, tables = 'table.data-table:not(.hour-table)
   );
 }
 
+function wordsBrokenInCells(cells: Locator): Promise<string[]> {
+  return cells.evaluateAll(all =>
+    all.flatMap(cell => {
+      const texts = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT);
+      const found: string[] = [];
+      for (let node = texts.nextNode(); node; node = texts.nextNode()) {
+        for (const word of node.textContent!.matchAll(/\S+/g)) {
+          const range = document.createRange();
+          range.setStart(node, word.index);
+          range.setEnd(node, word.index + word[0].length);
+          const lines = new Set([...range.getClientRects()].map(rect => Math.round(rect.top))).size;
+          if (lines > 1) found.push(`${cell.tagName.toLowerCase()} breaks "${word[0]}" over ${lines} lines`);
+        }
+      }
+      return found;
+    }),
+  );
+}
+
 for (const appearance of APPEARANCES) {
+  test(`/webmcp (${appearance}): at 320px no word in a tool's schema table breaks over two lines`, async ({ page }) => {
+    await open(page, '/webmcp', appearance);
+    const cells = page.locator('table.schema-table :is(th, td)');
+    expect(await cells.count(), 'no schema-table cells on /webmcp').toBeGreaterThan(0);
+    expect(await wordsBrokenInCells(cells), 'schema-table words break on /webmcp').toEqual([]);
+  });
+
+  test(`/webmcp (${appearance}): at 1001px, where the fixed columns are narrowest, every schema-table word stays inside its cell`, async ({ page }) => {
+    await page.setViewportSize({ width: 1001, height: 720 });
+    await open(page, '/webmcp', appearance);
+    expect(await page.locator('table.schema-table').count(), 'no schema tables on /webmcp').toBeGreaterThan(0);
+    expect(await textPastItsCell(page, 'table.schema-table'), 'schema-table text leaves its cell on /webmcp').toEqual([]);
+  });
+
   for (const { path, selector, name } of LONG_TEXT_COLUMNS) {
     test(`${path} (${appearance}): at 320px a long token in ${name} does not scroll the page`, async ({ page }) => {
       await open(page, path, appearance);
