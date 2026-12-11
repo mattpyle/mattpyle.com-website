@@ -7,7 +7,6 @@ export const HAZARDS = [
   'hazard: this rule is unlayered, so it must never set margin-top or margin-inline; EntryBody.astro sets them in @layer components.',
   'hazard: this layered rule loses to the unlayered article .hero rule; never set max-width, margin-bottom or font here.',
   'hazard: this sentence restates decidePublish in agents/steward/src/lib/scorecard-aggregate.ts; change both.',
-  "hazard: add no bottom padding; SiteFooter's top margin is the gap, and padding here doubles it.",
   "hazard: this selector's weight is set against the retro rules in retro.css; adding or removing a class flips which one wins.",
   'hazard: keep the full guard; the .prose overlay in global.css is (0,3,2), and a shorter selector loses to it silently.',
   'hazard: these rules take two classes to outrank the shared .rd-hero rule; with one class they lose silently.',
