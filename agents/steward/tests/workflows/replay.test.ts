@@ -743,3 +743,17 @@ for (const { file, what } of markerBranchFixtures) {
     await Worker.runReplayHistory({ workflowBundle: await workflowBundle() }, history, fixtureWorkflowId(file));
   });
 }
+
+const sdkFixtures = [
+  { file: 'audit-site-sdk-1-28.bin', what: 'a deep audit recorded on SDK 1.28.0' },
+  { file: 'finding-sdk-1-28.bin', what: 'a finding run to resolved recorded on SDK 1.28.0' },
+];
+
+for (const { file, what } of sdkFixtures) {
+  test(`${what} replays`, { timeout: 120_000 }, async () => {
+    const history = proto.temporal.api.history.v1.History.decode(
+      await fs.readFile(fileURLToPath(new URL(`../fixtures/histories/${file}`, import.meta.url))),
+    );
+    await Worker.runReplayHistory({ workflowBundle: await workflowBundle() }, history, fixtureWorkflowId(file));
+  });
+}
