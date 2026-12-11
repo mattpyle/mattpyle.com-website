@@ -1,6 +1,4 @@
 export const HAZARDS = [
-  'hazard: rename a font file when its content changes; vercel.json serves /fonts/* with an immutable cache header.',
-  'hazard: these fallback metrics stop the swap to the web font shifting layout; recompute them when a font file changes.',
   "hazard: every base rule below carries html:not([data-appearance='retro']) so retro wins by structure, not by specificity.",
   'hazard: this guard sits in :where() because components override this default; the full guard outranks a one-class component rule.',
   'hazard: the type and colour rules below put the retro guard in :where(); the layout rules take none, because retro shares the layout.',

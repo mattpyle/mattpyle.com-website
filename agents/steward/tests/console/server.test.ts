@@ -126,7 +126,7 @@ test('a POST whose Origin is the console origin and carries the token is accepte
 });
 
 test('a request whose Host is not loopback is refused, on every path', async () => {
-  for (const path of ['/findings', '/', '/fonts/jetbrains-mono-latin.woff2', '/nope']) {
+  for (const path of ['/findings', '/', '/fonts/jetbrains-mono-latin-83c005d4.woff2', '/nope']) {
     const res = await consoleRequest({ port: server.port, path, host: 'attacker.example:80' });
     assert.equal(res.status, 403, path);
     assert.match(res.body, /Invalid Host/);

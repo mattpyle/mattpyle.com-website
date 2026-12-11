@@ -42,7 +42,7 @@ export interface ConsoleServer {
 
 export const CONSOLE_HOST = '127.0.0.1';
 
-export const CONSOLE_FONTS = ['ibm-plex-sans-latin.woff2', 'ibm-plex-sans-latin-ext.woff2'] as const;
+export const CONSOLE_FONTS = ['ibm-plex-sans-latin-e2291e84.woff2', 'ibm-plex-sans-latin-ext-d160e209.woff2'] as const;
 
 const ASSETS: Record<string, { file: string; type: string; cache: string }> = {
   '/findings': { file: 'findings.html', type: 'text/html; charset=utf-8', cache: 'no-store' },
