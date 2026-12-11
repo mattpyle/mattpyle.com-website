@@ -127,7 +127,6 @@ const contents = headings.filter(heading => heading.depth === 2);
 
   function initializePostRail() {
     document.querySelectorAll<HTMLDetailsElement>('[data-rail-details]').forEach(details => {
-      // hazard: open the details on wide screens; it is what shows the list where ::details-content is unsupported.
       if (window.matchMedia('(min-width: 901px)').matches) details.open = true;
     });
 

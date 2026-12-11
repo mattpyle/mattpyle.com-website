@@ -121,5 +121,14 @@ for (const appearance of APPEARANCES) {
       expect(rail.height, 'the contents list is open').toBe(openHeight);
       expect(rail.pinned, `a ${rail.height}px rail pinned in a ${rail.windowHeight}px window`).toBe(false);
     });
+
+    test('the contents list is open on a wide screen and closed on a narrow one', async ({ page }) => {
+      await open(page, appearance, { width: WIDE, height: 900 });
+      await expect(page.locator('[data-rail-details]')).toHaveJSProperty('open', true);
+      const narrow = await page.context().newPage();
+      await installPageLoadCounter(narrow);
+      await open(narrow, appearance, { width: 900, height: 900 });
+      await expect(narrow.locator('[data-rail-details]')).toHaveJSProperty('open', false);
+    });
   });
 }
