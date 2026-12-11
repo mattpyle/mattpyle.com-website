@@ -32,7 +32,6 @@ export const HAZARDS = [
   'hazard: keep this over-length check; sign_guestbook clamps to MESSAGE_MAX too, so the form refuses what the tool would cut.',
   'hazard: keep the form above the entries; a new entry is prepended, and above the form it would move the form.',
   'hazard: add role="status" after the idle text is set, or the load swap is announced.',
-  'hazard: keep data-astro-reload; after a router submit, back can kill a Chrome tab with WebMCP.',
   'hazard: ship the status region empty in the markup; a region inserted late is not announced.',
   'hazard: never animate this line; the axe CLI reads text mid-fade and fails contrast.',
   "hazard: reinstate the approval policy here; a starter's config could otherwise leave deep_audit ungated.",

@@ -34,7 +34,7 @@ for (const [folder, file] of FOLDERS) {
       '// platform: Node 24 reads the flag as a string.',
       '// https://example.com/spec#section',
       '// @ts-expect-error the type is wrong upstream',
-      '// hazard: keep data-astro-reload; after a router submit, back can kill a Chrome tab with WebMCP.',
+      '// hazard: add role="status" after the idle text is set, or the load swap is announced.',
       'export const a = 1;',
       '',
     ].join('\n');

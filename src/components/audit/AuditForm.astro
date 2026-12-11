@@ -1,0 +1,11 @@
+---
+import type { HTMLAttributes } from 'astro/types';
+
+type Props = Omit<HTMLAttributes<'form'>, 'method' | 'action'>;
+
+const attrs = Astro.props;
+---
+
+<form method="post" action="/audit/" data-astro-reload data-audit-form {...attrs}>
+  <slot />
+</form>
