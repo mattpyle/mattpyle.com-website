@@ -75,7 +75,7 @@
     "@keystatic/core": "^0.6.9",
     "@mixmark-io/domino": "^2.3.0",
     "@modelcontextprotocol/client": "2.4.0",
-    "@playwright/test": "^1.65.2",
+    "@playwright/test": "^1.66.0",
     "@resvg/resvg-js": "^2.6.2",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
