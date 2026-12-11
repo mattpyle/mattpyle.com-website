@@ -140,7 +140,6 @@ export function renderMark(mono, {
   const width = Math.max(minWidth, advanceWidth + padding * 2);
   const radius = height * radiusRatio;
 
-  // hazard: centre the mark on its ink; centred on font metrics, it sits visibly low.
   const ink = markInkBox(mono, text, fontSize);
   const textX = x + (width - ink.width) / 2 - ink.left;
   const baseline = y + (height - ink.height) / 2 + ink.top;
