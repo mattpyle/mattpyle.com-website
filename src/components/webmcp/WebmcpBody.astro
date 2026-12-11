@@ -455,9 +455,10 @@ const IDLE_COMMENT = '// Nothing has been called yet.';
 
   .tool-def :global(.data-table-scroll) { margin-top: 4px; }
 
-  .schema-table { table-layout: fixed; }
+  @media (width > 720px) {
+    .schema-table { table-layout: fixed; }
+  }
 
-  /* hazard: keep overflow-wrap on th too; fixed columns otherwise spill header words past the page. */
   .schema-table th,
   .schema-table td { overflow-wrap: anywhere; }
 
@@ -765,10 +766,6 @@ const IDLE_COMMENT = '// Nothing has been called yet.';
       white-space: normal;
     }
 
-    /* hazard: keep auto layout and max-content below 720px; without them cell words break at 320px. */
-    .schema-table { table-layout: auto; }
-
-    /* hazard: keep auto layout and max-content below 720px; without them cell words break at 320px. */
     .schema-table {
       width: max-content;
       min-width: 100%;
