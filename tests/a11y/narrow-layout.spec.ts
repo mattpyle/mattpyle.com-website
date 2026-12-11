@@ -207,6 +207,19 @@ for (const appearance of APPEARANCES) {
     });
   }
 
+  test(`/activity (${appearance}): at 390px each hour in the chart reads its count, hidden from sight but not from the tree`, async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 720 });
+    await open(page, '/activity', appearance);
+    const counts = page.locator('ul.chart .chart-count');
+    await expect(counts).toHaveCount(24);
+    const drawn = await counts.evaluateAll(all => all.map(count => count.getBoundingClientRect().width));
+    expect(Math.max(...drawn), 'the counts still show at 390px, so this width does not reach the hiding rule').toBeLessThanOrEqual(1);
+    const items = (await page.locator('ul.chart').ariaSnapshot()).split('\n').filter(line => line.includes('- listitem'));
+    expect(items, 'the chart list does not hold 24 hours').toHaveLength(24);
+    const unread = items.filter(line => !/- listitem: \d\d:00 UTC, [\d,]+$/.test(line));
+    expect(unread, 'a screen reader no longer reads these hours with their counts').toEqual([]);
+  });
+
   for (const path of ['/', '/scorecard', '/activity', '/steward']) {
     test(`${path} (${appearance}): a section heading wraps its row at 320px rather than breaking a word`, async ({ page }) => {
       await open(page, path, appearance);
