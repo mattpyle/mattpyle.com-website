@@ -102,3 +102,11 @@ for (const path of ['/audit', '/activity']) {
     }
   });
 }
+
+for (const path of ['/activity.md', '/audit.md', '/activity.json']) {
+  test(`csp: the on-demand endpoint ${path} answers with no policy header of its own`, async ({ request }) => {
+    const response = await request.get(path, { maxRedirects: 0 });
+    expect(response.status()).toBe(200);
+    expect(response.headers()['content-security-policy']).toBeUndefined();
+  });
+}

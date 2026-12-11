@@ -67,7 +67,6 @@ export default defineConfig({
         "connect-src 'self'",
         "base-uri 'self'",
         "form-action 'self'",
-        "frame-ancestors 'none'",
         "object-src 'none'",
       ],
       styleDirective: { resources: ["'self'"] },

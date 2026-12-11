@@ -10,6 +10,10 @@ const EXECUTABLE_TYPES = new Set(['', 'text/javascript', 'module', 'application/
 
 const OUTSIDE_HEAD = 'CSP <meta> is outside <head>, so Chrome ignores it';
 
+export const IGNORED_IN_META = Object.freeze(['frame-ancestors', 'report-uri', 'sandbox']);
+
+const IGNORED_DIRECTIVE = 'a browser ignores this directive in a CSP <meta> and logs a console error';
+
 export function htmlFilesIn(dir) {
   const found = [];
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -45,8 +49,10 @@ export function declaredScriptHashes(html) {
     (element) => element.getAttribute('http-equiv').toLowerCase() === 'content-security-policy'
   );
   const content = meta?.getAttribute('content');
-  const scriptSrc = content?.split(';').find((directive) => directive.trim().startsWith('script-src'));
+  const directives = (content ?? '').split(';').map((directive) => directive.trim()).filter(Boolean);
+  const scriptSrc = directives.find((directive) => directive.startsWith('script-src'));
   return {
+    ignoredDirectives: directives.map((directive) => directive.split(/\s+/)[0]).filter((name) => IGNORED_IN_META.includes(name)),
     hasMeta: Boolean(meta),
     inHead: meta?.parentNode === document.head,
     unsafeInline: Boolean(scriptSrc?.includes("'unsafe-inline'")),
@@ -62,7 +68,7 @@ export function findUnhashedScripts(dist = distDir) {
   for (const file of files) {
     const page = file.slice(dist.length);
     const html = readFileSync(file, 'utf-8');
-    const { hasMeta, inHead, unsafeInline, hashes } = declaredScriptHashes(html);
+    const { hasMeta, inHead, unsafeInline, hashes, ignoredDirectives } = declaredScriptHashes(html);
 
     if (!hasMeta) {
       failures.push(`${page}: no CSP <meta> in the page at all`);
@@ -70,6 +76,9 @@ export function findUnhashedScripts(dist = distDir) {
     }
     if (!inHead) {
       failures.push(`${page}: ${OUTSIDE_HEAD}`);
+    }
+    for (const name of ignoredDirectives) {
+      failures.push(`${page}: ${name}: ${IGNORED_DIRECTIVE}`);
     }
     if (unsafeInline) {
       failures.push(`${page}: script-src contains 'unsafe-inline', which voids every hash`);
@@ -121,7 +130,8 @@ export function main(dist = distDir) {
   }
   const styled = findStyleAttributes(dist);
   const misplaced = failures.filter((failure) => failure.endsWith(OUTSIDE_HEAD));
-  const refused = failures.filter((failure) => !failure.endsWith(OUTSIDE_HEAD));
+  const ignored = failures.filter((failure) => failure.endsWith(IGNORED_DIRECTIVE));
+  const refused = failures.filter((failure) => !failure.endsWith(OUTSIDE_HEAD) && !failure.endsWith(IGNORED_DIRECTIVE));
 
   if (styled.length > 0) {
     console.error('validate-csp-hashes: the CSP would refuse style attribute(s) in this build:\n');
@@ -133,6 +143,12 @@ export function main(dist = distDir) {
     console.error('validate-csp-hashes: the browser would drop the whole policy in this build:\n');
     for (const line of onePerProblem(misplaced)) console.error(`  - ${line}`);
     console.error('\nSomething above the <meta>, such as a custom element, closes <head> early. Move it into <body>.');
+  }
+
+  if (ignored.length > 0) {
+    console.error('validate-csp-hashes: a prerendered page carries a directive its <meta> policy cannot apply:\n');
+    for (const line of onePerProblem(ignored)) console.error(`  - ${line}`);
+    console.error('\nSend it in a header instead: vercel.json for prerendered pages, src/middleware.ts for on-demand pages.');
   }
 
   if (refused.length > 0) {
