@@ -1,6 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 import { WEB_RING } from '../../src/lib/web-ring.mjs';
-import { installPageLoadCounter, gotoSettled } from './helpers/settle';
+import { installPageLoadCounter, gotoSettled, readPageLoads, waitForSoftNav } from './helpers/settle';
 
 test.beforeEach(async ({ page }) => {
   await installPageLoadCounter(page);
@@ -100,6 +100,66 @@ test('a signature prepends the entry, badges it as just added, and states where 
   await expect(confirm).toContainText('#006');
   await expect(confirm).toContainText('this browser only');
   await expect(confirm).toHaveAttribute('aria-live', 'polite');
+});
+
+test('at 390px a signature lands below the form, so the form does not move under the pointer', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await gotoRetroHome(page);
+
+  const form = page.locator('[data-gb-form]');
+  const offsetOf = () => form.evaluate(el => el.getBoundingClientRect().top + window.scrollY);
+  const before = await offsetOf();
+
+  await page.locator('[data-gb-name]').fill('A keyboard');
+  await page.locator('[data-gb-message]').fill('Signed from the a11y suite, with a message long enough to wrap onto more than one line.');
+  await page.locator('[data-gb-submit]').click();
+  await expect(page.locator('[data-module="guestbook"] .gb-entry')).toHaveCount(6);
+
+  expect(await offsetOf(), 'the new entry was prepended above the form and pushed it down').toBe(before);
+});
+
+for (const width of [390, 1280]) {
+  test(`at ${width}px an idle confirmation takes no space, and a signature shows it`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 });
+    await gotoRetroHome(page);
+
+    const confirm = page.locator('[data-gb-confirm]');
+    const gapBelowActions = () =>
+      page.locator('[data-gb-form]').evaluate(form => {
+        const actions = form.querySelector('.gb-actions')!;
+        return form.getBoundingClientRect().bottom - actions.getBoundingClientRect().bottom;
+      });
+
+    expect(await confirm.boundingBox(), 'the idle confirmation has a box').toBeNull();
+    expect(await gapBelowActions(), 'the idle form runs past its actions').toBe(0);
+
+    await page.locator('[data-gb-name]').fill('A keyboard');
+    await page.locator('[data-gb-message]').fill('Signed from the a11y suite.');
+    await page.locator('[data-gb-submit]').click();
+
+    await expect(confirm).toBeVisible();
+    expect(await gapBelowActions()).toBeGreaterThan(0);
+  });
+}
+
+test('a message set past maxlength by a script is refused, not cut to fit', async ({ page }) => {
+  await gotoRetroHome(page);
+
+  const message = page.locator('[data-gb-message]');
+  await page.locator('[data-gb-name]').fill('An agent filling the form');
+  await message.evaluate((el: HTMLTextAreaElement) => {
+    el.value = 'x'.repeat(Number(el.maxLength) + 20);
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  await page.locator('[data-gb-submit]').click();
+
+  await expect(page.locator('[data-gb-message-error]')).toContainText('20 characters over');
+  await expect(message).toHaveAttribute('aria-invalid', 'true');
+  await expect(message).toBeFocused();
+  await expect(
+    page.locator('[data-module="guestbook"] .gb-entry'),
+    'the over-length message was cut and signed instead of refused',
+  ).toHaveCount(5);
 });
 
 test('a stored agent entry renders with the provenance badge and the tool name', async ({ page }) => {
@@ -215,4 +275,44 @@ test('the visit counter reads a real count and says it in words for a screen rea
   await expect(page.locator('[data-visit-digits]')).toHaveText('000001');
   await expect(page.locator('[data-visit-plain]')).toHaveText('1 visit from this browser.');
   await expect(page.locator('[data-visit-digits]')).toHaveAttribute('aria-hidden', 'true');
+});
+
+async function seedVisits(page: Page, visits: number): Promise<void> {
+  await page.addInitScript((count) => {
+    try {
+      localStorage.setItem('mattpyle:appearance', 'retro');
+      localStorage.setItem('mattpyle:visits', String(count));
+    } catch {
+    }
+  }, visits);
+}
+
+const readStoredVisits = (page: Page) => page.evaluate(() => localStorage.getItem('mattpyle:visits'));
+
+test('a soft navigation away and back counts no new visit and still shows the count', async ({ page }) => {
+  await seedVisits(page, 4);
+  await gotoSettled(page, '/');
+  await expect(page.locator('[data-visit-digits]')).toHaveText('000005');
+
+  let loads = await readPageLoads(page);
+  await page
+    .getByRole('navigation', { name: 'Main navigation' })
+    .locator('a[href="/writing/"]:visible')
+    .click();
+  await waitForSoftNav(page, loads);
+  loads = await readPageLoads(page);
+  await page.goBack();
+  await waitForSoftNav(page, loads);
+
+  expect(await readPageLoads(page), 'a full reload would count a new visit').toBe(3);
+  expect(await readStoredVisits(page), 'the return to / counted a second visit').toBe('5');
+  await expect(page.locator('[data-visit-digits]'), 'the swapped-in counter kept its placeholder').toHaveText('000005');
+  await expect(page.locator('[data-visit-plain]')).toHaveText('5 visits from this browser.');
+});
+
+test('a page without the counter counts no visit', async ({ page }) => {
+  await seedVisits(page, 4);
+  await gotoSettled(page, '/writing/');
+
+  expect(await readStoredVisits(page), '/writing/ ran the counter script').toBe('4');
 });

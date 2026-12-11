@@ -10,7 +10,6 @@ import TextField from './TextField.astro';
   </div>
 
   <div class="gb-body">
-    {/* hazard: keep the form above the entries; a new entry is prepended, and above the form it would move the form. */}
     <form class="gb-form" data-gb-form novalidate>
       <div class="gb-fields">
         <div class="gb-field gb-field--name">
@@ -182,7 +181,6 @@ import TextField from './TextField.astro';
     line-height: 1.6;
   }
 
-  /* hazard: an empty confirmation takes no space; the script writes textContent only, so :empty is exact. */
   .gb-confirm:empty { display: none; }
 
   .gb-entries {
@@ -397,7 +395,6 @@ import TextField from './TextField.astro';
       const name = clampName(nameField.value);
       const message = clampMessage(messageField.value);
 
-      // hazard: keep this over-length check; sign_guestbook clamps to MESSAGE_MAX too, so the form refuses what the tool would cut.
       const nameProblem = !name ? 'Add a name so the entry has a signature. Anything you like.' : null;
       const overBy = messageField.value.length - MESSAGE_MAX;
       const messageProblem = !message

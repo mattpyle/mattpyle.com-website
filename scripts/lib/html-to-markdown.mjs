@@ -1,6 +1,7 @@
 import domino from '@mixmark-io/domino';
 import TurndownService from 'turndown';
 import { gfm } from 'turndown-plugin-gfm';
+import { CARD_TITLE_SELECTOR } from '../../src/lib/card-titles.mjs';
 
 const NON_CONTENT_TAGS = new Set(['SCRIPT', 'STYLE', 'NOSCRIPT', 'TEMPLATE']);
 
@@ -82,8 +83,6 @@ const BLOCK_TAGS = new Set([
   'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'HEADER', 'HR', 'LI', 'OL', 'P', 'PRE', 'SECTION',
   'TABLE', 'UL',
 ]);
-
-const CARD_TITLE_SELECTOR = '.list-row-title, .card-name';
 
 function hoistTitleLink(anchor, href, document) {
   if (anchor.querySelector('h1, h2, h3, h4, h5, h6')) return false;

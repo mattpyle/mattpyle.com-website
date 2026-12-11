@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { extractMain, extractMetadata, pageToMarkdown } from '../scripts/lib/html-to-markdown.mjs';
+import { CARD_NAME_CLASS, LIST_ROW_TITLE_CLASS } from '../src/lib/card-titles.mjs';
 
 function page(main, head = '') {
   return `<!doctype html><html><head><title>Page — Matt Pyle</title><meta name="description" content="A page."><link rel="canonical" href="https://www.mattpyle.com/page/">${head}</head><body><a href="#main" class="skip-link">Skip to content</a><nav>Nav</nav><main class="site-main" id="main">${main}</main><footer>Footer</footer></body></html>`;
@@ -92,9 +93,9 @@ test('a card-shaped link keeps its destination by moving onto the heading', () =
 
 test('span-only cards link their title alone, one card per block', () => {
   const row = (href, date, title, excerpt) =>
-    `<a href="${href}" class="list-row"><time>${date}</time><span class="list-row-body"><span class="list-row-title">${title}</span><span class="list-row-summary">${excerpt}</span></span><span class="list-row-meta">10 min</span></a>`;
+    `<a href="${href}" class="list-row"><time>${date}</time><span class="list-row-body"><span class="${LIST_ROW_TITLE_CLASS}">${title}</span><span class="list-row-summary">${excerpt}</span></span><span class="list-row-meta">10 min</span></a>`;
   const card = (href, title) =>
-    `<a href="${href}"><span class="card-meta"><span>live</span><time>07 Sep 2026</time></span><span class="card-name">${title}</span><span class="card-blurb">Blurb.</span></a>`;
+    `<a href="${href}"><span class="card-meta"><span>live</span><time>07 Sep 2026</time></span><span class="${CARD_NAME_CLASS}">${title}</span><span class="card-blurb">Blurb.</span></a>`;
   const markdown = pageToMarkdown(
     page(
       `<h1>Index</h1>${row('/writing/a/', '03 Sep 2026', 'First post', 'One.')}${row('/writing/b/', '02 Sep 2026', 'Second post', 'Two.')}${card('/projects/', 'Argus')}`

@@ -1,5 +1,6 @@
 ---
 import { Image } from 'astro:assets';
+import { CARD_NAME_CLASS } from '../lib/card-titles.mjs';
 import { formatSiteDate } from '../lib/format-date.mjs';
 import EmptyState from './EmptyState.astro';
 
@@ -74,8 +75,7 @@ function cardHref(project: Project): { href: string; external: boolean } | null 
                 </time>
               </span>
             )}
-            {/* hazard: scripts/lib/html-to-markdown.mjs selects this class to build the .md twins; rename both. */}
-            <span class="card-name">{project.data.title}</span>
+            <span class={CARD_NAME_CLASS}>{project.data.title}</span>
             <span class="card-blurb">{project.data.description}</span>
             {external && <span class="sr-only"> (opens in a new tab)</span>}
           </span>
