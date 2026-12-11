@@ -148,7 +148,6 @@ const breadcrumbs = [
   <WebmcpBody catalog={catalog} expiryLabel={expiryLabel} trialReadLabel={trialReadLabel} verifiedLabel={verifiedLabel} />
 
   <script>
-    // hazard: ship every control disabled; if the script fails, no control looks live and does nothing.
     import { createTools } from '../../lib/webmcp-tools.mjs';
     import { getAppearance, APPEARANCE_CHANGE_EVENT } from '../../lib/appearance.mjs';
     import { formatJson } from '../../lib/format-json.mjs';
