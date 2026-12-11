@@ -1,8 +1,10 @@
 import { test, expect, type Page } from '@playwright/test';
+import AxeBuilder from '@axe-core/playwright';
 import { installPageLoadCounter, gotoSettled } from './helpers/settle';
 import { DEFAULT_APPEARANCE } from '../../src/lib/appearance.mjs';
 
 const APPEARANCES = ['modern', 'retro'] as const;
+const OVERFLOWING_RUN = { tool: 'describe_site', returned: 'returned a JSON string' };
 const CONTROLS = 'button, input, select, textarea';
 
 async function openWithJavaScriptOff(page: Page): Promise<void> {
@@ -75,3 +77,24 @@ test('/webmcp: the script enables every tool console control it shipped disabled
     await expect(console.getByText('not run yet'), `${tool} does not show its idle status`).toBeVisible();
   }
 });
+
+for (const appearance of APPEARANCES) {
+  test(`/webmcp (${appearance}): axe is clean on a tool's output once it overflows the pane`, { tag: '@axe' }, async ({ page }) => {
+    await open(page, appearance);
+    const console = page.locator(`.tool-console[data-tool="${OVERFLOWING_RUN.tool}"]`);
+    await console.getByRole('button', { name: `Run ${OVERFLOWING_RUN.tool}` }).click();
+    await expect(console.getByText(OVERFLOWING_RUN.returned)).toBeVisible();
+
+    const pane = console.getByRole('region', { name: `Output from ${OVERFLOWING_RUN.tool}` });
+    const size = await pane.evaluate(element => ({ scroll: element.scrollHeight, client: element.clientHeight }));
+    expect(size.scroll, `${OVERFLOWING_RUN.tool} no longer overflows the output pane, so this scan proves nothing`).toBeGreaterThan(size.client);
+
+    const { violations } = await new AxeBuilder({ page })
+      .include(`[aria-label="Output from ${OVERFLOWING_RUN.tool}"]`)
+      .analyze();
+    expect(
+      violations.map(v => v.id),
+      violations.map(v => `${v.id}: ${v.help}\n${v.nodes.map(n => `  ${n.target.join(' ')}`).join('\n')}`).join('\n'),
+    ).toEqual([]);
+  });
+}
