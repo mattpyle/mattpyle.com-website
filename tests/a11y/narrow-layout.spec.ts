@@ -92,7 +92,7 @@ function textPastItsCell(page: Page, tables = 'table.data-table:not(.hour-table)
       if (width > room + 1) found.push(`${name} is ${Math.round(width)}px wide in ${room}px`);
       for (const cell of table.querySelectorAll('th, td')) {
         const box = cell.getBoundingClientRect();
-        if (box.width === 0) continue;
+        if (box.width <= 1 && box.height <= 1) continue;
         const texts = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT);
         for (let node = texts.nextNode(); node; node = texts.nextNode()) {
           if (node.parentElement!.closest('.sr-only')) continue;
@@ -206,6 +206,23 @@ for (const appearance of APPEARANCES) {
       expect(await textPastItsCell(page, 'table.hour-table'), 'hour-table text leaves its box on /activity').toEqual([]);
     });
   }
+
+  test(`/activity (${appearance}): at 390px every table row has one cell per column header`, async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 720 });
+    await open(page, '/activity', appearance);
+    const tables = await page.locator('main').getByRole('table').all();
+    expect(tables.length, 'no tables to measure').toBeGreaterThan(0);
+    const uneven: string[] = [];
+    for (const table of tables) {
+      const headers = await table.getByRole('columnheader').count();
+      const name = await table.evaluate(element => `table.${[...element.classList].filter(c => !c.startsWith('astro-')).join('.')}`);
+      for (const row of await table.getByRole('row').all()) {
+        const cells = (await row.getByRole('columnheader').count()) + (await row.getByRole('cell').count());
+        if (cells !== headers) uneven.push(`${name}: a row of ${cells} cells under ${headers} column headers`);
+      }
+    }
+    expect(uneven, 'a responsive rule restructured cells, so a screen reader pairs cells with the wrong header').toEqual([]);
+  });
 
   test(`/activity (${appearance}): at 390px each hour in the chart reads its count, hidden from sight but not from the tree`, async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 720 });

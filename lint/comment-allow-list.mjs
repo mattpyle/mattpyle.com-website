@@ -16,7 +16,6 @@ export const HAZARDS = [
   "hazard: this selector's weight is set against the retro rules in retro.css; adding or removing a class flips which one wins.",
   'hazard: keep the full guard; the .prose overlay in global.css is (0,3,2), and a shorter selector loses to it silently.',
   'hazard: keep one grid for all rows; per-row grids size their own tracks, so a 99 and a 100 draw the same length.',
-  'hazard: the responsive rules restructure rows, never cells, so the markup stays a four-column table.',
   'hazard: an empty confirmation takes no space; the script writes textContent only, so :empty is exact.',
   'hazard: keep this rule after the display rules, and set no display on .list-row in retro.css, or filtered rows stay visible.',
   'hazard: these rules take two classes to outrank the shared .rd-hero rule; with one class they lose silently.',
