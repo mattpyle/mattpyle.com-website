@@ -142,6 +142,26 @@ for (const width of [390, 1280]) {
   });
 }
 
+test('a message set past maxlength by a script is refused, not cut to fit', async ({ page }) => {
+  await gotoRetroHome(page);
+
+  const message = page.locator('[data-gb-message]');
+  await page.locator('[data-gb-name]').fill('An agent filling the form');
+  await message.evaluate((el: HTMLTextAreaElement) => {
+    el.value = 'x'.repeat(Number(el.maxLength) + 20);
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  await page.locator('[data-gb-submit]').click();
+
+  await expect(page.locator('[data-gb-message-error]')).toContainText('20 characters over');
+  await expect(message).toHaveAttribute('aria-invalid', 'true');
+  await expect(message).toBeFocused();
+  await expect(
+    page.locator('[data-module="guestbook"] .gb-entry'),
+    'the over-length message was cut and signed instead of refused',
+  ).toHaveCount(5);
+});
+
 test('a stored agent entry renders with the provenance badge and the tool name', async ({ page }) => {
   await page.addInitScript(() => {
     try {

@@ -395,7 +395,6 @@ import TextField from './TextField.astro';
       const name = clampName(nameField.value);
       const message = clampMessage(messageField.value);
 
-      // hazard: keep this over-length check; sign_guestbook clamps to MESSAGE_MAX too, so the form refuses what the tool would cut.
       const nameProblem = !name ? 'Add a name so the entry has a signature. Anything you like.' : null;
       const overBy = messageField.value.length - MESSAGE_MAX;
       const messageProblem = !message
