@@ -15,12 +15,12 @@ const SYSTEM_FONTS = {
   Arial: {
     unitsPerEm: 2048,
     xWidthAvg: 913,
-    source: 'astro/dist/assets/fonts/infra/system-fallbacks-provider.js (Astro 7.4.14), equal to arial.ttf 7.07 on Windows 11',
+    source: 'astro/dist/assets/fonts/infra/system-fallbacks-provider.js (Astro 7.5.0), equal to arial.ttf 7.07 on Windows 11',
   },
   'Courier New': {
     unitsPerEm: 2048,
     xWidthAvg: 1229,
-    source: 'astro/dist/assets/fonts/infra/system-fallbacks-provider.js (Astro 7.4.14), equal to cour.ttf 6.95 on Windows 11',
+    source: 'astro/dist/assets/fonts/infra/system-fallbacks-provider.js (Astro 7.5.0), equal to cour.ttf 6.95 on Windows 11',
   },
   Georgia: {
     unitsPerEm: 2048,
