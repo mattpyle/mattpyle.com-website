@@ -18,7 +18,6 @@ export const HAZARDS = [
   'hazard: keep the filing card dashed and cream; solid maroon reads as the error state.',
   "hazard: this is the idle form's height; measure both states again when the copy changes.",
   'hazard: FILL_MAX_CHARS in src/lib/title-fill.mjs assumes this 34px floor at 320px; change both.',
-  'hazard: count once per document load; astro:page-load also fires on every soft navigation.',
   "hazard: keep these h2s outside the .prose divs; inside one, retro's .prose h2 rule styles them twice.",
   'hazard: add role="status" after the idle text is set, or the load swap is announced.',
   "hazard: reinstate the approval policy here; a starter's config could otherwise leave deep_audit ungated.",

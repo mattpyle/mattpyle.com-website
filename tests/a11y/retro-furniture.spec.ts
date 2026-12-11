@@ -1,6 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 import { WEB_RING } from '../../src/lib/web-ring.mjs';
-import { installPageLoadCounter, gotoSettled } from './helpers/settle';
+import { installPageLoadCounter, gotoSettled, readPageLoads, waitForSoftNav } from './helpers/settle';
 
 test.beforeEach(async ({ page }) => {
   await installPageLoadCounter(page);
@@ -275,4 +275,44 @@ test('the visit counter reads a real count and says it in words for a screen rea
   await expect(page.locator('[data-visit-digits]')).toHaveText('000001');
   await expect(page.locator('[data-visit-plain]')).toHaveText('1 visit from this browser.');
   await expect(page.locator('[data-visit-digits]')).toHaveAttribute('aria-hidden', 'true');
+});
+
+async function seedVisits(page: Page, visits: number): Promise<void> {
+  await page.addInitScript((count) => {
+    try {
+      localStorage.setItem('mattpyle:appearance', 'retro');
+      localStorage.setItem('mattpyle:visits', String(count));
+    } catch {
+    }
+  }, visits);
+}
+
+const readStoredVisits = (page: Page) => page.evaluate(() => localStorage.getItem('mattpyle:visits'));
+
+test('a soft navigation away and back counts no new visit and still shows the count', async ({ page }) => {
+  await seedVisits(page, 4);
+  await gotoSettled(page, '/');
+  await expect(page.locator('[data-visit-digits]')).toHaveText('000005');
+
+  let loads = await readPageLoads(page);
+  await page
+    .getByRole('navigation', { name: 'Main navigation' })
+    .locator('a[href="/writing/"]:visible')
+    .click();
+  await waitForSoftNav(page, loads);
+  loads = await readPageLoads(page);
+  await page.goBack();
+  await waitForSoftNav(page, loads);
+
+  expect(await readPageLoads(page), 'a full reload would count a new visit').toBe(3);
+  expect(await readStoredVisits(page), 'the return to / counted a second visit').toBe('5');
+  await expect(page.locator('[data-visit-digits]'), 'the swapped-in counter kept its placeholder').toHaveText('000005');
+  await expect(page.locator('[data-visit-plain]')).toHaveText('5 visits from this browser.');
+});
+
+test('a page without the counter counts no visit', async ({ page }) => {
+  await seedVisits(page, 4);
+  await gotoSettled(page, '/writing/');
+
+  expect(await readStoredVisits(page), '/writing/ ran the counter script').toBe('4');
 });

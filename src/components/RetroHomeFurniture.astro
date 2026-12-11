@@ -97,18 +97,13 @@ const initialCount = '1'.padStart(VISIT_DIGITS, '0');
 <script>
   import { formatVisits, recordVisit } from '../lib/visit-counter.mjs';
 
-  // hazard: count once per document load; astro:page-load also fires on every soft navigation.
-  let counted = false;
+  const visits = recordVisit();
 
   document.addEventListener('astro:page-load', () => {
     const digits = document.querySelector<HTMLElement>('[data-visit-digits]');
     const plain = document.querySelector<HTMLElement>('[data-visit-plain]');
     if (!digits || !plain) return;
 
-    if (counted) return;
-    counted = true;
-
-    const visits = recordVisit();
     digits.textContent = formatVisits(visits);
     plain.textContent = visits === 1 ? '1 visit from this browser.' : `${visits} visits from this browser.`;
   });
