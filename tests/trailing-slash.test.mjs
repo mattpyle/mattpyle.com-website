@@ -45,7 +45,7 @@ test('an extension path is never given a slash form', () => {
     '/scorecard.md',
     '/rss.xml',
     '/og-fallback.png',
-    '/fonts/jetbrains-mono-latin.woff2',
+    '/fonts/jetbrains-mono-latin-83c005d4.woff2',
   ];
   for (const path of files) {
     assert.equal(trailingSlashRedirectFor(path), null, path);

@@ -31,9 +31,9 @@ This runs by hand when a font changes, never in CI or in `npm run build`.
     .fontenv/Scripts/python scripts/fonts/instance-bricolage.py
 
 It reads the CURRENT files in public/fonts/ and writes the pinned pair beside
-them under a new name. The rename is required, not cosmetic: /fonts/* is served
-with an immutable cache header (vercel.json), so a changed file at an unchanged
-URL is a file some browsers never fetch again. Delete the old pair and update the
+them under a new name. Each new file then takes its content hash into its name:
+tests/fonts.test.mjs fails on a font file whose name does not end in the first
+8 hex of its SHA-256, and prints the name to give it. Delete the old pair and update the
 two `src:` URLs and the two preloads in src/layouts/Layout.astro by hand.
 """
 

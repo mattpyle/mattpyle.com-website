@@ -20,8 +20,8 @@ function loadWoff2(publicPath) {
 export { loadWoff2 as loadVariableFont };
 
 export async function loadBrandFonts() {
-  const displayTtf = await loadWoff2('fonts/bricolage-grotesque-opsz96-latin.woff2');
-  const monoTtf = await loadWoff2('fonts/ibm-plex-mono-400-latin.woff2');
+  const displayTtf = await loadWoff2('fonts/bricolage-grotesque-opsz96-latin-197b68b0.woff2');
+  const monoTtf = await loadWoff2('fonts/ibm-plex-mono-400-latin-08949f72.woff2');
 
   return {
     display: createFont(displayTtf).getVariation({ wght: 700 }),

@@ -58,6 +58,7 @@ Line endings are the repository's: `.gitattributes` makes text LF on every syste
 
 - `draft: true` keeps a post out of every index, feed and generated file in every environment. Set `updated:` on substantive edits.
 - Images go in `src/assets/` with relative references. `public/` images get no processing and cause layout shift.
+- A font file in `public/fonts/` ends in the first 8 hex of its SHA-256, because `vercel.json` serves `/fonts/*` as immutable. `tests/fonts.test.mjs` names the file a changed font must take, and the fallback `@font-face` metrics in `global.css` it must match.
 - Data goes in markdown tables, not screenshots; agents cannot read numbers out of a PNG.
 - Prose styling is the `.prose` block in `src/styles/global.css`, shared by writing and changelog. Body headings start at `h2`.
 - House style for pages: lead with the answer, one concept per section, tables and lists over long paragraphs.
