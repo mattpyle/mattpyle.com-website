@@ -394,7 +394,10 @@ activity it is running. `steward update` does the whole sequence from the main c
    runs before the pull, so a refusal changes nothing.
 3. Runs `git pull --ff-only`, stops the running worker, and runs `npm ci` only when
    `package-lock.json` changed or the install differs from it.
-4. Prints the commit it now runs and starts the stack as `steward up` does.
+4. Checks the vale binary in `bin/`. When it is missing or not the version `scripts/vale-pin.mjs`
+   pins, it runs `npm run setup:vale`. When that fails, it prints the script's error and the check's
+   line, and stops without a worker.
+5. Prints the commit it now runs and starts the stack as `steward up` does.
 
 Before `npm ci`, for `steward update` and `steward up` alike, the shim looks for processes that
 still run from the checkout's `node_modules`: an executable or a loaded addon there, or a `node.exe`
@@ -405,6 +408,11 @@ anyway, the message gives the whole repair: `taskkill`, `npm ci`, `steward up`.
 `steward up` and `steward update` both refuse to start when `TEMPORAL_API_KEY` in the shell equals
 `TEMPORAL_READ_ONLY_API_KEY`: the worker would connect with the read-only key and die on its first
 poll.
+
+The local worker checks the vale binary before it polls, under `steward up` and a bare start alike.
+When the binary is missing or not the pinned version, it prints one line that names the file, both
+versions when they differ, and `npm run setup:vale -w @mattpyle/steward`, and exits 1. It never downloads vale itself.
+The hosted worker runs no vale pass and has no check.
 
 > [!TIP]
 > Run any command with `npx tsx src/cli.ts <args>` instead of the `steward` shim if something fails
