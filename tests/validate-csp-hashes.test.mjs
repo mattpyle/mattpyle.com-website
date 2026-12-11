@@ -177,3 +177,27 @@ test('a style element, and text that spells a style attribute, are not style att
   });
   assert.deepEqual(findStyleAttributes(dist), []);
 });
+
+for (const directive of ["frame-ancestors 'none'", "report-uri /csp", 'sandbox']) {
+  const name = directive.split(' ')[0];
+  test(`${name} in a meta policy fails, names the page and points at a header`, (t) => {
+    const printed = t.mock.method(console, 'error', () => {});
+    const dist = distWith({
+      'index.html': page(['alert(1)']),
+      'about/index.html': page(['alert(1)'], { extra: `; ${directive}` }),
+    });
+    assert.deepEqual(findUnhashedScripts(dist).failures.map((f) => f.replaceAll('\\', '/')), [
+      `about/index.html: ${name}: a browser ignores this directive in a CSP <meta> and logs a console error`,
+    ]);
+    assert.equal(main(dist), 1);
+    const output = printed.mock.calls.map((call) => call.arguments.join(' ')).join('\n').replaceAll('\\', '/');
+    assert.match(output, new RegExp(`${name}: a browser ignores.*\\(1 page\\(s\\), first: about/index\\.html\\)`));
+    assert.match(output, /vercel\.json for prerendered pages, src\/middleware\.ts for on-demand pages/);
+    assert.doesNotMatch(output, /Add the hash/);
+  });
+}
+
+test('a directive whose name only starts like an ignored one passes', () => {
+  const dist = distWith({ 'index.html': page(['alert(1)'], { extra: "; frame-src 'none'" }) });
+  assert.deepEqual(findUnhashedScripts(dist).failures, []);
+});
