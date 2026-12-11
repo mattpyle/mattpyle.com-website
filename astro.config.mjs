@@ -70,7 +70,6 @@ export default defineConfig({
         "frame-ancestors 'none'",
         "object-src 'none'",
       ],
-      // so the old https://fonts.googleapis.com carve-out is gone.
       styleDirective: { resources: ["'self'"] },
       scriptDirective: { hashes: [prePaintAppearanceHash] },
     },
