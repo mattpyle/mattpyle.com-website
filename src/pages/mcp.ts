@@ -7,6 +7,7 @@ import {
 } from '@mattpyle/steward/agent-audit/fast';
 import {
   createAuditServer,
+  deepCallFrom,
   MCP_HANDLER_OPTIONS,
   MCP_TOOL_NAMES,
   refusalForBody,
@@ -15,7 +16,7 @@ import {
   TOOL_NAME,
 } from '../lib/mcp-audit-server.mjs';
 import { createSiteFastAudit, TEMPORAL_ENABLED } from '../lib/fast-audit.mjs';
-import { checkRateLimit, clientIpFrom, refundReusedStart } from '../lib/mcp-rate-limit.mjs';
+import { checkRateLimit, clientIpFrom, refundReusedVerdict } from '../lib/mcp-rate-limit.mjs';
 import { findDeepAudit, readAuditView, startDeepAudit } from '../lib/mcp-temporal.mjs';
 import { chargedDeepStart, overCapDeepStart } from '../lib/mcp-deep-start.mjs';
 import { MCP_ENDPOINT_PATH, recordHit, recordMcpRequest } from '../lib/agent-hits.mjs';
@@ -51,11 +52,6 @@ function idOf(body: unknown): string | number | null {
 type AuditFacts = { auditPath: string; ms: number };
 
 type DeepFacts = { deepStart: string; refund: string };
-
-type Counter = { key: string; ttlSeconds: number };
-
-const refundReused = (verdict: { charged?: Counter[]; reuse?: Counter }) =>
-  refundReusedStart({ charged: verdict.charged ?? [], reuse: verdict.reuse as Counter });
 
 function auditFields(facts: AuditFacts | null): Record<string, string | number> {
   return facts ? { auditPath: facts.auditPath, ms: facts.ms } : {};
@@ -108,7 +104,7 @@ export const POST: APIRoute = async ({ request }) => {
   const onDeepStart = (deepStart: string, refund: string) => {
     deepFacts = { deepStart, refund };
   };
-  let deepStart: ((origin: string, url: string, keyed?: { key: string; href: string }) => Promise<{ workflowId: string; reused?: boolean }>) | null = null;
+  let deepStart: ((origin: string, url: string, call?: { href: string; key?: string }) => Promise<{ workflowId: string; reused?: boolean }>) | null = null;
 
   const tier = tierFor(body);
   if (tier) {
@@ -118,10 +114,10 @@ export const POST: APIRoute = async ({ request }) => {
     }
     if (tier === 'deep' && DEEP_ENABLED) {
       deepStart = verdict.allowed
-        ? chargedDeepStart({ verdict, start: startDeepAudit, refund: refundReused, onStart: onDeepStart })
+        ? chargedDeepStart({ verdict, start: startDeepAudit, refund: refundReusedVerdict, onStart: onDeepStart })
         : await overCapDeepStart({
             verdict,
-            body,
+            call: deepCallFrom(body),
             normaliseTarget,
             find: findDeepAudit,
             onStart: onDeepStart,

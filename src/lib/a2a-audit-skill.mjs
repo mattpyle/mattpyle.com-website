@@ -237,6 +237,30 @@ function rateLimited(id, tier, verdict) {
   );
 }
 
+async function reusedTask(workflowId, origin, context, audit) {
+  let snapshot;
+  try {
+    snapshot = await audit.readTask(workflowId);
+  } catch {
+    snapshot = {
+      status: {
+        workflowId,
+        url: origin,
+        execution: 'RUNNING',
+        done: false,
+        succeeded: false,
+        queued: false,
+        note:
+          `an audit of ${origin} from your network already started today, so no new audit ` +
+          `started. Poll GetTask with id "${workflowId}" until the state is TASK_STATE_COMPLETED.`,
+      },
+    };
+  }
+  const task = taskFrom(snapshot, context);
+  task.metadata.reused = true;
+  return task;
+}
+
 /**
  * @param {{ id: string | number | null, route: object, contextId: string, legacy: boolean, newId: () => string, now: () => string, audit: object }} input
  * @returns {Promise<{ outcome: string, payload: object }>}
@@ -283,7 +307,11 @@ export async function handleAuditMessage({ id, route, contextId, legacy, newId, 
   }
 
   const verdict = await audit.checkLimit(route.tier);
-  if (!verdict.allowed) {
+  const attach =
+    !verdict.allowed && route.tier === 'deep' && audit.overCapDeep
+      ? await audit.overCapDeep(verdict, route.target)
+      : null;
+  if (!verdict.allowed && !attach) {
     return {
       outcome: `rate-limited/${route.tier}/${verdict.scope}`,
       payload: rateLimited(id, route.tier, verdict),
@@ -293,7 +321,7 @@ export async function handleAuditMessage({ id, route, contextId, legacy, newId, 
   if (route.tier === 'deep') {
     let started;
     try {
-      started = await audit.startDeep(origin, route.target);
+      started = attach ? await attach() : await audit.startDeep(origin, route.target, verdict);
     } catch (error) {
       return {
         outcome: 'audit-unavailable/deep',
@@ -305,6 +333,15 @@ export async function handleAuditMessage({ id, route, contextId, legacy, newId, 
             'function and is unaffected — ask again without the word "deep".',
           [errorInfo('DEEP_TIER_UNAVAILABLE', { origin })]
         ),
+      };
+    }
+
+    const context = { contextId, legacy, newId, now, renderSummary: audit.renderSummary };
+    if (started.reused) {
+      const task = await reusedTask(started.workflowId, origin, context, audit);
+      return {
+        outcome: 'ok/audit-deep-reused',
+        payload: sendMessageResult(id, task, legacy, 'task'),
       };
     }
 
@@ -322,7 +359,7 @@ export async function handleAuditMessage({ id, route, contextId, legacy, newId, 
             `"${started.workflowId}" until the state is TASK_STATE_COMPLETED; expect a few minutes.`,
         },
       },
-      { contextId, legacy, newId, now, renderSummary: audit.renderSummary }
+      context
     );
 
     return {

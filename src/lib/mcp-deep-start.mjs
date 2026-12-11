@@ -1,5 +1,5 @@
-import { keyedDeepCallFrom, originFor } from './mcp-audit-server.mjs';
-import { keyedDeepWorkflowId } from './mcp-temporal.mjs';
+import { originFor } from './mcp-audit-server.mjs';
+import { derivedDeepWorkflowId } from './mcp-temporal.mjs';
 
 export const OVER_CAP_LOOKUP_SLACK = 2;
 
@@ -28,39 +28,50 @@ async function refunded(refund, verdict) {
 }
 
 /**
- * @param {{ verdict: { callerHash?: string, charged?: { key: string, ttlSeconds: number }[], reuse?: { key: string, ttlSeconds: number } }, start: Function, refund: (verdict: object) => Promise<string>, onStart?: (outcome: string, refund: string) => void }} input
- * @returns {(origin: string, url: string, keyed?: { key: string, href: string }) => Promise<{ workflowId: string, reused?: true }>}
+ * @param {{ callerHash?: string, day?: string }} verdict
+ * @param {{ href: string, key?: string } | undefined} call
+ * @returns {{ callerHash: string, href: string, key?: string, day?: string } | undefined}
+ */
+export function derivationFor(verdict, call) {
+  if (!call || typeof verdict.callerHash !== 'string') return undefined;
+  if (typeof call.key === 'string') return { callerHash: verdict.callerHash, href: call.href, key: call.key };
+  if (typeof verdict.day === 'string') return { callerHash: verdict.callerHash, href: call.href, day: verdict.day };
+  return undefined;
+}
+
+/**
+ * @param {{ verdict: { callerHash?: string, day?: string, charged?: { key: string, ttlSeconds: number }[], reuse?: { key: string, ttlSeconds: number } }, start: Function, refund: (verdict: object) => Promise<string>, onStart?: (outcome: string, refund: string) => void }} input
+ * @returns {(origin: string, url: string, call?: { href: string, key?: string }) => Promise<{ workflowId: string, reused?: true }>}
  */
 export function chargedDeepStart({ verdict, start, refund, onStart = () => {} }) {
-  return async (origin, url, keyed) => {
-    const withCaller = keyed && verdict.callerHash ? { ...keyed, callerHash: verdict.callerHash } : undefined;
-    const started = await start(origin, url, withCaller);
+  return async (origin, url, call) => {
+    const derived = derivationFor(verdict, call);
+    const started = await start(origin, url, derived);
     if (started.reused) {
       onStart('reused', await refunded(refund, verdict));
     } else {
-      onStart(withCaller ? 'started-keyed' : 'started', 'none');
+      onStart(!derived ? 'started' : derived.key === undefined ? 'started-auto' : 'started-keyed', 'none');
     }
     return started;
   };
 }
 
 /**
- * @param {{ verdict: { scope?: string, caller?: { used: number, limit: number }, callerHash?: string }, body: unknown, normaliseTarget: (input: string) => { origin: string, url: URL }, find: (workflowId: string) => Promise<boolean>, onStart?: (outcome: string, refund: string) => void }} input
+ * @param {{ verdict: { scope?: string, caller?: { used: number, limit: number }, callerHash?: string, day?: string }, call: { url: string, key?: string } | null, normaliseTarget: (input: string) => { origin: string, url: URL }, find: (workflowId: string) => Promise<boolean>, onStart?: (outcome: string, refund: string) => void }} input
  * @returns {Promise<null | (() => Promise<{ workflowId: string, reused: true }>)>}
  */
-export async function overCapDeepStart({ verdict, body, normaliseTarget, find, onStart = () => {} }) {
-  if (!mayLookUpOverCap(verdict)) return null;
-  const call = keyedDeepCallFrom(body);
-  if (!call) return null;
+export async function overCapDeepStart({ verdict, call, normaliseTarget, find, onStart = () => {} }) {
+  if (!mayLookUpOverCap(verdict) || !call) return null;
 
   let workflowId;
   try {
     const origin = originFor(call.url, normaliseTarget);
-    const href = normaliseTarget(call.url).url.href;
-    workflowId = keyedDeepWorkflowId(origin, { callerHash: verdict.callerHash, href, key: call.key });
+    const derived = derivationFor(verdict, { href: normaliseTarget(call.url).url.href, key: call.key });
+    workflowId = derived ? derivedDeepWorkflowId(origin, derived) : null;
   } catch {
     return null;
   }
+  if (!workflowId) return null;
 
   let found;
   try {

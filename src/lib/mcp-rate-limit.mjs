@@ -292,7 +292,7 @@ async function increment(store, fetchImpl, key, ttlSeconds, timeoutMs) {
 
 /**
  * @param {{ ip: string | null, tier?: 'fast' | 'deep' | 'session' | 'read', env?: Record<string, string | undefined>, now?: Date, fetchImpl?: typeof fetch, }} input
- * @returns {Promise<{ allowed: true, tier: string, caller?: { used: number, limit: number }, global?: { used: number, limit: number }, callerHash?: string, charged?: { key: string, ttlSeconds: number }[], reuse?: { key: string, ttlSeconds: number }, counted?: false, scope?: string, reason?: string } | { allowed: false, tier: string, scope: string, reason: string, retryAfterSeconds: number, used?: number, limit?: number, caller?: { used: number, limit: number }, callerHash?: string }>}
+ * @returns {Promise<{ allowed: true, tier: string, caller?: { used: number, limit: number }, global?: { used: number, limit: number }, callerHash?: string, day?: string, charged?: { key: string, ttlSeconds: number }[], reuse?: { key: string, ttlSeconds: number }, counted?: false, scope?: string, reason?: string } | { allowed: false, tier: string, scope: string, reason: string, retryAfterSeconds: number, used?: number, limit?: number, caller?: { used: number, limit: number }, callerHash?: string, day?: string }>}
  */
 export async function checkRateLimit({
   ip,
@@ -324,6 +324,7 @@ export async function checkRateLimit({
   const callerKey = keyFor(spec.callerPrefix, hash, daily ? day.day : window.index);
   const unit = spec.unit;
   const per = daily ? 'today' : 'in the current window';
+  const dayOfCharge = spec.reusePrefix ? { day: day.day } : {};
 
   try {
     const callerUsed = await increment(store, fetchImpl, callerKey, window.secondsRemaining, spec.storeTimeoutMs);
@@ -339,6 +340,7 @@ export async function checkRateLimit({
         limit: limits.perCaller,
         caller,
         callerHash: hash,
+        ...dayOfCharge,
       };
     }
 
@@ -359,6 +361,7 @@ export async function checkRateLimit({
         limit: limits.globalPerDay,
         caller,
         callerHash: hash,
+        ...dayOfCharge,
       };
     }
 
@@ -368,6 +371,7 @@ export async function checkRateLimit({
       caller,
       global: { used: globalUsed, limit: limits.globalPerDay },
       callerHash: hash,
+      ...dayOfCharge,
       charged: [
         { key: callerKey, ttlSeconds: window.secondsRemaining },
         { key: globalKey, ttlSeconds: day.secondsRemaining },
@@ -411,4 +415,13 @@ export async function refundReusedStart({ charged, reuse, env = process.env, fet
   const body = await pipeline(store, fetchImpl, refundCommands(charged), STORE_TIMEOUT_MS);
   if (!Array.isArray(body) || body.some((reply) => reply?.error)) throw new Error('the store refused the refund');
   return 'refunded';
+}
+
+/**
+ * @param {{ charged?: { key: string, ttlSeconds: number }[], reuse?: { key: string, ttlSeconds: number } }} verdict
+ * @returns {Promise<'refunded' | 'capped'>}
+ */
+export function refundReusedVerdict(verdict) {
+  if (!verdict.reuse) throw new Error('the verdict names no reuse counter');
+  return refundReusedStart({ charged: verdict.charged ?? [], reuse: verdict.reuse });
 }

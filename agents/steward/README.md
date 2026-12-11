@@ -38,8 +38,11 @@ that's the property being dogfooded here, on a low-stakes, real target.
   local MCP server (`steward mcp-serve`) and by the site's public `/mcp` endpoint's `deep_audit` tool;
   both hand back a workflow ID immediately and serve the report by polling. The public tool's
   optional `idempotencyKey` derives the ID from the caller, the target and the key, and starts it
-  with reuse policy `REJECT_DUPLICATE`; a repeat returns the first run, and only a caller's first five
-  repeats in a UTC day are refunded to the cap. The workflow is the same either way. `steward audit-url` runs
+  with reuse policy `REJECT_DUPLICATE`; a repeat returns the first run. With no key, the public tool
+  and the site's A2A audit skill derive the ID from the caller, the target and the UTC day, and start
+  it with reuse policy `ALLOW_DUPLICATE_FAILED_ONLY`, so a same-day repeat returns the open or
+  completed run and only a failed one is run again. Only a caller's first five repeats in a UTC day
+  are refunded to the cap. The workflow is the same either way. `steward audit-url` runs
   the same engine in-process with no worker and no Temporal.
 - **`recheckFindingsWorkflow`** — a site's approved findings, measured again on production. A
   daily Schedule per site (`steward finding recheck-schedule create --site <site>`) starts it on
