@@ -35,12 +35,16 @@ function measureFooterGap(page: Page) {
 
     const main = document.querySelector('main')!;
     const footer = document.querySelector('[data-module="site-footer"]')!;
+    const framed = (element: Element) => {
+      const style = getComputedStyle(element);
+      return style.borderBottomStyle !== 'none' && parseFloat(style.borderBottomWidth) > 0;
+    };
     const spacedBelow = (element: Element) => {
       const style = getComputedStyle(element);
-      return style.paddingBottom !== '0px' || style.marginBottom !== '0px';
+      return (!framed(element) && style.paddingBottom !== '0px') || style.marginBottom !== '0px';
     };
     const chain: Element[] = [main];
-    for (let element: Element = main; !element.classList.contains('rd-section') && !spacedBelow(element); ) {
+    for (let element: Element = main; !element.classList.contains('rd-section') && !framed(element) && !spacedBelow(element); ) {
       const last = [...element.children].filter(rendered).at(-1);
       if (!last) break;
       chain.push(last);
