@@ -16,8 +16,9 @@ import { identifyRequest } from '../lib/web-bot-auth.mjs';
 import { ipAddress } from '@vercel/functions';
 import { observeWithoutFailingResponse } from '../lib/observe-without-failing.mjs';
 import { originFor } from '../lib/mcp-audit-server.mjs';
-import { checkRateLimit, clientIpFrom } from '../lib/mcp-rate-limit.mjs';
-import { readAuditSnapshot, readTemporalConfig, startDeepAudit } from '../lib/mcp-temporal.mjs';
+import { checkRateLimit, clientIpFrom, refundReusedVerdict } from '../lib/mcp-rate-limit.mjs';
+import { findDeepAudit, readAuditSnapshot, readTemporalConfig, startDeepAudit } from '../lib/mcp-temporal.mjs';
+import { chargedDeepStart, overCapDeepStart } from '../lib/mcp-deep-start.mjs';
 
 export const prerender = false;
 
@@ -32,6 +33,10 @@ function log(fields: Record<string, string | number>) {
     `[a2a] ${Object.entries(fields).map(([key, value]) => `${key}=${JSON.stringify(value)}`).join(' ')}`
   );
 }
+
+type DeepFacts = { deepStart: string; refund: string };
+
+type DeepVerdict = Parameters<typeof chargedDeepStart>[0]['verdict'] & Parameters<typeof overCapDeepStart>[0]['verdict'];
 
 function routeFor(params: { message?: unknown }) {
   const text = readText(params.message);
@@ -58,6 +63,11 @@ export const POST: APIRoute = async ({ request }) => {
   }
   countRequest(request, parsed);
 
+  let deepFacts: DeepFacts | null = null;
+  const onDeepStart = (deepStart: string, refund: string) => {
+    deepFacts = { deepStart, refund };
+  };
+
   const signal = { aborted: false };
   const opened = await respondOrStream(raw, {
     digest,
@@ -76,10 +86,19 @@ export const POST: APIRoute = async ({ request }) => {
         checkRateLimit({ ip: clientIpFrom(request.headers), tier }),
       runFast: (url: string) => runFastAudit(url, { policy: { totalBudgetMs: AUDIT_BUDGET_MS } }),
       startDeep: DEEP_ENABLED
-        ? startDeepAudit
+        ? (origin: string, url: string, verdict: DeepVerdict) =>
+            chargedDeepStart({ verdict, start: startDeepAudit, refund: refundReusedVerdict, onStart: onDeepStart })(
+              origin,
+              url,
+              { href: normaliseTarget(url).url.href }
+            )
         : () => {
             throw new Error('no Temporal connection is configured on this deployment');
           },
+      overCapDeep: DEEP_ENABLED
+        ? (verdict: DeepVerdict, url: string) =>
+            overCapDeepStart({ verdict, call: { url }, normaliseTarget, find: findDeepAudit, onStart: onDeepStart })
+        : undefined,
       readTask: readAuditSnapshot,
       renderSummary: renderMarkdownSummary,
     },
@@ -108,6 +127,7 @@ export const POST: APIRoute = async ({ request }) => {
             events: info.events,
             ms: Date.now() - startedAt,
             ...(info.aborted ? { aborted: 1 } : {}),
+            ...((deepFacts as DeepFacts | null) ?? {}),
             ua,
             ...(result?.detail ? { detail: result.detail } : {}),
             ...(info.error ? { detail: String(info.error instanceof Error ? info.error.message : info.error).slice(0, 300) } : {}),
@@ -124,6 +144,7 @@ export const POST: APIRoute = async ({ request }) => {
     outcome,
     status,
     bytes: raw.length,
+    ...((deepFacts as DeepFacts | null) ?? {}),
     ua: request.headers.get('user-agent') ?? '',
     ...(detail ? { detail } : {}),
   });

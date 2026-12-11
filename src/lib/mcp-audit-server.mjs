@@ -29,12 +29,13 @@ export const IDEMPOTENCY_KEY_BINDING_DAYS = 30;
 
 /**
  * @param {unknown} body
- * @returns {{ url: string, key: string } | null}
+ * @returns {{ url: string, key?: string } | null}
  */
-export function keyedDeepCallFrom(body) {
+export function deepCallFrom(body) {
   if (tierFor(body) !== 'deep') return null;
   const args = body.params?.arguments;
   if (typeof args?.url !== 'string' || args.url === '') return null;
+  if (args.idempotencyKey === undefined) return { url: args.url };
   const key = IDEMPOTENCY_KEY_SCHEMA.safeParse(args.idempotencyKey);
   return key.success ? { url: args.url, key: key.data } : null;
 }
@@ -283,7 +284,7 @@ export function runKeyFor(url, normalise) {
 }
 
 /**
- * @param {{ runAudit: (url: string, options: { fresh: boolean, origin: string }) => Promise<any>, renderSummary: (audit: any) => string, normaliseTarget: (input: string) => { origin: string, url: URL }, version: string, userAgent: string, deep?: { startAudit: (origin: string, url: string, keyed?: { key: string, href: string }) => Promise<{ workflowId: string, reused?: boolean }>, readView: (workflowId: string, view: 'status' | 'report' | 'summary') => Promise<string>, }, }} engine
+ * @param {{ runAudit: (url: string, options: { fresh: boolean, origin: string }) => Promise<any>, renderSummary: (audit: any) => string, normaliseTarget: (input: string) => { origin: string, url: URL }, version: string, userAgent: string, deep?: { startAudit: (origin: string, url: string, call?: { href: string, key?: string }) => Promise<{ workflowId: string, reused?: boolean }>, readView: (workflowId: string, view: 'status' | 'report' | 'summary') => Promise<string>, }, }} engine
  * @returns {McpServer}
  */
 export function createAuditServer({
@@ -367,11 +368,13 @@ function registerDeepTools(server, deep, normaliseTarget) {
         `checks. It takes minutes. Poll ${GET_AUDIT_TOOL_NAME}(workflowId, view: "status") until ` +
         '"done" is true, then read view "report" or "summary". Deep audits are strictly capped ' +
         'per caller and per day; if you only need the HTTP-level checks, call audit_site instead ' +
-        'and get the whole report in one call. Send an idempotencyKey to make a retry safe: a ' +
-        'repeat of the same key for the same site from the same caller returns the first audit, ' +
-        'with "reused": true, and starts nothing. ' +
-        "A caller's first five repeats in a UTC day are " +
-        'not counted against the cap; later repeats are, and meet the cap like any call. A key stays bound to its audit ' +
+        'and get the whole report in one call. A repeat is safe. A repeat from the same caller for ' +
+        "the same site on the same UTC day returns that day's audit, with \"reused\": true, and starts " +
+        'nothing, whether it is still running or finished; only if it failed does a new one start. ' +
+        'To run a second audit of one site on one day, or to tie a retry to one request, send an ' +
+        'idempotencyKey: a repeat of the same key for the same site from the same caller returns ' +
+        "that key's audit. A caller's first five repeats in a UTC day, with or without a key, are " +
+        'not counted against the cap; later repeats are. A key stays bound to its audit ' +
         `for ${IDEMPOTENCY_KEY_BINDING_DAYS} days after the audit ends, even if it failed, so send a new key for a new audit.`,
       inputSchema: z.object({
         url: z
@@ -383,8 +386,8 @@ function registerDeepTools(server, deep, normaliseTarget) {
           ),
         idempotencyKey: IDEMPOTENCY_KEY_SCHEMA.optional().describe(
           'Optional. 8 to 128 characters of letters, digits and . _ : -. Use the same key on every ' +
-            'retry of one request, and a new key for each new audit. Without a key every call ' +
-            'starts a new audit.',
+            'retry of one request, and a new key for each new audit. Without a key, a repeat for ' +
+            "the same site on the same UTC day returns that day's audit.",
         ),
       }),
       outputSchema: z.object({
@@ -395,9 +398,10 @@ function registerDeepTools(server, deep, normaliseTarget) {
           .boolean()
           .optional()
           .describe(
-            'Present and true when this idempotencyKey already started this audit: no new audit ' +
-              "started. The caller's first five repeats in a UTC day are not counted against the cap; " +
-              'later ones are. Absent on a new start.',
+            'Present and true when no new audit started because one already had: by this ' +
+              'idempotencyKey, or without a key from your network for this site today. The ' +
+              "caller's first five repeats in a UTC day are not counted against the cap; later ones " +
+              'are. Absent on a new start.',
           ),
         expectedDuration: z.string(),
         nextStep: z.string(),
@@ -411,8 +415,9 @@ function registerDeepTools(server, deep, normaliseTarget) {
     },
     async ({ url, idempotencyKey }) => {
       const origin = originFor(url, normaliseTarget);
-      const keyed = idempotencyKey ? { key: idempotencyKey, href: normaliseTarget(url).url.href } : undefined;
-      const { workflowId, reused } = await deep.startAudit(origin, url, keyed);
+      const href = normaliseTarget(url).url.href;
+      const call = idempotencyKey ? { href, key: idempotencyKey } : { href };
+      const { workflowId, reused } = await deep.startAudit(origin, url, call);
       const structuredContent = {
         workflowId,
         origin,
@@ -421,8 +426,11 @@ function registerDeepTools(server, deep, normaliseTarget) {
         expectedDuration: 'a few minutes',
         nextStep: `${GET_AUDIT_TOOL_NAME}("${workflowId}", "status")`,
       };
+      const reusedBy = idempotencyKey
+        ? `This idempotencyKey already started a deep audit of ${origin}`
+        : `An audit of ${origin} from your network already started today`;
       const opening = reused
-        ? `This idempotencyKey already started a deep audit of ${origin}, so no new audit started. ` +
+        ? `${reusedBy}, so no new audit started. ` +
           'Your first five repeats in a UTC day are not counted against the cap; later ones are. ' +
           '**It may still be running, and there are no findings in this response.**\n'
         : `Started a deep audit of ${origin}. **This is running now and is not finished, and ` +

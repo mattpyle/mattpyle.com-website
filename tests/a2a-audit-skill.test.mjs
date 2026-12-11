@@ -14,6 +14,9 @@ import {
   taskStateFor,
 } from '../src/lib/a2a-audit-skill.mjs';
 import { A2A_METHOD, ERROR_CODES, LEGACY_METHODS, respond } from '../src/lib/a2a-responder.mjs';
+import { chargedDeepStart } from '../src/lib/mcp-deep-start.mjs';
+import { checkRateLimit, refundReusedStart } from '../src/lib/mcp-rate-limit.mjs';
+import { countsOf, fakeStore, fakeTemporal } from './helpers/deep-fakes.mjs';
 
 const digest = JSON.parse(
   readFileSync(fileURLToPath(new URL('../src/data/a2a-digest.json', import.meta.url)), 'utf8')
@@ -373,6 +376,121 @@ test('a refused deep call starts nothing', async () => {
     })
   );
   assert.equal(started, false);
+});
+
+test('a deep start is handed the limiter verdict, so it can charge and refund as /mcp does', async () => {
+  const verdict = { allowed: true, tier: 'deep', callerHash: 'c'.repeat(32), day: '2026-12-10' };
+  const calls = [];
+  await send(
+    'deep audit example.com',
+    engine({
+      checkLimit: async () => verdict,
+      startDeep: async (...args) => { calls.push(args); return { workflowId: WORKFLOW_ID }; },
+    })
+  );
+  assert.deepEqual(calls, [['https://example.com', 'example.com', verdict]]);
+});
+
+test('a reused deep start answers with the run as it stands, marked reused', async () => {
+  const result = await send(
+    'deep audit example.com',
+    engine({
+      startDeep: async () => ({ workflowId: WORKFLOW_ID, reused: true }),
+      readTask: async () => ({ status: finished(), result: REPORT }),
+    })
+  );
+  assert.equal(result.outcome, 'ok/audit-deep-reused');
+  const { task } = result.payload.result;
+  assert.equal(task.id, WORKFLOW_ID);
+  assert.equal(task.status.state, 'TASK_STATE_COMPLETED');
+  assert.equal(task.metadata.reused, true);
+  assert.equal(task.artifacts.length, 1, 'a finished run carries its report');
+});
+
+test('a reused deep start whose state cannot be read still answers with its task', async () => {
+  const result = await send(
+    'deep audit example.com',
+    engine({
+      startDeep: async () => ({ workflowId: WORKFLOW_ID, reused: true }),
+      readTask: async () => { throw new Error('Temporal Cloud did not answer within 6s'); },
+    })
+  );
+  assert.equal(result.outcome, 'ok/audit-deep-reused');
+  const { task } = result.payload.result;
+  assert.equal(task.id, WORKFLOW_ID);
+  assert.equal(task.metadata.reused, true);
+  assert.match(task.status.message.parts[0].text, /from your network already started today/);
+});
+
+const OVER_CAP = { allowed: false, tier: 'deep', scope: 'caller', reason: 'x', retryAfterSeconds: 10, limit: 2 };
+
+test('a deep call over the cap gets its run when the lookup finds one, and starts nothing', async () => {
+  const looked = [];
+  let started = false;
+  const result = await send(
+    'deep audit example.com',
+    engine({
+      checkLimit: async () => OVER_CAP,
+      overCapDeep: async (verdict, url) => {
+        looked.push([verdict, url]);
+        return async () => ({ workflowId: WORKFLOW_ID, reused: true });
+      },
+      startDeep: async () => { started = true; return { workflowId: 'steward-audit-example.com-deep-other' }; },
+    })
+  );
+  assert.deepEqual(looked, [[OVER_CAP, 'example.com']]);
+  assert.equal(started, false);
+  assert.equal(result.outcome, 'ok/audit-deep-reused');
+  assert.equal(result.payload.result.task.id, WORKFLOW_ID);
+});
+
+test('a deep call over the cap with no run to find gets the rate-limited error', async () => {
+  const result = await send(
+    'deep audit example.com',
+    engine({ checkLimit: async () => OVER_CAP, overCapDeep: async () => null })
+  );
+  assert.equal(result.outcome, 'rate-limited/deep/caller');
+});
+
+test('a fast call over the cap never looks up a deep run', async () => {
+  let looked = false;
+  const result = await send(
+    'audit example.com',
+    engine({
+      checkLimit: async () => ({ ...OVER_CAP, tier: 'fast' }),
+      overCapDeep: async () => { looked = true; return null; },
+    })
+  );
+  assert.equal(looked, false);
+  assert.equal(result.outcome, 'rate-limited/fast/caller');
+});
+
+test('an A2A repeat of a deep audit is refunded through the same charge as /mcp', async () => {
+  const env = {
+    MCP_AUDIT_RATE_SECRET: 'a-test-secret',
+    UPSTASH_REDIS_REST_URL: 'https://store.example',
+    UPSTASH_REDIS_REST_TOKEN: 'token',
+  };
+  const store = fakeStore();
+  const temporal = fakeTemporal();
+  const now = new Date('2026-12-10T17:00:00.000Z');
+  const wired = engine({
+    checkLimit: (tier) => checkRateLimit({ ip: '203.0.113.7', tier, env, now, fetchImpl: store.fetchImpl }),
+    startDeep: (origin, url, verdict) =>
+      chargedDeepStart({
+        verdict,
+        start: temporal.startDeepAudit,
+        refund: ({ charged, reuse }) => refundReusedStart({ charged, reuse, env, fetchImpl: store.fetchImpl }),
+      })(origin, url, { href: new URL(origin).href }),
+    readTask: async (workflowId) => ({ status: { ...running(), workflowId } }),
+  });
+  const first = await send('deep audit example.com', wired);
+  const second = await send('run a deep audit of https://example.com', wired);
+  assert.equal(first.outcome, 'ok/audit-deep');
+  assert.equal(second.outcome, 'ok/audit-deep-reused');
+  assert.equal(second.payload.result.task.id, first.payload.result.task.id);
+  assert.match(first.payload.result.task.id, /^steward-audit-example\.com-deep-a[0-9a-f]{24}$/);
+  assert.deepEqual(countsOf(store), { caller: 1, global: 1, reuse: 1 });
 });
 
 test('GetTask spends no budget: polling politely must not lock a caller out', async () => {

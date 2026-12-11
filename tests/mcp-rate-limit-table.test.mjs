@@ -26,6 +26,7 @@ const TIERS = {
     caller: { key: `mcp:v1:deep:caller:${HASH}:2026-08-15`, ttl: DAY_TTL, limit: 2 },
     global: { key: 'mcp:v1:deep:global:2026-08-15', ttl: DAY_TTL, limit: 10 },
     reuse: { key: `mcp:v1:deep:reuse:${HASH}:2026-08-15`, ttl: DAY_TTL },
+    day: '2026-08-15',
     callerReason: 'this caller has used 2 deep audits today',
     globalReason: 'this endpoint has run 10 deep audits today',
     callerRetry: 31170,
@@ -73,6 +74,7 @@ for (const [tier, expected] of Object.entries(TIERS)) {
       caller: { used: 1, limit: expected.caller.limit },
       global: { used: 1, limit: expected.global.limit },
       callerHash: HASH,
+      ...(expected.day ? { day: expected.day } : {}),
       charged: [charge(expected.caller), charge(expected.global)],
       ...(expected.reuse ? { reuse: charge(expected.reuse) } : {}),
     });
@@ -93,6 +95,7 @@ for (const [tier, expected] of Object.entries(TIERS)) {
       limit: expected.caller.limit,
       caller: { used, limit: expected.caller.limit },
       callerHash: HASH,
+      ...(expected.day ? { day: expected.day } : {}),
     });
   });
 
@@ -111,6 +114,7 @@ for (const [tier, expected] of Object.entries(TIERS)) {
       limit: expected.global.limit,
       caller: { used: 1, limit: expected.caller.limit },
       callerHash: HASH,
+      ...(expected.day ? { day: expected.day } : {}),
     });
   });
 

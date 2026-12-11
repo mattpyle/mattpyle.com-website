@@ -3,19 +3,18 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { Client } from '@modelcontextprotocol/client';
 import { InMemoryTransport } from '@modelcontextprotocol/server';
-import { WorkflowExecutionAlreadyStartedError, WorkflowNotFoundError } from '@temporalio/client';
-import { AUDIT_WORKFLOW_TYPE } from '@mattpyle/steward/agent-audit/deep-contract';
 import { isAuditTaskId } from '../src/lib/audit-task-id.mjs';
 import {
   createAuditServer,
   DEEP_TOOL_NAME,
   IDEMPOTENCY_KEY_BINDING_DAYS,
   IDEMPOTENCY_KEY_SCHEMA,
-  keyedDeepCallFrom,
+  deepCallFrom,
 } from '../src/lib/mcp-audit-server.mjs';
 import { chargedDeepStart, mayLookUpOverCap, overCapDeepStart } from '../src/lib/mcp-deep-start.mjs';
 import { checkRateLimit, DEEP_FREE_REUSES_PER_DAY, refundReusedStart } from '../src/lib/mcp-rate-limit.mjs';
-import { createDeepStartersForTests, keyedDeepWorkflowId } from '../src/lib/mcp-temporal.mjs';
+import { keyedDeepWorkflowId, keylessDeepWorkflowId } from '../src/lib/mcp-temporal.mjs';
+import { countsOf, fakeStore, fakeTemporal } from './helpers/deep-fakes.mjs';
 
 const ENV = {
   MCP_AUDIT_RATE_SECRET: 'a-test-secret',
@@ -26,6 +25,7 @@ const IP = '203.0.113.7';
 const NOW = new Date('2026-12-10T17:00:00.000Z');
 const KEY = 'consultant-key-0001';
 const CALLER = 'a'.repeat(32);
+const DAY = '2026-12-10';
 
 const REUSE = { key: 'mcp:v1:deep:reuse:x:2026-12-10', ttlSeconds: 100 };
 
@@ -33,47 +33,6 @@ const normaliseTarget = (input) => {
   const url = new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(input) ? input : `https://${input}`);
   return { origin: url.origin, url };
 };
-
-function fakeTemporal() {
-  const runs = new Map();
-  const starts = [];
-  const described = [];
-  const client = {
-    workflow: {
-      async start(type, options) {
-        starts.push({ type, options });
-        if (runs.has(options.workflowId)) {
-          throw new WorkflowExecutionAlreadyStartedError('Workflow execution already started', options.workflowId, type);
-        }
-        runs.set(options.workflowId, type);
-        return {};
-      },
-      getHandle(workflowId) {
-        return {
-          async describe() {
-            described.push(workflowId);
-            if (!runs.has(workflowId)) throw new WorkflowNotFoundError('not found', workflowId, undefined);
-            return { type: runs.get(workflowId) };
-          },
-        };
-      },
-    },
-  };
-  return { ...createDeepStartersForTests(async () => client), runs, starts, described };
-}
-
-function fakeStore() {
-  const counts = new Map();
-  const fetchImpl = async (_url, init) => {
-    const replies = JSON.parse(init.body).map(([command, key]) => {
-      if (command === 'INCR') counts.set(key, (counts.get(key) ?? 0) + 1);
-      if (command === 'DECR') counts.set(key, (counts.get(key) ?? 0) - 1);
-      return { result: command === 'EXPIRE' ? 1 : counts.get(key) };
-    });
-    return { ok: true, status: 200, json: async () => replies };
-  };
-  return { counts, fetchImpl };
-}
 
 async function connect(startAudit) {
   const server = createAuditServer({
@@ -111,9 +70,9 @@ test('the idempotency key is 8 to 128 characters of letters, digits and . _ : -'
   for (const bad of ['a'.repeat(7), 'a'.repeat(129), 'has space1', 'slash/1234', '']) {
     assert.ok(!IDEMPOTENCY_KEY_SCHEMA.safeParse(bad).success, bad);
   }
-  assert.deepEqual(keyedDeepCallFrom(deepCall({ url: 'example.com', idempotencyKey: KEY })), { url: 'example.com', key: KEY });
-  assert.equal(keyedDeepCallFrom(deepCall({ url: 'example.com', idempotencyKey: 'short' })), null);
-  assert.equal(keyedDeepCallFrom(deepCall({ url: 'example.com' })), null);
+  assert.deepEqual(deepCallFrom(deepCall({ url: 'example.com', idempotencyKey: KEY })), { url: 'example.com', key: KEY });
+  assert.equal(deepCallFrom(deepCall({ url: 'example.com', idempotencyKey: 'short' })), null);
+  assert.deepEqual(deepCallFrom(deepCall({ url: 'example.com' })), { url: 'example.com' });
 });
 
 test('the tool refuses a malformed key and starts nothing', async (t) => {
@@ -169,11 +128,11 @@ test('the same key for a different target starts a new audit and is charged', as
   assert.equal(refunds.length, 0);
 });
 
-test('a keyless call starts as it always has: a random ID and the default policies', async () => {
+test('a call with no caller hash starts as it always has: a random ID and the default policies', async () => {
   const temporal = fakeTemporal();
-  const start = chargedDeepStart({ verdict: { callerHash: CALLER }, start: temporal.startDeepAudit, refund: async () => {} });
-  const one = await start('https://example.com', 'example.com');
-  const two = await start('https://example.com', 'example.com');
+  const start = chargedDeepStart({ verdict: { day: DAY }, start: temporal.startDeepAudit, refund: async () => {} });
+  const one = await start('https://example.com', 'example.com', { href: 'https://example.com/' });
+  const two = await start('https://example.com', 'example.com', { href: 'https://example.com/' });
   assert.notEqual(one.workflowId, two.workflowId);
   assert.match(one.workflowId, /^steward-audit-example\.com-deep-[0-9a-f]{8}$/);
   for (const { options } of temporal.starts) {
@@ -182,38 +141,144 @@ test('a keyless call starts as it always has: a random ID and the default polici
   }
 });
 
-test('two calls with one key leave a net count of one on both counters', async () => {
-  const store = fakeStore();
-  const temporal = fakeTemporal();
-  const call = async () => {
-    const verdict = await checkRateLimit({ ip: IP, tier: 'deep', env: ENV, now: NOW, fetchImpl: store.fetchImpl });
-    assert.equal(verdict.allowed, true);
-    const refund = ({ charged, reuse }) => refundReusedStart({ charged, reuse, env: ENV, fetchImpl: store.fetchImpl });
-    return chargedDeepStart({ verdict, start: temporal.startDeepAudit, refund })('https://example.com', 'example.com', {
-      key: KEY,
-      href: 'https://example.com/',
-    });
-  };
-  const [one, two] = await Promise.all([call(), call()]);
-  assert.equal(one.workflowId, two.workflowId);
-  assert.equal([one.reused, two.reused].filter(Boolean).length, 1);
-  assert.deepEqual(countsOf(store), { caller: 1, global: 1, reuse: 1 });
+test('a keyless workflow ID is deterministic, the caller, the target and the UTC day each change it, and no key reaches it', () => {
+  const base = { callerHash: CALLER, href: 'https://example.com/', day: DAY };
+  const id = keylessDeepWorkflowId('https://example.com', base);
+  assert.equal(keylessDeepWorkflowId('https://example.com', { ...base }), id);
+  assert.ok(isAuditTaskId(id), id);
+  assert.match(id, /^steward-audit-example\.com-deep-a[0-9a-f]{24}$/);
+  const others = [
+    { ...base, callerHash: 'b'.repeat(32) },
+    { ...base, href: 'https://example.com/other' },
+    { ...base, day: '2026-12-11' },
+  ].map((keyless) => keylessDeepWorkflowId('https://example.com', keyless));
+  const keyed = keyedDeepWorkflowId('https://example.com', { callerHash: CALLER, href: 'https://example.com/', key: DAY });
+  assert.equal(new Set([id, ...others, keyed]).size, 5);
 });
 
-function countsOf(store) {
-  const named = (part) => [...store.counts].find(([key]) => key.includes(part))?.[1] ?? 0;
-  return { caller: named(':deep:caller:'), global: named(':deep:global:'), reuse: named(':deep:reuse:') };
+function keylessStart(temporal, { refunds = [], outcomes = [], day = DAY } = {}) {
+  return chargedDeepStart({
+    verdict: { callerHash: CALLER, day, charged: [{ key: 'mcp:v1:deep:caller:x:2026-12-10', ttlSeconds: 100 }], reuse: REUSE },
+    start: temporal.startDeepAudit,
+    refund: async (verdict) => {
+      refunds.push(verdict.charged);
+      return 'refunded';
+    },
+    onStart: (...outcome) => outcomes.push(outcome),
+  });
 }
 
-async function keyedCallThroughTheStore(store, temporal, env = ENV) {
+test('a keyless repeat while the run is open returns it with reused: true, starts nothing and is refunded', async (t) => {
+  const temporal = fakeTemporal();
+  const refunds = [];
+  const outcomes = [];
+  const { client, close } = await connect(keylessStart(temporal, { refunds, outcomes }));
+  t.after(close);
+
+  const first = await client.callTool({ name: DEEP_TOOL_NAME, arguments: { url: 'example.com' } });
+  assert.equal(first.structuredContent.reused, undefined);
+  const second = await client.callTool({ name: DEEP_TOOL_NAME, arguments: { url: 'https://example.com' } });
+  assert.equal(second.structuredContent.workflowId, first.structuredContent.workflowId);
+  assert.equal(second.structuredContent.reused, true);
+  assert.match(second.content[0].text, /^An audit of https:\/\/example\.com from your network already started today/);
+
+  assert.equal(temporal.runs.get(first.structuredContent.workflowId).length, 1);
+  assert.equal(refunds.length, 1);
+  assert.deepEqual(outcomes, [['started-auto', 'none'], ['reused', 'refunded']]);
+  for (const { options } of temporal.starts) {
+    assert.equal(options.workflowIdReusePolicy, 'ALLOW_DUPLICATE_FAILED_ONLY');
+    assert.equal(options.workflowIdConflictPolicy, 'FAIL');
+  }
+});
+
+test('a keyless repeat after the run completed returns that run, and no completed run is replaced', async () => {
+  const temporal = fakeTemporal();
+  const refunds = [];
+  const start = keylessStart(temporal, { refunds });
+  const first = await start('https://example.com', 'example.com', { href: 'https://example.com/' });
+  temporal.close(first.workflowId, 'COMPLETED');
+
+  const again = await start('https://example.com', 'example.com', { href: 'https://example.com/' });
+  assert.equal(again.workflowId, first.workflowId);
+  assert.equal(again.reused, true);
+  assert.equal(refunds.length, 1);
+  assert.deepEqual(
+    temporal.runs.get(first.workflowId).map((run) => run.status),
+    ['COMPLETED'],
+    'get_audit on the ID still reads the completed run',
+  );
+});
+
+for (const status of ['FAILED', 'TIMED_OUT', 'TERMINATED', 'CANCELED']) {
+  test(`a keyless repeat after a run that ended ${status} starts a fresh run under the same ID, charged`, async () => {
+    const temporal = fakeTemporal();
+    const refunds = [];
+    const outcomes = [];
+    const start = keylessStart(temporal, { refunds, outcomes });
+    const first = await start('https://example.com', 'example.com', { href: 'https://example.com/' });
+    temporal.close(first.workflowId, status);
+
+    const fresh = await start('https://example.com', 'example.com', { href: 'https://example.com/' });
+    assert.equal(fresh.workflowId, first.workflowId);
+    assert.equal(fresh.reused, undefined);
+    assert.equal(refunds.length, 0);
+    assert.deepEqual(outcomes, [['started-auto', 'none'], ['started-auto', 'none']]);
+    assert.deepEqual(temporal.runs.get(first.workflowId).map((run) => run.status), [status, 'RUNNING']);
+  });
+}
+
+test('the next UTC day starts a new audit of the same site', async () => {
+  const temporal = fakeTemporal();
+  const today = await keylessStart(temporal)('https://example.com', 'example.com', { href: 'https://example.com/' });
+  const tomorrow = await keylessStart(temporal, { day: '2026-12-11' })('https://example.com', 'example.com', {
+    href: 'https://example.com/',
+  });
+  assert.notEqual(tomorrow.workflowId, today.workflowId);
+  assert.equal(tomorrow.reused, undefined);
+});
+
+test('a keyed call behaves as on master beside a keyless run of the same site', async () => {
+  const temporal = fakeTemporal();
+  const keyless = await keylessStart(temporal)('https://example.com', 'example.com', { href: 'https://example.com/' });
+  const keyed = await keylessStart(temporal)('https://example.com', 'example.com', { href: 'https://example.com/', key: KEY });
+  assert.notEqual(keyed.workflowId, keyless.workflowId);
+  assert.equal(keyed.workflowId, keyedDeepWorkflowId('https://example.com', { callerHash: CALLER, href: 'https://example.com/', key: KEY }));
+  assert.equal(keyed.reused, undefined);
+  assert.equal(temporal.starts[1].options.workflowIdReusePolicy, 'REJECT_DUPLICATE');
+});
+
+async function callThroughTheStore(store, temporal, { env = ENV, key = KEY } = {}) {
   const verdict = await checkRateLimit({ ip: IP, tier: 'deep', env, now: NOW, fetchImpl: store.fetchImpl });
   assert.equal(verdict.allowed, true);
   const refund = ({ charged, reuse }) => refundReusedStart({ charged, reuse, env, fetchImpl: store.fetchImpl });
   return chargedDeepStart({ verdict, start: temporal.startDeepAudit, refund })('https://example.com', 'example.com', {
-    key: KEY,
     href: 'https://example.com/',
+    ...(key ? { key } : {}),
   });
 }
+
+const keyedCallThroughTheStore = (store, temporal, env = ENV) => callThroughTheStore(store, temporal, { env });
+
+for (const [label, key] of [['one key', KEY], ['no key', undefined]]) {
+  test(`two concurrent calls with ${label} leave a net count of one on both counters`, async () => {
+    const store = fakeStore();
+    const temporal = fakeTemporal();
+    const [one, two] = await Promise.all([1, 2].map(() => callThroughTheStore(store, temporal, { key })));
+    assert.equal(one.workflowId, two.workflowId);
+    assert.equal([one.reused, two.reused].filter(Boolean).length, 1);
+    assert.deepEqual(countsOf(store), { caller: 1, global: 1, reuse: 1 });
+  });
+}
+
+test('an allowed and a refused deep verdict carry the UTC day they charged', async () => {
+  const store = fakeStore();
+  const env = { ...ENV, MCP_DEEP_RATE_PER_CALLER: '1' };
+  const allowed = await checkRateLimit({ ip: IP, tier: 'deep', env, now: NOW, fetchImpl: store.fetchImpl });
+  const refused = await checkRateLimit({ ip: IP, tier: 'deep', env, now: NOW, fetchImpl: store.fetchImpl });
+  assert.equal(allowed.day, DAY);
+  assert.equal(refused.allowed, false);
+  assert.equal(refused.day, DAY);
+});
 
 test('the fifth reuse in a UTC day is refunded', async () => {
   const store = fakeStore();
@@ -232,6 +297,18 @@ test('the sixth reuse in a UTC day is not refunded', async () => {
   const env = { ...ENV, MCP_DEEP_RATE_PER_CALLER: '20', MCP_DEEP_RATE_GLOBAL_PER_DAY: '20' };
   await keyedCallThroughTheStore(store, temporal, env);
   for (let reuse = 1; reuse <= DEEP_FREE_REUSES_PER_DAY + 1; reuse += 1) await keyedCallThroughTheStore(store, temporal, env);
+  assert.deepEqual(countsOf(store), { caller: 2, global: 2, reuse: 6 });
+});
+
+test('a sixth keyless repeat in a UTC day returns reused: true and keeps its charge', async () => {
+  const store = fakeStore();
+  const temporal = fakeTemporal();
+  const env = { ...ENV, MCP_DEEP_RATE_PER_CALLER: '20', MCP_DEEP_RATE_GLOBAL_PER_DAY: '20' };
+  const first = await callThroughTheStore(store, temporal, { env, key: undefined });
+  let sixth;
+  for (let reuse = 1; reuse <= DEEP_FREE_REUSES_PER_DAY + 1; reuse += 1) sixth = await callThroughTheStore(store, temporal, { env, key: undefined });
+  assert.equal(sixth.workflowId, first.workflowId);
+  assert.equal(sixth.reused, true);
   assert.deepEqual(countsOf(store), { caller: 2, global: 2, reuse: 6 });
 });
 
@@ -259,12 +336,13 @@ function overCapVerdict(extra = {}) {
     scope: 'caller',
     caller: { used: 3, limit: 2 },
     callerHash: CALLER,
+    day: DAY,
     ...extra,
   };
 }
 
 const overCap = (temporal, verdict, args = { url: 'example.com', idempotencyKey: KEY }) =>
-  overCapDeepStart({ verdict, body: deepCall(args), normaliseTarget, find: temporal.findDeepAudit });
+  overCapDeepStart({ verdict, call: deepCallFrom(deepCall(args)), normaliseTarget, find: temporal.findDeepAudit });
 
 test('a keyed call over the cap gets the existing audit, and the server never calls workflow.start', async (t) => {
   const temporal = fakeTemporal();
@@ -295,7 +373,7 @@ test('an over-cap attach leaves the caller count risen', async () => {
   const refund = ({ charged, reuse }) => refundReusedStart({ charged, reuse, env, fetchImpl: store.fetchImpl });
   const attach = await overCapDeepStart({
     verdict: { ...refused, charged: [{ key: [...store.counts.keys()][0], ttlSeconds: 100 }], reuse: REUSE },
-    body: deepCall({ url: 'example.com', idempotencyKey: KEY }),
+    call: { url: 'example.com', key: KEY },
     normaliseTarget,
     find: temporal.findDeepAudit,
     refund,
@@ -318,9 +396,39 @@ test('a refusal by the global cap looks up the existing audit too', async () => 
   assert.equal(typeof attach, 'function');
 });
 
-test('a keyless call over the cap gets the 429 with no lookup', async () => {
+test('a keyless repeat over the cap returns its run, and the server never calls workflow.start', async (t) => {
   const temporal = fakeTemporal();
+  const first = await keylessStart(temporal)('https://example.com', 'example.com', { href: 'https://example.com/' });
+  temporal.starts.length = 0;
+
+  const outcomes = [];
+  const attach = await overCapDeepStart({
+    verdict: overCapVerdict(),
+    call: deepCallFrom(deepCall({ url: 'example.com' })),
+    normaliseTarget,
+    find: temporal.findDeepAudit,
+    onStart: (...outcome) => outcomes.push(outcome),
+  });
+  assert.equal(typeof attach, 'function');
+  const { client, close } = await connect(attach);
+  t.after(close);
+  const result = await client.callTool({ name: DEEP_TOOL_NAME, arguments: { url: 'example.com' } });
+  assert.equal(result.structuredContent.workflowId, first.workflowId);
+  assert.equal(result.structuredContent.reused, true);
+  assert.equal(temporal.starts.length, 0, 'no start on the over-cap path');
+  assert.deepEqual(outcomes, [['reused-overcap', 'none']]);
+});
+
+test('a keyless call over the cap with no run today gets the 429', async () => {
+  const temporal = fakeTemporal();
+  await keylessStart(temporal, { day: '2026-12-09' })('https://example.com', 'example.com', { href: 'https://example.com/' });
   assert.equal(await overCap(temporal, overCapVerdict(), { url: 'example.com' }), null);
+  assert.equal(temporal.described.length, 1);
+});
+
+test('a call over the cap with a malformed key gets the 429 with no lookup', async () => {
+  const temporal = fakeTemporal();
+  assert.equal(await overCap(temporal, overCapVerdict(), { url: 'example.com', idempotencyKey: 'bad key!' }), null);
   assert.equal(temporal.described.length, 0);
 });
 

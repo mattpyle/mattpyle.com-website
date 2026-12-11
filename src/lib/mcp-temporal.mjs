@@ -84,6 +84,13 @@ const KEYED_START_POLICIES = Object.freeze({
   workflowIdConflictPolicy: WorkflowIdConflictPolicy.FAIL,
 });
 
+export const KEYLESS_ID_VERSION = 'deep-auto:v1';
+
+const KEYLESS_START_POLICIES = Object.freeze({
+  workflowIdReusePolicy: WorkflowIdReusePolicy.ALLOW_DUPLICATE_FAILED_ONLY,
+  workflowIdConflictPolicy: WorkflowIdConflictPolicy.FAIL,
+});
+
 /**
  * @param {string} origin
  * @param {{ callerHash: string, href: string, key: string }} keyed
@@ -99,19 +106,49 @@ export function keyedDeepWorkflowId(origin, { callerHash, href, key }) {
 
 /**
  * @param {string} origin
- * @param {string} url
- * @param {{ callerHash: string, href: string, key: string }} [keyed]
- * @returns {Promise<{ workflowId: string, origin: string, tier: 'deep', reused?: true }>}
+ * @param {{ callerHash: string, href: string, day: string }} keyless
+ * @returns {string}
  */
-export async function startDeepAudit(origin, url, keyed) {
-  return startWith(getClient, origin, url, keyed);
+export function keylessDeepWorkflowId(origin, { callerHash, href, day }) {
+  const digest = createHash('sha256')
+    .update([KEYLESS_ID_VERSION, callerHash, href, day].join('\n'))
+    .digest('hex')
+    .slice(0, KEYED_ID_HEX_LENGTH);
+  return auditWorkflowIdFor(origin, 'deep', `a${digest}`);
 }
 
-async function startWith(clientFor, origin, url, keyed) {
+/**
+ * @param {string} origin
+ * @param {{ callerHash: string, href: string, key?: string, day?: string }} derived
+ * @returns {string | null}
+ */
+export function derivedDeepWorkflowId(origin, derived) {
+  if (typeof derived.key === 'string') return keyedDeepWorkflowId(origin, { ...derived, key: derived.key });
+  if (typeof derived.day === 'string') return keylessDeepWorkflowId(origin, { ...derived, day: derived.day });
+  return null;
+}
+
+function derivedStart(origin, derived) {
+  if (!derived) return null;
+  const workflowId = derivedDeepWorkflowId(origin, derived);
+  if (!workflowId) return null;
+  return { workflowId, policies: typeof derived.key === 'string' ? KEYED_START_POLICIES : KEYLESS_START_POLICIES };
+}
+
+/**
+ * @param {string} origin
+ * @param {string} url
+ * @param {{ callerHash: string, href: string, key?: string, day?: string }} [derived]
+ * @returns {Promise<{ workflowId: string, origin: string, tier: 'deep', reused?: true }>}
+ */
+export async function startDeepAudit(origin, url, derived) {
+  return startWith(getClient, origin, url, derived);
+}
+
+async function startWith(clientFor, origin, url, derived) {
   const client = await clientFor();
-  const workflowId = keyed
-    ? keyedDeepWorkflowId(origin, keyed)
-    : auditWorkflowIdFor(origin, 'deep', randomUUID().slice(0, 8));
+  const derivedId = derivedStart(origin, derived);
+  const workflowId = derivedId?.workflowId ?? auditWorkflowIdFor(origin, 'deep', randomUUID().slice(0, 8));
 
   try {
     await withDeadline(
@@ -119,13 +156,13 @@ async function startWith(clientFor, origin, url, keyed) {
         workflowId,
         taskQueue: AUDIT_TASK_QUEUE,
         args: [{ url, tier: 'deep', budgetSeconds: DEEP_BUDGET_SECONDS }],
-        ...(keyed ? KEYED_START_POLICIES : {}),
+        ...(derivedId ? derivedId.policies : {}),
       }),
       DESCRIBE_TIMEOUT_MS,
       'Temporal Cloud',
     );
   } catch (err) {
-    if (keyed && err instanceof WorkflowExecutionAlreadyStartedError) {
+    if (derivedId && err instanceof WorkflowExecutionAlreadyStartedError) {
       return { workflowId, origin, tier: 'deep', reused: true };
     }
     throw err;
@@ -160,7 +197,7 @@ async function findWith(clientFor, workflowId) {
 
 export function createDeepStartersForTests(clientFor) {
   return {
-    startDeepAudit: (origin, url, keyed) => startWith(clientFor, origin, url, keyed),
+    startDeepAudit: (origin, url, derived) => startWith(clientFor, origin, url, derived),
     findDeepAudit: (workflowId) => findWith(clientFor, workflowId),
   };
 }
