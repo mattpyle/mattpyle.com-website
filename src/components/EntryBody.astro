@@ -1,9 +1,10 @@
 ---
 interface Props {
   class?: string;
+  section?: 'writing' | 'changelog';
 }
 
-const { class: className } = Astro.props as Props;
+const { class: className, section } = Astro.props as Props;
 const hasRail = Astro.slots.has('rail');
 const heroHtml = Astro.slots.has('hero') ? (await Astro.slots.render('hero')).trim() : '';
 const hasHero = heroHtml.length > 0;
@@ -13,6 +14,7 @@ const hasHero = heroHtml.length > 0;
   class:list={['entry-body', className]}
   data-has-rail={hasRail ? '' : undefined}
   data-has-hero={hasHero ? '' : undefined}
+  data-section={section}
 >
   <slot name="rail" />
   {hasHero && <Fragment set:html={heroHtml} />}
@@ -21,6 +23,11 @@ const hasHero = heroHtml.length > 0;
 
 <style>
   @layer components {
+    .entry-body[data-section='changelog'] {
+      --prose-accent: var(--changelog);
+      --prose-accent-hover: var(--changelog-hover);
+    }
+
     .entry-body {
       max-width: var(--shell);
       margin-inline: auto;

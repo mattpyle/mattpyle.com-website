@@ -65,7 +65,7 @@ const revisedOn = updated && updated.getTime() !== date.getTime() ? updated : nu
       lead={summary}
     />
 
-    <EntryBody>
+    <EntryBody section="changelog">
       <ChangelogRail slot="rail" date={date} type={type} significance={significance} revisedOn={revisedOn} markdownUrl={markdownUrl} />
 
       <Fragment slot="hero">
@@ -98,11 +98,3 @@ const revisedOn = updated && updated.getTime() !== date.getTime() ? updated : nu
   </article>
 </Layout>
 
-<style>
-  /* platform: markdown nodes carry no Astro scope attribute, so these selectors need :global(a). */
-  .prose :global(a) { color: var(--changelog); }
-  @media (hover: hover) {
-    .prose :global(a:hover) { color: var(--changelog-hover); }
-  }
-  .prose :global(blockquote) { border-left-color: var(--changelog); }
-</style>

@@ -798,9 +798,12 @@ const exceptions = [
   }
 
   .ds-body code {
+    overflow-wrap: anywhere;
+  }
+
+  .ds-body code:not(:where(html:not([data-appearance='retro']) .prose code)) {
     font-family: var(--ds-font-mono);
     font-size: .92em;
-    overflow-wrap: anywhere;
   }
 
   .ds-subgroup { margin-top: 36px; }
