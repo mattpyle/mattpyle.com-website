@@ -3,6 +3,7 @@
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { resolve } from 'node:path';
 
+import { baselineDir, baselinePaths } from './lib/baseline.mjs';
 import { checkoutRegistry, readRecords, recordStatus, removeRecord, stopRecorded } from './lib/preview-servers.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
@@ -17,7 +18,7 @@ export function listServers(registry) {
   const lines = [];
   for (const record of readRecords(registry)) {
     const status = recordStatus(record);
-    const where = `pid ${record.pid}, port ${record.port}, http://${record.host ?? '127.0.0.1'}:${record.port}, root ${record.root}`;
+    const where = `pid ${record.pid}, port ${record.port}, http://${record.host ?? '127.0.0.1'}:${record.port}, root ${record.root}, started from ${record.startedFrom ?? record.cwd}`;
     if (status === 'ours') lines.push(`${where}: running.`);
     else if (status === 'unreadable') lines.push(`${where}: ${UNREADABLE} ${record.pid}.`);
     else {
@@ -45,21 +46,34 @@ export async function stopServers(registry) {
   return lines;
 }
 
-async function main() {
-  const command = process.argv[2];
-  if (command !== 'list' && command !== 'stop') {
-    console.error('Usage: npm run serve:list, or npm run serve:stop');
-    return 2;
+/**
+ * @param {string[]} argv
+ * @param {{ checkout: () => string | null, baseline: () => string }} registries
+ */
+export async function runServeCommand(argv, registries) {
+  const [command, ...options] = argv;
+  const unknown = options.filter((option) => option !== '--baseline');
+  if ((command !== 'list' && command !== 'stop') || unknown.length > 0) {
+    return { code: 2, lines: ['Usage: npm run serve:list [-- --baseline], or npm run serve:stop [-- --baseline]'] };
   }
-  const registry = checkoutRegistry(root);
-  if (!registry) {
-    console.error('serve: this folder is not a git checkout, so it has no server records.');
-    return 1;
-  }
+  const baseline = options.includes('--baseline');
+  const registry = baseline ? registries.baseline() : registries.checkout();
+  if (!registry) return { code: 1, lines: ['serve: this folder is not a git checkout, so it has no server records.'] };
   const lines = command === 'list' ? listServers(registry) : await stopServers(registry);
-  if (lines.length === 0) console.log('No preview servers recorded for this checkout.');
-  for (const line of lines) console.log(line);
-  return lines.some((line) => line.includes('Stop-Process') || line.includes('still answers')) ? 1 : 0;
+  const failed = lines.some((line) => line.includes('Stop-Process') || line.includes('still answers'));
+  if (lines.length === 0) {
+    lines.push(baseline ? 'No preview servers recorded in the shared baseline.' : 'No preview servers recorded for this checkout.');
+  }
+  return { code: failed ? 1 : 0, lines };
+}
+
+async function main() {
+  const { code, lines } = await runServeCommand(process.argv.slice(2), {
+    checkout: () => checkoutRegistry(root),
+    baseline: () => baselinePaths(baselineDir(root)).servers,
+  });
+  for (const line of lines) (code === 2 ? console.error : console.log)(line);
+  return code;
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {

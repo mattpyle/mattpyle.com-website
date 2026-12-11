@@ -15,7 +15,7 @@ import {
   startServer,
   writeRecord,
 } from '../../scripts/lib/preview-servers.mjs';
-import { listServers, stopServers } from '../../scripts/preview-servers.mjs';
+import { listServers, runServeCommand, stopServers } from '../../scripts/preview-servers.mjs';
 
 function siteFolder() {
   const folder = mkdtempSync(join(tmpdir(), 'preview-servers-'));
@@ -127,4 +127,39 @@ test('only a live serve-built-site process started before its record counts as t
     'other',
     'a process created after the record is a reused pid',
   );
+});
+
+test('a baseline server whose checkout registry is gone is still listed and stopped through --baseline', async () => {
+  const site = siteFolder();
+  const startingCheckout = join(site.folder, 'removed-worktree');
+  const checkoutRegistry = join(startingCheckout, 'git', 'preview-servers');
+  const baselineRegistry = join(site.folder, 'baseline', 'servers');
+  const registries = { checkout: () => checkoutRegistry, baseline: () => baselineRegistry };
+  let pid;
+  try {
+    const started = await startServer({
+      root: site.root,
+      cwd: site.folder,
+      registries: [checkoutRegistry, baselineRegistry],
+      startedFrom: startingCheckout,
+    });
+    pid = started.pid;
+    rmSync(startingCheckout, { recursive: true, force: true });
+
+    const listed = await runServeCommand(['list', '--baseline'], registries);
+    assert.equal(listed.code, 0);
+    assert.equal(listed.lines.length, 1);
+    assert.match(listed.lines[0], new RegExp(`^pid ${pid}, port ${started.port}, .*started from .*removed-worktree: running\\.$`));
+
+    const stopped = await runServeCommand(['stop', '--baseline'], registries);
+    assert.deepEqual(stopped.lines, [`pid ${pid}, port ${started.port}: stopped; the port is closed.`]);
+    assert.equal(isAlive(pid), false);
+    assert.equal(await portOpen(started.port), false);
+    assert.deepEqual((await runServeCommand(['list', '--baseline'], registries)).lines, [
+      'No preview servers recorded in the shared baseline.',
+    ]);
+  } finally {
+    if (pid) forceStop(pid);
+    rmSync(site.folder, { recursive: true, force: true });
+  }
 });

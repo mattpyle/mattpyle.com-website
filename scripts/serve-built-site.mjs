@@ -5,7 +5,7 @@ import { createReadStream, existsSync, readFileSync, statSync } from 'node:fs';
 import { extname, join, normalize, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-import { registriesFor, removeRecord, writeRecord } from './lib/preview-servers.mjs';
+import { STARTED_FROM_ENV, registriesFor, removeRecord, writeRecord } from './lib/preview-servers.mjs';
 import { RENDER_CONFIG, renderEntryPath } from './lib/render-entry.mjs';
 
 const args = process.argv.slice(2);
@@ -207,6 +207,7 @@ server.listen(port, host, () => {
     host,
     root,
     cwd: process.cwd(),
+    startedFrom: process.env[STARTED_FROM_ENV] ?? process.cwd(),
     startedAt: new Date().toISOString(),
     argv: process.argv,
   };

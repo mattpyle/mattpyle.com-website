@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 export const SERVE_SCRIPT = fileURLToPath(new URL('../serve-built-site.mjs', import.meta.url));
 export const SERVE_SCRIPT_NAME = 'serve-built-site.mjs';
 export const REGISTRY_ENV = 'PREVIEW_SERVER_REGISTRY';
+export const STARTED_FROM_ENV = 'PREVIEW_SERVER_STARTED_FROM';
 export const CREATION_SLACK_MS = 2_000;
 
 /**
@@ -40,7 +41,7 @@ export function registriesFor(env, cwd) {
 
 /**
  * @param {string} registry
- * @param {{ pid: number, port: number, host: string, root: string, cwd: string, startedAt: string, argv: string[] }} record
+ * @param {{ pid: number, port: number, host: string, root: string, cwd: string, startedFrom?: string, startedAt: string, argv: string[] }} record
  */
 export function writeRecord(registry, record) {
   mkdirSync(registry, { recursive: true });
@@ -250,7 +251,7 @@ export function freePort() {
 }
 
 /**
- * @param {{ root: string, cwd: string, port?: number, fixtures?: boolean, registries: string[], detached?: boolean, env?: NodeJS.ProcessEnv, stdio?: import('node:child_process').StdioOptions, timeoutMs?: number }} options
+ * @param {{ root: string, cwd: string, port?: number, fixtures?: boolean, registries: string[], detached?: boolean, env?: NodeJS.ProcessEnv, stdio?: import('node:child_process').StdioOptions, timeoutMs?: number, startedFrom?: string }} options
  */
 export async function startServer({
   root,
@@ -262,13 +263,14 @@ export async function startServer({
   env = process.env,
   stdio = 'ignore',
   timeoutMs = 30_000,
+  startedFrom = process.cwd(),
 }) {
   const chosen = port ?? (await freePort());
   const args = [SERVE_SCRIPT, '--root', resolve(root), '--port', String(chosen), '--host', '127.0.0.1'];
   if (fixtures) args.push('--fixtures');
   const child = spawn(process.execPath, args, {
     cwd,
-    env: { ...env, [REGISTRY_ENV]: registries.join(delimiter) },
+    env: { ...env, [REGISTRY_ENV]: registries.join(delimiter), [STARTED_FROM_ENV]: startedFrom },
     detached,
     stdio,
     windowsHide: true,
