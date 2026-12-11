@@ -314,12 +314,15 @@ export async function eprimeAlternativesPass(
   input: EprimeAlternativesInput,
   options: EditorialPassOptions = {},
 ): Promise<PassResult> {
-  return withOptionalHeartbeat('eprime-alternatives pass', () => runEprimeAlternativesPass(input, options));
+  return withOptionalHeartbeat('eprime-alternatives pass', (ctx) =>
+    runEprimeAlternativesPass(input, options, ctx?.cancellationSignal),
+  );
 }
 
 async function runEprimeAlternativesPass(
   input: EprimeAlternativesInput,
   options: EditorialPassOptions,
+  signal: AbortSignal | undefined,
 ): Promise<PassResult> {
   const limit = resolveMaxSuggestions(input.maxSuggestions);
 
@@ -332,6 +335,7 @@ async function runEprimeAlternativesPass(
       userContent: buildEprimeRequest(text, input.eprimeFindings, limit),
       schema: EprimeAlternativesResponse,
       send: options.send,
+      signal,
     });
 
     return {
@@ -496,18 +500,21 @@ export async function editorialPass(
   rubricName: string,
   options: EditorialPassOptions = {},
 ): Promise<PassResult> {
-  return withOptionalHeartbeat(`editorial pass: ${rubricName}`, () => runEditorialPass(file, rubricName, options));
+  return withOptionalHeartbeat(`editorial pass: ${rubricName}`, (ctx) =>
+    runEditorialPass(file, rubricName, options, ctx?.cancellationSignal),
+  );
 }
 
 async function runEditorialPass(
   file: string,
   rubricName: string,
   options: EditorialPassOptions,
+  signal: AbortSignal | undefined,
 ): Promise<PassResult> {
   const pass = RUBRIC_TO_PASS[rubricName];
   if (!pass) throw new Error(`Unknown rubric "${rubricName}".`);
 
-  if (rubricName === 'ai-tells') return aiTellsPass(file, options);
+  if (rubricName === 'ai-tells') return aiTellsPass(file, options, signal);
 
   const { result, startedAt, durationMs } = await timed('editorialPass', async () => {
     const rubric = await loadRubric(rubricName);
@@ -518,6 +525,7 @@ async function runEditorialPass(
       userContent: withLineNumbers(text),
       schema: ClaimsStructureResponse,
       send: options.send,
+      signal,
     });
 
     return {
@@ -547,7 +555,7 @@ async function runEditorialPass(
   };
 }
 
-async function aiTellsPass(file: string, options: EditorialPassOptions): Promise<PassResult> {
+async function aiTellsPass(file: string, options: EditorialPassOptions, signal: AbortSignal | undefined): Promise<PassResult> {
   const { result, startedAt, durationMs } = await timed('editorialPass', async () => {
     const rubric = await loadRubric('ai-tells');
     const text = await fs.readFile(path.join(SITE_DIR, file), 'utf8');
@@ -557,6 +565,7 @@ async function aiTellsPass(file: string, options: EditorialPassOptions): Promise
       userContent: withLineNumbers(text),
       schema: AiTellsResponse,
       send: options.send,
+      signal,
     });
 
     return { mapped: mapAiTellsResponse(data, file, text), rubric, attempts };

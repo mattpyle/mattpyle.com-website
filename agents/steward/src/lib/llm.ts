@@ -53,13 +53,14 @@ export function stripFences(raw: string): string {
   return trimmed;
 }
 
-export type RubricSend = (messages: Anthropic.MessageParam[]) => Promise<string>;
+export type RubricSend = (messages: Anthropic.MessageParam[], options?: { signal?: AbortSignal }) => Promise<string>;
 
 export interface CallRubricOptions<T> {
   rubric: LoadedRubric;
   userContent: string;
   schema: z.ZodType<T>;
   send?: RubricSend;
+  signal?: AbortSignal;
 }
 
 export interface CallRubricResult<T> {
@@ -79,7 +80,7 @@ export async function callRubric<T>(options: CallRubricOptions<T>): Promise<Call
   let usage: CallRubricResult<T>['usage'];
 
   for (let attempt = 1; attempt <= 2; attempt++) {
-    const raw = await send(messages);
+    const raw = await send(messages, { signal: options.signal });
     let parsedJson: unknown;
     try {
       parsedJson = JSON.parse(stripFences(raw));
@@ -152,7 +153,7 @@ export function fixLogSend(model: string = FIX_LOG_MODEL): FixLogSend {
         { signal: options.signal },
       );
     } catch (err) {
-      throw classifyModelError(err);
+      throw abortReasonOr(err, options.signal);
     }
     const usage = { inputTokens: response.usage.input_tokens, outputTokens: response.usage.output_tokens };
     log.info({ model: response.model, ...usage, stopReason: response.stop_reason }, 'fix log model call complete');
@@ -187,24 +188,38 @@ export function classifyModelError(err: unknown): unknown {
   return err;
 }
 
-function defaultSend(system: string) {
-  return async (messages: Anthropic.MessageParam[]): Promise<string> => {
+function abortReasonOr(err: unknown, signal: AbortSignal | undefined): unknown {
+  if (signal?.aborted) return signal.reason;
+  return classifyModelError(err);
+}
+
+function defaultSend(system: string): RubricSend {
+  return async (messages, options = {}) => {
     if (!process.env.ANTHROPIC_API_KEY) {
-      throw new Error(
+      throw ApplicationFailure.nonRetryable(
         'ANTHROPIC_API_KEY is not set. The editorial pass needs it; set it in agents/steward/.env.',
+        'ModelKeyMissing',
       );
     }
-    const client = new Anthropic();
-    const response = await client.messages
-      .stream({
-        model: LLM_SETTINGS.model,
-        max_tokens: LLM_SETTINGS.maxTokens,
-        thinking: LLM_SETTINGS.thinking,
-        output_config: { effort: LLM_SETTINGS.effort },
-        system,
-        messages,
-      })
-      .finalMessage();
+    const client = new Anthropic({ maxRetries: 0 });
+    let response: Anthropic.Message;
+    try {
+      response = await client.messages
+        .stream(
+          {
+            model: LLM_SETTINGS.model,
+            max_tokens: LLM_SETTINGS.maxTokens,
+            thinking: LLM_SETTINGS.thinking,
+            output_config: { effort: LLM_SETTINGS.effort },
+            system,
+            messages,
+          },
+          { signal: options.signal },
+        )
+        .finalMessage();
+    } catch (err) {
+      throw abortReasonOr(err, options.signal);
+    }
 
     log.info(
       {
@@ -217,14 +232,16 @@ function defaultSend(system: string) {
     );
 
     if (response.stop_reason === 'refusal') {
-      throw new Error(
+      throw ApplicationFailure.nonRetryable(
         `The model refused the review request (stop_reason "refusal", category: ${response.stop_details?.category ?? 'none given'}).`,
+        'ModelRefused',
       );
     }
 
     if (response.stop_reason === 'max_tokens') {
-      throw new Error(
+      throw ApplicationFailure.nonRetryable(
         `The model hit max_tokens (${LLM_SETTINGS.maxTokens}) and the JSON is truncated. Raise LLM_SETTINGS.maxTokens or shorten the post.`,
+        'ModelTruncated',
       );
     }
 
