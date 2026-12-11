@@ -1,31 +1,33 @@
-html[data-appearance='retro'] [data-module='design-system-hero'] .rd-fill,
-html[data-appearance='retro'] [data-module='design-system'] .rd-fill {
-  background-image: none;
-  padding: 0;
-  margin: 0;
-  color: var(--retro-maroon);
-}
+@layer themes {
+  html[data-appearance='retro'] [data-module='design-system-hero'] .rd-fill,
+  html[data-appearance='retro'] [data-module='design-system'] .rd-fill {
+    background-image: none;
+    padding: 0;
+    margin: 0;
+    color: var(--retro-maroon);
+  }
 
-@media (hover: hover) {
-  html[data-appearance='retro'] [data-module='design-system-hero'] .rd-fill:hover,
-  html[data-appearance='retro'] [data-module='design-system'] .rd-fill:hover {
+  @media (hover: hover) {
+    html[data-appearance='retro'] [data-module='design-system-hero'] .rd-fill:hover,
+    html[data-appearance='retro'] [data-module='design-system'] .rd-fill:hover {
+      background-size: 0 0;
+      color: var(--retro-maroon);
+    }
+  }
+
+  html[data-appearance='retro'] [data-module='design-system-hero'] .rd-fill:active,
+  html[data-appearance='retro'] [data-module='design-system'] .rd-fill:active {
     background-size: 0 0;
     color: var(--retro-maroon);
   }
-}
 
-html[data-appearance='retro'] [data-module='design-system-hero'] .rd-fill:active,
-html[data-appearance='retro'] [data-module='design-system'] .rd-fill:active {
-  background-size: 0 0;
-  color: var(--retro-maroon);
-}
-
-html[data-appearance='retro'] [data-module='design-system-hero'] .hero-statement {
-  font-family: var(--retro-font-body);
-  font-style: italic;
-  font-size: 21px;
-  letter-spacing: normal;
-  color: var(--retro-ink);
+  html[data-appearance='retro'] [data-module='design-system-hero'] .hero-statement {
+    font-family: var(--retro-font-body);
+    font-style: italic;
+    font-size: 21px;
+    letter-spacing: normal;
+    color: var(--retro-ink);
+  }
 }
 
 html[data-appearance='retro'] [data-module='design-system-hero'] .ds-toc a {

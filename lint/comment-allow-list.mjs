@@ -1,13 +1,6 @@
 export const HAZARDS = [
-  "hazard: every base rule below carries html:not([data-appearance='retro']) so retro wins by structure, not by specificity.",
-  'hazard: this guard sits in :where() because components override this default; the full guard outranks a one-class component rule.',
-  'hazard: the type and colour rules below put the retro guard in :where(); the layout rules take none, because retro shares the layout.',
-  'hazard: this rule is unlayered, so it must never set margin-top or margin-inline; EntryBody.astro sets them in @layer components.',
-  'hazard: this layered rule loses to the unlayered article .hero rule; never set max-width, margin-bottom or font here.',
   'hazard: this sentence restates decidePublish in agents/steward/src/lib/scorecard-aggregate.ts; change both.',
-  "hazard: this selector's weight is set against the retro rules in retro.css; adding or removing a class flips which one wins.",
   'hazard: keep the full guard; the .prose overlay in global.css is (0,3,2), and a shorter selector loses to it silently.',
-  'hazard: these rules take two classes to outrank the shared .rd-hero rule; with one class they lose silently.',
   'hazard: add role="status" after the idle text is set, or the load swap is announced.',
   "hazard: reinstate the approval policy here; a starter's config could otherwise leave deep_audit ungated.",
   'hazard: throw a fixed message on a transport failure; the underlying one can carry server text.',

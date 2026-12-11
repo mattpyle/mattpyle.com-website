@@ -7,13 +7,14 @@
 </div>
 
 <style>
-  /* hazard: these rules take two classes to outrank the shared .rd-hero rule; with one class they lose silently. */
-  .scorecard-hero .hero-statement {
-    margin-top: 32px;
-    animation: riseIn .7s ease .12s both;
-  }
+  @layer components {
+    .scorecard-hero .hero-statement {
+      margin-top: 32px;
+      animation: riseIn .7s ease .12s both;
+    }
 
-  @media (max-width: 720px) {
-    .scorecard-hero .hero-statement { margin-top: 24px; }
+    @media (max-width: 720px) {
+      .scorecard-hero .hero-statement { margin-top: 24px; }
+    }
   }
 </style>

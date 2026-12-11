@@ -287,8 +287,6 @@
   }
 }
 
-/* hazard: every base rule below carries html:not([data-appearance='retro']) so retro wins by structure, not by specificity. */
-
 @font-face {
   font-family: 'Bricolage Grotesque';
   font-style: normal;
@@ -377,7 +375,6 @@
     font-family: var(--font-body);
   }
 
-  /* hazard: this guard sits in :where() because components override this default; the full guard outranks a one-class component rule. */
   :where(html:not([data-appearance='retro'])) body.skin-redesign a {
     color: inherit;
     transition: color 240ms ease;
@@ -439,66 +436,67 @@
   .rd-section { padding-inline: var(--shell-gutter-mobile); }
 }
 
-/* hazard: the type and colour rules below put the retro guard in :where(); the layout rules take none, because retro shares the layout. */
-.rd-hero {
-  padding-top: 78px;
-}
+@layer base {
+  .rd-hero {
+    padding-top: 78px;
+  }
 
-.rd-hero h1 {
-  margin: 0;
-  animation: riseIn .7s ease .05s both;
-}
-
-:where(html:not([data-appearance='retro'])) body.skin-redesign .rd-hero h1 {
-  font-family: var(--font-display);
-  font-weight: 700;
-  font-size: clamp(74px, 12vw, 176px);
-  line-height: .92;
-  letter-spacing: -.045em;
-  color: var(--ink);
-}
-
-.rd-hero .hero-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 40px;
-  margin-top: 44px;
-  animation: riseIn .7s ease .12s both;
-}
-
-.rd-hero .hero-statement {
-  margin: 0;
-  max-width: 32ch;
-  line-height: 1.3;
-  text-wrap: pretty;
-}
-
-:where(html:not([data-appearance='retro'])) body.skin-redesign .rd-hero .hero-statement {
-  font-family: var(--font-display);
-  font-weight: 500;
-  font-size: 30px;
-  letter-spacing: -.02em;
-  color: var(--ink-2);
-}
-
-@media (max-width: 720px) {
-  .rd-hero { padding-top: 40px; }
-
-  .rd-hero .hero-row {
-    flex-direction: column;
-    align-items: stretch;
-    gap: 28px;
-    margin-top: 28px;
+  .rd-hero h1 {
+    margin: 0;
+    animation: riseIn .7s ease .05s both;
   }
 
   :where(html:not([data-appearance='retro'])) body.skin-redesign .rd-hero h1 {
-    font-size: 68px;
+    font-family: var(--font-display);
+    font-weight: 700;
+    font-size: clamp(74px, 12vw, 176px);
+    line-height: .92;
+    letter-spacing: -.045em;
+    color: var(--ink);
+  }
+
+  .rd-hero .hero-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 40px;
+    margin-top: 44px;
+    animation: riseIn .7s ease .12s both;
+  }
+
+  .rd-hero .hero-statement {
+    margin: 0;
+    max-width: 32ch;
+    line-height: 1.3;
+    text-wrap: pretty;
   }
 
   :where(html:not([data-appearance='retro'])) body.skin-redesign .rd-hero .hero-statement {
-    font-size: 24px;
+    font-family: var(--font-display);
+    font-weight: 500;
+    font-size: 30px;
+    letter-spacing: -.02em;
+    color: var(--ink-2);
+  }
+
+  @media (max-width: 720px) {
+    .rd-hero { padding-top: 40px; }
+
+    .rd-hero .hero-row {
+      flex-direction: column;
+      align-items: stretch;
+      gap: 28px;
+      margin-top: 28px;
+    }
+
+    :where(html:not([data-appearance='retro'])) body.skin-redesign .rd-hero h1 {
+      font-size: 68px;
+    }
+
+    :where(html:not([data-appearance='retro'])) body.skin-redesign .rd-hero .hero-statement {
+      font-size: 24px;
+    }
   }
 }
 
@@ -509,36 +507,38 @@ html:not([data-appearance='retro']) body.skin-redesign .skip-link {
   color: var(--paper);
 }
 
-.rd-fill {
-  --fill: var(--agents);
-  white-space: nowrap;
-  display: inline-block;
-  padding: 0 0 .16em;
-  margin: 0 0 -.16em;
-  background-image: linear-gradient(var(--fill), var(--fill));
-  background-repeat: no-repeat;
-  background-position: 0 100%;
-  background-size: 100% .07em;
-  transition:
-    background-size 420ms cubic-bezier(.2, .8, .2, 1),
-    color 380ms ease;
-}
+@layer base {
+  .rd-fill {
+    --fill: var(--agents);
+    white-space: nowrap;
+    display: inline-block;
+    padding: 0 0 .16em;
+    margin: 0 0 -.16em;
+    background-image: linear-gradient(var(--fill), var(--fill));
+    background-repeat: no-repeat;
+    background-position: 0 100%;
+    background-size: 100% .07em;
+    transition:
+      background-size 420ms cubic-bezier(.2, .8, .2, 1),
+      color 380ms ease;
+  }
 
-.rd-fill--writing   { --fill: var(--writing); }
-.rd-fill--projects  { --fill: var(--projects); }
-.rd-fill--changelog { --fill: var(--changelog); }
-.rd-fill--ink       { --fill: var(--ink); }
+  .rd-fill--writing   { --fill: var(--writing); }
+  .rd-fill--projects  { --fill: var(--projects); }
+  .rd-fill--changelog { --fill: var(--changelog); }
+  .rd-fill--ink       { --fill: var(--ink); }
 
-@media (hover: hover) {
-  .rd-fill:hover {
+  @media (hover: hover) {
+    .rd-fill:hover {
+      background-size: 100% 100%;
+      color: var(--paper);
+    }
+  }
+
+  .rd-fill:active {
     background-size: 100% 100%;
     color: var(--paper);
   }
-}
-
-.rd-fill:active {
-  background-size: 100% 100%;
-  color: var(--paper);
 }
 
 html:not([data-appearance='retro']) body.skin-redesign .prose {
@@ -708,29 +708,30 @@ html:not([data-appearance='retro']) body.skin-redesign .prose thead th {
   }
 }
 
-[data-module="article"] .hero {
-  max-width: 68ch;
-  margin-bottom: 0;
-  /* hazard: this rule is unlayered, so it must never set margin-top or margin-inline; EntryBody.astro sets them in @layer components. */
-  font-family: var(--font-serif);
-  font-size: 17.5px;
-}
+@layer base {
+  [data-module="article"] .hero {
+    max-width: 68ch;
+    margin-bottom: 0;
+    font-family: var(--font-serif);
+    font-size: 17.5px;
+  }
 
-[data-module="article"] .hero img {
-  display: block;
-  width: 100%;
-  height: auto;
-  border: 1px solid var(--rule);
-  border-radius: var(--radius);
-}
+  [data-module="article"] .hero img {
+    display: block;
+    width: 100%;
+    height: auto;
+    border: 1px solid var(--rule);
+    border-radius: var(--radius);
+  }
 
-html:not([data-appearance='retro']) body.skin-redesign [data-module="article"] .hero {
-  font-family: var(--font-body);
-  font-size: 20px;
-}
-
-@media (max-width: 720px) {
   html:not([data-appearance='retro']) body.skin-redesign [data-module="article"] .hero {
-    font-size: 18px;
+    font-family: var(--font-body);
+    font-size: 20px;
+  }
+
+  @media (max-width: 720px) {
+    html:not([data-appearance='retro']) body.skin-redesign [data-module="article"] .hero {
+      font-size: 18px;
+    }
   }
 }

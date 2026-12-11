@@ -413,10 +413,11 @@ const GUARANTEES = [
     color: var(--ink-2);
   }
 
-  /* hazard: this selector's weight is set against the retro rules in retro.css; adding or removing a class flips which one wins. */
-  a[href] { color: var(--agents); }
-  @media (hover: hover) {
-    a:hover { color: var(--agents-hover); }
+  @layer components {
+    a[href] { color: var(--agents); }
+    @media (hover: hover) {
+      a:hover { color: var(--agents-hover); }
+    }
   }
 
   .lead a,
