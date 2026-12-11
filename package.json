@@ -57,7 +57,7 @@
     "@mattpyle/steward": "*",
     "@modelcontextprotocol/server": "2.4.0",
     "@temporalio/client": "1.28.0",
-    "@vercel/functions": "^3.12.1",
+    "@vercel/functions": "^4.0.0",
     "@vercel/speed-insights": "^2.1.1",
     "astro": "^7.5.0",
     "satteri": "^0.11.7",
