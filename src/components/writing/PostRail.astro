@@ -113,7 +113,6 @@ const contents = headings.filter(heading => heading.depth === 2);
 
   const rails = new Set<HTMLElement>();
 
-  // hazard: .is-pinned must not change the rail's height; this test measures the height before pinning.
   function updateRailPin() {
     rails.forEach(rail => {
       if (!rail.isConnected) {
@@ -127,13 +126,12 @@ const contents = headings.filter(heading => heading.depth === 2);
   window.addEventListener('resize', updateRailPin);
 
   function initializePostRail() {
-    document.querySelectorAll<HTMLElement>('.post-rail').forEach(rail => rails.add(rail));
-    updateRailPin();
-
     document.querySelectorAll<HTMLDetailsElement>('[data-rail-details]').forEach(details => {
-      // hazard: open the details on wide screens; it is what shows the list where ::details-content is unsupported.
       if (window.matchMedia('(min-width: 901px)').matches) details.open = true;
     });
+
+    document.querySelectorAll<HTMLElement>('.post-rail').forEach(rail => rails.add(rail));
+    updateRailPin();
 
     document.querySelectorAll<HTMLButtonElement>('[data-rail-copy]').forEach(button => {
       const statusId = button.getAttribute('aria-describedby');

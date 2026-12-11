@@ -63,7 +63,7 @@ const markdownUrl = markdownSiblingFor('/') ?? undefined;
   .guestbook-section {
     max-width: var(--width-shell);
     margin: 0 auto;
-    padding: 8px var(--gutter) 56px;
+    padding: 8px var(--gutter) 0;
   }
 
   .guestbook-column {
@@ -75,7 +75,7 @@ const markdownUrl = markdownSiblingFor('/') ?? undefined;
   }
 
   @media (max-width: 600px) {
-    .guestbook-section { padding: 8px var(--gutter-mobile) 40px; }
+    .guestbook-section { padding: 8px var(--gutter-mobile) 0; }
     .guestbook-column { gap: 24px; }
   }
 </style>
