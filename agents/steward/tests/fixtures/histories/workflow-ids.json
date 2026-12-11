@@ -1,4 +1,5 @@
 {
+  "audit-site-sdk-1-28.bin": "audit-sdk-1-28-deep",
   "finding-approved-before-verdict-measure.bin": "finding/mattpyle-com/agent-readiness-verdict-measure-fixture--llms-txt",
   "finding-await-fix-pr-pending-pre.bin": "finding/mattpyle-com/fixture-await-fix-pr--page",
   "finding-child-attempt-preview.bin": "finding/mattpyle-com/fixture-child-preview--page",
@@ -33,6 +34,7 @@
   "finding-request-fix-waiting-fix-pre.bin": "finding/mattpyle-com/fixture-request-fix-waiting--page",
   "finding-resolved-action.bin": "finding/mattpyle-com/content-every-call-spends-requests-claim--steward",
   "finding-returned-failed-pre.bin": "finding/mattpyle-com/content-perfect-score-labelled-fail--scorecard",
+  "finding-sdk-1-28.bin": "finding/mattpyle-com/synthetic-mp-950",
   "finding-settings-at-use.bin": "finding/mattpyle-com/opportunity-settings-at-use-fixture--steward",
   "finding-settings-parked.bin": "finding/mattpyle-com/gate-park-fixture-settings-parked",
   "finding-slot-widen-crossing.bin": "finding/mattpyle-com/widen-crossing-fixture",

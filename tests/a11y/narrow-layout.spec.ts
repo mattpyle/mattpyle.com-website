@@ -1,5 +1,6 @@
 import { test, expect, type Locator, type Page } from '@playwright/test';
-import { PAGE_TITLE } from '../../src/data/audit-copy.mjs';
+import { FORM, PAGE_TITLE } from '../../src/data/audit-copy.mjs';
+import { AGED_ORIGIN } from '../../src/lib/audit-fixture.mjs';
 import { FILL_MAX_CHARS } from '../../src/lib/title-fill.mjs';
 import { expectNoOverflowPastLayoutWidth } from './helpers/overflow';
 import { WRITING_ENTRY } from './helpers/pages';
@@ -7,6 +8,7 @@ import { installPageLoadCounter, gotoSettled } from './helpers/settle';
 
 const APPEARANCES = ['modern', 'retro'] as const;
 const LONG_TOKEN = 'x'.repeat(60);
+const RERUN_PATH = `/audit/?url=${encodeURIComponent(AGED_ORIGIN)}`;
 
 test.use({ viewport: { width: 320, height: 720 } });
 
@@ -25,6 +27,30 @@ async function open(page: Page, path: string, appearance: (typeof APPEARANCES)[n
   const html = page.locator('html');
   if (appearance === 'retro') await expect(html).toHaveAttribute('data-appearance', 'retro');
   else await expect(html).not.toHaveAttribute('data-appearance', 'retro');
+}
+
+async function openWithSubmitHeld(page: Page, path: string, appearance: (typeof APPEARANCES)[number]): Promise<Locator> {
+  await page.route('**/audit/**', route => (route.request().method() === 'POST' ? route.abort() : route.continue()));
+  await open(page, path, appearance);
+  await page.evaluate(() => window.addEventListener('submit', event => event.preventDefault()));
+  const form = page.locator('form[data-audit-form]');
+  await expect(form).toHaveCount(1);
+  return form;
+}
+
+function layoutBoxesWithoutOwnTransform(form: Locator) {
+  return form.evaluate(element => {
+    const parts: [string, Element | null][] = [
+      ['form', element],
+      ['button', element.querySelector('[data-audit-submit]')],
+      ['field', element.querySelector('input[name="url"]:not([type="hidden"])')],
+    ];
+    return parts.filter(([, part]) => part).map(([name, part]) => {
+      const { x, y, width: w, height: h } = part!.getBoundingClientRect();
+      const { e: tx, f: ty } = new DOMMatrix(getComputedStyle(part!).transform);
+      return { name, x: x - tx, y: y - ty, w, h, tx, ty };
+    });
+  });
 }
 
 async function shortenAllText(page: Page): Promise<void> {
@@ -176,6 +202,54 @@ for (const appearance of APPEARANCES) {
     await expectNoOverflowPastLayoutWidth(page, `"${PAGE_TITLE}" in the /audit h1`);
   });
 
+  for (const width of [320, 390, 1280]) {
+    for (const path of ['/audit/', RERUN_PATH]) {
+      test(`${path} (${appearance}): at ${width}px the audit form, its button and its field keep their boxes when the running status appears`, async ({ page }) => {
+        await page.setViewportSize({ width, height: 720 });
+        const form = await openWithSubmitHeld(page, path, appearance);
+        const field = form.locator('input[name="url"]:not([type="hidden"])');
+        if (await field.count()) await field.fill('example.com');
+        const idle = await layoutBoxesWithoutOwnTransform(form);
+        await form.locator('[data-audit-submit]').click();
+        await expect(form.locator('[data-audit-status]')).toHaveText(FORM.runningStatus);
+        const running = await layoutBoxesWithoutOwnTransform(form);
+        expect(running.map(box => box.name)).toEqual(idle.map(box => box.name));
+        const moved = idle.flatMap((before, index) => (['x', 'y', 'w', 'h'] as const)
+          .filter(key => Math.abs(running[index][key] - before[key]) > 0.5)
+          .map(key => `${before.name} ${key} ${before[key].toFixed(1)} to ${running[index][key].toFixed(1)}`));
+        expect(moved, 'the running status moves the form the visitor just clicked').toEqual([]);
+        const pressed = running.find(box => box.name === 'button')!;
+        if (appearance === 'retro') expect([pressed.tx, pressed.ty], 'the retro running button lost its pressed look, so the subtraction hides nothing').toEqual([1, 1]);
+        else expect([pressed.tx, pressed.ty]).toEqual([0, 0]);
+      });
+    }
+  }
+
+  for (const width of [320, 390]) {
+    test(`${RERUN_PATH} (${appearance}): at ${width}px the running status runs past the rerun form only into empty room`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 720 });
+      const form = await openWithSubmitHeld(page, RERUN_PATH, appearance);
+      await form.locator('[data-audit-submit]').click();
+      await expect(form.locator('[data-audit-status]')).toHaveText(FORM.runningStatus);
+      const clashes = await form.evaluate(element => {
+        const line = element.closest('.run-line')!;
+        const range = document.createRange();
+        range.selectNodeContents(element.querySelector('[data-audit-status]')!);
+        const text = range.getBoundingClientRect();
+        const found: string[] = [];
+        if (text.right > line.getBoundingClientRect().right + 0.5) found.push(`the status ends ${(text.right - line.getBoundingClientRect().right).toFixed(1)}px past .run-line`);
+        for (const sibling of [...line.children].filter(child => child !== element)) {
+          const box = sibling.getBoundingClientRect();
+          const meets = text.left < box.right && text.right > box.left && text.top < box.bottom && text.bottom > box.top;
+          if (meets) found.push(`the status meets .${[...sibling.classList].filter(name => !name.startsWith('astro-')).join('.')}`);
+        }
+        return found;
+      });
+      expect(clashes, 'the one-line status overflows its form into something').toEqual([]);
+      await expectNoOverflowPastLayoutWidth(page, 'the running status on the rerun form');
+    });
+  }
+
   test(`/writing (${appearance}): at 320px a long token in a list title wraps inside the title box`, async ({ page }) => {
     await open(page, '/writing', appearance);
     await shortenAllText(page);
@@ -205,6 +279,29 @@ for (const appearance of APPEARANCES) {
       expect(await page.locator('table.hour-table tbody tr').count(), 'no hour rows to measure').toBeGreaterThan(0);
       await write(page.locator('table.hour-table tbody td.c-num'), '888,888');
       expect(await textPastItsCell(page, 'table.hour-table'), 'hour-table text leaves its box on /activity').toEqual([]);
+    });
+
+    test(`/activity (${appearance}): at ${width}px each hour label in the chart sits centred under its own bar`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 720 });
+      await open(page, '/activity', appearance);
+      const offsets = await page.locator('main').evaluate(main => {
+        const bars = [...main.querySelectorAll('ul.chart .chart-bar')];
+        const ticks = [...main.querySelectorAll('.ticks .tick')];
+        if (bars.length !== 24 || ticks.length !== 24) return null;
+        return ticks.flatMap((tick, hour) => {
+          const label = tick.textContent!.trim();
+          if (!label) return [];
+          const range = document.createRange();
+          range.selectNodeContents(tick);
+          const text = range.getBoundingClientRect();
+          const bar = bars[hour].getBoundingClientRect();
+          return [{ label, off: Math.abs(text.left + text.width / 2 - (bar.left + bar.width / 2)) }];
+        });
+      });
+      expect(offsets, 'the chart does not hold 24 bars and 24 ticks').not.toBeNull();
+      expect(offsets!.length, 'no labelled tick to measure').toBeGreaterThan(0);
+      const drifted = offsets!.filter(({ off }) => off > 0.5).map(({ label, off }) => `"${label}" ${off.toFixed(2)}px off its bar`);
+      expect(drifted, 'an hour label sits off the bar it names').toEqual([]);
     });
   }
 

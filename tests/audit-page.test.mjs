@@ -125,15 +125,15 @@ test('a submit sets the label, the disabled attribute, data-running and the live
   assert.equal(form.button.textContent, FORM.running);
   assert.equal(form.button.disabled, true);
   assert.equal(form.button.dataset.running, 'true');
-  assert.equal(form.status.textContent, 'Auditing https://www.mattpyle.com. This takes a few seconds.');
+  assert.equal(form.status.textContent, 'Auditing. A few seconds.');
 });
 
-test('the live region names what the form is about to send, not what the page was rendered with', () => {
-  const rerun = fakeForm({ value: 'https://example.org', label: REPORT.rerun });
+test('the live region writes one fixed status whatever the field holds, so its length has a bound', () => {
+  const rerun = fakeForm({ value: `https://${'a'.repeat(240)}.example.org`, label: REPORT.rerun });
   wireRunningState(rerun, { addEventListener() {} });
   rerun.fire('submit');
 
-  assert.equal(rerun.status.textContent, FORM.runningStatus('https://example.org'));
+  assert.equal(rerun.status.textContent, FORM.runningStatus);
   assert.equal(rerun.button.textContent, FORM.running);
   assert.equal(rerun.button.dataset.running, 'true');
 });
@@ -155,6 +155,20 @@ test('coming back to a restored page puts the form back to idle', () => {
   restore({ persisted: false });
   assert.equal(form.button.disabled, true);
   assert.equal(form.button.dataset.running, 'true');
+});
+
+test('a submit holds the button at its idle width, and coming back releases it', () => {
+  const form = fakeForm({ value: 'https://example.org' });
+  form.button.style = { width: '' };
+  form.button.getBoundingClientRect = () => ({ width: 144.5 });
+  let restore;
+  wireRunningState(form, { addEventListener: (_type, handler) => (restore = handler) });
+
+  form.fire('submit');
+  assert.equal(form.button.style.width, '144.5px', 'the shorter running label would narrow the button the visitor just clicked');
+
+  restore({ persisted: true });
+  assert.equal(form.button.style.width, '');
 });
 
 test('a form with no live region is left alone rather than half-wired', () => {
@@ -529,7 +543,7 @@ test('every string the page says in its own voice is the inventory’s, verbatim
   assert.equal(FORM.placeholder, 'example.com');
   assert.equal(FORM.button, 'Run the audit');
   assert.equal(FORM.running, 'Running…');
-  assert.equal(FORM.runningStatus('https://example.com'), 'Auditing https://example.com. This takes a few seconds.');
+  assert.equal(FORM.runningStatus, 'Auditing. A few seconds.');
   assert.equal(FORM.note, 'About a dozen requests to the site, obeying its robots.txt.');
   assert.equal(FORM.noteLink, 'What one audit does');
 
