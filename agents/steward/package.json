@@ -28,7 +28,7 @@
     "lint": "stylelint \"**/*.css\" && node ../../lint/check-stylelint-suppressions.mjs \"**/*.css\" && eslint --config eslint.config.mjs --max-warnings 0 ."
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "1.17.0",
+    "@anthropic-ai/sdk": "1.20.0",
     "@axe-core/cli": "4.14.1",
     "@modelcontextprotocol/sdk": "1.32.2",
     "@temporalio/activity": "1.28.0",

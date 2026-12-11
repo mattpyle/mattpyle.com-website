@@ -267,6 +267,18 @@ test('a refused request is non-retryable; a rate limit, an overload and a 5xx ar
   assert.equal(classifyModelError(other), other);
 });
 
+test('a dropped connection and a timed-out one are retryable with no status', () => {
+  const dropped = new Anthropic.APIConnectionError({ cause: new TypeError('terminated') });
+  const idle = new Anthropic.APIConnectionTimeoutError({ message: 'Received no data from the stream for 300s (streamIdleTimeout)' });
+  for (const err of [dropped, idle]) {
+    const failure = classifyModelError(err);
+    assert.ok(failure instanceof ApplicationFailure, err.constructor.name);
+    assert.equal(failure.type, 'ModelUnavailable', err.constructor.name);
+    assert.equal(failure.nonRetryable, false, err.constructor.name);
+    assert.deepEqual(failure.details, [{ status: null }], err.constructor.name);
+  }
+});
+
 const TODAY = '2026-11-27T09:00:00Z';
 
 test('an accepted draft: the reviewer reads the sources, the facts as true and the writer fields, not the writer conversation', async () => {
