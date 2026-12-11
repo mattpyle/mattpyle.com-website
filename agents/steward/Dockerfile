@@ -166,14 +166,20 @@ ENV STEWARD_WORKFLOW_BUNDLES=prebuilt
 
 # `dumb-init` as PID 1, doing two jobs that both failed silently without it.
 #
-# **Signals.** Without an init, SIGTERM lands on `npm`, which does not forward
-# it, so the worker never drains and every redeploy looks to Temporal like a
-# worker that vanished mid-activity.
+# **Signals.** `--single-child` sends SIGTERM to `node` alone, and `node` is the
+# worker itself, so it drains each activity it holds within its grace time. No
+# `npm` and no `tsx` command-line parent sits between them: on SIGTERM the `tsx`
+# parent kills its child with SIGKILL when the child does not answer within
+# 30 ms (`relaySignals` in `tsx`'s `cli.mjs`), and the activity in flight is
+# lost. The default group mode would also send SIGTERM to the axe, chromedriver
+# and fixer processes the worker starts in its own process group, and fail them
+# before the grace time begins.
 #
 # **Reaping, which is the one that actually bit.** Chrome forks renderer and
 # crashpad processes, and Lighthouse and axe each launch a browser per page.
 # When those children are orphaned they are reparented to PID 1, and PID 1 has
-# to `wait()` on them or they stay as zombies forever. `npm` never does. The
+# to `wait()` on them or they stay as zombies forever. `node` never does.
+# `dumb-init` reaps every orphan in single-child mode too. The
 # first hosted deploy reached **773 zombies** in about two hours of auditing —
 # 595 `chromium`, 140 `chrome_crashpad`, 36 `chromedriver` — and once the
 # process table was that full, new chromedriver launches were killed on spawn.
@@ -184,8 +190,10 @@ ENV STEWARD_WORKFLOW_BUNDLES=prebuilt
 #
 # **DO NOT SET A START COMMAND ON THE HOST.** Railway's `deploy.startCommand`,
 # and the equivalent on any other platform, replaces this ENTRYPOINT and makes
-# `npm` PID 1 again — which reintroduces both failures with no error and no log
-# line saying so. The Railway service deliberately carries no start command for
-# exactly this reason. The CMD below is the start command.
-ENTRYPOINT ["dumb-init", "--"]
-CMD ["npm", "run", "worker:hosted", "--workspace", "@mattpyle/steward"]
+# the start command PID 1, with nothing to reap — which reintroduces the zombies
+# with no error and no log line saying so. The Railway service deliberately
+# carries no start command for exactly this reason. The CMD below is the start
+# command, and `tests/lib/dockerfile-start.test.ts` holds its shape.
+WORKDIR /app/agents/steward
+ENTRYPOINT ["dumb-init", "--single-child", "--"]
+CMD ["node", "--import", "tsx", "src/worker-hosted.ts"]

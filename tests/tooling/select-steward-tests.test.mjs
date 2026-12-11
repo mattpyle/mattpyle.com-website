@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import {
   CHROME,
   DOCKERFILE,
+  DOCKERFILE_START,
   FIXTURES_README,
   FIXTURES_README_READERS,
   FULL_GLOB,
@@ -135,11 +136,11 @@ test('the fixtures README alone selects the tests that read it, and beside anoth
   assert.equal(pick(FIXTURES_README, `${S}/src/lib/findings.ts`).mode, 'all');
 });
 
-test('the Dockerfile runs the real-Chrome test, and .dockerignore and console.cmd run nothing', () => {
-  assert.deepEqual(files(DOCKERFILE), [CHROME]);
-  assert.ok(fs.existsSync(path.join(repo, S, CHROME)), `${CHROME} exists`);
+test('the Dockerfile runs the real-Chrome test and the start command test, and .dockerignore and console.cmd run nothing', () => {
+  assert.deepEqual(files(DOCKERFILE), [CHROME, DOCKERFILE_START].sort());
+  for (const test of [CHROME, DOCKERFILE_START]) assert.ok(fs.existsSync(path.join(repo, S, test)), `${test} exists`);
   for (const changed of UNTESTED_FILES) assert.equal(pick(changed).mode, 'none', changed);
-  assert.deepEqual(files(DOCKERFILE, 'src/data/scorecard-runs.json'), [CHROME, ...readersOf('src/data/')].sort());
+  assert.deepEqual(files(DOCKERFILE, 'src/data/scorecard-runs.json'), [CHROME, DOCKERFILE_START, ...readersOf('src/data/')].sort());
 });
 
 test('the command line prints the glob, a list or an empty line, and reads standard input', () => {
@@ -148,5 +149,5 @@ test('the command line prints the glob, a list or an empty line, and reads stand
   assert.equal(run(`${S}/README.md\r\nsrc/pages/index.astro\r\n`), '\n');
   assert.equal(run('', '--event', 'push', 'src/data/scorecard-runs.json'), `${FULL_GLOB}\n`);
   assert.equal(run('src/data/scorecard-runs.json\n'), `${readersOf('src/data/').join(' ')}\n`);
-  assert.equal(run('', DOCKERFILE), `${CHROME}\n`);
+  assert.equal(run('', DOCKERFILE), `${[CHROME, DOCKERFILE_START].sort().join(' ')}\n`);
 });
