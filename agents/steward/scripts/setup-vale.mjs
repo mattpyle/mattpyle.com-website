@@ -6,12 +6,10 @@ import os from 'node:os';
 import path from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { execFile } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
+import { VALE_BIN_DIR, VALE_VERSION, valeBinaryPath } from './vale-pin.mjs';
 
 const execFileAsync = promisify(execFile);
-
-export const VALE_VERSION = '3.15.1';
 
 const ASSETS = {
   'win32-x64': {
@@ -35,13 +33,6 @@ const ASSETS = {
     sha256: '968c6d8bf2052bc97aa24274234cc466dbcc249b55ace33dd382c2cdfa93b08c',
   },
 };
-
-const STEWARD_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const BIN_DIR = path.join(STEWARD_DIR, 'bin');
-
-export function valeBinaryPath() {
-  return path.join(BIN_DIR, process.platform === 'win32' ? 'vale.exe' : 'vale');
-}
 
 function assetForCurrentPlatform() {
   const key = `${process.platform}-${process.arch}`;
@@ -88,7 +79,7 @@ async function main() {
   const asset = assetForCurrentPlatform();
   const url = `https://github.com/vale-cli/vale/releases/download/v${VALE_VERSION}/${asset.file}`;
 
-  await fs.mkdir(BIN_DIR, { recursive: true });
+  await fs.mkdir(VALE_BIN_DIR, { recursive: true });
   const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'steward-vale-'));
   const archive = path.join(tmpDir, asset.file);
 
@@ -107,8 +98,7 @@ async function main() {
 
     await extract(archive, tmpDir);
 
-    const binName = process.platform === 'win32' ? 'vale.exe' : 'vale';
-    const extracted = path.join(tmpDir, binName);
+    const extracted = valeBinaryPath(tmpDir);
     await fs.copyFile(extracted, valeBinaryPath());
     if (process.platform !== 'win32') await fs.chmod(valeBinaryPath(), 0o755);
 

@@ -14,6 +14,8 @@ import {
 import { APP_ID_ENV, APP_KEY_ENV } from './lib/github.js';
 import { assertLighthouseMatchesLock } from './lib/install-state.js';
 import { log } from './lib/logger.js';
+import { currentValeProblem } from './lib/vale-check.js';
+import { VALE_VERSION } from '../scripts/vale-pin.mjs';
 import { installTemporalRuntime, sdkMetricsState } from './lib/temporal-logger.js';
 
 const workflowsPath = fileURLToPath(new URL('./workflows/index.ts', import.meta.url));
@@ -34,6 +36,12 @@ function warnIfNoGitHubApp(): void {
 
 async function main() {
   const lighthouse = assertLighthouseMatchesLock(REPO_ROOT);
+  const valeProblem = currentValeProblem();
+  if (valeProblem) {
+    console.error(`\n  ${valeProblem}\n`);
+    process.exitCode = 1;
+    return;
+  }
   warnIfNoGitHubApp();
   installTemporalRuntime('local');
   const connection = await NativeConnection.connect(temporalConnectionOptions());
@@ -46,6 +54,7 @@ async function main() {
     {
       queues: LOCAL_WORKER_QUEUES,
       lighthouse,
+      vale: VALE_VERSION,
       namespace: NAMESPACE,
       address: TEMPORAL_ADDRESS,
       service: IS_TEMPORAL_CLOUD ? 'temporal-cloud' : 'local-dev-server',

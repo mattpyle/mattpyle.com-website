@@ -2,6 +2,7 @@ import path from 'node:path';
 import { execFile, spawn } from 'node:child_process';
 import { promisify } from 'node:util';
 import { REPO_ROOT, STEWARD_DIR } from '../config.js';
+import { valeBinaryPath } from '../../scripts/vale-pin.mjs';
 
 const execFileAsync = promisify(execFile);
 
@@ -94,7 +95,7 @@ export function tsxCommand(scriptRelPath: string): { binary: string; args: strin
 }
 
 export function valeBinary(): string {
-  return path.join(STEWARD_DIR, 'bin', process.platform === 'win32' ? 'vale.exe' : 'vale');
+  return valeBinaryPath();
 }
 
 export function valeConfigDir(): string {
