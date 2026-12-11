@@ -6,7 +6,6 @@ export const HAZARDS = [
   'hazard: the type and colour rules below put the retro guard in :where(); the layout rules take none, because retro shares the layout.',
   'hazard: this rule is unlayered, so it must never set margin-top or margin-inline; EntryBody.astro sets them in @layer components.',
   'hazard: this layered rule loses to the unlayered article .hero rule; never set max-width, margin-bottom or font here.',
-  'hazard: keep the first column fixed; max-content misaligns the descriptions from card to card.',
   'hazard: this sentence restates decidePublish in agents/steward/src/lib/scorecard-aggregate.ts; change both.',
   "hazard: add no bottom padding; SiteFooter's top margin is the gap, and padding here doubles it.",
   "hazard: .is-pinned must not change the rail's height; this test measures the height before pinning.",
