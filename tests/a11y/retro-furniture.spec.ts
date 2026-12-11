@@ -102,6 +102,22 @@ test('a signature prepends the entry, badges it as just added, and states where 
   await expect(confirm).toHaveAttribute('aria-live', 'polite');
 });
 
+test('at 390px a signature lands below the form, so the form does not move under the pointer', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await gotoRetroHome(page);
+
+  const form = page.locator('[data-gb-form]');
+  const offsetOf = () => form.evaluate(el => el.getBoundingClientRect().top + window.scrollY);
+  const before = await offsetOf();
+
+  await page.locator('[data-gb-name]').fill('A keyboard');
+  await page.locator('[data-gb-message]').fill('Signed from the a11y suite, with a message long enough to wrap onto more than one line.');
+  await page.locator('[data-gb-submit]').click();
+  await expect(page.locator('[data-module="guestbook"] .gb-entry')).toHaveCount(6);
+
+  expect(await offsetOf(), 'the new entry was prepended above the form and pushed it down').toBe(before);
+});
+
 test('a stored agent entry renders with the provenance badge and the tool name', async ({ page }) => {
   await page.addInitScript(() => {
     try {

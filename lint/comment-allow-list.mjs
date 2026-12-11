@@ -26,7 +26,6 @@ export const HAZARDS = [
   "hazard: keep these h2s outside the .prose divs; inside one, retro's .prose h2 rule styles them twice.",
   'hazard: scripts/lib/html-to-markdown.mjs selects this class to build the .md twins; rename both.',
   'hazard: keep this over-length check; sign_guestbook clamps to MESSAGE_MAX too, so the form refuses what the tool would cut.',
-  'hazard: keep the form above the entries; a new entry is prepended, and above the form it would move the form.',
   'hazard: add role="status" after the idle text is set, or the load swap is announced.',
   "hazard: reinstate the approval policy here; a starter's config could otherwise leave deep_audit ungated.",
   'hazard: throw a fixed message on a transport failure; the underlying one can carry server text.',
