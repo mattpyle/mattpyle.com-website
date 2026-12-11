@@ -15,11 +15,12 @@ import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 import { promisify } from 'node:util';
 
 import { checkCheckout } from '../check-install.mjs';
-import { isAlive, liveness, readRecords, recordStatus } from './preview-servers.mjs';
+import { isAlive, liveness, readRecords, recordStatus, startTicksOf } from './preview-servers.mjs';
 
 export const LOCK_WAIT_MS = 30 * 60_000;
 export const LOCK_POLL_MS = 500;
 export const LOCK_ORPHAN_MS = 60_000;
+export const LOCK_FULL_CHECK_MS = 15_000;
 
 /**
  * @param {string} cwd
@@ -92,9 +93,17 @@ export function currentBuild(dir) {
 function writeJsonAtomically(file, value) {
   const temporary = `${file}.tmp-${process.pid}`;
   writeFileSync(temporary, `${JSON.stringify(value, null, 2)}\n`);
+  renameWithRetry(temporary, file);
+}
+
+/**
+ * @param {string} from
+ * @param {string} to
+ */
+function renameWithRetry(from, to) {
   for (let attempt = 0; ; attempt++) {
     try {
-      renameSync(temporary, file);
+      renameSync(from, to);
       return;
     } catch (error) {
       if (attempt >= 20) throw error;
@@ -103,9 +112,28 @@ function writeJsonAtomically(file, value) {
   }
 }
 
+const BUSY_CODES = new Set(['EEXIST', 'EPERM']);
+
+/**
+ * @param {unknown} error
+ */
+function isBusy(error) {
+  return BUSY_CODES.has(/** @type {NodeJS.ErrnoException} */ (error).code ?? '');
+}
+
+const OWN_START = startTicksOf(process.pid);
+
+/**
+ * @param {number} pid
+ * @param {string | null} start
+ */
+function holder(pid, start) {
+  return { pid, since: new Date().toISOString(), ...(start ? { start } : {}) };
+}
+
 /**
  * @param {string} file
- * @returns {{ text: string, owner: { pid: number, since: string, child?: { pid: number, since: string } } | null } | null}
+ * @returns {{ text: string, owner: { pid: number, since: string, start?: string, child?: { pid: number, since: string, start?: string } } | null } | null}
  */
 function readLockFile(file) {
   let text;
@@ -124,9 +152,10 @@ function readLockFile(file) {
 
 /**
  * @param {string} file
- * @param {{ owner: { pid: number, since: string, child?: { pid: number, since: string } } | null }} lock
+ * @param {{ owner: { pid: number, since: string, start?: string, child?: { pid: number, since: string, start?: string } } | null }} lock
+ * @param {{ full?: boolean, check?: typeof liveness }} [options]
  */
-function lockIsStale(file, lock) {
+function lockIsStale(file, lock, { full = true, check = liveness } = {}) {
   if (!lock.owner) {
     try {
       return Date.now() - statSync(file).mtimeMs > LOCK_ORPHAN_MS;
@@ -134,32 +163,34 @@ function lockIsStale(file, lock) {
       return false;
     }
   }
-  if (liveness(lock.owner.pid, lock.owner.since) === 'alive') return false;
   const { child } = lock.owner;
-  return !child || liveness(child.pid, child.since) !== 'alive';
+  if (!full) return !isAlive(lock.owner.pid) && (!child || !isAlive(child.pid));
+  if (check(lock.owner.pid, lock.owner) === 'alive') return false;
+  return !child || check(child.pid, child) !== 'alive';
 }
 
 function ownerText() {
-  return JSON.stringify({ pid: process.pid, since: new Date().toISOString() });
+  return JSON.stringify(holder(process.pid, OWN_START));
 }
 
 /**
  * @param {string} dir
  * @param {string} seen
+ * @param {typeof liveness} check
  */
-function takeOver(dir, seen) {
+function takeOver(dir, seen, check) {
   const { lock, takeover } = baselinePaths(dir);
   try {
     writeFileSync(takeover, ownerText(), { flag: 'wx' });
   } catch (error) {
-    if (/** @type {NodeJS.ErrnoException} */ (error).code !== 'EEXIST') throw error;
+    if (!isBusy(error)) throw error;
     const marker = readLockFile(takeover);
-    if (marker && lockIsStale(takeover, marker)) rmSync(takeover, { force: true });
+    if (marker && lockIsStale(takeover, marker, { check })) rmSync(takeover, { force: true });
     return null;
   }
   try {
     const now = readLockFile(lock);
-    if (!now || now.text !== seen || !lockIsStale(lock, now)) return null;
+    if (!now || now.text !== seen || !lockIsStale(lock, now, { check })) return null;
     const mine = ownerText();
     writeFileSync(lock, mine);
     return mine;
@@ -183,38 +214,44 @@ function releaser(dir, mine) {
 
 /**
  * @param {string} dir
- * @param {{ pid: number, since: string } | null} child
+ * @param {{ pid: number, since: string, start?: string } | null} child
  */
 export function setLockChild(dir, child) {
   const { lock } = baselinePaths(dir);
   const now = readLockFile(lock);
   if (!now?.owner || now.owner.pid !== process.pid) return;
-  const owner = { pid: now.owner.pid, since: now.owner.since };
+  const owner = { pid: now.owner.pid, since: now.owner.since, ...(now.owner.start ? { start: now.owner.start } : {}) };
   writeFileSync(lock, JSON.stringify(child ? { ...owner, child } : owner));
 }
 
 /**
  * @param {string} dir
- * @param {{ waitMs?: number, pollMs?: number, onWait?: (owner: { pid: number } | null) => void, onStale?: () => Promise<void> }} [options]
+ * @param {{ waitMs?: number, pollMs?: number, fullCheckMs?: number, check?: typeof liveness, onWait?: (owner: { pid: number } | null) => void, onStale?: () => Promise<void> }} [options]
  * @returns {Promise<() => void>}
  */
-export async function acquireLock(dir, { waitMs = LOCK_WAIT_MS, pollMs = LOCK_POLL_MS, onWait, onStale } = {}) {
+export async function acquireLock(
+  dir,
+  { waitMs = LOCK_WAIT_MS, pollMs = LOCK_POLL_MS, fullCheckMs = LOCK_FULL_CHECK_MS, check = liveness, onWait, onStale } = {},
+) {
   const { lock } = baselinePaths(dir);
   mkdirSync(dir, { recursive: true });
   const deadline = Date.now() + waitMs;
   let told = false;
+  let lastFull = -Infinity;
   for (;;) {
     const mine = ownerText();
     try {
       writeFileSync(lock, mine, { flag: 'wx' });
       return releaser(dir, mine);
     } catch (error) {
-      if (/** @type {NodeJS.ErrnoException} */ (error).code !== 'EEXIST') throw error;
+      if (!isBusy(error)) throw error;
     }
     const seen = readLockFile(lock);
-    if (seen && lockIsStale(lock, seen)) {
+    const full = Date.now() - lastFull >= fullCheckMs;
+    if (full) lastFull = Date.now();
+    if (seen && lockIsStale(lock, seen, { full, check })) {
       await onStale?.();
-      const taken = takeOver(dir, seen.text);
+      const taken = takeOver(dir, seen.text, check);
       if (taken) return releaser(dir, taken);
       continue;
     }
@@ -245,7 +282,7 @@ export function takeLease(dir, commit) {
   if (heldLeases.size === 0) process.once('exit', releaseAllLeases);
   leaseCount += 1;
   const lease = join(servers, `lease-${process.pid}-${leaseCount}.json`);
-  writeFileSync(lease, JSON.stringify({ pid: process.pid, since: new Date().toISOString(), build: commit }));
+  writeFileSync(lease, JSON.stringify({ ...holder(process.pid, OWN_START), build: commit }));
   heldLeases.add(lease);
   return lease;
 }
@@ -282,7 +319,7 @@ export function liveBuildRoots(dir) {
     if (!/^lease-\d+-\d+\.json$/.test(name)) continue;
     const lease = readLockFile(join(servers, name));
     const build = lease?.owner ? JSON.parse(lease.text).build : null;
-    if (lease?.owner && typeof build === 'string' && liveness(lease.owner.pid, lease.owner.since) === 'alive') {
+    if (lease?.owner && typeof build === 'string' && liveness(lease.owner.pid, lease.owner) === 'alive') {
       roots.add(build);
     } else if (lease?.owner) {
       rmSync(join(servers, name), { force: true });
@@ -320,7 +357,7 @@ export function pruneBuilds(dir, keep) {
       continue;
     }
     if (liveBuildRoots(dir).has(name)) {
-      renameSync(trash, join(builds, name));
+      renameWithRetry(trash, join(builds, name));
       continue;
     }
     rmSync(trash, { recursive: true, force: true });
@@ -379,7 +416,7 @@ export async function updateBaseline({ dir, commit, steps, log = () => {}, lockO
     const paths = baselinePaths(dir);
     const context = {
       onChild: (/** @type {number | undefined} */ pid) =>
-        setLockChild(dir, pid ? { pid, since: new Date().toISOString() } : null),
+        setLockChild(dir, pid ? holder(pid, startTicksOf(pid)) : null),
     };
     log(`baseline: moving to ${commit.slice(0, 12)}.`);
     await steps.prepare(paths.checkout, commit);

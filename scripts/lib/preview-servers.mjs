@@ -96,7 +96,7 @@ export function isAlive(pid) {
 
 /**
  * @param {number} pid
- * @returns {{ commandLine: string | null, createdAt: Date | null } | null}
+ * @returns {{ commandLine: string | null, createdAt: Date | null, startTicks?: string | null } | null}
  */
 export function processInfo(pid) {
   if (!isAlive(pid)) return null;
@@ -146,7 +146,7 @@ function linuxProcessInfo(pid) {
     Number.isFinite(startTicks) && Number.isFinite(bootSeconds)
       ? new Date((bootSeconds + startTicks / ticksPerSecond) * 1000)
       : null;
-  return { commandLine: commandLine || null, createdAt };
+  return { commandLine: commandLine || null, createdAt, startTicks: Number.isFinite(startTicks) ? String(startTicks) : null };
 }
 
 /**
@@ -177,15 +177,38 @@ export function judgeProcess(record, info) {
 
 /**
  * @param {number} pid
- * @param {string} since
+ * @returns {string | null}
+ */
+export function startTicksOf(pid) {
+  if (process.platform !== 'linux') return null;
+  try {
+    const stat = readFileSync(`/proc/${pid}/stat`, 'utf8');
+    const ticks = stat.slice(stat.lastIndexOf(')') + 2).split(' ')[19];
+    return ticks && /^\d+$/.test(ticks) ? ticks : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * @param {{ commandLine: string | null, createdAt: Date | null, startTicks?: string | null } | null} info
+ * @param {{ since: string, start?: string | null }} holder
  * @returns {'alive' | 'gone' | 'reused'}
  */
-export function liveness(pid, since) {
-  const info = processInfo(pid);
+export function judgeLiveness(info, holder) {
   if (info === null) return 'gone';
-  const sinceMs = Date.parse(since);
+  if (holder.start && info.startTicks) return info.startTicks === holder.start ? 'alive' : 'reused';
+  const sinceMs = Date.parse(holder.since);
   if (info.createdAt === null || !Number.isFinite(sinceMs)) return 'alive';
   return info.createdAt.getTime() > sinceMs + CREATION_SLACK_MS ? 'reused' : 'alive';
+}
+
+/**
+ * @param {number} pid
+ * @param {{ since: string, start?: string | null }} holder
+ */
+export function liveness(pid, holder) {
+  return judgeLiveness(processInfo(pid), holder);
 }
 
 /**

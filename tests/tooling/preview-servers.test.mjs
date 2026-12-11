@@ -10,6 +10,7 @@ import { join } from 'node:path';
 
 import {
   isAlive,
+  judgeLiveness,
   judgeProcess,
   portOpen,
   processInfo,
@@ -228,4 +229,14 @@ test('a record that cannot be written warns and the server keeps serving', async
     }
     rmSync(site.folder, { recursive: true, force: true });
   }
+});
+
+test('a holder with recorded start ticks is judged by them, so a clock step cannot make it look reused', () => {
+  const since = '2026-12-11T08:00:00.000Z';
+  const stepped = new Date('2026-12-11T08:00:30.000Z');
+  assert.equal(judgeLiveness({ commandLine: 'node x', createdAt: stepped, startTicks: '4242' }, { since, start: '4242' }), 'alive');
+  assert.equal(judgeLiveness({ commandLine: 'node x', createdAt: stepped, startTicks: '9999' }, { since, start: '4242' }), 'reused');
+  assert.equal(judgeLiveness({ commandLine: 'node x', createdAt: stepped, startTicks: null }, { since }), 'reused');
+  assert.equal(judgeLiveness({ commandLine: 'node x', createdAt: new Date(since), startTicks: null }, { since }), 'alive');
+  assert.equal(judgeLiveness(null, { since, start: '4242' }), 'gone');
 });

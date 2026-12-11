@@ -18,7 +18,7 @@ import {
   remoteMaster,
   updateBaseline,
 } from '../../scripts/lib/baseline.mjs';
-import { startServer } from '../../scripts/lib/preview-servers.mjs';
+import { liveness, startServer } from '../../scripts/lib/preview-servers.mjs';
 
 const LIBRARY = pathToFileURL(join(import.meta.dirname, '../../scripts/lib/baseline.mjs')).href;
 const SNAPSHOT_FILES = 40;
@@ -180,7 +180,7 @@ function sleeper() {
 }
 
 async function stopChild(child) {
-  if (child.exitCode !== null) return;
+  if (child.exitCode !== null || child.signalCode !== null) return;
   const exited = once(child, 'exit');
   child.kill();
   await exited;
@@ -358,6 +358,32 @@ test('a build handed to a caller is not pruned before its server is recorded', a
     releaseLease(handed.lease);
     assert.deepEqual(pruneBuilds(dir, 'new'), ['old']);
   } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a waiter runs the full liveness check once per interval, and still sees a dead holder at once', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'baseline-poll-'));
+  const holder = sleeper();
+  try {
+    await new Promise((r) => setTimeout(r, 300));
+    writeFileSync(baselinePaths(dir).lock, JSON.stringify({ pid: holder.pid, since: new Date(Date.now() + 1_000).toISOString() }));
+    let fullChecks = 0;
+    const check = (/** @type {number} */ pid, /** @type {{ since: string }} */ owner) => {
+      fullChecks += 1;
+      return liveness(pid, owner);
+    };
+    const waiting = acquireLock(dir, { waitMs: 10_000, pollMs: 20, fullCheckMs: 60_000, check });
+    await new Promise((r) => setTimeout(r, 1_000));
+    assert.equal(fullChecks, 1, `${fullChecks} full checks in one second of polling`);
+
+    const begun = Date.now();
+    await stopChild(holder);
+    const release = await waiting;
+    assert.ok(Date.now() - begun < 3_000, `the dead holder was seen after ${Date.now() - begun} ms`);
+    release();
+  } finally {
+    await stopChild(holder);
     rmSync(dir, { recursive: true, force: true });
   }
 });
