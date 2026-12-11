@@ -110,9 +110,15 @@ test('update stops with the line when the install fails', async () => {
   assert.equal(fake.installs(), 1);
 });
 
-test('update stops when the installer fails even if the check then passes', async () => {
+test('update goes on when the installer exits 1 but the check then passes', async () => {
   const fake = fakeDeps(['vale is missing', null], 1);
-  assert.equal(await ensureVale(fake.deps), 'vale is missing');
+  assert.equal(await ensureVale(fake.deps), null);
+  assert.equal(fake.installs(), 1);
+});
+
+test('update stops with the line the check gives after the install, not the one before', async () => {
+  const fake = fakeDeps(['vale is missing', 'vale 3.9.0, pinned 3.15.1'], 0);
+  assert.equal(await ensureVale(fake.deps), 'vale 3.9.0, pinned 3.15.1');
 });
 
 test('the vale path and version are declared once, in scripts/vale-pin.mjs', () => {

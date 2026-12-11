@@ -34,7 +34,7 @@ export function currentValeProblem(): string | null {
 
 export interface EnsureValeDeps {
   problem(): string | null;
-  install(): Promise<number>;
+  install(): Promise<unknown>;
   log(line: string): void;
 }
 
@@ -43,10 +43,8 @@ export async function ensureVale(deps: EnsureValeDeps): Promise<string | null> {
   if (!before) return null;
   deps.log(before);
   deps.log(`installing vale with \`${VALE_SETUP_COMMAND}\``);
-  const code = await deps.install();
-  const after = deps.problem();
-  if (after) return after;
-  return code === 0 ? null : before;
+  await deps.install();
+  return deps.problem();
 }
 
 export function runSetupVale(stewardDir: string): Promise<number> {
