@@ -1,6 +1,7 @@
 import { test, expect, type Locator, type Page } from '@playwright/test';
 import { FORM, PAGE_TITLE } from '../../src/data/audit-copy.mjs';
 import { AGED_ORIGIN } from '../../src/lib/audit-fixture.mjs';
+import { FILL_MAX_CHARS } from '../../src/lib/title-fill.mjs';
 import { expectNoOverflowPastLayoutWidth } from './helpers/overflow';
 import { WRITING_ENTRY } from './helpers/pages';
 import { installPageLoadCounter, gotoSettled } from './helpers/settle';
@@ -351,6 +352,34 @@ for (const appearance of APPEARANCES) {
     await write(heading.locator('h2'), 'Instrumentation');
     await write(heading.locator('.section-heading-link'), 'all agent traffic →');
     expect(await brokenWords(heading.locator('h2')), 'the supplied heading word is split').toEqual([]);
+  });
+
+  test(`/writing/${WRITING_ENTRY} (${appearance}): at 320px a title fill of FILL_MAX_CHARS letters stays inside the title`, async ({ page }) => {
+    await open(page, `/writing/${WRITING_ENTRY}`, appearance);
+    const title = page.locator('.entry-header-title');
+    await write(title.locator('.rd-fill'), 'o'.repeat(FILL_MAX_CHARS));
+    const edges = await title.evaluate(heading => ({
+      fill: heading.querySelector('.rd-fill')!.getBoundingClientRect().right,
+      title: heading.getBoundingClientRect().right,
+    }));
+    expect(edges.fill, `a ${FILL_MAX_CHARS}-letter fill ends past the title at its 320px font size`).toBeLessThanOrEqual(edges.title + 1);
+  });
+
+  test(`/writing/${WRITING_ENTRY} (${appearance}): at 320px a title fill of FILL_MAX_CHARS letters stays inside the title in the generic sans-serif face, which a visitor without the named font gets`, async ({ page }) => {
+    await open(page, `/writing/${WRITING_ENTRY}`, appearance);
+    await page.evaluate(() => {
+      const sheet = new CSSStyleSheet();
+      sheet.replaceSync('.entry-header-title { font-family: sans-serif !important; }');
+      document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
+    });
+    const title = page.locator('.entry-header-title');
+    await expect(title).toHaveCSS('font-family', 'sans-serif');
+    await write(title.locator('.rd-fill'), 'o'.repeat(FILL_MAX_CHARS));
+    const edges = await title.evaluate(heading => ({
+      fill: heading.querySelector('.rd-fill')!.getBoundingClientRect().right,
+      title: heading.getBoundingClientRect().right,
+    }));
+    expect(edges.fill, `a ${FILL_MAX_CHARS}-letter fill in the fallback face ends past the title at its 320px font size`).toBeLessThanOrEqual(edges.title + 1);
   });
 
   test(`/writing/${WRITING_ENTRY} (${appearance}): at 320px a long token in prose code does not scroll the page`, async ({ page }) => {
