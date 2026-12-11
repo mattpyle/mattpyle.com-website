@@ -23,7 +23,6 @@ export const HAZARDS = [
   'hazard: FILL_MAX_CHARS in src/lib/title-fill.mjs assumes this 34px floor at 320px; change both.',
   'hazard: count once per document load; astro:page-load also fires on every soft navigation.',
   "hazard: keep these h2s outside the .prose divs; inside one, retro's .prose h2 rule styles them twice.",
-  'hazard: scripts/lib/html-to-markdown.mjs selects this class to build the .md twins; rename both.',
   'hazard: add role="status" after the idle text is set, or the load swap is announced.',
   "hazard: reinstate the approval policy here; a starter's config could otherwise leave deep_audit ungated.",
   'hazard: throw a fixed message on a transport failure; the underlying one can carry server text.',

@@ -1,4 +1,6 @@
 ---
+import { LIST_ROW_TITLE_CLASS } from '../lib/card-titles.mjs';
+
 interface Props {
   href: string;
   date: Date;
@@ -37,8 +39,7 @@ const hasSecondary = Boolean(metaSecondary);
 >
   <time datetime={date.toISOString()} class="list-row-date">{dateLabel}</time>
   <span class="list-row-body">
-    {/* hazard: scripts/lib/html-to-markdown.mjs selects this class to build the .md twins; rename both. */}
-    <span class="list-row-title">{title}</span>
+    <span class={LIST_ROW_TITLE_CLASS}>{title}</span>
     <span class="list-row-summary">{summary}</span>
   </span>
   {hasMeta && (
