@@ -22,15 +22,30 @@ function hasFlag(name) {
   return args.includes(`--${name}`);
 }
 
-const beforeOrigin = flag('before').replace(/\/$/, '');
+const BASELINE = 'baseline';
+let beforeOrigin = flag('before').replace(/\/$/, '');
 const afterOrigin = flag('after').replace(/\/$/, '');
 
 if (!beforeOrigin || !afterOrigin) {
   console.error(
-    'compare-computed-styles: both --before <url> and --after <url> are required.\n' +
-      'Example: npm run compare:styles -- --before http://127.0.0.1:4321 --after http://127.0.0.1:4322',
+    'compare-computed-styles: both --before <url|baseline> and --after <url> are required.\n' +
+      'Example: npm run compare:styles -- --before baseline --after http://127.0.0.1:4322',
   );
   process.exit(2);
+}
+
+if (beforeOrigin === BASELINE) {
+  const { ensureBaseline, serveBaseline } = await import('./baseline.mjs');
+  try {
+    const { dir, folder, lease } = await ensureBaseline();
+    const served = await serveBaseline({ dir, folder, lease, detached: false });
+    process.once('SIGINT', () => process.exit(130));
+    process.once('SIGTERM', () => process.exit(143));
+    beforeOrigin = served.origin;
+  } catch (error) {
+    console.error(`compare-computed-styles: ERROR — ${error instanceof Error ? error.message : String(error)}`);
+    process.exit(2);
+  }
 }
 
 const onlyRoutes = flag('routes')
@@ -536,3 +551,4 @@ if (allDiffs.length > 0) {
 console.log(
   `\ncompare-computed-styles: CLEAN — 0 differences across ${routes.length} route(s), ${appearances.length} appearance(s), ${widths.length} width(s) (${totalComparisons} element snapshots, ${measuredPropertyCount} longhands, ${allSkipped.length} Pass 2 skips, ${elapsedSec}s).`,
 );
+process.exit(0);

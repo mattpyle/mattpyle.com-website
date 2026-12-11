@@ -5,6 +5,7 @@ import { createReadStream, existsSync, readFileSync, statSync } from 'node:fs';
 import { extname, join, normalize, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
+import { STARTED_FROM_ENV, registriesFor, removeRecord, writeRecord } from './lib/preview-servers.mjs';
 import { RENDER_CONFIG, renderEntryPath } from './lib/render-entry.mjs';
 
 const args = process.argv.slice(2);
@@ -185,6 +186,37 @@ server.on('error', (/** @type {NodeJS.ErrnoException} */ error) => {
   process.exit(1);
 });
 
+const registries = registriesFor(process.env, process.cwd());
+
+function forget() {
+  for (const registry of registries) removeRecord(registry, process.pid);
+}
+
+process.once('exit', forget);
+for (const [signal, code] of /** @type {const} */ ([['SIGINT', 130], ['SIGTERM', 143], ['SIGHUP', 129]])) {
+  process.once(signal, () => {
+    forget();
+    process.exit(code);
+  });
+}
+
 server.listen(port, host, () => {
+  const record = {
+    pid: process.pid,
+    port,
+    host,
+    root,
+    cwd: process.cwd(),
+    startedFrom: process.env[STARTED_FROM_ENV] ?? process.cwd(),
+    startedAt: new Date().toISOString(),
+    argv: process.argv,
+  };
+  for (const registry of registries) {
+    try {
+      writeRecord(registry, record);
+    } catch (error) {
+      console.error(`serve-built-site: cannot record this server in ${registry}: ${error instanceof Error ? error.message : error}`);
+    }
+  }
   console.log(`serve-built-site: ${root} on http://${host}:${port} (on-demand routes rendered${fixtures ? ', fixtures on' : ''})`);
 });
