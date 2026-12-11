@@ -68,6 +68,16 @@ test('a refused path, a stray --find and an unknown option are reported and the 
   assert.match(parsed.refusals[3], /^--eval: refused/);
 });
 
+test('--baseline takes the pictures from the shared baseline and labels them before', () => {
+  const parsed = parseArgs(['--baseline', '/steward/']);
+  assert.equal(parsed.baseline, true);
+  assert.equal(parsed.label, 'before');
+  assert.deepEqual(parsed.refusals, []);
+  assert.equal(parseArgs(['--baseline', '--label', 'master', '/']).label, 'master');
+  assert.equal(parseArgs(['/']).baseline, false);
+  assert.equal(parseArgs(['/']).label, null);
+});
+
 test('file names come from the path and its fragment', () => {
   assert.equal(slugFor('/'), 'index');
   assert.equal(slugFor('/steward/'), 'steward');

@@ -1,0 +1,67 @@
+#!/usr/bin/env node
+
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { resolve } from 'node:path';
+
+import { checkoutRegistry, readRecords, recordStatus, removeRecord, stopRecorded } from './lib/preview-servers.mjs';
+
+const root = fileURLToPath(new URL('..', import.meta.url));
+
+const UNREADABLE =
+  'its command line or start time cannot be read, so it is left running and recorded. Check it, then stop it by hand: Stop-Process -Id';
+
+/**
+ * @param {string} registry
+ */
+export function listServers(registry) {
+  const lines = [];
+  for (const record of readRecords(registry)) {
+    const status = recordStatus(record);
+    const where = `pid ${record.pid}, port ${record.port}, http://${record.host ?? '127.0.0.1'}:${record.port}, root ${record.root}`;
+    if (status === 'ours') lines.push(`${where}: running.`);
+    else if (status === 'unreadable') lines.push(`${where}: ${UNREADABLE} ${record.pid}.`);
+    else {
+      removeRecord(registry, record.pid);
+      lines.push(`${where}: no longer running; record dropped.`);
+    }
+  }
+  return lines;
+}
+
+/**
+ * @param {string} registry
+ */
+export async function stopServers(registry) {
+  const lines = [];
+  for (const record of readRecords(registry)) {
+    const { pid, port, outcome } = await stopRecorded(registry, record);
+    const where = `pid ${pid}, port ${port}`;
+    if (outcome === 'stopped') lines.push(`${where}: stopped; the port is closed.`);
+    else if (outcome === 'port-open') lines.push(`${where}: stopped, but the port still answers after 5 seconds.`);
+    else if (outcome === 'unreadable') lines.push(`${where}: ${UNREADABLE} ${pid}.`);
+    else if (outcome === 'gone') lines.push(`${where}: no longer running; record dropped.`);
+    else lines.push(`${where}: the pid now runs another program; record dropped, nothing stopped.`);
+  }
+  return lines;
+}
+
+async function main() {
+  const command = process.argv[2];
+  if (command !== 'list' && command !== 'stop') {
+    console.error('Usage: npm run serve:list, or npm run serve:stop');
+    return 2;
+  }
+  const registry = checkoutRegistry(root);
+  if (!registry) {
+    console.error('serve: this folder is not a git checkout, so it has no server records.');
+    return 1;
+  }
+  const lines = command === 'list' ? listServers(registry) : await stopServers(registry);
+  if (lines.length === 0) console.log('No preview servers recorded for this checkout.');
+  for (const line of lines) console.log(line);
+  return lines.some((line) => line.includes('Stop-Process') || line.includes('still answers')) ? 1 : 0;
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
+  process.exitCode = await main();
+}

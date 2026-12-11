@@ -5,6 +5,7 @@ import { createReadStream, existsSync, readFileSync, statSync } from 'node:fs';
 import { extname, join, normalize, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
+import { registriesFor, removeRecord, writeRecord } from './lib/preview-servers.mjs';
 import { RENDER_CONFIG, renderEntryPath } from './lib/render-entry.mjs';
 
 const args = process.argv.slice(2);
@@ -185,6 +186,30 @@ server.on('error', (/** @type {NodeJS.ErrnoException} */ error) => {
   process.exit(1);
 });
 
+const registries = registriesFor(process.env, process.cwd());
+
+function forget() {
+  for (const registry of registries) removeRecord(registry, process.pid);
+}
+
+process.once('exit', forget);
+for (const signal of /** @type {const} */ (['SIGINT', 'SIGTERM', 'SIGHUP'])) {
+  process.once(signal, () => {
+    forget();
+    process.exit(0);
+  });
+}
+
 server.listen(port, host, () => {
+  const record = {
+    pid: process.pid,
+    port,
+    host,
+    root,
+    cwd: process.cwd(),
+    startedAt: new Date().toISOString(),
+    argv: process.argv,
+  };
+  for (const registry of registries) writeRecord(registry, record);
   console.log(`serve-built-site: ${root} on http://${host}:${port} (on-demand routes rendered${fixtures ? ', fixtures on' : ''})`);
 });

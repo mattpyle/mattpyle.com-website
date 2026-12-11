@@ -1,11 +1,11 @@
 #!/usr/bin/env node
 
 import { spawn } from 'node:child_process';
-import { createWriteStream, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { createServer } from 'node:net';
+import { closeSync, createWriteStream, mkdirSync, openSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { markdownSiblingFor } from '../src/lib/markdown-negotiation.mjs';
+import { checkoutRegistry, startServer } from './lib/preview-servers.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 
@@ -19,7 +19,7 @@ const TEXT_WIDTH = 1280;
 const FIND_MAX = 200;
 
 const USAGE =
-  'Usage: npm run look -- [--label <name>] <path> [--find "<text>"] [<path> [--find "<text>"] ...], each path starting with /';
+  'Usage: npm run look -- [--baseline] [--label <name>] <path> [--find "<text>"] [<path> [--find "<text>"] ...], each path starting with /';
 
 const CANNOT_SHOW = [
   'Not shown: the edge middleware (no Accept negotiation, no /builds redirect, no Link header, no trailing-slash 308).',
@@ -151,13 +151,17 @@ export function parseArgs(argv) {
   const refusals = [];
   /** @type {string | null} */
   let label = null;
+  let baseline = false;
   /** @type {{ path: string, find: string | null } | null} */
   let last = null;
   let lastRefused = false;
 
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
-    if (arg === '--label') {
+    if (arg === '--baseline') {
+      if (baseline) refusals.push('--baseline: refused, give it once.');
+      baseline = true;
+    } else if (arg === '--label') {
       const value = argv[++i];
       const refusal = labelRefusal(value);
       if (refusal) refusals.push(`--label ${value ?? ''}: refused, ${refusal}.`);
@@ -172,7 +176,7 @@ export function parseArgs(argv) {
       else if (last.find !== null) refusals.push(`--find ${JSON.stringify(value)}: refused, one --find per path; name the path again.`);
       else last.find = value;
     } else if (arg.startsWith('--')) {
-      refusals.push(`${arg}: refused, the options are --label and --find.`);
+      refusals.push(`${arg}: refused, the options are --baseline, --label and --find.`);
     } else {
       const refusal = pathRefusal(arg);
       if (refusal) {
@@ -186,7 +190,7 @@ export function parseArgs(argv) {
       }
     }
   }
-  return { label, aims, refusals };
+  return { label: label ?? (baseline ? 'before' : null), baseline, aims, refusals };
 }
 
 export function slugFor(path) {
@@ -244,17 +248,6 @@ export function readableHtml(html) {
   return out + html.slice(at);
 }
 
-function freePort() {
-  return new Promise((resolvePort, reject) => {
-    const probe = createServer();
-    probe.once('error', reject);
-    probe.listen(0, '127.0.0.1', () => {
-      const { port } = /** @type {import('node:net').AddressInfo} */ (probe.address());
-      probe.close(() => resolvePort(port));
-    });
-  });
-}
-
 function run(command, args, env, logFile) {
   return new Promise((resolveRun) => {
     const log = createWriteStream(logFile);
@@ -271,20 +264,6 @@ function tail(file, lines = 30) {
   } catch {
     return '';
   }
-}
-
-async function waitForServer(origin, server, timeoutMs = 30_000) {
-  const deadline = Date.now() + timeoutMs;
-  while (Date.now() < deadline) {
-    if (server.exitCode !== null) return false;
-    try {
-      await fetch(`${origin}/`, { signal: AbortSignal.timeout(2_000) });
-      return true;
-    } catch {
-      await new Promise((r) => setTimeout(r, 250));
-    }
-  }
-  return false;
 }
 
 async function fencedContext(browser, origin, options) {
@@ -350,7 +329,7 @@ async function aimPage(page, url, find, width) {
 }
 
 async function main() {
-  const { label, aims, refusals } = parseArgs(process.argv.slice(2));
+  const { label, baseline, aims, refusals } = parseArgs(process.argv.slice(2));
   if (aims.length === 0 && refusals.length === 0) {
     console.error(USAGE);
     return 1;
@@ -379,30 +358,54 @@ async function main() {
     return finish(1);
   }
 
-  console.log(`Building the site without drafts${label ? ` (look labelled "${label}")` : ''}...`);
-  const buildLog = join(folder, 'build.log');
-  if ((await run(process.execPath, [process.env.npm_execpath, 'run', 'build'], env, buildLog)) !== 0) {
-    console.log(`The build failed. Its last lines (all of it in ${buildLog}):\n${tail(buildLog)}`);
-    return finish(1);
+  let serveRoot = join(root, 'dist', 'client');
+  let serveCwd = root;
+  const registries = [checkoutRegistry(root)].filter((registry) => registry !== null);
+  if (baseline) {
+    const { ensureBaseline } = await import('./baseline.mjs');
+    const { baselinePaths } = await import('./lib/baseline.mjs');
+    let built;
+    try {
+      built = await ensureBaseline();
+    } catch (error) {
+      console.log(error instanceof Error ? error.message : String(error));
+      return finish(1);
+    }
+    serveRoot = join(built.folder, 'dist', 'client');
+    serveCwd = built.folder;
+    registries.push(baselinePaths(built.dir).servers);
+  } else {
+    console.log(`Building the site without drafts${label ? ` (look labelled "${label}")` : ''}...`);
+    const buildLog = join(folder, 'build.log');
+    if ((await run(process.execPath, [process.env.npm_execpath, 'run', 'build'], env, buildLog)) !== 0) {
+      console.log(`The build failed. Its last lines (all of it in ${buildLog}):\n${tail(buildLog)}`);
+      return finish(1);
+    }
   }
 
-  const port = await freePort();
-  const origin = `http://127.0.0.1:${port}`;
-  const serverLog = createWriteStream(join(folder, 'server.log'));
-  const server = spawn(
-    process.execPath,
-    [resolve(root, 'scripts/serve-built-site.mjs'), '--port', String(port), '--host', '127.0.0.1'],
-    {
-      cwd: root,
-      env: { ...env, AGENT_TRAFFIC_FIXTURE: '1', AUDIT_REPORT_FIXTURE: '1' },
-      stdio: ['ignore', 'pipe', 'pipe'],
-    },
-  );
-  server.stdout.pipe(serverLog);
-  server.stderr.pipe(serverLog);
+  const serverLog = join(folder, 'server.log');
+  const logFd = openSync(serverLog, 'a');
+  let started;
+  try {
+    started = await startServer({
+      root: serveRoot,
+      cwd: serveCwd,
+      fixtures: true,
+      registries,
+      env,
+      stdio: ['ignore', logFd, logFd],
+    });
+  } catch {
+    console.log(`The server did not start. See ${serverLog}.`);
+    return finish(1);
+  } finally {
+    closeSync(logFd);
+  }
+  const { child: server, origin } = started;
   const stopServer = () => {
     if (server.exitCode === null) server.kill();
   };
+  process.once('exit', stopServer);
   process.once('SIGINT', () => {
     stopServer();
     process.exit(130);
@@ -414,11 +417,6 @@ async function main() {
 
   let browser;
   try {
-    if (!(await waitForServer(origin, server))) {
-      console.log(`The server did not start. See ${join(folder, 'server.log')}.`);
-      return finish(1);
-    }
-
     const { chromium } = await import('@playwright/test');
     browser = await chromium.launch(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : {});
     const used = new Set();

@@ -22,15 +22,31 @@ function hasFlag(name) {
   return args.includes(`--${name}`);
 }
 
-const beforeOrigin = flag('before').replace(/\/$/, '');
+const BASELINE = 'baseline';
+let beforeOrigin = flag('before').replace(/\/$/, '');
 const afterOrigin = flag('after').replace(/\/$/, '');
 
 if (!beforeOrigin || !afterOrigin) {
   console.error(
-    'compare-computed-styles: both --before <url> and --after <url> are required.\n' +
-      'Example: npm run compare:styles -- --before http://127.0.0.1:4321 --after http://127.0.0.1:4322',
+    'compare-computed-styles: both --before <url|baseline> and --after <url> are required.\n' +
+      'Example: npm run compare:styles -- --before baseline --after http://127.0.0.1:4322',
   );
   process.exit(2);
+}
+
+if (beforeOrigin === BASELINE) {
+  const { ensureBaseline, serveBaseline } = await import('./baseline.mjs');
+  try {
+    const { dir, folder } = await ensureBaseline();
+    const served = await serveBaseline({ dir, folder, detached: false });
+    process.once('exit', served.stop);
+    process.once('SIGINT', () => process.exit(130));
+    process.once('SIGTERM', () => process.exit(143));
+    beforeOrigin = served.origin;
+  } catch (error) {
+    console.error(`compare-computed-styles: ERROR — ${error instanceof Error ? error.message : String(error)}`);
+    process.exit(2);
+  }
 }
 
 const onlyRoutes = flag('routes')
