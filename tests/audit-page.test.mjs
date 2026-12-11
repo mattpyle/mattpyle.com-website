@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 
@@ -628,4 +628,34 @@ test('every error state has a status code, and no two states share a title', () 
   );
   const titles = Object.keys(ERRORS).map((kind) => errorView(kind, { origin: 'https://example.org' }).title);
   assert.equal(new Set(titles).size, titles.length);
+});
+
+function openingFormTags(source) {
+  const tags = [];
+  for (let start = source.indexOf('<form'); start !== -1; start = source.indexOf('<form', start + 1)) {
+    if (/[\w-]/.test(source[start + 5] ?? '')) continue;
+    let depth = 0;
+    let end = start;
+    while (end < source.length && !(source[end] === '>' && depth === 0)) {
+      if (source[end] === '{') depth += 1;
+      if (source[end] === '}') depth -= 1;
+      end += 1;
+    }
+    tags.push(source.slice(start, end + 1));
+  }
+  return tags;
+}
+
+test('every POST form in src carries data-astro-reload, so a router submit never leaves a page Back can crash', () => {
+  const srcRoot = fileURLToPath(new URL('../src/', import.meta.url));
+  const postForms = readdirSync(srcRoot, { recursive: true })
+    .filter((path) => String(path).endsWith('.astro'))
+    .flatMap((path) =>
+      openingFormTags(readFileSync(`${srcRoot}${path}`, 'utf8'))
+        .filter((tag) => /\bmethod\s*=\s*["']?post\b/i.test(tag))
+        .map((tag) => ({ path: String(path).replaceAll('\\', '/'), tag })),
+    );
+  assert.ok(postForms.length > 0, 'no POST form found in src, so this test checks nothing');
+  const missing = postForms.filter(({ tag }) => !/\sdata-astro-reload\b/.test(tag)).map(({ path, tag }) => `${path}: ${tag}`);
+  assert.deepEqual(missing, [], `a POST form without data-astro-reload is submitted by the client router:\n${missing.join('\n')}`);
 });

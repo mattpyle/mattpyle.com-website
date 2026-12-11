@@ -92,7 +92,7 @@ function textPastItsCell(page: Page, tables = 'table.data-table:not(.hour-table)
       if (width > room + 1) found.push(`${name} is ${Math.round(width)}px wide in ${room}px`);
       for (const cell of table.querySelectorAll('th, td')) {
         const box = cell.getBoundingClientRect();
-        if (box.width === 0) continue;
+        if (box.width <= 1 && box.height <= 1) continue;
         const texts = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT);
         for (let node = texts.nextNode(); node; node = texts.nextNode()) {
           if (node.parentElement!.closest('.sr-only')) continue;
@@ -206,6 +206,36 @@ for (const appearance of APPEARANCES) {
       expect(await textPastItsCell(page, 'table.hour-table'), 'hour-table text leaves its box on /activity').toEqual([]);
     });
   }
+
+  test(`/activity (${appearance}): at 390px every table row has one cell per column header`, async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 720 });
+    await open(page, '/activity', appearance);
+    const tables = await page.locator('main').getByRole('table').all();
+    expect(tables.length, 'no tables to measure').toBeGreaterThan(0);
+    const uneven: string[] = [];
+    for (const table of tables) {
+      const headers = await table.getByRole('columnheader').count();
+      const name = await table.evaluate(element => `table.${[...element.classList].filter(c => !c.startsWith('astro-')).join('.')}`);
+      for (const row of await table.getByRole('row').all()) {
+        const cells = (await row.getByRole('columnheader').count()) + (await row.getByRole('cell').count());
+        if (cells !== headers) uneven.push(`${name}: a row of ${cells} cells under ${headers} column headers`);
+      }
+    }
+    expect(uneven, 'a responsive rule restructured cells, so a screen reader pairs cells with the wrong header').toEqual([]);
+  });
+
+  test(`/activity (${appearance}): at 390px each hour in the chart reads its count, hidden from sight but not from the tree`, async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 720 });
+    await open(page, '/activity', appearance);
+    const counts = page.locator('ul.chart .chart-count');
+    await expect(counts).toHaveCount(24);
+    const drawn = await counts.evaluateAll(all => all.map(count => count.getBoundingClientRect().width));
+    expect(Math.max(...drawn), 'the counts still show at 390px, so this width does not reach the hiding rule').toBeLessThanOrEqual(1);
+    const items = (await page.locator('ul.chart').ariaSnapshot()).split('\n').filter(line => line.includes('- listitem'));
+    expect(items, 'the chart list does not hold 24 hours').toHaveLength(24);
+    const unread = items.filter(line => !/- listitem: \d\d:00 UTC, [\d,]+$/.test(line));
+    expect(unread, 'a screen reader no longer reads these hours with their counts').toEqual([]);
+  });
 
   for (const path of ['/', '/scorecard', '/activity', '/steward']) {
     test(`${path} (${appearance}): a section heading wraps its row at 320px rather than breaking a word`, async ({ page }) => {

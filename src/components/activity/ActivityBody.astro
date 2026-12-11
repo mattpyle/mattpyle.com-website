@@ -471,7 +471,6 @@ function mcpVersionNote(version: string): string | undefined {
     font-size: 16px;
     color: var(--ink-6);
     font-variant-numeric: tabular-nums;
-    /* hazard: an empty tick keeps its column open; without min-height the labelled ticks drift off their bars. */
     min-height: 1em;
   }
 
@@ -508,7 +507,6 @@ function mcpVersionNote(version: string): string | undefined {
 
   .marker--agent { background: var(--agents); }
 
-  /* hazard: the responsive rules restructure rows, never cells, so the markup stays a four-column table. */
   .grid-table { table-layout: fixed; }
 
   .grid-table td { overflow-wrap: anywhere; }
@@ -572,7 +570,16 @@ function mcpVersionNote(version: string): string | undefined {
     .hour-table thead,
     .hour-table tbody { display: block; }
 
-    .hour-table thead .c-path { display: none; }
+    .hour-table thead .c-path {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
 
     .hour-table .c-client { width: auto; }
 
@@ -619,7 +626,6 @@ function mcpVersionNote(version: string): string | undefined {
 
     .chart { height: 140px; gap: 3px; }
 
-    /* hazard: hide the per-bar counts with these sr-only rules, never display: none; screen readers still read each count. */
     .chart-count {
       position: absolute;
       width: 1px;
