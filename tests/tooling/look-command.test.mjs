@@ -1,6 +1,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { existsSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { findPattern, findRefusal, stripMarkup, labelRefusal, parseArgs, pathRefusal, readableHtml, slugFor } from '../../scripts/look.mjs';
+
+const root = fileURLToPath(new URL('../..', import.meta.url));
+const lookFolders = () => (existsSync(join(root, '.look')) ? readdirSync(join(root, '.look')) : []);
 
 test('a site path is accepted, with or without a fragment or a query', () => {
   for (const path of ['/', '/steward/', '/agents.md', '/writing/x/#section', '/audit?url=x']) {
@@ -180,4 +187,21 @@ test('stripMarkup keeps what only looks like the start of a tag', () => {
     assert.equal(stripMarkup(aim), aim, aim);
   }
   assert.equal(stripMarkup('x <b and <i>y</i>'), 'x <b and y', 'an unclosed tag before a real one');
+});
+
+test('a path Git Bash rewrote into a Windows path is refused with the fix named', () => {
+  for (const path of ['C:/Program Files/Git/about/', 'c:\\Program Files\\Git\\about\\']) {
+    assert.match(pathRefusal(path) ?? '', /MSYS_NO_PATHCONV=1/, path);
+  }
+  assert.doesNotMatch(pathRefusal('about/') ?? '', /MSYS_NO_PATHCONV/);
+});
+
+test('a run whose every path is refused exits non-zero and leaves no .look folder', () => {
+  const before = lookFolders();
+  const run = spawnSync(process.execPath, [join(root, 'scripts/look.mjs'), 'C:/Program Files/Git/about/'], { cwd: root, encoding: 'utf8' });
+  assert.equal(run.status, 1, run.stdout + run.stderr);
+  assert.ok(run.stdout.includes('C:/Program Files/Git/about/: refused, '), run.stdout);
+  assert.match(run.stdout, /MSYS_NO_PATHCONV=1/);
+  assert.match(run.stdout, /every path was refused/);
+  assert.deepEqual(lookFolders(), before);
 });

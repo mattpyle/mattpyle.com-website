@@ -31,6 +31,9 @@ const CANNOT_SHOW = [
  * @param {unknown} path
  */
 export function pathRefusal(path) {
+  if (typeof path === 'string' && /^[A-Za-z]:[\\/]/.test(path)) {
+    return 'a path must start with /; a drive letter means Git Bash rewrote it, so run the command again with MSYS_NO_PATHCONV=1';
+  }
   if (typeof path !== 'string' || !path.startsWith('/')) return 'a path must start with /';
   if (path.startsWith('//')) return 'a path must not start with //';
   if (path.includes('\\')) return 'a path must not hold a backslash';
@@ -335,6 +338,12 @@ async function main() {
     return 1;
   }
 
+  if (aims.length === 0) {
+    for (const line of refusals) console.log(line);
+    console.log('Nothing to look at: every path was refused.');
+    return 1;
+  }
+
   const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d+Z$/, 'Z').replace('T', '-');
   const folder = join(root, '.look', label ? `${stamp}-${label}` : stamp);
   mkdirSync(folder, { recursive: true });
@@ -347,8 +356,6 @@ async function main() {
     console.log(folder);
     return code;
   };
-
-  if (aims.length === 0) return finish(1);
 
   const env = { ...process.env };
   delete env.SHOW_DRAFTS;
