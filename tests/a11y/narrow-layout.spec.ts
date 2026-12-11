@@ -365,6 +365,23 @@ for (const appearance of APPEARANCES) {
     expect(edges.fill, `a ${FILL_MAX_CHARS}-letter fill ends past the title at its 320px font size`).toBeLessThanOrEqual(edges.title + 1);
   });
 
+  test(`/writing/${WRITING_ENTRY} (${appearance}): at 320px a title fill of FILL_MAX_CHARS letters stays inside the title in the generic sans-serif face, which a visitor without the named font gets`, async ({ page }) => {
+    await open(page, `/writing/${WRITING_ENTRY}`, appearance);
+    await page.evaluate(() => {
+      const sheet = new CSSStyleSheet();
+      sheet.replaceSync('.entry-header-title { font-family: sans-serif !important; }');
+      document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
+    });
+    const title = page.locator('.entry-header-title');
+    await expect(title).toHaveCSS('font-family', 'sans-serif');
+    await write(title.locator('.rd-fill'), 'o'.repeat(FILL_MAX_CHARS));
+    const edges = await title.evaluate(heading => ({
+      fill: heading.querySelector('.rd-fill')!.getBoundingClientRect().right,
+      title: heading.getBoundingClientRect().right,
+    }));
+    expect(edges.fill, `a ${FILL_MAX_CHARS}-letter fill in the fallback face ends past the title at its 320px font size`).toBeLessThanOrEqual(edges.title + 1);
+  });
+
   test(`/writing/${WRITING_ENTRY} (${appearance}): at 320px a long token in prose code does not scroll the page`, async ({ page }) => {
     await open(page, `/writing/${WRITING_ENTRY}`, appearance);
     await shortenAllText(page);
