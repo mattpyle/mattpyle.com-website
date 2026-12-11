@@ -12,13 +12,14 @@ export function runningState(form) {
 
   return {
     start() {
-      const field = form.querySelector('input[name="url"]');
+      if (button.style && button.getBoundingClientRect) button.style.width = `${button.getBoundingClientRect().width}px`;
       button.disabled = true;
       if (button.dataset) button.dataset.running = 'true';
       button.textContent = FORM.running;
-      status.textContent = FORM.runningStatus((field?.value ?? '').trim());
+      status.textContent = FORM.runningStatus;
     },
     reset() {
+      if (button.style) button.style.width = '';
       button.disabled = false;
       if (button.dataset) delete button.dataset.running;
       button.textContent = idle;
