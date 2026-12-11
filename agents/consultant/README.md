@@ -78,4 +78,4 @@ A streaming send is answered with the same Server-Sent Events body the site's ro
 
 ## Harness compatibility
 
-`src/sdk-compat.ts` works around one import in harness 0.5.0 that fails on Temporal SDK 1.27.0. The start script, the test script and the Dockerfile load it with `--import`. Delete it when a harness release fixes the import.
+`src/sdk-compat.ts` works around one import in harness 0.5.0 that fails on Temporal SDK 1.28.0. The start script, the test script and the Dockerfile load it with `--import`. Delete it when a harness release fixes the import.
