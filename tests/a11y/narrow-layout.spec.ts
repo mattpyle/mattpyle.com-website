@@ -205,6 +205,29 @@ for (const appearance of APPEARANCES) {
       await write(page.locator('table.hour-table tbody td.c-num'), '888,888');
       expect(await textPastItsCell(page, 'table.hour-table'), 'hour-table text leaves its box on /activity').toEqual([]);
     });
+
+    test(`/activity (${appearance}): at ${width}px each hour label in the chart sits centred under its own bar`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 720 });
+      await open(page, '/activity', appearance);
+      const offsets = await page.locator('main').evaluate(main => {
+        const bars = [...main.querySelectorAll('ul.chart .chart-bar')];
+        const ticks = [...main.querySelectorAll('.ticks .tick')];
+        if (bars.length !== 24 || ticks.length !== 24) return null;
+        return ticks.flatMap((tick, hour) => {
+          const label = tick.textContent!.trim();
+          if (!label) return [];
+          const range = document.createRange();
+          range.selectNodeContents(tick);
+          const text = range.getBoundingClientRect();
+          const bar = bars[hour].getBoundingClientRect();
+          return [{ label, off: Math.abs(text.left + text.width / 2 - (bar.left + bar.width / 2)) }];
+        });
+      });
+      expect(offsets, 'the chart does not hold 24 bars and 24 ticks').not.toBeNull();
+      expect(offsets!.length, 'no labelled tick to measure').toBeGreaterThan(0);
+      const drifted = offsets!.filter(({ off }) => off > 0.5).map(({ label, off }) => `"${label}" ${off.toFixed(2)}px off its bar`);
+      expect(drifted, 'an hour label sits off the bar it names').toEqual([]);
+    });
   }
 
   test(`/activity (${appearance}): at 390px every table row has one cell per column header`, async ({ page }) => {

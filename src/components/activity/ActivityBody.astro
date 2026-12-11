@@ -639,7 +639,12 @@ function mcpVersionNote(version: string): string | undefined {
 
     .ticks { gap: 3px; }
 
-    .tick { font-size: 14px; }
+    .tick {
+      display: flex;
+      justify-content: center;
+      min-width: 0;
+      font-size: 14px;
+    }
 
     .grid-table .c-num,
     .surface-table .c-wide,
