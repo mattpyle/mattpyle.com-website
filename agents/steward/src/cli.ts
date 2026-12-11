@@ -1332,6 +1332,14 @@ program
 
     if (result.reinstallReason) exitForReinstall(result.reinstallReason);
 
+    const { currentValeProblem, ensureVale, runSetupVale } = await import('./lib/vale-check.js');
+    const valeLeft = await ensureVale({
+      problem: currentValeProblem,
+      install: () => runSetupVale(STEWARD_DIR),
+      log: (line) => console.log(`  ${line}`),
+    });
+    if (valeLeft) fail(valeLeft);
+
     const head = await runGit(['log', '-1', '--format=%h %s']);
     console.log(`\n  steward now runs ${head.stdout.trim()}\n`);
 
