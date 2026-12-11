@@ -15,7 +15,7 @@ export const FORM = {
   placeholder: 'example.com',
   button: 'Run the audit',
   running: 'Running…',
-  runningStatus: (origin) => `Auditing ${origin}. This takes a few seconds.`,
+  runningStatus: 'Auditing. A few seconds.',
   note: 'About a dozen requests to the site, obeying its robots.txt.',
   noteLink: 'What one audit does',
 };
