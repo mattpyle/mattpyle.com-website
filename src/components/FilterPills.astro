@@ -67,7 +67,6 @@ const { pills, groupLabel, itemSelector, itemDataAttr, matchMode, noun, nounPlur
       const items = document.querySelectorAll<HTMLElement>(itemSelector);
       if (!buttons.length || !status) return;
 
-      // hazard: "all" must restore the server's count text; on a paginated page this script cannot recompute it.
       const countSelector = group.dataset.countSelector;
       const count = countSelector ? document.querySelector<HTMLElement>(countSelector) : null;
       const unfilteredCount = count?.textContent ?? '';
