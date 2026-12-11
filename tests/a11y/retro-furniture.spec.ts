@@ -118,6 +118,30 @@ test('at 390px a signature lands below the form, so the form does not move under
   expect(await offsetOf(), 'the new entry was prepended above the form and pushed it down').toBe(before);
 });
 
+for (const width of [390, 1280]) {
+  test(`at ${width}px an idle confirmation takes no space, and a signature shows it`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 });
+    await gotoRetroHome(page);
+
+    const confirm = page.locator('[data-gb-confirm]');
+    const gapBelowActions = () =>
+      page.locator('[data-gb-form]').evaluate(form => {
+        const actions = form.querySelector('.gb-actions')!;
+        return form.getBoundingClientRect().bottom - actions.getBoundingClientRect().bottom;
+      });
+
+    expect(await confirm.boundingBox(), 'the idle confirmation has a box').toBeNull();
+    expect(await gapBelowActions(), 'the idle form runs past its actions').toBe(0);
+
+    await page.locator('[data-gb-name]').fill('A keyboard');
+    await page.locator('[data-gb-message]').fill('Signed from the a11y suite.');
+    await page.locator('[data-gb-submit]').click();
+
+    await expect(confirm).toBeVisible();
+    expect(await gapBelowActions()).toBeGreaterThan(0);
+  });
+}
+
 test('a stored agent entry renders with the provenance badge and the tool name', async ({ page }) => {
   await page.addInitScript(() => {
     try {
