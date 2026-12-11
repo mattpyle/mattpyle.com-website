@@ -39,9 +39,11 @@ import TextField from './TextField.astro';
     </form>
 
     <div class="wm-filed" data-wm-filed hidden>
-      <p class="wm-filed-copy" data-wm-filed-copy tabindex="-1"></p>
+      <p class="wm-filed-copy" data-wm-filed-copy tabindex="-1">
+        Filed in drawer <span data-wm-drawer>1</span> of <span data-wm-drawers>1</span>. It never left your browser.
+      </p>
       <p class="wm-linkedin">
-        Want to actually reach me? <a href="https://linkedin.com/in/matt-pyle">Matt Pyle on LinkedIn</a>. That one goes to a real person.
+        To actually reach me: <a href="https://linkedin.com/in/matt-pyle">Matt Pyle on LinkedIn</a>.
       </p>
     </div>
 
@@ -68,12 +70,13 @@ import TextField from './TextField.astro';
   }
 
   .wm-body {
-    display: flex;
-    flex-direction: column;
-    gap: 20px;
+    display: grid;
     padding: 20px 18px 22px;
     min-height: 196px;
   }
+
+  .wm-form,
+  .wm-filed { grid-area: 1 / 1; }
 
   .wm-form {
     display: flex;
@@ -116,9 +119,8 @@ import TextField from './TextField.astro';
     padding: 16px 16px 18px;
   }
 
-  /* platform: display on a class outranks the UA's [hidden] { display: none }, so each [hidden] state sets it again. */
   .wm-form[hidden],
-  .wm-filed[hidden] { display: none; }
+  .wm-filed[hidden] { visibility: hidden; }
 
   .wm-filed-copy {
     margin: 0;
@@ -141,7 +143,7 @@ import TextField from './TextField.astro';
 </style>
 
 <script>
-  import { NOTE_MAX, clampNote, fileNote } from '../lib/webmaster-notes.mjs';
+  import { NOTE_MAX, clampNote, fileNote, readNotes } from '../lib/webmaster-notes.mjs';
 
   function wire(panel: HTMLElement) {
     const form = panel.querySelector<HTMLFormElement>('[data-wm-form]');
@@ -152,9 +154,19 @@ import TextField from './TextField.astro';
     const nojs = panel.querySelector<HTMLElement>('[data-wm-nojs]');
     const filed = panel.querySelector<HTMLElement>('[data-wm-filed]');
     const filedCopy = panel.querySelector<HTMLElement>('[data-wm-filed-copy]');
+    const drawer = panel.querySelector<HTMLElement>('[data-wm-drawer]');
+    const drawers = panel.querySelector<HTMLElement>('[data-wm-drawers]');
     const announce = panel.querySelector<HTMLElement>('[data-wm-announce]');
 
-    if (!form || !input || !count || !error || !submit || !nojs || !filed || !filedCopy || !announce) return;
+    if (!form || !input || !count || !error || !submit || !nojs || !filed || !filedCopy || !drawer || !drawers || !announce) return;
+
+    function showDrawer(number: number, of: number) {
+      drawer!.textContent = String(number);
+      drawers!.textContent = String(of);
+    }
+
+    const nextDrawer = readNotes().length + 1;
+    showDrawer(nextDrawer, nextDrawer);
 
     input.disabled = false;
     submit.disabled = false;
@@ -182,12 +194,7 @@ import TextField from './TextField.astro';
         return;
       }
 
-      const copy =
-        `Your note has been filed in drawer ${result.drawer} of ${result.of}, in a cabinet only ` +
-        'you can open. It never left this browser: no server received it, no inbox is waiting on ' +
-        'it, and the only person who will ever read it is you.';
-
-      filedCopy!.textContent = copy;
+      showDrawer(result.drawer, result.of);
       form.hidden = true;
       filed!.hidden = false;
       filedCopy!.focus();

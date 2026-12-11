@@ -211,7 +211,7 @@ test('filing a webmaster note replaces the form with the confirmation and the re
 
   const filed = page.locator('[data-wm-filed]');
   await expect(filed).toBeVisible();
-  await expect(filed).toContainText('never left this browser');
+  await expect(filed).toContainText('never left your browser');
   await expect(page.locator('[data-wm-form]')).toBeHidden();
 
   await expect(filed.locator('a')).toHaveAttribute('href', /linkedin\.com/);
@@ -234,6 +234,100 @@ test('an empty webmaster note keeps focus on the textarea and announces nothing'
   await expect(page.locator('[data-wm-error]')).toBeVisible();
   await expect(page.locator('[data-wm-announce]')).toHaveText('');
 });
+
+type PlacedBox = { name: string; x: number; y: number; w: number; h: number };
+
+async function webmasterLayout(page: Page): Promise<{ boxes: PlacedBox[]; spare: number }> {
+  return page.evaluate(() => {
+    const place = (name: string, selector: string) => {
+      const { x, y, width: w, height: h } = document.querySelector(selector)!.getBoundingClientRect();
+      return { name, x: x + scrollX, y: y + scrollY, w, h };
+    };
+    const filed = document.querySelector('[data-wm-filed]')!;
+    const card = filed.getBoundingClientRect();
+    const lastLine = filed.querySelector('.wm-linkedin')!.getBoundingClientRect();
+    const style = getComputedStyle(filed);
+    const needed = lastLine.bottom + parseFloat(style.paddingBottom) + parseFloat(style.borderBottomWidth) - card.top;
+    return {
+      boxes: [
+        place('panel', '[data-module="webmaster-note"]'),
+        place('.wm-body', '[data-module="webmaster-note"] .wm-body'),
+        place('web ring', '[data-module="web-ring"]'),
+      ],
+      spare: card.height - needed,
+    };
+  });
+}
+
+function boxesThatMoved(idle: PlacedBox[], filed: PlacedBox[]): string[] {
+  return idle.flatMap((before, index) => (['x', 'y', 'w', 'h'] as const)
+    .filter(key => Math.abs(filed[index][key] - before[key]) > 0.5)
+    .map(key => `${before.name} ${key} ${before[key].toFixed(1)} to ${filed[index][key].toFixed(1)}`));
+}
+
+async function filedTextCutOff(page: Page): Promise<string[]> {
+  return page.evaluate(() => {
+    const card = document.querySelector('[data-wm-filed]')!.getBoundingClientRect();
+    return ['[data-wm-filed-copy]', '.wm-linkedin'].flatMap(selector => {
+      const element = document.querySelector<HTMLElement>(`[data-wm-filed] ${selector}`)!;
+      const range = document.createRange();
+      range.selectNodeContents(element);
+      const text = range.getBoundingClientRect();
+      const found: string[] = [];
+      if (element.scrollHeight > element.clientHeight + 0.5 || element.scrollWidth > element.clientWidth + 0.5) found.push(`${selector} hides part of its text`);
+      if (getComputedStyle(element).textOverflow === 'ellipsis') found.push(`${selector} ends in an ellipsis`);
+      if (text.top < card.top - 0.5 || text.bottom > card.bottom + 0.5 || text.left < card.left - 0.5 || text.right > card.right + 0.5) found.push(`${selector} runs outside the filed card`);
+      return found;
+    });
+  });
+}
+
+async function fileWebmasterNote(page: Page): Promise<void> {
+  await page.locator('[data-wm-input]').fill('Your site is loud. I mean that kindly.');
+  await page.locator('[data-wm-submit]').click();
+  await expect(page.locator('[data-wm-filed]')).toBeVisible();
+  await expect(page.locator('[data-wm-form]')).toBeHidden();
+}
+
+for (const width of [320, 390, 1280]) {
+  test(`at ${width}px filing note 10000 keeps the webmaster panel and the web ring where they were, with the text in full`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 });
+    await page.addInitScript(() => {
+      const notes = Array.from({ length: 9999 }, () => ({ message: 'x', iso: '2026-12-10' }));
+      localStorage.setItem('mattpyle:webmaster-notes', JSON.stringify(notes));
+    });
+    await gotoRetroHome(page);
+
+    const idle = await webmasterLayout(page);
+    expect(idle.spare, 'the hidden filed card needs more room than the idle form, so the idle panel grew to hold it').toBeGreaterThan(1);
+
+    await fileWebmasterNote(page);
+    await expect(page.locator('[data-wm-filed-copy]')).toHaveText('Filed in drawer 10000 of 10000. It never left your browser.');
+
+    const filed = await webmasterLayout(page);
+    expect(boxesThatMoved(idle.boxes, filed.boxes), 'filing the note moved the panel or the web ring').toEqual([]);
+    expect(await filedTextCutOff(page), 'the filed text is cut off').toEqual([]);
+  });
+
+  test(`at ${width}px a text box dragged taller keeps the webmaster panel and the web ring where they were when the note is filed`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 });
+    await gotoRetroHome(page);
+
+    const input = page.locator('[data-wm-input]');
+    await input.scrollIntoViewIfNeeded();
+    const before = (await input.boundingBox())!;
+    await page.mouse.move(before.x + before.width - 3, before.y + before.height - 3);
+    await page.mouse.down();
+    await page.mouse.move(before.x + before.width - 3, before.y + before.height + 150, { steps: 5 });
+    await page.mouse.up();
+    expect((await input.boundingBox())!.height, 'the drag did not resize the text box').toBeGreaterThan(before.height + 100);
+
+    const idle = await webmasterLayout(page);
+    await fileWebmasterNote(page);
+    const filed = await webmasterLayout(page);
+    expect(boxesThatMoved(idle.boxes, filed.boxes), 'filing the note moved the panel or the web ring').toEqual([]);
+  });
+}
 
 test('the ring cycles its members without moving the controls', async ({ page }) => {
   await gotoRetroHome(page);
