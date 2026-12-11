@@ -2,15 +2,13 @@
 set -uo pipefail
 
 image="$1"
-chain="$2"
-label="$3"
 address="${DRAIN_TARGET_ADDRESS:?set DRAIN_TARGET_ADDRESS}"
 port="${DRAIN_TARGET_PORT:-8080}"
 hold_ms="${DRAIN_HOLD_MS:-5000}"
 here="$(cd "$(dirname "$0")" && pwd)"
 work="$(mktemp -d)"
-container="steward-drain-$label"
-activity="drain-check-$label"
+container="steward-drain"
+activity="drain-check"
 target_pid=""
 
 cleanup() {
@@ -20,9 +18,9 @@ cleanup() {
 trap cleanup EXIT
 
 verdict() {
-  echo "$label ($chain chain): $1"
+  echo "drain check: $1"
   if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
-    echo "- \`$label\` ($chain chain): $1" >> "$GITHUB_STEP_SUMMARY"
+    echo "- drain check: $1" >> "$GITHUB_STEP_SUMMARY"
   fi
 }
 
@@ -50,22 +48,8 @@ process_tree() {
 node "$here/drain-slow-target.mjs" "$address" "$port" "$work/hit" "$hold_ms" > "$work/target.log" 2>&1 &
 target_pid=$!
 
-worker_env=(-e STEWARD_WORKER_ROLE=public -e TEMPORAL_ADDRESS=localhost:7233)
-case "$chain" in
-  image)
-    docker run -d --name "$container" --network host "${worker_env[@]}" "$image" > /dev/null || exit 2
-    ;;
-  master)
-    docker run -d --name "$container" --network host "${worker_env[@]}" --entrypoint sh "$image" -c '
-      cd /app &&
-      npm pkg set "scripts.worker:hosted=tsx src/worker-hosted.ts" --workspace @mattpyle/steward &&
-      exec dumb-init -- npm run worker:hosted --workspace @mattpyle/steward' > /dev/null || exit 2
-    ;;
-  *)
-    echo "unknown chain: $chain" >&2
-    exit 2
-    ;;
-esac
+docker run -d --name "$container" --network host \
+  -e STEWARD_WORKER_ROLE=public -e TEMPORAL_ADDRESS=localhost:7233 "$image" > /dev/null || exit 2
 
 ready=""
 for _ in $(seq 120); do

@@ -115,27 +115,10 @@ jobs:
           sudo ip addr add "${DRAIN_TARGET_ADDRESS}/32" dev drain0
           sudo ip link set drain0 up
 
-      # Control: the start chain `master` had, `dumb-init` in group mode, then
-      # `npm`, then the `tsx` command-line parent, then `node`. Three tries, not
-      # gating. Each try's result goes to the job summary.
-      - name: Drain check on master's start chain (control)
-        continue-on-error: true
-        run: |
-          echo "### Drain check, control on master's start chain" >> "$GITHUB_STEP_SUMMARY"
-          lost=0
-          broken=0
-          for try in 1 2 3; do
-            rc=0
-            bash agents/steward/scripts/drain-check.sh steward-worker:ci master "master-$try" || rc=$?
-            if [ "$rc" = 1 ]; then lost=$((lost + 1)); elif [ "$rc" != 0 ]; then broken=$((broken + 1)); fi
-          done
-          echo "control: $lost of 3 tries lost the activity, $broken could not run"
-          test "$lost" = 0 && test "$broken" = 0
-
       # The gate: the image's own ENTRYPOINT and CMD. SIGTERM lands while a
       # standalone fast audit, the path `/mcp` takes, waits on the slow page. The
       # activity must complete and the worker must log its drain and exit 0.
       - name: Drain check
         run: |
           echo "### Drain check on the image's start chain" >> "$GITHUB_STEP_SUMMARY"
-          bash agents/steward/scripts/drain-check.sh steward-worker:ci image image
+          bash agents/steward/scripts/drain-check.sh steward-worker:ci
