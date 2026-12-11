@@ -398,38 +398,37 @@ html[data-appearance='retro'] .retro-footer-badges span {
     line-height: 1.1;
     letter-spacing: normal;
     color: var(--retro-maroon);
+    animation: none;
   }
 }
 
-html[data-appearance='retro'] .rd-hero h1 {
-  animation: none;
-}
+@layer themes {
+  html[data-appearance='retro'] [data-module='home-hero'] .rd-fill {
+    background-image: none;
+    padding: 0;
+    margin: 0;
+    color: var(--retro-maroon);
+  }
 
-html[data-appearance='retro'] [data-module='home-hero'] .rd-fill {
-  background-image: none;
-  padding: 0;
-  margin: 0;
-  color: var(--retro-maroon);
-}
+  @media (hover: hover) {
+    html[data-appearance='retro'] [data-module='home-hero'] .rd-fill:hover {
+      background-size: 0 0;
+      color: var(--retro-maroon);
+    }
+  }
 
-@media (hover: hover) {
-  html[data-appearance='retro'] [data-module='home-hero'] .rd-fill:hover {
+  html[data-appearance='retro'] [data-module='home-hero'] .rd-fill:active {
     background-size: 0 0;
     color: var(--retro-maroon);
   }
-}
 
-html[data-appearance='retro'] [data-module='home-hero'] .rd-fill:active {
-  background-size: 0 0;
-  color: var(--retro-maroon);
-}
-
-html[data-appearance='retro'] [data-module='home-hero'] .hero-statement {
-  font-family: var(--retro-font-body);
-  font-style: italic;
-  font-size: 21px;
-  letter-spacing: normal;
-  color: var(--retro-ink);
+  html[data-appearance='retro'] [data-module='home-hero'] .hero-statement {
+    font-family: var(--retro-font-body);
+    font-style: italic;
+    font-size: 21px;
+    letter-spacing: normal;
+    color: var(--retro-ink);
+  }
 }
 
 @layer themes {
@@ -618,10 +617,12 @@ html[data-appearance='retro'] [data-module='home-hero'] .hero-statement {
   }
 }
 
-html[data-appearance='retro'] .entry-header-title .rd-fill {
-  background: none;
-  color: var(--retro-maroon);
-  padding: 0;
+@layer themes {
+  html[data-appearance='retro'] .entry-header-title .rd-fill {
+    background: none;
+    color: var(--retro-maroon);
+    padding: 0;
+  }
 }
 
 @layer themes {
@@ -972,18 +973,20 @@ html[data-appearance='retro'] [data-module='home-changelog'] .row-text {
   color: var(--retro-ink);
 }
 
-html[data-appearance='retro'] [data-module='writing-hero'] .rd-fill {
-  background: none;
-  color: var(--retro-maroon);
-  padding: 0;
-}
+@layer themes {
+  html[data-appearance='retro'] [data-module='writing-hero'] .rd-fill {
+    background: none;
+    color: var(--retro-maroon);
+    padding: 0;
+  }
 
-html[data-appearance='retro'] [data-module='writing-hero'] .hero-statement {
-  font-family: var(--retro-font-body);
-  font-size: 19px;
-  font-weight: normal;
-  letter-spacing: normal;
-  color: var(--retro-ink);
+  html[data-appearance='retro'] [data-module='writing-hero'] .hero-statement {
+    font-family: var(--retro-font-body);
+    font-size: 19px;
+    font-weight: normal;
+    letter-spacing: normal;
+    color: var(--retro-ink);
+  }
 }
 
 html[data-appearance='retro'] [data-module='article'] .hero img {
@@ -1315,32 +1318,34 @@ html[data-appearance='retro'] [data-module='article'] .hero {
   }
 }
 
-html[data-appearance='retro'] [data-module='projects-hero'] .rd-fill {
-  background: none;
-  color: var(--retro-maroon);
-  padding: 0;
-}
+@layer themes {
+  html[data-appearance='retro'] [data-module='projects-hero'] .rd-fill {
+    background: none;
+    color: var(--retro-maroon);
+    padding: 0;
+  }
 
-html[data-appearance='retro'] [data-module='projects-hero'] .hero-statement {
-  font-family: var(--retro-font-body);
-  font-size: 19px;
-  font-weight: normal;
-  letter-spacing: normal;
-  color: var(--retro-ink);
-}
+  html[data-appearance='retro'] [data-module='projects-hero'] .hero-statement {
+    font-family: var(--retro-font-body);
+    font-size: 19px;
+    font-weight: normal;
+    letter-spacing: normal;
+    color: var(--retro-ink);
+  }
 
-html[data-appearance='retro'] [data-module='changelog-hero'] .rd-fill {
-  background: none;
-  color: var(--retro-maroon);
-  padding: 0;
-}
+  html[data-appearance='retro'] [data-module='changelog-hero'] .rd-fill {
+    background: none;
+    color: var(--retro-maroon);
+    padding: 0;
+  }
 
-html[data-appearance='retro'] [data-module='changelog-hero'] .hero-statement {
-  font-family: var(--retro-font-body);
-  font-size: 19px;
-  font-weight: normal;
-  letter-spacing: normal;
-  color: var(--retro-ink);
+  html[data-appearance='retro'] [data-module='changelog-hero'] .hero-statement {
+    font-family: var(--retro-font-body);
+    font-size: 19px;
+    font-weight: normal;
+    letter-spacing: normal;
+    color: var(--retro-ink);
+  }
 }
 
 html[data-appearance='retro'] .log-pager .pager-link {
@@ -1393,18 +1398,20 @@ html[data-appearance='retro'] [data-module='article'] .entry-step-title {
   }
 }
 
-html[data-appearance='retro'] [data-module='scorecard-hero'] .rd-fill {
-  background: none;
-  color: var(--retro-maroon);
-  padding: 0;
-}
+@layer themes {
+  html[data-appearance='retro'] [data-module='scorecard-hero'] .rd-fill {
+    background: none;
+    color: var(--retro-maroon);
+    padding: 0;
+  }
 
-html[data-appearance='retro'] [data-module='scorecard-hero'] .hero-statement {
-  font-family: var(--retro-font-body);
-  font-size: 19px;
-  font-weight: normal;
-  letter-spacing: normal;
-  color: var(--retro-ink);
+  html[data-appearance='retro'] [data-module='scorecard-hero'] .hero-statement {
+    font-family: var(--retro-font-body);
+    font-size: 19px;
+    font-weight: normal;
+    letter-spacing: normal;
+    color: var(--retro-ink);
+  }
 }
 
 html[data-appearance='retro'] [data-module='scorecard-body'] .provenance {
@@ -1480,18 +1487,20 @@ html[data-appearance='retro'] [data-module='scorecard-body'] .how-prose {
   color: var(--retro-ink);
 }
 
-html[data-appearance='retro'] [data-module='activity-hero'] .rd-fill {
-  background: none;
-  color: var(--retro-maroon);
-  padding: 0;
-}
+@layer themes {
+  html[data-appearance='retro'] [data-module='activity-hero'] .rd-fill {
+    background: none;
+    color: var(--retro-maroon);
+    padding: 0;
+  }
 
-html[data-appearance='retro'] [data-module='activity-hero'] .hero-statement {
-  font-family: var(--retro-font-body);
-  font-size: 19px;
-  font-weight: normal;
-  letter-spacing: normal;
-  color: var(--retro-ink);
+  html[data-appearance='retro'] [data-module='activity-hero'] .hero-statement {
+    font-family: var(--retro-font-body);
+    font-size: 19px;
+    font-weight: normal;
+    letter-spacing: normal;
+    color: var(--retro-ink);
+  }
 }
 
 html[data-appearance='retro'] [data-module='activity-body'] .chart {
@@ -1568,18 +1577,20 @@ html[data-appearance='retro'] [data-module='activity-body'] .band-empty--lead {
   }
 }
 
-html[data-appearance='retro'] [data-module='about-hero'] .rd-fill {
-  background: none;
-  color: var(--retro-maroon);
-  padding: 0;
-}
+@layer themes {
+  html[data-appearance='retro'] [data-module='about-hero'] .rd-fill {
+    background: none;
+    color: var(--retro-maroon);
+    padding: 0;
+  }
 
-html[data-appearance='retro'] [data-module='about-hero'] .hero-statement {
-  font-family: var(--retro-font-body);
-  font-size: 19px;
-  font-weight: normal;
-  letter-spacing: normal;
-  color: var(--retro-ink);
+  html[data-appearance='retro'] [data-module='about-hero'] .hero-statement {
+    font-family: var(--retro-font-body);
+    font-size: 19px;
+    font-weight: normal;
+    letter-spacing: normal;
+    color: var(--retro-ink);
+  }
 }
 
 html[data-appearance='retro'] [data-module='about-body'] h2 {
@@ -1666,10 +1677,12 @@ html[data-appearance='retro'] [data-module='about-body'] .reach-note {
   color: var(--retro-ink-muted);
 }
 
-html[data-appearance='retro'] [data-module='not-found'] .rd-fill {
-  background: none;
-  color: var(--retro-maroon);
-  padding: 0;
+@layer themes {
+  html[data-appearance='retro'] [data-module='not-found'] .rd-fill {
+    background: none;
+    color: var(--retro-maroon);
+    padding: 0;
+  }
 }
 
 html[data-appearance='retro'] [data-module='not-found'] .hero-statement {
@@ -1690,18 +1703,20 @@ html[data-appearance='retro'] [data-module='not-found'] h2 {
   padding-bottom: 4px;
 }
 
-html[data-appearance='retro'] [data-module='steward-hero'] .rd-fill {
-  background: none;
-  color: var(--retro-maroon);
-  padding: 0;
-}
+@layer themes {
+  html[data-appearance='retro'] [data-module='steward-hero'] .rd-fill {
+    background: none;
+    color: var(--retro-maroon);
+    padding: 0;
+  }
 
-html[data-appearance='retro'] [data-module='steward-hero'] .hero-statement {
-  font-family: var(--retro-font-body);
-  font-size: 19px;
-  font-weight: normal;
-  letter-spacing: normal;
-  color: var(--retro-ink);
+  html[data-appearance='retro'] [data-module='steward-hero'] .hero-statement {
+    font-family: var(--retro-font-body);
+    font-size: 19px;
+    font-weight: normal;
+    letter-spacing: normal;
+    color: var(--retro-ink);
+  }
 }
 
 html[data-appearance='retro'] [data-module='steward-body'] h3 {
@@ -1897,22 +1912,24 @@ html[data-appearance='retro'] [data-module='steward-body'] .contact-note {
 }
 
 
-html[data-appearance='retro'] [data-module='webmcp-hero'] .rd-fill {
-  background: none;
-  color: var(--retro-maroon);
-  padding: 0;
-}
+@layer themes {
+  html[data-appearance='retro'] [data-module='webmcp-hero'] .rd-fill {
+    background: none;
+    color: var(--retro-maroon);
+    padding: 0;
+  }
 
-html[data-appearance='retro'] [data-module='webmcp-hero'] .hero-row {
-  animation: none;
-}
+  html[data-appearance='retro'] [data-module='webmcp-hero'] .hero-row {
+    animation: none;
+  }
 
-html[data-appearance='retro'] [data-module='webmcp-hero'] .hero-statement {
-  font-family: var(--retro-font-body);
-  font-size: 19px;
-  font-weight: normal;
-  letter-spacing: normal;
-  color: var(--retro-ink);
+  html[data-appearance='retro'] [data-module='webmcp-hero'] .hero-statement {
+    font-family: var(--retro-font-body);
+    font-size: 19px;
+    font-weight: normal;
+    letter-spacing: normal;
+    color: var(--retro-ink);
+  }
 }
 
 html[data-appearance='retro'] [data-module='webmcp'] .band-prose {
@@ -2507,18 +2524,19 @@ html[data-appearance='retro'] [data-module='audit'] {
   --radius: 0;
 }
 
-html[data-appearance='retro'] [data-module='audit-hero'] .rd-fill {
-  background: none;
-  color: var(--retro-maroon);
-  padding: 0;
-}
+@layer themes {
+  html[data-appearance='retro'] [data-module='audit-hero'] .rd-fill {
+    background: none;
+    color: var(--retro-maroon);
+    padding: 0;
+  }
 
-html[data-appearance='retro'] [data-module='audit-hero'] .hero-statement {
-  font-family: var(--retro-font-body);
-  font-size: 19px;
-  font-weight: normal;
-  letter-spacing: normal;
-  animation: none;
+  html[data-appearance='retro'] [data-module='audit-hero'] .hero-statement {
+    font-family: var(--retro-font-body);
+    font-size: 19px;
+    font-weight: normal;
+    letter-spacing: normal;
+  }
 }
 
 html[data-appearance='retro'] [data-module='audit'] h3 {
@@ -2666,10 +2684,12 @@ html[data-appearance='retro'] [data-module='audit'] .mark--fail {
   color: var(--retro-gold);
 }
 
-html[data-appearance='retro'] [data-module='fixlog-hero'] .rd-fill {
-  background: none;
-  color: var(--retro-maroon);
-  padding: 0;
+@layer themes {
+  html[data-appearance='retro'] [data-module='fixlog-hero'] .rd-fill {
+    background: none;
+    color: var(--retro-maroon);
+    padding: 0;
+  }
 }
 
 html[data-appearance='retro'] [data-module='article'] .fix-h {

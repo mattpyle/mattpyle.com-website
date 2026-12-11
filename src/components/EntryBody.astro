@@ -42,7 +42,6 @@ const hasHero = heroHtml.length > 0;
       grid-row: 1 / 3;
     }
 
-    /* hazard: this layered rule loses to the unlayered article .hero rule; never set max-width, margin-bottom or font here. */
     .entry-body[data-has-rail][data-has-hero] > :global(.hero) {
       grid-column: 2;
       grid-row: 1;
