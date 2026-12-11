@@ -1,5 +1,5 @@
 const SHORT_WORD_CHARS = 3;
-const FILL_MAX_CHARS = 14;
+export const FILL_MAX_CHARS = 14;
 
 /**
  * @param {string} title

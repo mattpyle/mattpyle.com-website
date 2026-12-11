@@ -13,7 +13,6 @@ export const HAZARDS = [
   "hazard: this selector's weight is set against the retro rules in retro.css; adding or removing a class flips which one wins.",
   'hazard: keep the full guard; the .prose overlay in global.css is (0,3,2), and a shorter selector loses to it silently.',
   'hazard: these rules take two classes to outrank the shared .rd-hero rule; with one class they lose silently.',
-  'hazard: FILL_MAX_CHARS in src/lib/title-fill.mjs assumes this 34px floor at 320px; change both.',
   "hazard: keep these h2s outside the .prose divs; inside one, retro's .prose h2 rule styles them twice.",
   'hazard: add role="status" after the idle text is set, or the load swap is announced.',
   "hazard: reinstate the approval policy here; a starter's config could otherwise leave deep_audit ungated.",
