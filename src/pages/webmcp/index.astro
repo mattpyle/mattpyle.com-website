@@ -60,7 +60,6 @@ const catalog = tools.map((tool: any) => {
       options: (schema.enum ?? []) as string[],
       minimum: schema.minimum as number | undefined,
       maximum: schema.maximum as number | undefined,
-      // hazard: ship pills at the schema default; with JavaScript off the example value shows a false state.
       value: isEnum
         ? String(schema.default ?? schema.enum[0])
         : example[name] === undefined
@@ -78,7 +77,6 @@ const catalog = tools.map((tool: any) => {
     fields,
     snippet: buildToolSnippet(
       tool.name,
-      // hazard: ship pills at the schema default; with JavaScript off the example value shows a false state.
       Object.fromEntries(
         fields.filter(field => field.value !== '').map(field => [
           field.name,

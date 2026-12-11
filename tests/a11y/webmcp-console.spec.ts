@@ -1,5 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 import { installPageLoadCounter, gotoSettled } from './helpers/settle';
+import { DEFAULT_APPEARANCE } from '../../src/lib/appearance.mjs';
 
 const APPEARANCES = ['modern', 'retro'] as const;
 const CONTROLS = 'button, input, select, textarea';
@@ -42,6 +43,23 @@ test.describe('with JavaScript off', () => {
     }
   });
 
+  test('/webmcp presses the pill for the appearance the page shows, and its snippet names the same value', async ({ page }) => {
+    await openWithJavaScriptOff(page);
+    const groups = page.locator('.tool-console [role="group"]');
+    expect(await groups.count(), 'no pill groups on /webmcp').toBeGreaterThan(0);
+
+    for (const group of await groups.all()) {
+      const pressed = group.locator('button[aria-pressed="true"]');
+      await expect(pressed, 'a pill group ships with other than one pill pressed').toHaveCount(1);
+      await expect(pressed, 'the pressed pill is not the appearance shown with JavaScript off').toHaveAttribute('data-value', DEFAULT_APPEARANCE);
+
+      const field = await group.getAttribute('data-field');
+      const card = page.locator('.tool-card').filter({ has: group });
+      await expect(card.locator('.snippet-frame code'), 'the snippet names another value than the pressed pill').toContainText(
+        `"${field}":"${DEFAULT_APPEARANCE}"`,
+      );
+    }
+  });
 });
 
 test('/webmcp: the script enables every tool console control it shipped disabled', async ({ page }) => {

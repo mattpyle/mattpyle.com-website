@@ -31,7 +31,6 @@ export const HAZARDS = [
   'hazard: scripts/lib/html-to-markdown.mjs selects this class to build the .md twins; rename both.',
   'hazard: keep this over-length check; sign_guestbook clamps to MESSAGE_MAX too, so the form refuses what the tool would cut.',
   'hazard: keep the form above the entries; a new entry is prepended, and above the form it would move the form.',
-  'hazard: ship pills at the schema default; with JavaScript off the example value shows a false state.',
   'hazard: add role="status" after the idle text is set, or the load swap is announced.',
   'hazard: keep these two --json overrides; the shipped values were tuned for a different ground.',
   'hazard: keep overflow-wrap on th too; fixed columns otherwise spill header words past the page.',
