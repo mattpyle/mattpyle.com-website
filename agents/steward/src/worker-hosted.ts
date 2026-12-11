@@ -45,6 +45,7 @@ import {
   shouldRecycle,
   trackActivityExecution,
 } from './lib/recycle-policy.js';
+import { describeWorkerFailure, runWorkers } from './lib/worker-run.js';
 
 process.on('unhandledRejection', (reason) => {
   log.error({ reason }, 'unhandled rejection — logged, not fatal (see worker.ts)');
@@ -255,24 +256,27 @@ async function main() {
     WORKER_READY_LOG,
   );
 
-  const running = Promise.all(workers.map((each) => each.run()));
-  const stopAll = () => {
-    for (const each of workers) if (each.getState() === 'RUNNING') each.shutdown();
-  };
-  running.catch(stopAll);
+  const { settled, stopAll } = runWorkers(workers);
   const recycle = watchForRecycle(workers, tracker);
-  await Promise.race([recycle.triggered, running.then(() => false)]);
+  await Promise.race([recycle.triggered, settled]);
   readiness.drain();
   recycle.stop();
   stopAll();
-  await running;
-  log.info(
-    { queues: queues() },
-    'steward hosted worker drained and stopped',
-  );
+  const failures = await settled;
+  if (failures.length > 0) {
+    log.error(
+      { queues: queues(), failures: failures.map(describeWorkerFailure) },
+      'steward hosted worker stopped after every worker settled; at least one failed',
+    );
+  } else {
+    log.info(
+      { queues: queues() },
+      'steward hosted worker drained and stopped',
+    );
+  }
   stopDrainOnStop();
   await listener.close();
-  process.exit(0);
+  process.exit(failures.length > 0 ? 1 : 0);
 }
 
 main().catch((err) => {

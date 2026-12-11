@@ -73,7 +73,8 @@ name: CI (tests & typecheck)
 #                                                        two readers of src/data/
 #   agents/steward/tests/fixtures/histories/README.md
 #     alone                                              the three tests that read it
-#   agents/steward/Dockerfile                            the real-Chrome test
+#   agents/steward/Dockerfile                            the real-Chrome test and the
+#                                                        start command test
 #   agents/steward/.dockerignore, console.cmd            nothing; the typecheck is the check
 #   only under agents/steward/src/console/ or
 #     agents/steward/tests/console/, assets included     tests/console/**

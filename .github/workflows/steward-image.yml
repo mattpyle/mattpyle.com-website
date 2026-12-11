@@ -6,9 +6,12 @@ name: Steward worker image build
 #
 # The filter is the image's inputs: the Dockerfile, the root `.dockerignore`, the
 # manifests it copies for `npm ci`, the workflow bundle scripts, and this file.
-# Source under agents/steward/ can break the build, which bundles the workflows,
-# but does not trigger this job: `tests/lib/workflow-bundle-files.test.ts` in the
-# Steward suite runs the same bundle build on a source change.
+# It also holds the worker's stop path, which the drain check exercises: the
+# entry point, the readiness listener, the Temporal runtime, the worker run, and
+# the drain check's own scripts.
+# Other source under agents/steward/ can break the build, which bundles the
+# workflows, but does not trigger this job: `tests/lib/workflow-bundle-files.test.ts`
+# in the Steward suite runs the same bundle build on a source change.
 on:
   pull_request:
     paths:
@@ -20,6 +23,12 @@ on:
       - agents/steward/scripts/build-workflow-bundles.ts
       - agents/steward/scripts/check-workflow-bundles.ts
       - agents/steward/src/lib/workflow-bundle-files.ts
+      - agents/steward/src/worker-hosted.ts
+      - agents/steward/src/lib/readiness.ts
+      - agents/steward/src/lib/temporal-logger.ts
+      - agents/steward/src/lib/worker-run.ts
+      - agents/steward/scripts/drain-check.sh
+      - agents/steward/scripts/drain-slow-target.mjs
       - .github/workflows/steward-image.yml
   workflow_dispatch:
 
@@ -37,6 +46,8 @@ jobs:
     name: Build and smoke-test the image
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    env:
+      DRAIN_TARGET_ADDRESS: 44.0.0.10
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -54,8 +65,8 @@ jobs:
           load: true
           push: false
 
-      # The default entrypoint is replaced and the worker is not started: it
-      # needs Temporal credentials and would exit. WORKDIR is /app, and the
+      # The default entrypoint is replaced and the worker is not started here;
+      # the drain check below starts it. WORKDIR is /app/agents/steward, and the
       # image's own user is `node`.
       - name: Smoke test
         run: |
@@ -70,3 +81,44 @@ jobs:
             test -s .workflow-bundles/default.js
             test -s .workflow-bundles/public.js
           '
+
+      # The drain check runs the image as the public role, which needs no
+      # credentials, against a dev server on the runner. The worker refuses a
+      # Temporal address other than localhost without an API key, hence the host
+      # network. The CLI is pinned by version and checksum.
+      - name: Start the Temporal dev server
+        env:
+          TEMPORAL_CLI_VERSION: 1.8.3
+          TEMPORAL_CLI_SHA256: 6f0afac1e9ddea71f480c43a49f5db5167a244c21db923707f069a79bcabdfea
+        run: |
+          archive="temporal_cli_${TEMPORAL_CLI_VERSION}_linux_amd64.tar.gz"
+          curl -sSfL -o "$RUNNER_TEMP/$archive" \
+            "https://github.com/temporalio/cli/releases/download/v${TEMPORAL_CLI_VERSION}/${archive}"
+          echo "${TEMPORAL_CLI_SHA256}  $RUNNER_TEMP/$archive" | sha256sum --check
+          tar -xzf "$RUNNER_TEMP/$archive" -C "$RUNNER_TEMP" temporal
+          sudo install "$RUNNER_TEMP/temporal" /usr/local/bin/temporal
+          temporal --version
+          nohup temporal server start-dev --headless > "$RUNNER_TEMP/temporal.log" 2>&1 &
+          for _ in $(seq 60); do
+            if temporal operator cluster health > /dev/null 2>&1; then exit 0; fi
+            sleep 1
+          done
+          cat "$RUNNER_TEMP/temporal.log"
+          exit 1
+
+      # The fast audit refuses loopback and private addresses, so the slow page
+      # lives on a public address that only this runner routes, bound to a dummy
+      # interface. The audit's own target rules stay as they are.
+      - name: Give the slow target a public address on the runner
+        run: |
+          sudo ip link add drain0 type dummy
+          sudo ip addr add "${DRAIN_TARGET_ADDRESS}/32" dev drain0
+          sudo ip link set drain0 up
+
+      # The gate: the image's own ENTRYPOINT and CMD. SIGTERM lands while a
+      # standalone fast audit, the path `/mcp` takes, waits on the slow page. The
+      # activity must complete and the worker must log its drain and exit 0.
+      - name: Drain check
+        run: |
+          echo "### Drain check on the image's start chain" >> "$GITHUB_STEP_SUMMARY"
+          bash agents/steward/scripts/drain-check.sh steward-worker:ci

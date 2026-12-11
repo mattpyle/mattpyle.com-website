@@ -21,6 +21,7 @@ export const UNTESTED_FILES = [`${STEWARD}/.dockerignore`, `${STEWARD}/console.c
 
 export const DOCKERFILE = `${STEWARD}/Dockerfile`;
 export const CHROME = 'tests/lib/agent-audit-deep-chrome.test.ts';
+export const DOCKERFILE_START = 'tests/lib/dockerfile-start.test.ts';
 
 export const FIXTURES_README = `${STEWARD}/tests/fixtures/histories/README.md`;
 export const FIXTURES_README_READERS = ['tests/workflows/fixture-table.test.ts', 'tests/workflows/patch-branches.test.ts', 'tests/workflows/patch-markers.test.ts'];
@@ -72,6 +73,7 @@ export function selectTests(input) {
     }
     if (p === DOCKERFILE) {
       add(CHROME, `${CHROME} runs the browser that ${DOCKERFILE} ships`);
+      add(DOCKERFILE_START, `${DOCKERFILE_START} reads the start command in ${DOCKERFILE}`);
       continue;
     }
     if (UNTESTED_FILES.includes(p)) {
