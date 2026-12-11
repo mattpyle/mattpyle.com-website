@@ -37,9 +37,8 @@ if (!beforeOrigin || !afterOrigin) {
 if (beforeOrigin === BASELINE) {
   const { ensureBaseline, serveBaseline } = await import('./baseline.mjs');
   try {
-    const { dir, folder } = await ensureBaseline();
-    const served = await serveBaseline({ dir, folder, detached: false });
-    process.once('exit', served.stop);
+    const { dir, folder, lease } = await ensureBaseline();
+    const served = await serveBaseline({ dir, folder, lease, detached: false });
     process.once('SIGINT', () => process.exit(130));
     process.once('SIGTERM', () => process.exit(143));
     beforeOrigin = served.origin;
@@ -552,3 +551,4 @@ if (allDiffs.length > 0) {
 console.log(
   `\ncompare-computed-styles: CLEAN — 0 differences across ${routes.length} route(s), ${appearances.length} appearance(s), ${widths.length} width(s) (${totalComparisons} element snapshots, ${measuredPropertyCount} longhands, ${allSkipped.length} Pass 2 skips, ${elapsedSec}s).`,
 );
+process.exit(0);

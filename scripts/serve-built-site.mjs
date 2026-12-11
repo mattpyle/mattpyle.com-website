@@ -193,10 +193,10 @@ function forget() {
 }
 
 process.once('exit', forget);
-for (const signal of /** @type {const} */ (['SIGINT', 'SIGTERM', 'SIGHUP'])) {
+for (const [signal, code] of /** @type {const} */ ([['SIGINT', 130], ['SIGTERM', 143], ['SIGHUP', 129]])) {
   process.once(signal, () => {
     forget();
-    process.exit(0);
+    process.exit(code);
   });
 }
 
@@ -211,6 +211,12 @@ server.listen(port, host, () => {
     startedAt: new Date().toISOString(),
     argv: process.argv,
   };
-  for (const registry of registries) writeRecord(registry, record);
+  for (const registry of registries) {
+    try {
+      writeRecord(registry, record);
+    } catch (error) {
+      console.error(`serve-built-site: cannot record this server in ${registry}: ${error instanceof Error ? error.message : error}`);
+    }
+  }
   console.log(`serve-built-site: ${root} on http://${host}:${port} (on-demand routes rendered${fixtures ? ', fixtures on' : ''})`);
 });

@@ -360,10 +360,11 @@ async function main() {
 
   let serveRoot = join(root, 'dist', 'client');
   let serveCwd = root;
+  let baselineLease = () => {};
   const registries = [checkoutRegistry(root)].filter((registry) => registry !== null);
   if (baseline) {
     const { ensureBaseline } = await import('./baseline.mjs');
-    const { baselinePaths } = await import('./lib/baseline.mjs');
+    const { baselinePaths, releaseLease } = await import('./lib/baseline.mjs');
     let built;
     try {
       built = await ensureBaseline();
@@ -371,6 +372,7 @@ async function main() {
       console.log(error instanceof Error ? error.message : String(error));
       return finish(1);
     }
+    baselineLease = () => releaseLease(built.lease);
     serveRoot = join(built.folder, 'dist', 'client');
     serveCwd = built.folder;
     registries.push(baselinePaths(built.dir).servers);
@@ -400,6 +402,7 @@ async function main() {
     return finish(1);
   } finally {
     closeSync(logFd);
+    baselineLease();
   }
   const { child: server, origin } = started;
   const stopServer = () => {

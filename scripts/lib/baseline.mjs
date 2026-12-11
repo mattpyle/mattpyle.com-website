@@ -1,4 +1,4 @@
-import { execFileSync, spawnSync } from 'node:child_process';
+import { execFile, execFileSync, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import {
   cpSync,
@@ -12,9 +12,10 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { basename, dirname, join, relative, resolve, sep } from 'node:path';
+import { promisify } from 'node:util';
 
 import { checkCheckout } from '../check-install.mjs';
-import { isAlive, readRecords, recordStatus } from './preview-servers.mjs';
+import { isAlive, liveness, readRecords, recordStatus } from './preview-servers.mjs';
 
 export const LOCK_WAIT_MS = 30 * 60_000;
 export const LOCK_POLL_MS = 500;
@@ -48,6 +49,7 @@ export function baselinePaths(dir) {
     builds: join(dir, 'builds'),
     current: join(dir, 'current.json'),
     lock: join(dir, 'update.lock'),
+    takeover: join(dir, 'update.lock.takeover'),
     servers: join(dir, 'servers'),
   };
 }
@@ -102,66 +104,159 @@ function writeJsonAtomically(file, value) {
 }
 
 /**
- * @param {string} lock
- * @returns {{ pid: number } | null}
+ * @param {string} file
+ * @returns {{ text: string, owner: { pid: number, since: string, child?: { pid: number, since: string } } | null } | null}
  */
-function lockOwner(lock) {
+function readLockFile(file) {
+  let text;
   try {
-    const owner = JSON.parse(readFileSync(join(lock, 'owner.json'), 'utf8'));
-    return Number.isInteger(owner.pid) ? owner : null;
+    text = readFileSync(file, 'utf8');
   } catch {
     return null;
+  }
+  try {
+    const owner = JSON.parse(text);
+    return { text, owner: Number.isInteger(owner.pid) && typeof owner.since === 'string' ? owner : null };
+  } catch {
+    return { text, owner: null };
   }
 }
 
 /**
- * @param {string} lock
+ * @param {string} file
+ * @param {{ owner: { pid: number, since: string, child?: { pid: number, since: string } } | null }} lock
  */
-function lockIsStale(lock) {
-  const owner = lockOwner(lock);
-  if (owner) return !isAlive(owner.pid);
+function lockIsStale(file, lock) {
+  if (!lock.owner) {
+    try {
+      return Date.now() - statSync(file).mtimeMs > LOCK_ORPHAN_MS;
+    } catch {
+      return false;
+    }
+  }
+  if (liveness(lock.owner.pid, lock.owner.since) === 'alive') return false;
+  const { child } = lock.owner;
+  return !child || liveness(child.pid, child.since) !== 'alive';
+}
+
+function ownerText() {
+  return JSON.stringify({ pid: process.pid, since: new Date().toISOString() });
+}
+
+/**
+ * @param {string} dir
+ * @param {string} seen
+ */
+function takeOver(dir, seen) {
+  const { lock, takeover } = baselinePaths(dir);
   try {
-    return Date.now() - statSync(lock).mtimeMs > LOCK_ORPHAN_MS;
-  } catch {
-    return false;
+    writeFileSync(takeover, ownerText(), { flag: 'wx' });
+  } catch (error) {
+    if (/** @type {NodeJS.ErrnoException} */ (error).code !== 'EEXIST') throw error;
+    const marker = readLockFile(takeover);
+    if (marker && lockIsStale(takeover, marker)) rmSync(takeover, { force: true });
+    return null;
+  }
+  try {
+    const now = readLockFile(lock);
+    if (!now || now.text !== seen || !lockIsStale(lock, now)) return null;
+    const mine = ownerText();
+    writeFileSync(lock, mine);
+    return mine;
+  } finally {
+    rmSync(takeover, { force: true });
   }
 }
 
 /**
  * @param {string} dir
- * @param {{ waitMs?: number, pollMs?: number, onWait?: (owner: { pid: number } | null) => void }} [options]
+ * @param {string} mine
+ */
+function releaser(dir, mine) {
+  const { lock } = baselinePaths(dir);
+  return () => {
+    const now = readLockFile(lock);
+    const held = JSON.parse(mine);
+    if (now?.owner && now.owner.pid === held.pid && now.owner.since === held.since) rmSync(lock, { force: true });
+  };
+}
+
+/**
+ * @param {string} dir
+ * @param {{ pid: number, since: string } | null} child
+ */
+export function setLockChild(dir, child) {
+  const { lock } = baselinePaths(dir);
+  const now = readLockFile(lock);
+  if (!now?.owner || now.owner.pid !== process.pid) return;
+  const owner = { pid: now.owner.pid, since: now.owner.since };
+  writeFileSync(lock, JSON.stringify(child ? { ...owner, child } : owner));
+}
+
+/**
+ * @param {string} dir
+ * @param {{ waitMs?: number, pollMs?: number, onWait?: (owner: { pid: number } | null) => void, onStale?: () => Promise<void> }} [options]
  * @returns {Promise<() => void>}
  */
-export async function acquireLock(dir, { waitMs = LOCK_WAIT_MS, pollMs = LOCK_POLL_MS, onWait } = {}) {
+export async function acquireLock(dir, { waitMs = LOCK_WAIT_MS, pollMs = LOCK_POLL_MS, onWait, onStale } = {}) {
   const { lock } = baselinePaths(dir);
   mkdirSync(dir, { recursive: true });
   const deadline = Date.now() + waitMs;
   let told = false;
   for (;;) {
+    const mine = ownerText();
     try {
-      mkdirSync(lock);
-      writeFileSync(join(lock, 'owner.json'), JSON.stringify({ pid: process.pid, since: new Date().toISOString() }));
-      return () => rmSync(lock, { recursive: true, force: true });
+      writeFileSync(lock, mine, { flag: 'wx' });
+      return releaser(dir, mine);
     } catch (error) {
       if (/** @type {NodeJS.ErrnoException} */ (error).code !== 'EEXIST') throw error;
     }
-    if (lockIsStale(lock)) {
-      const aside = `${lock}.stale-${process.pid}-${Date.now()}`;
-      try {
-        renameSync(lock, aside);
-        rmSync(aside, { recursive: true, force: true });
-      } catch {
-        continue;
-      }
+    const seen = readLockFile(lock);
+    if (seen && lockIsStale(lock, seen)) {
+      await onStale?.();
+      const taken = takeOver(dir, seen.text);
+      if (taken) return releaser(dir, taken);
       continue;
     }
     if (Date.now() > deadline) throw new Error(`baseline: another update still holds ${lock}`);
     if (!told) {
-      onWait?.(lockOwner(lock));
+      onWait?.(seen?.owner ?? null);
       told = true;
     }
     await new Promise((r) => setTimeout(r, pollMs));
   }
+}
+
+const heldLeases = new Set();
+let leaseCount = 0;
+
+function releaseAllLeases() {
+  for (const lease of heldLeases) rmSync(lease, { force: true });
+  heldLeases.clear();
+}
+
+/**
+ * @param {string} dir
+ * @param {string} commit
+ */
+export function takeLease(dir, commit) {
+  const { servers } = baselinePaths(dir);
+  mkdirSync(servers, { recursive: true });
+  if (heldLeases.size === 0) process.once('exit', releaseAllLeases);
+  leaseCount += 1;
+  const lease = join(servers, `lease-${process.pid}-${leaseCount}.json`);
+  writeFileSync(lease, JSON.stringify({ pid: process.pid, since: new Date().toISOString(), build: commit }));
+  heldLeases.add(lease);
+  return lease;
+}
+
+/**
+ * @param {string | null | undefined} lease
+ */
+export function releaseLease(lease) {
+  if (!lease) return;
+  rmSync(lease, { force: true });
+  heldLeases.delete(lease);
 }
 
 /**
@@ -177,6 +272,22 @@ export function liveBuildRoots(dir) {
     const inside = relative(builds, resolve(record.root));
     if (!inside.startsWith('..') && inside !== '') roots.add(inside.split(sep)[0]);
   }
+  let names = [];
+  try {
+    names = readdirSync(servers);
+  } catch {
+    return roots;
+  }
+  for (const name of names) {
+    if (!/^lease-\d+-\d+\.json$/.test(name)) continue;
+    const lease = readLockFile(join(servers, name));
+    const build = lease?.owner ? JSON.parse(lease.text).build : null;
+    if (lease?.owner && typeof build === 'string' && liveness(lease.owner.pid, lease.owner.since) === 'alive') {
+      roots.add(build);
+    } else if (lease?.owner) {
+      rmSync(join(servers, name), { force: true });
+    }
+  }
   return roots;
 }
 
@@ -187,7 +298,6 @@ export function liveBuildRoots(dir) {
  */
 export function pruneBuilds(dir, keep) {
   const { builds } = baselinePaths(dir);
-  const inUse = liveBuildRoots(dir);
   const removed = [];
   let names;
   try {
@@ -195,43 +305,82 @@ export function pruneBuilds(dir, keep) {
   } catch {
     return removed;
   }
+  const inUse = liveBuildRoots(dir);
   for (const name of names) {
     if (name === keep || inUse.has(name)) continue;
-    const temporary = /\.tmp-(\d+)$/.exec(name);
-    if (temporary && isAlive(Number(temporary[1]))) continue;
-    rmSync(join(builds, name), { recursive: true, force: true });
+    const scratch = /\.(?:tmp|trash)-(\d+)$/.exec(name);
+    if (scratch) {
+      if (!isAlive(Number(scratch[1]))) rmSync(join(builds, name), { recursive: true, force: true });
+      continue;
+    }
+    const trash = join(builds, `${name}.trash-${process.pid}`);
+    try {
+      renameSync(join(builds, name), trash);
+    } catch {
+      continue;
+    }
+    if (liveBuildRoots(dir).has(name)) {
+      renameSync(trash, join(builds, name));
+      continue;
+    }
+    rmSync(trash, { recursive: true, force: true });
     removed.push(name);
   }
   return removed;
 }
 
 /**
+ * @typedef {object} StepContext
+ * @property {(pid: number | undefined) => void} onChild
+ */
+
+/**
  * @typedef {object} BaselineSteps
  * @property {(checkout: string, commit: string) => void | Promise<void>} prepare
  * @property {(checkout: string) => string} lockHash
  * @property {(checkout: string) => boolean} installed
- * @property {(checkout: string) => void | Promise<void>} install
- * @property {(checkout: string) => void | Promise<void>} build
+ * @property {(checkout: string, context: StepContext) => void | Promise<void>} install
+ * @property {(checkout: string, context: StepContext) => void | Promise<void>} build
  * @property {(checkout: string, into: string) => void | Promise<void>} snapshot
  */
 
 /**
+ * @param {string} dir
+ * @param {string} commit
+ */
+function leasedBuild(dir, commit) {
+  const lease = takeLease(dir, commit);
+  const folder = buildFolder(dir, commit);
+  if (existsSync(folder)) return { folder, lease };
+  releaseLease(lease);
+  return null;
+}
+
+/**
  * @param {{ dir: string, commit: string, steps: BaselineSteps, log?: (line: string) => void, lockOptions?: { waitMs?: number, pollMs?: number } }} options
- * @returns {Promise<{ commit: string, folder: string, built: boolean, installed: boolean }>}
+ * @returns {Promise<{ commit: string, folder: string, lease: string, built: boolean, installed: boolean }>}
  */
 export async function updateBaseline({ dir, commit, steps, log = () => {}, lockOptions = {} }) {
-  const existing = currentBuild(dir);
-  if (existing?.commit === commit) return { commit, folder: existing.folder, built: false, installed: false };
+  if (readCurrent(dir)?.commit === commit) {
+    const leased = leasedBuild(dir, commit);
+    if (leased) return { commit, ...leased, built: false, installed: false };
+  }
 
   const release = await acquireLock(dir, {
     ...lockOptions,
     onWait: (owner) => log(`baseline: waiting for another update${owner ? ` (pid ${owner.pid})` : ''} to finish.`),
   });
   try {
-    const settled = currentBuild(dir);
-    if (settled?.commit === commit) return { commit, folder: settled.folder, built: false, installed: false };
+    if (readCurrent(dir)?.commit === commit) {
+      const leased = leasedBuild(dir, commit);
+      if (leased) return { commit, ...leased, built: false, installed: false };
+    }
 
     const paths = baselinePaths(dir);
+    const context = {
+      onChild: (/** @type {number | undefined} */ pid) =>
+        setLockChild(dir, pid ? { pid, since: new Date().toISOString() } : null),
+    };
     log(`baseline: moving to ${commit.slice(0, 12)}.`);
     await steps.prepare(paths.checkout, commit);
     const lockHash = steps.lockHash(paths.checkout);
@@ -239,11 +388,12 @@ export async function updateBaseline({ dir, commit, steps, log = () => {}, lockO
     let installed = false;
     if (previous?.lockHash !== lockHash || !steps.installed(paths.checkout)) {
       log('baseline: installing (npm ci).');
-      await steps.install(paths.checkout);
+      await steps.install(paths.checkout, context);
       installed = true;
     }
     log('baseline: building without drafts.');
-    await steps.build(paths.checkout);
+    await steps.build(paths.checkout, context);
+    context.onChild(undefined);
 
     const folder = buildFolder(dir, commit);
     if (!existsSync(folder)) {
@@ -253,32 +403,68 @@ export async function updateBaseline({ dir, commit, steps, log = () => {}, lockO
       await steps.snapshot(paths.checkout, temporary);
       renameSync(temporary, folder);
     }
+    const lease = takeLease(dir, commit);
     writeJsonAtomically(paths.current, { commit, lockHash, builtAt: new Date().toISOString() });
     const removed = pruneBuilds(dir, commit);
     if (removed.length > 0) log(`baseline: removed ${removed.length} old build${removed.length === 1 ? '' : 's'} (${removed.join(', ')}).`);
-    return { commit, folder, built: true, installed };
+    return { commit, folder, lease, built: true, installed };
   } finally {
     release();
   }
 }
 
+const execFileAsync = promisify(execFile);
+
 /**
  * @param {string} cwd
  */
-export function fetchMaster(cwd) {
-  execFileSync('git', ['fetch', '--quiet', 'origin', 'master'], { cwd, stdio: ['ignore', 'ignore', 'inherit'] });
-  return execFileSync('git', ['rev-parse', 'origin/master'], { cwd, encoding: 'utf8' }).trim();
+export async function remoteMaster(cwd) {
+  const { stdout } = await execFileAsync('git', ['ls-remote', 'origin', 'refs/heads/master'], { cwd, windowsHide: true });
+  const commit = stdout.split(/\s/)[0];
+  if (!/^[0-9a-f]{40}$/.test(commit)) throw new Error('baseline: origin has no master branch.');
+  return commit;
+}
+
+export const FETCH_ATTEMPTS = 4;
+
+/**
+ * @param {string} cwd
+ * @param {string} commit
+ */
+async function ensureCommit(cwd, commit) {
+  const present = () =>
+    execFileAsync('git', ['cat-file', '-e', `${commit}^{commit}`], { cwd, windowsHide: true }).then(
+      () => true,
+      () => false,
+    );
+  for (let attempt = 1; !(await present()); attempt++) {
+    try {
+      await execFileAsync('git', ['fetch', '--quiet', 'origin', 'master'], { cwd, windowsHide: true });
+    } catch (error) {
+      if (attempt >= FETCH_ATTEMPTS) throw error;
+      await new Promise((r) => setTimeout(r, 1_000 * attempt));
+    }
+    if (attempt >= FETCH_ATTEMPTS && !(await present())) throw new Error(`baseline: cannot fetch ${commit}.`);
+  }
 }
 
 /**
  * @param {string} command
  * @param {string[]} args
  * @param {string} cwd
- * @param {NodeJS.ProcessEnv} [env]
+ * @param {{ env?: NodeJS.ProcessEnv, onChild?: (pid: number | undefined) => void }} [options]
  */
-function runOrThrow(command, args, cwd, env = process.env) {
-  const { status } = spawnSync(command, args, { cwd, env, stdio: 'inherit', windowsHide: true });
-  if (status !== 0) throw new Error(`baseline: \`${basename(command)} ${args.join(' ')}\` failed in ${cwd} (exit ${status}).`);
+function runOrThrow(command, args, cwd, { env = process.env, onChild } = {}) {
+  return new Promise((done, fail) => {
+    const child = spawn(command, args, { cwd, env, stdio: 'inherit', windowsHide: true });
+    onChild?.(child.pid);
+    child.once('error', fail);
+    child.once('exit', (status) => {
+      onChild?.(undefined);
+      if (status === 0) done(undefined);
+      else fail(new Error(`baseline: \`${basename(command)} ${args.join(' ')}\` failed in ${cwd} (exit ${status}).`));
+    });
+  });
 }
 
 /**
@@ -289,11 +475,12 @@ export function realSteps({ cwd, npmExecPath }) {
   const env = { ...process.env };
   delete env.SHOW_DRAFTS;
   return {
-    prepare(checkout, commit) {
+    async prepare(checkout, commit) {
+      await ensureCommit(cwd, commit);
       if (!existsSync(join(checkout, '.git'))) {
-        runOrThrow('git', ['worktree', 'add', '--detach', checkout, commit], cwd);
+        await runOrThrow('git', ['worktree', 'add', '--force', '--detach', checkout, commit], cwd);
       } else {
-        runOrThrow('git', ['checkout', '--quiet', '--detach', '--force', commit], checkout);
+        await runOrThrow('git', ['checkout', '--quiet', '--detach', '--force', commit], checkout);
       }
     },
     lockHash(checkout) {
@@ -302,11 +489,11 @@ export function realSteps({ cwd, npmExecPath }) {
     installed(checkout) {
       return checkCheckout(checkout).ok;
     },
-    install(checkout) {
-      runOrThrow(process.execPath, [npmExecPath, 'ci', '--no-audit', '--no-fund'], checkout, env);
+    install(checkout, { onChild }) {
+      return runOrThrow(process.execPath, [npmExecPath, 'ci', '--no-audit', '--no-fund'], checkout, { env, onChild });
     },
-    build(checkout) {
-      runOrThrow(process.execPath, [npmExecPath, 'run', 'build'], checkout, env);
+    build(checkout, { onChild }) {
+      return runOrThrow(process.execPath, [npmExecPath, 'run', 'build'], checkout, { env, onChild });
     },
     snapshot(checkout, into) {
       cpSync(join(checkout, 'dist', 'client'), join(into, 'dist', 'client'), { recursive: true, dereference: true });

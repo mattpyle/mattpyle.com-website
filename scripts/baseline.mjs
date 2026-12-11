@@ -3,7 +3,7 @@
 import { join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-import { baselineDir, baselinePaths, fetchMaster, realSteps, updateBaseline } from './lib/baseline.mjs';
+import { baselineDir, baselinePaths, realSteps, releaseLease, remoteMaster, updateBaseline } from './lib/baseline.mjs';
 import { checkoutRegistry, readRecords, recordStatus, startServer } from './lib/preview-servers.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
@@ -14,18 +14,19 @@ const root = fileURLToPath(new URL('..', import.meta.url));
 export async function ensureBaseline({ log = console.log } = {}) {
   const dir = baselineDir(root);
   log(`baseline: ${dir}`);
-  const commit = fetchMaster(root);
+  const commit = await remoteMaster(root);
   const npmExecPath = process.env.npm_execpath ?? '';
   const steps = realSteps({ cwd: root, npmExecPath });
+  /** @type {import('./lib/baseline.mjs').BaselineSteps} */
   const guarded = {
     ...steps,
-    install: (/** @type {string} */ checkout) => {
+    install: (checkout, context) => {
       if (!npmExecPath) throw new Error('baseline: the baseline needs an install; run this through npm.');
-      return steps.install(checkout);
+      return steps.install(checkout, context);
     },
-    build: (/** @type {string} */ checkout) => {
+    build: (checkout, context) => {
       if (!npmExecPath) throw new Error('baseline: the baseline needs a build; run this through npm.');
-      return steps.build(checkout);
+      return steps.build(checkout, context);
     },
   };
   const result = await updateBaseline({ dir, commit, steps: guarded, log });
@@ -49,36 +50,40 @@ export function runningBaselineServer(registry, folder) {
 }
 
 /**
- * @param {{ dir: string, folder: string, detached: boolean }} options
+ * @param {{ dir: string, folder: string, detached: boolean, lease?: string | null, registry?: string | null, startedFrom?: string }} options
  */
-export async function serveBaseline({ dir, folder, detached }) {
-  const registry = checkoutRegistry(root);
-  if (!registry) throw new Error('baseline: this folder is not a git checkout.');
-  const running = runningBaselineServer(registry, folder);
-  if (running) {
-    return { origin: `http://${running.host ?? '127.0.0.1'}:${running.port}`, pid: running.pid, reused: true, stop: () => {} };
-  }
-  const started = await startServer({
-    root: join(folder, 'dist', 'client'),
-    cwd: folder,
-    fixtures: true,
-    registries: [registry, baselinePaths(dir).servers],
-    detached,
-  });
-  return {
-    origin: started.origin,
-    pid: started.pid,
-    reused: false,
-    stop: () => {
+export async function serveBaseline({ dir, folder, detached, lease = null, registry = checkoutRegistry(root), startedFrom = root }) {
+  try {
+    if (!registry) throw new Error('baseline: this folder is not a git checkout.');
+    const running = runningBaselineServer(registry, folder);
+    if (running) {
+      return { origin: `http://${running.host ?? '127.0.0.1'}:${running.port}`, pid: running.pid, reused: true, stop: () => {} };
+    }
+    const started = await startServer({
+      root: join(folder, 'dist', 'client'),
+      cwd: folder,
+      fixtures: true,
+      registries: [registry, baselinePaths(dir).servers],
+      detached,
+      startedFrom,
+    });
+    const stop = () => {
       if (started.child.exitCode === null) started.child.kill();
-    },
-  };
+    };
+    if (!detached) {
+      started.child.unref();
+      process.once('exit', stop);
+    }
+    return { origin: started.origin, pid: started.pid, reused: false, stop };
+  } finally {
+    releaseLease(lease);
+  }
 }
 
 async function main() {
   try {
-    const { dir, folder } = await ensureBaseline();
-    const server = await serveBaseline({ dir, folder, detached: true });
+    const { dir, folder, lease } = await ensureBaseline();
+    const server = await serveBaseline({ dir, folder, lease, detached: true });
     console.log(
       server.reused
         ? `baseline: already served by pid ${server.pid}.`

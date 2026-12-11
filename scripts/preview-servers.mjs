@@ -9,7 +9,7 @@ import { checkoutRegistry, readRecords, recordStatus, removeRecord, stopRecorded
 const root = fileURLToPath(new URL('..', import.meta.url));
 
 const UNREADABLE =
-  'its command line or start time cannot be read, so it is left running and recorded. Check it, then stop it by hand: Stop-Process -Id';
+  'it cannot be confirmed as the recorded server (its command line or start time is unreadable, or it started after the record), so it is left running and recorded. Check it, then stop it by hand: Stop-Process -Id';
 
 /**
  * @param {string} registry
@@ -23,7 +23,7 @@ export function listServers(registry) {
     else if (status === 'unreadable') lines.push(`${where}: ${UNREADABLE} ${record.pid}.`);
     else {
       removeRecord(registry, record.pid);
-      lines.push(`${where}: no longer running; record dropped.`);
+      lines.push(status === 'gone' ? `${where}: no longer running; record dropped.` : `${where}: the pid now runs another program; record dropped.`);
     }
   }
   return lines;

@@ -171,8 +171,21 @@ export function judgeProcess(record, info) {
   const portArgument = /--port[= ]+"?(\d+)/.exec(info.commandLine);
   if (portArgument && Number(portArgument[1]) !== record.port) return 'other';
   const startedAt = Date.parse(record.startedAt);
-  if (!Number.isFinite(startedAt) || info.createdAt.getTime() > startedAt + CREATION_SLACK_MS) return 'other';
+  if (!Number.isFinite(startedAt) || info.createdAt.getTime() > startedAt + CREATION_SLACK_MS) return 'unreadable';
   return 'ours';
+}
+
+/**
+ * @param {number} pid
+ * @param {string} since
+ * @returns {'alive' | 'gone' | 'reused'}
+ */
+export function liveness(pid, since) {
+  const info = processInfo(pid);
+  if (info === null) return 'gone';
+  const sinceMs = Date.parse(since);
+  if (info.createdAt === null || !Number.isFinite(sinceMs)) return 'alive';
+  return info.createdAt.getTime() > sinceMs + CREATION_SLACK_MS ? 'reused' : 'alive';
 }
 
 /**
@@ -276,16 +289,23 @@ export async function startServer({
     windowsHide: true,
   });
   const origin = `http://127.0.0.1:${chosen}`;
+  let exited = false;
+  child.once('exit', () => {
+    exited = true;
+  });
+  child.once('error', () => {
+    exited = true;
+  });
   const ready = await waitUntil(
     async () =>
-      child.exitCode === null &&
-      registries.every((registry) => readRecords(registry).some((r) => r.pid === child.pid)) &&
-      (await portOpen(chosen)),
+      exited ||
+      (registries.every((registry) => readRecords(registry).some((r) => r.pid === child.pid)) &&
+        (await portOpen(chosen))),
     timeoutMs,
   );
-  if (!ready) {
-    if (child.exitCode === null) child.kill();
-    throw new Error(`the server did not start on ${origin}`);
+  if (!ready || exited) {
+    if (!exited) child.kill();
+    throw new Error(`the server did not start on ${origin}${exited ? ': it exited' : ''}`);
   }
   if (detached) child.unref();
   return { child, pid: /** @type {number} */ (child.pid), port: chosen, origin };
