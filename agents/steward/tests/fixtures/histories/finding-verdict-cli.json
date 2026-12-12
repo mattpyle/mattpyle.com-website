@@ -125,7 +125,7 @@
       "taskId": "56267260",
       "workflowTaskScheduledEventAttributes": {
         "taskQueue": {
-          "name": "25@3d289bf5acbc-752601b966af4ac7b2ffb0a97531ec5b",
+          "name": "steward-fixture-752601b966af4ac7b2ffb0a97531ec5b",
           "kind": "TASK_QUEUE_KIND_STICKY",
           "normalName": "steward-findings"
         },
@@ -265,7 +265,7 @@
       "taskId": "56267279",
       "workflowTaskScheduledEventAttributes": {
         "taskQueue": {
-          "name": "25@815b988f8efc-11a931d79ba54579b06645710df64513",
+          "name": "steward-fixture-11a931d79ba54579b06645710df64513",
           "kind": "TASK_QUEUE_KIND_STICKY",
           "normalName": "steward-findings"
         },

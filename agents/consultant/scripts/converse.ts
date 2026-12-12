@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import { Client, Connection } from '@temporalio/client';
 import { historyToJSON } from '@temporalio/common/proto-utils';
 import { DEFAULT_TASK_QUEUE } from '../src/config.js';
+import { scrubHistory } from './scrub-history.js';
 import { ConsultantSession, type StreamEvent } from './session.js';
 
 const args = process.argv.slice(2);
@@ -83,6 +84,7 @@ log(`SESSION: ${JSON.stringify(counts)}`);
 const historyPath = option('--history');
 if (historyPath) {
   const history = await session.handle.fetchHistory();
+  scrubHistory(history);
   fs.writeFileSync(historyPath, historyToJSON(history));
   log(`history written to ${historyPath}`);
 }
