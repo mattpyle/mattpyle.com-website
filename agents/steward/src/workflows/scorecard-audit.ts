@@ -38,7 +38,6 @@ export const MERGE_POLL_INTERVAL = '60 seconds';
 
 export interface ScorecardAuditInput {
   urls?: string[];
-  /** The live origin's sitemap index, e.g. `https://www.mattpyle.com/sitemap-index.xml`. Resolved by the CLI from config, never re-read here (design rule 3). */
   sitemapUrl: string;
   publishMode: 'pr' | 'dry-run';
   maxAgeDays: number;

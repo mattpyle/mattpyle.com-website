@@ -10,9 +10,7 @@ export const ACCEPT_SIGNATURE =
   'sig1=("@authority" "signature-agent";key="sig1");created;expires;keyid;tag="web-bot-auth"';
 
 export const KNOWN_SIGNERS = Object.freeze([
-  // Google-Agent: "Signature-Agent: g="https://agent.bot.goog"" on a subset of its requests.
   { identifier: `https://agent.bot.goog${DIRECTORY_PATH}`, family: 'google-agent' },
-  // ChatGPT agent: every request, "Signature-Agent: "https://chatgpt.com"".
   { identifier: `https://chatgpt.com${DIRECTORY_PATH}`, family: 'chatgpt-agent' },
   { identifier: 'https://www.mattpyle.com/.well-known/signature-agent-card', family: 'steward-audit' },
   { identifier: `https://www.mattpyle.com${DIRECTORY_PATH}`, family: 'steward-audit' },

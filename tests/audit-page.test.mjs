@@ -301,7 +301,6 @@ test('a spent budget is the timeout state, with a 504', () => {
 });
 
 test('a verdict decided without a request does not make an unreachable run a report', () => {
-  // Measured against https://nonexistent.invalid on 2026-09-06: a name that does not resolve still
   const unreachable = blockedRun('could not fetch: DNS lookup failed');
   unreachable.checks[3] = {
     ...unreachable.checks[3],

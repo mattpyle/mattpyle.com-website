@@ -11,7 +11,6 @@ export interface DeriveInboxHintInput {
   prUrl?: string;
 }
 
-/** `https://github.com/owner/repo/pull/42` -> `PR #42 (https://…)`. Falls back to the bare URL, then to "the PR". */
 function prLabel(prUrl?: string): string {
   if (!prUrl) return 'the PR';
   const match = prUrl.match(/\/pull\/(\d+)/);
