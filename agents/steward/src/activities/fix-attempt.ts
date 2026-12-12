@@ -278,22 +278,34 @@ export async function work(input: FixWorkInput, deps: FixWorkDeps): Promise<FixW
   const checks: FixCheck[] = [];
   const memoryBefore = await deps.memory();
   let memory = memoryBefore;
-  let oomKill = await deps.oomKills();
+  let oomKill: number | null = null;
   let claude: FixWorkResult['claude'] = null;
   let isolation: IsolationProbe | null = null;
   let agentEnvNames: string[] = [];
 
   let step = 'starting';
   const beat = () => ctx.heartbeat({ part: meter.part, step, memoryBytes: memory?.current ?? null, oomKill });
-  const sample = async () => {
-    [memory, oomKill] = await Promise.all([deps.memory(), deps.oomKills()]);
-    meter.sample(memory);
+  const readOomKills = () =>
+    void deps.oomKills().then(
+      (kills) => {
+        oomKill = kills ?? oomKill;
+      },
+      () => {},
+    );
+  const sample = () => {
+    readOomKills();
+    return deps.memory().then(
+      (now) => {
+        memory = now ?? memory;
+        meter.sample(now);
+      },
+      () => {},
+    );
   };
-  let pumping = true;
+  readOomKills();
   const pump = setInterval(() => {
-    void sample().then(() => {
-      if (pumping) beat();
-    });
+    beat();
+    void sample();
   }, HEARTBEAT_MS);
   const enter = (part: FixPart, first: string) => {
     meter.start(part);
@@ -504,7 +516,6 @@ export async function work(input: FixWorkInput, deps: FixWorkDeps): Promise<FixW
     if (signal.aborted) throw stopped(signal);
     throw err;
   } finally {
-    pumping = false;
     clearInterval(pump);
     if (sudoWorks) {
       step = 'cleaning up';
