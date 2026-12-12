@@ -203,6 +203,15 @@ export function installFakeGitHub(options: FakeGitHubOptions = {}): FakeGitHub {
       trees.set(treeSha, snap.files);
       return response(200, { sha: getCommit[1], tree: { sha: treeSha } });
     }
+    if (method === 'GET' && route === '/commits') {
+      const listed: Array<{ sha: string; parents: Array<{ sha: string }> }> = [];
+      const size = Number(url.searchParams.get('per_page') ?? 30);
+      for (let sha = url.searchParams.get('sha') ?? undefined; sha && listed.length < size; sha = snapshots.get(sha)?.parent) {
+        const parent = snapshots.get(sha)?.parent;
+        listed.push({ sha, parents: parent ? [{ sha: parent }] : [] });
+      }
+      return response(200, listed);
+    }
     const commitRoute = /^\/commits\/([^/]+)$/.exec(route);
     if (method === 'GET' && commitRoute) {
       const snap = snapshots.get(commitRoute[1]);
@@ -446,7 +455,10 @@ export function installFakeGitHub(options: FakeGitHubOptions = {}): FakeGitHub {
     if (method === 'GET' && checkRunsRoute) {
       const name = url.searchParams.get('check_name');
       const runs = checkRuns.get(decodeURIComponent(checkRunsRoute[1])) ?? [];
-      return response(200, { check_runs: name === null ? runs : runs.filter((run) => run.name === name) });
+      const named = name === null ? runs : runs.filter((run) => run.name === name);
+      const size = Number(url.searchParams.get('per_page') ?? 30);
+      const from = (Number(url.searchParams.get('page') ?? 1) - 1) * size;
+      return response(200, { total_count: named.length, check_runs: named.slice(from, from + size) });
     }
 
     const filesRoute = /^\/pulls\/(\d+)\/files$/.exec(route);

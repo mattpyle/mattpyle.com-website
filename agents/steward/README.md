@@ -156,8 +156,14 @@ that's the property being dogfooded here, on a low-stakes, real target.
   `unverifiable` and writes nothing. No command from a list is ever spawned.
 - **`fixAttemptWorkflow`**: one fix attempt for one finding (`fix-attempt/<site>/<key>/<stamp>`, on
   `steward-findings`), started as a child of `findingWorkflow` for each fix attempt (STW-762). Three activities. First the base check (`fixBaseCheck`, on `steward-findings`, STW-763) runs
-  Work's gate, then asks GitHub whether the `site` job of `ci.yml` ("Site tests & astro check") passed on the
-  head of `master`; Temporal retries it every ten minutes for up to three days while `master` is red or has no
+  Work's gate, then asks GitHub whether two jobs of `ci.yml` passed on `master`: "Site tests & astro check"
+  and "Steward typecheck & lint". The site job is read on the head. A push that cannot change the Steward
+  job's answer skips it, so a skipped head takes the result of the last commit on `master`'s first-parent
+  chain that ran the job, up to 100 commits back (`BASE_WALK_LIMIT`); past that there is no result. A skip counts
+  only when `Route by changed paths` succeeded on that commit; otherwise there is no result. A commit below the
+  head with no run of either job had no CI push run of its own and is passed over. Either job
+  red holds every fix, since the check runs before Work knows what a fix changes. Temporal retries the check
+  every ten minutes for up to three days while `master` is red or has no
   result, and at that bound the attempt ends `base-red`. Then Work (`fixWork`, on `steward-fix`) clones the
   commit the base check found green, writes its commit on that commit, and runs Claude Code on the
   finding (with `npm run look` before and after its edit), runs `npm test` and `npm run check` (and `npm run check:steward` when a file under
