@@ -23,18 +23,20 @@ const one = (count) => ({ 'a-rule': count });
 
 const ESLINT = SUPPRESSION_FILES[0];
 const STEWARD_STYLELINT = SUPPRESSION_FILES[3];
+const allEmpty = Object.fromEntries(SUPPRESSION_FILES.map((file) => [file, '{}']));
 
 /**
  * @param {Record<string, string>} atBase
- * @param {Record<string, string>} atHead
+ * @param {Record<string, string | null>} atHead
  */
-function check(atBase, atHead) {
+function check(atBase, atHead, ref = 'HEAD') {
   const dir = mkdtempSync(join(tmpdir(), 'suppression-counts-'));
   const git = (...args) => execFileSync('git', args, { cwd: dir, stdio: 'ignore' });
   const write = (files) => {
     for (const [file, text] of Object.entries(files)) {
       mkdirSync(dirname(join(dir, file)), { recursive: true });
-      writeFileSync(join(dir, file), text);
+      if (text === null) rmSync(join(dir, file), { force: true });
+      else writeFileSync(join(dir, file), text);
     }
   };
   try {
@@ -45,10 +47,11 @@ function check(atBase, atHead) {
     write(atBase);
     git('add', '-A');
     git('commit', '-q', '--allow-empty', '-m', 'base');
+    write(Object.fromEntries(Object.entries(allEmpty).filter(([file]) => !(file in atBase))));
     write(atHead);
     mkdirSync(join(dir, 'scripts'));
     copyFileSync(SCRIPT, join(dir, 'scripts/check-suppression-counts.mjs'));
-    return spawnSync(process.execPath, ['scripts/check-suppression-counts.mjs', 'HEAD'], { cwd: dir, encoding: 'utf8' });
+    return spawnSync(process.execPath, ['scripts/check-suppression-counts.mjs', ref], { cwd: dir, encoding: 'utf8' });
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -107,8 +110,26 @@ test('a file that did not exist at the base fails when it holds a count', () => 
   assert.match(result.stderr, new RegExp(`${STEWARD_STYLELINT}: a-rule: 0 at the base, 1 now`));
 });
 
-test('a base with no count at all fails instead of comparing nothing', () => {
-  const result = check({ 'README.md': 'x' }, { [ESLINT]: suppressions(one(1)) });
+test('a tree with no suppression left passes and prints its totals', () => {
+  const result = check(allEmpty, {});
+  assert.equal(result.status, 0, result.stderr);
+  for (const file of SUPPRESSION_FILES) assert.ok(result.stdout.includes(`${file}: 0 at the base, 0 now`), file);
+});
+
+test('a base that git cannot read fails and names the ref', () => {
+  const result = check(allEmpty, {}, 'no-such-ref');
   assert.equal(result.status, 1, result.stdout);
-  assert.match(result.stderr, /nothing was compared/);
+  assert.match(result.stderr, /cannot read the base no-such-ref/);
+});
+
+test('a count added to an empty base is reported as raised', () => {
+  const result = check(allEmpty, { [ESLINT]: suppressions(one(1)) });
+  assert.equal(result.status, 1, result.stdout);
+  assert.match(result.stderr, new RegExp(`${ESLINT}: a-rule: 0 at the base, 1 now`));
+});
+
+test('a listed suppression file that is missing fails and is named', () => {
+  const result = check(allEmpty, { [STEWARD_STYLELINT]: null });
+  assert.equal(result.status, 1, result.stdout);
+  assert.match(result.stderr, new RegExp(`missing: ${STEWARD_STYLELINT}`));
 });
