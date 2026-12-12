@@ -66,5 +66,5 @@ jobs:
           set -e
           cat "$RUNNER_TEMP/out.txt"
           test "$status" -eq 1
-          grep -q '^audit-consultant worker not started:' "$RUNNER_TEMP/out.txt"
+          grep -q '"level":"error","message":"audit-consultant worker not started"' "$RUNNER_TEMP/out.txt"
           grep -q 'TEMPORAL_ADDRESS is not set' "$RUNNER_TEMP/out.txt"
