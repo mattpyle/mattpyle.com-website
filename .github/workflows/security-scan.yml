@@ -1,17 +1,19 @@
-name: Security scan (gitleaks + dependency audit)
+name: Security scan (gitleaks, private paths, dependency review)
 
 # The repo-side half of the security guardrails, beside GitHub's own controls
 # (secret scanning with push protection, Dependabot, CodeQL). It runs on every
-# change and once a month, so "would I know if a key leaked" has an answer that
-# does not depend on remembering to look.
+# change (dependency review on pull requests only) and once a month, so "would I
+# know if a key leaked" has an answer that does not depend on remembering to
+# look.
 #
-# The protect-master ruleset requires both jobs, so a finding turns the check
-# red and blocks the merge. Deliberately NOT continue-on-error — that would make
-# the job green on a finding, which is the one outcome that would make this
-# workflow worthless. On the scheduled run the same red is the whole point,
-# since a scheduled run nobody is waiting on is only ever noticed when it fails.
+# The protect-master ruleset requires `Secret scan (full history)` and `Private
+# paths not tracked`, so a finding in either turns the check red and blocks the
+# merge. Deliberately NOT continue-on-error — that would make the job green on a
+# finding, which is the one outcome that would make this workflow worthless. On
+# the scheduled run the same red is the whole point, since a scheduled run nobody
+# is waiting on is only ever noticed when it fails.
 #
-# No third-party actions, matching the other three workflows: gitleaks arrives
+# No third-party actions: gitleaks arrives
 # as a pinned release binary with its checksum verified, not as
 # gitleaks/gitleaks-action. Version bumps are deliberate edits to the two env
 # values below (checksums come from the release's gitleaks_<v>_checksums.txt).
@@ -250,3 +252,18 @@ jobs:
           } | tee -a "$GITHUB_STEP_SUMMARY"
 
           exit "$status"
+
+  dependency-review:
+    name: Dependency review
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Review the dependencies this pull request changes
+        uses: actions/dependency-review-action@v5
+        with:
+          fail-on-severity: high
+          fail-on-scopes: runtime, development, unknown

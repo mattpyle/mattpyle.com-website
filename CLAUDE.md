@@ -50,7 +50,7 @@ mattpyle.com is a personal site and a testbed for emerging web standards (WebMCP
 | `npm run validate:html`, `npm run validate:llms-txt`, `npm run spellcheck` | Validators. In CI the first two block the merge, as steps of the axe CLI job; spellcheck is a local command that CI does not run. The Steward test `cspell-published.test.ts` is the spelling gate for published writing and changelog entries. Add jargon with `npm run steward -w @mattpyle/steward -- dict-add <word>`. |
 | `steward up` | Local Temporal dev server and worker. |
 
-CI runs the build, axe, the a11y guard and the validators on every PR. It runs the benchmark's Python tests on a PR that changes `agents/benchmark/`, and builds each worker image, Steward's and the consultant's, on a PR that changes its inputs. Vercel builds a preview per PR, behind Vercel Authentication: read it through the Vercel connector, not a plain fetch.
+CI runs the build, axe, the a11y guard and the validators on every PR. It runs the benchmark's Python tests on a PR that changes `agents/benchmark/`, and builds each worker image, Steward's and the consultant's, on a PR that changes its inputs. Its dependency review (`security-scan.yml`) fails a PR that adds a dependency with a high or critical advisory, and is not a required check. Vercel builds a preview per PR, behind Vercel Authentication: read it through the Vercel connector, not a plain fetch.
 
 Kinds of change and the surfaces each one touches, with the test that holds each: `CHANGE-KINDS.md`.
 
