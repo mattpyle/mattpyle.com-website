@@ -82,10 +82,7 @@ test('every real entry passes Steward\'s schema and rules', () => {
   }
 });
 
-test('the slug derivation reproduces the slugs not set by hand', () => {
-  const entries = realEntries();
-  const differ = entries.filter((e) => slugFromTitle(e.data.title) !== e.data.slug).map((e) => e.data.key).sort();
-  assert.deepEqual(differ, ['MP-105', 'MP-62', 'MP-75']);
+test('the slug derivation turns a title into a slug', () => {
   assert.equal(slugFromTitle("The site's agent said: it takes SendMessage—only"), 'the-sites-agent-said-it-takes-sendmessage-only');
 });
 

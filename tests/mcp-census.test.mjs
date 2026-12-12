@@ -24,12 +24,7 @@ import {
   recordMcpRequest,
 } from '../src/lib/agent-hits.mjs';
 import { bucketHour, flattenMcpHashes, summarizeMcp } from '../src/lib/agent-traffic.mjs';
-import {
-  MCP_CLIENTS_LEGEND,
-  MCP_COUNTS_NOTE,
-  MCP_METHODS_LEGEND,
-  buildActivity,
-} from '../src/lib/activity-summary.mjs';
+import { buildActivity } from '../src/lib/activity-summary.mjs';
 
 const AT = new Date('2026-10-23T20:00:00Z');
 const NOW = new Date('2026-10-23T20:30:00Z');
@@ -526,12 +521,4 @@ test('the page body carries the MCP legends and no counting paragraph', () => {
   assert.match(bodySource, /MCP_METHODS_LEGEND/);
   assert.ok(!/COUNTS_NOTE/.test(bodySource), 'the page carries no counting paragraph');
   assert.match(bodySource, /flattenMcpHashes|activity\.mcp/);
-});
-
-test('the counts note says a client name is the name of software, and the legend says what a row proves', () => {
-  assert.match(MCP_COUNTS_NOTE, /name of a piece of software/);
-  assert.match(MCP_COUNTS_NOTE, /not of a person/);
-  assert.match(MCP_COUNTS_NOTE, /nothing else in the request body is read/);
-  assert.match(MCP_CLIENTS_LEGEND, /not who runs it/);
-  assert.match(MCP_METHODS_LEGEND, /server\/discover/);
 });

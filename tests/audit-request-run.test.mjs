@@ -97,7 +97,7 @@ test('a GET with a stored report shows it from the store and never visits the ta
   assert.equal(result.view.report?.origin, TARGET);
   assert.equal(result.view.failure, null);
   assert.equal(result.head.noindex, true);
-  assert.equal(result.head.seoTitle, 'Audit of target.example');
+  assert.ok(result.head.seoTitle.includes('target.example'), 'the title names the audited site');
   assert.deepEqual(result.headers, { 'Cache-Control': HOUR_CACHE });
   assert.deepEqual(edges.escaped, []);
   assert.deepEqual(storeCommands(), [['GET']]);
@@ -305,8 +305,8 @@ test('a stopped audit says to run it again after a short wait, and the other fai
     origin: TARGET,
   });
   assert.equal(stopped.headers['Retry-After'], String(CANCELLED_RETRY_AFTER_SECONDS));
-  assert.equal(stopped.view.failure.title, 'The audit was stopped');
-  assert.equal(stopped.view.failure.body, 'The audit was stopped before it finished. Run it again.');
+  assert.equal(stopped.view.failure.title, ERRORS.cancelled.title());
+  assert.equal(stopped.view.failure.body, ERRORS.cancelled.body());
   for (const kind of ['timeout', 'refused', 'bad-address']) {
     const other = runFailureView(new FastAuditFailed(kind, TARGET, 'raw', new Error('raw')), {
       address: 'target.example',

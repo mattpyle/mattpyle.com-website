@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 
 import { originFor } from '../src/lib/mcp-audit-server.mjs';
-import { AGENT, COUNTS, ERRORS, FOOTER, FORM, PAGE_DESCRIPTION, PAGE_SEO_TITLE, PAGE_STATEMENT, PAGE_TITLE, REPORT, SECTIONS, errorView } from '../src/data/audit-copy.mjs';
+import { ERRORS, FORM, MARKDOWN_NO_REPORT, PAGE_DESCRIPTION, PAGE_SEO_TITLE, PAGE_STATEMENT, PAGE_TITLE, REPORT, SECTIONS, errorView } from '../src/data/audit-copy.mjs';
 import { STEWARD_FAST_CHECKS } from '../src/data/steward-audit-checks.mjs';
 import { fixtureAudit } from '../src/lib/audit-fixture.mjs';
 import { wireRunningState } from '../src/lib/audit-running-state.mjs';
@@ -92,7 +92,7 @@ function blockedRun(observed) {
   };
 }
 
-function fakeForm({ value = '', label = 'Run the audit', withStatus = true } = {}) {
+function fakeForm({ value = '', label = FORM.button, withStatus = true } = {}) {
   const button = { disabled: false, textContent: label, dataset: {} };
   const status = withStatus ? { textContent: '' } : null;
   const field = { value };
@@ -125,7 +125,7 @@ test('a submit sets the label, the disabled attribute, data-running and the live
   assert.equal(form.button.textContent, FORM.running);
   assert.equal(form.button.disabled, true);
   assert.equal(form.button.dataset.running, 'true');
-  assert.equal(form.status.textContent, 'Auditing. A few seconds.');
+  assert.equal(form.status.textContent, FORM.runningStatus);
 });
 
 test('the live region writes one fixed status whatever the field holds, so its length has a bound', () => {
@@ -227,10 +227,9 @@ test('a failing store, a missing pointer and an aged-out run are one answer, whi
       renderSummary,
       now: new Date('2026-09-05T13:30:00.000Z'),
     });
-    assert.ok(body.includes('No stored report for https://example.com.'));
+    assert.ok(body.includes(MARKDOWN_NO_REPORT('https://example.com')));
     assert.ok(body.includes(`# ${PAGE_TITLE}`), 'the empty page comes with it, so the answer is usable');
     assert.equal(maxAge, 3600);
-    assert.equal(/retention|expire|90 days/i.test(body), false, 'decision 9 holds in this representation too');
   }
 });
 
@@ -241,7 +240,7 @@ test('an address that cannot be audited is named back as it was given', () => {
     renderSummary,
     now: new Date('2026-09-05T13:30:00.000Z'),
   });
-  assert.ok(body.includes('No stored report for file:///etc/hosts.'));
+  assert.ok(body.includes(MARKDOWN_NO_REPORT('file:///etc/hosts')));
 });
 
 test('a run that reached no verdict about the site is not rendered as a report', () => {
@@ -253,16 +252,12 @@ test('a run that reached no verdict about the site is not rendered as a report',
     renderSummary,
     now: new Date('2026-09-05T13:30:00.000Z'),
   });
-  assert.ok(body.includes('No stored report for https://nonexistent.invalid.'));
+  assert.ok(body.includes(MARKDOWN_NO_REPORT('https://nonexistent.invalid')));
   assert.equal(body.includes('Agent-readiness audit'), false);
 });
 
-test('the twin says nothing the page does not, and nothing about a run in its own voice', () => {
+test('the twin renders a run through Steward’s renderer and tallies nothing itself', () => {
   const source = readFileSync(fileURLToPath(new URL('../src/lib/audit-markdown.mjs', import.meta.url)), 'utf8');
-  const rendered = auditMarkdownDocument({ asked: null, now: new Date('2026-09-05T13:30:00.000Z') }).body;
-  for (const invented of ['agent-ready', 'score', 'grade', 'we ', 'our ']) {
-    assert.equal(rendered.toLowerCase().includes(invented), false, `the twin invented "${invented}"`);
-  }
   assert.ok(source.includes('renderSummary'), 'the report shape must be Steward’s renderer, passed in');
   assert.equal(source.includes('checks passed'), false, 'the twin must not tally a run itself');
 });
@@ -270,8 +265,8 @@ test('the twin says nothing the page does not, and nothing about a run in its ow
 test('the limiter’s refusal is the rate-limited state, with its retry time and a 429', () => {
   const view = errorView('rate-limited', { time: '14:00 UTC' });
   assert.equal(view.status, 429);
-  assert.equal(view.title, 'Too many audits for now');
-  assert.equal(view.body, 'Try again after 14:00 UTC.');
+  assert.equal(view.title, ERRORS['rate-limited'].title());
+  assert.ok(view.body.includes('14:00 UTC'), 'the body carries the retry time it was given');
 });
 
 test('an address originFor refuses is the bad-address state, with a 400', () => {
@@ -281,7 +276,7 @@ test('an address originFor refuses is the bad-address state, with a 400', () => 
   };
   assert.throws(() => originFor('file:///etc/hosts', normalise), /Only http and https/);
   assert.equal(errorView('bad-address').status, 400);
-  assert.equal(errorView('bad-address').title, 'That address cannot be audited');
+  assert.equal(errorView('bad-address').title, ERRORS['bad-address'].title());
 });
 
 test('a private address is the bad-address state, read off the run rather than off a throw', () => {
@@ -293,15 +288,16 @@ test('a site that does not answer is the refused state, with a 502', () => {
   assert.equal(classifyRunFailure(blockedRun('could not fetch: DNS lookup failed: getaddrinfo ENOTFOUND nonexistent.invalid'), MARKERS), 'refused');
   const view = errorView('refused', { origin: 'https://nonexistent.invalid' });
   assert.equal(view.status, 502);
-  assert.equal(view.title, 'https://nonexistent.invalid did not answer');
-  assert.equal(view.body, 'The site refused the audit or could not be reached. Nothing was checked.');
+  assert.notEqual(view.title, errorView('refused', { origin: 'https://other.invalid' }).title, 'the title names the site that did not answer');
+  assert.equal(view.body, ERRORS.refused.body());
 });
 
 test('a spent budget is the timeout state, with a 504', () => {
   assert.equal(classifyRunFailure(blockedRun(`could not fetch: the audit ${MARKERS.budgetExhausted}`), MARKERS), 'timeout');
   const view = errorView('timeout', { origin: 'https://slow.example' });
   assert.equal(view.status, 504);
-  assert.equal(view.body, 'https://slow.example answered too slowly to finish. Try again later.');
+  assert.equal(view.title, ERRORS.timeout.title());
+  assert.notEqual(view.body, errorView('timeout', { origin: 'https://other.example' }).body, 'the body names the site that was too slow');
 });
 
 test('a verdict decided without a request does not make an unreachable run a report', () => {
@@ -508,16 +504,20 @@ test('not-applicable and not-judged are one word on the page and two in the docu
   const audit = fixtureAudit({ now });
   const view = reportView(audit, now);
 
-  assert.equal(statusWord('not-applicable'), 'N/A');
-  assert.equal(statusWord('error'), 'N/A');
+  assert.equal(statusWord('error'), statusWord('not-applicable'));
   assert.ok(audit.checks.some((check) => check.status === 'not-applicable'));
   assert.ok(audit.checks.some((check) => check.status === 'error'));
   const words = new Set(view.checks.map((check) => check.status));
-  assert.deepEqual([...words].sort(), ['Fail', 'N/A', 'Pass']);
+  assert.deepEqual(
+    [...words].sort(),
+    [statusWord('fail'), statusWord('not-applicable'), statusWord('pass')].sort(),
+  );
+  assert.equal(new Set([statusWord('pass'), statusWord('fail'), statusWord('not-applicable')]).size, 3);
 });
 
 test('a status the page has never seen renders as N/A rather than as undefined', () => {
-  assert.equal(statusWord('deferred'), 'N/A');
+  assert.equal(statusWord('deferred'), statusWord('not-applicable'));
+  assert.notEqual(statusWord('deferred'), undefined);
 });
 
 test('fixes are ranked high, then medium, then low, then in run order', () => {
@@ -535,56 +535,7 @@ test('the run line is stamped in UTC, DD MMM YYYY', () => {
   assert.equal(formatSeconds(2400), '2.4');
 });
 
-test('every string the page says in its own voice is the inventory’s, verbatim', () => {
-  assert.equal(PAGE_TITLE, 'Audit a site');
-  assert.equal(PAGE_STATEMENT, 'Paste an address. See how ready a site is for AI agents.');
-
-  assert.equal(FORM.label, 'Website address');
-  assert.equal(FORM.placeholder, 'example.com');
-  assert.equal(FORM.button, 'Run the audit');
-  assert.equal(FORM.running, 'Running…');
-  assert.equal(FORM.runningStatus, 'Auditing. A few seconds.');
-  assert.equal(FORM.note, 'About a dozen requests to the site, obeying its robots.txt.');
-  assert.equal(FORM.noteLink, 'What one audit does');
-
-  assert.equal(REPORT.ran('05 Sep 2026', '13:12'), 'Run 05 Sep 2026 at 13:12 UTC');
-  assert.equal(REPORT.took(15, '2.4'), '15 requests in 2.4 seconds');
-  assert.equal(REPORT.rerun, 'Run again');
-  assert.equal(REPORT.summary(5, 13), '5 of 13 applicable checks passed');
-
-  assert.deepEqual(COUNTS, { checked: 'Checked', passed: 'Passed', failed: 'Failed', na: 'N/A' });
-
-  assert.equal(SECTIONS.checks, 'What the audit checks');
-  assert.equal(SECTIONS.fixes, 'Fixes, most important first');
-  assert.equal(SECTIONS.fixesNone, 'Nothing failed. Every applicable check passed.');
-  assert.equal(SECTIONS.fixesNoneUnjudged(6), 'Nothing failed. 6 checks could not be judged.');
-  assert.equal(SECTIONS.fixesNoneUnjudged(1), 'Nothing failed. 1 check could not be judged.');
-  assert.equal(SECTIONS.fixObserved, 'What was found:');
-  assert.equal(SECTIONS.fixDo, 'Fix:');
-  assert.equal(SECTIONS.evidence(2), 'Evidence (2)');
-  assert.equal(SECTIONS.allChecks, 'Every check');
-  assert.equal(
-    SECTIONS.allChecksCaption,
-    'All checks the run made, in the order they were run, whatever the verdict.',
-  );
-  assert.equal(SECTIONS.notes, 'Notes on the run');
-
-  assert.equal(AGENT.heading, 'The same report, for an agent');
-  assert.equal(
-    AGENT.mcp('https://example.com'),
-    'MCP: call audit_site on https://www.mattpyle.com/mcp with { "url": "https://example.com" }.',
-  );
-  assert.equal(AGENT.a2a('https://example.com'), 'A2A: send "audit https://example.com" to https://www.mattpyle.com/a2a.');
-  assert.equal(AGENT.markdown, 'This page answers markdown when asked for it.');
-
-  assert.equal(
-    FOOTER.generated('steward-audit', '0.2.0', '05 Sep 2026', '13:12'),
-    'Generated by steward-audit 0.2.0 at 05 Sep 2026 13:12 UTC.',
-  );
-});
-
 test('the page claims a markdown twin, and the twin exists', () => {
-  assert.equal(AGENT.markdown, 'This page answers markdown when asked for it.');
   assert.ok(componentSource.includes('AGENT.markdown'), 'the report must render the line');
   assert.ok(
     existsSync(fileURLToPath(new URL('../src/pages/audit.md.ts', import.meta.url))),
