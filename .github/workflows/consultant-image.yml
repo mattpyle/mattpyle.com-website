@@ -17,6 +17,7 @@ on:
       - package-lock.json
       - agents/consultant/package.json
       - agents/consultant/src/worker.ts
+      - agents/consultant/src/logging.ts
       - agents/consultant/src/sdk-compat.ts
       - .github/workflows/consultant-image.yml
   workflow_dispatch:
