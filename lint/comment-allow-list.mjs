@@ -1,5 +1,4 @@
 export const HAZARDS = [
-  'hazard: this sentence restates decidePublish in agents/steward/src/lib/scorecard-aggregate.ts; change both.',
   'hazard: add role="status" after the idle text is set, or the load swap is announced.',
 ];
 

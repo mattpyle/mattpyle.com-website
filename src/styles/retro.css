@@ -1420,12 +1420,6 @@ html[data-appearance='retro'] [data-module='scorecard-body'] .provenance {
   color: var(--retro-ink-muted);
 }
 
-html[data-appearance='retro'] [data-module='scorecard-body'] .cadence {
-  font-family: var(--retro-font-body);
-  font-size: 16px;
-  color: var(--retro-ink-muted);
-}
-
 html[data-appearance='retro'] [data-module='scorecard-body'] .findings,
 html[data-appearance='retro'] [data-module='scorecard-body'] .crosslink {
   font-family: var(--retro-font-body);
