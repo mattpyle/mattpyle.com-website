@@ -24,13 +24,28 @@ const ACTIONS: Readonly<Record<string, readonly string[]>> = {
   'finding recheck-schedule': RECHECK_SCHEDULE_ACTIONS,
 };
 
+const READS = [
+  'status',
+  'inbox',
+  'replay-check',
+  'scorecard-schedule status',
+  'finding list',
+  'finding status',
+  'finding report',
+  'finding recheck-schedule describe',
+] as const;
+
 const DIRECT_CONNECTORS = ['lib/stack.ts', 'lib/temporal-verbs.ts', 'worker-hosted.ts', 'worker.ts'];
 
 function choose(verb: (typeof TEMPORAL_READ_VERBS | typeof TEMPORAL_WRITE_VERBS)[number], keys = BOTH) {
   return chooseTemporalConnection(CLOUD, 'stand.in', keys, verbOnlyReads(verb));
 }
 
-for (const verb of TEMPORAL_READ_VERBS) {
+test('the verbs that only read are these', () => {
+  assert.deepEqual([...TEMPORAL_READ_VERBS].sort(), [...READS].sort());
+});
+
+for (const verb of READS) {
   test(`${verb} only reads, so it connects with the read-only key`, () => {
     const choice = choose(verb);
     assert.equal(choice.options.apiKey, READ);
