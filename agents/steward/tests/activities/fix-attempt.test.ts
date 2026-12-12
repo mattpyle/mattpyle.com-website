@@ -32,6 +32,7 @@ import {
   type FixWorkResult,
   type ShellResult,
   type WorkOutcome,
+  STEWARD_CHECK,
 } from '../../src/activities/fix-attempt.js';
 
 const SITE = 'mattpyle-com';
@@ -300,6 +301,46 @@ test('a failed check is the outcome checks-failed, with the check named, and not
   assert.deepEqual(blobs, []);
   assert.ok(!fake.branches.has(BRANCH));
   assert.equal(calls[calls.length - 1], CLEANUP_LAST);
+});
+
+const STEWARD_PATH = 'agents/steward/src/lib/proc.ts';
+
+test("a change under agents/steward/ also runs Steward's type check, after the other checks", async () => {
+  github();
+  const { deps: d, calls } = deps({ porcelain: ` M ${CHANGED_PATH}\0?? ${STEWARD_PATH}\0` });
+  const result = await run(d);
+  const outcome = outcomeOf(result, 'branch');
+  assert.deepEqual(result.checks.map((check) => check.command), ['npm test', 'npm run check', 'npm run check:steward']);
+  assert.ok(calls.indexOf('npm run check:steward') > calls.indexOf('npm run check'));
+  assert.ok(outcome.pr.body.includes('| `npm run check:steward` | 0 |'), outcome.pr.body);
+});
+
+test("a change with no path under agents/steward/ runs no type check of Steward", async () => {
+  github();
+  const porcelain = ' M agents/consultant/src/worker.ts\0 M src/content/builds/agents/steward/notes.md\0 M agents/stewardship.md\0';
+  const { deps: d, calls } = deps({ porcelain });
+  const result = await run(d);
+  assert.deepEqual(result.checks.map((check) => check.command), ['npm test', 'npm run check']);
+  assert.ok(!calls.includes('npm run check:steward'));
+});
+
+test("a failed type check of Steward is the outcome checks-failed, and nothing is committed", async () => {
+  const { fake, blobs } = github();
+  const { deps: d } = deps({ porcelain: ` M ${STEWARD_PATH}\0`, exits: { 'npm run check:steward': 2 } });
+  const outcome = outcomeOf(await run(d), 'checks-failed');
+  assert.equal(outcome.check, 'npm run check:steward');
+  assert.equal(outcome.exitCode, 2);
+  assert.deepEqual(blobs, []);
+  assert.ok(!fake.branches.has(BRANCH));
+});
+
+test("Steward's type check is the command CI's typecheck job runs", async () => {
+  const { readFile } = await import('node:fs/promises');
+  const ci = await readFile(new URL('../../../../.github/workflows/ci.yml', import.meta.url), 'utf8');
+  const job = /^  steward-typecheck:\n/m.exec(ci);
+  assert.ok(job, 'ci.yml has the steward-typecheck job');
+  const nextJob = job.index + 1 + ci.slice(job.index + 1).search(/\n  [a-z][a-z-]*:\n/);
+  assert.ok(ci.slice(job.index, nextJob).includes(`run: ${[STEWARD_CHECK.command, 'run', '--silent', ...STEWARD_CHECK.args.slice(1)].join(' ')}\n`));
 });
 
 test('an agent that changed nothing is the outcome no-change, and no check runs', async () => {

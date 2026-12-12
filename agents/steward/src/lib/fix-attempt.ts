@@ -54,7 +54,7 @@ export function fixAttemptPrompt(findingText: string, opts: { baseChecked?: bool
   return [
     'Fix the finding below in this checkout.',
     '',
-    'Rules: one finding, one fix. Change every place that states the fact the finding names, and nothing that is not this fact. Search the whole tree for the old words. Run `npm test` and `npm run check` before you finish and leave both passing. Leave `src/content/fixes/` alone.',
+    'Rules: one finding, one fix. Change every place that states the fact the finding names, and nothing that is not this fact. Search the whole tree for the old words. Run `npm test` and `npm run check` before you finish and leave both passing. When you change a file under `agents/steward/`, also run `npm run check:steward` and leave it passing. Leave `src/content/fixes/` alone.',
     '',
     ...(opts.baseChecked === true
       ? ['CI ran `npm test` and `npm run check` on this commit, and both passed. A failure after your edit is your own to fix.', '']

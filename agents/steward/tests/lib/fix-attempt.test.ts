@@ -70,6 +70,10 @@ test('the prompt carries the rules and the whole finding', () => {
   assert.ok(prompt.includes(DEFECT_FINDING.trim()));
 });
 
+test("the prompt tells the agent to run Steward's type check when it changes a file under agents/steward/", () => {
+  assert.match(fixAttemptPrompt(DEFECT_FINDING), /When you change a file under `agents\/steward\/`, also run `npm run check:steward` and leave it passing\./);
+});
+
 test('the system prompt carries claude.yml\'s look lines, and none that push, open a pull request or link an artefact', () => {
   const system = fixAttemptSystemPrompt();
   assert.match(system, /npm run look -- --label before/);
