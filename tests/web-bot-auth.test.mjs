@@ -174,8 +174,7 @@ test('a key the directory does not publish does not verify, even with a valid si
   assert.equal(await verifyRequestSignature(request, { cache: createKeyCache(), fetchImpl }), null);
 });
 
-test('a Google-Agent-shaped request signed under agent.bot.goog is google-agent, signed', async () => {
-  // Google's note: a subset of Google-Agent's requests carry Signature-Agent g="https://agent.bot.goog".
+test('a subset of Google-Agent requests is signed under agent.bot.goog, and reads as google-agent, signed', async () => {
   const { privateJwk, publicJwk } = await throwawayKey();
   const request = await signedRequest({
     url: 'https://www.mattpyle.com/writing/accessibility-and-ai/',
@@ -234,7 +233,7 @@ test('a plain browser gets no state and costs no fetch', async () => {
   assert.equal(fetchImpl.calls.length, 0);
 });
 
-test('ChatGPT agent, signed under chatgpt.com with a Chrome user agent, is chatgpt-agent', async () => {
+test('every ChatGPT agent request is signed under chatgpt.com, and reads as chatgpt-agent with a Chrome user agent', async () => {
   const { privateJwk, publicJwk } = await throwawayKey();
   const request = await signedRequest({
     url: 'https://www.mattpyle.com/about/',
