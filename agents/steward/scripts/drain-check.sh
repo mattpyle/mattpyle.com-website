@@ -79,6 +79,11 @@ show_audit_requests() {
   ' "$work/audit.json"
 }
 
+worker_logged() {
+  docker logs "$container" > "$work/worker.log" 2>&1
+  grep -q "$1" "$work/worker.log"
+}
+
 process_tree() {
   docker exec "$container" sh -c '
     for dir in /proc/[0-9]*; do
@@ -97,7 +102,7 @@ docker run -d --name "$container" --network host \
 
 ready=""
 for _ in $(seq 120); do
-  if docker logs "$container" 2>&1 | grep -q 'steward worker polling'; then ready=yes; break; fi
+  if worker_logged 'steward worker polling'; then ready=yes; break; fi
   if [ "$(docker inspect -f '{{.State.Running}}' "$container" 2>/dev/null)" != true ]; then break; fi
   sleep 1
 done
@@ -158,7 +163,7 @@ if ! timeout 60 temporal activity result --activity-id "$activity" > "$work/resu
 fi
 
 exit_code="$(timeout 60 docker wait "$container")" || lose "the container did not stop within 60 s of SIGTERM"
-if ! docker logs "$container" 2>&1 | grep -q 'steward hosted worker drained and stopped'; then
+if ! worker_logged 'steward hosted worker drained and stopped'; then
   lose "the activity completed, but the worker never logged its drain (exit $exit_code)"
 fi
 if [ "$exit_code" != 0 ]; then
