@@ -28,6 +28,7 @@ import {
   isConsultantSessionId,
   parseConsultantTaskId,
 } from '../src/lib/consultant-task-id.mjs';
+import { createConsultantEngine } from '../src/lib/a2a-consultant-temporal.mjs';
 
 const read = (path) => readFileSync(fileURLToPath(new URL(`../${path}`, import.meta.url)), 'utf8');
 
@@ -43,9 +44,9 @@ test('the names the site calls the consultant by match the package', () => {
   assert.match(config, new RegExp(`DEFAULT_TASK_QUEUE = '${CONSULTANT_TASK_QUEUE}'`));
 });
 
-const CONSULTANT_PACKAGE = /agent-harness|agents\/consultant|@mattpyle\/consultant|strands/;
+const CONSULTANT_PACKAGE = /agent-harness|agent-kit|agents\/consultant|@mattpyle\/consultant|strands/;
 
-test('the adapter imports nothing from the consultant package or the harness', () => {
+test('the adapter imports nothing from the consultant package or Agent Kit', () => {
   const root = fileURLToPath(new URL('..', import.meta.url));
   const modules = modulesReachedFrom(join(root, 'src/pages/a2a.ts'), root);
   assert.ok(modules.has('src/lib/a2a-consultant-temporal.mjs'));
@@ -438,6 +439,26 @@ test('a message to an ended session is refused, and told to send again without t
     assert.match(result.payload.error.message, /no context id and no task id/);
     assert.deepEqual(fake.calls.map(([kind]) => kind), ['read']);
   }
+});
+
+test('GetTask on a completed session whose queries both fail answers completed, with no answer', async () => {
+  const queried = [];
+  const handle = {
+    describe: async () => ({ type: CONSULTANT_WORKFLOW_TYPE, status: { name: 'COMPLETED' } }),
+    query: async (name) => {
+      queried.push(name);
+      throw new Error('[TMPRL1100] Nondeterminism error');
+    },
+  };
+  const engine = createConsultantEngine(async () => ({ workflow: { getHandle: () => handle } }));
+  const { payload } = await rpc('GetTask', { id: T1 }, { checkLimit: allow, engine });
+  assert.deepEqual(queried, ['agent_status', CONSULTANT_SESSION_QUERY]);
+  const task = payload.result;
+  assert.equal(task.status.state, 'TASK_STATE_COMPLETED');
+  assert.equal(task.status.message.parts.length, 1);
+  assert.ok(task.status.message.parts[0].text.trim().length > 0);
+  assert.equal(task.artifacts, undefined);
+  assert.deepEqual(task.metadata, { skill: CONSULTANT_SKILL_ID, workflowId: ID, turn: 1, ended: 'closed', session: 'closed' });
 });
 
 test('GetTask and CancelTask refuse a foreign id before the engine is asked', async () => {

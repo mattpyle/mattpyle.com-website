@@ -1,10 +1,10 @@
-// platform: @temporalio/agent-harness 0.5.0 imports @temporalio/common/lib/time.js, which SDK 1.25 and later cannot resolve; this file redirects it to @temporalio/common/time.
+// platform: @temporalio/agent-kit 0.8.0 imports @temporalio/common/lib/time.js, which SDK 1.25 and later cannot resolve; this file redirects it to @temporalio/common/time.
 import { registerHooks } from 'node:module';
 import type { WorkerOptions } from '@temporalio/worker';
 
 type BundlerOptions = NonNullable<WorkerOptions['bundlerOptions']>;
 
-export const SHIM_WRITTEN_FOR = '0.5.0';
+export const SHIM_WRITTEN_FOR = '0.8.0';
 export const BROKEN_SPECIFIER = '@temporalio/common/lib/time.js';
 export const FIXED_SPECIFIER = '@temporalio/common/time';
 

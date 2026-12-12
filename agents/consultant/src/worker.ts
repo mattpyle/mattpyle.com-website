@@ -2,9 +2,9 @@ import { fileURLToPath } from 'node:url';
 import { AnthropicModel } from '@strands-agents/sdk/models/anthropic';
 import { Client, Connection } from '@temporalio/client';
 import { NativeConnection, Worker } from '@temporalio/worker';
-import { AgentHarnessPlugin } from '@temporalio/agent-harness-worker';
-import { StrandsPlugin } from '@temporalio/agent-harness-worker/ai-sdks/strands-agents';
-import { harnessObserverFactory } from '@temporalio/agent-harness-worker/ai-sdks/strands-agents-harness';
+import { AgentKitPlugin } from '@temporalio/agent-kit-worker';
+import { StrandsPlugin } from '@temporalio/agent-kit-worker/ai-sdks/strands-agents';
+import { kitObserverFactory } from '@temporalio/agent-kit-worker/ai-sdks/strands-agents';
 import { createActivities } from './activities.js';
 import { MODEL } from './names.js';
 import { readConfig, type Config } from './config.js';
@@ -45,8 +45,8 @@ async function main(): Promise<number> {
     bundlerOptions,
     activities: createActivities({ site: mcpSiteClient(config.mcpUrl), caps: config.caps, client }),
     plugins: [
-      new StrandsPlugin({ models: { [MODEL]: claudeModel(config) }, observerFactory: harnessObserverFactory }),
-      new AgentHarnessPlugin(),
+      new StrandsPlugin({ models: { [MODEL]: claudeModel(config) }, observerFactory: kitObserverFactory }),
+      new AgentKitPlugin(),
     ],
   });
   console.log(

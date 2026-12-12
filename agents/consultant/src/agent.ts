@@ -7,8 +7,8 @@ import {
   defineAgent,
   handler,
   tool,
-} from '@temporalio/agent-harness';
-import { asStrandsTool, harnessStrandsAgent } from '@temporalio/agent-harness/ai-sdks/strands-agents-harness';
+} from '@temporalio/agent-kit';
+import { asStrandsTool, kitStrandsAgent } from '@temporalio/agent-kit/ai-sdks/strands-agents';
 import type { ConsultantActivities } from './activities.js';
 import {
   DEFAULT_CAPS,
@@ -139,7 +139,7 @@ export const AuditConsultant = defineAgent({
       inherentlySafe: true,
     });
 
-    const agent = harnessStrandsAgent(runner, {
+    const agent = kitStrandsAgent(runner, {
       model: MODEL,
       activityOptions: MODEL_ACTIVITY_OPTIONS,
       systemPrompt: SYSTEM_PROMPT,
