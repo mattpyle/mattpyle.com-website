@@ -47,7 +47,6 @@ export const CLIENT_FAMILIES = [
   { family: 'anthropic-ai', match: /anthropic-ai/i },
   { family: 'perplexitybot', match: /perplexitybot/i },
   { family: 'perplexity-user', match: /perplexity-user/i },
-  // signed with Web Bot Auth under https://agent.bot.goog (src/lib/web-bot-auth.mjs).
   { family: 'google-agent', match: /google-agent/i },
   { family: 'google-extended', match: /google-extended/i },
   { family: 'googleother', match: /googleother/i },
@@ -61,7 +60,6 @@ export const CLIENT_FAMILIES = [
   { family: 'cohere-ai', match: /cohere-ai/i },
   { family: 'amazonbot', match: /amazonbot/i },
 
-  // https://chatgpt.com. It has no `match`: no user agent can claim this family, only a signature
   { family: 'chatgpt-agent', match: null },
 
   { family: 'steward-audit', match: /^steward-audit\//i },

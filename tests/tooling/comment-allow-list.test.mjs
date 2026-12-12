@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import { ESLint } from 'eslint';
+import { stylelintCommentPattern } from '../../lint/comment-allow-list.mjs';
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 const eslint = new ESLint({ cwd: ROOT });
@@ -128,6 +129,37 @@ for (const [folder, file] of TYPED) {
     assert.equal((await violations(file, '/** @type {number} */\nexport const a = 1;\n')).length, 1);
   });
 }
+
+const LINK_LINES = [
+  'https://example.com/spec#section',
+  'https://github.com/mattpyle/mattpyle.com-website/issues/1',
+  'http://www.w3.org/TR/WCAG22/#focus-order',
+];
+
+const PROSE_WITH_A_LINK = [
+  'prose with https://example.com in it',
+  'see https://example.com',
+  'https://chatgpt.com. It has no `match`',
+];
+
+for (const [folder, file] of FOLDERS) {
+  test(`${folder}: a line that is only a link passes`, async () => {
+    for (const line of LINK_LINES) {
+      assert.equal((await violations(file, `// ${line}\nexport const a = 1;\n`)).length, 0, line);
+    }
+  });
+
+  test(`${folder}: prose with a URL in it fails`, async () => {
+    for (const line of PROSE_WITH_A_LINK) {
+      assert.equal((await violations(file, `// ${line}\nexport const a = 1;\n`)).length, 1, line);
+    }
+  });
+}
+
+test('the Stylelint pattern passes a line that is only a link, and no prose with a URL in it', () => {
+  for (const line of LINK_LINES) assert.match(` ${line} `, stylelintCommentPattern);
+  for (const line of PROSE_WITH_A_LINK) assert.doesNotMatch(` ${line} `, stylelintCommentPattern);
+});
 
 test('a hazard line that is not listed fails', async () => {
   assert.equal((await violations('src/lib/probe.mjs', '// hazard: an invented line.\nexport const a = 1;\n')).length, 1);

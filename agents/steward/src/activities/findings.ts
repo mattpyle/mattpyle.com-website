@@ -976,7 +976,6 @@ export interface AwaitPreviewDeployInput {
 }
 
 export interface PreviewDeploy {
-  /** The preview's origin, `https://<deployment>.vercel.app`. */
   origin: string;
   deploymentId: number;
 }

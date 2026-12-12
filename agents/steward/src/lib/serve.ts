@@ -25,7 +25,6 @@ const MIME: Record<string, string> = {
 };
 
 export interface StaticServer {
-  /** e.g. `http://127.0.0.1:53124` — no trailing slash. */
   origin: string;
   port: number;
   close(): Promise<void>;

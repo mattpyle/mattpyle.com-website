@@ -4,7 +4,7 @@ export const HAZARDS = [
 
 const PREFIXES = ['platform:', '@ts-', 'page-load-exempt:'];
 const DETERMINISM = 'determinism:';
-const LINK = /https?:\/\/\S+/;
+const LINK = /^https?:\/\/\S+$/;
 const escape = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 const TYPE_TAG = /^@(type|returns?|param|typedef|template|property|callback|import)(?![\w-])/;
@@ -48,7 +48,7 @@ function isTypeOnlyJsDoc(comment) {
   return lines.length > 0 && lines.every(isTypeTagLine);
 }
 
-const KINDS = 'a `platform:` line, a link to an issue or spec, a tool directive, a type-only JSDoc block in a .js or .mjs file';
+const KINDS = 'a `platform:` line, a line that is only a link to an issue or spec, a tool directive, a type-only JSDoc block in a .js or .mjs file';
 const ENDING = 'Put the reason in a name, a type or a test.';
 
 export const commentAllowListMessage = `Comments are limited to: ${KINDS}, or a \`hazard:\` line listed in lint/comment-allow-list.mjs. ${ENDING}`;
@@ -63,7 +63,7 @@ export function isAllowedText(text, { determinism = false } = {}) {
 }
 
 export const stylelintCommentPattern = new RegExp(
-  `^\\s*(?:(?:${PREFIXES.map(escape).join('|')})[^\\n]*|[^\\n]*https?:\\/\\/[^\\n]*|(?:${HAZARDS.map(escape).join('|')})\\s*)$`,
+  `^\\s*(?:(?:${PREFIXES.map(escape).join('|')})[^\\n]*|https?:\\/\\/\\S+\\s*|(?:${HAZARDS.map(escape).join('|')})\\s*)$`,
 );
 
 const commentAllowList = {
