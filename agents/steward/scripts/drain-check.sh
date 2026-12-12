@@ -35,6 +35,50 @@ lose() {
   exit 1
 }
 
+harness_failed() {
+  verdict "HARNESS FAILED, which says nothing about the image: $1"
+  echo "--- slow target log ---"
+  cat "$work/target.log"
+  show_worker_log
+  exit 3
+}
+
+target_alive() {
+  kill -0 "$target_pid" 2>/dev/null
+}
+
+probe_from_container() {
+  docker exec "$container" node -e '
+    fetch(process.argv[1], { signal: AbortSignal.timeout(2000) }).then(
+      (r) => { console.log(`status ${r.status}`); process.exit(r.status === 204 ? 0 : 1); },
+      (e) => { console.log(`error ${e.cause?.code ?? e.name}`); process.exit(1); },
+    );
+  ' "http://$address:$port/__ready" 2>&1
+}
+
+show_audit_requests() {
+  echo "--- what each of the audit's requests got ---"
+  timeout 40 temporal activity result --activity-id "$activity" -o json > "$work/audit.json" 2>&1
+  node -e '
+    const text = require("node:fs").readFileSync(process.argv[1], "utf8");
+    const find = (v) => {
+      if (!v || typeof v !== "object") return null;
+      if (Array.isArray(v.checks)) return v;
+      for (const child of Object.values(v)) { const hit = find(child); if (hit) return hit; }
+      return null;
+    };
+    let audit = null;
+    try { audit = find(JSON.parse(text.slice(text.indexOf("{")))); } catch {}
+    if (!audit) { console.log(`no audit result:\n${text.slice(0, 2000)}`); process.exit(0); }
+    console.log(`requests: ${audit.requests}`);
+    for (const c of audit.checks) {
+      for (const e of c.evidence ?? []) {
+        if (e.url) console.log(`${e.url} -> ${e.status ?? e.note ?? "no status"} (${c.id}: ${c.status})`);
+      }
+    }
+  ' "$work/audit.json"
+}
+
 process_tree() {
   docker exec "$container" sh -c '
     for dir in /proc/[0-9]*; do
@@ -66,6 +110,18 @@ fi
 echo "--- processes in the container (pid, ppid, command) ---"
 process_tree
 
+probe=""
+for _ in $(seq 60); do
+  target_alive || harness_failed "the slow target process died before the audit started"
+  if probe="$(probe_from_container)"; then break; fi
+  probe="failed: $probe"
+  sleep 0.5
+done
+case "$probe" in
+  failed:*) harness_failed "the slow target did not answer from inside the worker's container ($probe)" ;;
+esac
+echo "the slow target answers from inside the worker's container: $probe"
+
 temporal activity start \
   --activity-id "$activity" \
   --type auditSiteFast \
@@ -80,13 +136,17 @@ temporal activity start \
 
 for _ in $(seq 40); do
   [ -s "$work/hit" ] && break
+  grep -q '^marker write failed' "$work/target.log" && break
+  target_alive || break
   sleep 0.5
 done
 if [ ! -s "$work/hit" ]; then
-  cat "$work/target.log"
-  show_worker_log
-  echo "the audit never reached the slow target" >&2
-  exit 2
+  reason="the audit never reached the slow target"
+  target_alive || reason="the slow target process died during the audit"
+  marker_error="$(grep '^marker write failed' "$work/target.log")" && reason="the slow target could not write its marker ($marker_error)"
+  show_audit_requests
+  echo "probe from inside the container now: $(probe_from_container)"
+  harness_failed "$reason"
 fi
 echo "the audit is in flight: $(cat "$work/hit")"
 
