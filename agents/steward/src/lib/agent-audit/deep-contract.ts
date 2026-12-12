@@ -17,7 +17,6 @@ export function auditWorkflowIdFor(origin: string, tier: AuditTier, id: string):
 }
 
 export interface AuditSiteInput {
-  /** Exactly what the caller typed — `https://example.com`, or just `example.com`. */
   url: string;
   tier: AuditTier;
   budgetSeconds: number;

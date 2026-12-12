@@ -47,7 +47,7 @@ test('publishing parked on unmerged PR is your turn: merge, then re-approve', ()
     prUrl: 'https://github.com/mattpyle/mattpyle.com-website/pull/42',
   });
   assert.equal(yourTurn, true);
-  assert.match(hint, /merge PR #42/);
+  assert.match(hint, /merge PR #42 \(https:\/\/github\.com\/mattpyle\/mattpyle\.com-website\/pull\/42\)/);
   assert.match(hint, /re-approve/);
 });
 
@@ -72,6 +72,15 @@ test('publishing parked with a staleReason but no prUrl still renders a hint', (
   });
   assert.equal(yourTurn, true);
   assert.match(hint, /merge the PR/);
+});
+
+test('a prUrl with no pull number is named by the URL alone', () => {
+  const { hint } = deriveInboxHint({
+    state: 'publishing',
+    staleReason: 'PR open, awaiting merge: https://example.invalid/pr. Verification did not pass.',
+    prUrl: 'https://example.invalid/pr',
+  });
+  assert.match(hint, /merge https:\/\/example\.invalid\/pr, then re-approve/);
 });
 
 for (const state of ['approved', 'published', 'rejected', 'audited', 'failed'] as const) {

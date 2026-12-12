@@ -8,7 +8,6 @@ import { BlockedTargetError, vetConnectableUrl, type FetchPolicy } from './safe-
 const CLOSE_TIMEOUT_MS = 5_000;
 
 export interface BlockedRequest {
-  /** The absolute URL for a plain request, or `https://host:port` for a tunnel. */
   url: string;
   reason: string;
 }
