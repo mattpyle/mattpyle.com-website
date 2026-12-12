@@ -1,9 +1,9 @@
 import { spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
-import { killTree } from './proc.js';
+import { killableExit, type KillOptions } from './proc.js';
 import { initialClaudeRunState, reduceClaudeEvent, type ClaudeRunState } from './fixer.js';
 
-export interface ClaudeRunOptions {
+export interface ClaudeRunOptions extends KillOptions {
   command: string;
   argv: string[];
   cwd: string;
@@ -44,7 +44,7 @@ export async function runClaude(options: ClaudeRunOptions): Promise<ClaudeOutcom
   let timedOut = false;
   let stalled = false;
 
-  const kill = () => killTree(child.pid);
+  const { exit, kill } = killableExit(child, options);
   const onAbort = () => {
     cancelled = true;
     kill();
@@ -79,10 +79,7 @@ export async function runClaude(options: ClaudeRunOptions): Promise<ClaudeOutcom
   touch();
 
   try {
-    const exitCode = await new Promise<number>((resolve, reject) => {
-      child.once('error', reject);
-      child.once('close', (code) => resolve(code ?? -1));
-    });
+    const exitCode = await exit;
     return { exitCode, cancelled, timedOut, stalled, state, stderrTail };
   } finally {
     clearTimeout(deadline);
