@@ -13,6 +13,8 @@ const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 const HOOKS = path.join(ROOT, '.githooks');
 const NO_INSTALL = 'pre-push: this worktree has no install.';
 const SKIPPED = 'pre-push: no linted file in this push, lint skipped';
+const BLOCKED = 'pre-push: push blocked.';
+const KEY = 'hooks.privatePattern';
 const LINT_INPUTS = ['package.json', 'package-lock.json', 'eslint-suppressions.json', 'stylelint-suppressions.json'];
 
 const ENV = {
@@ -181,6 +183,74 @@ test('a push to a URL with no remote-tracking refs lints, because the hook canno
   assert.equal(result.status, 1);
   assert.ok(result.stderr.includes('no remote-tracking refs'), result.stderr);
   assert.ok(result.stderr.includes(NO_INSTALL), result.stderr);
+});
+
+test('a push is blocked when a file it changes holds a match, in text or binary, and passes with the key unset', () => {
+  const { work, workDir, push, commit } = setup();
+  work('checkout', '--quiet', '-b', 'private');
+  write(workDir, 'src/content/writing/a-post.md', 'Zorkbox\n');
+  write(workDir, 'public/a-file.bin', '\0\x01zorkbox\0');
+  commit(work, workDir, [], 'post');
+  work('config', KEY, 'nothing-holds-this');
+  work('config', '--add', KEY, 'zork(box|pot)');
+  const blocked = push('origin', 'private');
+  assert.equal(blocked.status, 1, blocked.stderr);
+  for (const shown of [BLOCKED, KEY, 'public/a-file.bin', 'src/content/writing/a-post.md']) assert.ok(blocked.stderr.includes(shown), blocked.stderr);
+  assert.doesNotMatch(blocked.stderr, /zork/i);
+  work('config', '--unset-all', KEY);
+  const passed = push('origin', 'private');
+  assert.equal(passed.status, 0, passed.stderr);
+});
+
+test('a match added in one commit of a push and removed in the next is blocked', () => {
+  const { work, workDir, push, commit } = setup();
+  work('checkout', '--quiet', '-b', 'private');
+  write(workDir, 'src/content/writing/a-post.md', 'zorkbox\n');
+  commit(work, workDir, [], 'added');
+  commit(work, workDir, ['src/content/writing/a-post.md'], 'removed');
+  work('config', KEY, 'zorkbox');
+  const result = push('origin', 'private');
+  assert.equal(result.status, 1, result.stderr);
+  assert.ok(result.stderr.includes(BLOCKED), result.stderr);
+});
+
+test('a push passes when a match sits only in a file it does not change, after a merge of master too', () => {
+  const { seed, seedDir, work, workDir, push, commit } = setup();
+  work('checkout', '--quiet', '-b', 'older');
+  commit(work, workDir, ['src/content/writing/a-post.md'], 'post');
+  write(seedDir, 'public/a-file.txt', 'zorkbox\n');
+  commit(seed, seedDir, [], 'elsewhere');
+  seed('push', '--quiet', 'origin', 'master');
+  work('fetch', '--quiet', 'origin');
+  work('merge', '--quiet', '--no-edit', 'origin/master');
+  work('config', KEY, 'zorkbox');
+  const result = push('origin', 'older');
+  assert.equal(result.status, 0, result.stderr);
+});
+
+test('when the hook cannot tell what a push changes, it searches the whole tree of the pushed commit', () => {
+  const { remote, seed, seedDir, work, workDir, push, commit } = setup();
+  write(seedDir, 'public/a-file.txt', 'zorkbox\n');
+  commit(seed, seedDir, [], 'elsewhere');
+  seed('push', '--quiet', 'origin', 'master');
+  work('pull', '--quiet', 'origin', 'master');
+  work('checkout', '--quiet', '-b', 'by-url');
+  commit(work, workDir, ['src/content/writing/a-post.md'], 'post');
+  work('config', KEY, 'zorkbox');
+  const result = push(remote, 'by-url');
+  assert.equal(result.status, 1, result.stderr);
+  assert.ok(result.stderr.includes('public/a-file.txt'), result.stderr);
+});
+
+test('a pattern that git cannot compile blocks the push, and the output does not hold it', () => {
+  const { work, workDir, push, commit } = setup();
+  work('checkout', '--quiet', '-b', 'private');
+  commit(work, workDir, ['src/content/writing/a-post.md'], 'post');
+  work('config', KEY, 'zorkbox(');
+  const result = push('origin', 'private');
+  assert.equal(result.status, 1, result.stderr);
+  assert.ok(result.stderr.includes('push blocked'), result.stderr);
+  assert.doesNotMatch(result.stderr, /zork/i);
 });
 
 test('the hook lints exactly the files ESLint and Stylelint lint, and the inputs that change their verdict', async () => {
