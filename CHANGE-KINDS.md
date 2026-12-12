@@ -33,6 +33,7 @@ Add the method name and its phrase in `src/lib/a2a-methods.mjs`, then:
 | Surface | File | Held by |
 |---|---|---|
 | Method list the responder dispatches on | `src/lib/a2a-responder.mjs` | `tests/change-kinds-a2a-methods.test.mjs` ties the list to the constants |
+| A reply case for the method, and any definition, error code or reason it adds | `tests/a2a-reply-schema.test.mjs`, `scripts/lib/a2a-reply.schema.json` | `tests/a2a-reply-schema.test.mjs` fails and names a method with no success reply |
 | Endpoint description in the A2A digest | `scripts/generate-a2a-digest.mjs` | Generated from the list |
 | Unknown-method error sentence | `src/lib/a2a-responder.mjs` | Generated from the list |
 | Census legend | `src/lib/activity-summary.mjs` | Generated from the list |

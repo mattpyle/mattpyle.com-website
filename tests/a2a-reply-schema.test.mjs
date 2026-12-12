@@ -202,8 +202,8 @@ const ERRORS = [
   { name: 'no text', body: rpc('SendMessage', { message: { parts: [] } }), error: ERROR_CODES.invalidParams },
   { name: 'an audit with no target', body: send('SendMessage', 'audit', 'audit-a-site'), error: ERROR_CODES.invalidParams },
   { name: 'an audit of a target that is not a site', body: send('SendMessage', 'audit', undefined, { message: { metadata: { skill: 'audit-a-site', target: 'ftp://example.com' } } }), error: ERROR_CODES.invalidParams },
-  { name: 'GetTask with no id', body: rpc(GET_TASK_METHOD, {}), error: ERROR_CODES.invalidParams },
-  { name: 'CancelTask with no id', body: rpc(CANCEL_TASK_METHOD, {}), error: ERROR_CODES.invalidParams },
+  { name: 'GetTask with no task id', body: rpc(GET_TASK_METHOD, {}), error: ERROR_CODES.invalidParams },
+  { name: 'CancelTask with no task id', body: rpc(CANCEL_TASK_METHOD, {}), error: ERROR_CODES.invalidParams },
   { name: 'a message over the length limit', body: send('SendMessage', 'a'.repeat(4001), 'consult-on-a-site'), error: ERROR_CODES.invalidParams },
   {
     name: 'neither yes nor no to an approval',
@@ -324,6 +324,7 @@ test('every reply kind in the table is validated against a definition the schema
     return definitions.length === 0 || definitions.some((name) => !Object.hasOwn(schema.$defs, name));
   });
   assert.deepEqual(unchecked.map((entry) => entry.name), []);
+  assert.deepEqual(CASES.map((entry) => entry.name).filter((name, index, names) => names.indexOf(name) !== index), []);
   assert.deepEqual(CASES.filter((entry) => entry.empty && !NOTIFICATIONS.includes(entry)), []);
 });
 
