@@ -1,10 +1,6 @@
 # ABOUTME: The condition-enforcing fetch tool. One function the agent can call, wrapped in the
 # rules that make an entry route mean something: a domain allowlist, per-route rules about which
 # surfaces are reachable, run budgets, and a JSONL log of every request.
-#
-# This module deliberately imports NOTHING from the agent harness. It is the part of the rig that
-# has to survive a change of rig: if temporal-agent-harness is replaced by a plain agent loop, this
-# file moves across unchanged and only its adapter is rewritten.
 
 from __future__ import annotations
 

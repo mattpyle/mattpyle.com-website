@@ -7,10 +7,11 @@
 from __future__ import annotations
 
 import asyncio
+from datetime import timedelta
 
 import pytest
 
-from benchmark.cli import _end_workflow, _temporal_address_problem, main
+from benchmark.cli import _end_workflow, _start_options, _temporal_address_problem, main
 
 PROVIDER_KEYS = ("DEEPSEEK_API_KEY", "GOOGLE_API_KEY", "GEMINI_API_KEY", "ANTHROPIC_API_KEY")
 
@@ -113,3 +114,11 @@ def test_a_workflow_that_ends_badly_is_recorded_rather_than_raised():
     handle = _FakeHandle(result_error=RuntimeError("workflow failed"))
     assert asyncio.run(_end_workflow(handle)) == "failed: RuntimeError"
     assert handle.terminate_reasons == []
+
+
+def test_each_run_has_its_own_queue_and_an_execution_timeout():
+    first = _start_options("benchmark-agent", "c", 1, wall_seconds=600.0)
+    second = _start_options("benchmark-agent", "c", 1, wall_seconds=600.0)
+
+    assert first["task_queue"] != second["task_queue"]
+    assert first["execution_timeout"] > timedelta(seconds=600 + 300 + 30)

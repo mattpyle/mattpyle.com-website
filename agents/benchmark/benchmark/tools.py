@@ -1,7 +1,3 @@
-# ABOUTME: The harness adapter for the fetch tool — the only file that knows about both the fetch
-# module and temporal-agent-harness. It is an activity-backed tool because a fetch is network I/O,
-# which a Temporal workflow may not do; the workflow dispatches it and the worker runs it.
-#
 # Keeping this file thin is the point: replacing the harness means rewriting this file and nothing
 # in fetch.py.
 
@@ -9,7 +5,7 @@ from __future__ import annotations
 
 from datetime import timedelta
 
-from temporal_agent_harness.harness import agent
+from temporal_agent_kit import agent
 from temporalio.workflow import ActivityConfig
 
 from .fetch import render_for_model

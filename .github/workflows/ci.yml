@@ -505,7 +505,11 @@ jobs:
       - name: Install from uv.lock
         run: uv sync --locked
 
-      # The tests use invented fixtures and a transport that never reaches the
-      # network, so they need no key and no Temporal server.
+      - name: Restore the Temporal dev server the workflow tests start
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/mattpyle-benchmark/temporal-dev-server
+          key: benchmark-temporal-dev-server-${{ runner.os }}-${{ hashFiles('agents/benchmark/tests/test_workflow.py') }}
+
       - name: Run benchmark tests
         run: uv run --locked pytest
