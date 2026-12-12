@@ -27,7 +27,6 @@
         - /url: /activity/
   - region "Previous runs":
     - heading "Previous runs" [level=2]
-    - paragraph
     - list:
       - listitem:
         - time

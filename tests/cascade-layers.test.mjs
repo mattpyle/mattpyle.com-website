@@ -9,7 +9,7 @@ const read = (...parts) => readFileSync(join(root, ...parts), 'utf8');
 
 const CEILINGS = {
   unlayeredAstroFiles: 32,
-  retroModulePrefixLines: 348,
+  retroModulePrefixLines: 347,
 };
 
 const RETRO_GUARD = "html:not([data-appearance='retro'])";
