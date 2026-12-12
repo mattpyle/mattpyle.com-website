@@ -93,6 +93,8 @@ const TEMPORAL_API_KEY = process.env.TEMPORAL_API_KEY ?? '';
 
 export const IS_TEMPORAL_CLOUD = TEMPORAL_API_KEY !== '';
 
+const TEMPORAL_READ_ONLY_API_KEY = process.env.TEMPORAL_READ_ONLY_API_KEY ?? '';
+
 const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]', '::1']);
 
 function isLoopbackAddress(address: string): boolean {
@@ -135,6 +137,40 @@ export function resolveTemporalConnection(
 
 export function temporalConnectionOptions(): TemporalConnectionOptions {
   return resolveTemporalConnection(TEMPORAL_ADDRESS, NAMESPACE, TEMPORAL_API_KEY);
+}
+
+export type TemporalKeyName = 'TEMPORAL_API_KEY' | 'TEMPORAL_READ_ONLY_API_KEY';
+
+export interface TemporalKeys {
+  apiKey: string;
+  readOnlyKey: string;
+}
+
+export interface TemporalChoice {
+  options: TemporalConnectionOptions;
+  keyName: TemporalKeyName | null;
+  keyLine: string;
+}
+
+export function chooseTemporalConnection(
+  address: string,
+  namespace: string,
+  keys: TemporalKeys,
+  reads: boolean,
+): TemporalChoice {
+  const localServer = keys.apiKey === '' && isLoopbackAddress(address);
+  const useReadOnly = reads && !localServer && keys.readOnlyKey !== '';
+  const key = useReadOnly ? keys.readOnlyKey : keys.apiKey;
+  const options = resolveTemporalConnection(address, namespace, key);
+  if (key === '') return { options, keyName: null, keyLine: 'temporal key: none (local dev server)' };
+  const keyName: TemporalKeyName = useReadOnly ? 'TEMPORAL_READ_ONLY_API_KEY' : 'TEMPORAL_API_KEY';
+  const unset = reads && !useReadOnly ? ' (TEMPORAL_READ_ONLY_API_KEY is not set)' : '';
+  return { options, keyName, keyLine: `temporal key: ${keyName}${unset}` };
+}
+
+export function temporalChoice(reads: boolean): TemporalChoice {
+  const keys = { apiKey: TEMPORAL_API_KEY, readOnlyKey: TEMPORAL_READ_ONLY_API_KEY };
+  return chooseTemporalConnection(TEMPORAL_ADDRESS, NAMESPACE, keys, reads);
 }
 
 export {
@@ -189,7 +225,10 @@ export const CSPELL_CONFIG = process.env.STEWARD_CSPELL_CONFIG
   : path.join(REPO_ROOT, 'cspell.shared.yaml');
 export const RUBRICS_DIR = path.join(STEWARD_DIR, 'src', 'rubrics');
 
-export const WEB_UI = IS_TEMPORAL_CLOUD ? 'https://cloud.temporal.io' : 'http://localhost:8233';
+const READS_TEMPORAL_CLOUD =
+  IS_TEMPORAL_CLOUD || (TEMPORAL_READ_ONLY_API_KEY !== '' && !isLoopbackAddress(TEMPORAL_ADDRESS));
+
+export const WEB_UI = READS_TEMPORAL_CLOUD ? 'https://cloud.temporal.io' : 'http://localhost:8233';
 
 export const ENABLE_AI_TELLS = false;
 export const ENABLE_TELL_CITATIONS = true;
