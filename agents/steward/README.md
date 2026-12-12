@@ -210,7 +210,7 @@ polls `steward-light` and `steward-heavy` on Temporal Cloud, and the two audit q
 the five queues that depend on nothing local, and the fix queue, each with a hand-written activity map: a worker that
 claimed `snapshotDraft` would fail it, because the container has no drafts, and a failed task is
 worse than an unclaimed one. The three findings queues have the hosted worker alone: with a second poller on
-matt-pc, an old-code local worker could take a hosted run's workflow task after a merge and fail it
+a local machine, an old-code local worker could take a hosted run's workflow task after a merge and fail it
 as non-deterministic. The `steward finding` commands reach Temporal through the client and need no
 local worker.
 
