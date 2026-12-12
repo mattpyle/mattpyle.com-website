@@ -114,7 +114,7 @@ export function baseRedAtBound(err: unknown): { reason: string; base: FixAttempt
   if (red?.details) {
     const { check, sha, conclusion } = red.details;
     return {
-      reason: `${check} ended ${conclusion} on ${sha}, the head of master, and no green run came in three days`,
+      reason: `${check} ended ${conclusion} on ${sha}, and no green run came in three days`,
       base: { sha, red: { check, sha }, known: true },
     };
   }

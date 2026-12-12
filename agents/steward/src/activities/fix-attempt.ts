@@ -199,6 +199,8 @@ export function fixGateRefusal(
 }
 
 export const BASE_CHECK_NAME = 'Site tests & astro check';
+export const STEWARD_BASE_CHECK_NAME = 'Steward typecheck & lint';
+export const BASE_WALK_LIMIT = 100;
 
 export const BASE_RED = 'BaseRed';
 export const BASE_NOT_KNOWN = 'BaseNotKnown';
@@ -233,38 +235,83 @@ interface CheckRunRead {
   html_url?: string | null;
 }
 
+interface CheckAt {
+  check: string;
+  sha: string;
+  run: CheckRunRead | undefined;
+}
+
+async function readCheckRun(sha: string, check: string): Promise<CheckAt> {
+  const query = new URLSearchParams({ check_name: check, filter: 'latest' });
+  const read = (await gh(`/repos/${GITHUB_REPO}/commits/${sha}/check-runs?${query.toString()}`)) as { check_runs?: CheckRunRead[] };
+  return { check, sha, run: (read.check_runs ?? []).find((r) => r.name === check) };
+}
+
+async function lastCommitThatRan(head: string, check: string): Promise<CheckAt & { walked: number }> {
+  const firstParents = new Map<string, string | undefined>();
+  let at = await readCheckRun(head, check);
+  let walked = 1;
+  const passedOver = () => (at.run ? at.run.status === 'completed' && at.run.conclusion === 'skipped' : at.sha !== head);
+  while (passedOver() && walked < BASE_WALK_LIMIT) {
+    if (!firstParents.has(at.sha)) {
+      const query = new URLSearchParams({ sha: at.sha, per_page: '100' });
+      const listed = (await gh(`/repos/${GITHUB_REPO}/commits?${query.toString()}`)) as Array<{ sha: string; parents: Array<{ sha: string }> }>;
+      for (const commit of listed) firstParents.set(commit.sha, commit.parents[0]?.sha);
+    }
+    const parent = firstParents.get(at.sha);
+    if (!parent) break;
+    at = await readCheckRun(parent, check);
+    walked++;
+  }
+  if (passedOver()) log.warn({ activity: 'fixBaseCheck', check, head, walked }, 'fix base check: no commit ran the job within the walk');
+  return { ...at, walked };
+}
+
+const isGreen = ({ run }: CheckAt): boolean => run?.status === 'completed' && run.conclusion === 'success';
+
+const isRed = ({ run }: CheckAt): boolean => run?.status === 'completed' && (run.conclusion === 'failure' || run.conclusion === 'timed_out');
+
 export async function fixBaseCheck(input: FixBaseCheckInput): Promise<FixBaseCheckResult> {
   const finding = await readFinding(input.repo, findingPath(input.site, input.key));
   const refusal = fixGateRefusal(input, finding);
   if (refusal) return { kind: 'refused', reason: refusal };
 
   const base = await defaultBranch();
-  const sha = await branchSha(base);
-  const query = new URLSearchParams({ check_name: BASE_CHECK_NAME, filter: 'latest' });
-  const read = (await gh(`/repos/${GITHUB_REPO}/commits/${sha}/check-runs?${query.toString()}`)) as { check_runs?: CheckRunRead[] };
-  const run = (read.check_runs ?? []).find((r) => r.name === BASE_CHECK_NAME);
+  const head = await branchSha(base);
   const attempt = Context.current().info.attempt;
-  if (run?.status === 'completed' && run.conclusion === 'success') {
-    log.info({ activity: 'fixBaseCheck', key: input.key, sha, attempt }, 'fix base check: master is green');
-    return { kind: 'green', sha };
-  }
-  if (run?.status === 'completed' && (run.conclusion === 'failure' || run.conclusion === 'timed_out')) {
-    const details: BaseRedDetails = { check: BASE_CHECK_NAME, sha, conclusion: run.conclusion, url: run.html_url ?? null };
-    log.info({ activity: 'fixBaseCheck', key: input.key, ...details, attempt }, 'fix base check: master is red');
+  const where = (sha: string) =>
+    sha === head ? `${sha}, the head of ${base}` : `${sha}, the last commit that ran it before ${head}, the head of ${base}`;
+  const failIfRed = (at: CheckAt) => {
+    if (!isRed(at)) return;
+    const conclusion = String(at.run?.conclusion);
+    const details: BaseRedDetails = { check: at.check, sha: at.sha, conclusion, url: at.run?.html_url ?? null };
+    log.info({ activity: 'fixBaseCheck', key: input.key, ...details, head, attempt }, 'fix base check: master is red');
     throw ApplicationFailure.create({
       type: BASE_RED,
-      message: `${BASE_CHECK_NAME} ended ${run.conclusion} on ${sha}, the head of ${base}.`,
+      message: `${at.check} ended ${conclusion} on ${where(at.sha)}.`,
       details: [details],
       nonRetryable: false,
     });
+  };
+
+  const site = await readCheckRun(head, BASE_CHECK_NAME);
+  failIfRed(site);
+  const steward = await lastCommitThatRan(head, STEWARD_BASE_CHECK_NAME);
+  failIfRed(steward);
+
+  const waiting = [site, steward].find((at) => !isGreen(at));
+  if (!waiting) {
+    log.info({ activity: 'fixBaseCheck', key: input.key, sha: head, stewardSha: steward.sha, walked: steward.walked, attempt }, 'fix base check: master is green');
+    return { kind: 'green', sha: head };
   }
+  const { check, sha, run } = waiting;
   const details: BaseNotKnownDetails = { sha, status: run?.status ?? null, conclusion: run?.conclusion ?? null };
-  log.info({ activity: 'fixBaseCheck', key: input.key, ...details, attempt }, 'fix base check: no result for master');
+  log.info({ activity: 'fixBaseCheck', key: input.key, check, ...details, head, attempt }, 'fix base check: no result for master');
   throw ApplicationFailure.create({
     type: BASE_NOT_KNOWN,
     message: run
-      ? `${BASE_CHECK_NAME} on ${sha}, the head of ${base}, is ${run.status}${run.conclusion ? ` (${run.conclusion})` : ''}.`
-      : `${sha}, the head of ${base}, has no run of ${BASE_CHECK_NAME}.`,
+      ? `${check} on ${where(sha)}, is ${run.status}${run.conclusion ? ` (${run.conclusion})` : ''}.`
+      : `${where(sha)}, has no run of ${check}.`,
     details: [details],
     nonRetryable: false,
   });
