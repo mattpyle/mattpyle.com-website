@@ -40,6 +40,7 @@ name: CI (tests & typecheck)
 #   package.json                                        yes      yes   no       yes
 #   src/content/**, src/data/**                         yes      yes   no       no
 #   lint/**, eslint.config.mjs                          yes      yes   no       yes
+#   src/components/scorecard/ScorecardBody.astro        yes      yes   no       no
 #   anything else under src/ or public/                 no       yes   no       no
 #   anything else outside agents/steward/                no       yes   no       yes
 #
@@ -62,6 +63,8 @@ name: CI (tests & typecheck)
 #     routing script                                     tests/**
 #   src/content/** or src/data/**                        the tests that read that folder
 #                                                        (SITE_READERS in the selection script)
+#   src/components/scorecard/ScorecardBody.astro         tests/lib/scorecard-aggregate.test.ts
+#                                                        (RULE_COPY_READERS)
 #   lint/**, eslint.config.mjs                           nothing: the typecheck and the comment lint
 #                                                        are the check
 #                                                        (on a push too, unless another file

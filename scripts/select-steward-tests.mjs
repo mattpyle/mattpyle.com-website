@@ -37,6 +37,7 @@ export const SITE_READERS = {
 
 export const RULE_COPY_READERS = {
   'tests/lib/fix-log-rules.test.ts': ['src/content.config.ts', 'scripts/fix-log-entries.mjs', 'scripts/lib/fix-metadata.mjs'],
+  'tests/lib/scorecard-aggregate.test.ts': ['src/components/scorecard/ScorecardBody.astro'],
 };
 
 const posix = (p) => p.split(path.sep).join('/');
