@@ -35,12 +35,19 @@ export function raisedCounts(base, head) {
   );
 }
 
+function fail(message) {
+  console.error(`check-suppression-counts: ${message}`);
+  process.exit(1);
+}
+
+const git = (...args) => execFileSync('git', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] });
+
 /** @param {string} ref */
-function readAtBase(ref, file) {
+function listAtBase(ref) {
   try {
-    return execFileSync('git', ['show', `${ref}:${file}`], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+    return git('ls-tree', '-r', '--name-only', '--full-tree', ref, '--', ...SUPPRESSION_FILES).split('\n');
   } catch {
-    return null;
+    return fail(`cannot read the base ${ref}, so nothing was compared.`);
   }
 }
 
@@ -50,15 +57,14 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     console.error('usage: node scripts/check-suppression-counts.mjs <base-ref>');
     process.exit(2);
   }
+  const listed = listAtBase(ref);
+  const missing = SUPPRESSION_FILES.filter((file) => !existsSync(file));
+  if (missing.length > 0) fail(`named in SUPPRESSION_FILES and missing: ${missing.join(', ')}`);
   const base = {};
   const head = {};
   for (const file of SUPPRESSION_FILES) {
-    base[file] = countSuppressions(readAtBase(ref, file));
-    head[file] = countSuppressions(existsSync(file) ? readFileSync(file, 'utf8') : null);
-  }
-  if (Object.values(base).every((rules) => Object.keys(rules).length === 0)) {
-    console.error(`check-suppression-counts: no suppression file holds a count at ${ref}, so nothing was compared.`);
-    process.exit(1);
+    base[file] = countSuppressions(listed.includes(file) ? git('show', `${ref}:${file}`) : null);
+    head[file] = countSuppressions(readFileSync(file, 'utf8'));
   }
   const raised = raisedCounts(base, head);
   if (raised.length > 0) {
