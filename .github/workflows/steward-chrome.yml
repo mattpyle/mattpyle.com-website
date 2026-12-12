@@ -29,7 +29,7 @@ jobs:
       - name: Install dependencies
         uses: ./.github/actions/install
 
-      - name: Run every test file gated on STEWARD_CHROME_TESTS, and fail on a skip or on fewer than five tests
+      - name: Run every test file gated on STEWARD_CHROME_TESTS, and fail on a skip or on fewer than six tests
         working-directory: agents/steward
         env:
           STEWARD_CHROME_TESTS: '1'
@@ -55,7 +55,7 @@ jobs:
             echo '::error::A test was skipped or marked todo, so the Chrome tests were not all checked'
             exit 1
           fi
-          if [ "${passed:-0}" -lt 5 ]; then
-            echo "::error::Only ${passed:-0} tests ran; at least five are expected"
+          if [ "${passed:-0}" -lt 6 ]; then
+            echo "::error::Only ${passed:-0} tests ran; at least six are expected"
             exit 1
           fi
