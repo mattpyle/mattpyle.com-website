@@ -114,13 +114,6 @@ CLOSE_TIMEOUT_SECONDS = 30.0
 async def _end_workflow(handle, *, timeout: float = CLOSE_TIMEOUT_SECONDS) -> str:
     """End the agent workflow through the harness's own close path and say how it ended.
 
-    `AgentWorkflowRunner` registers the signal this sends: `set_signal_handler("close",
-    self._handle_close)` in `temporal_agent_harness.harness.agent_workflow`. The handler sets a
-    flag the turn loop checks, so `run()` returns and the workflow closes as Completed. It is the
-    harness's own way of ending an agent — it closes its subagents by signalling `close` on their
-    handles. Terminating instead, which this replaces, left every finished run reading as
-    Terminated in the Temporal UI.
-
     The signal is sent only after the turn's event stream has drained client-side, so no handler
     is still running and the completion carries no unfinished-handler warning.
 
@@ -244,12 +237,12 @@ async def _run(
 ) -> int:
     # Imported here, not at module load: the workflow module reads the run's environment at import.
     from pydantic_ai.durable_exec.temporal import AgentPlugin, PydanticAIPlugin
-    from temporal_agent_harness.harness.agent_client import (
+    from temporal_agent_kit.agent_client import (
         AgentClient,
         AgentTurnError,
         AgentTurnTimeout,
     )
-    from temporal_agent_harness.harness.agent_protocol import (
+    from temporal_agent_kit.agent_protocol import (
         AgentConfig,
         AgentEvent,
         AgentEventType,
@@ -259,8 +252,8 @@ async def _run(
 
     from .runtime import current_settings
     from .tools import fetch_url
-    from .workflow import TASK_QUEUE, BenchmarkAgentWorkflow, _TEMPORAL_AGENT
-    from temporal_agent_harness.harness import agent as harness_agent
+    from .workflow import TASK_QUEUE, BenchmarkAgentWorkflow, _AGENT
+    from temporal_agent_kit import agent as kit_agent
 
     settings = current_settings()
     route = settings.route
@@ -281,8 +274,8 @@ async def _run(
         client,
         task_queue=TASK_QUEUE,
         workflows=[BenchmarkAgentWorkflow],
-        activities=[harness_agent.tool_activity(fetch_url)],
-        plugins=[AgentPlugin(_TEMPORAL_AGENT)],
+        activities=[kit_agent.tool_activity(fetch_url)],
+        plugins=[AgentPlugin(_AGENT)],
     )
 
     workflow_id = f"benchmark-{route.name}-task{task.number}-{uuid.uuid4().hex[:8]}"
@@ -310,12 +303,9 @@ async def _run(
             task_queue=TASK_QUEUE,
         )
         agent_client = AgentClient(client, workflow_id)
-        status = await agent_client.get_status()
-
         stream = await agent_client.send_message(
             "ask",
             {"text": task.prompt},
-            expected_turn=status.current_turn + 1,
             on_item=lambda item, _offset: item,
             timeout=args.wall_seconds + 300.0,
         )
@@ -331,7 +321,7 @@ async def _run(
                     json.dumps(item.model_dump(mode="json"), ensure_ascii=False) + "\n"
                 )
                 _trace(item, AgentEventType)
-                if item.event.type == AgentEventType.REPLY:
+                if item.event.type == AgentEventType.MESSAGE_HANDLER_END:
                     reply = item.event.output
                     answer = str(reply.get("text", ""))
                     # Budget exhaustion arrives on the reply, not as a turn error: the run is over
@@ -372,8 +362,6 @@ async def _run(
         },
         "failure": failure,
         "event_count": len(events),
-        # Reported by Pydantic AI's own run result, carried back on the reply: the harness's
-        # streamed model_interaction_ended events arrive with usage null on this path.
         "tokens": {
             "input_tokens": reply.get("input_tokens"),
             "output_tokens": reply.get("output_tokens"),
