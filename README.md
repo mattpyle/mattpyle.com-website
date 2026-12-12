@@ -96,6 +96,8 @@ The a11y suite runs on Playwright's headless shell. It needs that browser once p
 `npm run build` also runs a chain of guard scripts after `astro build`, covering drafts, the sitemap,
 CSP hashes and the agent surfaces. The `build` script in `package.json` is the list.
 
+How the project decides what to test: [`TESTING.md`](TESTING.md).
+
 ### Previewing drafts
 
 Content with `draft: true` stays out of every index, feed, sitemap, and `.md` variant. The dev
