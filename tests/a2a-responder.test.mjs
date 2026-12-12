@@ -444,7 +444,9 @@ test('dates render the same everywhere, regardless of the region the function wa
 test('page URLs in the answers carry the trailing slash', async () => {
   for (const q of ['What are your projects?', 'What changed on the site recently?']) {
     const text = said(await ask(q));
-    for (const [url] of text.matchAll(/https:\/\/www\.mattpyle\.com\/[^\s)<>]*/g)) {
+    const urls = [...text.matchAll(/https:\/\/www\.mattpyle\.com\/[^\s)<>]*/g)];
+    assert.ok(urls.length > 0, `${q}: found no URL to check`);
+    for (const [url] of urls) {
       const path = url.replace(/#.*$/, '').replace(/[.,;:]+$/, '');
       assert.ok(path.endsWith('/') || /\.[a-z]+$/i.test(path), `${q}: ${path} lacks a trailing slash`);
     }

@@ -140,7 +140,7 @@ test('a Nu report that lists no message passes', () => {
   assert.equal(result.status, 0, result.stderr);
 });
 
-test('Nu on a real Java run: a valid page passes and a broken page fails', { skip: hasJava ? false : 'Java is not installed' }, () => {
+test('Nu on a real Java run: a valid page passes and a broken page fails', { skip: hasJava || process.env.CI ? false : 'Java is not installed' }, () => {
   assert.equal(runJar().status, 0);
   const broken = runJar({ page: BAD_PAGE });
   assert.equal(broken.status, 1, broken.stdout);

@@ -144,11 +144,13 @@ test('every declared contrast pair in Modern and Retro clears WCAG AA', async ()
 
 test('modern colours are authored in oklch() so retro-sweep.mjs can detect leaks', () => {
   const primitives = readJson('tokens/primitives.tokens.json');
+  let colours = 0;
   const walk = (node, trail = []) => {
     for (const [k, v] of Object.entries(node)) {
       if (k.startsWith('$')) continue;
       if (v && typeof v === 'object' && '$value' in v) {
         if (v.$type === 'color') {
+          colours += 1;
           assert.match(
             String(v.$value),
             /^oklch\(/,
@@ -161,6 +163,7 @@ test('modern colours are authored in oklch() so retro-sweep.mjs can detect leaks
     }
   };
   walk(primitives.color, ['color']);
+  assert.ok(colours > 0, 'found no modern colour token');
 });
 
 test('status and pressed colours stay distinct from the four section colours, and hover states darken their base', () => {
@@ -266,6 +269,10 @@ test('every retro semantic token resolves to a non-oklch value and retro system 
   const expected = await compileTokens();
   const data = JSON.parse(expected['src/data/design-tokens.generated.json']);
   const retroFonts = ['Georgia', 'Comic Sans MS', 'Verdana', 'Courier New'];
+
+  for (const type of ['color', 'fontFamily']) {
+    assert.ok(data.semanticTokens.some((token) => token.type === type), `found no semantic ${type} token`);
+  }
 
   for (const token of data.semanticTokens) {
     if (token.type === 'color') {

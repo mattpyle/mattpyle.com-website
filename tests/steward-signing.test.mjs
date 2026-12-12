@@ -112,6 +112,7 @@ test("the card's User-Agent is the auditor's, character for character", () => {
 });
 
 test('the committed keys are public, and each kid is its thumbprint', () => {
+  assert.ok(committedKeys.keys.length > 0, 'found no committed key');
   for (const key of committedKeys.keys) {
     for (const name of Object.keys(key)) assert.ok(['crv', 'kid', 'kty', 'use', 'x'].includes(name), name);
     assert.equal(key.kty, 'OKP');

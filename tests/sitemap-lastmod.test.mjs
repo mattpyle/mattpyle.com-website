@@ -3,31 +3,23 @@ import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
+import * as metadata from '../scripts/lib/writing-metadata.mjs';
+import scorecardRuns from '../src/data/scorecard-runs.json' with { type: 'json' };
+import * as scorecardData from '../src/data/scorecard.ts';
+import * as policy from '../src/data/sitemap-lastmod.mjs';
 
-const policy = await import('../src/data/sitemap-lastmod.mjs').catch(() => null);
-const metadata = await import('../scripts/lib/writing-metadata.mjs').catch(() => null);
-const scorecardRuns = await import('../src/data/scorecard-runs.json', { with: { type: 'json' } })
-  .then((m) => m.default)
-  .catch(() => null);
-const scorecardData = await import('../src/data/scorecard.ts').catch(() => null);
-
-test('sitemap policy modules are available', () => {
-  assert.ok(policy, 'expected src/data/sitemap-lastmod.mjs to exist');
-  assert.ok(metadata, 'expected scripts/lib/writing-metadata.mjs to exist');
-});
-
-test('latestDate returns the newest valid calendar date', { skip: !policy }, () => {
+test('latestDate returns the newest valid calendar date', () => {
   assert.equal(policy.latestDate('2026-07-13', '2026-07-15', undefined), '2026-07-15');
   assert.throws(() => policy.latestDate('15 July 2026'), /YYYY-MM-DD/);
   assert.throws(() => policy.latestDate('2026-02-30'), /valid calendar date/);
 });
 
-test('static routes resolve against the site-wide significant-change date', { skip: !policy }, () => {
+test('static routes resolve against the site-wide significant-change date', () => {
   assert.equal(policy.resolveStaticLastmod('/about/'), '2026-10-02');
   assert.equal(policy.resolveStaticLastmod('/missing/'), undefined);
 });
 
-test('scorecard verification is derived from the newest archived run', { skip: !policy || !scorecardRuns }, () => {
+test('scorecard verification is derived from the newest archived run', () => {
   assert.deepEqual(policy.SCORECARD_VERIFIED, {
     iso: scorecardRuns[0].iso,
     label: policy.formatVerifiedLabel(scorecardRuns[0].iso),
@@ -37,7 +29,6 @@ test('scorecard verification is derived from the newest archived run', { skip: !
 
 test(
   'SCORECARD and SCORECARD_HISTORY are pure derivations of scorecard-runs.json',
-  { skip: !scorecardRuns || !scorecardData },
   () => {
     const [latest, ...history] = scorecardRuns;
 
@@ -57,7 +48,7 @@ test(
   },
 );
 
-test('writing metadata uses updated over date and discovers nested MDX', { skip: !metadata }, () => {
+test('writing metadata uses updated over date and discovers nested MDX', () => {
   const directory = mkdtempSync(join(tmpdir(), 'writing-metadata-'));
   try {
     mkdirSync(join(directory, 'nested'));
@@ -73,7 +64,7 @@ test('writing metadata uses updated over date and discovers nested MDX', { skip:
   }
 });
 
-test('writing metadata unescapes quoted title strings', { skip: !metadata }, () => {
+test('writing metadata unescapes quoted title strings', () => {
   const directory = mkdtempSync(join(tmpdir(), 'writing-metadata-'));
   try {
     writeFileSync(join(directory, 'quoted.md'), '---\ntitle: "She said \\"hi\\""\ndate: 2026-07-10\ndraft: false\n---\n');
@@ -84,7 +75,7 @@ test('writing metadata unescapes quoted title strings', { skip: !metadata }, () 
   }
 });
 
-test('published writing without a date is rejected', { skip: !metadata }, () => {
+test('published writing without a date is rejected', () => {
   const directory = mkdtempSync(join(tmpdir(), 'writing-metadata-'));
   try {
     writeFileSync(join(directory, 'undated.md'), '---\ntitle: Undated\ndraft: false\n---\n');
@@ -94,7 +85,7 @@ test('published writing without a date is rejected', { skip: !metadata }, () => 
   }
 });
 
-test('sitemap resolver covers static, index, published, draft, and unknown routes', { skip: !policy }, () => {
+test('sitemap resolver covers static, index, published, draft, and unknown routes', () => {
   const writing = new Map([
     ['older', { draft: false, lastmod: '2026-07-13' }],
     ['newer', { draft: false, lastmod: '2026-07-16' }],
@@ -108,7 +99,7 @@ test('sitemap resolver covers static, index, published, draft, and unknown route
   assert.equal(policy.resolveSitemapLastmod('/new-page/', writing), undefined);
 });
 
-test('/webmcp/ resolves against the tool-measurement date, not just its route date', { skip: !policy }, async () => {
+test('/webmcp/ resolves against the tool-measurement date, not just its route date', async () => {
   const { WEBMCP_VERIFIED } = await import('../src/data/webmcp-catalog.mjs');
 
   const resolved = policy.resolveSitemapLastmod('/webmcp/', new Map());

@@ -104,6 +104,7 @@ test('the card is Steward, and nothing in it says webmaster', () => {
 test('the first skill is the one a message that names no skill reaches, and its examples reach it', () => {
   const card = readCard();
   assert.equal(card.skills[0].id, CONSULTANT_SKILL_ID);
+  assert.ok(card.skills.flatMap((skill) => skill.examples ?? []).length > 0, 'found no example on any skill');
   for (const example of card.skills[0].examples) {
     assert.equal(routeMessage({}, example, { model: true }).skill, CONSULTANT_SKILL_ID, example);
   }
@@ -122,7 +123,9 @@ test('the two skills with no model say they are reached by name', () => {
 });
 
 test("every audit example the card publishes routes to the audit skill, named or by wording", () => {
-  const audit = readCard().skills.find((skill) => skill.id === AUDIT_SKILL_ID);
+  const card = readCard();
+  assert.ok(card.skills.flatMap((skill) => skill.examples ?? []).length > 0, 'found no example on any skill');
+  const audit = card.skills.find((skill) => skill.id === AUDIT_SKILL_ID);
   for (const example of audit.examples) {
     const named = routeMessage({ message: { metadata: { skill: AUDIT_SKILL_ID } } }, example, { model: true });
     assert.equal(named.skill, AUDIT_SKILL_ID);
@@ -134,7 +137,9 @@ test("every audit example the card publishes routes to the audit skill, named or
 });
 
 test('no ask-about-site example is caught by the audit skill', () => {
-  const ask = readCard().skills.find((skill) => skill.id === ASK_SKILL_ID);
+  const card = readCard();
+  assert.ok(card.skills.flatMap((skill) => skill.examples ?? []).length > 0, 'found no example on any skill');
+  const ask = card.skills.find((skill) => skill.id === ASK_SKILL_ID);
   for (const example of ask.examples) {
     assert.equal(routeMessage({}, example).skill, ASK_SKILL_ID, `"${example}" must stay unchanged`);
   }
