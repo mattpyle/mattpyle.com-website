@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, sep } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { buildDigest } from '../scripts/generate-a2a-digest.mjs';
 import { compareChangelogEntries } from '../src/lib/changelog-order.ts';
 import { parseFrontmatter } from '../scripts/lib/content-frontmatter.mjs';
 import { PRODUCTION_ORIGIN } from '../src/data/site-origin.mjs';
@@ -38,10 +41,17 @@ test('the digest carries at least one current published post, with a usable URL'
 });
 
 test('drafts never reach the digest', () => {
-  assert.equal(
-    generated.writing.some((article) => article.url.endsWith('/steward-smoke-test')),
-    false
-  );
+  const content = mkdtempSync(join(tmpdir(), 'a2a-digest-'));
+  try {
+    for (const collection of ['writing', 'projects', 'changelog']) mkdirSync(join(content, collection));
+    for (const [slug, draft] of [['planted-post', false], ['planted-draft', true]]) {
+      writeFileSync(join(content, 'writing', `${slug}.md`), `---\ntitle: ${slug}\ndescription: ${slug}\ndate: 2026-07-10\ndraft: ${draft}\n---\n`);
+    }
+    const digest = buildDigest(PRODUCTION_ORIGIN, `${content}${sep}`);
+    assert.deepEqual(digest.writing.map((article) => article.url), [`${PRODUCTION_ORIGIN}/writing/planted-post/`]);
+  } finally {
+    rmSync(content, { recursive: true, force: true });
+  }
   assert.equal(generated.counts.writing, generated.writing.length);
 });
 

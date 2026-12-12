@@ -76,7 +76,7 @@ test('both spellings on a case-sensitive disk each resolve to their own file (sk
     ['Tech-Stack.png', 'tech-stack.png'],
   );
   try {
-    if (readdirSync(join(root, 'src', 'assets')).length < 2) {
+    if (readdirSync(join(root, 'src', 'assets')).length < 2 && !process.env.CI) {
       t.skip('this disk folds case, so it cannot hold both spellings');
       return;
     }

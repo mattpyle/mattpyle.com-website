@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
@@ -108,6 +108,7 @@ test('the fast tier imports only the packages it is expected to', () => {
 });
 
 test('deep.ts is not in the graph at all', () => {
+  assert.ok(existsSync(path.join(stewardRoot, 'src', 'lib', 'agent-audit', 'deep.ts')), 'found no deep.ts to keep out of the graph');
   const deep = [...graph.files].filter((file) => path.basename(file) === 'deep.ts');
   assert.deepEqual(deep.map((file) => path.relative(repoRoot, file)), []);
 });

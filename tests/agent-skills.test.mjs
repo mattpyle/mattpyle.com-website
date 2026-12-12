@@ -77,7 +77,9 @@ test('the site-tour skill states that the experimental surfaces can be withdrawn
 });
 
 test('an implementation-pattern skill is portable, naming no site and no history', () => {
-  for (const skill of readSkills().filter((candidate) => candidate.name.startsWith('implement-'))) {
+  const portable = readSkills().filter((candidate) => candidate.name.startsWith('implement-'));
+  assert.ok(portable.length > 0, 'found no implementation-pattern skill to check');
+  for (const skill of portable) {
     const body = `${skill.body}\n${skill.description}`;
     assert.doesNotMatch(body, /mattpyle/i, `${skill.name} names this site`);
     assert.doesNotMatch(body, /\bPR #?\d+/i, `${skill.name} cites a pull request`);
