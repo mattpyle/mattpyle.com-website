@@ -11,10 +11,7 @@ import {
   blockedNotes,
   capNote,
   coverageNotes,
-  DEFAULT_MAX_PAGES,
-  DEFAULT_PAGE_TIMEOUT_MS,
   MAX_BLOCKED_LISTED,
-  MIN_PAGE_BUDGET_MS,
   reduceLighthouse,
   reduceViolations,
   toolVersions,
@@ -22,14 +19,12 @@ import {
   type RenderedPageOutcome,
   type SkippedPage,
 } from './deep-assemble.js';
+import { DEFAULT_MAX_PAGES, DEFAULT_PAGE_TIMEOUT_MS, MIN_PAGE_BUDGET_MS } from './deep-contract.js';
 import type { AxeViolation, LighthouseLike } from '../audit-map.js';
 
-export {
-  DEFAULT_MAX_PAGES,
-  DEFAULT_PAGE_TIMEOUT_MS,
-  MIN_PAGE_BUDGET_MS,
-  SCORE_FLOOR,
-} from './deep-assemble.js';
+export { DEFAULT_MAX_PAGES, DEFAULT_PAGE_TIMEOUT_MS, MIN_PAGE_BUDGET_MS };
+
+export { SCORE_FLOOR } from './deep-assemble.js';
 
 export interface DeepRunners {
   lighthouse(url: string, timeoutMs: number, proxy: VettingProxy): Promise<LighthouseLike>;
