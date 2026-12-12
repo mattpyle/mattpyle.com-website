@@ -39,24 +39,28 @@ export function pageCount(entries) {
   return Math.max(1, Math.ceil(entries / CHANGELOG_PAGE_SIZE));
 }
 
-/** @param {string} collection */
-function publishedSlugs(collection) {
-  return readCollection(join(CONTENT_DIR, collection))
+/**
+ * @param {string} contentDir
+ * @param {string} collection
+ */
+function publishedSlugs(contentDir, collection) {
+  return readCollection(join(contentDir, collection))
     .filter(({ data }) => data.draft !== true)
     .map(({ slug }) => slug);
 }
 
 /**
+ * @param {string} [contentDir]
  * @returns {string[]}
  */
-export function buildPagePaths() {
+export function buildPagePaths(contentDir = CONTENT_DIR) {
   const paths = new Set(staticPagePaths());
 
   paths.add('/changelog');
 
-  for (const slug of publishedSlugs('writing')) paths.add(`/writing/${slug}`);
+  for (const slug of publishedSlugs(contentDir, 'writing')) paths.add(`/writing/${slug}`);
 
-  const changelog = publishedSlugs('changelog');
+  const changelog = publishedSlugs(contentDir, 'changelog');
   for (const slug of changelog) paths.add(`/changelog/${slug}`);
   for (let page = 2; page <= pageCount(changelog.length); page += 1) paths.add(`/changelog/${page}`);
 

@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict';
-import { fileURLToPath } from 'node:url';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import test from 'node:test';
 import {
   buildPagePaths,
   pageCount,
   staticPagePaths,
 } from '../scripts/generate-page-paths.mjs';
-import { readCollection } from '../scripts/lib/content-frontmatter.mjs';
 import { PAGE_PATHS } from '../src/data/page-paths.mjs';
 import { CHANGELOG_PAGE_SIZE } from '../src/lib/changelog-order.ts';
 
@@ -30,17 +31,21 @@ test('the changelog pager size matches the page that does the paginating', () =>
 });
 
 test('no draft slug is published in the list', () => {
-  for (const [collection, section] of [
-    ['writing', '/writing'],
-    ['changelog', '/changelog'],
-  ]) {
-    const entries = readCollection(fileURLToPath(new URL(`../src/content/${collection}/`, import.meta.url)));
-    const published = entries.filter(({ data }) => data.draft !== true);
-    assert.ok(entries.length > 0, collection);
-    for (const { slug, data } of entries) {
-      assert.equal(PAGE_PATHS.includes(`${section}/${slug}`), data.draft !== true, `${section}/${slug}`);
+  const content = mkdtempSync(join(tmpdir(), 'page-paths-'));
+  try {
+    for (const collection of ['writing', 'changelog']) {
+      mkdirSync(join(content, collection));
+      for (const [slug, draft] of [['planted-entry', false], ['planted-draft', true]]) {
+        writeFileSync(join(content, collection, `${slug}.md`), `---\ntitle: ${slug}\ndraft: ${draft}\n---\n`);
+      }
     }
-    assert.ok(published.length > 0, `${collection} has at least one published entry`);
+    const paths = buildPagePaths(content);
+    for (const collection of ['writing', 'changelog']) {
+      assert.ok(paths.includes(`/${collection}/planted-entry`), `/${collection}/planted-entry`);
+      assert.equal(paths.includes(`/${collection}/planted-draft`), false, `/${collection}/planted-draft`);
+    }
+  } finally {
+    rmSync(content, { recursive: true, force: true });
   }
 });
 
