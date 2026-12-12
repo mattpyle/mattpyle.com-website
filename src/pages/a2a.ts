@@ -44,7 +44,7 @@ function routeFor(params: { message?: unknown }) {
   return text === null ? null : routeMessage(params, text, { model: DEEP_ENABLED });
 }
 
-function countRequest(request: Request, body: unknown) {
+function countRequest(request: Request, body: unknown, now: Date) {
   observeWithoutFailingResponse(() => {
     const identity = identifyRequest(request, { address: ipAddress(request) ?? null });
     return recordHit({ event: 'surface', path: A2A_ENDPOINT_PATH, ua: request.headers.get('user-agent'), identity });
@@ -52,14 +52,14 @@ function countRequest(request: Request, body: unknown) {
   let facts: ReturnType<typeof a2aFactsFrom> | undefined;
   observeWithoutFailingResponse(() => {
     facts = a2aFactsFrom(body, routeFor);
-    return recordA2aRequest({ facts });
+    return recordA2aRequest({ facts, now });
   });
   return facts;
 }
 
 export const POST: APIRoute = ({ request }) => handlePost(request);
 
-export async function handlePost(request: Request, observe?: ReturnType<typeof createA2aObserver>) {
+export async function handlePost(request: Request, observe?: () => ReturnType<ReturnType<typeof createA2aObserver>>) {
   const startedAt = Date.now();
   const observation = observe?.();
   const raw = await request.text();
@@ -70,8 +70,9 @@ export async function handlePost(request: Request, observe?: ReturnType<typeof c
   } catch {
     parsed = undefined;
   }
-  const facts = countRequest(request, parsed);
-  observation?.request(facts);
+  const censusAt = new Date();
+  const facts = countRequest(request, parsed, censusAt);
+  observation?.request(facts, censusAt);
 
   let deepFacts: DeepFacts | null = null;
   const onDeepStart = (deepStart: string, refund: string) => {
