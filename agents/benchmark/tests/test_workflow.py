@@ -6,6 +6,7 @@ import os
 import subprocess
 import sys
 from dataclasses import dataclass
+from datetime import timedelta
 from pathlib import Path
 
 import pytest
@@ -145,3 +146,15 @@ def test_a_budget_error_from_the_model_activity_ends_the_turn(run_rig):
     assert run.summary["workflow_ending"] == "completed"
     assert run.status == WorkflowExecutionStatus.COMPLETED
     assert run.model_attempts == [1]
+
+
+def test_a_started_run_carries_its_queue_and_execution_timeout(run_rig, temporal_server):
+    env, loop = temporal_server
+
+    run = run_rig("fetch-once")
+
+    workflow_id = run.summary["workflow_id"]
+    started = loop.run_until_complete(env.client.get_workflow_handle(workflow_id).describe())
+    assert started.task_queue == f"benchmark-agent-{workflow_id.rsplit('-', 1)[1]}"
+    lifetime = started.raw_description.execution_config.workflow_execution_timeout
+    assert lifetime.ToTimedelta() > timedelta(seconds=600 + 300 + 30)

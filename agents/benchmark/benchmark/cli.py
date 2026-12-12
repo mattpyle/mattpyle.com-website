@@ -15,7 +15,7 @@ import os
 import sys
 import uuid
 from collections import Counter
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 
 from .envfile import load_env_file
@@ -109,6 +109,26 @@ LOOPBACK_HOSTS = frozenset({"localhost", "127.0.0.1", "::1", "[::1]"})
 # already over by then and the loop only has to notice a flag, so this is a stuck-run backstop
 # rather than a budget.
 CLOSE_TIMEOUT_SECONDS = 30.0
+TURN_GRACE_SECONDS = 300.0
+EXECUTION_MARGIN_SECONDS = 60.0
+
+
+def _turn_timeout_seconds(wall_seconds: float) -> float:
+    return wall_seconds + TURN_GRACE_SECONDS
+
+
+def _start_options(
+    queue_prefix: str, route_name: str, task_number: int, wall_seconds: float
+) -> dict:
+    run_id = uuid.uuid4().hex[:8]
+    lifetime = (
+        _turn_timeout_seconds(wall_seconds) + CLOSE_TIMEOUT_SECONDS + EXECUTION_MARGIN_SECONDS
+    )
+    return {
+        "id": f"benchmark-{route_name}-task{task_number}-{run_id}",
+        "task_queue": f"{queue_prefix}-{run_id}",
+        "execution_timeout": timedelta(seconds=lifetime),
+    }
 
 
 async def _end_workflow(handle, *, timeout: float = CLOSE_TIMEOUT_SECONDS) -> str:
@@ -270,15 +290,17 @@ async def _run(
         connect_kwargs["rpc_metadata"] = {"temporal-namespace": args.namespace}
     client = await Client.connect(args.address, **connect_kwargs)
 
+    options = _start_options(TASK_QUEUE, route.name, task.number, args.wall_seconds)
+    workflow_id = options["id"]
+
     worker = Worker(
         client,
-        task_queue=TASK_QUEUE,
+        task_queue=options["task_queue"],
         workflows=[BenchmarkAgentWorkflow],
         activities=[kit_agent.tool_activity(fetch_url)],
         plugins=[AgentPlugin(_AGENT)],
     )
 
-    workflow_id = f"benchmark-{route.name}-task{task.number}-{uuid.uuid4().hex[:8]}"
     target = "Temporal Cloud" if api_key else "local dev server"
 
     print(
@@ -299,15 +321,14 @@ async def _run(
         handle = await client.start_workflow(
             BenchmarkAgentWorkflow.run,
             AgentConfig(),
-            id=workflow_id,
-            task_queue=TASK_QUEUE,
+            **options,
         )
         agent_client = AgentClient(client, workflow_id)
         stream = await agent_client.send_message(
             "ask",
             {"text": task.prompt},
             on_item=lambda item, _offset: item,
-            timeout=args.wall_seconds + 300.0,
+            timeout=_turn_timeout_seconds(args.wall_seconds),
         )
 
         with events_log.open("w", encoding="utf-8") as handle_events:
