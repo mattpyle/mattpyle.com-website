@@ -28,7 +28,6 @@ export function mcpSiteClient(endpoint: URL, fetchImpl?: typeof fetch): SiteClie
       if (err instanceof ProtocolError) {
         return { ok: false, reason: err.code === RATE_LIMITED_CODE ? 'rate_limited' : 'error' };
       }
-      // hazard: throw a fixed message on a transport failure; the underlying one can carry server text.
       throw new Error(`could not reach the MCP endpoint for ${name}`);
     } finally {
       await client.close().catch(() => undefined);
@@ -47,7 +46,6 @@ export function mcpSiteClient(endpoint: URL, fetchImpl?: typeof fetch): SiteClie
           signal: AbortSignal.timeout(SITE_FACTS_TIMEOUT_MS),
         });
       } catch {
-        // hazard: throw a fixed message on a transport failure; the underlying one can carry server text.
         throw new Error('could not reach the site for its facts');
       }
       if (!response.ok) return { ok: false, reason: 'error' };

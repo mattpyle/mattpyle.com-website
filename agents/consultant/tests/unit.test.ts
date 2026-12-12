@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { DefaultFailureConverter, defaultPayloadConverter } from '@temporalio/common';
+import type { SiteCall, SiteClient } from '../src/activities.js';
 import { DEFAULT_CAPS, capReached, capsFromEnv, newSession, tokensLeft, withReply } from '../src/caps.js';
 import { readConfig } from '../src/config.js';
 import { normaliseOrigin, projectReport, projectSiteFacts } from '../src/project.js';
@@ -129,6 +131,46 @@ test('the site client names itself and refuses a plain-http endpoint', async () 
   assert.match(USER_AGENT, /^audit-consultant\/\S+ \(\+https:\/\/www\.mattpyle\.com\/steward\)$/);
   assert.ok(seen.some((s) => s.body.includes(`"name":"${CLIENT_NAME}"`)), 'clientInfo.name is audit-consultant');
 });
+
+const CANARY = 'canary-from-the-server';
+const MCP_URL = new URL('https://www.mattpyle.com/mcp');
+
+const SITE_CALLS = {
+  fastAudit: (site) => site.fastAudit('https://example.com'),
+  startDeepAudit: (site) => site.startDeepAudit('https://example.com', 'key'),
+  readDeepAudit: (site) => site.readDeepAudit('audit-1', 'status'),
+  siteFacts: (site) => site.siteFacts(),
+} satisfies Record<keyof SiteClient, (site: SiteClient) => Promise<SiteCall>>;
+
+const failures = new DefaultFailureConverter();
+
+async function whatTemporalRecords(call: Promise<unknown>): Promise<{ rejected: boolean; recorded: string }> {
+  try {
+    return { rejected: false, recorded: JSON.stringify(await call) };
+  } catch (err) {
+    return { rejected: true, recorded: JSON.stringify(failures.errorToFailure(err, defaultPayloadConverter)) };
+  }
+}
+
+const rejectingFetch = (async () => {
+  throw new TypeError(`fetch failed: ${CANARY}`, { cause: new Error(`socket closed: ${CANARY}`) });
+}) as typeof fetch;
+
+const serverErrorFetch = (async () => new Response(`upstream said ${CANARY}`, { status: 500 })) as typeof fetch;
+
+for (const name of Object.keys(SITE_CALLS) as (keyof SiteClient)[]) {
+  test(`site client: ${name} records no server text when the fetch rejects`, async () => {
+    const outcome = await whatTemporalRecords(SITE_CALLS[name](mcpSiteClient(MCP_URL, rejectingFetch)));
+    assert.equal(outcome.rejected, true, 'a transport failure is thrown, so the activity retries');
+    assert.ok(!outcome.recorded.includes(CANARY), 'no server text in the failure message, stack or cause');
+  });
+
+  test(`site client: ${name} records no server text when the server answers 500`, async () => {
+    const outcome = await whatTemporalRecords(SITE_CALLS[name](mcpSiteClient(MCP_URL, serverErrorFetch)));
+    assert.equal(outcome.rejected, name !== 'siteFacts', 'the site-facts read returns a refusal, the MCP calls throw');
+    assert.ok(!outcome.recorded.includes(CANARY), 'no server text in the failure or the returned value');
+  });
+}
 
 test('site facts: the overview names the site, its owner, sections and pages', () => {
   const view = projectSiteFacts(cleanIndex(), 'overview');
