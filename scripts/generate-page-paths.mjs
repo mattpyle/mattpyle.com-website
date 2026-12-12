@@ -78,7 +78,6 @@ export function renderModule(paths) {
 // space — a path here is counted by name, anything else buckets — so a hand edit is a hand edit to
 // what a stranger can write into the store. Regenerate instead: \`npm run prebuild\`.
 //
-// Why it exists at all, and why drafts are not in it: the docblock in the generator.
 
 export const PAGE_PATHS = [
 ${paths.map((path) => `  '${path}',`).join('\n')}
