@@ -71,6 +71,8 @@ Line endings are the repository's: `.gitattributes` makes text LF on every syste
 
 Astro 7, TypeScript, content collections, Node 24. Node 24 is pinned by `.nvmrc`, `.node-version` and `engines`. No framework components or client-side state unless an experiment needs them. Vercel hosts; merging to `master` deploys. `middleware.ts` and `vercel.json` handle markdown content negotiation at the edge; keep their registrations in sync. GitHub: work on a branch and open a PR; the repository owner merges.
 
+Two TypeScript versions are installed. `npm run typecheck` in `agents/steward` and `agents/consultant` runs TypeScript 7 from `node_modules/typescript-native`; after `npm ci`, a bare `npx tsc` runs the 6 that the lint and `astro check` use.
+
 `allowScripts` in `package.json` names the packages whose install scripts may run. A new package with an install script is added there deliberately. npm 11.20 and later list any unapproved one.
 
 `.npmrc` sets `detect_chromedriver_version` for the chromedriver package. npm 11 warns that it is not an npm setting, and the warning is expected.

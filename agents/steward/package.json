@@ -24,7 +24,7 @@
     "setup:vale": "node scripts/setup-vale.mjs",
     "test": "node --import tsx --import ./tests/helpers/no-real-credentials.ts --test --test-concurrency=4 --test-timeout=60000 \"tests/**/*.test.ts\"",
     "check:html-report": "tsx scripts/axe-html-report.ts",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "node ../../node_modules/typescript-native/bin/tsc --version && node ../../node_modules/typescript-native/bin/tsc --noEmit",
     "lint": "stylelint \"**/*.css\" && node ../../lint/check-stylelint-suppressions.mjs \"**/*.css\" && eslint --config eslint.config.mjs --max-warnings 0 ."
   },
   "dependencies": {

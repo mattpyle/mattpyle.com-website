@@ -104,6 +104,7 @@
     "turndown-plugin-gfm": "^1.0.2",
     "typescript": "^6.0.3",
     "typescript-eslint": "^8.75.0",
+    "typescript-native": "npm:typescript@7.0.2",
     "vnu-jar": "26.12.9",
     "wait-on": "^9.5.1",
     "wawoff2": "^2.0.1"
