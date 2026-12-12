@@ -4,7 +4,6 @@ import fsSync from 'node:fs';
 import path from 'node:path';
 import {
   Client,
-  Connection,
   WorkflowFailedError,
   WorkflowNotFoundError,
   type ScheduleOptions,
@@ -28,7 +27,6 @@ import {
   QUEUE_AUDIT,
   QUEUE_FINDINGS,
   QUEUE_LIGHT,
-  temporalConnectionOptions,
   WEB_UI,
   SITEMAP_URL,
   SCORECARD_MAX_AGE_DAYS_DEFAULT,
@@ -58,6 +56,7 @@ import { deriveInboxHint } from './lib/inbox.js';
 import { cleanupPublishedTwin } from './lib/cleanup.js';
 import { promoteReviews } from './lib/promote-reviews.js';
 import { runKeysGenerate } from './lib/signing-keys-cli.js';
+import { openTemporal } from './lib/temporal-verbs.js';
 import {
   reviewPost,
   getReviewState,
@@ -149,11 +148,6 @@ import { dispatchWorkflowId, slotBlocker, waitingSlotLine, type DispatchState } 
 
 const FAST_BUDGET_SECONDS = 120;
 const DEEP_BUDGET_SECONDS = 420;
-
-async function client(): Promise<Client> {
-  const connection = await Connection.connect(temporalConnectionOptions());
-  return new Client({ connection, namespace: NAMESPACE });
-}
 
 function deepLink(slug: string, collection: Collection = 'writing'): string {
   return `${WEB_UI}/namespaces/${NAMESPACE}/workflows/${workflowIdFor(slug, collection)}`;
@@ -298,7 +292,7 @@ program
   )
   .description('Start a review and render the report when the fan-out finishes')
   .action(async (slug: string, opts: { skipBuildAudit?: boolean; aiTells?: boolean }) => {
-    const c = await client();
+    const c = await openTemporal('review');
     const workflowId = workflowIdFor(slug);
 
     try {
@@ -351,7 +345,7 @@ program
   .description('Review already-published content. Advisory only — no verdict, no patches applied.')
   .action(async (collectionArg: string, slug: string, opts: { skipBuildAudit?: boolean; aiTells?: boolean }) => {
     const collection = parseCollection(collectionArg);
-    const c = await client();
+    const c = await openTemporal('audit');
     const workflowId = workflowIdFor(slug, collection);
 
     try {
@@ -394,7 +388,7 @@ program
   .argument('<slug>', SLUG_HELP, parseSlug)
   .description('Query the current review state')
   .action(async (slug: string) => {
-    const c = await client();
+    const c = await openTemporal('status');
     let state: ReviewStateResult;
     try {
       ({ state } = await fetchReport(c, slug));
@@ -509,7 +503,7 @@ program
   .option('--all', 'also list recently-closed reviews below the open table')
   .description('One row per open review across every slug — what is waiting on you, sorted to the top')
   .action(async (opts: { all?: boolean }) => {
-    const c = await client();
+    const c = await openTemporal('inbox');
     const openInfos = await listOpenReviews(c);
 
     if (openInfos.length === 0) {
@@ -1063,7 +1057,7 @@ program
   .option('--force', 'approve despite blocking findings')
   .description('Approve the review')
   .action(async (slug: string, opts: { force?: boolean }) => {
-    const c = await client();
+    const c = await openTemporal('approve');
     if (!ENABLE_PUBLISH_LEG) {
       console.log('  (publish leg disabled — the decision is recorded and the review completes)');
     }
@@ -1080,7 +1074,7 @@ program
   .requiredOption('--reason <text>', 'why the post was rejected')
   .description('Reject the review')
   .action(async (slug: string, opts: { reason: string }) => {
-    const c = await client();
+    const c = await openTemporal('reject');
     await sendReviewVerdictFromCli(c, slug, { verb: 'reject', reason: opts.reason });
     await c.connection.close();
   });
@@ -1097,7 +1091,7 @@ program
       .filter(Boolean);
     if (ids.length === 0) fail('No patch IDs given. Example: --patches patch-1,patch-3');
 
-    const c = await client();
+    const c = await openTemporal('apply');
 
     const auditedReport = await findAuditedReport(c, slug);
     if (auditedReport) {
@@ -1214,7 +1208,7 @@ program
   .argument('<slug>', SLUG_HELP, parseSlug)
   .description('Re-run the checks against the current file and render the new report')
   .action(async (slug: string) => {
-    const c = await client();
+    const c = await openTemporal('rereview');
     await sendReviewVerdictFromCli(c, slug, { verb: 'rereview' });
     await c.connection.close();
   });
@@ -1312,8 +1306,8 @@ program
         {
           git: runGit,
           connect: async () => {
-            const connection = await Connection.connect(temporalConnectionOptions());
-            return { client: new Client({ connection, namespace: NAMESPACE }), close: () => connection.close() };
+            const client = await openTemporal('update');
+            return { client, close: () => client.connection.close() };
           },
           killOrphans: async () => {
             const killed = await killOrphans();
@@ -1360,6 +1354,7 @@ program
       },
       replayCheck: async () => {
         await runReplayCheck({
+          verb: 'update',
           queues: LOCAL_WORKER_QUEUES,
           workflowsPath: DEFAULT_WORKFLOWS_FILE,
           print: (line) => console.log(`  ${line}`),
@@ -1386,6 +1381,7 @@ program
         ? check.PUBLIC_REPLAY_QUEUES
         : check.DEFAULT_REPLAY_QUEUES;
     const report = await check.runReplayCheck({
+      verb: 'replay-check',
       queues,
       workflowsPath: opts.workflows ?? (opts.public ? check.PUBLIC_WORKFLOWS_FILE : check.DEFAULT_WORKFLOWS_FILE),
       print: (line) => console.log(line),
@@ -1465,7 +1461,7 @@ program
       ? opts.urls.split(',').map((s) => s.trim()).filter(Boolean)
       : undefined;
 
-    const c = await client();
+    const c = await openTemporal('scorecard');
     const workflowId = `steward-scorecard-${new Date().toISOString().replace(/[:.]/g, '-')}`;
 
     console.log(`\n  starting scorecard audit${opts.dryRun ? ' (dry run — will not publish)' : ''}...`);
@@ -1605,7 +1601,7 @@ program
         });
       }
 
-      const c = await client();
+      const c = await openTemporal(`scorecard-schedule ${actionArg}`);
       try {
         const outcome = await runScorecardScheduleAction(actionArg, {
           schedule: c.schedule,
@@ -1660,8 +1656,7 @@ async function fullKey(site: string, key: string): Promise<string> {
   return (await resolveFindingKey({ repo: ARGUS_REPO, site, key })).key;
 }
 
-async function sendFindingVerdict(site: string, key: string, status: FindingVerdict['status'], reason: string) {
-  const c = await client();
+async function sendFindingVerdict(c: Client, site: string, key: string, status: FindingVerdict['status'], reason: string) {
   try {
     let result: FindingVerdictResult;
     try {
@@ -1724,7 +1719,7 @@ finding
   .option('--site <site>', 'only this site', parseFindingSlug('site'))
   .description('Open finding workflows, one per line: ID and since when')
   .action(async (opts: { site?: string }) => {
-    const c = await client();
+    const c = await openTemporal('finding list');
     try {
       const rows: WorkflowExecutionInfo[] = [];
       for await (const info of c.workflow.list({
@@ -1769,7 +1764,7 @@ finding
   .description("A finding workflow's state: whether the run is open or how it ended, then the gate, the step and the verdict")
   .action(async (typed: string, opts: { site: string }) => {
     const key = await fullKey(opts.site, typed);
-    const c = await client();
+    const c = await openTemporal('finding status');
     try {
       const id = findingWorkflowId(opts.site, key);
       const handle = c.workflow.getHandle(id);
@@ -1864,7 +1859,7 @@ finding
     'One row per finding run that received a verdict: minutes between approve, issue, PR, merge, deploy and resolved, human PR comments, and the Action\'s cost',
   )
   .action(async (opts: { site?: string; markdown?: boolean }) => {
-    const c = await client();
+    const c = await openTemporal('finding report');
     try {
       const reader = { json: gh, text: ghText };
       const rows: ReportRow[] = [];
@@ -1914,7 +1909,8 @@ finding
   .option('--reason <text>', 'optional note recorded as the verdict reason', CLI_APPROVE_REASON)
   .description('Approve a finding: signal the workflow, which writes the verdict into the file')
   .action(async (key: string, opts: { site: string; reason: string }) => {
-    await sendFindingVerdict(opts.site, await fullKey(opts.site, key), 'approved', opts.reason);
+    const full = await fullKey(opts.site, key);
+    await sendFindingVerdict(await openTemporal('finding approve'), opts.site, full, 'approved', opts.reason);
   });
 
 finding
@@ -1925,7 +1921,8 @@ finding
   .description('Reject a finding: signal the workflow, which writes the verdict into the file')
   .action(async (key: string, opts: { site: string; reason: string }) => {
     if (!opts.reason.trim()) fail('--reason must say why.');
-    await sendFindingVerdict(opts.site, await fullKey(opts.site, key), 'rejected', opts.reason);
+    const full = await fullKey(opts.site, key);
+    await sendFindingVerdict(await openTemporal('finding reject'), opts.site, full, 'rejected', opts.reason);
   });
 
 finding
@@ -1935,7 +1932,7 @@ finding
     "Recheck every approved finding of a site on production, on every host its config.yaml declares, and print each outcome. A failing check sets live_on to today and live_by to check; all passing resolves the finding. On a site whose config says after_verdict: watch it measures and writes nothing, and reports each finding's watching run instead. Runs on the hosted worker",
   )
   .action(async (opts: { site: string }) => {
-    const c = await client();
+    const c = await openTemporal('finding recheck');
     try {
       const workflowId = recheckWorkflowId(opts.site, verifyStamp(new Date().toISOString()));
       console.log(`
@@ -1979,7 +1976,7 @@ finding
       action === 'create'
         ? buildRecheckScheduleOptions({ taskQueue: QUEUE_FINDINGS, input: { repo: ARGUS_REPO, site: opts.site } })
         : undefined;
-    const c = await client();
+    const c = await openTemporal(`finding recheck-schedule ${action}`);
     try {
       const outcome = await runRecheckScheduleAction(action, {
         site: opts.site,
@@ -2006,7 +2003,7 @@ finding
   )
   .action(async (typed: string, opts: { site: string }) => {
     const key = await fullKey(opts.site, typed);
-    const c = await client();
+    const c = await openTemporal('finding fix');
     const started = Date.now();
     console.log('');
     try {
@@ -2082,7 +2079,7 @@ finding
   )
   .action(async (typed: string, opts: { site: string }) => {
     const key = await fullKey(opts.site, typed);
-    const c = await client();
+    const c = await openTemporal('finding retest');
     try {
       let accepted;
       try {
@@ -2113,7 +2110,7 @@ finding
   )
   .action(async (typed: string, opts: { site: string }) => {
     const key = await fullKey(opts.site, typed);
-    const c = await client();
+    const c = await openTemporal('finding resume');
     try {
       let accepted;
       try {
@@ -2142,7 +2139,7 @@ finding
   )
   .action(async (typed: string, opts: { site: string }) => {
     const key = await fullKey(opts.site, typed);
-    const c = await client();
+    const c = await openTemporal('finding measure-now');
     try {
       let accepted;
       try {
@@ -2293,7 +2290,7 @@ program
     const { createFindingsLoader } = await import('./console/findings-model.js');
     const { readConsoleCommit } = await import('./console/commit.js');
     const { commit, behindMaster } = await readConsoleCommit(REPO_ROOT);
-    const c = await client();
+    const c = await openTemporal('console');
     const loader = createFindingsLoader({ repo: ARGUS_REPO, ghJson: (p) => gh(p), client: c });
     const options = {
       port,
@@ -2373,7 +2370,7 @@ program
     const host = opts.host ?? MCP_HOST;
     const allowedHosts = [...MCP_ALLOWED_HOSTS, ...opts.allowHost];
 
-    const c = await client();
+    const c = await openTemporal('mcp-serve');
     const server = await startMcpHttpServer({ client: c, host, port, allowedHosts });
 
     console.log('');
@@ -2537,7 +2534,7 @@ finding
       console.log(`\n  No finding of ${opts.site} is fixing.\n`);
       return;
     }
-    const c = await client();
+    const c = await openTemporal('finding verify');
     const outcomes: { key: string; outcome: string }[] = [];
     try {
       for (const one of keys) {
