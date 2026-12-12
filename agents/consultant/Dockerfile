@@ -40,4 +40,4 @@ COPY --chown=node:node agents/consultant/ ./agents/consultant/
 
 WORKDIR /app/agents/consultant
 ENTRYPOINT ["dumb-init", "--"]
-CMD ["node", "--import", "tsx", "--import", "./src/sdk-compat.ts", "src/worker.ts"]
+CMD ["node", "--disable-warning=DEP0176", "--import", "tsx", "--import", "./src/sdk-compat.ts", "src/worker.ts"]

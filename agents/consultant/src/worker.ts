@@ -8,6 +8,7 @@ import { kitObserverFactory } from '@temporalio/agent-kit-worker/ai-sdks/strands
 import { createActivities } from './activities.js';
 import { MODEL } from './names.js';
 import { readConfig, type Config } from './config.js';
+import { catchUncaughtAndStrands, installRuntimeLogger, log } from './logging.js';
 import { bundlerOptions } from './sdk-compat.js';
 import { mcpSiteClient } from './site.js';
 
@@ -24,12 +25,14 @@ export function claudeModel(config: Pick<Config, 'model' | 'anthropicApiKey' | '
 }
 
 async function main(): Promise<number> {
+  catchUncaughtAndStrands();
   const result = readConfig(process.env);
   if (!result.ok) {
-    console.error(`audit-consultant worker not started:\n  ${result.problems.join('\n  ')}`);
+    log('error', 'audit-consultant worker not started', { problems: result.problems });
     return 1;
   }
   const config = result.config;
+  installRuntimeLogger();
   const { address, namespace, apiKey } = config.temporal;
   const tls = apiKey !== undefined;
 
@@ -49,10 +52,13 @@ async function main(): Promise<number> {
       new AgentKitPlugin(),
     ],
   });
-  console.log(
-    `audit-consultant worker up: namespace=${namespace} queue=${config.taskQueue} model=${config.model} ` +
-      `mcp=${config.mcpUrl.origin} pid=${process.pid}`,
-  );
+  log('info', 'audit-consultant worker up', {
+    namespace,
+    queue: config.taskQueue,
+    model: config.model,
+    mcp: config.mcpUrl.origin,
+    pid: process.pid,
+  });
   await worker.run();
   await clientConnection.close();
   await connection.close();

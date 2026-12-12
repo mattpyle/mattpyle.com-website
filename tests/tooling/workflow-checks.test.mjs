@@ -56,6 +56,7 @@ test('the consultant image builds on a pull request that changes any of its inpu
     'package-lock.json',
     'agents/consultant/package.json',
     'agents/consultant/src/worker.ts',
+    'agents/consultant/src/logging.ts',
     'agents/consultant/src/sdk-compat.ts',
     '.github/workflows/consultant-image.yml',
   ]);
