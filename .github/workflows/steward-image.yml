@@ -8,7 +8,8 @@ name: Steward worker image build
 # manifests it copies for `npm ci`, the workflow bundle scripts, and this file.
 # It also holds the worker's stop path, which the drain check exercises: the
 # entry point, the readiness listener, the Temporal runtime, the worker run, and
-# the drain check's own scripts.
+# the drain check's own scripts. And it holds how the worker ends a `fixer`
+# command, which needs the image's `sudo` and second user to exercise.
 # Other source under agents/steward/ can break the build, which bundles the
 # workflows, but does not trigger this job: `tests/lib/workflow-bundle-files.test.ts`
 # in the Steward suite runs the same bundle build on a source change.
@@ -29,6 +30,10 @@ on:
       - agents/steward/src/lib/worker-run.ts
       - agents/steward/scripts/drain-check.sh
       - agents/steward/scripts/drain-slow-target.mjs
+      - agents/steward/scripts/fixer-kill-check.ts
+      - agents/steward/src/activities/fix-attempt.ts
+      - agents/steward/src/lib/claude-runner.ts
+      - agents/steward/src/lib/proc.ts
       - .github/workflows/steward-image.yml
   workflow_dispatch:
 
@@ -81,6 +86,9 @@ jobs:
             test -s .workflow-bundles/default.js
             test -s .workflow-bundles/public.js
           '
+
+      - name: A killed fixer command leaves no fixer process
+        run: docker run --rm steward-worker:ci node --import tsx scripts/fixer-kill-check.ts
 
       # The drain check runs the image as the public role, which needs no
       # credentials, against a dev server on the runner. The worker refuses a
