@@ -312,7 +312,10 @@ test('the get_audit description names the interval', async (t) => {
   t.after(close);
   const { tools } = await client.listTools();
   const tool = tools.find((entry) => entry.name === GET_AUDIT_TOOL_NAME);
-  assert.match(tool.description, /waiting "pollAfterSeconds" \(5 seconds\) between reads/);
+  assert.ok(
+    tool.description.includes(`waiting "pollAfterSeconds" (${STATUS_POLL_SECONDS} seconds) between reads`),
+    tool.description
+  );
   assert.ok(tool.outputSchema.properties.pollAfterSeconds, 'and the schema declares the field');
 });
 

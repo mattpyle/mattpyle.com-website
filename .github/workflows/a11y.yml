@@ -21,7 +21,7 @@ name: Built-site checks (axe-core, HTML validity, llms.txt)
 # still took 113. The audits compete for the one runner. Three runners do not, so each job builds
 # for itself (a build is 9 seconds); handing one build to the others as an artifact would put a
 # second `npm ci` ahead of the slowest audit. Two more cuts: the guard runs in two shards, because
-# its 212 specs took 33 to 41 seconds on one runner and made it the slowest job, and the server
+# its specs took 33 to 41 seconds on one runner and made it the slowest job, and the server
 # writes to a file because the step took 5 seconds with the server attached to its output.
 # After, on site-only pull requests: the longest job took 61, 74 and 81 seconds over three runs, and
 # the shortest 42.
@@ -209,7 +209,7 @@ jobs:
     if: github.event_name == 'push' || needs.changes.outputs.site == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    # Two shards, each on its own runner: the 212 specs take 33 to 41 seconds on one, which made
+    # Two shards, each on its own runner: the specs take 33 to 41 seconds on one, which made
     # this the slowest of the three jobs.
     strategy:
       fail-fast: false
