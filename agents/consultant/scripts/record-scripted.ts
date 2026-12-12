@@ -1,6 +1,5 @@
 import fs from 'node:fs';
 import { historyToJSON } from '@temporalio/common/proto-utils';
-import { scrubHistory } from './scrub-history.js';
 import { ConsultantSession } from './session.js';
 import { TASK_QUEUE, caller, startHarness } from '../tests/helpers/env.js';
 
@@ -24,7 +23,6 @@ try {
   h.script.set([{ text: 'Then add agents.md.' }]);
   await session.ask('What next?', caller());
   const history = await session.handle.fetchHistory();
-  scrubHistory(history);
   fs.writeFileSync(out, historyToJSON(history));
   console.log(`${history.events?.length ?? 0} events written to ${out}`);
 } finally {
