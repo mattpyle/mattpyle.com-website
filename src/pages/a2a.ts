@@ -8,6 +8,7 @@ import {
 import digest from '../data/a2a-digest.json';
 import { A2A_METHOD, A2A_METHODS, CANCEL_TASK_METHOD, GET_TASK_METHOD, STREAM_METHOD, respondOrStream } from '../lib/a2a-responder.mjs';
 import { SSE_HEADERS, sseBody } from '../lib/a2a-sse.mjs';
+import type { createA2aObserver } from '../lib/a2a-observations.mjs';
 import { AUDIT_SKILL_ID, ASK_SKILL_ID, CONSULTANT_SKILL_ID, routeMessage } from '../lib/a2a-audit-skill.mjs';
 import { consultantEngine } from '../lib/a2a-consultant-temporal.mjs';
 import { readText } from '../lib/a2a-rpc.mjs';
@@ -43,16 +44,24 @@ function routeFor(params: { message?: unknown }) {
   return text === null ? null : routeMessage(params, text, { model: DEEP_ENABLED });
 }
 
-function countRequest(request: Request, body: unknown): void {
+function countRequest(request: Request, body: unknown) {
   observeWithoutFailingResponse(() => {
     const identity = identifyRequest(request, { address: ipAddress(request) ?? null });
     return recordHit({ event: 'surface', path: A2A_ENDPOINT_PATH, ua: request.headers.get('user-agent'), identity });
   });
-  observeWithoutFailingResponse(() => recordA2aRequest({ facts: a2aFactsFrom(body, routeFor) }));
+  let facts: ReturnType<typeof a2aFactsFrom> | undefined;
+  observeWithoutFailingResponse(() => {
+    facts = a2aFactsFrom(body, routeFor);
+    return recordA2aRequest({ facts });
+  });
+  return facts;
 }
 
-export const POST: APIRoute = async ({ request }) => {
+export const POST: APIRoute = ({ request }) => handlePost(request);
+
+export async function handlePost(request: Request, observe?: ReturnType<typeof createA2aObserver>) {
   const startedAt = Date.now();
+  const observation = observe?.();
   const raw = await request.text();
 
   let parsed: unknown;
@@ -61,7 +70,8 @@ export const POST: APIRoute = async ({ request }) => {
   } catch {
     parsed = undefined;
   }
-  countRequest(request, parsed);
+  const facts = countRequest(request, parsed);
+  observation?.request(facts);
 
   let deepFacts: DeepFacts | null = null;
   const onDeepStart = (deepStart: string, refund: string) => {
@@ -106,6 +116,7 @@ export const POST: APIRoute = async ({ request }) => {
       ? {
           checkLimit: () => checkRateLimit({ ip: clientIpFrom(request.headers), tier: 'session' }),
           engine: consultantEngine,
+          onTurn: observation?.onTurn,
           startedAt,
           signal,
         }
@@ -117,7 +128,9 @@ export const POST: APIRoute = async ({ request }) => {
     return new Response(
       sseBody(opened.events, {
         signal,
-        onEnd: (result, info) =>
+        onEvent: observation?.onEvent,
+        onEnd: (result, info) => {
+          observation?.end(200, 'sse', result?.outcome, info);
           log({
             path: '/a2a',
             http: 'POST',
@@ -131,12 +144,15 @@ export const POST: APIRoute = async ({ request }) => {
             ua,
             ...(result?.detail ? { detail: result.detail } : {}),
             ...(info.error ? { detail: String(info.error instanceof Error ? info.error.message : info.error).slice(0, 300) } : {}),
-          }),
+          });
+        },
       }),
       { status: 200, headers: SSE_HEADERS }
     );
   }
   const { status, outcome, payload, detail } = opened;
+  if (payload) observation?.onEvent(payload, 'json');
+  observation?.end(status, 'json', outcome);
 
   log({
     path: '/a2a',

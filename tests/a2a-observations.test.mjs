@@ -1,0 +1,298 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { register } from 'tsx/esm/api';
+import { randomBytes } from 'node:crypto';
+import { createA2aObserver } from '../src/lib/a2a-observations.mjs';
+import { installOfflineEdges } from './helpers/offline-edges.mjs';
+
+const edges = installOfflineEdges({
+  env: {
+    MCP_AUDIT_RATE_SECRET: 'test-only-rate-secret',
+    TEMPORAL_ADDRESS: 'temporal.test:7233',
+    TEMPORAL_NAMESPACE: 'offline',
+    TEMPORAL_API_KEY: 'offline-key',
+  },
+});
+
+register();
+const { POST, handlePost } = await import('../src/pages/a2a.ts');
+const { createConsultantEngine, consultantEngine } = await import('../src/lib/a2a-consultant-temporal.mjs');
+
+const A = 'aaaaaaaa-1111-2222-3333-444444444444';
+const B = 'bbbbbbbb-1111-2222-3333-444444444444';
+const session = 'a2a-consultant-' + A;
+const task = session + '-t1';
+const secret = 'CANARY_private_message';
+const key = randomBytes(32);
+const start = Date.parse('2026-01-01T00:00:00.000Z');
+
+function send(skill = 'consult-on-a-site', extra = {}) {
+  return { message: { messageId: secret, role: 'ROLE_USER', parts: [{ text: secret }], metadata: { skill }, ...extra } };
+}
+
+function request(method, params) {
+  return new Request('https://site.test/a2a', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-Real-IP': '203.0.113.9', 'User-Agent': secret },
+    body: method === null ? '{' : JSON.stringify({ jsonrpc: '2.0', id: secret, method, params }),
+  });
+}
+
+async function read(response) {
+  return { headers: [...response.headers], status: response.status, body: await response.text() };
+}
+
+function fixture(t, observe, state) {
+  const calls = [];
+  const ids = [A, B];
+  const workflow = {
+    async executeUpdateWithStart(name, { args, startWorkflowOperation }) {
+      calls.push(['start', name, args, startWorkflowOperation.options]);
+    },
+    getHandle(id) {
+      return {
+        async describe() {
+          calls.push(['describe', id]);
+          return { type: 'AuditConsultant', status: { name: 'RUNNING' } };
+        },
+        async query(name) {
+          calls.push(['query', id, name]);
+          return state(id, name);
+        },
+        async executeUpdate(name, args) {
+          calls.push(['update', id, name, args]);
+        },
+        async signal(name) {
+          calls.push(['signal', id, name]);
+        },
+      };
+    },
+  };
+  const engine = createConsultantEngine(async () => /** @type {any} */ ({ workflow }), { newUuid: () => ids.shift() });
+  for (const [name, fn] of Object.entries(engine)) t.mock.method(consultantEngine, name, fn);
+  const post = (method, params) => {
+    const input = request(method, params);
+    return observe ? handlePost(input, observe) : POST(/** @type {any} */ ({ request: input }));
+  };
+  return { calls, post };
+}
+
+function setup(t) {
+  t.mock.method(console, 'log', () => {});
+  t.mock.method(crypto, 'randomUUID', () => '12345678-1111-2222-3333-444444444444');
+  t.mock.timers.enable({ apis: ['Date'], now: start });
+}
+
+const waiting = { pending_callbacks: [{ tool_id: secret, tool_input: { question: secret } }] };
+const finished = { turns: 1, lastReply: { turn: 1, text: secret } };
+
+async function story(t, observe) {
+  const first = Promise.withResolvers();
+  const second = Promise.withResolvers();
+  let answered = false;
+  const { calls, post } = fixture(t, observe, async (id, name) => {
+    if (name === 'agent_status') {
+      if (id === session) return answered ? {} : first.promise;
+      return second.promise;
+    }
+    return id === session && !answered ? { turns: 1 } : finished;
+  });
+  const at = (ms) => t.mock.timers.setTime(start + ms);
+  at(0);
+  const a = await post('SendStreamingMessage', send());
+  const aResult = read(a);
+  await new Promise(resolve => setImmediate(resolve));
+  at(300);
+  const b = await post('SendStreamingMessage', send());
+  const bResult = read(b);
+  await new Promise(resolve => setImmediate(resolve));
+  at(1100);
+  first.resolve(waiting);
+  const responses = [await aResult];
+  at(2000);
+  second.resolve({});
+  responses.push(await bResult);
+  at(4000);
+  responses.push(await read(await post('SendMessage', { ...send(undefined, { taskId: task }), configuration: { returnImmediately: true } })));
+  answered = true;
+  for (const ms of [5200, 5400]) {
+    at(ms);
+    responses.push(await read(await post('GetTask', { id: task })));
+  }
+  await edges.settle();
+  return { calls, responses, counters: edges.storeCalls.splice(0) };
+}
+
+test('the observer preserves interleaved streams, response bytes, counters and Temporal calls', async t => {
+  setup(t);
+  const rows = [];
+  const off = await story(t);
+  const on = await story(t, createA2aObserver({ key, controlled: true, monotonic: Date.now, sink: row => rows.push(row) }));
+  assert.deepEqual(on, off);
+  assert.equal(rows.length, 12);
+  assert.deepEqual(rows.map(row => row.state ?? row.outcome), [
+    'working', 'working', 'input_required', 'ok', 'completed', 'ok', 'working', 'ok', 'completed', 'ok', 'completed', 'ok',
+  ]);
+  assert.equal(new Set(rows.map(row => row.requestId)).size, 5);
+  assert.equal(new Set(rows.map(row => row.eventId)).size, 12);
+  assert.equal(new Set(rows.map(row => row.conversationRef)).size, 2);
+  assert.notEqual(rows[0].conversationRef, rows[1].conversationRef);
+  assert.equal(rows[0].taskRef, rows[10].taskRef);
+  assert.equal(rows[0].linkEvidence, 'server_issued');
+  assert.equal(rows[6].linkEvidence, 'server_resolved');
+  assert.equal(rows[8].method, 'GetTask');
+  assert.equal(rows[9].seq, 2);
+  assert.equal(rows[10].seq, 1);
+  assert.equal(on.calls.filter(([name]) => name === 'query').length, 10);
+  assert.equal(on.calls.filter(([name]) => name === 'update').length, 1);
+  const data = JSON.stringify(rows);
+  for (const value of [A, B, secret, '203.0.113.9', 'https://', 'a2a-consultant-']) assert.ok(!data.includes(value));
+});
+
+async function compare(t, scenario) {
+  const rows = [];
+  async function run(observer) {
+    const { calls, ...requester } = fixture(t, observer, scenario.state);
+    const responses = await scenario.exercise(requester.post);
+    await edges.settle();
+    return { responses, calls, counters: edges.storeCalls.splice(0) };
+  }
+  const off = await run();
+  const on = await run(createA2aObserver({ key, sink: row => rows.push(row) }));
+  assert.deepEqual(on, off);
+  return { ...on, rows };
+}
+
+test('direct replies, malformed requests and protocol errors never acquire a task', async t => {
+  setup(t);
+  const { rows, calls } = await compare(t, {
+    async exercise(post) {
+      return [
+        await read(await post('SendMessage', send('ask-about-site', { contextId: session }))),
+        await read(await post(null)),
+        await read(await post('GetTask', { id: 'not-a-task' })),
+        await read(await post('SendStreamingMessage', send(undefined, { taskId: 'bad' }))),
+      ];
+    },
+  });
+  assert.deepEqual(calls, []);
+  assert.equal(rows[0].skill, 'ask-about-site');
+  assert.equal(rows[1].method, 'unknown');
+  assert.equal(rows[3].transport, 'sse');
+  assert.deepEqual(rows.map(row => row.outcome), ['ok', 'protocol_error', 'protocol_error', 'protocol_error']);
+  assert.ok(rows.every(row => row.kind === 'request_end' && row.httpStatus === 200 && row.linkEvidence === 'none'));
+  assert.ok(rows.every(row => row.origin === 'unknown' && !('taskRef' in row) && !('conversationRef' in row)));
+});
+
+test('legacy tasks, missing turns, session-only IDs and failed session queries keep distinct evidence', async t => {
+  setup(t);
+  let missing;
+  const { rows } = await compare(t, {
+    state(id, name) {
+      if (name === 'agent_status') return {};
+      if (missing) throw new Error(secret);
+      return finished;
+    },
+    async exercise(post) {
+      missing = false;
+      const replies = [
+        await read(await post('tasks/get', { id: task })),
+        await read(await post('GetTask', { id: session })),
+        await read(await post('GetTask', { id: session + '-t99' })),
+      ];
+      missing = true;
+      replies.push(await read(await post('GetTask', { id: session + '-t99' })));
+      return replies;
+    },
+  });
+  assert.equal(rows[0].method, 'GetTask');
+  assert.equal(rows[0].state, 'completed');
+  assert.equal(rows[0].linkEvidence, 'server_resolved');
+  assert.equal(rows[4].outcome, 'protocol_error');
+  assert.equal(rows[5].state, 'working');
+  assert.ok(rows.slice(2).every(row => row.linkEvidence === 'none'));
+  assert.ok(!JSON.stringify(rows).includes(secret));
+});
+
+test('task cancellation observes the resolved turn and makes exactly one close call', async t => {
+  setup(t);
+  const { rows, calls } = await compare(t, {
+    state: (id, name) => name === 'agent_status' ? waiting : { turns: 1 },
+    exercise: async post => read(await post('CancelTask', { id: task })),
+  });
+  assert.deepEqual(calls.filter(([name]) => name === 'signal'), [['signal', session, 'close']]);
+  assert.equal(rows[0].state, 'canceled');
+  assert.equal(rows[0].linkEvidence, 'server_resolved');
+  assert.equal(rows[1].outcome, 'ok');
+});
+
+test('disconnects skip late stream frames and record one aborted request', async t => {
+  setup(t);
+  let blocked;
+  const { rows } = await compare(t, {
+    state: (id, name) => name === 'agent_status' ? blocked.promise : finished,
+    async exercise(post) {
+      blocked = Promise.withResolvers();
+      const response = await post('SendStreamingMessage', send());
+      const reader = response.body.getReader();
+      const frames = [await reader.read(), await reader.read()];
+      await reader.cancel();
+      blocked.resolve({});
+      await new Promise(resolve => setImmediate(resolve));
+      return { frames, status: response.status, headers: [...response.headers] };
+    },
+  });
+  assert.deepEqual(rows.map(row => row.state ?? row.outcome), ['working', 'aborted']);
+});
+
+test('unavailable starts stay unknown even when JSON-RPC returns an error', async t => {
+  setup(t);
+  t.mock.method(consultantEngine, 'start', async () => { throw new Error(secret); });
+  const rows = [];
+  const observe = createA2aObserver({ key, sink: row => rows.push(row) });
+  const response = await read(await handlePost(request('SendMessage', send()), observe));
+  assert.equal(response.status, 200);
+  assert.ok(JSON.parse(response.body).error);
+  assert.deepEqual(rows.map(row => row.outcome), ['unknown']);
+  assert.ok(!JSON.stringify(rows).includes(secret));
+});
+
+test('a durable start awaiting acceptance reports submitted with an uncertain outcome', async t => {
+  setup(t);
+  t.mock.method(consultantEngine, 'start', async () => ({ workflowId: session, accepted: false }));
+  const rows = [];
+  const observe = createA2aObserver({ key, sink: row => rows.push(row) });
+  for (const method of ['SendMessage', 'SendStreamingMessage']) {
+    const response = await read(await handlePost(request(method, send()), observe));
+    assert.equal(response.status, 200);
+    assert.match(response.body, /TASK_STATE_SUBMITTED/);
+  }
+  assert.deepEqual(rows.map(row => row.state ?? row.outcome), ['submitted', 'unknown', 'submitted', 'unknown']);
+  assert.ok(rows.every(row => row.linkEvidence === 'server_issued'));
+});
+
+test('throwing, rejected, stuck or invalid observers cannot change the response', async t => {
+  setup(t);
+  const baseline = await story(t);
+  for (const sink of [
+    () => { throw new Error(secret); },
+    () => Promise.reject(new Error(secret)),
+    () => new Promise(() => {}),
+  ]) {
+    assert.deepEqual(await story(t, createA2aObserver({ key, sink })), baseline);
+  }
+  const broken = () => { throw new Error(secret); };
+  assert.deepEqual(await story(t, createA2aObserver({ key, now: broken, sink: broken })), baseline);
+  assert.deepEqual(await story(t, createA2aObserver({ key, monotonic: broken, sink: broken })), baseline);
+});
+
+test('a stuck sink drops observations beyond its pending limit', async () => {
+  let count = 0;
+  const observe = createA2aObserver({ key, sink() {
+    count += 1;
+    return new Promise(() => {});
+  } });
+  for (let i = 0; i < 100; i++) observe().end(200, 'json', 'ok');
+  await Promise.resolve();
+  assert.equal(count, 32);
+});
