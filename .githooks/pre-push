@@ -6,24 +6,65 @@
 # err toward linting; keep it that way.
 . "$(dirname "$0")/lint-scope.sh"
 
+search() {
+  commit=$1 changed=$2
+  shift 2
+  hits=$(git -c core.quotePath=false grep --no-color -l -a -i -E "$@" "$commit" -- 2> /dev/null < /dev/null)
+  case $? in
+    0) ;;
+    1) return ;;
+    *) echo 'pre-push: git grep failed with the patterns in hooks.privatePattern, push blocked' >&2; exit 1 ;;
+  esac
+  hits=$(printf '%s\n' "$hits" | sed "s/^$commit://")
+  [ -z "$changed" ] || hits=$(printf '%s\n' "$changed" | grep -F -x -e "$hits")
+  [ -z "$hits" ] || blocked="$blocked$(printf '%s\n' "$hits" | sed "s/^/  $(printf %.9s "$commit") /")
+"
+}
+
+check_private() {
+  tip=$1 bound=$2
+  shift 2
+  if [ -z "$tracked" ] || ! commits=$(git rev-list "$tip" $bound --not --remotes="$remote" < /dev/null); then
+    search "$tip" '' "$@"
+    return
+  fi
+  for added in $commits; do
+    if ! changed_in=$(git -c core.quotePath=false diff-tree --root --no-commit-id --name-only -r -c "$added" < /dev/null); then
+      changed_in=
+    elif [ -z "$changed_in" ]; then
+      continue
+    fi
+    case $changed_in in *'"'*) changed_in= ;; esac
+    search "$added" "$changed_in" "$@"
+  done
+}
+
 remote=$1
+set --
+while IFS= read -r pattern; do
+  [ -z "$pattern" ] || set -- "$@" -e "$pattern"
+done << EOF
+$(git config --get-all hooks.privatePattern)
+EOF
 tracked=$(git for-each-ref --count=1 --format=x "refs/remotes/$remote/" 2> /dev/null)
 pushed=
 lint=
 reason=
+blocked=
 while read -r _ local_oid _ remote_oid; do
   case $local_oid in *[!0]*) ;; *) continue ;; esac
   pushed=yes
+  known=
+  case $remote_oid in
+    *[!0]*) git cat-file -e "$remote_oid^{commit}" 2> /dev/null < /dev/null && known="^$remote_oid" ;;
+  esac
+  [ "$#" -eq 0 ] || check_private "$local_oid" "$known" "$@"
   [ -z "$lint" ] || continue
   if [ -z "$tracked" ]; then
     lint=yes
     reason="no remote-tracking refs for $remote, so the changed files are unknown"
     continue
   fi
-  known=
-  case $remote_oid in
-    *[!0]*) git cat-file -e "$remote_oid^{commit}" 2> /dev/null < /dev/null && known="^$remote_oid" ;;
-  esac
   if ! files=$(git -c core.quotePath=false log -m --format= --name-only "$local_oid" $known --not --remotes="$remote" < /dev/null); then
     lint=yes
     reason="could not list the pushed commits"
@@ -41,6 +82,12 @@ while read -r _ local_oid _ remote_oid; do
   fi
 done
 
+if [ -n "$blocked" ]; then
+  echo 'pre-push: private text, matched by the git config key hooks.privatePattern, in these commits and files:' >&2
+  printf '%s' "$blocked" | sort -u >&2
+  echo 'pre-push: push blocked. Remove the text from each listed commit, then push again.' >&2
+  exit 1
+fi
 if [ -z "$pushed" ]; then
   echo 'pre-push: the push only deletes refs, lint skipped' >&2
   exit 0
