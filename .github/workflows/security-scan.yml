@@ -29,7 +29,7 @@ on:
     - cron: '23 12 1 * *'
   workflow_dispatch:
 
-# The repo has no Actions secrets and the default token is already read-only.
+# The default token is already read-only.
 # Stated explicitly here because this is the workflow where least privilege
 # should be visible rather than inherited.
 permissions:
