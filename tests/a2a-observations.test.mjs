@@ -3,6 +3,7 @@ import test from 'node:test';
 import { register } from 'tsx/esm/api';
 import { randomBytes } from 'node:crypto';
 import { createA2aObserver } from '../src/lib/a2a-observations.mjs';
+import { a2aKeyFor } from '../src/lib/agent-hits.mjs';
 import { installOfflineEdges } from './helpers/offline-edges.mjs';
 
 const edges = installOfflineEdges({
@@ -86,7 +87,7 @@ function setup(t) {
 const waiting = { pending_callbacks: [{ tool_id: secret, tool_input: { question: secret } }] };
 const finished = { turns: 1, lastReply: { turn: 1, text: secret } };
 
-async function story(t, observe) {
+async function story(t, observe, epoch = start) {
   const first = Promise.withResolvers();
   const second = Promise.withResolvers();
   let answered = false;
@@ -97,7 +98,7 @@ async function story(t, observe) {
     }
     return id === session && !answered ? { turns: 1 } : finished;
   });
-  const at = (ms) => t.mock.timers.setTime(start + ms);
+  const at = (ms) => t.mock.timers.setTime(epoch + ms);
   at(0);
   const a = await post('SendStreamingMessage', send());
   const aResult = read(a);
@@ -147,6 +148,29 @@ test('the observer preserves interleaved streams, response bytes, counters and T
   assert.equal(on.calls.filter(([name]) => name === 'update').length, 1);
   const data = JSON.stringify(rows);
   for (const value of [A, B, secret, '203.0.113.9', 'https://', 'a2a-consultant-']) assert.ok(!data.includes(value));
+});
+
+test('overlapping streams keep their own census hours across UTC midnight', async t => {
+  setup(t);
+  const epoch = Date.parse('2026-01-01T23:59:59.800Z');
+  const baseline = await story(t, undefined, epoch);
+  const ends = [];
+  const observe = createA2aObserver({ key, sink(row, hour) {
+    if (row.kind === 'request_end') ends.push({ row, hour });
+  } });
+  const observed = await story(t, observe, epoch);
+  assert.deepEqual(observed, baseline);
+  const streams = observed.counters.flat().filter(([, , field]) => String(field).endsWith('|method|SendStreamingMessage'));
+  assert.deepEqual(streams, [
+    ['HINCRBY', a2aKeyFor('2026-01-01'), '23|method|SendStreamingMessage', '1'],
+    ['HINCRBY', a2aKeyFor('2026-01-02'), '00|method|SendStreamingMessage', '1'],
+  ]);
+  assert.equal(ends[0].row.observedAt.slice(0, 13), '2026-01-02T00');
+  assert.deepEqual(ends.map(end => end.hour), [
+    '2026-01-01T23', '2026-01-02T00', '2026-01-02T00', '2026-01-02T00', '2026-01-02T00',
+  ]);
+  assert.ok(ends.every(({ row }) => !('hour' in row) && !('censusHour' in row)));
+  assert.deepEqual(observe.drops(), { observations: 0, waits: 0 });
 });
 
 async function compare(t, scenario) {
@@ -296,7 +320,9 @@ test('a stuck sink drops observations beyond its pending limit', async () => {
   for (let i = 0; i < 100; i++) observe().end(200, 'json', 'ok');
   await Promise.resolve();
   assert.equal(count, 32);
+  assert.deepEqual(observe.drops(), { observations: 68, waits: 0 });
 });
+
 const approval = { pending_approvals: [{ tool_id: secret, tool_input: { url: secret } }] };
 
 for (const method of ['SendMessage', 'SendStreamingMessage']) {
@@ -357,20 +383,22 @@ test('only explicit consultant input waits can produce a reason', async () => {
 test('a stuck wait sink drops excess labels without displacing observations', async () => {
   const rows = [];
   const waits = [];
-  const observer = createA2aObserver({
+  const observe = createA2aObserver({
     key,
     sink: row => rows.push(row),
     waitSink: wait => {
       waits.push(wait);
       return new Promise(() => {});
     },
-  })();
+  });
+  const observer = observe();
   for (let i = 0; i < 40; i++) {
     report(observer, 'approval');
     await new Promise(resolve => setImmediate(resolve));
   }
   assert.equal(rows.length, 40);
   assert.equal(waits.length, 32);
+  assert.deepEqual(observe.drops(), { observations: 0, waits: 8 });
 });
 
 test('failed or dropped observations never produce orphan wait labels', async () => {

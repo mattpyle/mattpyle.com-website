@@ -14,28 +14,33 @@ function endOutcome(status, outcome, info, protocolError) {
   return protocolError ? 'protocol_error' : 'ok';
 }
 
-function boundedSink(sink) {
+function boundedSink() {
   let pending = 0;
-  return (row, afterWrite = undefined) => {
-    if (pending >= MAX_PENDING) return;
+  let dropped = 0;
+  function submit(write, afterWrite = undefined) {
+    if (pending >= MAX_PENDING) {
+      dropped += 1;
+      return;
+    }
     pending += 1;
     const release = () => { pending -= 1; };
-    Promise.resolve().then(() => sink(row)).then(() => {
+    Promise.resolve().then(write).then(() => {
       release();
       afterWrite?.();
     }, release);
-  };
+  }
+  return { submit, drops: () => dropped };
 }
 
 /**
- * @param {{ key: Uint8Array, sink: (row: object) => unknown, waitSink?: (wait: object) => unknown, controlled?: boolean, now?: () => Date, monotonic?: () => number }} options
+ * @param {{ key: Uint8Array, sink: (row: object, censusHour?: string) => unknown, waitSink?: (wait: object) => unknown, controlled?: boolean, now?: () => Date, monotonic?: () => number }} options
  */
 export function createA2aObserver({ key, sink, waitSink, controlled = false, now = () => new Date(), monotonic = () => performance.now() }) {
-  const submit = boundedSink(sink);
-  const submitWait = waitSink && boundedSink(waitSink);
+  const observations = boundedSink();
+  const waits = boundedSink();
   const alias = (domain, value) => createHmac('sha256', key).update(domain).update(':').update(value).digest('hex').slice(0, 32);
 
-  return function begin() {
+  function begin() {
     let requestId;
     let started;
     observeWithoutFailingResponse(() => {
@@ -44,6 +49,7 @@ export function createA2aObserver({ key, sink, waitSink, controlled = false, now
     });
     if (!requestId) return undefined;
 
+    let censusHour;
     let seq = 0;
     let method = 'unknown';
     let skill = 'unknown';
@@ -68,15 +74,18 @@ export function createA2aObserver({ key, sink, waitSink, controlled = false, now
         ...links,
         ...fields,
       };
-      if (submitWait && (awaiting === 'answer' || awaiting === 'approval')) {
-        submit(row, () => submitWait({ v: 1, eventId, reason: awaiting }));
+      const write = () => sink(row, censusHour);
+      if (waitSink && (awaiting === 'answer' || awaiting === 'approval')) {
+        observations.submit(write, () => waits.submit(() => waitSink({ v: 1, eventId, reason: awaiting })));
       } else {
-        submit(row);
+        observations.submit(write);
       }
     }
 
     return {
-      request(facts) {
+      /** @param {Date} [censusAt] */
+      request(facts, censusAt) {
+        censusHour = censusAt?.toISOString().slice(0, 13);
         if (A2A_METHODS_COUNTED.includes(facts?.method)) method = facts.method;
         if ([ASK_SKILL_ID, CONSULTANT_SKILL_ID].includes(facts?.skill)) skill = facts.skill;
       },
@@ -116,5 +125,8 @@ export function createA2aObserver({ key, sink, waitSink, controlled = false, now
         });
       },
     };
-  };
+  }
+
+  begin.drops = () => ({ observations: observations.drops(), waits: waits.drops() });
+  return begin;
 }
