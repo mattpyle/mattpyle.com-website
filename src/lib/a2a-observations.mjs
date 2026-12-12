@@ -14,19 +14,26 @@ function endOutcome(status, outcome, info, protocolError) {
   return protocolError ? 'protocol_error' : 'ok';
 }
 
-/**
- * @param {{ key: Uint8Array, sink: (row: object) => unknown, controlled?: boolean, now?: () => Date, monotonic?: () => number }} options
- */
-export function createA2aObserver({ key, sink, controlled = false, now = () => new Date(), monotonic = () => performance.now() }) {
+function boundedSink(sink) {
   let pending = 0;
-  const alias = (domain, value) => createHmac('sha256', key).update(domain).update(':').update(value).digest('hex').slice(0, 32);
-
-  function submit(row) {
+  return (row, afterWrite = undefined) => {
     if (pending >= MAX_PENDING) return;
     pending += 1;
     const release = () => { pending -= 1; };
-    Promise.resolve().then(() => sink(row)).then(release, release);
-  }
+    Promise.resolve().then(() => sink(row)).then(() => {
+      release();
+      afterWrite?.();
+    }, release);
+  };
+}
+
+/**
+ * @param {{ key: Uint8Array, sink: (row: object) => unknown, waitSink?: (wait: object) => unknown, controlled?: boolean, now?: () => Date, monotonic?: () => number }} options
+ */
+export function createA2aObserver({ key, sink, waitSink, controlled = false, now = () => new Date(), monotonic = () => performance.now() }) {
+  const submit = boundedSink(sink);
+  const submitWait = waitSink && boundedSink(waitSink);
+  const alias = (domain, value) => createHmac('sha256', key).update(domain).update(':').update(value).digest('hex').slice(0, 32);
 
   return function begin() {
     let requestId;
@@ -44,11 +51,12 @@ export function createA2aObserver({ key, sink, controlled = false, now = () => n
     let links = { linkEvidence: 'none' };
     let confirmed;
 
-    function emit(transport, fields) {
+    function emit(transport, fields, awaiting = undefined) {
       seq += 1;
-      submit({
+      const eventId = 'e-' + alias('event', requestId + '/' + seq);
+      const row = {
         v: 1,
-        eventId: 'e-' + alias('event', requestId + '/' + seq),
+        eventId,
         requestId,
         seq,
         observedAt: now().toISOString(),
@@ -59,7 +67,12 @@ export function createA2aObserver({ key, sink, controlled = false, now = () => n
         transport,
         ...links,
         ...fields,
-      });
+      };
+      if (submitWait && (awaiting === 'answer' || awaiting === 'approval')) {
+        submit(row, () => submitWait({ v: 1, eventId, reason: awaiting }));
+      } else {
+        submit(row);
+      }
     }
 
     return {
@@ -87,7 +100,8 @@ export function createA2aObserver({ key, sink, controlled = false, now = () => n
             };
           }
           const state = String(task.status.state).replace(/^TASK_STATE_/, '').toLowerCase().replace('-', '_');
-          emit(transport, { kind: 'task_state', state: STATES.has(state) ? state : 'unknown' });
+          const awaiting = state === 'input_required' ? task.metadata.awaiting : undefined;
+          emit(transport, { kind: 'task_state', state: STATES.has(state) ? state : 'unknown' }, awaiting);
         });
       },
       /** @param {{aborted: boolean, error?: unknown}} [info] */
