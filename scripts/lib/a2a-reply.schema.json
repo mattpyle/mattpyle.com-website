@@ -1,0 +1,808 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$comment": "Vendored subset of the A2A schemas, holding the replies /a2a sends. Do not hand-edit; re-vendor. Sources, fetched 2026-12-12. A2A 1.0: https://a2a-protocol.org/latest/spec/a2a.json (JSON bundle) and specification/a2a.proto at commit cfc9d34bc41e368827eb6446d31f912e44f795c5 of github.com/a2aproject/A2A (required fields). Legacy 0.3, the definitions named Legacy*: specification/json/a2a.json at tag v0.3.0 (commit 8d57eba286de756176892518a8fc39b0ac2ccefb). JSONRPC*, ErrorInfo and BadRequest are written here, because neither A2A schema is the source of them: JSON-RPC 2.0 section 5 and A2A specification section 9.5, held to the codes, reasons and domain this endpoint sends. Narrowings, each held by a test in tests/a2a-reply-schema.test.mjs. 1.0: (a) camelCase names only, specification section 5.5. (b) annotations dropped, and format date-time is a UTC Z pattern, section 5.6.1. (c) role and state are the named strings only, with no UNSPECIFIED and no integers. (d) required is added from the REQUIRED fields of a2a.proto. (e) SendMessageResponse, StreamResponse and Part each hold exactly one payload member, as closed anyOf arms. 0.3: (f) every object is closed. (g) FilePart is left out, as this endpoint sends no file. In both, annotations are dropped, and const is written as enum.",
+  "$defs": {
+    "Timestamp": {
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z$"
+    },
+    "TextPart": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "text"
+      ],
+      "properties": {
+        "text": {
+          "type": "string"
+        },
+        "metadata": {
+          "type": "object"
+        },
+        "filename": {
+          "type": "string"
+        },
+        "mediaType": {
+          "type": "string"
+        }
+      }
+    },
+    "RawPart": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "raw"
+      ],
+      "properties": {
+        "raw": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9+/]*={0,2}$"
+        },
+        "metadata": {
+          "type": "object"
+        },
+        "filename": {
+          "type": "string"
+        },
+        "mediaType": {
+          "type": "string"
+        }
+      }
+    },
+    "UrlPart": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "url"
+      ],
+      "properties": {
+        "url": {
+          "type": "string"
+        },
+        "metadata": {
+          "type": "object"
+        },
+        "filename": {
+          "type": "string"
+        },
+        "mediaType": {
+          "type": "string"
+        }
+      }
+    },
+    "DataPart": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "data"
+      ],
+      "properties": {
+        "data": {},
+        "metadata": {
+          "type": "object"
+        },
+        "filename": {
+          "type": "string"
+        },
+        "mediaType": {
+          "type": "string"
+        }
+      }
+    },
+    "Part": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/TextPart"
+        },
+        {
+          "$ref": "#/$defs/RawPart"
+        },
+        {
+          "$ref": "#/$defs/UrlPart"
+        },
+        {
+          "$ref": "#/$defs/DataPart"
+        }
+      ]
+    },
+    "Message": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "messageId",
+        "role",
+        "parts"
+      ],
+      "properties": {
+        "messageId": {
+          "type": "string"
+        },
+        "contextId": {
+          "type": "string"
+        },
+        "taskId": {
+          "type": "string"
+        },
+        "role": {
+          "type": "string",
+          "enum": [
+            "ROLE_USER",
+            "ROLE_AGENT"
+          ]
+        },
+        "parts": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Part"
+          }
+        },
+        "metadata": {
+          "type": "object"
+        },
+        "extensions": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "referenceTaskIds": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "Artifact": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "artifactId",
+        "parts"
+      ],
+      "properties": {
+        "artifactId": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        },
+        "parts": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Part"
+          }
+        },
+        "metadata": {
+          "type": "object"
+        },
+        "extensions": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "TaskStatus": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "state"
+      ],
+      "properties": {
+        "state": {
+          "type": "string",
+          "enum": [
+            "TASK_STATE_SUBMITTED",
+            "TASK_STATE_WORKING",
+            "TASK_STATE_COMPLETED",
+            "TASK_STATE_FAILED",
+            "TASK_STATE_CANCELED",
+            "TASK_STATE_INPUT_REQUIRED",
+            "TASK_STATE_REJECTED",
+            "TASK_STATE_AUTH_REQUIRED"
+          ]
+        },
+        "message": {
+          "$ref": "#/$defs/Message"
+        },
+        "timestamp": {
+          "$ref": "#/$defs/Timestamp"
+        }
+      }
+    },
+    "Task": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "status"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "contextId": {
+          "type": "string"
+        },
+        "status": {
+          "$ref": "#/$defs/TaskStatus"
+        },
+        "artifacts": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Artifact"
+          }
+        },
+        "history": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Message"
+          }
+        },
+        "metadata": {
+          "type": "object"
+        }
+      }
+    },
+    "TaskStatusUpdateEvent": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "taskId",
+        "contextId",
+        "status"
+      ],
+      "properties": {
+        "taskId": {
+          "type": "string"
+        },
+        "contextId": {
+          "type": "string"
+        },
+        "status": {
+          "$ref": "#/$defs/TaskStatus"
+        },
+        "metadata": {
+          "type": "object"
+        }
+      }
+    },
+    "TaskArtifactUpdateEvent": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "taskId",
+        "contextId",
+        "artifact"
+      ],
+      "properties": {
+        "taskId": {
+          "type": "string"
+        },
+        "contextId": {
+          "type": "string"
+        },
+        "artifact": {
+          "$ref": "#/$defs/Artifact"
+        },
+        "append": {
+          "type": "boolean"
+        },
+        "lastChunk": {
+          "type": "boolean"
+        },
+        "metadata": {
+          "type": "object"
+        }
+      }
+    },
+    "SendMessageResponseTask": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "task"
+      ],
+      "properties": {
+        "task": {
+          "$ref": "#/$defs/Task"
+        }
+      }
+    },
+    "SendMessageResponseMessage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "message"
+      ],
+      "properties": {
+        "message": {
+          "$ref": "#/$defs/Message"
+        }
+      }
+    },
+    "SendMessageResponse": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/SendMessageResponseTask"
+        },
+        {
+          "$ref": "#/$defs/SendMessageResponseMessage"
+        }
+      ]
+    },
+    "StreamResponseTask": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "task"
+      ],
+      "properties": {
+        "task": {
+          "$ref": "#/$defs/Task"
+        }
+      }
+    },
+    "StreamResponseMessage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "message"
+      ],
+      "properties": {
+        "message": {
+          "$ref": "#/$defs/Message"
+        }
+      }
+    },
+    "StreamResponseStatusUpdate": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "statusUpdate"
+      ],
+      "properties": {
+        "statusUpdate": {
+          "$ref": "#/$defs/TaskStatusUpdateEvent"
+        }
+      }
+    },
+    "StreamResponseArtifactUpdate": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "artifactUpdate"
+      ],
+      "properties": {
+        "artifactUpdate": {
+          "$ref": "#/$defs/TaskArtifactUpdateEvent"
+        }
+      }
+    },
+    "StreamResponse": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/StreamResponseTask"
+        },
+        {
+          "$ref": "#/$defs/StreamResponseMessage"
+        },
+        {
+          "$ref": "#/$defs/StreamResponseStatusUpdate"
+        },
+        {
+          "$ref": "#/$defs/StreamResponseArtifactUpdate"
+        }
+      ]
+    },
+    "LegacyTextPart": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "text"
+      ],
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": [
+            "text"
+          ]
+        },
+        "text": {
+          "type": "string"
+        },
+        "metadata": {
+          "type": "object"
+        }
+      }
+    },
+    "LegacyDataPart": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "data"
+      ],
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": [
+            "data"
+          ]
+        },
+        "data": {
+          "type": "object"
+        },
+        "metadata": {
+          "type": "object"
+        }
+      }
+    },
+    "LegacyPart": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/LegacyTextPart"
+        },
+        {
+          "$ref": "#/$defs/LegacyDataPart"
+        }
+      ]
+    },
+    "LegacyMessage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "messageId",
+        "parts",
+        "role"
+      ],
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": [
+            "message"
+          ]
+        },
+        "messageId": {
+          "type": "string"
+        },
+        "contextId": {
+          "type": "string"
+        },
+        "taskId": {
+          "type": "string"
+        },
+        "role": {
+          "type": "string",
+          "enum": [
+            "agent",
+            "user"
+          ]
+        },
+        "parts": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/LegacyPart"
+          }
+        },
+        "metadata": {
+          "type": "object"
+        },
+        "extensions": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "referenceTaskIds": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "LegacyArtifact": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "artifactId",
+        "parts"
+      ],
+      "properties": {
+        "artifactId": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        },
+        "parts": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/LegacyPart"
+          }
+        },
+        "metadata": {
+          "type": "object"
+        },
+        "extensions": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "LegacyTaskStatus": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "state"
+      ],
+      "properties": {
+        "state": {
+          "type": "string",
+          "enum": [
+            "submitted",
+            "working",
+            "input-required",
+            "completed",
+            "canceled",
+            "failed",
+            "rejected",
+            "auth-required",
+            "unknown"
+          ]
+        },
+        "message": {
+          "$ref": "#/$defs/LegacyMessage"
+        },
+        "timestamp": {
+          "type": "string"
+        }
+      }
+    },
+    "LegacyTask": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "contextId",
+        "id",
+        "kind",
+        "status"
+      ],
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": [
+            "task"
+          ]
+        },
+        "id": {
+          "type": "string"
+        },
+        "contextId": {
+          "type": "string"
+        },
+        "status": {
+          "$ref": "#/$defs/LegacyTaskStatus"
+        },
+        "artifacts": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/LegacyArtifact"
+          }
+        },
+        "history": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/LegacyMessage"
+          }
+        },
+        "metadata": {
+          "type": "object"
+        }
+      }
+    },
+    "JSONRPCId": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "JSONRPCSuccess": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "jsonrpc",
+        "id",
+        "result"
+      ],
+      "properties": {
+        "jsonrpc": {
+          "type": "string",
+          "enum": [
+            "2.0"
+          ]
+        },
+        "id": {
+          "$ref": "#/$defs/JSONRPCId"
+        },
+        "result": {
+          "type": "object"
+        }
+      }
+    },
+    "ErrorInfo": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "@type",
+        "reason",
+        "domain"
+      ],
+      "properties": {
+        "@type": {
+          "type": "string",
+          "enum": [
+            "type.googleapis.com/google.rpc.ErrorInfo"
+          ]
+        },
+        "reason": {
+          "type": "string",
+          "enum": [
+            "AUDIT_FAILED",
+            "BATCH_NOT_SUPPORTED",
+            "CONSULTANT_UNAVAILABLE",
+            "DEEP_TIER_UNAVAILABLE",
+            "INTERNAL",
+            "INVALID_JSON",
+            "METHOD_NOT_FOUND",
+            "NOT_AN_OBJECT",
+            "RATE_LIMITED",
+            "SKILL_NOT_CONFIGURED",
+            "TASK_NOT_CANCELABLE",
+            "TASK_NOT_FOUND",
+            "TASK_TERMINAL",
+            "TASK_UNREADABLE",
+            "TASK_WORKING",
+            "UNSUPPORTED_OPERATION"
+          ]
+        },
+        "domain": {
+          "type": "string",
+          "enum": [
+            "www.mattpyle.com"
+          ]
+        },
+        "metadata": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "FieldViolation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "field",
+        "description"
+      ],
+      "properties": {
+        "field": {
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        }
+      }
+    },
+    "BadRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "@type",
+        "fieldViolations"
+      ],
+      "properties": {
+        "@type": {
+          "type": "string",
+          "enum": [
+            "type.googleapis.com/google.rpc.BadRequest"
+          ]
+        },
+        "fieldViolations": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/FieldViolation"
+          }
+        }
+      }
+    },
+    "ErrorDetail": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ErrorInfo"
+        },
+        {
+          "$ref": "#/$defs/BadRequest"
+        }
+      ]
+    },
+    "RpcError": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "code",
+        "message",
+        "data"
+      ],
+      "properties": {
+        "code": {
+          "type": "integer",
+          "enum": [
+            -32700,
+            -32600,
+            -32601,
+            -32602,
+            -32603,
+            -32000,
+            -32001,
+            -32002,
+            -32004
+          ]
+        },
+        "message": {
+          "type": "string"
+        },
+        "data": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ErrorDetail"
+          }
+        }
+      }
+    },
+    "JSONRPCError": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "jsonrpc",
+        "id",
+        "error"
+      ],
+      "properties": {
+        "jsonrpc": {
+          "type": "string",
+          "enum": [
+            "2.0"
+          ]
+        },
+        "id": {
+          "$ref": "#/$defs/JSONRPCId"
+        },
+        "error": {
+          "$ref": "#/$defs/RpcError"
+        }
+      }
+    }
+  }
+}
