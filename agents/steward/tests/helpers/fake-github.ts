@@ -455,7 +455,10 @@ export function installFakeGitHub(options: FakeGitHubOptions = {}): FakeGitHub {
     if (method === 'GET' && checkRunsRoute) {
       const name = url.searchParams.get('check_name');
       const runs = checkRuns.get(decodeURIComponent(checkRunsRoute[1])) ?? [];
-      return response(200, { check_runs: name === null ? runs : runs.filter((run) => run.name === name) });
+      const named = name === null ? runs : runs.filter((run) => run.name === name);
+      const size = Number(url.searchParams.get('per_page') ?? 30);
+      const from = (Number(url.searchParams.get('page') ?? 1) - 1) * size;
+      return response(200, { total_count: named.length, check_runs: named.slice(from, from + size) });
     }
 
     const filesRoute = /^\/pulls\/(\d+)\/files$/.exec(route);

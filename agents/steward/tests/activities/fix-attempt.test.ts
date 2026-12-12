@@ -16,6 +16,7 @@ import {
   BASE_CHECK_NAME,
   BASE_WALK_LIMIT,
   STEWARD_BASE_CHECK_NAME,
+  ROUTING_CHECK_NAME,
   BASE_NOT_KNOWN,
   BASE_RED,
   DEADLINE_RESERVE_MS,
@@ -645,6 +646,7 @@ const siteGreen = ran(BASE_CHECK_NAME, 'success');
 const stewardGreen = ran(STEWARD_BASE_CHECK_NAME, 'success');
 const stewardRed = ran(STEWARD_BASE_CHECK_NAME, 'failure');
 const stewardSkipped = ran(STEWARD_BASE_CHECK_NAME, 'skipped');
+const routed = ran(ROUTING_CHECK_NAME, 'success');
 
 async function masterCommits(fake: FakeGitHub, count: number): Promise<string[]> {
   const shas = [await masterHead()];
@@ -655,7 +657,7 @@ async function masterCommits(fake: FakeGitHub, count: number): Promise<string[]>
   return shas.reverse();
 }
 
-const readOf = (reads: URL[]) => reads.filter((url) => url.searchParams.get('check_name') === STEWARD_BASE_CHECK_NAME).map((url) => url.pathname.split('/').at(-2));
+const readOf = (reads: URL[]) => reads.map((url) => url.pathname.split('/').at(-2));
 
 function rewriteListing(rewrite: (listed: Array<{ sha: string; parents: Array<{ sha: string }> }>) => unknown): () => number {
   const inner = globalThis.fetch;
@@ -675,7 +677,7 @@ function rewriteListing(rewrite: (listed: Array<{ sha: string; parents: Array<{ 
   return () => listings;
 }
 
-test("the base check returns the head of master when both CI jobs passed there, in one read of each job by name with filter=latest", async () => {
+test("the base check returns the head of master when both CI jobs passed there, in one read of its check runs with filter=latest", async () => {
   const { fake, checkReads } = githubWithReads();
   const head = await masterHead();
   fake.checkRuns.set(head, [
@@ -684,11 +686,10 @@ test("the base check returns the head of master when both CI jobs passed there, 
     stewardGreen,
   ]);
   assert.deepEqual(await baseCheck(), { kind: 'green', sha: head }, 'no other check counts');
-  assert.deepEqual(checkReads.map((url) => url.searchParams.get('check_name')), [BASE_CHECK_NAME, STEWARD_BASE_CHECK_NAME]);
-  for (const read of checkReads) {
-    assert.ok(read.pathname.endsWith(`/commits/${head}/check-runs`), 'read by the commit, not by the branch name');
-    assert.equal(read.searchParams.get('filter'), 'latest');
-  }
+  assert.equal(checkReads.length, 1);
+  assert.ok(checkReads[0].pathname.endsWith(`/commits/${head}/check-runs`), 'read by the commit, not by the branch name');
+  assert.equal(checkReads[0].searchParams.get('check_name'), null);
+  assert.equal(checkReads[0].searchParams.get('filter'), 'latest');
 });
 
 test('a failed or timed-out job on the head of master is a retryable BaseRed with the check and the commit', async () => {
@@ -731,7 +732,7 @@ test('a job not completed, any other conclusion, or no run at all is a retryable
 test('a skipped Steward job on the head takes the result of the last commit that ran it: red is BaseRed with that commit', async () => {
   const { fake } = githubWithReads();
   const [head, older] = await masterCommits(fake, 2);
-  fake.checkRuns.set(head, [siteGreen, stewardSkipped]);
+  fake.checkRuns.set(head, [routed, siteGreen, stewardSkipped]);
   fake.checkRuns.set(older, [{ ...stewardRed, html_url: 'https://github.com/run/1' } as typeof stewardRed]);
   const err = await rejects(baseCheck(), BASE_RED, false);
   assert.deepEqual((err.details as BaseRedDetails[])[0], { check: STEWARD_BASE_CHECK_NAME, sha: older, conclusion: 'failure', url: 'https://github.com/run/1' });
@@ -741,17 +742,18 @@ test('a skipped Steward job on the head takes the result of the last commit that
 test('a skipped Steward job on the head is green when the last commit that ran it passed, and the walk stops there', async () => {
   const { fake, checkReads } = githubWithReads();
   const [head, older, oldest] = await masterCommits(fake, 3);
-  fake.checkRuns.set(head, [siteGreen, stewardSkipped]);
+  fake.checkRuns.set(head, [routed, siteGreen, stewardSkipped]);
   fake.checkRuns.set(older, [stewardGreen]);
   fake.checkRuns.set(oldest, [stewardRed]);
   assert.deepEqual(await baseCheck(), { kind: 'green', sha: head });
   assert.deepEqual(readOf(checkReads), [head, older]);
 });
 
-test('a commit below the head with no Steward run is walked past, as the earlier commits of one push have none', async () => {
+test('a commit below the head with no CI run is walked past, as the earlier commits of one push have none', async () => {
   const { fake, checkReads } = githubWithReads();
   const [head, middle, oldest] = await masterCommits(fake, 3);
-  fake.checkRuns.set(head, [siteGreen, stewardSkipped]);
+  fake.checkRuns.set(head, [routed, siteGreen, stewardSkipped]);
+  fake.checkRuns.set(middle, [ran('gitleaks', 'success')]);
   fake.checkRuns.set(oldest, [stewardRed]);
   const err = await rejects(baseCheck(), BASE_RED, false);
   assert.equal((err.details as BaseRedDetails[])[0].sha, oldest);
@@ -774,13 +776,53 @@ test('a red Steward job on the head is BaseRed, also while the site job is still
 test('a Steward run that is not finished ends the walk as BaseNotKnown with that commit', async () => {
   const { fake, checkReads } = githubWithReads();
   const [head, older, oldest] = await masterCommits(fake, 3);
-  fake.checkRuns.set(head, [siteGreen, stewardSkipped]);
+  fake.checkRuns.set(head, [routed, siteGreen, stewardSkipped]);
   fake.checkRuns.set(older, [{ name: STEWARD_BASE_CHECK_NAME, status: 'in_progress', conclusion: null }]);
   fake.checkRuns.set(oldest, [stewardGreen]);
   const err = await rejects(baseCheck(), BASE_NOT_KNOWN, false);
   assert.deepEqual((err.details as BaseNotKnownDetails[])[0], { sha: older, status: 'in_progress', conclusion: null });
   assert.ok(err.message.startsWith(`${STEWARD_BASE_CHECK_NAME} on ${older},`), err.message);
   assert.deepEqual(readOf(checkReads), [head, older]);
+});
+
+test('a skip counts only when the routing that made it succeeded: otherwise BaseNotKnown, on the head and below it', async () => {
+  const unrouted = [ran(ROUTING_CHECK_NAME, 'failure'), { name: ROUTING_CHECK_NAME, status: 'in_progress', conclusion: null }, null];
+  for (const routing of unrouted) {
+    for (const depth of [0, 1]) {
+      const { fake, checkReads } = githubWithReads();
+      const shas = await masterCommits(fake, 3);
+      fake.checkRuns.set(shas[0], [routed, siteGreen, stewardSkipped]);
+      fake.checkRuns.set(shas[depth], [...(routing ? [routing as typeof routed] : []), ...(depth === 0 ? [siteGreen] : []), stewardSkipped]);
+      fake.checkRuns.set(shas[depth + 1], [stewardGreen]);
+      const err = await rejects(baseCheck(), BASE_NOT_KNOWN, false);
+      assert.deepEqual((err.details as BaseNotKnownDetails[])[0], { sha: shas[depth], status: 'completed', conclusion: 'skipped' });
+      assert.ok(err.message.endsWith(`is completed (skipped), and ${ROUTING_CHECK_NAME} did not succeed there.`), err.message);
+      assert.deepEqual(readOf(checkReads), shas.slice(0, depth + 1));
+      restoreFetch?.();
+      restoreFetch = undefined;
+      fake.restore();
+    }
+  }
+});
+
+test('a commit below the head whose routing has no Steward run yet is BaseNotKnown, not walked past', async () => {
+  const { fake } = githubWithReads();
+  const [head, older, oldest] = await masterCommits(fake, 3);
+  fake.checkRuns.set(head, [routed, siteGreen, stewardSkipped]);
+  fake.checkRuns.set(older, [{ name: ROUTING_CHECK_NAME, status: 'in_progress', conclusion: null } as unknown as typeof routed]);
+  fake.checkRuns.set(oldest, [stewardGreen]);
+  const err = await rejects(baseCheck(), BASE_NOT_KNOWN, false);
+  assert.deepEqual((err.details as BaseNotKnownDetails[])[0], { sha: older, status: null, conclusion: null });
+});
+
+test('every page of check runs is read before any job is judged', async () => {
+  const { fake, checkReads } = githubWithReads();
+  const head = await masterHead();
+  const others = Array.from({ length: 100 }, (_, i) => ran(`job ${i}`, 'success'));
+  fake.checkRuns.set(head, [...others, siteGreen, stewardRed]);
+  const err = await rejects(baseCheck(), BASE_RED, false);
+  assert.equal((err.details as BaseRedDetails[])[0].check, STEWARD_BASE_CHECK_NAME);
+  assert.deepEqual(checkReads.map((url) => url.searchParams.get('page')), ['1', '2']);
 });
 
 test('no Steward run on the head is BaseNotKnown, not a walk to an older result', async () => {
@@ -797,8 +839,8 @@ test('a walk that reaches the limit is BaseNotKnown, warned with the count, and 
   const warned = t.mock.method(log, 'warn', () => {});
   const { fake, checkReads } = githubWithReads();
   const shas = await masterCommits(fake, BASE_WALK_LIMIT + 1);
-  fake.checkRuns.set(shas[0], [siteGreen, stewardSkipped]);
-  for (const sha of shas.slice(1, BASE_WALK_LIMIT)) fake.checkRuns.set(sha, [stewardSkipped]);
+  fake.checkRuns.set(shas[0], [routed, siteGreen, stewardSkipped]);
+  for (const sha of shas.slice(1, BASE_WALK_LIMIT)) fake.checkRuns.set(sha, [routed, stewardSkipped]);
   fake.checkRuns.set(shas[BASE_WALK_LIMIT], [stewardGreen]);
   const err = await rejects(baseCheck(), BASE_NOT_KNOWN, false);
   assert.deepEqual((err.details as BaseNotKnownDetails[])[0], { sha: shas[BASE_WALK_LIMIT - 1], status: 'completed', conclusion: 'skipped' });
@@ -811,8 +853,8 @@ test('a walk that reaches the limit is BaseNotKnown, warned with the count, and 
 test('the walk follows first parents, not the order of the commit list, and lists again where one page ends', async () => {
   const { fake, checkReads } = githubWithReads();
   const [head, older, oldest] = await masterCommits(fake, 3);
-  fake.checkRuns.set(head, [siteGreen, stewardSkipped]);
-  fake.checkRuns.set(older, [stewardSkipped]);
+  fake.checkRuns.set(head, [routed, siteGreen, stewardSkipped]);
+  fake.checkRuns.set(older, [routed, stewardSkipped]);
   fake.checkRuns.set(oldest, [stewardGreen]);
   fake.checkRuns.set('branch-tip', [stewardRed]);
   const listings = rewriteListing((listed) => {
@@ -980,12 +1022,11 @@ test("the base check reads the job by the name it has in ci.yml: a rename there 
   assert.match(ci.slice(job.index, nextJob),/npm run check[\s\S]*npm test|npm test[\s\S]*npm run check/, 'the job runs both checks');
 });
 
-test("the base check reads the Steward job by the name it has in ci.yml: a rename there fails here", async () => {
+test('the three jobs the base check reads have these names in ci.yml: a rename there fails here', async () => {
   const { readFile } = await import('node:fs/promises');
   const ci = await readFile(new URL('../../../../.github/workflows/ci.yml', import.meta.url), 'utf8');
-  const job = /^  steward-typecheck:\n    name: (.+)$/m.exec(ci);
-  assert.ok(job, 'ci.yml has a steward-typecheck job with a name');
-  assert.equal(job[1].trim(), STEWARD_BASE_CHECK_NAME);
+  const nameOf = (job: string) => new RegExp(`^  ${job}:\\r?\\n    name: (.+?)\\r?$`, 'm').exec(ci)?.[1];
+  assert.deepEqual(['changes', 'site', 'steward-typecheck'].map(nameOf), [ROUTING_CHECK_NAME, BASE_CHECK_NAME, STEWARD_BASE_CHECK_NAME]);
 });
 
 test('a model run the runner kills is followed by the kill of every fixer process', async () => {
