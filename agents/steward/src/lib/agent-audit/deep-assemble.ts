@@ -13,12 +13,6 @@ import { agenticChecks, type AgenticCheck, type AxeViolation, type LighthouseLik
 
 const CATEGORY: CheckCategory = 'rendered-experience';
 
-export const DEFAULT_MAX_PAGES = 3;
-
-export const DEFAULT_PAGE_TIMEOUT_MS = 90_000;
-
-export const MIN_PAGE_BUDGET_MS = 20_000;
-
 export const SCORE_FLOOR = 90;
 
 interface AxisSpec {

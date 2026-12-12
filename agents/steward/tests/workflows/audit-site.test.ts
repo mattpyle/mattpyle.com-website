@@ -10,12 +10,8 @@ import {
   getAuditState,
   type AuditSiteInput,
 } from '../../src/workflows/audit-site.js';
-import {
-  DEFAULT_MAX_PAGES,
-  DEFAULT_PAGE_TIMEOUT_MS,
-  MIN_PAGE_BUDGET_MS,
-  type RenderedPageOutcome,
-} from '../../src/lib/agent-audit/deep-assemble.js';
+import { DEFAULT_PAGE_TIMEOUT_MS } from '../../src/lib/agent-audit/deep-contract.js';
+import type { RenderedPageOutcome } from '../../src/lib/agent-audit/deep-assemble.js';
 import type { FetchChecksOutcome } from '../../src/lib/agent-audit/checks.js';
 import type { AuditResult } from '../../src/lib/agent-audit/result.js';
 import type {
@@ -156,12 +152,6 @@ function run(activities: Record<string, unknown>, input: AuditSiteInput) {
     }),
   );
 }
-
-test('the workflow drives the deep tier with the same constants the tier itself applies', () => {
-  assert.equal(DEFAULT_MAX_PAGES, 3);
-  assert.equal(DEFAULT_PAGE_TIMEOUT_MS, 90_000);
-  assert.equal(MIN_PAGE_BUDGET_MS, 20_000);
-});
 
 test('the fast tier is still one activity, and returns the canonical document', async () => {
   const { activities, calls } = mockActivities();

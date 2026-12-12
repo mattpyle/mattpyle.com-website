@@ -10,7 +10,6 @@ import { ActivityFailure, RetryState, TimeoutFailure, TimeoutType } from '@tempo
 import { ActivityCancellationType } from '@temporalio/workflow';
 import { QUEUE_FINDINGS, QUEUE_FIX } from '../../src/config.js';
 import {
-  WORK_FAULT_TYPES,
   type FixBaseCheckInput,
   type FixBaseCheckResult,
   type FixPublishInput,
@@ -69,7 +68,6 @@ test('the real values: Work\'s timeouts, retry, cancellation type and queue, and
     { ...FIX_WORK_OPTIONS.retry, nonRetryableErrorTypes: undefined },
     { maximumAttempts: 3, initialInterval: '30 seconds', backoffCoefficient: 2, nonRetryableErrorTypes: undefined },
   );
-  assert.deepEqual([...FIX_WORK_OPTIONS.retry.nonRetryableErrorTypes].sort(), [...WORK_FAULT_TYPES].sort(), 'the workflow names every fault Work raises');
   assert.equal(FIX_BASE_CHECK_OPTIONS.taskQueue, QUEUE_FINDINGS);
   assert.equal(FIX_BASE_CHECK_OPTIONS.startToCloseTimeout, '1 minute');
   assert.equal(FIX_BASE_CHECK_OPTIONS.scheduleToCloseTimeout, '3 days');

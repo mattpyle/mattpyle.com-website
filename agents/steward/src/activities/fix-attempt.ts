@@ -3,6 +3,7 @@ import { ApplicationFailure, CancelledFailure, Context } from '@temporalio/activ
 import { FIX_MODEL, GITHUB_REPO } from '../config.js';
 import { runClaude, type ClaudeOutcome, type ClaudeRunOptions } from '../lib/claude-runner.js';
 import { claudeArgs, checkOutputTail, FINAL_MESSAGE_MAX } from '../lib/fixer.js';
+import { WORK_FAULT_TYPES } from '../lib/fix-attempt-faults.js';
 import { findingPath } from '../lib/findings.js';
 import { branchSha, commitFilePaths, commitFiles, comparePaths, defaultBranch, openOrUpdatePr, resetBranch, type ComparedPaths } from '../lib/github-contents.js';
 import { gh } from '../lib/github.js';
@@ -64,8 +65,6 @@ export const FIX_CHECKS: ReadonlyArray<{ command: string; args: string[] }> = [
 ];
 
 export const STEWARD_CHECK = { command: 'npm', args: ['run', 'check:steward'] };
-
-export const WORK_FAULT_TYPES = ['KeyMissing', 'KeyRejected', 'SudoRefused', 'ChangesUnreadable'] as const;
 
 export interface FixWorkInput {
   repo: string;

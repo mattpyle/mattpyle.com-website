@@ -3,16 +3,15 @@ import type * as activities from '../activities/index.js';
 import type { AuditResult } from '../lib/agent-audit/result.js';
 import {
   AUDIT_TASK_QUEUE as QUEUE_AUDIT,
+  DEFAULT_MAX_PAGES,
+  DEFAULT_PAGE_TIMEOUT_MS,
+  MIN_PAGE_BUDGET_MS,
   type AuditSiteInput,
   type AuditSiteState,
   type AuditStep,
   type AuditTier,
 } from '../lib/agent-audit/deep-contract.js';
 import type { RenderedPageOutcome, SkippedPage } from '../lib/agent-audit/deep-assemble.js';
-
-const MAX_PAGES = 3;
-const PAGE_TIMEOUT_MS = 90_000;
-const MIN_PAGE_BUDGET_MS = 20_000;
 
 export type {
   AuditProgress,
@@ -154,7 +153,7 @@ async function runDeep(
 
   const fetched = await fetching.auditSiteFetchChecks(input.url, {
     budgetMs,
-    maxPages: MAX_PAGES,
+    maxPages: DEFAULT_MAX_PAGES,
   });
   fetchStep.state = 'done';
   state.progress.checks = fetched.result.checks.map((c) => ({
@@ -202,7 +201,7 @@ async function runDeep(
       continue;
     }
 
-    const slice = Math.min(PAGE_TIMEOUT_MS, remaining);
+    const slice = Math.min(DEFAULT_PAGE_TIMEOUT_MS, remaining);
     step.state = 'running';
     try {
       pages.push(await rendering.auditRenderedPage({ url: candidate.url, timeoutMs: slice }));

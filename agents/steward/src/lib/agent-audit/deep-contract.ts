@@ -9,6 +9,12 @@ export const AUDIT_STATE_QUERY = 'getAuditState';
 export const FAST_BUDGET_SECONDS = 120;
 export const DEEP_BUDGET_SECONDS = 420;
 
+export const DEFAULT_MAX_PAGES = 3;
+
+export const DEFAULT_PAGE_TIMEOUT_MS = 90_000;
+
+export const MIN_PAGE_BUDGET_MS = 20_000;
+
 export type AuditTier = 'fast' | 'deep';
 
 export function auditWorkflowIdFor(origin: string, tier: AuditTier, id: string): string {
