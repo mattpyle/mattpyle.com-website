@@ -85,12 +85,6 @@ test('a site file Steward keeps a copy of selects the test that compares them', 
   }
 });
 
-test('a change to the scorecard page alone selects the test that holds its cadence sentence', () => {
-  const picked = pick('src/components/scorecard/ScorecardBody.astro');
-  assert.equal(picked.mode, 'list');
-  assert.deepEqual(picked.files, ['tests/lib/scorecard-aggregate.test.ts']);
-});
-
 test('a file no rule names selects nothing', () => {
   for (const changed of ['src/pages/index.astro', 'lint/comment-allow-list.mjs', `${S}/README.md`, `${S}/CLAUDE.md`]) {
     assert.equal(pick(changed).mode, 'none', changed);

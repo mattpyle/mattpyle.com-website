@@ -99,9 +99,7 @@ const previousRuns = SCORECARD_HISTORY.map(run => ({
   </section>
 
   <section class="rd-section band-previous" aria-labelledby="scorecard-previous-title">
-    <SectionHeading id="scorecard-previous-title" title="Previous runs" section="agents">
-      <p class="cadence">Measured every night. Every scheduled run is logged. A manual run is logged only when a score moves enough to matter or the last log is over a week old.</p>
-    </SectionHeading>
+    <SectionHeading id="scorecard-previous-title" title="Previous runs" section="agents" />
 
     {/* platform: Safari drops list semantics under list-style: none, so keep role="list". */}
     <ul class="runs" role="list">
@@ -129,8 +127,7 @@ const previousRuns = SCORECARD_HISTORY.map(run => ({
 <style>
   .band-latest { padding-top: 76px; }
 
-  .provenance,
-  .cadence {
+  .provenance {
     margin: 0;
     font-size: 19px;
     color: var(--ink-6);
@@ -227,8 +224,7 @@ const previousRuns = SCORECARD_HISTORY.map(run => ({
     .band-previous { padding-top: 56px; }
     .band-how { padding-top: 56px; }
 
-    .provenance,
-    .cadence { font-size: 18px; }
+    .provenance { font-size: 18px; }
 
     .run {
       grid-template-columns: 160px minmax(0, 1fr);

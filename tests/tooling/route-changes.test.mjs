@@ -67,7 +67,7 @@ test('content and data run Steward on the tests the selection script lists, not 
 });
 
 test('a site file Steward keeps a copy of runs Steward on the selection script', () => {
-  for (const file of ['src/content.config.ts', 'scripts/fix-log-entries.mjs', 'scripts/lib/fix-metadata.mjs', 'src/components/scorecard/ScorecardBody.astro']) {
+  for (const file of ['src/content.config.ts', 'scripts/fix-log-entries.mjs', 'scripts/lib/fix-metadata.mjs']) {
     const out = route(file);
     assert.equal(out.steward, 'true', file);
     assert.equal(out.steward_tests, 'select', file);

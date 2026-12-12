@@ -39,7 +39,7 @@
 #   3. `select`, for any other change under `agents/steward/`, and for a change
 #      under `src/content/` or `src/data/`, which `steward_site` marks: the
 #      script's `SITE_READERS` names the few tests that read those folders, and its
-#      `RULE_COPY_READERS` the site files Steward keeps a copy of or holds a sentence of. The Steward
+#      `RULE_COPY_READERS` the site files Steward keeps a copy of. The Steward
 #      job then runs `scripts/select-steward-tests.mjs` on `steward_changed`, the
 #      changed files written here. This script stays free of node so that
 #      `a11y.yml`'s job and `vercel-ignore.sh` run it with nothing installed.
@@ -135,8 +135,8 @@ if [ "$full" = false ]; then
         site=true
         case "$file" in
           src/content/*|src/data/*) steward=true; steward_site=true; steward_beyond_lint=true ;;
-          # Steward holds a copy of the fix log's rules, and a Steward test holds the scorecard page's cadence sentence; RULE_COPY_READERS in select-steward-tests.mjs.
-          src/content.config.ts|scripts/fix-log-entries.mjs|scripts/lib/fix-metadata.mjs|src/components/scorecard/ScorecardBody.astro) steward=true; steward_site=true; steward_beyond_lint=true ;;
+          # Steward holds a copy of the fix log's rules; RULE_COPY_READERS in select-steward-tests.mjs.
+          src/content.config.ts|scripts/fix-log-entries.mjs|scripts/lib/fix-metadata.mjs) steward=true; steward_site=true; steward_beyond_lint=true ;;
           package.json|package-lock.json|.github/workflows/ci.yml|scripts/route-changes.sh|scripts/select-steward-tests.mjs) steward=true; steward_wide=true; steward_beyond_lint=true ;;
           # The comment rule and its configs: Steward and the consultant lint with them; no Steward test reads them.
           lint/*|eslint.config.mjs) steward=true; steward_site=true; consultant=true ;;

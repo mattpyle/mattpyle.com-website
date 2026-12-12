@@ -2,8 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { REAL_SITE_DIR, realSitePath } from '../helpers/real-site.js';
-import { SCORECARD_MAX_AGE_DAYS_DEFAULT } from '../../src/config.js';
+import { realSitePath } from '../helpers/real-site.js';
 
 import {
   aggregate,
@@ -179,23 +178,6 @@ test('unchanged but stale: opens a PR', () => {
   const decision = decidePublish(run('2026-07-25', GREEN), run('2026-07-15', GREEN), 7);
   assert.equal(decision.decision, 'open-pr');
   assert.match(decision.reason, /stale|old/);
-});
-
-const CADENCE_SENTENCE =
-  'Measured every night. Every scheduled run is logged. A manual run is logged only when a score moves enough to matter or the last log is over a week old.';
-
-test('the scorecard page states the cadence this rule publishes on', async () => {
-  const page = await fs.readFile(path.join(REAL_SITE_DIR, 'src/components/scorecard/ScorecardBody.astro'), 'utf8');
-  const cadence = page.match(/<p class="cadence">([^<]*)<\/p>/);
-  assert.ok(cadence, 'ScorecardBody.astro no longer holds <p class="cadence">');
-  assert.equal(cadence[1], CADENCE_SENTENCE);
-});
-
-test('"over a week old": the staleness default is seven days, and the eighth day publishes', () => {
-  assert.equal(SCORECARD_MAX_AGE_DAYS_DEFAULT, 7);
-  const published = run('2026-07-15', GREEN);
-  assert.equal(decidePublish(run('2026-07-22', GREEN), published, SCORECARD_MAX_AGE_DAYS_DEFAULT).decision, 'no-op');
-  assert.equal(decidePublish(run('2026-07-23', GREEN), published, SCORECARD_MAX_AGE_DAYS_DEFAULT).decision, 'open-pr');
 });
 
 test('a status flip opens a PR immediately, even if fresh', () => {
