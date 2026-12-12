@@ -61,6 +61,10 @@ The worker needs a Temporal server and a Claude key. With a required variable mi
 | `--send-only` | Sends the first message and exits, for a worker-kill test. |
 | `--history <file>` | Writes the session's event history as JSON. |
 
+## The log
+
+The worker writes one line of JSON per entry to stdout, with its severity in `level`, which [Railway reads](https://docs.railway.com/observability/logs). The SDK's entries, the Strands SDK's warnings and an uncaught error all go through `src/logging.ts`, which replaces the two API key values with `[redacted]`. Node's own warnings and the Anthropic SDK's `console.warn` stay plain text on stderr, so Railway shows them as errors.
+
 ## Try an A2A client against it
 
 `node --import tsx --import ./src/sdk-compat.ts scripts/a2a-test-server.ts` (from this directory) serves the site's `/a2a` and the Agent Card on `http://127.0.0.1:4317`, on a local dev server with the scripted model and the stub site. It makes no model call, no site call and no limiter call, so an off-the-shelf A2A client can be pointed at it freely.
