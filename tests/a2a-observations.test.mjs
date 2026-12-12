@@ -280,6 +280,7 @@ test('throwing, rejected, stuck or invalid observers cannot change the response'
     () => new Promise(() => {}),
   ]) {
     assert.deepEqual(await story(t, createA2aObserver({ key, sink })), baseline);
+    assert.deepEqual(await story(t, createA2aObserver({ key, sink: () => {}, waitSink: sink })), baseline);
   }
   const broken = () => { throw new Error(secret); };
   assert.deepEqual(await story(t, createA2aObserver({ key, now: broken, sink: broken })), baseline);
@@ -295,4 +296,96 @@ test('a stuck sink drops observations beyond its pending limit', async () => {
   for (let i = 0; i < 100; i++) observe().end(200, 'json', 'ok');
   await Promise.resolve();
   assert.equal(count, 32);
+});
+const approval = { pending_approvals: [{ tool_id: secret, tool_input: { url: secret } }] };
+
+for (const method of ['SendMessage', 'SendStreamingMessage']) {
+  test(`${method} reports answer and approval separately without changing the route or v1 rows`, async t => {
+    setup(t);
+    const state = (id, name) => name === 'agent_status' ? (id === session ? waiting : approval) : { turns: 1 };
+    async function run(observe) {
+      const { calls, post } = fixture(t, observe, state);
+      const responses = [await read(await post(method, send()))];
+      t.mock.timers.setTime(start + 1000);
+      responses.push(await read(await post(method, send())));
+      await edges.settle();
+      t.mock.timers.setTime(start);
+      return { responses, calls, counters: edges.storeCalls.splice(0) };
+    }
+
+    const baseline = await run();
+    const plain = [];
+    const rows = [];
+    const waits = [];
+    const options = { key, controlled: true, monotonic: Date.now };
+    assert.deepEqual(await run(createA2aObserver({ ...options, sink: row => plain.push(row) })), baseline);
+    const observe = createA2aObserver({ ...options, sink: row => rows.push(row), waitSink: wait => waits.push(wait) });
+    assert.deepEqual(await run(observe), baseline);
+    const stable = ({ eventId, requestId, ...rest }) => rest;
+    assert.deepEqual(rows.map(stable), plain.map(stable));
+    const inputs = rows.filter(row => row.state === 'input_required');
+    assert.equal(inputs.length, 2);
+    assert.deepEqual(waits, [
+      { v: 1, eventId: inputs[0].eventId, reason: 'answer' },
+      { v: 1, eventId: inputs[1].eventId, reason: 'approval' },
+    ]);
+    assert.ok(!JSON.stringify({ rows, waits }).includes(secret));
+  });
+}
+
+function report(observer, awaiting, state = 'TASK_STATE_INPUT_REQUIRED', skill = 'consult-on-a-site') {
+  observer.onEvent({ result: { statusUpdate: { status: { state }, metadata: { skill, awaiting } } } });
+}
+
+test('only explicit consultant input waits can produce a reason', async () => {
+  const rows = [];
+  const waits = [];
+  const observer = createA2aObserver({ key, sink: row => rows.push(row), waitSink: wait => waits.push(wait) })();
+  for (const reason of [undefined, null, 'message', 'APPROVAL', secret, ['answer'], { reason: 'approval' }]) {
+    report(observer, reason);
+  }
+  report(observer, 'answer', 'TASK_STATE_WORKING');
+  report(observer, 'approval', 'TASK_STATE_COMPLETED');
+  report(observer, 'answer', 'TASK_STATE_INPUT_REQUIRED', 'ask-about-site');
+  report(observer, 'approval', 'input-required');
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(rows.length, 10);
+  assert.deepEqual(waits, [{ v: 1, eventId: rows.at(-1).eventId, reason: 'approval' }]);
+  assert.ok(!JSON.stringify(rows).includes(secret));
+});
+
+test('a stuck wait sink drops excess labels without displacing observations', async () => {
+  const rows = [];
+  const waits = [];
+  const observer = createA2aObserver({
+    key,
+    sink: row => rows.push(row),
+    waitSink: wait => {
+      waits.push(wait);
+      return new Promise(() => {});
+    },
+  })();
+  for (let i = 0; i < 40; i++) {
+    report(observer, 'approval');
+    await new Promise(resolve => setImmediate(resolve));
+  }
+  assert.equal(rows.length, 40);
+  assert.equal(waits.length, 32);
+});
+
+test('failed or dropped observations never produce orphan wait labels', async () => {
+  const rows = [];
+  const waits = [];
+  const observer = createA2aObserver({
+    key,
+    sink: async row => {
+      if (row.seq === 1) throw new Error(secret);
+      rows.push(row);
+    },
+    waitSink: wait => waits.push(wait),
+  })();
+  for (let i = 0; i < 40; i++) report(observer, 'answer');
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(rows.length, 31);
+  assert.deepEqual(waits.map(wait => wait.eventId), rows.map(row => row.eventId));
 });
