@@ -1,4 +1,5 @@
 import { test } from 'node:test';
+import { spawnSync } from 'node:child_process';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 
@@ -6,6 +7,14 @@ const dockerfile = fs.readFileSync(new URL('../../Dockerfile', import.meta.url),
 const manifest = JSON.parse(fs.readFileSync(new URL('../../package.json', import.meta.url), 'utf8')) as {
   scripts: Record<string, string>;
 };
+
+const REPORT_FLAGS = [
+  '--report-on-fatalerror',
+  '--report-compact',
+  '--report-filename=stderr',
+  '--report-exclude-env',
+  '--report-exclude-network',
+];
 
 const WRAPPERS = new Set(['npm', 'npx', 'pnpm', 'yarn', 'tsx']);
 const TSX_CLI = /(^|\/)tsx$|\/tsx\/dist\/cli\.mjs$/;
@@ -45,7 +54,21 @@ test('the check names a wrapper in the start command', () => {
 test('the image starts node with the tsx loader, and nothing between it and dumb-init', () => {
   const cmd = execForm('CMD');
   assert.equal(startProblem(cmd), null, `CMD ${JSON.stringify(cmd)}`);
-  assert.deepEqual(cmd, ['node', '--import', 'tsx', 'src/worker-hosted.ts']);
+  assert.deepEqual(cmd, ['node', ...REPORT_FLAGS, '--import', 'tsx', 'src/worker-hosted.ts']);
+});
+
+test('the fatal error report of the start command holds no environment variable', () => {
+  const cmd = execForm('CMD');
+  const flags = cmd.slice(1, cmd.indexOf('--import'));
+  const standIn = ['stand', 'in', 'value', 'for', 'a', 'secret'].join('-');
+  const res = spawnSync(
+    process.execPath,
+    ['--max-old-space-size=30', ...flags, '-e', 'const held = []; for (;;) held.push(new Array(1e5).fill(Math.random()));'],
+    { encoding: 'utf8', env: { ...process.env, STEWARD_STAND_IN: standIn }, timeout: 60_000 },
+  );
+  assert.notEqual(res.status, 0);
+  assert.match(res.stderr, /"trigger":"OOMError"/, 'Node wrote its report to stderr');
+  assert.ok(!res.stderr.includes(standIn), 'the report holds the value of an environment variable');
 });
 
 test('dumb-init signals the worker alone', () => {

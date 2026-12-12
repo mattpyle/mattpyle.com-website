@@ -188,6 +188,23 @@ test('no worker sets a patchActivationCallback, so patched() answers as the SDK 
   }
 });
 
+test('only the fix queue shortens the heartbeat throttle, so a retry reads details at most 10 seconds old', () => {
+  assert.deepEqual(
+    hostedRegistry().flatMap((each) => (each.maxHeartbeatThrottleInterval ? [[each.taskQueue, each.maxHeartbeatThrottleInterval]] : [])),
+    [[QUEUE_FIX, '10 seconds']],
+  );
+});
+
+test('both workers log a retried attempt, and the hosted one hands the throttle to the SDK', async () => {
+  for (const file of ['worker.ts', 'worker-hosted.ts']) {
+    const text = await fs.readFile(path.join(SRC, file), 'utf8');
+    assert.match(text, /interceptors[\s\S]{0,200}retriedAttemptLog\(\)/, `${file} installs the retry log`);
+    assert.match(text, /^logProcessEnds\(\);$/m, `${file} logs how the process ends`);
+  }
+  const hosted = await fs.readFile(path.join(SRC, 'worker-hosted.ts'), 'utf8');
+  assert.match(hosted, /maxHeartbeatThrottleInterval: entry\.maxHeartbeatThrottleInterval/);
+});
+
 test('the registry serves six distinct queues, audit then fast then findings then watch then checks then fix', () => {
   const queues = [QUEUE_AUDIT, QUEUE_AUDIT_FAST, QUEUE_FINDINGS, QUEUE_FINDINGS_WATCH, QUEUE_FINDINGS_CHECKS, QUEUE_FIX];
   assert.deepEqual(hostedRegistry().map((each) => each.taskQueue), queues);

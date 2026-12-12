@@ -7,6 +7,7 @@ import { findingPath } from '../lib/findings.js';
 import { branchSha, commitFilePaths, commitFiles, comparePaths, defaultBranch, openOrUpdatePr, resetBranch, type ComparedPaths } from '../lib/github-contents.js';
 import { gh } from '../lib/github.js';
 import { log } from '../lib/logger.js';
+import { readOomKillCount } from '../lib/process-log.js';
 import { runCancellable } from '../lib/proc.js';
 import {
   FIX_KEY_ENV,
@@ -120,6 +121,7 @@ export interface FixWorkDeps {
   fixer(command: string, args: string[], opts: { cwd?: string; signal: AbortSignal; timeoutMs: number }): Promise<ShellResult>;
   claude(options: ClaudeRunOptions): Promise<ClaudeOutcome>;
   memory(): Promise<MemorySample | null>;
+  oomKills(): Promise<number | null>;
   workerPid: number;
   now(): number;
 }
@@ -160,6 +162,7 @@ function liveDeps(): FixWorkDeps {
     fixer: runAsFixer,
     claude: runClaude,
     memory: readContainerMemory,
+    oomKills: () => readOomKillCount(),
     workerPid: process.pid,
     now: Date.now,
   };
@@ -274,15 +277,35 @@ export async function work(input: FixWorkInput, deps: FixWorkDeps): Promise<FixW
   const looks = new LookWatcher(deps.now);
   const checks: FixCheck[] = [];
   const memoryBefore = await deps.memory();
+  let memory = memoryBefore;
+  let oomKill: number | null = null;
   let claude: FixWorkResult['claude'] = null;
   let isolation: IsolationProbe | null = null;
   let agentEnvNames: string[] = [];
 
   let step = 'starting';
-  const beat = () => ctx.heartbeat({ part: meter.part, step });
+  const beat = () => ctx.heartbeat({ part: meter.part, step, memoryBytes: memory?.current ?? null, oomKill });
+  const readOomKills = () =>
+    void deps.oomKills().then(
+      (kills) => {
+        oomKill = kills ?? oomKill;
+      },
+      () => {},
+    );
+  const sample = () => {
+    readOomKills();
+    return deps.memory().then(
+      (now) => {
+        memory = now ?? memory;
+        meter.sample(now);
+      },
+      () => {},
+    );
+  };
+  readOomKills();
   const pump = setInterval(() => {
     beat();
-    void deps.memory().then((sample) => meter.sample(sample));
+    void sample();
   }, HEARTBEAT_MS);
   const enter = (part: FixPart, first: string) => {
     meter.start(part);
@@ -293,8 +316,6 @@ export async function work(input: FixWorkInput, deps: FixWorkDeps): Promise<FixW
     step = name;
     beat();
   };
-  const sample = async () => meter.sample(await deps.memory());
-
   const asFixer = (command: string, args: string[], opts: { cwd?: string; timeoutMs?: number } = {}) =>
     deps.fixer(command, args, { cwd: opts.cwd, signal, timeoutMs: opts.timeoutMs ?? SHORT_TIMEOUT_MS });
   const tail = (output: string) => checkOutputTail(output, deps.env, redactFixSecrets);

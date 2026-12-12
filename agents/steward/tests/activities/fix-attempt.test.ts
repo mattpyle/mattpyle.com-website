@@ -142,6 +142,9 @@ function deps(script: Scripted = {}, env: NodeJS.ProcessEnv = { [FIX_KEY_ENV]: T
       reading += 1;
       return { current: 1_000_000 * reading, anon: 600_000 * reading, file: 400_000 * reading, shmem: 100_000 * reading };
     },
+    async oomKills() {
+      return reading;
+    },
   };
   return { deps: d, calls, claudeRuns, agentRunning };
 }
@@ -154,6 +157,38 @@ function mock(): { env: MockActivityEnvironment; beats: unknown[] } {
 }
 
 const run = (d: FixWorkDeps): Promise<FixWorkResult> => mock().env.run(() => work(INPUT, d));
+
+const BROKEN_READS: ReadonlyArray<[string, () => Promise<number | null>]> = [
+  ['rejects', () => Promise.reject(new Error('the read failed'))],
+  ['never resolves', () => new Promise<number | null>(() => {})],
+];
+
+for (const [how, broken] of BROKEN_READS) {
+  for (const from of ['the start', 'the agent part'] as const) {
+    test(`the pump beats on every tick when the oom_kill read ${how} from ${from}`, { timeout: 15_000 }, async (t) => {
+      github();
+      t.mock.timers.enable({ apis: ['setInterval'] });
+      const { deps: d, agentRunning } = deps({ agentWaits: true });
+      let failing = from === 'the start';
+      d.oomKills = () => (failing ? broken() : Promise.resolve(7));
+      const { env, beats } = mock();
+      const running = env.run(() => work(INPUT, d));
+      running.catch(() => {});
+      await Promise.race([agentRunning, running]);
+      failing = true;
+      const before = beats.length;
+      for (let tick = 1; tick <= 3; tick += 1) {
+        t.mock.timers.tick(5_000);
+        await new Promise((resolve) => setImmediate(resolve));
+        assert.equal(beats.length, before + tick, `tick ${tick} beat`);
+      }
+      const last = beats.at(-1) as { oomKill: number | null };
+      assert.equal(last.oomKill, from === 'the start' ? null : 7, 'the beat holds the last good reading');
+      env.cancel();
+      await assert.rejects(running);
+    });
+  }
+}
 
 async function rejects(promise: Promise<unknown>, type: string, nonRetryable: boolean): Promise<ApplicationFailure> {
   const err = await promise.then(
@@ -227,6 +262,10 @@ test('Work runs as fixer, writes the commit and its branch as the App, opens no 
   const parts = new Set(beats.map((beat) => (beat as { part: string }).part));
   for (const part of ['prepare', 'agent', 'checks', 'refusals', 'commit']) assert.ok(parts.has(part), `a heartbeat named ${part}`);
   assert.ok(!JSON.stringify(beats).includes(TOKEN), 'no heartbeat holds the key');
+  const readings = beats as Array<{ memoryBytes: number; oomKill: number }>;
+  assert.equal(readings[0].memoryBytes, 1_000_000);
+  const last = readings.at(-1);
+  assert.ok(last && last.memoryBytes > 1_000_000 && last.oomKill >= 1, 'a later heartbeat holds a later reading');
 });
 
 test('every bound of a part ends before Work\'s 60-minute start-to-close timeout', () => {

@@ -1,3 +1,4 @@
+import type { Duration } from '@temporalio/common';
 import {
   assembleDeepAudit,
   auditRenderedPage,
@@ -70,6 +71,7 @@ export interface HostedQueue {
   readonly activities: Record<string, (...args: never[]) => unknown>;
   readonly carriesWorkflows: boolean;
   readonly maxConcurrentActivityTaskExecutions: number;
+  readonly maxHeartbeatThrottleInterval?: Duration;
 }
 
 const activities = {
@@ -177,6 +179,7 @@ export function hostedRegistry(): readonly [HostedQueue, HostedQueue, HostedQueu
       activities: fixActivities,
       carriesWorkflows: false,
       maxConcurrentActivityTaskExecutions: HOSTED_FIX_ACTIVITY_CONCURRENCY,
+      maxHeartbeatThrottleInterval: '10 seconds',
     },
   ];
 }
