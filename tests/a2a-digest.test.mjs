@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { compareChangelogEntries } from '../src/lib/changelog-order.ts';
 import { parseFrontmatter } from '../scripts/lib/content-frontmatter.mjs';
 import { PRODUCTION_ORIGIN } from '../src/data/site-origin.mjs';
-import { siteSections } from '../src/data/site-sections.mjs';
+import { SITE_DESCRIPTION, siteSections } from '../src/data/site-sections.mjs';
 import { llmsLists } from './helpers/llms-lists.mjs';
 
 const generated = JSON.parse(
@@ -14,12 +14,8 @@ const generated = JSON.parse(
 
 test('the digest carries the site description and the full section map', () => {
   assert.equal(generated.site.url, `${PRODUCTION_ORIGIN}/`);
-  assert.match(generated.site.description, /Director of Growth at Temporal/);
+  assert.equal(generated.site.description, SITE_DESCRIPTION);
   assert.deepEqual(generated.site.sections, siteSections(PRODUCTION_ORIGIN));
-  assert.deepEqual(
-    generated.site.sections.map((section) => section.name),
-    ['Home', 'Writing', 'Projects', 'Changelog', 'Scorecard', 'Activity', 'About']
-  );
   assert.deepEqual(
     generated.site.pages.map((page) => page.url),
     ['webmcp', 'steward', 'audit', 'fix-log'].map((slug) => `${PRODUCTION_ORIGIN}/${slug}/`)

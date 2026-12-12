@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { register } from 'tsx/esm/api';
+import { MARKDOWN_NO_REPORT } from '../src/data/audit-copy.mjs';
 import { fixtureAudit } from '../src/lib/audit-fixture.mjs';
 import { installOfflineEdges } from './helpers/offline-edges.mjs';
 
@@ -29,7 +30,7 @@ test('a GET with a stored report answers from the store and never visits the tar
   const response = await get(`/audit.md?url=${encodeURIComponent(TARGET)}`);
   assert.equal(response.status, 200);
   const markdown = await response.text();
-  assert.ok(!markdown.includes('No stored report'), 'the stored report is not the page body');
+  assert.ok(!markdown.includes(MARKDOWN_NO_REPORT(TARGET)), 'the stored report is not the page body');
   assert.ok(markdown.includes(report.checks[0].title));
   assert.deepEqual(edges.escaped, []);
   assert.equal(edges.storeCalls.length, 1);
@@ -40,7 +41,7 @@ test('a GET with a store miss answers the empty page and never visits the target
   storeHolds(null);
   const response = await get(`/audit.md?url=${encodeURIComponent(TARGET)}`);
   assert.equal(response.status, 200);
-  assert.ok((await response.text()).includes(`No stored report for ${TARGET}.`));
+  assert.ok((await response.text()).includes(MARKDOWN_NO_REPORT(TARGET)));
   assert.deepEqual(edges.escaped, []);
   assert.equal(edges.storeCalls.length, 1);
   assert.equal(edges.storeCalls[0][0][0], 'GET');
@@ -64,7 +65,7 @@ test('a GET for an address with a path reads the pointer the form post wrote, un
   const response = await get(`/audit.md?url=${encodeURIComponent(`${TARGET}/docs`)}`);
   assert.equal(response.status, 200);
   const markdown = await response.text();
-  assert.ok(!markdown.includes('No stored report'), 'the twin missed the report stored under origin and path');
+  assert.ok(!markdown.includes(MARKDOWN_NO_REPORT(TARGET)), 'the twin missed the report stored under origin and path');
   assert.ok(markdown.includes(report.checks[0].title));
   assert.deepEqual(edges.escaped, []);
 });

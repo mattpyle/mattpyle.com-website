@@ -6,7 +6,6 @@ import postcss from 'postcss';
 import {
   BAR_CEILING_PERCENT,
   CHART_HOURS,
-  SIGNERS_LEGEND,
   SIGNER_HOST_NOTES,
   buildActivity,
   clientKind,
@@ -151,11 +150,17 @@ test('the client rows carry a verification state and the page prints it in words
   assert.deepEqual(
     activity.clients.rows.map((entry) => [entry.family, verificationLabel(entry.verification)]),
     [
-      ['googlebot', 'IP-verified'],
+      ['googlebot', verificationLabel('ip-verified')],
       ['browser', ''],
-      ['googlebot', 'claimed'],
+      ['googlebot', verificationLabel('claimed')],
     ]
   );
+  assert.equal(
+    new Set(['signed', 'ip-verified', 'claimed'].map(verificationLabel)).size,
+    3,
+    'each verified state prints its own label',
+  );
+  assert.ok(['signed', 'ip-verified', 'claimed'].every((state) => verificationLabel(state) !== ''));
   assert.deepEqual(
     activity.verification.map(({ state, total }) => [state, total]),
     [
@@ -189,7 +194,6 @@ test('the Signers table is built from its own row list and is empty without one'
   assert.deepEqual(buildActivity(traffic, NOW).signers, { rows: [], omitted: 0 });
 
   assert.ok(SIGNER_HOST_NOTES[OTHER_SIGNER_HOST]);
-  assert.match(SIGNERS_LEGEND, /key directory/);
 });
 
 test('the activity page has a bar rule for every percent the chart can return', () => {

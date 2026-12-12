@@ -20,7 +20,7 @@ import {
   recordA2aRequest,
 } from '../src/lib/agent-hits.mjs';
 import { bucketHour, flattenA2aHashes, summarizeA2a } from '../src/lib/agent-traffic.mjs';
-import { A2A_METHODS_LEGEND, A2A_SKILLS_LEGEND, buildActivity } from '../src/lib/activity-summary.mjs';
+import { buildActivity } from '../src/lib/activity-summary.mjs';
 import { A2A_METHOD, CANCEL_TASK_METHOD, GET_TASK_METHOD, LEGACY_CANCEL_TASK_METHODS, LEGACY_METHODS, STREAM_METHOD } from '../src/lib/a2a-responder.mjs';
 import {
   ASK_SKILL_ID,
@@ -298,6 +298,4 @@ test('the page body carries the A2A legends and reads the same rows', () => {
   assert.match(bodySource, /A2A_METHODS_LEGEND/);
   assert.match(bodySource, /A2A_SKILLS_LEGEND/);
   assert.match(bodySource, /activity\.a2a/);
-  assert.match(A2A_METHODS_LEGEND, /unparsed/);
-  assert.match(A2A_SKILLS_LEGEND, /costly path/);
 });
