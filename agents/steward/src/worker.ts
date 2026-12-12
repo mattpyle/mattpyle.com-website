@@ -17,8 +17,12 @@ import { log } from './lib/logger.js';
 import { currentValeProblem } from './lib/vale-check.js';
 import { VALE_VERSION } from '../scripts/vale-pin.mjs';
 import { installTemporalRuntime, sdkMetricsState } from './lib/temporal-logger.js';
+import { logProcessEnds } from './lib/process-log.js';
+import { retriedAttemptLog } from './lib/retry-log.js';
 
 const workflowsPath = fileURLToPath(new URL('./workflows/index.ts', import.meta.url));
+
+logProcessEnds();
 
 process.on('unhandledRejection', (reason) => {
   log.error({ reason }, 'unhandled rejection — logged, not fatal (see worker.ts)');
@@ -46,7 +50,8 @@ async function main() {
   installTemporalRuntime('local');
   const connection = await NativeConnection.connect(temporalConnectionOptions());
 
-  const common = { connection, namespace: NAMESPACE, workflowsPath, activities };
+  const interceptors = { activity: [retriedAttemptLog()] };
+  const common = { connection, namespace: NAMESPACE, workflowsPath, activities, interceptors };
 
   const workers = await Promise.all(LOCAL_WORKER_QUEUES.map((taskQueue) => Worker.create({ ...common, taskQueue })));
 

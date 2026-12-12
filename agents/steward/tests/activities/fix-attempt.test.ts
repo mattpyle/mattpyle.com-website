@@ -142,6 +142,9 @@ function deps(script: Scripted = {}, env: NodeJS.ProcessEnv = { [FIX_KEY_ENV]: T
       reading += 1;
       return { current: 1_000_000 * reading, anon: 600_000 * reading, file: 400_000 * reading, shmem: 100_000 * reading };
     },
+    async oomKills() {
+      return reading;
+    },
   };
   return { deps: d, calls, claudeRuns, agentRunning };
 }
@@ -227,6 +230,10 @@ test('Work runs as fixer, writes the commit and its branch as the App, opens no 
   const parts = new Set(beats.map((beat) => (beat as { part: string }).part));
   for (const part of ['prepare', 'agent', 'checks', 'refusals', 'commit']) assert.ok(parts.has(part), `a heartbeat named ${part}`);
   assert.ok(!JSON.stringify(beats).includes(TOKEN), 'no heartbeat holds the key');
+  const readings = beats as Array<{ memoryBytes: number; oomKill: number }>;
+  assert.deepEqual([readings[0].memoryBytes, readings[0].oomKill], [1_000_000, 1]);
+  const last = readings.at(-1);
+  assert.ok(last && last.memoryBytes > 1_000_000 && last.oomKill > 1, 'a later heartbeat holds a later reading');
 });
 
 test('every bound of a part ends before Work\'s 60-minute start-to-close timeout', () => {

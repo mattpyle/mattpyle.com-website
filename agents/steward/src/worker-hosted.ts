@@ -46,6 +46,10 @@ import {
   trackActivityExecution,
 } from './lib/recycle-policy.js';
 import { describeWorkerFailure, runWorkers } from './lib/worker-run.js';
+import { logProcessEnds, readOomKillCount } from './lib/process-log.js';
+import { retriedAttemptLog } from './lib/retry-log.js';
+
+logProcessEnds();
 
 process.on('unhandledRejection', (reason) => {
   log.error({ reason }, 'unhandled rejection — logged, not fatal (see worker.ts)');
@@ -187,7 +191,10 @@ async function main() {
       maxConcurrentActivityTaskExecutions: entry.maxConcurrentActivityTaskExecutions,
       shutdownGraceTime: '20 seconds',
       shutdownForceTime: '40 seconds',
-      interceptors: { activity: [trackActivityExecution(tracker), ...(longRetry ? [longRetry] : [])] },
+      ...(entry.maxHeartbeatThrottleInterval ? { maxHeartbeatThrottleInterval: entry.maxHeartbeatThrottleInterval } : {}),
+      interceptors: {
+        activity: [trackActivityExecution(tracker), ...(longRetry ? [longRetry] : []), retriedAttemptLog()],
+      },
     });
   };
 
@@ -228,6 +235,7 @@ async function main() {
     activityConcurrency: audit.maxConcurrentActivityTaskExecutions,
     fastActivityConcurrency: fast.maxConcurrentActivityTaskExecutions,
     sdkMetrics: sdkMetricsState(process.env),
+    oomKill: await readOomKillCount(),
     workflowBundle: describeBundle(hostedBundle),
     readiness: {
       port: listener.port ?? 'none',

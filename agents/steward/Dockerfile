@@ -196,4 +196,4 @@ ENV STEWARD_WORKFLOW_BUNDLES=prebuilt
 # command, and `tests/lib/dockerfile-start.test.ts` holds its shape.
 WORKDIR /app/agents/steward
 ENTRYPOINT ["dumb-init", "--single-child", "--"]
-CMD ["node", "--import", "tsx", "src/worker-hosted.ts"]
+CMD ["node", "--report-on-fatalerror", "--report-compact", "--report-filename=stderr", "--report-exclude-env", "--report-exclude-network", "--import", "tsx", "src/worker-hosted.ts"]
