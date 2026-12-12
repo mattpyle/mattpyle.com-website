@@ -5,7 +5,7 @@ one realistic task and one entry route into temporal.io — plain HTML pages, `l
 point, or `llms.txt` plus the linked markdown — and a fetch tool that enforces that route. Each run
 records the answer, the agent's event stream, and every request it made, so the routes can be
 compared on outcomes rather than on whether a file exists. The agent runs as a Temporal workflow via
-[temporal-agent-harness](https://github.com/temporal-community/temporal-agent-harness), so a run is
+[temporal-agent-kit](https://github.com/temporal-community/temporal-agent-kit), so a run is
 durable and its whole history is inspectable after the fact.
 
 ## The three routes
@@ -24,11 +24,12 @@ across routes — the entry URL is configuration, not part of the prompt.
 ## Setup
 
 1. Install [uv](https://docs.astral.sh/uv/) and the [Temporal CLI](https://docs.temporal.io/cli).
-2. Install dependencies:
+2. Install dependencies. `temporal-agent-kit` and the other packages come from PyPI, at the
+   versions in `uv.lock`:
 
    ```powershell
    cd agents\benchmark
-   uv sync
+   uv sync --locked
    ```
 
 3. Copy `.env.example` to `.env.local` and set the key for your model's provider:
@@ -71,14 +72,18 @@ across routes — the entry URL is configuration, not part of the prompt.
    | File | What it holds |
    |---|---|
    | `task-<n>-answer.md` | The agent's final answer. |
-   | `task-<n>-events.jsonl` | The harness AgentEvent stream for the turn, one event per line. |
+   | `task-<n>-events.jsonl` | The Agent Kit event stream for the turn, one event per line. The reply is the `message_handler_end` event; runs recorded before the move to Agent Kit call it `reply`. |
    | `task-<n>-fetches.jsonl` | Every request the agent attempted: URL, status, bytes, served or refused, and the refusal reason. |
    | `task-<n>-run.json` | The run's mechanics: model, budgets, wall time, token totals, fetch counts. |
 
-   A run ends by signalling the agent workflow to close, the harness's own ending, so a finished
+   A run ends by signalling the agent workflow to close, Agent Kit's own ending, so a finished
    run shows Completed in the Temporal UI. If the close has not landed 30 seconds later the run
    terminates the workflow instead; `run.json` records which of the two happened in
    `workflow_ending`.
+
+   Each run has its own task queue, `benchmark-agent-<run id>`, so a run that was cut short is
+   never picked up by the next one. The workflow also carries an execution timeout: the turn
+   timeout, the close wait and a minute's margin.
 
 Useful flags: `--model`, `--max-fetches`, `--max-bytes`, `--wall-seconds`, `--token-budget`,
 `--model-activity-seconds`, `--thinking`, `--address`, `--namespace`, `--temporal-api-key`,
@@ -217,12 +222,12 @@ comment.
 
 | File | Role |
 |---|---|
-| `benchmark/fetch.py` | The condition-enforcing fetch tool: allowlist, route rules, budgets, JSONL log. Imports nothing from the harness. |
-| `benchmark/routes.py` | The three routes and the shared budgets. Also harness-free. |
+| `benchmark/fetch.py` | The condition-enforcing fetch tool: allowlist, route rules, budgets, JSONL log. Imports nothing from Agent Kit. |
+| `benchmark/routes.py` | The three routes and the shared budgets. Also free of Agent Kit. |
 | `benchmark/task_pack.py` | Reads one task's prompt out of the frozen pack at run time. Reads the prompt only, never the marking sheet. |
 | `benchmark/runtime.py` | The run's settings, read from the environment, and the agent's standing instructions. |
-| `benchmark/tools.py` | The harness adapter — the one file that knows about both the fetch tool and the harness. |
-| `benchmark/workflow.py` | The agent workflow, driven by Pydantic AI through the harness. |
+| `benchmark/tools.py` | The Agent Kit adapter — the one file that knows about both the fetch tool and Agent Kit. |
+| `benchmark/workflow.py` | The agent workflow, driven by Pydantic AI through Agent Kit. |
 | `benchmark/cli.py` | One run: hosts a worker, starts the workflow, streams the turn to disk, writes the artifacts. |
 | `benchmark/envfile.py` | Reads `.env.local` at CLI start, never over a variable the shell already set. |
 | `benchmark/marking_sheet.py` | Reads the machine-readable marking sheet, and refuses one it cannot mark from. |
@@ -231,14 +236,18 @@ comment.
 | `benchmark/mark_cli.py` | Marking: both passes, `marking.json`, the calibration table, the cost line. |
 | `benchmark/batch_cli.py` | The batch: the plan, the manifest, resume, and one subprocess per cell. |
 
-`fetch.py` is deliberately independent of the harness so the rules survive a change of rig: if the
-harness is replaced by a plain agent loop, this file moves across unchanged and only `tools.py` is
-rewritten. Its tests run with no harness, no model, and no network:
+`fetch.py` is deliberately independent of Agent Kit so the rules survive a change of rig: if Agent
+Kit is replaced by a plain agent loop, this file moves across unchanged and only `tools.py` is
+rewritten. Its tests run with no Agent Kit, no model, and no network. Run all the tests with:
 
 ```powershell
 cd agents\benchmark
-uv run pytest
+uv run --locked pytest
 ```
+
+The workflow tests in `tests/test_workflow.py` run the CLI with a scripted model against a local
+Temporal dev server. The first run downloads that server, pinned in the test file, into
+`~/.cache/mattpyle-benchmark/`. They need no API key and make no model call.
 
 CI runs them in the `Benchmark tests` job of `ci.yml`, after `uv sync --locked`, on every pull request that changes this folder.
 
