@@ -640,6 +640,29 @@ test('a proof fix attempt from before the base check replays straight to Work', 
   );
 });
 
+const threeCheckFixtures = ['fix-attempt-base-check.bin', 'finding-child-attempt-preview.bin'];
+
+for (const file of threeCheckFixtures) {
+  test(`${file} replays when each Work result in it holds the three checks of a change under agents/steward/`, { timeout: 120_000 }, async () => {
+    const history = proto.temporal.api.history.v1.History.decode(await fs.readFile(fileURLToPath(new URL(`../fixtures/histories/${file}`, import.meta.url))));
+    const checks = ['npm test', 'npm run check', 'npm run check:steward'].map((command) => ({ command, exitCode: 0, durationMs: 1, timedOut: false }));
+    let rewritten = 0;
+    for (const event of history.events ?? []) {
+      const completed = event.activityTaskCompletedEventAttributes ?? event.childWorkflowExecutionCompletedEventAttributes;
+      const payload = completed?.result?.payloads?.[0];
+      if (!payload?.data) continue;
+      const result = JSON.parse(Buffer.from(payload.data).toString('utf8'));
+      const work = result?.work ?? result;
+      if (!Array.isArray(work?.checks) || !work.outcome) continue;
+      work.checks = checks;
+      payload.data = Buffer.from(JSON.stringify(result));
+      rewritten += 1;
+    }
+    assert.ok(rewritten > 0, `${file} records a Work result`);
+    await Worker.runReplayHistory({ workflowBundle: await workflowBundle() }, history, fixtureWorkflowId(file));
+  });
+}
+
 const fixLockReplays = [
   { file: 'fix-attempt-recut-before-pr.bin', what: 'a fix attempt that cut again before any pull request replays its second base check and Work' },
   { file: 'fix-dispatch-widen.bin', what: 'a dispatcher whose holder widened its slot holds a later waiter until the release' },

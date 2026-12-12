@@ -63,6 +63,8 @@ export const FIX_CHECKS: ReadonlyArray<{ command: string; args: string[] }> = [
   { command: 'npm', args: ['run', 'check'] },
 ];
 
+export const STEWARD_CHECK = { command: 'npm', args: ['run', 'check:steward'] };
+
 export const WORK_FAULT_TYPES = ['KeyMissing', 'KeyRejected', 'SudoRefused', 'ChangesUnreadable'] as const;
 
 export interface FixWorkInput {
@@ -505,7 +507,8 @@ export async function work(input: FixWorkInput, deps: FixWorkDeps): Promise<FixW
     const changes = parsePorcelainZ(status.stdout);
     if (changes.length === 0) return await finish({ kind: 'no-change', finalMessage });
 
-    for (const check of FIX_CHECKS) {
+    const reachesSteward = changes.some((change) => change.path.startsWith('agents/steward/'));
+    for (const check of reachesSteward ? [...FIX_CHECKS, STEWARD_CHECK] : FIX_CHECKS) {
       const command = [check.command, ...check.args].join(' ');
       if (meter.part === 'checks') at(command);
       else enter('checks', command);
