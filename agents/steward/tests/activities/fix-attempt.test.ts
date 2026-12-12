@@ -1,8 +1,11 @@
-import { test, afterEach } from 'node:test';
+import { test, afterEach, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { ApplicationFailure, CancelledFailure } from '@temporalio/activity';
 import { ActivityCancellationDetails } from '@temporalio/common';
 import { MockActivityEnvironment } from '@temporalio/testing';
+import { msToNumber as ms } from '@temporalio/common/lib/time';
+import { FIX_WORK_OPTIONS } from '../../src/workflows/fix-attempt.js';
+import { KILL_SETTLE_MS } from '../../src/lib/proc.js';
 import { installFakeGitHub, type FakeGitHub } from '../helpers/fake-github.js';
 import { DEFECT_FINDING, DEFECT_KEY } from '../helpers/finding-fixtures.js';
 import { initialClaudeRunState } from '../../src/lib/fixer.js';
@@ -13,7 +16,10 @@ import {
   BASE_CHECK_NAME,
   BASE_NOT_KNOWN,
   BASE_RED,
+  DEADLINE_RESERVE_MS,
+  KILL_ALL_TIMEOUT_MS,
   PART_BOUNDS_MS,
+  WORK_DEADLINE,
   cleanUpFixer,
   fixBaseCheck,
   fixPublish,
@@ -36,6 +42,7 @@ const BRANCH = fixAttemptBranch(WORKFLOW_ID);
 const CHANGED_PATH = 'src/pages/changelog/[slug].astro';
 const CHANGED_TEXT = 'const fixed = true;\n';
 const MODEL = 'claude-fix-test';
+const START_TO_CLOSE_MS = ms(FIX_WORK_OPTIONS.startToCloseTimeout);
 const TOKEN = ['stand', 'in', 'model', 'key', 'value'].join('-');
 const CLEANUP_LAST = `rm -rf ${FIX_WORKDIR}`;
 const KILL_ALL = "node -e try { process.kill(-1, 'SIGKILL') } catch {}";
@@ -150,7 +157,7 @@ function deps(script: Scripted = {}, env: NodeJS.ProcessEnv = { [FIX_KEY_ENV]: T
 }
 
 function mock(): { env: MockActivityEnvironment; beats: unknown[] } {
-  const env = new MockActivityEnvironment();
+  const env = new MockActivityEnvironment({ startToCloseTimeoutMs: START_TO_CLOSE_MS });
   const beats: unknown[] = [];
   env.on('heartbeat', (details: unknown) => beats.push(details));
   return { env, beats };
@@ -800,5 +807,150 @@ test('a model run the runner kills is followed by the kill of every fixer proces
   const before = calls.length;
   await claudeRuns[0].onKill?.();
   assert.deepEqual(calls.slice(before), [KILL_ALL]);
+});
+
+const WORST_SETTLE_MS = KILL_ALL_TIMEOUT_MS + 2 * KILL_SETTLE_MS;
+
+const after = (delay: number) => new Promise<void>((resolve) => setTimeout(resolve, delay));
+
+function hanging(agentMs: number = PART_BOUNDS_MS.agent - 1) {
+  const calls: string[] = [];
+  const commandsAt: number[] = [];
+  const stoppedByDeadline: string[] = [];
+  const hung = deps();
+  const quick = hung.deps.fixer;
+
+  const take = (workMs: number, signal: AbortSignal, settleMs: number) =>
+    new Promise<boolean>((resolve) => {
+      const killed = () => void after(settleMs).then(() => resolve(true));
+      if (signal.aborted) return killed();
+      const done = setTimeout(() => {
+        signal.removeEventListener('abort', onAbort);
+        resolve(false);
+      }, workMs);
+      const onAbort = () => {
+        clearTimeout(done);
+        killed();
+      };
+      signal.addEventListener('abort', onAbort, { once: true });
+    });
+
+  hung.deps.fixer = async (command, args, opts) => {
+    const line = [command, ...args].join(' ');
+    calls.push(line);
+    commandsAt.push(Date.now());
+    if (line === KILL_ALL || line === CLEANUP_LAST) {
+      await after(opts.timeoutMs + WORST_SETTLE_MS);
+      return { exitCode: -1, stdout: '', output: '', timedOut: true };
+    }
+    if (await take(opts.timeoutMs - 1, opts.signal, WORST_SETTLE_MS)) {
+      stoppedByDeadline.push(line);
+      return { exitCode: -1, stdout: '', output: '', timedOut: false };
+    }
+    return quick(command, args, opts);
+  };
+  const claude = hung.deps.claude;
+  hung.deps.claude = async (options) => {
+    const answer = await claude(options);
+    if (!(await take(agentMs, options.signal, 0))) return answer;
+    stoppedByDeadline.push('claude');
+    await options.onKill?.();
+    await after(KILL_SETTLE_MS);
+    return { ...answer, exitCode: -1, cancelled: true };
+  };
+  return { deps: hung.deps, calls, commandsAt, stoppedByDeadline };
+}
+
+async function drive(t: TestContext, running: Promise<unknown>, onStep?: () => void): Promise<{ error: unknown; tookMs: number }> {
+  const began = Date.now();
+  let settled = false;
+  let error: unknown;
+  void running.then(
+    () => (settled = true),
+    (err: unknown) => {
+      settled = true;
+      error = err;
+    },
+  );
+  while (!settled && Date.now() - began < 3 * START_TO_CLOSE_MS) {
+    for (let turn = 0; turn < 5; turn += 1) await new Promise((resolve) => setImmediate(resolve));
+    if (settled) break;
+    onStep?.();
+    t.mock.timers.tick(1_000);
+  }
+  assert.ok(settled, 'the work never ended');
+  return { error, tookMs: Date.now() - began };
+}
+
+const HANGS: ReadonlyArray<[string, number, RegExp, string]> = [
+  ['the model run', PART_BOUNDS_MS.agent - 1, /in the agent part at "claude -p: /, 'claude'],
+  ['the checks', 60_000, /in the checks part at "npm run check"/, 'npm run check'],
+];
+
+for (const [where, agentMs, names, running] of HANGS) {
+  test(`every command takes its bound and the deadline falls in ${where}: the work and its cleanup end before the timeout`, { timeout: 60_000 }, async (t) => {
+    const { fake: github_ } = github();
+    t.mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'], now: 0 });
+    const { deps: d, calls, commandsAt, stoppedByDeadline } = hanging(agentMs);
+    const { env, beats } = mock();
+    let lastBeats = 0;
+    let longestQuiet = 0;
+    let quiet = 0;
+    const { error, tookMs } = await drive(t, env.run(() => work(INPUT, d)), () => {
+      quiet = beats.length > lastBeats ? 0 : quiet + 1;
+      lastBeats = beats.length;
+      longestQuiet = Math.max(longestQuiet, quiet);
+    });
+    assert.ok(error instanceof ApplicationFailure, `expected an ApplicationFailure, got ${String(error)}`);
+    assert.equal(error.type, WORK_DEADLINE);
+    assert.equal(error.nonRetryable, true, 'a retry would repeat the model spend');
+    assert.match(error.message, names);
+    assert.deepEqual(stoppedByDeadline, [running], 'the part in flight was stopped at the deadline, not at its own bound');
+    assert.match(error.message, /55 of its 60 minutes/);
+    assert.ok(tookMs < START_TO_CLOSE_MS, `the attempt took ${tookMs} ms of ${START_TO_CLOSE_MS}`);
+    assert.deepEqual(calls.slice(-2), [KILL_ALL, CLEANUP_LAST], 'the cleanup ran');
+    const cleanupTookMs = Date.now() - commandsAt[commandsAt.length - 2];
+    assert.ok(cleanupTookMs + WORST_SETTLE_MS < DEADLINE_RESERVE_MS, `the reserve must cover the kill and a cleanup of ${cleanupTookMs} ms`);
+    assert.ok(longestQuiet <= 5, `the heartbeat went quiet for ${longestQuiet} s, cleanup included`);
+    assert.equal(github_.branches.has(BRANCH), false);
+  });
+}
+
+test('a commit that hangs is abandoned at the deadline and no branch is written', { timeout: 60_000 }, async (t) => {
+  const { fake: github_ } = github();
+  const inner = globalThis.fetch;
+  globalThis.fetch = (async (input: any, init?: RequestInit) => {
+    const url = new URL(typeof input === 'string' ? input : input.url);
+    if (url.pathname.endsWith('/git/blobs')) return new Promise<Response>(() => {});
+    return inner(input, init);
+  }) as typeof fetch;
+  t.after(() => {
+    globalThis.fetch = inner;
+  });
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'], now: 0 });
+  const { deps: d, calls } = deps();
+  const { error, tookMs } = await drive(t, mock().env.run(() => work(INPUT, d)));
+  assert.ok(error instanceof ApplicationFailure, `expected an ApplicationFailure, got ${String(error)}`);
+  assert.equal(error.type, WORK_DEADLINE);
+  assert.match(error.message, /in the commit part at "committing through the API"/);
+  assert.ok(tookMs < START_TO_CLOSE_MS);
+  assert.deepEqual(calls.slice(-2), [KILL_ALL, CLEANUP_LAST]);
+  assert.equal(github_.branches.has(BRANCH), false);
+});
+
+test('a cancel wins over the deadline when both have fired', { timeout: 60_000 }, async (t) => {
+  github();
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'], now: 0 });
+  const { deps: d } = hanging();
+  const { env } = mock();
+  const cancelAt = START_TO_CLOSE_MS - DEADLINE_RESERVE_MS - 10_000;
+  let cancelled = false;
+  const { error } = await drive(t, env.run(() => work(INPUT, d)), () => {
+    if (!cancelled && Date.now() >= cancelAt) {
+      cancelled = true;
+      env.cancel();
+    }
+  });
+  assert.ok(error instanceof CancelledFailure, `expected a CancelledFailure, got ${String(error)}`);
 });
 

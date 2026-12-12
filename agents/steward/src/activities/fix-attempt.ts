@@ -54,6 +54,9 @@ export const PART_BOUNDS_MS = {
 } as const;
 export const AGENT_STALL_MS = 10 * 60_000;
 const SHORT_TIMEOUT_MS = 2 * 60_000;
+export const REMOVE_TIMEOUT_MS = 60_000;
+export const DEADLINE_RESERVE_MS = 5 * 60_000;
+export const WORK_DEADLINE = 'WorkDeadline';
 
 export const FIX_CHECKS: ReadonlyArray<{ command: string; args: string[] }> = [
   { command: 'npm', args: ['test'] },
@@ -126,7 +129,7 @@ export interface FixWorkDeps {
   now(): number;
 }
 
-const KILL_ALL_TIMEOUT_MS = 30_000;
+export const KILL_ALL_TIMEOUT_MS = 30_000;
 const KILL_ALL_SCRIPT = "try { process.kill(-1, 'SIGKILL') } catch {}";
 
 async function killFixerProcesses(): Promise<void> {
@@ -284,6 +287,7 @@ export async function work(input: FixWorkInput, deps: FixWorkDeps): Promise<FixW
   const ctx = Context.current();
   const signal = ctx.cancellationSignal;
   const started = deps.now();
+  const limitMs = ctx.info.startToCloseTimeoutMs;
   const branch = fixAttemptBranch(input.workflowId);
   const meter = new PartMeter(deps.now);
   const looks = new LookWatcher(deps.now);
@@ -296,6 +300,29 @@ export async function work(input: FixWorkInput, deps: FixWorkDeps): Promise<FixW
   let agentEnvNames: string[] = [];
 
   let step = 'starting';
+  const deadline = new AbortController();
+  const halting = AbortSignal.any([signal, deadline.signal]);
+  let overrun: ApplicationFailure | null = null;
+  const deadlineTimer = setTimeout(() => {
+    const minutes = (ms: number) => Math.round(ms / 60_000);
+    overrun = ApplicationFailure.create({
+      type: WORK_DEADLINE,
+      message: `fixWork stopped at its deadline, ${minutes(limitMs - DEADLINE_RESERVE_MS)} of its ${minutes(limitMs)} minutes, in the ${meter.part} part at "${step}".`,
+      nonRetryable: true,
+    });
+    deadline.abort();
+  }, limitMs - DEADLINE_RESERVE_MS);
+  const halt = () => {
+    if (signal.aborted) throw stopped(signal);
+    if (overrun) throw overrun;
+  };
+  const unlessHalted = <T>(pending: Promise<T>): Promise<T> =>
+    Promise.race([
+      pending,
+      new Promise<never>((_, reject) => {
+        halting.addEventListener('abort', () => reject(new Error('halted')), { once: true });
+      }),
+    ]);
   const beat = () => ctx.heartbeat({ part: meter.part, step, memoryBytes: memory?.current ?? null, oomKill });
   const readOomKills = () =>
     void deps.oomKills().then(
@@ -328,12 +355,15 @@ export async function work(input: FixWorkInput, deps: FixWorkDeps): Promise<FixW
     step = name;
     beat();
   };
-  const asFixer = (command: string, args: string[], opts: { cwd?: string; timeoutMs?: number } = {}) =>
-    deps.fixer(command, args, { cwd: opts.cwd, signal, timeoutMs: opts.timeoutMs ?? SHORT_TIMEOUT_MS });
+  const asFixer = async (command: string, args: string[], opts: { cwd?: string; timeoutMs?: number } = {}) => {
+    halt();
+    const res = await deps.fixer(command, args, { cwd: opts.cwd, signal: halting, timeoutMs: opts.timeoutMs ?? SHORT_TIMEOUT_MS });
+    halt();
+    return res;
+  };
   const tail = (output: string) => checkOutputTail(output, deps.env, redactFixSecrets);
   const prepareStep = async (what: string, type: string, res: Promise<ShellResult>): Promise<void> => {
     const done = await res;
-    if (signal.aborted) throw stopped(signal);
     if (done.exitCode !== 0) {
       throw retry(type, `${what} failed as fixer (exit ${done.exitCode}${done.timedOut ? ', timed out' : ''}):\n${tail(done.output)}`);
     }
@@ -416,6 +446,7 @@ export async function work(input: FixWorkInput, deps: FixWorkDeps): Promise<FixW
     at('astro sync');
     await prepareStep('npx astro sync', 'InstallFailed', asFixer('npx', ['astro', 'sync'], { cwd: dir, timeoutMs: PART_BOUNDS_MS.sync }));
     await sample();
+    halt();
 
     enter('agent', 'claude -p: starting');
     const agentEnv = fixerSudoEnv(deps.env, { key: true });
@@ -430,7 +461,7 @@ export async function work(input: FixWorkInput, deps: FixWorkDeps): Promise<FixW
       ),
       cwd: '/',
       env: agentEnv,
-      signal,
+      signal: halting,
       timeoutMs: PART_BOUNDS_MS.agent,
       stallMs: AGENT_STALL_MS,
       onKill: () => stopFixerProcesses(deps.fixer),
@@ -439,8 +470,10 @@ export async function work(input: FixWorkInput, deps: FixWorkDeps): Promise<FixW
         step = `claude -p: ${redactFixSecrets(activity, deps.env)}`;
       },
     });
-    at('stopping what the agent started');
-    await stopFixerProcesses(deps.fixer);
+    if (!overrun) {
+      at('stopping what the agent started');
+      await stopFixerProcesses(deps.fixer);
+    }
     const finalMessage = run.state.finalMessage ? tail(run.state.finalMessage).slice(0, FINAL_MESSAGE_MAX) : null;
     claude = {
       exitCode: run.exitCode,
@@ -451,7 +484,8 @@ export async function work(input: FixWorkInput, deps: FixWorkDeps): Promise<FixW
       finalMessage,
     };
     log.info({ activity: 'fixWork', key: input.key, ...claude, finalMessage: undefined, stalled: run.stalled, looks: looks.runs() }, 'fix work: claude -p exited');
-    if (run.cancelled || signal.aborted) throw stopped(signal);
+    halt();
+    if (run.cancelled) throw stopped(signal);
     await sample();
     const ending = classifyAgentExit({
       exitCode: run.exitCode,
@@ -467,7 +501,6 @@ export async function work(input: FixWorkInput, deps: FixWorkDeps): Promise<FixW
 
     at('reading the changes');
     const status = await asFixer('git', ['status', '--porcelain=v1', '-z', '--untracked-files=all'], { cwd: dir });
-    if (signal.aborted) throw stopped(signal);
     if (status.exitCode !== 0) throw fault('ChangesUnreadable', `git status failed as fixer (exit ${status.exitCode}):\n${tail(status.output)}`);
     const changes = parsePorcelainZ(status.stdout);
     if (changes.length === 0) return await finish({ kind: 'no-change', finalMessage });
@@ -478,7 +511,6 @@ export async function work(input: FixWorkInput, deps: FixWorkDeps): Promise<FixW
       else enter('checks', command);
       const began = deps.now();
       const res = await asFixer(check.command, check.args, { cwd: dir, timeoutMs: PART_BOUNDS_MS.check });
-      if (signal.aborted) throw stopped(signal);
       checks.push({ command, exitCode: res.exitCode, durationMs: deps.now() - began, timedOut: res.timedOut });
       await sample();
       if ((res.exitCode === -1 || res.exitCode === 137) && !res.timedOut) {
@@ -495,10 +527,8 @@ export async function work(input: FixWorkInput, deps: FixWorkDeps): Promise<FixW
     const files: Array<{ path: string; text: string }> = [];
     for (const change of changes) {
       const link = await asFixer('test', ['-L', change.path], { cwd: dir });
-      if (signal.aborted) throw stopped(signal);
       if (link.exitCode === 0) return await finish({ kind: 'refused', reason: `${change.path} is a symbolic link` });
       const read = await asFixer('cat', ['--', change.path], { cwd: dir });
-      if (signal.aborted) throw stopped(signal);
       if (read.exitCode !== 0) throw fault('ChangesUnreadable', `reading ${change.path} failed as fixer (exit ${read.exitCode}):\n${tail(read.output)}`);
       if (read.stdout.includes('\0')) return await finish({ kind: 'refused', reason: `${change.path} is binary` });
       if (read.stdout.includes(key) || change.path.includes(key)) {
@@ -515,25 +545,28 @@ export async function work(input: FixWorkInput, deps: FixWorkDeps): Promise<FixW
       return await finish({ kind: 'base-moved', base: baseSha, head: place.head, overlap: place.overlap, reason: place.why, finalMessage });
     }
     at('committing through the API');
-    if (signal.aborted) throw stopped(signal);
-    const commitSha = await commitFiles({
-      parent: place.parent,
-      message: fixCommitMessage({ title, key: input.key, workflowId: input.workflowId }),
-      files,
-    });
+    halt();
+    const commitSha = await unlessHalted(
+      commitFiles({
+        parent: place.parent,
+        message: fixCommitMessage({ title, key: input.key, workflowId: input.workflowId }),
+        files,
+      }),
+    );
     at('writing the branch');
-    if (signal.aborted) throw stopped(signal);
+    halt();
     await resetBranch(branch, commitSha);
     return await finish({ kind: 'branch', branch, commitSha, files: paths, reused: false, pr: pr(paths, finalMessage), parent: place.parent });
   } catch (err) {
-    if (signal.aborted) throw stopped(signal);
+    halt();
     throw err;
   } finally {
-    clearInterval(pump);
+    clearTimeout(deadlineTimer);
     if (sudoWorks) {
       step = 'cleaning up';
       await cleanUp(deps.fixer).catch(() => {});
     }
+    clearInterval(pump);
   }
 }
 
@@ -553,11 +586,11 @@ async function placeCommit(baseSha: string, changed: string[], recutOnOverlap: b
 
 async function cleanUp(fixer: FixWorkDeps['fixer']): Promise<void> {
   await stopFixerProcesses(fixer);
-  await fixer('rm', ['-rf', FIX_WORKDIR], { signal: new AbortController().signal, timeoutMs: SHORT_TIMEOUT_MS });
+  await fixer('rm', ['-rf', FIX_WORKDIR], { signal: new AbortController().signal, timeoutMs: REMOVE_TIMEOUT_MS });
 }
 
 export async function stopFixerProcesses(fixer: FixWorkDeps['fixer']): Promise<void> {
-  await fixer('node', ['-e', KILL_ALL_SCRIPT], { signal: new AbortController().signal, timeoutMs: SHORT_TIMEOUT_MS });
+  await fixer('node', ['-e', KILL_ALL_SCRIPT], { signal: new AbortController().signal, timeoutMs: KILL_ALL_TIMEOUT_MS });
 }
 
 export async function cleanUpFixer(fixer: FixWorkDeps['fixer'] = runAsFixer): Promise<'cleaned' | 'no fixer user'> {

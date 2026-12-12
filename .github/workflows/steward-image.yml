@@ -8,8 +8,7 @@ name: Steward worker image build
 # manifests it copies for `npm ci`, the workflow bundle scripts, and this file.
 # It also holds the worker's stop path, which the drain check exercises: the
 # entry point, the readiness listener, the Temporal runtime, the worker run, and
-# the drain check's own scripts. And it holds how the worker ends a `fixer`
-# command, which needs the image's `sudo` and second user to exercise.
+# the drain check's own scripts.
 # Other source under agents/steward/ can break the build, which bundles the
 # workflows, but does not trigger this job: `tests/lib/workflow-bundle-files.test.ts`
 # in the Steward suite runs the same bundle build on a source change.
