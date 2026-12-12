@@ -4,7 +4,7 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { findPattern, findRefusal, stripMarkup, labelRefusal, parseArgs, pathRefusal, readableHtml, slugFor } from '../../scripts/look.mjs';
+import { findPattern, findRefusal, stripMarkup, labelRefusal, parseArgs, pathRefusal, readableHtml, slugFor, takePicture } from '../../scripts/look.mjs';
 
 const root = fileURLToPath(new URL('../..', import.meta.url));
 const lookFolders = () => (existsSync(join(root, '.look')) ? readdirSync(join(root, '.look')) : []);
@@ -70,7 +70,7 @@ test('a refused path, a stray --find and an unknown option are reported and the 
   ]);
   assert.equal(parsed.refusals.length, 4);
   assert.match(parsed.refusals[0], /needs a path before it/);
-  assert.match(parsed.refusals[1], /^https:\/\/evil\.example: refused/);
+  assert.match(parsed.refusals[1], /^"https:\/\/evil\.example": refused/);
   assert.match(parsed.refusals[2], /one --find per path/);
   assert.match(parsed.refusals[3], /^--eval: refused/);
 });
@@ -200,8 +200,62 @@ test('a run whose every path is refused exits non-zero and leaves no .look folde
   const before = lookFolders();
   const run = spawnSync(process.execPath, [join(root, 'scripts/look.mjs'), 'C:/Program Files/Git/about/'], { cwd: root, encoding: 'utf8' });
   assert.equal(run.status, 1, run.stdout + run.stderr);
-  assert.ok(run.stdout.includes('C:/Program Files/Git/about/: refused, '), run.stdout);
+  assert.ok(run.stdout.includes('"C:/Program Files/Git/about/": refused, '), run.stdout);
   assert.match(run.stdout, /MSYS_NO_PATHCONV=1/);
   assert.match(run.stdout, /every path was refused/);
   assert.deepEqual(lookFolders(), before);
 });
+
+const RUNNER_CHROME = '/usr/bin/google-chrome-stable';
+
+async function launchBrowser(t) {
+  const { chromium } = await import('@playwright/test');
+  const path = process.env.CHROME_PATH || (process.env.CI ? RUNNER_CHROME : chromium.executablePath());
+  if (!existsSync(path)) {
+    assert.ok(!process.env.CI, `no browser at ${path}`);
+    t.skip(`no browser at ${path}`);
+    return null;
+  }
+  t.diagnostic(`browser: ${path}`);
+  return chromium.launch({ executablePath: path });
+}
+
+const ANIMATED = `
+  @keyframes slide { from { transform: translateX(300px); } to { transform: none; } }
+  @keyframes rise { from { transform: translateY(900px); } to { transform: none; } }
+  @keyframes blink { 0.001%, 100% { opacity: 0; } }
+  h1 { animation: slide 60s linear both; }
+  section { animation: rise 60s linear both; }
+  i { animation: blink 60s step-end infinite; }
+`;
+
+const ENDED = ANIMATED.replaceAll('60s linear', '1ms linear').replace('i { animation: blink 60s step-end infinite; }', '');
+
+const fixturePage = (style) => `<!doctype html><style>body { margin: 0; font: 20px sans-serif; } i { display: inline-block; width: 40px; height: 40px; background: #000; } div { height: 1500px; } ${style}</style><h1>Heading <i></i></h1><div></div><section><p>Aim here</p></section><div></div>`;
+
+async function pictureOf(browser, style, find, pause) {
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  try {
+    await page.setContent(fixturePage(style));
+    await page.waitForTimeout(pause);
+    const { picture } = await takePicture(page, { url: new URL('http://127.0.0.1/'), find, width: 390 });
+    return picture;
+  } finally {
+    await page.close();
+  }
+}
+
+for (const [name, find] of [['the top of an animating page', null], ['a --find inside an animating block', 'Aim here']]) {
+  test(`a picture of ${name} is the settled page, at any moment`, async (t) => {
+    const browser = await launchBrowser(t);
+    if (!browser) return;
+    try {
+      const settled = await pictureOf(browser, ENDED, find, 100);
+      for (const pause of [0, 250, 600]) {
+        assert.ok(settled.equals(await pictureOf(browser, ANIMATED, find, pause)), `the picture taken after ${pause} ms differs from the settled page`);
+      }
+    } finally {
+      await browser.close();
+    }
+  });
+}

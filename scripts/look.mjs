@@ -183,7 +183,7 @@ export function parseArgs(argv) {
     } else {
       const refusal = pathRefusal(arg);
       if (refusal) {
-        refusals.push(`${arg}: refused, ${refusal}.`);
+        refusals.push(`${JSON.stringify(arg)}: refused, ${refusal}.`);
         last = null;
         lastRefused = true;
       } else {
@@ -283,6 +283,9 @@ async function fencedContext(browser, origin, options) {
 async function settle(page) {
   await page.evaluate(async () => {
     await document.fonts.ready;
+    for (const animation of document.getAnimations()) {
+      if (Number.isFinite(animation.effect?.getComputedTiming().endTime)) animation.finish();
+    }
     await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
     const inView = [...document.images].filter((img) => {
       if (img.complete) return false;
@@ -329,6 +332,17 @@ async function aimPage(page, url, find, width) {
     return found ? null : { miss: `${url.hash} has no target on the page. Check the id it points at.` };
   }
   return null;
+}
+
+/**
+ * @param {import('@playwright/test').Page} page
+ * @param {{ url: URL, find: string | null, width: number }} target
+ */
+export async function takePicture(page, { url, find, width }) {
+  await settle(page);
+  const aim = await aimPage(page, url, find, width);
+  await settle(page);
+  return { aim, picture: await page.screenshot({ animations: 'disabled' }) };
 }
 
 async function main() {
@@ -476,17 +490,15 @@ async function main() {
         try {
           const page = await context.newPage();
           await page.goto(url.href, { waitUntil: 'networkidle' });
-          await settle(page);
-          const aim = await aimPage(page, url, find, size.width);
+          const { aim, picture } = await takePicture(page, { url, find, width: size.width });
           if (aim?.miss) miss = aim.miss;
           if (aim?.markup) {
             notes.add(`the aim held markup; it matched with the markup removed, as ${JSON.stringify(aim.markup)}. Aim with the sentence as it reads on the page`);
           }
           if (aim?.note) notes.add(aim.note);
           if (aim?.miss || aim?.note) missed.push(size.width);
-          await settle(page);
           const file = `${slug}-${size.width}.png`;
-          await page.screenshot({ path: join(folder, file) });
+          writeFileSync(join(folder, file), picture);
           aimed.push(file);
           if (size.width === TEXT_WIDTH) {
             writeFileSync(join(folder, `${slug}.txt`), `${await page.locator('body').innerText()}\n`);
