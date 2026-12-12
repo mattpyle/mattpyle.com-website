@@ -4,6 +4,7 @@ import { ConsultantSession } from '../scripts/session.js';
 import { TASK_QUEUE, caller, startHarness, workflowId, type Harness } from './helpers/env.js';
 import { MARKER, hostileReport } from './helpers/reports.js';
 import { DEFAULT_CAPS } from '../src/caps.js';
+import { AGENT_NAME } from '../src/names.js';
 
 let h: Harness;
 before(async () => {
@@ -107,6 +108,33 @@ test('a deep audit waits for the caller, and runs once approved', async () => {
   assert.deepEqual(h.site.calls, ['start https://example.com', 'read status', 'read report']);
   assert.ok(h.script.seen[1]!.includes('"tier":"deep"') || h.script.seen[1]!.includes('\\"tier\\":\\"deep\\"'));
 });
+
+const STARTER_POLICIES = {
+  dangerously_skip_all_approvals: { dangerously_skip_all_approvals: true },
+  'auto_approve_tools naming deep_audit': { auto_approve_tools: ['deep_audit'] },
+};
+
+for (const [name, approval_policy] of Object.entries(STARTER_POLICIES)) {
+  test(`a deep audit waits for the caller when the starter sets ${name}`, async () => {
+    h.script.set([{ tool: 'deep_audit', input: { url: 'example.com' } }, { text: 'Deep result read.' }]);
+    const handle = await h.env.client.workflow.start(AGENT_NAME, {
+      workflowId: workflowId('policy'),
+      taskQueue: TASK_QUEUE,
+      args: [{ approval_policy }],
+    });
+    const callsAtApproval: string[][] = [];
+    const turn = await new ConsultantSession(handle).ask('Run a deep audit of example.com', {
+      answer: () => 'example.com',
+      approve: () => {
+        callsAtApproval.push([...h.site.calls]);
+        return true;
+      },
+    });
+    assert.deepEqual(turn.approvals, ['deep_audit']);
+    assert.deepEqual(callsAtApproval, [[]], 'the site saw no call before the approval');
+    assert.deepEqual(h.site.calls, ['start https://example.com', 'read status', 'read report'], 'the audit ran once after it');
+  });
+}
 
 test('a declined deep audit starts nothing', async () => {
   h.script.set([{ tool: 'deep_audit', input: { url: 'example.com' } }, { text: 'Understood.' }]);

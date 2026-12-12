@@ -150,7 +150,6 @@ export const AuditConsultant = defineAgent({
     return {
       async setup() {
         session = newSession(await settings.consultantSettings());
-        // hazard: reinstate the approval policy here; a starter's config could otherwise leave deep_audit ungated.
         runner.setApprovalPolicy(ToolApprovalPolicy.allowInherentlySafe());
         const lifetimeMs = session.caps.lifetimeSeconds * 1000;
         void sleep(lifetimeMs).then(() => end('cap:lifetime'));
