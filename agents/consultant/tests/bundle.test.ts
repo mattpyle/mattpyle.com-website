@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { test } from 'node:test';
 import { bundleWorkflowCode } from '@temporalio/worker';
-import { AgentHarnessPlugin } from '@temporalio/agent-harness-worker';
-import { StrandsPlugin } from '@temporalio/agent-harness-worker/ai-sdks/strands-agents';
+import { AgentKitPlugin } from '@temporalio/agent-kit-worker';
+import { StrandsPlugin } from '@temporalio/agent-kit-worker/ai-sdks/strands-agents';
 import { bundlerOptions } from '../src/sdk-compat.js';
 import { workflowsPath } from '../src/worker.js';
 
@@ -15,7 +15,7 @@ test('the lockfile holds one @temporalio/workflow, at the version Steward pins',
   assert.deepEqual(paths, ['node_modules/@temporalio/workflow']);
   assert.equal(lock.packages[paths[0]!].version, steward.dependencies['@temporalio/workflow']);
   for (const [name, version] of Object.entries<string>(own.dependencies)) {
-    if (name.startsWith('@temporalio/') && !name.startsWith('@temporalio/agent-harness')) {
+    if (name.startsWith('@temporalio/') && !name.startsWith('@temporalio/agent-kit')) {
       assert.equal(version, steward.dependencies['@temporalio/workflow'], name);
     }
   }
@@ -25,7 +25,7 @@ test('the workflow bundle loads @temporalio/workflow from one place', async () =
   const { code } = await bundleWorkflowCode({
     workflowsPath,
     webpackConfigHook: bundlerOptions.webpackConfigHook,
-    plugins: [new StrandsPlugin(), new AgentHarnessPlugin()],
+    plugins: [new StrandsPlugin(), new AgentKitPlugin()],
   });
   const needle = 'node_modules/@temporalio/workflow/lib/';
   const roots = new Set<string>();

@@ -2,7 +2,7 @@
 
 The model behind Steward on `/a2a`. "The consultant" is its name in the code; a caller meets it as Steward.
 
-A Claude-driven agent that audits a website for agent-readiness and says what matters, and answers questions about mattpyle.com from the site's published facts. It runs as a Temporal workflow on [`@temporalio/agent-harness`](https://github.com/temporal-community/temporal-agent-harness), driven by Claude through the harness's Strands Agents integration.
+A Claude-driven agent that audits a website for agent-readiness and says what matters, and answers questions about mattpyle.com from the site's published facts. It runs as a Temporal workflow on [Temporal Agent Kit](https://github.com/temporal-community/temporal-agent-kit), the packages `@temporalio/agent-kit` and `@temporalio/agent-kit-worker`, driven by Claude through the kit's Strands Agents integration.
 
 The model decides the path: whether to audit, which tier, and when to ask the caller a question. The workflow sets the bounds.
 
@@ -22,10 +22,10 @@ The model decides the path: whether to audit, which tier, and when to ask the ca
 1. The audit tools reach the site only through `https://www.mattpyle.com/mcp`, the same `audit_site`, `deep_audit` and `get_audit` tools any agent calls. The client names itself `audit-consultant`.
 2. An audit tool hands the model check ids, statuses, severities, categories and counts. No string from the audited site reaches the model: `src/project.ts` copies by allow-list and drops the rest.
 3. `site_facts` answers questions about mattpyle.com itself. It reads `https://www.mattpyle.com/webmcp/index.json`, the public content index the WebMCP tools read, with a plain GET and no credential, on the MCP endpoint's origin. It returns one topic: the overview, or the newest writing, projects or changelog entries. The text is the site's own published copy; `src/project.ts` copies named fields and caps every length and list. The index lists no agent surfaces, so the tool cannot answer which ones the site has.
-4. `deep_audit` needs the caller's approval. The harness parks the call until the caller answers the `tool_approval` Update. Starting a deep audit is safe to retry: the start records the audit's id in a heartbeat, and a retried attempt reuses it. Each attempt also sends `deep_audit` the same `idempotencyKey`, a SHA-256 of the workflow ID, run ID and activity ID, so a retry after a lost answer or a worker crash returns the first audit. The key also keeps each consultant run on its own audit, where a keyless call would share one audit per site per UTC day. The site does not count a caller's first five repeats in a UTC day against its cap, which covers the three attempts.
-5. `consultant_session` also returns the latest answer as `lastReply` and every turn's answer as `replies`, so a client that does not stream reads them with a Query, not a stream poll. The A2A adapter on `/a2a` reads them this way: each turn is an A2A task, and an earlier turn's task still answers. The turn cap bounds `replies`.
-6. A turn that is still open when the caller closes the session keeps no answer. The harness denies its pending question or approval, the model may say one more thing, and that text is not recorded, so the turn's task reads `canceled`.
-7. A cap ends the session. Later messages get a fixed reply, `consultant_session` reports the reason, and the harness closes the agent after a grace period.
+4. `deep_audit` needs the caller's approval. Agent Kit parks the call until the caller answers the `tool_approval` Update. Starting a deep audit is safe to retry: the start records the audit's id in a heartbeat, and a retried attempt reuses it. Each attempt also sends `deep_audit` the same `idempotencyKey`, a SHA-256 of the workflow ID, run ID and activity ID, so a retry after a lost answer or a worker crash returns the first audit. The key also keeps each consultant run on its own audit, where a keyless call would share one audit per site per UTC day. The site does not count a caller's first five repeats in a UTC day against its cap, which covers the three attempts.
+5. `consultant_session` also returns the latest answer as `lastReply` and every turn's answer as `replies`, so a client that does not stream reads them with a Query, not a stream poll. The A2A adapter on `/a2a` reads them this way: each turn is an A2A task, and an earlier turn's task still answers. The turn cap bounds `replies`. Agent Kit also writes the first 100 characters of a session's first message to the workflow memo, as `agent_kit.title`, so a workflow list in the Temporal UI shows them.
+6. A turn that is still open when the caller closes the session keeps no answer. Agent Kit denies its pending question or approval, the model may say one more thing, and that text is not recorded, so the turn's task reads `canceled`.
+7. A cap ends the session. Later messages get a fixed reply, `consultant_session` reports the reason, and Agent Kit closes the agent after a grace period.
 
 ## Limits a reader must know
 
@@ -76,6 +76,6 @@ A streaming send is answered with the same Server-Sent Events body the site's ro
 
 `npm test -w @mattpyle/consultant` runs the agent on a local Temporal dev server with a scripted model and a stub site. It makes no model call and no site call. `tests/replay.test.ts` replays recorded sessions against the current workflow code, and `tests/fixtures/histories/README.md` says what each one is. The dev-server binary is cached in `~/.cache/steward/temporal-dev-server`, shared with Steward's suites; CI restores that cache. `scripts/record-scripted.ts` records a new fixture with the scripted model: `node --import tsx --import ./src/sdk-compat.ts scripts/record-scripted.ts tests/fixtures/histories/<name>.json`.
 
-## Harness compatibility
+## SDK compatibility
 
-`src/sdk-compat.ts` works around one import in harness 0.5.0 that fails on Temporal SDK 1.28.0. The start script, the test script and the Dockerfile load it with `--import`. Delete it when a harness release fixes the import.
+`src/sdk-compat.ts` works around one import in Agent Kit 0.8.0 that fails on Temporal SDK 1.28.0. The start script, the test script and the Dockerfile load it with `--import`. Delete it when an Agent Kit release fixes the import.

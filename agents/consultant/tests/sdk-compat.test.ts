@@ -11,7 +11,7 @@ function installedVersion(pkg: string): string {
   throw new Error(`${pkg} is not installed`);
 }
 
-for (const pkg of ['@temporalio/agent-harness', '@temporalio/agent-harness-worker']) {
+for (const pkg of ['@temporalio/agent-kit', '@temporalio/agent-kit-worker']) {
   test(`${pkg} is the version the SDK shim was written for`, () => {
     const version = installedVersion(pkg);
     assert.equal(

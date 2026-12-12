@@ -3,9 +3,9 @@ import os from 'node:os';
 import path from 'node:path';
 import { TestWorkflowEnvironment } from '@temporalio/testing';
 import { Worker } from '@temporalio/worker';
-import { AgentHarnessPlugin } from '@temporalio/agent-harness-worker';
-import { StrandsPlugin } from '@temporalio/agent-harness-worker/ai-sdks/strands-agents';
-import { harnessObserverFactory } from '@temporalio/agent-harness-worker/ai-sdks/strands-agents-harness';
+import { AgentKitPlugin } from '@temporalio/agent-kit-worker';
+import { StrandsPlugin } from '@temporalio/agent-kit-worker/ai-sdks/strands-agents';
+import { kitObserverFactory } from '@temporalio/agent-kit-worker/ai-sdks/strands-agents';
 import { createActivities, type ConsultantActivities } from '../../src/activities.js';
 import { DEFAULT_CAPS, type Caps } from '../../src/caps.js';
 import { MODEL } from '../../src/names.js';
@@ -66,8 +66,8 @@ export async function startHarness(): Promise<Harness> {
     bundlerOptions,
     activities: indirect,
     plugins: [
-      new StrandsPlugin({ models: { [MODEL]: () => new ScriptedModel(script) }, observerFactory: harnessObserverFactory }),
-      new AgentHarnessPlugin(),
+      new StrandsPlugin({ models: { [MODEL]: () => new ScriptedModel(script) }, observerFactory: kitObserverFactory }),
+      new AgentKitPlugin(),
     ],
   });
   const running = worker.run();
