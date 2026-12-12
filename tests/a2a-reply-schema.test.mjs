@@ -305,6 +305,19 @@ for (const entry of CASES) {
   });
 }
 
+test('an id that is not a string, a number or null is refused with a null id', async () => {
+  for (const id of [{ a: 1 }, [1], true]) {
+    const { status, payloads } = await replyTo({ name: 'bad id', body: rpc('SendMessage', ask().params, id) });
+    assert.equal(status, 200, JSON.stringify(id));
+    assert.deepEqual(replyErrors('JSONRPCError', payloads[0]), [], JSON.stringify(id));
+    assert.deepEqual(
+      [payloads[0].id, payloads[0].error.code, payloads[0].error.data[0].fieldViolations.map((violation) => violation.field)],
+      [null, ERROR_CODES.invalidRequest, ['id']],
+      JSON.stringify(id)
+    );
+  }
+});
+
 test('every reply kind in the table is validated against a definition the schema holds', () => {
   const unchecked = [...SUCCESSES, ...ERRORS].filter((entry) => {
     const definitions = definitionsOf(entry);
