@@ -104,25 +104,20 @@ test('the scanner path is an alias onto the Server Card, not a second card', () 
   }
 });
 
-test('the ai-catalog path is an alias onto ard.json, not a second catalogue', () => {
-  const aliasFile = fileURLToPath(new URL('../public/.well-known/ai-catalog.json', import.meta.url));
+test('the ai-catalog path is built from ard.json by its route, not kept as a second file or a rewrite', () => {
+  const copy = fileURLToPath(new URL('../public/.well-known/ai-catalog.json', import.meta.url));
   assert.throws(
-    () => readFileSync(aliasFile),
-    'public/.well-known/ai-catalog.json exists; the predecessor path must stay a rewrite onto ard.json'
+    () => readFileSync(copy),
+    'public/.well-known/ai-catalog.json exists; src/pages/.well-known/ai-catalog.json.ts builds the catalog from ard.json'
   );
 
   const vercelConfig = JSON.parse(
     readFileSync(fileURLToPath(new URL('../vercel.json', import.meta.url)), 'utf8')
   );
   assert.ok(
-    vercelConfig.rewrites?.some(
-      (rule) => rule.source === '/.well-known/ai-catalog.json' && rule.destination === '/.well-known/ard.json'
-    ),
-    'vercel.json must rewrite /.well-known/ai-catalog.json to /.well-known/ard.json'
+    !vercelConfig.rewrites?.some((rule) => rule.source === '/.well-known/ai-catalog.json'),
+    'vercel.json must not rewrite /.well-known/ai-catalog.json: a rewrite serves the manifest, which holds no specVersion'
   );
-
-  const headersFor = (source) => vercelConfig.headers.find((block) => block.source === source)?.headers;
-  assert.deepEqual(headersFor('/.well-known/ai-catalog.json'), headersFor('/.well-known/ard.json'));
 });
 
 test('ordinary pages and reader furniture are not surfaces', () => {

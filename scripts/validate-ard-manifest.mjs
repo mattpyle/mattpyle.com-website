@@ -11,8 +11,6 @@ const IDENTIFIER_PATTERN = /^urn:air:mattpyle\.com(?::[a-zA-Z0-9._-]+){2,}$/;
 
 const SKILL_TYPE = 'text/markdown; profile="urn:air:agent-skills"';
 
-const SPEC_VERSION = '1.0';
-
 const failures = [];
 
 let manifest;
@@ -23,10 +21,8 @@ try {
   process.exit(1);
 }
 
-if (manifest.specVersion !== SPEC_VERSION) {
-  failures.push(
-    `specVersion must be ${JSON.stringify(SPEC_VERSION)}, the ai-catalog data model version the predecessor envelope pins; found ${JSON.stringify(manifest.specVersion)}`
-  );
+if ('specVersion' in manifest) {
+  failures.push('specVersion belongs to the AI Catalog document, not to the ARD manifest, whose one defined member is entries');
 }
 
 const entries = Array.isArray(manifest.entries) ? manifest.entries : [];
@@ -99,5 +95,5 @@ if (failures.length > 0) {
 }
 
 console.log(
-  `✓ /.well-known/ard.json conforms to ARD v0.91; ${entries.length} entries, ${skillEntries.length} tracking the skills index`
+  `✓ /.well-known/ard.json conforms to draft-bu-dawn-ard-discovery-00; ${entries.length} entries, ${skillEntries.length} tracking the skills index`
 );

@@ -81,15 +81,15 @@ export function siteResources(base, { skills, ardEntryCount }) {
     {
       name: 'MCP server discovery',
       path: '/.well-known/mcp-server',
-      summary: `The discovery document for this site's MCP endpoint, per draft-serra-mcp-discovery-uri. It names the streamable-HTTP endpoint at ${base}/mcp, which needs no auth; audit_site(url) runs the fast audit and answers in the same call, and tools/list enumerates the rest. Full notes are on the Steward page.`,
-      detail: 'It is served as `application/json`, per revision `-04` of the draft.',
+      summary: `The discovery document for this site's MCP endpoint, per draft-serra-mcp-discovery-uri, an individual draft that expired on 2026-09-27; this document will be removed. It names the streamable-HTTP endpoint at ${base}/mcp, which needs no auth; audit_site(url) runs the fast audit and answers in the same call, and tools/list enumerates the rest. Full notes are on the Steward page.`,
+      detail: 'It is served as `application/json`, per revision `-04` of that draft.',
     },
     {
       name: 'MCP Server Card',
       path: '/mcp/server-card',
-      summary: `The same endpoint described the MCP project's own way, per SEP-2127. Identity, transport, and the protocol versions ${base}/mcp negotiates; it lists no tools, because the spec leaves those to tools/list. Also served at ${base}/.well-known/mcp/server-card.json, the path scanners probe. Media type application/mcp-server-card+json.`,
+      summary: `The same endpoint described the MCP project's own way, per SEP-2127. Identity, transport, and the protocol versions ${base}/mcp negotiates; it lists no tools, because the spec leaves those to tools/list. SEP-2127 gives a client two routes to it: \`<streamable-http-url>/server-card\`, which is this path, and the AI Catalog at /.well-known/ai-catalog.json, which names it. Media type application/mcp-server-card+json.`,
       detail:
-        'It shares no field name with the IETF discovery document. The path is the one SEP-2127 reserves, `<streamable-http-url>/server-card`, and the card is what `/.well-known/ard.json` points at; the `.well-known` copy is a rewrite onto this file, not a second card. That SEP\'s own discovery notes argue against the `.well-known` placement, because a server card is application-level metadata rather than site-wide, so both are published and which one a client reaches for is a measurement, not a recommendation.',
+        'It shares no field name with the expired IETF discovery document. A copy also answers at `/.well-known/mcp/server-card.json`, a rewrite onto this file, because some clients try it; the MCP server card extension does not recommend that placement.',
     },
     {
       name: "Steward's Signature Agent Card",
@@ -102,7 +102,7 @@ export function siteResources(base, { skills, ardEntryCount }) {
       name: "Steward's key directory",
       path: '/.well-known/http-message-signatures-directory',
       summary:
-        "The Ed25519 public keys that verify Steward's request signatures, per draft-ietf-webbotauth-httpsig-protocol-00.",
+        "The Ed25519 public keys that verify Steward's request signatures. The directory follows draft-ietf-webbotauth-httpsig-protocol-01.",
       detail:
         'They are a JWK Set served as `application/http-message-signatures-directory+json`, each `kid` its JWK thumbprint.',
     },
@@ -117,9 +117,17 @@ export function siteResources(base, { skills, ardEntryCount }) {
     {
       name: 'ARD catalogue',
       path: '/.well-known/ard.json',
-      summary: `This site's Agentic Resource Discovery publisher catalogue, per the ARD specification v0.91. ${capitalised(countWord(ardEntryCount))} entries — the A2A Agent Card, the MCP Server Card, and the ${skillCount} Agent Skills — each pointing at the artifact's own URL rather than restating it.`,
+      summary: `This site's Agentic Resource Discovery publisher catalogue, per draft-bu-dawn-ard-discovery-00, an individual IETF draft. ${capitalised(countWord(ardEntryCount))} entries — the A2A Agent Card, the MCP Server Card, and the ${skillCount} Agent Skills — each pointing at the artifact's own URL rather than restating it.`,
       detail:
-        'That way the catalogue cannot contradict the documents it points at. It is advertised two ways: the well-known path itself, and a `<link rel="ard">` element on every page; no DNS records are published for it. The same document also answers at ARD\'s predecessor path `/.well-known/ai-catalog.json`, advertised by `<link rel="ai-catalog">`, for clients that have not moved to v0.91 yet; it is a rewrite onto this file, not a second catalogue.',
+        'That way the catalogue cannot contradict the documents it points at. It is served as `application/ard+json`, and advertised two ways: the well-known path itself, and a `<link rel="ard">` element on every page; no DNS records are published for it.',
+    },
+    {
+      name: 'AI Catalog',
+      path: '/.well-known/ai-catalog.json',
+      summary:
+        'The entries of the ARD catalogue as an AI Catalog document, the route the MCP server card extension gives a client that starts from the domain name.',
+      detail:
+        'It is served as `application/ai-catalog+json` with `specVersion` 0.9, built from the ARD manifest, and advertised by `<link rel="ai-catalog">` on every page.',
     },
     {
       name: 'Poppy discovery document',
@@ -133,7 +141,7 @@ export function siteResources(base, { skills, ardEntryCount }) {
       name: 'DNS discovery (DNS-AID)',
       path: null,
       summary:
-        'DNSSEC-signed `SVCB` and `HTTPS` records at `_index._agents.mattpyle.com` and `_a2a._agents.mattpyle.com` point agents at this origin, per `draft-mozleywilliams-dnsop-dnsaid-02`.',
+        'DNSSEC-signed `SVCB` and `HTTPS` records at `_index._agents.mattpyle.com` and `_a2a._agents.mattpyle.com` point agents at this origin. They follow `draft-mozleywilliams-dnsop-dnsaid-02`, which `draft-mozleywilliams-dawn-dnsaid-00` has since replaced; they have not been changed to match it.',
       detail: '`_a2a._agents` is the DNS-side pointer to the A2A endpoint.',
     },
     {

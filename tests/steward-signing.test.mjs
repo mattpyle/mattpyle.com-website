@@ -125,15 +125,11 @@ test('the committed keys are public, and each kid is its thumbprint', () => {
   assert.deepEqual(buildDirectory([publicJwk]), { keys: [{ ...publicJwk, use: 'sig' }] });
 });
 
-test('both documents carry their media type in production and locally, and are watched as surfaces', () => {
+test('both documents carry their media type in production, and are watched as surfaces', () => {
   const header = (source, key) =>
     vercelConfig.headers.find((rule) => rule.source === source)?.headers.find((entry) => entry.key === key)?.value;
   assert.equal(header(DIRECTORY_PATH, 'Content-Type'), DIRECTORY_MEDIA_TYPE);
   assert.equal(header(SIGNATURE_AGENT_CARD_PATH, 'Content-Type'), 'application/json; charset=utf-8');
-
-  const server = read('scripts/serve-built-site.mjs');
-  assert.ok(server.includes(`'${DIRECTORY_PATH}': '${DIRECTORY_MEDIA_TYPE}'`));
-  assert.ok(server.includes(`'${SIGNATURE_AGENT_CARD_PATH}': 'application/json; charset=utf-8'`));
 
   assert.ok(WELL_KNOWN_SURFACE_PATHS.includes(DIRECTORY_PATH));
   assert.ok(WELL_KNOWN_SURFACE_PATHS.includes(SIGNATURE_AGENT_CARD_PATH));

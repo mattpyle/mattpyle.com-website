@@ -1,7 +1,6 @@
 {
   "ignoreCommand": "bash scripts/vercel-ignore.sh",
   "rewrites": [
-    { "source": "/.well-known/ai-catalog.json", "destination": "/.well-known/ard.json" },
     { "source": "/.well-known/mcp/server-card.json", "destination": "/mcp/server-card" }
   ],
   "redirects": [
@@ -63,7 +62,7 @@
       "source": "/mcp/server-card",
       "headers": [
         { "key": "Content-Type", "value": "application/mcp-server-card+json; charset=utf-8" },
-        { "key": "Cache-Control", "value": "public, max-age=3600, stale-while-revalidate=86400" },
+        { "key": "Cache-Control", "value": "public, max-age=3600" },
         { "key": "Access-Control-Allow-Origin", "value": "*" },
         { "key": "Access-Control-Allow-Methods", "value": "GET" },
         { "key": "Access-Control-Allow-Headers", "value": "Content-Type, If-None-Match" },
@@ -74,7 +73,7 @@
       "source": "/.well-known/mcp/server-card.json",
       "headers": [
         { "key": "Content-Type", "value": "application/mcp-server-card+json; charset=utf-8" },
-        { "key": "Cache-Control", "value": "public, max-age=3600, stale-while-revalidate=86400" },
+        { "key": "Cache-Control", "value": "public, max-age=3600" },
         { "key": "Access-Control-Allow-Origin", "value": "*" },
         { "key": "Access-Control-Allow-Methods", "value": "GET" },
         { "key": "Access-Control-Allow-Headers", "value": "Content-Type, If-None-Match" },
@@ -84,8 +83,8 @@
     {
       "source": "/.well-known/ard.json",
       "headers": [
-        { "key": "Content-Type", "value": "application/json; charset=utf-8" },
-        { "key": "Cache-Control", "value": "public, max-age=3600, stale-while-revalidate=86400" },
+        { "key": "Content-Type", "value": "application/ard+json; charset=utf-8" },
+        { "key": "Cache-Control", "value": "public, max-age=3600" },
         { "key": "Access-Control-Allow-Origin", "value": "*" }
       ]
     },
@@ -100,8 +99,8 @@
     {
       "source": "/.well-known/ai-catalog.json",
       "headers": [
-        { "key": "Content-Type", "value": "application/json; charset=utf-8" },
-        { "key": "Cache-Control", "value": "public, max-age=3600, stale-while-revalidate=86400" },
+        { "key": "Content-Type", "value": "application/ai-catalog+json; charset=utf-8" },
+        { "key": "Cache-Control", "value": "public, max-age=3600" },
         { "key": "Access-Control-Allow-Origin", "value": "*" }
       ]
     },

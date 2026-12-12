@@ -1,12 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { once } from 'node:events';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { freePort, listening, stopped } from '../helpers/preview-server.mjs';
 
 const SCRIPT = fileURLToPath(new URL('../../scripts/serve-built-site.mjs', import.meta.url));
 const VARIABLES = ['AGENT_TRAFFIC_FIXTURE', 'AUDIT_REPORT_FIXTURE'];
@@ -15,36 +14,6 @@ const STUB_RENDERER = `export default {
   fetch: () => Response.json(Object.fromEntries(${JSON.stringify(VARIABLES)}.map((name) => [name, process.env[name] ?? null]))),
 };
 `;
-
-async function freePort() {
-  const probe = createServer();
-  probe.listen(0, '127.0.0.1');
-  await once(probe, 'listening');
-  const { port } = probe.address();
-  probe.close();
-  await once(probe, 'close');
-  return port;
-}
-
-function listening(server) {
-  return new Promise((resolve, reject) => {
-    let output = '';
-    const timer = setTimeout(() => reject(new Error(`the server did not start: ${output}`)), 20_000);
-    const read = (chunk) => {
-      output += chunk;
-      if (output.includes('on http://')) {
-        clearTimeout(timer);
-        resolve();
-      }
-    };
-    server.stdout.on('data', read);
-    server.stderr.on('data', read);
-    server.once('exit', (code) => {
-      clearTimeout(timer);
-      reject(new Error(`the server exited with ${code}: ${output}`));
-    });
-  });
-}
 
 async function seenByRenderer(flags, variables = {}) {
   const folder = mkdtempSync(join(tmpdir(), 'serve-fixtures-'));
@@ -70,11 +39,7 @@ async function seenByRenderer(flags, variables = {}) {
     const response = await fetch(`http://127.0.0.1:${port}/on-demand`, { signal: AbortSignal.timeout(10_000) });
     return await response.json();
   } finally {
-    if (server && server.exitCode === null && server.signalCode === null) {
-      const exited = once(server, 'exit');
-      server.kill();
-      await exited;
-    }
+    await stopped(server);
     rmSync(folder, { recursive: true, force: true });
   }
 }

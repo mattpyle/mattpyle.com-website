@@ -61,7 +61,7 @@ A2A skills:
 |---|---|---|
 | Agent Card skills | `public/.well-known/agent-card.json` | `tests/a2a-card.test.mjs` |
 | Agent Card description count | `public/.well-known/agent-card.json` | `tests/change-kinds-skills.test.mjs` fails and names the count |
-| Discovery catalogue entry | `public/.well-known/ard.json` | `scripts/validate-ard-manifest.mjs` ties its A2A capabilities to the Agent Card; `tests/change-kinds-skills.test.mjs` checks the description count |
+| Discovery catalogue entry | `public/.well-known/ard.json` | `scripts/validate-ard-manifest.mjs` ties its A2A capabilities to the Agent Card; `tests/change-kinds-skills.test.mjs` checks the description count. `/.well-known/ai-catalog.json` is built from the same entries, held by `tests/ai-catalog.test.mjs` |
 | Census skill list | `src/lib/agent-hits.mjs` | `tests/a2a-census.test.mjs` |
 | Skill count in `llms.txt` and the `agents.md` resource list | `src/data/site-resources.mjs` | Generated from `SKILL_IDS`; the skill names there are prose that `tests/change-kinds-skills.test.mjs` checks |
 | Skill prose in `agents.md` | `public/agents.md` | `tests/change-kinds-skills.test.mjs` fails and names the skill or count |

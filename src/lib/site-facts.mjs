@@ -7,8 +7,15 @@ export const ARD_PATH = 'public/.well-known/ard.json';
 /**
  * @param {string} root
  */
+export function readArdManifest(root) {
+  return JSON.parse(readFileSync(join(root, ARD_PATH), 'utf8'));
+}
+
+/**
+ * @param {string} root
+ */
 export function readArdEntryCount(root) {
-  return JSON.parse(readFileSync(join(root, ARD_PATH), 'utf8')).entries.length;
+  return readArdManifest(root).entries.length;
 }
 
 /**

@@ -63,16 +63,15 @@ const CONTENT_TYPES = {
   '.mp4': 'video/mp4',
 };
 
-const PATH_CONTENT_TYPES = {
-  '/.well-known/mcp-server': 'application/json; charset=utf-8',
-  '/mcp/server-card': 'application/mcp-server-card+json; charset=utf-8',
-  '/.well-known/mcp/server-card.json': 'application/mcp-server-card+json; charset=utf-8',
-  '/.well-known/http-message-signatures-directory': 'application/http-message-signatures-directory+json',
-  '/.well-known/signature-agent-card': 'application/json; charset=utf-8',
-};
+const VERCEL_CONFIG = JSON.parse(readFileSync(new URL('../vercel.json', import.meta.url), 'utf8'));
+
+const PATH_HEADERS = Object.fromEntries(
+  VERCEL_CONFIG.headers
+    .filter(({ source }) => /^\/(?:\.well-known|mcp)\/[^:(*]*$/.test(source))
+    .map(({ source, headers }) => [source, Object.fromEntries(headers.map(({ key, value }) => [key, value]))])
+);
 
 const PATH_ALIASES = {
-  '/.well-known/ai-catalog.json': '/.well-known/ard.json',
   '/.well-known/mcp/server-card.json': '/mcp/server-card',
 };
 
@@ -134,11 +133,9 @@ const server = createServer(async (request, response) => {
   const file = staticFileFor(pathname);
   if (file) {
     const headers = {
-      'Content-Type':
-        PATH_CONTENT_TYPES[pathname] ??
-        CONTENT_TYPES[extname(file).toLowerCase()] ??
-        'application/octet-stream',
+      'Content-Type': CONTENT_TYPES[extname(file).toLowerCase()] ?? 'application/octet-stream',
       'Cache-Control': 'no-store',
+      ...PATH_HEADERS[pathname],
     };
     const range = /^bytes=(\d+)-(\d*)$/.exec(request.headers.range ?? '');
     const { size } = statSync(file);
