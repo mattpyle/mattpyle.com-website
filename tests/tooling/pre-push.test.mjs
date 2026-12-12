@@ -191,12 +191,13 @@ test('a push is blocked when a file it changes holds a match, in text or binary,
   write(workDir, 'src/content/writing/a-post.md', 'Zorkbox\n');
   write(workDir, 'public/a-file.bin', '\0\x01zorkbox\0');
   commit(work, workDir, [], 'post');
-  work('config', KEY, 'zork(box|pot)');
+  work('config', KEY, 'nothing-holds-this');
+  work('config', '--add', KEY, 'zork(box|pot)');
   const blocked = push('origin', 'private');
   assert.equal(blocked.status, 1, blocked.stderr);
   for (const shown of [BLOCKED, KEY, 'public/a-file.bin', 'src/content/writing/a-post.md']) assert.ok(blocked.stderr.includes(shown), blocked.stderr);
   assert.doesNotMatch(blocked.stderr, /zork/i);
-  work('config', '--unset', KEY);
+  work('config', '--unset-all', KEY);
   const passed = push('origin', 'private');
   assert.equal(passed.status, 0, passed.stderr);
 });
@@ -239,6 +240,17 @@ test('when the hook cannot tell what a push changes, it searches the whole tree 
   const result = push(remote, 'by-url');
   assert.equal(result.status, 1, result.stderr);
   assert.ok(result.stderr.includes('public/a-file.txt'), result.stderr);
+});
+
+test('a pattern that git cannot compile blocks the push, and the output does not hold it', () => {
+  const { work, workDir, push, commit } = setup();
+  work('checkout', '--quiet', '-b', 'private');
+  commit(work, workDir, ['src/content/writing/a-post.md'], 'post');
+  work('config', KEY, 'zorkbox(');
+  const result = push('origin', 'private');
+  assert.equal(result.status, 1, result.stderr);
+  assert.ok(result.stderr.includes('push blocked'), result.stderr);
+  assert.doesNotMatch(result.stderr, /zork/i);
 });
 
 test('the hook lints exactly the files ESLint and Stylelint lint, and the inputs that change their verdict', async () => {

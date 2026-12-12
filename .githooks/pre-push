@@ -15,8 +15,8 @@ search() {
     1) return ;;
     *) echo 'pre-push: git grep failed with the patterns in hooks.privatePattern, push blocked' >&2; exit 1 ;;
   esac
-  hits=$(printf '%s\n' "$hits" | sed "s/^$commit://")
-  [ -z "$changed" ] || hits=$(printf '%s\n' "$changed" | grep -F -x -e "$hits")
+  hits=$(printf '%s\n' "$hits" | sed "s/^$commit://") || { echo 'pre-push: sed failed while reading the matches, push blocked' >&2; exit 1; }
+  [ -z "$changed" ] || hits=$(printf '%s\n' "$changed" | grep -F -x -e "$hits") || [ $? -eq 1 ] || { echo 'pre-push: grep failed while filtering the matches, push blocked' >&2; exit 1; }
   [ -z "$hits" ] || blocked="$blocked$(printf '%s\n' "$hits" | sed "s/^/  $(printf %.9s "$commit") /")
 "
 }
