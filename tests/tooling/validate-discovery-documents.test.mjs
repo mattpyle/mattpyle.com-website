@@ -35,7 +35,7 @@ function run(script, documents) {
 }
 
 test('an ARD manifest with no entry fails and names the missing list', () => {
-  for (const manifest of ['{}', '{"specVersion":"1.0","entries":[]}']) {
+  for (const manifest of ['{}', '{"entries":[]}']) {
     const result = run('validate-ard-manifest.mjs', {
       'public/.well-known/ard.json': manifest,
       'public/.well-known/agent-card.json': '{"skills":[]}',
@@ -43,6 +43,15 @@ test('an ARD manifest with no entry fails and names the missing list', () => {
     assert.equal(result.status, 1, manifest);
     assert.match(result.stderr, /entries must be a non-empty array/);
   }
+});
+
+test('an ARD manifest that carries specVersion fails and names the member', () => {
+  const result = run('validate-ard-manifest.mjs', {
+    'public/.well-known/ard.json': '{"specVersion":"1.0","entries":[]}',
+    'public/.well-known/agent-card.json': '{"skills":[]}',
+  });
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /specVersion belongs to the AI Catalog document/);
 });
 
 test('an empty ARD manifest file fails as unreadable JSON', () => {
