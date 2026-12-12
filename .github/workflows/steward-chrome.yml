@@ -1,0 +1,61 @@
+name: Steward Chrome tests
+
+on:
+  schedule:
+    - cron: '37 12 * * 1'
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/steward-chrome.yml
+
+permissions:
+  contents: read
+
+jobs:
+  chrome:
+    name: Real-Chrome Steward tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install dependencies
+        uses: ./.github/actions/install
+
+      - name: Run every test file gated on STEWARD_CHROME_TESTS, and fail on a skip or on fewer than five tests
+        working-directory: agents/steward
+        env:
+          STEWARD_CHROME_TESTS: '1'
+        run: |
+          found="$(grep -rl --include='*.test.ts' STEWARD_CHROME_TESTS tests || true)"
+          if [ -z "$found" ]; then
+            echo '::error::No test file under agents/steward/tests names STEWARD_CHROME_TESTS'
+            exit 1
+          fi
+          mapfile -t files <<< "$found"
+          echo "Test files: ${files[*]}"
+          summary="$RUNNER_TEMP/chrome-tests.tap"
+          node --import tsx --import ./tests/helpers/no-real-credentials.ts --test --test-concurrency=1 --test-timeout=600000 \
+            --test-reporter=spec --test-reporter-destination=stdout \
+            --test-reporter=tap --test-reporter-destination="$summary" \
+            "${files[@]}"
+          count() { sed -n "s/^# $1 \([0-9]*\)$/\1/p" "$summary"; }
+          passed="$(count pass)"
+          skipped="$(count skipped)"
+          todo="$(count todo)"
+          echo "passed: $passed, skipped: $skipped, todo: $todo"
+          if [ "$skipped" != 0 ] || [ "$todo" != 0 ]; then
+            echo '::error::A test was skipped or marked todo, so the Chrome tests were not all checked'
+            exit 1
+          fi
+          if [ "${passed:-0}" -lt 5 ]; then
+            echo "::error::Only ${passed:-0} tests ran; at least five are expected"
+            exit 1
+          fi
