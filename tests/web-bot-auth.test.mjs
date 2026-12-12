@@ -7,6 +7,7 @@ import { sign } from 'web-bot-auth';
 import { signerFromJWK, verifierFromJWK } from 'web-bot-auth/crypto';
 import {
   ACCEPT_SIGNATURE,
+  CIMD_ACCEPTED_THROUGH,
   DIRECTORY_PATH,
   KNOWN_SIGNERS,
   MAX_DIRECTORY_FETCHES_PER_HOUR,
@@ -447,21 +448,22 @@ test('a directory member must be an origin; jwks_uri and cimd keep their path', 
 test('a cimd member resolves through the card to its jwks_uri, and a card for another URL is refused', async () => {
   const { privateJwk, publicJwk } = await throwawayKey();
   const card = 'https://signer.example/.well-known/signature-agent-card';
+  const now = new Date('2026-12-12T12:00:00Z');
   const make = () =>
-    signedRequest({ url: 'https://www.mattpyle.com/llms.txt', privateJwk, agent: `sig1="${card}";type=cimd` });
+    signedRequest({ url: 'https://www.mattpyle.com/llms.txt', privateJwk, agent: `sig1="${card}";type=cimd`, now });
 
   const good = documents({
     [card]: { body: { client_id: card, client_name: 'Test', jwks_uri: `https://signer.example${DIRECTORY_PATH}` }, type: 'application/json' },
     [`https://signer.example${DIRECTORY_PATH}`]: { keys: [publicJwk] },
   });
-  assert.deepEqual(await verifyRequestSignature(await make(), { cache: createKeyCache(), fetchImpl: good }), {
+  assert.deepEqual(await verifyRequestSignature(await make(), { cache: createKeyCache(), fetchImpl: good, now }), {
     identifier: card,
   });
 
   const wrong = documents({
     [card]: { body: { client_id: 'https://other.example/card', jwks: { keys: [publicJwk] } }, type: 'application/json' },
   });
-  assert.equal(await verifyRequestSignature(await make(), { cache: createKeyCache(), fetchImpl: wrong }), null);
+  assert.equal(await verifyRequestSignature(await make(), { cache: createKeyCache(), fetchImpl: wrong, now }), null);
 });
 
 test('identifyRequest never rejects, whatever the headers hold', async () => {
@@ -578,5 +580,126 @@ test('a request with two signatures verifies on the second when the first names 
     family: 'curl',
     verification: 'signed',
     signerHost: 'signer.example',
+  });
+});
+
+const PAGE = 'https://www.mattpyle.com/llms.txt';
+const STEWARD_DIRECTORY = `https://www.mattpyle.com${DIRECTORY_PATH}`;
+const STEWARD_CARD = 'https://www.mattpyle.com/.well-known/signature-agent-card';
+
+test('a -01 member naming the JWK Set itself reads as that known signer', async () => {
+  const { privateJwk, publicJwk } = await throwawayKey();
+  const request = await signedRequest({ url: PAGE, privateJwk, agent: `sig1="${STEWARD_DIRECTORY}"` });
+  const fetchImpl = documents({ [STEWARD_DIRECTORY]: { keys: [publicJwk] } });
+
+  assert.deepEqual(await identifyRequest(request, { cache: createKeyCache(), fetchImpl }), {
+    family: 'steward-audit',
+    verification: 'signed',
+    signerHost: null,
+  });
+  assert.deepEqual(fetchImpl.calls.map((call) => call.url), [STEWARD_DIRECTORY]);
+  assert.equal(fetchImpl.calls[0].init.headers.Accept, 'application/http-message-signatures-directory+json');
+  assert.equal(fetchImpl.calls[0].init.redirect, 'manual');
+});
+
+test('a JWK Set URL is fetched as sent, and identified without its query', async () => {
+  const { privateJwk, publicJwk } = await throwawayKey();
+  const sent = 'https://signer.example/jwks.json?v=2';
+  const request = await signedRequest({ url: PAGE, privateJwk, agent: `sig1="${sent}"` });
+  const fetchImpl = documents({ [sent]: { keys: [publicJwk] } });
+
+  assert.deepEqual(await verifyRequestSignature(request, { cache: createKeyCache(), fetchImpl }), {
+    identifier: 'https://signer.example/jwks.json',
+  });
+  assert.equal(fetchImpl.calls[0].init.headers.Accept, 'application/jwk-set+json, application/json');
+});
+
+for (const { name, agent, label, origin, family } of [
+  { name: 'Google-Agent', agent: 'g="https://agent.bot.goog"', label: 'g', origin: 'https://agent.bot.goog', family: 'google-agent' },
+  { name: 'ChatGPT agent', agent: '"https://chatgpt.com"', label: 'sig1', origin: 'https://chatgpt.com', family: 'chatgpt-agent' },
+]) {
+  test(`the bare origin ${name} sends, ${agent}, reads the well-known directory`, async () => {
+    const { privateJwk, publicJwk } = await throwawayKey();
+    const request = await signedRequest({ url: PAGE, privateJwk, agent, label, ua: CHROME });
+    const fetchImpl = documents({ [`${origin}${DIRECTORY_PATH}`]: { keys: [publicJwk] } });
+
+    assert.deepEqual(await identifyRequest(request, { cache: createKeyCache(), fetchImpl }), {
+      family,
+      verification: 'signed',
+      signerHost: null,
+    });
+    assert.deepEqual(fetchImpl.calls.map((call) => call.url), [`${origin}${DIRECTORY_PATH}`]);
+  });
+}
+
+test('a member with any other parameter is ignored, though its signature is good', async () => {
+  const { privateJwk, publicJwk } = await throwawayKey();
+  const origin = 'https://signer.example';
+  const keys = {
+    [`${origin}${DIRECTORY_PATH}`]: { keys: [publicJwk] },
+    [`${origin}/jwks.json`]: { keys: [publicJwk] },
+  };
+
+  for (const agent of [
+    `sig1="${origin}";foo=1`,
+    `sig1="${origin}";type=directory`,
+    `sig1="${origin}/jwks.json";type=jwks_uri`,
+    `sig1="${origin}";type=cimd;foo=1`,
+    `"${origin}";foo=1`,
+  ]) {
+    const request = await signedRequest({ url: PAGE, privateJwk, agent });
+    const fetchImpl = documents(keys);
+    assert.deepEqual(
+      await identifyRequest(request, { cache: createKeyCache(), fetchImpl }),
+      { family: 'curl', verification: 'claimed', signerHost: null },
+      agent
+    );
+    assert.equal(fetchImpl.calls.length, 0, agent);
+  }
+});
+
+test('an ignored member does not stop a good member beside it', async () => {
+  const { privateJwk, publicJwk } = await throwawayKey();
+  for (const ignored of ['other="https://other.example";type=other', 'other="http://other.example"', 'other=?1']) {
+    const signed = await signedRequest({ url: PAGE, privateJwk, agent: 'sig1="https://signer.example"' });
+    const headers = new Headers(signed.headers);
+    headers.set('Signature-Agent', `${ignored}, sig1="https://signer.example"`);
+    const request = new Request(signed.url, { headers });
+    const fetchImpl = documents({ [`https://signer.example${DIRECTORY_PATH}`]: { keys: [publicJwk] } });
+    assert.deepEqual(
+      await verifyRequestSignature(request, { cache: createKeyCache(), fetchImpl }),
+      { identifier: `https://signer.example${DIRECTORY_PATH}` },
+      ignored
+    );
+  }
+});
+
+test('type=cimd is accepted to the end of its last day, and refused from the next instant', async () => {
+  const { privateJwk, publicJwk } = await throwawayKey();
+  const lastInstant = new Date(`${CIMD_ACCEPTED_THROUGH}T23:59:59Z`);
+  const firstRefused = new Date(lastInstant.getTime() + 1000);
+  assert.equal(CIMD_ACCEPTED_THROUGH, '2027-03-12');
+
+  const answer = async (now) => {
+    const request = await signedRequest({ url: PAGE, privateJwk, agent: `sig1="${STEWARD_CARD}";type=cimd`, now });
+    const fetchImpl = documents({ [STEWARD_CARD]: { client_id: STEWARD_CARD, jwks: { keys: [publicJwk] } } });
+    const signer = await verifyRequestSignature(request, { cache: createKeyCache(), fetchImpl, now });
+    return { signer, fetches: fetchImpl.calls.length };
+  };
+
+  assert.deepEqual(await answer(lastInstant), { signer: { identifier: STEWARD_CARD }, fetches: 1 });
+  assert.deepEqual(await answer(firstRefused), { signer: null, fetches: 0 });
+});
+
+test('a failed parameterless fetch of the card URL does not unsign a type=cimd request for it', async () => {
+  const { privateJwk, publicJwk } = await throwawayKey();
+  const now = new Date('2026-12-12T12:00:00Z');
+  const cache = createKeyCache();
+  const fetchImpl = documents({ [STEWARD_CARD]: { client_id: STEWARD_CARD, jwks: { keys: [publicJwk] } } });
+  const make = (agent) => signedRequest({ url: PAGE, privateJwk, agent, now });
+
+  assert.equal(await verifyRequestSignature(await make(`sig1="${STEWARD_CARD}"`), { cache, fetchImpl, now }), null);
+  assert.deepEqual(await verifyRequestSignature(await make(`sig1="${STEWARD_CARD}";type=cimd`), { cache, fetchImpl, now }), {
+    identifier: STEWARD_CARD,
   });
 });

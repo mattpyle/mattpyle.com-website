@@ -1,10 +1,14 @@
-import { parseSignatureAgentHeader, verify } from 'web-bot-auth';
+import { verify } from 'web-bot-auth';
 import { verifierFromJWK } from 'web-bot-auth/crypto';
 import { NO_VERIFICATION, classifyClient, isPageClient } from './agent-hits.mjs';
 import { clientKind } from './activity-summary.mjs';
 import { BOT_RANGES } from '../data/bot-ranges.mjs';
 
 export const DIRECTORY_PATH = '/.well-known/http-message-signatures-directory';
+
+export const CIMD_ACCEPTED_THROUGH = '2027-03-12';
+
+const CIMD_REFUSED_FROM_MS = Date.parse(`${CIMD_ACCEPTED_THROUGH}T00:00:00Z`) + 24 * 60 * 60 * 1000;
 
 export const ACCEPT_SIGNATURE =
   'sig1=("@authority" "signature-agent";key="sig1");created;expires;keyid;tag="web-bot-auth"';
@@ -193,6 +197,41 @@ export function resolveMember({ uri, type }) {
   return null;
 }
 
+/**
+ * @param {string} uri
+ * @returns {'directory' | 'jwks_uri'}
+ */
+export function discoveryTypeForParameterlessMember(uri) {
+  const url = fetchableUrl(uri);
+  const bareOrigin = url !== null && url.pathname === '/' && !url.search && !url.hash;
+  return bareOrigin ? 'directory' : 'jwks_uri';
+}
+
+const SF_STRING = String.raw`"((?:[^"\\]|\\.)*)"`;
+const LEGACY_STRING = new RegExp(`^${SF_STRING}$`);
+const DICTIONARY_MEMBER = new RegExp(`^([a-z*][a-z0-9_\\-.*]*)=${SF_STRING}(.*)$`);
+const CIMD_PARAMETER = /^; *type=cimd$/;
+
+/**
+ * @param {string} header
+ * @param {Date} now
+ * @returns {string | null}
+ */
+export function usableSignatureAgent(header, now) {
+  const text = header.trim();
+  if (text.startsWith('"')) return LEGACY_STRING.test(text) ? text : null;
+  const cimdAccepted = now.getTime() < CIMD_REFUSED_FROM_MS;
+  const members = new Map();
+  for (const member of topLevelMembers(text)) {
+    const [, name, uri, parameters] = member.match(DICTIONARY_MEMBER) ?? [];
+    if (!name) continue;
+    const usable = parameters === '' || (cimdAccepted && CIMD_PARAMETER.test(parameters));
+    if (usable && fetchableUrl(uri)) members.set(name, member);
+    else members.delete(name);
+  }
+  return members.size > 0 ? [...members.values()].join(', ') : null;
+}
+
 function spendFetch(cache, known) {
   const lane = known ? 'knownFetches' : 'fetches';
   const now = cache.now();
@@ -274,7 +313,7 @@ async function fetchVerifiers(resolved, cache, fetchImpl) {
     return verifiersFromKeySet(keySet);
   }
   const accept =
-    resolved.type === 'directory'
+    resolved.identifier.endsWith(DIRECTORY_PATH)
       ? 'application/http-message-signatures-directory+json'
       : 'application/jwk-set+json, application/json';
   return verifiersFromKeySet(await fetchJson(resolved.fetchUrl, cache, fetchImpl, accept, known));
@@ -285,7 +324,8 @@ async function fetchVerifiers(resolved, cache, fetchImpl) {
  */
 async function cachedVerifiers(resolved, cache, fetchImpl) {
   const now = cache.now();
-  const entry = cache.entries.get(resolved.identifier);
+  const key = resolved.type === 'cimd' ? `cimd ${resolved.identifier}` : resolved.identifier;
+  const entry = cache.entries.get(key);
   if (entry?.pending) return entry.pending;
   if (entry && entry.expires > now) return entry.verifiers;
 
@@ -294,10 +334,10 @@ async function cachedVerifiers(resolved, cache, fetchImpl) {
   }
 
   const pending = fetchVerifiers(resolved, cache, fetchImpl).catch(() => null);
-  cache.entries.set(resolved.identifier, { verifiers: entry?.verifiers ?? null, expires: 0, pending });
+  cache.entries.set(key, { verifiers: entry?.verifiers ?? null, expires: 0, pending });
   const verifiers = await pending;
   const kept = verifiers ?? entry?.verifiers ?? null;
-  cache.entries.set(resolved.identifier, {
+  cache.entries.set(key, {
     verifiers: kept,
     expires: now + (verifiers ? DIRECTORY_TTL_MS : NEGATIVE_TTL_MS),
   });
@@ -308,8 +348,8 @@ async function cachedVerifiers(resolved, cache, fetchImpl) {
  * @param {string | null} header
  * @returns {string[]}
  */
-export function signatureLabels(header) {
-  const labels = [];
+function topLevelMembers(header) {
+  const members = [];
   let depth = 0;
   let quoted = false;
   let start = 0;
@@ -325,13 +365,19 @@ export function signatureLabels(header) {
     else if (char === '(') depth += 1;
     else if (char === ')') depth -= 1;
     else if ((char === ',' && depth === 0) || char === undefined) {
-      const member = text.slice(start, index).trim();
-      const name = member.match(/^([a-z*][a-z0-9_\-.*]*)/)?.[1];
-      if (name) labels.push(name);
+      members.push(text.slice(start, index).trim());
       start = index + 1;
     }
   }
-  return labels;
+  return members;
+}
+
+/**
+ * @param {string | null} header
+ * @returns {string[]}
+ */
+export function signatureLabels(header) {
+  return topLevelMembers(header).flatMap((member) => member.match(/^([a-z*][a-z0-9_\-.*]*)/)?.[1] ?? []);
 }
 
 /**
@@ -346,16 +392,26 @@ export async function verifyRequestSignature(request, options = {}) {
     if (!headers.get('signature') || !headers.get('signature-input') || !headers.get('signature-agent')) {
       return null;
     }
-    parseSignatureAgentHeader(headers.get('signature-agent'));
+    const offered = headers.get('signature-agent');
+    const usable = usableSignatureAgent(offered, now ?? new Date());
+    if (!usable) return null;
+    let signed = request;
+    if (usable !== offered.trim()) {
+      const kept = new Headers(headers);
+      kept.set('signature-agent', usable);
+      signed = new Request(request.url, { method: request.method, headers: kept });
+    }
 
     let identifier = null;
     const attempt = async (label) => {
-      await verify(request, {
+      await verify(signed, {
         label,
         now,
         clockSkew: 60,
         resolver: async (candidate) => {
-          const resolved = candidate.signatureAgent && resolveMember(candidate.signatureAgent);
+          const member = candidate.signatureAgent;
+          const type = member?.type === 'directory' ? discoveryTypeForParameterlessMember(member.uri) : member?.type;
+          const resolved = member && resolveMember({ uri: member.uri, type });
           if (!resolved) throw new Error('no resolvable Signature-Agent member');
           const verifiers = verifiersFor
             ? await verifiersFor(resolved)

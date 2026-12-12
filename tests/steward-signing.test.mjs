@@ -33,6 +33,8 @@ const read = (relative) =>
 const vercelConfig = JSON.parse(read('vercel.json'));
 const committedKeys = JSON.parse(read('src/data/steward-signing-keys.json'));
 
+const SIGNED_AT = new Date('2026-12-12T12:00:00Z');
+
 function received(url, method, headers) {
   return new Request(url, { method, headers: { 'user-agent': STEWARD_USER_AGENT, ...headers } });
 }
@@ -53,10 +55,10 @@ function siteDocuments(publicJwk) {
 test("a Steward signature verifies through the site's card and directory, as steward-audit", async () => {
   const { privateJwk, publicJwk } = generateSigningKey();
   const url = new URL('https://www.mattpyle.com/llms.txt');
-  const request = received(url.href, 'GET', signerFromJwk(privateJwk).headersFor(url, 'GET'));
+  const request = received(url.href, 'GET', signerFromJwk(privateJwk).headersFor(url, 'GET', SIGNED_AT));
   const { fetchImpl, calls } = siteDocuments(publicJwk);
 
-  const signer = await verifyRequestSignature(request, { cache: createKeyCache(), fetchImpl });
+  const signer = await verifyRequestSignature(request, { cache: createKeyCache(), fetchImpl, now: SIGNED_AT });
   assert.deepEqual(signer, { identifier: SIGNATURE_AGENT_CARD_URL });
   assert.deepEqual(calls, [SIGNATURE_AGENT_CARD_URL, `${SITE_ORIGIN}${DIRECTORY_PATH}`]);
   assert.deepEqual(classifyVerification({ ua: STEWARD_USER_AGENT, signer }), {
@@ -68,16 +70,16 @@ test("a Steward signature verifies through the site's card and directory, as ste
 test('a Steward signature covers method, authority and path, so it does not transfer', async () => {
   const { privateJwk, publicJwk } = generateSigningKey();
   const url = new URL('https://example.com/llms.txt');
-  const headers = signerFromJwk(privateJwk).headersFor(url, 'GET');
+  const headers = signerFromJwk(privateJwk).headersFor(url, 'GET', SIGNED_AT);
   const verifiersFor = async () => [await verifierFromJWK(publicJwk)];
 
-  assert.ok(await verifyRequestSignature(received(url.href, 'GET', headers), { verifiersFor }));
+  assert.ok(await verifyRequestSignature(received(url.href, 'GET', headers), { verifiersFor, now: SIGNED_AT }));
   for (const [moved, method] of [
     ['https://example.com/agents.md', 'GET'],
     ['https://other.example/llms.txt', 'GET'],
     ['https://example.com/llms.txt', 'HEAD'],
   ]) {
-    assert.equal(await verifyRequestSignature(received(moved, method, headers), { verifiersFor }), null, `${method} ${moved}`);
+    assert.equal(await verifyRequestSignature(received(moved, method, headers), { verifiersFor, now: SIGNED_AT }), null, `${method} ${moved}`);
   }
 });
 
