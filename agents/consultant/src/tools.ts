@@ -40,14 +40,12 @@ export const AuditView = z.object({
     z.object({
       category: z.enum(CATEGORIES),
       passed: count,
-      // hazard: keep these fields optional; a result recorded before they existed must still parse on replay.
       failed: count.optional(),
       applicable: count,
       notApplicable: count,
       errors: count,
     }),
   ),
-  // hazard: keep these fields optional; a result recorded before they existed must still parse on replay.
   totals: z.object({ checks: count, passed: count, failed: count, notApplicable: count, errors: count }).optional(),
   decisionClasses: z.partialRecord(z.enum(DECISION_CLASSES), count).optional(),
   checks: z.array(CheckView),
