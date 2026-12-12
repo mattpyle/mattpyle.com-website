@@ -929,11 +929,18 @@ test('a commit that hangs is abandoned at the deadline and no branch is written'
   });
   t.mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'], now: 0 });
   const { deps: d, calls } = deps();
+  const read = d.memory;
+  let reads = 0;
+  d.memory = async () => {
+    reads += 1;
+    if (reads === 1) await after(2 * 60_000);
+    return read();
+  };
   const { error, tookMs } = await drive(t, mock().env.run(() => work(INPUT, d)));
   assert.ok(error instanceof ApplicationFailure, `expected an ApplicationFailure, got ${String(error)}`);
   assert.equal(error.type, WORK_DEADLINE);
   assert.match(error.message, /in the commit part at "committing through the API"/);
-  assert.ok(tookMs < START_TO_CLOSE_MS);
+  assert.ok(tookMs <= START_TO_CLOSE_MS - DEADLINE_RESERVE_MS + 5_000, `a slow first read moved the deadline: the attempt took ${tookMs} ms`);
   assert.deepEqual(calls.slice(-2), [KILL_ALL, CLEANUP_LAST]);
   assert.equal(github_.branches.has(BRANCH), false);
 });
@@ -952,5 +959,9 @@ test('a cancel wins over the deadline when both have fired', { timeout: 60_000 }
     }
   });
   assert.ok(error instanceof CancelledFailure, `expected a CancelledFailure, got ${String(error)}`);
+});
+
+test('the deadline leaves the model run its whole bound', () => {
+  assert.ok(START_TO_CLOSE_MS - DEADLINE_RESERVE_MS >= PART_BOUNDS_MS.agent, 'every attempt would fail at its deadline, and is not retried');
 });
 

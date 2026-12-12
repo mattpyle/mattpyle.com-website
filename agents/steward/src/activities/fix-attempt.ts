@@ -292,13 +292,6 @@ export async function work(input: FixWorkInput, deps: FixWorkDeps): Promise<FixW
   const meter = new PartMeter(deps.now);
   const looks = new LookWatcher(deps.now);
   const checks: FixCheck[] = [];
-  const memoryBefore = await deps.memory();
-  let memory = memoryBefore;
-  let oomKill: number | null = null;
-  let claude: FixWorkResult['claude'] = null;
-  let isolation: IsolationProbe | null = null;
-  let agentEnvNames: string[] = [];
-
   let step = 'starting';
   const deadline = new AbortController();
   const halting = AbortSignal.any([signal, deadline.signal]);
@@ -312,6 +305,13 @@ export async function work(input: FixWorkInput, deps: FixWorkDeps): Promise<FixW
     });
     deadline.abort();
   }, limitMs - DEADLINE_RESERVE_MS);
+  const memoryBefore = await deps.memory();
+  let memory = memoryBefore;
+  let oomKill: number | null = null;
+  let claude: FixWorkResult['claude'] = null;
+  let isolation: IsolationProbe | null = null;
+  let agentEnvNames: string[] = [];
+
   const halt = () => {
     if (signal.aborted) throw stopped(signal);
     if (overrun) throw overrun;
