@@ -10,6 +10,7 @@ import {
   isHistoryFile,
   parseFixtureTable,
   parsePatchMarkerHolds,
+  section,
   testSources,
 } from '../../scripts/fixture-table.js';
 
@@ -47,6 +48,18 @@ test('a history no test replays says so in its row', () => {
     assert.ok(row['Replayed by'] !== '', `${row.File} names the test that replays it or says it is not replayed`);
     if (!row['Replayed by'].startsWith('not replayed')) assert.match(row['Replayed by'], /^`[\w.-]+\.test\.ts`(, `[\w.-]+\.test\.ts`)*$/, row.File);
   }
+});
+
+test('every replayed history is named by an entry that holds a probe', () => {
+  const probed = section(readme, '## What each fixture guards')
+    .split('\n### ')
+    .slice(1)
+    .map((entry) => ({ heading: entry.split('\n')[0], body: entry.slice(entry.indexOf('\n')) }))
+    .filter(({ body }) => /\bProbes?\b[:,]/.test(body))
+    .flatMap(({ heading }) => [...heading.matchAll(/`([^`]+)`/g)].map((m) => m[1]));
+  const replayed = rows.filter((row) => !row['Replayed by'].startsWith('not replayed')).map((row) => fileOf(row.File));
+  assert.ok(replayed.length > 0, 'the fixture table has replayed histories');
+  assert.deepEqual(replayed.filter((file) => !probed.includes(file)), [], 'replayed histories with no recorded probe under "What each fixture guards"');
 });
 
 test("the patch-marker table's held fixtures are the histories that record each marker", () => {
