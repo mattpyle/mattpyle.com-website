@@ -132,6 +132,10 @@ function latestTurnOf(session) {
   return typeof session?.turns === 'number' ? session.turns : null;
 }
 
+function hasTurnEvidence(reading) {
+  return Boolean(reading.status) && latestTurnOf(reading.session) !== null;
+}
+
 /**
  * @param {{ execution: string, status: object | null, session: object | null }} reading
  * @param {number | null} turn
@@ -354,6 +358,7 @@ async function deliverMessage({ id, params, text, taskId, contextId, consultant 
     } catch (error) {
       return { refusal: unavailable(id, error, undefined, 'consultant-unavailable/start') };
     }
+    consultant.onTurn?.(consultantTurnTaskId(started.workflowId, 1), 'server_issued');
     return {
       sessionId: started.workflowId,
       turn: 1,
@@ -430,6 +435,9 @@ async function deliverMessage({ id, params, text, taskId, contextId, consultant 
     return { refusal: unavailable(id, error, named, 'consultant-unavailable/send') };
   }
 
+  if (hasTurnEvidence(read.reading)) {
+    consultant.onTurn?.(consultantTurnTaskId(sessionId, turn), whole.awaiting === 'message' ? 'server_issued' : 'server_resolved');
+  }
   return {
     sessionId,
     turn,
@@ -533,6 +541,9 @@ export async function handleConsultantGetTask({ id, taskId, legacy, newId, now, 
   if (read.refusal) return read.refusal;
   const view = consultantTurnFor(read.reading, parsed.turn);
   if (view === null) return { outcome: 'task-not-found/turn', payload: taskNotFound(id, taskId) };
+  if (parsed.turn !== null && hasTurnEvidence(read.reading)) {
+    consultant.onTurn?.(taskId, 'server_resolved');
+  }
   return {
     outcome: `ok/consultant-task/${view.state}`,
     payload: wrapTask(id, consultantTaskFrom(taskId, parsed.sessionId, view, { legacy, newId, now }), legacy, false),
@@ -566,6 +577,9 @@ export async function handleConsultantCancel({ id, taskId, legacy, newId, now, c
     view.state === 'completed'
       ? { ...view, closed: true }
       : { state: 'canceled', turn: view.turn, text: CANCELED_TEXT, closed: true };
+  if (parsed.turn !== null && hasTurnEvidence(read.reading)) {
+    consultant.onTurn?.(taskId, 'server_resolved');
+  }
   return {
     outcome: 'ok/consultant-cancel',
     payload: wrapTask(id, consultantTaskFrom(taskId, parsed.sessionId, after, { legacy, newId, now }), legacy, false),

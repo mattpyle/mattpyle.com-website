@@ -24,10 +24,10 @@ export function sseEvent(payload) {
 
 /**
  * @param {AsyncGenerator<object, any>} events
- * @param {{ signal?: { aborted: boolean }, keepAliveMs?: number, onEnd?: (result: any, info: { events: number, aborted: boolean, error?: unknown }) => void }} [options]
+ * @param {{ signal?: { aborted: boolean }, keepAliveMs?: number, onEvent?: (payload: object) => void, onEnd?: (result: any, info: { events: number, aborted: boolean, error?: unknown }) => void }} [options]
  * @returns {ReadableStream<Uint8Array>}
  */
-export function sseBody(events, { signal = { aborted: false }, keepAliveMs = KEEP_ALIVE_MS, onEnd } = {}) {
+export function sseBody(events, { signal = { aborted: false }, keepAliveMs = KEEP_ALIVE_MS, onEvent, onEnd } = {}) {
   const encoder = new TextEncoder();
   let timer;
   let closed = false;
@@ -61,6 +61,13 @@ export function sseBody(events, { signal = { aborted: false }, keepAliveMs = KEE
             }
             count += 1;
             write(sseEvent(next.value));
+            if (!closed && onEvent) {
+              try {
+                onEvent(next.value);
+              } catch {
+                continue;
+              }
+            }
           }
         } catch (caught) {
           error = caught;
