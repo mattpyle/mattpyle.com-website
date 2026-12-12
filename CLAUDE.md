@@ -54,6 +54,8 @@ CI runs the build, axe, the a11y guard and the validators on every PR. It runs t
 
 Kinds of change and the surfaces each one touches, with the test that holds each: `CHANGE-KINDS.md`.
 
+How the project decides what to test: `TESTING.md`.
+
 Line endings are the repository's: `.gitattributes` makes text LF on every system, and `*.cmd` and `*.bat` CRLF.
 
 ## Content
