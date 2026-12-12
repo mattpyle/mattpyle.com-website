@@ -792,3 +792,13 @@ test("the base check reads the job by the name it has in ci.yml: a rename there 
   const nextJob = job.index + 1 + ci.slice(job.index + 1).search(/\n  [a-z][a-z-]*:\n/);
   assert.match(ci.slice(job.index, nextJob),/npm run check[\s\S]*npm test|npm test[\s\S]*npm run check/, 'the job runs both checks');
 });
+
+test('a model run the runner kills is followed by the kill of every fixer process', async () => {
+  github();
+  const { deps: d, calls, claudeRuns } = deps();
+  await run(d);
+  const before = calls.length;
+  await claudeRuns[0].onKill?.();
+  assert.deepEqual(calls.slice(before), [KILL_ALL]);
+});
+

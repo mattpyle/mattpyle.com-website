@@ -1,7 +1,7 @@
 import { execFileSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { runAsFixer } from '../src/activities/fix-attempt.js';
+import { runAsFixer, stopFixerProcesses } from '../src/activities/fix-attempt.js';
 import { runClaude } from '../src/lib/claude-runner.js';
 import { FIXER_USER, fixerArgv, fixerSudoEnv } from '../src/lib/fix-attempt.js';
 
@@ -91,6 +91,7 @@ const PATHS: ReadonlyArray<[string, () => Promise<unknown>]> = [
         signal: never(),
         timeoutMs: BOUND_MS,
         stallMs: 600_000,
+        onKill: () => stopFixerProcesses(runAsFixer),
       }),
   ],
 ];

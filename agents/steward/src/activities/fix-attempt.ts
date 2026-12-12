@@ -126,6 +126,17 @@ export interface FixWorkDeps {
   now(): number;
 }
 
+const KILL_ALL_TIMEOUT_MS = 30_000;
+const KILL_ALL_SCRIPT = "try { process.kill(-1, 'SIGKILL') } catch {}";
+
+async function killFixerProcesses(): Promise<void> {
+  await runCancellable('sudo', fixerArgv('node', ['-e', KILL_ALL_SCRIPT]), {
+    exactEnv: fixerSudoEnv(process.env, { key: false }),
+    signal: AbortSignal.timeout(KILL_ALL_TIMEOUT_MS),
+    onKill: async () => {},
+  });
+}
+
 export async function runAsFixer(
   command: string,
   args: string[],
@@ -136,6 +147,7 @@ export async function runAsFixer(
     const res = await runCancellable('sudo', fixerArgv(command, args, opts.cwd), {
       exactEnv: fixerSudoEnv(process.env, { key: false }),
       signal: AbortSignal.any([opts.signal, limit]),
+      onKill: killFixerProcesses,
     });
     return { exitCode: res.exitCode, stdout: res.stdout, output: res.output, timedOut: limit.aborted };
   } catch (err) {
@@ -421,6 +433,7 @@ export async function work(input: FixWorkInput, deps: FixWorkDeps): Promise<FixW
       signal,
       timeoutMs: PART_BOUNDS_MS.agent,
       stallMs: AGENT_STALL_MS,
+      onKill: () => stopFixerProcesses(deps.fixer),
       onLine: (line) => looks.line(line),
       onActivity: (activity) => {
         step = `claude -p: ${redactFixSecrets(activity, deps.env)}`;
@@ -543,8 +556,8 @@ async function cleanUp(fixer: FixWorkDeps['fixer']): Promise<void> {
   await fixer('rm', ['-rf', FIX_WORKDIR], { signal: new AbortController().signal, timeoutMs: SHORT_TIMEOUT_MS });
 }
 
-async function stopFixerProcesses(fixer: FixWorkDeps['fixer']): Promise<void> {
-  await fixer('node', ['-e', "try { process.kill(-1, 'SIGKILL') } catch {}"], { signal: new AbortController().signal, timeoutMs: SHORT_TIMEOUT_MS });
+export async function stopFixerProcesses(fixer: FixWorkDeps['fixer']): Promise<void> {
+  await fixer('node', ['-e', KILL_ALL_SCRIPT], { signal: new AbortController().signal, timeoutMs: SHORT_TIMEOUT_MS });
 }
 
 export async function cleanUpFixer(fixer: FixWorkDeps['fixer'] = runAsFixer): Promise<'cleaned' | 'no fixer user'> {

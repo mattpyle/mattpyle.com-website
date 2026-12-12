@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { runClaude, type ClaudeRunOptions } from '../../src/lib/claude-runner.js';
+import { killTree } from '../../src/lib/proc.js';
 
 const STUB = fileURLToPath(new URL('../fixtures/claude-stub.mjs', import.meta.url));
 
@@ -95,4 +96,24 @@ test('a non-zero exit with changes present: the exit code and the stderr tail co
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test('a killed run whose pipes stay open: the kill step runs and the run still returns', { timeout: 30_000 }, async () => {
+  const steps: string[] = [];
+  const lines: string[] = [];
+  const run = await runClaude(
+    options('ok', {
+      argv: [fileURLToPath(new URL('../fixtures/pipe-holder.mjs', import.meta.url))],
+      timeoutMs: 1_500,
+      settleMs: 300,
+      onKill: async () => void steps.push('kill step'),
+      onLine: (line) => lines.push(line),
+    }),
+  );
+  const holder = Number(lines.join('\n').match(/holder (\d+)/)?.[1]);
+  if (holder) killTree(holder);
+  assert.ok(holder, 'the pipe holder started before the kill');
+  assert.equal(run.timedOut, true);
+  assert.equal(run.exitCode, -1);
+  assert.deepEqual(steps, ['kill step']);
 });
