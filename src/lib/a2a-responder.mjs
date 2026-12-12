@@ -370,10 +370,14 @@ function validateEnvelope(request) {
     };
   }
 
-  const id = request.id ?? null;
+  const idAllowed = request.id === undefined || request.id === null || ['string', 'number'].includes(typeof request.id);
+  const id = idAllowed ? (request.id ?? null) : null;
   const isNotification = !('id' in request) || request.id === undefined;
 
   const violations = [];
+  if (!idAllowed) {
+    violations.push({ field: 'id', description: 'Must be a string, a number or null.' });
+  }
   if (request.jsonrpc !== '2.0') {
     violations.push({ field: 'jsonrpc', description: 'Must be exactly "2.0".' });
   }
