@@ -157,7 +157,7 @@ export function buildDigest(base = SITE_ORIGIN, contentDir = CONTENT) {
       {
         name: 'MCP server',
         url: `${base}/mcp`,
-        description: `Streamable-HTTP MCP endpoint, no auth. audit_site(url) runs the fast agent-readiness audit, the same work as the audit-a-site skill; tools/list enumerates the rest. Discovery document at ${base}/.well-known/mcp-server.`,
+        description: `Streamable-HTTP MCP endpoint, no auth. audit_site(url) runs the fast agent-readiness audit, the same work as the audit-a-site skill; tools/list enumerates the rest. Server card at ${base}/mcp/server-card, named in the AI Catalog at ${base}/.well-known/ai-catalog.json.`,
       },
     ],
     writing,

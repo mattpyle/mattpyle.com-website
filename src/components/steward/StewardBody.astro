@@ -213,9 +213,12 @@ const GUARANTEES = [
           text content. A <code>GET</code> on <a href={endpoint}>the endpoint itself</a> answers <code>405</code> with
           a worked example rather than a bare status. The unit audited is a site, not a page: a
           path in the URL names one extra page, whose first 8,000 characters are measured for content share in the <code>reading-budget-page</code> row. Only <code>http</code> and <code>https</code> are accepted, and
-          addresses on private networks are refused before a connection is opened. The site's own
-          discovery document is at <a href="/.well-known/mcp-server">/.well-known/mcp-server</a>; it
-          describes the fast tier, and <code>tools/list</code> enumerates the rest.
+          addresses on private networks are refused before a connection is opened. The site's MCP
+          server card is at <a href="/mcp/server-card">/mcp/server-card</a>, and the AI Catalog
+          at <a href="/.well-known/ai-catalog.json">/.well-known/ai-catalog.json</a> names it; both
+          describe the fast tier, and <code>tools/list</code> enumerates the rest. The
+          older <a href="/.well-known/mcp-server">/.well-known/mcp-server</a> follows a draft that
+          expired on 2026-09-27, and the site keeps it for clients that still request it.
         </p>
 
         <h3>The deep tier</h3>

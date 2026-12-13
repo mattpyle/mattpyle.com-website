@@ -198,7 +198,7 @@ function instructionsFor(userAgent, withDeep) {
   const base =
     'Audits any website for agent-readiness. It checks what a site says about itself over plain ' +
     'HTTP: robots.txt and its AI-agent rules, Content Signals, the sitemap, llms.txt and whether ' +
-    'its links resolve, agents.md, the well-known MCP and A2A discovery documents, and whether the ' +
+    'its links resolve, agents.md, the AI Catalog, the MCP server card it names, the A2A agent card, and whether the ' +
     'homepage and a content page actually serve markdown when asked for it. It checks behaviour ' +
     'rather than presence — a 200 from /llms.txt that is really the site\'s HTML 404 page is a ' +
     `failure here. It obeys the target's robots.txt and arrives as \`${userAgent}\`, so one audit ` +
