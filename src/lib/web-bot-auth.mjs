@@ -3,6 +3,7 @@ import { verifierFromJWK } from 'web-bot-auth/crypto';
 import { NO_VERIFICATION, classifyClient, isPageClient } from './agent-hits.mjs';
 import { clientKind } from './activity-summary.mjs';
 import { BOT_RANGES } from '../data/bot-ranges.mjs';
+import { formatLogLine } from './agent-surfaces.mjs';
 
 export const DIRECTORY_PATH = '/.well-known/http-message-signatures-directory';
 
@@ -468,6 +469,15 @@ function unverifiedSignature(headers) {
 }
 
 /**
+ * @param {string} host
+ * @param {string} header
+ */
+function logSignerForm(host, header) {
+  const { form } = describeSignatureAgent(usableSignatureAgent(header) ?? '');
+  console.log(formatLogLine('signer-form', { host, form, offered: describeSignatureAgent(header).form }));
+}
+
+/**
  * @param {Request} request
  * @param {{ address?: string | null, cache?: ReturnType<typeof createKeyCache>, fetchImpl?: typeof fetch, now?: Date }} [options]
  * @returns {Promise<{ family: string, verification: string, signerHost: string | null, unverified: { form: string, host: string | null, knownSigner: boolean } | null }>}
@@ -478,9 +488,11 @@ export async function identifyRequest(request, { address = null, ...options } = 
   try {
     unverified = unverifiedSignature(request.headers);
     const signer = await verifyRequestSignature(request, options);
+    const signerHost = signerHostFor(signer);
+    if (signerHost) logSignerForm(signerHost, request.headers.get('signature-agent') ?? '');
     return {
       ...classifyVerification({ ua, signer, address }),
-      signerHost: signerHostFor(signer),
+      signerHost,
       unverified: signer ? null : unverified,
     };
   } catch {
