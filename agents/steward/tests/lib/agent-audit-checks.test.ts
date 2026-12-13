@@ -40,7 +40,17 @@ type Break =
   | 'negotiation-ignored'
   | 'markdown-is-another-page'
   | 'no-link-header'
-  | 'no-well-known';
+  | 'no-well-known'
+  | 'mcp-old-path-only'
+  | 'mcp-old-path-html'
+  | 'mcp-catalog-without-server'
+  | 'mcp-catalog-down'
+  | 'mcp-card-inline'
+  | 'mcp-card-missing'
+  | 'mcp-card-not-json'
+  | 'mcp-card-down'
+  | 'mcp-card-unnamed'
+  | 'mcp-card-bad-url';
 
 const POST_PATH = '/writing/hello/';
 const POST_TITLE = 'Hello World, a post';
@@ -56,6 +66,28 @@ interface Mock {
 
 interface SiteOptions {
   offsiteLinkOrigin?: string;
+  offsiteCardOrigin?: string;
+}
+
+const CATALOG_PATH = '/.well-known/ai-catalog.json';
+const CARD_PATH = '/mcp/server-card';
+const RETIRED_MCP_PATH = '/.well-known/mcp-server';
+const CARD_TYPE = 'application/mcp-server-card+json';
+const CARD = { name: 'com.example/mcp', remotes: [{ type: 'streamable-http', url: 'https://example.com/mcp' }] };
+
+function catalogFor(broken: Break | undefined, cardOrigin: string): object {
+  const agent = { identifier: 'urn:air:example.com:agent:a', type: 'application/a2a-agent-card+json' };
+  if (broken === 'mcp-catalog-without-server') return { specVersion: '0.9', entries: [agent] };
+  const server = { identifier: 'urn:air:example.com:mcp:a', type: CARD_TYPE };
+  const where =
+    broken === 'mcp-card-inline'
+      ? { data: CARD }
+      : broken === 'mcp-card-unnamed'
+        ? {}
+        : broken === 'mcp-card-bad-url'
+          ? { url: 'http://[' }
+          : { url: `${cardOrigin}${CARD_PATH}` };
+  return { specVersion: '0.9', entries: [agent, { ...server, ...where }] };
 }
 
 async function mockSite(broken?: Break, opts: SiteOptions = {}): Promise<Mock> {
@@ -157,8 +189,26 @@ async function mockSite(broken?: Break, opts: SiteOptions = {}): Promise<Mock> {
       );
     }
 
-    if (url === '/.well-known/mcp-server') {
+    if (url === CATALOG_PATH) {
+      if (broken === 'no-well-known' || broken === 'mcp-old-path-only') return send(404, 'text/plain', 'nope');
+      if (broken === 'mcp-old-path-html') return htmlCatchAll();
+      if (broken === 'mcp-catalog-down') return void req.socket.destroy();
+      return send(
+        200,
+        'application/ai-catalog+json',
+        JSON.stringify(catalogFor(broken, opts.offsiteCardOrigin ?? origin)),
+      );
+    }
+    if (url === CARD_PATH) {
+      if (broken === 'mcp-card-missing') return send(404, 'text/plain', 'nope');
+      if (broken === 'mcp-card-not-json') return htmlCatchAll();
+      if (broken === 'mcp-card-down') return void req.socket.destroy();
+      if (!accept.includes(CARD_TYPE)) return send(406, 'text/plain', 'ask for the card type');
+      return send(200, CARD_TYPE, JSON.stringify(CARD));
+    }
+    if (url === RETIRED_MCP_PATH) {
       if (broken === 'no-well-known') return send(404, 'text/plain', 'nope');
+      if (broken === 'mcp-old-path-html') return htmlCatchAll();
       return send(200, 'application/json', JSON.stringify({ endpoint: `${origin}/mcp` }));
     }
     if (url === '/.well-known/agent-card.json') {
@@ -528,10 +578,128 @@ test('an off-origin llms.txt link is judged by that host\'s robots.txt, not this
 
 test('the optional surfaces are reported at low severity', async (t) => {
   const result = await audit(t, 'no-well-known');
-  for (const id of ['well-known-mcp-server', 'a2a-agent-card']) {
+  for (const id of ['mcp-discovery', 'a2a-agent-card']) {
     assert.equal(check(result, id).status, 'fail', id);
     assert.equal(check(result, id).severity, 'low', id);
   }
+});
+
+function mcpRequests(mock: Mock): string[] {
+  return mock.requests.filter((u) => [CATALOG_PATH, CARD_PATH, RETIRED_MCP_PATH].includes(u));
+}
+
+async function mcpAudit(
+  t: { after: (fn: () => unknown) => void },
+  broken?: Break,
+  opts: SiteOptions = {},
+): Promise<{ mcp: CheckResult; mock: Mock }> {
+  const mock = await mockSite(broken, opts);
+  t.after(() => mock.close());
+  const result = await runFastAudit(mock.origin, {
+    policy: { allowedPrivateHosts: ['127.0.0.1'], totalBudgetMs: 30_000 },
+  });
+  return { mcp: check(result, 'mcp-discovery'), mock };
+}
+
+async function mockCardHost(robotsTxt: string): Promise<Mock> {
+  const requests: string[] = [];
+  const server = http.createServer((req, res) => {
+    const url = (req.url ?? '/').split('?')[0];
+    requests.push(url);
+    const type = url === '/robots.txt' ? 'text/plain' : CARD_TYPE;
+    res.writeHead(200, { 'content-type': type });
+    res.end(url === '/robots.txt' ? robotsTxt : JSON.stringify(CARD));
+  });
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  return {
+    origin: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
+    requests,
+    close: () => new Promise<void>((resolve) => server.close(() => resolve())),
+  };
+}
+
+test('the retired check id is not in the engine', async (t) => {
+  const result = await audit(t);
+  assert.ok(!result.checks.some((c) => c.id === 'well-known-mcp-server'));
+});
+
+test('a catalogue naming a card that answers passes, in two requests', async (t) => {
+  const { mcp, mock } = await mcpAudit(t);
+  assert.equal(mcp.status, 'pass');
+  assert.equal(mcp.observed, `${CATALOG_PATH} names a server card at ${mock.origin}${CARD_PATH}, and it answers with JSON`);
+  assert.deepEqual(mcpRequests(mock), [CATALOG_PATH, CARD_PATH]);
+});
+
+test('an inline server card passes without a second request', async (t) => {
+  const { mcp, mock } = await mcpAudit(t, 'mcp-card-inline');
+  assert.equal(mcp.status, 'pass');
+  assert.match(mcp.observed, /carries a server card inline/);
+  assert.deepEqual(mcpRequests(mock), [CATALOG_PATH]);
+});
+
+test('a card on another origin costs that origin one robots.txt and the card', async (t) => {
+  const host = await mockCardHost('User-agent: *\nAllow: /\n');
+  t.after(() => host.close());
+  const { mcp, mock } = await mcpAudit(t, undefined, { offsiteCardOrigin: host.origin });
+  assert.equal(mcp.status, 'pass');
+  assert.deepEqual(mcpRequests(mock), [CATALOG_PATH]);
+  assert.deepEqual(host.requests, ['/robots.txt', CARD_PATH]);
+});
+
+test('a card its own host refuses to this auditor is not judged', async (t) => {
+  const host = await mockCardHost('User-agent: *\nDisallow: /\n');
+  t.after(() => host.close());
+  const { mcp } = await mcpAudit(t, undefined, { offsiteCardOrigin: host.origin });
+  assert.equal(mcp.status, 'not-applicable');
+  assert.deepEqual(host.requests, ['/robots.txt']);
+});
+
+test('a catalogue entry that leads to no card fails and says how', async (t) => {
+  const cases: Array<[Break, RegExp]> = [
+    ['mcp-card-missing', /returned 404$/],
+    ['mcp-card-not-json', /is not valid JSON$/],
+    ['mcp-card-down', /could not be fetched: /],
+    ['mcp-card-unnamed', /has neither url nor data$/],
+    ['mcp-card-bad-url', /url is not a URL: http:\/\/\[$/],
+  ];
+  for (const [broken, how] of cases) {
+    const { mcp, mock } = await mcpAudit(t, broken);
+    assert.equal(mcp.status, 'fail', broken);
+    assert.match(mcp.observed, /^the catalogue's MCP server entry does not lead to a card: /, broken);
+    assert.match(mcp.observed, how, broken);
+    assert.match(mcp.fix ?? '', /application\/mcp-server-card\+json/, broken);
+    assert.ok(!mock.requests.includes(RETIRED_MCP_PATH), broken);
+  }
+});
+
+test('a site found only at the retired path fails and is told both current routes', async (t) => {
+  for (const broken of ['mcp-old-path-only', 'mcp-catalog-without-server'] as const) {
+    const { mcp, mock } = await mcpAudit(t, broken);
+    assert.equal(mcp.status, 'fail', broken);
+    assert.match(mcp.observed, /^\/\.well-known\/mcp-server answers, but /, broken);
+    assert.match(mcp.fix ?? '', /<your MCP URL>\/server-card/, broken);
+    assert.match(mcp.fix ?? '', /\/\.well-known\/ai-catalog\.json/, broken);
+    assert.deepEqual(mcpRequests(mock), [CATALOG_PATH, RETIRED_MCP_PATH], broken);
+  }
+});
+
+test('a site with neither route has nothing to fix unless it runs a server', async (t) => {
+  for (const broken of ['no-well-known', 'mcp-old-path-html'] as const) {
+    const { mcp } = await mcpAudit(t, broken);
+    assert.equal(mcp.status, 'fail', broken);
+    assert.equal(
+      mcp.observed,
+      `no MCP server card in ${CATALOG_PATH}, and no ${RETIRED_MCP_PATH}`,
+      broken,
+    );
+    assert.match(mcp.fix ?? '', /this is nothing to fix\.$/, broken);
+  }
+});
+
+test('an unreachable catalogue is an error, not a verdict', async (t) => {
+  const { mcp, mock } = await mcpAudit(t, 'mcp-catalog-down');
+  assert.equal(mcp.status, 'error');
+  assert.deepEqual(mcpRequests(mock), [CATALOG_PATH]);
 });
 
 test('a missing Link header is a low-severity finding', async (t) => {
@@ -640,7 +808,7 @@ test('every fast check declares a decision class, and it is the one recorded in 
       ['llms-txt-links', 'conditional'],
       ['llms-txt-list-items', 'conditional'],
       ['agents-md', 'bestPractice'],
-      ['well-known-mcp-server', 'conditional'],
+      ['mcp-discovery', 'conditional'],
       ['a2a-agent-card', 'conditional'],
       ['markdown-negotiation-home', 'provenBlocker'],
       ['markdown-negotiation-content', 'provenBlocker'],
