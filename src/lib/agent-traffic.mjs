@@ -705,7 +705,7 @@ function fixtureUnverifiedHashes(now) {
   /** @type {Array<[number, string, number]>} */
   const seed = [
     [1, 'signer.example|member-directory', 2],
-    [4, 'unknown.example|string', 1],
+    [4, 'other-host|string', 1],
     [30, 'no-host|unparsed', 3],
     [60, 'other-host|member-jwks-uri', 1],
   ];

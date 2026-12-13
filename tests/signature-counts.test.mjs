@@ -5,14 +5,12 @@ import { signerFromJWK } from 'web-bot-auth/crypto';
 import {
   DAYS_KEY,
   MAX_UNVERIFIED_HOST_LENGTH,
-  MAX_UNVERIFIED_NEW_HOSTS_PER_DAY,
   NO_HOST,
   OTHER_SIGNER_HOST,
   dayKeyFor,
   parseUnverifiedField,
   recordHit,
   signersKeyFor,
-  unverifiedHostField,
   unverifiedKeyFor,
 } from '../src/lib/agent-hits.mjs';
 import { flattenUnverifiedHashes, hourStart, epochHour } from '../src/lib/agent-traffic.mjs';
@@ -21,7 +19,8 @@ import { DIRECTORY_PATH, createKeyCache, describeSignatureAgent, identifyRequest
 
 const NOW = new Date('2026-12-12T12:34:00.000Z');
 const TODAY = '2026-12-12';
-const YESTERDAY = '2026-12-11';
+const SIX_DAYS_AGO = '2026-12-06';
+const EIGHT_DAYS_AGO = '2026-12-04';
 const HOUR = '12';
 const STORE_ENV = { UPSTASH_REDIS_REST_URL: 'https://store.example', UPSTASH_REDIS_REST_TOKEN: 't' };
 const PAGE = 'https://www.mattpyle.com/llms.txt';
@@ -118,7 +117,7 @@ test('each of the six probe forms lands in the verified signers count or in the 
   ];
 
   for (const [agent, key, field] of probes) {
-    const store = fakeStore();
+    const store = fakeStore({ hashKeys: { [signersKeyFor(TODAY)]: [`${HOUR}|signer.example`] } });
     const request = await signedRequest({ privateJwk, agent });
     await record({ request, fetchDocuments, store });
     const counted = store.writes().filter(([name, written]) => name === 'HINCRBY' && written !== dayKeyFor(TODAY));
@@ -223,51 +222,41 @@ test('bound 2: a host that is not a usable https name, or longer than the limit,
   }
 });
 
-test('bound 3: past the day cap of new hosts, a new host is written as other-host and its form still counts', async () => {
-  const seen = Array.from({ length: MAX_UNVERIFIED_NEW_HOSTS_PER_DAY }, (_, index) => `${HOUR}|seen${index}.example|string`);
-  const store = fakeStore({ hashKeys: { [unverifiedKeyFor(TODAY)]: [...seen, `${HOUR}|no-host|unparsed`, `${HOUR}|other-host|member`] } });
-  await record({ request: failing('sig1="https://late.example";type=directory'), fetchDocuments: documents({}), store });
-  await record({ request: failing('sig1="https://seen3.example"'), fetchDocuments: documents({}), store });
-
+test('bound 3: a host that never verified is written as other-host with its form, however few hosts the day holds', async () => {
+  const store = fakeStore();
+  await record({ request: failing('sig1="https://invented.example";type=directory'), fetchDocuments: documents({}), store });
+  await record({ request: failing('"https://another.example"'), fetchDocuments: documents({}), store });
   const fields = store.writes().filter(([, key]) => key === unverifiedKeyFor(TODAY)).map(([, , field]) => field);
-  assert.deepEqual(fields, [`${HOUR}|${OTHER_SIGNER_HOST}|member-directory`, `${HOUR}|seen3.example|member`]);
-
-  const oneShort = fakeStore({ hashKeys: { [unverifiedKeyFor(TODAY)]: seen.slice(1) } });
-  await record({ request: failing('sig1="https://late.example"'), fetchDocuments: documents({}), store: oneShort });
-  assert.ok(oneShort.writes().some(([, key, field]) => key === unverifiedKeyFor(TODAY) && field === `${HOUR}|late.example|member`));
+  assert.deepEqual(fields, [`${HOUR}|${OTHER_SIGNER_HOST}|member-directory`, `${HOUR}|${OTHER_SIGNER_HOST}|string`]);
 });
 
-test('bound 4: a host that verified today or yesterday, or a signer the site names, is named past the cap', async () => {
-  const full = Array.from({ length: MAX_UNVERIFIED_NEW_HOSTS_PER_DAY }, (_, index) => `${HOUR}|junk${index}.example|string`);
+test('bound 4: a host that verified in the last 7 days, or a signer the site names, is named; one that verified 8 days ago is not', async () => {
   const store = fakeStore({
     hashKeys: {
-      [unverifiedKeyFor(TODAY)]: full,
-      [signersKeyFor(TODAY)]: [`03|crawler.example`],
-      [signersKeyFor(YESTERDAY)]: [`22|ahrefs.example`],
+      [signersKeyFor(TODAY)]: ['03|crawler.example'],
+      [signersKeyFor(SIX_DAYS_AGO)]: ['22|assistbot.example'],
+      [signersKeyFor(EIGHT_DAYS_AGO)]: ['10|stale.example'],
     },
   });
-  for (const host of ['crawler.example', 'ahrefs.example', 'agent.bot.goog']) {
+  for (const host of ['crawler.example', 'assistbot.example', 'stale.example', 'agent.bot.goog']) {
     await record({ request: failing(`sig1="https://${host}";type=directory`), fetchDocuments: documents({}), store });
   }
   const fields = store.writes().filter(([, key]) => key === unverifiedKeyFor(TODAY)).map(([, , field]) => field);
   assert.deepEqual(fields, [
     `${HOUR}|crawler.example|member-directory`,
-    `${HOUR}|ahrefs.example|member-directory`,
+    `${HOUR}|assistbot.example|member-directory`,
+    `${HOUR}|${OTHER_SIGNER_HOST}|member-directory`,
     `${HOUR}|agent.bot.goog|member-directory`,
   ]);
   const reads = store.pipelines.filter((commands) => commands.every(([name]) => name === 'HKEYS'));
-  assert.deepEqual(reads[0], [
-    ['HKEYS', unverifiedKeyFor(TODAY)],
-    ['HKEYS', signersKeyFor(TODAY)],
-    ['HKEYS', signersKeyFor(YESTERDAY)],
-  ]);
-  assert.equal(reads.length, 2, 'the named signer costs no read');
-});
-
-test('bound 4: an always-named host does not use up a first-come slot', () => {
-  const seen = ['a.example', 'b.example', 'c.example', 'd.example', 'e.example', 'f.example', 'g.example', 'crawler.example'];
-  assert.equal(unverifiedHostField('new.example', { seen, alwaysNamed: ['crawler.example'] }), 'new.example');
-  assert.equal(unverifiedHostField('new.example', { seen: [...seen, 'h.example'], alwaysNamed: ['crawler.example'] }), OTHER_SIGNER_HOST);
+  assert.deepEqual(
+    reads[0],
+    ['2026-12-12', '2026-12-11', '2026-12-10', '2026-12-09', '2026-12-08', '2026-12-07', SIX_DAYS_AGO].map((day) => [
+      'HKEYS',
+      signersKeyFor(day),
+    ])
+  );
+  assert.equal(reads.length, 3, 'the named signer costs no read');
 });
 
 test('bound 5: when the cap read fails, the failure is still counted, as other-host', async () => {

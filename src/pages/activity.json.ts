@@ -16,12 +16,12 @@ import {
   MAX_MCP_CLIENTS_PER_DAY,
   MAX_MCP_VERSIONS_PER_DAY,
   MAX_SIGNER_HOSTS_PER_DAY,
-  MAX_UNVERIFIED_NEW_HOSTS_PER_DAY,
   NO_HOST,
   OTHER_MCP_CLIENT,
   OTHER_MCP_METHOD,
   OTHER_MCP_VERSION,
   OTHER_SIGNER_HOST,
+  UNVERIFIED_NAMED_WITHIN_DAYS,
   UNNAMED_MCP_CLIENT,
   UNSTATED_MCP_VERSION,
 } from '../lib/agent-hits.mjs';
@@ -137,7 +137,7 @@ export const GET: APIRoute = async () => {
     },
     unverifiedSignatures: {
       proves: UNVERIFIED_LEGEND,
-      newHostsPerDay: MAX_UNVERIFIED_NEW_HOSTS_PER_DAY,
+      hostNamedWhenVerifiedWithinDays: UNVERIFIED_NAMED_WITHIN_DAYS,
       otherHost: OTHER_SIGNER_HOST,
       noHost: NO_HOST,
       forms: UNVERIFIED_FORMS,

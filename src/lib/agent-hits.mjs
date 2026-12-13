@@ -289,7 +289,7 @@ export const SIGNATURE_AGENT_FORMS = Object.freeze([
 
 const FORMS = new Set(SIGNATURE_AGENT_FORMS);
 
-export const MAX_UNVERIFIED_NEW_HOSTS_PER_DAY = 8;
+export const UNVERIFIED_NAMED_WITHIN_DAYS = 7;
 
 export const MAX_UNVERIFIED_HOST_LENGTH = 64;
 
@@ -309,17 +309,14 @@ export function isNameableUnverifiedHost(host) {
 
 /**
  * @param {string | null | undefined} host
- * @param {{ knownSigner?: boolean, seen: Iterable<string> | null, alwaysNamed?: Iterable<string> }} context
+ * @param {{ knownSigner?: boolean, verifiedHosts: Iterable<string> | null }} context
  * @returns {string}
  */
-export function unverifiedHostField(host, { knownSigner = false, seen, alwaysNamed = [] }) {
+export function unverifiedHostField(host, { knownSigner = false, verifiedHosts }) {
   if (!isNameableUnverifiedHost(host)) return NO_HOST;
-  const always = new Set(alwaysNamed);
-  if (knownSigner || always.has(host)) return host;
-  if (seen === null) return OTHER_SIGNER_HOST;
-  const firstCome = new Set([...seen].filter((name) => isNameableUnverifiedHost(name) && !always.has(name)));
-  if (firstCome.has(host) || firstCome.size < MAX_UNVERIFIED_NEW_HOSTS_PER_DAY) return host;
-  return OTHER_SIGNER_HOST;
+  if (knownSigner) return host;
+  if (verifiedHosts === null) return OTHER_SIGNER_HOST;
+  return new Set(verifiedHosts).has(host) ? host : OTHER_SIGNER_HOST;
 }
 
 /**
@@ -675,28 +672,29 @@ export async function recordHit({ event, path, ua, now, identity, env = process.
 async function unverifiedCommand(store, unverified, at, fetchImpl) {
   const { form, host, knownSigner = false } = unverified;
   const needsRead = isNameableUnverifiedHost(host) && !knownSigner;
-  const named = needsRead ? await readUnverifiedContext(store, at, fetchImpl) : { seen: [], alwaysNamed: [] };
-  const counted = unverifiedHostField(host, { knownSigner, seen: named?.seen ?? null, alwaysNamed: named?.alwaysNamed ?? [] });
-  return unverifiedKeys({ host: counted, form, now: at });
+  const verifiedHosts = needsRead ? await readRecentSignerHosts(store, at, fetchImpl) : [];
+  return unverifiedKeys({ host: unverifiedHostField(host, { knownSigner, verifiedHosts }), form, now: at });
+}
+
+/**
+ * @param {Date} at
+ * @returns {string[]}
+ */
+export function recentSignerDays(at) {
+  return Array.from({ length: UNVERIFIED_NAMED_WITHIN_DAYS }, (_, back) => counterDay(new Date(at.getTime() - back * 24 * 60 * 60 * 1000)));
 }
 
 /**
  * @param {{ url: string, token: string }} store
  * @param {Date} at
  * @param {typeof fetch} fetchImpl
- * @returns {Promise<{ seen: Set<string>, alwaysNamed: Set<string> } | null>}
+ * @returns {Promise<Set<string> | null>}
  */
-async function readUnverifiedContext(store, at, fetchImpl) {
+async function readRecentSignerHosts(store, at, fetchImpl) {
   try {
-    const today = counterDay(at);
-    const yesterday = counterDay(new Date(at.getTime() - 24 * 60 * 60 * 1000));
     const response = await pipeline(
       store,
-      [
-        ['HKEYS', unverifiedKeyFor(today)],
-        ['HKEYS', signersKeyFor(today)],
-        ['HKEYS', signersKeyFor(yesterday)],
-      ],
+      recentSignerDays(at).map((day) => ['HKEYS', signersKeyFor(day)]),
       fetchImpl
     );
     if (!response.ok) return null;
@@ -704,12 +702,7 @@ async function readUnverifiedContext(store, at, fetchImpl) {
     if (!Array.isArray(payload)) return null;
     const results = payload.map((entry) => entry?.result);
     if (!results.every(Array.isArray)) return null;
-    const seen = new Set();
-    for (const field of results[0]) {
-      const parsed = parseUnverifiedField(String(field));
-      if (parsed) seen.add(parsed.host);
-    }
-    return { seen, alwaysNamed: new Set([...signerHostsFrom(results[1]), ...signerHostsFrom(results[2])]) };
+    return new Set(results.flatMap((fields) => [...signerHostsFrom(fields)]));
   } catch {
     return null;
   }

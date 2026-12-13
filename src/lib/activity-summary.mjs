@@ -80,12 +80,12 @@ export const UNVERIFIED_FORMS = Object.freeze({
 });
 
 export const UNVERIFIED_HOST_NOTES = Object.freeze({
-  [OTHER_SIGNER_HOST]: 'past the day\'s cap of new hosts',
+  [OTHER_SIGNER_HOST]: 'any host that has not verified here in the last 7 days',
   [NO_HOST]: 'the header named no usable https host',
 });
 
 export const UNVERIFIED_LEGEND =
-  'Each row counts requests that offered a Web Bot Auth Signature-Agent header that did not verify, by the host the header named and the form of the header\'s first member. The host is what the sender wrote: nothing checked it, and a row does not show that this host sent the request.';
+  'Each row counts requests that offered a Web Bot Auth Signature-Agent header that did not verify, by the host the header named and the form of the header\'s first member. The host is what the sender wrote, and a row does not show that this host sent the request. A host is named only if a signature from it verified here in the last 7 days, or it is a signer this site names; every other failed signature is counted under other host.';
 
 export const MCP_CLIENT_NOTES = Object.freeze({
   [UNNAMED_MCP_CLIENT]: 'the request gave no name',
