@@ -106,10 +106,50 @@
       - rowgroup:
         - row:
           - columnheader "Host"
+          - columnheader "Last verified"
+          - columnheader "24 hours"
           - columnheader "7 days"
           - columnheader "30 days"
       - rowgroup:
         - row:
+          - cell
+          - cell
+          - cell
+          - cell
+          - cell
+    - paragraph
+  - region "Signatures that did not verify":
+    - heading "Signatures that did not verify" [level=2]
+    - table:
+      - rowgroup:
+        - row:
+          - columnheader "Host named"
+          - columnheader "Form"
+          - columnheader "Last seen"
+          - columnheader "7 days"
+          - columnheader "24 hours"
+      - rowgroup:
+        - row:
+          - cell
+          - cell
+          - cell
+          - cell
+          - cell
+        - row:
+          - cell
+          - cell
+          - cell
+          - cell
+          - cell
+        - row:
+          - cell
+          - cell
+          - cell
+          - cell
+          - cell
+        - row:
+          - cell
+          - cell
           - cell
           - cell
           - cell

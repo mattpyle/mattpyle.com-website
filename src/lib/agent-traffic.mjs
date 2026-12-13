@@ -23,8 +23,10 @@ import {
   parseMcpField,
   parseMonthField,
   parseSignerField,
+  parseUnverifiedField,
   readStoreConfig,
   signersKeyFor,
+  unverifiedKeyFor,
 } from './agent-hits.mjs';
 
 const MS_PER_HOUR = 3_600_000;
@@ -114,6 +116,26 @@ export function flattenSignerHashes(signerHashes) {
       const count = Number(rawCount);
       if (!Number.isFinite(count) || count <= 0) continue;
       rows.push({ hour, host: parsed.host, count });
+    }
+  }
+  return rows;
+}
+
+/**
+ * @param {Array<{ day: string, fields: Record<string, string | number> }>} unverifiedHashes
+ * @returns {Array<{ hour: number, host: string, form: string, count: number }>}
+ */
+export function flattenUnverifiedHashes(unverifiedHashes) {
+  const rows = [];
+  for (const { day, fields } of unverifiedHashes ?? []) {
+    for (const [field, rawCount] of Object.entries(fields ?? {})) {
+      const parsed = parseUnverifiedField(field);
+      if (!parsed) continue;
+      const hour = bucketHour(day, parsed.hour);
+      if (hour === null) continue;
+      const count = Number(rawCount);
+      if (!Number.isFinite(count) || count <= 0) continue;
+      rows.push({ hour, host: parsed.host, form: parsed.form, count });
     }
   }
   return rows;
@@ -277,7 +299,7 @@ export function summarizeTraffic(rows, now = new Date()) {
 /**
  * @param {Array<{ hour: number | null, host: string, count: number }>} rows
  * @param {Date} now
- * @returns {{ rows: Array<{ host: string, total: number, day: number, week: number, month: number }>, omitted: number }}
+ * @returns {{ rows: Array<{ host: string, total: number, day: number, week: number, month: number, lastHour: number | null }>, omitted: number }}
  */
 export function summarizeSigners(rows, now = new Date()) {
   const nowHour = epochHour(now);
@@ -287,6 +309,28 @@ export function summarizeSigners(rows, now = new Date()) {
     nowHour,
     (a, b) => b.week - a.week || b.month - a.month
   );
+}
+
+/**
+ * @param {Array<{ hour: number | null, host: string, form: string, count: number }>} rows
+ * @param {Date} now
+ * @returns {{ rows: Array<{ host: string, form: string, day: number, week: number, lastHour: number | null }>, omitted: number, totals: { day: number, week: number } }}
+ */
+export function summarizeUnverified(rows, now = new Date()) {
+  const nowHour = epochHour(now);
+  const recent = rows.filter((row) => inWindow(row, nowHour, WINDOW_HOURS.week));
+  const totals = windowTotals(recent, nowHour);
+  const { rows: tallied, omitted } = tally(
+    recent,
+    ({ host, form }) => ({ host, form }),
+    nowHour,
+    (a, b) => b.week - a.week || b.day - a.day
+  );
+  return {
+    rows: tallied.map(({ host, form, day, week, lastHour }) => ({ host, form, day, week, lastHour })),
+    omitted,
+    totals: { day: totals.day, week: totals.week },
+  };
 }
 
 /**
@@ -344,6 +388,8 @@ export function summarizeA2a(rows, now = new Date()) {
 
 
 export const ROLLUP_MARGIN_HOURS = 48;
+
+export const HOURLY_LOOKBACK_DAYS = (WINDOW_HOURS.month + ROLLUP_MARGIN_HOURS) / 24;
 
 /** @param {Date} now */
 export function rollupCutoffHour(now) {
@@ -403,6 +449,7 @@ export function rollupCommands(dayHashes) {
       commands.push(['DEL', signersKeyFor(day, version)]);
       commands.push(['DEL', mcpKeyFor(day, version)]);
       commands.push(['DEL', a2aKeyFor(day, version)]);
+      commands.push(['DEL', unverifiedKeyFor(day, version)]);
     }
   }
   return commands;
@@ -461,13 +508,13 @@ async function pipeline(store, commands, fetchImpl) {
 
 /**
  * @param {{ env?: Record<string, string | undefined>, fetchImpl?: typeof fetch, now: Date, fixture?: string | null }} options
- * @returns {Promise<{ ok: true, dayHashes: Array<{ day: string, version: string, fields: Record<string, string> }>, monthHashes: Array<{ month: string, version: string, fields: Record<string, string> }>, signerHashes: Array<{ day: string, fields: Record<string, string> }>, mcpHashes: Array<{ day: string, fields: Record<string, string> }>, a2aHashes: Array<{ day: string, fields: Record<string, string> }> } | { ok: false, reason: string }>}
+ * @returns {Promise<{ ok: true, dayHashes: Array<{ day: string, version: string, fields: Record<string, string> }>, monthHashes: Array<{ month: string, version: string, fields: Record<string, string> }>, signerHashes: Array<{ day: string, fields: Record<string, string> }>, mcpHashes: Array<{ day: string, fields: Record<string, string> }>, a2aHashes: Array<{ day: string, fields: Record<string, string> }>, unverifiedHashes: Array<{ day: string, fields: Record<string, string> }> } | { ok: false, reason: string }>}
  */
 export async function readAgentTraffic({ env = process.env, fetchImpl = fetch, now, fixture = null }) {
   try {
     if (env.AGENT_TRAFFIC_FIXTURE === '1' && !env.VERCEL) {
       if (fixture === 'empty') {
-        return { ok: true, dayHashes: [], monthHashes: [], signerHashes: [], mcpHashes: [], a2aHashes: [] };
+        return { ok: true, dayHashes: [], monthHashes: [], signerHashes: [], mcpHashes: [], a2aHashes: [], unverifiedHashes: [] };
       }
       return {
         ok: true,
@@ -476,6 +523,7 @@ export async function readAgentTraffic({ env = process.env, fetchImpl = fetch, n
         signerHashes: fixtureSignerHashes(now),
         mcpHashes: fixtureMcpHashes(now),
         a2aHashes: fixtureA2aHashes(now),
+        unverifiedHashes: fixtureUnverifiedHashes(now),
       };
     }
 
@@ -506,7 +554,7 @@ export async function readAgentTraffic({ env = process.env, fetchImpl = fetch, n
       }
     });
     if (orderedDays.length === 0 && orderedMonths.length === 0) {
-      return { ok: true, dayHashes: [], monthHashes: [], signerHashes: [], mcpHashes: [], a2aHashes: [] };
+      return { ok: true, dayHashes: [], monthHashes: [], signerHashes: [], mcpHashes: [], a2aHashes: [], unverifiedHashes: [] };
     }
 
     const eligible = new Set(
@@ -517,12 +565,15 @@ export async function readAgentTraffic({ env = process.env, fetchImpl = fetch, n
     );
     const anyEligible = orderedDays.some(({ day }) => eligible.has(day));
     const signerDays = orderedDays.filter(({ version }) => version === KEY_VERSION).map(({ day }) => day);
+    const firstUnverifiedDay = hourStart(windowStart(epochHour(now), WINDOW_HOURS.week)).toISOString().slice(0, 10);
+    const unverifiedDays = signerDays.filter((day) => day >= firstUnverifiedDay);
     const commands = [
       ...orderedDays.map(({ day, version }) => ['HGETALL', dayKeyFor(day, version)]),
       ...orderedMonths.map(({ month, version }) => ['HGETALL', monthKeyFor(month, version)]),
       ...signerDays.map((day) => ['HGETALL', signersKeyFor(day)]),
       ...signerDays.map((day) => ['HGETALL', mcpKeyFor(day)]),
       ...signerDays.map((day) => ['HGETALL', a2aKeyFor(day)]),
+      ...unverifiedDays.map((day) => ['HGETALL', unverifiedKeyFor(day)]),
     ];
     if (anyEligible) commands.push(rollupLockCommand(now.toISOString()));
 
@@ -553,11 +604,16 @@ export async function readAgentTraffic({ env = process.env, fetchImpl = fetch, n
       fields: toFieldMap(results[orderedDays.length + orderedMonths.length + signerDays.length * 2 + index]),
     }));
 
+    const unverifiedHashes = unverifiedDays.map((day, index) => ({
+      day,
+      fields: toFieldMap(results[orderedDays.length + orderedMonths.length + signerDays.length * 3 + index]),
+    }));
+
     if (anyEligible && results[commands.length - 1] !== null) {
       await rollUp(store, dayHashes.filter(({ day }) => eligible.has(day)), fetchImpl);
     }
 
-    return { ok: true, dayHashes, monthHashes, signerHashes, mcpHashes, a2aHashes };
+    return { ok: true, dayHashes, monthHashes, signerHashes, mcpHashes, a2aHashes, unverifiedHashes };
   } catch (error) {
     return { ok: false, reason: error instanceof Error ? error.name || error.message : 'error' };
   }
@@ -636,6 +692,32 @@ function fixtureSignerHashes(now) {
     const hour = at.toISOString().slice(11, 13);
     const fields = byDay.get(day) ?? {};
     fields[`${hour}|${host}`] = String(count);
+    byDay.set(day, fields);
+  }
+  return [...byDay.entries()].sort().map(([day, fields]) => ({ day, fields }));
+}
+
+/**
+ * @param {Date} now
+ */
+function fixtureUnverifiedHashes(now) {
+  const nowHour = epochHour(now);
+  /** @type {Array<[number, string, number]>} */
+  const seed = [
+    [1, 'signer.example|member-directory', 2],
+    [4, 'other-host|string', 1],
+    [30, 'no-host|unparsed', 3],
+    [60, 'other-host|member-jwks-uri', 1],
+  ];
+
+  /** @type {Map<string, Record<string, string>>} */
+  const byDay = new Map();
+  for (const [hoursAgo, field, count] of seed) {
+    const at = hourStart(nowHour - hoursAgo);
+    const day = at.toISOString().slice(0, 10);
+    const hour = at.toISOString().slice(11, 13);
+    const fields = byDay.get(day) ?? {};
+    fields[`${hour}|${field}`] = String(count);
     byDay.set(day, fields);
   }
   return [...byDay.entries()].sort().map(([day, fields]) => ({ day, fields }));

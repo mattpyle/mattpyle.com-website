@@ -1,10 +1,20 @@
 import { A2A_METHODS, countWord, methodsPlain } from './a2a-methods.mjs';
-import { epochHour, hourStart, summarizeA2a, summarizeMcp, summarizeSigners, summarizeTraffic } from './agent-traffic.mjs';
+import {
+  HOURLY_LOOKBACK_DAYS,
+  epochHour,
+  hourStart,
+  summarizeA2a,
+  summarizeMcp,
+  summarizeSigners,
+  summarizeTraffic,
+  summarizeUnverified,
+} from './agent-traffic.mjs';
 import {
   MAX_MCP_CLIENTS_PER_DAY,
   MAX_MCP_VERSIONS_PER_DAY,
   OTHER_MCP_CLIENT,
   OTHER_MCP_VERSION,
+  NO_HOST,
   OTHER_SIGNER_HOST,
   UNNAMED_MCP_CLIENT,
   UNSTATED_MCP_VERSION,
@@ -56,7 +66,26 @@ export const SIGNER_HOST_NOTES = Object.freeze({
 });
 
 export const SIGNERS_LEGEND =
-  'Each row is a Web Bot Auth signature that verified against the key directory at this host, from a signer this site does not yet name. The host is the operator\'s domain, recorded alone; a signer this site names appears under its own name in By client.';
+  'Each row is a Web Bot Auth signature that verified against the key directory at this host, from a signer this site does not yet name. The host is the operator\'s domain, recorded alone; a signer this site names appears under its own name in By client. ' +
+  `Last verified is the UTC hour of the newest signature from this host that verified, looking back at least ${HOURLY_LOOKBACK_DAYS} days.`;
+
+export const UNVERIFIED_FORMS = Object.freeze({
+  string: 'a bare String',
+  member: 'a dictionary member with no parameter',
+  'member-directory': 'a member with type=directory',
+  'member-jwks-uri': 'a member with type=jwks_uri',
+  'member-cimd': 'a member with type=cimd',
+  'member-other': 'a member with any other parameter',
+  unparsed: 'neither a String nor a member',
+});
+
+export const UNVERIFIED_HOST_NOTES = Object.freeze({
+  [OTHER_SIGNER_HOST]: 'any host that has not verified here in the last 7 days',
+  [NO_HOST]: 'the header named no usable https host',
+});
+
+export const UNVERIFIED_LEGEND =
+  'Each row counts requests that offered a Web Bot Auth Signature-Agent header that did not verify, by the host the header named and the form of the header\'s first member. The host is what the sender wrote, and a row does not show that this host sent the request. A host is named only if a signature from it verified here in the last 7 days, or it is a signer this site names; every other failed signature is counted under other host.';
 
 export const MCP_CLIENT_NOTES = Object.freeze({
   [UNNAMED_MCP_CLIENT]: 'the request gave no name',
@@ -160,9 +189,9 @@ export function utcStamp(at) {
 /**
  * @param {Array<{ hour: number | null, event: string, family: string, path: string, count: number }>} rows
  * @param {Date} now
- * @param {{ signers?: Array<{ hour: number | null, host: string, count: number }>, mcp?: ReturnType<typeof import('./agent-traffic.mjs').flattenMcpHashes>, a2a?: ReturnType<typeof import('./agent-traffic.mjs').flattenA2aHashes> }} [extra]
+ * @param {{ signers?: Array<{ hour: number | null, host: string, count: number }>, unverified?: Array<{ hour: number | null, host: string, form: string, count: number }>, mcp?: ReturnType<typeof import('./agent-traffic.mjs').flattenMcpHashes>, a2a?: ReturnType<typeof import('./agent-traffic.mjs').flattenA2aHashes> }} [extra]
  */
-export function buildActivity(rows, now, { signers = [], mcp = [], a2a = [] } = {}) {
+export function buildActivity(rows, now, { signers = [], unverified = [], mcp = [], a2a = [] } = {}) {
   const summary = summarizeTraffic(rows, now);
   const hours = hourlySeries(rows, now);
   const lastHour = lastHourRows(rows, now);
@@ -180,6 +209,7 @@ export function buildActivity(rows, now, { signers = [], mcp = [], a2a = [] } = 
     },
     verification: summary.verification,
     signers: summarizeSigners(signers, now),
+    unverified: summarizeUnverified(unverified, now),
     mcp: summarizeMcp(mcp, now),
     a2a: summarizeA2a(a2a, now),
     pages: summary.pages,

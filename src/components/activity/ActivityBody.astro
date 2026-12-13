@@ -9,9 +9,12 @@ import {
   MCP_VERSION_NOTES,
   SIGNERS_LEGEND,
   SIGNER_HOST_NOTES,
+  UNVERIFIED_HOST_NOTES,
+  UNVERIFIED_LEGEND,
+  utcStamp,
   verificationLabel,
 } from '../../lib/activity-summary.mjs';
-import { MAX_TABLE_ROWS } from '../../lib/agent-traffic.mjs';
+import { MAX_TABLE_ROWS, hourStart } from '../../lib/agent-traffic.mjs';
 import { markdownSiblingFor } from '../../lib/markdown-negotiation.mjs';
 import SectionHeading from '../SectionHeading.astro';
 import DataTable from '../DataTable.astro';
@@ -35,6 +38,14 @@ function familyNote(family: string): string | undefined {
 
 function signerHostNote(host: string): string | undefined {
   return SIGNER_HOST_NOTES[host as keyof typeof SIGNER_HOST_NOTES];
+}
+
+function unverifiedHostNote(host: string): string | undefined {
+  return UNVERIFIED_HOST_NOTES[host as keyof typeof UNVERIFIED_HOST_NOTES];
+}
+
+function hourStamp(hour: number | null): string {
+  return hour === null ? '' : utcStamp(hourStart(hour));
 }
 
 function mcpClientNote(name: string): string | undefined {
@@ -252,14 +263,18 @@ function mcpVersionNote(version: string): string | undefined {
             <thead>
               <tr>
                 <th scope="col" class="c-client">Host</th>
-                <th scope="col" class="c-num num c-wide">7 days</th>
-                <th scope="col" class="c-num num c-wide">30 days</th>
+                <th scope="col" class="c-when">Last verified</th>
+                <th scope="col" class="c-num num">24 hours</th>
+                <th scope="col" class="c-num num">7 days</th>
+                <th scope="col" class="c-num num">30 days</th>
               </tr>
             </thead>
             <tbody>
               {activity.signers.rows.map(row => (
                 <tr>
                   <td class="c-client cell-lead">{row.host}{signerHostNote(row.host) && <span class="family-note"> ({signerHostNote(row.host)})</span>}</td>
+                  <td class="c-when cell-second">{hourStamp(row.lastHour)}</td>
+                  <td class="c-num num">{counts.format(row.day)}</td>
                   <td class="c-num num cell-lead">{counts.format(row.week)}</td>
                   <td class="c-num num">{counts.format(row.month)}</td>
                 </tr>
@@ -276,6 +291,42 @@ function mcpVersionNote(version: string): string | undefined {
           <p class="omitted">{activity.signers.omitted} further host(s) below the top {MAX_TABLE_ROWS} are not shown.</p>
         )}
         <p class="state-legend">{SIGNERS_LEGEND}</p>
+      </section>
+
+      <section class="rd-section band-signers" aria-labelledby="activity-unverified-title">
+        <SectionHeading id="activity-unverified-title" title="Signatures that did not verify" section="agents" />
+        {activity.unverified.rows.length > 0 ? (
+          <DataTable class="grid-table unverified-table" fitsWidth>
+            <thead>
+              <tr>
+                <th scope="col" class="c-client">Host named</th>
+                <th scope="col" class="c-form">Form</th>
+                <th scope="col" class="c-when">Last seen</th>
+                <th scope="col" class="c-num num">7 days</th>
+                <th scope="col" class="c-num num">24 hours</th>
+              </tr>
+            </thead>
+            <tbody>
+              {activity.unverified.rows.map(row => (
+                <tr>
+                  <td class="c-client cell-lead">{row.host}{unverifiedHostNote(row.host) && <span class="family-note"> ({unverifiedHostNote(row.host)})</span>}</td>
+                  <td class="c-form cell-second">{row.form}</td>
+                  <td class="c-when cell-second">{hourStamp(row.lastHour)}</td>
+                  <td class="c-num num cell-lead">{counts.format(row.week)}</td>
+                  <td class="c-num num">{counts.format(row.day)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </DataTable>
+        ) : (
+          <p class="band-empty">
+            No request has offered a Signature-Agent header that did not verify in the last 7 days.
+          </p>
+        )}
+        {activity.unverified.omitted > 0 && (
+          <p class="omitted">{activity.unverified.omitted} further row(s) below the top {MAX_TABLE_ROWS} are not shown.</p>
+        )}
+        <p class="state-legend">{UNVERIFIED_LEGEND}</p>
       </section>
 
       <div class="rd-section band-tables band-mcp">
@@ -514,8 +565,11 @@ function mcpVersionNote(version: string): string | undefined {
   .grid-table .c-num { width: 96px; }
 
   .surface-table .c-wide,
-  .bot-page-table .c-wide,
-  .signer-table .c-wide { width: 130px; }
+  .bot-page-table .c-wide { width: 130px; }
+
+  .grid-table .c-when { width: 240px; }
+
+  .grid-table .c-form { width: 170px; }
 
   .c-marker {
     width: 9px;
@@ -647,8 +701,11 @@ function mcpVersionNote(version: string): string | undefined {
 
     .grid-table .c-num,
     .surface-table .c-wide,
-    .bot-page-table .c-wide,
-    .signer-table .c-wide { width: 68px; }
+    .bot-page-table .c-wide { width: 68px; }
+
+    .grid-table .c-when { width: 104px; }
+
+    .grid-table .c-form { width: 112px; }
 
     .hour-table tbody td.c-client { padding-left: 0; }
 
@@ -673,6 +730,11 @@ function mcpVersionNote(version: string): string | undefined {
     .markdown-table td:last-child,
     .signer-table th:last-child,
     .signer-table td:last-child,
+    .signer-table th:nth-child(3),
+    .signer-table td:nth-child(3),
+    .unverified-table .c-when,
+    .unverified-table th:last-child,
+    .unverified-table td:last-child,
     .mcp-client-table th:last-child,
     .mcp-client-table td:last-child,
     .mcp-method-table th:last-child,
