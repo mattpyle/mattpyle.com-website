@@ -4,7 +4,6 @@ import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { createPublicKey, verify } from 'node:crypto';
 import {
-  SIGNATURE_AGENT_CARD_URL,
   SIGNATURE_LIFETIME_SECONDS,
   SIGNING_KEY_ENV,
   generateSigningKey,
@@ -23,7 +22,7 @@ test('the headers follow the draft profile', () => {
   const headers = signer.headersFor(new URL('https://example.com/'), 'GET', now);
   const created = Math.floor(now.getTime() / 1000);
 
-  assert.equal(headers['signature-agent'], `sig1="${SIGNATURE_AGENT_CARD_URL}";type=cimd`);
+  assert.equal(headers['signature-agent'], 'sig1="https://www.mattpyle.com/.well-known/http-message-signatures-directory"');
   assert.match(headers['signature-input'], /^sig1=\("@method" "@authority" "@path" "signature-agent";key="sig1"\)/);
   assert.ok(headers['signature-input'].includes(`;created=${created};expires=${created + SIGNATURE_LIFETIME_SECONDS};`));
   assert.ok(headers['signature-input'].includes(`;keyid="${signer.keyid}";alg="ed25519";`));

@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import { verifierFromJWK } from 'web-bot-auth/crypto';
 import {
-  SIGNATURE_AGENT_CARD_URL,
+  SIGNATURE_AGENT_URL,
   generateSigningKey,
   jwkThumbprint,
   signerFromJwk,
@@ -34,33 +34,33 @@ const vercelConfig = JSON.parse(read('vercel.json'));
 const committedKeys = JSON.parse(read('src/data/steward-signing-keys.json'));
 
 const SIGNED_AT = new Date('2026-12-12T12:00:00Z');
+const CARD_URL = `${SITE_ORIGIN}${SIGNATURE_AGENT_CARD_PATH}`;
+const DIRECTORY_URL = `${SITE_ORIGIN}${DIRECTORY_PATH}`;
 
 function received(url, method, headers) {
   return new Request(url, { method, headers: { 'user-agent': STEWARD_USER_AGENT, ...headers } });
 }
 
 function siteDocuments(publicJwk) {
-  const card = buildSignatureAgentCard(SITE_ORIGIN);
   const directory = buildDirectory([publicJwk]);
   const calls = [];
   const fetchImpl = async (url) => {
     calls.push(String(url));
-    if (String(url) === card.client_id) return new Response(JSON.stringify(card), { status: 200 });
-    if (String(url) === card.jwks_uri) return new Response(JSON.stringify(directory), { status: 200 });
+    if (String(url) === DIRECTORY_URL) return new Response(JSON.stringify(directory), { status: 200 });
     return new Response('not found', { status: 404 });
   };
   return { fetchImpl, calls };
 }
 
-test("a Steward signature verifies through the site's card and directory, as steward-audit", async () => {
+test("a Steward signature verifies through the site's key directory alone, as steward-audit", async () => {
   const { privateJwk, publicJwk } = generateSigningKey();
   const url = new URL('https://www.mattpyle.com/llms.txt');
   const request = received(url.href, 'GET', signerFromJwk(privateJwk).headersFor(url, 'GET', SIGNED_AT));
   const { fetchImpl, calls } = siteDocuments(publicJwk);
 
   const signer = await verifyRequestSignature(request, { cache: createKeyCache(), fetchImpl, now: SIGNED_AT });
-  assert.deepEqual(signer, { identifier: SIGNATURE_AGENT_CARD_URL });
-  assert.deepEqual(calls, [SIGNATURE_AGENT_CARD_URL, `${SITE_ORIGIN}${DIRECTORY_PATH}`]);
+  assert.deepEqual(signer, { identifier: DIRECTORY_URL });
+  assert.deepEqual(calls, [DIRECTORY_URL]);
   assert.deepEqual(classifyVerification({ ua: STEWARD_USER_AGENT, signer }), {
     family: 'steward-audit',
     verification: 'signed',
@@ -88,11 +88,14 @@ test('the two thumbprint implementations agree', async () => {
   assert.equal(jwkThumbprint(publicJwk.x), (await verifierFromJWK(publicJwk)).keyid);
 });
 
-test('the URL every signature names is the card, and the card says so', () => {
+test('the URL every signature names is the key directory', () => {
+  assert.equal(SIGNATURE_AGENT_URL, DIRECTORY_URL);
+});
+
+test('the card names its own URL and the key directory', () => {
   const card = buildSignatureAgentCard(SITE_ORIGIN);
-  assert.equal(`${SITE_ORIGIN}${SIGNATURE_AGENT_CARD_PATH}`, SIGNATURE_AGENT_CARD_URL);
-  assert.equal(card.client_id, SIGNATURE_AGENT_CARD_URL);
-  assert.equal(card.jwks_uri, `${SITE_ORIGIN}${DIRECTORY_PATH}`);
+  assert.equal(card.client_id, CARD_URL);
+  assert.equal(card.jwks_uri, DIRECTORY_URL);
   assert.equal('jwks' in card, false, 'a card carries jwks or jwks_uri, never both');
   assert.equal(card.web_bot_auth['rfc9309-product-token'], STEWARD_AGENT_TOKEN);
   assert.equal(card.web_bot_auth.trigger, 'fetcher');
@@ -101,7 +104,7 @@ test('the URL every signature names is the card, and the card says so', () => {
 
 test("the site counts the card and the directory as Steward's, and nobody else's", () => {
   const signers = KNOWN_SIGNERS.filter(({ family }) => family === 'steward-audit').map(({ identifier }) => identifier);
-  assert.deepEqual(signers.sort(), [SIGNATURE_AGENT_CARD_URL, `${SITE_ORIGIN}${DIRECTORY_PATH}`].sort());
+  assert.deepEqual(signers.sort(), [CARD_URL, DIRECTORY_URL].sort());
 });
 
 test("the card's User-Agent is the auditor's, character for character", () => {
