@@ -3,7 +3,7 @@ import Layout from '../layouts/Layout.astro';
 import ActivityHero from '../components/activity/ActivityHero.astro';
 import ActivityBody from '../components/activity/ActivityBody.astro';
 import { buildActivity } from '../lib/activity-summary.mjs';
-import { flattenA2aHashes, flattenMcpHashes, flattenSignerHashes, flattenTraffic, readAgentTraffic } from '../lib/agent-traffic.mjs';
+import { flattenA2aHashes, flattenMcpHashes, flattenSignerHashes, flattenTraffic, flattenUnverifiedHashes, readAgentTraffic } from '../lib/agent-traffic.mjs';
 import { markdownSiblingFor } from '../lib/markdown-negotiation.mjs';
 
 const markdownUrl = markdownSiblingFor('/activity/') ?? undefined;
@@ -17,6 +17,7 @@ const traffic = await readAgentTraffic({ now: renderedAt, fixture: Astro.url.sea
 const activity = traffic.ok
   ? buildActivity(flattenTraffic(traffic), renderedAt, {
       signers: flattenSignerHashes(traffic.signerHashes),
+      unverified: flattenUnverifiedHashes(traffic.unverifiedHashes),
       mcp: flattenMcpHashes(traffic.mcpHashes),
       a2a: flattenA2aHashes(traffic.a2aHashes),
     })

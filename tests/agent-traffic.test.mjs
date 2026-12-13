@@ -34,6 +34,7 @@ import {
   monthKeyFor,
   monthsKeyFor,
   signersKeyFor,
+  unverifiedKeyFor,
 } from '../src/lib/agent-hits.mjs';
 
 const NOW = new Date('2026-08-06T14:37:00.000Z');
@@ -337,6 +338,7 @@ test('the fold order removes a day from the set before it adds it to a month', (
     ['DEL', signersKeyFor('2026-05-04')],
     ['DEL', mcpKeyFor('2026-05-04')],
     ['DEL', a2aKeyFor('2026-05-04')],
+    ['DEL', unverifiedKeyFor('2026-05-04')],
   ]);
 });
 
@@ -347,6 +349,7 @@ test('a day with nothing foldable in it is removed without minting a month', () 
     ['DEL', signersKeyFor('2026-05-04')],
     ['DEL', mcpKeyFor('2026-05-04')],
     ['DEL', a2aKeyFor('2026-05-04')],
+    ['DEL', unverifiedKeyFor('2026-05-04')],
   ]);
 });
 
@@ -538,6 +541,12 @@ test('the reader asks for both sets, then one HGETALL per day and per month, by 
                 { result: ['surface|curl|/llms.txt', '40'] },
                 { result: ['06|signer.example', '2'] },
                 { result: [] },
+                { result: [] },
+                { result: [] },
+                { result: [] },
+                { result: [] },
+                { result: [] },
+                { result: ['07|crawler.example|member-directory', '3'] },
               ]
         ),
         { status: 200 }
@@ -563,6 +572,8 @@ test('the reader asks for both sets, then one HGETALL per day and per month, by 
     ['HGETALL', mcpKeyFor('2026-08-06')],
     ['HGETALL', a2aKeyFor('2026-08-05')],
     ['HGETALL', a2aKeyFor('2026-08-06')],
+    ['HGETALL', unverifiedKeyFor('2026-08-05')],
+    ['HGETALL', unverifiedKeyFor('2026-08-06')],
   ]);
   assert.equal(sent.length, 2);
   assert.equal(result.ok, true);
@@ -576,6 +587,10 @@ test('the reader asks for both sets, then one HGETALL per day and per month, by 
   assert.deepEqual(result.signerHashes, [
     { day: '2026-08-05', fields: { '06|signer.example': '2' } },
     { day: '2026-08-06', fields: {} },
+  ]);
+  assert.deepEqual(result.unverifiedHashes, [
+    { day: '2026-08-05', fields: {} },
+    { day: '2026-08-06', fields: { '07|crawler.example|member-directory': '3' } },
   ]);
   assert.deepEqual(flattenSignerHashes(result.signerHashes), [
     { hour: bucketHour('2026-08-05', '06'), host: 'signer.example', count: 2 },
@@ -622,7 +637,7 @@ test('two empty sets are a successful read of nothing', async () => {
     fetchImpl: async () =>
       new Response(JSON.stringify([{ result: [] }, { result: [] }, { result: [] }, { result: [] }]), { status: 200 }),
   });
-  assert.deepEqual(result, { ok: true, dayHashes: [], monthHashes: [], signerHashes: [], mcpHashes: [], a2aHashes: [] });
+  assert.deepEqual(result, { ok: true, dayHashes: [], monthHashes: [], signerHashes: [], mcpHashes: [], a2aHashes: [], unverifiedHashes: [] });
 });
 
 test('a store that errors is a reason, never a throw', async () => {
@@ -705,6 +720,7 @@ test('a render with an eligible day takes the lock in the read pipeline and then
     ['DEL', signersKeyFor(old)],
     ['DEL', mcpKeyFor(old)],
     ['DEL', a2aKeyFor(old)],
+    ['DEL', unverifiedKeyFor(old)],
   ]);
 
   assert.equal(result.ok, true);

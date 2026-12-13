@@ -8,11 +8,13 @@ import {
   MCP_VERSION_NOTES,
   SIGNERS_LEGEND,
   SIGNER_HOST_NOTES,
+  UNVERIFIED_HOST_NOTES,
+  UNVERIFIED_LEGEND,
   buildActivity,
   utcStamp,
   verificationLabel,
 } from '../lib/activity-summary.mjs';
-import { flattenA2aHashes, flattenMcpHashes, flattenSignerHashes, flattenTraffic, readAgentTraffic } from '../lib/agent-traffic.mjs';
+import { flattenA2aHashes, hourStart, flattenMcpHashes, flattenSignerHashes, flattenTraffic, flattenUnverifiedHashes, readAgentTraffic } from '../lib/agent-traffic.mjs';
 import { markdownSiblingFor } from '../lib/markdown-negotiation.mjs';
 import { SITE_ORIGIN } from '../data/site-origin.mjs';
 
@@ -38,6 +40,7 @@ export const GET: APIRoute = async () => {
   const activity = traffic.ok
     ? buildActivity(flattenTraffic(traffic), renderedAt, {
         signers: flattenSignerHashes(traffic.signerHashes),
+        unverified: flattenUnverifiedHashes(traffic.unverifiedHashes),
         mcp: flattenMcpHashes(traffic.mcpHashes),
         a2a: flattenA2aHashes(traffic.a2aHashes),
       })
@@ -139,16 +142,35 @@ export const GET: APIRoute = async () => {
       SIGNERS_LEGEND,
       activity.signers.rows.length > 0
         ? table(
-            ['Host', '7 days', '30 days'],
+            ['Host', 'Last verified', '24 hours', '7 days', '30 days'],
             activity.signers.rows.map(row => {
               const note = SIGNER_HOST_NOTES[row.host as keyof typeof SIGNER_HOST_NOTES];
-              return [note ? `${row.host} (${note})` : row.host, row.week, row.month];
+              const last = row.lastHour === null ? '' : utcStamp(hourStart(row.lastHour));
+              return [note ? `${row.host} (${note})` : row.host, last, row.day, row.week, row.month];
             })
           )
         : 'No signature from a signer this site does not name has verified yet.'
     );
     if (activity.signers.omitted > 0) {
       sections.push(`${activity.signers.omitted} further host(s) below the top rows are not shown.`);
+    }
+
+    sections.push(
+      '## Signatures that did not verify',
+      UNVERIFIED_LEGEND,
+      activity.unverified.rows.length > 0
+        ? table(
+            ['Host named', 'Form', 'Last seen', '24 hours', '7 days'],
+            activity.unverified.rows.map(row => {
+              const note = UNVERIFIED_HOST_NOTES[row.host as keyof typeof UNVERIFIED_HOST_NOTES];
+              const last = row.lastHour === null ? '' : utcStamp(hourStart(row.lastHour));
+              return [note ? `${row.host} (${note})` : row.host, row.form, last, row.day, row.week];
+            })
+          )
+        : 'No request has offered a Signature-Agent header that did not verify in the last 7 days.'
+    );
+    if (activity.unverified.omitted > 0) {
+      sections.push(`${activity.unverified.omitted} further row(s) below the top rows are not shown.`);
     }
 
     sections.push(

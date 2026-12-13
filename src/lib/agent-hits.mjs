@@ -273,6 +273,83 @@ export function signerHostsFrom(fields) {
  * @param {string} day
  * @param {string} [version]
  */
+export function unverifiedKeyFor(day, version = KEY_VERSION) {
+  return `hits:${version}:unverified:${day}`;
+}
+
+export const SIGNATURE_AGENT_FORMS = Object.freeze([
+  'string',
+  'member',
+  'member-directory',
+  'member-jwks-uri',
+  'member-cimd',
+  'member-other',
+  'unparsed',
+]);
+
+const FORMS = new Set(SIGNATURE_AGENT_FORMS);
+
+export const MAX_UNVERIFIED_NEW_HOSTS_PER_DAY = 8;
+
+export const MAX_UNVERIFIED_HOST_LENGTH = 64;
+
+export const NO_HOST = 'no-host';
+
+/**
+ * @param {unknown} host
+ */
+export function isNameableUnverifiedHost(host) {
+  return (
+    typeof host === 'string' &&
+    host !== OTHER_SIGNER_HOST &&
+    host.length <= MAX_UNVERIFIED_HOST_LENGTH &&
+    isSignerHost(host)
+  );
+}
+
+/**
+ * @param {string | null | undefined} host
+ * @param {{ knownSigner?: boolean, seen: Iterable<string> | null, alwaysNamed?: Iterable<string> }} context
+ * @returns {string}
+ */
+export function unverifiedHostField(host, { knownSigner = false, seen, alwaysNamed = [] }) {
+  if (!isNameableUnverifiedHost(host)) return NO_HOST;
+  const always = new Set(alwaysNamed);
+  if (knownSigner || always.has(host)) return host;
+  if (seen === null) return OTHER_SIGNER_HOST;
+  const firstCome = new Set([...seen].filter((name) => isNameableUnverifiedHost(name) && !always.has(name)));
+  if (firstCome.has(host) || firstCome.size < MAX_UNVERIFIED_NEW_HOSTS_PER_DAY) return host;
+  return OTHER_SIGNER_HOST;
+}
+
+/**
+ * @param {string} field
+ * @returns {{ hour: string, host: string, form: string } | null}
+ */
+export function parseUnverifiedField(field) {
+  const parts = field.split(FIELD_DELIMITER);
+  if (parts.length !== 3) return null;
+  const [hour, host, form] = parts;
+  if (!/^\d{2}$/.test(hour) || !FORMS.has(form)) return null;
+  if (host !== NO_HOST && host !== OTHER_SIGNER_HOST && !isNameableUnverifiedHost(host)) return null;
+  return { hour, host, form };
+}
+
+/**
+ * @param {{ host: string, form: string, now?: Date }} unverified
+ * @returns {{ key: string, field: string, command: string[] }}
+ */
+export function unverifiedKeys({ host, form, now = new Date() }) {
+  const countedForm = FORMS.has(form) ? form : 'unparsed';
+  const key = unverifiedKeyFor(counterDay(now));
+  const field = [counterHour(now), host, countedForm].join(FIELD_DELIMITER);
+  return { key, field, command: ['HINCRBY', key, field, '1'] };
+}
+
+/**
+ * @param {string} day
+ * @param {string} [version]
+ */
 export function mcpKeyFor(day, version = KEY_VERSION) {
   return `hits:${version}:mcp:${day}`;
 }
@@ -535,16 +612,21 @@ export function readStoreConfig(env) {
 const STORE_TIMEOUT_MS = 1500;
 
 /**
- * @param {{ event: string, path: string, ua?: string | null, now?: Date, identity?: { family?: string, verification?: string, signerHost?: string | null } | Promise<{ family?: string, verification?: string, signerHost?: string | null }>, env?: Record<string, string | undefined>, fetchImpl?: typeof fetch }} hit
- * @returns {Promise<{ ok: boolean, reason?: string, field?: string, day?: string, signerField?: string | null }>}
+ * @typedef {{ form: string, host: string | null, knownSigner?: boolean }} UnverifiedSignature
+ */
+
+/**
+ * @param {{ event: string, path: string, ua?: string | null, now?: Date, identity?: { family?: string, verification?: string, signerHost?: string | null, unverified?: UnverifiedSignature | null } | Promise<{ family?: string, verification?: string, signerHost?: string | null, unverified?: UnverifiedSignature | null }>, env?: Record<string, string | undefined>, fetchImpl?: typeof fetch }} hit
+ * @returns {Promise<{ ok: boolean, reason?: string, field?: string, day?: string, signerField?: string | null, unverifiedField?: string }>}
  */
 export async function recordHit({ event, path, ua, now, identity, env = process.env, fetchImpl = fetch }) {
   let keys;
   try {
-    const { family, verification, signerHost = null } = await settleIdentity(identity);
+    const { family, verification, signerHost = null, unverified = null } = await settleIdentity(identity);
     const countedFamily = family && isKnownFamily(family) ? family : classifyClient(ua);
+    const notABot = event === 'page' && !isPageClient(countedFamily);
 
-    if (event === 'page' && !isPageClient(countedFamily)) {
+    if (notABot && !unverified) {
       return { ok: false, reason: 'not-a-bot' };
     }
 
@@ -552,6 +634,13 @@ export async function recordHit({ event, path, ua, now, identity, env = process.
     if (!store) return { ok: false, reason: 'no-store' };
 
     const at = now ?? new Date();
+    const failed = unverified ? await unverifiedCommand(store, unverified, at, fetchImpl) : null;
+
+    if (notABot && failed) {
+      const response = await pipeline(store, [failed.command, ['SADD', DAYS_KEY, counterDay(at)]], fetchImpl);
+      return { ok: false, reason: response.ok ? 'not-a-bot' : `status-${response.status}`, unverifiedField: failed.field };
+    }
+
     const seenSignerHosts = isSignerHost(signerHost) ? await readSignerHosts(store, counterDay(at), fetchImpl) : null;
     keys = hitKeys({
       event,
@@ -564,14 +653,65 @@ export async function recordHit({ event, path, ua, now, identity, env = process.
       now: at,
     });
 
-    const response = await pipeline(store, keys.commands, fetchImpl);
+    const commands = failed ? [...keys.commands, failed.command] : keys.commands;
+    const response = await pipeline(store, commands, fetchImpl);
+    const unverifiedField = failed?.field;
 
     if (!response.ok) {
-      return { ok: false, reason: `status-${response.status}`, field: keys.field, day: keys.day, signerField: keys.signerField };
+      return { ok: false, reason: `status-${response.status}`, field: keys.field, day: keys.day, signerField: keys.signerField, unverifiedField };
     }
-    return { ok: true, field: keys.field, day: keys.day, signerField: keys.signerField };
+    return { ok: true, field: keys.field, day: keys.day, signerField: keys.signerField, unverifiedField };
   } catch (error) {
     return { ok: false, reason: error instanceof Error ? error.name : 'error', field: keys?.field };
+  }
+}
+
+/**
+ * @param {{ url: string, token: string }} store
+ * @param {UnverifiedSignature} unverified
+ * @param {Date} at
+ * @param {typeof fetch} fetchImpl
+ */
+async function unverifiedCommand(store, unverified, at, fetchImpl) {
+  const { form, host, knownSigner = false } = unverified;
+  const needsRead = isNameableUnverifiedHost(host) && !knownSigner;
+  const named = needsRead ? await readUnverifiedContext(store, at, fetchImpl) : { seen: [], alwaysNamed: [] };
+  const counted = unverifiedHostField(host, { knownSigner, seen: named?.seen ?? null, alwaysNamed: named?.alwaysNamed ?? [] });
+  return unverifiedKeys({ host: counted, form, now: at });
+}
+
+/**
+ * @param {{ url: string, token: string }} store
+ * @param {Date} at
+ * @param {typeof fetch} fetchImpl
+ * @returns {Promise<{ seen: Set<string>, alwaysNamed: Set<string> } | null>}
+ */
+async function readUnverifiedContext(store, at, fetchImpl) {
+  try {
+    const today = counterDay(at);
+    const yesterday = counterDay(new Date(at.getTime() - 24 * 60 * 60 * 1000));
+    const response = await pipeline(
+      store,
+      [
+        ['HKEYS', unverifiedKeyFor(today)],
+        ['HKEYS', signersKeyFor(today)],
+        ['HKEYS', signersKeyFor(yesterday)],
+      ],
+      fetchImpl
+    );
+    if (!response.ok) return null;
+    const payload = await response.json();
+    if (!Array.isArray(payload)) return null;
+    const results = payload.map((entry) => entry?.result);
+    if (!results.every(Array.isArray)) return null;
+    const seen = new Set();
+    for (const field of results[0]) {
+      const parsed = parseUnverifiedField(String(field));
+      if (parsed) seen.add(parsed.host);
+    }
+    return { seen, alwaysNamed: new Set([...signerHostsFrom(results[1]), ...signerHostsFrom(results[2])]) };
+  } catch {
+    return null;
   }
 }
 

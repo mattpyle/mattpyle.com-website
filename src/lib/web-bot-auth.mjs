@@ -443,17 +443,65 @@ export async function verifyRequestSignature(request, options = {}) {
   }
 }
 
+const MEMBER_FORMS = Object.freeze([
+  [/^$/, 'member'],
+  [/^; *type=directory$/, 'member-directory'],
+  [/^; *type=jwks_uri$/, 'member-jwks-uri'],
+  [/^; *type=cimd$/, 'member-cimd'],
+]);
+
+const KNOWN_SIGNER_HOSTS = new Set(KNOWN_SIGNERS.map(({ identifier }) => new URL(identifier).hostname));
+
+/**
+ * @param {string} header
+ * @returns {{ form: string, host: string | null }}
+ */
+export function describeSignatureAgent(header) {
+  const text = (header ?? '').trim();
+  let form = 'unparsed';
+  let uri = null;
+  if (text.startsWith('"')) {
+    const string = text.match(LEGACY_STRING);
+    if (string) [form, uri] = ['string', string[1]];
+  } else {
+    const [, name, memberUri, parameters] = topLevelMembers(text)[0]?.match(DICTIONARY_MEMBER) ?? [];
+    if (name) {
+      uri = memberUri;
+      form = MEMBER_FORMS.find(([shape]) => shape.test(parameters))?.[1] ?? 'member-other';
+    }
+  }
+  const url = uri === null ? null : fetchableUrl(uri);
+  return { form, host: url ? url.hostname.toLowerCase() : null };
+}
+
+/**
+ * @param {Headers} headers
+ * @returns {{ form: string, host: string | null, knownSigner: boolean } | null}
+ */
+function unverifiedSignature(headers) {
+  const offered = headers.get('signature-agent');
+  if (offered === null) return null;
+  const { form, host } = describeSignatureAgent(offered);
+  return { form, host, knownSigner: host !== null && KNOWN_SIGNER_HOSTS.has(host) };
+}
+
 /**
  * @param {Request} request
  * @param {{ address?: string | null, cache?: ReturnType<typeof createKeyCache>, fetchImpl?: typeof fetch, now?: Date }} [options]
- * @returns {Promise<{ family: string, verification: string, signerHost: string | null }>}
+ * @returns {Promise<{ family: string, verification: string, signerHost: string | null, unverified: { form: string, host: string | null, knownSigner: boolean } | null }>}
  */
 export async function identifyRequest(request, { address = null, ...options } = {}) {
   const ua = request.headers.get('user-agent');
+  let unverified = null;
   try {
+    unverified = unverifiedSignature(request.headers);
     const signer = await verifyRequestSignature(request, options);
-    return { ...classifyVerification({ ua, signer, address }), signerHost: signerHostFor(signer) };
+    return {
+      ...classifyVerification({ ua, signer, address }),
+      signerHost: signerHostFor(signer),
+      unverified: signer ? null : unverified,
+    };
   } catch {
-    return { ...classifyVerification({ ua, address: null }), signerHost: null };
+    return { ...classifyVerification({ ua, address: null }), signerHost: null, unverified };
   }
 }

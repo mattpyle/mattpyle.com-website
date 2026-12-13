@@ -136,7 +136,7 @@ test('a request signed with a throwaway key verifies against the directory its U
   const fetchImpl = documents({ [`https://signer.example${DIRECTORY_PATH}`]: { keys: [publicJwk] } });
 
   const identity = await identifyRequest(request, { cache: createKeyCache(), fetchImpl });
-  assert.deepEqual(identity, { family: 'curl', verification: 'signed', signerHost: 'signer.example' });
+  assert.deepEqual(identity, { family: 'curl', verification: 'signed', signerHost: 'signer.example', unverified: null });
 
   assert.equal(fetchImpl.calls.length, 1);
   assert.equal(fetchImpl.calls[0].url, `https://signer.example${DIRECTORY_PATH}`);
@@ -160,6 +160,7 @@ test('the same request with its signature altered is counted on its user agent a
     family: 'curl',
     verification: 'claimed',
     signerHost: null,
+    unverified: { form: 'member', host: 'signer.example', knownSigner: false },
   });
 });
 
@@ -189,6 +190,7 @@ test('a subset of Google-Agent requests is signed under agent.bot.goog, and read
     family: 'google-agent',
     verification: 'signed',
     signerHost: null,
+    unverified: null,
   });
 });
 
@@ -207,6 +209,7 @@ test('a spoofed Google-Agent signed by its own key is not signed google-agent', 
     family: 'google-agent',
     verification: 'claimed',
     signerHost: 'attacker.example',
+    unverified: null,
   });
 });
 
@@ -219,6 +222,7 @@ test('Google-Agent with no signature from a Google address is ip-verified', asyn
     family: 'google-agent',
     verification: 'ip-verified',
     signerHost: null,
+    unverified: null,
   });
   assert.equal(fetchImpl.calls.length, 0, 'no signature, no fetch');
 });
@@ -230,6 +234,7 @@ test('a plain browser gets no state and costs no fetch', async () => {
     family: 'browser',
     verification: '',
     signerHost: null,
+    unverified: null,
   });
   assert.equal(fetchImpl.calls.length, 0);
 });
@@ -247,6 +252,7 @@ test('every ChatGPT agent request is signed under chatgpt.com, and reads as chat
     family: 'chatgpt-agent',
     verification: 'signed',
     signerHost: null,
+    unverified: null,
   });
 });
 
@@ -474,6 +480,7 @@ test('identifyRequest never rejects, whatever the headers hold', async () => {
     family: 'curl',
     verification: 'claimed',
     signerHost: null,
+    unverified: { form: 'unparsed', host: null, knownSigner: false },
   });
 });
 
@@ -580,6 +587,7 @@ test('a request with two signatures verifies on the second when the first names 
     family: 'curl',
     verification: 'signed',
     signerHost: 'signer.example',
+    unverified: null,
   });
 });
 
@@ -596,6 +604,7 @@ test('a -01 member naming the JWK Set itself reads as that known signer', async 
     family: 'steward-audit',
     verification: 'signed',
     signerHost: null,
+    unverified: null,
   });
   assert.deepEqual(fetchImpl.calls.map((call) => call.url), [STEWARD_DIRECTORY]);
   assert.equal(fetchImpl.calls[0].init.headers.Accept, 'application/http-message-signatures-directory+json');
@@ -627,6 +636,7 @@ for (const { name, agent, label, origin, family } of [
       family,
       verification: 'signed',
       signerHost: null,
+      unverified: null,
     });
     assert.deepEqual(fetchImpl.calls.map((call) => call.url), [`${origin}${DIRECTORY_PATH}`]);
   });
@@ -640,18 +650,18 @@ test('a member with any other parameter is ignored, though its signature is good
     [`${origin}/jwks.json`]: { keys: [publicJwk] },
   };
 
-  for (const agent of [
-    `sig1="${origin}";foo=1`,
-    `sig1="${origin}";type=directory`,
-    `sig1="${origin}/jwks.json";type=jwks_uri`,
-    `sig1="${origin}";type=cimd;foo=1`,
-    `"${origin}";foo=1`,
+  for (const [agent, form, host] of [
+    [`sig1="${origin}";foo=1`, 'member-other', 'signer.example'],
+    [`sig1="${origin}";type=directory`, 'member-directory', 'signer.example'],
+    [`sig1="${origin}/jwks.json";type=jwks_uri`, 'member-jwks-uri', 'signer.example'],
+    [`sig1="${origin}";type=cimd;foo=1`, 'member-other', 'signer.example'],
+    [`"${origin}";foo=1`, 'unparsed', null],
   ]) {
     const request = await signedRequest({ url: PAGE, privateJwk, agent });
     const fetchImpl = documents(keys);
     assert.deepEqual(
       await identifyRequest(request, { cache: createKeyCache(), fetchImpl }),
-      { family: 'curl', verification: 'claimed', signerHost: null },
+      { family: 'curl', verification: 'claimed', signerHost: null, unverified: { form, host, knownSigner: false } },
       agent
     );
     assert.equal(fetchImpl.calls.length, 0, agent);
