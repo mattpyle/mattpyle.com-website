@@ -116,11 +116,17 @@
       - code
       - code
       - code
+      - link "/mcp/server-card":
+        - /url: /mcp/server-card
+      - link "/.well-known/ai-catalog.json":
+        - /url: /.well-known/ai-catalog.json
+      - code
       - link "/.well-known/mcp-server":
         - /url: /.well-known/mcp-server
-      - code
     - heading "The deep tier" [level=3]
     - paragraph:
+      - code
+      - code
       - code
       - code
       - code

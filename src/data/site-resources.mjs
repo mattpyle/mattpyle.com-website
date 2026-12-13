@@ -81,7 +81,7 @@ export function siteResources(base, { skills, ardEntryCount }) {
     {
       name: 'MCP server discovery',
       path: '/.well-known/mcp-server',
-      summary: `The discovery document for this site's MCP endpoint, per draft-serra-mcp-discovery-uri, an individual draft that expired on 2026-09-27; this document will be removed. It names the streamable-HTTP endpoint at ${base}/mcp, which needs no auth; audit_site(url) runs the fast audit and answers in the same call, and tools/list enumerates the rest. Full notes are on the Steward page.`,
+      summary: `The older discovery document for this site's MCP endpoint, per draft-serra-mcp-discovery-uri, an individual draft that expired on 2026-09-27. The site keeps it for clients that still request it; the current routes are the server card at /mcp/server-card and the AI Catalog at /.well-known/ai-catalog.json. It names the streamable-HTTP endpoint at ${base}/mcp, which needs no auth; audit_site(url) runs the fast audit and answers in the same call, and tools/list enumerates the rest. Full notes are on the Steward page.`,
       detail: 'It is served as `application/json`, per revision `-04` of that draft.',
     },
     {
