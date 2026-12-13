@@ -58,12 +58,12 @@ export const STEWARD_FAST_CHECKS = [
     plain: 'There is an agents.md brief, and it comes back as markdown rather than as a rendered page.',
   },
   {
-    id: 'well-known-mcp-server',
-    title: 'An MCP server is discoverable at /.well-known/mcp-server',
+    id: 'mcp-discovery',
+    title: 'An MCP server is discoverable from the domain',
     category: 'discovery',
     severity: 'low',
     plain:
-      'If the site has an MCP server, a JSON document names its endpoint, so an agent can find it without being told the URL. Nothing to fix if there is no server.',
+      'If the site has an MCP server, /.well-known/ai-catalog.json names its server card and the card answers, so an agent can find it from the domain alone. Nothing to fix if there is no server.',
   },
   {
     id: 'a2a-agent-card',

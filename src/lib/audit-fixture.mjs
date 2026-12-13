@@ -15,7 +15,7 @@ const OUTCOMES = {
   'llms-txt-links': 'not-applicable',
   'llms-txt-list-items': 'not-applicable',
   'agents-md': 'fail',
-  'well-known-mcp-server': 'pass',
+  'mcp-discovery': 'pass',
   'a2a-agent-card': 'error',
   'markdown-negotiation-home': 'pass',
   'markdown-negotiation-content': 'error',
@@ -33,7 +33,8 @@ const OBSERVED = {
   'llms-txt-links': 'not run — there is no llms.txt to take links from',
   'llms-txt-list-items': 'not run — there is no llms.txt to read list items from',
   'agents-md': '200, but the response is text/html rather than markdown',
-  'well-known-mcp-server': '200, application/json, names an endpoint at https://example.com/mcp',
+  'mcp-discovery':
+    '/.well-known/ai-catalog.json names a server card at https://example.com/mcp/server-card, and it answers with JSON',
   'a2a-agent-card': 'could not fetch: the connection was reset before any response arrived',
   'markdown-negotiation-home': '200 with Content-Type text/markdown and a markdown body',
   'markdown-negotiation-content': 'could not fetch: the connection was reset before any response arrived',

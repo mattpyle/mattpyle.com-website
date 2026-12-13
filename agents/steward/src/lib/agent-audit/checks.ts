@@ -805,39 +805,137 @@ async function checkAgentsMd(ctx: AuditContext): Promise<CheckResult> {
   );
 }
 
-const MCP_WELL_KNOWN: CheckSpec = {
-  id: 'well-known-mcp-server',
-  title: 'An MCP server is discoverable at /.well-known/mcp-server',
+const MCP_DISCOVERY: CheckSpec = {
+  id: 'mcp-discovery',
+  title: 'An MCP server is discoverable from the domain',
   category: 'discovery',
   severity: 'low',
   decisionClass: 'conditional',
 };
 
-async function checkWellKnownMcp(ctx: AuditContext): Promise<CheckResult> {
-  const outcome = await ctx.get('/.well-known/mcp-server');
-  if (outcome.kind !== 'ok') return fromFailedGet(MCP_WELL_KNOWN, outcome);
-  const res = outcome.res;
-  const ev = [evidenceOf(res)];
-  const fix =
-    'Optional, and an IETF draft rather than a finished standard. If the site has an MCP server, ' +
-    'a JSON document at /.well-known/mcp-server naming its endpoint is how an agent finds it ' +
-    'without being told the URL. If there is no MCP server, this is nothing to fix.';
+const AI_CATALOG_PATH = '/.well-known/ai-catalog.json';
+const RETIRED_MCP_PATH = '/.well-known/mcp-server';
+const SERVER_CARD_TYPE = 'application/mcp-server-card+json';
 
-  if (res.status !== 200) {
-    return result(MCP_WELL_KNOWN, 'fail', `${res.status} — no MCP server discovery document`, ev, fix);
-  }
+interface CatalogEntry {
+  type?: unknown;
+  url?: unknown;
+  data?: unknown;
+}
+
+function parseJson(text: string): { value: unknown } | null {
   try {
-    JSON.parse(res.body);
+    return { value: JSON.parse(text) };
   } catch {
+    return null;
+  }
+}
+
+function serverCardEntry(catalog: SafeResponse): CatalogEntry | null {
+  if (catalog.status !== 200) return null;
+  const parsed = parseJson(catalog.body);
+  const entries = (parsed?.value as { entries?: unknown } | null | undefined)?.entries;
+  if (!Array.isArray(entries)) return null;
+  return (entries as Array<CatalogEntry | null>).find((e) => e?.type === SERVER_CARD_TYPE) ?? null;
+}
+
+function deadCard(how: string, evidence: CheckEvidence[]): CheckResult {
+  return result(
+    MCP_DISCOVERY,
+    'fail',
+    `the catalogue's MCP server entry does not lead to a card: ${how}`,
+    evidence,
+    `Serve the server card as JSON (${SERVER_CARD_TYPE}) at the URL the catalogue entry names, or ` +
+      "put it inline in the entry's data. A client that follows the catalogue to a missing card " +
+      'cannot connect.',
+  );
+}
+
+function failedMcpGet(
+  outcome: Exclude<GetOutcome, { kind: 'ok' }>,
+  evidence: CheckEvidence[],
+): CheckResult {
+  const failed = fromFailedGet(MCP_DISCOVERY, outcome);
+  return { ...failed, evidence: [...evidence, ...failed.evidence] };
+}
+
+async function checkServerCard(
+  ctx: AuditContext,
+  entry: CatalogEntry,
+  catalog: SafeResponse,
+  evidence: CheckEvidence[],
+): Promise<CheckResult> {
+  if (typeof entry.data === 'object' && entry.data !== null) {
+    return result(MCP_DISCOVERY, 'pass', `${AI_CATALOG_PATH} carries a server card inline`, evidence);
+  }
+  if (typeof entry.url !== 'string') return deadCard('it has neither url nor data', evidence);
+  if (!URL.canParse(entry.url, catalog.url)) {
+    return deadCard(`its url is not a URL: ${excerpt(entry.url, 120)}`, evidence);
+  }
+
+  const cardUrl = new URL(entry.url, catalog.url).href;
+  const outcome = await ctx.get(cardUrl, { accept: SERVER_CARD_TYPE });
+  if (outcome.kind === 'robots' || (outcome.kind === 'error' && outcome.fatal)) {
+    return failedMcpGet(outcome, evidence);
+  }
+  if (outcome.kind === 'error') {
+    return deadCard(`${cardUrl} could not be fetched: ${outcome.message}`, [
+      ...evidence,
+      { url: outcome.url, note: outcome.message },
+    ]);
+  }
+
+  const res = outcome.res;
+  const all = [...evidence, evidenceOf(res)];
+  if (res.status !== 200) return deadCard(`${cardUrl} returned ${res.status}`, all);
+  if (!parseJson(res.body)) return deadCard(`${cardUrl} is not valid JSON`, all);
+  return result(
+    MCP_DISCOVERY,
+    'pass',
+    `${AI_CATALOG_PATH} names a server card at ${cardUrl}, and it answers with JSON`,
+    all,
+  );
+}
+
+async function checkRetiredMcpPath(ctx: AuditContext, evidence: CheckEvidence[]): Promise<CheckResult> {
+  const outcome = await ctx.get(RETIRED_MCP_PATH);
+  if (outcome.kind === 'error' && outcome.fatal) return failedMcpGet(outcome, evidence);
+
+  const all = [
+    ...evidence,
+    outcome.kind === 'ok'
+      ? evidenceOf(outcome.res)
+      : { url: outcome.url, note: outcome.kind === 'robots' ? outcome.detail : outcome.message },
+  ];
+  if (outcome.kind === 'ok' && outcome.res.status === 200 && parseJson(outcome.res.body)) {
     return result(
-      MCP_WELL_KNOWN,
+      MCP_DISCOVERY,
       'fail',
-      '200, but the body is not valid JSON',
-      ev,
-      'The discovery document has to be JSON naming the MCP endpoint. Anything else cannot be read by the agent looking for it.',
+      `${RETIRED_MCP_PATH} answers, but ${AI_CATALOG_PATH} names no MCP server card`,
+      all,
+      `${RETIRED_MCP_PATH} follows an expired IETF draft. The current route is two documents: serve ` +
+        `the server card at <your MCP URL>/server-card, and name it in ${AI_CATALOG_PATH} with an ` +
+        `entry of type ${SERVER_CARD_TYPE}.`,
     );
   }
-  return result(MCP_WELL_KNOWN, 'pass', '200 and valid JSON', ev);
+  return result(
+    MCP_DISCOVERY,
+    'fail',
+    `no MCP server card in ${AI_CATALOG_PATH}, and no ${RETIRED_MCP_PATH}`,
+    all,
+    'Optional. If the site has an MCP server, serve its server card at <your MCP URL>/server-card ' +
+      `and name it in ${AI_CATALOG_PATH}. If there is no MCP server, this is nothing to fix.`,
+  );
+}
+
+async function checkMcpDiscovery(ctx: AuditContext): Promise<CheckResult> {
+  const outcome = await ctx.get(AI_CATALOG_PATH);
+  if (outcome.kind !== 'ok') return fromFailedGet(MCP_DISCOVERY, outcome);
+  const evidence = [evidenceOf(outcome.res)];
+  const entry = serverCardEntry(outcome.res);
+  return entry
+    ? checkServerCard(ctx, entry, outcome.res, evidence)
+    : checkRetiredMcpPath(ctx, evidence);
 }
 
 const A2A_CARD: CheckSpec = {
@@ -1274,7 +1372,7 @@ async function runFastPass(input: string, opts: RunAuditOptions): Promise<FastPa
   checks.push(await checkLlmsLinks(ctx, llms.links));
   checks.push(checkLlmsListItems(llms));
   checks.push(await checkAgentsMd(ctx));
-  checks.push(await checkWellKnownMcp(ctx));
+  checks.push(await checkMcpDiscovery(ctx));
   checks.push(await checkAgentCard(ctx));
 
   const home = await checkNegotiation(NEGOTIATION_HOME, ctx, `${origin}/`);
