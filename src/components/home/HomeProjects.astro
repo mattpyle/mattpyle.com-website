@@ -32,9 +32,11 @@ const { projects } = Astro.props;
 </section>
 
 <style>
-  .projects { padding-top: 84px; }
+  @layer components {
+    .projects { padding-top: 84px; }
 
-  @media (max-width: 720px) {
-    .projects { padding-top: 52px; }
+    @media (max-width: 720px) {
+      .projects { padding-top: 52px; }
+    }
   }
 </style>

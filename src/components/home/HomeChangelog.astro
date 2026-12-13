@@ -36,41 +36,43 @@ const { entries } = Astro.props;
 </section>
 
 <style>
-  .changelog { padding-top: 84px; }
+  @layer components {
+    .changelog { padding-top: 84px; }
 
-  .rows { display: flex; flex-direction: column; }
-
-  .row {
-    display: grid;
-    grid-template-columns: 170px minmax(0, 1fr);
-    gap: 36px;
-    padding: 18px 0;
-    border-top: 1px solid var(--rule);
-  }
-
-  .row-date {
-    font-family: var(--font-mono-plex);
-    font-size: 17px;
-    color: var(--changelog);
-  }
-
-  .row-text {
-    font-size: 17px;
-    line-height: 1.5;
-    color: var(--ink-3);
-    text-wrap: pretty;
-  }
-
-  @media (max-width: 720px) {
-    .changelog { padding-top: 52px; }
+    .rows { display: flex; flex-direction: column; }
 
     .row {
-      display: flex;
-      flex-direction: column;
-      gap: 6px;
-      padding: 16px 0;
+      display: grid;
+      grid-template-columns: 170px minmax(0, 1fr);
+      gap: 36px;
+      padding: 18px 0;
+      border-top: 1px solid var(--rule);
     }
 
-    .row-date { font-size: 16px; }
+    .row-date {
+      font-family: var(--font-mono-plex);
+      font-size: 17px;
+      color: var(--changelog);
+    }
+
+    .row-text {
+      font-size: 17px;
+      line-height: 1.5;
+      color: var(--ink-3);
+      text-wrap: pretty;
+    }
+
+    @media (max-width: 720px) {
+      .changelog { padding-top: 52px; }
+
+      .row {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        padding: 16px 0;
+      }
+
+      .row-date { font-size: 16px; }
+    }
   }
 </style>
