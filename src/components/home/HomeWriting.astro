@@ -43,9 +43,11 @@ const { articles } = Astro.props;
 </section>
 
 <style>
-  .writing { padding-top: 88px; }
+  @layer components {
+    .writing { padding-top: 88px; }
 
-  @media (max-width: 720px) {
-    .writing { padding-top: 56px; }
+    @media (max-width: 720px) {
+      .writing { padding-top: 56px; }
+    }
   }
 </style>
