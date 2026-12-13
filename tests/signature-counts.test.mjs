@@ -1,7 +1,5 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { sign } from 'web-bot-auth';
-import { signerFromJWK } from 'web-bot-auth/crypto';
 import {
   DAYS_KEY,
   MAX_UNVERIFIED_HOST_LENGTH,
@@ -16,6 +14,7 @@ import {
 import { flattenUnverifiedHashes, hourStart, epochHour } from '../src/lib/agent-traffic.mjs';
 import { buildActivity } from '../src/lib/activity-summary.mjs';
 import { DIRECTORY_PATH, createKeyCache, describeSignatureAgent, identifyRequest } from '../src/lib/web-bot-auth.mjs';
+import { signedWithAnyAgent } from './helpers/any-agent-signature.mjs';
 
 const NOW = new Date('2026-12-12T12:34:00.000Z');
 const TODAY = '2026-12-12';
@@ -31,25 +30,6 @@ async function throwawayKey() {
   const pair = await crypto.subtle.generateKey({ name: 'Ed25519' }, true, ['sign', 'verify']);
   const { kty, crv, x, d } = await crypto.subtle.exportKey('jwk', pair.privateKey);
   return { privateJwk: { kty, crv, x, d }, publicJwk: { kty, crv, x } };
-}
-
-async function signedRequest({ url = PAGE, privateJwk, agent, ua = 'curl/8.7.1' }) {
-  const unsigned = new Request(url, { headers: { 'Signature-Agent': agent, 'User-Agent': ua } });
-  const fields = await sign(unsigned, {
-    signer: await signerFromJWK(privateJwk),
-    label: 'sig1',
-    created: NOW,
-    expires: new Date(NOW.getTime() + 300_000),
-    additionalComponents: ['@path'],
-  });
-  return new Request(url, {
-    headers: {
-      'User-Agent': ua,
-      'Signature-Agent': agent,
-      'Signature-Input': fields.signatureInput,
-      Signature: fields.signature,
-    },
-  });
 }
 
 function documents(byUrl) {
@@ -113,12 +93,18 @@ test('each of the six probe forms lands in the verified signers count or in the 
     [`sig1="${origin}/keys.json"`, signersKeyFor(TODAY), `${HOUR}|signer.example`],
     [`sig1="${origin}";type=directory`, unverifiedKeyFor(TODAY), `${HOUR}|signer.example|member-directory`],
     [`sig1="${origin}/keys.json";type=jwks_uri`, unverifiedKeyFor(TODAY), `${HOUR}|signer.example|member-jwks-uri`],
-    [`sig1="${card}";type=cimd`, signersKeyFor(TODAY), `${HOUR}|signer.example`],
+    [`sig1="${card}";type=cimd`, unverifiedKeyFor(TODAY), `${HOUR}|signer.example|member-cimd`],
   ];
 
   for (const [agent, key, field] of probes) {
     const store = fakeStore({ hashKeys: { [signersKeyFor(TODAY)]: [`${HOUR}|signer.example`] } });
-    const request = await signedRequest({ privateJwk, agent });
+    const request = await signedWithAnyAgent({
+      url: PAGE,
+      privateJwk,
+      agent,
+      memberValue: agent.replace(/^sig1=/, ''),
+      now: NOW,
+    });
     await record({ request, fetchDocuments, store });
     const counted = store.writes().filter(([name, written]) => name === 'HINCRBY' && written !== dayKeyFor(TODAY));
     assert.deepEqual(counted, [['HINCRBY', key, field, '1']], agent);

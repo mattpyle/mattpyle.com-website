@@ -3,11 +3,10 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { sign } from 'web-bot-auth';
+import { parseSignatureAgentHeader, sign } from 'web-bot-auth';
 import { signerFromJWK, verifierFromJWK } from 'web-bot-auth/crypto';
 import {
   ACCEPT_SIGNATURE,
-  CIMD_ACCEPTED_THROUGH,
   DIRECTORY_PATH,
   KNOWN_SIGNERS,
   MAX_DIRECTORY_FETCHES_PER_HOUR,
@@ -18,14 +17,18 @@ import {
   fetchableUrl,
   identifyRequest,
   inPublishedRange,
+  keyDirectoryForBareOrigin,
   parseAddress,
   rangeFamilies,
   resolveMember,
   signatureLabels,
   signerHostFor,
+  usableSignatureAgent,
+  verifiersForMember,
   verifiersFromKeySet,
   verifyRequestSignature,
 } from '../src/lib/web-bot-auth.mjs';
+import { signedWithAnyAgent } from './helpers/any-agent-signature.mjs';
 import { importAttributesIn, modulesReachedFrom } from './helpers/import-graph.mjs';
 import { isKnownFamily } from '../src/lib/agent-hits.mjs';
 import { SOURCES, normaliseRangeList, renderRangesModule } from '../scripts/refresh-bot-ranges.mjs';
@@ -96,6 +99,10 @@ const VECTOR_E22 = {
   'Signature-Input': `sig2=("@authority" "signature-agent");created=1735689600;keyid="${VECTOR_KEY_THUMBPRINT}";alg="ed25519";expires=1735693200;nonce="e8N7S2MFd/qrd6T2R3tdfAuuANngKI7LFtKYI/vowzk4lAZYadIX6wW25MwG7DCT9RUKAJ0qVkU0mEeLElW1qg==";tag="web-bot-auth"`,
   Signature: 'sig2=:jdq0SqOwHdyHr9+r5jw3iYZH6aNGKijYp/EstF4RQTQdi5N5YYKrD+mCT1HA1nZDsi6nJKuHxUi/5Syp3rLWBA==:',
 };
+
+const FIXED_NOW = new Date('2026-12-12T12:00:00Z');
+
+const RFC_TEST_KEY_STAND_IN = { kty: 'OKP', crv: 'Ed25519', x: '11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo' };
 
 const holdsTestKey = async () => [await verifierFromJWK(RFC_TEST_KEY)];
 
@@ -184,9 +191,10 @@ test('a subset of Google-Agent requests is signed under agent.bot.goog, and read
     label: 'g',
     agent: 'g="https://agent.bot.goog"',
     ua: GOOGLE_AGENT,
+    now: FIXED_NOW,
   });
   const fetchImpl = documents({ [`https://agent.bot.goog${DIRECTORY_PATH}`]: { keys: [publicJwk] } });
-  assert.deepEqual(await identifyRequest(request, { cache: createKeyCache(), fetchImpl }), {
+  assert.deepEqual(await identifyRequest(request, { cache: createKeyCache(), fetchImpl, now: FIXED_NOW }), {
     family: 'google-agent',
     verification: 'signed',
     signerHost: null,
@@ -246,9 +254,10 @@ test('every ChatGPT agent request is signed under chatgpt.com, and reads as chat
     privateJwk,
     agent: 'sig1="https://chatgpt.com"',
     ua: CHROME,
+    now: FIXED_NOW,
   });
   const fetchImpl = documents({ [`https://chatgpt.com${DIRECTORY_PATH}`]: { keys: [publicJwk] } });
-  assert.deepEqual(await identifyRequest(request, { cache: createKeyCache(), fetchImpl }), {
+  assert.deepEqual(await identifyRequest(request, { cache: createKeyCache(), fetchImpl, now: FIXED_NOW }), {
     family: 'chatgpt-agent',
     verification: 'signed',
     signerHost: null,
@@ -436,40 +445,32 @@ test('only an https URL on a public host name is ever fetched', () => {
   }
 });
 
-test('a directory member must be an origin; jwks_uri and cimd keep their path', () => {
-  assert.deepEqual(resolveMember({ uri: 'https://signer.example', type: 'directory' }), {
-    type: 'directory',
+test('a parameterless member resolves from its own text: a bare origin to the directory, anything else as sent', () => {
+  assert.deepEqual(resolveMember('https://signer.example'), {
     fetchUrl: `https://signer.example${DIRECTORY_PATH}`,
     identifier: `https://signer.example${DIRECTORY_PATH}`,
   });
-  assert.equal(resolveMember({ uri: 'https://signer.example/keys', type: 'directory' }), null);
-  assert.deepEqual(resolveMember({ uri: 'https://signer.example/card?v=2', type: 'cimd' }), {
-    type: 'cimd',
-    fetchUrl: 'https://signer.example/card?v=2',
-    identifier: 'https://signer.example/card',
+  assert.deepEqual(resolveMember('https://signer.example/'), resolveMember('https://signer.example'));
+  assert.deepEqual(resolveMember('https://signer.example/keys?v=2'), {
+    fetchUrl: 'https://signer.example/keys?v=2',
+    identifier: 'https://signer.example/keys',
   });
-  assert.equal(resolveMember({ uri: 'https://signer.example/x', type: 'unknown' }), null);
+  assert.deepEqual(resolveMember(`https://signer.example${DIRECTORY_PATH}`), resolveMember('https://signer.example'));
+  assert.equal(resolveMember('http://signer.example'), null);
+  assert.equal(resolveMember(undefined), null);
 });
 
-test('a cimd member resolves through the card to its jwks_uri, and a card for another URL is refused', async () => {
+test('the installed library reports no type for a parameterless member, and the verifier needs none', async () => {
   const { privateJwk, publicJwk } = await throwawayKey();
-  const card = 'https://signer.example/.well-known/signature-agent-card';
-  const now = new Date('2026-12-12T12:00:00Z');
-  const make = () =>
-    signedRequest({ url: 'https://www.mattpyle.com/llms.txt', privateJwk, agent: `sig1="${card}";type=cimd`, now });
-
-  const good = documents({
-    [card]: { body: { client_id: card, client_name: 'Test', jwks_uri: `https://signer.example${DIRECTORY_PATH}` }, type: 'application/json' },
-    [`https://signer.example${DIRECTORY_PATH}`]: { keys: [publicJwk] },
-  });
-  assert.deepEqual(await verifyRequestSignature(await make(), { cache: createKeyCache(), fetchImpl: good, now }), {
-    identifier: card,
-  });
-
-  const wrong = documents({
-    [card]: { body: { client_id: 'https://other.example/card', jwks: { keys: [publicJwk] } }, type: 'application/json' },
-  });
-  assert.equal(await verifyRequestSignature(await make(), { cache: createKeyCache(), fetchImpl: wrong, now }), null);
+  for (const agent of ['sig1="https://signer.example"', '"https://signer.example"', 'sig1="https://signer.example/jwks.json"']) {
+    for (const entry of parseSignatureAgentHeader(agent).entries) assert.equal(entry.type, undefined, agent);
+    const request = await signedRequest({ url: 'https://www.mattpyle.com/llms.txt', privateJwk, agent, now: FIXED_NOW });
+    const fetchImpl = documents({
+      [`https://signer.example${DIRECTORY_PATH}`]: { keys: [publicJwk] },
+      'https://signer.example/jwks.json': { keys: [publicJwk] },
+    });
+    assert.notEqual(await verifyRequestSignature(request, { cache: createKeyCache(), fetchImpl, now: FIXED_NOW }), null, agent);
+  }
 });
 
 test('identifyRequest never rejects, whatever the headers hold', async () => {
@@ -629,10 +630,10 @@ for (const { name, agent, label, origin, family } of [
 ]) {
   test(`the bare origin ${name} sends, ${agent}, reads the well-known directory`, async () => {
     const { privateJwk, publicJwk } = await throwawayKey();
-    const request = await signedRequest({ url: PAGE, privateJwk, agent, label, ua: CHROME });
+    const request = await signedRequest({ url: PAGE, privateJwk, agent, label, ua: CHROME, now: FIXED_NOW });
     const fetchImpl = documents({ [`${origin}${DIRECTORY_PATH}`]: { keys: [publicJwk] } });
 
-    assert.deepEqual(await identifyRequest(request, { cache: createKeyCache(), fetchImpl }), {
+    assert.deepEqual(await identifyRequest(request, { cache: createKeyCache(), fetchImpl, now: FIXED_NOW }), {
       family,
       verification: 'signed',
       signerHost: null,
@@ -650,17 +651,26 @@ test('a member with any other parameter is ignored, though its signature is good
     [`${origin}/jwks.json`]: { keys: [publicJwk] },
   };
 
+  const sign = (agent) =>
+    signedWithAnyAgent({ url: PAGE, privateJwk, agent, memberValue: agent.replace(/^sig1=/, ''), now: FIXED_NOW });
+  assert.deepEqual(
+    await identifyRequest(await sign(`sig1="${origin}"`), { cache: createKeyCache(), fetchImpl: documents(keys), now: FIXED_NOW }),
+    { family: 'curl', verification: 'signed', signerHost: 'signer.example', unverified: null },
+    'the same signer, with no parameter'
+  );
+
   for (const [agent, form, host] of [
     [`sig1="${origin}";foo=1`, 'member-other', 'signer.example'],
     [`sig1="${origin}";type=directory`, 'member-directory', 'signer.example'],
     [`sig1="${origin}/jwks.json";type=jwks_uri`, 'member-jwks-uri', 'signer.example'],
+    [`sig1="${origin}";type=cimd`, 'member-cimd', 'signer.example'],
     [`sig1="${origin}";type=cimd;foo=1`, 'member-other', 'signer.example'],
     [`"${origin}";foo=1`, 'unparsed', null],
   ]) {
-    const request = await signedRequest({ url: PAGE, privateJwk, agent });
+    const request = await sign(agent);
     const fetchImpl = documents(keys);
     assert.deepEqual(
-      await identifyRequest(request, { cache: createKeyCache(), fetchImpl }),
+      await identifyRequest(request, { cache: createKeyCache(), fetchImpl, now: FIXED_NOW }),
       { family: 'curl', verification: 'claimed', signerHost: null, unverified: { form, host, knownSigner: false } },
       agent
     );
@@ -684,32 +694,121 @@ test('an ignored member does not stop a good member beside it', async () => {
   }
 });
 
-test('type=cimd is accepted to the end of its last day, and refused from the next instant', async () => {
-  const { privateJwk, publicJwk } = await throwawayKey();
-  const lastInstant = new Date(`${CIMD_ACCEPTED_THROUGH}T23:59:59Z`);
-  const firstRefused = new Date(lastInstant.getTime() + 1000);
-  assert.equal(CIMD_ACCEPTED_THROUGH, '2027-03-12');
-
-  const answer = async (now) => {
-    const request = await signedRequest({ url: PAGE, privateJwk, agent: `sig1="${STEWARD_CARD}";type=cimd`, now });
-    const fetchImpl = documents({ [STEWARD_CARD]: { client_id: STEWARD_CARD, jwks: { keys: [publicJwk] } } });
-    const signer = await verifyRequestSignature(request, { cache: createKeyCache(), fetchImpl, now });
-    return { signer, fetches: fetchImpl.calls.length };
-  };
-
-  assert.deepEqual(await answer(lastInstant), { signer: { identifier: STEWARD_CARD }, fetches: 1 });
-  assert.deepEqual(await answer(firstRefused), { signer: null, fetches: 0 });
+test('a parameterless member resolves the same, whatever type the library reports for it', async () => {
+  const { publicJwk } = await throwawayKey();
+  for (const uri of ['https://signer.example', 'https://signer.example/jwks.json']) {
+    const answers = [];
+    for (const type of [undefined, 'directory', 'jwks_uri']) {
+      const fetchImpl = documents({
+        [`https://signer.example${DIRECTORY_PATH}`]: { keys: [publicJwk] },
+        'https://signer.example/jwks.json': { keys: [publicJwk] },
+      });
+      const found = await verifiersForMember({ uri, type }, { cache: createKeyCache(), fetchImpl });
+      answers.push({ identifier: found?.identifier, keys: found?.verifiers?.length, fetched: fetchImpl.calls.map((call) => call.url) });
+    }
+    assert.equal(answers[0].keys, 1, uri);
+    assert.deepEqual(answers[1], answers[0], `${uri} as directory`);
+    assert.deepEqual(answers[2], answers[0], `${uri} as jwks_uri`);
+  }
 });
 
-test('a failed parameterless fetch of the card URL does not unsign a type=cimd request for it', async () => {
-  const { privateJwk, publicJwk } = await throwawayKey();
-  const now = new Date('2026-12-12T12:00:00Z');
-  const cache = createKeyCache();
-  const fetchImpl = documents({ [STEWARD_CARD]: { client_id: STEWARD_CARD, jwks: { keys: [publicJwk] } } });
-  const make = (agent) => signedRequest({ url: PAGE, privateJwk, agent, now });
-
-  assert.equal(await verifyRequestSignature(await make(`sig1="${STEWARD_CARD}"`), { cache, fetchImpl, now }), null);
-  assert.deepEqual(await verifyRequestSignature(await make(`sig1="${STEWARD_CARD}";type=cimd`), { cache, fetchImpl, now }), {
-    identifier: STEWARD_CARD,
+test('a type=cimd member that reached the resolver is read as a JWK Set at the card URL, and fails closed', async () => {
+  const { publicJwk } = await throwawayKey();
+  const fetchImpl = documents({
+    [STEWARD_CARD]: { body: { client_id: STEWARD_CARD, jwks: { keys: [publicJwk] }, jwks_uri: STEWARD_DIRECTORY }, type: 'application/json' },
+    [STEWARD_DIRECTORY]: { keys: [publicJwk] },
   });
+  assert.deepEqual(await verifiersForMember({ uri: STEWARD_CARD, type: 'cimd' }, { cache: createKeyCache(), fetchImpl }), {
+    identifier: STEWARD_CARD,
+    verifiers: null,
+  });
+  assert.deepEqual(fetchImpl.calls.map((call) => [call.url, call.init.headers.Accept]), [
+    [STEWARD_CARD, 'application/jwk-set+json, application/json'],
+  ]);
+});
+
+test('the one departure from draft -01 left is the bare origin; type=cimd is ignored like any parameter', async () => {
+  assert.equal(keyDirectoryForBareOrigin(new URL('https://signer.example')), `https://signer.example${DIRECTORY_PATH}`);
+  assert.equal(keyDirectoryForBareOrigin(new URL('https://signer.example/jwks.json')), null);
+  assert.equal(usableSignatureAgent(`sig1="${STEWARD_CARD}";type=cimd`), null);
+
+  const { privateJwk, publicJwk } = await throwawayKey();
+  const request = await signedRequest({ url: PAGE, privateJwk, agent: `sig1="${STEWARD_CARD}";type=cimd`, now: FIXED_NOW });
+  const fetchImpl = documents({
+    [STEWARD_CARD]: { body: { client_id: STEWARD_CARD, jwks: { keys: [publicJwk] } }, type: 'application/json' },
+    [STEWARD_DIRECTORY]: { keys: [publicJwk] },
+  });
+  assert.deepEqual(await identifyRequest(request, { cache: createKeyCache(), fetchImpl, now: FIXED_NOW }), {
+    family: 'curl',
+    verification: 'claimed',
+    signerHost: null,
+    unverified: { form: 'member-cimd', host: 'www.mattpyle.com', knownSigner: true },
+  });
+  assert.equal(fetchImpl.calls.length, 0);
+});
+
+test('the card URL names no signer, and the site stays a known host through its directory', async () => {
+  assert.equal(KNOWN_SIGNERS.some(({ identifier }) => identifier === STEWARD_CARD), false);
+  const { privateJwk, publicJwk } = await throwawayKey();
+  const request = await signedRequest({ url: PAGE, privateJwk, agent: `sig1="${STEWARD_CARD}"`, now: FIXED_NOW });
+  const fetchImpl = documents({ [STEWARD_CARD]: { body: { client_id: STEWARD_CARD, jwks: { keys: [publicJwk] } }, type: 'application/json' } });
+  assert.deepEqual(await identifyRequest(request, { cache: createKeyCache(), fetchImpl, now: FIXED_NOW }), {
+    family: 'curl',
+    verification: 'claimed',
+    signerHost: null,
+    unverified: { form: 'member', host: 'www.mattpyle.com', knownSigner: true },
+  });
+});
+
+async function rsaKey() {
+  const pair = await crypto.subtle.generateKey(
+    { name: 'RSA-PSS', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-512' },
+    true,
+    ['sign', 'verify']
+  );
+  const privateJwk = await crypto.subtle.exportKey('jwk', pair.privateKey);
+  const { kty, n, e, alg } = await crypto.subtle.exportKey('jwk', pair.publicKey);
+  return { privateJwk, publicJwk: { kty, n, e, alg } };
+}
+
+async function twoSignatures(agent, firstKey, secondKey) {
+  const first = await signedRequest({ url: PAGE, privateJwk: firstKey.privateJwk, agent, label: 'first', now: FIXED_NOW });
+  const second = await signedRequest({ url: PAGE, privateJwk: secondKey.privateJwk, agent, label: 'second', now: FIXED_NOW });
+  return new Request(PAGE, {
+    headers: {
+      'User-Agent': 'curl/8.7.1',
+      'Signature-Agent': agent,
+      'Signature-Input': `${first.headers.get('Signature-Input')}, ${second.headers.get('Signature-Input')}`,
+      Signature: `${first.headers.get('Signature')}, ${second.headers.get('Signature')}`,
+    },
+  });
+}
+
+test('with two algorithms, the library falls back past the preferred signature when its key is unpublished', async () => {
+  const agent = 'first="https://signer.example", second="https://signer.example"';
+  const unpublished = await throwawayKey();
+  const published = await rsaKey();
+  const request = await twoSignatures(agent, unpublished, published);
+  const fetchImpl = documents({ [`https://signer.example${DIRECTORY_PATH}`]: { keys: [published.publicJwk] } });
+
+  assert.deepEqual(await verifyRequestSignature(request, { cache: createKeyCache(), fetchImpl, now: FIXED_NOW }), {
+    identifier: `https://signer.example${DIRECTORY_PATH}`,
+  });
+});
+
+test('a key the library is told is unknown never reads as a pass, alone or beside another unknown one', async () => {
+  const agent = 'first="https://signer.example", second="https://signer.example"';
+  const fetchImpl = () => documents({ [`https://signer.example${DIRECTORY_PATH}`]: { keys: [RFC_TEST_KEY_STAND_IN] } });
+
+  const only = await throwawayKey();
+  const alone = await signedRequest({ url: PAGE, privateJwk: only.privateJwk, agent: 'sig1="https://signer.example"', now: FIXED_NOW });
+  assert.deepEqual(await identifyRequest(alone, { cache: createKeyCache(), fetchImpl: fetchImpl(), now: FIXED_NOW }), {
+    family: 'curl',
+    verification: 'claimed',
+    signerHost: null,
+    unverified: { form: 'member', host: 'signer.example', knownSigner: false },
+  });
+
+  const both = await twoSignatures(agent, await throwawayKey(), await rsaKey());
+  assert.equal(await verifyRequestSignature(both, { cache: createKeyCache(), fetchImpl: fetchImpl(), now: FIXED_NOW }), null);
 });

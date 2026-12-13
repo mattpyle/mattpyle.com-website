@@ -6,17 +6,12 @@ import { BOT_RANGES } from '../data/bot-ranges.mjs';
 
 export const DIRECTORY_PATH = '/.well-known/http-message-signatures-directory';
 
-export const CIMD_ACCEPTED_THROUGH = '2027-03-12';
-
-const CIMD_REFUSED_FROM_MS = Date.parse(`${CIMD_ACCEPTED_THROUGH}T00:00:00Z`) + 24 * 60 * 60 * 1000;
-
 export const ACCEPT_SIGNATURE =
   'sig1=("@authority" "signature-agent";key="sig1");created;expires;keyid;tag="web-bot-auth"';
 
 export const KNOWN_SIGNERS = Object.freeze([
   { identifier: `https://agent.bot.goog${DIRECTORY_PATH}`, family: 'google-agent' },
   { identifier: `https://chatgpt.com${DIRECTORY_PATH}`, family: 'chatgpt-agent' },
-  { identifier: 'https://www.mattpyle.com/.well-known/signature-agent-card', family: 'steward-audit' },
   { identifier: `https://www.mattpyle.com${DIRECTORY_PATH}`, family: 'steward-audit' },
 ]);
 
@@ -180,53 +175,42 @@ export function fetchableUrl(value) {
 }
 
 /**
- * @param {{ uri: string, type: string }} member
- * @returns {{ type: string, fetchUrl: string, identifier: string } | null}
+ * @param {URL} url
+ * @returns {string | null}
  */
-export function resolveMember({ uri, type }) {
-  const url = fetchableUrl(uri);
-  if (!url) return null;
-  if (type === 'directory') {
-    if ((url.pathname !== '/' && url.pathname !== '') || url.search || url.hash) return null;
-    const identifier = `${url.origin}${DIRECTORY_PATH}`;
-    return { type, fetchUrl: identifier, identifier };
-  }
-  if (type === 'jwks_uri' || type === 'cimd') {
-    return { type, fetchUrl: url.href, identifier: `${url.origin}${url.pathname}` };
-  }
-  return null;
+export function keyDirectoryForBareOrigin(url) {
+  const bareOrigin = url.pathname === '/' && !url.search && !url.hash;
+  return bareOrigin ? `${url.origin}${DIRECTORY_PATH}` : null;
 }
 
 /**
  * @param {string} uri
- * @returns {'directory' | 'jwks_uri'}
+ * @returns {{ fetchUrl: string, identifier: string } | null}
  */
-export function discoveryTypeForParameterlessMember(uri) {
-  const url = fetchableUrl(uri);
-  const bareOrigin = url !== null && url.pathname === '/' && !url.search && !url.hash;
-  return bareOrigin ? 'directory' : 'jwks_uri';
+export function resolveMember(uri) {
+  const url = typeof uri === 'string' ? fetchableUrl(uri) : null;
+  if (!url) return null;
+  const directory = keyDirectoryForBareOrigin(url);
+  if (directory) return { fetchUrl: directory, identifier: directory };
+  return { fetchUrl: url.href, identifier: `${url.origin}${url.pathname}` };
 }
 
 const SF_STRING = String.raw`"((?:[^"\\]|\\.)*)"`;
 const LEGACY_STRING = new RegExp(`^${SF_STRING}$`);
 const DICTIONARY_MEMBER = new RegExp(`^([a-z*][a-z0-9_\\-.*]*)=${SF_STRING}(.*)$`);
-const CIMD_PARAMETER = /^; *type=cimd$/;
 
 /**
  * @param {string} header
- * @param {Date} now
  * @returns {string | null}
  */
-export function usableSignatureAgent(header, now) {
+export function usableSignatureAgent(header) {
   const text = header.trim();
   if (text.startsWith('"')) return LEGACY_STRING.test(text) ? text : null;
-  const cimdAccepted = now.getTime() < CIMD_REFUSED_FROM_MS;
   const members = new Map();
   for (const member of topLevelMembers(text)) {
     const [, name, uri, parameters] = member.match(DICTIONARY_MEMBER) ?? [];
     if (!name) continue;
-    const usable = parameters === '' || (cimdAccepted && CIMD_PARAMETER.test(parameters));
-    if (usable && fetchableUrl(uri)) members.set(name, member);
+    if (parameters === '' && fetchableUrl(uri)) members.set(name, member);
     else members.delete(name);
   }
   return members.size > 0 ? [...members.values()].join(', ') : null;
@@ -303,15 +287,6 @@ export async function verifiersFromKeySet(keySet) {
 
 async function fetchVerifiers(resolved, cache, fetchImpl) {
   const known = SIGNER_FAMILY.has(resolved.identifier);
-  if (resolved.type === 'cimd') {
-    const card = await fetchJson(resolved.fetchUrl, cache, fetchImpl, 'application/json', known);
-    if (!card || typeof card !== 'object' || card.client_id !== resolved.fetchUrl) return null;
-    if (card.jwks && card.jwks_uri) return null;
-    if (card.jwks) return verifiersFromKeySet(card.jwks);
-    if (typeof card.jwks_uri !== 'string') return null;
-    const keySet = await fetchJson(card.jwks_uri, cache, fetchImpl, 'application/jwk-set+json, application/json', known);
-    return verifiersFromKeySet(keySet);
-  }
   const accept =
     resolved.identifier.endsWith(DIRECTORY_PATH)
       ? 'application/http-message-signatures-directory+json'
@@ -324,7 +299,7 @@ async function fetchVerifiers(resolved, cache, fetchImpl) {
  */
 async function cachedVerifiers(resolved, cache, fetchImpl) {
   const now = cache.now();
-  const key = resolved.type === 'cimd' ? `cimd ${resolved.identifier}` : resolved.identifier;
+  const key = resolved.identifier;
   const entry = cache.entries.get(key);
   if (entry?.pending) return entry.pending;
   if (entry && entry.expires > now) return entry.verifiers;
@@ -381,6 +356,18 @@ export function signatureLabels(header) {
 }
 
 /**
+ * @param {{ uri?: unknown, type?: unknown } | null | undefined} member
+ * @param {{ cache?: ReturnType<typeof createKeyCache>, fetchImpl?: typeof fetch, verifiersFor?: (resolved: { identifier: string }) => Promise<any[] | null> }} [options]
+ * @returns {Promise<{ identifier: string, verifiers: any[] | null } | null>}
+ */
+export async function verifiersForMember(member, { cache = defaultCache, fetchImpl = fetch, verifiersFor } = {}) {
+  const resolved = member ? resolveMember(member.uri) : null;
+  if (!resolved) return null;
+  const verifiers = verifiersFor ? await verifiersFor(resolved) : await cachedVerifiers(resolved, cache, fetchImpl);
+  return { identifier: resolved.identifier, verifiers };
+}
+
+/**
  * @param {Request} request
  * @param {{ cache?: ReturnType<typeof createKeyCache>, fetchImpl?: typeof fetch, now?: Date, verifiersFor?: (resolved: { identifier: string }) => Promise<any[] | null> }} [options]
  * @returns {Promise<{ identifier: string } | null>}
@@ -393,7 +380,7 @@ export async function verifyRequestSignature(request, options = {}) {
       return null;
     }
     const offered = headers.get('signature-agent');
-    const usable = usableSignatureAgent(offered, now ?? new Date());
+    const usable = usableSignatureAgent(offered);
     if (!usable) return null;
     let signed = request;
     if (usable !== offered.trim()) {
@@ -409,16 +396,11 @@ export async function verifyRequestSignature(request, options = {}) {
         now,
         clockSkew: 60,
         resolver: async (candidate) => {
-          const member = candidate.signatureAgent;
-          const type = member?.type === 'directory' ? discoveryTypeForParameterlessMember(member.uri) : member?.type;
-          const resolved = member && resolveMember({ uri: member.uri, type });
-          if (!resolved) throw new Error('no resolvable Signature-Agent member');
-          const verifiers = verifiersFor
-            ? await verifiersFor(resolved)
-            : await cachedVerifiers(resolved, cache, fetchImpl);
-          const verifier = verifiers?.find((candidateVerifier) => candidateVerifier.keyid === candidate.keyid);
-          if (!verifier) throw new Error('keyid not published at the Signature-Agent URL');
-          identifier = resolved.identifier;
+          const found = await verifiersForMember(candidate.signatureAgent, { cache, fetchImpl, verifiersFor });
+          if (!found) throw new Error('no resolvable Signature-Agent member');
+          const verifier = found.verifiers?.find((candidateVerifier) => candidateVerifier.keyid === candidate.keyid);
+          if (!verifier) return undefined;
+          identifier = found.identifier;
           return verifier;
         },
       });
