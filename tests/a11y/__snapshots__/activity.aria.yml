@@ -126,8 +126,8 @@
           - columnheader "Host named"
           - columnheader "Form"
           - columnheader "Last seen"
-          - columnheader "24 hours"
           - columnheader "7 days"
+          - columnheader "24 hours"
       - rowgroup:
         - row:
           - cell

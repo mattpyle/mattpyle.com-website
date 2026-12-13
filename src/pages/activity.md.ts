@@ -160,11 +160,11 @@ export const GET: APIRoute = async () => {
       UNVERIFIED_LEGEND,
       activity.unverified.rows.length > 0
         ? table(
-            ['Host named', 'Form', 'Last seen', '24 hours', '7 days'],
+            ['Host named', 'Form', 'Last seen', '7 days', '24 hours'],
             activity.unverified.rows.map(row => {
               const note = UNVERIFIED_HOST_NOTES[row.host as keyof typeof UNVERIFIED_HOST_NOTES];
               const last = row.lastHour === null ? '' : utcStamp(hourStart(row.lastHour));
-              return [note ? `${row.host} (${note})` : row.host, row.form, last, row.day, row.week];
+              return [note ? `${row.host} (${note})` : row.host, row.form, last, row.week, row.day];
             })
           )
         : 'No request has offered a Signature-Agent header that did not verify in the last 7 days.'
