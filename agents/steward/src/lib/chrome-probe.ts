@@ -3,6 +3,7 @@ import path from 'node:path';
 import { STEWARD_DIR } from '../config.js';
 import { tempRunName } from './audit-engine.js';
 import { killTree } from './proc.js';
+import { withSignature, type RequestSigner } from './agent-audit/request-signing.js';
 import { CheckBroken, CheckUnavailable, VERCEL_BYPASS_HEADER, type PageProbe, type Viewport } from './verify-checks.js';
 
 const LOAD_TIMEOUT_MS = 30_000;
@@ -50,6 +51,7 @@ const SOCKET_CLOSED = 'Steward.socketClosed';
 export async function openChromeProbe(options: {
   userAgent: string;
   bypass?: ProbeBypass;
+  signer?: RequestSigner | null;
   settle?: SettleRule;
 }): Promise<PageProbe & { close(): Promise<void> }> {
   const { launch } = await import('chrome-launcher');
@@ -133,20 +135,25 @@ export async function openChromeProbe(options: {
           { width: viewport.width, height: viewport.height, deviceScaleFactor: 1, mobile: false },
           sessionId,
         );
-        if (options.bypass) {
-          const { origin, secret } = options.bypass;
-          const allowed = new URL(origin).origin;
+        const bypassOrigin = options.bypass ? new URL(options.bypass.origin).origin : null;
+        const signer = options.signer ?? null;
+        const target = new URL(url).origin;
+        if (bypassOrigin || signer) {
           onPaused = (message: any) => {
             if (message.sessionId !== sessionId || message.method !== 'Fetch.requestPaused') return;
             const { requestId, request } = message.params;
-            const headers = Object.entries(request.headers as Record<string, string>)
+            const requestUrl = new URL(request.url);
+            let headers = Object.entries(request.headers as Record<string, string>)
               .filter(([name]) => name.toLowerCase() !== VERCEL_BYPASS_HEADER)
               .map(([name, value]) => ({ name, value }));
-            if (new URL(request.url).origin === allowed) headers.push({ name: VERCEL_BYPASS_HEADER, value: secret });
+            if (options.bypass && requestUrl.origin === bypassOrigin) headers.push({ name: VERCEL_BYPASS_HEADER, value: options.bypass.secret });
+            if (signer && requestUrl.origin === target) headers = withSignature(headers, signer, requestUrl, request.method);
             send('Fetch.continueRequest', { requestId, headers }, sessionId).catch(() => {});
           };
           listeners.add(onPaused);
-          await send('Fetch.enable', { patterns: [{ urlPattern: `${allowed}/*`, requestStage: 'Request' }] }, sessionId);
+          const origins = [...new Set([bypassOrigin, signer ? target : null])].filter((origin) => origin !== null);
+          const patterns = origins.map((origin) => ({ urlPattern: `${origin}/*`, requestStage: 'Request' }));
+          await send('Fetch.enable', { patterns }, sessionId);
         }
         const loaded = new Promise<void>((resolve, reject) => {
           const timer = setTimeout(() => {

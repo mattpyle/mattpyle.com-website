@@ -28,6 +28,8 @@ import {
   writeRepoFile,
 } from '../lib/github-contents.js';
 import { AUDIT_USER_AGENT } from '../lib/agent-audit/safe-fetch.js';
+import { signerFromEnv } from '../lib/agent-audit/request-signing.js';
+import { stewardFetch } from '../lib/agent-audit/signed-fetch.js';
 import { measureReadingBudget, type ReadingBudget } from '../lib/agent-audit/reading-budget.js';
 import { auditUrl } from '../lib/audit-engine.js';
 import type { AuditRunners } from '../lib/audit-engine.js';
@@ -45,7 +47,8 @@ function sitemapFailure(message: string, status: number): Error {
 }
 
 export async function resolveAuditUrls(sitemapUrl: string): Promise<string[]> {
-  const idxRes = await fetch(sitemapUrl);
+  const get = stewardFetch();
+  const idxRes = await get(sitemapUrl);
   if (!idxRes.ok) {
     throw sitemapFailure(`sitemap index fetch failed: ${sitemapUrl} -> ${idxRes.status}`, idxRes.status);
   }
@@ -57,7 +60,7 @@ export async function resolveAuditUrls(sitemapUrl: string): Promise<string[]> {
 
   const urls = new Set<string>();
   for (const loc of subSitemaps) {
-    const res = await fetch(loc);
+    const res = await get(loc);
     if (!res.ok) throw sitemapFailure(`sitemap fetch failed: ${loc} -> ${res.status}`, res.status);
     for (const url of extractLocs(await res.text())) urls.add(url);
   }
@@ -129,8 +132,9 @@ export async function auditLiveUrl(
   const pump = setInterval(() => ctx.heartbeat(`auditing ${url}`), 5_000);
   try {
     ctx.heartbeat(`auditing ${url}`);
-    const raw = await auditUrl(url, signal, { userAgent: AUDIT_USER_AGENT, runners: opts.runners });
-    const readingBudget = await measureLiveReadingBudget(url, signal, opts.fetch ?? fetch);
+    const signer = signerFromEnv();
+    const raw = await auditUrl(url, signal, { userAgent: AUDIT_USER_AGENT, signer, runners: opts.runners });
+    const readingBudget = await measureLiveReadingBudget(url, signal, stewardFetch(opts.fetch ?? fetch, signer));
     return {
       url,
       ok: true,
@@ -153,8 +157,7 @@ async function measureLiveReadingBudget(
   const get = async (accept: string) => {
     const res = await fetchImpl(url, {
       signal,
-      headers: { accept, 'user-agent': AUDIT_USER_AGENT },
-      redirect: 'follow',
+      headers: { accept },
     });
     return { ok: res.ok, type: (res.headers.get('content-type') ?? '').toLowerCase(), body: await res.text() };
   };
