@@ -10,6 +10,8 @@ import { parseFindingBody } from '../../src/lib/findings.js';
 import { verifyBlockRetryPrompt } from '../../src/lib/handoff-generator.js';
 import { VERCEL_BYPASS_HEADER, bypassFetch, onOrigin, type VerifyCheck } from '../../src/lib/verify-checks.js';
 import { DEFECT_FINDING, DEFECT_HANDOFF, DEFECT_KEY, ORIGIN } from '../helpers/finding-fixtures.js';
+import { SIGNING_KEY_ENV, generateSigningKey } from '../../src/lib/agent-audit/request-signing.js';
+import { AUDIT_USER_AGENT } from '../../src/lib/agent-audit/safe-fetch.js';
 import { installFakeAppCredentials, type FakeAppCredentials } from '../helpers/fake-github-app.js';
 
 const runFindingChecks = (...args: Parameters<typeof runFindingChecksActivity>) =>
@@ -123,6 +125,34 @@ test('the production run sends no secret, even when the worker has one', async (
   const run = await runFindingChecks({ key: DEFECT_KEY, checks: [CHECK] }, { fetch: fetcher });
   assert.equal(header, null);
   assert.equal(run.passed, false);
+});
+
+test('the check run signs each request, a preview hop included, beside the bypass secret, when the worker holds the key', async (t) => {
+  process.env[BYPASS_SECRET_ENV] = SECRET;
+  process.env[SIGNING_KEY_ENV] = JSON.stringify(generateSigningKey().privateJwk);
+  t.after(() => delete process.env[SIGNING_KEY_ENV]);
+  const seen: Array<{ url: string; ua: string | null; bypass: string | null; signature: string | null }> = [];
+  const fetcher = (async (url: string | URL, init: RequestInit = {}) => {
+    const headers = new Headers(init.headers);
+    seen.push({ url: String(url), ua: headers.get('user-agent'), bypass: headers.get(VERCEL_BYPASS_HEADER), signature: headers.get('signature') });
+    if (String(url) === `${PREVIEW}/scorecard/?view=runs`) return new Response(null, { status: 308, headers: { location: '/scorecard/runs/' } });
+    return new Response('<p>Accessibility: 1 axe violation (Fail)</p>', { status: 200 });
+  }) as typeof fetch;
+
+  const preview = await runFindingChecks({ key: DEFECT_KEY, checks: [CHECK], previewOrigin: PREVIEW }, { fetch: fetcher });
+  assert.equal(preview.passed, true);
+  assert.deepEqual(seen.map(({ url, ua, bypass }) => [url, ua, bypass]), [
+    [`${PREVIEW}/scorecard/?view=runs`, AUDIT_USER_AGENT, SECRET],
+    [`${PREVIEW}/scorecard/runs/`, AUDIT_USER_AGENT, SECRET],
+  ]);
+  assert.ok(seen.every(({ signature }) => signature?.startsWith('sig1=:')));
+  assert.notEqual(seen[0].signature, seen[1].signature, 'each hop carries its own signature');
+
+  seen.length = 0;
+  await runFindingChecks({ key: DEFECT_KEY, checks: [CHECK] }, { fetch: fetcher });
+  assert.equal(seen.length, 1);
+  assert.equal(seen[0].bypass, null);
+  assert.ok(seen[0].signature?.startsWith('sig1=:'));
 });
 
 const DEPLOYS = `/repos/${SITE_REPO}/deployments?sha=c-head&environment=Preview&per_page=1`;

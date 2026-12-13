@@ -8,6 +8,7 @@ import {
   generateSigningKey,
   jwkThumbprint,
   signerFromJwk,
+  signingFetch,
 } from '../agents/steward/src/lib/agent-audit/request-signing.ts';
 import {
   KNOWN_SIGNERS,
@@ -34,6 +35,8 @@ const vercelConfig = JSON.parse(read('vercel.json'));
 const committedKeys = JSON.parse(read('src/data/steward-signing-keys.json'));
 
 const SIGNED_AT = new Date('2026-12-12T12:00:00Z');
+
+const stewardFetch = (fetchImpl, signer) => signingFetch(fetchImpl, signer, STEWARD_USER_AGENT, 5);
 const CARD_URL = `${SITE_ORIGIN}${SIGNATURE_AGENT_CARD_PATH}`;
 const DIRECTORY_URL = `${SITE_ORIGIN}${DIRECTORY_PATH}`;
 
@@ -81,6 +84,59 @@ test('a Steward signature covers method, authority and path, so it does not tran
   ]) {
     assert.equal(await verifyRequestSignature(received(moved, method, headers), { verifiersFor, now: SIGNED_AT }), null, `${method} ${moved}`);
   }
+});
+
+function recordingSite(routes) {
+  const sent = [];
+  const fetchImpl = async (url, init) => {
+    sent.push(new Request(String(url), { method: init.method, headers: init.headers }));
+    const route = routes[new URL(String(url)).pathname] ?? { status: 200 };
+    return new Response(route.body ?? '', { status: route.status, headers: route.headers ?? {} });
+  };
+  return { fetchImpl, sent };
+}
+
+test("each request of Steward's signed fetch verifies on the site, a redirect hop included", async () => {
+  const { privateJwk, publicJwk } = generateSigningKey();
+  const signer = signerFromJwk(privateJwk);
+  const verifiersFor = async () => [await verifierFromJWK(publicJwk)];
+  const { fetchImpl, sent } = recordingSite({
+    '/writing': { status: 308, headers: { location: '/writing/' } },
+    '/writing/': { status: 200, body: 'page' },
+  });
+
+  const res = await stewardFetch(fetchImpl, signer)('https://www.mattpyle.com/writing', { headers: { accept: 'text/html' } });
+  assert.equal(res.status, 200);
+  assert.equal(await res.text(), 'page');
+  assert.deepEqual(sent.map((request) => new URL(request.url).pathname), ['/writing', '/writing/']);
+  for (const request of sent) {
+    assert.equal(request.headers.get('user-agent'), STEWARD_USER_AGENT);
+    assert.equal(request.headers.get('accept'), 'text/html');
+    assert.ok(await verifyRequestSignature(request, { verifiersFor }), request.url);
+  }
+});
+
+test("Steward's signed fetch sends its user agent and no signature when the worker holds no key", async () => {
+  const { fetchImpl, sent } = recordingSite({});
+  await stewardFetch(fetchImpl, null)('https://www.mattpyle.com/sitemap-index.xml');
+  assert.equal(sent[0].headers.get('user-agent'), STEWARD_USER_AGENT);
+  for (const name of ['signature', 'signature-input', 'signature-agent']) assert.equal(sent[0].headers.has(name), false, name);
+});
+
+test("Lighthouse's one header set verifies on every request to the audited host for its whole lifetime, and nowhere else", async () => {
+  const { privateJwk, publicJwk } = generateSigningKey();
+  const headers = signerFromJwk(privateJwk).pageLoadHeadersFor(new URL('https://www.mattpyle.com/writing/'), SIGNED_AT);
+  const verifiersFor = async () => [await verifierFromJWK(publicJwk)];
+  const lastSecond = new Date(SIGNED_AT.getTime() + 300_000);
+
+  for (const path of ['/writing/', '/_astro/page.css', '/fonts/inter.woff2', '/favicon-512x512.png']) {
+    for (const now of [SIGNED_AT, lastSecond]) {
+      const request = received(`https://www.mattpyle.com${path}`, 'GET', headers);
+      assert.ok(await verifyRequestSignature(request, { verifiersFor, now }), `${path} at ${now.toISOString()}`);
+    }
+  }
+  const elsewhere = received('https://other.example/writing/', 'GET', headers);
+  assert.equal(await verifyRequestSignature(elsewhere, { verifiersFor, now: SIGNED_AT }), null);
 });
 
 test('the two thumbprint implementations agree', async () => {

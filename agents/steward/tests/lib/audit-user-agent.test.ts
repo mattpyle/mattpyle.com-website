@@ -6,6 +6,7 @@ import { MockActivityEnvironment } from '@temporalio/testing';
 import { auditUrl } from '../../src/lib/audit-engine.js';
 import type { AuditRunners } from '../../src/lib/audit-engine.js';
 import { AUDIT_USER_AGENT } from '../../src/lib/agent-audit/safe-fetch.js';
+import { SIGNING_KEY_ENV, generateSigningKey, signerFromJwk } from '../../src/lib/agent-audit/request-signing.js';
 import type { PageAuditOutcome } from '../../src/lib/scorecard-aggregate.js';
 
 function recordingRunners(): {
@@ -54,6 +55,24 @@ test('auditUrl without a User-Agent leaves both tools at Chrome defaults', async
   assert.equal(lighthouseOpts[0].chromeFlags, undefined);
 });
 
+test('auditUrl with a signer gives Lighthouse one page-load signature over the authority alone', async () => {
+  const { runners, axeOpts, lighthouseOpts } = recordingRunners();
+  const signer = signerFromJwk(generateSigningKey().privateJwk);
+  await auditUrl('https://example.test/writing/', new AbortController().signal, { userAgent: UA, signer, runners });
+
+  const flags = lighthouseOpts[0].flags as { emulatedUserAgent: string; extraHeaders: Record<string, string> };
+  assert.equal(flags.emulatedUserAgent, UA);
+  assert.deepEqual(Object.keys(flags.extraHeaders).sort(), ['signature', 'signature-agent', 'signature-input']);
+  assert.match(flags.extraHeaders['signature-input'], /^sig1=\("@authority" "signature-agent";key="sig1"\);created=/);
+  assert.equal(Object.keys(axeOpts[0]).includes('extraHeaders'), false);
+});
+
+test('auditUrl with no signer gives Lighthouse no extra headers', async () => {
+  const { runners, lighthouseOpts } = recordingRunners();
+  await auditUrl('https://example.test/', new AbortController().signal, { userAgent: UA, signer: null, runners });
+  assert.deepEqual(lighthouseOpts[0].flags, { emulatedUserAgent: UA });
+});
+
 process.env.STEWARD_SITE_DIR = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
   '..',
@@ -96,6 +115,25 @@ test('auditLiveUrl audits as steward-audit', async () => {
     assert.ok(outcome.readingBudget.text.share > 0 && outcome.readingBudget.text.share < 100);
     assert.ok(outcome.readingBudget.markdown && outcome.readingBudget.markdown.share < 100);
   }
+});
+
+test('auditLiveUrl signs Lighthouse and both reading-budget fetches when the worker holds the key', async (t) => {
+  process.env[SIGNING_KEY_ENV] = JSON.stringify(generateSigningKey().privateJwk);
+  t.after(() => delete process.env[SIGNING_KEY_ENV]);
+  const { runners, lighthouseOpts } = recordingRunners();
+  const inputs: string[] = [];
+  const { fetch: answer } = recordingFetch();
+  const fetchImpl = (async (input: string | URL | Request, init?: RequestInit) => {
+    inputs.push(new Headers(init?.headers).get('signature-input') ?? '');
+    return answer(input, init);
+  }) as typeof fetch;
+  const env = new MockActivityEnvironment();
+  await env.run(() => auditLiveUrl('https://www.mattpyle.com/', { runners, fetch: fetchImpl }));
+
+  const flags = lighthouseOpts[0].flags as { extraHeaders?: Record<string, string> };
+  assert.match(flags.extraHeaders?.['signature-input'] ?? '', /^sig1=\("@authority" "signature-agent";key="sig1"\)/);
+  assert.equal(inputs.length, 2);
+  for (const input of inputs) assert.match(input, /^sig1=\("@method" "@authority" "@path" "signature-agent";key="sig1"\)/);
 });
 
 test('auditLiveUrl keeps the page when the reading-budget fetch fails', async () => {

@@ -12,6 +12,7 @@ import {
   type LighthouseLike,
   type AgenticCheck,
 } from './audit-map.js';
+import type { RequestSigner } from './agent-audit/request-signing.js';
 
 const CACHE_DIR = path.join(STEWARD_DIR, '.cache');
 
@@ -111,7 +112,7 @@ export interface AuditRunners {
 export async function auditUrl(
   url: string,
   signal: AbortSignal,
-  opts: { userAgent?: string; runners?: AuditRunners } = {},
+  opts: { userAgent?: string; signer?: RequestSigner | null; runners?: AuditRunners } = {},
 ): Promise<RawAudit> {
   const axe = opts.runners?.axe ?? runAxe;
   const lighthouse = opts.runners?.lighthouse ?? runLighthouse;
@@ -121,13 +122,14 @@ export async function auditUrl(
   const axeMs = Date.now() - axeStarted;
 
   const lhStarted = Date.now();
+  const extraHeaders = opts.signer ? opts.signer.pageLoadHeadersFor(new URL(url)) : undefined;
+  const flags = {
+    ...(opts.userAgent ? { emulatedUserAgent: opts.userAgent } : {}),
+    ...(extraHeaders ? { extraHeaders } : {}),
+  };
   const lhr = await lighthouse(url, signal, {
-    ...(opts.userAgent
-      ? {
-          flags: { emulatedUserAgent: opts.userAgent },
-          chromeFlags: [`--user-agent=${opts.userAgent}`],
-        }
-      : {}),
+    ...(Object.keys(flags).length > 0 ? { flags } : {}),
+    ...(opts.userAgent ? { chromeFlags: [`--user-agent=${opts.userAgent}`] } : {}),
   });
   const lighthouseMs = Date.now() - lhStarted;
 
