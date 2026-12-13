@@ -9,6 +9,7 @@ import {
   jwkThumbprint,
   signerFromJwk,
   signingFetch,
+  withSignature,
 } from '../agents/steward/src/lib/agent-audit/request-signing.ts';
 import {
   KNOWN_SIGNERS,
@@ -137,6 +138,24 @@ test("Lighthouse's one header set verifies on every request to the audited host 
   }
   const elsewhere = received('https://other.example/writing/', 'GET', headers);
   assert.equal(await verifyRequestSignature(elsewhere, { verifiersFor, now: SIGNED_AT }), null);
+});
+
+test("the Chrome probe's paused request verifies on the site with a fresh signature, an earlier hop's dropped", async () => {
+  const { privateJwk, publicJwk } = generateSigningKey();
+  const signer = signerFromJwk(privateJwk);
+  const verifiersFor = async () => [await verifierFromJWK(publicJwk)];
+  const first = new URL('https://www.mattpyle.com/old.css');
+  const next = new URL('https://www.mattpyle.com/new.css');
+  const paused = [
+    { name: 'User-Agent', value: STEWARD_USER_AGENT },
+    ...Object.entries(signer.headersFor(first, 'GET', SIGNED_AT)).map(([name, value]) => ({ name, value })),
+  ];
+
+  const headers = withSignature(paused, signer, next, 'GET');
+  assert.equal(headers.filter(({ name }) => name.toLowerCase() === 'signature').length, 1);
+  const request = new Request(next, { headers: headers.map(({ name, value }) => [name, value]) });
+  assert.ok(await verifyRequestSignature(request, { verifiersFor }));
+  assert.equal(await verifyRequestSignature(new Request(next, { headers: paused.map(({ name, value }) => [name, value]) }), { verifiersFor, now: SIGNED_AT }), null);
 });
 
 test('the two thumbprint implementations agree', async () => {

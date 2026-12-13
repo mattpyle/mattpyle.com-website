@@ -1,6 +1,7 @@
 import { ApplicationFailure, Context } from '@temporalio/activity';
 import { PROD_ORIGIN } from '../config.js';
 import { AUDIT_USER_AGENT } from '../lib/agent-audit/safe-fetch.js';
+import { signerFromEnv } from '../lib/agent-audit/request-signing.js';
 import { stewardFetch } from '../lib/agent-audit/signed-fetch.js';
 import { openChromeProbe } from '../lib/chrome-probe.js';
 import { log } from '../lib/logger.js';
@@ -34,7 +35,8 @@ export async function runFindingChecks(
   runner: Partial<CheckRunner> = {},
 ): Promise<RunFindingChecksResult> {
   let checks = input.checks;
-  const signedFetch = stewardFetch(runner.fetch ?? fetch);
+  const signer = signerFromEnv();
+  const signedFetch = stewardFetch(runner.fetch ?? fetch, signer);
   let preview: Partial<CheckRunner> = {};
   if (input.previewOrigin) {
     const secret = process.env[BYPASS_SECRET_ENV];
@@ -49,7 +51,7 @@ export async function runFindingChecks(
     preview = {
       readAs: { from: new URL(input.previewOrigin).origin, to: runner.readAs?.to ?? PROD_ORIGIN },
       fetch: bypassFetch(input.previewOrigin, secret, signedFetch),
-      openProbe: runner.openProbe ?? (() => openChromeProbe({ userAgent: AUDIT_USER_AGENT, bypass })),
+      openProbe: runner.openProbe ?? (() => openChromeProbe({ userAgent: AUDIT_USER_AGENT, bypass, signer })),
     };
   }
   const signal = Context.current().cancellationSignal;
@@ -57,7 +59,7 @@ export async function runFindingChecks(
   try {
     results = await withHeartbeat('running finding checks', () =>
       runChecks(checks, {
-        openProbe: () => openChromeProbe({ userAgent: AUDIT_USER_AGENT }),
+        openProbe: () => openChromeProbe({ userAgent: AUDIT_USER_AGENT, signer }),
         userAgent: AUDIT_USER_AGENT,
         signal,
         ...runner,

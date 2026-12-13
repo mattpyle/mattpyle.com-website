@@ -154,3 +154,13 @@ export function signingFetch(
     }
   }) as typeof fetch;
 }
+
+export function withSignature(
+  headers: Array<{ name: string; value: string }>,
+  signer: RequestSigner,
+  url: URL,
+  method: string,
+): Array<{ name: string; value: string }> {
+  const kept = headers.filter(({ name }) => !SIGNATURE_HEADERS.includes(name.toLowerCase()));
+  return [...kept, ...Object.entries(signer.headersFor(url, method)).map(([name, value]) => ({ name, value }))];
+}
