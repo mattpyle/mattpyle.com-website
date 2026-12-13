@@ -507,8 +507,23 @@ with no parameter: `sig1="https://www.mattpyle.com/.well-known/http-message-sign
 `/.well-known/signature-agent-card` stays published as the Signature Agent Card and the OAuth Client
 ID Metadata Document, and its `jwks_uri` is the directory.
 
-Chrome's requests in the deep tier stay unsigned. They leave through the vetting proxy as `CONNECT`
-tunnels, and a proxy cannot add a header inside TLS it does not terminate.
+Each caller that sends Steward's user agent, and whether it signs when the worker holds the key:
+
+| Caller | Signed | How, or why not |
+|---|---|---|
+| `SafeFetcher`, the agent audit's fetches | Yes | Each request and redirect hop, over `@method`, `@authority` and `@path` |
+| The scorecard's sitemap fetches (`resolveAuditUrls`) | Yes | `stewardFetch`: each request and hop, over `@method`, `@authority` and `@path` |
+| The scorecard's two reading-budget fetches (`auditLiveUrl`) | Yes | `stewardFetch`, as above |
+| The finding checks' fetches (`runFindingChecks`) | Yes | `stewardFetch`, as above, on production and on a preview |
+| The finding checks' Chrome probe (`openChromeProbe`) | Yes | Each request to the checked origin, through `Fetch.requestPaused`, as above; no other origin |
+| Lighthouse in the scorecard (`auditLiveUrl`) | Yes | One signature over `@authority` and `signature-agent`, set through `extraHeaders`, serves the page load |
+| axe in the scorecard (`runAxe`) | No | The `@axe-core/cli` binary takes Chrome flags only, and Chrome has no flag that adds a header |
+| The deep tier's Lighthouse and axe | No | They audit other people's sites. Extra headers go to every origin a page loads, so any third party the page loads could replay an authority-only signature against the audited site for its lifetime. Their requests also leave through the vetting proxy as `CONNECT` tunnels, and a proxy cannot add a header inside TLS it does not terminate |
+| The site's `/mcp` and `/audit` fast tier | No | The Vercel functions hold no signing key, by design |
+
+Lighthouse's one signature is sent unchanged on every request of a page load, with the same nonce. The site's verifier checks no nonce today. If it ever rejects a reused nonce, every Lighthouse request after the first fails to verify. The signature lasts 300 seconds; one page's whole audit is capped at five minutes by `auditLiveUrl`'s timeout, and the verifier allows 60 seconds of clock skew.
+
+`tests/lib/audit-user-agent-signing-path.test.ts` fails when a file sends `AUDIT_USER_AGENT` through a plain `fetch` or sets it as a header by hand, outside `safe-fetch.ts`, `request-signing.ts` and `signed-fetch.ts`.
 
 ## Design principles
 
