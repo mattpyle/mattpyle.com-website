@@ -2,7 +2,7 @@ import { createHash, createPrivateKey, generateKeyPairSync, randomBytes, sign, t
 
 export const SIGNING_KEY_ENV = 'STEWARD_WEB_BOT_AUTH_KEY';
 
-export const SIGNATURE_AGENT_CARD_URL = 'https://www.mattpyle.com/.well-known/signature-agent-card';
+export const SIGNATURE_AGENT_URL = 'https://www.mattpyle.com/.well-known/http-message-signatures-directory';
 
 export const SIGNATURE_LABEL = 'sig1';
 
@@ -29,7 +29,7 @@ export function jwkThumbprint(x: string): string {
 }
 
 export function signatureAgentMember(): string {
-  return `"${SIGNATURE_AGENT_CARD_URL}";type=cimd`;
+  return `"${SIGNATURE_AGENT_URL}"`;
 }
 
 function authorityOf(url: URL): string {

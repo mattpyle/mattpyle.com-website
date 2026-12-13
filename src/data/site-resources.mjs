@@ -95,14 +95,14 @@ export function siteResources(base, { skills, ardEntryCount }) {
       name: "Steward's Signature Agent Card",
       path: '/.well-known/signature-agent-card',
       summary:
-        'The Web Bot Auth identity of the steward-audit auditor, per draft-meunier-webbotauth-registry-04, and also its OAuth Client ID Metadata Document. Signed Steward requests name it in Signature-Agent with type=cimd.',
+        'The Web Bot Auth identity of the steward-audit auditor, per draft-meunier-webbotauth-registry-04, and also its OAuth Client ID Metadata Document.',
       detail: 'It is served as `application/json`; its `client_id` is its own URL, and its `jwks_uri` names the key directory.',
     },
     {
       name: "Steward's key directory",
       path: '/.well-known/http-message-signatures-directory',
       summary:
-        "The Ed25519 public keys that verify Steward's request signatures. The directory follows draft-ietf-webbotauth-httpsig-protocol-01.",
+        "The Ed25519 public keys that verify Steward's request signatures. The directory follows draft-ietf-webbotauth-httpsig-protocol-01, and signed Steward requests name it in Signature-Agent, with no parameter, as that draft says.",
       detail:
         'They are a JWK Set served as `application/http-message-signatures-directory+json`, each `kid` its JWK thumbprint.',
     },

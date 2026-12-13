@@ -490,7 +490,7 @@ site, and how to refuse it.
 ### The signature
 
 When `STEWARD_WEB_BOT_AUTH_KEY` is set, every request the fetcher makes carries a Web Bot Auth
-signature (RFC 9421, draft-ietf-webbotauth-httpsig-protocol-00), redirect hops included. The value is
+signature (RFC 9421, draft-ietf-webbotauth-httpsig-protocol-01), redirect hops included. The value is
 one line of Ed25519 private JWK JSON. Unset, or unparseable, the request goes unsigned exactly as it
 did before, and an unparseable value logs one warning.
 
@@ -502,9 +502,10 @@ did before, and an unparseable value logs one warning.
 
 `steward keys generate` prints a new pair and writes nothing. The public half goes into
 `src/data/steward-signing-keys.json`, which the site serves at
-`/.well-known/http-message-signatures-directory`. Each signature names
-`/.well-known/signature-agent-card` in `Signature-Agent` with `type=cimd`; that one document is the
-Signature Agent Card and the OAuth Client ID Metadata Document, and its `jwks_uri` is the directory.
+`/.well-known/http-message-signatures-directory`. Each signature names that URL in `Signature-Agent`,
+with no parameter: `sig1="https://www.mattpyle.com/.well-known/http-message-signatures-directory"`.
+`/.well-known/signature-agent-card` stays published as the Signature Agent Card and the OAuth Client
+ID Metadata Document, and its `jwks_uri` is the directory.
 
 Chrome's requests in the deep tier stay unsigned. They leave through the vetting proxy as `CONNECT`
 tunnels, and a proxy cannot add a header inside TLS it does not terminate.
