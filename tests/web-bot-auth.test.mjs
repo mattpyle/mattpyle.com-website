@@ -812,3 +812,55 @@ test('a key the library is told is unknown never reads as a pass, alone or besid
   const both = await twoSignatures(agent, await throwawayKey(), await rsaKey());
   assert.equal(await verifyRequestSignature(both, { cache: createKeyCache(), fetchImpl: fetchImpl(), now: FIXED_NOW }), null);
 });
+
+const SIGNER_DIRECTORY = `https://signer.example${DIRECTORY_PATH}`;
+
+async function linesWhileIdentifying(t, request, keys) {
+  const log = t.mock.method(console, 'log', () => {});
+  await identifyRequest(request, {
+    cache: createKeyCache(),
+    fetchImpl: documents(keys),
+    now: FIXED_NOW,
+    address: '203.0.113.9',
+  });
+  log.mock.restore();
+  return log.mock.calls.map((call) => call.arguments.join(' '));
+}
+
+for (const { form, agent } of [
+  { form: 'member', agent: 'sig1="https://signer.example"' },
+  { form: 'string', agent: '"https://signer.example"' },
+]) {
+  test(`a verified unnamed signer sending a ${form} leaves one line with its host and form`, async (t) => {
+    const { privateJwk, publicJwk } = await throwawayKey();
+    const request = await signedRequest({ url: PAGE, privateJwk, agent, now: FIXED_NOW });
+
+    assert.deepEqual(await linesWhileIdentifying(t, request, { [SIGNER_DIRECTORY]: { keys: [publicJwk] } }), [
+      `[signer-form] host="signer.example" form="${form}" offered="${form}"`,
+    ]);
+  });
+}
+
+test('a first member that could not verify is logged as offered, apart from the verified form', async (t) => {
+  const { privateJwk, publicJwk } = await throwawayKey();
+  const signed = await signedRequest({ url: PAGE, privateJwk, agent: 'sig1="https://signer.example"', now: FIXED_NOW });
+  const headers = new Headers(signed.headers);
+  headers.set('Signature-Agent', 'other="https://other.example";type=directory, sig1="https://signer.example"');
+
+  assert.deepEqual(
+    await linesWhileIdentifying(t, new Request(signed.url, { headers }), { [SIGNER_DIRECTORY]: { keys: [publicJwk] } }),
+    ['[signer-form] host="signer.example" form="member" offered="member-directory"']
+  );
+});
+
+test('a named signer, a failed signature and an unsigned request leave no signer form line', async (t) => {
+  const { privateJwk, publicJwk } = await throwawayKey();
+  const other = await throwawayKey();
+  const keys = { [STEWARD_DIRECTORY]: { keys: [publicJwk] }, [SIGNER_DIRECTORY]: { keys: [other.publicJwk] } };
+  const named = await signedRequest({ url: PAGE, privateJwk, agent: `sig1="${STEWARD_DIRECTORY}"`, now: FIXED_NOW });
+  const failed = await signedRequest({ url: PAGE, privateJwk, agent: 'sig1="https://signer.example"', now: FIXED_NOW });
+
+  for (const request of [named, failed, new Request(PAGE)]) {
+    assert.deepEqual(await linesWhileIdentifying(t, request, keys), []);
+  }
+});
