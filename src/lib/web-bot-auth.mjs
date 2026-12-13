@@ -356,6 +356,18 @@ export function signatureLabels(header) {
 }
 
 /**
+ * @param {{ uri?: unknown, type?: unknown } | null | undefined} member
+ * @param {{ cache?: ReturnType<typeof createKeyCache>, fetchImpl?: typeof fetch, verifiersFor?: (resolved: { identifier: string }) => Promise<any[] | null> }} [options]
+ * @returns {Promise<{ identifier: string, verifiers: any[] | null } | null>}
+ */
+export async function verifiersForMember(member, { cache = defaultCache, fetchImpl = fetch, verifiersFor } = {}) {
+  const resolved = member ? resolveMember(member.uri) : null;
+  if (!resolved) return null;
+  const verifiers = verifiersFor ? await verifiersFor(resolved) : await cachedVerifiers(resolved, cache, fetchImpl);
+  return { identifier: resolved.identifier, verifiers };
+}
+
+/**
  * @param {Request} request
  * @param {{ cache?: ReturnType<typeof createKeyCache>, fetchImpl?: typeof fetch, now?: Date, verifiersFor?: (resolved: { identifier: string }) => Promise<any[] | null> }} [options]
  * @returns {Promise<{ identifier: string } | null>}
@@ -384,15 +396,11 @@ export async function verifyRequestSignature(request, options = {}) {
         now,
         clockSkew: 60,
         resolver: async (candidate) => {
-          const member = candidate.signatureAgent;
-          const resolved = member && member.type === undefined ? resolveMember(member.uri) : null;
-          if (!resolved) throw new Error('no resolvable Signature-Agent member');
-          const verifiers = verifiersFor
-            ? await verifiersFor(resolved)
-            : await cachedVerifiers(resolved, cache, fetchImpl);
-          const verifier = verifiers?.find((candidateVerifier) => candidateVerifier.keyid === candidate.keyid);
+          const found = await verifiersForMember(candidate.signatureAgent, { cache, fetchImpl, verifiersFor });
+          if (!found) throw new Error('no resolvable Signature-Agent member');
+          const verifier = found.verifiers?.find((candidateVerifier) => candidateVerifier.keyid === candidate.keyid);
           if (!verifier) return undefined;
-          identifier = resolved.identifier;
+          identifier = found.identifier;
           return verifier;
         },
       });

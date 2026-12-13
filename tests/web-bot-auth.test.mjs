@@ -24,6 +24,7 @@ import {
   signatureLabels,
   signerHostFor,
   usableSignatureAgent,
+  verifiersForMember,
   verifiersFromKeySet,
   verifyRequestSignature,
 } from '../src/lib/web-bot-auth.mjs';
@@ -691,6 +692,39 @@ test('an ignored member does not stop a good member beside it', async () => {
       ignored
     );
   }
+});
+
+test('a parameterless member resolves the same, whatever type the library reports for it', async () => {
+  const { publicJwk } = await throwawayKey();
+  for (const uri of ['https://signer.example', 'https://signer.example/jwks.json']) {
+    const answers = [];
+    for (const type of [undefined, 'directory', 'jwks_uri']) {
+      const fetchImpl = documents({
+        [`https://signer.example${DIRECTORY_PATH}`]: { keys: [publicJwk] },
+        'https://signer.example/jwks.json': { keys: [publicJwk] },
+      });
+      const found = await verifiersForMember({ uri, type }, { cache: createKeyCache(), fetchImpl });
+      answers.push({ identifier: found?.identifier, keys: found?.verifiers?.length, fetched: fetchImpl.calls.map((call) => call.url) });
+    }
+    assert.equal(answers[0].keys, 1, uri);
+    assert.deepEqual(answers[1], answers[0], `${uri} as directory`);
+    assert.deepEqual(answers[2], answers[0], `${uri} as jwks_uri`);
+  }
+});
+
+test('a type=cimd member that reached the resolver is read as a JWK Set at the card URL, and fails closed', async () => {
+  const { publicJwk } = await throwawayKey();
+  const fetchImpl = documents({
+    [STEWARD_CARD]: { body: { client_id: STEWARD_CARD, jwks: { keys: [publicJwk] }, jwks_uri: STEWARD_DIRECTORY }, type: 'application/json' },
+    [STEWARD_DIRECTORY]: { keys: [publicJwk] },
+  });
+  assert.deepEqual(await verifiersForMember({ uri: STEWARD_CARD, type: 'cimd' }, { cache: createKeyCache(), fetchImpl }), {
+    identifier: STEWARD_CARD,
+    verifiers: null,
+  });
+  assert.deepEqual(fetchImpl.calls.map((call) => [call.url, call.init.headers.Accept]), [
+    [STEWARD_CARD, 'application/jwk-set+json, application/json'],
+  ]);
 });
 
 test('the one departure from draft -01 left is the bare origin; type=cimd is ignored like any parameter', async () => {
