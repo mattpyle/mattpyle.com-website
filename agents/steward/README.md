@@ -516,7 +516,8 @@ Each caller that sends Steward's user agent, and whether it signs when the worke
 | The scorecard's two reading-budget fetches (`auditLiveUrl`) | Yes | `stewardFetch`, as above |
 | The finding checks' fetches (`runFindingChecks`) | Yes | `stewardFetch`, as above, on production and on a preview |
 | The finding checks' Chrome probe (`openChromeProbe`) | Yes | Each request to the checked origin, through `Fetch.requestPaused`, as above; no other origin |
-| Lighthouse in the scorecard (`auditLiveUrl`) | Yes | One signature over `@authority` and `signature-agent`, set through `extraHeaders`, serves the page load |
+| Lighthouse's page-load requests in the scorecard (`auditLiveUrl`) | Yes | One signature over `@authority` and `signature-agent`, set through `extraHeaders`, serves the page load |
+| Lighthouse's own fetches of `/robots.txt`, `/llms.txt` and `/.well-known/ard.json` in the scorecard | No | In one scorecard run, 435 of these requests, 145 to each path, were recorded as claimed. Lighthouse fetches them through `Network.loadNetworkResource`, not from the page. The cause, that this fetch skips `extraHeaders`, is inferred from the counts |
 | axe in the scorecard (`runAxe`) | No | The `@axe-core/cli` binary takes Chrome flags only, and Chrome has no flag that adds a header |
 | The deep tier's Lighthouse and axe | No | They audit other people's sites. Extra headers go to every origin a page loads, so any third party the page loads could replay an authority-only signature against the audited site for its lifetime. Their requests also leave through the vetting proxy as `CONNECT` tunnels, and a proxy cannot add a header inside TLS it does not terminate |
 | The site's `/mcp` and `/audit` fast tier | No | The Vercel functions hold no signing key, by design |
