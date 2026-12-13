@@ -102,9 +102,9 @@ test('the card names its own URL and the key directory', () => {
   assert.equal(card.web_bot_auth['rfc9309-compliance'], true);
 });
 
-test("the site counts the card and the directory as Steward's, and nobody else's", () => {
+test("the site counts the key directory alone as Steward's, and nobody else's", () => {
   const signers = KNOWN_SIGNERS.filter(({ family }) => family === 'steward-audit').map(({ identifier }) => identifier);
-  assert.deepEqual(signers.sort(), [CARD_URL, DIRECTORY_URL].sort());
+  assert.deepEqual(signers, [DIRECTORY_URL]);
 });
 
 test("the card's User-Agent is the auditor's, character for character", () => {
