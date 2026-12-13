@@ -19,6 +19,18 @@ const wait = setInterval(() => {
 }, 20);
 `;
 
+function assertExit(result, expected) {
+  const said = [
+    `${result.args.join(' ')}: expected the run that ${expected}`,
+    `status ${result.status}, signal ${result.signal}, spawn error ${result.error?.message}`,
+    'stderr:',
+    result.stderr,
+    'stdout:',
+    result.stdout,
+  ];
+  assert.equal(result.status === 0 ? 'passes' : 'fails', expected, said.join('\n'));
+}
+
 function machine(t) {
   const temp = mkdtempSync(join(tmpdir(), 'run-a11y-machine-'));
   t.after(() => rmSync(temp, { recursive: true, force: true }));
@@ -43,19 +55,33 @@ function machine(t) {
       return existsSync(log) ? readFileSync(log, 'utf8').trim().split('\n').map((line) => JSON.parse(line)) : [];
     };
     const options = (extra) => ({ cwd: root, env: { ...env, ...extra }, encoding: 'utf8' });
-    const run = (args, extra = {}) => spawnSync(process.execPath, ['scripts/run-a11y.mjs', ...args], options(extra));
-    const start = (args, extra = {}) => spawn(process.execPath, ['scripts/run-a11y.mjs', ...args], options(extra));
+    const run = (args, extra = {}) => ({ ...spawnSync(process.execPath, ['scripts/run-a11y.mjs', ...args], options(extra)), args });
+    const start = (args, extra = {}) => {
+      const child = spawn(process.execPath, ['scripts/run-a11y.mjs', ...args], options(extra));
+      const result = { args, stdout: '', stderr: '' };
+      for (const stream of ['stdout', 'stderr']) child[stream].setEncoding('utf8').on('data', (chunk) => (result[stream] += chunk));
+      const exited = new Promise((resolve) => child.on('close', (status, signal) => resolve({ ...result, status, signal })));
+      return { child, exited };
+    };
     return { root, calls, run, start };
   };
   return { temp, env, checkout };
 }
+
+test('a failed exit-code assertion carries what the child said', () => {
+  const script = "console.log('known stdout line'); console.error('known stderr line'); process.exit(1)";
+  const result = { ...spawnSync(process.execPath, ['-e', script], { encoding: 'utf8' }), args: ['--list'] };
+  assert.throws(() => assertExit(result, 'passes'), /known stderr line/);
+  assert.throws(() => assertExit(result, 'passes'), /known stdout line/);
+  assertExit(result, 'fails');
+});
 
 test('a run with no spec, tag or --all stops and prints one-spec and --all examples', (t) => {
   const { checkout } = machine(t);
   const { run, calls } = checkout('one');
   for (const args of [[], ['--workers=2'], ['--workers', '2'], ['--grep-invert', '@golden'], ['--shard=1/2']]) {
     const result = run(args);
-    assert.notEqual(result.status, 0, args.join(' '));
+    assertExit(result, 'fails');
     assert.match(result.stderr, /npm run a11y -- tests\/a11y\/keyboard\.spec\.ts --workers=2/);
     assert.match(result.stderr, /npm run a11y -- --all/);
   }
@@ -65,7 +91,7 @@ test('a run with no spec, tag or --all stops and prints one-spec and --all examp
 test('a directory, a word or a missing file is not a spec', (t) => {
   const { checkout } = machine(t);
   const { run, calls } = checkout('one');
-  for (const target of ['tests/a11y', '.', 'tests', 'a11y', 'spec', 'tests/a11y/missing.spec.ts', 'tests/a11y/missing.spec.ts:3']) assert.notEqual(run([target]).status, 0, target);
+  for (const target of ['tests/a11y', '.', 'tests', 'a11y', 'spec', 'tests/a11y/missing.spec.ts', 'tests/a11y/missing.spec.ts:3']) assertExit(run([target]), 'fails');
   assert.deepEqual(calls(), []);
 });
 
@@ -80,15 +106,15 @@ test('a spec file, a file with a line, --grep and --list run as given', (t) => {
     ['-g=@axe'],
     ['--list'],
   ];
-  for (const args of forms) assert.equal(run(args).status, 0, args.join(' '));
+  for (const args of forms) assertExit(run(args), 'passes');
   assert.deepEqual(calls(), forms.map((args) => ['test', ...args]));
 });
 
 test('--all runs the whole suite and is not passed on', (t) => {
   const { checkout } = machine(t);
   const { run, calls } = checkout('one');
-  assert.equal(run(['--all']).status, 0);
-  assert.equal(run(['--all', '--grep-invert', '@golden']).status, 0);
+  assertExit(run(['--all']), 'passes');
+  assertExit(run(['--all', '--grep-invert', '@golden']), 'passes');
   assert.deepEqual(calls(), [['test'], ['test', '--grep-invert', '@golden']]);
 });
 
@@ -98,24 +124,25 @@ test('a second full run stops and names the checkout that holds the first, and a
   const second = checkout('second');
   const hold = join(temp, 'release');
 
-  const holder = first.start(['--all'], { STUB_HOLD: hold });
-  const exited = new Promise((resolve) => holder.on('exit', resolve));
+  const { child: holder, exited } = first.start(['--all'], { STUB_HOLD: hold });
   t.after(() => {
     holder.kill();
+    holder.stdout.destroy();
+    holder.stderr.destroy();
   });
   for (let i = 0; i < 500 && first.calls().length === 0; i++) await new Promise((resolve) => setTimeout(resolve, 20));
   assert.equal(first.calls().length, 1);
 
   const refused = second.run(['--all']);
-  assert.notEqual(refused.status, 0);
+  assertExit(refused, 'fails');
   assert.ok(refused.stderr.includes(first.root), refused.stderr);
   assert.deepEqual(second.calls(), []);
 
-  assert.equal(second.run(['tests/a11y/keyboard.spec.ts']).status, 0);
+  assertExit(second.run(['tests/a11y/keyboard.spec.ts']), 'passes');
 
   writeFileSync(hold, '');
-  assert.equal(await exited, 0);
-  assert.equal(second.run(['--all']).status, 0);
+  assertExit(await exited, 'passes');
+  assertExit(second.run(['--all']), 'passes');
 });
 
 test('a lock left by a killed run, or an old one, does not block a full run', (t) => {
@@ -124,11 +151,11 @@ test('a lock left by a killed run, or an old one, does not block a full run', (t
   const lock = join(temp, 'mattpyle-a11y-full-run.lock');
 
   writeFileSync(lock, JSON.stringify({ pid: 2 ** 22 + 12345, checkout: 'gone', started: Date.now() }));
-  assert.equal(run(['--all']).status, 0);
+  assertExit(run(['--all']), 'passes');
   assert.equal(existsSync(lock), false);
 
   writeFileSync(lock, JSON.stringify({ pid: process.pid, checkout: 'old', started: Date.now() - 60 * 60 * 1000 }));
-  assert.equal(run(['--all']).status, 0);
+  assertExit(run(['--all']), 'passes');
   assert.equal(calls().length, 2);
 });
 
@@ -136,7 +163,7 @@ test('with CI set every form runs as it did, and takes no lock', (t) => {
   const { temp, checkout } = machine(t);
   const { run, calls } = checkout('one');
   const forms = [[], ['--shard=1/2', '--grep-invert', '@golden'], ['tests/a11y']];
-  for (const args of forms) assert.equal(run(args, { CI: 'true' }).status, 0, args.join(' '));
+  for (const args of forms) assertExit(run(args, { CI: 'true' }), 'passes');
   assert.deepEqual(calls(), forms.map((args) => ['test', ...args]));
   assert.equal(existsSync(join(temp, 'mattpyle-a11y-full-run.lock')), false);
 });
@@ -157,7 +184,7 @@ test('a port the OS refuses stops the run before Playwright starts, naming the p
   );
   for (const args of [['tests/a11y/keyboard.spec.ts'], ['--all']]) {
     const result = run(args);
-    assert.notEqual(result.status, 0, args.join(' '));
+    assertExit(result, 'fails');
     assert.match(result.stderr, /cannot listen on 127\.0\.0\.1:\d+ \(EACCES\)/);
     assert.match(result.stderr, /derived from the checkout path/);
   }
