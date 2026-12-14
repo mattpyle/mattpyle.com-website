@@ -60,9 +60,10 @@ export async function runAxe(
 
 export async function runLighthouse(
   url: string,
-  _signal: AbortSignal,
+  signal: AbortSignal,
   opts: { flags?: Record<string, unknown>; chromeFlags?: string[]; signing?: { signer: RequestSigner; origin: string } } = {},
 ): Promise<LighthouseLike> {
+  signal.throwIfAborted();
   const { launch } = await import('chrome-launcher');
   const userDataDir = path.join(CACHE_DIR, tempRunName('chrome'));
   await fs.mkdir(userDataDir, { recursive: true });
@@ -72,7 +73,32 @@ export async function runLighthouse(
   });
   let connection: CdpConnection | undefined;
   let interceptor: SigningInterceptor | undefined;
-  try {
+  const shutdown = async () => {
+    interceptor?.stop();
+    connection?.close();
+    try {
+      await launched.kill();
+    } catch {
+    }
+    try {
+      killTree(launched.pid);
+    } catch {
+    }
+    try {
+      await fs.rm(userDataDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+    } catch {
+    }
+  };
+  const aborted = new Promise<never>((_, reject) => {
+    const onAbort = () => {
+      void shutdown();
+      reject(signal.reason ?? new Error('the Lighthouse run was cancelled'));
+    };
+    if (signal.aborted) onAbort();
+    else signal.addEventListener('abort', onAbort, { once: true });
+  });
+  aborted.catch(() => {});
+  const work = (async () => {
     if (opts.signing) {
       connection = await connectCdp(launched.port);
       interceptor = signRequestsTo(connection, opts.signing);
@@ -86,21 +112,12 @@ export async function runLighthouse(
       ...(opts.flags ?? {}),
     });
     return (runnerResult?.lhr ?? {}) as LighthouseLike;
+  })();
+  try {
+    return await Promise.race([work, aborted]);
   } finally {
-    interceptor?.stop();
-    connection?.close();
-    try {
-      await launched.kill();
-    } catch {
-    }
-    try {
-      killTree(launched.pid);
-    } catch {
-    }
-    try {
-      await fs.rm(userDataDir, { recursive: true, force: true });
-    } catch {
-    }
+    work.catch(() => {});
+    await shutdown();
   }
 }
 

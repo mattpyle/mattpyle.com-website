@@ -178,3 +178,51 @@ test('the shared cache directory for a run is named for the run and a later run 
   await assert.rejects(fs.stat(first), /ENOENT/);
   await fs.rm(second, { recursive: true, force: true });
 });
+
+async function hangingSite(): Promise<{ origin: string; close: () => Promise<void> }> {
+  const sockets = new Set<import('node:net').Socket>();
+  const server = http.createServer(() => {});
+  server.on('connection', (socket) => {
+    sockets.add(socket);
+    socket.on('close', () => sockets.delete(socket));
+  });
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const port = (server.address() as AddressInfo).port;
+  return {
+    origin: `http://127.0.0.1:${port}`,
+    close: () => new Promise((resolve) => {
+      for (const socket of sockets) socket.destroy();
+      server.close(() => resolve());
+    }),
+  };
+}
+
+const cacheEntries = async (prefix: string) => (await fs.readdir(path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '.cache')).catch(() => [])).filter((name) => name.startsWith(prefix));
+
+test("cancelling the axe run or Lighthouse's run ends its Chrome and removes its profile at once", { skip: !ENABLED, timeout: 120_000 }, async () => {
+  const site = await hangingSite();
+  const cacheDir = await tempCache();
+  try {
+    for (const [name, prefix, start] of [
+      ['axe', 'axe-profile-', (signal: AbortSignal) => runAxeInChrome(`${site.origin}/`, signal, { userAgent: UA, cacheDir })],
+      ['Lighthouse', 'chrome-', (signal: AbortSignal) => runLighthouse(`${site.origin}/`, signal, { chromeFlags: [`--user-agent=${UA}`] })],
+    ] as const) {
+      const before = new Set(await cacheEntries(prefix));
+      const controller = new AbortController();
+      const run = start(controller.signal);
+      run.catch(() => {});
+      const deadline = Date.now() + 20_000;
+      while ((await cacheEntries(prefix)).every((entry) => before.has(entry)) && Date.now() < deadline) await new Promise((r) => setTimeout(r, 100));
+      const started = Date.now();
+      controller.abort(new Error(`stop ${name}`));
+      await assert.rejects(run, new RegExp(`stop ${name}`));
+      const gone = Date.now() + 15_000;
+      while ((await cacheEntries(prefix)).some((entry) => !before.has(entry)) && Date.now() < gone) await new Promise((r) => setTimeout(r, 100));
+      assert.deepEqual((await cacheEntries(prefix)).filter((entry) => !before.has(entry)), [], `${name}'s profile was left behind`);
+      assert.ok(Date.now() - started < 15_000, `${name} took too long to end`);
+    }
+  } finally {
+    await site.close();
+    await fs.rm(cacheDir, { recursive: true, force: true });
+  }
+});

@@ -119,7 +119,7 @@ name: CI (tests & typecheck)
 # caught by the suites it would have skipped.
 #
 # The `browser` row. `browser` makes the Steward job's test step set
-# `STEWARD_CHROME_TESTS=1`, which turns on the eleven tests that launch a real
+# `STEWARD_CHROME_TESTS=1`, which turns on the twelve tests that launch a real
 # Chrome. `tests/lib/agent-audit-deep-chrome.test.ts` proves the deep
 # audit's browser honours the vetting proxy and the address policy, a property
 # the fake-runner tests cannot show. So it runs for a change to the browser
@@ -390,7 +390,7 @@ jobs:
         working-directory: agents/steward
         run: node --import tsx tests/helpers/warm-test-servers.ts
 
-      # `browser` from the routing job: `1` turns on the eleven real-Chrome tests,
+      # `browser` from the routing job: `1` turns on the twelve real-Chrome tests,
       # on the runner's preinstalled Chrome;
       # empty leaves them skipped. The header table says which changes set it.
       - name: Run Steward tests (${{ steps.shard.outputs.count }} files, from ${{ steps.select.outputs.label }})

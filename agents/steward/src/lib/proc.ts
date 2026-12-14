@@ -127,14 +127,24 @@ export function killableExit(child: ChildProcess, options: KillOptions): { exit:
   return { exit, kill };
 }
 
-export function killTree(pid: number | undefined, platform: NodeJS.Platform = process.platform): void {
+type Kill = (pid: number, signal: NodeJS.Signals) => unknown;
+
+const killProcess: Kill = (pid, signal) => process.kill(pid, signal);
+
+export function killTree(pid: number | undefined, platform: NodeJS.Platform = process.platform, kill: Kill = killProcess): void {
   if (!pid) return;
   try {
     if (platform === 'win32') {
       spawn('taskkill', ['/pid', String(pid), '/T', '/F'], { windowsHide: true }).unref();
-    } else {
-      process.kill(pid, 'SIGKILL');
+      return;
     }
+    try {
+      kill(-pid, 'SIGKILL');
+      return;
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code !== 'ESRCH') throw err;
+    }
+    kill(pid, 'SIGKILL');
   } catch (err) {
     const code = (err as NodeJS.ErrnoException).code ?? 'unknown';
     if (code !== 'ESRCH') log.warn({ pid, code }, 'kill failed');
