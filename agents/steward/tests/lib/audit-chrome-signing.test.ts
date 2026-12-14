@@ -133,7 +133,7 @@ test('axe fails for a page that holds an iframe, naming the page, instead of pas
   try {
     await assert.rejects(
       runAxeInChrome(`${site.origin}/`, new AbortController().signal, { userAgent: UA, cacheDir }),
-      (err: Error) => err instanceof AxeFramesError && err.message.includes(`${site.origin}/`) && /cannot see inside frames/.test(err.message),
+      (err: Error) => err instanceof AxeFramesError && err.message === new AxeFramesError(`${site.origin}/`).message,
     );
   } finally {
     await site.close();

@@ -185,7 +185,6 @@ test('auditLiveUrl fails a page that holds an iframe without a retry, under its 
       err instanceof ApplicationFailure &&
       err.nonRetryable === true &&
       err.type === 'AxeFramesError' &&
-      err.message.includes('https://www.mattpyle.com/framed/') &&
-      /cannot see inside frames/.test(err.message),
+      err.message === new AxeFramesError('https://www.mattpyle.com/framed/').message,
   );
 });

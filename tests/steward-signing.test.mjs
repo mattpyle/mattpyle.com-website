@@ -169,7 +169,7 @@ test("a resource Lighthouse's Fetcher reads verifies on the site, and a redirect
   const fetchImpl = async (input, init) => {
     const request = new Request(input, init);
     sent.push(request);
-    if (request.url.endsWith('/robots.txt')) return new Response('User-agent: *', { status: 200, headers: { 'Content-Type': 'text/plain' } });
+    if (new URL(request.url).pathname === '/robots.txt') return new Response('User-agent: *', { status: 200, headers: { 'Content-Type': 'text/plain' } });
     return new Response(null, { status: 302, headers: { location: 'https://other.example/elsewhere' } });
   };
   const signed = signingFetch(fetchImpl, signerFromJwk(privateJwk), STEWARD_USER_AGENT, 5);
