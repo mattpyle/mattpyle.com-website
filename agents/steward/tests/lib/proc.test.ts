@@ -86,6 +86,22 @@ test('off Windows, killTree signals the process alone when it leads no group', (
   assert.deepEqual(calls, [-4321, 4321]);
 });
 
+test('off Windows, a group kill that fails is followed by the process kill, and only a failure of both is logged', (t) => {
+  const warn = t.mock.method(log, 'warn', () => {});
+  const calls: number[] = [];
+  killTree(4321, 'linux', (pid) => {
+    calls.push(pid);
+    if (pid < 0) throw Object.assign(new Error('EPERM'), { code: 'EPERM' });
+  });
+  assert.deepEqual(calls, [-4321, 4321]);
+  assert.equal(warn.mock.calls.length, 0);
+
+  killTree(4321, 'linux', () => {
+    throw Object.assign(new Error('EPERM'), { code: 'EPERM' });
+  });
+  assert.deepEqual(warn.mock.calls.map((call) => call.arguments[0]), [{ pid: 4321, code: 'EPERM' }]);
+});
+
 test('off Windows, a detached process and the children it started end together', { skip: process.platform === 'win32', timeout: 30_000 }, async () => {
   const { spawn } = await import('node:child_process');
   const leader = spawn('sh', ['-c', 'sleep 60 & echo $!; wait'], { detached: true, stdio: ['ignore', 'pipe', 'ignore'] });
