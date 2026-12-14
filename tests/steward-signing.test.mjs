@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import { verifierFromJWK } from 'web-bot-auth/crypto';
+import { readSignedResource } from '../agents/steward/src/lib/agent-audit/signed-resource.ts';
 import {
   SIGNATURE_AGENT_URL,
   generateSigningKey,
@@ -159,6 +160,28 @@ test("the Chrome probe's paused request verifies on the site with a fresh signat
   const request = new Request(next, { headers: headers.map(({ name, value }) => [name, value]) });
   assert.ok(await verifyRequestSignature(request, { verifiersFor }));
   assert.equal(await verifyRequestSignature(new Request(next, { headers: paused.map(({ name, value }) => [name, value]) }), { verifiersFor, now: SIGNED_AT }), null);
+});
+
+test("a resource Lighthouse's Fetcher reads verifies on the site, and a redirect off the site is not followed or signed", async () => {
+  const { privateJwk, publicJwk } = generateSigningKey();
+  const verifiersFor = async () => [await verifierFromJWK(publicJwk)];
+  const sent = [];
+  const fetchImpl = async (input, init) => {
+    const request = new Request(input, init);
+    sent.push(request);
+    if (request.url.endsWith('/robots.txt')) return new Response('User-agent: *', { status: 200, headers: { 'Content-Type': 'text/plain' } });
+    return new Response(null, { status: 302, headers: { location: 'https://other.example/elsewhere' } });
+  };
+  const signed = signingFetch(fetchImpl, signerFromJwk(privateJwk), STEWARD_USER_AGENT, 5);
+
+  const robots = await readSignedResource(signed, 'https://www.mattpyle.com/robots.txt', { origin: 'https://www.mattpyle.com' });
+  assert.deepEqual(robots, { status: 200, content: 'User-agent: *', headers: { 'content-type': 'text/plain' } });
+  assert.ok(await verifyRequestSignature(sent[0], { verifiersFor }), 'the read verifies');
+
+  const moved = await readSignedResource(signed, 'https://www.mattpyle.com/llms.txt', { origin: 'https://www.mattpyle.com' });
+  assert.equal(moved.status, 302);
+  assert.equal(moved.content, null);
+  assert.deepEqual(sent.map((request) => new URL(request.url).host), ['www.mattpyle.com', 'www.mattpyle.com']);
 });
 
 test('the two thumbprint implementations agree', async () => {

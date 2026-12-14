@@ -169,6 +169,30 @@ test("Lighthouse's own Chrome signs each request to the audited origin with its 
   assert.ok(withoutFavicon(site.seen).length <= baseline.lighthouseRequests, `a Lighthouse audit sent ${withoutFavicon(site.seen).length} requests, the baseline is ${baseline.lighthouseRequests}`);
 });
 
+test("Lighthouse's own fetches of robots.txt, llms.txt and ard.json carry a signature of their own", { skip: !ENABLED, timeout: 180_000 }, async () => {
+  const site = await recordingSite({ '/': html(''), '/robots.txt': 'User-agent: *\nAllow: /\n', '/llms.txt': '# site\n> about\n', '/.well-known/ard.json': '{}' });
+  const signer = signerFromJwk(generateSigningKey().privateJwk);
+  try {
+    await runLighthouse(`${site.origin}/`, new AbortController().signal, {
+      flags: { emulatedUserAgent: UA },
+      chromeFlags: [`--user-agent=${UA}`],
+      signing: { signer, origin: site.origin },
+    });
+  } finally {
+    await site.close();
+  }
+  const nonces = new Set<string>();
+  for (const name of ['/robots.txt', '/llms.txt', '/.well-known/ard.json']) {
+    const requests = site.seen.filter(({ path: p }) => p === name);
+    assert.ok(requests.length >= 1, `${name} was fetched`);
+    for (const request of requests) {
+      assert.match(request.signatureInput ?? '', /^sig1=\("@method" "@authority" "@path" "signature-agent";key="sig1"\)/, name);
+      nonces.add(request.signatureInput!.match(/nonce="([^"]+)"/)![1]);
+    }
+  }
+  assert.ok(nonces.size >= 3, 'each fetch carries its own signature');
+});
+
 test('the shared cache directory for a run is named for the run and a later run sweeps it', { timeout: 30_000 }, async () => {
   const first = await axeCacheForRun('run-one');
   assert.match(path.basename(first), /^axe-cache-run-one$/);

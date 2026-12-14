@@ -105,13 +105,18 @@ export async function runLighthouse(
       await interceptor.watchNewPages();
     }
     const { default: lighthouse } = await import('lighthouse');
-    const runnerResult = await lighthouse(url, {
-      port: launched.port,
-      output: 'json',
-      logLevel: 'error',
-      ...(opts.flags ?? {}),
-    });
-    return (runnerResult?.lhr ?? {}) as LighthouseLike;
+    const gather = async () => {
+      const runnerResult = await lighthouse(url, {
+        port: launched.port,
+        output: 'json',
+        logLevel: 'error',
+        ...(opts.flags ?? {}),
+      });
+      return (runnerResult?.lhr ?? {}) as LighthouseLike;
+    };
+    if (!opts.signing) return gather();
+    const { withSignedLighthouseFetches } = await import('./lighthouse-signed-fetch.js');
+    return withSignedLighthouseFetches(opts.signing, gather);
   })();
   try {
     return await Promise.race([work, aborted]);
