@@ -13,6 +13,8 @@ import {
   type AgenticCheck,
 } from './audit-map.js';
 import type { RequestSigner } from './agent-audit/request-signing.js';
+import { connectCdp, type CdpConnection } from './cdp-connection.js';
+import { signRequestsTo, type SigningInterceptor } from './request-signing-interceptor.js';
 
 const CACHE_DIR = path.join(STEWARD_DIR, '.cache');
 
@@ -59,7 +61,7 @@ export async function runAxe(
 export async function runLighthouse(
   url: string,
   _signal: AbortSignal,
-  opts: { flags?: Record<string, unknown>; chromeFlags?: string[] } = {},
+  opts: { flags?: Record<string, unknown>; chromeFlags?: string[]; signing?: { signer: RequestSigner; origin: string } } = {},
 ): Promise<LighthouseLike> {
   const { launch } = await import('chrome-launcher');
   const userDataDir = path.join(CACHE_DIR, tempRunName('chrome'));
@@ -68,7 +70,14 @@ export async function runLighthouse(
     chromeFlags: ['--headless=new', '--no-sandbox', '--disable-gpu', ...(opts.chromeFlags ?? [])],
     userDataDir,
   });
+  let connection: CdpConnection | undefined;
+  let interceptor: SigningInterceptor | undefined;
   try {
+    if (opts.signing) {
+      connection = await connectCdp(launched.port);
+      interceptor = signRequestsTo(connection, opts.signing);
+      await interceptor.watchNewPages();
+    }
     const { default: lighthouse } = await import('lighthouse');
     const runnerResult = await lighthouse(url, {
       port: launched.port,
@@ -78,6 +87,8 @@ export async function runLighthouse(
     });
     return (runnerResult?.lhr ?? {}) as LighthouseLike;
   } finally {
+    interceptor?.stop();
+    connection?.close();
     try {
       await launched.kill();
     } catch {
@@ -112,7 +123,7 @@ export interface AuditRunners {
 export async function auditUrl(
   url: string,
   signal: AbortSignal,
-  opts: { userAgent?: string; signer?: RequestSigner | null; runners?: AuditRunners } = {},
+  opts: { userAgent?: string; signer?: RequestSigner | null; runners?: Partial<AuditRunners> } = {},
 ): Promise<RawAudit> {
   const axe = opts.runners?.axe ?? runAxe;
   const lighthouse = opts.runners?.lighthouse ?? runLighthouse;
@@ -122,14 +133,9 @@ export async function auditUrl(
   const axeMs = Date.now() - axeStarted;
 
   const lhStarted = Date.now();
-  const extraHeaders = opts.signer ? opts.signer.pageLoadHeadersFor(new URL(url)) : undefined;
-  const flags = {
-    ...(opts.userAgent ? { emulatedUserAgent: opts.userAgent } : {}),
-    ...(extraHeaders ? { extraHeaders } : {}),
-  };
   const lhr = await lighthouse(url, signal, {
-    ...(Object.keys(flags).length > 0 ? { flags } : {}),
-    ...(opts.userAgent ? { chromeFlags: [`--user-agent=${opts.userAgent}`] } : {}),
+    ...(opts.userAgent ? { flags: { emulatedUserAgent: opts.userAgent }, chromeFlags: [`--user-agent=${opts.userAgent}`] } : {}),
+    ...(opts.signer ? { signing: { signer: opts.signer, origin: new URL(url).origin } } : {}),
   });
   const lighthouseMs = Date.now() - lhStarted;
 

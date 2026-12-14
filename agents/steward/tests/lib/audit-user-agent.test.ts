@@ -55,15 +55,15 @@ test('auditUrl without a User-Agent leaves both tools at Chrome defaults', async
   assert.equal(lighthouseOpts[0].chromeFlags, undefined);
 });
 
-test('auditUrl with a signer gives Lighthouse one page-load signature over the authority alone', async () => {
+test('auditUrl with a signer asks Lighthouse to sign for the audited origin and sets no extra headers', async () => {
   const { runners, axeOpts, lighthouseOpts } = recordingRunners();
   const signer = signerFromJwk(generateSigningKey().privateJwk);
   await auditUrl('https://example.test/writing/', new AbortController().signal, { userAgent: UA, signer, runners });
 
-  const flags = lighthouseOpts[0].flags as { emulatedUserAgent: string; extraHeaders: Record<string, string> };
-  assert.equal(flags.emulatedUserAgent, UA);
-  assert.deepEqual(Object.keys(flags.extraHeaders).sort(), ['signature', 'signature-agent', 'signature-input']);
-  assert.match(flags.extraHeaders['signature-input'], /^sig1=\("@authority" "signature-agent";key="sig1"\);created=/);
+  assert.deepEqual(lighthouseOpts[0].flags, { emulatedUserAgent: UA });
+  const signing = lighthouseOpts[0].signing as { signer: unknown; origin: string };
+  assert.equal(signing.signer, signer);
+  assert.equal(signing.origin, 'https://example.test');
   assert.equal(Object.keys(axeOpts[0]).includes('extraHeaders'), false);
 });
 
@@ -71,6 +71,7 @@ test('auditUrl with no signer gives Lighthouse no extra headers', async () => {
   const { runners, lighthouseOpts } = recordingRunners();
   await auditUrl('https://example.test/', new AbortController().signal, { userAgent: UA, signer: null, runners });
   assert.deepEqual(lighthouseOpts[0].flags, { emulatedUserAgent: UA });
+  assert.equal(lighthouseOpts[0].signing, undefined);
 });
 
 process.env.STEWARD_SITE_DIR = path.resolve(
@@ -130,8 +131,8 @@ test('auditLiveUrl signs Lighthouse and both reading-budget fetches when the wor
   const env = new MockActivityEnvironment();
   await env.run(() => auditLiveUrl('https://www.mattpyle.com/', { runners, fetch: fetchImpl }));
 
-  const flags = lighthouseOpts[0].flags as { extraHeaders?: Record<string, string> };
-  assert.match(flags.extraHeaders?.['signature-input'] ?? '', /^sig1=\("@authority" "signature-agent";key="sig1"\)/);
+  assert.deepEqual(lighthouseOpts[0].flags, { emulatedUserAgent: AUDIT_USER_AGENT });
+  assert.equal((lighthouseOpts[0].signing as { origin: string }).origin, 'https://www.mattpyle.com');
   assert.equal(inputs.length, 2);
   for (const input of inputs) assert.match(input, /^sig1=\("@method" "@authority" "@path" "signature-agent";key="sig1"\)/);
 });

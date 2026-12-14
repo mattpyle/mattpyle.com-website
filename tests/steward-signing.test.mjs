@@ -124,20 +124,23 @@ test("Steward's signed fetch sends its user agent and no signature when the work
   for (const name of ['signature', 'signature-input', 'signature-agent']) assert.equal(sent[0].headers.has(name), false, name);
 });
 
-test("Lighthouse's one header set verifies on every request to the audited host for its whole lifetime, and nowhere else", async () => {
+test("each request a Chrome handler signs verifies on its own path, with its own nonce", async () => {
   const { privateJwk, publicJwk } = generateSigningKey();
-  const headers = signerFromJwk(privateJwk).pageLoadHeadersFor(new URL('https://www.mattpyle.com/writing/'), SIGNED_AT);
+  const signer = signerFromJwk(privateJwk);
   const verifiersFor = async () => [await verifierFromJWK(publicJwk)];
-  const lastSecond = new Date(SIGNED_AT.getTime() + 300_000);
+  const seen = new Set();
 
-  for (const path of ['/writing/', '/_astro/page.css', '/fonts/inter.woff2', '/favicon-512x512.png']) {
-    for (const now of [SIGNED_AT, lastSecond]) {
-      const request = received(`https://www.mattpyle.com${path}`, 'GET', headers);
-      assert.ok(await verifyRequestSignature(request, { verifiersFor, now }), `${path} at ${now.toISOString()}`);
-    }
+  for (const path of ['/writing/', '/_astro/page.css', '/fonts/inter.woff2', '/favicon-512x512.png', '/writing/']) {
+    const url = new URL(`https://www.mattpyle.com${path}`);
+    const headers = withSignature([{ name: 'User-Agent', value: STEWARD_USER_AGENT }], signer, url, 'GET');
+    const request = new Request(url, { headers: headers.map(({ name, value }) => [name, value]) });
+    assert.ok(await verifyRequestSignature(request, { verifiersFor }), path);
+    const nonce = headers.find(({ name }) => name === 'signature-input').value.match(/nonce="([^"]+)"/)[1];
+    assert.equal(seen.has(nonce), false, `${path} reused a nonce`);
+    seen.add(nonce);
+    const elsewhere = new Request(`https://other.example${path}`, { headers: headers.map(({ name, value }) => [name, value]) });
+    assert.equal(await verifyRequestSignature(elsewhere, { verifiersFor }), null, `${path} on another host`);
   }
-  const elsewhere = received('https://other.example/writing/', 'GET', headers);
-  assert.equal(await verifyRequestSignature(elsewhere, { verifiersFor, now: SIGNED_AT }), null);
 });
 
 test("the Chrome probe's paused request verifies on the site with a fresh signature, an earlier hop's dropped", async () => {

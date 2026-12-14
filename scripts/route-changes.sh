@@ -120,7 +120,7 @@ if [ "$full" = false ]; then
         esac
         case "$file" in
           agents/steward/src/lib/agent-audit/*|agents/steward/package.json) site=true; browser=true ;;
-          agents/steward/src/lib/audit-engine.ts|agents/steward/src/lib/chrome-probe.ts|agents/steward/Dockerfile) browser=true ;;
+          agents/steward/src/lib/audit-engine.ts|agents/steward/src/lib/chrome-probe.ts|agents/steward/src/lib/axe-chrome.ts|agents/steward/src/lib/cdp-connection.ts|agents/steward/src/lib/request-signing-interceptor.ts|agents/steward/Dockerfile) browser=true ;;
         esac
         ;;
       agents/consultant/*)
