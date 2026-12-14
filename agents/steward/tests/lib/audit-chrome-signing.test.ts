@@ -193,6 +193,15 @@ test("Lighthouse's own fetches of robots.txt, llms.txt and ard.json carry a sign
   assert.ok(nonces.size >= 3, 'each fetch carries its own signature');
 });
 
+test('the first page of a run removes the profile a killed worker left behind', { timeout: 30_000 }, async () => {
+  const cacheRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '.cache');
+  const stale = path.join(cacheRoot, 'axe-profile-left-by-a-killed-worker');
+  await fs.mkdir(stale, { recursive: true });
+  const dir = await axeCacheForRun('run-with-a-stale-profile');
+  await assert.rejects(fs.stat(stale), /ENOENT/);
+  await fs.rm(dir, { recursive: true, force: true });
+});
+
 test('the shared cache directory for a run is named for the run and a later run sweeps it', { timeout: 30_000 }, async () => {
   const first = await axeCacheForRun('run-one');
   assert.match(path.basename(first), /^axe-cache-run-one$/);

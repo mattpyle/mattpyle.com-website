@@ -47,7 +47,7 @@ export async function axeCacheForRun(runId: string): Promise<string> {
       const entries = await fs.readdir(CACHE_DIR).catch(() => [] as string[]);
       await Promise.all(
         entries
-          .filter((entry) => entry.startsWith('axe-cache-') && entry !== name)
+          .filter((entry) => (entry.startsWith('axe-cache-') && entry !== name) || entry.startsWith('axe-profile-'))
           .map((entry) => fs.rm(path.join(CACHE_DIR, entry), { recursive: true, force: true }).catch(() => {})),
       );
     }
