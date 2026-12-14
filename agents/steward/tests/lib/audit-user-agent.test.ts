@@ -2,7 +2,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { ApplicationFailure } from '@temporalio/activity';
 import { MockActivityEnvironment } from '@temporalio/testing';
+import { AxeFramesError } from '../../src/lib/axe-chrome.js';
 import { auditUrl } from '../../src/lib/audit-engine.js';
 import type { AuditRunners } from '../../src/lib/audit-engine.js';
 import { AUDIT_USER_AGENT } from '../../src/lib/agent-audit/safe-fetch.js';
@@ -166,4 +168,24 @@ test('auditLiveUrl carries the Lighthouse version the report stamped', async () 
   const bare = (await env.run(() => auditLiveUrl('https://www.mattpyle.com/', { runners, fetch: fetchImpl }))) as PageAuditOutcome;
   assert.ok(bare.ok);
   assert.equal(bare.ok && 'lighthouseVersion' in bare, false);
+});
+
+test('auditLiveUrl fails a page that holds an iframe without a retry, under its own error type', async () => {
+  const { runners } = recordingRunners();
+  const framed: AuditRunners = {
+    ...runners,
+    async axe(url) {
+      throw new AxeFramesError(url);
+    },
+  };
+  const env = new MockActivityEnvironment();
+  await assert.rejects(
+    env.run(() => auditLiveUrl('https://www.mattpyle.com/framed/', { runners: framed, fetch: recordingFetch().fetch })),
+    (err: unknown) =>
+      err instanceof ApplicationFailure &&
+      err.nonRetryable === true &&
+      err.type === 'AxeFramesError' &&
+      err.message.includes('https://www.mattpyle.com/framed/') &&
+      /cannot see inside frames/.test(err.message),
+  );
 });

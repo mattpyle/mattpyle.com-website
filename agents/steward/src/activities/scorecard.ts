@@ -32,7 +32,7 @@ import { signerFromEnv } from '../lib/agent-audit/request-signing.js';
 import { stewardFetch } from '../lib/agent-audit/signed-fetch.js';
 import { measureReadingBudget, type ReadingBudget } from '../lib/agent-audit/reading-budget.js';
 import { auditUrl } from '../lib/audit-engine.js';
-import { axeCacheForRun, runAxeInChrome } from '../lib/axe-chrome.js';
+import { AxeFramesError, axeCacheForRun, runAxeInChrome } from '../lib/axe-chrome.js';
 import type { AuditRunners } from '../lib/audit-engine.js';
 import { log } from '../lib/logger.js';
 import { agenticCheckLabel, parsePageCount, validateCommentary } from '../lib/scorecard-aggregate.js';
@@ -139,7 +139,10 @@ export async function auditLiveUrl(
       ...(cacheDir ? { axe: (axeUrl, axeSignal, axeOpts) => runAxeInChrome(axeUrl, axeSignal, { ...axeOpts, signer, cacheDir }) } : {}),
       ...opts.runners,
     };
-    const raw = await auditUrl(url, signal, { userAgent: AUDIT_USER_AGENT, signer, runners });
+    const raw = await auditUrl(url, signal, { userAgent: AUDIT_USER_AGENT, signer, runners }).catch((err: unknown) => {
+      if (err instanceof AxeFramesError) throw ApplicationFailure.nonRetryable(err.message, 'AxeFramesError');
+      throw err;
+    });
     const readingBudget = await measureLiveReadingBudget(url, signal, stewardFetch(opts.fetch ?? fetch, signer));
     return {
       url,
