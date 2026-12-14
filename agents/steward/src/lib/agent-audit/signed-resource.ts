@@ -16,7 +16,7 @@ export async function readSignedResource(
   signedFetch: typeof fetch,
   url: string,
   options: { origin: string; signal?: AbortSignal },
-): Promise<ReadResource> {
+): Promise<ReadResource | null> {
   try {
     let target = new URL(url);
     for (let hop = 0; ; hop++) {
@@ -25,7 +25,7 @@ export async function readSignedResource(
       if (res.status >= 300 && res.status < 400 && location) {
         await res.body?.cancel().catch(() => {});
         const next = new URL(location, target);
-        if (next.origin !== options.origin || hop >= MAX_HOPS) return { status: res.status, content: null, headers: lowerCased(res.headers) };
+        if (next.origin !== options.origin || hop >= MAX_HOPS) return null;
         target = next;
         continue;
       }

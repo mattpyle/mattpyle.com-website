@@ -20,7 +20,11 @@ Fetcher.prototype.fetchResource = async function fetchResource(this: Fetcher, ur
   }
   const controller = new AbortController();
   try {
-    return await this._wrapWithTimeout(readSignedResource(run.signedFetch, url, { origin: run.origin, signal: controller.signal }), options.timeout);
+    const read = await this._wrapWithTimeout(
+      readSignedResource(run.signedFetch, url, { origin: run.origin, signal: controller.signal }),
+      options.timeout,
+    );
+    return read ?? (await original.call(this, url, options));
   } catch (err) {
     controller.abort();
     throw err;

@@ -70,6 +70,19 @@ test('a failed or non-200 answer has the same shape as the protocol fetch gives'
   );
 });
 
+test('a redirect to another origin, and a chain past the limit, are left to the protocol fetch', async () => {
+  const away = (async () => new Response(null, { status: 302, headers: { location: 'https://third.example/robots.txt' } })) as typeof fetch;
+  const { session, sent } = fakeSession({ status: 200, body: 'by protocol', headers: { 'Content-Type': 'text/plain' } });
+  const result = await withSignedLighthouseFetches(signing, () => new Fetcher(session).fetchResource('https://site.example/robots.txt'), away);
+  assert.deepEqual(result, { status: 200, content: 'by protocol', headers: { 'content-type': 'text/plain' } });
+  assert.equal(sent.some(({ method }) => method === 'Network.loadNetworkResource'), true);
+
+  const loop = (async () => new Response(null, { status: 302, headers: { location: '/again' } })) as typeof fetch;
+  const looped = fakeSession({ status: 200, body: 'looped' });
+  const viaProtocol = await withSignedLighthouseFetches(signing, () => new Fetcher(looped.session).fetchResource('https://site.example/robots.txt'), loop);
+  assert.equal(viaProtocol.content, 'looped');
+});
+
 test('a fetch that outlasts the timeout fails as the protocol fetch does', async () => {
   const { session } = fakeSession({ status: 200, body: '' });
   const never = (async (_input: string | URL | Request, init?: RequestInit) =>

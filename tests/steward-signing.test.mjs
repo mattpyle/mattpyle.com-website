@@ -179,8 +179,7 @@ test("a resource Lighthouse's Fetcher reads verifies on the site, and a redirect
   assert.ok(await verifyRequestSignature(sent[0], { verifiersFor }), 'the read verifies');
 
   const moved = await readSignedResource(signed, 'https://www.mattpyle.com/llms.txt', { origin: 'https://www.mattpyle.com' });
-  assert.equal(moved.status, 302);
-  assert.equal(moved.content, null);
+  assert.equal(moved, null, 'a redirect off the site is left to the caller');
   assert.deepEqual(sent.map((request) => new URL(request.url).host), ['www.mattpyle.com', 'www.mattpyle.com']);
 });
 
