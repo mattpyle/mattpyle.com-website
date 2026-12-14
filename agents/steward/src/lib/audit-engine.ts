@@ -13,6 +13,8 @@ import {
   type AgenticCheck,
 } from './audit-map.js';
 import type { RequestSigner } from './agent-audit/request-signing.js';
+import { connectCdp, type CdpConnection } from './cdp-connection.js';
+import { signRequestsTo, type SigningInterceptor } from './request-signing-interceptor.js';
 
 const CACHE_DIR = path.join(STEWARD_DIR, '.cache');
 
@@ -58,9 +60,10 @@ export async function runAxe(
 
 export async function runLighthouse(
   url: string,
-  _signal: AbortSignal,
-  opts: { flags?: Record<string, unknown>; chromeFlags?: string[] } = {},
+  signal: AbortSignal,
+  opts: { flags?: Record<string, unknown>; chromeFlags?: string[]; signing?: { signer: RequestSigner; origin: string } } = {},
 ): Promise<LighthouseLike> {
+  signal.throwIfAborted();
   const { launch } = await import('chrome-launcher');
   const userDataDir = path.join(CACHE_DIR, tempRunName('chrome'));
   await fs.mkdir(userDataDir, { recursive: true });
@@ -68,16 +71,11 @@ export async function runLighthouse(
     chromeFlags: ['--headless=new', '--no-sandbox', '--disable-gpu', ...(opts.chromeFlags ?? [])],
     userDataDir,
   });
-  try {
-    const { default: lighthouse } = await import('lighthouse');
-    const runnerResult = await lighthouse(url, {
-      port: launched.port,
-      output: 'json',
-      logLevel: 'error',
-      ...(opts.flags ?? {}),
-    });
-    return (runnerResult?.lhr ?? {}) as LighthouseLike;
-  } finally {
+  let connection: CdpConnection | undefined;
+  let interceptor: SigningInterceptor | undefined;
+  const shutdown = async () => {
+    interceptor?.stop();
+    connection?.close();
     try {
       await launched.kill();
     } catch {
@@ -87,9 +85,44 @@ export async function runLighthouse(
     } catch {
     }
     try {
-      await fs.rm(userDataDir, { recursive: true, force: true });
+      await fs.rm(userDataDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
     } catch {
     }
+  };
+  const aborted = new Promise<never>((_, reject) => {
+    const onAbort = () => {
+      void shutdown();
+      reject(signal.reason ?? new Error('the Lighthouse run was cancelled'));
+    };
+    if (signal.aborted) onAbort();
+    else signal.addEventListener('abort', onAbort, { once: true });
+  });
+  aborted.catch(() => {});
+  const work = (async () => {
+    if (opts.signing) {
+      connection = await connectCdp(launched.port);
+      interceptor = signRequestsTo(connection, opts.signing);
+      await interceptor.watchNewPages();
+    }
+    const { default: lighthouse } = await import('lighthouse');
+    const gather = async () => {
+      const runnerResult = await lighthouse(url, {
+        port: launched.port,
+        output: 'json',
+        logLevel: 'error',
+        ...(opts.flags ?? {}),
+      });
+      return (runnerResult?.lhr ?? {}) as LighthouseLike;
+    };
+    if (!opts.signing) return gather();
+    const { withSignedLighthouseFetches } = await import('./lighthouse-signed-fetch.js');
+    return withSignedLighthouseFetches(opts.signing, gather);
+  })();
+  try {
+    return await Promise.race([work, aborted]);
+  } finally {
+    work.catch(() => {});
+    await shutdown();
   }
 }
 
@@ -112,7 +145,7 @@ export interface AuditRunners {
 export async function auditUrl(
   url: string,
   signal: AbortSignal,
-  opts: { userAgent?: string; signer?: RequestSigner | null; runners?: AuditRunners } = {},
+  opts: { userAgent?: string; signer?: RequestSigner | null; runners?: Partial<AuditRunners> } = {},
 ): Promise<RawAudit> {
   const axe = opts.runners?.axe ?? runAxe;
   const lighthouse = opts.runners?.lighthouse ?? runLighthouse;
@@ -122,14 +155,9 @@ export async function auditUrl(
   const axeMs = Date.now() - axeStarted;
 
   const lhStarted = Date.now();
-  const extraHeaders = opts.signer ? opts.signer.pageLoadHeadersFor(new URL(url)) : undefined;
-  const flags = {
-    ...(opts.userAgent ? { emulatedUserAgent: opts.userAgent } : {}),
-    ...(extraHeaders ? { extraHeaders } : {}),
-  };
   const lhr = await lighthouse(url, signal, {
-    ...(Object.keys(flags).length > 0 ? { flags } : {}),
-    ...(opts.userAgent ? { chromeFlags: [`--user-agent=${opts.userAgent}`] } : {}),
+    ...(opts.userAgent ? { flags: { emulatedUserAgent: opts.userAgent }, chromeFlags: [`--user-agent=${opts.userAgent}`] } : {}),
+    ...(opts.signer ? { signing: { signer: opts.signer, origin: new URL(url).origin } } : {}),
   });
   const lighthouseMs = Date.now() - lhStarted;
 

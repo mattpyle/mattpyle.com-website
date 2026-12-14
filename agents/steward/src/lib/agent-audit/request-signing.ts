@@ -12,8 +12,6 @@ type Component = '@method' | '@authority' | '@path';
 
 const COVERED_COMPONENTS: readonly Component[] = ['@method', '@authority', '@path'];
 
-const PAGE_LOAD_COMPONENTS: readonly Component[] = ['@authority'];
-
 export interface PublicJwk {
   kty: 'OKP';
   crv: 'Ed25519';
@@ -26,7 +24,6 @@ export interface RequestSigner {
   readonly keyid: string;
   readonly publicJwk: PublicJwk;
   headersFor(url: URL, method: string, now?: Date): Record<string, string>;
-  pageLoadHeadersFor(url: URL, now?: Date): Record<string, string>;
 }
 
 export function jwkThumbprint(x: string): string {
@@ -98,7 +95,6 @@ export function signerFromJwk(jwk: unknown): RequestSigner {
     keyid,
     publicJwk,
     headersFor: (url, method, now = new Date()) => signed(url, method, now, COVERED_COMPONENTS),
-    pageLoadHeadersFor: (url, now = new Date()) => signed(url, 'GET', now, PAGE_LOAD_COMPONENTS),
   };
 }
 

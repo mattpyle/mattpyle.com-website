@@ -127,18 +127,36 @@ export function killableExit(child: ChildProcess, options: KillOptions): { exit:
   return { exit, kill };
 }
 
-export function killTree(pid: number | undefined, platform: NodeJS.Platform = process.platform): void {
+type Kill = (pid: number, signal: NodeJS.Signals) => unknown;
+
+const killProcess: Kill = (pid, signal) => process.kill(pid, signal);
+
+export function killTree(pid: number | undefined, platform: NodeJS.Platform = process.platform, kill: Kill = killProcess): void {
   if (!pid) return;
-  try {
-    if (platform === 'win32') {
+  if (platform === 'win32') {
+    try {
       spawn('taskkill', ['/pid', String(pid), '/T', '/F'], { windowsHide: true }).unref();
-    } else {
-      process.kill(pid, 'SIGKILL');
+    } catch (err) {
+      reportKillFailure(pid, [err]);
     }
-  } catch (err) {
-    const code = (err as NodeJS.ErrnoException).code ?? 'unknown';
-    if (code !== 'ESRCH') log.warn({ pid, code }, 'kill failed');
+    return;
   }
+  const failures: unknown[] = [];
+  for (const target of [-pid, pid]) {
+    try {
+      kill(target, 'SIGKILL');
+      return;
+    } catch (err) {
+      failures.push(err);
+    }
+  }
+  reportKillFailure(pid, failures);
+}
+
+function reportKillFailure(pid: number, failures: unknown[]): void {
+  const codes = failures.map((err) => (err as NodeJS.ErrnoException).code ?? 'unknown');
+  const code = codes.find((c) => c !== 'ESRCH');
+  if (code) log.warn({ pid, code }, 'kill failed');
 }
 
 export function tsxCommand(scriptRelPath: string): { binary: string; args: string[] } {

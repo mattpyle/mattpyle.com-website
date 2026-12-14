@@ -70,3 +70,54 @@ for (const code of ['EPERM', 'ESRCH']) {
     );
   });
 }
+
+test('off Windows, killTree signals the whole process group first', () => {
+  const calls: Array<[number, string]> = [];
+  killTree(4321, 'linux', (pid, signal) => void calls.push([pid, signal]));
+  assert.deepEqual(calls, [[-4321, 'SIGKILL']]);
+});
+
+test('off Windows, killTree signals the process alone when it leads no group', () => {
+  const calls: number[] = [];
+  killTree(4321, 'linux', (pid) => {
+    calls.push(pid);
+    if (pid < 0) throw Object.assign(new Error('ESRCH'), { code: 'ESRCH' });
+  });
+  assert.deepEqual(calls, [-4321, 4321]);
+});
+
+test('off Windows, a group kill that fails is followed by the process kill, and only a failure of both is logged', (t) => {
+  const warn = t.mock.method(log, 'warn', () => {});
+  const calls: number[] = [];
+  killTree(4321, 'linux', (pid) => {
+    calls.push(pid);
+    if (pid < 0) throw Object.assign(new Error('EPERM'), { code: 'EPERM' });
+  });
+  assert.deepEqual(calls, [-4321, 4321]);
+  assert.equal(warn.mock.calls.length, 0);
+
+  killTree(4321, 'linux', () => {
+    throw Object.assign(new Error('EPERM'), { code: 'EPERM' });
+  });
+  assert.deepEqual(warn.mock.calls.map((call) => call.arguments[0]), [{ pid: 4321, code: 'EPERM' }]);
+});
+
+test('off Windows, a detached process and the children it started end together', { skip: process.platform === 'win32', timeout: 30_000 }, async () => {
+  const { spawn } = await import('node:child_process');
+  const leader = spawn('sh', ['-c', 'sleep 60 & echo $!; wait'], { detached: true, stdio: ['ignore', 'pipe', 'ignore'] });
+  const childPid = Number(await new Promise<string>((resolve) => leader.stdout!.once('data', (chunk) => resolve(String(chunk).trim()))));
+  assert.ok(childPid > 0);
+  const alive = (pid: number) => {
+    try {
+      process.kill(pid, 0);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+  assert.ok(alive(childPid), 'the child runs before the kill');
+  killTree(leader.pid);
+  const deadline = Date.now() + 10_000;
+  while (alive(childPid) && Date.now() < deadline) await sleep(100);
+  assert.equal(alive(childPid), false, 'the child outlived the kill');
+});
