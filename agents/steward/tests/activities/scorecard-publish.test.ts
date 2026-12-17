@@ -245,3 +245,16 @@ test('a held run says so at the top of the body, in plain words, and is not a dr
   assert.doesNotMatch(body, /Steward merges it after the checks pass/);
   assert.equal(hub.pulls[0].draft, false);
 });
+
+test('the PR body tells a page Lighthouse did not run on from a page that failed', async () => {
+  await publishScorecardRun({
+    record: run(),
+    perPage: [
+      { url: 'https://www.mattpyle.com/skipped/', scores: {}, axeViolations: 1, lighthouseSkipped: true, lighthouseLastmod: '2026-12-01' },
+      { url: 'https://www.mattpyle.com/failed/', scores: {}, axeViolations: 0 },
+    ],
+  });
+  const body = hub.pulls[0].body;
+  assert.match(body, /\| https:\/\/www\.mattpyle\.com\/skipped\/ \| 1 \| .* \| not run \| Lighthouse not run \|/);
+  assert.match(body, /\| https:\/\/www\.mattpyle\.com\/failed\/ \| 0 \| .* \| not recorded \|  \|/);
+});

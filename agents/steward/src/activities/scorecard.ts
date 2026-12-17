@@ -1,3 +1,4 @@
+import { createRequire } from 'node:module';
 import { ApplicationFailure, Context } from '@temporalio/activity';
 import {
   GITHUB_REPO,
@@ -35,19 +36,26 @@ import { auditUrl } from '../lib/audit-engine.js';
 import { AxeFramesError, axeCacheForRun, runAxeInChrome } from '../lib/axe-chrome.js';
 import type { AuditRunners } from '../lib/audit-engine.js';
 import { log } from '../lib/logger.js';
-import { agenticCheckLabel, parsePageCount, validateCommentary } from '../lib/scorecard-aggregate.js';
-import type { PageAuditOutcome, PageCheckResult, PublishableRun, ScorecardMetric, ScorecardRunRecord } from '../lib/scorecard-aggregate.js';
+import { agenticCheckLabel, parsePageCount, planLighthouse, validateCommentary } from '../lib/scorecard-aggregate.js';
+import type { AuditPlan, PageAuditOutcome, PageCheckResult, PublishableRun, ScorecardMetric, ScorecardRunRecord } from '../lib/scorecard-aggregate.js';
 
 
 function extractLocs(xml: string): string[] {
   return [...xml.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1].trim());
 }
 
+function extractUrls(xml: string): Array<{ loc: string; lastmod?: string }> {
+  return [...xml.matchAll(/<url>([\s\S]*?)<\/url>/g)].map((m) => ({
+    loc: /<loc>([^<]+)<\/loc>/.exec(m[1])?.[1].trim() ?? '',
+    lastmod: /<lastmod>([^<]+)<\/lastmod>/.exec(m[1])?.[1].trim(),
+  }));
+}
+
 function sitemapFailure(message: string, status: number): Error {
   return status === 404 ? ApplicationFailure.nonRetryable(message, 'SitemapNotFound') : new Error(message);
 }
 
-export async function resolveAuditUrls(sitemapUrl: string): Promise<string[]> {
+export async function resolveAuditUrls(sitemapUrl: string): Promise<AuditPlan> {
   const get = stewardFetch();
   const idxRes = await get(sitemapUrl);
   if (!idxRes.ok) {
@@ -59,19 +67,24 @@ export async function resolveAuditUrls(sitemapUrl: string): Promise<string[]> {
     throw ApplicationFailure.nonRetryable(`sitemap index ${sitemapUrl} referenced no sitemaps`, 'SitemapEmpty');
   }
 
-  const urls = new Set<string>();
+  const entries = new Map<string, { loc: string; lastmod?: string }>();
   for (const loc of subSitemaps) {
     const res = await get(loc);
     if (!res.ok) throw sitemapFailure(`sitemap fetch failed: ${loc} -> ${res.status}`, res.status);
-    for (const url of extractLocs(await res.text())) urls.add(url);
+    for (const entry of extractUrls(await res.text())) if (entry.loc) entries.set(entry.loc, entry);
   }
 
-  const list = [...urls].sort();
+  const published = await readPublishedScorecard();
+  const archive = published?.id
+    ? await readRepoFile(`${SCORECARD_ARCHIVE_REL}/${published.id}.json`, await defaultBranch())
+    : undefined;
+  const prior = archive ? (JSON.parse(archive.text) as ScorecardArchiveRecord) : undefined;
+  const plan = planLighthouse([...entries.values()], prior && { iso: prior.iso, rows: prior.perPage });
   log.info(
-    { activity: 'resolveAuditUrls', sitemapUrl, count: list.length, urls: list },
+    { activity: 'resolveAuditUrls', sitemapUrl, count: plan.urls.length, skipped: plan.skip.length, urls: plan.urls },
     'resolved live audit URL set',
   );
-  return list;
+  return plan;
 }
 
 export interface RunStamp {
@@ -126,7 +139,7 @@ export async function resolveRunStamp(timeZone: string): Promise<RunStamp> {
 
 export async function auditLiveUrl(
   url: string,
-  opts: { runners?: Partial<AuditRunners>; fetch?: typeof fetch } = {},
+  opts: { runners?: Partial<AuditRunners>; fetch?: typeof fetch; skipLighthouse?: boolean } = {},
 ): Promise<PageAuditOutcome> {
   const ctx = Context.current();
   const signal = ctx.cancellationSignal;
@@ -139,7 +152,7 @@ export async function auditLiveUrl(
       ...(cacheDir ? { axe: (axeUrl, axeSignal, axeOpts) => runAxeInChrome(axeUrl, axeSignal, { ...axeOpts, signer, cacheDir }) } : {}),
       ...opts.runners,
     };
-    const raw = await auditUrl(url, signal, { userAgent: AUDIT_USER_AGENT, signer, runners }).catch((err: unknown) => {
+    const raw = await auditUrl(url, signal, { userAgent: AUDIT_USER_AGENT, signer, runners, skipLighthouse: opts.skipLighthouse }).catch((err: unknown) => {
       if (err instanceof AxeFramesError) throw ApplicationFailure.nonRetryable(err.message, 'AxeFramesError');
       throw err;
     });
@@ -150,6 +163,8 @@ export async function auditLiveUrl(
       scores: raw.scores,
       agenticChecks: raw.agenticChecks,
       axeViolations: raw.axeViolations.length,
+      axeVersion: AXE_VERSION,
+      ...(opts.skipLighthouse ? { lighthouseSkipped: true as const } : {}),
       ...(raw.lhr.lighthouseVersion ? { lighthouseVersion: raw.lhr.lighthouseVersion } : {}),
       ...(readingBudget ? { readingBudget } : {}),
     };
@@ -185,7 +200,10 @@ async function measureLiveReadingBudget(
   }
 }
 
+const AXE_VERSION = (createRequire(import.meta.url)('axe-core/package.json') as { version: string }).version;
+
 export interface PublishedScorecard extends PublishableRun {
+  id?: string;
   pageCount?: number;
 }
 
@@ -204,6 +222,7 @@ export async function readPublishedScorecard(): Promise<PublishedScorecard | und
   }
   if (runs.length === 0) return undefined;
   return {
+    id: runs[0].id,
     iso: runs[0].iso,
     metrics: runs[0].metrics,
     scope: runs[0].scope,
@@ -219,6 +238,8 @@ export interface PerPageDetail {
   readingBudget?: ReadingBudget;
   performanceSamples?: number[];
   agenticChecks?: PageCheckResult[];
+  lighthouseSkipped?: true;
+  lighthouseLastmod?: string;
 }
 
 function agenticCell(checks: PageCheckResult[] | undefined): string {
@@ -276,9 +297,13 @@ function buildScorecardPrBody(record: ScorecardRunRecord, perPage: PerPageDetail
   const pageRows = perPage
     .map(
       (p) =>
-        `| ${p.url} | ${p.axeViolations} | ${readingBudgetCell(p.readingBudget)} | ${agenticCell(p.agenticChecks)} | ${Object.entries(p.scores)
-          .map(([k, v]) => `${k}: ${v}`)
-          .join(', ')} |`,
+        `| ${p.url} | ${p.axeViolations} | ${readingBudgetCell(p.readingBudget)} | ${p.lighthouseSkipped ? 'not run' : agenticCell(p.agenticChecks)} | ${
+          p.lighthouseSkipped
+            ? 'Lighthouse not run'
+            : Object.entries(p.scores)
+                .map(([k, v]) => `${k}: ${v}`)
+                .join(', ')
+        } |`,
     )
     .join('\n');
   const budgetLine = record.readingBudget

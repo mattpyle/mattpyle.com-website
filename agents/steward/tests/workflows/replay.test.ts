@@ -205,6 +205,19 @@ test('a scorecard run recorded before the mixed-Lighthouse refusal replays down 
   );
 });
 
+const scorecardLighthousePlanPath = fileURLToPath(
+  new URL('../fixtures/histories/scorecard-lighthouse-plan.bin', import.meta.url),
+);
+
+test('a scorecard run that skipped Lighthouse on some pages replays against current workflow code', { timeout: 120_000 }, async () => {
+  const history = proto.temporal.api.history.v1.History.decode(await fs.readFile(scorecardLighthousePlanPath));
+  await Worker.runReplayHistory(
+    { workflowBundle: await workflowBundle() },
+    history,
+    fixtureWorkflowId('scorecard-lighthouse-plan.bin'),
+  );
+});
+
 const scorecardPublishHistoryPath = fileURLToPath(
   new URL('../fixtures/histories/scorecard-publish-pre-merge.bin', import.meta.url),
 );

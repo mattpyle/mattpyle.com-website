@@ -10,7 +10,7 @@ import { bounded, createTestEnv } from '../helpers/test-env.js';
 import { workflowBundle } from '../helpers/workflow-bundle.js';
 import { Worker } from '@temporalio/worker';
 import { buildCommentary, scorecardAuditWorkflow, type ScorecardAuditInput } from '../../src/workflows/scorecard-audit.js';
-import type { PageAuditOutcome, PublishableRun } from '../../src/lib/scorecard-aggregate.js';
+import { planLighthouse, type AuditPlan, type PageAuditOutcome, type PublishableRun } from '../../src/lib/scorecard-aggregate.js';
 import type { PublishedScorecard } from '../../src/activities/scorecard.js';
 
 const QUEUE = 'steward-audit';
@@ -25,7 +25,7 @@ after(async () => {
   await env?.teardown();
 });
 
-const GREEN_PAGE: PageAuditOutcome = {
+const GREEN_PAGE: Extract<PageAuditOutcome, { ok: true }> = {
   url: 'https://www.mattpyle.com/',
   ok: true,
   scores: { performance: 98, accessibility: 100, seo: 100 },
@@ -41,9 +41,9 @@ const GREEN_PAGE: PageAuditOutcome = {
 const ARCHIVE_PATH = 'agents/steward/reviews/_scorecard/2026-07-22.json';
 
 interface MockOverrides {
-  resolveAuditUrls?: () => Promise<string[]>;
+  resolveAuditUrls?: () => Promise<string[] | AuditPlan>;
   resolveRunStamp?: () => Promise<{ iso: string; timestamp: string }>;
-  auditLiveUrl?: (url: string) => Promise<PageAuditOutcome>;
+  auditLiveUrl?: (url: string, opts?: { skipLighthouse?: boolean }) => Promise<PageAuditOutcome>;
   readPublishedScorecard?: () => Promise<PublishedScorecard | undefined>;
   publishScorecardRun?: (input: unknown) => Promise<{
     branch: string;
@@ -1090,7 +1090,7 @@ function samplingActivities(perfByUrl: Record<string, number[]>) {
       const i = served[url] ?? 0;
       served[url] = i + 1;
       const seq = perfByUrl[url];
-      return { ...GREEN_PAGE, url, scores: { ...(GREEN_PAGE.ok ? GREEN_PAGE.scores : {}), performance: seq[Math.min(i, seq.length - 1)] } };
+      return { ...GREEN_PAGE, url, scores: { ...(GREEN_PAGE.scores), performance: seq[Math.min(i, seq.length - 1)] } };
     },
   });
   return { ...mocks, served };
@@ -1417,4 +1417,134 @@ test('a cancelled run ends as cancelled and schedules no activity after the canc
   const cancelAt = events.findIndex((e) => e.workflowExecutionCancelRequestedEventAttributes);
   assert.ok(cancelAt > 0);
   assert.equal(events.slice(cancelAt).filter((e) => e.activityTaskScheduledEventAttributes).length, 0);
+});
+
+const SITE = 'https://www.mattpyle.com';
+const SAMPLED = [`${SITE}/about/`, `${SITE}/changelog/a/`, `${SITE}/fix-log/a/`];
+const ENTRIES = [
+  '/about/',
+  '/changelog/a/',
+  '/changelog/b/',
+  '/fix-log/a/',
+  '/fix-log/b/',
+  '/fix-log/c/',
+].map((path) => ({ loc: `${SITE}${path}`, lastmod: '2026-12-01' }));
+
+function lighthouseAudit(seen: string[], skipped: string[], scores = GREEN_PAGE.scores) {
+  return async (url: string, opts?: { skipLighthouse?: boolean }): Promise<PageAuditOutcome> => {
+    if (opts?.skipLighthouse) {
+      skipped.push(url);
+      return { url, ok: true, scores: {}, agenticChecks: [], axeViolations: 0, lighthouseSkipped: true };
+    }
+    seen.push(url);
+    return { ...GREEN_PAGE, url, scores };
+  };
+}
+
+test('an explicit urls input and an older list both mean Lighthouse on every page', async () => {
+  const seen: string[] = [];
+  const skipped: string[] = [];
+  let resolved = 0;
+  const urls = [`${SITE}/a/`, `${SITE}/b/`];
+  const { activities } = mockActivities({
+    resolveAuditUrls: async () => {
+      resolved += 1;
+      return urls;
+    },
+    auditLiveUrl: lighthouseAudit(seen, skipped),
+  });
+  await withWorker(activities, async () => {
+    await env.client.workflow.execute(scorecardAuditWorkflow, { workflowId: 'sc-urls', taskQueue: QUEUE, args: [baseInput({ urls })] });
+    assert.equal(resolved, 0);
+    await env.client.workflow.execute(scorecardAuditWorkflow, { workflowId: 'sc-old-list', taskQueue: QUEUE, args: [baseInput()] });
+    assert.equal(resolved, 1);
+  });
+  assert.deepEqual(seen, [...urls, ...urls]);
+  assert.deepEqual(skipped, []);
+});
+
+test('a page Lighthouse skipped is told apart from a failed one, and the minimum is over measured pages', async () => {
+  const seen: string[] = [];
+  const skipped: string[] = [];
+  const plan = planLighthouse(ENTRIES, { iso: '2026-12-16', rows: ENTRIES.map((e) => ({ url: e.loc, scores: GREEN_PAGE.scores })) });
+  const { activities, published } = mockActivities({
+    resolveAuditUrls: async () => plan,
+    auditLiveUrl: lighthouseAudit(seen, skipped),
+  });
+  const result = await withWorker(activities, () =>
+    env.client.workflow.execute(scorecardAuditWorkflow, { workflowId: 'sc-lh-plan', taskQueue: QUEUE, args: [baseInput()] }),
+  );
+  assert.deepEqual(seen, SAMPLED);
+  assert.equal(skipped.length, 3);
+  assert.equal(result.record.metrics.find((m) => m.name === 'Performance')?.value, '98');
+  assert.equal(result.record.scope, '6 live pages');
+  const rows = (published[0] as { perPage: Array<Record<string, unknown>> }).perPage;
+  const sampledRow = rows.find((r) => r.url === `${SITE}/about/`)!;
+  const skippedRow = rows.find((r) => r.url === `${SITE}/fix-log/b/`)!;
+  assert.equal(sampledRow.lighthouseLastmod, '2026-12-01');
+  assert.equal(sampledRow.lighthouseSkipped, undefined);
+  assert.equal(skippedRow.lighthouseSkipped, true);
+  assert.equal(skippedRow.lighthouseLastmod, '2026-12-01');
+  assert.equal(skippedRow.agenticChecks, undefined);
+});
+
+test('a measured page below a pass archives no lastmod, so the next night measures it again', async () => {
+  const seen: string[] = [];
+  const skipped: string[] = [];
+  const { activities, published } = mockActivities({
+    resolveAuditUrls: async () => planLighthouse(ENTRIES, undefined),
+    auditLiveUrl: lighthouseAudit(seen, skipped, { performance: 80, accessibility: 100, seo: 100 }),
+  });
+  await withWorker(activities, () =>
+    env.client.workflow.execute(scorecardAuditWorkflow, { workflowId: 'sc-lh-low', taskQueue: QUEUE, args: [baseInput()] }),
+  );
+  const rows = (published[0] as { perPage: Array<Record<string, unknown>> }).perPage;
+  assert.ok(rows.every((r) => r.lighthouseLastmod === undefined));
+});
+
+test('two nights on an unchanged site measure only the template pages on both', async () => {
+  const nights: string[][] = [];
+  let prior: Parameters<typeof planLighthouse>[1] = { iso: '2026-12-16', rows: ENTRIES.map((e) => ({ url: e.loc, scores: GREEN_PAGE.scores })) };
+  for (const night of [1, 2]) {
+    const seen: string[] = [];
+    const skipped: string[] = [];
+    const { activities, published } = mockActivities({
+      resolveAuditUrls: async () => planLighthouse(ENTRIES, prior),
+      auditLiveUrl: lighthouseAudit(seen, skipped),
+    });
+    await withWorker(activities, () =>
+      env.client.workflow.execute(scorecardAuditWorkflow, { workflowId: `sc-lh-night-${night}`, taskQueue: QUEUE, args: [baseInput()] }),
+    );
+    nights.push(seen);
+    prior = { iso: '2026-12-17', rows: (published[0] as { perPage: NonNullable<typeof prior>['rows'] }).perPage };
+  }
+  assert.deepEqual(nights, [SAMPLED, SAMPLED]);
+});
+
+test('a run that measured no page with Lighthouse publishes nothing', async () => {
+  const seen: string[] = [];
+  const skipped: string[] = [];
+  const { activities, calls } = mockActivities({
+    resolveAuditUrls: async () => ({ urls: [`${SITE}/`], skip: [`${SITE}/`], lastmod: {} }),
+    auditLiveUrl: lighthouseAudit(seen, skipped),
+  });
+  const result = await withWorker(activities, () =>
+    env.client.workflow.execute(scorecardAuditWorkflow, { workflowId: 'sc-lh-none', taskQueue: QUEUE, args: [baseInput()] }),
+  );
+  assert.equal(result.decision, 'no-op');
+  assert.ok(!calls.includes('publishScorecardRun'));
+});
+
+test('a performance recheck never runs on a page Lighthouse skipped', async () => {
+  const seen: string[] = [];
+  const skipped: string[] = [];
+  const { activities } = mockActivities({
+    resolveAuditUrls: async () => ({ urls: [`${SITE}/a/`, `${SITE}/b/`], skip: [`${SITE}/b/`], lastmod: {} }),
+    auditLiveUrl: lighthouseAudit(seen, skipped),
+  });
+  await withWorker(activities, () =>
+    env.client.workflow.execute(scorecardAuditWorkflow, { workflowId: 'sc-lh-recheck', taskQueue: QUEUE, args: [baseInput()] }),
+  );
+  assert.deepEqual(skipped, [`${SITE}/b/`]);
+  assert.deepEqual(seen, [`${SITE}/a/`]);
 });

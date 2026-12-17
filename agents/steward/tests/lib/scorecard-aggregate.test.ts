@@ -8,8 +8,11 @@ import {
   aggregate,
   checkAuditSet,
   decidePublish,
+  lighthousePassed,
   pageCheckResults,
+  planLighthouse,
   parsePageCount,
+  summariseAxeTool,
   summariseLighthouseTool,
   summariseReadingBudget,
   validateCommentary,
@@ -607,4 +610,97 @@ test('pageCheckResults keeps id, score and pass flag, drops checks that did not 
     { id: 'llms-txt', score: 0.5, passed: false },
     { id: 'ard-schema', score: null, passed: true },
   ]);
+});
+
+function skipped(url: string, axeViolations = 0): PageAuditOutcome {
+  return { url, ok: true, scores: {}, agenticChecks: [], axeViolations, lighthouseSkipped: true };
+}
+
+test('a page Lighthouse did not run on adds its axe violations and leaves every Lighthouse minimum and check alone', () => {
+  const measured = [page({ url: 'a', scores: { performance: 97, accessibility: 100, seo: 100 } })];
+  const metrics = aggregate([...measured, skipped('b', 2)]);
+  const by = (name: string) => metrics.find((m) => m.name === name)!;
+  assert.equal(by('Performance').value, '97');
+  assert.equal(by('SEO').value, '100');
+  assert.equal(by('Accessibility').value, '100');
+  assert.equal(by('Accessibility').status, 'Fail');
+  assert.match(by('Accessibility').description, /^2 axe violations across 2 tested pages/);
+  assert.equal(by('Agentic Browsing').value, '4');
+  assert.equal(by('Agentic Browsing').maximum, '4');
+});
+
+test('a failed page still reads as zero beside a skipped one', () => {
+  const metrics = aggregate([page({ url: 'a' }), { url: 'b', ok: false, error: 'timed out' }, skipped('c')]);
+  assert.equal(metrics.find((m) => m.name === 'Performance')!.value, '0');
+});
+
+test('lighthousePassed uses the performance threshold and a perfect accessibility and SEO score', () => {
+  assert.equal(lighthousePassed({ performance: 95, accessibility: 100, seo: 100 }), true);
+  assert.equal(lighthousePassed({ performance: 94, accessibility: 100, seo: 100 }), false);
+  assert.equal(lighthousePassed({ performance: 100, accessibility: 99, seo: 100 }), false);
+  assert.equal(lighthousePassed({}), false);
+});
+
+test('the axe tool names the version the pages report, and keeps axe-core 4.12 when any page reports none', () => {
+  assert.equal(summariseAxeTool([page({ axeVersion: '4.14.1' }), page({ axeVersion: '4.14.1' })]), 'axe-core 4.14');
+  assert.equal(summariseAxeTool([page({ axeVersion: '4.14.1' }), page()]), 'axe-core 4.12');
+  assert.equal(summariseAxeTool([page(), { url: 'x', ok: false, error: 'e' }]), 'axe-core 4.12');
+  assert.equal(summariseAxeTool([page({ axeVersion: '4.14.1' }), { url: 'x', ok: false, error: 'e' }]), 'axe-core 4.14');
+});
+
+const SITE = 'https://www.mattpyle.com';
+const ENTRIES = [
+  { loc: `${SITE}/fix-log/b/`, lastmod: '2026-12-01' },
+  { loc: `${SITE}/fix-log/a/`, lastmod: '2026-12-01' },
+  { loc: `${SITE}/fix-log/c/`, lastmod: '2026-12-10' },
+  { loc: `${SITE}/about/`, lastmod: '2026-10-02' },
+  { loc: `${SITE}/changelog/x/`, lastmod: '2026-11-01' },
+];
+const PASSING = { performance: 100, accessibility: 100, seo: 100 };
+
+test('with no archive every page is measured, in sort order', () => {
+  const plan = planLighthouse(ENTRIES, undefined);
+  assert.deepEqual(plan.skip, []);
+  assert.deepEqual(plan.urls, [...plan.urls].sort());
+  assert.equal(plan.lastmod[`${SITE}/about/`], '2026-10-02');
+});
+
+test('an archive row from before the field counts as measured when the page changed before that run', () => {
+  const prior = {
+    iso: '2026-12-05',
+    rows: ENTRIES.map((e) => ({ url: e.loc, scores: PASSING })),
+  };
+  const plan = planLighthouse(ENTRIES, prior);
+  assert.deepEqual(plan.skip, [`${SITE}/fix-log/b/`]);
+});
+
+test('a page changed on the day of the archived run is measured, and so is one that did not pass', () => {
+  const sameDay = { iso: '2026-12-01', rows: [{ url: `${SITE}/fix-log/b/`, scores: PASSING }] };
+  assert.deepEqual(planLighthouse(ENTRIES, sameDay).skip, []);
+  const later = {
+    iso: '2026-12-20',
+    rows: [
+      { url: `${SITE}/fix-log/b/`, scores: { ...PASSING, performance: 94 } },
+      { url: `${SITE}/fix-log/c/`, scores: PASSING },
+    ],
+  };
+  assert.deepEqual(planLighthouse(ENTRIES, later).skip, [`${SITE}/fix-log/c/`]);
+});
+
+test('a sitemap lastmod that carries a time is compared by its date', () => {
+  const entries = [{ loc: `${SITE}/fix-log/a/` }, { loc: `${SITE}/fix-log/b/`, lastmod: '2026-12-16T00:00:00.000Z' }, { loc: `${SITE}/fix-log/c/`, lastmod: '2026-12-15T00:00:00.000Z' }];
+  const rows = entries.map((e) => ({ url: e.loc, scores: PASSING }));
+  assert.deepEqual(planLighthouse(entries, { iso: '2026-12-16', rows }).skip, [`${SITE}/fix-log/c/`]);
+});
+
+test('a row that carries lighthouseLastmod is skipped only while the sitemap lastmod still matches', () => {
+  const prior = {
+    iso: '2026-12-16',
+    rows: [
+      { url: `${SITE}/fix-log/b/`, scores: {}, lighthouseLastmod: '2026-12-01' },
+      { url: `${SITE}/fix-log/c/`, scores: {}, lighthouseLastmod: '2026-12-02' },
+      { url: `${SITE}/changelog/x/`, scores: {} },
+    ],
+  };
+  assert.deepEqual(planLighthouse(ENTRIES, prior).skip, [`${SITE}/fix-log/b/`]);
 });

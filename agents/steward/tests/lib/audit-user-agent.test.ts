@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ApplicationFailure } from '@temporalio/activity';
@@ -187,4 +188,31 @@ test('auditLiveUrl fails a page that holds an iframe without a retry, under its 
       err.type === 'AxeFramesError' &&
       err.message === new AxeFramesError('https://www.mattpyle.com/framed/').message,
   );
+});
+
+test('auditLiveUrl with skipLighthouse runs axe and the reading budget and leaves Lighthouse alone', async () => {
+  const { runners, axeOpts, lighthouseOpts } = recordingRunners();
+  const { fetch: fetchImpl } = recordingFetch();
+  const env = new MockActivityEnvironment();
+  const outcome = (await env.run(() =>
+    auditLiveUrl('https://www.mattpyle.com/', { runners, fetch: fetchImpl, skipLighthouse: true }),
+  )) as PageAuditOutcome;
+  assert.equal(axeOpts.length, 1);
+  assert.equal(lighthouseOpts.length, 0);
+  assert.ok(outcome.ok);
+  assert.equal(outcome.ok && outcome.lighthouseSkipped, true);
+  assert.deepEqual(outcome.ok && outcome.scores, {});
+  assert.deepEqual(outcome.ok && outcome.agenticChecks, []);
+  assert.ok(outcome.ok && outcome.readingBudget);
+});
+
+test('auditLiveUrl reports the axe-core version the repository pins', async () => {
+  const { runners } = recordingRunners();
+  const { fetch: fetchImpl } = recordingFetch();
+  const env = new MockActivityEnvironment();
+  const outcome = (await env.run(() => auditLiveUrl('https://www.mattpyle.com/', { runners, fetch: fetchImpl }))) as PageAuditOutcome;
+  const pinned = (JSON.parse(fs.readFileSync(new URL('../../package.json', import.meta.url), 'utf8')) as { dependencies: Record<string, string> })
+    .dependencies['axe-core'];
+  assert.ok(outcome.ok);
+  assert.equal(outcome.ok && outcome.axeVersion, pinned);
 });

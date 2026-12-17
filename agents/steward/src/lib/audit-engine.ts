@@ -145,7 +145,7 @@ export interface AuditRunners {
 export async function auditUrl(
   url: string,
   signal: AbortSignal,
-  opts: { userAgent?: string; signer?: RequestSigner | null; runners?: Partial<AuditRunners> } = {},
+  opts: { userAgent?: string; signer?: RequestSigner | null; runners?: Partial<AuditRunners>; skipLighthouse?: boolean } = {},
 ): Promise<RawAudit> {
   const axe = opts.runners?.axe ?? runAxe;
   const lighthouse = opts.runners?.lighthouse ?? runLighthouse;
@@ -153,6 +153,19 @@ export async function auditUrl(
   const axeStarted = Date.now();
   const { violations, raw: axeRaw } = await axe(url, signal, { userAgent: opts.userAgent });
   const axeMs = Date.now() - axeStarted;
+
+  if (opts.skipLighthouse) {
+    return {
+      url,
+      lhr: {},
+      scores: {},
+      agenticChecks: [],
+      failedAudits: [],
+      axeViolations: violations,
+      axeFiltered: axeRaw.length - violations.length,
+      durations: { axeMs, lighthouseMs: 0 },
+    };
+  }
 
   const lhStarted = Date.now();
   const lhr = await lighthouse(url, signal, {

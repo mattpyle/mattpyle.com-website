@@ -4,12 +4,15 @@ import {
   aggregate,
   checkAuditSet,
   decidePublish,
+  lighthousePassed,
   PERFORMANCE_PASS_THRESHOLD,
   performanceFromSamples,
   lighthouseVersionCounts,
   pageCheckResults,
+  summariseAxeTool,
   summariseLighthouseTool,
   summariseReadingBudget,
+  type AuditPlan,
   type PageAuditOutcome,
   type PageCheckResult,
   type PublishDecision,
@@ -132,14 +135,14 @@ function describeActivityError(err: unknown): string {
   return best || (err instanceof Error ? err.message : String(err));
 }
 
-async function auditAll(urls: string[]): Promise<PageAuditOutcome[]> {
+async function auditAll(urls: string[], skipLighthouse: Set<string>): Promise<PageAuditOutcome[]> {
   const results: PageAuditOutcome[] = [];
   for (let i = 0; i < urls.length; i += AUDIT_CONCURRENCY) {
     const batch = urls.slice(i, i + AUDIT_CONCURRENCY);
     const batchResults = await Promise.all(
       batch.map(async (url): Promise<PageAuditOutcome> => {
         try {
-          return await heavy.auditLiveUrl(url);
+          return await (skipLighthouse.has(url) ? heavy.auditLiveUrl(url, { skipLighthouse: true }) : heavy.auditLiveUrl(url));
         } catch (err) {
           if (wf.isCancellation(err)) throw err;
           return { url, ok: false, error: describeActivityError(err) };
@@ -156,7 +159,7 @@ async function recheckLowPerformance(
 ): Promise<{ outcomes: PageAuditOutcome[]; samples: Map<string, number[]> }> {
   const samples = new Map<string, number[]>();
   const flagged = outcomes.filter(
-    (p) => p.ok && (p.scores.performance ?? 0) < PERFORMANCE_PASS_THRESHOLD,
+    (p) => p.ok && !p.lighthouseSkipped && (p.scores.performance ?? 0) < PERFORMANCE_PASS_THRESHOLD,
   );
   if (flagged.length === 0 || !wf.patched(PERFORMANCE_RECHECK_PATCH)) return { outcomes, samples };
 
@@ -294,7 +297,8 @@ async function runScorecardAudit(input: ScorecardAuditInput): Promise<RanScoreca
   const resolved = overridden
     ? (input.urls as string[])
     : await light.resolving.resolveAuditUrls(input.sitemapUrl);
-  const urls = [...resolved].sort();
+  const plan: AuditPlan = Array.isArray(resolved) ? { urls: resolved, skip: [], lastmod: {} } : resolved;
+  const urls = [...plan.urls].sort();
 
   const published = await light.reading.readPublishedScorecard();
   const guard = checkAuditSet({
@@ -308,6 +312,7 @@ async function runScorecardAudit(input: ScorecardAuditInput): Promise<RanScoreca
     previousCount: published?.pageCount,
     overridden,
     allowShrink: input.allowShrink === true,
+    lighthouseSkipped: plan.skip.length,
     guard: guard.reason,
     urls,
   });
@@ -315,7 +320,7 @@ async function runScorecardAudit(input: ScorecardAuditInput): Promise<RanScoreca
     throw wf.ApplicationFailure.nonRetryable(guard.reason, 'AuditSetGuard');
   }
 
-  const firstPass = await auditAll(urls);
+  const firstPass = await auditAll(urls, new Set(plan.skip));
   const { outcomes: perPage, samples } = await recheckLowPerformance(firstPass);
 
   const metrics = aggregate(perPage);
@@ -328,17 +333,21 @@ async function runScorecardAudit(input: ScorecardAuditInput): Promise<RanScoreca
           url: p.url,
           scores: p.scores,
           axeViolations: p.axeViolations,
-          ...(p.agenticChecks ? { agenticChecks: pageCheckResults(p.agenticChecks) } : {}),
+          ...(p.agenticChecks && !p.lighthouseSkipped ? { agenticChecks: pageCheckResults(p.agenticChecks) } : {}),
           ...(p.readingBudget ? { readingBudget: p.readingBudget } : {}),
           ...(samples.has(p.url) ? { performanceSamples: samples.get(p.url) } : {}),
+          ...(p.lighthouseSkipped ? { lighthouseSkipped: true as const } : {}),
+          ...(plan.lastmod[p.url] && (p.lighthouseSkipped || lighthousePassed(p.scores))
+            ? { lighthouseLastmod: plan.lastmod[p.url] }
+            : {}),
         }
       : { url: p.url, scores: {}, axeViolations: 0 },
   );
   const readingBudget = summariseReadingBudget(perPage);
 
   const scope = `${urls.length} live page${urls.length === 1 ? '' : 's'}`;
-  const tools = [summariseLighthouseTool(perPage), 'axe-core 4.12'];
-  const auditedCount = perPage.filter((p) => p.ok).length;
+  const tools = [summariseLighthouseTool(perPage), summariseAxeTool(perPage)];
+  const auditedCount = perPage.filter((p) => p.ok && !p.lighthouseSkipped).length;
   const mixedVersions = lighthouseVersionCounts(perPage).length > 1 && wf.patched(MIXED_LIGHTHOUSE_PATCH);
   const gateDecision: PublishDecision =
     auditedCount === 0
@@ -387,7 +396,7 @@ async function runScorecardAudit(input: ScorecardAuditInput): Promise<RanScoreca
     decision: decision.decision,
     iso,
   };
-  const failedCount = perPage.length - auditedCount;
+  const failedCount = perPage.filter((p) => !p.ok).length;
 
   let prUrl: string | undefined;
   let pendingMerge: PendingMerge | undefined;
