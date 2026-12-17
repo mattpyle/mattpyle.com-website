@@ -20,6 +20,8 @@ export type PageAuditOutcome =
       axeViolations: number;
       readingBudget?: ReadingBudget;
       lighthouseVersion?: string;
+      axeVersion?: string;
+      lighthouseSkipped?: true;
     }
   | {
       url: string;
@@ -74,7 +76,51 @@ export function lighthouseVersionCounts(
   return [...counts].map(([version, n]) => ({ version, pages: n }));
 }
 
+export const AXE_TOOL_FALLBACK = 'axe-core 4.12';
+
+export function summariseAxeTool(perPage: PageAuditOutcome[]): string {
+  const versions = perPage.flatMap((p) => (p.ok ? [p.axeVersion] : []));
+  const m = /^(\d+)\.(\d+)/.exec(versions[0] ?? '');
+  return m && versions.every((v) => v !== undefined) ? `axe-core ${m[1]}.${m[2]}` : AXE_TOOL_FALLBACK;
+}
+
 export const PERFORMANCE_PASS_THRESHOLD = 95;
+
+export function lighthousePassed(scores: Record<string, number>): boolean {
+  return (
+    (scores.performance ?? 0) >= PERFORMANCE_PASS_THRESHOLD && scores.accessibility === 100 && scores.seo === 100
+  );
+}
+
+export interface AuditPlan {
+  urls: string[];
+  skip: string[];
+  lastmod: Record<string, string>;
+}
+
+export interface PriorLighthouse {
+  iso: string;
+  rows: Array<{ url: string; scores: Record<string, number>; lighthouseLastmod?: string }>;
+}
+
+export function planLighthouse(entries: Array<{ loc: string; lastmod?: string }>, prior?: PriorLighthouse): AuditPlan {
+  const rows = new Map((prior?.rows ?? []).map((row) => [row.url, row]));
+  const sampled = new Set<string>();
+  const plan: AuditPlan = { urls: [], skip: [], lastmod: {} };
+  for (const { loc, lastmod } of [...entries].sort((a, b) => (a.loc < b.loc ? -1 : 1))) {
+    plan.urls.push(loc);
+    if (lastmod) plan.lastmod[loc] = lastmod;
+    const segments = new URL(loc).pathname.split('/').filter(Boolean);
+    const template = segments.length > 1 ? `${segments[0]}/*` : loc;
+    const first = !sampled.has(template);
+    sampled.add(template);
+    const row = rows.get(loc);
+    const passedBefore = row && prior && lastmod !== undefined && lighthousePassed(row.scores) && lastmod.slice(0, 10) < prior.iso;
+    const measuredAt = row?.lighthouseLastmod ?? (passedBefore ? lastmod : undefined);
+    if (!first && lastmod !== undefined && measuredAt === lastmod) plan.skip.push(loc);
+  }
+  return plan;
+}
 
 export function performanceFromSamples(samples: number[]): number {
   if (samples.length === 0) return 0;
@@ -107,9 +153,10 @@ function min(values: number[]): number {
 
 export function aggregate(perPage: PageAuditOutcome[]): ScorecardMetric[] {
   const pages = perPage.map(normalize);
+  const measured = perPage.filter((p) => !(p.ok && p.lighthouseSkipped)).map(normalize);
   const pageCount = perPage.length;
 
-  const a11yScores = pages.map((p) => p.scores.accessibility ?? 0);
+  const a11yScores = measured.map((p) => p.scores.accessibility ?? 0);
   const minA11y = min(a11yScores);
   const totalAxeViolations = pages.reduce((n, p) => n + p.axeViolations, 0);
   const accessibility: ScorecardMetric = {
@@ -123,7 +170,7 @@ export function aggregate(perPage: PageAuditOutcome[]): ScorecardMetric[] {
         : `The lowest Lighthouse accessibility score across ${pageCount} tested page${pageCount === 1 ? '' : 's'}. No automated WCAG violations.`,
   };
 
-  const perfScores = pages.map((p) => p.scores.performance ?? 0);
+  const perfScores = measured.map((p) => p.scores.performance ?? 0);
   const minPerf = min(perfScores);
   const performance: ScorecardMetric = {
     name: 'Performance',
@@ -133,7 +180,7 @@ export function aggregate(perPage: PageAuditOutcome[]): ScorecardMetric[] {
     description: `The lowest Lighthouse performance score across ${pageCount} tested page${pageCount === 1 ? '' : 's'}.`,
   };
 
-  const seoScores = pages.map((p) => p.scores.seo ?? 0);
+  const seoScores = measured.map((p) => p.scores.seo ?? 0);
   const minSeo = min(seoScores);
   const seo: ScorecardMetric = {
     name: 'SEO',

@@ -80,6 +80,7 @@
   "review-post-publish-verify.bin": "wf-publish-fixture",
   "scorecard-dry-run.json": "steward-scorecard-2026-08-20T04-31-04-076Z",
   "scorecard-hold-unhealthy.bin": "sc-zero-2",
+  "scorecard-lighthouse-plan.bin": "sc-lh-plan",
   "scorecard-mixed-lighthouse-pre.bin": "steward-scorecard-fixture-mixed",
   "scorecard-mixed-lighthouse.bin": "sc-mixed-lh",
   "scorecard-nightly-merged-pre.bin": "steward-scorecard-fixture-nightly-merged",
