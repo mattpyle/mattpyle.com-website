@@ -141,6 +141,7 @@ async function auditAll(urls: string[]): Promise<PageAuditOutcome[]> {
         try {
           return await heavy.auditLiveUrl(url);
         } catch (err) {
+          if (wf.isCancellation(err)) throw err;
           return { url, ok: false, error: describeActivityError(err) };
         }
       }),
@@ -167,7 +168,8 @@ async function recheckLowPerformance(
       try {
         const again = await heavy.auditLiveUrl(page.url);
         if (again.ok && typeof again.scores.performance === 'number') taken.push(again.scores.performance);
-      } catch {
+      } catch (err) {
+        if (wf.isCancellation(err)) throw err;
       }
     }
     samples.set(page.url, taken);
@@ -196,6 +198,7 @@ export async function scorecardAuditWorkflow(input: ScorecardAuditInput): Promis
   try {
     ran = await runScorecardAudit(input);
   } catch (err) {
+    if (wf.isCancellation(err)) throw err;
     await light.alerting.reportRunHealth({
       signal: scheduled ? 'nightly-scorecard' : 'run-shape',
       shape: {

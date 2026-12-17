@@ -1,5 +1,7 @@
 import { test, before, after } from 'node:test';
 import { ApplicationFailure, Context } from '@temporalio/activity';
+import { WorkflowFailedError } from '@temporalio/client';
+import { CancelledFailure } from '@temporalio/common';
 import { ApplicationFailureCategory } from '@temporalio/common';
 import { buildScorecardScheduleOptions } from '../../src/lib/scorecard-schedule.js';
 import assert from 'node:assert/strict';
@@ -1377,4 +1379,42 @@ test('nightly: a publish that committed nothing falls back to the archive branch
   });
   assert.equal(archived.length, 1);
   assert.equal(merges.length, 0);
+});
+
+test('a cancelled run ends as cancelled and schedules no activity after the cancel request', async () => {
+  let started!: () => void;
+  const running = new Promise<void>((resolve) => {
+    started = resolve;
+  });
+  const { activities } = mockActivities({
+    resolveAuditUrls: async () => ['https://www.mattpyle.com/', 'https://www.mattpyle.com/about/', 'https://www.mattpyle.com/audit/'],
+    auditLiveUrl: async () => {
+      const ctx = Context.current();
+      started();
+      const pump = setInterval(() => ctx.heartbeat(), 100);
+      try {
+        await new Promise((_, reject) => ctx.cancellationSignal.addEventListener('abort', () => reject(ctx.cancellationSignal.reason)));
+      } finally {
+        clearInterval(pump);
+      }
+      throw new Error('unreachable');
+    },
+  });
+  const own = await createTestEnv();
+  const worker = await Worker.create({ connection: own.nativeConnection, workflowBundle: await workflowBundle(), activities, taskQueue: QUEUE });
+  const events = await worker.runUntil(bounded((async () => {
+    const handle = await own.client.workflow.start(scorecardAuditWorkflow, {
+      workflowId: 'sc-cancel',
+      taskQueue: QUEUE,
+      args: [baseInput()],
+    });
+    await running;
+    await handle.cancel();
+    await assert.rejects(handle.result(), (err) => err instanceof WorkflowFailedError && err.cause instanceof CancelledFailure);
+    assert.equal((await handle.describe()).status.name, 'CANCELLED');
+    return (await handle.fetchHistory()).events ?? [];
+  })())).finally(() => own.teardown());
+  const cancelAt = events.findIndex((e) => e.workflowExecutionCancelRequestedEventAttributes);
+  assert.ok(cancelAt > 0);
+  assert.equal(events.slice(cancelAt).filter((e) => e.activityTaskScheduledEventAttributes).length, 0);
 });
