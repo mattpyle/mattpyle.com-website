@@ -4,7 +4,7 @@ import { installPageLoadCounter, gotoSettled } from './helpers/settle';
 
 const IN_TEXT_LINK = '.prose a, .text-links a';
 
-const ROUTES_WITH_IN_TEXT_LINKS = ['/about', '/steward', '/webmcp', '/changelog/public-scorecard/', '/writing/accessibility-and-ai/'];
+const ROUTES_WITH_IN_TEXT_LINKS = ['/about', '/argus', '/steward', '/webmcp', '/changelog/public-scorecard/', '/writing/accessibility-and-ai/'];
 
 const APPEARANCES = ['modern', 'retro'] as const;
 

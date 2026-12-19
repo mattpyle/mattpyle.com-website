@@ -1,6 +1,6 @@
 ---
 import Layout from '../layouts/Layout.astro';
-import StewardHero from '../components/steward/StewardHero.astro';
+import AgentHero from '../components/agent-page/AgentHero.astro';
 import StewardBody from '../components/steward/StewardBody.astro';
 import { STEWARD_FAST_CHECKS, STEWARD_CHECK_CATEGORIES } from '../data/steward-audit-checks.mjs';
 import { stewardLimitRows } from '../lib/steward-limits.mjs';
@@ -100,7 +100,13 @@ const extraJsonLd = [
   extraJsonLd={extraJsonLd}
   markdownAlternate={markdownUrl}
 >
-  <StewardHero endpoint={ENDPOINT} />
+  <AgentHero
+    module="steward-hero"
+    name="Steward"
+    statement="The auditor behind the steward-audit User-Agent, and the agent that publishes this site."
+    label="Audit endpoint"
+    links={[{ href: ENDPOINT, label: ENDPOINT.replace(/^https?:\/\//, ''), section: 'agents' }]}
+  />
   <StewardBody
     userAgent={USER_AGENT}
     agentToken={AGENT_TOKEN}

@@ -122,6 +122,12 @@ export function sitePageRecords(base) {
         'Steward is also the editorial agent that publishes this site, and the page sets out what an audit checks and what one costs the site it visits.',
     },
     {
+      name: 'Argus',
+      url: `${base}/argus/`,
+      summary:
+        'The site inspector this site runs: the User-Agent its scripted requests carry, what it requests and leaves alone, and how to refuse it.',
+    },
+    {
       name: 'Audit',
       url: `${base}/audit/`,
       summary: "A form that runs Steward's fast agent-readiness audit on a site you name and shows the report in the page.",

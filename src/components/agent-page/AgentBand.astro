@@ -1,0 +1,18 @@
+---
+import SectionHeading from '../SectionHeading.astro';
+
+interface Props {
+  id: string;
+  title: string;
+  variant: 'logs' | 'stack' | 'checks' | 'running' | 'contact';
+}
+
+const { id, title, variant } = Astro.props;
+---
+
+<section class="rd-section band" aria-labelledby={id}>
+  <SectionHeading id={id} title={title} section="agents"><slot name="note" /></SectionHeading>
+  <div class={`band-body band-body--${variant}`}>
+    <slot />
+  </div>
+</section>

@@ -153,6 +153,7 @@ function rasterise(svg) {
 
 const EXPERIMENT_PAGES = [
   { slug: 'steward', title: 'Steward: the editorial agent behind this site' },
+  { slug: 'argus', title: 'Argus: the site inspector that visits as a persona' },
   { slug: 'webmcp', title: 'WebMCP: tools this site offers to browser agents' },
   { slug: 'scorecard', title: 'Scorecard: accessibility, performance, and SEO' },
   { slug: 'audit', title: 'Audit: how agent-ready is your site?' },

@@ -21,7 +21,7 @@ test('the digest carries the site description and the full section map', () => {
   assert.deepEqual(generated.site.sections, siteSections(PRODUCTION_ORIGIN));
   assert.deepEqual(
     generated.site.pages.map((page) => page.url),
-    ['webmcp', 'steward', 'audit', 'fix-log'].map((slug) => `${PRODUCTION_ORIGIN}/${slug}/`)
+    ['webmcp', 'steward', 'argus', 'audit', 'fix-log'].map((slug) => `${PRODUCTION_ORIGIN}/${slug}/`)
   );
 });
 

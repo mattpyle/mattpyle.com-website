@@ -1,0 +1,123 @@
+---
+import Layout from '../layouts/Layout.astro';
+import AgentBand from '../components/agent-page/AgentBand.astro';
+import AgentBody from '../components/agent-page/AgentBody.astro';
+import AgentContact from '../components/agent-page/AgentContact.astro';
+import AgentFetched from '../components/agent-page/AgentFetched.astro';
+import AgentHero from '../components/agent-page/AgentHero.astro';
+import AgentRefusal from '../components/agent-page/AgentRefusal.astro';
+import { ARGUS_AGENT_TOKEN as AGENT_TOKEN, ARGUS_USER_AGENT as USER_AGENT } from '../lib/argus-identity.mjs';
+import { markdownSiblingFor } from '../lib/markdown-negotiation.mjs';
+import { resolveStaticLastmod } from '../data/sitemap-lastmod.mjs';
+
+const markdownUrl = markdownSiblingFor('/argus/') ?? undefined;
+
+const ISSUES_URL = 'https://github.com/mattpyle/mattpyle.com-website/issues';
+
+const refusalSnippet = `User-agent: ${AGENT_TOKEN}\nDisallow: /`;
+
+const title = 'Argus';
+const seoTitle = 'Argus, the inspector that fetched your site';
+const description =
+  'Argus is a site inspector that visits as one persona at a time: the User-Agent it sends, what it ' +
+  'requests, what it leaves alone, how to refuse it and how to reach Matt.';
+
+const canonical = new URL(Astro.url.pathname, Astro.site).toString();
+const personId = `${new URL('/', Astro.site).toString()}#person`;
+
+const extraJsonLd = [
+  {
+    '@type': 'TechArticle',
+    '@id': `${canonical}#techarticle`,
+    headline: seoTitle,
+    name: title,
+    description,
+    url: canonical,
+    dateModified: resolveStaticLastmod('/argus/'),
+    author: { '@id': personId },
+    publisher: { '@id': personId },
+    mainEntityOfPage: canonical,
+  },
+];
+---
+
+<Layout
+  title={title}
+  image="/og/pages/argus.png"
+  seoTitle={seoTitle}
+  description={description}
+  extraJsonLd={extraJsonLd}
+  markdownAlternate={markdownUrl}
+>
+  <AgentHero
+    module="argus-hero"
+    name="Argus"
+    statement="A site inspector. It visits a website the way a visitor would and files what it finds."
+    label="Questions"
+    links={[{ href: ISSUES_URL, label: 'open an issue', section: 'agents' }]}
+  />
+  <AgentBody module="argus-body">
+    <AgentFetched id="rd-argus-logs" name="Argus">
+      <Fragment slot="intro">
+        Only Argus's scripted requests carry its name. The pages it opens in a browser do not.
+      </Fragment>
+      <tr>
+        <th scope="row">User-Agent</th>
+        <td><code>{USER_AGENT}</code></td>
+      </tr>
+      <tr>
+        <th scope="row">robots.txt token</th>
+        <td><code>{AGENT_TOKEN}</code></td>
+      </tr>
+      <tr>
+        <th scope="row">Frequency</th>
+        <td>A visit each day and a re-check each week, on the sites it inspects. Also when asked.</td>
+      </tr>
+    </AgentFetched>
+
+    <AgentBand id="rd-argus-requests" title="What it requests" variant="stack">
+      <p class="lead text-links">
+        Pages, at desktop and phone widths, following the site's own links. It may try what a page
+        invites, such as a form or a search.
+      </p>
+      <p class="lead text-links">
+        The files a site publishes for machines: <code>robots.txt</code>, sitemaps,{' '}
+        <code>llms.txt</code>, markdown versions of pages, feeds and the well-known files.
+      </p>
+    </AgentBand>
+
+    <AgentBand id="rd-argus-leaves" title="What it leaves alone" variant="stack">
+      <p class="lead text-links">
+        Argus respects <code>robots.txt</code>. A group that names <code>{AGENT_TOKEN}</code>{' '}
+        decides; with no such group, the group for every agent decides. It checks each page before it
+        requests it.
+      </p>
+      <p class="lead text-links">The scripts, images and fonts a page loads are not checked one by one.</p>
+    </AgentBand>
+
+    <AgentBand id="rd-argus-refuse" title="How to refuse it" variant="stack">
+      <AgentRefusal snippet={refusalSnippet}>
+        Argus then requests none of your pages. It still reads <code>robots.txt</code>, to learn your
+        rules.
+      </AgentRefusal>
+    </AgentBand>
+
+    <AgentBand id="rd-argus-what" title="What Argus is" variant="stack">
+      <p class="lead text-links">
+        Argus is <a href="/projects/#project-argus">a persona inspector</a>. Each run visits a site as
+        one persona, such as a new visitor, a recruiter, a screen-reader user or an AI agent, and
+        files what that visitor wanted and did not get.
+      </p>
+      <p class="lead text-links">A person reads each finding and approves or rejects it.</p>
+    </AgentBand>
+
+    <AgentContact id="rd-argus-contact" issuesUrl={ISSUES_URL}>
+      If Argus ignored a rule or requested something it should not have, open an issue on this site's
+      repository. It is read.
+      <Fragment slot="note">
+        Argus is a personal experiment, not a supported service. It may change or be withdrawn without
+        notice.
+      </Fragment>
+    </AgentContact>
+  </AgentBody>
+</Layout>

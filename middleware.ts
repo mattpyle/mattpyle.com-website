@@ -132,6 +132,8 @@ export const config = {
     '/scorecard/',
     '/steward',
     '/steward/',
+    '/argus',
+    '/argus/',
     '/projects/:path*',
     '/builds/:path*',
     '/builds.md',

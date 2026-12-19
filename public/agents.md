@@ -23,6 +23,7 @@ Matt Pyle is Director of Growth at [Temporal Technologies](https://temporal.io).
 - `/about` — "About": full bio, interests, contact links.
 - `/webmcp` — "WebMCP": the six WebMCP tools this site registers for in-browser AI agents (four read, two write), what they return, and how to test them. Each tool is covered in full there, down to how an agent calls it, beside the dated state of the standard.
 - `/steward` — "Steward": the agent-readiness auditor this site runs, the identity it arrives under in your logs, how to refuse it, and how to run an audit yourself. Steward is also the editorial agent that publishes this site, and the page sets out what an audit checks and what one costs the site it visits.
+- `/argus` — "Argus": the site inspector this site runs: the User-Agent its scripted requests carry, what it requests and leaves alone, and how to refuse it.
 - `/audit` — "Audit": a form that runs Steward's fast agent-readiness audit on a site you name and shows the report in the page. The same checks as `audit_site` on the MCP endpoint, with no client to set up.
 - `/fix-log` — "Fix log": problems on this site that its agents found, and the fixes they made, each with a before and an after. Each fix is at `/fix-log/<slug>`, with a raw-markdown variant at `/fix-log/<slug>.md`.
 

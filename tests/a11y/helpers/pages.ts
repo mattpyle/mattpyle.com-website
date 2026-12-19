@@ -193,6 +193,11 @@ export const PAGES: PageSpec[] = [
     snapshotRedact: ['.check-detail'],
   },
   {
+    name: 'argus',
+    path: '/argus',
+    why: 'Agent page without an audit: the log-identity table, the refusal panel and the prose bands',
+  },
+  {
     name: 'audit',
     path: '/audit',
     why: 'Audit template, empty: the only modern text input on the site, its submit button, its live region, and the check catalogue',

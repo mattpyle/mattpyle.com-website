@@ -201,6 +201,20 @@
       ]
     },
     {
+      "source": "/argus",
+      "headers": [
+        { "key": "Link", "value": "</argus.md>; rel=\"alternate\"; type=\"text/markdown\"" },
+        { "key": "Vary", "value": "Accept" }
+      ]
+    },
+    {
+      "source": "/argus/",
+      "headers": [
+        { "key": "Link", "value": "</argus.md>; rel=\"alternate\"; type=\"text/markdown\"" },
+        { "key": "Vary", "value": "Accept" }
+      ]
+    },
+    {
       "source": "/steward",
       "headers": [
         { "key": "Link", "value": "</steward.md>; rel=\"alternate\"; type=\"text/markdown\"" },
