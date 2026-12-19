@@ -1,0 +1,22 @@
+---
+import AgentBand from './AgentBand.astro';
+
+interface Props {
+  id: string;
+  issuesUrl: string;
+}
+
+const { id, issuesUrl } = Astro.props;
+---
+
+<AgentBand id={id} title="Contact" variant="contact">
+  <p class="lead text-links">
+    <slot />
+  </p>
+  <div class="contact-aside">
+    <a class="contact-link" href={issuesUrl} rel="noopener">Open an issue</a>
+    <span class="contact-note">
+      <slot name="note" />
+    </span>
+  </div>
+</AgentBand>

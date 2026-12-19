@@ -1,0 +1,22 @@
+---
+import HeroAside, { type HeroAsideLink } from '../HeroAside.astro';
+
+interface Props {
+  module: string;
+  name: string;
+  statement: string;
+  label: string;
+  links: HeroAsideLink[];
+}
+
+const { module, name, statement, label, links } = Astro.props;
+---
+
+<div class="rd-section rd-hero agent-hero" data-module={module}>
+  <h1><span class="rd-fill">{name}</span></h1>
+
+  <div class="hero-row">
+    <p class="hero-statement">{statement}</p>
+    <HeroAside label={label} links={links} />
+  </div>
+</div>

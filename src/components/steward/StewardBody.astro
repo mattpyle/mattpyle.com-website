@@ -1,6 +1,10 @@
 ---
 import { splitInlineCode } from '../../lib/inline-code.mjs';
-import SectionHeading from '../SectionHeading.astro';
+import AgentBand from '../agent-page/AgentBand.astro';
+import AgentBody from '../agent-page/AgentBody.astro';
+import AgentContact from '../agent-page/AgentContact.astro';
+import AgentFetched from '../agent-page/AgentFetched.astro';
+import AgentRefusal from '../agent-page/AgentRefusal.astro';
 import CheckList from '../CheckList.astro';
 import CheckRow from '../CheckRow.astro';
 import CodePanel from '../CodePanel.astro';
@@ -63,123 +67,101 @@ const GUARANTEES = [
 ];
 ---
 
-<div class="steward-body" data-module="steward-body">
-  <section class="rd-section band" aria-labelledby="rd-steward-logs">
-    <SectionHeading id="rd-steward-logs" title="Did Steward just fetch your site?" section="agents" />
-    <div class="band-body band-body--logs">
-      <div class="logs-main">
-        <p class="lead text-links">
-          Then somebody asked for a report on it. Steward reads what a site says about itself over
-          plain HTTP, writes the report for whoever ran it, and leaves. It does not index anything
-          and it does not come back on a schedule.
-        </p>
+<AgentBody module="steward-body">
+  <AgentFetched id="rd-steward-logs" name="Steward">
+    <Fragment slot="intro">
+      Then somebody asked for a report on it. Steward reads what a site says about itself over
+      plain HTTP, writes the report for whoever ran it, and leaves. It does not index anything
+      and it does not come back on a schedule.
+    </Fragment>
+    <tr>
+      <th scope="row">User-Agent</th>
+      <td><code>{userAgent}</code></td>
+    </tr>
+    <tr>
+      <th scope="row">robots.txt token</th>
+      <td><code>{agentToken}</code></td>
+    </tr>
+    <tr>
+      <th scope="row">Signature</th>
+      <td>
+        Web Bot Auth (RFC 9421): each request Steward makes itself is signed, and
+        its <code>Signature-Agent</code> header names <a href={signatureCardUrl}>the Signature Agent Card</a>,
+        which points at <a href={signatureDirectoryUrl}>the key directory</a>. The pages a deep
+        audit opens in Chrome are not signed: the browser's requests leave through an
+        encrypted tunnel that Steward cannot add a header to.
+      </td>
+    </tr>
+    <tr>
+      <th scope="row">Cost of one audit</th>
+      <td>
+        Roughly a dozen HTTP requests over a few seconds. A deep audit adds up to three of
+        your pages opened in a real browser, which fetch their own subresources the way any
+        visitor's browser does.
+      </td>
+    </tr>
+    <tr>
+      <th scope="row">Frequency</th>
+      <td>Once, when a person or an agent asks. No schedule, no repeat visits, no crawl.</td>
+    </tr>
+    <tr>
+      <th scope="row">What it collects</th>
+      <td>
+        Your public documents — robots.txt, the sitemap, llms.txt, agents.md, the well-known
+        discovery documents — and the headers of a couple of pages.
+      </td>
+    </tr>
+    <Fragment slot="note">
+      <strong>It obeys your robots.txt.</strong> Every URL is checked against your rules before
+      it is requested; only <code>/robots.txt</code> is fetched without asking. Anything you
+      disallow is reported as “not checked”, never as a finding against your site.
+    </Fragment>
 
-        <table class="facts text-links" tabindex="0">
-          <caption class="sr-only">What one Steward request is</caption>
-          <tbody>
-            <tr>
-              <th scope="row">User-Agent</th>
-              <td><code>{userAgent}</code></td>
-            </tr>
-            <tr>
-              <th scope="row">robots.txt token</th>
-              <td><code>{agentToken}</code></td>
-            </tr>
-            <tr>
-              <th scope="row">Signature</th>
-              <td>
-                Web Bot Auth (RFC 9421): each request Steward makes itself is signed, and
-                its <code>Signature-Agent</code> header names <a href={signatureCardUrl}>the Signature Agent Card</a>,
-                which points at <a href={signatureDirectoryUrl}>the key directory</a>. The pages a deep
-                audit opens in Chrome are not signed: the browser's requests leave through an
-                encrypted tunnel that Steward cannot add a header to.
-              </td>
-            </tr>
-            <tr>
-              <th scope="row">Cost of one audit</th>
-              <td>
-                Roughly a dozen HTTP requests over a few seconds. A deep audit adds up to three of
-                your pages opened in a real browser, which fetch their own subresources the way any
-                visitor's browser does.
-              </td>
-            </tr>
-            <tr>
-              <th scope="row">Frequency</th>
-              <td>Once, when a person or an agent asks. No schedule, no repeat visits, no crawl.</td>
-            </tr>
-            <tr>
-              <th scope="row">What it collects</th>
-              <td>
-                Your public documents — robots.txt, the sitemap, llms.txt, agents.md, the well-known
-                discovery documents — and the headers of a couple of pages.
-              </td>
-            </tr>
-          </tbody>
-        </table>
+    <AgentRefusal slot="aside" heading="How to refuse it" snippet={refusalSnippet}>
+      One audit then costs you one request — robots.txt, read once. Nothing else about how this
+      site treats you changes.
+    </AgentRefusal>
+  </AgentFetched>
 
-        <p class="secondary text-links">
-          <strong>It obeys your robots.txt.</strong> Every URL is checked against your rules before
-          it is requested; only <code>/robots.txt</code> is fetched without asking. Anything you
-          disallow is reported as “not checked”, never as a finding against your site.
-        </p>
+  <AgentBand id="rd-steward-what" title="What Steward is" variant="stack">
+    <p class="lead text-links">
+      Steward is this site's editorial agent. It reviews a draft — spelling, prose linting, an
+      editorial pass, a real production build with accessibility and performance audits — waits
+      durably for Matt to approve it, publishes by pull request, then verifies production. The
+      agent-readiness audit started as one step of that review and turned out to be the half worth
+      pointing at other people's sites.
+    </p>
+    <p class="lead text-links">
+      It checks behaviour rather than presence. A <code>200</code> from <code>/llms.txt</code> that
+      is really the site's HTML 404 page is a failure here — the most common way a site passes a
+      presence check while giving an agent nothing.
+    </p>
+    <p class="lead text-links">
+      The code is open: <a href={`${repoUrl}/tree/master/agents/steward`} rel="noopener"><code>agents/steward</code></a>{' '}
+      holds the workflows and a README on how they work.
+    </p>
+
+    <div class="tiers">
+      <div class="tier">
+        <span class="tier-name">Fast tier</span>
+        <span class="tier-copy">
+          {checkCount} checks over plain HTTP. Seconds, and the report comes back in the call.
+        </span>
       </div>
-
-      <div class="refusal">
-        <h3 id="rd-refusal-label">How to refuse it</h3>
-        <CodePanel copy copyLabel="robots.txt refusal rule"><code>{refusalSnippet}</code></CodePanel>
-        <p>
-          One audit then costs you one request — robots.txt, read once. Nothing else about how this
-          site treats you changes.
-        </p>
-      </div>
-    </div>
-  </section>
-
-  <section class="rd-section band" aria-labelledby="rd-steward-what">
-    <SectionHeading id="rd-steward-what" title="What Steward is" section="agents" />
-    <div class="band-body band-body--stack">
-      <p class="lead text-links">
-        Steward is this site's editorial agent. It reviews a draft — spelling, prose linting, an
-        editorial pass, a real production build with accessibility and performance audits — waits
-        durably for Matt to approve it, publishes by pull request, then verifies production. The
-        agent-readiness audit started as one step of that review and turned out to be the half worth
-        pointing at other people's sites.
-      </p>
-      <p class="lead text-links">
-        It checks behaviour rather than presence. A <code>200</code> from <code>/llms.txt</code> that
-        is really the site's HTML 404 page is a failure here — the most common way a site passes a
-        presence check while giving an agent nothing.
-      </p>
-      <p class="lead text-links">
-        The code is open: <a href={`${repoUrl}/tree/master/agents/steward`} rel="noopener"><code>agents/steward</code></a>{' '}
-        holds the workflows and a README on how they work.
-      </p>
-
-      <div class="tiers">
-        <div class="tier">
-          <span class="tier-name">Fast tier</span>
-          <span class="tier-copy">
-            {checkCount} checks over plain HTTP. Seconds, and the report comes back in the call.
-          </span>
-        </div>
-        <div class="tier">
-          <span class="tier-name">Deep tier</span>
-          <span class="tier-copy">
-            Up to three pages opened in a real browser, reporting Lighthouse scores and axe-core
-            violations. Minutes, and capped far harder.
-          </span>
-        </div>
+      <div class="tier">
+        <span class="tier-name">Deep tier</span>
+        <span class="tier-copy">
+          Up to three pages opened in a real browser, reporting Lighthouse scores and axe-core
+          violations. Minutes, and capped far harder.
+        </span>
       </div>
     </div>
-  </section>
+  </AgentBand>
 
-  <section class="rd-section band" aria-labelledby="rd-steward-checks">
-    <SectionHeading id="rd-steward-checks" title="What the audit checks" section="agents">
-      <span class="band-note">
-        {checkCount} checks, {byCategory.length} categories, no composite score.
-      </span>
-    </SectionHeading>
-    <div class="band-body band-body--checks">
+  <AgentBand id="rd-steward-checks" title="What the audit checks" variant="checks">
+    <span class="band-note" slot="note">
+      {checkCount} checks, {byCategory.length} categories, no composite score.
+    </span>
       {byCategory.map(category => (
         <div class="category">
           <div class="category-head">
@@ -194,475 +176,258 @@ const GUARANTEES = [
           </CheckList>
         </div>
       ))}
-    </div>
-  </section>
+  </AgentBand>
 
-  <section class="rd-section band" aria-labelledby="rd-steward-running">
-    <SectionHeading id="rd-steward-running" title="Running an audit yourself" section="agents" />
-    <div class="band-body band-body--running">
-      <div class="running-main">
-        <p class="lead text-links">
-          Point an MCP client at <code>{endpoint}</code> — a stateless streamable-HTTP server with
-          three tools. No account, no key. <code>audit_site(url)</code> runs the fast checks and the
-          report comes back in the call, with nothing to poll. With no client to hand, <a href="/audit/">the audit page</a> runs
-          the same fast checks from a form.
-        </p>
-        <p class="secondary text-links">
-          Two renderings ship in one response: the canonical JSON in <code>structuredContent</code>,
-          one entry per check with its evidence, and the same report as a markdown summary in the
-          text content. A <code>GET</code> on <a href={endpoint}>the endpoint itself</a> answers <code>405</code> with
-          a worked example rather than a bare status. The unit audited is a site, not a page: a
-          path in the URL names one extra page, whose first 8,000 characters are measured for content share in the <code>reading-budget-page</code> row. Only <code>http</code> and <code>https</code> are accepted, and
-          addresses on private networks are refused before a connection is opened. The site's MCP
-          server card is at <a href="/mcp/server-card">/mcp/server-card</a>, and the AI Catalog
-          at <a href="/.well-known/ai-catalog.json">/.well-known/ai-catalog.json</a> names it; both
-          describe the fast tier, and <code>tools/list</code> enumerates the rest. The
-          older <a href="/.well-known/mcp-server">/.well-known/mcp-server</a> follows a draft that
-          expired on 2026-09-27, and the site keeps it for clients that still request it.
-        </p>
-
-        <h3>The deep tier</h3>
-        <p class="secondary text-links">
-          A deep audit takes longer than any MCP client holds a tool call open, so <code>deep_audit(url)</code> returns
-          a workflow ID straight away and <code>get_audit(workflowId, view)</code> reads it back — there
-          are no findings in the <code>deep_audit</code> response, and it says so. Poll <code>view: "status"</code> until <code>done</code> is
-          true, then read <code>view: "report"</code> for the canonical JSON or <code>"summary"</code> for markdown. While it
-          runs, the status view lists each unit of work with its state, and anything being retried
-          carries its attempt number, straight from Temporal rather than from a count kept by hand.
-          A repeat is safe: a second request for the same site from the same network on the same UTC day
-          returns that day's audit with <code>reused: true</code>, unless it failed. To run a second audit
-          of one site on one day, send an <code>idempotencyKey</code>. A caller's first five repeats in a
-          UTC day are not counted against the cap; later ones are.
-        </p>
-
-        <dl class="guarantees">
-          {GUARANTEES.map(guarantee => (
-            <div class="guarantee">
-              <dt>{guarantee.label}</dt>
-              <dd>{guarantee.value}</dd>
-            </div>
-          ))}
-        </dl>
-
-        <p class="secondary credit text-links">
-          <strong>Powered by <a href="https://temporal.io" rel="noopener">Temporal</a>.</strong> Matt
-          works at Temporal, so that is disclosure as much as it is a credit.
-        </p>
-      </div>
-
-      <div class="running-aside">
-        <div class="snippet">
-          <span class="snippet-label">Fast audit</span>
-          <CodePanel copy copyLabel="Fast audit curl command"><code>{callSnippet}</code></CodePanel>
-        </div>
-        <div class="snippet">
-          <span class="snippet-label">Deep audit</span>
-          <CodePanel copy copyLabel="Deep audit curl command"><code>{deepCallSnippet}</code></CodePanel>
-        </div>
-
-        <div class="limits">
-          <span class="snippet-label" id="rd-limits-label">Rate limits</span>
-          <DataTable class="limits-table" scrollLabelledby="rd-limits-label" aria-labelledby="rd-limits-label">
-            <thead>
-              <tr>
-                <th scope="col">Tier</th>
-                <th scope="col">Scope</th>
-                <th scope="col" class="num">Cap</th>
-                <th scope="col" class="num">Window</th>
-              </tr>
-            </thead>
-            <tbody>
-              {limitRows.map(row => (
-                <tr>
-                  <td class="cell-lead">{row.tier}</td>
-                  <td>{row.scope}</td>
-                  <td class="num cell-lead">{row.cap}</td>
-                  <td class="num">{row.window}</td>
-                </tr>
-              ))}
-            </tbody>
-          </DataTable>
-          <p class="limits-note text-links">
-            A refusal is a JSON-RPC error with a <code>Retry-After</code> header naming which limit
-            was hit and how long to wait. The first fast audit of a site in each UTC hour spends a
-            dozen requests at somebody else's origin under this site's name; later calls that hour
-            get the same report and cost the site nothing. An unbounded endpoint would be an open
-            relay with an honest User-Agent. The deep limits are two orders of magnitude smaller because a deep
-            audit spends minutes of browser time on a machine somebody pays for. A caller is counted by
-            its IPv4 address, or by its /64 network for IPv6. The counters hold a keyed hash of that,
-            with a lifetime no longer than the window, never the address itself. There is no key and no way to ask for more. <code>get_audit</code>{' '}
-            spends no audit allowance and makes no request at anybody's origin, but reads are
-            capped per caller per minute, shared by /mcp and /a2a.
-          </p>
-        </div>
-      </div>
-    </div>
-  </section>
-
-  <section class="rd-section band" aria-labelledby="rd-steward-contact">
-    <SectionHeading id="rd-steward-contact" title="Contact" section="agents" />
-    <div class="band-body band-body--contact">
+  <AgentBand id="rd-steward-running" title="Running an audit yourself" variant="running">
+    <div class="running-main">
       <p class="lead text-links">
-        If Steward misbehaved on your site — ignored a rule, requested something it should not have,
-        or reported something that is not true — open an issue. It is <a href={repoUrl} rel="noopener">the same repository</a> the
-        auditor's code lives in, and it is read.
+        Point an MCP client at <code>{endpoint}</code> — a stateless streamable-HTTP server with
+        three tools. No account, no key. <code>audit_site(url)</code> runs the fast checks and the
+        report comes back in the call, with nothing to poll. With no client to hand, <a href="/audit/">the audit page</a> runs
+        the same fast checks from a form.
       </p>
-      <div class="contact-aside">
-        <a class="contact-link" href={issuesUrl} rel="noopener">Open an issue</a>
-        <span class="contact-note">
-          Steward is an experiment on a personal site, not a supported service. It may change or be
-          withdrawn without notice.
-        </span>
+      <p class="secondary text-links">
+        Two renderings ship in one response: the canonical JSON in <code>structuredContent</code>,
+        one entry per check with its evidence, and the same report as a markdown summary in the
+        text content. A <code>GET</code> on <a href={endpoint}>the endpoint itself</a> answers <code>405</code> with
+        a worked example rather than a bare status. The unit audited is a site, not a page: a
+        path in the URL names one extra page, whose first 8,000 characters are measured for content share in the <code>reading-budget-page</code> row. Only <code>http</code> and <code>https</code> are accepted, and
+        addresses on private networks are refused before a connection is opened. The site's MCP
+        server card is at <a href="/mcp/server-card">/mcp/server-card</a>, and the AI Catalog
+        at <a href="/.well-known/ai-catalog.json">/.well-known/ai-catalog.json</a> names it; both
+        describe the fast tier, and <code>tools/list</code> enumerates the rest. The
+        older <a href="/.well-known/mcp-server">/.well-known/mcp-server</a> follows a draft that
+        expired on 2026-09-27, and the site keeps it for clients that still request it.
+      </p>
+
+      <h3>The deep tier</h3>
+      <p class="secondary text-links">
+        A deep audit takes longer than any MCP client holds a tool call open, so <code>deep_audit(url)</code> returns
+        a workflow ID straight away and <code>get_audit(workflowId, view)</code> reads it back — there
+        are no findings in the <code>deep_audit</code> response, and it says so. Poll <code>view: "status"</code> until <code>done</code> is
+        true, then read <code>view: "report"</code> for the canonical JSON or <code>"summary"</code> for markdown. While it
+        runs, the status view lists each unit of work with its state, and anything being retried
+        carries its attempt number, straight from Temporal rather than from a count kept by hand.
+        A repeat is safe: a second request for the same site from the same network on the same UTC day
+        returns that day's audit with <code>reused: true</code>, unless it failed. To run a second audit
+        of one site on one day, send an <code>idempotencyKey</code>. A caller's first five repeats in a
+        UTC day are not counted against the cap; later ones are.
+      </p>
+
+      <dl class="guarantees">
+        {GUARANTEES.map(guarantee => (
+          <div class="guarantee">
+            <dt>{guarantee.label}</dt>
+            <dd>{guarantee.value}</dd>
+          </div>
+        ))}
+      </dl>
+
+      <p class="secondary credit text-links">
+        <strong>Powered by <a href="https://temporal.io" rel="noopener">Temporal</a>.</strong> Matt
+        works at Temporal, so that is disclosure as much as it is a credit.
+      </p>
+    </div>
+
+    <div class="running-aside">
+      <div class="snippet">
+        <span class="snippet-label">Fast audit</span>
+        <CodePanel copy copyLabel="Fast audit curl command"><code>{callSnippet}</code></CodePanel>
+      </div>
+      <div class="snippet">
+        <span class="snippet-label">Deep audit</span>
+        <CodePanel copy copyLabel="Deep audit curl command"><code>{deepCallSnippet}</code></CodePanel>
+      </div>
+
+      <div class="limits">
+        <span class="snippet-label" id="rd-limits-label">Rate limits</span>
+        <DataTable class="limits-table" scrollLabelledby="rd-limits-label" aria-labelledby="rd-limits-label">
+          <thead>
+            <tr>
+              <th scope="col">Tier</th>
+              <th scope="col">Scope</th>
+              <th scope="col" class="num">Cap</th>
+              <th scope="col" class="num">Window</th>
+            </tr>
+          </thead>
+          <tbody>
+            {limitRows.map(row => (
+              <tr>
+                <td class="cell-lead">{row.tier}</td>
+                <td>{row.scope}</td>
+                <td class="num cell-lead">{row.cap}</td>
+                <td class="num">{row.window}</td>
+              </tr>
+            ))}
+          </tbody>
+        </DataTable>
+        <p class="limits-note text-links">
+          A refusal is a JSON-RPC error with a <code>Retry-After</code> header naming which limit
+          was hit and how long to wait. The first fast audit of a site in each UTC hour spends a
+          dozen requests at somebody else's origin under this site's name; later calls that hour
+          get the same report and cost the site nothing. An unbounded endpoint would be an open
+          relay with an honest User-Agent. The deep limits are two orders of magnitude smaller because a deep
+          audit spends minutes of browser time on a machine somebody pays for. A caller is counted by
+          its IPv4 address, or by its /64 network for IPv6. The counters hold a keyed hash of that,
+          with a lifetime no longer than the window, never the address itself. There is no key and no way to ask for more. <code>get_audit</code>{' '}
+          spends no audit allowance and makes no request at anybody's origin, but reads are
+          capped per caller per minute, shared by /mcp and /a2a.
+        </p>
       </div>
     </div>
-  </section>
-  <p class="sr-only" data-copy-status role="status" aria-live="polite"></p>
-</div>
+  </AgentBand>
+
+  <AgentContact id="rd-steward-contact" issuesUrl={issuesUrl}>
+    If Steward misbehaved on your site — ignored a rule, requested something it should not have,
+    or reported something that is not true — open an issue. It is <a href={repoUrl} rel="noopener">the same repository</a> the
+    auditor's code lives in, and it is read.
+    <Fragment slot="note">
+      Steward is an experiment on a personal site, not a supported service. It may change or be
+      withdrawn without notice.
+    </Fragment>
+  </AgentContact>
+</AgentBody>
 
 <style>
-  .band { padding-top: 76px; }
-
-  .band-note {
-    font-size: 19px;
-    color: var(--ink-6);
-  }
-
-  .band-body {
-    border-top: 1px solid var(--rule-2);
-    padding-top: 26px;
-  }
-
-  .band-body--stack {
-    display: flex;
-    flex-direction: column;
-    gap: 28px;
-  }
-
-  .band-body--logs {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) 420px;
-    gap: 64px;
-    align-items: start;
-  }
-
-  .band-body--running {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) 480px;
-    gap: 64px;
-    align-items: start;
-  }
-
-  .band-body--contact {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) 320px;
-    gap: 64px;
-    align-items: start;
-  }
-
-  .band-body--checks {
-    display: flex;
-    flex-direction: column;
-    gap: 44px;
-  }
-
-  .logs-main,
-  .running-main {
-    display: flex;
-    flex-direction: column;
-    gap: 24px;
-  }
-
-  h3 {
-    margin: 12px 0 0;
-    font-family: var(--font-display);
-    font-weight: 700;
-    font-size: 23px;
-    letter-spacing: -.02em;
-    color: var(--ink);
-  }
-
-  .lead {
-    margin: 0;
-    max-width: 68ch;
-    font-size: 20px;
-    line-height: 1.65;
-    color: var(--ink-2);
-    text-wrap: pretty;
-  }
-
-  .secondary {
-    margin: 0;
-    max-width: 68ch;
-    font-size: 19px;
-    line-height: 1.6;
-    color: var(--ink-2);
-    text-wrap: pretty;
-    overflow-wrap: anywhere;
-  }
-
-  .secondary strong,
-  .lead strong {
-    font-weight: 600;
-    color: var(--ink);
-  }
-
-  code:where(:not(.check-detail code, .code-panel code)) {
-    font-family: var(--font-mono-plex);
-    font-size: .85em;
-    background: var(--surface);
-    border: 1px solid var(--rule);
-    border-radius: 3px;
-    padding: 1px 5px;
-    color: var(--ink-2);
-  }
-
   @layer components {
-    a[href] { color: var(--agents); }
-    @media (hover: hover) {
-      a:hover { color: var(--agents-hover); }
+    .limits-note a {
+      text-underline-offset: 3px;
+      text-decoration-thickness: 1px;
+      text-decoration-color: var(--rule);
+      transition: color 240ms ease, text-decoration-color 240ms ease;
     }
-  }
 
-  .lead a,
-  .secondary a,
-  .limits-note a,
-  :global(html:not([data-appearance='retro'])) .facts a {
-    text-underline-offset: 3px;
-    text-decoration-thickness: 1px;
-    text-decoration-color: var(--rule);
-    transition: color 240ms ease, text-decoration-color 240ms ease;
-  }
+    @media (hover: hover) {
+      .limits-note a:hover { text-decoration-color: currentColor; }
+    }
 
-  @media (hover: hover) {
-    .lead a:hover,
-    .secondary a:hover,
-    .limits-note a:hover,
-    :global(html:not([data-appearance='retro'])) .facts a:hover { text-decoration-color: currentColor; }
-  }
+    .tiers {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 2px;
+      margin-top: 4px;
+      background: var(--rule);
+      border: 1px solid var(--rule);
+      border-radius: var(--radius);
+      overflow: hidden;
+    }
 
-  .facts {
-    width: 100%;
-    border-collapse: collapse;
-  }
+    .tier {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      padding: 24px 26px 26px;
+      background: var(--surface);
+    }
 
-  .facts th {
-    width: 190px;
-    text-align: left;
-    vertical-align: top;
-    font-weight: 400;
-    font-size: 18px;
-    color: var(--ink-6);
-    padding: 16px 24px 16px 0;
-    border-top: 1px solid var(--track);
-  }
+    .tier-name {
+      font-family: var(--font-display);
+      font-weight: 700;
+      font-size: 23px;
+      letter-spacing: -.02em;
+      color: var(--ink);
+    }
 
-  .facts td {
-    font-size: 19px;
-    line-height: 1.55;
-    color: var(--ink-2);
-    padding: 16px 0;
-    border-top: 1px solid var(--track);
-  }
-
-  .facts code { overflow-wrap: anywhere; }
-
-  .refusal {
-    display: flex;
-    flex-direction: column;
-    gap: 14px;
-    padding: 26px 28px 28px;
-    background: var(--surface);
-    border: 1px solid var(--rule);
-    border-radius: var(--radius);
-  }
-
-  .refusal h3 { margin: 0; }
-
-  .refusal p {
-    margin: 0;
-    font-size: 19px;
-    line-height: 1.6;
-    color: var(--ink-2);
-  }
-
-  .tiers {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 2px;
-    margin-top: 4px;
-    background: var(--rule);
-    border: 1px solid var(--rule);
-    border-radius: var(--radius);
-    overflow: hidden;
-  }
-
-  .tier {
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-    padding: 24px 26px 26px;
-    background: var(--surface);
-  }
-
-  .tier-name {
-    font-family: var(--font-display);
-    font-weight: 700;
-    font-size: 23px;
-    letter-spacing: -.02em;
-    color: var(--ink);
-  }
-
-  .tier-copy {
-    font-size: 19px;
-    line-height: 1.6;
-    color: var(--ink-2);
-  }
-
-  .category {
-    display: grid;
-    grid-template-columns: 300px minmax(320px, 1fr);
-    gap: 64px;
-    align-items: start;
-  }
-
-  .category-head h3 { margin: 0 0 8px; }
-
-  .category-purpose {
-    margin: 0;
-    font-size: 19px;
-    line-height: 1.55;
-    color: var(--ink-6);
-  }
-
-  .category-count {
-    margin: 8px 0 0;
-    font-size: 18px;
-    color: var(--ink-6);
-  }
-
-  .guarantees {
-    margin: 0;
-    border-bottom: 1px solid var(--rule-2);
-  }
-
-  .guarantee {
-    display: grid;
-    grid-template-columns: 220px minmax(150px, 1fr);
-    gap: 28px;
-    align-items: baseline;
-    padding: 16px 0;
-    border-top: 1px solid var(--track);
-  }
-
-  .guarantee dt {
-    font-size: 19px;
-    line-height: 1.4;
-    color: var(--ink);
-  }
-
-  .guarantee dd {
-    margin: 0;
-    font-size: 19px;
-    line-height: 1.55;
-    color: var(--ink-2);
-  }
-
-  .credit { margin-top: 4px; }
-
-  .running-aside {
-    display: flex;
-    flex-direction: column;
-    gap: 26px;
-  }
-
-  .snippet,
-  .limits {
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-  }
-
-  .snippet-label {
-    font-size: 18px;
-    color: var(--ink-6);
-  }
-
-  .limits-note {
-    margin: 4px 0 0;
-    font-size: 18px;
-    line-height: 1.6;
-    color: var(--ink-6);
-  }
-
-  .contact-aside {
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-    border-left: 1px solid var(--rule);
-    padding-left: 26px;
-  }
-
-  .contact-link { font-size: 20px; }
-
-  .contact-note {
-    font-size: 18px;
-    line-height: 1.55;
-    color: var(--ink-6);
-  }
-
-  @media (max-width: 1000px) {
-    .band { padding-top: 56px; }
-
-    .band-body--logs,
-    .band-body--running,
-    .band-body--contact {
-      grid-template-columns: minmax(0, 1fr);
-      gap: 32px;
+    .tier-copy {
+      font-size: 19px;
+      line-height: 1.6;
+      color: var(--ink-2);
     }
 
     .category {
-      grid-template-columns: minmax(0, 1fr);
-      gap: 20px;
+      display: grid;
+      grid-template-columns: 300px minmax(320px, 1fr);
+      gap: 64px;
+      align-items: start;
     }
 
-    .tiers { grid-template-columns: minmax(0, 1fr); }
-  }
+    .category-head h3 { margin: 0 0 8px; }
 
-  @media (max-width: 720px) {
-    .lead { font-size: 18px; }
-
-    .secondary,
-    .tier-copy,
-    .guarantee dt,
-    .guarantee dd,
-    .refusal p { font-size: 18px; }
-
-    .refusal { padding: 20px 22px 22px; }
-
-    .facts {
-      display: block;
-      overflow-x: auto;
+    .category-purpose {
+      margin: 0;
+      font-size: 19px;
+      line-height: 1.55;
+      color: var(--ink-6);
     }
 
-    .facts th { width: auto; }
+    .category-count {
+      margin: 8px 0 0;
+      font-size: 18px;
+      color: var(--ink-6);
+    }
+
+    .guarantees {
+      margin: 0;
+      border-bottom: 1px solid var(--rule-2);
+    }
 
     .guarantee {
-      grid-template-columns: minmax(0, 1fr);
-      gap: 6px;
+      display: grid;
+      grid-template-columns: 220px minmax(150px, 1fr);
+      gap: 28px;
+      align-items: baseline;
+      padding: 16px 0;
+      border-top: 1px solid var(--track);
     }
 
-    .contact-aside {
-      border-left: 0;
-      border-top: 1px solid var(--rule);
-      padding-left: 0;
-      padding-top: 20px;
+    .guarantee dt {
+      font-size: 19px;
+      line-height: 1.4;
+      color: var(--ink);
     }
 
-    .contact-link {
-      display: inline-flex;
-      align-items: center;
-      min-height: 44px;
-      padding: 10px 0;
+    .guarantee dd {
+      margin: 0;
+      font-size: 19px;
+      line-height: 1.55;
+      color: var(--ink-2);
+    }
+
+    .credit { margin-top: 4px; }
+
+    .running-aside {
+      display: flex;
+      flex-direction: column;
+      gap: 26px;
+    }
+
+    .snippet,
+    .limits {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .snippet-label {
+      font-size: 18px;
+      color: var(--ink-6);
+    }
+
+    .limits-note {
+      margin: 4px 0 0;
+      font-size: 18px;
+      line-height: 1.6;
+      color: var(--ink-6);
+    }
+
+    @media (max-width: 1000px) {
+      .category {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 20px;
+      }
+
+      .tiers { grid-template-columns: minmax(0, 1fr); }
+    }
+
+    @media (max-width: 720px) {
+      .tier-copy,
+      .guarantee dt,
+      .guarantee dd { font-size: 18px; }
+
+      .guarantee {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 6px;
+      }
     }
   }
 </style>

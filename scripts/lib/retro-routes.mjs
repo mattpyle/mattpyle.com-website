@@ -10,6 +10,7 @@ export const RETRO_ROUTES = [
   '/scorecard',
   '/activity',
   '/steward',
+  '/argus',
   '/webmcp',
   '/audit',
   '/audit?url=https://example.com',

@@ -1,0 +1,87 @@
+- link "Skip to content":
+  - /url: "#main"
+- banner:
+  - link "Matt Pyle — home, mp":
+    - /url: /
+  - navigation "Main navigation":
+    - link "writing":
+      - /url: /writing/
+    - link "projects":
+      - /url: /projects/
+    - link "changelog":
+      - /url: /changelog/
+    - link "scorecard":
+      - /url: /scorecard/
+    - link "about":
+      - /url: /about/
+- main:
+  - heading "Argus" [level=1]
+  - paragraph
+  - link "open an issue":
+    - /url: https://github.com/mattpyle/mattpyle.com-website/issues
+  - region "Did Argus just fetch your site?":
+    - heading "Did Argus just fetch your site?" [level=2]
+    - paragraph
+    - table "What one Argus request is":
+      - caption
+      - rowgroup:
+        - row:
+          - rowheader "User-Agent"
+          - cell:
+            - code
+        - row:
+          - rowheader "robots.txt token"
+          - cell:
+            - code
+        - row:
+          - rowheader "Frequency"
+          - cell
+  - region "What it requests":
+    - heading "What it requests" [level=2]
+    - paragraph
+    - paragraph:
+      - code
+      - code
+  - region "What it leaves alone":
+    - heading "What it leaves alone" [level=2]
+    - paragraph:
+      - code
+      - code
+    - paragraph
+  - region "How to refuse it":
+    - heading "How to refuse it" [level=2]
+    - button "Copy robots.txt refusal rule"
+    - code
+    - paragraph:
+      - code
+  - region "What Argus is":
+    - heading "What Argus is" [level=2]
+    - paragraph:
+      - link "a persona inspector":
+        - /url: /projects/#project-argus
+    - paragraph
+  - region "Contact":
+    - heading "Contact" [level=2]
+    - paragraph
+    - link "Open an issue":
+      - /url: https://github.com/mattpyle/mattpyle.com-website/issues
+  - status
+- contentinfo:
+  - paragraph
+  - navigation "Footer":
+    - link "rss":
+      - /url: /rss.xml
+    - link "github (opens in a new tab)":
+      - /url: https://github.com/mattpyle
+    - link "linkedin (opens in a new tab)":
+      - /url: https://linkedin.com/in/matt-pyle
+    - link "bluesky (opens in a new tab)":
+      - /url: https://bsky.app/profile/mattpyle.com
+    - link "activity":
+      - /url: /activity/
+    - link "fix log":
+      - /url: /fix-log/
+    - link "webmcp":
+      - /url: /webmcp/
+    - button "Switch to retro mode": Retro mode
+- status

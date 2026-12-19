@@ -1,0 +1,35 @@
+---
+import AgentBand from './AgentBand.astro';
+
+interface Props {
+  id: string;
+  name: string;
+}
+
+const { id, name } = Astro.props;
+const hasAside = Astro.slots.has('aside');
+const hasNote = Astro.slots.has('note');
+---
+
+<AgentBand id={id} title={`Did ${name} just fetch your site?`} variant={hasAside ? 'logs' : 'stack'}>
+  <div class="logs-main">
+    <p class="lead text-links">
+      <slot name="intro" />
+    </p>
+
+    <table class="facts text-links" tabindex="0">
+      <caption class="sr-only">What one {name} request is</caption>
+      <tbody>
+        <slot />
+      </tbody>
+    </table>
+
+    {hasNote && (
+      <p class="secondary text-links">
+        <slot name="note" />
+      </p>
+    )}
+  </div>
+
+  <slot name="aside" />
+</AgentBand>

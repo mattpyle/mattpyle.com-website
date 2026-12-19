@@ -78,6 +78,8 @@ export const NEGOTIABLE_PAGE_MATCHER = [
   '/',
   '/about',
   '/about/',
+  '/argus',
+  '/argus/',
   '/activity',
   '/activity/',
   '/audit',
