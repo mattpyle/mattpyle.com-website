@@ -320,9 +320,9 @@ test('the comment-only write posts the review below the preview test and makes n
   assert.ok(body.startsWith(PREVIEW_CHECKS_MARKER));
   assert.ok(body.indexOf('Check 2 fails on the preview') < body.indexOf('### The second reader'), 'the review sits below the preview test');
   assert.match(body, /Steward made this PR a draft/, 'the stored draft action renders as the preview test wrote it');
-  assert.match(body, /read commit `abcdef1` without the fixer's account\. It reports and gates nothing\.[\s\S]*A link lost its block layout/);
   const section = body.slice(body.indexOf('### The second reader'));
-  assert.doesNotMatch(section, /\$\d| s,| s\)/);
+  assert.match(section, /`abcdef1`/);
+  assert.match(section, /A link lost its block layout/);
   assert.ok(!gh.calls.includes('POST /graphql'), 'no draft or ready mutation');
   assert.ok(!gh.calls.some((c) => /^GET .*\/pulls\/7$/.test(c)), 'the PR state is not read');
 

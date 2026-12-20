@@ -1289,7 +1289,8 @@ export function fixReviewSection(review: FixReviewSection): string[] {
     lines.push(`Not reviewed: ${review.reason ?? 'no reason was recorded'}.`);
     return lines;
   }
-  lines.push(`A second agent read ${at} without the fixer's account. It reports and gates nothing.`, '', review.text.trimEnd());
+  const took = review.seconds === null ? '' : ` (${review.seconds} s)`;
+  lines.push(`A second agent read ${at} without the fixer's account${took}.`, '', review.text.trimEnd());
   return lines;
 }
 
