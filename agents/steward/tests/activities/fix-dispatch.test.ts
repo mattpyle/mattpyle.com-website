@@ -169,8 +169,8 @@ async function stillOpen(run: Promise<unknown>): Promise<void> {
 }
 
 function withRedSetting(on: boolean): void {
-  if (on) process.env.STEWARD_FIX_REPORT_RED = 'true';
-  else delete process.env.STEWARD_FIX_REPORT_RED;
+  if (on) process.env.STEWARD_FIX_RED_RECUT = 'true';
+  else delete process.env.STEWARD_FIX_RED_RECUT;
 }
 
 afterEach(() => withRedSetting(false));

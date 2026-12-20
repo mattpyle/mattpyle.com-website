@@ -1,4 +1,4 @@
-import { attemptRefusal, parseFindingBody } from './findings.js';
+import { attemptRefusal, fixAttemptWorkflowId, parseFindingBody } from './findings.js';
 import { redactSecrets } from './fixer.js';
 import { TEST_GUARDED_VARIABLES } from './test-credential-guard.js';
 
@@ -37,8 +37,6 @@ export function fixerSudoEnv(env: NodeJS.ProcessEnv, opts: { key: boolean }): No
 
 export { fixAttemptWorkflowId } from './findings.js';
 
-export const FIX_ATTEMPT_BRANCH_PREFIX = 'steward/fix-attempt/';
-
 export function fixAttemptBranch(workflowId: string): string {
   const safe = workflowId
     .replace(/[^A-Za-z0-9._/-]+/g, '-')
@@ -47,6 +45,8 @@ export function fixAttemptBranch(workflowId: string): string {
     .replace(/(^[/.-]+)|([/.]+$)/g, '');
   return `steward/${safe}`;
 }
+
+export const FIX_ATTEMPT_BRANCH_PREFIX = `${fixAttemptBranch(fixAttemptWorkflowId('', '', ''))}/`;
 
 export function fixLoopRefusal(data: Record<string, unknown>, text: string, afterPr: string | null | undefined): string | null {
   return attemptRefusal(data, parseFindingBody(text), afterPr);

@@ -86,12 +86,6 @@ export const FIX_LOG_MODEL = process.env.STEWARD_FIX_LOG_MODEL || 'claude-sonnet
 
 export const FIX_MODEL = process.env.STEWARD_FIX_MODEL || 'claude-opus-5-5';
 
-export const FIX_REPORT_RED_ENV = 'STEWARD_FIX_REPORT_RED';
-
-export function fixReportsRed(env: NodeJS.ProcessEnv = process.env): boolean {
-  return env[FIX_REPORT_RED_ENV] === 'true';
-}
-
 export const TEMPORAL_ADDRESS = process.env.TEMPORAL_ADDRESS ?? 'localhost:7233';
 export const NAMESPACE = process.env.TEMPORAL_NAMESPACE ?? 'default';
 
@@ -241,6 +235,12 @@ export const ENABLE_TELL_CITATIONS = true;
 export const ENABLE_BUILD_AUDIT = true;
 export const ENABLE_EPRIME_ALTERNATIVES = true;
 export const ENABLE_PUBLISH_LEG = process.env.STEWARD_ENABLE_PUBLISH_LEG === 'false' ? false : true;
+
+export const FIX_RED_RECUT_ENV = 'STEWARD_FIX_RED_RECUT';
+
+export function fixRedRecut(env: NodeJS.ProcessEnv = process.env): boolean {
+  return env[FIX_RED_RECUT_ENV] === 'true';
+}
 
 export const COLLECTIONS = ['writing', 'changelog'] as const;
 export type Collection = (typeof COLLECTIONS)[number];
