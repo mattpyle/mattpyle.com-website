@@ -1289,8 +1289,7 @@ export function fixReviewSection(review: FixReviewSection): string[] {
     lines.push(`Not reviewed: ${review.reason ?? 'no reason was recorded'}.`);
     return lines;
   }
-  const spent = [review.seconds === null ? null : `${review.seconds} s`, review.costUsd === null ? null : `$${review.costUsd.toFixed(2)}`].filter(Boolean).join(', ');
-  lines.push(`A second agent read ${at} without the fixer's account${spent ? ` (${spent})` : ''}. It reports and gates nothing.`, '', review.text.trimEnd());
+  lines.push(`A second agent read ${at} without the fixer's account. It reports and gates nothing.`, '', review.text.trimEnd());
   return lines;
 }
 
