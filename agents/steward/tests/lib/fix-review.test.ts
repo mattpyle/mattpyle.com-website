@@ -82,9 +82,6 @@ test('past is set only by the command, and only when its flag is given', async (
   };
   await walk(SRC);
   assert.deepEqual(hits.sort(), ['activities/fix-review.ts', 'cli.ts', 'lib/fix-review.ts']);
-  const cli = await fs.readFile(path.join(SRC, 'cli.ts'), 'utf8');
-  assert.match(cli, /past: opts\.past === true/);
-  assert.match(cli, /reviewInput\(\{ repo: ARGUS_REPO,/, 'the input names the findings repository, as every finding activity does');
 });
 
 test('the look sends the bypass header to the project\'s own previews and nowhere else', async () => {

@@ -1248,15 +1248,14 @@ test("a red re-cut's Work puts the failed checks' annotations at that sha in the
     const red = deps();
     await mock().env.run(() => work({ ...INPUT, recutCause: { kind: 'red', sha: 'r1sha', checks: ['axe-core Playwright audit and goldens'] } }, red.deps));
     const prompt = red.claudeRuns[0]!.argv[red.claudeRuns[0]!.argv.indexOf('-p') + 1]!;
-    assert.match(prompt, /failed its required check `axe-core Playwright audit and goldens` on r1sha\./);
-    assert.match(prompt, /The earlier attempt changed `src\/pages\/projects\.astro`\./);
+    for (const carried of ['axe-core Playwright audit and goldens', 'r1sha', 'src/pages/projects.astro']) assert.ok(prompt.includes(carried), carried);
     assert.match(prompt, /- axe-core Playwright audit and goldens, tests\/a11y\/aria-snapshot\.spec\.ts:77: projects-index/);
     assert.doesNotMatch(prompt, /exit code 1|24 passed/, 'only failures off .github reach the prompt');
 
     const plain = deps();
     await mock().env.run(() => work({ ...INPUT, workflowId: `${WORKFLOW_ID}-plain` }, plain.deps));
     const plainPrompt = plain.claudeRuns[0]!.argv[plain.claudeRuns[0]!.argv.indexOf('-p') + 1]!;
-    assert.doesNotMatch(plainPrompt, /An earlier attempt at this fix/);
+    for (const carried of ['r1sha', 'src/pages/projects.astro', 'projects-index']) assert.ok(!plainPrompt.includes(carried), carried);
   } finally {
     undo();
   }

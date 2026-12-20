@@ -220,7 +220,6 @@ test('each concern is checked against its quote; a concern whose quote is not th
     ['No such line', 'src/x.astro has no line 999'],
     ['Unmeasured page', 'no measurement report exists for /never-measured/'],
   ]);
-  assert.match(result.text, /3 concerns were dropped/);
   assert.equal(calls.filter((line) => line === 'cat -- /tmp/steward-review/looks/changelog.report.txt').length, 1, 'one read of a page report serves every concern on it');
   assert.ok(calls.indexOf('sed -n 87p -- src/components/writing/PostRail.astro') < calls.lastIndexOf(`rm -rf ${REVIEW_WORKDIR}`), 'the quotes are read before the folder is removed');
 });

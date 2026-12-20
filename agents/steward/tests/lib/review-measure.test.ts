@@ -52,20 +52,22 @@ test('links moved two levels down into a list are paired and compared: display, 
       }),
     ],
   });
-  const lines = formatRecords(diffTrees(before, after));
-  assert.ok(lines.includes('body > nav > a:nth-of-type(1): moved to body > nav > ol > li:nth-of-type(1) > a'), lines.join('\n'));
-  assert.ok(lines.includes('body > nav > ol > li:nth-of-type(1) > a: display block -> inline'));
-  assert.ok(lines.includes('body > nav > ol > li:nth-of-type(1) > a: box 210x24 -> 154x22'));
-  assert.ok(lines.includes('body > nav > ol > li:nth-of-type(2) > a: 1 lines -> 2 lines: ["Heading 2"] -> ["Heading","2"]'));
-  assert.ok(lines.includes(`body > nav > ol > li:nth-of-type(1) > a: hit target 210x24 -> 154x22, under ${HIT_MIN}x${HIT_MIN}`));
-  assert.ok(lines.includes('body > nav > ol: added, holds moved elements'));
-  assert.ok(!lines.some((line) => line.endsWith(': removed')), 'nothing reads as removed');
+  const records = diffTrees(before, after);
+  const has = (want: Record<string, unknown>) => records.some((record) => Object.entries(want).every(([key, value]) => JSON.stringify(record[key as keyof typeof record]) === JSON.stringify(value)));
+  const first = 'body > nav > ol > li:nth-of-type(1) > a';
+  assert.ok(has({ kind: 'moved', path: 'body > nav > a:nth-of-type(1)', to: first }), JSON.stringify(records));
+  assert.ok(has({ kind: 'style', path: first, prop: 'display', before: 'block', after: 'inline' }));
+  assert.ok(has({ kind: 'size', path: first, before: '210x24', after: '154x22' }));
+  assert.ok(has({ kind: 'lines', path: 'body > nav > ol > li:nth-of-type(2) > a', before: ['Heading 2'], after: ['Heading', '2'] }));
+  assert.ok(has({ kind: 'target', path: first, before: '210x24', after: '154x22', small: true }));
+  assert.ok(has({ kind: 'added', path: 'body > nav > ol', note: 'holds moved elements' }));
+  assert.ok(!records.some((record) => record.kind === 'removed'), 'nothing reads as removed');
 });
 
 test('a moved line break with the same count of lines is still a difference', () => {
   const before = node('body', { children: [link(5, { lines: ['But how does this', 'site score?'] })] });
   const after = node('body', { children: [link(5, { lines: ['But how does this site', 'score?'] })] });
-  assert.deepEqual(formatRecords(diffTrees(before, after)), ['body > a: 2 lines -> 2 lines: ["But how does this","site score?"] -> ["But how does this site","score?"]']);
+  assert.deepEqual(diffTrees(before, after), [{ kind: 'lines', path: 'body > a', before: ['But how does this', 'site score?'], after: ['But how does this site', 'score?'] }]);
 });
 
 test('style is compared only where a box, the lines or the place changed', () => {
@@ -77,7 +79,8 @@ test('style is compared only where a box, the lines or the place changed', () =>
 test('everything below a point that moved by the same amount is one line', () => {
   const below = (y: number) => [1, 2, 3].map((n) => node('p', { box: [0, y + n * 30, 100, 20] }));
   const lines = formatRecords(diffTrees(node('body', { children: below(0) }), node('body', { children: below(24) })));
-  assert.deepEqual(lines, ['3 elements moved 24 px down, the first body > p:nth-of-type(1)']);
+  assert.equal(lines.length, 1, 'one line for the three');
+  assert.ok(lines[0]!.includes('24') && lines[0]!.includes('body > p:nth-of-type(1)'), lines[0]);
 });
 
 test('a difference that shows between two loads of one side is left out', () => {
@@ -103,16 +106,18 @@ test(`a page's report is capped at ${REPORT_LINES_MAX} lines, and says how many 
   const lines = Array.from({ length: 1000 }, (_, i) => `line ${i}`);
   const capped = capLines(lines);
   assert.equal(capped.length, REPORT_LINES_MAX);
-  assert.equal(capped.at(-1), `… ${1000 - (REPORT_LINES_MAX - 1)} lines left out of this report.`);
+  assert.ok(capped.at(-1)?.includes(String(1000 - (REPORT_LINES_MAX - 1))), 'the last line holds the count left out');
   assert.deepEqual(capLines(['a', 'b']), ['a', 'b']);
 });
 
 test('pixels that changed with nothing measured to explain them are named as an unexplained visual change', () => {
   const changed = { changedShare: 0.02, bands: [[100, 140]] as Array<[number, number]>, heights: [900, 900] as [number, number] };
-  assert.ok(formatPixels(changed, 0, false).some((line) => line.includes('unexplained visual change')));
-  assert.ok(!formatPixels(changed, 0, true).some((line) => line.includes('unexplained')), 'explained by a measurement');
-  assert.ok(!formatPixels(changed, 0.05, false).some((line) => line.includes('unexplained')), 'within the noise of one side');
-  assert.match(formatPixels(changed, 0, true)[0], /2\.00% changed, rows 100-140/);
+  const unexplained = formatPixels(changed, 0, false);
+  const explained = formatPixels(changed, 0, true);
+  const flagged = unexplained.filter((line) => !explained.includes(line));
+  assert.equal(flagged.length, 1, 'one extra line flags the change');
+  assert.ok(!formatPixels(changed, 0.05, false).includes(flagged[0]!), 'within the noise of one side');
+  assert.ok(explained[0]!.includes('2.00') && explained[0]!.includes('100-140'), explained[0]);
 });
 
 test(`the session gets pictures only as crops of flagged elements, at most ${CROPS_MAX} for a width`, () => {

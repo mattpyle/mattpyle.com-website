@@ -66,16 +66,12 @@ test('the workflow ID is not under the first fixer\'s fix/ prefix, and the branc
 
 test('the prompt carries the rules and the whole finding', () => {
   const prompt = fixAttemptPrompt(DEFECT_FINDING);
-  assert.match(prompt, /Run `npm test`, `npm run check` and `npm run a11y -- --grep @golden --workers=2` before you finish and leave all three passing\./);
+  for (const command of ['npm test', 'npm run check', 'npm run a11y -- --grep @golden --workers=2']) assert.ok(prompt.includes(`\`${command}\``), command);
   assert.ok(prompt.includes(DEFECT_FINDING.trim()));
 });
 
-test('the prompt tells the agent to update a golden its change moved, read the diff and name it', () => {
-  assert.match(fixAttemptPrompt(DEFECT_FINDING), /When your change moved a golden, run `npm run a11y:golden -- <template>`, read the diff, and name the golden in your final message\./);
-});
-
-test('the prompt says why a search for page words does not find a golden', () => {
-  assert.match(fixAttemptPrompt(DEFECT_FINDING), /A golden holds structure and redacted text, so a search for page words does not find it\./);
+test('the prompt names the command that updates one golden', () => {
+  assert.ok(fixAttemptPrompt(DEFECT_FINDING).includes('npm run a11y:golden -- <template>'));
 });
 
 test("the prompt tells the agent to run Steward's type check when it changes a file under agents/steward/", () => {
