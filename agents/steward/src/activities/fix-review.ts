@@ -9,6 +9,8 @@ import {
   REVIEW_DEADLINE,
   REVIEW_FAULT_TYPES,
   REVIEW_LOOKS,
+  concernSource,
+  quoteHolds,
   REVIEW_TREE,
   REVIEW_WORKDIR,
   parseReview,
@@ -19,12 +21,13 @@ import {
   supersededReason,
   type FixReviewInput,
   type PullRequestState,
+  type DroppedConcern,
   type ReviewConcern,
 } from '../lib/fix-review.js';
 import { COMPARE_FILE_CAP, type ComparedPaths } from '../lib/github-contents.js';
 import { gh } from '../lib/github.js';
 import { log } from '../lib/logger.js';
-import { LOOK_DIR_ENV, ORIGIN_ENV } from '../../scripts/review-look.mjs';
+import { LOOK_DIR_ENV, ORIGIN_ENV, reportFileFor } from '../../scripts/review-look.mjs';
 import { AGENT_STALL_MS, DEADLINE_RESERVE_MS, REMOVE_TIMEOUT_MS, runAsFixer, stopFixerProcesses, type FixWorkDeps, type ShellResult } from './fix-attempt.js';
 import { readFinding } from './findings.js';
 
@@ -45,6 +48,7 @@ export type FixReviewResult =
       kind: 'reviewed';
       verdict: 'clear' | 'concerns';
       concerns: ReviewConcern[];
+      dropped: DroppedConcern[];
       looked: string[];
       text: string;
       model: string;
@@ -253,10 +257,13 @@ export async function review(input: FixReviewInput, deps: FixReviewDeps): Promis
     const finalMessage = run.state.finalMessage === null ? null : redactFixSecrets(run.state.finalMessage, deps.env);
     const parsed = parseReview(finalMessage);
     if (!parsed.ok) throw fault('ReviewUnparsed', `The review could not be read: ${parsed.reason}.`);
+    at('checking each concern against its quote');
+    const checked = await checkConcerns(parsed.review.concerns, (command, args, cwd) => asFixer(command, args, { cwd }), deps.env);
+    const reviewed = { ...parsed.review, concerns: checked.kept, verdict: checked.kept.length === 0 ? ('clear' as const) : ('concerns' as const), dropped: checked.dropped };
     const result: FixReviewResult = {
       kind: 'reviewed',
-      ...parsed.review,
-      text: renderReview(parsed.review),
+      ...reviewed,
+      text: renderReview(reviewed),
       model: deps.model,
       claudeModel: run.state.model,
       costUsd: run.state.costUsd,
@@ -280,6 +287,39 @@ export async function review(input: FixReviewInput, deps: FixReviewDeps): Promis
     }
     clearInterval(pump);
   }
+}
+
+type ReadAsFixer = (command: string, args: string[], cwd?: string) => Promise<ShellResult>;
+
+export async function checkConcerns(
+  concerns: ReviewConcern[],
+  read: ReadAsFixer,
+  env: NodeJS.ProcessEnv,
+): Promise<{ kept: ReviewConcern[]; dropped: DroppedConcern[] }> {
+  const kept: ReviewConcern[] = [];
+  const dropped: DroppedConcern[] = [];
+  const reports = new Map<string, string | null>();
+  for (const concern of concerns) {
+    const source = concernSource(concern.where);
+    let haystack: string | null = null;
+    let missing = '';
+    if (source === null) missing = 'its "where" is neither a page path nor file:line';
+    else if (source.kind === 'page') {
+      if (!reports.has(source.path)) {
+        const res = await read('cat', ['--', `${REVIEW_LOOKS}/${reportFileFor(source.path)}`]);
+        reports.set(source.path, res.exitCode === 0 ? redactFixSecrets(res.stdout, env) : null);
+      }
+      haystack = reports.get(source.path) ?? null;
+      if (haystack === null) missing = `no measurement report exists for ${source.path}`;
+    } else {
+      const res = await read('sed', ['-n', `${source.line}p`, '--', source.file], REVIEW_TREE);
+      haystack = res.exitCode === 0 && res.stdout !== '' ? redactFixSecrets(res.stdout, env) : null;
+      if (haystack === null) missing = `${source.file} has no line ${source.line}`;
+    }
+    if (haystack !== null && quoteHolds(haystack, concern.quote)) kept.push(concern);
+    else dropped.push({ what: concern.what, where: concern.where, reason: missing || 'the quote is not there' });
+  }
+  return { kept, dropped };
 }
 
 async function cleanUp(fixer: FixWorkDeps['fixer']): Promise<void> {

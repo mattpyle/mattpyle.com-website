@@ -6,7 +6,10 @@ import { fileURLToPath } from 'node:url';
 import {
   REVIEW_CONCERNS_MAX,
   REVIEW_TEXT_MAX,
+  REVIEW_QUESTIONS,
+  concernSource,
   parseReview,
+  quoteHolds,
   renderReview,
   reviewInput,
   supersededReason,
@@ -20,7 +23,7 @@ const PREVIEW = 'https://mattpyle-com-website-abc123-mattpyles-projects.vercel.a
 const fenced = (value: unknown) => `text\n\`\`\`json\n${JSON.stringify(value)}\n\`\`\``;
 
 test('the last fenced json block is the review, and a list of concerns sets the verdict', () => {
-  const concern = { question: 'stale', what: 'w', where: 'src/a.md:3', evidence: 'e', for: 'matt' };
+  const concern = { question: 'stale', what: 'w', where: 'src/a.md:3', quote: 'e', for: 'matt' };
   const parsed = parseReview(`${fenced({ concerns: [], looked: [] })}\nthen\n${fenced({ concerns: [concern], looked: ['/a/'] })}`);
   assert.ok(parsed.ok);
   if (!parsed.ok) return;
@@ -36,9 +39,9 @@ test('a review that breaks the shape is refused with the reason', () => {
     ['```json\n{not json}\n```', /does not parse/],
     [fenced({ concerns: 'none', looked: [] }), /"concerns" is not a list/],
     [fenced({ concerns: [], looked: [1] }), /"looked"/],
-    [fenced({ concerns: [{ question: 'worse', what: 'w', where: 'x', evidence: 'e', for: 'nobody' }], looked: [] }), /neither/],
-    [fenced({ concerns: [{ question: 'worse', what: 'w', where: '', evidence: 'e', for: 'fixer' }], looked: [] }), /no "where"/],
-    [fenced({ concerns: Array.from({ length: REVIEW_CONCERNS_MAX + 1 }, () => ({ question: 'worse', what: 'w', where: 'x', evidence: 'e', for: 'fixer' })), looked: [] }), /over the/],
+    [fenced({ concerns: [{ question: 'worse', what: 'w', where: 'x', quote: 'e', for: 'nobody' }], looked: [] }), /neither/],
+    [fenced({ concerns: [{ question: 'worse', what: 'w', where: '', quote: 'e', for: 'fixer' }], looked: [] }), /no "where"/],
+    [fenced({ concerns: Array.from({ length: REVIEW_CONCERNS_MAX + 1 }, () => ({ question: 'worse', what: 'w', where: 'x', quote: 'e', for: 'fixer' })), looked: [] }), /over the/],
   ];
   for (const [message, reason] of cases) {
     const parsed = parseReview(message);
@@ -49,7 +52,7 @@ test('a review that breaks the shape is refused with the reason', () => {
 
 test('the text is capped at about 16 KB', () => {
   const long = 'x'.repeat(1_900);
-  const concerns = Array.from({ length: REVIEW_CONCERNS_MAX }, () => ({ question: 'worse' as const, what: long, where: long, evidence: long, for: 'fixer' as const }));
+  const concerns = Array.from({ length: REVIEW_CONCERNS_MAX }, () => ({ question: 'worse' as const, what: long, where: long, quote: long, for: 'fixer' as const }));
   assert.ok(renderReview({ verdict: 'concerns', concerns, looked: [] }).length <= REVIEW_TEXT_MAX);
 });
 
@@ -103,14 +106,26 @@ test('the look sends the bypass header to the project\'s own previews and nowher
   assert.equal(seen.length, 3, 'the redirect away is never followed');
 });
 
-test('the look takes a side and paths, and refuses anything else', () => {
-  assert.deepEqual(parseArgs(['--side', 'preview', '/a/', '--find', 'words', '/b/']), {
-    side: 'preview',
-    aims: [{ path: '/a/', find: 'words' }, { path: '/b/', find: null }],
-    probe: false,
-    refusals: [],
-  });
-  assert.equal(parseArgs(['--side', 'prod', '/a/']).side, null);
-  assert.equal(parseArgs(['--side', 'base', 'https://evil.example/']).refusals.length, 1);
-  assert.ok(parseArgs(['--origin', 'https://evil.example', '/a/']).refusals.some((line) => line.startsWith('--origin')), 'the origin is not the session\'s to choose');
+test('the measuring tool takes page paths, and refuses anything else', () => {
+  assert.deepEqual(parseArgs(['/a/', '/b/']), { paths: ['/a/', '/b/'], probe: false, refusals: [] });
+  assert.equal(parseArgs(['https://evil.example/']).refusals.length, 1);
+  assert.ok(parseArgs(['--origin', '/a/']).refusals.some((line) => line.startsWith('--origin')), 'the origin is not the session\'s to choose');
+  assert.ok(parseArgs(['--side', 'base', '/a/']).refusals.some((line) => line.startsWith('--side')), 'the tool measures both sides itself');
+});
+
+test('the brief asks three questions: fixed, worse, stale', () => {
+  assert.deepEqual([...REVIEW_QUESTIONS], ['fixed', 'worse', 'stale']);
+  for (const question of ['eye', 'finding']) {
+    const parsed = parseReview(fenced({ concerns: [{ question, what: 'w', where: '/a/', quote: 'a long enough quote', for: 'matt' }], looked: [] }));
+    assert.equal(parsed.ok, false, `${question} is no longer a question`);
+  }
+});
+
+test('a concern names a measured page or file:line, and its quote must hold there', () => {
+  assert.deepEqual(concernSource('/writing/a-post/'), { kind: 'page', path: '/writing/a-post/' });
+  assert.deepEqual(concernSource('src/components/writing/PostRail.astro:87'), { kind: 'file', file: 'src/components/writing/PostRail.astro', line: 87 });
+  for (const where of ['../etc/passwd:1', 'src/../../x:2', '//evil/', 'somewhere on the page', 'src/a.ts']) assert.equal(concernSource(where), null, where);
+  assert.ok(quoteHolds('  a > b: display block -> inline\n', 'display  block -> inline'), 'whitespace is folded');
+  assert.equal(quoteHolds('display block -> inline', 'display flex -> inline'), false);
+  assert.equal(quoteHolds('display block', 'block'), false, 'a quote under eight characters proves nothing');
 });
