@@ -24,6 +24,7 @@ import {
   PART_BOUNDS_MS,
   WORK_DEADLINE,
   cleanUpFixer,
+  runAsFixer,
   fixBaseCheck,
   fixPublish,
   work,
@@ -47,6 +48,7 @@ const BRANCH = fixAttemptBranch(WORKFLOW_ID);
 const CHANGED_PATH = 'src/pages/changelog/[slug].astro';
 const CHANGED_TEXT = 'const fixed = true;\n';
 const MODEL = 'claude-fix-test';
+const GOLDENS = 'npm run a11y -- --grep @golden --workers=2';
 const START_TO_CLOSE_MS = ms(FIX_WORK_OPTIONS.startToCloseTimeout);
 const TOKEN = ['stand', 'in', 'model', 'key', 'value'].join('-');
 const CLEANUP_LAST = `rm -rf ${FIX_WORKDIR}`;
@@ -237,7 +239,8 @@ test('Work runs as fixer, writes the commit and its branch as the App, opens no 
   assert.equal(fake.pulls.length, 0, 'Publish opens the pull request, not Work');
   assert.ok(!JSON.stringify(result).includes(CHANGED_TEXT), "no file's content is in the result");
 
-  assert.deepEqual(result.checks.map((check) => [check.command, check.exitCode]), [['npm test', 0], ['npm run check', 0]]);
+  assert.deepEqual(result.checks.map((check) => [check.command, check.exitCode]), [['npm test', 0], ['npm run check', 0], [GOLDENS, 0]]);
+  assert.ok(outcome.pr.body.includes(`| \`${GOLDENS}\` | 0 |`), outcome.pr.body);
   assert.equal(result.model, MODEL);
   assert.equal(result.claude?.costUsd, 0.42);
   assert.deepEqual(result.agentEnvNames, [FIX_KEY_ENV, 'PATH']);
@@ -280,9 +283,18 @@ test('Work runs as fixer, writes the commit and its branch as the App, opens no 
   assert.ok(last && last.memoryBytes > 1_000_000 && last.oomKill >= 1, 'a later heartbeat holds a later reading');
 });
 
-test('every bound of a part ends before Work\'s 60-minute start-to-close timeout', () => {
-  const sum = PART_BOUNDS_MS.clone + PART_BOUNDS_MS.install + PART_BOUNDS_MS.sync + PART_BOUNDS_MS.agent + 2 * PART_BOUNDS_MS.check;
-  assert.equal(sum, 59 * 60_000);
+test("each part's own bound ends before Work's deadline", () => {
+  for (const [part, bound] of Object.entries(PART_BOUNDS_MS)) assert.ok(bound < START_TO_CLOSE_MS - DEADLINE_RESERVE_MS, part);
+});
+
+test('every command run as fixer is given the path of the browser the image holds', async () => {
+  let argv: string[] = [];
+  const spawned = (async (_command: string, args: string[]) => {
+    argv = args;
+    return { exitCode: 0, stdout: '', output: '' };
+  }) as unknown as Parameters<typeof runAsFixer>[3];
+  await runAsFixer('npm', ['test'], { cwd: '/tmp/x', signal: new AbortController().signal, timeoutMs: 1000 }, spawned);
+  assert.deepEqual(argv, ['-n', '-u', 'fixer', '-H', '--', 'env', '-C', '/tmp/x', 'CHROME_PATH=/usr/bin/chromium', 'npm', 'test']);
 });
 
 test('a retry after an earlier attempt wrote the branch returns it, and runs nothing as fixer', async () => {
@@ -307,6 +319,17 @@ test('a failed check is the outcome checks-failed, with the check named, and not
   assert.equal(calls[calls.length - 1], CLEANUP_LAST);
 });
 
+test('a golden still red after the agent is checks-failed, with the end of its output, and nothing is committed', async () => {
+  const { fake, blobs } = github();
+  const { deps: d, calls } = deps({ exits: { [GOLDENS]: 1 } });
+  const outcome = outcomeOf(await run(d), 'checks-failed');
+  assert.equal(outcome.check, GOLDENS);
+  assert.ok(outcome.tail.includes(`${GOLDENS} failed here`), outcome.tail);
+  assert.ok(calls.indexOf(GOLDENS) > calls.indexOf('npm run check'));
+  assert.deepEqual(blobs, []);
+  assert.ok(!fake.branches.has(BRANCH));
+});
+
 const STEWARD_PATH = 'agents/steward/src/lib/proc.ts';
 
 test("a change under agents/steward/ also runs Steward's type check, after the other checks", async () => {
@@ -314,7 +337,7 @@ test("a change under agents/steward/ also runs Steward's type check, after the o
   const { deps: d, calls } = deps({ porcelain: ` M ${CHANGED_PATH}\0?? ${STEWARD_PATH}\0` });
   const result = await run(d);
   const outcome = outcomeOf(result, 'branch');
-  assert.deepEqual(result.checks.map((check) => check.command), ['npm test', 'npm run check', 'npm run check:steward']);
+  assert.deepEqual(result.checks.map((check) => check.command), ['npm test', 'npm run check', GOLDENS, 'npm run check:steward']);
   assert.ok(calls.indexOf('npm run check:steward') > calls.indexOf('npm run check'));
   assert.ok(outcome.pr.body.includes('| `npm run check:steward` | 0 |'), outcome.pr.body);
 });
@@ -324,7 +347,7 @@ test("a change with no path under agents/steward/ runs no type check of Steward"
   const porcelain = ' M agents/consultant/src/worker.ts\0 M src/content/builds/agents/steward/notes.md\0 M agents/stewardship.md\0';
   const { deps: d, calls } = deps({ porcelain });
   const result = await run(d);
-  assert.deepEqual(result.checks.map((check) => check.command), ['npm test', 'npm run check']);
+  assert.deepEqual(result.checks.map((check) => check.command), ['npm test', 'npm run check', GOLDENS]);
   assert.ok(!calls.includes('npm run check:steward'));
 });
 

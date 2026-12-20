@@ -62,6 +62,7 @@ export const WORK_DEADLINE = 'WorkDeadline';
 export const FIX_CHECKS: ReadonlyArray<{ command: string; args: string[] }> = [
   { command: 'npm', args: ['test'] },
   { command: 'npm', args: ['run', 'check'] },
+  { command: 'npm', args: ['run', 'a11y', '--', '--grep', '@golden', '--workers=2'] },
 ];
 
 export const STEWARD_CHECK = { command: 'npm', args: ['run', 'check:steward'] };
@@ -145,10 +146,11 @@ export async function runAsFixer(
   command: string,
   args: string[],
   opts: { cwd?: string; signal: AbortSignal; timeoutMs: number },
+  run: typeof runCancellable = runCancellable,
 ): Promise<ShellResult> {
   const limit = AbortSignal.timeout(opts.timeoutMs);
   try {
-    const res = await runCancellable('sudo', fixerArgv(command, args, opts.cwd), {
+    const res = await run('sudo', fixerArgv(command, args, opts.cwd, { CHROME_PATH: FIXER_CHROME_PATH }), {
       exactEnv: fixerSudoEnv(process.env, { key: false }),
       signal: AbortSignal.any([opts.signal, limit]),
       onKill: killFixerProcesses,
