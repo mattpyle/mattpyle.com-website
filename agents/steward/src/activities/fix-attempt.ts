@@ -18,6 +18,7 @@ import {
   PartMeter,
   classifyAgentExit,
   commitPlace,
+  failedAnnotations,
   fixAttemptBranch,
   fixAttemptPrompt,
   fixAttemptSystemPrompt,
@@ -41,6 +42,9 @@ import {
   type LookRun,
   type MemorySample,
   type PartRecord,
+  type RawAnnotation,
+  type RedAnnotation,
+  type RedRecutContext,
 } from '../lib/fix-attempt.js';
 import { readFinding } from './findings.js';
 
@@ -76,6 +80,26 @@ export interface FixWorkInput {
   afterPr?: string;
   baseSha?: string;
   recutOnOverlap?: true;
+  recutCause?: { kind: 'red'; sha: string; checks: string[] };
+}
+
+export async function readRedContext(repo: string, red: { sha: string; checks: string[] }): Promise<RedRecutContext> {
+  const files = await commitFilePaths(red.sha, repo).catch(() => [] as string[]);
+  const annotations: RedAnnotation[] = [];
+  try {
+    const runs = (await gh(`/repos/${repo}/commits/${red.sha}/check-runs?per_page=100`)) as {
+      check_runs?: Array<{ id: number; name: string; conclusion: string | null }>;
+    };
+    for (const run of runs.check_runs ?? []) {
+      if (!red.checks.includes(run.name) || (run.conclusion !== 'failure' && run.conclusion !== 'timed_out')) continue;
+      const raw = (await gh(`/repos/${repo}/check-runs/${run.id}/annotations?per_page=50`)) as RawAnnotation[];
+      annotations.push(...failedAnnotations(run.name, raw));
+    }
+  } catch (err) {
+    log.warn({ activity: 'fixWork', sha: red.sha, err: err instanceof Error ? err.message : String(err) }, 'fix work: the failed checks could not be read; the prompt names them only');
+    annotations.length = 0;
+  }
+  return { sha: red.sha, checks: red.checks, files, annotations };
 }
 
 export interface PullRequestText {
@@ -486,6 +510,13 @@ export async function work(input: FixWorkInput, deps: FixWorkDeps): Promise<FixW
       return await finish({ kind: 'branch', branch, commitSha: pushed, files: earlier, reused: true, pr: pr(earlier, 'reused') });
     }
 
+    let red: RedRecutContext | undefined;
+    if (input.recutCause?.kind === 'red') {
+      at('reading the failed checks');
+      const read = await readRedContext(input.repo, input.recutCause);
+      red = { ...read, annotations: read.annotations.map((a) => ({ ...a, message: redactFixSecrets(a.message, deps.env) })) };
+    }
+
     const key = deps.env[FIX_KEY_ENV];
     if (!key) throw fault('KeyMissing', `${FIX_KEY_ENV} is not set on this worker, so Claude Code has no model key to run on.`);
 
@@ -525,7 +556,7 @@ export async function work(input: FixWorkInput, deps: FixWorkDeps): Promise<FixW
       command: 'sudo',
       argv: fixerArgv(
         'claude',
-        claudeArgs({ prompt: fixAttemptPrompt(finding.text, { baseChecked: input.baseSha !== undefined }), systemPrompt: fixAttemptSystemPrompt(), model: deps.model }),
+        claudeArgs({ prompt: fixAttemptPrompt(finding.text, { baseChecked: input.baseSha !== undefined, ...(red ? { red } : {}) }), systemPrompt: fixAttemptSystemPrompt(), model: deps.model }),
         dir,
         { CHROME_PATH: FIXER_CHROME_PATH },
       ),

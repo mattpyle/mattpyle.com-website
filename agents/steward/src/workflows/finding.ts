@@ -19,6 +19,9 @@ import {
   parkTakesFix,
   parsePrUrl,
   previewResultLine,
+  recutCapReason,
+  recutCauseLine,
+  recutNote,
   rejectedAtParkLine,
   waitExpiredComment,
   verdictMeasureLine,
@@ -35,6 +38,7 @@ import {
   type Verification,
   type PreviewChecksReport,
   type PreviewEarlierResult,
+  type RecutCause,
   type VerifyOutcome,
 } from '../lib/findings.js';
 import { dispatchWorkflowId } from '../lib/fix-dispatch.js';
@@ -1902,7 +1906,7 @@ async function lifecycle(
     return await park({ kind: 'error', stage, reason: `${what}: ${describeError(failure)}.` });
   };
 
-  const runFixChild = async (afterPr: string | null): Promise<FixChildEnding> => {
+  const runFixChild = async (afterPr: string | null, recutCause: RecutCause | null): Promise<FixChildEnding> => {
     if (state.issueUrl) {
       const issueUrl = state.issueUrl;
       try {
@@ -1924,7 +1928,15 @@ async function lifecycle(
         taskQueue: QUEUE_FINDINGS,
         parentClosePolicy: wf.ParentClosePolicy.REQUEST_CANCEL,
         cancellationType: wf.ChildWorkflowCancellationType.WAIT_CANCELLATION_COMPLETED,
-        args: [{ repo: input.repo, site: input.site, key: input.key, ...(afterPr ? { afterPr } : {}) }],
+        args: [
+          {
+            repo: input.repo,
+            site: input.site,
+            key: input.key,
+            ...(afterPr ? { afterPr } : {}),
+            ...(recutCause?.kind === 'red' ? { recutCause } : {}),
+          },
+        ],
       });
       const ending = fixChildEnding(result);
       state.fixResult = ending.summary;
@@ -2007,6 +2019,7 @@ async function lifecycle(
     let recut = false;
     let recutFrom: string | null = null;
     let recutPrs: string[] = [];
+    let recutCauses: Record<string, RecutCause> = {};
     let recutNumber = 0;
     let recutFiles: string[] = [];
     const unanswered: number[] = [];
@@ -2031,7 +2044,10 @@ async function lifecycle(
       reopen = false;
       state.waitsForPerson = false;
       state.fixClosedUnmerged = false;
-      if (fix.requested || fixAttempts === 0) recutPrs = [];
+      if (fix.requested || fixAttempts === 0) {
+        recutPrs = [];
+        recutCauses = {};
+      }
       fix.requested = false;
       fixAttempts++;
       state.fixAttempts = fixAttempts;
@@ -2048,7 +2064,7 @@ async function lifecycle(
           state.step = 'fixing';
         }
         if (wf.patched(FIX_CHILD_PATCH)) {
-          child = await runFixChild(reattempt?.prUrl ?? recutFrom);
+          child = await runFixChild(reattempt?.prUrl ?? recutFrom, !reattempt && recutFrom ? (recutCauses[recutFrom] ?? null) : null);
         } else if (wf.patched(ACTION_ADAPTER_PATCH)) {
           viaIssue = true;
           const supersedes = lastIssue;
@@ -2154,7 +2170,7 @@ async function lifecycle(
         const earlier =
           reattempt ??
           (recutFrom
-            ? { prUrl: recutFrom, at: nowIso(), note: `${recutFrom} conflicted with master and was closed; re-cut ${recutNumber} of ${RECUT_LIMIT}.` }
+            ? { prUrl: recutFrom, at: nowIso(), note: recutNote(recutFrom, recutCauses[recutFrom] ?? { kind: 'conflict' }, recutNumber, RECUT_LIMIT) }
             : null);
         const record = {
           repo: input.repo,
@@ -2202,6 +2218,7 @@ async function lifecycle(
       state.step = 'waiting-merge';
       let merge!: FixPrOutcome;
       let reportConflict = dispatched;
+      let skipRed: string | null = null;
       let mergeExpired = false;
       let capped: boolean | null = null;
       mergeWait: for (;;) {
@@ -2217,6 +2234,7 @@ async function lifecycle(
                 {
                   ...(reportConflict ? { reportConflict: true } : {}),
                   ...(testedSha ? { retestAfter: testedSha } : {}),
+                  ...(skipRed ? { skipRed } : {}),
                 },
                 mergeExpired,
               );
@@ -2231,25 +2249,41 @@ async function lifecycle(
               merge = waited;
             } else {
               const wait = mergeExpired ? mergingOn : merging;
-              merge = reportConflict ? await wait.awaitFixPrMerge(prUrl, { reportConflict: true }) : await wait.awaitFixPrMerge(prUrl);
+              const options = { ...(reportConflict ? { reportConflict: true } : {}), ...(skipRed ? { skipRed } : {}) };
+              merge = Object.keys(options).length > 0 ? await wait.awaitFixPrMerge(prUrl, options) : await wait.awaitFixPrMerge(prUrl);
             }
-            if (merge.state !== 'conflicting') break;
+            if (merge.state !== 'conflicting' && merge.state !== 'red') break;
+            const red = merge.state === 'red' ? { sha: merge.headSha ?? '', checks: merge.checks ?? [] } : null;
+            skipRed = null;
+            if (red && child === null) {
+              skipRed = red.sha;
+              continue;
+            }
             capped ??= child !== null && recutPrs.length >= RECUT_LIMIT && wf.patched(FIX_RECUT_CAP_PATCH);
             const closeMode = child === null ? null : capped ? 'cap' : 'recut';
             let closed;
             try {
               closed = await durable(() =>
-                closeMode ? writing.closeConflictingFixPr(prUrl, closeMode) : writing.closeConflictingFixPr(prUrl),
+                red
+                  ? writing.closeConflictingFixPr(prUrl, closeMode ?? undefined, red)
+                  : closeMode
+                    ? writing.closeConflictingFixPr(prUrl, closeMode)
+                    : writing.closeConflictingFixPr(prUrl),
               );
             } catch (err) {
               if (wf.isCancellation(err)) throw err;
-              state.lastFixError = `${prUrl} conflicts and could not be closed: ${describeError(err)}`;
-              reportConflict = false;
+              state.lastFixError = `${prUrl} ${red ? recutCauseLine({ kind: 'red', ...red }) : 'conflicts'} and could not be closed: ${describeError(err)}`;
+              if (red) skipRed = red.sha;
+              else reportConflict = false;
               continue;
             }
             if (!closed.closed) continue;
             const sibling = closed.siblings.length > 0 ? ` with ${closed.siblings.join(', ')}` : '';
-            if (lastIssue) lastIssue.reason = `${prUrl} conflicted${sibling} and was closed; the fix is re-cut from the new master`;
+            if (lastIssue) {
+              lastIssue.reason = red
+                ? `${prUrl} ${recutCauseLine({ kind: 'red', ...red })} and was closed; the fix is re-cut from the new master`
+                : `${prUrl} conflicted${sibling} and was closed; the fix is re-cut from the new master`;
+            }
             break;
           }
           break;
@@ -2270,18 +2304,19 @@ async function lifecycle(
       }
       endWaitNote();
 
-      if (merge.state === 'conflicting') {
-        await release('conflict');
+      if (merge.state === 'conflicting' || merge.state === 'red') {
+        const cause: RecutCause =
+          merge.state === 'red' ? { kind: 'red', sha: merge.headSha ?? '', checks: merge.checks ?? [] } : { kind: 'conflict' };
+        await release(cause.kind);
         if (capped) {
-          const written = await writeBack(prUrl, 'conflicted and was closed');
+          const written = await writeBack(prUrl, cause.kind === 'red' ? `${recutCauseLine(cause)} and was closed` : 'conflicted and was closed');
           if (written === 'fix') continue attempts;
           if (written !== 'done') return written;
-          const three = [...recutPrs, prUrl];
           for (;;) {
             const moved = await park({
               kind: 'fix-recut-cap',
               stage: 'fix',
-              reason: `${three.join(', ')} each conflicted with master and were closed, after ${RECUT_LIMIT} re-cuts for one request.`,
+              reason: recutCapReason([...recutPrs, prUrl], { ...recutCauses, [prUrl]: cause }, RECUT_LIMIT),
             });
             if (typeof moved === 'object') return moved;
             if (moved === 'fix') continue attempts;
@@ -2293,6 +2328,7 @@ async function lifecycle(
           recutFrom = prUrl;
           recutFiles = child.kind === 'pull-request' ? child.files : [];
           recutPrs.push(prUrl);
+          recutCauses[prUrl] = cause;
           recutNumber = recutPrs.length;
         }
         continue;

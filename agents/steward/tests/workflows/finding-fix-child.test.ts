@@ -6,9 +6,9 @@ import { Client, WorkflowFailedError, type WorkflowHandle } from '@temporalio/cl
 import proto from '@temporalio/proto';
 import type { TestWorkflowEnvironment } from '@temporalio/testing';
 import { Worker } from '@temporalio/worker';
-import { QUEUE_FINDINGS, QUEUE_FIX } from '../../src/config.js';
+import { QUEUE_FINDINGS, QUEUE_FINDINGS_CHECKS, QUEUE_FIX } from '../../src/config.js';
 import { fixGateRefusal, type FixBaseCheckInput, type FixBaseCheckResult, type FixWorkInput, type FixWorkResult, type WorkOutcome } from '../../src/activities/fix-attempt.js';
-import { runningWorkflowIds, sendSlotRequest, type CloseFixIssueInput, type FindingSettings, type OpenFixNoticeInput, type RequestFixSlotInput, type WriteFindingFixInput } from '../../src/activities/findings.js';
+import { runningWorkflowIds, sendSlotRequest, type AwaitFixPrMergeOptions, type CloseConflictingFixPrResult, type RedClose, type CloseFixIssueInput, type FindingSettings, type OpenFixNoticeInput, type RequestFixSlotInput, type WriteFindingFixInput } from '../../src/activities/findings.js';
 import { parseFindingBody } from '../../src/lib/findings.js';
 import { causePaths } from '../../src/lib/fix-dispatch.js';
 import { parseFrontmatter } from '../../src/lib/frontmatter.js';
@@ -39,6 +39,7 @@ const prOf = (n: number) => `https://github.com/${SITE_REPO}/pull/${600 + n}`;
 const NOTICE = `https://github.com/${SITE_REPO}/issues/701`;
 const APPROVE = { status: 'approved' as const, reason: 'In the file.', source: 'file' as const, at: '2026-12-05T09:00:00.000Z' };
 const ASK = { source: 'cli' as const, at: '2026-12-05T10:00:00.000Z' };
+const RED_CHECK = 'axe-core Playwright audit and goldens';
 
 let env: TestWorkflowEnvironment;
 let client: Client;
@@ -72,7 +73,9 @@ type Step = 'branch' | 'checks-failed' | 'refused' | 'no-change' | 'agent-failed
 interface Scene {
   steps: Step[];
   now?: FindingSettings;
-  merges?: ('open' | 'closed' | 'conflicting' | 'merged')[];
+  merges?: ('open' | 'closed' | 'conflicting' | 'merged' | 'red')[];
+  closes?: (CloseConflictingFixPrResult | 'throw')[];
+  previewFails?: boolean;
   fixWriteFails?: { count: number; type: string };
   parkReadDown?: boolean;
   noticeFails?: string;
@@ -90,7 +93,9 @@ function mocks(scene: Scene) {
   const fixWrites: WriteFindingFixInput[] = [];
   const notices: OpenFixNoticeInput[] = [];
   const closes: CloseFixIssueInput[] = [];
-  const closeCalls: { prUrl: string; mode: string | undefined }[] = [];
+  const closeCalls: { prUrl: string; mode: string | undefined; red?: RedClose }[] = [];
+  const mergeOptions: (AwaitFixPrMergeOptions | undefined)[] = [];
+  const workInputs: FixWorkInput[] = [];
   const order: string[] = [];
   let attempt = 0;
   let merges = 0;
@@ -161,10 +166,15 @@ function mocks(scene: Scene) {
       file.status = 'approved';
       return { findingCommitSha: null, indexCommitSha: null, commitSha: null };
     },
-    closeConflictingFixPr: async (prUrl: string, mode?: string) => (
-      calls.push('closeConflictingFixPr'), closeCalls.push({ prUrl, mode }), { closed: true, siblings: [] }
-    ),
-    awaitFixPrMerge: async (prUrl: string) => {
+    closeConflictingFixPr: async (prUrl: string, mode?: string, red?: RedClose) => {
+      calls.push('closeConflictingFixPr');
+      closeCalls.push({ prUrl, mode, ...(red ? { red } : {}) });
+      const scripted = scene.closes?.[closeCalls.length - 1];
+      if (scripted === 'throw') throw ApplicationFailure.nonRetryable('GitHub refused the close', 'UnprocessableRequest');
+      return scripted ?? { closed: true, siblings: [], files: [] };
+    },
+    awaitFixPrMerge: async (prUrl: string, options?: AwaitFixPrMergeOptions) => {
+      if (Context.current().info.attempt === 1) mergeOptions.push(options);
       const script = scene.merges ?? ['open'];
       const state = script[Math.min(merges, script.length - 1)]!;
       merges++;
@@ -172,8 +182,21 @@ function mocks(scene: Scene) {
       if (state === 'open') {
         throw ApplicationFailure.create({ message: 'still open', type: 'FixPrOpen', nonRetryable: false, category: ApplicationFailureCategory.BENIGN });
       }
+      if (state === 'red') return { prUrl, state, mergeSha: null, at: null, headSha: `h${merges}`, checks: [RED_CHECK] };
       return { prUrl, state, mergeSha: state === 'merged' ? 'm1' : null, at: null };
     },
+    ...(scene.previewFails
+      ? {
+          readVerifyBlock: async () => ({ handoff: null, hasBlock: true, checks: [{ url: '/', kind: 'absent', text: 'old line' }], source: 'finding' as const }),
+          awaitPrPreview: async () => ({ origin: 'https://preview.example', deploymentId: 7, sha: 'preview-sha' }),
+          reportPreviewChecks: async () => ({ posted: true, failed: [1], draft: true }),
+          runFindingChecks: async () => ({
+            ranAt: '2026-12-20T09:00:00.000Z',
+            passed: false,
+            results: [{ n: 1, url: '/', kind: 'absent', pass: false, expected: '0 occurrences', measured: '1 occurrence' }],
+          }),
+        }
+      : {}),
     openFixNotice: async (input: OpenFixNoticeInput) => {
       calls.push('openFixNotice');
       notices.push(input);
@@ -186,6 +209,7 @@ function mocks(scene: Scene) {
 
   const fix = {
     fixWork: async (input: FixWorkInput): Promise<FixWorkResult> => {
+      if (Context.current().info.attempt === 1) workInputs.push(input);
       const now = step();
       calls.push(`fixWork:${now}`);
       switch (now) {
@@ -223,7 +247,7 @@ function mocks(scene: Scene) {
   };
 
   const count = (name: string) => calls.filter((c) => c === name || c.startsWith(`${name}:`)).length;
-  return { findings, fix, calls, childInputs, fixWrites, notices, closes, closeCalls, order, count, file };
+  return { findings, fix, calls, childInputs, fixWrites, notices, closes, closeCalls, mergeOptions, workInputs, order, count, file };
 }
 
 function input(): FindingWorkflowInput {
@@ -260,19 +284,27 @@ async function run<T>(
     maxHeartbeatThrottleInterval: '100 milliseconds',
     shutdownGraceTime: '2s',
   });
-  const out = await fix.runUntil(
-    findings.runUntil(
-      bounded(
-        (async () => {
-          const handle = await c.workflow.start(findingWorkflow, {
-            workflowId: `finding/${SITE}/${opts.id ?? 'child'}`,
-            taskQueue: QUEUE_FINDINGS,
-            args: [input()],
-          });
-          await handle.signal(verdictSignal, APPROVE);
-          return await body(m, handle);
-        })(),
-        110_000,
+  const checks = await Worker.create({
+    connection: server.nativeConnection,
+    taskQueue: QUEUE_FINDINGS_CHECKS,
+    activities: m.findings,
+    shutdownGraceTime: '2s',
+  });
+  const out = await checks.runUntil(
+    fix.runUntil(
+      findings.runUntil(
+        bounded(
+          (async () => {
+            const handle = await c.workflow.start(findingWorkflow, {
+              workflowId: `finding/${SITE}/${opts.id ?? 'child'}`,
+              taskQueue: QUEUE_FINDINGS,
+              args: [input()],
+            });
+            await handle.signal(verdictSignal, APPROVE);
+            return await body(m, handle);
+          })(),
+          110_000,
+        ),
       ),
     ),
   );
@@ -447,6 +479,85 @@ test('the third conflict for one word closes the PR with the cap, writes the fin
   assert.equal(m.childInputs[4]!.afterPr, prOf(4));
   assert.match(m.fixWrites[4]!.earlier?.note ?? '', /re-cut 1 of 2\.$/, 'the count restarted at the person\'s word');
   assert.equal(out.s.fixAttempts, 5);
+});
+
+test('a red result closes the PR in red mode, re-cuts, and gives the next Work the failed checks at that sha', async () => {
+  const { m, out } = await run({ steps: ['branch'], merges: ['red', 'open'] }, async (_m, handle) => {
+    const s = await until(handle, (x) => x.step === 'waiting-merge' && x.prUrl === PR2, 'the second merge wait');
+    await handle.terminate('test over');
+    return s;
+  });
+  assert.equal(out.fixAttempts, 2, 'the re-cut started with no person');
+  assert.deepEqual(m.closeCalls, [{ prUrl: PR1, mode: 'recut', red: { sha: 'h1', checks: [RED_CHECK] } }]);
+  assert.equal(m.childInputs[1]!.afterPr, PR1, 'the child is given the closed red PR');
+  assert.equal(m.workInputs[0]!.recutCause, undefined, 'the first attempt has no cause');
+  assert.deepEqual(m.workInputs[1]!.recutCause, { kind: 'red', sha: 'h1', checks: [RED_CHECK] });
+  assert.equal(m.fixWrites[1]!.earlier?.note, `${PR1} failed \`${RED_CHECK}\` and was closed; re-cut 1 of 2.`);
+});
+
+test('one conflict and two reds reach the cap, and the park and the notice name each cause', async () => {
+  const { m, out } = await run({ steps: ['branch'], merges: ['conflicting', 'red', 'red', 'open'], dispatch: true }, async (_m, handle) => {
+    const parked = await until(handle, noticed, 'the cap park and its notice');
+    await handle.terminate('test over');
+    return parked;
+  });
+  assert.deepEqual(
+    m.closeCalls.map((c) => [c.mode, c.red?.sha ?? null]),
+    [
+      ['recut', null],
+      ['recut', 'h2'],
+      ['cap', 'h3'],
+    ],
+  );
+  assert.equal(out.parked?.kind, 'fix-recut-cap');
+  assert.equal(
+    out.parked?.reason,
+    `${prOf(1)} conflicted with master; ${prOf(2)} failed \`${RED_CHECK}\`; ${prOf(3)} failed \`${RED_CHECK}\`. Each was closed, after 2 re-cuts for one request.`,
+  );
+  assert.match(m.fixWrites[1]!.earlier?.note ?? '', /conflicted with master and was closed; re-cut 1 of 2\.$/);
+  assert.match(m.fixWrites[2]!.earlier?.note ?? '', /failed `.+` and was closed; re-cut 2 of 2\.$/);
+  assert.doesNotMatch(m.notices[0]!.reason, /each conflicted/);
+  assert.equal(m.count('writeFindingReturned'), 1);
+});
+
+test('a red close that fails is not tried again in a loop: the next wait skips red on that sha', async () => {
+  const { m, out } = await run({ steps: ['branch'], merges: ['red', 'open'], closes: ['throw'] }, async (live, handle) => {
+    await until(handle, (x) => x.step === 'waiting-merge' && live.count('awaitFixPrMerge') >= 2, 'the wait after the failed close');
+    await env.sleep('1 hour');
+    const s = await handle.query(findingStateQuery);
+    await handle.terminate('test over');
+    return s;
+  });
+  assert.equal(m.closeCalls.length, 1, 'one close');
+  assert.equal(m.mergeOptions[0]?.skipRed, undefined, 'the first wait skips nothing');
+  assert.equal(m.mergeOptions[1]?.skipRed, 'h1', 'the wait after the failed close skips the red sha');
+  assert.equal(out.prUrl, PR1);
+  assert.equal(out.fixAttempts, 1);
+  assert.match(out.lastFixError ?? '', new RegExp(`failed \`${RED_CHECK}\` and could not be closed`));
+});
+
+test('a red PR that moved before the close is waited on again, not re-cut', async () => {
+  const { m, out } = await run({ steps: ['branch'], merges: ['red', 'open'], closes: [{ closed: false, siblings: [], files: [], reason: 'moved' }] }, async (live, handle) => {
+    await until(handle, (x) => x.step === 'waiting-merge' && live.count('awaitFixPrMerge') >= 2, 'the wait after the moved close');
+    const s = await handle.query(findingStateQuery);
+    await handle.terminate('test over');
+    return s;
+  });
+  assert.equal(m.closeCalls.length, 1);
+  assert.equal(m.mergeOptions[1]?.skipRed, undefined, 'after a moved answer nothing is skipped');
+  assert.equal(out.prUrl, PR1);
+  assert.equal(out.fixAttempts, 1);
+});
+
+test('red wins over a failed preview test: the PR is closed and re-cut', async () => {
+  const { m, out } = await run({ steps: ['branch'], merges: ['red', 'open'], previewFails: true }, async (_m, handle) => {
+    const s = await until(handle, (x) => x.step === 'waiting-merge' && x.prUrl === PR2, 'the second merge wait');
+    await handle.terminate('test over');
+    return s;
+  });
+  assert.match(out.previewResult ?? '', /fails on the preview/);
+  assert.equal(m.closeCalls[0]!.red?.sha, 'h1');
+  assert.equal(out.fixAttempts, 2);
 });
 
 test('closed unmerged: no second child starts by itself in two days', async () => {
