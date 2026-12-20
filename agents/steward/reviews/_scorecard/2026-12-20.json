@@ -1,0 +1,3025 @@
+{
+  "iso": "2026-12-20",
+  "timestamp": "2026-12-20T03:36:13-07:00",
+  "scope": "146 live pages",
+  "tools": [
+    "Lighthouse 13.8",
+    "axe-core 4.14"
+  ],
+  "entry": "Nightly · automated",
+  "commentary": "Coverage rose from 145 to 146 pages; all 146 pages passed all four public metrics.",
+  "metrics": [
+    {
+      "name": "Accessibility",
+      "value": "100",
+      "maximum": "100",
+      "status": "Pass",
+      "description": "The lowest Lighthouse accessibility score across 146 tested pages. No automated WCAG violations."
+    },
+    {
+      "name": "Performance",
+      "value": "97",
+      "maximum": "100",
+      "status": "Pass",
+      "description": "The lowest Lighthouse performance score across 146 tested pages."
+    },
+    {
+      "name": "SEO",
+      "value": "100",
+      "maximum": "100",
+      "status": "Pass",
+      "description": "The lowest Lighthouse SEO score across 146 tested pages."
+    },
+    {
+      "name": "Agentic Browsing",
+      "value": "6",
+      "maximum": "6",
+      "status": "Pass",
+      "description": "6 of 6 agent checks pass: accessibility tree, WebMCP, layout stability, llms.txt, AI catalog, WebMCP form coverage."
+    }
+  ],
+  "readingBudget": {
+    "pages": 146,
+    "text": {
+      "lowest": 49,
+      "url": "https://www.mattpyle.com/writing/"
+    },
+    "markdown": {
+      "lowest": 51,
+      "url": "https://www.mattpyle.com/changelog/public-scorecard/"
+    }
+  },
+  "id": "2026-12-20",
+  "archiveId": "2026-12-20",
+  "perPage": [
+    {
+      "url": "https://www.mattpyle.com/",
+      "scores": {
+        "performance": 100,
+        "accessibility": 100,
+        "best-practices": 100,
+        "seo": 100,
+        "agentic-browsing": 100
+      },
+      "axeViolations": 0,
+      "agenticChecks": [
+        {
+          "id": "agent-accessibility-tree",
+          "score": 1,
+          "passed": true
+        },
+        {
+          "id": "webmcp-schema-validity",
+          "score": 1,
+          "passed": true
+        },
+        {
+          "id": "cumulative-layout-shift",
+          "score": 1,
+          "passed": true
+        },
+        {
+          "id": "llms-txt",
+          "score": 1,
+          "passed": true
+        },
+        {
+          "id": "ard-schema",
+          "score": 1,
+          "passed": true
+        }
+      ],
+      "readingBudget": {
+        "text": {
+          "share": 84,
+          "measured": 5794
+        },
+        "markdown": {
+          "share": 90,
+          "measured": 3102
+        }
+      },
+      "lighthouseLastmod": "2026-10-02T00:00:00.000Z"
+    },
+    {
+      "url": "https://www.mattpyle.com/about/",
+      "scores": {
+        "performance": 100,
+        "accessibility": 100,
+        "best-practices": 100,
+        "seo": 100,
+        "agentic-browsing": 100
+      },
+      "axeViolations": 0,
+      "agenticChecks": [
+        {
+          "id": "agent-accessibility-tree",
+          "score": 1,
+          "passed": true
+        },
+        {
+          "id": "webmcp-schema-validity",
+          "score": 1,
+          "passed": true
+        },
+        {
+          "id": "cumulative-layout-shift",
+          "score": 1,
+          "passed": true
+        },
+        {
+          "id": "llms-txt",
+          "score": 1,
+          "passed": true
+        },
+        {
+          "id": "ard-schema",
+          "score": 1,
+          "passed": true
+        }
+      ],
+      "readingBudget": {
+        "text": {
+          "share": 76,
+          "measured": 3917
+        },
+        "markdown": {
+          "share": 90,
+          "measured": 3191
+        }
+      },
+      "lighthouseLastmod": "2026-10-02T00:00:00.000Z"
+    },
+    {
+      "url": "https://www.mattpyle.com/activity/",
+      "scores": {
+        "performance": 100,
+        "accessibility": 100,
+        "best-practices": 100,
+        "seo": 100,
+        "agentic-browsing": 100
+      },
+      "axeViolations": 0,
+      "agenticChecks": [
+        {
+          "id": "agent-accessibility-tree",
+          "score": 1,
+          "passed": true
+        },
+        {
+          "id": "webmcp-schema-validity",
+          "score": 1,
+          "passed": true
+        },
+        {
+          "id": "cumulative-layout-shift",
+          "score": 1,
+          "passed": true
+        },
+        {
+          "id": "llms-txt",
+          "score": 1,
+          "passed": true
+        },
+        {
+          "id": "ard-schema",
+          "score": 1,
+          "passed": true
+        }
+      ],
+      "readingBudget": {
+        "text": {
+          "share": 95,
+          "measured": 8000
+        },
+        "markdown": {
+          "share": 95,
+          "measured": 8000
+        }
+      },
+      "lighthouseLastmod": "2026-08-22T00:00:00.000Z"
+    },
+    {
+      "url": "https://www.mattpyle.com/argus/",
+      "scores": {
+        "performance": 100,
+        "accessibility": 100,
+        "best-practices": 100,
+        "seo": 100,
+        "agentic-browsing": 100
+      },
+      "axeViolations": 0,
+      "agenticChecks": [
+        {
+          "id": "agent-accessibility-tree",
+          "score": 1,
+          "passed": true
+        },
+        {
+          "id": "webmcp-schema-validity",
+          "score": 1,
+          "passed": true
+        },
+        {
+          "id": "cumulative-layout-shift",
+          "score": 1,
+          "passed": true
+        },
+        {
+          "id": "llms-txt",
+          "score": 1,
+          "passed": true
+        },
+        {
+          "id": "ard-schema",
+          "score": 1,
+          "passed": true
+        }
+      ],
+      "readingBudget": {
+        "text": {
+          "share": 66,
+          "measured": 2775
+        },
+        "markdown": {
+          "share": 85,
+          "measured": 2222
+        }
+      },
+      "lighthouseLastmod": "2026-12-19T00:00:00.000Z"
+    },
+    {
+      "url": "https://www.mattpyle.com/audit/",
+      "scores": {
+        "performance": 100,
+        "accessibility": 100,
+        "best-practices": 100,
+        "seo": 100,
+        "agentic-browsing": 100
+      },
+      "axeViolations": 0,
+      "agenticChecks": [
+        {
+          "id": "agent-accessibility-tree",
+          "score": 1,
+          "passed": true
+        },
+        {
+          "id": "webmcp-form-coverage",
+          "score": 1,
+          "passed": true
+        },
+        {
+          "id": "webmcp-schema-validity",
+          "score": 1,
+          "passed": true
+        },
+        {
+          "id": "cumulative-layout-shift",
+          "score": 1,
+          "passed": true
+        },
+        {
+          "id": "llms-txt",
+          "score": 1,
+          "passed": true
+        },
+        {
+          "id": "ard-schema",
+          "score": 1,
+          "passed": true
+        }
+      ],
+      "readingBudget": {
+        "text": {
+          "share": 76,
+          "measured": 4039
+        },
+        "markdown": {
+          "share": 89,
+          "measured": 3913
+        }
+      },
+      "lighthouseLastmod": "2026-09-06T00:00:00.000Z"
+    },
+    {
+      "url": "https://www.mattpyle.com/changelog/",
+      "scores": {
+        "performance": 100,
+        "accessibility": 100,
+        "best-practices": 100,
+        "seo": 100,
+        "agentic-browsing": 100
+      },
+      "axeViolations": 0,
+      "agenticChecks": [
+        {
+          "id": "agent-accessibility-tree",
+          "score": 1,
+          "passed": true
+        },
+        {
+          "id": "webmcp-schema-validity",
+          "score": 1,
+          "passed": true
+        },
+        {
+          "id": "cumulative-layout-shift",
+          "score": 1,
+          "passed": true
+        },
+        {
+          "id": "llms-txt",
+          "score": 1,
+          "passed": true
+        },
+        {
+          "id": "ard-schema",
+          "score": 1,
+          "passed": true
+        }
+      ],
+      "readingBudget": {
+        "text": {
+          "share": 82,
+          "measured": 5364
+        },
+        "markdown": {
+          "share": 93,
+          "measured": 4779
+        }
+      },
+      "lighthouseLastmod": "2026-10-24T00:00:00.000Z"
+    },
+    {
+      "url": "https://www.mattpyle.com/changelog/activity-agent-identity/",
+      "scores": {
+        "performance": 100,
+        "accessibility": 100,
+        "best-practices": 100,
+        "seo": 100,
+        "agentic-browsing": 100
+      },
+      "axeViolations": 0,
+      "agenticChecks": [
+        {
+          "id": "agent-accessibility-tree",
+          "score": 1,
+          "passed": true
+        },
+        {
+          "id": "webmcp-schema-validity",
+          "score": 1,
+          "passed": true
+        },
+        {
+          "id": "cumulative-layout-shift",
+          "score": 1,
+          "passed": true
+        },
+        {
+          "id": "llms-txt",
+          "score": 1,
+          "passed": true
+        },
+        {
+          "id": "ard-schema",
+          "score": 1,
+          "passed": true
+        }
+      ],
+      "readingBudget": {
+        "text": {
+          "share": 83,
+          "measured": 5500
+        },
+        "markdown": {
+          "share": 88,
+          "measured": 4965
+        }
+      },
+      "lighthouseLastmod": "2026-10-24T00:00:00.000Z"
+    },
+    {
+      "url": "https://www.mattpyle.com/changelog/agent-driven-retro-mode/",
+      "scores": {},
+      "axeViolations": 0,
+      "readingBudget": {
+        "text": {
+          "share": 76,
+          "measured": 3896
+        },
+        "markdown": {
+          "share": 79,
+          "measured": 2833
+        }
+      },
+      "lighthouseSkipped": true,
+      "lighthouseLastmod": "2026-08-02T00:00:00.000Z"
+    },
+    {
+      "url": "https://www.mattpyle.com/changelog/agent-reading-budget/",
+      "scores": {},
+      "axeViolations": 0,
+      "readingBudget": {
+        "text": {
+          "share": 73,
+          "measured": 3542
+        },
+        "markdown": {
+          "share": 77,
+          "measured": 2687
+        }
+      },
+      "lighthouseSkipped": true,
+      "lighthouseLastmod": "2026-10-22T00:00:00.000Z"
+    },
+    {
+      "url": "https://www.mattpyle.com/changelog/agent-signed-guestbook/",
+      "scores": {},
+      "axeViolations": 0,
+      "readingBudget": {
+        "text": {
+          "share": 76,
+          "measured": 3993
+        },
+        "markdown": {
+          "share": 79,
+          "measured": 2840
+        }
+      },
+      "lighthouseSkipped": true,
+      "lighthouseLastmod": "2026-08-03T00:00:00.000Z"
+    },
+    {
+      "url": "https://www.mattpyle.com/changelog/astro-rebuild/",
+      "scores": {},
+      "axeViolations": 0,
+      "readingBudget": {
+        "text": {
+          "share": 62,
+          "measured": 2523
+        },
+        "markdown": {
+          "share": 61,
+          "measured": 1421
+        }
+      },
+      "lighthouseSkipped": true,
+      "lighthouseLastmod": "2026-07-26T00:00:00.000Z"
+    },
+    {
+      "url": "https://www.mattpyle.com/changelog/homepage-activity-from-changelog/",
+      "scores": {},
+      "axeViolations": 0,
+      "readingBudget": {
+        "text": {
+          "share": 60,
+          "measured": 2388
+        },
+        "markdown": {
+          "share": 63,
+          "measured": 1520
+        }
+      },
+      "lighthouseSkipped": true,
+      "lighthouseLastmod": "2026-07-17T00:00:00.000Z"
+    },
+    {
+      "url": "https://www.mattpyle.com/changelog/light-theme/",
+      "scores": {},
+      "axeViolations": 0,
+      "readingBudget": {
+        "text": {
+          "share": 63,
+          "measured": 2559
+        },
+        "markdown": {
+          "share": 58,
+          "measured": 1297
+        }
+      },
+      "lighthouseSkipped": true,
+      "lighthouseLastmod": "2026-08-08T00:00:00.000Z"
+    },
+    {
+      "url": "https://www.mattpyle.com/changelog/markdown-post-variants/",
+      "scores": {},
+      "axeViolations": 0,
+      "readingBudget": {
+        "text": {
+          "share": 70,
+          "measured": 3211
+        },
+        "markdown": {
+          "share": 74,
+          "measured": 2356
+        }
+      },
+      "lighthouseSkipped": true,
+      "lighthouseLastmod": "2026-10-02T00:00:00.000Z"
+    },
+    {
+      "url": "https://www.mattpyle.com/changelog/public-changelog/",
+      "scores": {},
+      "axeViolations": 0,
+      "readingBudget": {
+        "text": {
+          "share": 64,
+          "measured": 2653
+        },
+        "markdown": {
+          "share": 72,
+          "measured": 1705
+        }
+      },
+      "lighthouseSkipped": true,
+      "lighthouseLastmod": "2026-07-17T00:00:00.000Z"
+    },
+    {
+      "url": "https://www.mattpyle.com/changelog/public-scorecard/",
+      "scores": {},
+      "axeViolations": 0,
+      "readingBudget": {
+        "text": {
+          "share": 56,
+          "measured": 2157
+        },
+        "markdown": {
+          "share": 51,
+          "measured": 1262
+        }
+      },
+      "lighthouseSkipped": true,
+      "lighthouseLastmod": "2026-07-17T00:00:00.000Z"
+    },
+    {
+      "url": "https://www.mattpyle.com/changelog/scorecard-run-history/",
+      "scores": {},
+      "axeViolations": 0,
+      "readingBudget": {
+        "text": {
+          "share": 71,
+          "measured": 3249
+        },
+        "markdown": {
+          "share": 74,
+          "measured": 2330
+        }
+      },
+      "lighthouseSkipped": true,
+      "lighthouseLastmod": "2026-09-11T00:00:00.000Z"
+    },
+    {
+      "url": "https://www.mattpyle.com/changelog/self-hosted-fonts/",
+      "scores": {},
+      "axeViolations": 0,
+      "readingBudget": {
+        "text": {
+          "share": 62,
+          "measured": 2491
+        },
+        "markdown": {
+          "share": 64,
+          "measured": 1668
+        }
+      },
+      "lighthouseSkipped": true,
+      "lighthouseLastmod": "2026-07-17T00:00:00.000Z"
+    },
+    {
+      "url": "https://www.mattpyle.com/changelog/site-live/",
+      "scores": {},
+      "axeViolations": 0,
+      "readingBudget": {
+        "text": {
+          "share": 62,
+          "measured": 2528
+        },
+        "markdown": {
+          "share": 64,
+          "measured": 1596
+        }
+      },
+      "lighthouseSkipped": true,
+      "lighthouseLastmod": "2026-07-17T00:00:00.000Z"
+    },
+    {
+      "url": "https://www.mattpyle.com/changelog/webmcp-resource-page/",
+      "scores": {},
+      "axeViolations": 0,
+      "readingBudget": {
+        "text": {
+          "share": 76,
+          "measured": 3984
+        },
+        "markdown": {
+          "share": 80,
+          "measured": 2755
+        }
+      },
+      "lighthouseSkipped": true,
+      "lighthouseLastmod": "2026-08-03T00:00:00.000Z"
+    },
+    {
+      "url": "https://www.mattpyle.com/changelog/webmcp-tools/",
+      "scores": {},
+      "axeViolations": 0,
+      "readingBudget": {
+        "text": {
+          "share": 66,
+          "measured": 2813
+        },
+        "markdown": {
+          "share": 72,
+          "measured": 1879
+        }
+      },
+      "lighthouseSkipped": true,
+      "lighthouseLastmod": "2026-07-17T00:00:00.000Z"
+    },
+    {
+      "url": "https://www.mattpyle.com/fix-log/",
+      "scores": {
+        "performance": 97,
+        "accessibility": 100,
+        "best-practices": 100,
+        "seo": 100,
+        "agentic-browsing": 100
+      },
+      "axeViolations": 0,
+      "agenticChecks": [
+        {
+          "id": "agent-accessibility-tree",
+          "score": 1,
+          "passed": true
+        },
+        {
+          "id": "webmcp-schema-validity",
+          "score": 1,
+          "passed": true
+        },
+        {
+          "id": "cumulative-layout-shift",
+          "score": 1,
+          "passed": true
+        },
+        {
+          "id": "llms-txt",
+          "score": 1,
+          "passed": true
+        },
+        {
+          "id": "ard-schema",
+          "score": 1,
+          "passed": true
+        }
+      ],
+      "readingBudget": {
+        "text": {
+          "share": 95,
+          "measured": 8000
+        },
+        "markdown": {
+          "share": 97,
+          "measured": 8000
+        }
+      },
+      "lighthouseLastmod": "2026-12-09T00:00:00.000Z"
+    },
+    {
+      "url": "https://www.mattpyle.com/fix-log/a-changelog-entry-said-homepage-rows-link-to-entries-but-none-do/",
+      "scores": {
+        "performance": 100,
+        "accessibility": 100,
+        "best-practices": 100,
+        "seo": 100,
+        "agentic-browsing": 100
+      },
+      "axeViolations": 0,
+      "agenticChecks": [
+        {
+          "id": "agent-accessibility-tree",
+          "score": 1,
+          "passed": true
+        },
+        {
+          "id": "webmcp-schema-validity",
+          "score": 1,
+          "passed": true
+        },
+        {
+          "id": "cumulative-layout-shift",
+          "score": 1,
+          "passed": true
+        },
+        {
+          "id": "llms-txt",
+          "score": 1,
+          "passed": true
+        },
+        {
+          "id": "ard-schema",
+          "score": 1,
+          "passed": true
+        }
+      ],
+      "readingBudget": {
+        "text": {
+          "share": 63,
+          "measured": 2541
+        },
+        "markdown": {
+          "share": 79,
+          "measured": 1960
+        }
+      },
+      "lighthouseLastmod": "2026-10-17T00:00:00.000Z"
+    },
+    {
+      "url": "https://www.mattpyle.com/fix-log/a-changelog-entry-writing-slug-md-showed-as-writing-md/",
+      "scores": {},
+      "axeViolations": 0,
+      "readingBudget": {
+        "text": {
+          "share": 65,
+          "measured": 2733
+        },
+        "markdown": {
+          "share": 82,
+          "measured": 2143
+        }
+      },
+      "lighthouseSkipped": true,
+      "lighthouseLastmod": "2026-10-13T00:00:00.000Z"
+    },
+    {
+      "url": "https://www.mattpyle.com/fix-log/a-project-card-on-the-projects-page-linked-to-the-page-itself/",
+      "scores": {},
+      "axeViolations": 0,
+      "readingBudget": {
+        "text": {
+          "share": 62,
+          "measured": 2506
+        },
+        "markdown": {
+          "share": 79,
+          "measured": 1924
+        }
+      },
+      "lighthouseSkipped": true,
+      "lighthouseLastmod": "2026-10-14T00:00:00.000Z"
+    },
+    {
+      "url": "https://www.mattpyle.com/fix-log/abouts-experiment-list-left-out-the-a2a-agent-and-mcp-server/",
+      "scores": {},
+      "axeViolations": 0,
+      "readingBudget": {
+        "text": {
+          "share": 70,
+          "measured": 3169
+        },
+        "markdown": {
+          "share": 84,
+          "measured": 2597
+        }
+      },
+      "lighthouseSkipped": true,
+      "lighthouseLastmod": "2026-11-20T00:00:00.000Z"
+    },
+    {
+      "url": "https://www.mattpyle.com/fix-log/activitys-markdown-said-the-sites-own-auditor-went-uncounted/",
+      "scores": {},
+      "axeViolations": 0,
+      "readingBudget": {
+        "text": {
+          "share": 70,
+          "measured": 3143
+        },
+        "markdown": {
+          "share": 84,
+          "measured": 2583
+        }
+      },
+      "lighthouseSkipped": true,
+      "lighthouseLastmod": "2026-11-14T00:00:00.000Z"
+    },
+    {
+      "url": "https://www.mattpyle.com/fix-log/agents-md-and-the-mcp-document-left-out-the-2025-11-25-revision/",
+      "scores": {},
+      "axeViolations": 0,
+      "readingBudget": {
+        "text": {
+          "share": 62,
+          "measured": 2492
+        },
+        "markdown": {
+          "share": 78,
+          "measured": 1925
+        }
+      },
+      "lighthouseSkipped": true,
+      "lighthouseLastmod": "2026-10-29T00:00:00.000Z"
+    },
+    {
+      "url": "https://www.mattpyle.com/fix-log/agents-md-named-only-github-and-linkedin-as-ways-to-reach-matt/",
+      "scores": {},
+      "axeViolations": 0,
+      "readingBudget": {
+        "text": {
+          "share": 63,
+          "measured": 2540
+        },
+        "markdown": {
+          "share": 78,
+          "measured": 1983
+        }
+      },
+      "lighthouseSkipped": true,
+      "lighthouseLastmod": "2026-11-11T00:00:00.000Z"
+    },
+    {
+      "url": "https://www.mattpyle.com/fix-log/agents-md-taught-agents-a-webmcp-call-that-now-fails/",
+      "scores": {},
+      "axeViolations": 0,
+      "readingBudget": {
+        "text": {
+          "share": 67,
+          "measured": 2850
+        },
+        "markdown": {
+          "share": 82,
+          "measured": 2279
+        }
+      },
+      "lighthouseSkipped": true,
+      "lighthouseLastmod": "2026-11-02T00:00:00.000Z"
+    },
+    {
+      "url": "https://www.mattpyle.com/fix-log/alt-text-on-the-webmcp-posts-hero-began-with-hero-image/",
+      "scores": {},
+      "axeViolations": 0,
+      "readingBudget": {
+        "text": {
+          "share": 72,
+          "measured": 3417
+        },
+        "markdown": {
+          "share": 86,
+          "measured": 2844
+        }
+      },
+      "lighthouseSkipped": true,
+      "lighthouseLastmod": "2026-12-09T00:00:00.000Z"
+    },
+    {
+      "url": "https://www.mattpyle.com/fix-log/asked-how-to-reach-matt-the-sites-a2a-agent-left-out-bluesky/",
+      "scores": {},
+      "axeViolations": 0,
+      "readingBudget": {
+        "text": {
+          "share": 63,
+          "measured": 2602
+        },
+        "markdown": {
+          "share": 80,
+          "measured": 2008
+        }
+      },
+      "lighthouseSkipped": true,
+      "lighthouseLastmod": "2026-11-11T00:00:00.000Z"
+    },
+    {
+      "url": "https://www.mattpyle.com/fix-log/audit-reports-counted-the-content-share-figure-as-a-passed-check/",
+      "scores": {},
+      "axeViolations": 0,
+      "readingBudget": {
+        "text": {
+          "share": 68,
+          "measured": 2957
+        },
+        "markdown": {
+          "share": 82,
+          "measured": 2401
+        }
+      },
+      "lighthouseSkipped": true,
+      "lighthouseLastmod": "2026-11-25T00:00:00.000Z"
+    },
+    {
+      "url": "https://www.mattpyle.com/fix-log/build-notes-in-the-readme-listed-five-of-ten-guard-scripts/",
+      "scores": {},
+      "axeViolations": 0,
+      "readingBudget": {
+        "text": {
+          "share": 71,
+          "measured": 3260
+        },
+        "markdown": {
+          "share": 84,
+          "measured": 2714
+        }
+      },
+      "lighthouseSkipped": true,
+      "lighthouseLastmod": "2026-12-03T00:00:00.000Z"
+    },
+    {
+      "url": "https://www.mattpyle.com/fix-log/changelog-entries-hid-the-date-they-were-last-revised/",
+      "scores": {},
+      "axeViolations": 0,
+      "readingBudget": {
+        "text": {
+          "share": 62,
+          "measured": 2509
+        },
+        "markdown": {
+          "share": 80,
+          "measured": 1910
+        }
+      },
+      "lighthouseSkipped": true,
+      "lighthouseLastmod": "2026-10-31T00:00:00.000Z"
+    },
+    {
+      "url": "https://www.mattpyle.com/fix-log/changelog-entries-never-said-who-wrote-them-on-the-page/",
+      "scores": {},
+      "axeViolations": 0,
+      "readingBudget": {
+        "text": {
+          "share": 61,
+          "measured": 2454
+        },
+        "markdown": {
+          "share": 78,
+          "measured": 1871
+        }
+      },
+      "lighthouseSkipped": true,
+      "lighthouseLastmod": "2026-11-06T00:00:00.000Z"
+    },
+    {
+      "url": "https://www.mattpyle.com/fix-log/docs-for-the-audit-tool-said-it-ignored-any-path-in-a-url/",
+      "scores": {},
+      "axeViolations": 0,
+      "readingBudget": {
+        "text": {
+          "share": 68,
+          "measured": 3008
+        },
+        "markdown": {
+          "share": 84,
+          "measured": 2445
+        }
+      },
+      "lighthouseSkipped": true,
+      "lighthouseLastmod": "2026-11-25T00:00:00.000Z"
+    },
+    {
+      "url": "https://www.mattpyle.com/fix-log/eighty-markdown-copies-of-pages-linked-back-to-themselves/",
+      "scores": {},
+      "axeViolations": 0,
+      "readingBudget": {
+        "text": {
+          "share": 67,
+          "measured": 2899
+        },
+        "markdown": {
+          "share": 83,
+          "measured": 2308
+        }
+      },
+      "lighthouseSkipped": true,
+      "lighthouseLastmod": "2026-11-27T00:00:00.000Z"
+    },
+    {
+      "url": "https://www.mattpyle.com/fix-log/every-pages-llms-txt-link-claimed-a-type-the-server-did-not-send/",
+      "scores": {},
+      "axeViolations": 0,
+      "readingBudget": {
+        "text": {
+          "share": 71,
+          "measured": 3242
+        },
+        "markdown": {
+          "share": 83,
+          "measured": 2722
+        }
+      },
+      "lighthouseSkipped": true,
+      "lighthouseLastmod": "2026-11-21T00:00:00.000Z"
+    },
+    {
+      "url": "https://www.mattpyle.com/fix-log/feed-readers-west-of-utc-showed-posts-a-day-early/",
+      "scores": {},
+      "axeViolations": 0,
+      "readingBudget": {
+        "text": {
+          "share": 63,
+          "measured": 2548
+        },
+        "markdown": {
+          "share": 80,
+          "measured": 1950
+        }
+      },
+      "lighthouseSkipped": true,
+      "lighthouseLastmod": "2026-11-02T00:00:00.000Z"
+    },
+    {
+      "url": "https://www.mattpyle.com/fix-log/fix-log-and-audit-were-missing-from-the-agents-md-page-map/",
+      "scores": {},
+      "axeViolations": 0,
+      "readingBudget": {
+        "text": {
+          "share": 64,
+          "measured": 2668
+        },
+        "markdown": {
+          "share": 81,
+          "measured": 2115
+        }
+      },
+      "lighthouseSkipped": true,
+      "lighthouseLastmod": "2026-11-14T00:00:00.000Z"
+    },
+    {
+      "url": "https://www.mattpyle.com/fix-log/four-tool-input-tables-on-webmcp-were-silent-tab-stops/",
+      "scores": {},
+      "axeViolations": 0,
+      "readingBudget": {
+        "text": {
+          "share": 62,
+          "measured": 2507
+        },
+        "markdown": {
+          "share": 81,
+          "measured": 1896
+        }
+      },
+      "lighthouseSkipped": true,
+      "lighthouseLastmod": "2026-10-30T00:00:00.000Z"
+    },
+    {
+      "url": "https://www.mattpyle.com/fix-log/hello-worlds-search-description-called-it-the-first-post/",
+      "scores": {},
+      "axeViolations": 0,
+      "readingBudget": {
+        "text": {
+          "share": 69,
+          "measured": 3034
+        },
+        "markdown": {
+          "share": 83,
+          "measured": 2473
+        }
+      },
+      "lighthouseSkipped": true,
+      "lighthouseLastmod": "2026-11-21T00:00:00.000Z"
+    },
+    {
+      "url": "https://www.mattpyle.com/fix-log/keyboard-focus-slid-under-the-sticky-header-on-the-webmcp-post/",
+      "scores": {},
+      "axeViolations": 0,
+      "readingBudget": {
+        "text": {
+          "share": 62,
+          "measured": 2532
+        },
+        "markdown": {
+          "share": 79,
+          "measured": 1958
+        }
+      },
+      "lighthouseSkipped": true,
+      "lighthouseLastmod": "2026-10-22T00:00:00.000Z"
+    },
+    {
+      "url": "https://www.mattpyle.com/fix-log/leaving-retro-mode-with-the-banner-button-dropped-keyboard-focus/",
+      "scores": {},
+      "axeViolations": 0,
+      "readingBudget": {
+        "text": {
+          "share": 64,
+          "measured": 2649
+        },
+        "markdown": {
+          "share": 79,
+          "measured": 2090
+        }
+      },
+      "lighthouseSkipped": true,
+      "lighthouseLastmod": "2026-10-29T00:00:00.000Z"
+    },
+    {
+      "url": "https://www.mattpyle.com/fix-log/llms-full-txt-was-described-three-ways-none-naming-the-fix-log/",
+      "scores": {},
+      "axeViolations": 0,
+      "readingBudget": {
+        "text": {
+          "share": 69,
+          "measured": 3077
+        },
+        "markdown": {
+          "share": 84,
+          "measured": 2489
+        }
+      },
+      "lighthouseSkipped": true,
+      "lighthouseLastmod": "2026-12-09T00:00:00.000Z"
+    },
+    {
+      "url": "https://www.mattpyle.com/fix-log/llms-txt-listed-no-rss-feed-for-following-the-site/",
+      "scores": {},
+      "axeViolations": 0,
+      "readingBudget": {
+        "text": {
+          "share": 62,
+          "measured": 2489
+        },
+        "markdown": {
+          "share": 80,
+          "measured": 1891
+        }
+      },
+      "lighthouseSkipped": true,
+      "lighthouseLastmod": "2026-11-10T00:00:00.000Z"
+    },
+    {
+      "url": "https://www.mattpyle.com/fix-log/markdown-pages-repeated-a-screen-reader-hint-inside-link-text/",
+      "scores": {},
+      "axeViolations": 0,
+      "readingBudget": {
+        "text": {
+          "share": 64,
+          "measured": 2637
+        },
+        "markdown": {
+          "share": 80,
+          "measured": 2053
+        }
+      },
+      "lighthouseSkipped": true,
+      "lighthouseLastmod": "2026-10-12T00:00:00.000Z"
+    },
+    {
+      "url": "https://www.mattpyle.com/fix-log/matts-employer-in-the-page-data-had-no-web-address/",
+      "scores": {},
+      "axeViolations": 0,
+      "readingBudget": {
+        "text": {
+          "share": 61,
+          "measured": 2409
+        },
+        "markdown": {
+          "share": 78,
+          "measured": 1823
+        }
+      },
+      "lighthouseSkipped": true,
+      "lighthouseLastmod": "2026-11-06T00:00:00.000Z"
+    },
+    {
+      "url": "https://www.mattpyle.com/fix-log/not-a-professional-engineer-appeared-twice-on-the-about-page/",
+      "scores": {},
+      "axeViolations": 0,
+      "readingBudget": {
+        "text": {
+          "share": 66,
+          "measured": 2767
+        },
+        "markdown": {
+          "share": 81,
+          "measured": 2205
+        }
+      },
+      "lighthouseSkipped": true,
+      "lighthouseLastmod": "2026-11-20T00:00:00.000Z"
+    },
+    {
+      "url": "https://www.mattpyle.com/fix-log/on-a-phone-a-posts-first-sentence-sat-two-screens-down/",
+      "scores": {},
+      "axeViolations": 0,
+      "readingBudget": {
+        "text": {
+          "share": 69,
+          "measured": 3084
+        },
+        "markdown": {
+          "share": 84,
+          "measured": 2496
+        }
+      },
+      "lighthouseSkipped": true,
+      "lighthouseLastmod": "2026-11-06T00:00:00.000Z"
+    },
+    {
+      "url": "https://www.mattpyle.com/fix-log/on-phones-the-about-page-put-matts-photo-and-job-title-last/",
+      "scores": {},
+      "axeViolations": 0,
+      "readingBudget": {
+        "text": {
+          "share": 64,
+          "measured": 2619
+        },
+        "markdown": {
+          "share": 80,
+          "measured": 2037
+        }
+      },
+      "lighthouseSkipped": true,
+      "lighthouseLastmod": "2026-11-02T00:00:00.000Z"
+    },
+    {
+      "url": "https://www.mattpyle.com/fix-log/on-phones-the-headers-more-menu-stayed-open-over-the-page/",
+      "scores": {},
+      "axeViolations": 0,
+      "readingBudget": {
+        "text": {
+          "share": 64,
+          "measured": 2650
+        },
+        "markdown": {
+          "share": 81,
+          "measured": 2059
+        }
+      },
+      "lighthouseSkipped": true,
+      "lighthouseLastmod": "2026-10-16T00:00:00.000Z"
+    },
+    {
+      "url": "https://www.mattpyle.com/fix-log/posts-and-changelog-entries-sent-no-markdown-link-header/",
+      "scores": {},
+      "axeViolations": 0,
+      "readingBudget": {
+        "text": {
+          "share": 65,
+          "measured": 2728
+        },
+        "markdown": {
+          "share": 81,
+          "measured": 2137
+        }
+      },
+      "lighthouseSkipped": true,
+      "lighthouseLastmod": "2026-10-16T00:00:00.000Z"
+    },
+    {
+      "url": "https://www.mattpyle.com/fix-log/retro-mode-tables-on-steward-drew-their-text-against-the-frame/",
+      "scores": {},
+      "axeViolations": 0,
+      "readingBudget": {
+        "text": {
+          "share": 64,
+          "measured": 2653
+        },
+        "markdown": {
+          "share": 80,
+          "measured": 2078
+        }
+      },
+      "lighthouseSkipped": true,
+      "lighthouseLastmod": "2026-10-13T00:00:00.000Z"
+    },
+    {
+      "url": "https://www.mattpyle.com/fix-log/screen-readers-spoke-the-slash-in-every-nav-link/",
+      "scores": {},
+      "axeViolations": 0,
+      "readingBudget": {
+        "text": {
+          "share": 63,
+          "measured": 2547
+        },
+        "markdown": {
+          "share": 80,
+          "measured": 1966
+        }
+      },
+      "lighthouseSkipped": true,
+      "lighthouseLastmod": "2026-11-10T00:00:00.000Z"
+    },
+    {
+      "url": "https://www.mattpyle.com/fix-log/steward-audit-reports-said-every-check-passed-when-some-errored/",
+      "scores": {},
+      "axeViolations": 0,
+      "readingBudget": {
+        "text": {
+          "share": 71,
+          "measured": 3319
+        },
+        "markdown": {
+          "share": 84,
+          "measured": 2793
+        }
+      },
+      "lighthouseSkipped": true,
+      "lighthouseLastmod": "2026-12-03T00:00:00.000Z"
+    },
+    {
+      "url": "https://www.mattpyle.com/fix-log/stewards-docs-called-get-audit-free-though-reads-were-capped/",
+      "scores": {},
+      "axeViolations": 0,
+      "readingBudget": {
+        "text": {
+          "share": 71,
+          "measured": 3264
+        },
+        "markdown": {
+          "share": 84,
+          "measured": 2715
+        }
+      },
+      "lighthouseSkipped": true,
+      "lighthouseLastmod": "2026-11-23T00:00:00.000Z"
+    },
+    {
+      "url": "https://www.mattpyle.com/fix-log/structured-data-on-the-steward-page-gave-a-stale-change-date/",
+      "scores": {},
+      "axeViolations": 0,
+      "readingBudget": {
+        "text": {
+          "share": 68,
+          "measured": 2949
+        },
+        "markdown": {
+          "share": 83,
+          "measured": 2377
+        }
+      },
+      "lighthouseSkipped": true,
+      "lighthouseLastmod": "2026-12-08T00:00:00.000Z"
+    },
+    {
+      "url": "https://www.mattpyle.com/fix-log/ten-changelog-entries-markdown-left-out-their-updated-date/",
+      "scores": {},
+      "axeViolations": 0,
+      "readingBudget": {
+        "text": {
+          "share": 72,
+          "measured": 3342
+        },
+        "markdown": {
+          "share": 86,
+          "measured": 2758
+        }
+      },
+      "lighthouseSkipped": true,
+      "lighthouseLastmod": "2026-12-09T00:00:00.000Z"
+    },
+    {
+      "url": "https://www.mattpyle.com/fix-log/the-17-nov-scorecard-run-scored-a-webmcp-outage-as-a-pass/",
+      "scores": {},
+      "axeViolations": 0,
+      "readingBudget": {
+        "text": {
+          "share": 72,
+          "measured": 3347
+        },
+        "markdown": {
+          "share": 85,
+          "measured": 2787
+        }
+      },
+      "lighthouseSkipped": true,
+      "lighthouseLastmod": "2026-11-20T00:00:00.000Z"
+    },
+    {
+      "url": "https://www.mattpyle.com/fix-log/the-404-page-promised-moved-pages-that-the-changelog-never-lists/",
+      "scores": {},
+      "axeViolations": 0,
+      "readingBudget": {
+        "text": {
+          "share": 63,
+          "measured": 2596
+        },
+        "markdown": {
+          "share": 79,
+          "measured": 2027
+        }
+      },
+      "lighthouseSkipped": true,
+      "lighthouseLastmod": "2026-10-30T00:00:00.000Z"
+    },
+    {
+      "url": "https://www.mattpyle.com/fix-log/the-a2a-endpoints-own-description-left-out-canceltask/",
+      "scores": {},
+      "axeViolations": 0,
+      "readingBudget": {
+        "text": {
+          "share": 68,
+          "measured": 2984
+        },
+        "markdown": {
+          "share": 83,
+          "measured": 2417
+        }
+      },
+      "lighthouseSkipped": true,
+      "lighthouseLastmod": "2026-11-14T00:00:00.000Z"
+    },
+    {
+      "url": "https://www.mattpyle.com/fix-log/the-about-page-said-the-code-is-public-without-linking-to-it/",
+      "scores": {},
+      "axeViolations": 0,
+      "readingBudget": {
+        "text": {
+          "share": 62,
+          "measured": 2473
+        },
+        "markdown": {
+          "share": 79,
+          "measured": 1883
+        }
+      },
+      "lighthouseSkipped": true,
+      "lighthouseLastmod": "2026-11-06T00:00:00.000Z"
+    },
+    {
+      "url": "https://www.mattpyle.com/fix-log/the-about-page-was-not-marked-as-matts-profile-page/",
+      "scores": {},
+      "axeViolations": 0,
+      "readingBudget": {
+        "text": {
+          "share": 61,
+          "measured": 2452
+        },
+        "markdown": {
+          "share": 79,
+          "measured": 1865
+        }
+      },
+      "lighthouseSkipped": true,
+      "lighthouseLastmod": "2026-11-10T00:00:00.000Z"
+    },
+    {
+      "url": "https://www.mattpyle.com/fix-log/the-about-pages-markdown-ended-on-a-label-with-no-value/",
+      "scores": {},
+      "axeViolations": 0,
+      "readingBudget": {
+        "text": {
+          "share": 66,
+          "measured": 2804
+        },
+        "markdown": {
+          "share": 83,
+          "measured": 2203
+        }
+      },
+      "lighthouseSkipped": true,
+      "lighthouseLastmod": "2026-12-09T00:00:00.000Z"
+    },
+    {
+      "url": "https://www.mattpyle.com/fix-log/the-accessibility-post-described-two-filter-widgets-that-were-gone/",
+      "scores": {},
+      "axeViolations": 0,
+      "readingBudget": {
+        "text": {
+          "share": 63,
+          "measured": 2550
+        },
+        "markdown": {
+          "share": 78,
+          "measured": 1981
+        }
+      },
+      "lighthouseSkipped": true,
+      "lighthouseLastmod": "2026-10-30T00:00:00.000Z"
+    },
+    {
+      "url": "https://www.mattpyle.com/fix-log/the-activity-client-table-cut-rows-by-a-count-it-did-not-show/",
+      "scores": {},
+      "axeViolations": 0,
+      "readingBudget": {
+        "text": {
+          "share": 64,
+          "measured": 2644
+        },
+        "markdown": {
+          "share": 81,
+          "measured": 2045
+        }
+      },
+      "lighthouseSkipped": true,
+      "lighthouseLastmod": "2026-10-22T00:00:00.000Z"
+    },
+    {
+      "url": "https://www.mattpyle.com/fix-log/the-activity-page-counted-the-sites-own-auditor-as-agent-traffic/",
+      "scores": {},
+      "axeViolations": 0,
+      "readingBudget": {
+        "text": {
+          "share": 61,
+          "measured": 2469
+        },
+        "markdown": {
+          "share": 78,
+          "measured": 1899
+        }
+      },
+      "lighthouseSkipped": true,
+      "lighthouseLastmod": "2026-10-29T00:00:00.000Z"
+    },
+    {
+      "url": "https://www.mattpyle.com/fix-log/the-activity-pages-bot-or-agent-column-was-silent-to-screen-readers/",
+      "scores": {},
+      "axeViolations": 0,
+      "readingBudget": {
+        "text": {
+          "share": 64,
+          "measured": 2649
+        },
+        "markdown": {
+          "share": 78,
+          "measured": 2108
+        }
+      },
+      "lighthouseSkipped": true,
+      "lighthouseLastmod": "2026-10-22T00:00:00.000Z"
+    },
+    {
+      "url": "https://www.mattpyle.com/fix-log/the-agent-docs-said-a2a-replies-always-use-the-1-0-shape/",
+      "scores": {},
+      "axeViolations": 0,
+      "readingBudget": {
+        "text": {
+          "share": 64,
+          "measured": 2664
+        },
+        "markdown": {
+          "share": 81,
+          "measured": 2077
+        }
+      },
+      "lighthouseSkipped": true,
+      "lighthouseLastmod": "2026-10-22T00:00:00.000Z"
+    },
+    {
+      "url": "https://www.mattpyle.com/fix-log/the-agent-index-said-the-homepage-holds-a-bio-which-it-lacks/",
+      "scores": {},
+      "axeViolations": 0,
+      "readingBudget": {
+        "text": {
+          "share": 64,
+          "measured": 2630
+        },
+        "markdown": {
+          "share": 80,
+          "measured": 2047
+        }
+      },
+      "lighthouseSkipped": true,
+      "lighthouseLastmod": "2026-11-10T00:00:00.000Z"
+    },
+    {
+      "url": "https://www.mattpyle.com/fix-log/the-agents-md-a2a-notes-said-a-method-error-named-only-one-method/",
+      "scores": {},
+      "axeViolations": 0,
+      "readingBudget": {
+        "text": {
+          "share": 67,
+          "measured": 2849
+        },
+        "markdown": {
+          "share": 81,
+          "measured": 2321
+        }
+      },
+      "lighthouseSkipped": true,
+      "lighthouseLastmod": "2026-11-14T00:00:00.000Z"
+    },
+    {
+      "url": "https://www.mattpyle.com/fix-log/the-agents-md-page-map-said-the-homepage-holds-a-bio/",
+      "scores": {},
+      "axeViolations": 0,
+      "readingBudget": {
+        "text": {
+          "share": 68,
+          "measured": 2940
+        },
+        "markdown": {
+          "share": 83,
+          "measured": 2392
+        }
+      },
+      "lighthouseSkipped": true,
+      "lighthouseLastmod": "2026-12-06T00:00:00.000Z"
+    },
+    {
+      "url": "https://www.mattpyle.com/fix-log/the-audit-check-list-showed-stray-backticks-around-two-terms/",
+      "scores": {},
+      "axeViolations": 0,
+      "readingBudget": {
+        "text": {
+          "share": 67,
+          "measured": 2922
+        },
+        "markdown": {
+          "share": 82,
+          "measured": 2370
+        }
+      },
+      "lighthouseSkipped": true,
+      "lighthouseLastmod": "2026-10-12T00:00:00.000Z"
+    },
+    {
+      "url": "https://www.mattpyle.com/fix-log/the-audit-form-did-not-mark-a-refused-address-as-invalid/",
+      "scores": {},
+      "axeViolations": 0,
+      "readingBudget": {
+        "text": {
+          "share": 62,
+          "measured": 2533
+        },
+        "markdown": {
+          "share": 80,
+          "measured": 1945
+        }
+      },
+      "lighthouseSkipped": true,
+      "lighthouseLastmod": "2026-10-31T00:00:00.000Z"
+    },
+    {
+      "url": "https://www.mattpyle.com/fix-log/the-audit-headline-counted-checks-that-did-not-apply/",
+      "scores": {},
+      "axeViolations": 0,
+      "readingBudget": {
+        "text": {
+          "share": 67,
+          "measured": 2877
+        },
+        "markdown": {
+          "share": 83,
+          "measured": 2284
+        }
+      },
+      "lighthouseSkipped": true,
+      "lighthouseLastmod": "2026-12-05T00:00:00.000Z"
+    },
+    {
+      "url": "https://www.mattpyle.com/fix-log/the-audit-measured-the-first-callers-page-for-everyone/",
+      "scores": {},
+      "axeViolations": 0,
+      "readingBudget": {
+        "text": {
+          "share": 67,
+          "measured": 2864
+        },
+        "markdown": {
+          "share": 82,
+          "measured": 2283
+        }
+      },
+      "lighthouseSkipped": true,
+      "lighthouseLastmod": "2026-10-23T00:00:00.000Z"
+    },
+    {
+      "url": "https://www.mattpyle.com/fix-log/the-audit-page-head-had-no-link-to-its-markdown-version/",
+      "scores": {},
+      "axeViolations": 0,
+      "readingBudget": {
+        "text": {
+          "share": 63,
+          "measured": 2547
+        },
+        "markdown": {
+          "share": 80,
+          "measured": 1956
+        }
+      },
+      "lighthouseSkipped": true,
+      "lighthouseLastmod": "2026-10-12T00:00:00.000Z"
+    },
+    {
+      "url": "https://www.mattpyle.com/fix-log/the-audit-pages-markdown-held-its-fact-table-as-raw-html/",
+      "scores": {},
+      "axeViolations": 0,
+      "readingBudget": {
+        "text": {
+          "share": 67,
+          "measured": 2874
+        },
+        "markdown": {
+          "share": 82,
+          "measured": 2295
+        }
+      },
+      "lighthouseSkipped": true,
+      "lighthouseLastmod": "2026-10-12T00:00:00.000Z"
+    },
+    {
+      "url": "https://www.mattpyle.com/fix-log/the-audit-report-page-had-the-same-title-as-the-empty-form/",
+      "scores": {},
+      "axeViolations": 0,
+      "readingBudget": {
+        "text": {
+          "share": 62,
+          "measured": 2500
+        },
+        "markdown": {
+          "share": 78,
+          "measured": 1928
+        }
+      },
+      "lighthouseSkipped": true,
+      "lighthouseLastmod": "2026-11-06T00:00:00.000Z"
+    },
+    {
+      "url": "https://www.mattpyle.com/fix-log/the-audits-bad-address-error-asked-for-a-scheme-it-did-not-need/",
+      "scores": {},
+      "axeViolations": 0,
+      "readingBudget": {
+        "text": {
+          "share": 63,
+          "measured": 2591
+        },
+        "markdown": {
+          "share": 79,
+          "measured": 2019
+        }
+      },
+      "lighthouseSkipped": true,
+      "lighthouseLastmod": "2026-10-30T00:00:00.000Z"
+    },
+    {
+      "url": "https://www.mattpyle.com/fix-log/the-changelog-feed-carried-no-entry-types-to-filter-on/",
+      "scores": {},
+      "axeViolations": 0,
+      "readingBudget": {
+        "text": {
+          "share": 60,
+          "measured": 2363
+        },
+        "markdown": {
+          "share": 78,
+          "measured": 1767
+        }
+      },
+      "lighthouseSkipped": true,
+      "lighthouseLastmod": "2026-11-10T00:00:00.000Z"
+    },
+    {
+      "url": "https://www.mattpyle.com/fix-log/the-changelog-feeds-website-link-opened-the-homepage-not-the-changelog/",
+      "scores": {},
+      "axeViolations": 0,
+      "readingBudget": {
+        "text": {
+          "share": 62,
+          "measured": 2522
+        },
+        "markdown": {
+          "share": 77,
+          "measured": 1966
+        }
+      },
+      "lighthouseSkipped": true,
+      "lighthouseLastmod": "2026-10-12T00:00:00.000Z"
+    },
+    {
+      "url": "https://www.mattpyle.com/fix-log/the-discovery-documents-said-nothing-is-stored-but-reports-were-kept/",
+      "scores": {},
+      "axeViolations": 0,
+      "readingBudget": {
+        "text": {
+          "share": 69,
+          "measured": 3069
+        },
+        "markdown": {
+          "share": 82,
+          "measured": 2518
+        }
+      },
+      "lighthouseSkipped": true,
+      "lighthouseLastmod": "2026-10-29T00:00:00.000Z"
+    },
+    {
+      "url": "https://www.mattpyle.com/fix-log/the-end-of-post-link-said-next-but-led-to-an-older-post/",
+      "scores": {},
+      "axeViolations": 0,
+      "readingBudget": {
+        "text": {
+          "share": 61,
+          "measured": 2447
+        },
+        "markdown": {
+          "share": 79,
+          "measured": 1857
+        }
+      },
+      "lighthouseSkipped": true,
+      "lighthouseLastmod": "2026-10-29T00:00:00.000Z"
+    },
+    {
+      "url": "https://www.mattpyle.com/fix-log/the-feed-and-llms-files-retyped-the-site-description/",
+      "scores": {},
+      "axeViolations": 0,
+      "readingBudget": {
+        "text": {
+          "share": 74,
+          "measured": 3699
+        },
+        "markdown": {
+          "share": 88,
+          "measured": 3133
+        }
+      },
+      "lighthouseSkipped": true,
+      "lighthouseLastmod": "2026-12-09T00:00:00.000Z"
+    },
+    {
+      "url": "https://www.mattpyle.com/fix-log/the-five-experiment-pages-all-shared-the-generic-site-card/",
+      "scores": {},
+      "axeViolations": 0,
+      "readingBudget": {
+        "text": {
+          "share": 63,
+          "measured": 2575
+        },
+        "markdown": {
+          "share": 79,
+          "measured": 2020
+        }
+      },
+      "lighthouseSkipped": true,
+      "lighthouseLastmod": "2026-11-06T00:00:00.000Z"
+    },
+    {
+      "url": "https://www.mattpyle.com/fix-log/the-fix-log-index-head-did-not-point-to-its-markdown-version/",
+      "scores": {},
+      "axeViolations": 0,
+      "readingBudget": {
+        "text": {
+          "share": 64,
+          "measured": 2628
+        },
+        "markdown": {
+          "share": 80,
+          "measured": 2070
+        }
+      },
+      "lighthouseSkipped": true,
+      "lighthouseLastmod": "2026-11-14T00:00:00.000Z"
+    },
+    {
+      "url": "https://www.mattpyle.com/fix-log/the-footer-navigation-was-labelled-social-links-for-seven-controls/",
+      "scores": {},
+      "axeViolations": 0,
+      "readingBudget": {
+        "text": {
+          "share": 62,
+          "measured": 2482
+        },
+        "markdown": {
+          "share": 77,
+          "measured": 1928
+        }
+      },
+      "lighthouseSkipped": true,
+      "lighthouseLastmod": "2026-10-12T00:00:00.000Z"
+    },
+    {
+      "url": "https://www.mattpyle.com/fix-log/the-full-content-export-dropped-updated-dates-from-13-pages/",
+      "scores": {},
+      "axeViolations": 0,
+      "readingBudget": {
+        "text": {
+          "share": 74,
+          "measured": 3727
+        },
+        "markdown": {
+          "share": 87,
+          "measured": 3170
+        }
+      },
+      "lighthouseSkipped": true,
+      "lighthouseLastmod": "2026-12-09T00:00:00.000Z"
+    },
+    {
+      "url": "https://www.mattpyle.com/fix-log/the-header-marked-the-writing-link-as-the-current-page-on-posts/",
+      "scores": {},
+      "axeViolations": 0,
+      "readingBudget": {
+        "text": {
+          "share": 69,
+          "measured": 3049
+        },
+        "markdown": {
+          "share": 82,
+          "measured": 2542
+        }
+      },
+      "lighthouseSkipped": true,
+      "lighthouseLastmod": "2026-11-20T00:00:00.000Z"
+    },
+    {
+      "url": "https://www.mattpyle.com/fix-log/the-hello-world-post-said-two-public-files-were-private/",
+      "scores": {},
+      "axeViolations": 0,
+      "readingBudget": {
+        "text": {
+          "share": 67,
+          "measured": 2921
+        },
+        "markdown": {
+          "share": 83,
+          "measured": 2349
+        }
+      },
+      "lighthouseSkipped": true,
+      "lighthouseLastmod": "2026-11-02T00:00:00.000Z"
+    },
+    {
+      "url": "https://www.mattpyle.com/fix-log/the-llms-full-txt-export-ranked-post-sections-above-post-titles/",
+      "scores": {},
+      "axeViolations": 0,
+      "readingBudget": {
+        "text": {
+          "share": 65,
+          "measured": 2727
+        },
+        "markdown": {
+          "share": 80,
+          "measured": 2166
+        }
+      },
+      "lighthouseSkipped": true,
+      "lighthouseLastmod": "2026-10-13T00:00:00.000Z"
+    },
+    {
+      "url": "https://www.mattpyle.com/fix-log/the-markdown-check-list-ran-each-name-text-and-weight-together/",
+      "scores": {},
+      "axeViolations": 0,
+      "readingBudget": {
+        "text": {
+          "share": 65,
+          "measured": 2688
+        },
+        "markdown": {
+          "share": 81,
+          "measured": 2107
+        }
+      },
+      "lighthouseSkipped": true,
+      "lighthouseLastmod": "2026-10-12T00:00:00.000Z"
+    },
+    {
+      "url": "https://www.mattpyle.com/fix-log/the-markdown-copy-of-a-post-left-out-its-updated-date/",
+      "scores": {},
+      "axeViolations": 0,
+      "readingBudget": {
+        "text": {
+          "share": 62,
+          "measured": 2526
+        },
+        "markdown": {
+          "share": 81,
+          "measured": 1913
+        }
+      },
+      "lighthouseSkipped": true,
+      "lighthouseLastmod": "2026-10-29T00:00:00.000Z"
+    },
+    {
+      "url": "https://www.mattpyle.com/fix-log/the-markdown-index-pages-ran-each-list-item-into-one-line/",
+      "scores": {},
+      "axeViolations": 0,
+      "readingBudget": {
+        "text": {
+          "share": 67,
+          "measured": 2899
+        },
+        "markdown": {
+          "share": 82,
+          "measured": 2318
+        }
+      },
+      "lighthouseSkipped": true,
+      "lighthouseLastmod": "2026-10-16T00:00:00.000Z"
+    },
+    {
+      "url": "https://www.mattpyle.com/fix-log/the-oldest-post-ended-without-a-link-to-any-other-post/",
+      "scores": {},
+      "axeViolations": 0,
+      "readingBudget": {
+        "text": {
+          "share": 62,
+          "measured": 2524
+        },
+        "markdown": {
+          "share": 80,
+          "measured": 1916
+        }
+      },
+      "lighthouseSkipped": true,
+      "lighthouseLastmod": "2026-11-06T00:00:00.000Z"
+    },
+    {
+      "url": "https://www.mattpyle.com/fix-log/the-on-this-page-contents-of-a-post-were-not-a-list/",
+      "scores": {},
+      "axeViolations": 0,
+      "readingBudget": {
+        "text": {
+          "share": 67,
+          "measured": 2849
+        },
+        "markdown": {
+          "share": 82,
+          "measured": 2275
+        }
+      },
+      "lighthouseSkipped": true,
+      "lighthouseLastmod": "2026-11-24T00:00:00.000Z"
+    },
+    {
+      "url": "https://www.mattpyle.com/fix-log/the-page-list-the-site-gives-agents-left-out-the-fix-log/",
+      "scores": {},
+      "axeViolations": 0,
+      "readingBudget": {
+        "text": {
+          "share": 66,
+          "measured": 2829
+        },
+        "markdown": {
+          "share": 82,
+          "measured": 2274
+        }
+      },
+      "lighthouseSkipped": true,
+      "lighthouseLastmod": "2026-11-14T00:00:00.000Z"
+    },
+    {
+      "url": "https://www.mattpyle.com/fix-log/the-post-on-accessibility-and-ai-said-its-filters-were-buttons/",
+      "scores": {},
+      "axeViolations": 0,
+      "readingBudget": {
+        "text": {
+          "share": 75,
+          "measured": 3737
+        },
+        "markdown": {
+          "share": 86,
+          "measured": 3209
+        }
+      },
+      "lighthouseSkipped": true,
+      "lighthouseLastmod": "2026-11-20T00:00:00.000Z"
+    },
+    {
+      "url": "https://www.mattpyle.com/fix-log/the-post-rail-hid-its-rss-link-on-the-longest-post/",
+      "scores": {},
+      "axeViolations": 0,
+      "readingBudget": {
+        "text": {
+          "share": 63,
+          "measured": 2561
+        },
+        "markdown": {
+          "share": 81,
+          "measured": 1961
+        }
+      },
+      "lighthouseSkipped": true,
+      "lighthouseLastmod": "2026-10-17T00:00:00.000Z"
+    },
+    {
+      "url": "https://www.mattpyle.com/fix-log/the-projects-page-card-described-this-site-as-static/",
+      "scores": {},
+      "axeViolations": 0,
+      "readingBudget": {
+        "text": {
+          "share": 65,
+          "measured": 2690
+        },
+        "markdown": {
+          "share": 81,
+          "measured": 2110
+        }
+      },
+      "lighthouseSkipped": true,
+      "lighthouseLastmod": "2026-10-29T00:00:00.000Z"
+    },
+    {
+      "url": "https://www.mattpyle.com/fix-log/the-projects-page-claimed-every-change-starts-from-a-hypothesis/",
+      "scores": {},
+      "axeViolations": 0,
+      "readingBudget": {
+        "text": {
+          "share": 63,
+          "measured": 2605
+        },
+        "markdown": {
+          "share": 79,
+          "measured": 2040
+        }
+      },
+      "lighthouseSkipped": true,
+      "lighthouseLastmod": "2026-10-17T00:00:00.000Z"
+    },
+    {
+      "url": "https://www.mattpyle.com/fix-log/the-rate-limit-sentence-on-the-steward-page-read-get-auditspends/",
+      "scores": {},
+      "axeViolations": 0,
+      "readingBudget": {
+        "text": {
+          "share": 64,
+          "measured": 2608
+        },
+        "markdown": {
+          "share": 78,
+          "measured": 2071
+        }
+      },
+      "lighthouseSkipped": true,
+      "lighthouseLastmod": "2026-11-24T00:00:00.000Z"
+    },
+    {
+      "url": "https://www.mattpyle.com/fix-log/the-reading-budget-changelog-entry-named-steward-without-a-link/",
+      "scores": {},
+      "axeViolations": 0,
+      "readingBudget": {
+        "text": {
+          "share": 64,
+          "measured": 2672
+        },
+        "markdown": {
+          "share": 80,
+          "measured": 2110
+        }
+      },
+      "lighthouseSkipped": true,
+      "lighthouseLastmod": "2026-11-20T00:00:00.000Z"
+    },
+    {
+      "url": "https://www.mattpyle.com/fix-log/the-reading-budget-entry-cited-a-study-it-never-linked/",
+      "scores": {},
+      "axeViolations": 0,
+      "readingBudget": {
+        "text": {
+          "share": 58,
+          "measured": 2274
+        },
+        "markdown": {
+          "share": 77,
+          "measured": 1665
+        }
+      },
+      "lighthouseSkipped": true,
+      "lighthouseLastmod": "2026-10-23T00:00:00.000Z"
+    },
+    {
+      "url": "https://www.mattpyle.com/fix-log/the-repository-readme-said-the-site-has-no-backend/",
+      "scores": {},
+      "axeViolations": 0,
+      "readingBudget": {
+        "text": {
+          "share": 64,
+          "measured": 2611
+        },
+        "markdown": {
+          "share": 81,
+          "measured": 2021
+        }
+      },
+      "lighthouseSkipped": true,
+      "lighthouseLastmod": "2026-10-29T00:00:00.000Z"
+    },
+    {
+      "url": "https://www.mattpyle.com/fix-log/the-repository-the-site-invites-readers-to-reuse-had-no-licence/",
+      "scores": {},
+      "axeViolations": 0,
+      "readingBudget": {
+        "text": {
+          "share": 62,
+          "measured": 2489
+        },
+        "markdown": {
+          "share": 78,
+          "measured": 1910
+        }
+      },
+      "lighthouseSkipped": true,
+      "lighthouseLastmod": "2026-11-10T00:00:00.000Z"
+    },
+    {
+      "url": "https://www.mattpyle.com/fix-log/the-resource-list-in-agents-md-left-out-both-rss-feeds/",
+      "scores": {},
+      "axeViolations": 0,
+      "readingBudget": {
+        "text": {
+          "share": 68,
+          "measured": 2956
+        },
+        "markdown": {
+          "share": 83,
+          "measured": 2399
+        }
+      },
+      "lighthouseSkipped": true,
+      "lighthouseLastmod": "2026-11-27T00:00:00.000Z"
+    },
+    {
+      "url": "https://www.mattpyle.com/fix-log/the-retro-mode-banner-put-a-gap-before-its-full-stop/",
+      "scores": {},
+      "axeViolations": 0,
+      "readingBudget": {
+        "text": {
+          "share": 64,
+          "measured": 2643
+        },
+        "markdown": {
+          "share": 82,
+          "measured": 2032
+        }
+      },
+      "lighthouseSkipped": true,
+      "lighthouseLastmod": "2026-12-09T00:00:00.000Z"
+    },
+    {
+      "url": "https://www.mattpyle.com/fix-log/the-retro-webmaster-note-lost-focus-and-was-read-out-twice/",
+      "scores": {},
+      "axeViolations": 0,
+      "readingBudget": {
+        "text": {
+          "share": 65,
+          "measured": 2707
+        },
+        "markdown": {
+          "share": 81,
+          "measured": 2125
+        }
+      },
+      "lighthouseSkipped": true,
+      "lighthouseLastmod": "2026-10-16T00:00:00.000Z"
+    },
+    {
+      "url": "https://www.mattpyle.com/fix-log/the-scorecard-labelled-a-perfect-accessibility-score-as-a-failure/",
+      "scores": {},
+      "axeViolations": 0,
+      "readingBudget": {
+        "text": {
+          "share": 64,
+          "measured": 2634
+        },
+        "markdown": {
+          "share": 79,
+          "measured": 2061
+        }
+      },
+      "lighthouseSkipped": true,
+      "lighthouseLastmod": "2026-10-16T00:00:00.000Z"
+    },
+    {
+      "url": "https://www.mattpyle.com/fix-log/the-scorecard-page-still-gave-the-old-rule-for-which-runs-it-logs/",
+      "scores": {},
+      "axeViolations": 0,
+      "readingBudget": {
+        "text": {
+          "share": 69,
+          "measured": 3085
+        },
+        "markdown": {
+          "share": 82,
+          "measured": 2545
+        }
+      },
+      "lighthouseSkipped": true,
+      "lighthouseLastmod": "2026-11-20T00:00:00.000Z"
+    },
+    {
+      "url": "https://www.mattpyle.com/fix-log/the-scorecard-run-time-carried-a-retired-zone-name/",
+      "scores": {},
+      "axeViolations": 0,
+      "readingBudget": {
+        "text": {
+          "share": 67,
+          "measured": 2910
+        },
+        "markdown": {
+          "share": 83,
+          "measured": 2336
+        }
+      },
+      "lighthouseSkipped": true,
+      "lighthouseLastmod": "2026-12-09T00:00:00.000Z"
+    },
+    {
+      "url": "https://www.mattpyle.com/fix-log/the-screen-reader-posts-20-nov-correction-kept-a-30-oct-date/",
+      "scores": {},
+      "axeViolations": 0,
+      "readingBudget": {
+        "text": {
+          "share": 66,
+          "measured": 2823
+        },
+        "markdown": {
+          "share": 81,
+          "measured": 2270
+        }
+      },
+      "lighthouseSkipped": true,
+      "lighthouseLastmod": "2026-11-21T00:00:00.000Z"
+    },
+    {
+      "url": "https://www.mattpyle.com/fix-log/the-signature-agent-card-gave-its-robots-txt-claim-as-a-list/",
+      "scores": {},
+      "axeViolations": 0,
+      "readingBudget": {
+        "text": {
+          "share": 69,
+          "measured": 3089
+        },
+        "markdown": {
+          "share": 84,
+          "measured": 2528
+        }
+      },
+      "lighthouseSkipped": true,
+      "lighthouseLastmod": "2026-12-09T00:00:00.000Z"
+    },
+    {
+      "url": "https://www.mattpyle.com/fix-log/the-signature-row-on-the-agent-page-read-its-signature-agent/",
+      "scores": {},
+      "axeViolations": 0,
+      "readingBudget": {
+        "text": {
+          "share": 63,
+          "measured": 2583
+        },
+        "markdown": {
+          "share": 80,
+          "measured": 2002
+        }
+      },
+      "lighthouseSkipped": true,
+      "lighthouseLastmod": "2026-10-22T00:00:00.000Z"
+    },
+    {
+      "url": "https://www.mattpyle.com/fix-log/the-site-description-tools-left-out-the-audit-and-tools-pages/",
+      "scores": {},
+      "axeViolations": 0,
+      "readingBudget": {
+        "text": {
+          "share": 64,
+          "measured": 2659
+        },
+        "markdown": {
+          "share": 80,
+          "measured": 2098
+        }
+      },
+      "lighthouseSkipped": true,
+      "lighthouseLastmod": "2026-11-10T00:00:00.000Z"
+    },
+    {
+      "url": "https://www.mattpyle.com/fix-log/the-site-skill-said-llms-full-txt-held-every-published-word/",
+      "scores": {},
+      "axeViolations": 0,
+      "readingBudget": {
+        "text": {
+          "share": 63,
+          "measured": 2594
+        },
+        "markdown": {
+          "share": 80,
+          "measured": 2011
+        }
+      },
+      "lighthouseSkipped": true,
+      "lighthouseLastmod": "2026-10-29T00:00:00.000Z"
+    },
+    {
+      "url": "https://www.mattpyle.com/fix-log/the-sitemap-dated-the-projects-page-before-it-existed/",
+      "scores": {},
+      "axeViolations": 0,
+      "readingBudget": {
+        "text": {
+          "share": 61,
+          "measured": 2419
+        },
+        "markdown": {
+          "share": 79,
+          "measured": 1828
+        }
+      },
+      "lighthouseSkipped": true,
+      "lighthouseLastmod": "2026-10-17T00:00:00.000Z"
+    },
+    {
+      "url": "https://www.mattpyle.com/fix-log/the-sites-agent-cited-two-pages-with-redirecting-addresses/",
+      "scores": {},
+      "axeViolations": 0,
+      "readingBudget": {
+        "text": {
+          "share": 65,
+          "measured": 2747
+        },
+        "markdown": {
+          "share": 81,
+          "measured": 2181
+        }
+      },
+      "lighthouseSkipped": true,
+      "lighthouseLastmod": "2026-11-06T00:00:00.000Z"
+    },
+    {
+      "url": "https://www.mattpyle.com/fix-log/the-sites-agent-files-called-it-a-portfolio-its-own-page-denied-it/",
+      "scores": {},
+      "axeViolations": 0,
+      "readingBudget": {
+        "text": {
+          "share": 63,
+          "measured": 2597
+        },
+        "markdown": {
+          "share": 79,
+          "measured": 2030
+        }
+      },
+      "lighthouseSkipped": true,
+      "lighthouseLastmod": "2026-10-14T00:00:00.000Z"
+    },
+    {
+      "url": "https://www.mattpyle.com/fix-log/the-sites-agent-left-the-mcp-endpoint-out-of-its-surface-list/",
+      "scores": {},
+      "axeViolations": 0,
+      "readingBudget": {
+        "text": {
+          "share": 64,
+          "measured": 2629
+        },
+        "markdown": {
+          "share": 80,
+          "measured": 2057
+        }
+      },
+      "lighthouseSkipped": true,
+      "lighthouseLastmod": "2026-10-17T00:00:00.000Z"
+    },
+    {
+      "url": "https://www.mattpyle.com/fix-log/the-sites-agent-said-its-endpoint-takes-send-message-only/",
+      "scores": {},
+      "axeViolations": 0,
+      "readingBudget": {
+        "text": {
+          "share": 63,
+          "measured": 2594
+        },
+        "markdown": {
+          "share": 79,
+          "measured": 2032
+        }
+      },
+      "lighthouseSkipped": true,
+      "lighthouseLastmod": "2026-10-29T00:00:00.000Z"
+    },
+    {
+      "url": "https://www.mattpyle.com/fix-log/the-steward-page-never-linked-to-the-code-it-describes/",
+      "scores": {},
+      "axeViolations": 0,
+      "readingBudget": {
+        "text": {
+          "share": 62,
+          "measured": 2509
+        },
+        "markdown": {
+          "share": 79,
+          "measured": 1925
+        }
+      },
+      "lighthouseSkipped": true,
+      "lighthouseLastmod": "2026-11-10T00:00:00.000Z"
+    },
+    {
+      "url": "https://www.mattpyle.com/fix-log/the-steward-page-ran-its-code-link-into-the-next-word/",
+      "scores": {},
+      "axeViolations": 0,
+      "readingBudget": {
+        "text": {
+          "share": 65,
+          "measured": 2731
+        },
+        "markdown": {
+          "share": 81,
+          "measured": 2161
+        }
+      },
+      "lighthouseSkipped": true,
+      "lighthouseLastmod": "2026-11-15T00:00:00.000Z"
+    },
+    {
+      "url": "https://www.mattpyle.com/fix-log/the-steward-page-said-every-audit-call-spends-a-dozen-requests/",
+      "scores": {},
+      "axeViolations": 0,
+      "readingBudget": {
+        "text": {
+          "share": 66,
+          "measured": 2819
+        },
+        "markdown": {
+          "share": 82,
+          "measured": 2217
+        }
+      },
+      "lighthouseSkipped": true,
+      "lighthouseLastmod": "2026-10-15T00:00:00.000Z"
+    },
+    {
+      "url": "https://www.mattpyle.com/fix-log/the-webmcp-index-gave-every-project-the-same-projects-url/",
+      "scores": {},
+      "axeViolations": 0,
+      "readingBudget": {
+        "text": {
+          "share": 65,
+          "measured": 2679
+        },
+        "markdown": {
+          "share": 81,
+          "measured": 2102
+        }
+      },
+      "lighthouseSkipped": true,
+      "lighthouseLastmod": "2026-11-10T00:00:00.000Z"
+    },
+    {
+      "url": "https://www.mattpyle.com/fix-log/the-webmcp-post-changed-three-times-but-showed-no-update/",
+      "scores": {},
+      "axeViolations": 0,
+      "readingBudget": {
+        "text": {
+          "share": 62,
+          "measured": 2526
+        },
+        "markdown": {
+          "share": 79,
+          "measured": 1938
+        }
+      },
+      "lighthouseSkipped": true,
+      "lighthouseLastmod": "2026-11-02T00:00:00.000Z"
+    },
+    {
+      "url": "https://www.mattpyle.com/fix-log/the-webmcp-post-sent-readers-to-its-tools-through-a-redirect/",
+      "scores": {},
+      "axeViolations": 0,
+      "readingBudget": {
+        "text": {
+          "share": 61,
+          "measured": 2468
+        },
+        "markdown": {
+          "share": 78,
+          "measured": 1892
+        }
+      },
+      "lighthouseSkipped": true,
+      "lighthouseLastmod": "2026-11-10T00:00:00.000Z"
+    },
+    {
+      "url": "https://www.mattpyle.com/fix-log/the-webmcp-posts-copyable-handler-skipped-input-checks/",
+      "scores": {},
+      "axeViolations": 0,
+      "readingBudget": {
+        "text": {
+          "share": 64,
+          "measured": 2607
+        },
+        "markdown": {
+          "share": 80,
+          "measured": 2026
+        }
+      },
+      "lighthouseSkipped": true,
+      "lighthouseLastmod": "2026-10-17T00:00:00.000Z"
+    },
+    {
+      "url": "https://www.mattpyle.com/fix-log/the-webmcp-testing-lines-named-a-chrome-too-old-for-their-code/",
+      "scores": {},
+      "axeViolations": 0,
+      "readingBudget": {
+        "text": {
+          "share": 62,
+          "measured": 2487
+        },
+        "markdown": {
+          "share": 78,
+          "measured": 1909
+        }
+      },
+      "lighthouseSkipped": true,
+      "lighthouseLastmod": "2026-10-30T00:00:00.000Z"
+    },
+    {
+      "url": "https://www.mattpyle.com/fix-log/the-writing-feeds-title-link-opened-the-homepage-not-the-list-of-posts/",
+      "scores": {},
+      "axeViolations": 0,
+      "readingBudget": {
+        "text": {
+          "share": 63,
+          "measured": 2566
+        },
+        "markdown": {
+          "share": 78,
+          "measured": 2014
+        }
+      },
+      "lighthouseSkipped": true,
+      "lighthouseLastmod": "2026-10-29T00:00:00.000Z"
+    },
+    {
+      "url": "https://www.mattpyle.com/fix-log/three-required-homepage-form-fields-did-not-say-so/",
+      "scores": {},
+      "axeViolations": 0,
+      "readingBudget": {
+        "text": {
+          "share": 63,
+          "measured": 2568
+        },
+        "markdown": {
+          "share": 80,
+          "measured": 1981
+        }
+      },
+      "lighthouseSkipped": true,
+      "lighthouseLastmod": "2026-11-10T00:00:00.000Z"
+    },
+    {
+      "url": "https://www.mattpyle.com/fix-log/two-posts-showed-an-updated-date-for-a-change-nobody-could-see/",
+      "scores": {},
+      "axeViolations": 0,
+      "readingBudget": {
+        "text": {
+          "share": 66,
+          "measured": 2812
+        },
+        "markdown": {
+          "share": 81,
+          "measured": 2233
+        }
+      },
+      "lighthouseSkipped": true,
+      "lighthouseLastmod": "2026-10-13T00:00:00.000Z"
+    },
+    {
+      "url": "https://www.mattpyle.com/fix-log/webmcp-examples-passed-a-json-string-that-chrome-now-rejects/",
+      "scores": {},
+      "axeViolations": 0,
+      "readingBudget": {
+        "text": {
+          "share": 67,
+          "measured": 2854
+        },
+        "markdown": {
+          "share": 81,
+          "measured": 2303
+        }
+      },
+      "lighthouseSkipped": true,
+      "lighthouseLastmod": "2026-10-30T00:00:00.000Z"
+    },
+    {
+      "url": "https://www.mattpyle.com/fix-log/webmcp-read-tools-did-not-declare-themselves-read-only/",
+      "scores": {},
+      "axeViolations": 0,
+      "readingBudget": {
+        "text": {
+          "share": 63,
+          "measured": 2551
+        },
+        "markdown": {
+          "share": 79,
+          "measured": 1986
+        }
+      },
+      "lighthouseSkipped": true,
+      "lighthouseLastmod": "2026-11-06T00:00:00.000Z"
+    },
+    {
+      "url": "https://www.mattpyle.com/projects/",
+      "scores": {
+        "performance": 100,
+        "accessibility": 100,
+        "best-practices": 100,
+        "seo": 100,
+        "agentic-browsing": 100
+      },
+      "axeViolations": 0,
+      "agenticChecks": [
+        {
+          "id": "agent-accessibility-tree",
+          "score": 1,
+          "passed": true
+        },
+        {
+          "id": "webmcp-schema-validity",
+          "score": 1,
+          "passed": true
+        },
+        {
+          "id": "cumulative-layout-shift",
+          "score": 1,
+          "passed": true
+        },
+        {
+          "id": "llms-txt",
+          "score": 1,
+          "passed": true
+        },
+        {
+          "id": "ard-schema",
+          "score": 1,
+          "passed": true
+        }
+      ],
+      "readingBudget": {
+        "text": {
+          "share": 53,
+          "measured": 2016
+        },
+        "markdown": {
+          "share": 76,
+          "measured": 1373
+        }
+      },
+      "lighthouseLastmod": "2026-10-17T00:00:00.000Z"
+    },
+    {
+      "url": "https://www.mattpyle.com/scorecard/",
+      "scores": {
+        "performance": 100,
+        "accessibility": 100,
+        "best-practices": 100,
+        "seo": 100,
+        "agentic-browsing": 100
+      },
+      "axeViolations": 0,
+      "agenticChecks": [
+        {
+          "id": "agent-accessibility-tree",
+          "score": 1,
+          "passed": true
+        },
+        {
+          "id": "webmcp-schema-validity",
+          "score": 1,
+          "passed": true
+        },
+        {
+          "id": "cumulative-layout-shift",
+          "score": 1,
+          "passed": true
+        },
+        {
+          "id": "llms-txt",
+          "score": 1,
+          "passed": true
+        },
+        {
+          "id": "ard-schema",
+          "score": 1,
+          "passed": true
+        }
+      ],
+      "readingBudget": {
+        "text": {
+          "share": 92,
+          "measured": 8000
+        },
+        "markdown": {
+          "share": 96,
+          "measured": 7949
+        }
+      },
+      "lighthouseLastmod": "2026-12-19T00:00:00.000Z"
+    },
+    {
+      "url": "https://www.mattpyle.com/steward/",
+      "scores": {
+        "performance": 100,
+        "accessibility": 100,
+        "best-practices": 100,
+        "seo": 100,
+        "agentic-browsing": 100
+      },
+      "axeViolations": 0,
+      "agenticChecks": [
+        {
+          "id": "agent-accessibility-tree",
+          "score": 1,
+          "passed": true
+        },
+        {
+          "id": "webmcp-schema-validity",
+          "score": 1,
+          "passed": true
+        },
+        {
+          "id": "cumulative-layout-shift",
+          "score": 1,
+          "passed": true
+        },
+        {
+          "id": "llms-txt",
+          "score": 1,
+          "passed": true
+        },
+        {
+          "id": "ard-schema",
+          "score": 1,
+          "passed": true
+        }
+      ],
+      "readingBudget": {
+        "text": {
+          "share": 95,
+          "measured": 8000
+        },
+        "markdown": {
+          "share": 96,
+          "measured": 8000
+        }
+      },
+      "lighthouseLastmod": "2026-11-26T00:00:00.000Z"
+    },
+    {
+      "url": "https://www.mattpyle.com/webmcp/",
+      "scores": {
+        "performance": 100,
+        "accessibility": 100,
+        "best-practices": 100,
+        "seo": 100,
+        "agentic-browsing": 100
+      },
+      "axeViolations": 0,
+      "agenticChecks": [
+        {
+          "id": "agent-accessibility-tree",
+          "score": 1,
+          "passed": true
+        },
+        {
+          "id": "webmcp-schema-validity",
+          "score": 1,
+          "passed": true
+        },
+        {
+          "id": "cumulative-layout-shift",
+          "score": 1,
+          "passed": true
+        },
+        {
+          "id": "llms-txt",
+          "score": 1,
+          "passed": true
+        },
+        {
+          "id": "ard-schema",
+          "score": 1,
+          "passed": true
+        }
+      ],
+      "readingBudget": {
+        "text": {
+          "share": 95,
+          "measured": 8000
+        },
+        "markdown": {
+          "share": 96,
+          "measured": 8000
+        }
+      },
+      "lighthouseLastmod": "2026-12-09T00:00:00.000Z"
+    },
+    {
+      "url": "https://www.mattpyle.com/writing/",
+      "scores": {
+        "performance": 100,
+        "accessibility": 100,
+        "best-practices": 100,
+        "seo": 100,
+        "agentic-browsing": 100
+      },
+      "axeViolations": 0,
+      "agenticChecks": [
+        {
+          "id": "agent-accessibility-tree",
+          "score": 1,
+          "passed": true
+        },
+        {
+          "id": "webmcp-schema-validity",
+          "score": 1,
+          "passed": true
+        },
+        {
+          "id": "cumulative-layout-shift",
+          "score": 1,
+          "passed": true
+        },
+        {
+          "id": "llms-txt",
+          "score": 1,
+          "passed": true
+        },
+        {
+          "id": "ard-schema",
+          "score": 1,
+          "passed": true
+        }
+      ],
+      "readingBudget": {
+        "text": {
+          "share": 49,
+          "measured": 1862
+        },
+        "markdown": {
+          "share": 76,
+          "measured": 1249
+        }
+      },
+      "lighthouseLastmod": "2026-11-20T00:00:00.000Z"
+    },
+    {
+      "url": "https://www.mattpyle.com/writing/accessibility-and-ai/",
+      "scores": {
+        "performance": 100,
+        "accessibility": 100,
+        "best-practices": 100,
+        "seo": 100,
+        "agentic-browsing": 100
+      },
+      "axeViolations": 0,
+      "agenticChecks": [
+        {
+          "id": "agent-accessibility-tree",
+          "score": 1,
+          "passed": true
+        },
+        {
+          "id": "webmcp-schema-validity",
+          "score": 1,
+          "passed": true
+        },
+        {
+          "id": "cumulative-layout-shift",
+          "score": 1,
+          "passed": true
+        },
+        {
+          "id": "llms-txt",
+          "score": 1,
+          "passed": true
+        },
+        {
+          "id": "ard-schema",
+          "score": 1,
+          "passed": true
+        }
+      ],
+      "readingBudget": {
+        "text": {
+          "share": 95,
+          "measured": 8000
+        },
+        "markdown": {
+          "share": 93,
+          "measured": 8000
+        }
+      },
+      "lighthouseLastmod": "2026-11-20T00:00:00.000Z"
+    },
+    {
+      "url": "https://www.mattpyle.com/writing/hello-world/",
+      "scores": {},
+      "axeViolations": 0,
+      "readingBudget": {
+        "text": {
+          "share": 95,
+          "measured": 8000
+        },
+        "markdown": {
+          "share": 94,
+          "measured": 7606
+        }
+      },
+      "lighthouseSkipped": true,
+      "lighthouseLastmod": "2026-11-03T00:00:00.000Z"
+    },
+    {
+      "url": "https://www.mattpyle.com/writing/how-to-implement-webmcp-on-a-website/",
+      "scores": {},
+      "axeViolations": 0,
+      "readingBudget": {
+        "text": {
+          "share": 95,
+          "measured": 8000
+        },
+        "markdown": {
+          "share": 94,
+          "measured": 8000
+        }
+      },
+      "lighthouseSkipped": true,
+      "lighthouseLastmod": "2026-11-17T00:00:00.000Z"
+    }
+  ],
+  "decision": "open-pr",
+  "reason": "Coverage 145→146 pages"
+}
