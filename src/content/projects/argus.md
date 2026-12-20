@@ -3,6 +3,7 @@ title: "Argus"
 description: "A persona inspector. Each day it visits a site as one kind of visitor, such as a recruiter or a screen-reader user, and files what that visitor wanted and did not get. A finding waits for a verdict before anything is fixed."
 tags: ["agents", "Hermes", "QA"]
 status: "live"
+live: "https://www.mattpyle.com/argus/"
 date: 2026-09-07
 ---
 
