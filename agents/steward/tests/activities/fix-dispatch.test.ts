@@ -168,15 +168,7 @@ async function stillOpen(run: Promise<unknown>): Promise<void> {
   await assert.rejects(run, (err: unknown) => (err as ApplicationFailure).type === 'PrStillOpen');
 }
 
-function withRedSetting(on: boolean): void {
-  if (on) process.env.STEWARD_FIX_RED_RECUT = 'true';
-  else delete process.env.STEWARD_FIX_RED_RECUT;
-}
-
-afterEach(() => withRedSetting(false));
-
-test('with the setting on, a fix branch red on a required check is red; a skipped required check and an advisory failure pass', async () => {
-  withRedSetting(true);
+test('a fix branch red on a required check is red; a skipped required check and an advisory failure pass', async () => {
   scriptGitHub({ [`GET /repos/${SITE_REPO}/pulls/402`]: redPr(), 'POST /graphql': rollup(RED_ROLLUP) });
   assert.deepEqual(await awaitFixPrMerge(PR, { reportConflict: true, retestAfter: HEAD }), {
     prUrl: PR,
@@ -188,22 +180,13 @@ test('with the setting on, a fix branch red on a required check is red; a skippe
   });
 });
 
-test('the setting off returns no red and makes no checks read', async () => {
-  withRedSetting(false);
-  const calls = scriptGitHub({ [`GET /repos/${SITE_REPO}/pulls/402`]: redPr(), 'POST /graphql': rollup(RED_ROLLUP) });
-  await stillOpen(awaitFixPrMerge(PR, { reportConflict: true }));
-  assert.ok(!calls.some((c) => c.path === '/graphql'));
-});
-
 test('a head branch without the fix attempt prefix returns no red and makes no checks read', async () => {
-  withRedSetting(true);
   const calls = scriptGitHub({ [`GET /repos/${SITE_REPO}/pulls/402`]: redPr({ head: { sha: HEAD, ref: 'claude/issue-101-20261030-0400' } }), 'POST /graphql': rollup(RED_ROLLUP) });
   await stillOpen(awaitFixPrMerge(PR));
   assert.ok(!calls.some((c) => c.path === '/graphql'));
 });
 
 test('skipRed on the head sha, or a PR that is not blocked, makes no checks read', async () => {
-  withRedSetting(true);
   for (const [pr, options] of [
     [redPr(), { skipRed: HEAD }],
     [redPr({ mergeable_state: 'unstable' }), {}],
@@ -215,7 +198,6 @@ test('skipRed on the head sha, or a PR that is not blocked, makes no checks read
 });
 
 test('a required check still running, or a rollup on another sha, is no red yet', async () => {
-  withRedSetting(true);
   const running = [...RED_ROLLUP, { __typename: 'CheckRun', name: 'Steward tests & tsc', status: 'IN_PROGRESS', conclusion: null, isRequired: true }];
   scriptGitHub({ [`GET /repos/${SITE_REPO}/pulls/402`]: redPr(), 'POST /graphql': rollup(running) });
   await stillOpen(awaitFixPrMerge(PR));
@@ -227,7 +209,6 @@ test('a required check still running, or a rollup on another sha, is no red yet'
 });
 
 test("a person's push is reported before red", async () => {
-  withRedSetting(true);
   scriptGitHub({ [`GET /repos/${SITE_REPO}/pulls/402`]: redPr(), 'POST /graphql': rollup(RED_ROLLUP) });
   assert.equal((await awaitFixPrMerge(PR, { retestAfter: 'tested-sha' })).state, 'pushed');
 });

@@ -1,6 +1,6 @@
 import { ApplicationFailure, Context } from '@temporalio/activity';
 import { WorkflowNotFoundError, type Client } from '@temporalio/client';
-import { FINDINGS_DEFAULT_SITE, GITHUB_REPO, PROD_ORIGIN, QUEUE_FINDINGS, fixRedRecut } from '../config.js';
+import { FINDINGS_DEFAULT_SITE, GITHUB_REPO, PROD_ORIGIN, QUEUE_FINDINGS } from '../config.js';
 import { FIX_ATTEMPT_BRANCH_PREFIX } from '../lib/fix-attempt.js';
 import { parseFrontmatter } from '../lib/frontmatter.js';
 import { readRepoFile, writeRepoFile } from '../lib/github-contents.js';
@@ -440,7 +440,7 @@ export async function awaitFixPrMerge(prUrl: string, options: AwaitFixPrMergeOpt
     return { prUrl, state: 'conflicting', mergeSha: null, at: null };
   }
   const fixBranch = String(data.head?.ref ?? '').startsWith(FIX_ATTEMPT_BRANCH_PREFIX);
-  if (fixRedRecut() && fixBranch && head && head !== options.skipRed && data.mergeable_state === 'blocked') {
+  if (fixBranch && head && head !== options.skipRed && data.mergeable_state === 'blocked') {
     const red = redChecks(await authRetryable(() => readRequiredChecks(pr.repo, pr.number)), head);
     if (red) {
       log.info({ activity: 'awaitFixPrMerge', pr: prUrl, head, checks: red }, 'the fix PR is red on a required check');
