@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { ApplicationFailure } from '@temporalio/activity';
 import { installFakeGitHub, type FakeGitHub } from '../helpers/fake-github.js';
 import { DEFECT_FINDING, DEFECT_KEY } from '../helpers/finding-fixtures.js';
-import { awaitFixPrMerge, awaitPrPreview, reportPreviewChecks } from '../../src/activities/findings.js';
+import { awaitFixPrMerge, awaitPrPreview, reportPreviewChecks, siteReviewFixes, writeFixPrComment } from '../../src/activities/findings.js';
 import { FAKE_APP_SLUG } from '../helpers/fake-github-app.js';
 import {
   FIX_ISSUE_VERIFY_HEADING,
@@ -143,12 +143,12 @@ test('the status line is one line for each outcome', () => {
 test('a failing check posts one comment and drafts the PR; a retry posts nothing more and leaves the draft', async () => {
   const gh = stage();
   const first = await reportPreviewChecks({ ...report([PASS, FAIL]), key: DEFECT_KEY });
-  assert.deepEqual(first, { posted: true, failed: [2], draft: true, readied: false });
+  assert.deepEqual(first, { posted: true, failed: [2], draft: true, readied: false, action: { kind: 'drafted' } });
   assert.equal(gh.pulls[0].comments?.length, 1);
   assert.equal(gh.pulls[0].draft, true);
 
   const again = await reportPreviewChecks({ ...report([PASS, FAIL]), key: DEFECT_KEY });
-  assert.deepEqual(again, { posted: false, failed: [2], draft: true, readied: false });
+  assert.deepEqual(again, { posted: false, failed: [2], draft: true, readied: false, action: { kind: 'drafted' } });
   assert.equal(gh.pulls[0].comments?.length, 1, 'the marker stops a second comment');
   assert.equal(gh.calls.filter((c) => c === 'POST /graphql').length, 1, 'a draft is not converted twice');
 });
@@ -156,7 +156,7 @@ test('a failing check posts one comment and drafts the PR; a retry posts nothing
 test('a clean run posts its comment and leaves the PR ready', async () => {
   const gh = stage();
   const result = await reportPreviewChecks({ ...report([PASS]), key: DEFECT_KEY });
-  assert.deepEqual(result, { posted: true, failed: [], draft: false, readied: false });
+  assert.deepEqual(result, { posted: true, failed: [], draft: false, readied: false, action: { kind: 'none' } });
   assert.equal(gh.pulls[0].draft, false);
   assert.ok(!gh.calls.includes('POST /graphql'));
 });
@@ -164,7 +164,7 @@ test('a clean run posts its comment and leaves the PR ready', async () => {
 test('an unmeasured preview posts the reason and drafts nothing', async () => {
   const gh = stage();
   const result = await reportPreviewChecks({ ...report(null, 'the build failed'), key: DEFECT_KEY });
-  assert.deepEqual(result, { posted: true, failed: [], draft: false, readied: false });
+  assert.deepEqual(result, { posted: true, failed: [], draft: false, readied: false, action: { kind: 'none' } });
   assert.match(gh.pulls[0].comments?.[0] ?? '', /not measured\.\*\* the build failed/);
   assert.equal(gh.pulls[0].draft, false);
 });
@@ -173,7 +173,7 @@ test('a PR a person already merged or closed is commented on but not drafted', a
   const gh = stage();
   gh.pulls[0].state = 'closed';
   const result = await reportPreviewChecks({ ...report([FAIL]), key: DEFECT_KEY });
-  assert.deepEqual(result, { posted: true, failed: [2], draft: false, readied: false });
+  assert.deepEqual(result, { posted: true, failed: [2], draft: false, readied: false, action: { kind: 'not-open' } });
   assert.ok(!gh.calls.includes('POST /graphql'), 'GitHub refuses the mutation on a closed PR');
 });
 
@@ -224,7 +224,7 @@ test('a retest rewrites the one comment in place, and a pass clears the draft St
   assert.equal(gh.pulls[0].draft, true);
   const earlier = [{ sha: 'abcdef1234567', line: 'check 2 of 2 fails on the preview; PR marked draft' }];
   const pass = await reportPreviewChecks({ ...report([PASS]), sha: '9999999bbbb', key: DEFECT_KEY, earlier });
-  assert.deepEqual(pass, { posted: false, failed: [], draft: false, readied: true });
+  assert.deepEqual(pass, { posted: false, failed: [], draft: false, readied: true, action: { kind: 'readied' } });
   assert.equal(gh.pulls[0].draft, false);
   assert.equal(gh.pulls[0].comments?.length, 1, 'still one comment');
   assert.match(gh.pulls[0].comments?.[0] ?? '', /for commit `9999999`[\s\S]*- `abcdef1`: check 2 of 2 fails/);
@@ -235,7 +235,7 @@ test('a pass leaves a PR opened as a draft: no timeline event names Steward', as
   const gh = stage();
   gh.pulls[0].draft = true;
   const result = await reportPreviewChecks({ ...report([PASS]), key: DEFECT_KEY });
-  assert.deepEqual(result, { posted: true, failed: [], draft: true, readied: false });
+  assert.deepEqual(result, { posted: true, failed: [], draft: true, readied: false, action: { kind: 'kept', by: null } });
   assert.equal(gh.pulls[0].draft, true);
   assert.ok(!gh.calls.includes('POST /graphql'), 'no ready mutation');
   assert.match(gh.pulls[0].comments?.[0] ?? '', /Steward cannot tell who made it one/);
@@ -306,4 +306,29 @@ test('a preview build that failed is a permanent answer', async () => {
   const gh = stage();
   gh.deployments.push({ id: 1, sha: 'abcdef1234567', environment: 'Preview', statuses: [{ state: 'failure' }] });
   await rejectsWith(wait(), 'PreviewFailed', true);
+});
+
+test('the comment-only write posts the review below the preview test and makes no draft or ready call', async () => {
+  const gh = stage();
+  await reportPreviewChecks({ ...report([PASS, FAIL]), key: DEFECT_KEY });
+  gh.calls.length = 0;
+  const review = { sha: 'abcdef1234567', text: 'The second reader raised 1 concern.\n\n1. A link lost its block layout.', reason: null, costUsd: 0.39, seconds: 83 };
+  const first = await writeFixPrComment({ prUrl: PR, preview: { ...report([PASS, FAIL]), key: DEFECT_KEY }, draft: { kind: 'drafted' }, review });
+  assert.deepEqual(first, { posted: false });
+  assert.equal(gh.pulls[0].comments?.length, 1, 'the one marker comment is edited');
+  const body = gh.pulls[0].comments?.[0] ?? '';
+  assert.ok(body.startsWith(PREVIEW_CHECKS_MARKER));
+  assert.ok(body.indexOf('Check 2 fails on the preview') < body.indexOf('### The second reader'), 'the review sits below the preview test');
+  assert.match(body, /Steward made this PR a draft/, 'the stored draft action renders as the preview test wrote it');
+  assert.match(body, /read commit `abcdef1` without the fixer's account \(83 s, \$0\.39\)[\s\S]*A link lost its block layout/);
+  assert.ok(!gh.calls.includes('POST /graphql'), 'no draft or ready mutation');
+  assert.ok(!gh.calls.some((c) => /^GET .*\/pulls\/7$/.test(c)), 'the PR state is not read');
+
+  await writeFixPrComment({ prUrl: PR, preview: null, draft: null, review: { sha: null, text: null, reason: "no preview of this PR's head was found", costUsd: null, seconds: null } });
+  assert.match(gh.pulls[0].comments?.[0] ?? '', /has no `verify:` checks[\s\S]*Not reviewed: no preview of this PR's head was found\./);
+});
+
+test('review_fixes in the site config turns the review on, and only true does', () => {
+  assert.equal(siteReviewFixes('auto_fix: true\nreview_fixes: true\n'), true);
+  for (const text of ['auto_fix: true\n', 'review_fixes: false\n', "review_fixes: 'true'\n", 'review_fixes: yes-please\n']) assert.equal(siteReviewFixes(text), false, text);
 });

@@ -34,6 +34,8 @@ import {
   parseIssueUrl,
   parsePrUrl,
   previewChecksComment,
+  fixPrComment,
+  type FixReviewSection,
   type PreviewDraftAction,
   type PreviewEarlierResult,
   findingsIndexPath,
@@ -592,6 +594,11 @@ export function siteAutoFix(configText: string): boolean {
   return data.auto_fix === true;
 }
 
+export function siteReviewFixes(configText: string): boolean {
+  const data = parseFrontmatter(`---\n${configText}\n---\n`).data as Record<string, unknown>;
+  return data.review_fixes === true;
+}
+
 export interface ReadSiteAutoFixInput {
   repo: string;
   site: string;
@@ -635,6 +642,7 @@ export interface FindingSettings {
   status: string | null;
   kind: string | null;
   refusal: string | null;
+  review?: boolean;
 }
 
 export async function readFindingSettings(input: ReadFindingSettingsInput): Promise<FindingSettings> {
@@ -646,6 +654,7 @@ export async function readFindingSettings(input: ReadFindingSettingsInput): Prom
     origin,
     autoFix: config ? siteAutoFix(config.text) : false,
     watch: watchesAfterVerdict(input.site, config?.text ?? null),
+    review: config ? siteReviewFixes(config.text) : false,
     status: null,
     kind: null,
     refusal: null,
@@ -1138,6 +1147,7 @@ export interface ReportPreviewChecksResult {
   failed: number[];
   draft: boolean;
   readied?: boolean;
+  action?: PreviewDraftAction;
 }
 
 export async function reportPreviewChecks(input: ReportPreviewChecksInput): Promise<ReportPreviewChecksResult> {
@@ -1195,7 +1205,29 @@ export async function reportPreviewChecks(input: ReportPreviewChecksInput): Prom
     { activity: 'reportPreviewChecks', key: input.key, prUrl: input.prUrl, posted, failed, draft, readied },
     'preview checks reported',
   );
-  return { posted, failed, draft, readied };
+  return { posted, failed, draft, readied, action };
+}
+
+export interface WriteFixPrCommentInput {
+  prUrl: string;
+  preview: ReportPreviewChecksInput | null;
+  draft: PreviewDraftAction | null;
+  review: FixReviewSection;
+}
+
+export async function writeFixPrComment(input: WriteFixPrCommentInput): Promise<{ posted: boolean }> {
+  const pr = parsePrUrl(input.prUrl);
+  if (!pr) throw ApplicationFailure.nonRetryable(`${input.prUrl} is not a pull request URL.`, 'FindingMalformed');
+  const body = fixPrComment(input.preview, input.draft, input.review);
+  const comments = (await gh(`/repos/${pr.repo}/issues/${pr.number}/comments?per_page=100`)) as { id?: number; body?: string | null }[];
+  const existing = comments.find((c) => (c.body ?? '').includes(PREVIEW_CHECKS_MARKER));
+  if (!existing) {
+    await gh(`/repos/${pr.repo}/issues/${pr.number}/comments`, { method: 'POST', body: JSON.stringify({ body }) });
+  } else if (existing.body !== body) {
+    await gh(`/repos/${pr.repo}/issues/comments/${existing.id}`, { method: 'PATCH', body: JSON.stringify({ body }) });
+  }
+  log.info({ activity: 'writeFixPrComment', prUrl: input.prUrl, sha: input.review.sha, reviewed: input.review.text !== null, posted: !existing }, 'fix PR comment written');
+  return { posted: !existing };
 }
 
 export interface WriteFindingReturnedInput extends RetryAuth {

@@ -24,6 +24,7 @@ import {
   readFixPr,
   readSiteAutoFix,
   readFindingSettings,
+  writeFixPrComment,
   readVerifyBlock,
   reportPreviewChecks,
   requestFixSlot,
@@ -135,6 +136,7 @@ const findingsActivities = {
   mergeFixLogConfirmation,
   fixPublish,
   fixBaseCheck,
+  writeFixPrComment,
 };
 
 const watchActivities = { watchFinding };

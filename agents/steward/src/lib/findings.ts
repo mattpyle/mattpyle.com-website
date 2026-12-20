@@ -1274,6 +1274,33 @@ export function previewChecksComment(report: PreviewChecksReport, context: Previ
   return `${lines.join('\n')}\n`;
 }
 
+export interface FixReviewSection {
+  sha: string | null;
+  text: string | null;
+  reason: string | null;
+  costUsd: number | null;
+  seconds: number | null;
+}
+
+export function fixReviewSection(review: FixReviewSection): string[] {
+  const at = review.sha ? `commit \`${review.sha.slice(0, 7)}\`` : 'this PR';
+  const lines = ['', '### The second reader', ''];
+  if (review.text === null) {
+    lines.push(`Not reviewed: ${review.reason ?? 'no reason was recorded'}.`);
+    return lines;
+  }
+  const spent = [review.seconds === null ? null : `${review.seconds} s`, review.costUsd === null ? null : `$${review.costUsd.toFixed(2)}`].filter(Boolean).join(', ');
+  lines.push(`A second agent read ${at} without the fixer's account${spent ? ` (${spent})` : ''}. It reports and gates nothing.`, '', review.text.trimEnd());
+  return lines;
+}
+
+export function fixPrComment(preview: (PreviewChecksReport & PreviewCommentContext) | null, draft: PreviewDraftAction | null, review: FixReviewSection): string {
+  const head = preview
+    ? previewChecksComment(preview, { key: preview.key, earlier: preview.earlier ?? [], draft: draft ?? { kind: 'none' } }).trimEnd()
+    : `${PREVIEW_CHECKS_MARKER}\nThe finding has no \`verify:\` checks, so Steward ran none on this PR's preview.`;
+  return `${[head, ...fixReviewSection(review)].join('\n')}\n`;
+}
+
 export const PREVIEW_SKIPPED_LINE = 'skipped: the finding has no checks';
 
 export function previewResultLine(report: PreviewChecksReport): string {

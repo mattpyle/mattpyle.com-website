@@ -1,4 +1,4 @@
-import type { Duration, RetryPolicy } from '@temporalio/common';
+import { ActivityCancellationType, type Duration, type RetryPolicy } from '@temporalio/common';
 import { parseFindingBody } from './findings.js';
 import { QUEUE_FIX } from './task-queues.js';
 
@@ -55,6 +55,13 @@ export const FIX_REVIEW_OPTIONS: { taskQueue: string; scheduleToStartTimeout: Du
     nonRetryableErrorTypes: [...REVIEW_FAULT_TYPES, 'ModelApiFailed'],
   },
 };
+
+export const FIX_REVIEW_WORKFLOW_OPTIONS = {
+  ...FIX_REVIEW_OPTIONS,
+  cancellationType: ActivityCancellationType.WAIT_CANCELLATION_COMPLETED,
+};
+
+export const FIX_REVIEW_LIMIT = 3;
 
 export const REVIEW_QUESTIONS = ['fixed', 'worse', 'stale'] as const;
 export const QUOTE_MIN = 8;

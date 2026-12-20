@@ -800,3 +800,20 @@ for (const { file, what } of sdkFixtures) {
     await Worker.runReplayHistory({ workflowBundle: await workflowBundle() }, history, fixtureWorkflowId(file));
   });
 }
+
+const reviewFixtures = [
+  { file: 'finding-review-wait-checks-pre.bin', what: 'a run in its merge wait with checks, from before the review, replays with no review' },
+  { file: 'finding-review-wait-nochecks-pre.bin', what: 'a run in its merge wait without checks, from before the review, replays with no review' },
+  { file: 'finding-review-read-true-pre.bin', what: 'a run without the marker whose settings said review replays today\'s path: the marker answers false' },
+  { file: 'finding-review-crossing.bin', what: 'a run re-cut across the deploy reviews nothing until a live read turns the review on, then reviews its next attempt' },
+  { file: 'finding-review-completed.bin', what: 'a review of the tested commit runs beside the merge wait and writes the comment' },
+  { file: 'finding-review-merge-cancel.bin', what: 'a merge cancels the running review and waits for it before the deploy wait' },
+  { file: 'finding-review-pushed-cancel.bin', what: 'a new commit cancels the running review, and the new commit is reviewed' },
+];
+
+for (const { file, what } of reviewFixtures) {
+  test(what, { timeout: 120_000 }, async () => {
+    const history = proto.temporal.api.history.v1.History.decode(await fs.readFile(fileURLToPath(new URL(`../fixtures/histories/${file}`, import.meta.url))));
+    await Worker.runReplayHistory({ workflowBundle: await workflowBundle() }, history, fixtureWorkflowId(file));
+  });
+}
