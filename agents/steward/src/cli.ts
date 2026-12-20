@@ -2117,9 +2117,9 @@ finding
   .description("Run the second reader on one fix pull request's commit, on the hosted worker, and print its review")
   .action(async (typed: string, opts: { pr: number; sha: string; preview?: string; base?: string; past?: boolean; site: string }) => {
     const key = await fullKey(opts.site, typed);
-    const { GITHUB_REPO } = await import('./config.js');
+    const { ARGUS_REPO } = await import('./config.js');
     const { FIX_REVIEW_OPTIONS, reviewActivityId, reviewInput } = await import('./lib/fix-review.js');
-    const input = reviewInput({ repo: GITHUB_REPO, site: opts.site, key, pr: opts.pr, sha: opts.sha, preview: opts.preview, base: opts.base, past: opts.past === true });
+    const input = reviewInput({ repo: ARGUS_REPO, site: opts.site, key, pr: opts.pr, sha: opts.sha, preview: opts.preview, base: opts.base, past: opts.past === true });
     const c = await openTemporal('finding review');
     try {
       const id = reviewActivityId(opts.pr, opts.sha);

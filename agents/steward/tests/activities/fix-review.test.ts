@@ -18,6 +18,7 @@ const PREVIEW = 'https://mattpyle-com-website-abc123-mattpyles-projects.vercel.a
 const KEY = ['stand', 'in', 'model', 'key', 'value'].join('-');
 const BYPASS = ['stand', 'in', 'bypass', 'secret', 'value'].join('-');
 const GITHUB_TOKEN = ['stand', 'in', 'github', 'token', 'value'].join('-');
+const SITE_REPO = 'mattpyle/mattpyle.com-website';
 const INPUT: FixReviewInput = { repo: 'mattpyle/argus', site: 'mattpyle-com', key: DEFECT_KEY, pr: 795, sha: SHA, previewOrigin: PREVIEW };
 
 const fenced = (value: unknown) => `I read the pages.\n\n\`\`\`json\n${JSON.stringify(value)}\n\`\`\`\n`;
@@ -35,8 +36,10 @@ function deps(script: Script = {}, env: NodeJS.ProcessEnv = { [FIX_KEY_ENV]: KEY
   const calls: string[] = [];
   const runs: ClaudeRunOptions[] = [];
   const compares: string[] = [];
+  const repos: string[] = [];
   const d: FixReviewDeps = {
     env,
+    siteRepo: SITE_REPO,
     model: 'claude-review-test',
     lookScript: LOOK,
     now: () => Date.now(),
@@ -51,19 +54,22 @@ function deps(script: Script = {}, env: NodeJS.ProcessEnv = { [FIX_KEY_ENV]: KEY
       const state = { ...initialClaudeRunState(), finalMessage: script.finalMessage === undefined ? fenced({ concerns: [], looked: ['/changelog/ preview 390 px'] }) : script.finalMessage, costUsd: 0.31, numTurns: 12, model: 'claude-review-test' };
       return { exitCode: 0, cancelled: false, timedOut: false, stalled: false, state, stderrTail: '' };
     },
-    async readFinding() {
+    async readFinding(repo) {
+      repos.push(`finding ${repo}`);
       return { text: DEFECT_FINDING };
     },
-    async readPr() {
+    async readPr(repo) {
+      repos.push(`pr ${repo}`);
       return { state: 'open', merged: false, head: SHA, baseRef: 'master', ...script.pr };
     },
-    async compare(base, head) {
+    async compare(base, head, repo) {
+      repos.push(`compare ${repo}`);
       compares.push(`${base}...${head}`);
       if (base === 'master') return { status: 'ahead', paths: ['src/pages/changelog/[slug].astro'], mergeBase: MERGE_BASE };
       return { mergeBase: base, ...(script.towardHead ?? { status: 'identical', paths: [] }) };
     },
   };
-  return { d, calls, runs, compares };
+  return { d, calls, runs, compares, repos };
 }
 
 async function run(input: FixReviewInput, d: FixReviewDeps): Promise<FixReviewResult> {
@@ -170,4 +176,11 @@ test('a short sha or an origin with a path is refused before anything runs', asy
     await assert.rejects(run(input, d), (err: unknown) => err instanceof ApplicationFailure && err.type === 'ReviewInputRefused');
     assert.deepEqual(calls, []);
   }
+});
+
+test('the finding is read from the findings repository, the pull request and the clone from the site repository', async () => {
+  const { d, repos, calls } = deps();
+  await run(INPUT, d);
+  assert.deepEqual([...new Set(repos)].sort(), ['compare mattpyle/mattpyle.com-website', 'finding mattpyle/argus', 'pr mattpyle/mattpyle.com-website']);
+  assert.ok(calls.includes(`git remote add origin https://github.com/${SITE_REPO}.git`));
 });
