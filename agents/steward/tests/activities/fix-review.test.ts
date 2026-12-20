@@ -23,9 +23,14 @@ const INPUT: FixReviewInput = { repo: 'mattpyle/argus', site: 'mattpyle-com', ke
 
 const fenced = (value: unknown) => `I read the pages.\n\n\`\`\`json\n${JSON.stringify(value)}\n\`\`\`\n`;
 
-const CONCERN = { question: 'worse', what: 'The line breaks after "the"', where: '/changelog/ at 390 px', evidence: `the picture shows a break; ${BYPASS}`, for: 'fixer' };
+const REPORT_LINE = `body > nav > ol > li:nth-of-type(5) > a: 2 lines -> 2 lines: ["But how does this","site score?"] -> ["But how does this site","score?"]`;
+const REPORT = `page /changelog/\n== 1280 px\nelements:\n  ${REPORT_LINE}\n  secret ${BYPASS}\n`;
+const CONCERN = { question: 'worse', what: 'The fifth contents link breaks one word later', where: '/changelog/', quote: REPORT_LINE.slice(0, 60), for: 'fixer' };
+const FILE_CONCERN = { question: 'stale', what: 'The old wording stays in the rail', where: 'src/components/writing/PostRail.astro:87', quote: '<ol class="rail-list">', for: 'fixer' };
+const FORGED = { question: 'worse', what: 'Invented', where: '/changelog/', quote: 'display grid -> none on everything', for: 'matt' };
 
 interface Script {
+  stdout?: Record<string, string>;
   pr?: Partial<PullRequestRead>;
   towardHead?: { status: string; paths: string[] | null };
   finalMessage?: string | null;
@@ -46,8 +51,11 @@ function deps(script: Script = {}, env: NodeJS.ProcessEnv = { [FIX_KEY_ENV]: KEY
     async fixer(command, args): Promise<ShellResult> {
       const line = [command, ...args].join(' ');
       calls.push(line);
-      const code = script.exits?.[line] ?? 0;
-      return { exitCode: code, stdout: '', output: code ? `${line} failed here` : '', timedOut: false };
+      const defaults: Record<string, string> = { [`cat -- /tmp/steward-review/looks/changelog.report.txt`]: REPORT, 'sed -n 87p -- src/components/writing/PostRail.astro': '      <ol class="rail-list">\n' };
+      const known = script.stdout?.[line] ?? defaults[line];
+      const code = script.exits?.[line] ?? (command === 'cat' && known === undefined ? 1 : 0);
+      const stdout = code ? '' : (known ?? '');
+      return { exitCode: code, stdout, output: code ? `${line} failed here` : stdout, timedOut: false };
     },
     async claude(options): Promise<ClaudeOutcome> {
       runs.push(options);
@@ -91,7 +99,7 @@ test('a review with no concerns returns clear, with the text, the cost and what 
 });
 
 test('a review with a concern returns it, and the bypass secret never reaches the text or the concern', async () => {
-  const { d } = deps({ finalMessage: fenced({ concerns: [CONCERN], looked: ['/changelog/'] }) });
+  const { d } = deps({ finalMessage: fenced({ concerns: [{ ...CONCERN, what: `${CONCERN.what}; ${BYPASS}` }], looked: ['/changelog/'] }) });
   const result = await run(INPUT, d);
   assert.equal(result.kind, 'reviewed');
   if (result.kind !== 'reviewed') return;
@@ -100,7 +108,7 @@ test('a review with a concern returns it, and the bypass secret never reaches th
   assert.equal(result.concerns[0].question, 'worse');
   assert.ok(!result.text.includes(BYPASS), 'the text passed redactFixSecrets');
   assert.ok(!JSON.stringify(result).includes(BYPASS), 'nothing in the result holds the secret');
-  assert.match(result.text, /The line breaks after "the"/);
+  assert.match(result.text, /The fifth contents link breaks one word later/);
 });
 
 test('a moved head returns superseded before any paid session; a head moved by the fix log alone does not', async () => {
@@ -147,7 +155,23 @@ test('the review never builds or runs the pull request: a two-commit shallow fet
   assert.equal(argv[argv.indexOf('env') + 1], '-C');
   assert.equal(argv[argv.indexOf('-C') + 1], REVIEW_TREE);
   const allowed = argv[argv.indexOf('--allowedTools') + 1].split(',');
-  assert.deepEqual(allowed, ['Read', 'Grep', 'Glob', `Bash(node ${LOOK} *)`, 'Bash(git diff*)', 'Bash(git log*)', 'Bash(git show*)', 'Bash(git grep*)']);
+  assert.deepEqual(allowed, [
+    'Read',
+    'Grep',
+    'Glob',
+    `Bash(node ${LOOK} *)`,
+    'Bash(git diff*)',
+    'Bash(git log*)',
+    'Bash(git show*)',
+    'Bash(git grep*)',
+    'Bash(diff *)',
+    'Bash(ls*)',
+    'Bash(cat *)',
+    'Bash(head *)',
+    'Bash(wc *)',
+    'Bash(grep *)',
+  ]);
+  for (const tool of allowed) assert.doesNotMatch(tool, /npm|npx|curl|wget|tee|cp |mv |rm |chmod|git (fetch|push|commit|checkout|reset)/, `${tool} could install, fetch or write`);
   const disallowed = argv[argv.indexOf('--disallowedTools') + 1].split(',');
   for (const tool of ['Edit', 'Write', 'Bash(npm *)', 'Bash(npx *)', 'Bash(gh *)', 'Bash(git push*)']) assert.ok(disallowed.includes(tool), `${tool} is refused`);
   assert.equal(argv[argv.indexOf('--permission-mode') + 1], 'default', 'a tool off the list is refused, not accepted');
@@ -183,4 +207,27 @@ test('the finding is read from the findings repository, the pull request and the
   await run(INPUT, d);
   assert.deepEqual([...new Set(repos)].sort(), ['compare mattpyle/mattpyle.com-website', 'finding mattpyle/argus', 'pr mattpyle/mattpyle.com-website']);
   assert.ok(calls.includes(`git remote add origin https://github.com/${SITE_REPO}.git`));
+});
+
+test('each concern is checked against its quote; a concern whose quote is not there is dropped and counted', async () => {
+  const { d, calls } = deps({ finalMessage: fenced({ concerns: [CONCERN, FILE_CONCERN, FORGED, { ...FILE_CONCERN, where: 'src/x.astro:999', what: 'No such line' }, { ...CONCERN, where: '/never-measured/', what: 'Unmeasured page' }], looked: ['/changelog/'] }) });
+  const result = await run(INPUT, d);
+  assert.equal(result.kind, 'reviewed');
+  if (result.kind !== 'reviewed') return;
+  assert.deepEqual(result.concerns.map((c) => c.what), [CONCERN.what, FILE_CONCERN.what]);
+  assert.deepEqual(result.dropped.map((c) => [c.what, c.reason]), [
+    ['Invented', 'the quote is not there'],
+    ['No such line', 'src/x.astro has no line 999'],
+    ['Unmeasured page', 'no measurement report exists for /never-measured/'],
+  ]);
+  assert.match(result.text, /3 concerns were dropped/);
+  assert.equal(calls.filter((line) => line === 'cat -- /tmp/steward-review/looks/changelog.report.txt').length, 1, 'one read of a page report serves every concern on it');
+  assert.ok(calls.indexOf('sed -n 87p -- src/components/writing/PostRail.astro') < calls.lastIndexOf(`rm -rf ${REVIEW_WORKDIR}`), 'the quotes are read before the folder is removed');
+});
+
+test('a review whose every concern fails its quote is clear, with the dropped ones listed', async () => {
+  const { d } = deps({ finalMessage: fenced({ concerns: [FORGED], looked: [] }) });
+  const result = await run(INPUT, d);
+  assert.equal(result.kind === 'reviewed' && result.verdict, 'clear');
+  assert.equal(result.kind === 'reviewed' && result.dropped.length, 1);
 });
