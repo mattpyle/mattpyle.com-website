@@ -57,6 +57,13 @@ export interface FixAttemptInput {
   site: string;
   key: string;
   afterPr?: string;
+  recutCause?: RedRecutCause;
+}
+
+export interface RedRecutCause {
+  kind: 'red';
+  sha: string;
+  checks: string[];
 }
 
 export type FixAttemptOutcome = 'pull-request' | 'checks-failed' | 'refused' | 'no-change' | 'agent-failed' | 'publish-refused' | 'base-red';
@@ -166,6 +173,7 @@ export async function runFixAttempt(input: FixAttemptInput, steps: FixAttemptSte
       ...mode,
       ...(base?.sha ? { baseSha: base.sha } : {}),
       ...(recutOnOverlap ? { recutOnOverlap: true as const } : {}),
+      ...(input.recutCause?.kind === 'red' ? { recutCause: input.recutCause } : {}),
     });
     if (work.outcome.kind !== 'base-moved' || !recutOnOverlap) break;
     recuts++;

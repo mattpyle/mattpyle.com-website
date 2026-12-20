@@ -760,6 +760,13 @@ test('a child PR re-cut once after a conflict replays', { timeout: 120_000 }, as
   await Worker.runReplayHistory({ workflowBundle: await workflowBundle() }, history, fixtureWorkflowId('finding-recut-one-pre.bin'));
 });
 
+test('a child PR whose merge wait, scheduled with the old input, answered red and was closed and re-cut replays', { timeout: 120_000 }, async () => {
+  const history = proto.temporal.api.history.v1.History.decode(
+    await fs.readFile(fileURLToPath(new URL('../fixtures/histories/finding-red-recut.bin', import.meta.url))),
+  );
+  await Worker.runReplayHistory({ workflowBundle: await workflowBundle() }, history, fixtureWorkflowId('finding-red-recut.bin'));
+});
+
 const markerBranchFixtures = [
   { file: 'finding-recut-cap-park.bin', what: 'a child PR closed at its third conflict and parked at the cap' },
   { file: 'fix-attempt-base-check.bin', what: 'a fix attempt whose base check went red twice and then green' },

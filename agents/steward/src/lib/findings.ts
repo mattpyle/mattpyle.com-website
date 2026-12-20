@@ -857,8 +857,23 @@ const FIX_PARK_WHAT: Record<FixParkKind, string> = {
   'fix-failed': 'the fix attempt hit a fault',
   'fix-cancelled': 'a person cancelled the fix',
   'fix-base-red': 'CI is red on master, so no fix can start',
-  'fix-recut-cap': 'the fix conflicted with master after two re-cuts',
+  'fix-recut-cap': 'the fix pull request was closed three times, after two re-cuts',
 };
+
+export type RecutCause = { kind: 'conflict' } | { kind: 'red'; sha: string; checks: string[] };
+
+export function recutCauseLine(cause: RecutCause): string {
+  return cause.kind === 'red' ? `failed ${cause.checks.map((c) => '`' + c + '`').join(', ')}` : 'conflicted with master';
+}
+
+export function recutNote(prUrl: string, cause: RecutCause, number: number, limit: number): string {
+  return `${prUrl} ${recutCauseLine(cause)} and was closed; re-cut ${number} of ${limit}.`;
+}
+
+export function recutCapReason(prUrls: string[], causes: Record<string, RecutCause>, limit: number): string {
+  const each = prUrls.map((prUrl) => `${prUrl} ${recutCauseLine(causes[prUrl] ?? { kind: 'conflict' })}`).join('; ');
+  return `${each}. Each was closed, after ${limit} re-cuts for one request.`;
+}
 
 export function isFixParkKind(kind: string): kind is FixParkKind {
   return (FIX_PARK_KINDS as readonly string[]).includes(kind);

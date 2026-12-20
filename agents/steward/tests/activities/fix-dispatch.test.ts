@@ -133,8 +133,148 @@ test('a retry after the comment landed does not post it twice', async () => {
 
 test('a PR no longer open is left alone, and the result says so', async () => {
   const calls = scriptGitHub(conflictRoutes({ closed: true }));
-  assert.deepEqual(await closeConflictingFixPr(PR), { closed: false, siblings: [], files: [] });
-  assert.deepEqual(calls.map((c) => c.method), ['GET']);
+  assert.deepEqual(await closeConflictingFixPr(PR), { closed: false, siblings: [], files: [], reason: 'not-open' });
+  assert.deepEqual(calls.map((c) => c.method), ['GET', 'GET']);
+});
+
+test("a retried close that finds Steward's re-cut marker on the closed PR reads as closed, in each mode", async () => {
+  for (const red of [undefined, { sha: 'h1', checks: ['x'] }]) {
+    const calls = scriptGitHub(conflictRoutes({ closed: true }, [{ body: recutComment([], []) }]));
+    assert.deepEqual(await closeConflictingFixPr(PR, 'recut', red), { closed: true, siblings: [], files: [] });
+    assert.deepEqual(calls.map((c) => c.method), ['GET', 'GET']);
+  }
+});
+
+const RED_CHECK = 'axe-core Playwright audit and goldens';
+const HEAD = 'h0123456789';
+
+function rollup(nodes: Record<string, unknown>[], oid = HEAD) {
+  return { data: { repository: { pullRequest: { commits: { nodes: [{ commit: { oid, statusCheckRollup: { contexts: { nodes } } } }] } } } } };
+}
+
+const RED_ROLLUP = [
+  { __typename: 'CheckRun', name: RED_CHECK, status: 'COMPLETED', conclusion: 'FAILURE', isRequired: true },
+  { __typename: 'CheckRun', name: 'Site tests & astro check', status: 'COMPLETED', conclusion: 'SUCCESS', isRequired: true },
+  { __typename: 'CheckRun', name: 'Benchmark tests', status: 'COMPLETED', conclusion: 'SKIPPED', isRequired: true },
+  { __typename: 'CheckRun', name: 'Playwright accessibility guard (1/2)', status: 'COMPLETED', conclusion: 'FAILURE', isRequired: false },
+  { __typename: 'StatusContext', context: 'Vercel', state: 'FAILURE', isRequired: false },
+];
+
+function redPr(over: Record<string, unknown> = {}) {
+  return { state: 'open', merged: false, mergeable: true, mergeable_state: 'blocked', head: { sha: HEAD, ref: 'steward/fix-attempt/mattpyle-com/k/2026-12-20T085346Z-1' }, ...over };
+}
+
+async function stillOpen(run: Promise<unknown>): Promise<void> {
+  await assert.rejects(run, (err: unknown) => (err as ApplicationFailure).type === 'PrStillOpen');
+}
+
+function withRedSetting(on: boolean): void {
+  if (on) process.env.STEWARD_FIX_RED_RECUT = 'true';
+  else delete process.env.STEWARD_FIX_RED_RECUT;
+}
+
+afterEach(() => withRedSetting(false));
+
+test('with the setting on, a fix branch red on a required check is red; a skipped required check and an advisory failure pass', async () => {
+  withRedSetting(true);
+  scriptGitHub({ [`GET /repos/${SITE_REPO}/pulls/402`]: redPr(), 'POST /graphql': rollup(RED_ROLLUP) });
+  assert.deepEqual(await awaitFixPrMerge(PR, { reportConflict: true, retestAfter: HEAD }), {
+    prUrl: PR,
+    state: 'red',
+    mergeSha: null,
+    at: null,
+    headSha: HEAD,
+    checks: [RED_CHECK],
+  });
+});
+
+test('the setting off returns no red and makes no checks read', async () => {
+  withRedSetting(false);
+  const calls = scriptGitHub({ [`GET /repos/${SITE_REPO}/pulls/402`]: redPr(), 'POST /graphql': rollup(RED_ROLLUP) });
+  await stillOpen(awaitFixPrMerge(PR, { reportConflict: true }));
+  assert.ok(!calls.some((c) => c.path === '/graphql'));
+});
+
+test('a head branch without the fix attempt prefix returns no red and makes no checks read', async () => {
+  withRedSetting(true);
+  const calls = scriptGitHub({ [`GET /repos/${SITE_REPO}/pulls/402`]: redPr({ head: { sha: HEAD, ref: 'claude/issue-101-20261030-0400' } }), 'POST /graphql': rollup(RED_ROLLUP) });
+  await stillOpen(awaitFixPrMerge(PR));
+  assert.ok(!calls.some((c) => c.path === '/graphql'));
+});
+
+test('skipRed on the head sha, or a PR that is not blocked, makes no checks read', async () => {
+  withRedSetting(true);
+  for (const [pr, options] of [
+    [redPr(), { skipRed: HEAD }],
+    [redPr({ mergeable_state: 'unstable' }), {}],
+  ] as const) {
+    const calls = scriptGitHub({ [`GET /repos/${SITE_REPO}/pulls/402`]: pr, 'POST /graphql': rollup(RED_ROLLUP) });
+    await stillOpen(awaitFixPrMerge(PR, options));
+    assert.ok(!calls.some((c) => c.path === '/graphql'), JSON.stringify(options));
+  }
+});
+
+test('a required check still running, or a rollup on another sha, is no red yet', async () => {
+  withRedSetting(true);
+  const running = [...RED_ROLLUP, { __typename: 'CheckRun', name: 'Steward tests & tsc', status: 'IN_PROGRESS', conclusion: null, isRequired: true }];
+  scriptGitHub({ [`GET /repos/${SITE_REPO}/pulls/402`]: redPr(), 'POST /graphql': rollup(running) });
+  await stillOpen(awaitFixPrMerge(PR));
+  const pending = [...RED_ROLLUP, { __typename: 'StatusContext', context: 'required-status', state: 'PENDING', isRequired: true }];
+  scriptGitHub({ [`GET /repos/${SITE_REPO}/pulls/402`]: redPr(), 'POST /graphql': rollup(pending) });
+  await stillOpen(awaitFixPrMerge(PR));
+  scriptGitHub({ [`GET /repos/${SITE_REPO}/pulls/402`]: redPr(), 'POST /graphql': rollup(RED_ROLLUP, 'other-sha') });
+  await stillOpen(awaitFixPrMerge(PR));
+});
+
+test("a person's push is reported before red", async () => {
+  withRedSetting(true);
+  scriptGitHub({ [`GET /repos/${SITE_REPO}/pulls/402`]: redPr(), 'POST /graphql': rollup(RED_ROLLUP) });
+  assert.equal((await awaitFixPrMerge(PR, { retestAfter: 'tested-sha' })).state, 'pushed');
+});
+
+function redCloseRoutes(state: { closed: boolean }, pr: Record<string, unknown>, nodes: Record<string, unknown>[], comments: { body: string }[] = []) {
+  return {
+    [`GET /repos/${SITE_REPO}/pulls/402`]: () => (state.closed ? { ...pr, state: 'closed' } : pr),
+    'POST /graphql': rollup(nodes),
+    [`GET /repos/${SITE_REPO}/issues/402/comments?per_page=100`]: comments,
+    [`POST /repos/${SITE_REPO}/issues/402/comments`]: { id: 1 },
+    [`PATCH /repos/${SITE_REPO}/pulls/402`]: () => {
+      state.closed = true;
+      return { state: 'closed' };
+    },
+  };
+}
+
+test('the red close names the failed checks, scans no siblings, and closes', async () => {
+  const state = { closed: false };
+  const calls = scriptGitHub(redCloseRoutes(state, redPr(), RED_ROLLUP));
+  assert.deepEqual(await closeConflictingFixPr(PR, 'recut', { sha: HEAD, checks: [RED_CHECK] }), { closed: true, siblings: [], files: [] });
+  assert.equal(state.closed, true);
+  assert.ok(!calls.some((c) => c.path.startsWith(`/repos/${SITE_REPO}/pulls?`) || c.path.includes('/files')), 'no sibling scan');
+  const comment = calls.find((c) => c.method === 'POST' && c.path.endsWith('/comments'))?.body.body as string;
+  assert.match(comment, /^<!-- steward:recut -->\n/);
+  assert.ok(comment.includes(`A required check failed on ${HEAD.slice(0, 7)}: \`${RED_CHECK}\`.`), comment);
+  assert.match(comment, /a new fix attempt is cut from the new `master`\.$/);
+});
+
+test('the red close answers moved, and closes nothing, when the head moved or the check is no longer red', async () => {
+  for (const [pr, nodes] of [
+    [redPr({ head: { sha: 'newer', ref: 'steward/fix-attempt/x' } }), RED_ROLLUP],
+    [redPr(), RED_ROLLUP.map((n) => ({ ...n, conclusion: 'SUCCESS' }))],
+  ] as const) {
+    const state = { closed: false };
+    const calls = scriptGitHub(redCloseRoutes(state, pr, nodes));
+    assert.deepEqual(await closeConflictingFixPr(PR, 'recut', { sha: HEAD, checks: [RED_CHECK] }), { closed: false, siblings: [], files: [], reason: 'moved' });
+    assert.ok(!calls.some((c) => c.method !== 'GET' && c.path !== '/graphql'), 'no comment and no close');
+  }
+});
+
+test('a retried red close posts no second comment', async () => {
+  const state = { closed: false };
+  const calls = scriptGitHub(redCloseRoutes(state, redPr(), RED_ROLLUP, [{ body: recutComment([], [], 'recut', { sha: HEAD, checks: [RED_CHECK] }) }]));
+  await closeConflictingFixPr(PR, 'cap', { sha: HEAD, checks: [RED_CHECK] });
+  assert.equal(calls.filter((c) => c.method === 'POST' && c.path.endsWith('/comments')).length, 0);
+  assert.equal(calls.filter((c) => c.method === 'PATCH').length, 1);
 });
 
 test('with no sibling found the comment still says why it closed', () => {

@@ -1217,3 +1217,47 @@ test('the deadline leaves the model run its whole bound', () => {
   assert.ok(START_TO_CLOSE_MS - DEADLINE_RESERVE_MS >= PART_BOUNDS_MS.agent, 'every attempt would fail at its deadline, and is not retried');
 });
 
+
+function redRoutes(sha: string): () => void {
+  const inner = globalThis.fetch;
+  globalThis.fetch = (async (input: any, init?: RequestInit) => {
+    const url = new URL(typeof input === 'string' ? input : input.url);
+    const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    if (url.pathname.endsWith(`/commits/${sha}/check-runs`)) {
+      return json({ check_runs: [{ id: 71, name: 'axe-core Playwright audit and goldens', conclusion: 'failure' }, { id: 72, name: 'Site tests & astro check', conclusion: 'success' }] });
+    }
+    if (url.pathname.endsWith('/check-runs/71/annotations')) {
+      return json([
+        { path: '.github', start_line: 281, annotation_level: 'failure', message: 'Process completed with exit code 1.' },
+        { path: 'tests/a11y/aria-snapshot.spec.ts', start_line: 77, annotation_level: 'failure', message: 'projects-index (/projects): accessibility tree matches the golden' },
+        { path: '.github', start_line: 34, annotation_level: 'notice', message: '24 passed' },
+      ]);
+    }
+    if (url.pathname.endsWith(`/commits/${sha}`)) return json({ files: [{ filename: 'src/pages/projects.astro' }] });
+    return inner(input, init);
+  }) as typeof fetch;
+  return () => {
+    globalThis.fetch = inner;
+  };
+}
+
+test("a red re-cut's Work puts the failed checks' annotations at that sha in the prompt, and a plain attempt does not", async () => {
+  github();
+  const undo = redRoutes('r1sha');
+  try {
+    const red = deps();
+    await mock().env.run(() => work({ ...INPUT, recutCause: { kind: 'red', sha: 'r1sha', checks: ['axe-core Playwright audit and goldens'] } }, red.deps));
+    const prompt = red.claudeRuns[0]!.argv[red.claudeRuns[0]!.argv.indexOf('-p') + 1]!;
+    assert.match(prompt, /failed its required check `axe-core Playwright audit and goldens` on r1sha\./);
+    assert.match(prompt, /The earlier attempt changed `src\/pages\/projects\.astro`\./);
+    assert.match(prompt, /- axe-core Playwright audit and goldens, tests\/a11y\/aria-snapshot\.spec\.ts:77: projects-index/);
+    assert.doesNotMatch(prompt, /exit code 1|24 passed/, 'only failures off .github reach the prompt');
+
+    const plain = deps();
+    await mock().env.run(() => work({ ...INPUT, workflowId: `${WORKFLOW_ID}-plain` }, plain.deps));
+    const plainPrompt = plain.claudeRuns[0]!.argv[plain.claudeRuns[0]!.argv.indexOf('-p') + 1]!;
+    assert.doesNotMatch(plainPrompt, /An earlier attempt at this fix/);
+  } finally {
+    undo();
+  }
+});

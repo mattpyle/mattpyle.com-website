@@ -1,4 +1,4 @@
-import { attemptRefusal, parseFindingBody } from './findings.js';
+import { attemptRefusal, fixAttemptWorkflowId, parseFindingBody } from './findings.js';
 import { redactSecrets } from './fixer.js';
 import { TEST_GUARDED_VARIABLES } from './test-credential-guard.js';
 
@@ -46,11 +46,65 @@ export function fixAttemptBranch(workflowId: string): string {
   return `steward/${safe}`;
 }
 
+export const FIX_ATTEMPT_BRANCH_PREFIX = `${fixAttemptBranch(fixAttemptWorkflowId('', '', ''))}/`;
+
 export function fixLoopRefusal(data: Record<string, unknown>, text: string, afterPr: string | null | undefined): string | null {
   return attemptRefusal(data, parseFindingBody(text), afterPr);
 }
 
-export function fixAttemptPrompt(findingText: string, opts: { baseChecked?: boolean } = {}): string {
+export interface RawAnnotation {
+  path?: string | null;
+  start_line?: number | null;
+  annotation_level?: string | null;
+  message?: string | null;
+}
+
+export interface RedAnnotation {
+  check: string;
+  path: string;
+  line: number | null;
+  message: string;
+}
+
+export interface RedRecutContext {
+  sha: string;
+  checks: string[];
+  files: string[];
+  annotations: RedAnnotation[];
+}
+
+export const RED_ANNOTATIONS_MAX = 20;
+export const RED_MESSAGE_MAX = 400;
+export const RED_SECTION_MAX = 4000;
+
+export function failedAnnotations(check: string, raw: RawAnnotation[]): RedAnnotation[] {
+  return raw
+    .filter((a) => a.annotation_level === 'failure' && typeof a.path === 'string' && a.path !== '.github' && !a.path.startsWith('.github/'))
+    .map((a) => ({ check, path: String(a.path), line: typeof a.start_line === 'number' ? a.start_line : null, message: String(a.message ?? '').trim() }));
+}
+
+export function redRecutSection(red: RedRecutContext): string {
+  const lines = [
+    `An earlier attempt at this fix opened a pull request, and CI failed its required ${red.checks.length === 1 ? 'check' : 'checks'} ${red.checks.map((c) => '`' + c + '`').join(', ')} on ${red.sha.slice(0, 7)}. That pull request was closed, and this attempt starts again from master.`,
+    ...(red.files.length > 0 ? [`The earlier attempt changed ${red.files.map((f) => '`' + f + '`').join(', ')}.`] : []),
+  ];
+  const shown: string[] = [];
+  let size = 0;
+  for (const a of red.annotations.slice(0, RED_ANNOTATIONS_MAX)) {
+    const flat = a.message.replace(/\s+/g, ' ');
+    const message = flat.length <= RED_MESSAGE_MAX ? flat : `${flat.slice(0, RED_MESSAGE_MAX - 1)}…`;
+    const entry = `- ${a.check}, ${a.path}${a.line === null ? '' : `:${a.line}`}: ${message}`;
+    if (size + entry.length > RED_SECTION_MAX) break;
+    shown.push(entry);
+    size += entry.length;
+  }
+  if (shown.length > 0) lines.push('CI reported these failures:', ...shown);
+  if (shown.length < red.annotations.length) lines.push(`${red.annotations.length - shown.length} more failures are not shown.`);
+  lines.push('Make the fix so that these checks pass too.');
+  return lines.join('\n');
+}
+
+export function fixAttemptPrompt(findingText: string, opts: { baseChecked?: boolean; red?: RedRecutContext } = {}): string {
   return [
     'Fix the finding below in this checkout.',
     '',
@@ -59,6 +113,7 @@ export function fixAttemptPrompt(findingText: string, opts: { baseChecked?: bool
     ...(opts.baseChecked === true
       ? ['CI ran `npm test` and `npm run check` on this commit, and both passed. A failure after your edit is your own to fix.', '']
       : []),
+    ...(opts.red ? [redRecutSection(opts.red), ''] : []),
     '---',
     '',
     findingText.trim(),

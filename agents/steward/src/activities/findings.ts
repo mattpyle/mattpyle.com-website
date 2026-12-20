@@ -1,6 +1,7 @@
 import { ApplicationFailure, Context } from '@temporalio/activity';
 import { WorkflowNotFoundError, type Client } from '@temporalio/client';
-import { FINDINGS_DEFAULT_SITE, GITHUB_REPO, PROD_ORIGIN, QUEUE_FINDINGS } from '../config.js';
+import { FINDINGS_DEFAULT_SITE, GITHUB_REPO, PROD_ORIGIN, QUEUE_FINDINGS, fixRedRecut } from '../config.js';
+import { FIX_ATTEMPT_BRANCH_PREFIX } from '../lib/fix-attempt.js';
 import { parseFrontmatter } from '../lib/frontmatter.js';
 import { readRepoFile, writeRepoFile } from '../lib/github-contents.js';
 import { authRetryable, convertPrToDraft, gh, lastDraftedBy, markPrReady, stewardBotLogin } from '../lib/github.js';
@@ -341,8 +342,9 @@ export async function readFixPr(prUrl: string, options: RetryAuth = {}): Promise
 
 export interface FixPrOutcome {
   prUrl: string;
-  state: 'merged' | 'closed' | 'conflicting' | 'pushed';
+  state: 'merged' | 'closed' | 'conflicting' | 'pushed' | 'red';
   headSha?: string;
+  checks?: string[];
   mergeSha: string | null;
   at: string | null;
 }
@@ -350,6 +352,66 @@ export interface FixPrOutcome {
 export interface AwaitFixPrMergeOptions {
   reportConflict?: boolean;
   retestAfter?: string;
+  skipRed?: string;
+}
+
+export interface RequiredCheck {
+  name: string;
+  done: boolean;
+  failed: boolean;
+}
+
+const CHECK_RUN_RED = new Set(['FAILURE', 'TIMED_OUT']);
+const STATUS_RED = new Set(['FAILURE', 'ERROR']);
+
+const REQUIRED_CHECKS_QUERY = `query($owner: String!, $name: String!, $number: Int!) {
+  repository(owner: $owner, name: $name) {
+    pullRequest(number: $number) {
+      commits(last: 1) {
+        nodes {
+          commit {
+            oid
+            statusCheckRollup {
+              contexts(first: 100) {
+                nodes {
+                  __typename
+                  ... on CheckRun { name status conclusion isRequired(pullRequestNumber: $number) }
+                  ... on StatusContext { context state isRequired(pullRequestNumber: $number) }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}`;
+
+export async function readRequiredChecks(repo: string, number: number): Promise<{ sha: string | null; checks: RequiredCheck[] }> {
+  const [owner, name] = repo.split('/');
+  const reply = await gh('/graphql', {
+    method: 'POST',
+    body: JSON.stringify({ query: REQUIRED_CHECKS_QUERY, variables: { owner, name, number } }),
+  });
+  if (Array.isArray(reply.errors) && reply.errors.length > 0) {
+    throw new Error(`GitHub refused the required-checks read of ${repo}#${number}: ${reply.errors.map((e: { message?: string }) => e.message).join('; ')}`);
+  }
+  const commit = reply.data?.repository?.pullRequest?.commits?.nodes?.[0]?.commit;
+  const nodes = (commit?.statusCheckRollup?.contexts?.nodes ?? []) as Array<Record<string, unknown>>;
+  const checks = nodes
+    .filter((n) => n.isRequired === true)
+    .map((n): RequiredCheck =>
+      n.__typename === 'StatusContext'
+        ? { name: String(n.context), done: n.state !== 'PENDING' && n.state !== 'EXPECTED', failed: STATUS_RED.has(String(n.state)) }
+        : { name: String(n.name), done: n.status === 'COMPLETED', failed: CHECK_RUN_RED.has(String(n.conclusion)) },
+    );
+  return { sha: typeof commit?.oid === 'string' ? commit.oid : null, checks };
+}
+
+export function redChecks(read: { sha: string | null; checks: RequiredCheck[] }, head: string): string[] | null {
+  if (read.sha !== head || read.checks.length === 0 || read.checks.some((c) => !c.done)) return null;
+  const red = read.checks.filter((c) => c.failed).map((c) => c.name);
+  return red.length > 0 ? red : null;
 }
 
 export function prConflicts(data: { mergeable?: unknown; mergeable_state?: unknown }): boolean {
@@ -377,6 +439,14 @@ export async function awaitFixPrMerge(prUrl: string, options: AwaitFixPrMergeOpt
     log.info({ activity: 'awaitFixPrMerge', pr: prUrl }, 'the fix PR conflicts with its base');
     return { prUrl, state: 'conflicting', mergeSha: null, at: null };
   }
+  const fixBranch = String(data.head?.ref ?? '').startsWith(FIX_ATTEMPT_BRANCH_PREFIX);
+  if (fixRedRecut() && fixBranch && head && head !== options.skipRed && data.mergeable_state === 'blocked') {
+    const red = redChecks(await authRetryable(() => readRequiredChecks(pr.repo, pr.number)), head);
+    if (red) {
+      log.info({ activity: 'awaitFixPrMerge', pr: prUrl, head, checks: red }, 'the fix PR is red on a required check');
+      return { prUrl, state: 'red', mergeSha: null, at: null, headSha: head, checks: red };
+    }
+  }
   throw retryIn(ApplicationFailure.retryable(`${prUrl} is still open.`, 'PrStillOpen'), waitDelay('merge'));
 }
 
@@ -399,6 +469,12 @@ export interface CloseConflictingFixPrResult {
   closed: boolean;
   siblings: string[];
   files: string[];
+  reason?: 'not-open' | 'moved';
+}
+
+export interface RedClose {
+  sha: string;
+  checks: string[];
 }
 
 const RECUT_MARKER = '<!-- steward:recut -->';
@@ -412,10 +488,11 @@ async function prFiles(repo: string, number: number): Promise<string[]> {
 
 export type ConflictCloseMode = 'recut' | 'cap';
 
-export function recutComment(siblings: string[], files: string[], mode?: ConflictCloseMode): string {
+export function recutComment(siblings: string[], files: string[], mode?: ConflictCloseMode, red?: RedClose): string {
   const on = files.length > 0 ? `, on ${files.map((f) => '`' + f + '`').join(', ')}` : '';
-  const withWhat =
-    siblings.length > 0
+  const withWhat = red
+    ? `A required check failed on ${red.sha.slice(0, 7)}: ${red.checks.map((c) => '`' + c + '`').join(', ')}.`
+    : siblings.length > 0
       ? `It conflicts with \`master\` since ${siblings.join(', ')} merged${on}.`
       : 'It conflicts with `master` since another change merged.';
   const after =
@@ -427,11 +504,29 @@ export function recutComment(siblings: string[], files: string[], mode?: Conflic
   return [RECUT_MARKER, `Steward closed this PR. ${withWhat}`, '', after].join('\n');
 }
 
-export async function closeConflictingFixPr(prUrl: string, mode?: ConflictCloseMode): Promise<CloseConflictingFixPrResult> {
+export async function closeConflictingFixPr(prUrl: string, mode?: ConflictCloseMode, red?: RedClose): Promise<CloseConflictingFixPrResult> {
   const pr = parsePrUrl(prUrl);
   if (!pr) throw ApplicationFailure.nonRetryable(`${prUrl} is not a pull request URL.`, 'FindingMalformed');
   const data = await gh(`/repos/${pr.repo}/pulls/${pr.number}`);
-  if (data.state !== 'open') return { closed: false, siblings: [], files: [] };
+  const marked = async () =>
+    ((await gh(`/repos/${pr.repo}/issues/${pr.number}/comments?per_page=100`)) as { body?: string | null }[]).some((c) =>
+      (c.body ?? '').includes(RECUT_MARKER),
+    );
+  if (data.state !== 'open') {
+    const ours = data.merged !== true && (await marked());
+    return ours ? { closed: true, siblings: [], files: [] } : { closed: false, siblings: [], files: [], reason: 'not-open' };
+  }
+  if (red) {
+    const still = String(data.head?.sha ?? '') === red.sha ? redChecks(await readRequiredChecks(pr.repo, pr.number), red.sha) : null;
+    if (!still) return { closed: false, siblings: [], files: [], reason: 'moved' };
+    const now = { sha: red.sha, checks: still };
+    if (!(await marked())) {
+      await gh(`/repos/${pr.repo}/issues/${pr.number}/comments`, { method: 'POST', body: JSON.stringify({ body: recutComment([], [], mode, now) }) });
+    }
+    await gh(`/repos/${pr.repo}/pulls/${pr.number}`, { method: 'PATCH', body: JSON.stringify({ state: 'closed' }) });
+    log.info({ activity: 'closeConflictingFixPr', pr: prUrl, sha: red.sha, checks: still }, 'red fix PR closed');
+    return { closed: true, siblings: [], files: [] };
+  }
 
   const mine = new Set(await prFiles(pr.repo, pr.number));
   const createdAt = String(data.created_at ?? '');
@@ -453,8 +548,7 @@ export async function closeConflictingFixPr(prUrl: string, mode?: ConflictCloseM
   }
   const files = [...shared].sort();
 
-  const comments = (await gh(`/repos/${pr.repo}/issues/${pr.number}/comments?per_page=100`)) as { body?: string | null }[];
-  if (!comments.some((c) => (c.body ?? '').includes(RECUT_MARKER))) {
+  if (!(await marked())) {
     await gh(`/repos/${pr.repo}/issues/${pr.number}/comments`, {
       method: 'POST',
       body: JSON.stringify({ body: recutComment(siblings, files, mode) }),
