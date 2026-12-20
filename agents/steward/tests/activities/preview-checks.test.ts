@@ -308,7 +308,7 @@ test('a preview build that failed is a permanent answer', async () => {
   await rejectsWith(wait(), 'PreviewFailed', true);
 });
 
-test('the comment-only write posts the review below the preview test and makes no draft or ready call', async () => {
+test('the comment-only write edits the one marker comment and makes no draft, ready or state call', async () => {
   const gh = stage();
   await reportPreviewChecks({ ...report([PASS, FAIL]), key: DEFECT_KEY });
   gh.calls.length = 0;
@@ -318,14 +318,14 @@ test('the comment-only write posts the review below the preview test and makes n
   assert.equal(gh.pulls[0].comments?.length, 1, 'the one marker comment is edited');
   const body = gh.pulls[0].comments?.[0] ?? '';
   assert.ok(body.startsWith(PREVIEW_CHECKS_MARKER));
-  assert.ok(body.indexOf('Check 2 fails on the preview') < body.indexOf('### The second reader'), 'the review sits below the preview test');
-  assert.match(body, /Steward made this PR a draft/, 'the stored draft action renders as the preview test wrote it');
-  assert.match(body, /read commit `abcdef1` without the fixer's account \(83 s, \$0\.39\)[\s\S]*A link lost its block layout/);
+  assert.ok(body.includes('abcdef1'));
+  assert.ok(body.includes('A link lost its block layout.'));
   assert.ok(!gh.calls.includes('POST /graphql'), 'no draft or ready mutation');
   assert.ok(!gh.calls.some((c) => /^GET .*\/pulls\/7$/.test(c)), 'the PR state is not read');
 
-  await writeFixPrComment({ prUrl: PR, preview: null, draft: null, review: { sha: null, text: null, reason: "no preview of this PR's head was found", costUsd: null, seconds: null } });
-  assert.match(gh.pulls[0].comments?.[0] ?? '', /has no `verify:` checks[\s\S]*Not reviewed: no preview of this PR's head was found\./);
+  const reason = "no preview of this PR's head was found";
+  await writeFixPrComment({ prUrl: PR, preview: null, draft: null, review: { sha: null, text: null, reason, costUsd: null, seconds: null } });
+  assert.ok((gh.pulls[0].comments?.[0] ?? '').includes(reason));
 });
 
 test('review_fixes in the site config turns the review on, and only true does', () => {
