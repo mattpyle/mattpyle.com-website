@@ -211,13 +211,14 @@ test('the registry serves six distinct queues, audit then fast then findings the
   assert.equal(new Set(queues).size, 6, 'sharing a queue would be sharing the cap');
 });
 
-test('the fix queue registers fixWork alone, one at a time; Publish runs on steward-findings; the workflow schedules each there', async () => {
+test('the fix queue registers fixWork and fixReview, one at a time; Publish runs on steward-findings; the workflow schedules each there', async () => {
   assert.equal(QUEUE_FIX, 'steward-fix');
-  assert.deepEqual(names(QUEUE_FIX), ['fixWork']);
+  assert.deepEqual(names(QUEUE_FIX), ['fixWork', 'fixReview']);
   assert.equal(HOSTED_FIX_ACTIVITY_CONCURRENCY, 1, 'one clone directory and one fixer user: the cap is what makes "stop every fixer process" safe');
   assert.equal(entryFor(QUEUE_FIX).carriesWorkflows, false);
   for (const entry of hostedRegistry().filter((each) => each.taskQueue !== QUEUE_FIX)) {
     assert.ok(!('fixWork' in entry.activities), `${entry.taskQueue} must not run a fix`);
+    assert.ok(!('fixReview' in entry.activities), `${entry.taskQueue} must not run a review: only the fix queue's cap of one makes stopping every fixer process safe`);
   }
   assert.ok(names(QUEUE_FINDINGS).includes('fixPublish'));
   assert.deepEqual(hostedRegistry().filter((entry) => 'fixBaseCheck' in entry.activities).map((entry) => entry.taskQueue), [QUEUE_FINDINGS]);
@@ -231,6 +232,9 @@ test('the fix queue registers fixWork alone, one at a time; Publish runs on stew
   assert.equal(FIX_PUBLISH_SLOW_OPTIONS.taskQueue, QUEUE_FINDINGS);
   const { BROWSER_ACTIVITY_TYPES } = await import('../../src/lib/recycle-policy.js');
   assert.ok(BROWSER_ACTIVITY_TYPES.has('fixWork'), "the agent's npm run look launches Chromium, so Work arms the recycle");
+  assert.ok(BROWSER_ACTIVITY_TYPES.has('fixReview'), "the reviewer's look launches Chromium, so Review arms the recycle");
+  const { FIX_REVIEW_OPTIONS } = await import('../../src/lib/fix-review.js');
+  assert.equal(FIX_REVIEW_OPTIONS.taskQueue, QUEUE_FIX);
 });
 
 async function sourceFiles(dir = SRC): Promise<string[]> {
@@ -243,16 +247,16 @@ async function sourceFiles(dir = SRC): Promise<string[]> {
   return out;
 }
 
-test('only Work runs as fixer: sudo and the fixer argv are reached from the fix attempt files alone', async () => {
+test('only Work and Review run as fixer: sudo and the fixer argv are reached from the fix attempt and fix review files alone', async () => {
   const files = await sourceFiles();
   const reaching = async (pattern: RegExp) => {
     const hits: string[] = [];
     for (const file of files) if (pattern.test(await fs.readFile(path.join(SRC, file), 'utf8'))) hits.push(file);
     return hits.sort();
   };
-  assert.deepEqual(await reaching(/'sudo'/), ['activities/fix-attempt.ts'], 'one file starts sudo');
-  assert.deepEqual(await reaching(/\bfixerArgv\(/), ['activities/fix-attempt.ts', 'lib/fix-attempt.ts']);
-  assert.deepEqual(await reaching(/\b(runAsFixer|cleanUpFixer)\b/),['activities/fix-attempt.ts', 'worker-hosted.ts'], 'the worker calls the startup cleanup, nothing else');
+  assert.deepEqual(await reaching(/'sudo'/), ['activities/fix-attempt.ts', 'activities/fix-review.ts'], 'two files start sudo');
+  assert.deepEqual(await reaching(/\bfixerArgv\(/), ['activities/fix-attempt.ts', 'activities/fix-review.ts', 'lib/fix-attempt.ts']);
+  assert.deepEqual(await reaching(/\b(runAsFixer|cleanUpFixer)\b/),['activities/fix-attempt.ts', 'activities/fix-review.ts', 'worker-hosted.ts'], 'Review runs its commands as fixer through the same runner, and the worker calls the startup cleanup');
   const activity = await fs.readFile(path.join(SRC, 'activities', 'fix-attempt.ts'), 'utf8');
   const publish = activity.slice(activity.indexOf('export async function fixPublish'));
   assert.doesNotMatch(publish, /fixer|sudo|claude/i);

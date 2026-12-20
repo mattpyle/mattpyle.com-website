@@ -1,0 +1,173 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { ApplicationFailure } from '@temporalio/activity';
+import { MockActivityEnvironment } from '@temporalio/testing';
+import { msToNumber as ms } from '@temporalio/common/lib/time';
+import { initialClaudeRunState } from '../../src/lib/fixer.js';
+import type { ClaudeOutcome, ClaudeRunOptions } from '../../src/lib/claude-runner.js';
+import { FIX_BYPASS_ENV, FIX_KEY_ENV } from '../../src/lib/fix-attempt.js';
+import { FIX_REVIEW_OPTIONS, REVIEW_TREE, REVIEW_WORKDIR } from '../../src/lib/fix-review.js';
+import { review, type FixReviewDeps, type FixReviewInput, type FixReviewResult, type PullRequestRead } from '../../src/activities/fix-review.js';
+import type { ShellResult } from '../../src/activities/fix-attempt.js';
+import { DEFECT_FINDING, DEFECT_KEY } from '../helpers/finding-fixtures.js';
+
+const SHA = 'a'.repeat(40);
+const MERGE_BASE = 'b'.repeat(40);
+const LOOK = '/app/agents/steward/scripts/review-look.mjs';
+const PREVIEW = 'https://mattpyle-com-website-abc123-mattpyles-projects.vercel.app';
+const KEY = ['stand', 'in', 'model', 'key', 'value'].join('-');
+const BYPASS = ['stand', 'in', 'bypass', 'secret', 'value'].join('-');
+const GITHUB_TOKEN = ['stand', 'in', 'github', 'token', 'value'].join('-');
+const INPUT: FixReviewInput = { repo: 'mattpyle/argus', site: 'mattpyle-com', key: DEFECT_KEY, pr: 795, sha: SHA, previewOrigin: PREVIEW };
+
+const fenced = (value: unknown) => `I read the pages.\n\n\`\`\`json\n${JSON.stringify(value)}\n\`\`\`\n`;
+
+const CONCERN = { question: 'worse', what: 'The line breaks after "the"', where: '/changelog/ at 390 px', evidence: `the picture shows a break; ${BYPASS}`, for: 'fixer' };
+
+interface Script {
+  pr?: Partial<PullRequestRead>;
+  towardHead?: { status: string; paths: string[] | null };
+  finalMessage?: string | null;
+  exits?: Record<string, number>;
+}
+
+function deps(script: Script = {}, env: NodeJS.ProcessEnv = { [FIX_KEY_ENV]: KEY, [FIX_BYPASS_ENV]: BYPASS, GITHUB_TOKEN, GH_TOKEN: GITHUB_TOKEN, PATH: '/usr/bin' }) {
+  const calls: string[] = [];
+  const runs: ClaudeRunOptions[] = [];
+  const compares: string[] = [];
+  const d: FixReviewDeps = {
+    env,
+    model: 'claude-review-test',
+    lookScript: LOOK,
+    now: () => Date.now(),
+    async fixer(command, args): Promise<ShellResult> {
+      const line = [command, ...args].join(' ');
+      calls.push(line);
+      const code = script.exits?.[line] ?? 0;
+      return { exitCode: code, stdout: '', output: code ? `${line} failed here` : '', timedOut: false };
+    },
+    async claude(options): Promise<ClaudeOutcome> {
+      runs.push(options);
+      const state = { ...initialClaudeRunState(), finalMessage: script.finalMessage === undefined ? fenced({ concerns: [], looked: ['/changelog/ preview 390 px'] }) : script.finalMessage, costUsd: 0.31, numTurns: 12, model: 'claude-review-test' };
+      return { exitCode: 0, cancelled: false, timedOut: false, stalled: false, state, stderrTail: '' };
+    },
+    async readFinding() {
+      return { text: DEFECT_FINDING };
+    },
+    async readPr() {
+      return { state: 'open', merged: false, head: SHA, baseRef: 'master', ...script.pr };
+    },
+    async compare(base, head) {
+      compares.push(`${base}...${head}`);
+      if (base === 'master') return { status: 'ahead', paths: ['src/pages/changelog/[slug].astro'], mergeBase: MERGE_BASE };
+      return { mergeBase: base, ...(script.towardHead ?? { status: 'identical', paths: [] }) };
+    },
+  };
+  return { d, calls, runs, compares };
+}
+
+async function run(input: FixReviewInput, d: FixReviewDeps): Promise<FixReviewResult> {
+  const env = new MockActivityEnvironment({ startToCloseTimeoutMs: ms(FIX_REVIEW_OPTIONS.startToCloseTimeout) });
+  return env.run(() => review(input, d));
+}
+
+test('a review with no concerns returns clear, with the text, the cost and what it looked at', async () => {
+  const { d } = deps();
+  const result = await run(INPUT, d);
+  assert.equal(result.kind, 'reviewed');
+  if (result.kind !== 'reviewed') return;
+  assert.equal(result.verdict, 'clear');
+  assert.deepEqual(result.concerns, []);
+  assert.deepEqual(result.looked, ['/changelog/ preview 390 px']);
+  assert.match(result.text, /found nothing to raise/);
+  assert.equal(result.costUsd, 0.31);
+  assert.equal(result.model, 'claude-review-test');
+});
+
+test('a review with a concern returns it, and the bypass secret never reaches the text or the concern', async () => {
+  const { d } = deps({ finalMessage: fenced({ concerns: [CONCERN], looked: ['/changelog/'] }) });
+  const result = await run(INPUT, d);
+  assert.equal(result.kind, 'reviewed');
+  if (result.kind !== 'reviewed') return;
+  assert.equal(result.verdict, 'concerns');
+  assert.equal(result.concerns.length, 1);
+  assert.equal(result.concerns[0].question, 'worse');
+  assert.ok(!result.text.includes(BYPASS), 'the text passed redactFixSecrets');
+  assert.ok(!JSON.stringify(result).includes(BYPASS), 'nothing in the result holds the secret');
+  assert.match(result.text, /The line breaks after "the"/);
+});
+
+test('a moved head returns superseded before any paid session; a head moved by the fix log alone does not', async () => {
+  const moved = deps({ pr: { head: 'c'.repeat(40) }, towardHead: { status: 'ahead', paths: ['src/pages/index.astro'] } });
+  const result = await run(INPUT, moved.d);
+  assert.equal(result.kind, 'superseded');
+  assert.equal(moved.runs.length, 0, 'no session ran');
+  assert.deepEqual(moved.calls, [], 'nothing ran as fixer');
+
+  const logged = deps({ pr: { head: 'c'.repeat(40) }, towardHead: { status: 'ahead', paths: ['src/content/fixes/mp-244.md'] } });
+  assert.equal((await run(INPUT, logged.d)).kind, 'reviewed');
+
+  for (const pr of [{ merged: true }, { state: 'closed' }]) {
+    const done = deps({ pr });
+    const closed = await run(INPUT, done.d);
+    assert.equal(closed.kind, 'superseded');
+    assert.equal(done.runs.length, 0);
+  }
+});
+
+test('past: true skips the superseded check, so a merged pull request is reviewed', async () => {
+  const { d, runs } = deps({ pr: { merged: true, state: 'closed', head: 'c'.repeat(40) } });
+  const result = await run({ ...INPUT, past: true }, d);
+  assert.equal(result.kind, 'reviewed');
+  assert.equal(runs.length, 1);
+});
+
+test('the session holds no GitHub token: its environment is the path, the model key and the bypass secret', async () => {
+  const { d, runs } = deps();
+  await run(INPUT, d);
+  assert.equal(runs.length, 1);
+  assert.deepEqual(Object.keys(runs[0].env).sort(), [FIX_KEY_ENV, 'PATH', FIX_BYPASS_ENV].sort());
+  for (const value of Object.values(runs[0].env)) assert.notEqual(value, GITHUB_TOKEN);
+  assert.ok(!runs[0].argv.some((arg) => arg.includes(BYPASS) || arg.includes(KEY)), 'no secret rides on the argv, which any process can read');
+});
+
+test('the review never builds or runs the pull request: a two-commit shallow fetch, no install, and a session that cannot edit, install or run', async () => {
+  const { d, calls, runs } = deps();
+  await run(INPUT, d);
+  assert.ok(calls.includes(`git fetch -q --depth 1 origin ${SHA} ${MERGE_BASE}`));
+  for (const line of calls) assert.doesNotMatch(line, /^(npm|npx)\b|astro|playwright install/, `${line} would build or run the tree`);
+  assert.ok(calls.includes(`node ${LOOK} --probe`), 'the look is probed before the session');
+  const argv = runs[0].argv;
+  assert.equal(argv[argv.indexOf('env') + 1], '-C');
+  assert.equal(argv[argv.indexOf('-C') + 1], REVIEW_TREE);
+  const allowed = argv[argv.indexOf('--allowedTools') + 1].split(',');
+  assert.deepEqual(allowed, ['Read', 'Grep', 'Glob', `Bash(node ${LOOK} *)`, 'Bash(git diff*)', 'Bash(git log*)', 'Bash(git show*)', 'Bash(git grep*)']);
+  const disallowed = argv[argv.indexOf('--disallowedTools') + 1].split(',');
+  for (const tool of ['Edit', 'Write', 'Bash(npm *)', 'Bash(npx *)', 'Bash(gh *)', 'Bash(git push*)']) assert.ok(disallowed.includes(tool), `${tool} is refused`);
+  assert.equal(argv[argv.indexOf('--permission-mode') + 1], 'default', 'a tool off the list is refused, not accepted');
+  assert.ok(argv.includes(`REVIEW_PREVIEW_ORIGIN=${PREVIEW}`));
+  assert.ok(argv.includes('REVIEW_BASE_ORIGIN=https://www.mattpyle.com'), 'production is the base by default');
+  assert.equal(calls.at(-1), `rm -rf ${REVIEW_WORKDIR}`, 'the review removes its own folder');
+});
+
+test('an unreadable review is a non-retryable ReviewUnparsed', async () => {
+  for (const finalMessage of [null, 'no json here', fenced({ concerns: [{ question: 'nope' }], looked: [] })]) {
+    const { d } = deps({ finalMessage });
+    await assert.rejects(run(INPUT, d), (err: unknown) => err instanceof ApplicationFailure && err.type === 'ReviewUnparsed' && err.nonRetryable === true);
+  }
+});
+
+test('a look that cannot load stops the review before the clone and the session', async () => {
+  const { d, calls, runs } = deps({ exits: { [`node ${LOOK} --probe`]: 1 } });
+  await assert.rejects(run(INPUT, d), (err: unknown) => err instanceof ApplicationFailure && err.type === 'ReviewLookUnavailable');
+  assert.equal(runs.length, 0);
+  assert.ok(!calls.some((line) => line.startsWith('git ')));
+});
+
+test('a short sha or an origin with a path is refused before anything runs', async () => {
+  for (const input of [{ ...INPUT, sha: 'abc1234' }, { ...INPUT, previewOrigin: `${PREVIEW}/page` }, { ...INPUT, baseOrigin: 'http://www.mattpyle.com' }]) {
+    const { d, calls } = deps();
+    await assert.rejects(run(input, d), (err: unknown) => err instanceof ApplicationFailure && err.type === 'ReviewInputRefused');
+    assert.deepEqual(calls, []);
+  }
+});

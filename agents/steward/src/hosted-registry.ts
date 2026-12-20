@@ -35,6 +35,7 @@ import {
 } from './activities/findings.js';
 import { runFindingChecks } from './activities/verify-finding.js';
 import { fixBaseCheck, fixPublish, fixWork } from './activities/fix-attempt.js';
+import { fixReview } from './activities/fix-review.js';
 import { readRecheckBlock, readSiteHosts, readWatchRun, writeFindingRecheck } from './activities/findings-recheck.js';
 import { writeFindingVerdictMeasure } from './activities/findings-verdict-measure.js';
 import { watchFinding } from './activities/findings-watch.js';
@@ -140,7 +141,7 @@ const watchActivities = { watchFinding };
 
 const checksActivities = { runFindingChecks };
 
-const fixActivities = { fixWork };
+const fixActivities = { fixWork, fixReview };
 
 export function hostedRegistry(): readonly [HostedQueue, HostedQueue, HostedQueue, HostedQueue, HostedQueue, HostedQueue] {
   return [

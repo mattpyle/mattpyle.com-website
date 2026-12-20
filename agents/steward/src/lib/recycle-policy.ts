@@ -12,6 +12,7 @@ export const BROWSER_ACTIVITY_TYPES: ReadonlySet<string> = new Set([
   'runFindingChecks',
   'watchFinding',
   'fixWork',
+  'fixReview',
 ]);
 
 export const RECYCLE_IDLE_MS = 5 * 60 * 1000;
