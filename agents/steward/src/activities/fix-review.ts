@@ -61,6 +61,7 @@ export interface PullRequestRead extends PullRequestState {
 
 export interface FixReviewDeps {
   env: NodeJS.ProcessEnv;
+  siteRepo: string;
   model: string;
   lookScript: string;
   fixer: FixWorkDeps['fixer'];
@@ -93,6 +94,7 @@ async function compareWithBase(base: string, head: string, repo: string): Promis
 function liveDeps(): FixReviewDeps {
   return {
     env: process.env,
+    siteRepo: GITHUB_REPO,
     model: FIX_REVIEW_MODEL,
     lookScript: REVIEW_LOOK_SCRIPT,
     fixer: runAsFixer,
@@ -176,10 +178,10 @@ export async function review(input: FixReviewInput, deps: FixReviewDeps): Promis
   let sudoWorks = false;
   try {
     ctx.heartbeat({ step });
-    const pr = await deps.readPr(input.repo, input.pr);
-    const compared = await deps.compare(pr.baseRef, input.sha, input.repo).catch(() => null);
+    const pr = await deps.readPr(deps.siteRepo, input.pr);
+    const compared = await deps.compare(pr.baseRef, input.sha, deps.siteRepo).catch(() => null);
     if (input.past !== true) {
-      const towardHead = pr.head === input.sha || pr.merged || pr.state !== 'open' ? null : await deps.compare(input.sha, pr.head, input.repo).catch(() => null);
+      const towardHead = pr.head === input.sha || pr.merged || pr.state !== 'open' ? null : await deps.compare(input.sha, pr.head, deps.siteRepo).catch(() => null);
       const reason = supersededReason(input.sha, pr, towardHead);
       if (reason) {
         log.info({ activity: 'fixReview', pr: input.pr, sha: input.sha, reason }, 'fix review: superseded');
@@ -210,7 +212,7 @@ export async function review(input: FixReviewInput, deps: FixReviewDeps): Promis
     await must('mkdir', 'CloneFailed', asFixer('mkdir', ['-m', '700', REVIEW_WORKDIR]));
     await must('mkdir', 'CloneFailed', asFixer('mkdir', [REVIEW_TREE, REVIEW_LOOKS]));
     await must('git init', 'CloneFailed', asFixer('git', ['init', '-q'], { cwd: REVIEW_TREE }));
-    await must('git remote add', 'CloneFailed', asFixer('git', ['remote', 'add', 'origin', `https://github.com/${GITHUB_REPO}.git`], { cwd: REVIEW_TREE }));
+    await must('git remote add', 'CloneFailed', asFixer('git', ['remote', 'add', 'origin', `https://github.com/${deps.siteRepo}.git`], { cwd: REVIEW_TREE }));
     await must('git fetch', 'CloneFailed', asFixer('git', ['fetch', '-q', '--depth', '1', 'origin', input.sha, mergeBase], { cwd: REVIEW_TREE, timeoutMs: REVIEW_BOUNDS_MS.clone }));
     await must('git checkout', 'CloneFailed', asFixer('git', ['checkout', '-q', '--detach', input.sha], { cwd: REVIEW_TREE }));
 
