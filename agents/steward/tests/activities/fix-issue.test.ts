@@ -392,10 +392,15 @@ test('readFindingSettings reads the stop point, the flag and the gate from the s
     origin: 'https://www.mattpyle.com',
     autoFix: true,
     watch: false,
+    review: false,
     status: 'approved',
     kind: 'defect',
     refusal: null,
   });
+
+  fake?.restore();
+  seed(DEFECT_FINDING, { [config]: 'auto_fix: true\nreview_fixes: true\n' });
+  assert.equal((await read()).review, true, 'review_fixes: true turns the second reader on');
 
   for (const text of ['auto_fix: true\nstop_after: verdict\n', 'auto_fix: true\nsite:\n  stop_after: verdict\n']) {
     fake?.restore();
@@ -409,6 +414,7 @@ test('readFindingSettings reads the stop point, the flag and the gate from the s
   seed(DEFECT_FINDING);
   const bare = await read();
   assert.equal(bare.autoFix, false);
+  assert.equal(bare.review, false, 'no config, no review');
   assert.equal(bare.stopAfter, 'resolved');
 
   fake?.restore();

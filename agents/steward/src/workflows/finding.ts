@@ -6,6 +6,8 @@ import type { WatchFindingResult } from '../activities/findings-watch.js';
 import {
   PREVIEW_SKIPPED_LINE,
   findingHandoffPath,
+  type FixReviewSection,
+  type PreviewDraftAction,
   fixAttemptWorkflowId,
   fixBranch,
   fixParkResumeRefusal,
@@ -42,6 +44,8 @@ import {
   type VerifyOutcome,
 } from '../lib/findings.js';
 import { dispatchWorkflowId } from '../lib/fix-dispatch.js';
+import type { fixReview as fixReviewActivity } from '../activities/fix-review.js';
+import { FIX_REVIEW_LIMIT, FIX_REVIEW_WORKFLOW_OPTIONS } from '../lib/fix-review.js';
 import { isArgusRunId, type LookResolvedBy } from '../lib/finding-look.js';
 import { SLOW_INTERVAL, slowPhaseFor } from '../lib/retry-phases.js';
 import { fixAttemptWorkflow, type FixAttemptResult } from './fix-attempt.js';
@@ -83,6 +87,8 @@ export const FIX_CHILD_PATCH = 'fix-child';
 export const FIX_RECUT_CAP_PATCH = 'recut-cap';
 
 export const FIX_SLOT_WIDEN_PATCH = 'fix-slot-widen';
+
+export const FIX_REVIEW_PATCH = 'fix-review';
 
 export const RECUT_LIMIT = 2;
 
@@ -455,6 +461,19 @@ const measuring = wf.proxyActivities<Pick<typeof activities, 'runFindingChecks'>
 });
 
 const reporting = wf.proxyActivities<Pick<typeof activities, 'reportPreviewChecks'>>({
+  taskQueue: QUEUE_FINDINGS,
+  startToCloseTimeout: '1 minute',
+  retry: {
+    maximumAttempts: 5,
+    initialInterval: '2 seconds',
+    backoffCoefficient: 2,
+    nonRetryableErrorTypes: [...GITHUB_PERMANENT, 'FindingMalformed'],
+  },
+});
+
+const reviewer = wf.proxyActivities<{ fixReview: typeof fixReviewActivity }>(FIX_REVIEW_WORKFLOW_OPTIONS);
+
+const commentWriting = wf.proxyActivities<Pick<typeof findingsActivities, 'writeFixPrComment'>>({
   taskQueue: QUEUE_FINDINGS,
   startToCloseTimeout: '1 minute',
   retry: {
@@ -1325,7 +1344,7 @@ function retestRefusal(state: FindingState, retest: Retest, request: RetestReque
   if (state.step !== 'waiting-merge' || !state.prUrl) {
     return `The finding has no open fix PR: the run is at ${state.step ?? 'an unknown step'}.`;
   }
-  if (state.previewResult === PREVIEW_SKIPPED_LINE) return 'The finding has no checks, so there is nothing to test.';
+  if (state.previewResult === PREVIEW_SKIPPED_LINE && !retest.open) return 'The finding has no checks, so there is nothing to test.';
   if (!retest.open) return `The run cannot test ${state.prUrl} again: it has no preview test on this attempt.`;
   if (retest.requested) return `A retest of ${state.prUrl} is already asked for.`;
   return null;
@@ -1333,6 +1352,7 @@ function retestRefusal(state: FindingState, retest: Retest, request: RetestReque
 
 interface PreviewOutcome {
   sha: string | null;
+  origin?: string;
   hasChecks: boolean;
   failed: boolean;
   measured: boolean;
@@ -1362,6 +1382,10 @@ async function lifecycle(
   atUse: boolean,
 ): Promise<FindingWorkflowResult> {
   let fixAttempts = 0;
+  let reviewSetting = false;
+  const root = wf.CancellationScope.current();
+  let lastPreview: findingsActivities.ReportPreviewChecksInput | null = null;
+  let lastDraft: PreviewDraftAction | null = null;
   const end = (outcome: FindingOutcome, note: string, extra: Partial<FindingWorkflowResult> = {}): FindingWorkflowResult => {
     state.step = 'done';
     return { ...base, outcome, note, prUrl: state.prUrl ?? null, fixAttempts, ...extra };
@@ -1422,23 +1446,27 @@ async function lifecycle(
     }
   };
 
-  const testOnPreview = async (prUrl: string, earlier: PreviewEarlierResult[]): Promise<PreviewOutcome> => {
+  const testOnPreview = async (prUrl: string, earlier: PreviewEarlierResult[], reviewing = false): Promise<PreviewOutcome> => {
     state.step = 'testing-preview';
     state.previewResult = null;
     state.retestRequested = false;
     state.previewTests = (state.previewTests ?? 0) + 1;
+    lastPreview = null;
+    lastDraft = null;
+    let previewOrigin: string | undefined;
     const report = async (result: PreviewChecksReport): Promise<PreviewOutcome> => {
       const line = previewResultLine(result);
       state.previewResult = line;
       state.previewSha = result.sha;
+      lastPreview = { ...result, key: input.key, earlier: [...earlier] };
       try {
-        await reporting.reportPreviewChecks({ ...result, key: input.key, earlier });
+        lastDraft = (await reporting.reportPreviewChecks({ ...result, key: input.key, earlier })).action ?? null;
       } catch (err) {
         if (wf.isCancellation(err)) throw err;
         state.previewResult = `${line} (the PR comment failed: ${describeError(err)})`;
       }
       const failed = result.results !== null && result.results.some((row) => !row.pass);
-      return { sha: result.sha, hasChecks: true, failed, measured: result.results !== null, line };
+      return { sha: result.sha, ...(previewOrigin ? { origin: previewOrigin } : {}), hasChecks: true, failed, measured: result.results !== null, line };
     };
     const unmeasured = (note: string, sha: string | null = null): Promise<PreviewOutcome> =>
       report({ prUrl, sha, results: null, note });
@@ -1461,12 +1489,22 @@ async function lifecycle(
     if (checks.length === 0) {
       state.previewResult = PREVIEW_SKIPPED_LINE;
       state.previewSha = null;
-      return { sha: null, hasChecks: false, failed: false, measured: false, line: PREVIEW_SKIPPED_LINE };
+      const skipped: PreviewOutcome = { sha: null, hasChecks: false, failed: false, measured: false, line: PREVIEW_SKIPPED_LINE };
+      if (!reviewing) return skipped;
+      try {
+        const seen = await previewing.awaitPrPreview({ prUrl, environment: PREVIEW_ENVIRONMENT });
+        state.previewSha = seen.sha;
+        return { ...skipped, sha: seen.sha, origin: seen.origin };
+      } catch (err) {
+        if (wf.isCancellation(err)) throw err;
+        return skipped;
+      }
     }
 
     let preview;
     try {
       preview = await previewing.awaitPrPreview({ prUrl, environment: PREVIEW_ENVIRONMENT });
+      previewOrigin = preview.origin;
     } catch (err) {
       if (wf.isCancellation(err)) throw err;
       return await unmeasured(
@@ -1858,11 +1896,11 @@ async function lifecycle(
   const settingsAtUse = async (): Promise<{ settings: FindingSettings } | { ended: FindingWorkflowResult | null }> => {
     for (;;) {
       try {
-        return {
-          settings: await durable(() =>
-            settling.readFindingSettings({ repo: input.repo, site: input.site, key: input.key, findingPath: input.findingPath }),
-          ),
-        };
+        const settings = await durable(() =>
+          settling.readFindingSettings({ repo: input.repo, site: input.site, key: input.key, findingPath: input.findingPath }),
+        );
+        reviewSetting = settings.review === true;
+        return { settings };
       } catch (err) {
         if (!gaveUp(err) || !wf.patched(FAILURE_PARKS_PATCH)) throw err;
         const back = state.step;
@@ -2204,7 +2242,64 @@ async function lifecycle(
       const earlier: PreviewEarlierResult[] = [];
       state.previewTests = 0;
       let tested: PreviewOutcome | null = null;
-      if (viaIssue && wf.patched(PREVIEW_TEST_PATCH)) tested = await testOnPreview(prUrl, earlier);
+      const reviewing = reviewSetting && wf.patched(FIX_REVIEW_PATCH);
+      const reviews = { count: 0, asked: new Set<string>() };
+      let review: { scope: wf.CancellationScope; done: Promise<void> } | null = null;
+      const reviewedPr = prUrl;
+      const startReview = (outcome: PreviewOutcome | null): void => {
+        if (!reviewing || !outcome || review) return;
+        const sha = outcome.sha;
+        const asked = sha ?? 'no-preview';
+        if (reviews.asked.has(asked) || reviews.count >= FIX_REVIEW_LIMIT) return;
+        reviews.asked.add(asked);
+        const pr = parsePrUrl(reviewedPr);
+        const scope = new wf.CancellationScope();
+        const done = scope
+          .run(async () => {
+            let section: FixReviewSection;
+            if (sha === null || !pr) {
+              section = { sha: null, text: null, reason: "no preview of this PR's head was found", costUsd: null, seconds: null };
+            } else {
+              reviews.count++;
+              try {
+                const result = await reviewer.fixReview({
+                  repo: input.repo,
+                  site: input.site,
+                  key: input.key,
+                  pr: pr.number,
+                  sha,
+                  previewOrigin: outcome.origin ?? null,
+                  ...(input.origin ? { baseOrigin: input.origin } : {}),
+                });
+                section =
+                  result.kind === 'superseded'
+                    ? { sha, text: null, reason: `superseded: ${result.reason}`, costUsd: null, seconds: null }
+                    : { sha, text: result.text, reason: null, costUsd: result.costUsd, seconds: Math.round(result.totalMs / 1000) };
+              } catch (err) {
+                if (wf.isCancellation(err)) return;
+                section = { sha, text: null, reason: describeError(err), costUsd: null, seconds: null };
+              }
+            }
+            if (root.consideredCancelled) return;
+            await wf.CancellationScope.nonCancellable(async () => {
+              try {
+                await commentWriting.writeFixPrComment({ prUrl: reviewedPr, preview: lastPreview, draft: lastDraft, review: section });
+              } catch (err) {
+                wf.log.warn('the review was not written to the PR comment', { key: input.key, sha, error: describeError(err) });
+              }
+            });
+          })
+          .catch(() => undefined);
+        review = { scope, done };
+      };
+      const cancelReview = async (): Promise<void> => {
+        const running = review;
+        review = null;
+        if (!running) return;
+        running.scope.cancel();
+        await running.done;
+      };
+      if (viaIssue && wf.patched(PREVIEW_TEST_PATCH)) tested = await testOnPreview(prUrl, earlier, reviewing);
       let testedSha: string | null = tested?.sha ?? null;
       let entryDone = false;
       const entryAfterTest = async (): Promise<void> => {
@@ -2214,6 +2309,7 @@ async function lifecycle(
         if (written.testedSha) testedSha = written.testedSha;
       };
       await entryAfterTest();
+      startReview(tested);
 
       state.step = 'waiting-merge';
       let merge!: FixPrOutcome;
@@ -2225,7 +2321,7 @@ async function lifecycle(
         state.step = 'waiting-merge';
         try {
           for (;;) {
-            if (tested?.hasChecks) {
+            if (tested?.hasChecks || (reviewing && tested !== null)) {
               retest.prUrl = prUrl;
               retest.testedSha = testedSha;
               retest.requested = false;
@@ -2239,10 +2335,13 @@ async function lifecycle(
                 mergeExpired,
               );
               if (waited === 'retest' || waited.state === 'pushed') {
+                await cancelReview();
+                if (waited === 'retest') reviews.asked.delete(tested.sha ?? 'no-preview');
                 earlier.push({ sha: tested.sha, line: tested.line });
-                tested = await testOnPreview(prUrl, earlier);
+                tested = await testOnPreview(prUrl, earlier, reviewing);
                 testedSha = tested.sha;
                 await entryAfterTest();
+                startReview(tested);
                 state.step = 'waiting-merge';
                 continue;
               }
@@ -2261,6 +2360,7 @@ async function lifecycle(
             }
             capped ??= child !== null && recutPrs.length >= RECUT_LIMIT && wf.patched(FIX_RECUT_CAP_PATCH);
             const closeMode = child === null ? null : capped ? 'cap' : 'recut';
+            await cancelReview();
             let closed;
             try {
               closed = await durable(() =>
@@ -2291,6 +2391,7 @@ async function lifecycle(
           if (isTimeout(err)) {
             await release('merge timeout');
             if (!wf.patched(OPEN_UNTIL_VERIFIED_PATCH)) {
+              await cancelReview();
               return end('merge-timeout', `${prUrl} was not merged or closed within 30 days. The finding is still fixing.`);
             }
             mergeExpired = true;
@@ -2299,9 +2400,13 @@ async function lifecycle(
           }
           if (wf.isCancellation(err) || !wf.patched(OPEN_UNTIL_VERIFIED_PATCH)) throw err;
           const moved = await park({ kind: 'error', stage: 'merge', reason: `The merge wait on ${prUrl} failed: ${describeError(err)}.` });
-          if (typeof moved === 'object') return moved;
+          if (typeof moved === 'object') {
+            await cancelReview();
+            return moved;
+          }
         }
       }
+      await cancelReview();
       endWaitNote();
 
       if (merge.state === 'conflicting' || merge.state === 'red') {
