@@ -131,15 +131,15 @@ RUN chromium_major="$(chromium --version | grep -oE '[0-9]+' | head -n 1)" \
 # `git` clones the site. `sudo` runs the agent, the install and the checks as
 # `fixer`: any process running as `node` can read the worker's secrets in
 # `/proc/<pid>/environ`, and `fixer` cannot. `node` may run commands as `fixer`
-# and nothing else, and `sudo` keeps only Steward's model key from `node`'s
-# environment. Claude Code is pinned, and the build stops if it cannot start.
+# and nothing else, and `sudo` keeps only Steward's model key and the Vercel
+# bypass secret from `node`'s environment. Claude Code is pinned, and the build stops if it cannot start.
 USER root
 RUN apt-get update \
   && apt-get install -y --no-install-recommends git sudo \
   && rm -rf /var/lib/apt/lists/* \
   && useradd --create-home --shell /bin/bash fixer \
   && printf '%s\n' \
-     'Defaults:node env_keep += "ANTHROPIC_API_KEY"' \
+     'Defaults:node env_keep += "ANTHROPIC_API_KEY VERCEL_AUTOMATION_BYPASS_SECRET"' \
      'node ALL=(fixer) NOPASSWD: ALL' \
      > /etc/sudoers.d/fixer \
   && chmod 0440 /etc/sudoers.d/fixer \

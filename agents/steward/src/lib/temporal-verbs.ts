@@ -35,6 +35,7 @@ export const TEMPORAL_WRITE_VERBS = [
   'finding recheck-schedule trigger',
   'finding fix',
   'finding retest',
+  'finding review',
   'finding resume',
   'finding measure-now',
   'finding verify',

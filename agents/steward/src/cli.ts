@@ -2102,6 +2102,47 @@ finding
   });
 
 finding
+  .command('review')
+  .argument('<key>', KEY_HELP, parseKeyArgument)
+  .requiredOption('--pr <number>', 'the fix pull request', (value: string) => {
+    const pr = Number(value);
+    if (!Number.isInteger(pr) || pr < 1) fail(`--pr must be a pull request number, not ${value}`);
+    return pr;
+  })
+  .requiredOption('--sha <sha>', 'the full commit id to review')
+  .option('--preview <origin>', "the preview's origin for that commit; without it the review reads the tree only")
+  .option('--base <origin>', 'the origin to compare against; production when not given')
+  .option('--past', 'review a commit that is no longer the open head, skipping the superseded check')
+  .option('--site <site>', 'site slug', parseFindingSlug('site'), FINDINGS_DEFAULT_SITE)
+  .description("Run the second reader on one fix pull request's commit, on the hosted worker, and print its review")
+  .action(async (typed: string, opts: { pr: number; sha: string; preview?: string; base?: string; past?: boolean; site: string }) => {
+    const key = await fullKey(opts.site, typed);
+    const { GITHUB_REPO } = await import('./config.js');
+    const { FIX_REVIEW_OPTIONS, reviewActivityId, reviewInput } = await import('./lib/fix-review.js');
+    const input = reviewInput({ repo: GITHUB_REPO, site: opts.site, key, pr: opts.pr, sha: opts.sha, preview: opts.preview, base: opts.base, past: opts.past === true });
+    const c = await openTemporal('finding review');
+    try {
+      const id = reviewActivityId(opts.pr, opts.sha);
+      console.log('');
+      console.log(`  Reviewing PR ${opts.pr} at ${opts.sha.slice(0, 7)} as ${id}, on ${FIX_REVIEW_OPTIONS.taskQueue}...`);
+      const result = (await c.activity.execute('fixReview', { ...FIX_REVIEW_OPTIONS, id, args: [input] })) as import('./activities/fix-review.js').FixReviewResult;
+      console.log('');
+      if (result.kind === 'superseded') {
+        console.log(`  Superseded: ${result.reason}.`);
+      } else {
+        const cost = result.costUsd === null ? 'cost unknown' : `$${result.costUsd.toFixed(2)}`;
+        console.log(`  ${result.verdict}, ${Math.round(result.totalMs / 1000)} s, ${cost}, ${result.numTurns ?? '?'} turns, ${result.claudeModel ?? result.model}.`);
+        if (result.permissionDenials.length > 0) console.log(`  Refused tool calls: ${result.permissionDenials.join('; ')}`);
+        console.log('');
+        for (const line of result.text.split('\n')) console.log(`  ${line}`);
+      }
+      console.log('');
+    } finally {
+      await c.connection.close();
+    }
+  });
+
+finding
   .command('resume')
   .argument('<key>', KEY_HELP, parseKeyArgument)
   .option('--site <site>', 'site slug', parseFindingSlug('site'), FINDINGS_DEFAULT_SITE)

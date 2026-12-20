@@ -29,9 +29,12 @@ export function fixerArgv(command: string, args: string[], cwd?: string, vars: R
   ];
 }
 
-export function fixerSudoEnv(env: NodeJS.ProcessEnv, opts: { key: boolean }): NodeJS.ProcessEnv {
+export const FIX_BYPASS_ENV = 'VERCEL_AUTOMATION_BYPASS_SECRET';
+
+export function fixerSudoEnv(env: NodeJS.ProcessEnv, opts: { key: boolean; bypass?: true }): NodeJS.ProcessEnv {
   const out: NodeJS.ProcessEnv = { PATH: FIXER_PATH };
   if (opts.key && env[FIX_KEY_ENV]) out[FIX_KEY_ENV] = env[FIX_KEY_ENV];
+  if (opts.bypass === true && env[FIX_BYPASS_ENV]) out[FIX_BYPASS_ENV] = env[FIX_BYPASS_ENV];
   return out;
 }
 
