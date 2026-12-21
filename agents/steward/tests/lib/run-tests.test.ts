@@ -1,0 +1,107 @@
+import { after, before, test } from 'node:test';
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { readTimes } from '../../scripts/check-test-budget.mjs';
+import { RUNNER, filesToRun } from '../../scripts/run-tests.mjs';
+import { ALL_TESTS, STEWARD_DIR, readWeights } from '../../scripts/shard-tests.mjs';
+import { BUNDLE_FILE_ENV } from '../../scripts/test-workflow-bundle.mjs';
+import { workflowBundle } from '../helpers/workflow-bundle.js';
+
+let dir: string;
+
+before(() => {
+  dir = fs.mkdtempSync(path.join(os.tmpdir(), 'steward-run-tests-'));
+});
+
+after(() => {
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+function write(name: string, body: string): string {
+  const file = path.join(dir, name);
+  fs.writeFileSync(file, `import { test } from 'node:test';\nimport fs from 'node:fs';\n${body}\n`);
+  return file;
+}
+
+const SEEN_FILE_ENV = 'STEWARD_TEST_SEEN_FILE';
+
+function start(...args: string[]): Promise<{ code: number | null; output: string }> {
+  const env = { ...process.env };
+  delete env.NODE_TEST_CONTEXT;
+  delete env[BUNDLE_FILE_ENV];
+  env[SEEN_FILE_ENV] = path.join(dir, 'seen.txt');
+  const child = spawn(process.execPath, [RUNNER, ...args], { cwd: STEWARD_DIR, env });
+  let output = '';
+  child.stdout.on('data', (chunk) => (output += chunk));
+  child.stderr.on('data', (chunk) => (output += chunk));
+  return new Promise((resolve, reject) => {
+    child.once('error', reject);
+    child.once('close', (code) => resolve({ code, output }));
+  });
+}
+
+test('the files start heaviest first, and one the weights do not name takes the default', () => {
+  const root = fs.mkdtempSync(path.join(dir, 'root-'));
+  for (const name of ['a', 'b', 'c', 'd']) fs.writeFileSync(path.join(root, `${name}.test.ts`), '');
+  const weights = { defaultSeconds: 3, seconds: { 'a.test.ts': 1, 'b.test.ts': 9, 'c.test.ts': 2 } };
+  assert.deepEqual(filesToRun(['*.test.ts', 'a.test.ts'], weights, root), ['b.test.ts', 'd.test.ts', 'c.test.ts', 'a.test.ts']);
+});
+
+test('the deep Chrome file starts first when the Chrome tests are on, and not when they are off', () => {
+  const deepChrome = 'tests/lib/agent-audit-deep-chrome.test.ts';
+  const first = (flag: string) => filesToRun([ALL_TESTS], readWeights({ STEWARD_CHROME_TESTS: flag }))[0];
+  assert.equal(first('1'), deepChrome);
+  assert.notEqual(first(''), deepChrome);
+});
+
+test('a passing run exits 0, writes its times, and shares one bundle that it deletes', async () => {
+  const times = path.join(dir, 'times.jsonl');
+  const record = `test('reads the bundle', () => { const file = process.env.${BUNDLE_FILE_ENV}; fs.appendFileSync(process.env.${SEEN_FILE_ENV}, file + ' ' + (fs.statSync(file).size > 0) + '\\n'); });`;
+  const files = [write('pass-one.test.mjs', record), write('pass-two.test.mjs', record)];
+  const { code, output } = await start(`--times=${times}`, ...files);
+  assert.equal(code, 0, output);
+  assert.deepEqual(readTimes(times).map((time) => time.name), ['reads the bundle', 'reads the bundle']);
+  const lines = fs.readFileSync(path.join(dir, 'seen.txt'), 'utf8').trim().split('\n');
+  assert.equal(lines.length, 2);
+  assert.equal(lines[0], lines[1], 'both files got the same bundle');
+  const [bundle, filled] = lines[0].split(/ (?=\w+$)/);
+  assert.equal(filled, 'true');
+  assert.equal(fs.existsSync(path.dirname(bundle)), false, 'the folder is gone after the run');
+});
+
+test('a failed test, and a file that crashes on load, each fail the run', async () => {
+  const failing = write('fail.test.mjs', "test('fails', () => { throw new Error('no'); });");
+  const crashing = write('crash.test.mjs', "test('never runs', () => {}); throw new Error('crashed on load');");
+  const passing = write('pass.test.mjs', "test('passes', () => {});");
+  const [failed, crashed] = await Promise.all([start(failing, passing), start(crashing, passing)]);
+  assert.equal(failed.code, 1, failed.output);
+  assert.equal(crashed.code, 1, crashed.output);
+  assert.match(crashed.output, /crashed on load/);
+});
+
+test('an unknown flag, a pattern that matches no file and an empty list each stop the run before a test starts', async () => {
+  const passing = write('stopped.test.mjs', "test('passes', () => {});");
+  const [flag, unmatched, empty] = await Promise.all([start('--test-only', passing), start('tests/no-such-*.test.ts', passing), start()]);
+  assert.match(flag.output, /--test-only/);
+  assert.match(unmatched.output, /No test file matches tests\/no-such-\*\.test\.ts/);
+  assert.match(empty.output, /Name the test files to run/);
+  for (const { code, output } of [flag, unmatched, empty]) {
+    assert.equal(code, 1, output);
+    assert.doesNotMatch(output, /✔/);
+  }
+});
+
+test('workflowBundle() reads the bundle its run built', async (t) => {
+  const outer = process.env[BUNDLE_FILE_ENV];
+  t.after(() => {
+    if (outer === undefined) delete process.env[BUNDLE_FILE_ENV];
+    else process.env[BUNDLE_FILE_ENV] = outer;
+  });
+  const file = path.join(dir, 'workflows.js');
+  fs.writeFileSync(file, 'the bundle of this run');
+  process.env[BUNDLE_FILE_ENV] = file;
+  assert.deepEqual(await workflowBundle(), { code: 'the bundle of this run' });
+});

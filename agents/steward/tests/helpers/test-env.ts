@@ -2,6 +2,27 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { TestWorkflowEnvironment } from '@temporalio/testing';
+import type { NativeConnectionPlugin, WorkerOptions, WorkerPlugin } from '@temporalio/worker';
+
+const testStackTrace = Error.prepareStackTrace;
+let splitStackTrace: typeof Error.prepareStackTrace;
+
+function keepTestStackTraces(): void {
+  const workflowStackTrace = Error.prepareStackTrace;
+  if (!testStackTrace || !workflowStackTrace) return;
+  if (workflowStackTrace === testStackTrace || workflowStackTrace === splitStackTrace) return;
+  splitStackTrace = (err, trace) => (err instanceof Error ? testStackTrace : workflowStackTrace)(err, trace);
+  Error.prepareStackTrace = splitStackTrace;
+}
+
+const inProcessWorkflows: NativeConnectionPlugin & WorkerPlugin = {
+  name: 'steward-in-process-workflows',
+  configureWorker: (options) => ({ debugMode: true, isolateExecutionTimeout: '5s', ...options }) as WorkerOptions,
+  runWorker: (worker, next) => {
+    keepTestStackTraces();
+    return next(worker);
+  },
+};
 
 export const TEST_SERVER_DIR =
   process.env.STEWARD_TEST_SERVER_DIR ??
@@ -15,6 +36,7 @@ export function createTestEnv(): Promise<TestWorkflowEnvironment> {
   fs.mkdirSync(TEST_SERVER_DIR, { recursive: true });
 
   return TestWorkflowEnvironment.createTimeSkipping({
+    plugins: [inProcessWorkflows],
     server: {
       executable: { type: 'cached-download', downloadDir: TEST_SERVER_DIR, ttl: '365 days' },
     },
@@ -27,6 +49,7 @@ export const DEV_SERVER_DIR =
 export function createLocalEnv(): Promise<TestWorkflowEnvironment> {
   fs.mkdirSync(DEV_SERVER_DIR, { recursive: true });
   return TestWorkflowEnvironment.createLocal({
+    plugins: [inProcessWorkflows],
     server: {
       executable: { type: 'cached-download', downloadDir: DEV_SERVER_DIR, ttl: '365 days' },
     },

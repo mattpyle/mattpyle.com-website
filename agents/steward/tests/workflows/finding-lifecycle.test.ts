@@ -2,6 +2,7 @@ import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import type { TestWorkflowEnvironment } from '@temporalio/testing';
 import { Client, type WorkflowHandle } from '@temporalio/client';
+import type { Worker, WorkerOptions } from '@temporalio/worker';
 import { ApplicationFailure, Context } from '@temporalio/activity';
 import { waitIsBounded } from '../../src/lib/wait-delay.js';
 import { ApplicationFailureCategory, type Duration } from '@temporalio/common';
@@ -324,14 +325,20 @@ function lifecycle(script: Script) {
   };
 }
 
-async function withWorkers<T>(mocks: ReturnType<typeof lifecycle>, fn: () => Promise<T>, boundMs?: number): Promise<T> {
+async function withWorkers<T>(
+  mocks: ReturnType<typeof lifecycle>,
+  fn: (findings: Worker) => Promise<T>,
+  boundMs?: number,
+  options: Pick<WorkerOptions, 'debugMode'> = {},
+): Promise<T> {
   const findingsWorker = await createFindingsWorkers({
+    ...options,
     connection: env.nativeConnection,
     workflowBundle: await workflowBundle(),
     activities: skipVerdictMeasure(mocks.findings),
     taskQueue: FINDINGS,
   });
-  return await findingsWorker.runUntil(bounded(fn(), boundMs));
+  return await findingsWorker.runUntil(bounded(fn(findingsWorker.findings), boundMs));
 }
 
 function input(id: string): FindingWorkflowInput {
@@ -613,7 +620,8 @@ test('a broken check parks the run, and a fix Update starts a second attempt in 
     }
     return checks(input);
   };
-  const result = await withWorkers(mocks, async () => {
+  const result = await withWorkers(mocks, async (findings) => {
+    assert.equal(findings.options.debugMode, false, 'this run keeps the workflow thread that production uses');
     const handle = await startApproved('broken');
     const parked = await untilState(handle, (s) => s.step === 'parked', 'parked');
     assert.equal(parked.parked?.kind, 'checks-broken');
@@ -625,7 +633,7 @@ test('a broken check parks the run, and a fix Update starts a second attempt in 
     assert.equal(accepted.attempt, 2);
     assert.equal(accepted.priorPrUrl, PR_1);
     return (await handle.result()) as FindingWorkflowResult;
-  });
+  }, undefined, { debugMode: false });
 
   assert.equal(result.outcome, 'resolved');
   assert.equal(result.fixAttempts, 2);

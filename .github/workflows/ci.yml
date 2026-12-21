@@ -354,6 +354,7 @@ jobs:
       - name: Take this shard's share
         id: shard
         env:
+          STEWARD_CHROME_TESTS: ${{ needs.changes.outputs.browser == 'true' && '1' || '' }}
           STEWARD_TESTS: ${{ steps.select.outputs.tests }}
           SHARD: ${{ matrix.shard }}
           SHARDS: ${{ strategy.job-total }}
@@ -403,10 +404,7 @@ jobs:
         run: |
           read -ra tests <<< "$STEWARD_TESTS"
           echo "Steward tests (${#tests[@]}): $STEWARD_TESTS"
-          node --import tsx --import ./tests/helpers/no-real-credentials.ts --test --test-concurrency=4 --test-timeout=60000 \
-            --test-reporter=spec --test-reporter-destination=stdout \
-            --test-reporter=./scripts/test-times-reporter.mjs --test-reporter-destination="$RUNNER_TEMP/test-times.jsonl" \
-            "${tests[@]}"
+          node scripts/run-tests.mjs --times="$RUNNER_TEMP/test-times.jsonl" "${tests[@]}"
 
       - name: Hold each test to its time budget
         if: steps.shard.outputs.tests != ''

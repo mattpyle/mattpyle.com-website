@@ -7,17 +7,24 @@ export const ALL_TESTS = 'tests/**/*.test.ts';
 
 const expand = (pattern, root) => fs.globSync(pattern, { cwd: root }).map((file) => file.split(path.sep).join('/'));
 
-export const readWeights = () => JSON.parse(fs.readFileSync(path.join(STEWARD_DIR, 'test-weights.json'), 'utf8'));
+export function readWeights(env = process.env) {
+  const weights = JSON.parse(fs.readFileSync(path.join(STEWARD_DIR, 'test-weights.json'), 'utf8'));
+  return env.STEWARD_CHROME_TESTS === '1' ? { ...weights, seconds: { ...weights.seconds, ...weights.chromeSeconds } } : weights;
+}
 
 export const unmapped = (files, weights) => files.filter((file) => weights.seconds[file] === undefined);
 
+const weightOf = (file, weights) => weights.seconds[file] ?? weights.defaultSeconds;
+
+export const heaviestFirst = (files, weights) =>
+  [...files].sort((a, b) => weightOf(b, weights) - weightOf(a, weights) || (a < b ? -1 : 1));
+
 export function assignShards(files, weights, count) {
-  const weight = (file) => weights.seconds[file] ?? weights.defaultSeconds;
   const shards = Array.from({ length: count }, () => ({ total: 0, files: [] }));
-  for (const file of [...files].sort((a, b) => weight(b) - weight(a) || (a < b ? -1 : 1))) {
+  for (const file of heaviestFirst(files, weights)) {
     const lightest = shards.reduce((best, next) => (next.total < best.total ? next : best));
     lightest.files.push(file);
-    lightest.total += weight(file);
+    lightest.total += weightOf(file, weights);
   }
   return shards.map((shard) => shard.files.sort());
 }

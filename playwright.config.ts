@@ -15,7 +15,7 @@ export default defineConfig({
   globalSetup: './tests/a11y/global-setup.ts',
   snapshotPathTemplate: '{testDir}/__snapshots__/{arg}{ext}',
   fullyParallel: true,
-  workers: process.env.CI ? undefined : 6,
+  workers: process.env.CI ? 4 : 6,
   forbidOnly: !!process.env.CI,
   retries: 0,
   reporter: process.env.CI ? [['github'], ['list']] : [['list']],

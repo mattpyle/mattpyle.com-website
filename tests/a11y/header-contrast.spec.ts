@@ -158,20 +158,15 @@ async function scrollElementUnder(
   selector: string,
   targetY: number,
 ): Promise<void> {
-  await page.evaluate(
-    ({ sel, y }) => {
-      const el = document.querySelector(sel);
-      if (!el) throw new Error(`Missing element ${sel}`);
-      window.scrollBy({ top: el.getBoundingClientRect().top - y, behavior: 'instant' });
-    },
-    { sel: selector, y: targetY },
-  );
   await expect
     .poll(
       () =>
         page.evaluate(
           async ({ sel, y }) => {
-            const el = document.querySelector(sel)!;
+            const el = document.querySelector(sel);
+            if (!el) throw new Error(`Missing element ${sel}`);
+            const offset = el.getBoundingClientRect().top - y;
+            if (Math.abs(offset) > 1) window.scrollBy({ top: offset, behavior: 'instant' });
             const before = window.scrollY;
             await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
             const max = document.documentElement.scrollHeight - window.innerHeight;

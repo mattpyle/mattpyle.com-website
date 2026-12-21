@@ -10,6 +10,7 @@ const { scripts } = JSON.parse(readFileSync(path.join(ROOT, 'package.json'), 'ut
 const SUITES = { site: 'test', tooling: 'test:tooling' };
 const CAPS = { test: 8, 'test:tooling': 4 };
 const PLAYWRIGHT_LOCAL_WORKERS = 6;
+const PLAYWRIGHT_CI_WORKERS = 4;
 
 const words = (name) => scripts[name].split(/\s+/);
 const globOf = (name) => words(name).at(-1);
@@ -62,7 +63,7 @@ test('npm test and npm run test:tooling each run under their concurrency cap', (
   }
 });
 
-test('Playwright runs at most six workers on a developer machine and keeps its default in CI', async (t) => {
+test('Playwright runs at most six workers on a developer machine and four in CI', async (t) => {
   const ci = process.env.CI;
   delete process.env.CI;
   t.after(() => {
@@ -73,5 +74,5 @@ test('Playwright runs at most six workers on a developer machine and keeps its d
   assert.ok(Number.isInteger(config.workers) && config.workers <= PLAYWRIGHT_LOCAL_WORKERS, `workers is ${config.workers}`);
   process.env.CI = 'true';
   const { default: ciConfig } = await import(`${pathToFileURL(path.join(ROOT, 'playwright.config.ts')).href}?ci`);
-  assert.equal(ciConfig.workers, undefined);
+  assert.equal(ciConfig.workers, PLAYWRIGHT_CI_WORKERS);
 });

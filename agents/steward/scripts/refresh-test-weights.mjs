@@ -59,7 +59,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const target = path.join(STEWARD_DIR, 'test-weights.json');
   const weights = JSON.parse(fs.readFileSync(target, 'utf8'));
   const files = fs.globSync(ALL_TESTS, { cwd: STEWARD_DIR }).map((file) => file.split(path.sep).join('/')).sort();
-  fs.writeFileSync(target, `${JSON.stringify({ defaultSeconds: weights.defaultSeconds, seconds: weighFiles(files, perFile, weights) }, null, 2)}
+  fs.writeFileSync(target, `${JSON.stringify({ ...weights, seconds: weighFiles(files, perFile, weights) }, null, 2)}
 `);
   console.log(`test-weights.json: ${files.length} files, from ${measured} runs of ${branch}.`);
 }

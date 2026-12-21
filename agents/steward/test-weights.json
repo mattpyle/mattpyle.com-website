@@ -1,5 +1,12 @@
 {
   "defaultSeconds": 2,
+  "chromeSeconds": {
+    "tests/lib/agent-audit-deep-chrome.test.ts": 77,
+    "tests/lib/audit-chrome-signing.test.ts": 44,
+    "tests/lib/chrome-probe-cancel.test.ts": 9,
+    "tests/lib/chrome-probe-settle.test.ts": 5,
+    "tests/lib/chrome-probe-sign.test.ts": 8
+  },
   "seconds": {
     "tests/activities/agent-audit-assemble.test.ts": 2,
     "tests/activities/agent-audit-cancel.test.ts": 5,
