@@ -20,6 +20,7 @@ const SITE = 'mattpyle-com';
 const SITE_REPO = 'mattpyle/mattpyle.com-website';
 const APPROVE = { status: 'approved' as const, reason: 'In the file.', source: 'file' as const, at: '2026-12-05T09:00:00.000Z' };
 const E = proto.temporal.api.enums.v1.EventType;
+const REVIEW_START_MS = 20_000;
 
 let env: TestWorkflowEnvironment;
 let client: Client;
@@ -46,6 +47,14 @@ interface Scene {
 function mocks(scene: Scene) {
   const live = { reviews: [] as string[], comments: [] as WriteFixPrCommentInput[], reports: 0, previews: 0, merges: 0, cancelled: 0, drafts: 0 };
   let attempt = 0;
+  const reviewStarted = async (sha: string) => {
+    try {
+      await until(`the start of the review of ${sha}`, () => live.reviews.includes(sha), REVIEW_START_MS);
+    } catch (err) {
+      mockFault = err;
+      throw err;
+    }
+  };
   const findings = skipVerdictMeasure({
     writeFindingVerdict: async () => ({ findingCommitSha: null, indexCommitSha: null, commitSha: 'c1' }),
     readFindingSettings: async () => {
@@ -101,6 +110,7 @@ function mocks(scene: Scene) {
           clearInterval(beat);
         }
       }
+      if (scene.review && live.previews <= FIX_REVIEW_LIMIT) await reviewStarted(`preview-sha-${live.previews}`);
       if (state === 'pushed') return { prUrl, state, mergeSha: null, at: null, headSha: `pushed-${live.merges}` };
       return { prUrl, state, mergeSha: state === 'merged' ? 'm1' : null, at: null };
     },
@@ -156,6 +166,7 @@ function mocks(scene: Scene) {
 type Handle = WorkflowHandle<typeof findingWorkflow>;
 
 async function run(scene: Scene, body: (handle: Handle, live: ReturnType<typeof mocks>['live']) => Promise<void>): Promise<ReturnType<typeof mocks>['live']> {
+  mockFault = null;
   const m = mocks(scene);
   const bundle = await workflowBundle();
   const findings = await Worker.create({ connection: env.nativeConnection, taskQueue: QUEUE_FINDINGS, workflowBundle: bundle, activities: m.findings, maxHeartbeatThrottleInterval: '100 milliseconds', shutdownGraceTime: '2s' });
@@ -185,10 +196,12 @@ async function run(scene: Scene, body: (handle: Handle, live: ReturnType<typeof 
 }
 
 let watching: Handle | null = null;
+let mockFault: unknown = null;
 
-async function until(what: string, ready: () => boolean | Promise<boolean>): Promise<void> {
-  const deadline = Date.now() + 60_000;
+async function until(what: string, ready: () => boolean | Promise<boolean>, ms = 60_000): Promise<void> {
+  const deadline = Date.now() + ms;
   while (!(await ready())) {
+    if (mockFault) throw mockFault;
     if (Date.now() > deadline) assert.fail(`never: ${what}${watching ? `; the run is at ${JSON.stringify(await watching.query(findingStateQuery).catch(() => null))}` : ''}`);
     await new Promise((r) => setTimeout(r, 50));
   }
@@ -277,11 +290,13 @@ test('a new commit cancels the running review and the new commit is reviewed', a
 });
 
 test(`at most ${FIX_REVIEW_LIMIT} reviews for an attempt`, async () => {
-  const live = await run({ review: true, merges: ['pushed', 'pushed', 'pushed', 'pushed', 'hold'] }, async (_handle, l) => {
+  let types: string[] = [];
+  await run({ review: true, merges: ['pushed', 'pushed', 'pushed', 'pushed', 'hold'] }, async (handle, l) => {
     await until('the fifth merge wait', () => l.merges >= 5);
     await settled();
+    types = await activityTypes(handle);
   });
-  assert.equal(live.reviews.length, FIX_REVIEW_LIMIT);
+  assert.equal(types.filter((t) => t === 'fixReview').length, FIX_REVIEW_LIMIT);
 });
 
 test('a merge cancels the running review and waits for its cancellation before the run goes on', async () => {
