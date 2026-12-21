@@ -7,7 +7,10 @@ export const ALL_TESTS = 'tests/**/*.test.ts';
 
 const expand = (pattern, root) => fs.globSync(pattern, { cwd: root }).map((file) => file.split(path.sep).join('/'));
 
-export const readWeights = () => JSON.parse(fs.readFileSync(path.join(STEWARD_DIR, 'test-weights.json'), 'utf8'));
+export function readWeights(env = process.env) {
+  const weights = JSON.parse(fs.readFileSync(path.join(STEWARD_DIR, 'test-weights.json'), 'utf8'));
+  return env.STEWARD_CHROME_TESTS === '1' ? { ...weights, seconds: { ...weights.seconds, ...weights.chromeSeconds } } : weights;
+}
 
 export const unmapped = (files, weights) => files.filter((file) => weights.seconds[file] === undefined);
 

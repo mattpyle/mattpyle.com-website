@@ -354,6 +354,7 @@ jobs:
       - name: Take this shard's share
         id: shard
         env:
+          STEWARD_CHROME_TESTS: ${{ needs.changes.outputs.browser == 'true' && '1' || '' }}
           STEWARD_TESTS: ${{ steps.select.outputs.tests }}
           SHARD: ${{ matrix.shard }}
           SHARDS: ${{ strategy.job-total }}

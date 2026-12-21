@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { readTimes } from '../../scripts/check-test-budget.mjs';
 import { RUNNER, filesToRun } from '../../scripts/run-tests.mjs';
-import { STEWARD_DIR } from '../../scripts/shard-tests.mjs';
+import { ALL_TESTS, STEWARD_DIR, readWeights } from '../../scripts/shard-tests.mjs';
 import { BUNDLE_FILE_ENV } from '../../scripts/test-workflow-bundle.mjs';
 import { workflowBundle } from '../helpers/workflow-bundle.js';
 
@@ -26,10 +26,13 @@ function write(name: string, body: string): string {
   return file;
 }
 
+const SEEN_FILE_ENV = 'STEWARD_TEST_SEEN_FILE';
+
 function start(...args: string[]): Promise<{ code: number | null; output: string }> {
   const env = { ...process.env };
   delete env.NODE_TEST_CONTEXT;
   delete env[BUNDLE_FILE_ENV];
+  env[SEEN_FILE_ENV] = path.join(dir, 'seen.txt');
   const child = spawn(process.execPath, [RUNNER, ...args], { cwd: STEWARD_DIR, env });
   let output = '';
   child.stdout.on('data', (chunk) => (output += chunk));
@@ -47,15 +50,21 @@ test('the files start heaviest first, and one the weights do not name takes the 
   assert.deepEqual(filesToRun(['*.test.ts', 'a.test.ts'], weights, root), ['b.test.ts', 'd.test.ts', 'c.test.ts', 'a.test.ts']);
 });
 
+test('the deep Chrome file starts first when the Chrome tests are on, and not when they are off', () => {
+  const deepChrome = 'tests/lib/agent-audit-deep-chrome.test.ts';
+  const first = (flag: string) => filesToRun([ALL_TESTS], readWeights({ STEWARD_CHROME_TESTS: flag }))[0];
+  assert.equal(first('1'), deepChrome);
+  assert.notEqual(first(''), deepChrome);
+});
+
 test('a passing run exits 0, writes its times, and shares one bundle that it deletes', async () => {
-  const seen = path.join(dir, 'seen.txt');
   const times = path.join(dir, 'times.jsonl');
-  const record = `test('reads the bundle', () => { const file = process.env.${BUNDLE_FILE_ENV}; fs.appendFileSync(${JSON.stringify(seen)}, file + ' ' + (fs.statSync(file).size > 0) + '\\n'); });`;
+  const record = `test('reads the bundle', () => { const file = process.env.${BUNDLE_FILE_ENV}; fs.appendFileSync(process.env.${SEEN_FILE_ENV}, file + ' ' + (fs.statSync(file).size > 0) + '\\n'); });`;
   const files = [write('pass-one.test.mjs', record), write('pass-two.test.mjs', record)];
   const { code, output } = await start(`--times=${times}`, ...files);
   assert.equal(code, 0, output);
   assert.deepEqual(readTimes(times).map((time) => time.name), ['reads the bundle', 'reads the bundle']);
-  const lines = fs.readFileSync(seen, 'utf8').trim().split('\n');
+  const lines = fs.readFileSync(path.join(dir, 'seen.txt'), 'utf8').trim().split('\n');
   assert.equal(lines.length, 2);
   assert.equal(lines[0], lines[1], 'both files got the same bundle');
   const [bundle, filled] = lines[0].split(/ (?=\w+$)/);
