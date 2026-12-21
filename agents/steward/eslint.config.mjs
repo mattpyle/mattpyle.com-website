@@ -13,6 +13,19 @@ export default [
     rules: { 'comments/comment-allow-list': 'error' },
   },
   {
+    files: ['**/*.ts'],
+    ignores: ['tests/helpers/test-env.ts'],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector: 'MemberExpression[object.name="TestWorkflowEnvironment"][property.name=/^create/]',
+          message: 'Use createTestEnv or createLocalEnv from tests/helpers/test-env.ts: they set how test workers run workflows.',
+        },
+      ],
+    },
+  },
+  {
     files: ['src/**/*.{ts,js}'],
     plugins: { history: historyCommentsPlugin },
     rules: { 'history/no-history-comments': 'error' },
