@@ -2,15 +2,13 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { pathToFileURL } from 'node:url';
+import { RUNNER } from './run-tests.mjs';
+import { STEWARD_DIR } from './shard-tests.mjs';
 
-const STEWARD_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const BUDGET_FILE = 'test-budget.json';
-export const RERUN_FLAGS = [
-  '--import', 'tsx',
-  '--import', './tests/helpers/no-real-credentials.ts',
-  '--test', '--test-timeout=60000',
-];
+
+export const rerunArguments = (file, timesFile) => [RUNNER, `--times=${timesFile}`, file];
 
 export function readTimes(file) {
   return fs
@@ -51,16 +49,7 @@ export function confirmBreaches(breaches, runAlone) {
 
 function runFileAlone(file) {
   const out = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'steward-budget-')), 'times.jsonl');
-  const run = spawnSync(
-    process.execPath,
-    [
-      ...RERUN_FLAGS,
-      '--test-reporter=spec', '--test-reporter-destination=stdout',
-      '--test-reporter=./scripts/test-times-reporter.mjs', `--test-reporter-destination=${out}`,
-      file,
-    ],
-    { cwd: STEWARD_DIR, stdio: 'inherit' },
-  );
+  const run = spawnSync(process.execPath, rerunArguments(file, out), { cwd: STEWARD_DIR, stdio: 'inherit' });
   return { passed: run.status === 0, times: fs.existsSync(out) ? readTimes(out) : [] };
 }
 
