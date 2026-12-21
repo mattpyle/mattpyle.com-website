@@ -1,6 +1,10 @@
 {
   "budgetSeconds": 10,
   "listedFactor": 1.5,
+  "fileSeconds": 50,
+  "slowFiles": {
+    "tests/lib/agent-audit-deep-chrome.test.ts": 82
+  },
   "slow": {
     "tests/cli/finding-cli.test.ts": {
       "verify --root takes scratch/<name> and one key, all before anything connects": 8.9

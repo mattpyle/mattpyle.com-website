@@ -39,8 +39,8 @@
 #   3. `select`, for any other change under `agents/steward/`, and for a change
 #      under `src/content/` or `src/data/`, which `steward_site` marks: the
 #      script's `SITE_READERS` names the few tests that read those folders, and its
-#      `RULE_COPY_READERS` the site files Steward keeps a copy of. The Steward
-#      job then runs `scripts/select-steward-tests.mjs` on `steward_changed`, the
+#      `RULE_COPY_READERS` the site files Steward keeps a copy of. A later step
+#      in `ci.yml` then runs `scripts/select-steward-tests.mjs` on `steward_changed`, the
 #      changed files written here. This script stays free of node so that
 #      `a11y.yml`'s job and `vercel-ignore.sh` run it with nothing installed.
 # `steward_changed` is written only for `select`.

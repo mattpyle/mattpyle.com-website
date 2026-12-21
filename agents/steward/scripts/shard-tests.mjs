@@ -1,53 +1,96 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { pathToFileURL } from 'node:url';
+import { STEWARD_DIR, heaviestFirst, readSavedTimes, secondsEstimator } from './test-seconds.mjs';
 
-export const STEWARD_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const ALL_TESTS = 'tests/**/*.test.ts';
+export const FILES_AT_ONCE = 4;
+export const USUAL_SHARDS = 4;
+export const MOST_SHARDS = 6;
+export const SLOW_SHARD_SECONDS = 75;
+export const WORTH_A_SHARD_SECONDS = 5;
+
+const NAMED_IN_SUMMARY = 20;
 
 const expand = (pattern, root) => fs.globSync(pattern, { cwd: root }).map((file) => file.split(path.sep).join('/'));
 
-export function readWeights(env = process.env) {
-  const weights = JSON.parse(fs.readFileSync(path.join(STEWARD_DIR, 'test-weights.json'), 'utf8'));
-  return env.STEWARD_CHROME_TESTS === '1' ? { ...weights, seconds: { ...weights.seconds, ...weights.chromeSeconds } } : weights;
-}
-
-export const unmapped = (files, weights) => files.filter((file) => weights.seconds[file] === undefined);
-
-const weightOf = (file, weights) => weights.seconds[file] ?? weights.defaultSeconds;
-
-export const heaviestFirst = (files, weights) =>
-  [...files].sort((a, b) => weightOf(b, weights) - weightOf(a, weights) || (a < b ? -1 : 1));
-
-export function assignShards(files, weights, count) {
-  const shards = Array.from({ length: count }, () => ({ total: 0, files: [] }));
-  for (const file of heaviestFirst(files, weights)) {
-    const lightest = shards.reduce((best, next) => (next.total < best.total ? next : best));
-    lightest.files.push(file);
-    lightest.total += weightOf(file, weights);
+export function selectedFiles(selection, root = STEWARD_DIR) {
+  const all = new Set(expand(ALL_TESTS, root));
+  const entries = selection.split(/\s+/).filter(Boolean);
+  const wanted = new Set();
+  for (const entry of entries) {
+    const files = entry.includes('*') ? expand(entry, root) : [entry];
+    if (files.length === 0) throw new Error(`No test file under ${root} matches ${entry}`);
+    for (const file of files) wanted.add(file);
   }
-  return shards.map((shard) => shard.files.sort());
-}
-
-export function shardOf(selection, shard, count, root = STEWARD_DIR) {
-  if (!Number.isInteger(count) || !Number.isInteger(shard) || shard < 1 || shard > count) {
-    throw new Error(`No shard ${shard} of ${count}.`);
-  }
-  const all = expand(ALL_TESTS, root);
-  const wanted = new Set(selection.flatMap((entry) => (entry.includes('*') ? expand(entry, root) : [entry])));
-  const unknown = [...wanted].filter((file) => !all.includes(file));
+  const unknown = [...wanted].filter((file) => !all.has(file));
   if (unknown.length > 0) throw new Error(`Not a test file under ${root}: ${unknown.join(', ')}`);
-  return assignShards(all, readWeights(), count)[shard - 1].filter((file) => wanted.has(file));
+  return [...wanted].sort();
+}
+
+const lightest = (loads) => loads.indexOf(Math.min(...loads));
+
+export function assignShards(files, secondsOf, count) {
+  const shards = Array.from({ length: count }, () => []);
+  const loads = Array(count).fill(0);
+  for (const file of heaviestFirst(files, secondsOf)) {
+    const shard = lightest(loads);
+    shards[shard].push(file);
+    loads[shard] += secondsOf(file);
+  }
+  return shards;
+}
+
+export function projectedSeconds(shards, secondsOf) {
+  return Math.max(
+    ...shards.map((files) => {
+      const queues = Array(FILES_AT_ONCE).fill(0);
+      for (const file of files) queues[lightest(queues)] += secondsOf(file);
+      return Math.max(...queues);
+    }),
+  );
+}
+
+export function planShards(files, secondsOf, mayGrow) {
+  let shards = assignShards(files, secondsOf, Math.min(USUAL_SHARDS, files.length));
+  while (mayGrow && shards.length >= USUAL_SHARDS && shards.length < Math.min(MOST_SHARDS, files.length)) {
+    const seconds = projectedSeconds(shards, secondsOf);
+    const more = assignShards(files, secondsOf, shards.length + 1);
+    if (seconds <= SLOW_SHARD_SECONDS || seconds - projectedSeconds(more, secondsOf) <= WORTH_A_SHARD_SECONDS) break;
+    shards = more;
+  }
+  return shards;
+}
+
+function describe(shards, files, saved, secondsOf) {
+  const estimated = files.filter((file) => !saved.has(file));
+  const plan = `Steward tests: ${files.length} files in ${shards.length} shards, the slowest projected at ${Math.round(projectedSeconds(shards, secondsOf))} s.`;
+  if (estimated.length === 0) return `${plan} Every file has a saved time.`;
+  const names = estimated.slice(0, NAMED_IN_SUMMARY).join(', ');
+  const rest = estimated.length > NAMED_IN_SUMMARY ? ` and ${estimated.length - NAMED_IN_SUMMARY} more` : '';
+  return `${plan} ${estimated.length} have no saved time and take an estimate: ${names}${rest}.`;
+}
+
+export function splitOutputs(selection, { saved, splitId, chrome, root = STEWARD_DIR }) {
+  if (!selection.trim()) return { outputs: { split: 'empty' }, summary: 'Steward tests: no test file is selected.' };
+  const files = selectedFiles(selection, root);
+  const secondsOf = secondsEstimator({ saved, chrome, root });
+  const mostlyKnown = files.filter((file) => saved.has(file)).length * 2 >= files.length;
+  const shards = planShards(files, secondsOf, mostlyKnown);
+  const include = shards.map((tests, index) => ({ shard: index + 1, count: tests.length, tests: tests.join(' ') }));
+  return {
+    outputs: { split: 'shards', split_id: splitId, shard_count: String(shards.length), shards: JSON.stringify(include) },
+    summary: describe(shards, files, saved, secondsOf),
+  };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const [shard, count, ...selection] = process.argv.slice(2);
-  const files = shardOf(selection.join(' ').split(/\s+/).filter(Boolean), Number(shard), Number(count));
-  const missing = unmapped(files, readWeights());
-  if (missing.length > 0) {
-    const note = `Not in agents/steward/test-weights.json, run at the default weight in shard ${shard}: ${missing.join(', ')}`;
-    console.error(note);
-    if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${note}\n`);
-  }
-  console.log(files.join(' '));
+  const { STEWARD_TESTS, STEWARD_TIMES_FILE, GITHUB_RUN_ATTEMPT = '1', GITHUB_OUTPUT, GITHUB_STEP_SUMMARY } = process.env;
+  if (STEWARD_TESTS === undefined) throw new Error('STEWARD_TESTS is not set, so there is no selection to split.');
+  const { outputs, summary } = splitOutputs(STEWARD_TESTS, { saved: readSavedTimes(STEWARD_TIMES_FILE), splitId: GITHUB_RUN_ATTEMPT });
+  console.log(summary);
+  if (GITHUB_STEP_SUMMARY) fs.appendFileSync(GITHUB_STEP_SUMMARY, `${summary}\n`);
+  const lines = Object.entries(outputs).map(([name, value]) => `${name}=${value}\n`).join('');
+  if (GITHUB_OUTPUT) fs.appendFileSync(GITHUB_OUTPUT, lines);
+  else process.stdout.write(lines);
 }
