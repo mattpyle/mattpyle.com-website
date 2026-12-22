@@ -8,7 +8,7 @@ export const KEPT_TIMES = 5;
 
 const START_SECONDS = 1;
 const SECONDS_PER_TEST = 0.3;
-const CHROME_FLAG = 'STEWARD_CHROME_TESTS';
+export const CHROME_FLAG = 'STEWARD_CHROME_TESTS';
 
 const isTime = (value) => typeof value === 'number' && Number.isFinite(value) && value >= 0;
 

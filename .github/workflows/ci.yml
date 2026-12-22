@@ -31,8 +31,8 @@ name: CI (tests & typecheck)
 #   agents/benchmark/** (not Markdown)                  no       no    no       yes
 #   agents/steward/** (not Markdown outside
 #     agents/steward/src/)                              yes      no    no       yes
-#   agents/steward/src/lib/agent-audit/**, and
-#     agents/steward/package.json                        yes      yes   yes      yes
+#   agents/steward/src/lib/agent-audit/**               yes      yes   yes      yes
+#   agents/steward/package.json                         yes      yes   no       yes
 #   save-test-times.mjs, shard-record.mjs,
 #     shard-tests.mjs and test-seconds.mjs in
 #     agents/steward/scripts/ (the accessibility
@@ -43,10 +43,19 @@ name: CI (tests & typecheck)
 #     agents/steward/src/lib/cdp-connection.ts,
 #     agents/steward/src/lib/lighthouse-signed-fetch.ts,
 #     agents/steward/src/lib/request-signing-interceptor.ts,
+#     agents/steward/src/lib/verify-checks.ts,
+#     scorecard.ts and verify-finding.ts in
+#     agents/steward/src/activities/,
+#     the real-Chrome test files in
+#     agents/steward/tests/lib/ and
+#     agents/steward/tests/fixtures/audit-request-baseline.json,
 #     agents/steward/Dockerfile                          yes      no    yes      yes
-#   package-lock.json, .github/workflows/ci.yml,
+#   package-lock.json, when a browser package or one
+#     it depends on changes                              yes      yes   yes      yes
+#   package-lock.json otherwise,
+#     .github/workflows/ci.yml,
 #     scripts/route-changes.sh,
-#     scripts/select-steward-tests.mjs                   yes      yes   yes      yes
+#     scripts/select-steward-tests.mjs                   yes      yes   no       yes
 #   package.json                                        yes      yes   no       yes
 #   src/content/**, src/data/**                         yes      yes   no       no
 #   lint/**, eslint.config.mjs                          yes      yes   no       yes
@@ -83,8 +92,8 @@ name: CI (tests & typecheck)
 #                                                        two readers of src/data/
 #   agents/steward/tests/fixtures/histories/README.md
 #     alone                                              the three tests that read it
-#   agents/steward/Dockerfile                            the real-Chrome test and the
-#                                                        start command test
+#   agents/steward/Dockerfile                            the real-Chrome test of the blocked
+#                                                        addresses and the start command test
 #   agents/steward/.dockerignore, console.cmd            nothing; the typecheck is the check
 #   only under agents/steward/src/console/ or
 #     agents/steward/tests/console/, assets included     tests/console/**
@@ -131,22 +140,33 @@ name: CI (tests & typecheck)
 # nothing for the selection. If the script fails, the job warns and runs the
 # full suite.
 #
-# A change to the routing scripts runs every suite, so a routing mistake is
-# caught by the suites it would have skipped.
+# A change to the routing scripts runs every suite except the real-Chrome tests,
+# so a routing mistake is caught by the suites it would have skipped.
 #
 # The `browser` row. `browser` makes the Steward job's test step set
 # `STEWARD_CHROME_TESTS=1`, which turns on the thirteen tests that launch a real
 # Chrome. `tests/lib/agent-audit-deep-chrome.test.ts` proves the deep
 # audit's browser honours the vetting proxy and the address policy, a property
-# the fake-runner tests cannot show. So it runs for a change to the browser
-# runners and the proxy and policy beside them (`agent-audit/**`,
-# `audit-engine.ts`, `chrome-probe.ts`, `axe-chrome.ts`, `cdp-connection.ts`, `lighthouse-signed-fetch.ts`,
-# `request-signing-interceptor.ts`), to the dependencies that supply the
-# browser tooling (`package.json`, `package-lock.json`) and to the container
-# that ships it (`Dockerfile`). A change to this file runs it too, so a routing
-# mistake here is seen on the PR that makes it. The runner's preinstalled
+# the fake-runner tests cannot show. They run when a change can break them: a
+# change to one of the test files, to a file one of them imports directly, to the
+# fixture one of them reads, to the browser runners and the proxy and policy beside
+# them, to the container that ships the browser (`Dockerfile`), or to the browser
+# packages. `tests/tooling/route-chrome-tests.test.mjs` reads the imports of each
+# test and fails when a file is missing from the list. The runner's preinstalled
 # `google-chrome-stable` is the browser (see the note in `a11y.yml`), so the job
 # installs none.
+#
+# The browser packages. The routing script names six, `lighthouse` and `undici`
+# among them, and `scripts/browser-packages-changed.awk` compares them, and all they
+# depend on, in the old and the new lockfile. If it cannot compare them, Chrome is on.
+#
+# A change to this file or to the routing scripts alone does not turn Chrome on.
+# The same tooling test holds both answers of the routing, and that the steps below
+# pass the flag on. A fault in this file that only a real Chrome run shows is
+# therefore seen on the next pull request that turns Chrome on. The Monday run does
+# not use this file.
+#
+# With Chrome on, `run-tests.mjs` fails when a real-Chrome test is skipped.
 #
 # Open decision on scorecard and fixer PRs (card STW-510): the paths answer it.
 # A scorecard PR changes src/data/ and runs the site suite and Steward's data
@@ -425,6 +445,12 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
 
+      # In the background and before the set-up, so that it costs the job no time. The
+      # first Chrome start on a new machine took 3 to 20 seconds without it.
+      - name: Read Chrome into the disk cache, in the background
+        if: needs.changes.outputs.browser == 'true'
+        run: bash scripts/warm-chrome.sh start
+
       - name: Setup Node
         uses: actions/setup-node@v7
         with:
@@ -512,6 +538,10 @@ jobs:
         if: steps.shard.outputs.tests != ''
         working-directory: agents/steward
         run: node --import tsx tests/helpers/warm-test-servers.ts
+
+      - name: Report whether Chrome is in the disk cache
+        if: needs.changes.outputs.browser == 'true'
+        run: bash scripts/warm-chrome.sh report
 
       # `browser` from the routing job: `1` turns on the thirteen real-Chrome tests,
       # on the runner's preinstalled Chrome;

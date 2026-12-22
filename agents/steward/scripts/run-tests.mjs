@@ -8,7 +8,7 @@ import { spec } from 'node:test/reporters';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { FILES_AT_ONCE } from './shard-tests.mjs';
-import { STEWARD_DIR, heaviestFirst, secondsEstimator } from './test-seconds.mjs';
+import { CHROME_FLAG, STEWARD_DIR, heaviestFirst, secondsEstimator } from './test-seconds.mjs';
 import testTimesReporter from './test-times-reporter.mjs';
 
 export const RUNNER = path.relative(STEWARD_DIR, fileURLToPath(import.meta.url)).split(path.sep).join('/');
@@ -31,11 +31,20 @@ export function filesToRun(patterns, secondsOf = secondsEstimator(), root = STEW
   return [...files];
 }
 
+export function isMissedChromeTest({ file, skip, todo }, { chrome = process.env[CHROME_FLAG] === '1', platform = process.platform } = {}) {
+  if (!chrome || platform === 'win32' || !file || (skip === undefined && todo === undefined)) return false;
+  return fs.readFileSync(file, 'utf8').includes(CHROME_FLAG);
+}
+
 async function runFiles(files, timesFile, signal) {
   let passed = false;
+  const missed = [];
   const events = run({ ...RUN_OPTIONS, files, cwd: STEWARD_DIR, signal });
   events.on('test:summary', (summary) => {
     if (summary.file === undefined) passed = summary.success && summary.counts.tests > 0;
+  });
+  events.on('test:pass', (event) => {
+    if (isMissedChromeTest(event)) missed.push(event);
   });
   const outputs = [compose(events, new spec())];
   outputs[0].pipe(process.stdout);
@@ -43,7 +52,8 @@ async function runFiles(files, timesFile, signal) {
     outputs.push(compose(events, testTimesReporter).pipe(fs.createWriteStream(timesFile)));
   }
   await Promise.all(outputs.map((output) => finished(output)));
-  return passed;
+  for (const { name, file } of missed) console.error(`${CHROME_FLAG} is on, and "${name}" in ${path.relative(STEWARD_DIR, file)} did not run.`);
+  return passed && missed.length === 0;
 }
 
 async function main(args) {

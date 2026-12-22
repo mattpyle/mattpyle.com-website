@@ -44,6 +44,14 @@
 #      changed files written here. This script stays free of node so that
 #      `a11y.yml`'s job and `vercel-ignore.sh` run it with nothing installed.
 # `steward_changed` is written only for `select`.
+#
+# `browser` turns on Steward's real-Chrome tests. Their files, the files they import
+# directly and the fixture one of them reads are named below, and
+# `tests/tooling/route-chrome-tests.test.mjs` fails when one is missing. A lockfile change turns
+# it on only when `browser-packages-changed.awk` finds a difference in one of
+# `browser_packages` or in anything they depend on, at any path in the old or the new
+# lockfile. The old one comes from the commit the diff used. Any answer but `unchanged`,
+# a failure included, turns the tests on.
 set -euo pipefail
 
 event_name="${1:?usage: route-changes.sh <event-name> <base-sha>}"
@@ -70,6 +78,9 @@ steward_nonconsole=false
 # the selection, which names no test for them, so only the typecheck and lint run.
 steward_beyond_lint=false
 full=false
+lockfile_changed=false
+diff_base=
+browser_packages='lighthouse chrome-launcher axe-core @axe-core/cli chromedriver undici'
 if [ "$event_name" != "pull_request" ]; then
   site=true
   tooling=true
@@ -89,12 +100,13 @@ else
   git fetch --no-tags --depth=2 origin "$(git rev-parse HEAD)"
   if [ "$diff_from" != base ] && git rev-parse -q --verify HEAD^2 > /dev/null; then
     # A merge commit: its first parent is current master.
-    git diff --name-only --no-renames HEAD^1 HEAD > "$scratch/changed.txt"
+    diff_base=HEAD^1
   else
     # Not a merge commit, or the caller asked for its own base: diff from the base given.
     git fetch --no-tags --depth=1 origin "$base_sha"
-    git diff --name-only --no-renames "$base_sha" HEAD > "$scratch/changed.txt"
+    diff_base="$base_sha"
   fi
+  git diff --name-only --no-renames "$diff_base" HEAD > "$scratch/changed.txt"
 fi
 if [ "$full" = false ]; then
   while IFS= read -r file; do
@@ -119,10 +131,13 @@ if [ "$full" = false ]; then
           *) steward_nonconsole=true ;;
         esac
         case "$file" in
-          agents/steward/src/lib/agent-audit/*|agents/steward/package.json) site=true; browser=true ;;
+          agents/steward/src/lib/agent-audit/*) site=true; browser=true ;;
+          agents/steward/package.json) site=true ;;
           # The accessibility guard splits its specs with these, so a change to one runs the guard.
           agents/steward/scripts/save-test-times.mjs|agents/steward/scripts/shard-record.mjs|agents/steward/scripts/shard-tests.mjs|agents/steward/scripts/test-seconds.mjs) site=true ;;
           agents/steward/src/lib/audit-engine.ts|agents/steward/src/lib/chrome-probe.ts|agents/steward/src/lib/axe-chrome.ts|agents/steward/src/lib/cdp-connection.ts|agents/steward/src/lib/lighthouse-signed-fetch.ts|agents/steward/src/lib/request-signing-interceptor.ts|agents/steward/Dockerfile) browser=true ;;
+          agents/steward/src/lib/verify-checks.ts|agents/steward/src/activities/scorecard.ts|agents/steward/src/activities/verify-finding.ts) browser=true ;;
+          agents/steward/tests/lib/agent-audit-deep-chrome.test.ts|agents/steward/tests/lib/agent-audit-deep-never-settles.test.ts|agents/steward/tests/lib/audit-chrome-signing.test.ts|agents/steward/tests/lib/chrome-probe-cancel.test.ts|agents/steward/tests/lib/chrome-probe-settle.test.ts|agents/steward/tests/lib/chrome-probe-sign.test.ts|agents/steward/tests/fixtures/audit-request-baseline.json) browser=true ;;
         esac
         ;;
       agents/consultant/*)
@@ -144,7 +159,7 @@ if [ "$full" = false ]; then
           lint/*|eslint.config.mjs) steward=true; steward_site=true; consultant=true ;;
         esac
         case "$file" in
-          package-lock.json|.github/workflows/ci.yml|scripts/route-changes.sh|scripts/select-steward-tests.mjs) browser=true ;;
+          package-lock.json) lockfile_changed=true ;;
         esac
         case "$file" in
           .github/workflows/ci.yml|scripts/route-changes.sh) benchmark=true ;;
@@ -157,6 +172,16 @@ if [ "$full" = false ]; then
         ;;
     esac
   done < "$scratch/changed.txt"
+  if [ "$event_name" = pull_request ] && [ "$lockfile_changed" = true ] && [ "$browser" = false ]; then
+    packages='unsure: the lockfiles could not be compared'
+    if git show "$diff_base:package-lock.json" > "$scratch/lockfile-before.json" 2> /dev/null \
+      && git show HEAD:package-lock.json > "$scratch/lockfile-after.json" 2> /dev/null; then
+      packages="$(awk -v roots="$browser_packages" -f "$(dirname "${BASH_SOURCE[0]}")/browser-packages-changed.awk" \
+        "$scratch/lockfile-before.json" "$scratch/lockfile-after.json")" || packages='unsure: awk failed'
+    fi
+    [ "$packages" = unchanged ] || browser=true
+    echo "Browser packages: $packages"
+  fi
   if [ "$event_name" != pull_request ]; then
     browser=false
     [ "$steward_beyond_lint" = false ] || steward_wide=true

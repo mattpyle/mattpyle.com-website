@@ -4,10 +4,10 @@ import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { RUNNER, filesToRun } from '../../scripts/run-tests.mjs';
+import { RUNNER, filesToRun, isMissedChromeTest } from '../../scripts/run-tests.mjs';
 import { readTimes, wholeFiles } from '../../scripts/shard-record.mjs';
 import { ALL_TESTS } from '../../scripts/shard-tests.mjs';
-import { STEWARD_DIR, secondsEstimator } from '../../scripts/test-seconds.mjs';
+import { CHROME_FLAG, STEWARD_DIR, secondsEstimator } from '../../scripts/test-seconds.mjs';
 import { BUNDLE_FILE_ENV } from '../../scripts/test-workflow-bundle.mjs';
 import { workflowBundle } from '../helpers/workflow-bundle.js';
 
@@ -30,7 +30,11 @@ function write(name: string, body: string): string {
 const SEEN_FILE_ENV = 'STEWARD_TEST_SEEN_FILE';
 
 function start(...args: string[]): Promise<{ code: number | null; output: string }> {
-  const env = { ...process.env };
+  return startWith({}, ...args);
+}
+
+function startWith(extra: Record<string, string>, ...args: string[]): Promise<{ code: number | null; output: string }> {
+  const env = { ...process.env, [CHROME_FLAG]: '', ...extra };
   delete env.NODE_TEST_CONTEXT;
   delete env[BUNDLE_FILE_ENV];
   env[SEEN_FILE_ENV] = path.join(dir, 'seen.txt');
@@ -52,22 +56,43 @@ test('the files of a glob start heaviest first, and files named one by one keep 
   assert.deepEqual(filesToRun(['c.test.ts', 'b.test.ts'], secondsOf, root), ['c.test.ts', 'b.test.ts']);
 });
 
-test('the deep Chrome file starts first when the Chrome tests are on, and not when they are off', () => {
-  const deepChrome = 'tests/lib/agent-audit-deep-chrome.test.ts';
-  const first = (chrome: boolean) => filesToRun([ALL_TESTS], secondsEstimator({ chrome }))[0];
-  assert.equal(first(true), deepChrome);
-  assert.notEqual(first(false), deepChrome);
+test('the three longest Chrome files start first when the Chrome tests are on, and not when they are off', () => {
+  const longest = ['tests/lib/agent-audit-deep-chrome.test.ts', 'tests/lib/agent-audit-deep-never-settles.test.ts', 'tests/lib/audit-chrome-signing.test.ts'];
+  const first = (chrome: boolean) => filesToRun([ALL_TESTS], secondsEstimator({ chrome })).slice(0, 3);
+  assert.deepEqual(first(true).sort(), longest);
+  assert.ok(first(false).every((file) => !longest.includes(file)));
 });
 
-test('a passing run exits 0, writes its times, and shares one bundle that it deletes', async () => {
+test('with Chrome on, a skipped or todo test counts as missed only in a file that names the flag, and never on Windows', () => {
+  const chromeFile = write('names-the-flag.test.mjs', `const enabled = process.env.${CHROME_FLAG} === '1';`);
+  const other = write('names-no-flag.test.mjs', '');
+  const linux = { chrome: true, platform: 'linux' as const };
+  assert.equal(isMissedChromeTest({ file: chromeFile, skip: true }, linux), true);
+  assert.equal(isMissedChromeTest({ file: chromeFile, skip: 'a reason' }, linux), true);
+  assert.equal(isMissedChromeTest({ file: chromeFile, todo: true }, linux), true);
+  assert.equal(isMissedChromeTest({ file: chromeFile }, linux), false);
+  assert.equal(isMissedChromeTest({ file: other, skip: true }, linux), false);
+  assert.equal(isMissedChromeTest({ file: chromeFile, skip: true }, { ...linux, chrome: false }), false);
+  assert.equal(isMissedChromeTest({ file: chromeFile, skip: true }, { ...linux, platform: 'win32' }), false);
+});
+
+const SKIPS_CHROME = `test('needs Chrome', { skip: 'not ${CHROME_FLAG}' }, () => {});`;
+
+test('a run with Chrome on fails when a real-Chrome test is skipped', async () => {
+  const on = await startWith({ [CHROME_FLAG]: '1' }, write('skips-chrome.test.mjs', SKIPS_CHROME));
+  assert.equal(on.code, process.platform === 'win32' ? 0 : 1, on.output);
+  if (process.platform !== 'win32') assert.match(on.output, /"needs Chrome" in .* did not run/);
+});
+
+test('a passing run exits 0 with a real-Chrome test skipped while Chrome is off, writes its times, and shares one bundle that it deletes', async () => {
   const times = path.join(dir, 'times.jsonl');
   const record = `test('reads the bundle', () => { const file = process.env.${BUNDLE_FILE_ENV}; fs.appendFileSync(process.env.${SEEN_FILE_ENV}, file + ' ' + (fs.statSync(file).size > 0) + '\\n'); });`;
-  const files = [write('pass-one.test.mjs', record), write('pass-two.test.mjs', record)];
+  const files = [write('pass-one.test.mjs', record), write('pass-two.test.mjs', record), write('chrome-off.test.mjs', SKIPS_CHROME)];
   const { code, output } = await start(`--times=${times}`, ...files);
   assert.equal(code, 0, output);
   const measured = readTimes(times);
-  assert.deepEqual(measured.filter((time) => time.name).map((time) => time.name), ['reads the bundle', 'reads the bundle']);
-  assert.equal(wholeFiles(measured).length, 2);
+  assert.deepEqual(measured.filter((time) => time.name?.startsWith('reads')).map((time) => time.name), ['reads the bundle', 'reads the bundle']);
+  assert.equal(wholeFiles(measured).length, 3);
   const lines = fs.readFileSync(path.join(dir, 'seen.txt'), 'utf8').trim().split('\n');
   assert.equal(lines.length, 2);
   assert.equal(lines[0], lines[1], 'both files got the same bundle');
