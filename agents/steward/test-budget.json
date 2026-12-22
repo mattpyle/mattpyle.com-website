@@ -1,15 +1,12 @@
 {
   "budgetSeconds": 10,
   "listedFactor": 1.5,
-  "fileSeconds": 50,
+  "fileSeconds": 30,
   "slowFiles": {
     "tests/lib/agent-audit-deep-chrome.test.ts": 82,
     "tests/lib/audit-chrome-signing.test.ts": 43
   },
   "slow": {
-    "tests/cli/finding-cli.test.ts": {
-      "verify --root takes scratch/<name> and one key, all before anything connects": 8.9
-    },
     "tests/cli/finding-key-cli.test.ts": {
       "finding approve reaches the same workflow from the short key, either case, and the full key": 7.4
     },
@@ -44,7 +41,7 @@
     "tests/workflows/finding-fix-log.test.ts": {
       "a first pass commits the entry, and the merge wait takes that commit as tested": 9.5
     },
-    "tests/workflows/finding-lifecycle.test.ts": {
+    "tests/workflows/finding-lifecycle-parks.test.ts": {
       "resume and request-fix sent to one park in the same workflow task: one is accepted, the other refused with why": 7.5
     },
     "tests/workflows/finding-look-race.test.ts": {
