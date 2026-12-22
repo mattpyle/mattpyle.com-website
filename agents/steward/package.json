@@ -48,6 +48,7 @@
     "zod": "4.6.7"
   },
   "devDependencies": {
+    "@temporalio/proto": "1.28.0",
     "@temporalio/testing": "1.28.0",
     "@types/node": "24.19.5",
     "marked": "18.4.2",
