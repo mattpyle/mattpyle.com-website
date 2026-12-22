@@ -82,4 +82,4 @@ A streaming send is answered with the same Server-Sent Events body the site's ro
 
 ## SDK compatibility
 
-`src/sdk-compat.ts` works around one import in Agent Kit 0.8.0 that fails on Temporal SDK 1.28.0. The start script, the test script and the Dockerfile load it with `--import`. Delete it when an Agent Kit release fixes the import.
+`src/sdk-compat.ts` works around one import in Agent Kit 0.9.0 that fails on Temporal SDK 1.28.0. The start script, the test script and the Dockerfile load it with `--import`. Delete it when an Agent Kit release fixes the import.
