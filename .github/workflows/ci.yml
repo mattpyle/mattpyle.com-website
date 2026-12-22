@@ -3,9 +3,11 @@ name: CI (tests & typecheck)
 # Deliberately separate from a11y.yml: this job needs no browser and no built
 # site, so it finishes in a fraction of the time and reports on its own.
 #
-# The `site` job runs the site tests, the typecheck and the lint whenever `site`
-# is true, and the tooling suite (`npm run test:tooling`) whenever `tooling` is
-# true. When only `tooling` is true it installs and runs the tooling suite alone.
+# The site's checks run in two jobs at the same time. `site-checks` runs the
+# typecheck and the lint whenever `site` is true. `site-tests` runs the site tests
+# whenever `site` is true, and the tooling suite (`npm run test:tooling`) whenever
+# `tooling` is true. `site` ("Site tests & astro check") reports the two as one
+# check, and names the half that failed.
 # CI runs on Linux only. A checkout on Windows runs both suites locally.
 #
 # Routing. On a pull request, the `changes` job lists the files the PR changes
@@ -31,6 +33,10 @@ name: CI (tests & typecheck)
 #     agents/steward/src/)                              yes      no    no       yes
 #   agents/steward/src/lib/agent-audit/**, and
 #     agents/steward/package.json                        yes      yes   yes      yes
+#   save-test-times.mjs, shard-record.mjs,
+#     shard-tests.mjs and test-seconds.mjs in
+#     agents/steward/scripts/ (the accessibility
+#     guard splits its specs with them)                 yes      yes   no       yes
 #   agents/steward/src/lib/audit-engine.ts,
 #     agents/steward/src/lib/chrome-probe.ts,
 #     agents/steward/src/lib/axe-chrome.ts,
@@ -235,10 +241,12 @@ jobs:
           } >> "$GITHUB_OUTPUT"
           echo "Steward shards: $count, times: ${TIMES_KEY:-none saved, so every file takes an estimate}"
 
-  site:
-    name: Site tests & astro check
+  # The first half of the site's checks. It needs nothing from the second, and nothing here runs
+  # for a change that reaches only the tooling suite.
+  site-checks:
+    name: Site typecheck & lint
     needs: changes
-    if: needs.changes.outputs.site == 'true' || needs.changes.outputs.tooling == 'true'
+    if: needs.changes.outputs.site == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -257,12 +265,62 @@ jobs:
       # `astro check` needs the generated types under .astro/, which `astro
       # sync` writes. `npm ci` alone does not produce them on a fresh clone.
       - name: Generate content collection types
-        if: needs.changes.outputs.site == 'true'
         run: npx astro sync
 
       - name: Typecheck and lint (npm run check)
-        if: needs.changes.outputs.site == 'true'
         run: npm run --silent check
+
+      # `src/data/a2a-digest.json`, `agent-skills-index.json` and `page-paths.mjs`
+      # are gitignored: `pretest` and `precheck` generate them. A pull request's
+      # own diff therefore no longer shows what an agent will be told, so this
+      # step generates the three files on the base commit as well and writes the
+      # difference to the job summary. The base worktree has no `npm ci`: the
+      # generators must import only `node:` builtins and repo files, and
+      # tests/generator-imports.test.mjs holds that rule for the head. A base
+      # that predates the rule cannot run its generators; the step then writes
+      # one line saying so and stays green. The head's own generators and the
+      # summary script still fail the job. The generators are run directly, not
+      # through `npm run generate`, because an older base has no such script.
+      # `!cancelled()` keeps the summary when the typecheck or the lint fails, which
+      # is when a reviewer wants it.
+      - name: Show generated data diff
+        if: github.event_name == 'pull_request' && !cancelled()
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          git fetch --no-tags --depth=1 origin "$BASE_SHA"
+          git worktree add --detach "$RUNNER_TEMP/base" "$BASE_SHA"
+          base_ok=true
+          for generator in a2a-digest agent-skills-index page-paths; do
+            node "$RUNNER_TEMP/base/scripts/generate-$generator.mjs" || base_ok=false
+          done
+          if [ "$base_ok" != true ]; then
+            echo "Generated data diff skipped: the base commit's generators could not run without an install." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          node scripts/summarise-generated-diff.mjs "$RUNNER_TEMP/base" . >> "$GITHUB_STEP_SUMMARY"
+
+  # The second half. Neither suite needs the types `astro sync` writes. The suppression counts are
+  # here, not beside the lint, because a pull request that changes only Steward can raise one of
+  # them, and that pull request skips the first half.
+  site-tests:
+    name: Site & tooling tests
+    needs: changes
+    if: needs.changes.outputs.site == 'true' || needs.changes.outputs.tooling == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install dependencies
+        uses: ./.github/actions/install
 
       # `posttest` runs scripts/check-updated-date.mjs, which warns, as an
       # annotation on the pull request, when a post's body changed and its
@@ -299,35 +357,34 @@ jobs:
           fi
           node scripts/check-suppression-counts.mjs "$base"
 
-      # `src/data/a2a-digest.json`, `agent-skills-index.json` and `page-paths.mjs`
-      # are gitignored: `pretest` and `precheck` generate them. A pull request's
-      # own diff therefore no longer shows what an agent will be told, so this
-      # step generates the three files on the base commit as well and writes the
-      # difference to the job summary. The base worktree has no `npm ci`: the
-      # generators must import only `node:` builtins and repo files, and
-      # tests/generator-imports.test.mjs holds that rule for the head. A base
-      # that predates the rule cannot run its generators; the step then writes
-      # one line saying so and stays green. The head's own generators and the
-      # summary script still fail the job. The generators are run directly, not
-      # through `npm run generate`, because an older base has no such script.
-      # `!cancelled()` keeps the summary when a test fails, which is when a
-      # reviewer wants it.
-      - name: Show generated data diff
-        if: github.event_name == 'pull_request' && needs.changes.outputs.site == 'true' && !cancelled()
+  # The one site check the ruleset requires, and the one Steward's fixer reads on `master`. The
+  # fixer takes a green result as proof that `master` is healthy, so this job is skipped, not
+  # green, when neither half was wanted or when the routing failed. `always()` keeps it from being
+  # skipped into a pass when a half fails. It runs on bash alone, because every pull request that
+  # reaches the site waits for it.
+  site:
+    name: Site tests & astro check
+    needs: [changes, site-checks, site-tests]
+    if: always() && (needs.changes.outputs.site == 'true' || needs.changes.outputs.tooling == 'true')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Report the site result
         env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          SITE: ${{ needs.changes.outputs.site }}
+          CHECKS: ${{ needs.site-checks.result }}
+          TESTS: ${{ needs.site-tests.result }}
         run: |
-          git fetch --no-tags --depth=1 origin "$BASE_SHA"
-          git worktree add --detach "$RUNNER_TEMP/base" "$BASE_SHA"
-          base_ok=true
-          for generator in a2a-digest agent-skills-index page-paths; do
-            node "$RUNNER_TEMP/base/scripts/generate-$generator.mjs" || base_ok=false
-          done
-          if [ "$base_ok" != true ]; then
-            echo "Generated data diff skipped: the base commit's generators could not run without an install." >> "$GITHUB_STEP_SUMMARY"
-            exit 0
-          fi
-          node scripts/summarise-generated-diff.mjs "$RUNNER_TEMP/base" . >> "$GITHUB_STEP_SUMMARY"
+          failed=0
+          half() {
+            echo "$1: $2"
+            [ "$2" = "$3" ] || { echo "::error::The half that failed is '$1': it ended '$2' and '$3' was expected. Its log says why."; failed=1; }
+          }
+          expected=skipped
+          [ "$SITE" = true ] && expected=success
+          half 'Site typecheck & lint' "$CHECKS" "$expected"
+          half 'Site & tooling tests' "$TESTS" success
+          exit "$failed"
 
   steward-typecheck:
     name: Steward typecheck & lint
@@ -524,27 +581,34 @@ jobs:
           pattern: steward-test-times-${{ needs.changes.outputs.steward_split }}-*
           path: ${{ runner.temp }}/records
 
-      # Each list starts with a line that names it and counts its files, so an empty list is
-      # not a missing one, and a list that was cut short is seen.
+      # Each list starts with a line that names it and counts its entries, so an empty list is
+      # not a missing one, and a list that was cut short is seen. `guard-summary` in `a11y.yml`
+      # runs the same text with other words in `env`: `tests/tooling/guard-split.test.mjs` holds
+      # the two equal. A shared script would need a checkout, and every pull request waits here.
       - name: Fail when a selected test file ran in no shard, or in two
         if: needs.changes.outputs.steward == 'true'
         env:
           LC_ALL: C
+          PREFIX: steward-test-times
+          ALLOWED: '[456]'
+          PART: shard
+          PARTS: shards
+          TESTS: test files
           SPLIT: ${{ needs.changes.outputs.steward_split }}
           SHARDS: ${{ needs.changes.outputs.steward_shard_count }}
           RECORDS: ${{ runner.temp }}/records
         run: |
           failed=0
           problem() { echo "::error::$1"; failed=1; }
-          [[ "$SHARDS" =~ ^[456]$ ]] || { problem "The number of shards is '$SHARDS'."; exit 1; }
-          cd "$RECORDS" || { problem 'No shard left a record.'; exit 1; }
+          [[ "$SHARDS" =~ ^$ALLOWED$ ]] || { problem "The number of $PARTS is '$SHARDS'."; exit 1; }
+          cd "$RECORDS" || { problem "No $PART left a record."; exit 1; }
           for ((shard = 1; shard <= SHARDS; shard++)); do
             for list in selected ran; do
-              file="steward-test-times-$SPLIT-$shard/$list.txt"
+              file="$PREFIX-$SPLIT-$shard/$list.txt"
               if [ ! -f "$file" ]; then
-                problem "Shard $shard of $SHARDS left no list of the files that $list."
+                problem "${PART^} $shard of $SHARDS left no list of the ${TESTS##* } that $list."
               elif [ "$(head -n 1 "$file")" != "$list $(tail -n +2 "$file" | grep -c '')" ]; then
-                problem "Shard $shard of $SHARDS left a broken list of the files that $list."
+                problem "${PART^} $shard of $SHARDS left a broken list of the ${TESTS##* } that $list."
               else
                 tail -n +2 "$file" > "$list-$shard"
               fi
@@ -552,14 +616,14 @@ jobs:
           done
           [ "$failed" = 0 ] || exit 1
           for ((shard = 2; shard <= SHARDS; shard++)); do
-            cmp -s selected-1 "selected-$shard" || problem "Shards 1 and $shard were given different selections."
+            cmp -s selected-1 "selected-$shard" || problem "${PARTS^} 1 and $shard were given different selections."
           done
           cat ran-* | sort > all-ran
           uniq all-ran > ran-once
-          while IFS= read -r file; do problem "$file was selected and ran in no shard."; done < <(comm -23 selected-1 ran-once)
-          while IFS= read -r file; do problem "$file ran more than once."; done < <(uniq -d all-ran)
-          while IFS= read -r file; do problem "$file ran and was not selected."; done < <(comm -13 selected-1 ran-once)
-          echo "$(grep -c '' selected-1 || true) selected test files compared with the $(grep -c '' all-ran || true) that $SHARDS shards ran."
+          while IFS= read -r one; do problem "$one was selected and ran in no $PART."; done < <(comm -23 selected-1 ran-once)
+          while IFS= read -r one; do problem "$one ran more than once."; done < <(uniq -d all-ran)
+          while IFS= read -r one; do problem "$one ran and was not selected."; done < <(comm -13 selected-1 ran-once)
+          echo "$(grep -c '' selected-1 || true) selected $TESTS compared with the $(grep -c '' all-ran || true) that $SHARDS $PARTS ran."
           exit "$failed"
 
   # Its own job, so that no pull request and no check waits for it. Only a green `master` run
