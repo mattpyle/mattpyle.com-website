@@ -7,27 +7,28 @@ import { run } from 'node:test';
 import { spec } from 'node:test/reporters';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
-import { STEWARD_DIR, heaviestFirst, readWeights } from './shard-tests.mjs';
+import { FILES_AT_ONCE } from './shard-tests.mjs';
+import { STEWARD_DIR, heaviestFirst, secondsEstimator } from './test-seconds.mjs';
 import testTimesReporter from './test-times-reporter.mjs';
 
 export const RUNNER = path.relative(STEWARD_DIR, fileURLToPath(import.meta.url)).split(path.sep).join('/');
 export const RUN_OPTIONS = {
   execArgv: ['--import', 'tsx', '--import', './tests/helpers/no-real-credentials.ts'],
-  concurrency: 4,
+  concurrency: FILES_AT_ONCE,
   timeout: 60_000,
 };
 
 const slashed = (file) => file.split(path.sep).join('/');
 
-export function filesToRun(patterns, weights, root = STEWARD_DIR) {
+export function filesToRun(patterns, secondsOf = secondsEstimator(), root = STEWARD_DIR) {
   if (patterns.length === 0) throw new Error('Name the test files to run, or a glob that matches them.');
   const files = new Set();
   for (const pattern of patterns) {
     const found = fs.globSync(slashed(pattern), { cwd: root }).map(slashed);
     if (found.length === 0) throw new Error(`No test file matches ${pattern}`);
-    for (const file of found) files.add(file);
+    for (const file of heaviestFirst(found, secondsOf)) files.add(file);
   }
-  return heaviestFirst([...files], weights);
+  return [...files];
 }
 
 async function runFiles(files, timesFile, signal) {
@@ -49,7 +50,7 @@ async function main(args) {
   const { values, positionals } = parseArgs({ args, options: { times: { type: 'string' } }, allowPositionals: true });
   const timesFile = values.times && path.resolve(values.times);
   process.chdir(STEWARD_DIR);
-  const files = filesToRun(positionals, readWeights());
+  const files = filesToRun(positionals);
   const { BUNDLE_FILE_ENV, compileWorkflows } = await import('./test-workflow-bundle.mjs');
 
   const stop = new AbortController();

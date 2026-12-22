@@ -4,23 +4,14 @@ import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { RUNNER } from './run-tests.mjs';
-import { STEWARD_DIR } from './shard-tests.mjs';
-
-const BUDGET_FILE = 'test-budget.json';
+import { readTimes, wholeFiles } from './shard-record.mjs';
+import { BUDGET_FILE, STEWARD_DIR } from './test-seconds.mjs';
 
 export const rerunArguments = (file, timesFile) => [RUNNER, `--times=${timesFile}`, file];
 
-export function readTimes(file) {
-  return fs
-    .readFileSync(file, 'utf8')
-    .split('\n')
-    .filter(Boolean)
-    .map((line) => JSON.parse(line));
-}
-
 export function limitFor(budget, file, name) {
-  const measured = budget.slow[file]?.[name];
-  return measured === undefined ? budget.budgetSeconds : Math.max(budget.budgetSeconds, measured * budget.listedFactor);
+  const [usual, measured] = name === undefined ? [budget.fileSeconds, budget.slowFiles[file]] : [budget.budgetSeconds, budget.slow[file]?.[name]];
+  return measured === undefined ? usual : Math.max(usual, measured * budget.listedFactor);
 }
 
 export function overBudget(times, budget) {
@@ -53,6 +44,13 @@ function runFileAlone(file) {
   return { passed: run.status === 0, times: fs.existsSync(out) ? readTimes(out) : [] };
 }
 
+const subject = ({ file, name }) => (name === undefined ? `The whole file ${file}` : `"${name}" in ${file}`);
+
+const advice = ({ name }) =>
+  name === undefined
+    ? 'Split it into shorter files, because one file cannot be shared between shards.'
+    : `Make it faster, or list it in agents/steward/${BUDGET_FILE} with its measured time.`;
+
 const seconds = (value) => (value === null ? 'no time' : `${value.toFixed(1)} s`);
 
 function main(timesFile) {
@@ -61,16 +59,17 @@ function main(timesFile) {
   if (times.length === 0) throw new Error(`${timesFile} holds no test time, so the budget cannot be checked.`);
   const first = overBudget(times, budget);
   for (const breach of first) {
-    console.log(`Over budget: "${breach.name}" in ${breach.file} took ${seconds(breach.seconds)}, limit ${seconds(breach.limit)}. Running the file again alone.`);
+    console.log(`Over budget: ${subject(breach)} took ${seconds(breach.seconds)}, limit ${seconds(breach.limit)}. Running the file again alone.`);
   }
   const confirmed = confirmBreaches(first, runFileAlone);
   for (const breach of confirmed) {
     console.log(
-      `::error file=agents/steward/${breach.file}::"${breach.name}" took ${seconds(breach.seconds)}, then ${seconds(breach.alone)} alone. ` +
-        `Its limit is ${seconds(breach.limit)}. Make it faster, or list it in agents/steward/${BUDGET_FILE} with its measured time.`,
+      `::error file=agents/steward/${breach.file}::${subject(breach)} took ${seconds(breach.seconds)}, then ${seconds(breach.alone)} alone. ` +
+        `Its limit is ${seconds(breach.limit)}. ${advice(breach)}`,
     );
   }
-  console.log(`${times.length} test times checked: ${first.length} over budget on the first run, ${confirmed.length} confirmed.`);
+  const files = wholeFiles(times).length;
+  console.log(`${times.length - files} test times and ${files} file times checked: ${first.length} over budget on the first run, ${confirmed.length} confirmed.`);
   if (confirmed.length > 0) process.exitCode = 1;
 }
 

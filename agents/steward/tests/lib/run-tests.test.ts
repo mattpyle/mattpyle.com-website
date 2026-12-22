@@ -4,9 +4,10 @@ import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { readTimes } from '../../scripts/check-test-budget.mjs';
 import { RUNNER, filesToRun } from '../../scripts/run-tests.mjs';
-import { ALL_TESTS, STEWARD_DIR, readWeights } from '../../scripts/shard-tests.mjs';
+import { readTimes, wholeFiles } from '../../scripts/shard-record.mjs';
+import { ALL_TESTS } from '../../scripts/shard-tests.mjs';
+import { STEWARD_DIR, secondsEstimator } from '../../scripts/test-seconds.mjs';
 import { BUNDLE_FILE_ENV } from '../../scripts/test-workflow-bundle.mjs';
 import { workflowBundle } from '../helpers/workflow-bundle.js';
 
@@ -43,18 +44,19 @@ function start(...args: string[]): Promise<{ code: number | null; output: string
   });
 }
 
-test('the files start heaviest first, and one the weights do not name takes the default', () => {
+test('the files of a glob start heaviest first, and files named one by one keep their order', () => {
   const root = fs.mkdtempSync(path.join(dir, 'root-'));
   for (const name of ['a', 'b', 'c', 'd']) fs.writeFileSync(path.join(root, `${name}.test.ts`), '');
-  const weights = { defaultSeconds: 3, seconds: { 'a.test.ts': 1, 'b.test.ts': 9, 'c.test.ts': 2 } };
-  assert.deepEqual(filesToRun(['*.test.ts', 'a.test.ts'], weights, root), ['b.test.ts', 'd.test.ts', 'c.test.ts', 'a.test.ts']);
+  const secondsOf = (file: string) => ({ 'a.test.ts': 1, 'b.test.ts': 9, 'c.test.ts': 2 })[file] ?? 3;
+  assert.deepEqual(filesToRun(['*.test.ts', 'a.test.ts'], secondsOf, root), ['b.test.ts', 'd.test.ts', 'c.test.ts', 'a.test.ts']);
+  assert.deepEqual(filesToRun(['c.test.ts', 'b.test.ts'], secondsOf, root), ['c.test.ts', 'b.test.ts']);
 });
 
 test('the deep Chrome file starts first when the Chrome tests are on, and not when they are off', () => {
   const deepChrome = 'tests/lib/agent-audit-deep-chrome.test.ts';
-  const first = (flag: string) => filesToRun([ALL_TESTS], readWeights({ STEWARD_CHROME_TESTS: flag }))[0];
-  assert.equal(first('1'), deepChrome);
-  assert.notEqual(first(''), deepChrome);
+  const first = (chrome: boolean) => filesToRun([ALL_TESTS], secondsEstimator({ chrome }))[0];
+  assert.equal(first(true), deepChrome);
+  assert.notEqual(first(false), deepChrome);
 });
 
 test('a passing run exits 0, writes its times, and shares one bundle that it deletes', async () => {
@@ -63,13 +65,25 @@ test('a passing run exits 0, writes its times, and shares one bundle that it del
   const files = [write('pass-one.test.mjs', record), write('pass-two.test.mjs', record)];
   const { code, output } = await start(`--times=${times}`, ...files);
   assert.equal(code, 0, output);
-  assert.deepEqual(readTimes(times).map((time) => time.name), ['reads the bundle', 'reads the bundle']);
+  const measured = readTimes(times);
+  assert.deepEqual(measured.filter((time) => time.name).map((time) => time.name), ['reads the bundle', 'reads the bundle']);
+  assert.equal(wholeFiles(measured).length, 2);
   const lines = fs.readFileSync(path.join(dir, 'seen.txt'), 'utf8').trim().split('\n');
   assert.equal(lines.length, 2);
   assert.equal(lines[0], lines[1], 'both files got the same bundle');
   const [bundle, filled] = lines[0].split(/ (?=\w+$)/);
   assert.equal(filled, 'true');
   assert.equal(fs.existsSync(path.dirname(bundle)), false, 'the folder is gone after the run');
+});
+
+test('every file process leaves one record: a file that passes, skips, is empty, exits early or crashes on load', async () => {
+  const times = path.join(dir, 'every-file.jsonl');
+  const names = ['kept-pass', 'kept-skip', 'kept-empty', 'kept-exit', 'kept-crash'];
+  const bodies = ["test('passes', () => {});", "test('skips', { skip: true }, () => {});", '', "test('ends', () => {}); process.exit(0);", "throw new Error('no');"];
+  const { output } = await start(`--times=${times}`, ...names.map((name, i) => write(`${name}.test.mjs`, bodies[i])));
+  const files = wholeFiles(readTimes(times));
+  assert.deepEqual(files.map((time) => path.basename(time.file, '.test.mjs')).sort(), [...names].sort(), output);
+  assert.ok(files.every((time) => time.seconds > 0));
 });
 
 test('a failed test, and a file that crashes on load, each fail the run', async () => {
