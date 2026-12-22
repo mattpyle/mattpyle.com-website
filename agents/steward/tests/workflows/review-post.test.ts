@@ -292,16 +292,20 @@ async function waitForState(
 async function waitForStateSkipping(
   handle: { query: (q: typeof getReviewState) => Promise<any> },
   wanted: string,
-  rounds = 30,
+  { withStaleReason = false, rounds = 30 } = {},
 ) {
   let last = '';
   for (let i = 0; i < rounds; i++) {
     const state = await handle.query(getReviewState);
     last = state.state;
-    if (state.state === wanted) return state;
+    if (state.state === wanted && (!withStaleReason || state.staleReason)) return state;
     await env.sleep(90_000);
   }
-  throw new Error(`never reached ${wanted} (last seen: ${last})`);
+  throw new Error(`never reached ${wanted}${withStaleReason ? ' with a stale reason' : ''} (last seen: ${last})`);
+}
+
+function waitForPublishPark(handle: { query: (q: typeof getReviewState) => Promise<any> }) {
+  return waitForStateSkipping(handle, 'publishing', { withStaleReason: true });
 }
 
 async function assertThreeAttempts(handle: Pick<WorkflowHandle, 'fetchHistory'>, activityType: string, calls: number): Promise<void> {
@@ -816,7 +820,7 @@ test('verification exhausting after the merge parks rather than failing the work
     await waitForState(handle, 'awaiting_verdict');
     await handle.signal(approve, false, true);
 
-    const state = await waitForStateSkipping(handle, 'publishing');
+    const state = await waitForPublishPark(handle);
     assert.match(state.staleReason ?? '', /pull\/1 merged, but production did not pass/);
     assert.match(state.staleReason ?? '', /approve.*again/);
 
@@ -850,7 +854,7 @@ test('a repeat approve after a park is an idempotent resume: it re-verifies and 
     const handle = await start('wf-publish-resume');
     await waitForState(handle, 'awaiting_verdict');
     await handle.signal(approve, false, true);
-    await waitForStateSkipping(handle, 'publishing');
+    await waitForPublishPark(handle);
 
     assert.equal(publishCalls, 1);
     assert.equal(verifyCalls, 10, 'the first pass must exhaust its ten attempts');
@@ -1047,7 +1051,7 @@ test('a failing PR check parks immediately instead of polling production for 15 
     await waitForState(handle, 'awaiting_verdict');
     await handle.signal(approve, false, true);
 
-    const state = await waitForStateSkipping(handle, 'publishing');
+    const state = await waitForPublishPark(handle);
 
     assert.match(state.staleReason ?? '', /CI is FAILING/);
     assert.match(state.staleReason ?? '', /Vercel/);
