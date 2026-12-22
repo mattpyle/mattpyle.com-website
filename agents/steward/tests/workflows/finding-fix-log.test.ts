@@ -4,6 +4,7 @@ import type { TestWorkflowEnvironment } from '@temporalio/testing';
 import { Client, type WorkflowHandle } from '@temporalio/client';
 import { ApplicationFailure } from '@temporalio/common';
 import { bounded, createLocalEnv } from '../helpers/test-env.js';
+import { quietRun } from '../helpers/run-events.js';
 import { createFindingsWorkers } from '../helpers/findings-workers.js';
 import { workflowBundle } from '../helpers/workflow-bundle.js';
 import { skipVerdictMeasure } from '../helpers/verdict-measure.js';
@@ -250,7 +251,8 @@ test('a first pass commits the entry, and the merge wait takes that commit as te
     assert.equal(entryCommits(gh), 1);
     assert.equal(model.calls.length, 1, 'one writer turn');
     await mergeCall((o) => o.retestAfter === steward);
-    await new Promise((resolve) => setTimeout(resolve, 500));
+    const quiet = await quietRun(handle, { held: ['awaitFixPrMerge'] });
+    assert.equal(quiet.filter((e) => e.activityTaskScheduledEventAttributes?.activityType?.name === 'draftFixLogEntry').length, 1, 'one draft in the whole run');
     assert.equal(((await handle.query(findingStateQuery)) as FindingState).previewTests, 1);
     assert.ok(!mergeCalls.some((o) => o.retestAfter === tested), 'the measured commit is not the one the wait watches');
   });

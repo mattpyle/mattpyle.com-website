@@ -5,13 +5,14 @@ import { fileURLToPath } from 'node:url';
 import type { TestWorkflowEnvironment } from '@temporalio/testing';
 import { Worker, bundleWorkflowCode, type WorkflowBundle } from '@temporalio/worker';
 import { bounded, createLocalEnv } from '../helpers/test-env.js';
+import { REFUSAL_WAIT_MS, serveOrRefuse } from '../helpers/refusal.js';
+import { untilTrue } from '../helpers/until.js';
 import { clientSource, replayOpenRuns, runReplayGateAtStart } from '../../src/lib/replay-gate.js';
 import {
   Readiness,
   decideStart,
   gateCounts,
   queuePollers,
-  serveOrRefuse,
 } from '../../src/lib/readiness.js';
 import type { sendHealthPing } from '../../src/lib/health-ping.js';
 
@@ -110,7 +111,6 @@ test('enforce refuses an incompatible bundle, starts no poller while the old wor
         const signals = new EventEmitter();
         const exits: number[] = [];
         let startedWorkers = 0;
-        let pollerChecks = 0;
         const pollerAnswers: boolean[] = [];
         void serveOrRefuse({
           decision,
@@ -118,7 +118,6 @@ test('enforce refuses an incompatible bundle, starts no poller while the old wor
             readiness,
             queue: QUEUE,
             otherPollers: async () => {
-              pollerChecks++;
               const pollers = await queuePollers(env.nativeConnection.workflowService, env.namespace ?? 'default', QUEUE);
               pollerAnswers.push(pollers.workflow + pollers.activity > 0);
               return pollers;
@@ -134,16 +133,15 @@ test('enforce refuses an incompatible bundle, starts no poller while the old wor
           },
           send,
         });
-        await sleep(1_500);
-        assert.ok(pollerChecks >= 2);
+        await untilTrue(() => pollerAnswers.length >= 3, 'a third poller answer, which needs a recheck', REFUSAL_WAIT_MS);
+        await untilTrue(() => pings.some((summary) => summary.startsWith('replay gate: refusing to serve:')), 'the refusing ping', REFUSAL_WAIT_MS);
         assert.ok(pollerAnswers.every(Boolean));
         assert.equal(startedWorkers, 0);
         assert.equal(readiness.state, 'refused');
         assert.equal(readiness.answer().status, 503);
-        assert.ok(pings.some((summary) => summary.startsWith('replay gate: refusing to serve:')));
 
         signals.emit('SIGTERM', 'SIGTERM');
-        await sleep(500);
+        await untilTrue(() => exits.length > 0, 'the exit', REFUSAL_WAIT_MS);
         assert.deepEqual(exits, [0]);
         assert.equal(startedWorkers, 0);
         assert.equal(readiness.state, 'draining');

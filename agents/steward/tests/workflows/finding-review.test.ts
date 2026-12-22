@@ -12,6 +12,7 @@ import type { WriteFixPrCommentInput } from '../../src/activities/findings.js';
 import { FIX_REVIEW_LIMIT, FIX_REVIEW_OPTIONS, FIX_REVIEW_WORKFLOW_OPTIONS } from '../../src/lib/fix-review.js';
 import { FIX_REVIEW_PATCH, findingStateQuery, findingWorkflow, retestUpdate, verdictSignal, type FindingState } from '../../src/workflows/finding.js';
 import { bounded, createLocalEnv } from '../helpers/test-env.js';
+import { quietRun } from '../helpers/run-events.js';
 import { workflowBundle } from '../helpers/workflow-bundle.js';
 import { settings, skipVerdictMeasure } from '../helpers/verdict-measure.js';
 import { DEFECT_FINDING, DEFECT_KEY } from '../helpers/finding-fixtures.js';
@@ -228,14 +229,14 @@ async function markers(handle: Handle): Promise<string[]> {
     });
 }
 
-const settled = () => new Promise((r) => setTimeout(r, 1500));
+const settled = (handle: Handle) => quietRun(handle, { held: ['awaitFixPrMerge'] });
 
 test('the setting off is today\'s path: no marker, no review, no comment write', async () => {
   let types: string[] = [];
   let seen: string[] = [];
   const live = await run({ review: false, merges: ['hold'] }, async (handle) => {
     await until('the merge wait', async () => (await state(handle)).step === 'waiting-merge');
-    await settled();
+    await settled(handle);
     types = await activityTypes(handle);
     seen = await markers(handle);
   });
@@ -248,7 +249,7 @@ test('the setting on: one review of the tested commit, its marker once, and one 
   let seen: string[] = [];
   const live = await run({ review: true, merges: ['hold'] }, async (handle, l) => {
     await until('the comment', () => l.comments.length === 1);
-    await settled();
+    await settled(handle);
     seen = await markers(handle);
   });
   assert.deepEqual(live.reviews, ['preview-sha-1']);
@@ -263,7 +264,7 @@ test('a finding without checks is reviewed when the setting is on: the preview i
   let accepted: unknown;
   const live = await run({ review: true, checks: false, merges: ['hold'] }, async (handle, l) => {
     await until('the comment', () => l.comments.length === 1);
-    await settled();
+    await settled(handle);
     const s = await state(handle);
     assert.equal(s.previewResult, 'skipped: the finding has no checks');
     accepted = await handle.executeUpdate(retestUpdate, { args: [{ source: 'cli', at: '2026-12-20T10:00:00.000Z' }] });
@@ -279,7 +280,7 @@ test('a new commit cancels the running review and the new commit is reviewed', a
   let types: string[] = [];
   const live = await run({ review: true, merges: ['pushed', 'hold'], hangFirstReview: true }, async (handle, l) => {
     await until('the second review\'s comment', () => l.comments.length === 1);
-    await settled();
+    await settled(handle);
     types = await activityTypes(handle);
   });
   assert.equal(live.cancelled, 1, 'the first review was cancelled');
@@ -293,7 +294,7 @@ test(`at most ${FIX_REVIEW_LIMIT} reviews for an attempt`, async () => {
   let types: string[] = [];
   await run({ review: true, merges: ['pushed', 'pushed', 'pushed', 'pushed', 'hold'] }, async (handle, l) => {
     await until('the fifth merge wait', () => l.merges >= 5);
-    await settled();
+    await settled(handle);
     types = await activityTypes(handle);
   });
   assert.equal(types.filter((t) => t === 'fixReview').length, FIX_REVIEW_LIMIT);
@@ -303,7 +304,7 @@ test('a merge cancels the running review and waits for its cancellation before t
   let history: Awaited<ReturnType<typeof events>> = [];
   const live = await run({ review: true, merges: ['merged'], hangFirstReview: true }, async (handle) => {
     await until('the deploy wait', async () => (await state(handle)).step === 'waiting-deploy');
-    await settled();
+    await quietRun(handle, { held: ['awaitProductionDeploy'] });
     history = await events(handle);
   });
   assert.equal(live.cancelled, 1);
@@ -319,7 +320,7 @@ test('a failed review is "not reviewed" once, and the merge wait goes as it woul
   let on: string[] = [];
   await run({ review: false, merges: ['pushed', 'hold'] }, async (handle, l) => {
     await until(`the second merge wait`, () => l.merges >= 2);
-    await settled();
+    await settled(handle);
     off = await activityTypes(handle);
   });
   await env.teardown();
@@ -328,7 +329,7 @@ test('a failed review is "not reviewed" once, and the merge wait goes as it woul
   const live = await run({ review: true, merges: ['pushed', 'hold'], reviewFails: true }, async (handle, l) => {
     await until('the second merge wait', () => l.merges >= 2);
     await until('two not-reviewed comments', () => l.comments.length === 2);
-    await settled();
+    await settled(handle);
     on = await activityTypes(handle);
   });
   const without = (types: string[]) => types.filter((t) => t !== 'fixReview' && t !== 'writeFixPrComment');

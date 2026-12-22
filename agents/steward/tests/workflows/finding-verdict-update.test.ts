@@ -5,6 +5,7 @@ import { Client, WorkflowFailedError, WorkflowUpdateFailedError, type WorkflowHa
 import { Worker } from '@temporalio/worker';
 import { ApplicationFailure, Context } from '@temporalio/activity';
 import { bounded, createLocalEnv } from '../helpers/test-env.js';
+import { quietRun } from '../helpers/run-events.js';
 import { workflowBundle } from '../helpers/workflow-bundle.js';
 import { STOPS_AT_VERDICT, settings, skipVerdictMeasure } from '../helpers/verdict-measure.js';
 import {
@@ -179,8 +180,9 @@ test('the Update does not return while the write is in flight', async () => {
     const handle = await start('in-flight');
     const update = await handle.startUpdate(verdictUpdate, { args: [APPROVE], waitForStage: 'ACCEPTED' });
     await until(handle, (s) => s.status === 'writing', 'writing');
-    const early = await Promise.race([update.result().then(() => 'returned'), new Promise((r) => setTimeout(() => r('waiting'), 1500))]);
-    assert.equal(early, 'waiting');
+    const events = await quietRun(handle, { held: ['writeFindingVerdict'] });
+    assert.ok(events.some((e) => e.workflowExecutionUpdateAcceptedEventAttributes), 'the Update was accepted');
+    assert.ok(!events.some((e) => e.workflowExecutionUpdateCompletedEventAttributes), 'the Update waits for the write');
     m.release();
     assert.equal((await update.result()).commitSha, 'c-index');
     await handle.result();

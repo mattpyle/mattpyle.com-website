@@ -3,9 +3,11 @@ name: CI (tests & typecheck)
 # Deliberately separate from a11y.yml: this job needs no browser and no built
 # site, so it finishes in a fraction of the time and reports on its own.
 #
-# The `site` job runs the site tests, the typecheck and the lint whenever `site`
-# is true, and the tooling suite (`npm run test:tooling`) whenever `tooling` is
-# true. When only `tooling` is true it installs and runs the tooling suite alone.
+# The site's checks run in two jobs at the same time. `site-checks` runs the
+# typecheck and the lint whenever `site` is true. `site-tests` runs the site tests
+# whenever `site` is true, and the tooling suite (`npm run test:tooling`) whenever
+# `tooling` is true. `site` ("Site tests & astro check") reports the two as one
+# check, and names the half that failed.
 # CI runs on Linux only. A checkout on Windows runs both suites locally.
 #
 # Routing. On a pull request, the `changes` job lists the files the PR changes
@@ -29,18 +31,31 @@ name: CI (tests & typecheck)
 #   agents/benchmark/** (not Markdown)                  no       no    no       yes
 #   agents/steward/** (not Markdown outside
 #     agents/steward/src/)                              yes      no    no       yes
-#   agents/steward/src/lib/agent-audit/**, and
-#     agents/steward/package.json                        yes      yes   yes      yes
+#   agents/steward/src/lib/agent-audit/**               yes      yes   yes      yes
+#   agents/steward/package.json                         yes      yes   no       yes
+#   save-test-times.mjs, shard-record.mjs,
+#     shard-tests.mjs and test-seconds.mjs in
+#     agents/steward/scripts/ (the accessibility
+#     guard splits its specs with them)                 yes      yes   no       yes
 #   agents/steward/src/lib/audit-engine.ts,
 #     agents/steward/src/lib/chrome-probe.ts,
 #     agents/steward/src/lib/axe-chrome.ts,
 #     agents/steward/src/lib/cdp-connection.ts,
 #     agents/steward/src/lib/lighthouse-signed-fetch.ts,
 #     agents/steward/src/lib/request-signing-interceptor.ts,
+#     agents/steward/src/lib/verify-checks.ts,
+#     scorecard.ts and verify-finding.ts in
+#     agents/steward/src/activities/,
+#     the real-Chrome test files in
+#     agents/steward/tests/lib/ and
+#     agents/steward/tests/fixtures/audit-request-baseline.json,
 #     agents/steward/Dockerfile                          yes      no    yes      yes
-#   package-lock.json, .github/workflows/ci.yml,
+#   package-lock.json, when a browser package or one
+#     it depends on changes                              yes      yes   yes      yes
+#   package-lock.json otherwise,
+#     .github/workflows/ci.yml,
 #     scripts/route-changes.sh,
-#     scripts/select-steward-tests.mjs                   yes      yes   yes      yes
+#     scripts/select-steward-tests.mjs                   yes      yes   no       yes
 #   package.json                                        yes      yes   no       yes
 #   src/content/**, src/data/**                         yes      yes   no       no
 #   lint/**, eslint.config.mjs                          yes      yes   no       yes
@@ -77,8 +92,8 @@ name: CI (tests & typecheck)
 #                                                        two readers of src/data/
 #   agents/steward/tests/fixtures/histories/README.md
 #     alone                                              the three tests that read it
-#   agents/steward/Dockerfile                            the real-Chrome test and the
-#                                                        start command test
+#   agents/steward/Dockerfile                            the real-Chrome test of the blocked
+#                                                        addresses and the start command test
 #   agents/steward/.dockerignore, console.cmd            nothing; the typecheck is the check
 #   only under agents/steward/src/console/ or
 #     agents/steward/tests/console/, assets included     tests/console/**
@@ -100,6 +115,15 @@ name: CI (tests & typecheck)
 # `console.cmd`.
 # When a selection is empty the test step is skipped and the job log says so.
 #
+# The split. Each shard divides the selected files by the times that `master` runs
+# saved, and takes its own share (`agents/steward/scripts/shard-tests.mjs`). The
+# `changes` job names one cache entry of times for the whole run, so every shard makes
+# the same split. Each shard records the files that were selected and the files its test
+# runner reports it ran. "Steward tests & tsc" compares those records, and fails when a
+# selected file ran in no shard, or in two. Both of those jobs are on the path that every
+# pull request waits for, so they run on bash alone: the first start of Node on a new
+# machine takes seconds.
+#
 # The content and data row. A post has no import to follow, so the script keeps
 # a named list, `SITE_READERS`: the tests that read the real `src/content/` or
 # `src/data/`, by folder. A change under a folder runs its readers and the
@@ -116,22 +140,33 @@ name: CI (tests & typecheck)
 # nothing for the selection. If the script fails, the job warns and runs the
 # full suite.
 #
-# A change to the routing scripts runs every suite, so a routing mistake is
-# caught by the suites it would have skipped.
+# A change to the routing scripts runs every suite except the real-Chrome tests,
+# so a routing mistake is caught by the suites it would have skipped.
 #
 # The `browser` row. `browser` makes the Steward job's test step set
 # `STEWARD_CHROME_TESTS=1`, which turns on the thirteen tests that launch a real
 # Chrome. `tests/lib/agent-audit-deep-chrome.test.ts` proves the deep
 # audit's browser honours the vetting proxy and the address policy, a property
-# the fake-runner tests cannot show. So it runs for a change to the browser
-# runners and the proxy and policy beside them (`agent-audit/**`,
-# `audit-engine.ts`, `chrome-probe.ts`, `axe-chrome.ts`, `cdp-connection.ts`, `lighthouse-signed-fetch.ts`,
-# `request-signing-interceptor.ts`), to the dependencies that supply the
-# browser tooling (`package.json`, `package-lock.json`) and to the container
-# that ships it (`Dockerfile`). A change to this file runs it too, so a routing
-# mistake here is seen on the PR that makes it. The runner's preinstalled
+# the fake-runner tests cannot show. They run when a change can break them: a
+# change to one of the test files, to a file one of them imports directly, to the
+# fixture one of them reads, to the browser runners and the proxy and policy beside
+# them, to the container that ships the browser (`Dockerfile`), or to the browser
+# packages. `tests/tooling/route-chrome-tests.test.mjs` reads the imports of each
+# test and fails when a file is missing from the list. The runner's preinstalled
 # `google-chrome-stable` is the browser (see the note in `a11y.yml`), so the job
 # installs none.
+#
+# The browser packages. The routing script names six, `lighthouse` and `undici`
+# among them, and `scripts/browser-packages-changed.awk` compares them, and all they
+# depend on, in the old and the new lockfile. If it cannot compare them, Chrome is on.
+#
+# A change to this file or to the routing scripts alone does not turn Chrome on.
+# The same tooling test holds both answers of the routing, and that the steps below
+# pass the flag on. A fault in this file that only a real Chrome run shows is
+# therefore seen on the next pull request that turns Chrome on. The Monday run does
+# not use this file.
+#
+# With Chrome on, `run-tests.mjs` fails when a real-Chrome test is skipped.
 #
 # Open decision on scorecard and fixer PRs (card STW-510): the paths answer it.
 # A scorecard PR changes src/data/ and runs the site suite and Steward's data
@@ -169,6 +204,10 @@ jobs:
       consultant: ${{ steps.route.outputs.consultant }}
       benchmark: ${{ steps.route.outputs.benchmark }}
       tooling: ${{ steps.route.outputs.tooling }}
+      steward_times_key: ${{ steps.shards.outputs.times_key }}
+      steward_shards: ${{ steps.shards.outputs.shards }}
+      steward_shard_count: ${{ steps.shards.outputs.count }}
+      steward_split: ${{ steps.shards.outputs.split }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -180,8 +219,112 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: bash scripts/route-changes.sh "$EVENT_NAME" "$BASE_SHA"
 
-  site:
-    name: Site tests & astro check
+      # The newest times a `master` run saved: only the name of the entry, which every shard
+      # then restores. A pull request never saves an entry, and GitHub would keep one away
+      # from `master` and from other pull requests. This job is a required check, so the two
+      # steps continue on error: with no shard list, "Steward tests & tsc" fails instead.
+      - name: Find the Steward test times
+        id: times
+        if: steps.route.outputs.steward == 'true'
+        continue-on-error: true
+        timeout-minutes: 1
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/.cache/steward/test-times
+          key: steward-test-times-of-this-run
+          restore-keys: steward-test-times-
+          lookup-only: true
+
+      # The save writes the number of shards the full suite needs into the entry's name. With
+      # no entry, or a name that says something else, it is four. `split` is the attempt that
+      # made the list: it is in the name of each record, so a record from an older attempt of
+      # the whole run is never read. A shard that is run again alone gets these same outputs.
+      - name: List the Steward shards
+        id: shards
+        if: steps.route.outputs.steward == 'true'
+        continue-on-error: true
+        env:
+          TIMES_KEY: ${{ steps.times.outputs.cache-matched-key }}
+        run: |
+          count=4
+          if [[ "$TIMES_KEY" =~ ^steward-test-times-([456])-[0-9]+-[0-9]+$ ]]; then count="${BASH_REMATCH[1]}"; fi
+          case "$count" in
+            4) shards='[1,2,3,4]' ;;
+            5) shards='[1,2,3,4,5]' ;;
+            6) shards='[1,2,3,4,5,6]' ;;
+          esac
+          {
+            echo "times_key=$TIMES_KEY"
+            echo "count=$count"
+            echo "shards=$shards"
+            echo "split=$GITHUB_RUN_ATTEMPT"
+          } >> "$GITHUB_OUTPUT"
+          echo "Steward shards: $count, times: ${TIMES_KEY:-none saved, so every file takes an estimate}"
+
+  # The first half of the site's checks. It needs nothing from the second, and nothing here runs
+  # for a change that reaches only the tooling suite.
+  site-checks:
+    name: Site typecheck & lint
+    needs: changes
+    if: needs.changes.outputs.site == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          package-manager-cache: false
+
+      - name: Install dependencies
+        uses: ./.github/actions/install
+
+      # `astro check` needs the generated types under .astro/, which `astro
+      # sync` writes. `npm ci` alone does not produce them on a fresh clone.
+      - name: Generate content collection types
+        run: npx astro sync
+
+      - name: Typecheck and lint (npm run check)
+        run: npm run --silent check
+
+      # `src/data/a2a-digest.json`, `agent-skills-index.json` and `page-paths.mjs`
+      # are gitignored: `pretest` and `precheck` generate them. A pull request's
+      # own diff therefore no longer shows what an agent will be told, so this
+      # step generates the three files on the base commit as well and writes the
+      # difference to the job summary. The base worktree has no `npm ci`: the
+      # generators must import only `node:` builtins and repo files, and
+      # tests/generator-imports.test.mjs holds that rule for the head. A base
+      # that predates the rule cannot run its generators; the step then writes
+      # one line saying so and stays green. The head's own generators and the
+      # summary script still fail the job. The generators are run directly, not
+      # through `npm run generate`, because an older base has no such script.
+      # `!cancelled()` keeps the summary when the typecheck or the lint fails, which
+      # is when a reviewer wants it.
+      - name: Show generated data diff
+        if: github.event_name == 'pull_request' && !cancelled()
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          git fetch --no-tags --depth=1 origin "$BASE_SHA"
+          git worktree add --detach "$RUNNER_TEMP/base" "$BASE_SHA"
+          base_ok=true
+          for generator in a2a-digest agent-skills-index page-paths; do
+            node "$RUNNER_TEMP/base/scripts/generate-$generator.mjs" || base_ok=false
+          done
+          if [ "$base_ok" != true ]; then
+            echo "Generated data diff skipped: the base commit's generators could not run without an install." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          node scripts/summarise-generated-diff.mjs "$RUNNER_TEMP/base" . >> "$GITHUB_STEP_SUMMARY"
+
+  # The second half. Neither suite needs the types `astro sync` writes. The suppression counts are
+  # here, not beside the lint, because a pull request that changes only Steward can raise one of
+  # them, and that pull request skips the first half.
+  site-tests:
+    name: Site & tooling tests
     needs: changes
     if: needs.changes.outputs.site == 'true' || needs.changes.outputs.tooling == 'true'
     runs-on: ubuntu-latest
@@ -194,20 +337,10 @@ jobs:
         uses: actions/setup-node@v7
         with:
           node-version: 24
-          cache: npm
+          package-manager-cache: false
 
       - name: Install dependencies
         uses: ./.github/actions/install
-
-      # `astro check` needs the generated types under .astro/, which `astro
-      # sync` writes. `npm ci` alone does not produce them on a fresh clone.
-      - name: Generate content collection types
-        if: needs.changes.outputs.site == 'true'
-        run: npx astro sync
-
-      - name: Typecheck and lint (npm run check)
-        if: needs.changes.outputs.site == 'true'
-        run: npm run --silent check
 
       # `posttest` runs scripts/check-updated-date.mjs, which warns, as an
       # annotation on the pull request, when a post's body changed and its
@@ -244,35 +377,34 @@ jobs:
           fi
           node scripts/check-suppression-counts.mjs "$base"
 
-      # `src/data/a2a-digest.json`, `agent-skills-index.json` and `page-paths.mjs`
-      # are gitignored: `pretest` and `precheck` generate them. A pull request's
-      # own diff therefore no longer shows what an agent will be told, so this
-      # step generates the three files on the base commit as well and writes the
-      # difference to the job summary. The base worktree has no `npm ci`: the
-      # generators must import only `node:` builtins and repo files, and
-      # tests/generator-imports.test.mjs holds that rule for the head. A base
-      # that predates the rule cannot run its generators; the step then writes
-      # one line saying so and stays green. The head's own generators and the
-      # summary script still fail the job. The generators are run directly, not
-      # through `npm run generate`, because an older base has no such script.
-      # `!cancelled()` keeps the summary when a test fails, which is when a
-      # reviewer wants it.
-      - name: Show generated data diff
-        if: github.event_name == 'pull_request' && needs.changes.outputs.site == 'true' && !cancelled()
+  # The one site check the ruleset requires, and the one Steward's fixer reads on `master`. The
+  # fixer takes a green result as proof that `master` is healthy, so this job is skipped, not
+  # green, when neither half was wanted or when the routing failed. `always()` keeps it from being
+  # skipped into a pass when a half fails. It runs on bash alone, because every pull request that
+  # reaches the site waits for it.
+  site:
+    name: Site tests & astro check
+    needs: [changes, site-checks, site-tests]
+    if: always() && (needs.changes.outputs.site == 'true' || needs.changes.outputs.tooling == 'true')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Report the site result
         env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          SITE: ${{ needs.changes.outputs.site }}
+          CHECKS: ${{ needs.site-checks.result }}
+          TESTS: ${{ needs.site-tests.result }}
         run: |
-          git fetch --no-tags --depth=1 origin "$BASE_SHA"
-          git worktree add --detach "$RUNNER_TEMP/base" "$BASE_SHA"
-          base_ok=true
-          for generator in a2a-digest agent-skills-index page-paths; do
-            node "$RUNNER_TEMP/base/scripts/generate-$generator.mjs" || base_ok=false
-          done
-          if [ "$base_ok" != true ]; then
-            echo "Generated data diff skipped: the base commit's generators could not run without an install." >> "$GITHUB_STEP_SUMMARY"
-            exit 0
-          fi
-          node scripts/summarise-generated-diff.mjs "$RUNNER_TEMP/base" . >> "$GITHUB_STEP_SUMMARY"
+          failed=0
+          half() {
+            echo "$1: $2"
+            [ "$2" = "$3" ] || { echo "::error::The half that failed is '$1': it ended '$2' and '$3' was expected. Its log says why."; failed=1; }
+          }
+          expected=skipped
+          [ "$SITE" = true ] && expected=success
+          half 'Site typecheck & lint' "$CHECKS" "$expected"
+          half 'Site & tooling tests' "$TESTS" success
+          exit "$failed"
 
   steward-typecheck:
     name: Steward typecheck & lint
@@ -288,7 +420,7 @@ jobs:
         uses: actions/setup-node@v7
         with:
           node-version: 24
-          cache: npm
+          package-manager-cache: false
 
       - name: Install dependencies
         uses: ./.github/actions/install
@@ -302,22 +434,28 @@ jobs:
   steward-tests:
     name: Steward test shard (${{ matrix.shard }}/${{ strategy.job-total }})
     needs: changes
-    if: needs.changes.outputs.steward == 'true'
+    if: needs.changes.outputs.steward == 'true' && needs.changes.outputs.steward_shards != ''
     runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4]
+        shard: ${{ fromJSON(needs.changes.outputs.steward_shards) }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+
+      # In the background and before the set-up, so that it costs the job no time. The
+      # first Chrome start on a new machine took 3 to 20 seconds without it.
+      - name: Read Chrome into the disk cache, in the background
+        if: needs.changes.outputs.browser == 'true'
+        run: bash scripts/warm-chrome.sh start
 
       - name: Setup Node
         uses: actions/setup-node@v7
         with:
           node-version: 24
-          cache: npm
+          package-manager-cache: false
 
       - name: Install dependencies
         uses: ./.github/actions/install
@@ -351,17 +489,26 @@ jobs:
           echo "label=$label" >> "$GITHUB_OUTPUT"
           echo "Steward tests: $label"
 
+      # The exact entry the routing job named. If it has gone, this shard fails: a split by
+      # other times than the other shards use would lose files.
+      - name: Restore the Steward test times
+        if: needs.changes.outputs.steward_times_key != ''
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/.cache/steward/test-times
+          key: ${{ needs.changes.outputs.steward_times_key }}
+          fail-on-cache-miss: true
+
       - name: Take this shard's share
         id: shard
         env:
           STEWARD_CHROME_TESTS: ${{ needs.changes.outputs.browser == 'true' && '1' || '' }}
           STEWARD_TESTS: ${{ steps.select.outputs.tests }}
           SHARD: ${{ matrix.shard }}
-          SHARDS: ${{ strategy.job-total }}
+          SHARDS: ${{ needs.changes.outputs.steward_shard_count }}
         run: |
-          tests="$(node agents/steward/scripts/shard-tests.mjs "$SHARD" "$SHARDS" "$STEWARD_TESTS")"
-          echo "tests=$tests" >> "$GITHUB_OUTPUT"
-          echo "count=$(wc -w <<< "$tests" | tr -d ' ')" >> "$GITHUB_OUTPUT"
+          export STEWARD_TIMES_FILE="$HOME/.cache/steward/test-times/times.json"
+          node agents/steward/scripts/shard-tests.mjs "$SHARD" "$SHARDS" "$RUNNER_TEMP/record"
 
       # The workflow suites start a time-skipping Temporal server, whose binary
       # is NOT bundled in @temporalio/testing — it is downloaded on first use.
@@ -392,6 +539,10 @@ jobs:
         working-directory: agents/steward
         run: node --import tsx tests/helpers/warm-test-servers.ts
 
+      - name: Report whether Chrome is in the disk cache
+        if: needs.changes.outputs.browser == 'true'
+        run: bash scripts/warm-chrome.sh report
+
       # `browser` from the routing job: `1` turns on the thirteen real-Chrome tests,
       # on the runner's preinstalled Chrome;
       # empty leaves them skipped. The header table says which changes set it.
@@ -401,25 +552,34 @@ jobs:
         env:
           STEWARD_CHROME_TESTS: ${{ needs.changes.outputs.browser == 'true' && '1' || '' }}
           STEWARD_TESTS: ${{ steps.shard.outputs.tests }}
+          SHARD: ${{ matrix.shard }}
         run: |
           read -ra tests <<< "$STEWARD_TESTS"
           echo "Steward tests (${#tests[@]}): $STEWARD_TESTS"
-          node scripts/run-tests.mjs --times="$RUNNER_TEMP/test-times.jsonl" "${tests[@]}"
+          node scripts/run-tests.mjs --times="$RUNNER_TEMP/record/shard-$SHARD.jsonl" "${tests[@]}"
 
       - name: Hold each test to its time budget
         if: steps.shard.outputs.tests != ''
         working-directory: agents/steward
         env:
           STEWARD_CHROME_TESTS: ${{ needs.changes.outputs.browser == 'true' && '1' || '' }}
-        run: node scripts/check-test-budget.mjs "$RUNNER_TEMP/test-times.jsonl"
+          SHARD: ${{ matrix.shard }}
+        run: node scripts/check-test-budget.mjs "$RUNNER_TEMP/record/shard-$SHARD.jsonl"
 
-      - name: Keep the test times
-        if: ${{ !cancelled() && steps.shard.outputs.tests != '' }}
+      - name: Record the files that ran
+        if: ${{ !cancelled() && steps.shard.outcome == 'success' }}
+        env:
+          SHARD: ${{ matrix.shard }}
+        run: node agents/steward/scripts/shard-record.mjs "$RUNNER_TEMP/record" "$SHARD"
+
+      - name: Keep the record and the test times
+        if: ${{ !cancelled() && steps.shard.outcome == 'success' }}
         uses: actions/upload-artifact@v7
         with:
-          name: steward-test-times-${{ matrix.shard }}
-          path: ${{ runner.temp }}/test-times.jsonl
-          if-no-files-found: ignore
+          name: steward-test-times-${{ needs.changes.outputs.steward_split }}-${{ matrix.shard }}
+          path: ${{ runner.temp }}/record
+          if-no-files-found: error
+          overwrite: true
 
       - name: This shard has no test to run
         if: steps.shard.outputs.tests == ''
@@ -444,6 +604,101 @@ jobs:
           [ "$WANTED" = true ] && expected=success
           [ "$CHANGES" = success ] && [ "$TYPECHECK" = "$expected" ] && [ "$TESTS" = "$expected" ]
 
+      - name: Download each shard's record
+        if: needs.changes.outputs.steward == 'true'
+        uses: actions/download-artifact@v8
+        with:
+          pattern: steward-test-times-${{ needs.changes.outputs.steward_split }}-*
+          path: ${{ runner.temp }}/records
+
+      # Each list starts with a line that names it and counts its entries, so an empty list is
+      # not a missing one, and a list that was cut short is seen. `guard-summary` in `a11y.yml`
+      # runs the same text with other words in `env`: `tests/tooling/guard-split.test.mjs` holds
+      # the two equal. A shared script would need a checkout, and every pull request waits here.
+      - name: Fail when a selected test file ran in no shard, or in two
+        if: needs.changes.outputs.steward == 'true'
+        env:
+          LC_ALL: C
+          PREFIX: steward-test-times
+          ALLOWED: '[456]'
+          PART: shard
+          PARTS: shards
+          TESTS: test files
+          SPLIT: ${{ needs.changes.outputs.steward_split }}
+          SHARDS: ${{ needs.changes.outputs.steward_shard_count }}
+          RECORDS: ${{ runner.temp }}/records
+        run: |
+          failed=0
+          problem() { echo "::error::$1"; failed=1; }
+          [[ "$SHARDS" =~ ^$ALLOWED$ ]] || { problem "The number of $PARTS is '$SHARDS'."; exit 1; }
+          cd "$RECORDS" || { problem "No $PART left a record."; exit 1; }
+          for ((shard = 1; shard <= SHARDS; shard++)); do
+            for list in selected ran; do
+              file="$PREFIX-$SPLIT-$shard/$list.txt"
+              if [ ! -f "$file" ]; then
+                problem "${PART^} $shard of $SHARDS left no list of the ${TESTS##* } that $list."
+              elif [ "$(head -n 1 "$file")" != "$list $(tail -n +2 "$file" | grep -c '')" ]; then
+                problem "${PART^} $shard of $SHARDS left a broken list of the ${TESTS##* } that $list."
+              else
+                tail -n +2 "$file" > "$list-$shard"
+              fi
+            done
+          done
+          [ "$failed" = 0 ] || exit 1
+          for ((shard = 2; shard <= SHARDS; shard++)); do
+            cmp -s selected-1 "selected-$shard" || problem "${PARTS^} 1 and $shard were given different selections."
+          done
+          cat ran-* | sort > all-ran
+          uniq all-ran > ran-once
+          while IFS= read -r one; do problem "$one was selected and ran in no $PART."; done < <(comm -23 selected-1 ran-once)
+          while IFS= read -r one; do problem "$one ran more than once."; done < <(uniq -d all-ran)
+          while IFS= read -r one; do problem "$one ran and was not selected."; done < <(comm -13 selected-1 ran-once)
+          echo "$(grep -c '' selected-1 || true) selected $TESTS compared with the $(grep -c '' all-ran || true) that $SHARDS $PARTS ran."
+          exit "$failed"
+
+  # Its own job, so that no pull request and no check waits for it. Only a green `master` run
+  # saves times. The newest entry is read again here, so a run that finished in the meantime
+  # keeps its times.
+  steward-times:
+    name: Save the Steward test times
+    needs: [changes, steward]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/master' && needs.changes.outputs.steward == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          package-manager-cache: false
+
+      - name: Download each shard's times
+        uses: actions/download-artifact@v8
+        with:
+          pattern: steward-test-times-${{ needs.changes.outputs.steward_split }}-*
+          path: ${{ runner.temp }}/records
+
+      - name: Restore the saved test times
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/.cache/steward/test-times
+          key: steward-test-times-of-this-run
+          restore-keys: steward-test-times-
+
+      - name: Add this run's test times
+        id: add
+        run: node agents/steward/scripts/save-test-times.mjs "$RUNNER_TEMP/records" "$HOME/.cache/steward/test-times/times.json"
+
+      - name: Save the test times
+        if: steps.add.outputs.shards != ''
+        uses: actions/cache/save@v6
+        with:
+          path: ~/.cache/steward/test-times
+          key: steward-test-times-${{ steps.add.outputs.shards }}-${{ github.run_id }}-${{ github.run_attempt }}
+
   consultant:
     name: Audit consultant tests & tsc
     needs: changes
@@ -459,7 +714,7 @@ jobs:
         uses: actions/setup-node@v7
         with:
           node-version: 24
-          cache: npm
+          package-manager-cache: false
 
       - name: Install dependencies
         uses: ./.github/actions/install
