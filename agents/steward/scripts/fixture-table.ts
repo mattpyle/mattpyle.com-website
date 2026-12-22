@@ -101,6 +101,8 @@ export function testSources(): Map<string, string> {
   return sources;
 }
 
+const REPLAY_CALL = /runReplayHistor|\breplayFixture\(/;
+
 export function replayedBy(file: string, sources: Map<string, string>): string {
   const replaying: string[] = [];
   const reading: string[] = [];
@@ -108,7 +110,7 @@ export function replayedBy(file: string, sources: Map<string, string>): string {
     if (!source.includes(file)) continue;
     const code = codeWithoutComments(source);
     if (!code.includes(`'${file}'`) && !code.includes(`/${file}'`) && !code.includes(`"${file}"`) && !code.includes(`/${file}"`)) continue;
-    (code.includes('runReplayHistor') ? replaying : reading).push(path.posix.basename(test));
+    (REPLAY_CALL.test(code) ? replaying : reading).push(path.posix.basename(test));
   }
   if (replaying.length > 0) return replaying.sort().map((t) => `\`${t}\``).join(', ');
   if (reading.length > 0) return `not replayed (read by ${reading.sort().map((t) => `\`${t}\``).join(', ')})`;
