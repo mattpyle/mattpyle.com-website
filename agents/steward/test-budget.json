@@ -3,7 +3,8 @@
   "listedFactor": 1.5,
   "fileSeconds": 50,
   "slowFiles": {
-    "tests/lib/agent-audit-deep-chrome.test.ts": 82
+    "tests/lib/agent-audit-deep-chrome.test.ts": 82,
+    "tests/lib/audit-chrome-signing.test.ts": 43
   },
   "slow": {
     "tests/cli/finding-cli.test.ts": {
