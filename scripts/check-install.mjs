@@ -1,6 +1,6 @@
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 export const INSTALL_FIX = 'npm ci';
@@ -49,8 +49,10 @@ function readIfPresent(path) {
  */
 export function hooksWarning(root, env = process.env) {
   if (env.CI) return null;
-  const run = spawnSync('git', ['config', '--get', 'core.hooksPath'], { cwd: root, env, encoding: 'utf8' });
-  if (run.stdout?.trim() === HOOKS_PATH) return null;
+  const ask = ['rev-parse', '--path-format=absolute', '--show-toplevel', '--git-common-dir', '--git-path', 'hooks'];
+  const run = spawnSync('git', ask, { cwd: root, env, encoding: 'utf8' });
+  const [checkout, commonDir, hooks] = (run.stdout ?? '').trim().split(/\r?\n/);
+  if (hooks && [checkout, dirname(commonDir)].some((folder) => relative(join(folder, HOOKS_PATH), hooks) === '')) return null;
   return `check-install warning: the pre-push lint hook is off. Fix: \`${HOOKS_FIX}\``;
 }
 

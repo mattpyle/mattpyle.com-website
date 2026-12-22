@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { checkCheckout, installProblems } from '../../scripts/check-install.mjs';
+import { checkCheckout, hooksWarning, installProblems } from '../../scripts/check-install.mjs';
 
 const SCRIPT = fileURLToPath(new URL('../../scripts/check-install.mjs', import.meta.url));
 
@@ -117,7 +117,7 @@ test('the script exits 1 on a stale checkout and 0 on a good one', (t) => {
   }
 });
 
-test('the hook warning shows when core.hooksPath is not .githooks, and never under CI', (t) => {
+test('the hook warning shows when core.hooksPath is not the .githooks of this checkout or the main one, and never under CI', (t) => {
   const root = checkout(t);
   mkdirSync(join(root, 'scripts'));
   copyFileSync(SCRIPT, join(root, 'scripts/check-install.mjs'));
@@ -138,4 +138,13 @@ test('the hook warning shows when core.hooksPath is not .githooks, and never und
   assert.equal(run(), warning);
   git('config', 'core.hooksPath', '.githooks');
   assert.equal(run(), '');
+  git('config', 'core.hooksPath', join(root, '.githooks'));
+  assert.equal(run(), '');
+
+  git('-c', 'user.name=t', '-c', 'user.email=t@example.com', 'commit', '--quiet', '--allow-empty', '--no-verify', '-m', 'start');
+  const worktree = join(root, 'worktree');
+  git('worktree', 'add', '--quiet', worktree);
+  assert.equal(hooksWarning(worktree, env), null);
+  git('config', 'core.hooksPath', join(root, 'elsewhere'));
+  assert.equal(hooksWarning(worktree, env), warning);
 });
