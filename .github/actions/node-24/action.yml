@@ -1,0 +1,26 @@
+name: Node 24
+description: Puts the runner's stored Node 24 on the path, and runs setup-node when there is none. For a job that installs nothing.
+
+# setup-node finds the same stored copy, then spends seconds printing the npm and yarn
+# versions. The two jobs that use this run no npm command.
+runs:
+  using: composite
+  steps:
+    - name: Find the stored Node 24
+      id: stored
+      shell: bash
+      run: |
+        if bin="$(bash "$GITHUB_ACTION_PATH/find-node.sh")"; then
+          echo "$bin" >> "$GITHUB_PATH"
+          echo "found=true" >> "$GITHUB_OUTPUT"
+          echo "Stored Node $("$bin/node" --version) in $bin"
+        else
+          echo "No stored Node 24, so setup-node runs."
+        fi
+
+    - name: Setup Node
+      if: steps.stored.outputs.found != 'true'
+      uses: actions/setup-node@v7
+      with:
+        node-version: 24
+        package-manager-cache: false
