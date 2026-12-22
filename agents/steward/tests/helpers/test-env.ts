@@ -1,8 +1,10 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { after } from 'node:test';
 import { TestWorkflowEnvironment } from '@temporalio/testing';
 import type { NativeConnectionPlugin, WorkerOptions, WorkerPlugin } from '@temporalio/worker';
+import { onLaunchBesideSpare, sparesOn, withSpare } from './spare-server.js';
 import { openEveryGate } from './until.js';
 
 const testStackTrace = Error.prepareStackTrace;
@@ -33,7 +35,7 @@ export const TEST_SERVER_DIR =
     'temporal-test-server',
   );
 
-export function createTestEnv(): Promise<TestWorkflowEnvironment> {
+function startTestEnv(): Promise<TestWorkflowEnvironment> {
   fs.mkdirSync(TEST_SERVER_DIR, { recursive: true });
 
   return TestWorkflowEnvironment.createTimeSkipping({
@@ -47,7 +49,7 @@ export function createTestEnv(): Promise<TestWorkflowEnvironment> {
 export const DEV_SERVER_DIR =
   process.env.STEWARD_DEV_SERVER_DIR ?? path.join(path.dirname(TEST_SERVER_DIR), 'temporal-dev-server');
 
-export function createLocalEnv(): Promise<TestWorkflowEnvironment> {
+function startLocalEnv(): Promise<TestWorkflowEnvironment> {
   fs.mkdirSync(DEV_SERVER_DIR, { recursive: true });
   return TestWorkflowEnvironment.createLocal({
     plugins: [inProcessWorkflows],
@@ -56,6 +58,22 @@ export function createLocalEnv(): Promise<TestWorkflowEnvironment> {
     },
   });
 }
+
+function serverStarter(start: () => Promise<TestWorkflowEnvironment>): () => Promise<TestWorkflowEnvironment> {
+  if (!sparesOn()) return start;
+  const { next, stop, started } = withSpare(start);
+  const stopWatching = onLaunchBesideSpare(started, (err) => {
+    throw err;
+  });
+  after(async () => {
+    stopWatching();
+    await stop();
+  });
+  return next;
+}
+
+export const createTestEnv = serverStarter(startTestEnv);
+export const createLocalEnv = serverStarter(startLocalEnv);
 
 export const WORKER_BOUND_MS = 50_000;
 
