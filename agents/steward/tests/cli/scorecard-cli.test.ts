@@ -1,27 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { execFile } from 'node:child_process';
-import { promisify } from 'node:util';
-
-const exec = promisify(execFile);
-const CLI = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'src', 'cli.ts');
-
-async function runCli(args: string[]): Promise<{ code: number; out: string }> {
-  try {
-    const { stdout, stderr } = await exec(process.execPath, ['--import', 'tsx', CLI, ...args], {
-      cwd: path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..'),
-    });
-    return { code: 0, out: `${stdout}${stderr}` };
-  } catch (err) {
-    const e = err as { code?: number; stdout?: string; stderr?: string };
-    return { code: e.code ?? 1, out: `${e.stdout ?? ''}${e.stderr ?? ''}` };
-  }
-}
+import { launchCli, runInProcess } from '../helpers/cli.js';
 
 test('a present-relative --note is refused before the audit starts', async () => {
-  const { code, out } = await runCli([
+  const { code, out } = await runInProcess([
     'scorecard',
     '--dry-run',
     '--note',
@@ -34,13 +16,14 @@ test('a present-relative --note is refused before the audit starts', async () =>
 });
 
 test('an empty --note is refused rather than silently ignored', async () => {
-  const { code, out } = await runCli(['scorecard', '--note', '   ']);
+  const { code, stdout, stderr } = await launchCli(['scorecard', '--note', '   ']);
   assert.equal(code, 1);
-  assert.match(out, /--note needs some text/);
+  assert.match(stderr, /--note needs some text/);
+  assert.equal(stdout, '');
 });
 
 test('--note is listed in the help for scorecard', async () => {
-  const { code, out } = await runCli(['scorecard', '--help']);
+  const { code, out } = await runInProcess(['scorecard', '--help']);
   assert.equal(code, 0);
   assert.match(out, /--note <text>/);
 });

@@ -48,8 +48,8 @@ export const LIGHTHOUSE_LOAD_WAIT_MS = 45_000;
 
 export const LIGHTHOUSE_GATHER_MARGIN_MS = 30_000;
 
-export function lighthouseLoadWait(leftMs: number): number {
-  const wait = Math.min(LIGHTHOUSE_LOAD_WAIT_MS, Math.max(leftMs - LIGHTHOUSE_GATHER_MARGIN_MS, leftMs / 2));
+export function lighthouseLoadWait(leftMs: number, capMs: number = LIGHTHOUSE_LOAD_WAIT_MS): number {
+  const wait = Math.min(capMs, Math.max(leftMs - LIGHTHOUSE_GATHER_MARGIN_MS, leftMs / 2));
   return Math.min(wait, leftMs);
 }
 
@@ -57,12 +57,13 @@ export type AuditEngine = Pick<typeof import('../audit-engine.js'), 'runLighthou
 
 export function defaultRunners(
   loadEngine: () => Promise<AuditEngine> = () => import('../audit-engine.js'),
+  loadWaitCapMs: number = LIGHTHOUSE_LOAD_WAIT_MS,
 ): DeepRunners {
   return {
     async lighthouse(url, timeoutMs, proxy) {
       const { runLighthouse } = await loadEngine();
       return runLighthouse(url, new AbortController().signal, {
-        flags: { maxWaitForLoad: lighthouseLoadWait(timeoutMs), emulatedUserAgent: AUDIT_USER_AGENT },
+        flags: { maxWaitForLoad: lighthouseLoadWait(timeoutMs, loadWaitCapMs), emulatedUserAgent: AUDIT_USER_AGENT },
         chromeFlags: [`--user-agent=${AUDIT_USER_AGENT}`, ...proxy.chromeFlags],
       });
     },

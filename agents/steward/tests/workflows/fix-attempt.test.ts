@@ -26,6 +26,8 @@ import {
   type FixAttemptResult,
 } from '../../src/workflows/fix-attempt.js';
 import { bounded, createLocalEnv, createTestEnv } from '../helpers/test-env.js';
+import { cancelRequested, lastAttemptMs, quietRun } from '../helpers/run-events.js';
+import { gate } from '../helpers/until.js';
 import { workflowBundle } from '../helpers/workflow-bundle.js';
 
 const WORKFLOW_ID = 'fix-attempt/mattpyle-com/a-key/2026-12-05T091200Z';
@@ -471,14 +473,13 @@ test('a GitHub outage spends the fast phase, the slow phase opens the pull reque
 const STUB_QUEUE = 'fix-attempt-stub';
 const stubPath = fileURLToPath(new URL('../helpers/fix-attempt-stub.ts', import.meta.url));
 
-test('a heartbeat timeout gets Work a second attempt, and the run ends in one pull request', async () => {
+test('a heartbeat timeout gets Work a second attempt, and the run ends in one pull request', async (t) => {
   const local = await createLocalEnv();
   try {
     const client = new Client({ connection: local.connection, namespace: local.namespace });
     const attempts: number[] = [];
     let publishes = 0;
-    let release!: () => void;
-    const dead = new Promise<void>((resolve) => (release = resolve));
+    const dead = gate();
     const worker = await Worker.create({
       connection: local.nativeConnection,
       taskQueue: STUB_QUEUE,
@@ -489,7 +490,7 @@ test('a heartbeat timeout gets Work a second attempt, and the run ends in one pu
           attempts.push(ctx.info.attempt);
           if (ctx.info.attempt === 1) {
             ctx.heartbeat({ part: 'agent', step: 'claude -p: starting' });
-            await dead;
+            await dead.pass();
             throw new Error('released at the end of the test');
           }
           return workResult(BRANCH_OUTCOME);
@@ -505,14 +506,15 @@ test('a heartbeat timeout gets Work a second attempt, and the run ends in one pu
       bounded(
         (async () => {
           try {
-            const handle = await client.workflow.start('fixAttemptStub', { workflowId: WORKFLOW_ID, taskQueue: STUB_QUEUE, args: [INPUT] });
+            const handle = await client.workflow.start('fixAttemptTimeoutStub', { workflowId: WORKFLOW_ID, taskQueue: STUB_QUEUE, args: [INPUT] });
             return { result: (await handle.result()) as FixAttemptResult, history: await handle.fetchHistory() };
           } finally {
-            release();
+            dead.open();
           }
         })(),
       ),
     );
+    t.diagnostic(`the second attempt took ${lastAttemptMs(history.events ?? [], 'fixWork')} ms`);
     assert.equal(result.outcome, 'pull-request');
     assert.deepEqual(attempts, [1, 2]);
     assert.equal(publishes, 1);
@@ -536,6 +538,7 @@ test('a cancel waits for Work to clean up, then the workflow ends cancelled', as
   try {
     const client = new Client({ connection: local.connection, namespace: local.namespace });
     const order: string[] = [];
+    const cleanup = gate();
     let running!: () => void;
     const started = new Promise<void>((resolve) => (running = resolve));
     const worker = await Worker.create({
@@ -551,7 +554,7 @@ test('a cancel waits for Work to clean up, then the workflow ends cancelled', as
             await ctx.cancelled;
             throw new Error('unreachable');
           } catch (err) {
-            await new Promise((resolve) => setTimeout(resolve, 500));
+            await cleanup.pass();
             order.push('cleaned up');
             throw err instanceof CancelledFailure ? err : new CancelledFailure('cancelled');
           } finally {
@@ -568,6 +571,11 @@ test('a cancel waits for Work to clean up, then the workflow ends cancelled', as
           const handle = await client.workflow.start('fixAttemptStub', { workflowId: WORKFLOW_ID, taskQueue: STUB_QUEUE, args: [INPUT] });
           await started;
           await handle.cancel();
+          await cleanup.reached;
+          await cancelRequested(handle, 'fixWork');
+          await quietRun(handle, { held: ['fixWork'] });
+          assert.equal((await handle.describe()).status.name, 'RUNNING', 'the workflow waits for the clean-up');
+          cleanup.open();
           const error = await handle.result().then(
             () => undefined,
             (err: unknown) => err,

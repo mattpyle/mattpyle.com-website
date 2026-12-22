@@ -13,6 +13,7 @@ import { TEMPORAL_READ_VERBS, TEMPORAL_WRITE_VERBS, verbOnlyReads } from '../../
 const STEWARD = fileURLToPath(new URL('../../', import.meta.url));
 const SRC = path.join(STEWARD, 'src');
 const CLI = path.join(SRC, 'cli.ts');
+const CLI_PROGRAM = path.join(SRC, 'cli-program.ts');
 
 const FULL = ['stand', 'in', 'full', 'key'].join('-');
 const READ = ['stand', 'in', 'read', 'key'].join('-');
@@ -153,7 +154,7 @@ function namedVerbs(argument: ts.Expression, command: string): string[] {
 }
 
 async function verbsTheCliOpens(): Promise<Set<string>> {
-  const source = await parse(CLI);
+  const source = await parse(CLI_PROGRAM);
   const variables = new Map<string, string>([['program', '']]);
   const opened = new Set<string>();
   const inActions = new Set<ts.Node>();

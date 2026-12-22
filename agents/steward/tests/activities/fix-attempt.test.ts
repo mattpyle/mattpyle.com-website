@@ -1041,8 +1041,10 @@ test("the base check reads the job by the name it has in ci.yml: a rename there 
   const job = /^  site:\n    name: (.+)$/m.exec(ci);
   assert.ok(job, 'ci.yml has a site job with a name');
   assert.equal(job[1].trim(), BASE_CHECK_NAME);
-  const nextJob = job.index + 1 + ci.slice(job.index + 1).search(/\n  [a-z][a-z-]*:\n/);
-  assert.match(ci.slice(job.index, nextJob),/npm run check[\s\S]*npm test|npm test[\s\S]*npm run check/, 'the job runs both checks');
+  const textOf = (name: string) => ci.split(/\n(?=  [a-z][a-z-]*:\n)/).find((text) => text.startsWith(`  ${name}:\n`)) ?? '';
+  assert.match(textOf('site'), /^    needs: \[changes, site-checks, site-tests\]$/m, 'the job reports both halves');
+  assert.match(textOf('site-checks'), /^        run: npm run (--silent )?check$/m, 'one half runs npm run check');
+  assert.match(textOf('site-tests'), /^        run: npm test$/m, 'the other half runs npm test');
 });
 
 test('the three jobs the base check reads have these names in ci.yml: a rename there fails here', async () => {

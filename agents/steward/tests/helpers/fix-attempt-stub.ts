@@ -14,6 +14,11 @@ const working = wf.proxyActivities<{ fixWork(input: FixWorkInput): Promise<FixWo
   heartbeatTimeout: '3 seconds',
   retry: { ...FIX_WORK_OPTIONS.retry, initialInterval: '1 second' },
 });
+const workingWithShortTimeout = wf.proxyActivities<{ fixWork(input: FixWorkInput): Promise<FixWorkResult> }>({
+  ...workOptions,
+  heartbeatTimeout: '3 seconds',
+  retry: { ...FIX_WORK_OPTIONS.retry, initialInterval: '100 milliseconds' },
+});
 const publishing = wf.proxyActivities<{ fixPublish(input: FixPublishInput): Promise<{ prUrl: string }> }>({
   startToCloseTimeout: '1 minute',
   retry: { initialInterval: '1 second', maximumAttempts: 2 },
@@ -21,4 +26,8 @@ const publishing = wf.proxyActivities<{ fixPublish(input: FixPublishInput): Prom
 
 export async function fixAttemptStub(input: FixAttemptInput): Promise<FixAttemptResult> {
   return runFixAttempt(input, { baseCheck: checking.fixBaseCheck, work: working.fixWork, publishFast: publishing.fixPublish, publishSlow: publishing.fixPublish });
+}
+
+export async function fixAttemptTimeoutStub(input: FixAttemptInput): Promise<FixAttemptResult> {
+  return runFixAttempt(input, { baseCheck: checking.fixBaseCheck, work: workingWithShortTimeout.fixWork, publishFast: publishing.fixPublish, publishSlow: publishing.fixPublish });
 }

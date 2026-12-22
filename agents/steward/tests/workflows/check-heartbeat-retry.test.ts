@@ -7,6 +7,8 @@ import { Context } from '@temporalio/activity';
 import { Client } from '@temporalio/client';
 import proto from '@temporalio/proto';
 import { bounded, createLocalEnv } from '../helpers/test-env.js';
+import { lastAttemptMs } from '../helpers/run-events.js';
+import { gate } from '../helpers/until.js';
 import { runFindingChecks, type RunFindingChecksInput } from '../../src/activities/verify-finding.js';
 import { DEFECT_KEY, ORIGIN } from '../helpers/finding-fixtures.js';
 
@@ -25,17 +27,16 @@ afterEach(async () => {
   await env?.teardown();
 });
 
-test('an attempt that stops heartbeating is retried after the heartbeat timeout, not the start-to-close timeout', async () => {
+test('an attempt that stops heartbeating is retried after the heartbeat timeout, not the start-to-close timeout', async (t) => {
   const attempts: number[] = [];
-  let release!: () => void;
-  const dead = new Promise<void>((resolve) => (release = resolve));
+  const dead = gate();
   const activities = {
     runFindingChecks: async (input: RunFindingChecksInput) => {
       const ctx = Context.current();
       attempts.push(ctx.info.attempt);
       if (ctx.info.attempt === 1) {
         ctx.heartbeat('running finding checks');
-        await dead;
+        await dead.pass();
         throw new Error('the first attempt was released at the end of the test');
       }
       return runFindingChecks(input, { fetch: (async () => new Response('<p>Home</p>', { status: 200 })) as typeof fetch });
@@ -55,13 +56,14 @@ test('an attempt that stops heartbeating is retried after the heartbeat timeout,
           });
           return { result: await handle.result(), history: await handle.fetchHistory() };
         } finally {
-          release();
+          dead.open();
         }
       })(),
     ),
   );
   const elapsedMs = Date.now() - started;
 
+  t.diagnostic(`the second attempt took ${lastAttemptMs(history.events ?? [], 'runFindingChecks')} ms`);
   assert.equal(result.passed, true);
   assert.deepEqual(attempts, [1, 2]);
   const second = history.events?.find((event) => event.activityTaskStartedEventAttributes)?.activityTaskStartedEventAttributes;
