@@ -26,7 +26,7 @@ import {
   type FixAttemptResult,
 } from '../../src/workflows/fix-attempt.js';
 import { bounded, createLocalEnv, createTestEnv } from '../helpers/test-env.js';
-import { cancelRequested, quietRun } from '../helpers/run-events.js';
+import { cancelRequested, lastAttemptMs, quietRun } from '../helpers/run-events.js';
 import { gate } from '../helpers/until.js';
 import { workflowBundle } from '../helpers/workflow-bundle.js';
 
@@ -473,7 +473,7 @@ test('a GitHub outage spends the fast phase, the slow phase opens the pull reque
 const STUB_QUEUE = 'fix-attempt-stub';
 const stubPath = fileURLToPath(new URL('../helpers/fix-attempt-stub.ts', import.meta.url));
 
-test('a heartbeat timeout gets Work a second attempt, and the run ends in one pull request', async () => {
+test('a heartbeat timeout gets Work a second attempt, and the run ends in one pull request', async (t) => {
   const local = await createLocalEnv();
   try {
     const client = new Client({ connection: local.connection, namespace: local.namespace });
@@ -514,6 +514,7 @@ test('a heartbeat timeout gets Work a second attempt, and the run ends in one pu
         })(),
       ),
     );
+    t.diagnostic(`the second attempt took ${lastAttemptMs(history.events ?? [], 'fixWork')} ms`);
     assert.equal(result.outcome, 'pull-request');
     assert.deepEqual(attempts, [1, 2]);
     assert.equal(publishes, 1);

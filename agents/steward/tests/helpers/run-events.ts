@@ -229,3 +229,10 @@ export function assertOneTaskTook(events: HistoryEvent[], first: number, last: n
   const tasks = events.slice(first, last).filter((e) => e.workflowTaskCompletedEventAttributes).length;
   assert.equal(tasks, 1, `${what}: one workflow task took both`);
 }
+
+export function lastAttemptMs(events: readonly HistoryEvent[], activityType: string): number {
+  const scheduled = events.find((e) => e.activityTaskScheduledEventAttributes?.activityType?.name === activityType);
+  const started = events.find((e) => String(e.activityTaskStartedEventAttributes?.scheduledEventId) === String(scheduled?.eventId));
+  const completed = events.find((e) => String(e.activityTaskCompletedEventAttributes?.scheduledEventId) === String(scheduled?.eventId));
+  return tsToMs(completed?.eventTime) - tsToMs(started?.eventTime);
+}

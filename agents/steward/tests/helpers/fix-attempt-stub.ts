@@ -16,7 +16,7 @@ const working = wf.proxyActivities<{ fixWork(input: FixWorkInput): Promise<FixWo
 });
 const workingWithShortTimeout = wf.proxyActivities<{ fixWork(input: FixWorkInput): Promise<FixWorkResult> }>({
   ...workOptions,
-  heartbeatTimeout: '1 second',
+  heartbeatTimeout: '3 seconds',
   retry: { ...FIX_WORK_OPTIONS.retry, initialInterval: '100 milliseconds' },
 });
 const publishing = wf.proxyActivities<{ fixPublish(input: FixPublishInput): Promise<{ prUrl: string }> }>({

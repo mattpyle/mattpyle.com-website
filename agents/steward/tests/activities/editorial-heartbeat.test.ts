@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { MockActivityEnvironment } from '@temporalio/testing';
+import { setBy } from '../helpers/own-timers.js';
 import { untilTrue } from '../helpers/until.js';
 
 const fixtures = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'fixtures');
@@ -60,9 +61,10 @@ test('with no interval of its own, the pump beats every five seconds', async (t)
   const intervals: (number | undefined)[] = [];
   const real = globalThis.setInterval;
   t.mock.method(globalThis, 'setInterval', ((beat: () => void, ms?: number) => {
-    intervals.push(ms);
+    if (setBy('src/activities/heartbeat.ts')) intervals.push(ms);
     return real(beat, ms);
   }) as typeof setInterval);
+  clearInterval(setInterval(() => undefined, 3_000));
   const send = async () => JSON.stringify({ findings: [], patches: [] });
   await new MockActivityEnvironment().run(editorialPass, 'posts/known-good.md', 'claims-structure', { send });
   assert.deepEqual(intervals, [5_000]);

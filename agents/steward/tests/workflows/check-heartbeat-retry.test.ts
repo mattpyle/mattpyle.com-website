@@ -7,6 +7,7 @@ import { Context } from '@temporalio/activity';
 import { Client } from '@temporalio/client';
 import proto from '@temporalio/proto';
 import { bounded, createLocalEnv } from '../helpers/test-env.js';
+import { lastAttemptMs } from '../helpers/run-events.js';
 import { gate } from '../helpers/until.js';
 import { runFindingChecks, type RunFindingChecksInput } from '../../src/activities/verify-finding.js';
 import { DEFECT_KEY, ORIGIN } from '../helpers/finding-fixtures.js';
@@ -26,7 +27,7 @@ afterEach(async () => {
   await env?.teardown();
 });
 
-test('an attempt that stops heartbeating is retried after the heartbeat timeout, not the start-to-close timeout', async () => {
+test('an attempt that stops heartbeating is retried after the heartbeat timeout, not the start-to-close timeout', async (t) => {
   const attempts: number[] = [];
   const dead = gate();
   const activities = {
@@ -62,6 +63,7 @@ test('an attempt that stops heartbeating is retried after the heartbeat timeout,
   );
   const elapsedMs = Date.now() - started;
 
+  t.diagnostic(`the second attempt took ${lastAttemptMs(history.events ?? [], 'runFindingChecks')} ms`);
   assert.equal(result.passed, true);
   assert.deepEqual(attempts, [1, 2]);
   const second = history.events?.find((event) => event.activityTaskStartedEventAttributes)?.activityTaskStartedEventAttributes;

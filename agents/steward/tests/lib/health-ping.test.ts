@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
+import { setBy } from '../helpers/own-timers.js';
 import { PING_RETRY_MS, sendHealthPing } from '../../src/lib/health-ping.js';
 
 interface Received {
@@ -101,13 +102,17 @@ test('a 404 is not retried — a missing check is configuration, not an outage',
 test('a ping with no interval of its own waits two seconds before each retry', async (t) => {
   const waits: (number | undefined)[] = [];
   t.mock.method(globalThis, 'fetch', async () => new Response('nope', { status: 500 }));
-  t.mock.method(globalThis, 'setTimeout', (done: () => void, ms?: number) => {
+  const real = globalThis.setTimeout;
+  t.mock.method(globalThis, 'setTimeout', ((done: () => void, ms?: number) => {
+    if (!setBy('src/lib/health-ping.ts')) return real(done, ms);
     waits.push(ms);
-    setImmediate(done);
-  });
+    return real(done, 0);
+  }) as typeof setTimeout);
+  const notThePings = new Promise<void>((resolve) => setTimeout(resolve, 30));
   const outcome = await sendHealthPing('run-shape', BAD_SHAPE, 'http://127.0.0.1:1/key');
   assert.equal(outcome.sent, false);
   assert.equal(PING_RETRY_MS, 2_000);
+  await notThePings;
   assert.deepEqual(waits, [PING_RETRY_MS, PING_RETRY_MS]);
 });
 

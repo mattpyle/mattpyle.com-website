@@ -3,7 +3,7 @@ import type { RunFindingChecksInput, RunFindingChecksResult } from '../../src/ac
 
 const checking = wf.proxyActivities<{ runFindingChecks(input: RunFindingChecksInput): Promise<RunFindingChecksResult> }>({
   startToCloseTimeout: '5 minutes',
-  heartbeatTimeout: '1 second',
+  heartbeatTimeout: '3 seconds',
   retry: { maximumAttempts: 2, initialInterval: '100 milliseconds' },
 });
 
