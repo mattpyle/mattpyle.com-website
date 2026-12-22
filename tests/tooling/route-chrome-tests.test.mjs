@@ -155,10 +155,15 @@ test('the Steward steps of ci.yml that need the Chrome flag take it from the bro
   for (const step of steps) assert.equal(step.env[CHROME_FLAG], "${{ needs.changes.outputs.browser == 'true' && '1' || '' }}", step.name);
 });
 
-test('the Monday run gives the page that never settles its 90 second slice, where the load wait meets its cap', () => {
+test('the Monday run, and no pull request, gives the page that never settles the production load wait and a 90 second slice', () => {
   const { jobs } = parse(readFileSync(join(repo, '.github/workflows/steward-chrome.yml'), 'utf8'));
   const [run] = jobs.chrome.steps.filter((step) => step.env?.[CHROME_FLAG] === '1');
-  assert.equal(run.env.STEWARD_NEVER_SETTLES_SLICE_MS, '90000');
+  assert.equal(run.env.STEWARD_PRODUCTION_LOAD_WAIT, '1');
+  assert.doesNotMatch(readFileSync(join(repo, '.github/workflows/ci.yml'), 'utf8'), /STEWARD_PRODUCTION_LOAD_WAIT/);
   const source = readFileSync(join(repo, 'agents/steward/tests/lib/agent-audit-deep-never-settles.test.ts'), 'utf8');
-  assert.match(source, /process\.env\.STEWARD_NEVER_SETTLES_SLICE_MS/);
+  for (const line of [
+    "const PRODUCTION_WAIT = process.env.STEWARD_PRODUCTION_LOAD_WAIT === '1';",
+    'const SLICE_MS = PRODUCTION_WAIT ? 90_000 : 40_000;',
+    'const LOAD_WAIT_MS = PRODUCTION_WAIT ? LIGHTHOUSE_LOAD_WAIT_MS : 5_000;',
+  ]) assert.ok(source.includes(line), line);
 });

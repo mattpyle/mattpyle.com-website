@@ -33,7 +33,7 @@ jobs:
         working-directory: agents/steward
         env:
           STEWARD_CHROME_TESTS: '1'
-          STEWARD_NEVER_SETTLES_SLICE_MS: '90000'
+          STEWARD_PRODUCTION_LOAD_WAIT: '1'
         run: |
           found="$(grep -rl --include='*.test.ts' STEWARD_CHROME_TESTS tests || true)"
           if [ -z "$found" ]; then

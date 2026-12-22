@@ -2,12 +2,14 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { runDeepChecks } from '../../src/lib/agent-audit/deep.js';
+import { LIGHTHOUSE_LOAD_WAIT_MS, defaultRunners, runDeepChecks } from '../../src/lib/agent-audit/deep.js';
 import { DEFAULT_POLICY } from '../../src/lib/agent-audit/safe-fetch.js';
 
 const ENABLED = process.env.STEWARD_CHROME_TESTS === '1';
 
-const SLICE_MS = Number(process.env.STEWARD_NEVER_SETTLES_SLICE_MS || 50_000);
+const PRODUCTION_WAIT = process.env.STEWARD_PRODUCTION_LOAD_WAIT === '1';
+const SLICE_MS = PRODUCTION_WAIT ? 90_000 : 40_000;
+const LOAD_WAIT_MS = PRODUCTION_WAIT ? LIGHTHOUSE_LOAD_WAIT_MS : 5_000;
 
 async function neverSettlingSite(): Promise<{ origin: string; close: () => Promise<void> }> {
   const server = http.createServer((req, res) => {
@@ -55,7 +57,7 @@ test(
         policy: { ...DEFAULT_POLICY, allowedPrivateHosts: ['127.0.0.1'] },
         robotsDetail: async () => null,
       },
-      { maxPages: 1, pageTimeoutMs: SLICE_MS },
+      { maxPages: 1, pageTimeoutMs: SLICE_MS, runners: PRODUCTION_WAIT ? undefined : defaultRunners(undefined, LOAD_WAIT_MS) },
     );
     const elapsed = Date.now() - started;
 
@@ -66,6 +68,7 @@ test(
     assert.ok(perf.status !== 'error', `Lighthouse lost its result: ${notes.join(' | ')}`);
     assert.ok(!notes.some((n) => /exceeded \d+s/.test(n)), notes.join(' | '));
     assert.ok(notes.some((n) => /too slowly/i.test(n)), `no load-timeout warning: ${notes.join(' | ')}`);
+    assert.ok(elapsed > LOAD_WAIT_MS, `took ${elapsed} ms, less than the ${LOAD_WAIT_MS} ms load wait`);
     assert.ok(elapsed < SLICE_MS, `took ${elapsed} ms, past the ${SLICE_MS} ms slice`);
     console.log(`never-settling run: ${(elapsed / 1000).toFixed(1)} s of a ${SLICE_MS / 1000} s slice`);
   },
