@@ -13,7 +13,7 @@ Steward is the editorial agent and audit runner for mattpyle.com, a TypeScript a
 1. `agents/steward/README.md`: the workflows, the task queues, the two workers, the publish leg, the CLI verbs, the Temporal connection switch and the exports entries. Read it first and restate nothing from it here.
 2. The patch-marker table in `tests/fixtures/histories/README.md`. It has one row per `patched` marker: the fixtures that hold it, the fixtures without it, where it is read when that matters, and any retirement rule. `tests/workflows/patch-markers.test.ts` fails when the table and the exported markers disagree. `tests/workflows/patch-branches.test.ts` replays every history and fails when a marker has no fixture that answers `true` or none that answers `false` and the table's "Branches no fixture replays" does not list that branch.
 3. The rest of `tests/fixtures/histories/README.md`: a generated table of every history file, what each fixture guards, the branches no fixture replays, the replay facts and what holds each, and the recording rules. `tests/workflows/fixture-table.test.ts` fails when the table and the history files disagree.
-4. The operator's docs, the design and the build log are kept outside this repository. Ask Matt when a decision here needs them.
+4. The operator's docs, the design and the build log are kept outside this repository. Ask Matt when a decision here needs them and no local rule says where they are.
 
 ## Where things run
 
