@@ -76,23 +76,23 @@ test('with Chrome on, a skipped or todo test counts as missed only in a file tha
   assert.equal(isMissedChromeTest({ file: chromeFile, skip: true }, { ...linux, platform: 'win32' }), false);
 });
 
-test('a run with Chrome on fails when a real-Chrome test is skipped, and passes with Chrome off', async () => {
-  const file = write('skips-chrome.test.mjs', `test('runs', () => {}); test('needs Chrome', { skip: 'not ${CHROME_FLAG}' }, () => {});`);
-  const [on, off] = await Promise.all([startWith({ [CHROME_FLAG]: '1' }, file), start(file)]);
-  assert.equal(off.code, 0, off.output);
+const SKIPS_CHROME = `test('needs Chrome', { skip: 'not ${CHROME_FLAG}' }, () => {});`;
+
+test('a run with Chrome on fails when a real-Chrome test is skipped', async () => {
+  const on = await startWith({ [CHROME_FLAG]: '1' }, write('skips-chrome.test.mjs', SKIPS_CHROME));
   assert.equal(on.code, process.platform === 'win32' ? 0 : 1, on.output);
   if (process.platform !== 'win32') assert.match(on.output, /"needs Chrome" in .* did not run/);
 });
 
-test('a passing run exits 0, writes its times, and shares one bundle that it deletes', async () => {
+test('a passing run exits 0 with a real-Chrome test skipped while Chrome is off, writes its times, and shares one bundle that it deletes', async () => {
   const times = path.join(dir, 'times.jsonl');
   const record = `test('reads the bundle', () => { const file = process.env.${BUNDLE_FILE_ENV}; fs.appendFileSync(process.env.${SEEN_FILE_ENV}, file + ' ' + (fs.statSync(file).size > 0) + '\\n'); });`;
-  const files = [write('pass-one.test.mjs', record), write('pass-two.test.mjs', record)];
+  const files = [write('pass-one.test.mjs', record), write('pass-two.test.mjs', record), write('chrome-off.test.mjs', SKIPS_CHROME)];
   const { code, output } = await start(`--times=${times}`, ...files);
   assert.equal(code, 0, output);
   const measured = readTimes(times);
-  assert.deepEqual(measured.filter((time) => time.name).map((time) => time.name), ['reads the bundle', 'reads the bundle']);
-  assert.equal(wholeFiles(measured).length, 2);
+  assert.deepEqual(measured.filter((time) => time.name?.startsWith('reads')).map((time) => time.name), ['reads the bundle', 'reads the bundle']);
+  assert.equal(wholeFiles(measured).length, 3);
   const lines = fs.readFileSync(path.join(dir, 'seen.txt'), 'utf8').trim().split('\n');
   assert.equal(lines.length, 2);
   assert.equal(lines[0], lines[1], 'both files got the same bundle');
