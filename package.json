@@ -113,9 +113,6 @@
     "@vercel/cli-config": {
       "zod": "4.6.6"
     },
-    "@bundled-es-modules/glob": {
-      "glob": "^14.0.6"
-    },
     "@mapbox/node-pre-gyp": {
       "tar": "^8.0.2"
     },
