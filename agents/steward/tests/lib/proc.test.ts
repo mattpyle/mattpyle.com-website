@@ -51,10 +51,13 @@ test('a killed command whose pipes stay open is given up on, after the kill step
     onKill: async () => void steps.push('kill step'),
     settleMs: 300,
   });
-  await untilFileHolds(started);
-  limit.abort();
+  try {
+    await untilFileHolds(started);
+  } finally {
+    limit.abort();
+    stopHolder((await running).output);
+  }
   const res = await running;
-  stopHolder(res.output);
   assert.match(res.output, /holder \d+/, 'the pipe holder started before the kill');
   assert.equal(res.exitCode, -1);
   assert.deepEqual(steps, ['kill step']);

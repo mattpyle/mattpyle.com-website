@@ -32,10 +32,12 @@ test('an aborted git stops with the processes it started, so its pipes close at 
   const controller = new AbortController();
   const started = Date.now();
   const running = git(repo, ['-c', 'alias.hang=!echo up > ../hang-started; exec sleep 300', 'hang'], { signal: controller.signal });
-  await untilFileHolds(path.join(root, 'hang-started'));
-  controller.abort(new Error('attempt timed out'));
-
-  await assert.rejects(running, /attempt timed out/);
+  try {
+    await untilFileHolds(path.join(root, 'hang-started'));
+  } finally {
+    controller.abort(new Error('attempt timed out'));
+    await assert.rejects(running, /attempt timed out/);
+  }
   const elapsed = Date.now() - started;
   assert.ok(elapsed < 20_000, `git and its shell's sleep must be gone well before 300 s; took ${elapsed} ms`);
 });
@@ -44,10 +46,12 @@ test('an aborted git settles even when a forked shell child outlives the kill an
   const controller = new AbortController();
   const started = Date.now();
   const running = git(repo, ['-c', 'alias.slowhook=!echo up > ../slowhook-started; sleep 60; echo done', 'slowhook'], { signal: controller.signal });
-  await untilFileHolds(path.join(root, 'slowhook-started'));
-  controller.abort(new Error('attempt timed out'));
-
-  await assert.rejects(running, /attempt timed out/);
+  try {
+    await untilFileHolds(path.join(root, 'slowhook-started'));
+  } finally {
+    controller.abort(new Error('attempt timed out'));
+    await assert.rejects(running, /attempt timed out/);
+  }
   const elapsed = Date.now() - started;
   assert.ok(elapsed < 20_000, `the attempt must stop when git exits, not when the shell's sleep does; took ${elapsed} ms`);
 });
