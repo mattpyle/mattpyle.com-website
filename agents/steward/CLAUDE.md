@@ -63,7 +63,7 @@ Before changing workflow code:
 
 ## The test suite
 
-Run it with `npm test -w @mattpyle/steward`. Typecheck Steward with `npm run check:steward`, from the repository root, and the site with `npm run check`. In `.github/workflows/ci.yml`, the `steward-typecheck` job runs the typecheck and `npm run lint:steward`, the comment rule from "Comments". The tests run in `steward-tests` shard jobs. The required check, `Steward tests & tsc`, reports the typecheck and the shards together.
+Run it with `npm test -w @mattpyle/steward`. Typecheck Steward with `npm run check:steward`, from the repository root: it covers `src/`, `scripts/` and `tests/`. `npm run check` covers the site and leaves out `agents/`, so a green one says nothing about Steward's types. In `.github/workflows/ci.yml`, the `steward-typecheck` job runs the typecheck and `npm run lint:steward`, the comment rule from "Comments". The tests run in `steward-tests` shard jobs. The required check, `Steward tests & tsc`, reports the typecheck and the shards together.
 
 CI splits the tests by times it records itself, so a new test file needs no entry anywhere:
 
