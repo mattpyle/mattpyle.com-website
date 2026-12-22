@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import path from 'node:path';
 import type { TestWorkflowEnvironment } from '@temporalio/testing';
 import { bounded, createTestEnv } from '../helpers/test-env.js';
+import { untilEvent } from '../helpers/run-events.js';
+import { gate, type Gate } from '../helpers/until.js';
 import { workflowBundle } from '../helpers/workflow-bundle.js';
 import { Worker } from '@temporalio/worker';
 import { ApplicationFailure } from '@temporalio/common';
@@ -247,7 +249,13 @@ async function withWorker<T>(
   };
   const light = await Worker.create({ ...common, taskQueue: QUEUE });
   const heavy = await Worker.create({ ...common, taskQueue: QUEUE_HEAVY });
-  return await light.runUntil(heavy.runUntil(bounded(fn())));
+  try {
+    return await light.runUntil(heavy.runUntil(bounded(fn())));
+  } catch (err) {
+    await env.teardown();
+    env = await createTestEnv();
+    throw err;
+  }
 }
 
 function start(id: string) {
@@ -418,17 +426,20 @@ test('a failing check flags rather than failing the workflow or passing silently
 });
 
 test('two signals in quick succession are both processed, in order', async () => {
-  const slowSnapshot = (ms: number) => async () => {
-    await new Promise((r) => setTimeout(r, ms));
+  const heldSnapshot = (held: Gate) => async () => {
+    await held.pass();
     return snapshot();
   };
 
   {
-    const { activities } = mockActivities({ snapshotDraft: slowSnapshot(1500) });
+    const held = gate();
+    const { activities } = mockActivities({ snapshotDraft: heldSnapshot(held) });
     await withWorker(activities, async () => {
       const handle = await start('wf-fifo-first-wins');
+      await held.reached;
       await handle.signal(approve, false);
       await handle.signal(applyPatches, ['p1']);
+      held.open();
 
       const report = await handle.result();
       assert.equal(report.human.decision, 'approved', 'the first signal must survive the second');
@@ -436,11 +447,14 @@ test('two signals in quick succession are both processed, in order', async () =>
   }
 
   {
-    const { activities } = mockActivities({ snapshotDraft: slowSnapshot(1500) });
+    const held = gate();
+    const { activities } = mockActivities({ snapshotDraft: heldSnapshot(held) });
     await withWorker(activities, async () => {
       const handle = await start('wf-fifo-both-drain');
+      await held.reached;
       await handle.signal(applyPatches, ['p1']);
       await handle.signal(approve, false);
+      held.open();
 
       const report = await handle.result();
       assert.equal(report.human.decision, 'approved', 'the queued approve must still be processed');
@@ -527,10 +541,11 @@ test('patch path: applyPatches → stale → rereview → approve', async () => 
 test('patch path: a signal arriving DURING the rereview fan-out is not dropped', async () => {
   let snapHash = SHA;
   let slow = false;
+  const held = gate();
 
   const { activities } = mockActivities({
     snapshotDraft: async () => {
-      if (slow) await new Promise((r) => setTimeout(r, 1500));
+      if (slow) await held.pass();
       return snapshot({ contentSha256: snapHash });
     },
     currentContentHash: async () => snapHash,
@@ -542,8 +557,9 @@ test('patch path: a signal arriving DURING the rereview fan-out is not dropped',
 
     slow = true;
     await handle.signal(rereview);
-    await new Promise((r) => setTimeout(r, 300));
+    await held.reached;
     await handle.signal(approve, false);
+    held.open();
 
     const report = await handle.result();
     assert.equal(
@@ -705,9 +721,10 @@ test('audit mode: the gate-mode draft refusal is unchanged', async () => {
 
 test('audit mode: applyPatches is refused — nothing is written to published content', async () => {
   let applyCalled = 0;
+  const held = gate();
   const { activities } = mockActivities({
     snapshotDraft: async () => {
-      await new Promise((r) => setTimeout(r, 300));
+      await held.pass();
       return snapshot({ collection: 'changelog', frontmatter: { draft: false, title: 't' } });
     },
     applyPatchesActivity: async (input) => {
@@ -718,7 +735,9 @@ test('audit mode: applyPatches is refused — nothing is written to published co
 
   await withWorker(activities, async () => {
     const handle = await startAudit('wf-audit-apply-refused');
+    await held.reached;
     await handle.signal(applyPatches, ['patch-1']);
+    held.open();
     const report = await handle.result();
 
     assert.equal(applyCalled, 0, 'the apply activity must never run against published content');
@@ -1350,19 +1369,17 @@ test('an approve Update without the publish leg answers approved and completes',
 });
 
 test('validators refuse a verdict by state, and a refused Update never reaches the loop', async () => {
-  let release: () => void = () => undefined;
-  const holdMerge = new Promise<void>((resolve) => {
-    release = resolve;
-  });
+  const holdMerge = gate();
   let snapshots = 0;
+  const held = gate();
   const { activities } = mockActivities({
     snapshotDraft: async () => {
       snapshots += 1;
-      if (snapshots === 1) await new Promise((r) => setTimeout(r, 1500));
+      if (snapshots === 1) await held.pass();
       return snapshot();
     },
     awaitPublishPrMerge: async (prUrl) => {
-      await holdMerge;
+      await holdMerge.pass();
       return { prUrl, state: 'merged', mergeSha: 'm'.repeat(40), at: null };
     },
   });
@@ -1370,6 +1387,7 @@ test('validators refuse a verdict by state, and a refused Update never reaches t
   await withWorker(activities, async () => {
     const handle = await start('wf-update-validators');
     assert.match(await refusal(handle.executeUpdate(approveReview, { args: [false, true], updateId: 'early' })), /still running/);
+    held.open();
     await waitForState(handle, 'awaiting_verdict');
 
     assert.match(await refusal(handle.executeUpdate(rejectReview, { args: ['  '], updateId: 'r-empty' })), /needs a reason/);
@@ -1386,7 +1404,7 @@ test('validators refuse a verdict by state, and a refused Update never reaches t
     assert.match(await refusal(handle.executeUpdate(applyReviewPatches, { args: [['patch-1']], updateId: 'a-merge' })), /Waiting for/);
     assert.equal((await handle.query(getReviewState)).decisions, 1, 'refused Updates never reach the loop');
 
-    release();
+    holdMerge.open();
     const report = await handle.result();
     assert.equal(report.publish.deployVerified, true);
   });
@@ -1409,9 +1427,10 @@ test('a stale review refuses an approve Update and points at rereview', async ()
 });
 
 test('an audit run refuses every verdict Update', async () => {
+  const held = gate();
   const { activities } = mockActivities({
     snapshotDraft: async () => {
-      await new Promise((r) => setTimeout(r, 1500));
+      await held.pass();
       return snapshot({ collection: 'changelog', frontmatter: { draft: false, title: 't' } });
     },
   });
@@ -1419,15 +1438,17 @@ test('an audit run refuses every verdict Update', async () => {
   await withWorker(activities, async () => {
     const handle = await startAudit('wf-update-audit');
     assert.match(await refusal(handle.executeUpdate(rereviewReview, { updateId: 'rr' })), /audit mode/);
+    held.open();
     const report = await handle.result();
     assert.equal(report.mode, 'audit');
   });
 });
 
 test('an Update queued behind the verdict that ends the run is answered, and the run does not hang', async () => {
+  const held = gate();
   const { activities } = mockActivities({
     beforeArchive: async (report) => {
-      if (report.human.decision === 'rejected') await new Promise((r) => setTimeout(r, 1500));
+      if (report.human.decision === 'rejected') await held.pass();
     },
   });
 
@@ -1435,8 +1456,10 @@ test('an Update queued behind the verdict that ends the run is answered, and the
     const handle = await start('wf-update-queued-behind-end');
     await waitForState(handle, 'awaiting_verdict');
     const ending = handle.executeUpdate(rejectReview, { args: ['no'], updateId: 'reject-1' });
-    await new Promise((r) => setTimeout(r, 300));
+    await held.reached;
     const queued = handle.executeUpdate(approveReview, { args: [false, false], updateId: 'approve-1' });
+    await untilEvent(handle, 'both Updates accepted', (events) => events.filter((e) => e.workflowExecutionUpdateAcceptedEventAttributes).length === 2);
+    held.open();
 
     const [endingAnswer, queuedAnswer] = await Promise.all([ending, queued]);
     assert.equal(endingAnswer.state, 'rejected');

@@ -4,6 +4,7 @@ import type { TestWorkflowEnvironment } from '@temporalio/testing';
 import { Client, WorkflowUpdateStage, type WorkflowHandle } from '@temporalio/client';
 import { Worker } from '@temporalio/worker';
 import { bounded, createLocalEnv } from '../helpers/test-env.js';
+import { admitted, assertOneTaskTook, resultHeld, type HistoryEvent } from '../helpers/run-events.js';
 import { workflowBundle } from '../helpers/workflow-bundle.js';
 import { STOPS_AT_VERDICT } from '../helpers/verdict-measure.js';
 import {
@@ -63,6 +64,16 @@ async function until(handle: Pick<Handle, 'query'>, ready: (state: FindingState)
   }
 }
 
+function assertTied(events: HistoryEvent[]): void {
+  const watch = events.find((e) => e.activityTaskScheduledEventAttributes?.activityType?.name === 'watchFinding');
+  assertOneTaskTook(
+    events,
+    events.findIndex((e) => String(e.activityTaskCompletedEventAttributes?.scheduledEventId) === String(watch?.eventId)),
+    events.findIndex((e) => e.workflowExecutionUpdateAcceptedEventAttributes),
+    'the watch result and the look',
+  );
+}
+
 async function tie(id: string, result: WatchFindingResult) {
   const called: string[] = [];
   let release: (() => void) | null = null;
@@ -92,11 +103,11 @@ async function tie(id: string, result: WatchFindingResult) {
         })(),
       ),
     );
-    const update = handle.startUpdate(lookUpdate, { args: [LOOK], waitForStage: WorkflowUpdateStage.ACCEPTED });
+    const update = handle.startUpdate(lookUpdate, { args: [LOOK], updateId: 'look', waitForStage: WorkflowUpdateStage.ACCEPTED });
     update.catch(() => undefined);
-    await new Promise((r) => setTimeout(r, 1000));
+    await admitted(client, handle.workflowId, ['look']);
     release!();
-    await new Promise((r) => setTimeout(r, 1000));
+    await resultHeld(handle, 'watchFinding');
     const second = await Worker.create({
       connection: env.nativeConnection,
       workflowBundle: await workflowBundle(),
@@ -115,6 +126,7 @@ async function tie(id: string, result: WatchFindingResult) {
       ),
     );
   } finally {
+    release!();
     watch.shutdown();
     await watchRunning;
   }
@@ -122,6 +134,7 @@ async function tie(id: string, result: WatchFindingResult) {
 
 test('a look and a resolved result in one workflow task: the result wins, and the look is answered by the watch with nothing written', async () => {
   const { answer, out, events, called } = await tie('look-loses', { outcome: 'resolved', commitSha: 'r1', rows: [], at: '2026-11-26T09:00:00.000Z' });
+  assertTied(events);
   assert.equal(out.outcome, 'resolved');
   assert.equal(out.note, 'Resolved by its own watch: every check passed on production (commit r1).');
   assert.equal(answer.by, 'watch');
@@ -134,7 +147,8 @@ test('a look and a resolved result in one workflow task: the result wins, and th
 });
 
 test('a look and a stopped result in one workflow task: the look is written all the same, and the run ends resolved', async () => {
-  const { answer, out, called } = await tie('look-stopped', { outcome: 'stopped' });
+  const { answer, out, events, called } = await tie('look-stopped', { outcome: 'stopped' });
+  assertTied(events);
   assert.equal(answer.by, 'look');
   assert.equal(out.outcome, 'resolved');
   assert.equal(out.note, `Resolved by Argus's look ${RUN} (commit abcdef1).`);
@@ -171,12 +185,12 @@ test('a measure-now and a look in one workflow task: measure wins the mapping, a
         })(),
       ),
     );
-    const measure = handle.startUpdate(measureNowUpdate, { args: [{ source: 'cli', at: '2026-11-26T08:44:00.000Z' }], waitForStage: WorkflowUpdateStage.ACCEPTED });
+    const measure = handle.startUpdate(measureNowUpdate, { args: [{ source: 'cli', at: '2026-11-26T08:44:00.000Z' }], updateId: 'measure', waitForStage: WorkflowUpdateStage.ACCEPTED });
     measure.catch(() => undefined);
-    await new Promise((r) => setTimeout(r, 1000));
-    const look = handle.startUpdate(lookUpdate, { args: [LOOK], waitForStage: WorkflowUpdateStage.ACCEPTED });
+    await admitted(client, handle.workflowId, ['measure']);
+    const look = handle.startUpdate(lookUpdate, { args: [LOOK], updateId: 'look', waitForStage: WorkflowUpdateStage.ACCEPTED });
     look.catch(() => undefined);
-    await new Promise((r) => setTimeout(r, 1000));
+    await admitted(client, handle.workflowId, ['look']);
     const second = await Worker.create({
       connection: env.nativeConnection,
       workflowBundle: await workflowBundle(),

@@ -26,6 +26,8 @@ import {
   type FixAttemptResult,
 } from '../../src/workflows/fix-attempt.js';
 import { bounded, createLocalEnv, createTestEnv } from '../helpers/test-env.js';
+import { cancelRequested, quietRun } from '../helpers/run-events.js';
+import { gate } from '../helpers/until.js';
 import { workflowBundle } from '../helpers/workflow-bundle.js';
 
 const WORKFLOW_ID = 'fix-attempt/mattpyle-com/a-key/2026-12-05T091200Z';
@@ -536,6 +538,7 @@ test('a cancel waits for Work to clean up, then the workflow ends cancelled', as
   try {
     const client = new Client({ connection: local.connection, namespace: local.namespace });
     const order: string[] = [];
+    const cleanup = gate();
     let running!: () => void;
     const started = new Promise<void>((resolve) => (running = resolve));
     const worker = await Worker.create({
@@ -551,7 +554,7 @@ test('a cancel waits for Work to clean up, then the workflow ends cancelled', as
             await ctx.cancelled;
             throw new Error('unreachable');
           } catch (err) {
-            await new Promise((resolve) => setTimeout(resolve, 500));
+            await cleanup.pass();
             order.push('cleaned up');
             throw err instanceof CancelledFailure ? err : new CancelledFailure('cancelled');
           } finally {
@@ -568,6 +571,11 @@ test('a cancel waits for Work to clean up, then the workflow ends cancelled', as
           const handle = await client.workflow.start('fixAttemptStub', { workflowId: WORKFLOW_ID, taskQueue: STUB_QUEUE, args: [INPUT] });
           await started;
           await handle.cancel();
+          await cleanup.reached;
+          await cancelRequested(handle, 'fixWork');
+          await quietRun(handle, { held: ['fixWork'] });
+          assert.equal((await handle.describe()).status.name, 'RUNNING', 'the workflow waits for the clean-up');
+          cleanup.open();
           const error = await handle.result().then(
             () => undefined,
             (err: unknown) => err,

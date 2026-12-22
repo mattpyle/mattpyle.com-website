@@ -1,9 +1,25 @@
-import { test } from 'node:test';
+import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
+import type { ChildProcess } from 'node:child_process';
+import diagnostics from 'node:diagnostics_channel';
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { log } from '../../src/lib/logger.js';
 import { killTree, runCancellable } from '../../src/lib/proc.js';
+import { gate, untilFileHolds } from '../helpers/until.js';
+
+let folder: string;
+
+before(async () => {
+  folder = await fs.mkdtemp(path.join(os.tmpdir(), 'steward-proc-'));
+});
+
+after(async () => {
+  await fs.rm(folder, { recursive: true, force: true });
+});
 
 test('runCancellable keeps stdout and stderr apart, and together in the order they arrived', async () => {
   const script = [
@@ -28,12 +44,16 @@ function stopHolder(output: string): void {
 test('a killed command whose pipes stay open is given up on, after the kill step', { timeout: 30_000 }, async () => {
   const steps: string[] = [];
   const limit = new AbortController();
-  setTimeout(() => limit.abort(), 1_500);
-  const res = await runCancellable(process.execPath, [HOLDER], {
+  const started = path.join(folder, 'holder-started');
+  const running = runCancellable(process.execPath, [HOLDER], {
+    env: { PIPE_HOLDER_STARTED: started },
     signal: limit.signal,
     onKill: async () => void steps.push('kill step'),
     settleMs: 300,
   });
+  await untilFileHolds(started);
+  limit.abort();
+  const res = await running;
   stopHolder(res.output);
   assert.match(res.output, /holder \d+/, 'the pipe holder started before the kill');
   assert.equal(res.exitCode, -1);
@@ -41,15 +61,26 @@ test('a killed command whose pipes stay open is given up on, after the kill step
 });
 
 test('the call does not return while the kill step runs, though the command has closed', { timeout: 30_000 }, async () => {
-  let finished = false;
-  await runCancellable(process.execPath, ['-e', 'setTimeout(() => {}, 15_000)'], {
-    signal: AbortSignal.abort(),
-    onKill: async () => {
-      await sleep(1_000);
-      finished = true;
-    },
+  const killStep = gate();
+  const closed = new Promise<void>((resolve) => {
+    const onSpawn = (message: unknown) => {
+      diagnostics.unsubscribe('child_process', onSpawn);
+      (message as { process: ChildProcess }).process.once('close', () => setImmediate(resolve));
+    };
+    diagnostics.subscribe('child_process', onSpawn);
   });
-  assert.ok(finished, 'a later command would be stopped by a kill step still running');
+  let returned = false;
+  const running = runCancellable(process.execPath, ['-e', 'setTimeout(() => {}, 15_000)'], {
+    signal: AbortSignal.abort(),
+    onKill: killStep.pass,
+  }).then(() => {
+    returned = true;
+  });
+  await killStep.reached;
+  await closed;
+  assert.equal(returned, false, 'a later command would be stopped by a kill step still running');
+  killStep.open();
+  await running;
 });
 
 test('a signal that was aborted before the call still kills the command', { timeout: 30_000 }, async () => {

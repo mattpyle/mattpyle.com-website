@@ -5,8 +5,8 @@ import { Client, type WorkflowHandle } from '@temporalio/client';
 import { ApplicationFailure, defaultPayloadConverter } from '@temporalio/common';
 import { Worker } from '@temporalio/worker';
 import proto from '@temporalio/proto';
-import { tsToMs } from '@temporalio/common/time';
 import { bounded, createLocalEnv } from '../helpers/test-env.js';
+import { STALLED, beforeDeadline, resultHeld, stallReport, untilEvent, openTask, updateHeld } from '../helpers/run-events.js';
 import { createFindingsWorkers } from '../helpers/findings-workers.js';
 import { workflowBundle } from '../helpers/workflow-bundle.js';
 import { skipVerdictMeasure } from '../helpers/verdict-measure.js';
@@ -171,86 +171,6 @@ const input: FindingWorkflowInput = {
 const APPROVE: FindingVerdict = { status: 'approved', reason: 'Real.', source: 'file', at: '2026-11-10T18:00:00Z' };
 const WORKFLOW_ID = findingWorkflowId(SITE, DEFECT_KEY);
 
-const EventType = proto.temporal.api.enums.v1.EventType;
-const TaskState = proto.temporal.api.enums.v1.PendingWorkflowTaskState;
-const ActivityState = proto.temporal.api.enums.v1.PendingActivityState;
-const STALLED = Symbol('stalled');
-
-function beforeDeadline<T>(promise: Promise<T>, deadline: number): Promise<T | typeof STALLED> {
-  promise.catch(() => undefined);
-  let timer: NodeJS.Timeout | undefined;
-  const late = new Promise<typeof STALLED>((resolve) => {
-    timer = setTimeout(() => resolve(STALLED), Math.max(0, deadline - Date.now()));
-  });
-  return Promise.race([promise, late]).finally(() => clearTimeout(timer));
-}
-
-type HistoryEvent = proto.temporal.api.history.v1.IHistoryEvent;
-const TASK_EVENTS: number[] = [
-  EventType.EVENT_TYPE_WORKFLOW_TASK_SCHEDULED,
-  EventType.EVENT_TYPE_WORKFLOW_TASK_STARTED,
-  EventType.EVENT_TYPE_WORKFLOW_TASK_COMPLETED,
-  EventType.EVENT_TYPE_WORKFLOW_TASK_FAILED,
-  EventType.EVENT_TYPE_WORKFLOW_TASK_TIMED_OUT,
-];
-
-function openTask(events: HistoryEvent[]): HistoryEvent | undefined {
-  const last = events.findLast((e) => TASK_EVENTS.includes(e.eventType as number));
-  return last?.eventType === EventType.EVENT_TYPE_WORKFLOW_TASK_SCHEDULED || last?.eventType === EventType.EVENT_TYPE_WORKFLOW_TASK_STARTED
-    ? last
-    : undefined;
-}
-
-async function stallReport(handle: WorkflowHandle): Promise<string> {
-  const read = async () => {
-    const [history, described] = await Promise.all([handle.fetchHistory(), handle.describe()]);
-    const events = history.events ?? [];
-    const t0 = events[0]?.eventTime ? tsToMs(events[0].eventTime) : Date.now();
-    const at = (ts: Parameters<typeof tsToMs>[0]) => (ts ? `+${tsToMs(ts) - t0} ms` : '');
-    const typeOf = new Map<string, string>();
-    for (const e of events) {
-      const name = e.activityTaskScheduledEventAttributes?.activityType?.name;
-      if (name) typeOf.set(String(e.eventId), name);
-    }
-    const scheduledOf = (e: (typeof events)[number]) =>
-      (
-        e.activityTaskCompletedEventAttributes ??
-        e.activityTaskFailedEventAttributes ??
-        e.activityTaskTimedOutEventAttributes ??
-        e.activityTaskCanceledEventAttributes ??
-        e.activityTaskCancelRequestedEventAttributes
-      )?.scheduledEventId;
-    const lines = events.map((e) => {
-      const name = EventType[e.eventType ?? 0]?.replace('EVENT_TYPE_', '') ?? String(e.eventType);
-      const scheduled = scheduledOf(e);
-      const extra = [
-        e.workflowTaskStartedEventAttributes?.identity,
-        e.workflowTaskTimedOutEventAttributes ? `timeout ${e.workflowTaskTimedOutEventAttributes.timeoutType}` : null,
-        e.workflowTaskFailedEventAttributes ? `cause ${e.workflowTaskFailedEventAttributes.cause}` : null,
-        e.activityTaskScheduledEventAttributes?.activityType?.name,
-        scheduled != null ? `${typeOf.get(String(scheduled)) ?? '?'} scheduled at ${scheduled}` : null,
-        e.workflowExecutionUpdateAcceptedEventAttributes?.acceptedRequest?.input?.name,
-        e.workflowExecutionUpdateAdmittedEventAttributes?.request?.input?.name,
-        e.workflowExecutionSignaledEventAttributes?.signalName,
-      ].filter(Boolean);
-      return `  ${e.eventId} ${name} ${at(e.eventTime)}${extra.length ? ` (${extra.join(', ')})` : ''}`;
-    });
-    const open = openTask(events);
-    const task = described.raw.pendingWorkflowTask;
-    const pending = task
-      ? `pending workflow task (describe): ${TaskState[task.state ?? 0]}, attempt ${task.attempt}`
-      : open
-        ? `pending workflow task (history): ${EventType[open.eventType ?? 0]?.replace('EVENT_TYPE_', '')} at event ${open.eventId}, ${at(open.eventTime)}`
-        : 'pending workflow task: none';
-    const activities = (described.raw.pendingActivities ?? []).map(
-      (a) => `pending activity: ${a.activityType?.name}, attempt ${a.attempt}, ${ActivityState[a.state ?? 0]}`,
-    );
-    return [`server state at +${Date.now() - t0} ms (wall clock):`, pending, ...activities, 'history:', ...lines].join('\n');
-  };
-  const report = await beforeDeadline(read().catch((err: unknown) => `the history could not be read: ${err}`), Date.now() + 5_000);
-  return report === STALLED ? 'the history read did not answer within 5 s' : report;
-}
-
 async function until(handle: WorkflowHandle, what: string, done: (s: FindingState) => boolean, limitMs = 15_000): Promise<FindingState> {
   const deadline = Date.now() + limitMs;
   let last = 'no state read';
@@ -278,43 +198,13 @@ async function phase<T>(handle: WorkflowHandle, what: string, ms: number, body: 
   }
 }
 
-async function updateHeld(handle: WorkflowHandle, limitMs = 10_000): Promise<void> {
-  const deadline = Date.now() + limitMs;
-  while (Date.now() < deadline) {
-    const described = await beforeDeadline(handle.describe(), deadline);
-    if (described !== STALLED && described.raw.pendingWorkflowTask?.state === TaskState.PENDING_WORKFLOW_TASK_STATE_SCHEDULED) return;
-    await new Promise((resolve) => setTimeout(resolve, 20));
-  }
-  throw new Error(`the server did not hold the Update within ${limitMs / 1000} s\n${await stallReport(handle)}`);
-}
-
-async function mergeHeld(handle: WorkflowHandle, limitMs = 10_000): Promise<void> {
-  const deadline = Date.now() + limitMs;
-  while (Date.now() < deadline) {
-    const history = await beforeDeadline(handle.fetchHistory(), deadline);
-    if (history !== STALLED) {
-      const events = history.events ?? [];
-      const poll = events.findLast((e) => e.activityTaskScheduledEventAttributes?.activityType?.name === 'awaitFixPrMerge');
-      if (poll && events.some((e) => String(e.activityTaskCompletedEventAttributes?.scheduledEventId) === String(poll.eventId))) return;
-    }
-    await new Promise((resolve) => setTimeout(resolve, 20));
-  }
-  throw new Error(`the server did not hold the merge poll's result within ${limitMs / 1000} s\n${await stallReport(handle)}`);
-}
-
-async function pollSettled(handle: WorkflowHandle, limitMs = 5_000): Promise<void> {
-  const deadline = Date.now() + limitMs;
-  while (Date.now() < deadline) {
-    const history = await beforeDeadline(handle.fetchHistory(), deadline);
-    if (history !== STALLED) {
-      const events = history.events ?? [];
-      const polled = events.some((e) => e.activityTaskScheduledEventAttributes?.activityType?.name === 'awaitFixPrMerge');
-      if (polled && !openTask(events)) return;
-    }
-    await new Promise((resolve) => setTimeout(resolve, 20));
-  }
-  throw new Error(`the history did not hold a scheduled merge poll and no open workflow task within ${limitMs / 1000} s\n${await stallReport(handle)}`);
-}
+const pollSettled = (handle: WorkflowHandle) =>
+  untilEvent(
+    handle,
+    'a scheduled merge poll and no open workflow task',
+    (events) => events.some((e) => e.activityTaskScheduledEventAttributes?.activityType?.name === 'awaitFixPrMerge') && !openTask(events),
+    5_000,
+  );
 
 const merging = (n: number) => (s: FindingState) => s.step === 'waiting-merge' && s.previewTests === n;
 
@@ -483,7 +373,7 @@ test('a merge and a retest in the same workflow task: the merge wins', async () 
           await updateHeld(handle);
           gh.pulls[0].merged = true;
           gh.pulls[0].mergeSha = 'merge-501';
-          await mergeHeld(handle);
+          await resultHeld(handle, 'awaitFixPrMerge');
           const second = await workflowWorker();
           await second.runUntil(
             phase(

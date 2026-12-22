@@ -6,8 +6,8 @@ import type { Worker, WorkerOptions } from '@temporalio/worker';
 import { ApplicationFailure, Context } from '@temporalio/activity';
 import { waitIsBounded } from '../../src/lib/wait-delay.js';
 import { ApplicationFailureCategory, type Duration } from '@temporalio/common';
-import proto from '@temporalio/proto';
 import { bounded, createTestEnv } from '../helpers/test-env.js';
+import { admitted, assertOneTaskTook, quietRun } from '../helpers/run-events.js';
 import { createFindingsWorkers } from '../helpers/findings-workers.js';
 import { workflowBundle } from '../helpers/workflow-bundle.js';
 import { settings, skipVerdictMeasure } from '../helpers/verdict-measure.js';
@@ -1158,68 +1158,6 @@ function parksAtVerify(): Script {
   };
 }
 
-const EventType = proto.temporal.api.enums.v1.EventType;
-const TASK_EVENTS: number[] = [
-  EventType.EVENT_TYPE_WORKFLOW_TASK_SCHEDULED,
-  EventType.EVENT_TYPE_WORKFLOW_TASK_STARTED,
-  EventType.EVENT_TYPE_WORKFLOW_TASK_COMPLETED,
-  EventType.EVENT_TYPE_WORKFLOW_TASK_FAILED,
-  EventType.EVENT_TYPE_WORKFLOW_TASK_TIMED_OUT,
-];
-
-async function idle(handle: WorkflowHandle, limitMs = 5_000): Promise<void> {
-  const deadline = Date.now() + limitMs;
-  let last = 'no history read';
-  while (Date.now() < deadline) {
-    const events = (await handle.fetchHistory()).events ?? [];
-    const lastTask = events.findLast((e) => TASK_EVENTS.includes(e.eventType as number));
-    const taskOpen =
-      lastTask?.eventType === EventType.EVENT_TYPE_WORKFLOW_TASK_SCHEDULED || lastTask?.eventType === EventType.EVENT_TYPE_WORKFLOW_TASK_STARTED;
-    const closed = new Set(
-      events
-        .map(
-          (e) =>
-            (
-              e.activityTaskCompletedEventAttributes ??
-              e.activityTaskFailedEventAttributes ??
-              e.activityTaskTimedOutEventAttributes ??
-              e.activityTaskCanceledEventAttributes
-            )?.scheduledEventId,
-        )
-        .filter((n) => n != null)
-        .map(String),
-    );
-    const open = events.filter((e) => e.activityTaskScheduledEventAttributes && !closed.has(String(e.eventId)));
-    if (!taskOpen && open.length === 0) return;
-    last = `${taskOpen ? `workflow task open at event ${lastTask?.eventId}` : 'no open workflow task'}; activities without a result: ${open.map((e) => e.activityTaskScheduledEventAttributes?.activityType?.name).join(', ') || 'none'}`;
-    await new Promise((resolve) => setTimeout(resolve, 20));
-  }
-  assert.fail(`the run did not settle within ${limitMs / 1000} s: ${last}`);
-}
-
-async function admitted(workflowId: string, updateIds: string[], limitMs = 10_000): Promise<void> {
-  const deadline = Date.now() + limitMs;
-  const waiting = new Set(updateIds);
-  while (waiting.size > 0 && Date.now() < deadline) {
-    for (const updateId of [...waiting]) {
-      try {
-        await client.connection.withDeadline(Date.now() + 1_000, () =>
-          client.workflowService.pollWorkflowExecutionUpdate({
-            namespace: client.options.namespace,
-            updateRef: { workflowExecution: { workflowId }, updateId },
-            identity: 'finding-lifecycle test',
-            waitPolicy: { lifecycleStage: proto.temporal.api.enums.v1.UpdateWorkflowExecutionLifecycleStage.UPDATE_WORKFLOW_EXECUTION_LIFECYCLE_STAGE_ADMITTED },
-          }),
-        );
-        waiting.delete(updateId);
-      } catch {
-      }
-    }
-    if (waiting.size > 0) await new Promise((resolve) => setTimeout(resolve, 20));
-  }
-  if (waiting.size > 0) assert.fail(`the server did not admit ${[...waiting].join(', ')} within ${limitMs / 1000} s`);
-}
-
 const refusalOf = (err: unknown) => String((err as { cause?: Error }).cause?.message ?? (err as Error).message);
 
 test('a parked run takes a rejected verdict: it writes it and ends rejected, and a repeated approval changes nothing', async () => {
@@ -1331,7 +1269,7 @@ test('a park comment that failed is posted at the next park of its kind, and one
       (s) => s.step === 'parked' && mocks.calls.filter((c) => c === 'writeFindingVerification:reopened').length === 3,
       'parked a third time',
     );
-    await idle(handle);
+    await quietRun(handle);
     await handle.terminate('test over');
   });
   assert.equal(comments, 2, 'tried twice, posted once');
@@ -1373,14 +1311,14 @@ test('resume and request-fix sent to one park in the same workflow task: one is 
     createFindingsWorkers({ connection: env.nativeConnection, workflowBundle: bundle, activities: skipVerdictMeasure(mocks.findings), taskQueue: FINDINGS, maxCachedWorkflows: 0 });
   const id = 'finding/mattpyle-com/lifecycle-two-updates';
   const handle = client.workflow.getHandle(id);
-  await (await worker()).runUntil(
+  const parked = await (await worker()).runUntil(
     bounded(
       (async () => {
         await client.workflow.start(findingWorkflow, { workflowId: id, taskQueue: FINDINGS, args: [input('two-updates')] });
         await handle.signal(verdictSignal, APPROVE);
         await handle.signal(fixSignal, FIX);
         await untilState(handle, (s) => s.step === 'parked', 'parked');
-        await idle(handle);
+        return await quietRun(handle);
       })(),
     ),
   );
@@ -1389,11 +1327,13 @@ test('resume and request-fix sent to one park in the same workflow task: one is 
     handle.executeUpdate(requestFixUpdate, { args: [{ source: 'cli', at: '2026-10-14T09:00:00Z' }], updateId: 'two-updates-fix' }),
   ];
   for (const one of sent) one.catch(() => undefined);
-  await admitted(id, ['two-updates-resume', 'two-updates-fix']);
+  await admitted(client, id, ['two-updates-resume', 'two-updates-fix']);
   const settled = await (await worker()).runUntil(
     bounded(
       (async () => {
         const out = await Promise.allSettled(sent);
+        const after = (await handle.fetchHistory()).events ?? [];
+        assertOneTaskTook(after, parked.length, after.findLastIndex((e) => e.workflowExecutionUpdateAcceptedEventAttributes), 'the two Updates');
         await handle.terminate('test over');
         return out;
       })(),

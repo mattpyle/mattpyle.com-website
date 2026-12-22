@@ -27,6 +27,8 @@ import {
 } from '../../src/workflows/finding.js';
 import type { FixAttemptResult } from '../../src/workflows/fix-attempt.js';
 import { bounded, createLocalEnv, createTestEnv } from '../helpers/test-env.js';
+import { cancelRequested, quietRun } from '../helpers/run-events.js';
+import { gate, type Gate } from '../helpers/until.js';
 import { workflowBundle } from '../helpers/workflow-bundle.js';
 import { settings, skipVerdictMeasure } from '../helpers/verdict-measure.js';
 import { DEFECT_FINDING, DEFECT_KEY } from '../helpers/finding-fixtures.js';
@@ -81,6 +83,7 @@ interface Scene {
   noticeFails?: string;
   onFixWriteFail?: () => void;
   dispatch?: boolean;
+  holdCleanup?: Gate;
 }
 
 function fileData(text: string = DEFECT_FINDING): Record<string, unknown> {
@@ -233,7 +236,7 @@ function mocks(scene: Scene) {
             await ctx.cancelled;
             throw new Error('unreachable');
           } catch (err) {
-            await new Promise((r) => setTimeout(r, 300));
+            await scene.holdCleanup?.pass();
             order.push('cleaned up');
             throw err instanceof CancelledFailure ? err : new CancelledFailure('cancelled');
           } finally {
@@ -770,13 +773,21 @@ test('a notice that cannot be opened is kept as the park error, and the park wai
 
 test('a cancel of the child alone parks the run with fix-cancelled and no notice', { timeout: 120_000 }, async () => {
   const local = await createLocalEnv();
+  const cleanup = gate();
   try {
     const plain = new Client({ connection: local.connection, namespace: local.namespace });
     const { m, out } = await run(
-      { steps: ['hang'] },
+      { steps: ['hang'], holdCleanup: cleanup },
       async (mm, handle) => {
         const running = await untilWorking(mm, handle);
-        await plain.workflow.getHandle(running.fixWorkflowId!).cancel();
+        const child = plain.workflow.getHandle(running.fixWorkflowId!);
+        await child.cancel();
+        await cleanup.reached;
+        await cancelRequested(child, 'fixWork');
+        await quietRun(child, { held: ['fixWork'] });
+        await quietRun(handle, { children: ['fixAttemptWorkflow'] });
+        assert.equal((await handle.query(findingStateQuery)).step, 'fixing', 'the run waits for the clean-up');
+        cleanup.open();
         const s = await until(handle, parkedAtFix, 'the fix park');
         await untilDailyTimers(handle);
         const starts = await childStarts(handle);
@@ -797,20 +808,27 @@ test('a cancel of the child alone parks the run with fix-cancelled and no notice
 
 test('a cancel of the run cancels the child after Work cleans up', { timeout: 120_000 }, async () => {
   const local = await createLocalEnv();
+  const cleanup = gate();
   try {
     const plain = new Client({ connection: local.connection, namespace: local.namespace });
     const { m, out } = await run(
-      { steps: ['hang'] },
+      { steps: ['hang'], holdCleanup: cleanup },
       async (mm, handle) => {
         const running = await untilWorking(mm, handle);
         await handle.cancel();
+        await cleanup.reached;
+        const child = plain.workflow.getHandle(running.fixWorkflowId!);
+        await cancelRequested(child, 'fixWork');
+        await quietRun(child, { held: ['fixWork'] });
+        await quietRun(handle, { children: ['fixAttemptWorkflow'] });
+        assert.equal((await handle.describe()).status.name, 'RUNNING', 'the run waits for the clean-up');
+        cleanup.open();
         const error = await handle.result().then(
           () => undefined,
           (err: unknown) => err,
         );
         mm.order.push('run closed');
-        const child = await plain.workflow.getHandle(running.fixWorkflowId!).describe();
-        return { error, childStatus: child.status.name, history: await handle.fetchHistory() };
+        return { error, childStatus: (await child.describe()).status.name, history: await handle.fetchHistory() };
       },
       { local },
     );

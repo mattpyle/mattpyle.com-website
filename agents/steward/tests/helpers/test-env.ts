@@ -3,6 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { TestWorkflowEnvironment } from '@temporalio/testing';
 import type { NativeConnectionPlugin, WorkerOptions, WorkerPlugin } from '@temporalio/worker';
+import { openEveryGate } from './until.js';
 
 const testStackTrace = Error.prepareStackTrace;
 let splitStackTrace: typeof Error.prepareStackTrace;
@@ -66,7 +67,10 @@ export function bounded<T>(promise: Promise<T>, ms = WORKER_BOUND_MS): Promise<T
       ms,
     );
   });
-  return Promise.race([promise, deadline]).finally(() => clearTimeout(timer));
+  return Promise.race([promise, deadline]).finally(() => {
+    clearTimeout(timer);
+    openEveryGate();
+  });
 }
 
 export async function untilBetweenAttempts(

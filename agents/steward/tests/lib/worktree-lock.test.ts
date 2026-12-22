@@ -8,6 +8,7 @@ import { promisify } from 'node:util';
 
 import { withWorktreeLock, worktreeLockState } from '../../src/lib/worktree-lock.js';
 import { syncWorktree } from '../../src/lib/git.js';
+import { untilTrue } from '../helpers/until.js';
 
 const exec = promisify(execFile);
 
@@ -118,7 +119,7 @@ after(async () => {
 async function buildSection(
   marker: string,
   seen: string[],
-  hold: () => Promise<unknown> = timerHold,
+  hold: () => Promise<unknown>,
 ): Promise<void> {
   await fs.writeFile(path.join(repo, POST), `---\ntitle: "${marker}"\n---\n`, 'utf8');
   await syncWorktree(repo, worktree, POST);
@@ -126,8 +127,7 @@ async function buildSection(
   seen.push(await fs.readFile(path.join(worktree, POST), 'utf8'));
 }
 
-const BUILD_HOLD_MS = 800;
-const timerHold = () => new Promise((r) => setTimeout(r, BUILD_HOLD_MS));
+const untilQueued = (holder: string) => () => untilTrue(() => worktreeLockState().waiting.includes(holder), `${holder} waiting for the lock`);
 const SYNCED_BYTES = '---\ntitle: "under review"\n---\n';
 
 async function publishSection(branch: string, waitFor?: Promise<unknown>): Promise<void> {
@@ -145,7 +145,7 @@ test('an overlapping build and publish serialise, and the build reads its own by
 
   const seen: string[] = [];
   await Promise.all([
-    withWorktreeLock('build', () => buildSection('under review', seen)),
+    withWorktreeLock('build', () => buildSection('under review', seen, untilQueued('publish'))),
     withWorktreeLock('publish', () => publishSection('steward/publish-temp-post')),
   ]);
 
@@ -158,28 +158,27 @@ test('a publish that arrives mid-build waits the build out and still publishes',
   await syncWorktree(repo, worktree, POST);
 
   const seen: string[] = [];
+  const order: string[] = [];
   const build = withWorktreeLock('buildAndAuditDraft:temp-post', () =>
-    buildSection('under review', seen),
+    buildSection('under review', seen, untilQueued('publishPost:temp-post')).then(() => order.push('build done')),
   );
 
   while (worktreeLockState().holder === undefined) await tick();
   assert.equal(worktreeLockState().holder, 'buildAndAuditDraft:temp-post');
 
   const branch = 'steward/publish-mid-build';
-  const startedWaiting = Date.now();
-  const publish = withWorktreeLock(`publishPost:temp-post`, () => publishSection(branch));
+  const publish = withWorktreeLock(`publishPost:temp-post`, () => {
+    order.push('publish started');
+    return publishSection(branch);
+  });
 
   await tick();
   assert.deepEqual(worktreeLockState().waiting, ['publishPost:temp-post']);
 
   await assert.doesNotReject(() => publish);
-  const waited = Date.now() - startedWaiting;
   await build;
 
-  assert.ok(
-    waited >= BUILD_HOLD_MS - 50,
-    `publish completed after ${waited}ms, too fast to have waited out the ${BUILD_HOLD_MS}ms build`,
-  );
+  assert.deepEqual(order, ['build done', 'publish started'], 'the publish waited the build out');
   assert.deepEqual(seen, [SYNCED_BYTES]);
   const { stdout } = await exec('git', ['log', '-1', '--format=%s', branch], { cwd: worktree });
   assert.equal(stdout.trim(), `publish ${branch}`);
