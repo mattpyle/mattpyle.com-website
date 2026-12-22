@@ -3,9 +3,9 @@
   "listedFactor": 1.5,
   "fileSeconds": 30,
   "slowFiles": {
-    "tests/lib/agent-audit-deep-chrome.test.ts": 33.3,
-    "tests/lib/agent-audit-deep-never-settles.test.ts": 33.3,
-    "tests/lib/audit-chrome-signing.test.ts": 33.3
+    "tests/lib/agent-audit-deep-chrome.test.ts": 26.6,
+    "tests/lib/agent-audit-deep-never-settles.test.ts": 26.6,
+    "tests/lib/audit-chrome-signing.test.ts": 22
   },
   "slow": {
     "tests/cli/finding-key-cli.test.ts": {
@@ -21,25 +21,24 @@
       "an open finding fills the panel at 1440 px wide": 12.4
     },
     "tests/lib/agent-audit-deep-chrome.test.ts": {
-      "a real Chrome is refused both the blocked subresource and the blocked redirect target": 35.6
+      "a real Chrome is refused both the blocked subresource and the blocked redirect target": 25.7
     },
     "tests/lib/agent-audit-deep-never-settles.test.ts": {
-      "a page that never settles still returns Lighthouse scores inside its slice, with the load-timeout warning": 43
+      "a page that never settles still returns Lighthouse scores inside its slice, with the load-timeout warning": 26.6
     },
     "tests/lib/audit-chrome-signing.test.ts": {
-      "the scorecard's axe run signs each request to the audited origin and none elsewhere when the worker holds the key": 11.7,
-      "the scorecard's axe run sends no signature when the worker holds no key": 1.6,
-      "a second page's static assets cause no request to the site, and a page's requests stay under the baseline": 3.7,
-      "axe fails for a page that holds an iframe, naming the page, instead of passing": 1.4,
-      "Lighthouse's own Chrome signs each request to the audited origin with its own signature, and none elsewhere": 10.8,
-      "Lighthouse's own fetches of robots.txt, llms.txt and ard.json carry a signature of their own": 7.9,
-      "cancelling the axe run or Lighthouse's run ends its Chrome and removes its profile at once": 2
+      "the scorecard's axe run signs each request to the audited origin and none elsewhere when the worker holds the key": 1.9,
+      "the scorecard's axe run sends no signature when the worker holds no key": 1.2,
+      "a second page's static assets cause no request to the site, and a page's requests stay under the baseline": 2.3,
+      "axe fails for a page that holds an iframe, naming the page, instead of passing": 1,
+      "Lighthouse's own Chrome signs each request to the audited origin with its own signature, and none elsewhere": 12.6,
+      "cancelling the axe run or Lighthouse's run ends its Chrome and removes its profile at once": 1.9
     },
     "tests/lib/chrome-probe-settle.test.ts": {
-      "a selector check sees an element that appears two seconds after load": 10.2
+      "a selector check sees an element that appears two seconds after load": 3.9
     },
     "tests/lib/chrome-probe-sign.test.ts": {
-      "the probe signs each request to the checked origin for its own path, and nothing elsewhere": 12.6
+      "the probe signs each request to the checked origin for its own path, and nothing elsewhere": 1.1
     },
     "tests/workflows/check-heartbeat-retry.test.ts": {
       "an attempt that stops heartbeating is retried after the heartbeat timeout, not the start-to-close timeout": 9.7
