@@ -479,8 +479,7 @@ test('a heartbeat timeout gets Work a second attempt, and the run ends in one pu
     const client = new Client({ connection: local.connection, namespace: local.namespace });
     const attempts: number[] = [];
     let publishes = 0;
-    let release!: () => void;
-    const dead = new Promise<void>((resolve) => (release = resolve));
+    const dead = gate();
     const worker = await Worker.create({
       connection: local.nativeConnection,
       taskQueue: STUB_QUEUE,
@@ -491,7 +490,7 @@ test('a heartbeat timeout gets Work a second attempt, and the run ends in one pu
           attempts.push(ctx.info.attempt);
           if (ctx.info.attempt === 1) {
             ctx.heartbeat({ part: 'agent', step: 'claude -p: starting' });
-            await dead;
+            await dead.pass();
             throw new Error('released at the end of the test');
           }
           return workResult(BRANCH_OUTCOME);
@@ -507,10 +506,10 @@ test('a heartbeat timeout gets Work a second attempt, and the run ends in one pu
       bounded(
         (async () => {
           try {
-            const handle = await client.workflow.start('fixAttemptStub', { workflowId: WORKFLOW_ID, taskQueue: STUB_QUEUE, args: [INPUT] });
+            const handle = await client.workflow.start('fixAttemptTimeoutStub', { workflowId: WORKFLOW_ID, taskQueue: STUB_QUEUE, args: [INPUT] });
             return { result: (await handle.result()) as FixAttemptResult, history: await handle.fetchHistory() };
           } finally {
-            release();
+            dead.open();
           }
         })(),
       ),

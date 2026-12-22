@@ -21,7 +21,7 @@ import {
   applyReviewPatches,
   rereviewReview,
 } from '../../src/workflows/review-post.js';
-import { WorkflowUpdateFailedError } from '@temporalio/client';
+import { WorkflowUpdateFailedError, type WorkflowHandle } from '@temporalio/client';
 
 const QUEUE = 'steward-light';
 const QUEUE_HEAVY = 'steward-heavy';
@@ -304,6 +304,14 @@ async function waitForStateSkipping(
   throw new Error(`never reached ${wanted} (last seen: ${last})`);
 }
 
+async function assertThreeAttempts(handle: Pick<WorkflowHandle, 'fetchHistory'>, activityType: string, calls: number): Promise<void> {
+  const events = (await handle.fetchHistory()).events ?? [];
+  const scheduled = events.find((e) => e.activityTaskScheduledEventAttributes?.activityType?.name === activityType);
+  const started = events.find((e) => String(e.activityTaskStartedEventAttributes?.scheduledEventId) === String(scheduled?.eventId));
+  assert.equal(calls, 3, `${activityType} ran three times`);
+  assert.equal(started?.activityTaskStartedEventAttributes?.attempt, 3, `the history records ${activityType}'s third attempt`);
+}
+
 test('happy path: clean passes → awaiting_verdict → approve → approved', async () => {
   const { activities, archived } = mockActivities();
   await withWorker(activities, async () => {
@@ -407,15 +415,18 @@ test('reject records the reason, re-archives, and completes', async () => {
 });
 
 test('a failing check flags rather than failing the workflow or passing silently', async () => {
+  let attempts = 0;
   const { activities } = mockActivities({
     runCspell: async () => {
+      attempts++;
       throw new Error('cspell exploded');
     },
   });
 
   await withWorker(activities, async () => {
     const handle = await start('wf-toolfail');
-    const parked = await waitForState(handle, 'awaiting_verdict');
+    const parked = await waitForStateSkipping(handle, 'awaiting_verdict');
+    await assertThreeAttempts(handle, 'runCspell', attempts);
     assert.equal(parked.overall, 'flag', 'a broken linter must not produce a cleaner report');
     await handle.signal(approve, false);
     const report = await handle.result();
@@ -611,15 +622,18 @@ test('patch path: a refused patch parks back on the verdict instead of failing t
 });
 
 test('tool-failure path: a dead Vale still reaches awaiting_verdict with a synthetic flag', async () => {
+  let attempts = 0;
   const { activities } = mockActivities({
     runVale: async () => {
+      attempts++;
       throw new Error('vale exited 2 with no output: cannot find style "write-good"');
     },
   });
 
   await withWorker(activities, async () => {
     const handle = await start('wf-vale-dead');
-    const parked = await waitForState(handle, 'awaiting_verdict');
+    const parked = await waitForStateSkipping(handle, 'awaiting_verdict');
+    await assertThreeAttempts(handle, 'runVale', attempts);
 
     assert.equal(parked.overall, 'flag');
 
@@ -639,15 +653,18 @@ test('tool-failure path: a dead Vale still reaches awaiting_verdict with a synth
 });
 
 test('tool-failure path: a dead editorial pass degrades the same way', async () => {
+  let attempts = 0;
   const { activities } = mockActivities({
     editorialPass: async () => {
+      attempts++;
       throw new Error('The claims-structure rubric returned an invalid response twice.');
     },
   });
 
   await withWorker(activities, async () => {
     const handle = await start('wf-editorial-dead');
-    const parked = await waitForState(handle, 'awaiting_verdict');
+    const parked = await waitForStateSkipping(handle, 'awaiting_verdict');
+    await assertThreeAttempts(handle, 'editorialPass', attempts);
     assert.equal(parked.overall, 'flag');
 
     await handle.signal(approve, false);
@@ -1202,15 +1219,18 @@ test('an input predating the citations field never runs the pass, whatever the c
 });
 
 test('a broken citations pass degrades to a flag rather than taking the review down', async () => {
+  let attempts = 0;
   const { activities, archived } = mockActivities({
     tellCitations: async () => {
+      attempts++;
       throw new Error('EPERM: operation not permitted, open ...');
     },
   });
 
   await withWorker(activities, async () => {
     const handle = await startWithTells('wf-tells-broken', { enableTellCitations: true });
-    await waitForState(handle, 'awaiting_verdict');
+    await waitForStateSkipping(handle, 'awaiting_verdict');
+    await assertThreeAttempts(handle, 'tellCitations', attempts);
 
     const pass = archived.at(-1)!.passes.find((p) => p.pass === 'tell_citations')!;
     assert.equal(pass.verdict, 'flag');
