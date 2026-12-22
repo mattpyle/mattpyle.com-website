@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { writeList } from './shard-record.mjs';
 import { STEWARD_DIR, heaviestFirst, readSavedTimes, secondsEstimator } from './test-seconds.mjs';
 
 export const ALL_TESTS = 'tests/**/*.test.ts';
@@ -51,46 +52,44 @@ export function projectedSeconds(shards, secondsOf) {
   );
 }
 
-export function planShards(files, secondsOf, mayGrow) {
-  let shards = assignShards(files, secondsOf, Math.min(USUAL_SHARDS, files.length));
-  while (mayGrow && shards.length >= USUAL_SHARDS && shards.length < Math.min(MOST_SHARDS, files.length)) {
-    const seconds = projectedSeconds(shards, secondsOf);
-    const more = assignShards(files, secondsOf, shards.length + 1);
-    if (seconds <= SLOW_SHARD_SECONDS || seconds - projectedSeconds(more, secondsOf) <= WORTH_A_SHARD_SECONDS) break;
-    shards = more;
+export function shardCount(files, saved, secondsOf) {
+  const known = files.filter((file) => saved.has(file)).length;
+  let count = USUAL_SHARDS;
+  while (known * 2 >= files.length && count < MOST_SHARDS) {
+    const seconds = projectedSeconds(assignShards(files, secondsOf, count), secondsOf);
+    const oneMore = projectedSeconds(assignShards(files, secondsOf, count + 1), secondsOf);
+    if (seconds <= SLOW_SHARD_SECONDS || seconds - oneMore <= WORTH_A_SHARD_SECONDS) break;
+    count += 1;
   }
-  return shards;
+  return count;
 }
 
-function describe(shards, files, saved, secondsOf) {
+export function shardOf(selected, shard, count, secondsOf) {
+  if (!Number.isInteger(count) || !Number.isInteger(shard) || shard < 1 || shard > count) {
+    throw new Error(`No shard ${shard} of ${count}.`);
+  }
+  return assignShards(selected, secondsOf, count)[shard - 1];
+}
+
+function describe(shard, files, saved) {
   const estimated = files.filter((file) => !saved.has(file));
-  const plan = `Steward tests: ${files.length} files in ${shards.length} shards, the slowest projected at ${Math.round(projectedSeconds(shards, secondsOf))} s.`;
-  if (estimated.length === 0) return `${plan} Every file has a saved time.`;
+  if (estimated.length === 0) return `Steward shard ${shard}: ${files.length} files, each with a saved time.`;
   const names = estimated.slice(0, NAMED_IN_SUMMARY).join(', ');
   const rest = estimated.length > NAMED_IN_SUMMARY ? ` and ${estimated.length - NAMED_IN_SUMMARY} more` : '';
-  return `${plan} ${estimated.length} have no saved time and take an estimate: ${names}${rest}.`;
-}
-
-export function splitOutputs(selection, { saved, splitId, chrome, root = STEWARD_DIR }) {
-  if (!selection.trim()) return { outputs: { split: 'empty' }, summary: 'Steward tests: no test file is selected.' };
-  const files = selectedFiles(selection, root);
-  const secondsOf = secondsEstimator({ saved, chrome, root });
-  const mostlyKnown = files.filter((file) => saved.has(file)).length * 2 >= files.length;
-  const shards = planShards(files, secondsOf, mostlyKnown);
-  const include = shards.map((tests, index) => ({ shard: index + 1, count: tests.length, tests: tests.join(' ') }));
-  return {
-    outputs: { split: 'shards', split_id: splitId, shard_count: String(shards.length), shards: JSON.stringify(include) },
-    summary: describe(shards, files, saved, secondsOf),
-  };
+  return `Steward shard ${shard}: ${files.length} files. ${estimated.length} have no saved time and take an estimate: ${names}${rest}.`;
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const { STEWARD_TESTS, STEWARD_TIMES_FILE, GITHUB_RUN_ATTEMPT = '1', GITHUB_OUTPUT, GITHUB_STEP_SUMMARY } = process.env;
-  if (STEWARD_TESTS === undefined) throw new Error('STEWARD_TESTS is not set, so there is no selection to split.');
-  const { outputs, summary } = splitOutputs(STEWARD_TESTS, { saved: readSavedTimes(STEWARD_TIMES_FILE), splitId: GITHUB_RUN_ATTEMPT });
+  const [shard, count, folder] = process.argv.slice(2);
+  const { STEWARD_TESTS, STEWARD_TIMES_FILE, GITHUB_OUTPUT, GITHUB_STEP_SUMMARY } = process.env;
+  const saved = readSavedTimes(STEWARD_TIMES_FILE);
+  const selected = selectedFiles(STEWARD_TESTS);
+  const files = shardOf(selected, Number(shard), Number(count), secondsEstimator({ saved }));
+  writeList(folder, 'selected', selected);
+  const summary = describe(shard, files, saved);
   console.log(summary);
   if (GITHUB_STEP_SUMMARY) fs.appendFileSync(GITHUB_STEP_SUMMARY, `${summary}\n`);
-  const lines = Object.entries(outputs).map(([name, value]) => `${name}=${value}\n`).join('');
-  if (GITHUB_OUTPUT) fs.appendFileSync(GITHUB_OUTPUT, lines);
-  else process.stdout.write(lines);
+  const outputs = `tests=${files.join(' ')}\ncount=${files.length}\n`;
+  if (GITHUB_OUTPUT) fs.appendFileSync(GITHUB_OUTPUT, outputs);
+  else process.stdout.write(outputs);
 }

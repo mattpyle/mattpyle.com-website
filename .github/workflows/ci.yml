@@ -98,14 +98,16 @@ name: CI (tests & typecheck)
 # static rule in `scripts/select-steward-tests.mjs` names: the scorecard
 # archive, the fixtures README, the Dockerfile, `.dockerignore` and
 # `console.cmd`.
-# When a selection is empty no shard starts, and the split step's log says so.
+# When a selection is empty the test step is skipped and the job log says so.
 #
-# The split. `agents/steward/scripts/shard-tests.mjs` divides the selected files
-# between the shards by the times that `master` runs saved, once for a run, in the
-# `changes` job. It starts four shards, or fewer when fewer files are selected, and a
-# fifth or a sixth only when four are projected over 75 seconds and one more shard
-# saves over 5. Each shard records the files it ran, and "Steward tests & tsc" fails
-# when a selected file is in no record, or in two.
+# The split. Each shard divides the selected files by the times that `master` runs
+# saved, and takes its own share (`agents/steward/scripts/shard-tests.mjs`). The
+# `changes` job names one cache entry of times for the whole run, so every shard makes
+# the same split. Each shard records the files that were selected and the files its test
+# runner reports it ran. "Steward tests & tsc" compares those records, and fails when a
+# selected file ran in no shard, or in two. Both of those jobs are on the path that every
+# pull request waits for, so they run on bash alone: the first start of Node on a new
+# machine takes seconds.
 #
 # The content and data row. A post has no import to follow, so the script keeps
 # a named list, `SITE_READERS`: the tests that read the real `src/content/` or
@@ -118,9 +120,10 @@ name: CI (tests & typecheck)
 # Run the same selection locally: the header of the script and "The test suite" in
 # `agents/steward/CLAUDE.md`.
 #
-# The selection and the split run in the routing job, on Node alone, so it installs
-# nothing, and a pull request that does not reach Steward pays nothing for them. If the
-# selection script fails, the job warns and runs the full suite.
+# The routing job only writes `steward_tests=select` and
+# the changed files, so it installs nothing and a docs-only pull request pays
+# nothing for the selection. If the script fails, the job warns and runs the
+# full suite.
 #
 # A change to the routing scripts runs every suite, so a routing mistake is
 # caught by the suites it would have skipped.
@@ -175,12 +178,10 @@ jobs:
       consultant: ${{ steps.route.outputs.consultant }}
       benchmark: ${{ steps.route.outputs.benchmark }}
       tooling: ${{ steps.route.outputs.tooling }}
-      steward_selection: ${{ steps.select.outputs.tests }}
-      steward_label: ${{ steps.select.outputs.label }}
-      steward_split: ${{ steps.split.outputs.split }}
-      steward_split_id: ${{ steps.split.outputs.split_id }}
-      steward_shard_count: ${{ steps.split.outputs.shard_count }}
-      steward_shards: ${{ steps.split.outputs.shards }}
+      steward_times_key: ${{ steps.shards.outputs.times_key }}
+      steward_shards: ${{ steps.shards.outputs.shards }}
+      steward_shard_count: ${{ steps.shards.outputs.count }}
+      steward_split: ${{ steps.shards.outputs.split }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -192,76 +193,47 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: bash scripts/route-changes.sh "$EVENT_NAME" "$BASE_SHA"
 
-      # The steps from here to the end of the job choose and split the Steward tests. This
-      # job is a required check that every other job needs, so none of them may turn it red
-      # for a pull request that does not touch Steward: each one continues on error. A split
-      # that failed leaves `steward_split` blank, and "Steward tests & tsc" then fails.
-      - name: Setup Node for the split
-        id: node
-        if: steps.route.outputs.steward == 'true'
-        continue-on-error: true
-        uses: actions/setup-node@v7
-        with:
-          node-version: 24
-          package-manager-cache: false
-
-      # The times that the last `master` run saved. A pull request only reads them: GitHub
-      # keeps a cache entry that a pull request saves away from `master` and from other pull
-      # requests, and the save step runs on `master` alone. With no entry, each file's time
-      # is an estimate.
-      - name: Restore the Steward test times
+      # The newest times a `master` run saved: only the name of the entry, which every shard
+      # then restores. A pull request never saves an entry, and GitHub would keep one away
+      # from `master` and from other pull requests. This job is a required check, so the two
+      # steps continue on error: with no shard list, "Steward tests & tsc" fails instead.
+      - name: Find the Steward test times
+        id: times
         if: steps.route.outputs.steward == 'true'
         continue-on-error: true
         timeout-minutes: 1
         uses: actions/cache/restore@v6
         with:
           path: ~/.cache/steward/test-times
-          key: steward-test-times-${{ github.run_id }}-${{ github.run_attempt }}
+          key: steward-test-times-of-this-run
           restore-keys: steward-test-times-
+          lookup-only: true
 
-      # `steward_tests` from the step above is the full glob, the console glob, or
-      # `select`. For `select` this runs the selection script on the changed files; its
-      # reasons print above the answer. The output `tests` is then the glob, a
-      # space-separated list, or empty. A failure of the script
-      # runs the full suite: a selector that breaks must not skip tests.
-      - name: Select Steward tests
-        id: select
+      # The save writes the number of shards the full suite needs into the entry's name. With
+      # no entry, or a name that says something else, it is four. `split` is the attempt that
+      # made the list: it is in the name of each record, so a record from an older attempt of
+      # the whole run is never read. A shard that is run again alone gets these same outputs.
+      - name: List the Steward shards
+        id: shards
         if: steps.route.outputs.steward == 'true'
         continue-on-error: true
         env:
-          STEWARD_TESTS: ${{ steps.route.outputs.steward_tests }}
-          STEWARD_CHANGED: ${{ steps.route.outputs.steward_changed }}
+          TIMES_KEY: ${{ steps.times.outputs.cache-matched-key }}
         run: |
-          tests="$STEWARD_TESTS"
-          if [ "$STEWARD_TESTS" = select ]; then
-            if ! tests="$(printf '%s\n' "$STEWARD_CHANGED" | node scripts/select-steward-tests.mjs)"; then
-              echo "::warning::select-steward-tests.mjs failed; running the full Steward suite"
-              tests='tests/**/*.test.ts'
-            fi
-          fi
-          if [ -z "$tests" ]; then
-            label='none, typecheck only'
-          elif [[ "$tests" == *'*'* ]]; then
-            label="$tests"
-          else
-            label="$(wc -w <<< "$tests" | tr -d ' ') selected files"
-          fi
-          echo "tests=$tests" >> "$GITHUB_OUTPUT"
-          echo "label=$label" >> "$GITHUB_OUTPUT"
-          echo "Steward tests: $label"
-
-      # A shard that is run again on its own reads this job's outputs, so it gets the same
-      # files. `split_id` is the attempt that made the split. It is in the name of each
-      # shard's record, so a record from an older split is never counted.
-      - name: Split the Steward tests
-        id: split
-        if: steps.select.outcome == 'success' && steps.node.outcome == 'success'
-        continue-on-error: true
-        timeout-minutes: 1
-        env:
-          STEWARD_CHROME_TESTS: ${{ steps.route.outputs.browser == 'true' && '1' || '' }}
-          STEWARD_TESTS: ${{ steps.select.outputs.tests }}
-        run: STEWARD_TIMES_FILE="$HOME/.cache/steward/test-times/times.json" node agents/steward/scripts/shard-tests.mjs
+          count=4
+          if [[ "$TIMES_KEY" =~ ^steward-test-times-([456])-[0-9]+-[0-9]+$ ]]; then count="${BASH_REMATCH[1]}"; fi
+          case "$count" in
+            4) shards='[1,2,3,4]' ;;
+            5) shards='[1,2,3,4,5]' ;;
+            6) shards='[1,2,3,4,5,6]' ;;
+          esac
+          {
+            echo "times_key=$TIMES_KEY"
+            echo "count=$count"
+            echo "shards=$shards"
+            echo "split=$GITHUB_RUN_ATTEMPT"
+          } >> "$GITHUB_OUTPUT"
+          echo "Steward shards: $count, times: ${TIMES_KEY:-none saved, so every file takes an estimate}"
 
   site:
     name: Site tests & astro check
@@ -385,13 +357,13 @@ jobs:
   steward-tests:
     name: Steward test shard (${{ matrix.shard }}/${{ strategy.job-total }})
     needs: changes
-    if: needs.changes.outputs.steward == 'true' && needs.changes.outputs.steward_split == 'shards'
+    if: needs.changes.outputs.steward == 'true' && needs.changes.outputs.steward_shards != ''
     runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ fromJSON(needs.changes.outputs.steward_shards) }}
+        shard: ${{ fromJSON(needs.changes.outputs.steward_shards) }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -405,6 +377,56 @@ jobs:
       - name: Install dependencies
         uses: ./.github/actions/install
 
+      # `steward_tests` from the routing job is the full glob, the console glob, or
+      # `select`. For `select` this runs the selection script on the changed files; its
+      # reasons print above the answer. The output `tests` is then the glob, a
+      # space-separated list, or empty. A failure of the script
+      # runs the full suite: a selector that breaks must not skip tests.
+      - name: Select Steward tests
+        id: select
+        env:
+          STEWARD_TESTS: ${{ needs.changes.outputs.steward_tests }}
+          STEWARD_CHANGED: ${{ needs.changes.outputs.steward_changed }}
+        run: |
+          tests="$STEWARD_TESTS"
+          if [ "$STEWARD_TESTS" = select ]; then
+            if ! tests="$(printf '%s\n' "$STEWARD_CHANGED" | node scripts/select-steward-tests.mjs)"; then
+              echo "::warning::select-steward-tests.mjs failed; running the full Steward suite"
+              tests='tests/**/*.test.ts'
+            fi
+          fi
+          if [ -z "$tests" ]; then
+            label='none, typecheck only'
+          elif [[ "$tests" == *'*'* ]]; then
+            label="$tests"
+          else
+            label="$(wc -w <<< "$tests" | tr -d ' ') selected files"
+          fi
+          echo "tests=$tests" >> "$GITHUB_OUTPUT"
+          echo "label=$label" >> "$GITHUB_OUTPUT"
+          echo "Steward tests: $label"
+
+      # The exact entry the routing job named. If it has gone, this shard fails: a split by
+      # other times than the other shards use would lose files.
+      - name: Restore the Steward test times
+        if: needs.changes.outputs.steward_times_key != ''
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/.cache/steward/test-times
+          key: ${{ needs.changes.outputs.steward_times_key }}
+          fail-on-cache-miss: true
+
+      - name: Take this shard's share
+        id: shard
+        env:
+          STEWARD_CHROME_TESTS: ${{ needs.changes.outputs.browser == 'true' && '1' || '' }}
+          STEWARD_TESTS: ${{ steps.select.outputs.tests }}
+          SHARD: ${{ matrix.shard }}
+          SHARDS: ${{ needs.changes.outputs.steward_shard_count }}
+        run: |
+          export STEWARD_TIMES_FILE="$HOME/.cache/steward/test-times/times.json"
+          node agents/steward/scripts/shard-tests.mjs "$SHARD" "$SHARDS" "$RUNNER_TEMP/record"
+
       # The workflow suites start a time-skipping Temporal server, whose binary
       # is NOT bundled in @temporalio/testing — it is downloaded on first use.
       # Left at the SDK default (system temp, 1-day TTL) that download happens on
@@ -412,6 +434,7 @@ jobs:
       # `tests/helpers/test-env.ts` pins the cache here so this step can restore
       # it; the key carries the lockfile hash so an SDK bump re-downloads.
       - name: Restore Temporal test server binary
+        if: steps.shard.outputs.tests != ''
         uses: actions/cache@v6
         with:
           path: ~/.cache/steward/temporal-test-server
@@ -422,44 +445,58 @@ jobs:
       # cache key that already exists is never saved again, so sharing the test
       # server's entry would never store this binary.
       - name: Restore Temporal dev server binary
+        if: steps.shard.outputs.tests != ''
         uses: actions/cache@v6
         with:
           path: ~/.cache/steward/temporal-dev-server
           key: temporal-dev-server-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
 
       - name: Fetch the Temporal servers before any test is timed
+        if: steps.shard.outputs.tests != ''
         working-directory: agents/steward
         run: node --import tsx tests/helpers/warm-test-servers.ts
 
       # `browser` from the routing job: `1` turns on the thirteen real-Chrome tests,
       # on the runner's preinstalled Chrome;
       # empty leaves them skipped. The header table says which changes set it.
-      - name: Run Steward tests (${{ matrix.count }} files, from ${{ needs.changes.outputs.steward_label }})
+      - name: Run Steward tests (${{ steps.shard.outputs.count }} files, from ${{ steps.select.outputs.label }})
+        if: steps.shard.outputs.tests != ''
         working-directory: agents/steward
         env:
           STEWARD_CHROME_TESTS: ${{ needs.changes.outputs.browser == 'true' && '1' || '' }}
-          STEWARD_TESTS: ${{ matrix.tests }}
+          STEWARD_TESTS: ${{ steps.shard.outputs.tests }}
           SHARD: ${{ matrix.shard }}
         run: |
           read -ra tests <<< "$STEWARD_TESTS"
           echo "Steward tests (${#tests[@]}): $STEWARD_TESTS"
-          node scripts/run-tests.mjs --times="$RUNNER_TEMP/shard-$SHARD.jsonl" "${tests[@]}"
+          node scripts/run-tests.mjs --times="$RUNNER_TEMP/record/shard-$SHARD.jsonl" "${tests[@]}"
 
       - name: Hold each test to its time budget
+        if: steps.shard.outputs.tests != ''
         working-directory: agents/steward
         env:
           STEWARD_CHROME_TESTS: ${{ needs.changes.outputs.browser == 'true' && '1' || '' }}
           SHARD: ${{ matrix.shard }}
-        run: node scripts/check-test-budget.mjs "$RUNNER_TEMP/shard-$SHARD.jsonl"
+        run: node scripts/check-test-budget.mjs "$RUNNER_TEMP/record/shard-$SHARD.jsonl"
 
-      - name: Keep the test times
-        if: ${{ !cancelled() }}
+      - name: Record the files that ran
+        if: ${{ !cancelled() && steps.shard.outcome == 'success' }}
+        env:
+          SHARD: ${{ matrix.shard }}
+        run: node agents/steward/scripts/shard-record.mjs "$RUNNER_TEMP/record" "$SHARD"
+
+      - name: Keep the record and the test times
+        if: ${{ !cancelled() && steps.shard.outcome == 'success' }}
         uses: actions/upload-artifact@v7
         with:
-          name: steward-test-times-${{ needs.changes.outputs.steward_split_id }}-${{ matrix.shard }}
-          path: ${{ runner.temp }}/shard-${{ matrix.shard }}.jsonl
-          if-no-files-found: ignore
+          name: steward-test-times-${{ needs.changes.outputs.steward_split }}-${{ matrix.shard }}
+          path: ${{ runner.temp }}/record
+          if-no-files-found: error
           overwrite: true
+
+      - name: This shard has no test to run
+        if: steps.shard.outputs.tests == ''
+        run: echo "No selected Steward test falls in this shard."
 
   steward:
     name: Steward tests & tsc
@@ -474,77 +511,99 @@ jobs:
           WANTED: ${{ needs.changes.outputs.steward }}
           TYPECHECK: ${{ needs.steward-typecheck.result }}
           TESTS: ${{ needs.steward-tests.result }}
-          SPLIT: ${{ needs.changes.outputs.steward_split }}
         run: |
-          echo "changes: $CHANGES, typecheck: $TYPECHECK, tests: $TESTS, split: $SPLIT"
-          typecheck=skipped
-          tests=skipped
-          if [ "$WANTED" = true ]; then
-            typecheck=success
-            case "$SPLIT" in
-              shards) tests=success ;;
-              empty) ;;
-              *)
-                echo "::error::The Steward tests were not split, so none ran. Read the split steps in the job 'Route by changed paths'."
-                exit 1
-                ;;
-            esac
-          fi
-          [ "$CHANGES" = success ] && [ "$TYPECHECK" = "$typecheck" ] && [ "$TESTS" = "$tests" ]
+          echo "changes: $CHANGES, typecheck: $TYPECHECK, tests: $TESTS"
+          expected=skipped
+          [ "$WANTED" = true ] && expected=success
+          [ "$CHANGES" = success ] && [ "$TYPECHECK" = "$expected" ] && [ "$TESTS" = "$expected" ]
 
-      # The shards' own records of the files they ran, compared with the selection, which is
-      # worked out again here from this checkout. No install: the scripts import only `node:`.
-      - name: Checkout Steward
-        if: needs.changes.outputs.steward_split == 'shards'
-        uses: actions/checkout@v7
+      - name: Download each shard's record
+        if: needs.changes.outputs.steward == 'true'
+        uses: actions/download-artifact@v8
         with:
-          sparse-checkout: agents/steward
+          pattern: steward-test-times-${{ needs.changes.outputs.steward_split }}-*
+          path: ${{ runner.temp }}/records
+
+      # Each list starts with a line that names it and counts its files, so an empty list is
+      # not a missing one, and a list that was cut short is seen.
+      - name: Fail when a selected test file ran in no shard, or in two
+        if: needs.changes.outputs.steward == 'true'
+        env:
+          LC_ALL: C
+          SPLIT: ${{ needs.changes.outputs.steward_split }}
+          SHARDS: ${{ needs.changes.outputs.steward_shard_count }}
+          RECORDS: ${{ runner.temp }}/records
+        run: |
+          failed=0
+          problem() { echo "::error::$1"; failed=1; }
+          [[ "$SHARDS" =~ ^[456]$ ]] || { problem "The number of shards is '$SHARDS'."; exit 1; }
+          cd "$RECORDS" || { problem 'No shard left a record.'; exit 1; }
+          for ((shard = 1; shard <= SHARDS; shard++)); do
+            for list in selected ran; do
+              file="steward-test-times-$SPLIT-$shard/$list.txt"
+              if [ ! -f "$file" ]; then
+                problem "Shard $shard of $SHARDS left no list of the files that $list."
+              elif [ "$(head -n 1 "$file")" != "$list $(tail -n +2 "$file" | grep -c '')" ]; then
+                problem "Shard $shard of $SHARDS left a broken list of the files that $list."
+              else
+                tail -n +2 "$file" > "$list-$shard"
+              fi
+            done
+          done
+          [ "$failed" = 0 ] || exit 1
+          for ((shard = 2; shard <= SHARDS; shard++)); do
+            cmp -s selected-1 "selected-$shard" || problem "Shards 1 and $shard were given different selections."
+          done
+          cat ran-* | sort > all-ran
+          uniq all-ran > ran-once
+          while IFS= read -r file; do problem "$file was selected and ran in no shard."; done < <(comm -23 selected-1 ran-once)
+          while IFS= read -r file; do problem "$file ran more than once."; done < <(uniq -d all-ran)
+          while IFS= read -r file; do problem "$file ran and was not selected."; done < <(comm -13 selected-1 ran-once)
+          echo "$(grep -c '' selected-1 || true) selected test files compared with the $(grep -c '' all-ran || true) that $SHARDS shards ran."
+          exit "$failed"
+
+  # Its own job, so that no pull request and no check waits for it. Only a green `master` run
+  # saves times. The newest entry is read again here, so a run that finished in the meantime
+  # keeps its times.
+  steward-times:
+    name: Save the Steward test times
+    needs: [changes, steward]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/master' && needs.changes.outputs.steward == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
 
       - name: Setup Node
-        if: needs.changes.outputs.steward_split == 'shards'
         uses: actions/setup-node@v7
         with:
           node-version: 24
           package-manager-cache: false
 
-      - name: Download each shard's record
-        if: needs.changes.outputs.steward_split == 'shards'
+      - name: Download each shard's times
         uses: actions/download-artifact@v8
         with:
-          pattern: steward-test-times-${{ needs.changes.outputs.steward_split_id }}-*
+          pattern: steward-test-times-${{ needs.changes.outputs.steward_split }}-*
           path: ${{ runner.temp }}/records
 
-      - name: Fail when a selected test file ran in no shard, or in two
-        if: needs.changes.outputs.steward_split == 'shards'
-        env:
-          STEWARD_TESTS: ${{ needs.changes.outputs.steward_selection }}
-          SHARD_COUNT: ${{ needs.changes.outputs.steward_shard_count }}
-        run: node agents/steward/scripts/check-shard-coverage.mjs "$RUNNER_TEMP/records" "$SHARD_COUNT"
-
-      # Only a green `master` run saves times. The newest entry is read again here, so a run
-      # that finished in the meantime keeps its times. A failure here costs one sample.
       - name: Restore the saved test times
-        if: github.ref == 'refs/heads/master' && needs.changes.outputs.steward_split == 'shards'
-        continue-on-error: true
         uses: actions/cache/restore@v6
         with:
           path: ~/.cache/steward/test-times
-          key: steward-test-times-${{ github.run_id }}-${{ github.run_attempt }}
+          key: steward-test-times-of-this-run
           restore-keys: steward-test-times-
 
       - name: Add this run's test times
-        id: times
-        if: github.ref == 'refs/heads/master' && needs.changes.outputs.steward_split == 'shards'
-        continue-on-error: true
+        id: add
         run: node agents/steward/scripts/save-test-times.mjs "$RUNNER_TEMP/records" "$HOME/.cache/steward/test-times/times.json"
 
       - name: Save the test times
-        if: github.ref == 'refs/heads/master' && steps.times.outcome == 'success'
-        continue-on-error: true
+        if: steps.add.outputs.shards != ''
         uses: actions/cache/save@v6
         with:
           path: ~/.cache/steward/test-times
-          key: steward-test-times-${{ github.run_id }}-${{ github.run_attempt }}
+          key: steward-test-times-${{ steps.add.outputs.shards }}-${{ github.run_id }}-${{ github.run_attempt }}
 
   consultant:
     name: Audit consultant tests & tsc

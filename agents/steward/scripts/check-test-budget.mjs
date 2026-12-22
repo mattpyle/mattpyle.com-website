@@ -4,19 +4,10 @@ import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { RUNNER } from './run-tests.mjs';
+import { readTimes, wholeFiles } from './shard-record.mjs';
 import { BUDGET_FILE, STEWARD_DIR } from './test-seconds.mjs';
 
 export const rerunArguments = (file, timesFile) => [RUNNER, `--times=${timesFile}`, file];
-
-export function readTimes(file) {
-  return fs
-    .readFileSync(file, 'utf8')
-    .split('\n')
-    .filter(Boolean)
-    .map((line) => JSON.parse(line));
-}
-
-export const wholeFiles = (times) => times.filter((time) => time.name === undefined);
 
 export function limitFor(budget, file, name) {
   const [usual, measured] = name === undefined ? [budget.fileSeconds, budget.slowFiles[file]] : [budget.budgetSeconds, budget.slow[file]?.[name]];
