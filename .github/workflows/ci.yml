@@ -200,7 +200,10 @@ jobs:
         id: node
         if: steps.route.outputs.steward == 'true'
         continue-on-error: true
-        uses: ./.github/actions/node-24
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          package-manager-cache: false
 
       # The times that the last `master` run saved. A pull request only reads them: GitHub
       # keeps a cache entry that a pull request saves away from `master` and from other pull
@@ -495,13 +498,14 @@ jobs:
         if: needs.changes.outputs.steward_split == 'shards'
         uses: actions/checkout@v7
         with:
-          sparse-checkout: |
-            agents/steward
-            .github/actions
+          sparse-checkout: agents/steward
 
       - name: Setup Node
         if: needs.changes.outputs.steward_split == 'shards'
-        uses: ./.github/actions/node-24
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          package-manager-cache: false
 
       - name: Download each shard's record
         if: needs.changes.outputs.steward_split == 'shards'
