@@ -8,7 +8,7 @@ import {
   WEB_UI,
 } from '../config.js';
 import { readFinding, writeFindingReturned } from '../activities/findings.js';
-import { FixRefused, requestFix, type FixRequested } from './finding-fix.js';
+import { requestFix, type FixRequested } from './finding-fix.js';
 import { ResumeRefused, parkedElsewhereLine, parkedRun, requestResume, resumedLine } from './finding-resume.js';
 import { LIFECYCLE_CANCEL_WAIT_MS, VerifyRefused, buildVerifyInput, cancelLifecycleRun, verifyFindingPaths, type LifecycleRunClosed } from './finding-verify.js';
 import { gh } from './github.js';
@@ -177,5 +177,3 @@ export async function launchVerify(
     nextStep: 'Production is being measured. The finding is written resolved or reopened when the run ends: refresh to see it.',
   };
 }
-
-export { FixRefused, VerifyRefused };

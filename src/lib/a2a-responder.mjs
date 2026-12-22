@@ -38,7 +38,6 @@ export const LEGACY_METHODS = Object.freeze(['message/send']);
 export { A2A_METHODS };
 
 export { CANCEL_TASK_METHOD, ERROR_CODES, GET_TASK_METHOD, LEGACY_CANCEL_TASK_METHODS, LEGACY_GET_TASK_METHODS };
-export { SSE_HEADERS, sseBody } from './a2a-sse.mjs';
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 

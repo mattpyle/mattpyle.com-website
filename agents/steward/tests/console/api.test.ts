@@ -4,7 +4,7 @@ import crypto from 'node:crypto';
 import { consoleRequest } from '../helpers/console-request.js';
 import { CONSOLE_RESTART_STUBS } from '../helpers/console-options.js';
 import { startConsoleServer, type ConsoleServer } from '../../src/console/server.js';
-import { createFindingsLoader, driftFor, type ConsoleClient, type FindingRunView } from '../../src/console/findings-model.js';
+import { assessRow, createFindingsLoader, type ConsoleClient, type FindingRunView } from '../../src/console/findings-model.js';
 import { renderFindingBody } from '../../src/console/finding-markdown.js';
 import { buildEvents } from '../../src/console/finding-events.js';
 import { buildFindingVerdict, FindingVerdictError, type FindingVerdictRequest } from '../../src/lib/finding-verdict.js';
@@ -222,10 +222,10 @@ test('drift: temporal-io stops at the verdict, an approved opportunity with no r
   assert.equal(row(data, MP, 'ux-proposed--about').drift[0], 'proposed with no open run');
 });
 
-test('driftFor without a context keeps the old answer', () => {
+test('a row with no context reports its drift', () => {
   const run: FindingRunView = { open: false, since: null, step: null, queried: false, queryError: null, prUrl: null, issueUrl: null, previewResult: null, lastFixError: null, slotLine: null };
-  assert.deepEqual(driftFor('approved', 'approved', run), ['approved with no open run']);
-  assert.deepEqual(driftFor('fixing', 'fixing', run, { stopAfter: 'verdict' }), ['fixing with no open run']);
+  assert.deepEqual(assessRow('approved', 'approved', run).drift, ['approved with no open run']);
+  assert.deepEqual(assessRow('fixing', 'fixing', run, { stopAfter: 'verdict' }).drift, ['fixing with no open run']);
 });
 
 test('POST /api/verdict answers JSON for a JSON body, under the guards', async () => {

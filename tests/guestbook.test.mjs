@@ -16,7 +16,7 @@ import {
   readStoredEntries,
   toLocalIsoDate,
 } from '../src/lib/guestbook.mjs';
-import { WEB_RING, ringMembers } from '../src/lib/web-ring.mjs';
+import { WEB_RING } from '../src/lib/web-ring.mjs';
 import { NOTE_MAX, WEBMASTER_NOTES_STORAGE_KEY, clampNote, fileNote, readNotes } from '../src/lib/webmaster-notes.mjs';
 import { VISITS_STORAGE_KEY, formatVisits, readVisits, recordVisit } from '../src/lib/visit-counter.mjs';
 
@@ -171,8 +171,7 @@ test('a written entry\'s iso and its displayed date are the same day', () => {
 
 test('the ring ships with a real member and labelled open slots', () => {
   assert.ok(WEB_RING.length >= 2);
-  assert.equal(ringMembers().length, WEB_RING.filter((m) => m.status === 'member').length);
-  assert.ok(ringMembers().length >= 1, 'a ring with no members is not a ring');
+  assert.ok(WEB_RING.some((member) => member.status === 'member'), 'a ring with no members is not a ring');
 
   for (const member of WEB_RING) {
     assert.ok(['member', 'open'].includes(member.status));

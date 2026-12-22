@@ -13,7 +13,6 @@ export function guardedInstall(deps: {
 }): Promise<{ ok: true } | { ok: false; message: string }>;
 export const OP_REFERENCE_PREFIX: 'op://';
 export function referenceEntries(text: string): { key: string; value: string }[];
-export function envFileHasReference(text: string): boolean;
 export function opMissingMessage(): string;
 export function launchPlan(input: {
   envFileText: string | null;

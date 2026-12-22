@@ -203,11 +203,6 @@ export async function fastForwardBranch(
   }
 }
 
-export function isAlreadyExists(err: unknown): boolean {
-  if (!(err instanceof ApplicationFailure) || err.type !== 'UnprocessableRequest') return false;
-  return /already exists|sha.*wasn't supplied|does not match/i.test(err.message);
-}
-
 export interface OpenPrInput {
   branch: string;
   base: string;

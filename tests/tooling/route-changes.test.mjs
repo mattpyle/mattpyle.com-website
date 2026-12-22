@@ -1,8 +1,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { parse } from 'yaml';
@@ -103,28 +102,13 @@ test('a page-only change, content or documentation skips the tooling suite and s
 const ignoreScript = fileURLToPath(new URL('../../scripts/vercel-ignore.sh', import.meta.url));
 
 function branchWithMasterMergedIn(branchFile) {
-  const dir = mkdtempSync(join(tmpdir(), 'route-merge-'));
-  const git = (...args) =>
-    execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', ...args], {
-      cwd: dir,
-      encoding: 'utf8',
-      stdio: ['ignore', 'pipe', 'ignore'],
-    }).trim();
-  const commit = (file, message) => {
-    mkdirSync(dirname(join(dir, file)), { recursive: true });
-    writeFileSync(join(dir, file), `${message}\n`);
-    git('add', '-A');
-    git('commit', '-q', '-m', message);
-  };
-  git('init', '-q', '-b', 'master');
-  git('commit', '-q', '--allow-empty', '-m', 'base');
+  const { dir, git, commit } = pushRepo();
   git('checkout', '-q', '-b', 'branch');
   commit(branchFile, 'the branch change');
   git('checkout', '-q', 'master');
   commit('agents/steward/src/lib/a-steward-file.ts', 'a steward change on master');
   git('checkout', '-q', 'branch');
   git('merge', '-q', '--no-edit', 'master');
-  git('remote', 'add', 'origin', dir);
   mkdirSync(join(dir, 'scripts'), { recursive: true });
   for (const name of ['route-changes.sh', 'vercel-ignore.sh']) {
     writeFileSync(join(dir, 'scripts', name), readFileSync(fileURLToPath(new URL(`../../scripts/${name}`, import.meta.url))));

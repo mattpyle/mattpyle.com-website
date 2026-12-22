@@ -44,10 +44,6 @@ export const WEB_RING = Object.freeze(
   ].map((member) => Object.freeze(member))
 );
 
-export function ringMembers() {
-  return WEB_RING.filter((member) => member.status === 'member');
-}
-
 /**
  * @param {number} index
  * @param {number} length

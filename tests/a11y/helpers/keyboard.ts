@@ -102,16 +102,6 @@ export async function readActive(page: Page): Promise<Stop> {
   return page.evaluate(READ_ACTIVE);
 }
 
-export async function walk(page: Page, count: number, back = false): Promise<Stop[]> {
-  const key = back ? 'Shift+Tab' : 'Tab';
-  const stops: Stop[] = [];
-  for (let i = 0; i < count; i++) {
-    await page.keyboard.press(key);
-    stops.push(await readActive(page));
-  }
-  return stops;
-}
-
 export function formatStops(stops: Stop[]): string {
   return stops.map((s, i) => `  ${i}: idx=${s.idx} ${s.label}`).join('\n');
 }

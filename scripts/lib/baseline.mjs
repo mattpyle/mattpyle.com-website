@@ -77,16 +77,6 @@ export function readCurrent(dir) {
 }
 
 /**
- * @param {string} dir
- */
-export function currentBuild(dir) {
-  const current = readCurrent(dir);
-  if (!current) return null;
-  const folder = buildFolder(dir, current.commit);
-  return existsSync(folder) ? { ...current, folder } : null;
-}
-
-/**
  * @param {string} file
  * @param {unknown} value
  */

@@ -126,10 +126,6 @@ export function referenceEntries(text) {
   return entries;
 }
 
-export function envFileHasReference(text) {
-  return referenceEntries(text).length > 0;
-}
-
 export function opMissingMessage() {
   return (
     'agents/steward/.env holds op:// references, but the 1Password CLI (`op`) is not on PATH. ' +

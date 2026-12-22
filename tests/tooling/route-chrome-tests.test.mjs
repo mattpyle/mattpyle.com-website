@@ -1,10 +1,13 @@
 import assert from 'node:assert/strict';
-import { globSync, readFileSync, writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { globSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { basename, join, relative } from 'node:path';
-import { test } from 'node:test';
+import { after, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
 import { parse } from 'yaml';
+import { findBash } from '../helpers/bash.mjs';
 import { resolveRelative } from '../helpers/import-graph.mjs';
 import { pushRepo, route, routeIn } from '../helpers/route-changes.mjs';
 
@@ -14,16 +17,7 @@ const FULL = 'tests/**/*.test.ts';
 const slashed = (file) => file.replaceAll('\\', '/');
 
 /** @param {string[]} files */
-function browserOfEach(files) {
-  const { dir, git, commit } = pushRepo();
-  return new Map(
-    files.map((file) => {
-      const before = git('rev-parse', 'HEAD');
-      commit(file, 'changed');
-      return [file, routeIn(dir, ['pull_request', before]).browser];
-    }),
-  );
-}
+const browserOfEach = (files) => new Map(files.map((file) => [file, route(file).browser]));
 
 function chromeTests() {
   const cwd = join(repo, 'agents/steward');
@@ -100,19 +94,37 @@ function browserFor(before, after) {
   return out.browser;
 }
 
-test('a lockfile change turns Chrome on for a browser package, or one it depends on at any path, and for no other', () => {
+const scratch = mkdtempSync(join(tmpdir(), 'browser-packages-'));
+after(() => rmSync(scratch, { recursive: true, force: true }));
+const [, BROWSER_PACKAGES] = /^browser_packages='([^']+)'$/m.exec(readFileSync(join(repo, 'scripts/route-changes.sh'), 'utf8')) ?? [];
+
+function browserPackagesChanged(before, after) {
+  writeFileSync(join(scratch, 'before.json'), before);
+  writeFileSync(join(scratch, 'after.json'), after);
+  const script = slashed(join(repo, 'scripts/browser-packages-changed.awk'));
+  const answer = execFileSync(findBash(), ['-c', 'awk -v roots="$0" -f "$1" before.json after.json', BROWSER_PACKAGES, script], { cwd: scratch, encoding: 'utf8' });
+  return answer.trim() !== 'unchanged';
+}
+
+test('a lockfile change turns Chrome on for a browser package and not for another package', () => {
   const before = lockfile(BROWSER_LOCK);
-  for (const name of ['node_modules/lighthouse', 'node_modules/@axe-core/cli', 'node_modules/puppeteer-core', 'node_modules/ws', 'node_modules/other/node_modules/ws']) {
-    assert.equal(browserFor(before, lockfile(bumped(name))), 'true', name);
-  }
+  assert.equal(browserFor(before, lockfile(bumped('node_modules/lighthouse'))), 'true');
   assert.equal(browserFor(before, lockfile(bumped('node_modules/other'))), 'false');
-  assert.equal(browserFor(before, lockfile({ ...BROWSER_LOCK, 'node_modules/new': { version: '1.0.0' } })), 'false');
 });
 
-test('a dependency that only the old or only the new lockfile holds turns Chrome on', () => {
+test('a browser package, or one it depends on at any path, counts as changed, and no other does', () => {
+  const before = lockfile(BROWSER_LOCK);
+  for (const name of ['node_modules/lighthouse', 'node_modules/@axe-core/cli', 'node_modules/puppeteer-core', 'node_modules/ws', 'node_modules/other/node_modules/ws']) {
+    assert.equal(browserPackagesChanged(before, lockfile(bumped(name))), true, name);
+  }
+  assert.equal(browserPackagesChanged(before, lockfile(bumped('node_modules/other'))), false);
+  assert.equal(browserPackagesChanged(before, lockfile({ ...BROWSER_LOCK, 'node_modules/new': { version: '1.0.0' } })), false);
+});
+
+test('a dependency that only the old or only the new lockfile holds counts as changed', () => {
   const extra = { ...BROWSER_LOCK, 'node_modules/chromedriver': { version: '1.0.0', dependencies: { tar: '1' } }, 'node_modules/tar': { version: '1.0.0' } };
-  assert.equal(browserFor(lockfile(BROWSER_LOCK), lockfile(extra)), 'true');
-  assert.equal(browserFor(lockfile(extra), lockfile(BROWSER_LOCK)), 'true');
+  assert.equal(browserPackagesChanged(lockfile(BROWSER_LOCK), lockfile(extra)), true);
+  assert.equal(browserPackagesChanged(lockfile(extra), lockfile(BROWSER_LOCK)), true);
 });
 
 test('a lockfile that cannot be compared turns Chrome on', () => {
@@ -143,8 +155,8 @@ test('the real lockfile holds every browser package, and only a change to one of
     lock.packages[name].version = '0.0.0-changed';
     return `${JSON.stringify(lock, null, 2)}\n`;
   };
-  assert.equal(browserFor(text, change('node_modules/astro')), 'false');
-  assert.equal(browserFor(text, change('node_modules/puppeteer-core')), 'true');
+  assert.equal(browserPackagesChanged(text, change('node_modules/astro')), false);
+  assert.equal(browserPackagesChanged(text, change('node_modules/puppeteer-core')), true);
 });
 
 test('the Steward steps of ci.yml that need the Chrome flag take it from the browser output', () => {

@@ -36,12 +36,6 @@ export function findingWorkflowId(site: string, key: string): string {
   return `finding/${site}/${key}`;
 }
 
-export function parseFindingWorkflowId(id: string): { site: string; key: string } | undefined {
-  const match = /^finding\/([^/]+)\/([^/]+)$/.exec(id);
-  if (!match || !isFindingSlug(match[1]) || !isFindingSlug(match[2])) return undefined;
-  return { site: match[1], key: match[2] };
-}
-
 export function findingsDir(site: string): string {
   return `sites/${site}/findings`;
 }
