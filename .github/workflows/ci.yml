@@ -445,6 +445,12 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
 
+      # In the background and before the set-up, so that it costs the job no time. The
+      # first Chrome start on a new machine took 3 to 20 seconds without it.
+      - name: Read Chrome into the disk cache, in the background
+        if: needs.changes.outputs.browser == 'true'
+        run: bash scripts/warm-chrome.sh start
+
       - name: Setup Node
         uses: actions/setup-node@v7
         with:
@@ -532,6 +538,10 @@ jobs:
         if: steps.shard.outputs.tests != ''
         working-directory: agents/steward
         run: node --import tsx tests/helpers/warm-test-servers.ts
+
+      - name: Report whether Chrome is in the disk cache
+        if: needs.changes.outputs.browser == 'true'
+        run: bash scripts/warm-chrome.sh report
 
       # `browser` from the routing job: `1` turns on the thirteen real-Chrome tests,
       # on the runner's preinstalled Chrome;
