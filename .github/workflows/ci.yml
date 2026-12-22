@@ -31,6 +31,10 @@ name: CI (tests & typecheck)
 #     agents/steward/src/)                              yes      no    no       yes
 #   agents/steward/src/lib/agent-audit/**, and
 #     agents/steward/package.json                        yes      yes   yes      yes
+#   save-test-times.mjs, shard-record.mjs,
+#     shard-tests.mjs and test-seconds.mjs in
+#     agents/steward/scripts/ (the accessibility
+#     guard splits its specs with them)                 yes      yes   no       yes
 #   agents/steward/src/lib/audit-engine.ts,
 #     agents/steward/src/lib/chrome-probe.ts,
 #     agents/steward/src/lib/axe-chrome.ts,
@@ -524,27 +528,34 @@ jobs:
           pattern: steward-test-times-${{ needs.changes.outputs.steward_split }}-*
           path: ${{ runner.temp }}/records
 
-      # Each list starts with a line that names it and counts its files, so an empty list is
-      # not a missing one, and a list that was cut short is seen.
+      # Each list starts with a line that names it and counts its entries, so an empty list is
+      # not a missing one, and a list that was cut short is seen. `guard-summary` in `a11y.yml`
+      # runs the same text with other words in `env`: `tests/tooling/guard-split.test.mjs` holds
+      # the two equal. A shared script would need a checkout, and every pull request waits here.
       - name: Fail when a selected test file ran in no shard, or in two
         if: needs.changes.outputs.steward == 'true'
         env:
           LC_ALL: C
+          PREFIX: steward-test-times
+          ALLOWED: '[456]'
+          PART: shard
+          PARTS: shards
+          TESTS: test files
           SPLIT: ${{ needs.changes.outputs.steward_split }}
           SHARDS: ${{ needs.changes.outputs.steward_shard_count }}
           RECORDS: ${{ runner.temp }}/records
         run: |
           failed=0
           problem() { echo "::error::$1"; failed=1; }
-          [[ "$SHARDS" =~ ^[456]$ ]] || { problem "The number of shards is '$SHARDS'."; exit 1; }
-          cd "$RECORDS" || { problem 'No shard left a record.'; exit 1; }
+          [[ "$SHARDS" =~ ^$ALLOWED$ ]] || { problem "The number of $PARTS is '$SHARDS'."; exit 1; }
+          cd "$RECORDS" || { problem "No $PART left a record."; exit 1; }
           for ((shard = 1; shard <= SHARDS; shard++)); do
             for list in selected ran; do
-              file="steward-test-times-$SPLIT-$shard/$list.txt"
+              file="$PREFIX-$SPLIT-$shard/$list.txt"
               if [ ! -f "$file" ]; then
-                problem "Shard $shard of $SHARDS left no list of the files that $list."
+                problem "${PART^} $shard of $SHARDS left no list of the ${TESTS##* } that $list."
               elif [ "$(head -n 1 "$file")" != "$list $(tail -n +2 "$file" | grep -c '')" ]; then
-                problem "Shard $shard of $SHARDS left a broken list of the files that $list."
+                problem "${PART^} $shard of $SHARDS left a broken list of the ${TESTS##* } that $list."
               else
                 tail -n +2 "$file" > "$list-$shard"
               fi
@@ -552,14 +563,14 @@ jobs:
           done
           [ "$failed" = 0 ] || exit 1
           for ((shard = 2; shard <= SHARDS; shard++)); do
-            cmp -s selected-1 "selected-$shard" || problem "Shards 1 and $shard were given different selections."
+            cmp -s selected-1 "selected-$shard" || problem "${PARTS^} 1 and $shard were given different selections."
           done
           cat ran-* | sort > all-ran
           uniq all-ran > ran-once
-          while IFS= read -r file; do problem "$file was selected and ran in no shard."; done < <(comm -23 selected-1 ran-once)
-          while IFS= read -r file; do problem "$file ran more than once."; done < <(uniq -d all-ran)
-          while IFS= read -r file; do problem "$file ran and was not selected."; done < <(comm -13 selected-1 ran-once)
-          echo "$(grep -c '' selected-1 || true) selected test files compared with the $(grep -c '' all-ran || true) that $SHARDS shards ran."
+          while IFS= read -r one; do problem "$one was selected and ran in no $PART."; done < <(comm -23 selected-1 ran-once)
+          while IFS= read -r one; do problem "$one ran more than once."; done < <(uniq -d all-ran)
+          while IFS= read -r one; do problem "$one ran and was not selected."; done < <(comm -13 selected-1 ran-once)
+          echo "$(grep -c '' selected-1 || true) selected $TESTS compared with the $(grep -c '' all-ran || true) that $SHARDS $PARTS ran."
           exit "$failed"
 
   # Its own job, so that no pull request and no check waits for it. Only a green `master` run

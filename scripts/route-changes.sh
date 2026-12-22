@@ -120,6 +120,8 @@ if [ "$full" = false ]; then
         esac
         case "$file" in
           agents/steward/src/lib/agent-audit/*|agents/steward/package.json) site=true; browser=true ;;
+          # The accessibility guard splits its specs with these, so a change to one runs the guard.
+          agents/steward/scripts/save-test-times.mjs|agents/steward/scripts/shard-record.mjs|agents/steward/scripts/shard-tests.mjs|agents/steward/scripts/test-seconds.mjs) site=true ;;
           agents/steward/src/lib/audit-engine.ts|agents/steward/src/lib/chrome-probe.ts|agents/steward/src/lib/axe-chrome.ts|agents/steward/src/lib/cdp-connection.ts|agents/steward/src/lib/lighthouse-signed-fetch.ts|agents/steward/src/lib/request-signing-interceptor.ts|agents/steward/Dockerfile) browser=true ;;
         esac
         ;;

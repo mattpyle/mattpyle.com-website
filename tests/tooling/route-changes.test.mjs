@@ -7,6 +7,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { parse } from 'yaml';
 import { findBash } from '../helpers/bash.mjs';
+import { modulesReachedFrom } from '../helpers/import-graph.mjs';
 
 const script = fileURLToPath(new URL('../../scripts/route-changes.sh', import.meta.url));
 
@@ -103,6 +104,15 @@ test('a Steward-only change runs the tooling suite, whose select-steward-tests t
   const out = route('agents/steward/tests/workflows/a-new-reader.test.ts');
   assert.equal(out.tooling, 'true');
   assert.equal(out.site, 'false');
+});
+
+test('a change to a Steward script that the accessibility guard imports runs the guard', () => {
+  const root = fileURLToPath(new URL('../..', import.meta.url));
+  const entries = ['split-guard.mjs', 'guard-reporter.mjs', 'save-guard-times.mjs'];
+  const reached = new Set(entries.flatMap((name) => [...modulesReachedFrom(join(root, 'scripts', name), root).keys()]));
+  const outside = [...reached].filter((file) => !file.startsWith('scripts/'));
+  assert.ok(outside.includes('agents/steward/scripts/shard-tests.mjs'));
+  for (const file of outside) assert.equal(route(file).site, 'true', file);
 });
 
 test('a scripts/ change runs both the site suite and the tooling suite', () => {
