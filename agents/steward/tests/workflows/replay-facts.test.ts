@@ -7,6 +7,7 @@ import type proto from '@temporalio/proto';
 import { Worker } from '@temporalio/worker';
 import { DeterminismViolationError } from '@temporalio/workflow';
 import { bounded, createLocalEnv } from '../helpers/test-env.js';
+import { quietRun, untilEvent } from '../helpers/run-events.js';
 
 type History = proto.temporal.api.history.v1.IHistory;
 
@@ -51,12 +52,8 @@ async function record(workflowsPath: string, workflowType: string, workflowId: s
         (async () => {
           const handle = await client.workflow.start(workflowType, { workflowId, taskQueue: QUEUE });
           if (signalAfterPark) {
-            for (let i = 0; i < 200; i++) {
-              const history = await handle.fetchHistory();
-              if (history.events?.some((e) => e.workflowTaskCompletedEventAttributes)) break;
-              await new Promise((resolve) => setTimeout(resolve, 50));
-            }
-            await new Promise((resolve) => setTimeout(resolve, 500));
+            await untilEvent(handle, 'a completed workflow task', (events) => events.some((e) => e.workflowTaskCompletedEventAttributes));
+            await quietRun(handle);
             await handle.signal('go');
           }
           await handle.result();

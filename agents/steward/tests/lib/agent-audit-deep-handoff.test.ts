@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { defaultRunners, lighthouseLoadWait, type AuditEngine } from '../../src/lib/agent-audit/deep.js';
+import { LIGHTHOUSE_LOAD_WAIT_MS, defaultRunners, lighthouseLoadWait, type AuditEngine } from '../../src/lib/agent-audit/deep.js';
 import { AUDIT_USER_AGENT } from '../../src/lib/agent-audit/safe-fetch.js';
 import type { VettingProxy } from '../../src/lib/agent-audit/vetting-proxy.js';
 
@@ -64,6 +64,16 @@ test('the Lighthouse runner caps the load wait below the time left', async () =>
     assert.equal(calls.lighthouse.at(-1)?.opts.flags?.maxWaitForLoad, wait, `left ${left}`);
     assert.equal(lighthouseLoadWait(left), wait);
   }
+});
+
+test('the load wait is capped at 45 seconds unless a caller passes its own cap', async () => {
+  assert.equal(LIGHTHOUSE_LOAD_WAIT_MS, 45_000);
+  assert.equal(lighthouseLoadWait(600_000), 45_000);
+  const { engine, calls } = fakeEngine();
+  await defaultRunners(async () => engine).lighthouse('https://example.com/', 600_000, PROXY);
+  await defaultRunners(async () => engine, 5_000).lighthouse('https://example.com/', 40_000, PROXY);
+  await defaultRunners(async () => engine, 5_000).lighthouse('https://example.com/', 6_000, PROXY);
+  assert.deepEqual(calls.lighthouse.map(({ opts }) => opts.flags?.maxWaitForLoad), [45_000, 5_000, 3_000]);
 });
 
 test('the load wait is never above the time left', () => {

@@ -26,11 +26,12 @@ export function currentActivityContext(): Context | undefined {
 export async function withOptionalHeartbeat<T>(
   what: string,
   run: (ctx: Context | undefined) => Promise<T>,
+  everyMs: number = HEARTBEAT_MS,
 ): Promise<T> {
   const ctx = currentActivityContext();
   if (!ctx) return run(undefined);
   const beat = () => ctx.heartbeat(what);
-  const pump = setInterval(beat, HEARTBEAT_MS);
+  const pump = setInterval(beat, everyMs);
   try {
     beat();
     return await run(ctx);

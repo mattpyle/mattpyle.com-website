@@ -18,7 +18,7 @@ const PING_TIMEOUT_MS = 10_000;
 
 const PING_ATTEMPTS = 3;
 
-const PING_RETRY_MS = 2_000;
+export const PING_RETRY_MS = 2_000;
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -26,6 +26,7 @@ export async function sendHealthPing(
   signal: HealthSignal,
   shape: RunShape,
   base: string = HEALTHCHECK_BASE,
+  retryMs: number = PING_RETRY_MS,
 ): Promise<HealthPingOutcome> {
   if (!base) {
     log.info(
@@ -69,7 +70,7 @@ export async function sendHealthPing(
     } catch (err) {
       lastReason = err instanceof Error ? err.message : String(err);
     }
-    if (attempt < PING_ATTEMPTS) await sleep(PING_RETRY_MS);
+    if (attempt < PING_ATTEMPTS) await sleep(retryMs);
   }
 
   log.error(

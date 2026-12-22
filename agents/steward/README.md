@@ -166,7 +166,8 @@ that's the property being dogfooded here, on a low-stakes, real target.
 - **`fixAttemptWorkflow`**: one fix attempt for one finding (`fix-attempt/<site>/<key>/<stamp>`, on
   `steward-findings`), started as a child of `findingWorkflow` for each fix attempt (STW-762). Three activities. First the base check (`fixBaseCheck`, on `steward-findings`, STW-763) runs
   Work's gate, then asks GitHub whether two jobs of `ci.yml` passed on `master`: "Site tests & astro check"
-  and "Steward typecheck & lint". The site job is read on the head. A push that cannot change the Steward
+  and "Steward typecheck & lint". The site job reports two others, "Site typecheck & lint" and "Site & tooling tests",
+  and its log names the one that failed. It is read on the head. A push that cannot change the Steward
   job's answer skips it, so a skipped head takes the result of the last commit on `master`'s first-parent
   chain that ran the job, up to 100 commits back (`BASE_WALK_LIMIT`); past that there is no result. A skip counts
   only when `Route by changed paths` succeeded on that commit; otherwise there is no result. A commit below the
@@ -324,7 +325,7 @@ cannot drift apart.
 The three files under `src/data/` that `npm run prebuild` generates — `page-paths.mjs`,
 `a2a-digest.json`, `agent-skills-index.json` — are gitignored, so the commit carries none of them
 and the publish leg runs no generator. `npm test` and `npm run check` generate them first, and the
-`Site tests & astro check` job summary shows their diff against the base branch.
+`Site typecheck & lint` job summary shows their diff against the base branch.
 
 The cost is that a draft you never committed is still sitting in your checkout afterwards, along
 with untracked twins of its assets, and `git pull` refuses to move past the first one it would

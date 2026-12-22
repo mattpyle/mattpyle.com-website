@@ -314,8 +314,10 @@ export async function eprimeAlternativesPass(
   input: EprimeAlternativesInput,
   options: EditorialPassOptions = {},
 ): Promise<PassResult> {
-  return withOptionalHeartbeat('eprime-alternatives pass', (ctx) =>
-    runEprimeAlternativesPass(input, options, ctx?.cancellationSignal),
+  return withOptionalHeartbeat(
+    'eprime-alternatives pass',
+    (ctx) => runEprimeAlternativesPass(input, options, ctx?.cancellationSignal),
+    options.heartbeatMs,
   );
 }
 
@@ -393,6 +395,7 @@ const RUBRIC_TO_PASS: Record<string, PassKind> = {
 
 export interface EditorialPassOptions {
   send?: RubricSend;
+  heartbeatMs?: number;
 }
 
 const JUDGMENT_CATEGORIES: ReadonlySet<string> = new Set([
@@ -500,8 +503,10 @@ export async function editorialPass(
   rubricName: string,
   options: EditorialPassOptions = {},
 ): Promise<PassResult> {
-  return withOptionalHeartbeat(`editorial pass: ${rubricName}`, (ctx) =>
-    runEditorialPass(file, rubricName, options, ctx?.cancellationSignal),
+  return withOptionalHeartbeat(
+    `editorial pass: ${rubricName}`,
+    (ctx) => runEditorialPass(file, rubricName, options, ctx?.cancellationSignal),
+    options.heartbeatMs,
   );
 }
 

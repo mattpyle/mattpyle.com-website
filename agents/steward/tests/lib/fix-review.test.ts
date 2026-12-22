@@ -81,7 +81,7 @@ test('past is set only by the command, and only when its flag is given', async (
     }
   };
   await walk(SRC);
-  assert.deepEqual(hits.sort(), ['activities/fix-review.ts', 'cli.ts', 'lib/fix-review.ts']);
+  assert.deepEqual(hits.sort(), ['activities/fix-review.ts', 'cli-program.ts', 'lib/fix-review.ts']);
 });
 
 test('the look sends the bypass header to the project\'s own previews and nowhere else', async () => {

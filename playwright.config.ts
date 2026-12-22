@@ -1,24 +1,20 @@
-import { defineConfig, devices } from '@playwright/test';
+import { defineConfig, devices, type ReporterDescription } from '@playwright/test';
 
 import { a11yPort } from './scripts/lib/a11y-port.mjs';
 
 const PORT = a11yPort();
-const FOCUS_SPECS = ['focus-ring-contrast.spec.ts'];
-const GROUP = process.env.A11Y_GUARD_GROUP;
-const FOCUS_MATCH = FOCUS_SPECS.map((file) => `**/${file}`);
-const GROUP_SCOPE =
-  GROUP === 'focus' ? { testMatch: FOCUS_MATCH } : GROUP === 'rest' ? { testIgnore: FOCUS_MATCH } : {};
+const RECORD_FOLDER = process.env.A11Y_RECORD;
+const recorder: ReporterDescription[] = RECORD_FOLDER ? [['./scripts/guard-reporter.mjs', { folder: RECORD_FOLDER }]] : [];
 
 export default defineConfig({
   testDir: './tests/a11y',
-  ...GROUP_SCOPE,
   globalSetup: './tests/a11y/global-setup.ts',
   snapshotPathTemplate: '{testDir}/__snapshots__/{arg}{ext}',
   fullyParallel: true,
-  workers: process.env.CI ? undefined : 6,
+  workers: process.env.CI ? 4 : 6,
   forbidOnly: !!process.env.CI,
   retries: 0,
-  reporter: process.env.CI ? [['github'], ['list']] : [['list']],
+  reporter: process.env.CI ? [['github'], ['list'], ...recorder] : [['list'], ...recorder],
   use: {
     baseURL: `http://localhost:${PORT}`,
     viewport: { width: 1280, height: 900 },

@@ -7,40 +7,8 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { parse } from 'yaml';
 import { findBash } from '../helpers/bash.mjs';
-
-const script = fileURLToPath(new URL('../../scripts/route-changes.sh', import.meta.url));
-
-function route(...files) {
-  const dir = mkdtempSync(join(tmpdir(), 'route-changes-'));
-  const git = (...args) =>
-    execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', ...args], {
-      cwd: dir,
-      encoding: 'utf8',
-      stdio: ['ignore', 'pipe', 'ignore'],
-    }).trim();
-  git('init', '-q');
-  git('commit', '-q', '--allow-empty', '-m', 'base');
-  const base = git('rev-parse', 'HEAD');
-  for (const file of files) {
-    mkdirSync(dirname(join(dir, file)), { recursive: true });
-    writeFileSync(join(dir, file), 'changed\n');
-  }
-  git('add', '-A');
-  git('commit', '-q', '-m', 'change');
-  git('remote', 'add', 'origin', dir);
-  const output = join(dir, '.routing');
-  execFileSync(findBash(), [script, 'pull_request', base], {
-    cwd: dir,
-    env: { ...process.env, GITHUB_OUTPUT: output, RUNNER_TEMP: mkdtempSync(join(tmpdir(), 'route-scratch-')) },
-    stdio: 'ignore',
-  });
-  return Object.fromEntries(
-    readFileSync(output, 'utf8')
-      .split('\n')
-      .filter((line) => line.includes('='))
-      .map((line) => line.split('='))
-  );
-}
+import { modulesReachedFrom } from '../helpers/import-graph.mjs';
+import { pushRepo, route, routeIn } from '../helpers/route-changes.mjs';
 
 test('markdown the site serves or builds from is a site change', () => {
   for (const file of ['public/agents.md', 'src/data/skills/a-skill.md', 'src/content/writing/post.md']) {
@@ -105,25 +73,23 @@ test('a Steward-only change runs the tooling suite, whose select-steward-tests t
   assert.equal(out.site, 'false');
 });
 
+test('a change to a Steward script that the accessibility guard imports runs the guard', () => {
+  const root = fileURLToPath(new URL('../..', import.meta.url));
+  const entries = ['split-guard.mjs', 'guard-reporter.mjs', 'save-guard-times.mjs'];
+  const reached = new Set(entries.flatMap((name) => [...modulesReachedFrom(join(root, 'scripts', name), root).keys()]));
+  const outside = [...reached].filter((file) => !file.startsWith('scripts/'));
+  assert.ok(outside.includes('agents/steward/scripts/shard-tests.mjs'));
+  for (const file of outside) assert.equal(route(file).site, 'true', file);
+});
+
 test('a scripts/ change runs both the site suite and the tooling suite', () => {
   const out = route('scripts/look.mjs');
   assert.equal(out.site, 'true');
   assert.equal(out.tooling, 'true');
 });
 
-test('the site job runs the tooling suite when routing asks for it, the site steps when it asks for those, and no job runs on Windows', () => {
+test('no job of ci.yml runs on Windows', () => {
   const { jobs } = parse(readFileSync(fileURLToPath(new URL('../../.github/workflows/ci.yml', import.meta.url)), 'utf8'));
-  const site = jobs.site;
-  assert.equal(site.if, "needs.changes.outputs.site == 'true' || needs.changes.outputs.tooling == 'true'");
-  const tooling = site.steps.find((step) => step.run === 'npm run test:tooling');
-  assert.ok(tooling, 'the site job has a step that runs npm run test:tooling');
-  assert.equal(tooling.if, "needs.changes.outputs.tooling == 'true'");
-  const suppressions = site.steps.find((step) => String(step.run).includes('check-suppression-counts.mjs'));
-  assert.ok(suppressions, 'the site job has a step that compares the suppression counts');
-  assert.equal(suppressions.if, "github.event_name == 'pull_request'");
-  const siteOnly = site.steps.filter((step) => step.run && step !== suppressions && !['npm ci', 'npm run test:tooling'].includes(step.run));
-  const ungated = siteOnly.filter((step) => !String(step.if).includes("needs.changes.outputs.site == 'true'")).map((step) => step.name);
-  assert.deepEqual(ungated, []);
   const onWindows = Object.entries(jobs).filter(([, job]) => JSON.stringify(job['runs-on'] ?? '').includes('windows')).map(([name]) => name);
   assert.deepEqual(onWindows, []);
 });
@@ -166,21 +132,6 @@ function branchWithMasterMergedIn(branchFile) {
   return { dir, base: git('merge-base', 'HEAD', 'master') };
 }
 
-function routeIn(dir, args) {
-  const output = join(dir, '.routing');
-  execFileSync(findBash(), [script, ...args], {
-    cwd: dir,
-    env: { ...process.env, GITHUB_OUTPUT: output, RUNNER_TEMP: mkdtempSync(join(tmpdir(), 'route-scratch-')) },
-    stdio: 'ignore',
-  });
-  return Object.fromEntries(
-    readFileSync(output, 'utf8')
-      .split('\n')
-      .filter((line) => line.includes('='))
-      .map((line) => line.split('='))
-  );
-}
-
 function ignoreExit(dir) {
   const bash = findBash();
   try {
@@ -218,44 +169,7 @@ test('the comment rule and its config run the Steward and consultant lints', () 
   }
 });
 
-function parseOutput(output) {
-  return Object.fromEntries(
-    readFileSync(output, 'utf8')
-      .split('\n')
-      .filter((line) => line.includes('='))
-      .map((line) => line.split('='))
-  );
-}
-
-function pushRepo() {
-  const dir = mkdtempSync(join(tmpdir(), 'route-push-'));
-  const git = (...args) =>
-    execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', ...args], {
-      cwd: dir,
-      encoding: 'utf8',
-      stdio: ['ignore', 'pipe', 'ignore'],
-    }).trim();
-  const commit = (file, message) => {
-    mkdirSync(dirname(join(dir, file)), { recursive: true });
-    writeFileSync(join(dir, file), `${message}\n`);
-    git('add', '-A');
-    git('commit', '-q', '-m', message);
-  };
-  git('init', '-q', '-b', 'master');
-  git('commit', '-q', '--allow-empty', '-m', 'base');
-  git('remote', 'add', 'origin', dir);
-  return { dir, git, commit };
-}
-
-function routePush(dir, before) {
-  const output = join(dir, '.routing');
-  execFileSync(findBash(), [script, 'push', before], {
-    cwd: dir,
-    env: { ...process.env, GITHUB_OUTPUT: output, RUNNER_TEMP: mkdtempSync(join(tmpdir(), 'route-scratch-')) },
-    stdio: 'ignore',
-  });
-  return parseOutput(output);
-}
+const routePush = (dir, before) => routeIn(dir, ['push', before]);
 
 test('a push that changes only site files runs no Steward shard and no consultant job', () => {
   const { dir, git, commit } = pushRepo();

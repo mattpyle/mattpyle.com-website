@@ -6,6 +6,7 @@ import { Worker } from '@temporalio/worker';
 import { ApplicationFailure, Context } from '@temporalio/activity';
 import { ApplicationFailureCategory } from '@temporalio/common';
 import { bounded, createLocalEnv } from '../helpers/test-env.js';
+import { admitted, assertOneTaskTook, resultHeld } from '../helpers/run-events.js';
 import { workflowBundle } from '../helpers/workflow-bundle.js';
 import { STOPS_AT_VERDICT } from '../helpers/verdict-measure.js';
 import {
@@ -137,11 +138,11 @@ test('a resolved result and a rejection in one workflow task: the run ends resol
         })(),
       ),
     );
-    const update = handle.startUpdate(verdictUpdate, { args: [REJECT], waitForStage: WorkflowUpdateStage.ACCEPTED });
+    const update = handle.startUpdate(verdictUpdate, { args: [REJECT], updateId: 'reject', waitForStage: WorkflowUpdateStage.ACCEPTED });
     update.catch(() => undefined);
-    await new Promise((r) => setTimeout(r, 1000));
+    await admitted(client, handle.workflowId, ['reject']);
     m.release();
-    await new Promise((r) => setTimeout(r, 1000));
+    const held = await resultHeld(handle, 'watchFinding');
     const second = await Worker.create({
       connection: env.nativeConnection,
       workflowBundle: await workflowBundle(),
@@ -157,15 +158,22 @@ test('a resolved result and a rejection in one workflow task: the run ends resol
           } catch (err) {
             answer = err;
           }
-          return { answer, result: await handle.result() };
+          return { answer, result: await handle.result(), events: (await handle.fetchHistory()).events ?? [] };
         })(),
       ),
+    );
+    assertOneTaskTook(
+      out.events,
+      held.findLastIndex((e) => e.activityTaskCompletedEventAttributes),
+      out.events.findIndex((e) => e.workflowExecutionUpdateAcceptedEventAttributes),
+      'the resolved result and the rejection',
     );
     assert.equal(out.result.outcome, 'resolved');
     assert.ok(out.answer instanceof Error, `the Update was answered with ${JSON.stringify(out.answer)}`);
     assert.match(String((out.answer as Error & { cause?: Error }).cause?.message), /resolved before the rejection was written/);
     assert.ok(!m.called.includes('writeFindingVerdict'), 'no rejection written over a resolved file');
   } finally {
+    m.release();
     first.watch.shutdown();
     await watchRunning;
   }

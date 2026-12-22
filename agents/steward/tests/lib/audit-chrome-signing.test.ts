@@ -76,15 +76,15 @@ test("the scorecard's axe run signs each request to the audited origin and none 
     const env = new MockActivityEnvironment();
     await env.run(() =>
       auditLiveUrl(`${site.origin}/`, {
-        runners: undefined,
+        skipLighthouse: true,
         fetch: (async () => new Response('', { status: 404 })) as typeof fetch,
       }),
-    ).catch(() => {});
+    );
   } finally {
     await site.close();
     await other.close();
   }
-  const axeRequests = withoutFavicon(site.seen).slice(0, 4);
+  const axeRequests = withoutFavicon(site.seen);
   assert.ok(axeRequests.length >= 4, 'axe loaded the page and its three assets');
   const nonces = new Set<string>();
   for (const request of axeRequests) {
@@ -92,6 +92,7 @@ test("the scorecard's axe run signs each request to the audited origin and none 
     nonces.add(request.signatureInput!.match(/nonce="([^"]+)"/)![1]);
   }
   assert.equal(nonces.size, axeRequests.length, 'each request carries its own signature');
+  assert.ok(other.seen.length >= 1, 'axe asked the other origin for its image');
   for (const request of other.seen) assert.equal(request.signature, undefined, `no signature to another origin: ${request.path}`);
 });
 
@@ -142,35 +143,16 @@ test('axe fails for a page that holds an iframe, naming the page, instead of pas
   }
 });
 
-test("Lighthouse's own Chrome signs each request to the audited origin with its own signature, and none elsewhere", { skip: !ENABLED, timeout: 180_000 }, async () => {
-  const other = await recordingSite({});
-  const site = await recordingSite({ '/': html(`<img src="http://localhost:${other.port}/elsewhere.svg" alt="">`) });
-  const signer = signerFromJwk(generateSigningKey().privateJwk);
-  try {
-    await runLighthouse(`${site.origin}/`, new AbortController().signal, {
-      flags: { emulatedUserAgent: UA, onlyCategories: ['performance'] },
-      chromeFlags: [`--user-agent=${UA}`],
-      signing: { signer, origin: site.origin },
-    });
-  } finally {
-    await site.close();
-    await other.close();
-  }
-  const fetchedByLighthouse = new Set(['/robots.txt', '/llms.txt', '/.well-known/ard.json']);
-  const requests = withoutFavicon(site.seen).filter(({ path: p }) => !fetchedByLighthouse.has(p));
-  assert.ok(requests.some(({ path: p }) => p === '/'), 'the page document was requested');
-  const nonces = new Set<string>();
-  for (const request of requests) {
-    assert.match(request.signatureInput ?? '', /^sig1=\("@method" "@authority" "@path" "signature-agent";key="sig1"\)/, request.path);
-    nonces.add(request.signatureInput!.match(/nonce="([^"]+)"/)![1]);
-  }
-  assert.equal(nonces.size, requests.length, 'no two requests share a signature');
-  for (const request of other.seen) assert.equal(request.signature, undefined, `no signature to another origin: ${request.path}`);
-  assert.ok(withoutFavicon(site.seen).length <= baseline.lighthouseRequests, `a Lighthouse audit sent ${withoutFavicon(site.seen).length} requests, the baseline is ${baseline.lighthouseRequests}`);
-});
+const LIGHTHOUSE_FETCHES = ['/robots.txt', '/llms.txt', '/.well-known/ard.json'];
 
-test("Lighthouse's own fetches of robots.txt, llms.txt and ard.json carry a signature of their own", { skip: !ENABLED, timeout: 180_000 }, async () => {
-  const site = await recordingSite({ '/': html(''), '/robots.txt': 'User-agent: *\nAllow: /\n', '/llms.txt': '# site\n> about\n', '/.well-known/ard.json': '{}' });
+async function auditWithLighthouse(): Promise<{ site: Seen[]; other: Seen[] }> {
+  const other = await recordingSite({});
+  const site = await recordingSite({
+    '/': html(`<img src="http://localhost:${other.port}/elsewhere.svg" alt="">`),
+    '/robots.txt': 'User-agent: *\nAllow: /\n',
+    '/llms.txt': '# site\n> about\n',
+    '/.well-known/ard.json': '{}',
+  });
   const signer = signerFromJwk(generateSigningKey().privateJwk);
   try {
     await runLighthouse(`${site.origin}/`, new AbortController().signal, {
@@ -180,10 +162,36 @@ test("Lighthouse's own fetches of robots.txt, llms.txt and ard.json carry a sign
     });
   } finally {
     await site.close();
+    await other.close();
   }
+  return { site: withoutFavicon(site.seen), other: other.seen };
+}
+
+let lighthouseAudit: ReturnType<typeof auditWithLighthouse> | undefined;
+const sharedLighthouseAudit = () => (lighthouseAudit ??= auditWithLighthouse());
+
+test("Lighthouse's own Chrome signs each request to the audited origin with its own signature, and none elsewhere", { skip: !ENABLED, timeout: 180_000 }, async () => {
+  const { site, other } = await sharedLighthouseAudit();
+  const requests = site.filter(({ path: p }) => !LIGHTHOUSE_FETCHES.includes(p));
+  assert.ok(requests.some(({ path: p }) => p === '/'), 'the page document was requested');
   const nonces = new Set<string>();
-  for (const name of ['/robots.txt', '/llms.txt', '/.well-known/ard.json']) {
-    const requests = site.seen.filter(({ path: p }) => p === name);
+  for (const request of requests) {
+    assert.match(request.signatureInput ?? '', /^sig1=\("@method" "@authority" "@path" "signature-agent";key="sig1"\)/, request.path);
+    nonces.add(request.signatureInput!.match(/nonce="([^"]+)"/)![1]);
+  }
+  assert.equal(nonces.size, requests.length, 'no two requests share a signature');
+  assert.ok(other.length >= 1, 'Lighthouse asked the other origin for its image');
+  for (const request of other) assert.equal(request.signature, undefined, `no signature to another origin: ${request.path}`);
+  assert.ok(requests.length <= baseline.lighthouseRequests, `a Lighthouse audit sent ${requests.length} page requests, the baseline is ${baseline.lighthouseRequests}`);
+  const allowed = baseline.lighthouseRequests + LIGHTHOUSE_FETCHES.length;
+  assert.ok(site.length <= allowed, `a Lighthouse audit sent ${site.length} requests with its own fetches, more than ${allowed}`);
+});
+
+test("Lighthouse's own fetches of robots.txt, llms.txt and ard.json carry a signature of their own", { skip: !ENABLED, timeout: 180_000 }, async () => {
+  const { site } = await sharedLighthouseAudit();
+  const nonces = new Set<string>();
+  for (const name of LIGHTHOUSE_FETCHES) {
+    const requests = site.filter(({ path: p }) => p === name);
     assert.ok(requests.length >= 1, `${name} was fetched`);
     for (const request of requests) {
       assert.match(request.signatureInput ?? '', /^sig1=\("@method" "@authority" "@path" "signature-agent";key="sig1"\)/, name);

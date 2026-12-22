@@ -1,421 +1,135 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs/promises';
-import { fileURLToPath } from 'node:url';
-import { Worker } from '@temporalio/worker';
 import proto from '@temporalio/proto';
-import { workflowBundle } from '../helpers/workflow-bundle.js';
-import { fixtureWorkflowId } from '../helpers/fixture-workflow-ids.js';
+import { loadHistory } from '../../scripts/fixture-table.js';
+import { SharedReplay, replayFixture } from '../helpers/shared-replay.js';
 
-
-const historyPath = fileURLToPath(
-  new URL('../fixtures/histories/phase1b-smoke-test.json', import.meta.url),
-);
-const buildAuditHistoryPath = fileURLToPath(
-  new URL('../fixtures/histories/phase1c-build-audit.json', import.meta.url),
-);
-const auditSiteHistoryPath = fileURLToPath(
-  new URL('../fixtures/histories/stage3-audit-site-fanout.json', import.meta.url),
-);
-const scorecardHistoryPath = fileURLToPath(
-  new URL('../fixtures/histories/scorecard-dry-run.json', import.meta.url),
-);
-
-test(
-  'the Phase 1b smoke-test history still replays against current workflow code',
-  { timeout: 120_000 },
-  async () => {
-    const history = JSON.parse(await fs.readFile(historyPath, 'utf8'));
-
-    await Worker.runReplayHistory(
-      { workflowBundle: await workflowBundle() },
-      history,
-      fixtureWorkflowId('phase1b-smoke-test.json'),
-    );
-  },
-);
-
-test(
-  'the Phase 1c history — the first run with the build audit in the fan-out — replays',
-  { timeout: 120_000 },
-  async () => {
-    const history = JSON.parse(await fs.readFile(buildAuditHistoryPath, 'utf8'));
-
-    await Worker.runReplayHistory(
-      { workflowBundle: await workflowBundle() },
-      history,
-      fixtureWorkflowId('phase1c-build-audit.json'),
-    );
-  },
-);
-
-test(
-  'the stage-3 fan-out audit history replays against current workflow code',
-  { timeout: 120_000 },
-  async () => {
-    const history = JSON.parse(await fs.readFile(auditSiteHistoryPath, 'utf8'));
-
-    await Worker.runReplayHistory(
-      { workflowBundle: await workflowBundle() },
-      history,
-      fixtureWorkflowId('stage3-audit-site-fanout.json'),
-    );
-  },
-);
-
-test(
-  'the scorecard dry-run history replays against current workflow code',
-  { timeout: 120_000 },
-  async () => {
-    const history = JSON.parse(await fs.readFile(scorecardHistoryPath, 'utf8'));
-
-    await Worker.runReplayHistory(
-      { workflowBundle: await workflowBundle() },
-      history,
-      fixtureWorkflowId('scorecard-dry-run.json'),
-    );
-  },
-);
-
-const findingCliHistoryPath = fileURLToPath(new URL('../fixtures/histories/finding-verdict-cli.json', import.meta.url));
-const findingFileHistoryPath = fileURLToPath(new URL('../fixtures/histories/finding-verdict-file.json', import.meta.url));
-
-test('a verdict-only finding history with a CLI approve replays against current workflow code', { timeout: 120_000 }, async () => {
-  const history = JSON.parse(await fs.readFile(findingCliHistoryPath, 'utf8'));
-  await Worker.runReplayHistory(
-    { workflowBundle: await workflowBundle() },
-    history,
-    fixtureWorkflowId('finding-verdict-cli.json'),
-  );
+test('the Phase 1b smoke-test history still replays against current workflow code', async () => {
+  await replayFixture('phase1b-smoke-test.json');
 });
 
-test('a verdict-only finding history with a file reject replays against current workflow code', { timeout: 120_000 }, async () => {
-  const history = JSON.parse(await fs.readFile(findingFileHistoryPath, 'utf8'));
-  await Worker.runReplayHistory(
-    { workflowBundle: await workflowBundle() },
-    history,
-    fixtureWorkflowId('finding-verdict-file.json'),
-  );
+test('the Phase 1c history — the first run with the build audit in the fan-out — replays', async () => {
+  await replayFixture('phase1c-build-audit.json');
 });
 
-const fixFindingHistoryPath = fileURLToPath(new URL('../fixtures/histories/fix-finding-pr.bin', import.meta.url));
-
-test('a fix child recorded before the preview test replays down its five steps', { timeout: 120_000 }, async () => {
-  const history = proto.temporal.api.history.v1.History.decode(await fs.readFile(fixFindingHistoryPath));
-  await Worker.runReplayHistory(
-    { workflowBundle: await workflowBundle() },
-    history,
-    fixtureWorkflowId('fix-finding-pr.bin'),
-  );
+test('the stage-3 fan-out audit history replays against current workflow code', async () => {
+  await replayFixture('stage3-audit-site-fanout.json');
 });
 
-const fixFindingPreviewHistoryPath = fileURLToPath(new URL('../fixtures/histories/fix-finding-preview.bin', import.meta.url));
-
-test('a fix child recorded before the diff review replays without it', { timeout: 120_000 }, async () => {
-  const history = proto.temporal.api.history.v1.History.decode(await fs.readFile(fixFindingPreviewHistoryPath));
-  await Worker.runReplayHistory(
-    { workflowBundle: await workflowBundle() },
-    history,
-    fixtureWorkflowId('fix-finding-preview.bin'),
-  );
+test('the scorecard dry-run history replays against current workflow code', async () => {
+  await replayFixture('scorecard-dry-run.json');
 });
 
-const findingChildHistoryPath = fileURLToPath(new URL('../fixtures/histories/finding-child-fix-returned.bin', import.meta.url));
-
-test('a lifecycle run whose first fix was a child replays that attempt as a child', { timeout: 120_000 }, async () => {
-  const history = proto.temporal.api.history.v1.History.decode(await fs.readFile(findingChildHistoryPath));
-  await Worker.runReplayHistory(
-    { workflowBundle: await workflowBundle() },
-    history,
-    fixtureWorkflowId('finding-child-fix-returned.bin'),
-  );
+test('a verdict-only finding history with a CLI approve replays against current workflow code', async () => {
+  await replayFixture('finding-verdict-cli.json');
 });
 
-const findingVerifyHeavyHistoryPath = fileURLToPath(
-  new URL('../fixtures/histories/finding-verify-child-heavy.bin', import.meta.url),
-);
-
-test('a lifecycle run that started its verify child on steward-heavy replays that start', { timeout: 120_000 }, async () => {
-  const history = proto.temporal.api.history.v1.History.decode(await fs.readFile(findingVerifyHeavyHistoryPath));
-  await Worker.runReplayHistory(
-    { workflowBundle: await workflowBundle() },
-    history,
-    fixtureWorkflowId('finding-verify-child-heavy.bin'),
-  );
+test('a verdict-only finding history with a file reject replays against current workflow code', async () => {
+  await replayFixture('finding-verdict-file.json');
 });
 
-const verifyBlocklessHistoryPath = fileURLToPath(new URL('../fixtures/histories/verify-finding-blockless.bin', import.meta.url));
-const findingUnverifiableHistoryPath = fileURLToPath(
-  new URL('../fixtures/histories/finding-verify-unverifiable.bin', import.meta.url),
-);
-
-test('a blockless verify recorded before decision 30 replays to its unverifiable ending', { timeout: 120_000 }, async () => {
-  const history = proto.temporal.api.history.v1.History.decode(await fs.readFile(verifyBlocklessHistoryPath));
-  await Worker.runReplayHistory(
-    { workflowBundle: await workflowBundle() },
-    history,
-    fixtureWorkflowId('verify-finding-blockless.bin'),
-  );
+test('a fix child recorded before the preview test replays down its five steps', async () => {
+  await replayFixture('fix-finding-pr.bin');
 });
 
-test('a lifecycle run whose child ended unverifiable still replays to that ending', { timeout: 120_000 }, async () => {
-  const history = proto.temporal.api.history.v1.History.decode(await fs.readFile(findingUnverifiableHistoryPath));
-  await Worker.runReplayHistory(
-    { workflowBundle: await workflowBundle() },
-    history,
-    fixtureWorkflowId('finding-verify-unverifiable.bin'),
-  );
+test('a fix child recorded before the diff review replays without it', async () => {
+  await replayFixture('fix-finding-preview.bin');
 });
 
-const findingOpportunityAttemptHistoryPath = fileURLToPath(
-  new URL('../fixtures/histories/finding-opportunity-auto-fix-attempt.bin', import.meta.url),
-);
-
-test('an opportunity that made its automatic fix attempt before waitsForPerson replays that attempt', { timeout: 120_000 }, async () => {
-  const history = proto.temporal.api.history.v1.History.decode(await fs.readFile(findingOpportunityAttemptHistoryPath));
-  await Worker.runReplayHistory(
-    { workflowBundle: await workflowBundle() },
-    history,
-    fixtureWorkflowId('finding-opportunity-auto-fix-attempt.bin'),
-  );
+test('a lifecycle run whose first fix was a child replays that attempt as a child', async () => {
+  await replayFixture('finding-child-fix-returned.bin');
 });
 
-const scorecardPerformanceHistoryPath = fileURLToPath(
-  new URL('../fixtures/histories/scorecard-performance-recheck-pre.bin', import.meta.url),
-);
-const scorecardMixedHistoryPath = fileURLToPath(
-  new URL('../fixtures/histories/scorecard-mixed-lighthouse-pre.bin', import.meta.url),
-);
-
-test('a scorecard run recorded before the Performance re-check replays without it', { timeout: 120_000 }, async () => {
-  const history = proto.temporal.api.history.v1.History.decode(await fs.readFile(scorecardPerformanceHistoryPath));
-  await Worker.runReplayHistory(
-    { workflowBundle: await workflowBundle() },
-    history,
-    fixtureWorkflowId('scorecard-performance-recheck-pre.bin'),
-  );
+test('a lifecycle run that started its verify child on steward-heavy replays that start', async () => {
+  await replayFixture('finding-verify-child-heavy.bin');
 });
 
-test('a scorecard run recorded before the mixed-Lighthouse refusal replays down its publish leg', { timeout: 120_000 }, async () => {
-  const history = proto.temporal.api.history.v1.History.decode(await fs.readFile(scorecardMixedHistoryPath));
-  await Worker.runReplayHistory(
-    { workflowBundle: await workflowBundle() },
-    history,
-    fixtureWorkflowId('scorecard-mixed-lighthouse-pre.bin'),
-  );
+test('a blockless verify recorded before decision 30 replays to its unverifiable ending', async () => {
+  await replayFixture('verify-finding-blockless.bin');
 });
 
-const scorecardLighthousePlanPath = fileURLToPath(
-  new URL('../fixtures/histories/scorecard-lighthouse-plan.bin', import.meta.url),
-);
-
-test('a scorecard run that skipped Lighthouse on some pages replays against current workflow code', { timeout: 120_000 }, async () => {
-  const history = proto.temporal.api.history.v1.History.decode(await fs.readFile(scorecardLighthousePlanPath));
-  await Worker.runReplayHistory(
-    { workflowBundle: await workflowBundle() },
-    history,
-    fixtureWorkflowId('scorecard-lighthouse-plan.bin'),
-  );
+test('a lifecycle run whose child ended unverifiable still replays to that ending', async () => {
+  await replayFixture('finding-verify-unverifiable.bin');
 });
 
-const scorecardPublishHistoryPath = fileURLToPath(
-  new URL('../fixtures/histories/scorecard-publish-pre-merge.bin', import.meta.url),
-);
-
-test('a scorecard run that published before the merge leg replays with no merge after it', { timeout: 120_000 }, async () => {
-  const history = proto.temporal.api.history.v1.History.decode(await fs.readFile(scorecardPublishHistoryPath));
-  await Worker.runReplayHistory(
-    { workflowBundle: await workflowBundle() },
-    history,
-    fixtureWorkflowId('scorecard-publish-pre-merge.bin'),
-  );
+test('an opportunity that made its automatic fix attempt before waitsForPerson replays that attempt', async () => {
+  await replayFixture('finding-opportunity-auto-fix-attempt.bin');
 });
 
-const findingPrClosedBeforeDispatchPath = fileURLToPath(
-  new URL('../fixtures/histories/finding-pr-closed-before-dispatch.bin', import.meta.url),
-);
-
-test('a lifecycle run whose PR closed before the dispatcher replays that attempt without a slot', { timeout: 120_000 }, async () => {
-  const history = proto.temporal.api.history.v1.History.decode(await fs.readFile(findingPrClosedBeforeDispatchPath));
-  await Worker.runReplayHistory(
-    { workflowBundle: await workflowBundle() },
-    history,
-    fixtureWorkflowId('finding-pr-closed-before-dispatch.bin'),
-  );
+test('a scorecard run recorded before the Performance re-check replays without it', async () => {
+  await replayFixture('scorecard-performance-recheck-pre.bin');
 });
 
-const findingPrClosedBeforePreviewTestPath = fileURLToPath(
-  new URL('../fixtures/histories/finding-pr-closed-before-preview-test.bin', import.meta.url),
-);
-
-test('a lifecycle run whose PR closed before the preview test replays that attempt without it', { timeout: 120_000 }, async () => {
-  const history = proto.temporal.api.history.v1.History.decode(await fs.readFile(findingPrClosedBeforePreviewTestPath));
-  await Worker.runReplayHistory(
-    { workflowBundle: await workflowBundle() },
-    history,
-    fixtureWorkflowId('finding-pr-closed-before-preview-test.bin'),
-  );
+test('a scorecard run recorded before the mixed-Lighthouse refusal replays down its publish leg', async () => {
+  await replayFixture('scorecard-mixed-lighthouse-pre.bin');
 });
 
-const findingPreviewPassedBeforeRetestPath = fileURLToPath(
-  new URL('../fixtures/histories/finding-preview-passed-before-retest.bin', import.meta.url),
-);
-
-test('a lifecycle run that passed its preview test before the retest replays its merge wait unchanged', { timeout: 120_000 }, async () => {
-  const history = proto.temporal.api.history.v1.History.decode(await fs.readFile(findingPreviewPassedBeforeRetestPath));
-  await Worker.runReplayHistory(
-    { workflowBundle: await workflowBundle() },
-    history,
-    fixtureWorkflowId('finding-preview-passed-before-retest.bin'),
-  );
+test('a scorecard run that skipped Lighthouse on some pages replays against current workflow code', async () => {
+  await replayFixture('scorecard-lighthouse-plan.bin');
 });
 
-const findingPushedRetestPrePath = fileURLToPath(
-  new URL('../fixtures/histories/finding-pushed-retest-pre.bin', import.meta.url),
-);
-
-test('a lifecycle run with a pushed retest, recorded before the fix log entry step, replays', { timeout: 120_000 }, async () => {
-  const history = proto.temporal.api.history.v1.History.decode(await fs.readFile(findingPushedRetestPrePath));
-  await Worker.runReplayHistory({ workflowBundle: await workflowBundle() }, history, fixtureWorkflowId('finding-pushed-retest-pre.bin'));
+test('a scorecard run that published before the merge leg replays with no merge after it', async () => {
+  await replayFixture('scorecard-publish-pre-merge.bin');
 });
 
-const findingApprovedBeforeVerdictMeasurePath = fileURLToPath(
-  new URL('../fixtures/histories/finding-approved-before-verdict-measure.bin', import.meta.url),
-);
-
-test('a lifecycle run approved before the measurement at the verdict replays straight to its auto-fix read', { timeout: 120_000 }, async () => {
-  const history = proto.temporal.api.history.v1.History.decode(await fs.readFile(findingApprovedBeforeVerdictMeasurePath));
-  await Worker.runReplayHistory(
-    { workflowBundle: await workflowBundle() },
-    history,
-    fixtureWorkflowId('finding-approved-before-verdict-measure.bin'),
-  );
+test('a lifecycle run whose PR closed before the dispatcher replays that attempt without a slot', async () => {
+  await replayFixture('finding-pr-closed-before-dispatch.bin');
 });
 
-const findingParkedBeforeVerdictUpdatePath = fileURLToPath(
-  new URL('../fixtures/histories/finding-parked-before-verdict-update.bin', import.meta.url),
-);
-
-test('a lifecycle run parked and approved before the verdict Update replays with the handler added', { timeout: 120_000 }, async () => {
-  const history = proto.temporal.api.history.v1.History.decode(await fs.readFile(findingParkedBeforeVerdictUpdatePath));
-  await Worker.runReplayHistory(
-    { workflowBundle: await workflowBundle() },
-    history,
-    fixtureWorkflowId('finding-parked-before-verdict-update.bin'),
-  );
+test('a lifecycle run whose PR closed before the preview test replays that attempt without it', async () => {
+  await replayFixture('finding-pr-closed-before-preview-test.bin');
 });
 
-const findingWaitsForPersonParkedPath = fileURLToPath(
-  new URL('../fixtures/histories/finding-waits-for-person-parked-pre.bin', import.meta.url),
-);
-
-test('a lifecycle run parked by waitsForPerson before settings were read at use replays its park and its signalled attempt', { timeout: 120_000 }, async () => {
-  const history = proto.temporal.api.history.v1.History.decode(await fs.readFile(findingWaitsForPersonParkedPath));
-  await Worker.runReplayHistory(
-    { workflowBundle: await workflowBundle() },
-    history,
-    fixtureWorkflowId('finding-waits-for-person-parked-pre.bin'),
-  );
+test('a lifecycle run that passed its preview test before the retest replays its merge wait unchanged', async () => {
+  await replayFixture('finding-preview-passed-before-retest.bin');
 });
 
-const findingSettingsAtUsePath = fileURLToPath(
-  new URL('../fixtures/histories/finding-settings-at-use.bin', import.meta.url),
-);
-
-test('a lifecycle run that read its settings at use replays its park, its daily re-read and its attempt', { timeout: 120_000 }, async () => {
-  const history = proto.temporal.api.history.v1.History.decode(await fs.readFile(findingSettingsAtUsePath));
-  await Worker.runReplayHistory(
-    { workflowBundle: await workflowBundle() },
-    history,
-    fixtureWorkflowId('finding-settings-at-use.bin'),
-  );
+test('a lifecycle run with a pushed retest, recorded before the fix log entry step, replays', async () => {
+  await replayFixture('finding-pushed-retest-pre.bin');
 });
 
-const findingParkedWithIssuePath = fileURLToPath(
-  new URL('../fixtures/histories/finding-parked-with-issue-pre.bin', import.meta.url),
-);
-
-test('a lifecycle run parked with an issue before the daily read replays its plain wait for fix', { timeout: 120_000 }, async () => {
-  const history = proto.temporal.api.history.v1.History.decode(await fs.readFile(findingParkedWithIssuePath));
-  await Worker.runReplayHistory(
-    { workflowBundle: await workflowBundle() },
-    history,
-    fixtureWorkflowId('finding-parked-with-issue-pre.bin'),
-  );
+test('a lifecycle run approved before the measurement at the verdict replays straight to its auto-fix read', async () => {
+  await replayFixture('finding-approved-before-verdict-measure.bin');
 });
 
-const findingParkedIssueRereadPath = fileURLToPath(
-  new URL('../fixtures/histories/finding-parked-issue-reread.bin', import.meta.url),
-);
-
-test('a lifecycle run parked with an issue replays its daily read and its close', { timeout: 120_000 }, async () => {
-  const history = proto.temporal.api.history.v1.History.decode(await fs.readFile(findingParkedIssueRereadPath));
-  await Worker.runReplayHistory(
-    { workflowBundle: await workflowBundle() },
-    history,
-    fixtureWorkflowId('finding-parked-issue-reread.bin'),
-  );
+test('a lifecycle run parked and approved before the verdict Update replays with the handler added', async () => {
+  await replayFixture('finding-parked-before-verdict-update.bin');
 });
 
-const findingPrBoundParkedPath = fileURLToPath(new URL('../fixtures/histories/finding-pr-bound-parked-pre.bin', import.meta.url));
-
-test('a lifecycle run whose PR wait ran out before the look replays its park and a person\'s fix', { timeout: 120_000 }, async () => {
-  const history = proto.temporal.api.history.v1.History.decode(await fs.readFile(findingPrBoundParkedPath));
-  await Worker.runReplayHistory(
-    { workflowBundle: await workflowBundle() },
-    history,
-    fixtureWorkflowId('finding-pr-bound-parked-pre.bin'),
-  );
+test('a lifecycle run parked by waitsForPerson before settings were read at use replays its park and its signalled attempt', async () => {
+  await replayFixture('finding-waits-for-person-parked-pre.bin');
 });
 
-const findingPrBoundReopenPath = fileURLToPath(new URL('../fixtures/histories/finding-pr-bound-reopen.bin', import.meta.url));
-
-test('a lifecycle run replays its look at the PR bound, the issue opened again and a late PR from the first issue', { timeout: 120_000 }, async () => {
-  const history = proto.temporal.api.history.v1.History.decode(await fs.readFile(findingPrBoundReopenPath));
-  await Worker.runReplayHistory(
-    { workflowBundle: await workflowBundle() },
-    history,
-    fixtureWorkflowId('finding-pr-bound-reopen.bin'),
-  );
+test('a lifecycle run that read its settings at use replays its park, its daily re-read and its attempt', async () => {
+  await replayFixture('finding-settings-at-use.bin');
 });
 
-const dispatchGrantAfterReleasePath = fileURLToPath(
-  new URL('../fixtures/histories/fix-dispatch-grant-after-release.bin', import.meta.url),
-);
-
-test('a dispatcher that granted a waiter after the holder released replays that grant', { timeout: 120_000 }, async () => {
-  const history = proto.temporal.api.history.v1.History.decode(await fs.readFile(dispatchGrantAfterReleasePath));
-  await Worker.runReplayHistory(
-    { workflowBundle: await workflowBundle() },
-    history,
-    fixtureWorkflowId('fix-dispatch-grant-after-release.bin'),
-  );
+test('a lifecycle run parked with an issue before the daily read replays its plain wait for fix', async () => {
+  await replayFixture('finding-parked-with-issue-pre.bin');
 });
 
-const reviewPublishVerifyPath = fileURLToPath(
-  new URL('../fixtures/histories/review-post-publish-verify.bin', import.meta.url),
-);
-
-test('a review approved with publish replays publishPost and the deploy verification', { timeout: 120_000 }, async () => {
-  const history = proto.temporal.api.history.v1.History.decode(await fs.readFile(reviewPublishVerifyPath));
-  await Worker.runReplayHistory(
-    { workflowBundle: await workflowBundle() },
-    history,
-    fixtureWorkflowId('review-post-publish-verify.bin'),
-  );
+test('a lifecycle run parked with an issue replays its daily read and its close', async () => {
+  await replayFixture('finding-parked-issue-reread.bin');
 });
 
-const reviewPublishFailurePrePath = fileURLToPath(
-  new URL('../fixtures/histories/review-post-publish-failure-pre.bin', import.meta.url),
-);
+test('a lifecycle run whose PR wait ran out before the look replays its park and a person\'s fix', async () => {
+  await replayFixture('finding-pr-bound-parked-pre.bin');
+});
 
-test('a review whose publish failed once and parked replays under the retrying publish options', { timeout: 120_000 }, async () => {
-  const history = proto.temporal.api.history.v1.History.decode(await fs.readFile(reviewPublishFailurePrePath));
-  await Worker.runReplayHistory(
-    { workflowBundle: await workflowBundle() },
-    history,
-    fixtureWorkflowId('review-post-publish-failure-pre.bin'),
-  );
+test('a lifecycle run replays its look at the PR bound, the issue opened again and a late PR from the first issue', async () => {
+  await replayFixture('finding-pr-bound-reopen.bin');
+});
+
+test('a dispatcher that granted a waiter after the holder released replays that grant', async () => {
+  await replayFixture('fix-dispatch-grant-after-release.bin');
+});
+
+test('a review approved with publish replays publishPost and the deploy verification', async () => {
+  await replayFixture('review-post-publish-verify.bin');
+});
+
+test('a review whose publish failed once and parked replays under the retrying publish options', async () => {
+  await replayFixture('review-post-publish-failure-pre.bin');
 });
 
 for (const [file, what] of [
@@ -424,75 +138,33 @@ for (const [file, what] of [
   ['review-post-merge-closed.bin', 'a review whose pull request is closed without merging records the rejection'],
   ['review-post-merge-resume-crossing.bin', 'a review parked by the old code and resumed by an Update on the new code'],
 ] as const) {
-  test(`${what} replays`, { timeout: 120_000 }, async () => {
-    const history = proto.temporal.api.history.v1.History.decode(
-      await fs.readFile(fileURLToPath(new URL(`../fixtures/histories/${file}`, import.meta.url))),
-    );
-    await Worker.runReplayHistory({ workflowBundle: await workflowBundle() }, history, fixtureWorkflowId(file));
+  test(`${what} replays`, async () => {
+    await replayFixture(file);
   });
 }
 
-const scorecardNightlyMergedPath = fileURLToPath(
-  new URL('../fixtures/histories/scorecard-nightly-merged-pre.bin', import.meta.url),
-);
-const scorecardNightlyNoopPath = fileURLToPath(
-  new URL('../fixtures/histories/scorecard-nightly-noop-pre.bin', import.meta.url),
-);
-const scorecardUnhealthyMergedPath = fileURLToPath(
-  new URL('../fixtures/histories/scorecard-unhealthy-merged-pre.bin', import.meta.url),
-);
-
-test('a scheduled scorecard run that archived separately and merged replays through the merge leg', { timeout: 120_000 }, async () => {
-  const history = proto.temporal.api.history.v1.History.decode(await fs.readFile(scorecardNightlyMergedPath));
-  await Worker.runReplayHistory(
-    { workflowBundle: await workflowBundle() },
-    history,
-    fixtureWorkflowId('scorecard-nightly-merged-pre.bin'),
-  );
+test('a scheduled scorecard run that archived separately and merged replays through the merge leg', async () => {
+  await replayFixture('scorecard-nightly-merged-pre.bin');
 });
 
-test('a scheduled scorecard run that was a no-op replays with no publish', { timeout: 120_000 }, async () => {
-  const history = proto.temporal.api.history.v1.History.decode(await fs.readFile(scorecardNightlyNoopPath));
-  await Worker.runReplayHistory(
-    { workflowBundle: await workflowBundle() },
-    history,
-    fixtureWorkflowId('scorecard-nightly-noop-pre.bin'),
-  );
+test('a scheduled scorecard run that was a no-op replays with no publish', async () => {
+  await replayFixture('scorecard-nightly-noop-pre.bin');
 });
 
-test('a scorecard run with a failed page that merged replays through the merge leg', { timeout: 120_000 }, async () => {
-  const history = proto.temporal.api.history.v1.History.decode(await fs.readFile(scorecardUnhealthyMergedPath));
-  await Worker.runReplayHistory(
-    { workflowBundle: await workflowBundle() },
-    history,
-    fixtureWorkflowId('scorecard-unhealthy-merged-pre.bin'),
-  );
+test('a scorecard run with a failed page that merged replays through the merge leg', async () => {
+  await replayFixture('scorecard-unhealthy-merged-pre.bin');
 });
 
-const verifyChecksPreHeartbeatPath = fileURLToPath(
-  new URL('../fixtures/histories/verify-finding-checks-pre-heartbeat.bin', import.meta.url),
-);
-const recheckPreHeartbeatPath = fileURLToPath(new URL('../fixtures/histories/recheck-findings-pre-heartbeat.bin', import.meta.url));
-
-test('a verify that ran its checks before the heartbeat timeout replays with it', { timeout: 120_000 }, async () => {
-  const history = proto.temporal.api.history.v1.History.decode(await fs.readFile(verifyChecksPreHeartbeatPath));
-  await Worker.runReplayHistory(
-    { workflowBundle: await workflowBundle() },
-    history,
-    fixtureWorkflowId('verify-finding-checks-pre-heartbeat.bin'),
-  );
+test('a verify that ran its checks before the heartbeat timeout replays with it', async () => {
+  await replayFixture('verify-finding-checks-pre-heartbeat.bin');
 });
 
-test('a recheck that ran its checks before the heartbeat timeout replays with it', { timeout: 120_000 }, async () => {
-  const history = proto.temporal.api.history.v1.History.decode(await fs.readFile(recheckPreHeartbeatPath));
-  await Worker.runReplayHistory({ workflowBundle: await workflowBundle() }, history, fixtureWorkflowId('recheck-findings-pre-heartbeat.bin'));
+test('a recheck that ran its checks before the heartbeat timeout replays with it', async () => {
+  await replayFixture('recheck-findings-pre-heartbeat.bin');
 });
 
-const recheckOwnerByIdPath = fileURLToPath(new URL('../fixtures/histories/recheck-findings-owner-by-id.bin', import.meta.url));
-
-test('a recheck that asks for each run by ID replays with its marker', { timeout: 120_000 }, async () => {
-  const history = proto.temporal.api.history.v1.History.decode(await fs.readFile(recheckOwnerByIdPath));
-  await Worker.runReplayHistory({ workflowBundle: await workflowBundle() }, history, fixtureWorkflowId('recheck-findings-owner-by-id.bin'));
+test('a recheck that asks for each run by ID replays with its marker', async () => {
+  await replayFixture('recheck-findings-owner-by-id.bin');
 });
 
 const preOpenUntilVerified = [
@@ -500,19 +172,11 @@ const preOpenUntilVerified = [
   { ending: 'verify-failed', file: 'finding-verify-failed-pre.bin' },
   { ending: 'merge-timeout', file: 'finding-merge-timeout-pre.bin' },
   { ending: 'deploy-timeout', file: 'finding-deploy-timeout-pre.bin' },
-].map(({ ending, file }) => ({
-  ending,
-  path: fileURLToPath(new URL(`../fixtures/histories/${file}`, import.meta.url)),
-}));
+];
 
-for (const { ending, path } of preOpenUntilVerified) {
-  test(`a lifecycle run that ended ${ending} before STW-653 still replays to that ending`, { timeout: 120_000 }, async () => {
-    const history = proto.temporal.api.history.v1.History.decode(await fs.readFile(path));
-    await Worker.runReplayHistory(
-      { workflowBundle: await workflowBundle() },
-      history,
-      fixtureWorkflowId(path),
-    );
+for (const { ending, file } of preOpenUntilVerified) {
+  test(`a lifecycle run that ended ${ending} before STW-653 still replays to that ending`, async () => {
+    await replayFixture(file);
   });
 }
 
@@ -524,56 +188,25 @@ const openUntilVerified = [
 ];
 
 for (const { file, what } of openUntilVerified) {
-  test(`${what} replays`, { timeout: 120_000 }, async () => {
-    const history = proto.temporal.api.history.v1.History.decode(
-      await fs.readFile(fileURLToPath(new URL(`../fixtures/histories/${file}`, import.meta.url))),
-    );
-    await Worker.runReplayHistory({ workflowBundle: await workflowBundle() }, history, fixtureWorkflowId(file));
+  test(`${what} replays`, async () => {
+    await replayFixture(file);
   });
 }
 
-test('a lifecycle run that FAILED on its returned write before STW-653 still replays to that failure', { timeout: 120_000 }, async () => {
-  const history = proto.temporal.api.history.v1.History.decode(
-    await fs.readFile(fileURLToPath(new URL('../fixtures/histories/finding-returned-failed-pre.bin', import.meta.url))),
-  );
-  await Worker.runReplayHistory(
-    { workflowBundle: await workflowBundle() },
-    history,
-    fixtureWorkflowId('finding-returned-failed-pre.bin'),
-  );
+test('a lifecycle run that FAILED on its returned write before STW-653 still replays to that failure', async () => {
+  await replayFixture('finding-returned-failed-pre.bin');
 });
 
-test('a run started with its verdict on a site that stops at the verdict replays to its end', { timeout: 120_000 }, async () => {
-  const history = proto.temporal.api.history.v1.History.decode(
-    await fs.readFile(fileURLToPath(new URL('../fixtures/histories/finding-watch-stop-pre.bin', import.meta.url))),
-  );
-  await Worker.runReplayHistory(
-    { workflowBundle: await workflowBundle() },
-    history,
-    fixtureWorkflowId('finding-watch-stop-pre.bin'),
-  );
+test('a run started with its verdict on a site that stops at the verdict replays to its end', async () => {
+  await replayFixture('finding-watch-stop-pre.bin');
 });
 
-test('a run watching production replays to its pending watch', { timeout: 120_000 }, async () => {
-  const history = proto.temporal.api.history.v1.History.decode(
-    await fs.readFile(fileURLToPath(new URL('../fixtures/histories/finding-watching.bin', import.meta.url))),
-  );
-  await Worker.runReplayHistory(
-    { workflowBundle: await workflowBundle() },
-    history,
-    fixtureWorkflowId('finding-watching.bin'),
-  );
+test('a run watching production replays to its pending watch', async () => {
+  await replayFixture('finding-watching.bin');
 });
 
-test('a run its own watch resolved replays to resolved', { timeout: 120_000 }, async () => {
-  const history = proto.temporal.api.history.v1.History.decode(
-    await fs.readFile(fileURLToPath(new URL('../fixtures/histories/finding-watch-resolved.bin', import.meta.url))),
-  );
-  await Worker.runReplayHistory(
-    { workflowBundle: await workflowBundle() },
-    history,
-    fixtureWorkflowId('finding-watch-resolved.bin'),
-  );
+test('a run its own watch resolved replays to resolved', async () => {
+  await replayFixture('finding-watch-resolved.bin');
 });
 
 for (const [name, file] of [
@@ -583,81 +216,48 @@ for (const [name, file] of [
   ['a watch that answers decided replays to closed', 'finding-watch-decided.bin'],
   ['a watch issued again at its 30-day bound replays to its second watch', 'finding-watch-bound.bin'],
 ] as const) {
-  test(name, { timeout: 120_000 }, async () => {
-    const history = proto.temporal.api.history.v1.History.decode(
-      await fs.readFile(fileURLToPath(new URL(`../fixtures/histories/${file}`, import.meta.url))),
-    );
-    await Worker.runReplayHistory({ workflowBundle: await workflowBundle() }, history, fixtureWorkflowId(file));
+  test(name, async () => {
+    await replayFixture(file);
   });
 }
 
-test("a look accepted while it watches replays to resolved", { timeout: 120_000 }, async () => {
-  const history = proto.temporal.api.history.v1.History.decode(
-    await fs.readFile(fileURLToPath(new URL('../fixtures/histories/finding-watch-look.bin', import.meta.url))),
-  );
-  await Worker.runReplayHistory({ workflowBundle: await workflowBundle() }, history, fixtureWorkflowId('finding-watch-look.bin'));
+test("a look accepted while it watches replays to resolved", async () => {
+  await replayFixture('finding-watch-look.bin');
 });
 
-const recheckWatchPrePath = fileURLToPath(new URL('../fixtures/histories/recheck-findings-watch-pre.bin', import.meta.url));
-
-test('a recheck recorded before it read a watch replays with it', { timeout: 120_000 }, async () => {
-  const history = proto.temporal.api.history.v1.History.decode(await fs.readFile(recheckWatchPrePath));
-  await Worker.runReplayHistory({ workflowBundle: await workflowBundle() }, history, fixtureWorkflowId('recheck-findings-watch-pre.bin'));
+test('a recheck recorded before it read a watch replays with it', async () => {
+  await replayFixture('recheck-findings-watch-pre.bin');
 });
 
-const recheckWatchingPath = fileURLToPath(new URL('../fixtures/histories/recheck-findings-watching.bin', import.meta.url));
-
-test('a recheck of a watch site replays with the watch reads', { timeout: 120_000 }, async () => {
-  const history = proto.temporal.api.history.v1.History.decode(await fs.readFile(recheckWatchingPath));
-  await Worker.runReplayHistory({ workflowBundle: await workflowBundle() }, history, fixtureWorkflowId('recheck-findings-watching.bin'));
+test('a recheck of a watch site replays with the watch reads', async () => {
+  await replayFixture('recheck-findings-watching.bin');
 });
 
-test('a run whose writes ran out of retries replays to its next fix wait', { timeout: 120_000 }, async () => {
-  const history = proto.temporal.api.history.v1.History.decode(
-    await fs.readFile(fileURLToPath(new URL('../fixtures/histories/finding-writes-exhausted-pre.bin', import.meta.url))),
-  );
-  await Worker.runReplayHistory({ workflowBundle: await workflowBundle() }, history, fixtureWorkflowId('finding-writes-exhausted-pre.bin'));
+test('a run whose writes ran out of retries replays to its next fix wait', async () => {
+  await replayFixture('finding-writes-exhausted-pre.bin');
 });
 
-test('a run whose gate verdict write failed replays to its failure', { timeout: 120_000 }, async () => {
-  const history = proto.temporal.api.history.v1.History.decode(
-    await fs.readFile(fileURLToPath(new URL('../fixtures/histories/finding-verdict-write-failed-pre.bin', import.meta.url))),
-  );
-  await Worker.runReplayHistory({ workflowBundle: await workflowBundle() }, history, fixtureWorkflowId('finding-verdict-write-failed-pre.bin'));
+test('a run whose gate verdict write failed replays to its failure', async () => {
+  await replayFixture('finding-verdict-write-failed-pre.bin');
 });
 
-test('a run parked at its verdict write replays through its resume', { timeout: 120_000 }, async () => {
-  const history = proto.temporal.api.history.v1.History.decode(
-    await fs.readFile(fileURLToPath(new URL('../fixtures/histories/finding-verdict-parked.bin', import.meta.url))),
-  );
-  await Worker.runReplayHistory({ workflowBundle: await workflowBundle() }, history, fixtureWorkflowId('finding-verdict-parked.bin'));
+test('a run parked at its verdict write replays through its resume', async () => {
+  await replayFixture('finding-verdict-parked.bin');
 });
 
-test('a run parked at its settings read replays through its resume', { timeout: 120_000 }, async () => {
-  const history = proto.temporal.api.history.v1.History.decode(
-    await fs.readFile(fileURLToPath(new URL('../fixtures/histories/finding-settings-parked.bin', import.meta.url))),
-  );
-  await Worker.runReplayHistory({ workflowBundle: await workflowBundle() }, history, fixtureWorkflowId('finding-settings-parked.bin'));
+test('a run parked at its settings read replays through its resume', async () => {
+  await replayFixture('finding-settings-parked.bin');
 });
 
-const fixAttemptPreBaseCheckHistoryPath = fileURLToPath(
-  new URL('../fixtures/histories/fix-attempt-proof-pre-base-check.bin', import.meta.url),
-);
-
-test('a proof fix attempt from before the base check replays straight to Work', { timeout: 120_000 }, async () => {
-  const history = proto.temporal.api.history.v1.History.decode(await fs.readFile(fixAttemptPreBaseCheckHistoryPath));
-  await Worker.runReplayHistory(
-    { workflowBundle: await workflowBundle() },
-    history,
-    fixtureWorkflowId('fix-attempt-proof-pre-base-check.bin'),
-  );
+test('a proof fix attempt from before the base check replays straight to Work', async () => {
+  await replayFixture('fix-attempt-proof-pre-base-check.bin');
 });
 
 const threeCheckFixtures = ['fix-attempt-base-check.bin', 'finding-child-attempt-preview.bin'];
 
 for (const file of threeCheckFixtures) {
-  test(`${file} replays when each Work result in it holds the three checks of a change under agents/steward/`, { timeout: 120_000 }, async () => {
-    const history = proto.temporal.api.history.v1.History.decode(await fs.readFile(fileURLToPath(new URL(`../fixtures/histories/${file}`, import.meta.url))));
+  test(`${file} replays when each Work result in it holds the three checks of a change under agents/steward/`, async () => {
+    const history = loadHistory(file);
     const checks = ['npm test', 'npm run check', 'npm run check:steward'].map((command) => ({ command, exitCode: 0, durationMs: 1, timedOut: false }));
     let rewritten = 0;
     for (const event of history.events ?? []) {
@@ -672,7 +272,7 @@ for (const file of threeCheckFixtures) {
       rewritten += 1;
     }
     assert.ok(rewritten > 0, `${file} records a Work result`);
-    await Worker.runReplayHistory({ workflowBundle: await workflowBundle() }, history, fixtureWorkflowId(file));
+    await replayFixture(file, history);
   });
 }
 
@@ -685,9 +285,8 @@ const fixLockReplays = [
 ];
 
 for (const { file, what } of fixLockReplays) {
-  test(what, { timeout: 120_000 }, async () => {
-    const history = proto.temporal.api.history.v1.History.decode(await fs.readFile(fileURLToPath(new URL(`../fixtures/histories/${file}`, import.meta.url))));
-    await Worker.runReplayHistory({ workflowBundle: await workflowBundle() }, history, fixtureWorkflowId(file));
+  test(what, async () => {
+    await replayFixture(file);
   });
 }
 
@@ -703,18 +302,13 @@ const fixChildFixtures = [
 ];
 
 for (const { file, what } of fixChildFixtures) {
-  test(`${what} replays`, { timeout: 120_000 }, async () => {
-    const history = proto.temporal.api.history.v1.History.decode(
-      await fs.readFile(fileURLToPath(new URL(`../fixtures/histories/${file}`, import.meta.url))),
-    );
-    await Worker.runReplayHistory({ workflowBundle: await workflowBundle() }, history, fixtureWorkflowId(file));
+  test(`${what} replays`, async () => {
+    await replayFixture(file);
   });
 }
 
 test('the crossing history closes the old Action issue after the slot and before the first child, with the run\'s own issue', async () => {
-  const history = proto.temporal.api.history.v1.History.decode(
-    await fs.readFile(fileURLToPath(new URL('../fixtures/histories/finding-crossing-attempt.bin', import.meta.url))),
-  );
+  const history = loadHistory('finding-crossing-attempt.bin');
   const events = history.events ?? [];
   const E = proto.temporal.api.enums.v1.EventType;
   const scheduled = (name: string) =>
@@ -745,26 +339,17 @@ const noConfirmFixtures = [
 ];
 
 for (const { file, what } of noConfirmFixtures) {
-  test(`${what} replays`, { timeout: 120_000 }, async () => {
-    const history = proto.temporal.api.history.v1.History.decode(
-      await fs.readFile(fileURLToPath(new URL(`../fixtures/histories/${file}`, import.meta.url))),
-    );
-    await Worker.runReplayHistory({ workflowBundle: await workflowBundle() }, history, fixtureWorkflowId(file));
+  test(`${what} replays`, async () => {
+    await replayFixture(file);
   });
 }
 
-test('a child PR re-cut once after a conflict replays', { timeout: 120_000 }, async () => {
-  const history = proto.temporal.api.history.v1.History.decode(
-    await fs.readFile(fileURLToPath(new URL('../fixtures/histories/finding-recut-one-pre.bin', import.meta.url))),
-  );
-  await Worker.runReplayHistory({ workflowBundle: await workflowBundle() }, history, fixtureWorkflowId('finding-recut-one-pre.bin'));
+test('a child PR re-cut once after a conflict replays', async () => {
+  await replayFixture('finding-recut-one-pre.bin');
 });
 
-test('a child PR whose merge wait, scheduled with the old input, answered red and was closed and re-cut replays', { timeout: 120_000 }, async () => {
-  const history = proto.temporal.api.history.v1.History.decode(
-    await fs.readFile(fileURLToPath(new URL('../fixtures/histories/finding-red-recut.bin', import.meta.url))),
-  );
-  await Worker.runReplayHistory({ workflowBundle: await workflowBundle() }, history, fixtureWorkflowId('finding-red-recut.bin'));
+test('a child PR whose merge wait, scheduled with the old input, answered red and was closed and re-cut replays', async () => {
+  await replayFixture('finding-red-recut.bin');
 });
 
 const markerBranchFixtures = [
@@ -779,11 +364,8 @@ const markerBranchFixtures = [
 ];
 
 for (const { file, what } of markerBranchFixtures) {
-  test(`${what} replays`, { timeout: 120_000 }, async () => {
-    const history = proto.temporal.api.history.v1.History.decode(
-      await fs.readFile(fileURLToPath(new URL(`../fixtures/histories/${file}`, import.meta.url))),
-    );
-    await Worker.runReplayHistory({ workflowBundle: await workflowBundle() }, history, fixtureWorkflowId(file));
+  test(`${what} replays`, async () => {
+    await replayFixture(file);
   });
 }
 
@@ -793,11 +375,8 @@ const sdkFixtures = [
 ];
 
 for (const { file, what } of sdkFixtures) {
-  test(`${what} replays`, { timeout: 120_000 }, async () => {
-    const history = proto.temporal.api.history.v1.History.decode(
-      await fs.readFile(fileURLToPath(new URL(`../fixtures/histories/${file}`, import.meta.url))),
-    );
-    await Worker.runReplayHistory({ workflowBundle: await workflowBundle() }, history, fixtureWorkflowId(file));
+  test(`${what} replays`, async () => {
+    await replayFixture(file);
   });
 }
 
@@ -812,8 +391,46 @@ const reviewFixtures = [
 ];
 
 for (const { file, what } of reviewFixtures) {
-  test(what, { timeout: 120_000 }, async () => {
-    const history = proto.temporal.api.history.v1.History.decode(await fs.readFile(fileURLToPath(new URL(`../fixtures/histories/${file}`, import.meta.url))));
-    await Worker.runReplayHistory({ workflowBundle: await workflowBundle() }, history, fixtureWorkflowId(file));
+  test(what, async () => {
+    await replayFixture(file);
   });
 }
+
+test('a break in only the second replay of a run fails that replay', async (t) => {
+  const own = new SharedReplay();
+  t.after(() => own.close());
+  for (const file of threeCheckFixtures) {
+    await own.replay(file).catch((cause: unknown) => {
+      throw new Error(`${file} does not replay unbroken, see its own test`, { cause });
+    });
+    const broken = loadHistory(file);
+    const scheduled = broken.events?.findLast((event) => event.activityTaskScheduledEventAttributes)?.activityTaskScheduledEventAttributes;
+    assert.ok(scheduled?.activityType, `${file} schedules an activity`);
+    scheduled.activityType.name = 'anActivityTheCodeNeverSchedules';
+    await assert.rejects(own.replay(file, broken), /TMPRL1100.*anActivityTheCodeNeverSchedules/s);
+    await own.replay(file);
+  }
+});
+
+test('a history that is not valid fails its own replay, and the next one still replays', async (t) => {
+  const own = new SharedReplay();
+  t.after(() => own.close());
+  const file = 'finding-watch-look.bin';
+  const withoutStart = loadHistory(file);
+  withoutStart.events?.shift();
+  for (const invalid of [{ events: [] }, withoutStart]) {
+    await assert.rejects(own.replay(file, invalid), /does not start with a WorkflowExecutionStarted event/);
+    await own.replay(file);
+  }
+});
+
+test('a replay that never answers fails at its limit, and the next one still replays', async (t) => {
+  const own = new SharedReplay();
+  t.after(() => own.close());
+  const file = 'finding-watch-look.bin';
+  const startOnly = loadHistory(file);
+  startOnly.events?.splice(1);
+  await own.replay(file);
+  await assert.rejects(own.replay(file, startOnly, 300), /finding-watch-look\.bin gave no answer within 300 ms/);
+  await own.replay(file);
+});

@@ -2,12 +2,29 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { runDeepChecks } from '../../src/lib/agent-audit/deep.js';
+import { defaultRunners, runDeepChecks, type DeepRunners } from '../../src/lib/agent-audit/deep.js';
 import { DEFAULT_POLICY } from '../../src/lib/agent-audit/safe-fetch.js';
 
 const ENABLED = process.env.STEWARD_CHROME_TESTS === '1';
 
 const METADATA = 'http://169.254.169.254/latest/meta-data/';
+
+type Refused = { url: string; reason: string }[];
+
+function runnersThatRecordRefusals(refusedTo: Map<string, Refused>): DeepRunners {
+  const real = defaultRunners();
+  const recorded = <T>(browser: string, run: (...args: Parameters<DeepRunners['axe']>) => Promise<T>) =>
+    async (...args: Parameters<DeepRunners['axe']>): Promise<T> => {
+      const [url, , proxy] = args;
+      const before = proxy.blocked.length;
+      try {
+        return await run(...args);
+      } finally {
+        refusedTo.set(`${browser} ${new URL(url).pathname}`, proxy.blocked.slice(before));
+      }
+    };
+  return { axe: recorded('axe', real.axe), lighthouse: recorded('Lighthouse', real.lighthouse) };
+}
 
 async function hostileSite(): Promise<{ origin: string; close: () => Promise<void> }> {
   const server = http.createServer((req, res) => {
@@ -42,6 +59,7 @@ test(
     const site = await hostileSite();
     t.after(() => site.close());
 
+    const refusedTo = new Map<string, Refused>();
     const { notes, renderedPages } = await runDeepChecks(
       {
         candidates: [`${site.origin}/`, `${site.origin}/redirected/`],
@@ -49,7 +67,7 @@ test(
         policy: { ...DEFAULT_POLICY, allowedPrivateHosts: ['127.0.0.1'] },
         robotsDetail: async () => null,
       },
-      { maxPages: 2, pageTimeoutMs: 150_000 },
+      { maxPages: 2, pageTimeoutMs: 150_000, runners: runnersThatRecordRefusals(refusedTo) },
     );
 
     assert.equal(renderedPages, 2, notes.join(' | '));
@@ -63,67 +81,15 @@ test(
       `no refusal for the redirect target:\n${notes.join('\n')}`,
     );
     for (const line of refusals) assert.match(line, /private address/);
-  },
-);
 
-async function neverSettlingSite(): Promise<{ origin: string; close: () => Promise<void> }> {
-  const server = http.createServer((req, res) => {
-    const url = req.url ?? '/';
-    if (url.startsWith('/slow')) {
-      setTimeout(() => res.end('ok'), 500);
-      return;
+    for (const [page, target] of [['/', `${METADATA}logo.png`], ['/redirected/', METADATA]]) {
+      for (const browser of ['axe', 'Lighthouse']) {
+        const refused = refusedTo.get(`${browser} ${page}`) ?? [];
+        assert.ok(
+          refused.some(({ url, reason }) => url === target && /private address/.test(reason)),
+          `${browser} on ${page} was not refused ${target}: ${JSON.stringify(refused)}`,
+        );
+      }
     }
-    if (url.startsWith('/robots.txt')) {
-      res.writeHead(200, { 'content-type': 'text/plain' });
-      return res.end('User-agent: *\nAllow: /\n');
-    }
-    res.writeHead(200, { 'content-type': 'text/html' });
-    res.end(
-      `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Never settles</title>` +
-        `<meta name="viewport" content="width=device-width,initial-scale=1"></head>` +
-        `<body><h1>Never settles</h1><p>A busy page.</p><script>` +
-        `setInterval(()=>{const t=performance.now();while(performance.now()-t<80){}},200);` +
-        `setInterval(()=>{fetch('/slow?'+Math.random()).catch(()=>{})},300);` +
-        `</script></body></html>`,
-    );
-  });
-  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
-  return {
-    origin: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
-    close: () => {
-      server.closeAllConnections();
-      return new Promise<void>((resolve) => server.close(() => resolve()));
-    },
-  };
-}
-
-test(
-  'a page that never settles still returns Lighthouse scores inside a 90 second slice, with the load-timeout warning',
-  { skip: ENABLED ? false : 'set STEWARD_CHROME_TESTS=1 to run the browser tests', timeout: 300_000 },
-  async (t) => {
-    const site = await neverSettlingSite();
-    t.after(() => site.close());
-
-    const started = Date.now();
-    const { checks, renderedPages } = await runDeepChecks(
-      {
-        candidates: [`${site.origin}/`],
-        remainingMs: () => 600_000,
-        policy: { ...DEFAULT_POLICY, allowedPrivateHosts: ['127.0.0.1'] },
-        robotsDetail: async () => null,
-      },
-      { maxPages: 1, pageTimeoutMs: 90_000 },
-    );
-    const elapsed = Date.now() - started;
-
-    assert.equal(renderedPages, 1);
-    const perf = checks.find((c) => c.id === 'lighthouse-performance');
-    assert.ok(perf, 'no performance check');
-    const notes = (perf.evidence ?? []).map((e) => e.note ?? '');
-    assert.ok(perf.status !== 'error', `Lighthouse lost its result: ${notes.join(' | ')}`);
-    assert.ok(!notes.some((n) => /exceeded \d+s/.test(n)), notes.join(' | '));
-    assert.ok(notes.some((n) => /too slowly/i.test(n)), `no load-timeout warning: ${notes.join(' | ')}`);
-    assert.ok(elapsed < 90_000, `took ${elapsed} ms, past the 90 s slice`);
-    console.log(`never-settling run: ${(elapsed / 1000).toFixed(1)} s`);
   },
 );

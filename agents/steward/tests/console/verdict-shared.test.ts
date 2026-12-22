@@ -7,6 +7,7 @@ import { promisify } from 'node:util';
 import type { TestWorkflowEnvironment } from '@temporalio/testing';
 import { Client } from '@temporalio/client';
 import { Worker } from '@temporalio/worker';
+import { thisFileLaunchesProcesses } from '../helpers/spare-server.js';
 import { bounded, createTestEnv } from '../helpers/test-env.js';
 import { consoleRequest } from '../helpers/console-request.js';
 import { CONSOLE_RESTART_STUBS } from '../helpers/console-options.js';
@@ -20,6 +21,7 @@ import {
   verdictStubWorkflow,
 } from '../fixtures/workflows/verdict-stub.js';
 
+thisFileLaunchesProcesses();
 const exec = promisify(execFile);
 const STEWARD = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const CLI = path.join(STEWARD, 'src', 'cli.ts');

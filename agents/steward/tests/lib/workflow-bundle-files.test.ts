@@ -157,6 +157,7 @@ test('the printed SHA-256 is the suffix of the worker\'s default build ID', { ti
       connection: env.nativeConnection,
       taskQueue: 'bundle-build-id',
       workflowBundle: bundle.option,
+      debugMode: false,
     });
     const buildId = (worker.options as { buildId?: string }).buildId ?? '';
     await worker.runUntil(bounded(Promise.resolve()));

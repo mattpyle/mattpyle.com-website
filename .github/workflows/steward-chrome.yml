@@ -24,7 +24,7 @@ jobs:
         uses: actions/setup-node@v7
         with:
           node-version: 24
-          cache: npm
+          package-manager-cache: false
 
       - name: Install dependencies
         uses: ./.github/actions/install
@@ -33,6 +33,7 @@ jobs:
         working-directory: agents/steward
         env:
           STEWARD_CHROME_TESTS: '1'
+          STEWARD_PRODUCTION_LOAD_WAIT: '1'
         run: |
           found="$(grep -rl --include='*.test.ts' STEWARD_CHROME_TESTS tests || true)"
           if [ -z "$found" ]; then

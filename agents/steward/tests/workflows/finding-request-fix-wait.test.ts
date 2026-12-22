@@ -4,6 +4,8 @@ import type { TestWorkflowEnvironment } from '@temporalio/testing';
 import { ApplicationFailure as ClientApplicationFailure, Client, WorkflowUpdateFailedError, WorkflowUpdateStage, type WorkflowHandle } from '@temporalio/client';
 import { ApplicationFailure, Context } from '@temporalio/activity';
 import { bounded, createLocalEnv } from '../helpers/test-env.js';
+import { quietRun } from '../helpers/run-events.js';
+import { gate, type Gate } from '../helpers/until.js';
 import { createFindingsWorkers } from '../helpers/findings-workers.js';
 import { workflowBundle } from '../helpers/workflow-bundle.js';
 import { settings, STOPS_AT_VERDICT } from '../helpers/verdict-measure.js';
@@ -44,19 +46,6 @@ after(async () => {
   await env?.teardown();
 });
 
-interface Gate {
-  wait: Promise<void>;
-  open: () => void;
-}
-
-function gate(): Gate {
-  let open!: () => void;
-  const wait = new Promise<void>((resolve) => {
-    open = resolve;
-  });
-  return { wait, open };
-}
-
 interface Scene {
   holdWrite?: Gate;
   holdChecks?: Gate;
@@ -71,14 +60,14 @@ function activitiesFor(scene: Scene) {
   const activities = {
     writeFindingVerdict: async () => {
       called.push('writeFindingVerdict');
-      if (scene.holdWrite) await Promise.race([scene.holdWrite.wait, Context.current().cancelled]);
+      if (scene.holdWrite) await Promise.race([scene.holdWrite.pass(), Context.current().cancelled]);
       return none;
     },
     readFinding: async () => ({ text: DEFECT_FINDING, sha: 'f1' }),
     readVerifyBlock: async () => ({ handoff: null, hasBlock: true, checks: [CHECK], source: 'finding' as const }),
     runFindingChecks: async () => {
       called.push('runFindingChecks');
-      if (scene.holdChecks) await scene.holdChecks.wait;
+      if (scene.holdChecks) await scene.holdChecks.pass();
       const rows = [ROW(scene.production === true)];
       return { results: rows, passed: rows.every((row) => row.pass), ranAt: '2026-12-10T08:02:00.000Z' };
     },
@@ -145,18 +134,10 @@ async function askEarly(handle: WorkflowHandle, updateId: string) {
   return handle.startUpdate(requestFixUpdate, { args: [ASK], updateId, waitForStage: WorkflowUpdateStage.ACCEPTED });
 }
 
-async function stillWaiting<T>(outcome: Promise<T>, ms = 300): Promise<boolean> {
-  let timer: NodeJS.Timeout | undefined;
-  const later = new Promise<'waiting'>((resolve) => {
-    timer = setTimeout(() => resolve('waiting'), ms);
-  });
-  const settled = outcome.then(
-    () => 'settled' as const,
-    () => 'settled' as const,
-  );
-  const answer = await Promise.race([settled, later]);
-  clearTimeout(timer);
-  return answer === 'waiting';
+async function assertStillWaiting(handle: WorkflowHandle, held: string, why: string): Promise<void> {
+  const events = await quietRun(handle, { held: [held] });
+  assert.ok(events.some((e) => e.workflowExecutionUpdateAcceptedEventAttributes), 'the Update was accepted');
+  assert.ok(!events.some((e) => e.workflowExecutionUpdateCompletedEventAttributes), why);
 }
 
 async function refusal(outcome: Promise<unknown>): Promise<string> {
@@ -177,7 +158,7 @@ test('signalWithStart and request-fix back to back: the Update is accepted at th
     const outcome = update.result();
     const accepted = await until(handle, (s) => s.step === 'waiting-verdict' && called.includes('writeFindingVerdict'), 'the verdict write');
     assert.equal(accepted.fixAttempts, 0);
-    assert.ok(await stillWaiting(outcome), 'the Update waits while the verdict is written');
+    await assertStillWaiting(handle, 'writeFindingVerdict', 'the Update waits while the verdict is written');
     hold.open();
     const taken: FixAccepted = await outcome;
     assert.equal(taken.attempt, 1);
@@ -196,7 +177,7 @@ test('request-fix sent while the run measures at its verdict waits for the measu
     await until(handle, (s) => s.step === 'measuring' && called.includes('runFindingChecks'), 'measuring');
     const update = await askEarly(handle, 'request-fix-measuring');
     const outcome = update.result();
-    assert.ok(await stillWaiting(outcome), 'the Update waits while the checks run');
+    await assertStillWaiting(handle, 'runFindingChecks', 'the Update waits while the checks run');
     hold.open();
     assert.equal((await outcome).attempt, 1);
     await until(handle, (s) => s.step === 'fixing', 'fixing');
