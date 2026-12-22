@@ -143,7 +143,7 @@ test('axe fails for a page that holds an iframe, naming the page, instead of pas
   }
 });
 
-const LIGHTHOUSE_FETCHES = ['/robots.txt', '/llms.txt', '/.well-known/ard.json'];
+const LIGHTHOUSE_FETCHES = ['/robots.txt', '/llms.txt', '/.well-known/ard.json', '/.well-known/ai-catalog.json'];
 
 async function auditWithLighthouse(): Promise<{ site: Seen[]; other: Seen[] }> {
   const other = await recordingSite({});
@@ -152,6 +152,7 @@ async function auditWithLighthouse(): Promise<{ site: Seen[]; other: Seen[] }> {
     '/robots.txt': 'User-agent: *\nAllow: /\n',
     '/llms.txt': '# site\n> about\n',
     '/.well-known/ard.json': '{}',
+    '/.well-known/ai-catalog.json': '{}',
   });
   const signer = signerFromJwk(generateSigningKey().privateJwk);
   try {
@@ -187,7 +188,7 @@ test("Lighthouse's own Chrome signs each request to the audited origin with its 
   assert.ok(site.length <= allowed, `a Lighthouse audit sent ${site.length} requests with its own fetches, more than ${allowed}`);
 });
 
-test("Lighthouse's own fetches of robots.txt, llms.txt and ard.json carry a signature of their own", { skip: !ENABLED, timeout: 180_000 }, async () => {
+test("Lighthouse's own fetches of robots.txt, llms.txt, ard.json and ai-catalog.json carry a signature of their own", { skip: !ENABLED, timeout: 180_000 }, async () => {
   const { site } = await sharedLighthouseAudit();
   const nonces = new Set<string>();
   for (const name of LIGHTHOUSE_FETCHES) {
@@ -198,7 +199,7 @@ test("Lighthouse's own fetches of robots.txt, llms.txt and ard.json carry a sign
       nonces.add(request.signatureInput!.match(/nonce="([^"]+)"/)![1]);
     }
   }
-  assert.ok(nonces.size >= 3, 'each fetch carries its own signature');
+  assert.ok(nonces.size >= LIGHTHOUSE_FETCHES.length, 'each fetch carries its own signature');
 });
 
 test('the first page of a run removes the profile a killed worker left behind', { timeout: 30_000 }, async () => {
