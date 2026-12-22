@@ -154,3 +154,11 @@ test('the Steward steps of ci.yml that need the Chrome flag take it from the bro
   assert.equal(steps.length, 3);
   for (const step of steps) assert.equal(step.env[CHROME_FLAG], "${{ needs.changes.outputs.browser == 'true' && '1' || '' }}", step.name);
 });
+
+test('the Monday run gives the page that never settles its 90 second slice, where the load wait meets its cap', () => {
+  const { jobs } = parse(readFileSync(join(repo, '.github/workflows/steward-chrome.yml'), 'utf8'));
+  const [run] = jobs.chrome.steps.filter((step) => step.env?.[CHROME_FLAG] === '1');
+  assert.equal(run.env.STEWARD_NEVER_SETTLES_SLICE_MS, '90000');
+  const source = readFileSync(join(repo, 'agents/steward/tests/lib/agent-audit-deep-never-settles.test.ts'), 'utf8');
+  assert.match(source, /process\.env\.STEWARD_NEVER_SETTLES_SLICE_MS/);
+});

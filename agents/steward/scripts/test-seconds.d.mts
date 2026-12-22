@@ -7,3 +7,4 @@ export declare function readSavedTimes(file: string | undefined): SavedTimes;
 export declare function median(values: number[]): number;
 export declare function secondsEstimator(options?: { saved?: SavedTimes; chrome?: boolean; root?: string }): SecondsOf;
 export declare function heaviestFirst(files: string[], secondsOf: SecondsOf): string[];
+export declare const CHROME_FLAG: string;

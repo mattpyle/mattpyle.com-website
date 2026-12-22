@@ -137,7 +137,7 @@ if [ "$full" = false ]; then
           agents/steward/scripts/save-test-times.mjs|agents/steward/scripts/shard-record.mjs|agents/steward/scripts/shard-tests.mjs|agents/steward/scripts/test-seconds.mjs) site=true ;;
           agents/steward/src/lib/audit-engine.ts|agents/steward/src/lib/chrome-probe.ts|agents/steward/src/lib/axe-chrome.ts|agents/steward/src/lib/cdp-connection.ts|agents/steward/src/lib/lighthouse-signed-fetch.ts|agents/steward/src/lib/request-signing-interceptor.ts|agents/steward/Dockerfile) browser=true ;;
           agents/steward/src/lib/verify-checks.ts|agents/steward/src/activities/scorecard.ts|agents/steward/src/activities/verify-finding.ts) browser=true ;;
-          agents/steward/tests/lib/agent-audit-deep-chrome.test.ts|agents/steward/tests/lib/audit-chrome-signing.test.ts|agents/steward/tests/lib/chrome-probe-cancel.test.ts|agents/steward/tests/lib/chrome-probe-settle.test.ts|agents/steward/tests/lib/chrome-probe-sign.test.ts|agents/steward/tests/fixtures/audit-request-baseline.json) browser=true ;;
+          agents/steward/tests/lib/agent-audit-deep-chrome.test.ts|agents/steward/tests/lib/agent-audit-deep-never-settles.test.ts|agents/steward/tests/lib/audit-chrome-signing.test.ts|agents/steward/tests/lib/chrome-probe-cancel.test.ts|agents/steward/tests/lib/chrome-probe-settle.test.ts|agents/steward/tests/lib/chrome-probe-sign.test.ts|agents/steward/tests/fixtures/audit-request-baseline.json) browser=true ;;
         esac
         ;;
       agents/consultant/*)

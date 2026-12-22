@@ -76,15 +76,15 @@ test("the scorecard's axe run signs each request to the audited origin and none 
     const env = new MockActivityEnvironment();
     await env.run(() =>
       auditLiveUrl(`${site.origin}/`, {
-        runners: undefined,
+        skipLighthouse: true,
         fetch: (async () => new Response('', { status: 404 })) as typeof fetch,
       }),
-    ).catch(() => {});
+    );
   } finally {
     await site.close();
     await other.close();
   }
-  const axeRequests = withoutFavicon(site.seen).slice(0, 4);
+  const axeRequests = withoutFavicon(site.seen);
   assert.ok(axeRequests.length >= 4, 'axe loaded the page and its three assets');
   const nonces = new Set<string>();
   for (const request of axeRequests) {
@@ -92,6 +92,7 @@ test("the scorecard's axe run signs each request to the audited origin and none 
     nonces.add(request.signatureInput!.match(/nonce="([^"]+)"/)![1]);
   }
   assert.equal(nonces.size, axeRequests.length, 'each request carries its own signature');
+  assert.ok(other.seen.length >= 1, 'axe asked the other origin for its image');
   for (const request of other.seen) assert.equal(request.signature, undefined, `no signature to another origin: ${request.path}`);
 });
 
@@ -165,6 +166,7 @@ test("Lighthouse's own Chrome signs each request to the audited origin with its 
     nonces.add(request.signatureInput!.match(/nonce="([^"]+)"/)![1]);
   }
   assert.equal(nonces.size, requests.length, 'no two requests share a signature');
+  assert.ok(other.seen.length >= 1, 'Lighthouse asked the other origin for its image');
   for (const request of other.seen) assert.equal(request.signature, undefined, `no signature to another origin: ${request.path}`);
   assert.ok(withoutFavicon(site.seen).length <= baseline.lighthouseRequests, `a Lighthouse audit sent ${withoutFavicon(site.seen).length} requests, the baseline is ${baseline.lighthouseRequests}`);
 });
