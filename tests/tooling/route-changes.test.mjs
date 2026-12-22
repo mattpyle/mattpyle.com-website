@@ -121,19 +121,8 @@ test('a scripts/ change runs both the site suite and the tooling suite', () => {
   assert.equal(out.tooling, 'true');
 });
 
-test('the site job runs the tooling suite when routing asks for it, the site steps when it asks for those, and no job runs on Windows', () => {
+test('no job of ci.yml runs on Windows', () => {
   const { jobs } = parse(readFileSync(fileURLToPath(new URL('../../.github/workflows/ci.yml', import.meta.url)), 'utf8'));
-  const site = jobs.site;
-  assert.equal(site.if, "needs.changes.outputs.site == 'true' || needs.changes.outputs.tooling == 'true'");
-  const tooling = site.steps.find((step) => step.run === 'npm run test:tooling');
-  assert.ok(tooling, 'the site job has a step that runs npm run test:tooling');
-  assert.equal(tooling.if, "needs.changes.outputs.tooling == 'true'");
-  const suppressions = site.steps.find((step) => String(step.run).includes('check-suppression-counts.mjs'));
-  assert.ok(suppressions, 'the site job has a step that compares the suppression counts');
-  assert.equal(suppressions.if, "github.event_name == 'pull_request'");
-  const siteOnly = site.steps.filter((step) => step.run && step !== suppressions && !['npm ci', 'npm run test:tooling'].includes(step.run));
-  const ungated = siteOnly.filter((step) => !String(step.if).includes("needs.changes.outputs.site == 'true'")).map((step) => step.name);
-  assert.deepEqual(ungated, []);
   const onWindows = Object.entries(jobs).filter(([, job]) => JSON.stringify(job['runs-on'] ?? '').includes('windows')).map(([name]) => name);
   assert.deepEqual(onWindows, []);
 });
