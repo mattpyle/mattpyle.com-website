@@ -6,6 +6,8 @@ import { ApplicationFailure, Context } from '@temporalio/activity';
 import { WorkflowFailedError } from '@temporalio/client';
 import { CancelledFailure } from '@temporalio/common';
 import { bounded, createTestEnv } from '../helpers/test-env.js';
+import { cancelRequested, quietRun } from '../helpers/run-events.js';
+import { gate } from '../helpers/until.js';
 import { workflowBundle } from '../helpers/workflow-bundle.js';
 import { fixFindingStateQuery, fixFindingWorkflow, type FixFindingInput } from '../../src/workflows/fix-finding.js';
 import type { WriteFindingFixInput } from '../../src/activities/findings.js';
@@ -328,6 +330,7 @@ test('cancellation mid-turn: the activity is told, the workflow waits for it, an
   const running = new Promise<void>((resolve) => (started = resolve));
   let sawCancel = false;
   let cleanedUp = false;
+  const cleanup = gate();
   const { activities, calls } = mockActivities({
     runFixer: async () => {
       const ctx = Context.current();
@@ -337,7 +340,7 @@ test('cancellation mid-turn: the activity is told, the workflow waits for it, an
         await ctx.cancelled;
       } catch (err) {
         sawCancel = err instanceof CancelledFailure;
-        await new Promise((r) => setTimeout(r, 300));
+        await cleanup.pass();
         cleanedUp = true;
         throw err;
       } finally {
@@ -356,6 +359,11 @@ test('cancellation mid-turn: the activity is told, the workflow waits for it, an
     await running;
     assert.equal((await handle.query(fixFindingStateQuery)).step, 'fixing');
     await handle.cancel();
+    await cleanup.reached;
+    await cancelRequested(handle, 'runFixer');
+    await quietRun(handle, { held: ['runFixer'] });
+    assert.equal((await handle.describe()).status.name, 'RUNNING', 'the workflow waits for the clean-up');
+    cleanup.open();
     await assert.rejects(handle.result(), (err: unknown) => {
       assert.ok(err instanceof WorkflowFailedError);
       assert.ok(err.cause instanceof CancelledFailure, `expected a cancellation, got ${String(err.cause)}`);

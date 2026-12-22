@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
-import { sendHealthPing } from '../../src/lib/health-ping.js';
+import { setBy } from '../helpers/own-timers.js';
+import { PING_RETRY_MS, sendHealthPing } from '../../src/lib/health-ping.js';
 
 interface Received {
   url: string;
@@ -75,7 +76,7 @@ test('a 500 is retried, and a later attempt that succeeds counts as sent', async
       res.end('OK');
     },
     async (base, received) => {
-      const outcome = await sendHealthPing('run-shape', BAD_SHAPE, base);
+      const outcome = await sendHealthPing('run-shape', BAD_SHAPE, base, 5);
       assert.equal(outcome.sent, true);
       assert.equal(received.length, 3);
     },
@@ -98,8 +99,25 @@ test('a 404 is not retried — a missing check is configuration, not an outage',
   );
 });
 
-test('a dead service is reported, never thrown', async () => {
+test('a ping with no interval of its own waits two seconds before each retry', async (t) => {
+  const waits: (number | undefined)[] = [];
+  t.mock.method(globalThis, 'fetch', async () => new Response('nope', { status: 500 }));
+  const real = globalThis.setTimeout;
+  t.mock.method(globalThis, 'setTimeout', ((done: () => void, ms?: number) => {
+    if (!setBy('src/lib/health-ping.ts')) return real(done, ms);
+    waits.push(ms);
+    return real(done, 0);
+  }) as typeof setTimeout);
+  const notThePings = new Promise<void>((resolve) => setTimeout(resolve, 30));
   const outcome = await sendHealthPing('run-shape', BAD_SHAPE, 'http://127.0.0.1:1/key');
+  assert.equal(outcome.sent, false);
+  assert.equal(PING_RETRY_MS, 2_000);
+  await notThePings;
+  assert.deepEqual(waits, [PING_RETRY_MS, PING_RETRY_MS]);
+});
+
+test('a dead service is reported, never thrown', async () => {
+  const outcome = await sendHealthPing('run-shape', BAD_SHAPE, 'http://127.0.0.1:1/key', 5);
   assert.equal(outcome.sent, false);
   assert.ok(outcome.reason);
 });

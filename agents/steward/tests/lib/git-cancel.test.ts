@@ -4,6 +4,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { clearStaleGitLocks, git } from '../../src/lib/git.js';
+import { untilFileHolds } from '../helpers/until.js';
 
 let root: string;
 let repo: string;
@@ -30,10 +31,13 @@ after(async () => {
 test('an aborted git stops with the processes it started, so its pipes close at once', async () => {
   const controller = new AbortController();
   const started = Date.now();
-  const running = git(repo, ['-c', 'alias.hang=!sleep 300', 'hang'], { signal: controller.signal });
-  setTimeout(() => controller.abort(new Error('attempt timed out')), 1_000);
-
-  await assert.rejects(running, /attempt timed out/);
+  const running = git(repo, ['-c', 'alias.hang=!echo up > ../hang-started; exec sleep 300', 'hang'], { signal: controller.signal });
+  try {
+    await untilFileHolds(path.join(root, 'hang-started'));
+  } finally {
+    controller.abort(new Error('attempt timed out'));
+    await assert.rejects(running, /attempt timed out/);
+  }
   const elapsed = Date.now() - started;
   assert.ok(elapsed < 20_000, `git and its shell's sleep must be gone well before 300 s; took ${elapsed} ms`);
 });
@@ -41,10 +45,13 @@ test('an aborted git stops with the processes it started, so its pipes close at 
 test('an aborted git settles even when a forked shell child outlives the kill and holds its pipes', async () => {
   const controller = new AbortController();
   const started = Date.now();
-  const running = git(repo, ['-c', 'alias.slowhook=!sleep 60; echo done', 'slowhook'], { signal: controller.signal });
-  setTimeout(() => controller.abort(new Error('attempt timed out')), 1_000);
-
-  await assert.rejects(running, /attempt timed out/);
+  const running = git(repo, ['-c', 'alias.slowhook=!echo up > ../slowhook-started; sleep 60; echo done', 'slowhook'], { signal: controller.signal });
+  try {
+    await untilFileHolds(path.join(root, 'slowhook-started'));
+  } finally {
+    controller.abort(new Error('attempt timed out'));
+    await assert.rejects(running, /attempt timed out/);
+  }
   const elapsed = Date.now() - started;
   assert.ok(elapsed < 20_000, `the attempt must stop when git exits, not when the shell's sleep does; took ${elapsed} ms`);
 });

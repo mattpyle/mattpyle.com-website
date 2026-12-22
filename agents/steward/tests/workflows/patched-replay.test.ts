@@ -5,6 +5,7 @@ import { Client } from '@temporalio/client';
 import { Worker } from '@temporalio/worker';
 import { ApplicationFailure } from '@temporalio/activity';
 import { bounded, createLocalEnv } from '../helpers/test-env.js';
+import { quietRun, untilEvent } from '../helpers/run-events.js';
 
 const v1 = fileURLToPath(new URL('../fixtures/workflows/patch-probe-v1.ts', import.meta.url));
 const v2 = fileURLToPath(new URL('../fixtures/workflows/patch-probe-v2.ts', import.meta.url));
@@ -30,12 +31,8 @@ async function recordOnV1() {
       bounded(
         (async () => {
           const handle = await client.workflow.start('patchProbe', { workflowId: 'patch-probe', taskQueue: QUEUE });
-          for (let i = 0; i < 200; i++) {
-            const history = await handle.fetchHistory();
-            if (history.events?.some((e) => e.activityTaskFailedEventAttributes)) break;
-            await new Promise((resolve) => setTimeout(resolve, 50));
-          }
-          await new Promise((resolve) => setTimeout(resolve, 500));
+          await untilEvent(handle, 'the failed activity', (events) => events.some((e) => e.activityTaskFailedEventAttributes));
+          await quietRun(handle);
           await handle.signal('go');
           assert.equal(await handle.result(), 'done');
           return await handle.fetchHistory();

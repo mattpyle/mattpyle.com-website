@@ -24,6 +24,7 @@ import {
   type StartRule,
   type TaskQueueDescriber,
 } from '../../src/lib/readiness.js';
+import { untilTrue } from '../helpers/until.js';
 
 const SHA = 'a'.repeat(40);
 const OTHER_SHA = 'b'.repeat(40);
@@ -235,6 +236,8 @@ test('a refusal answers 503 with state, mode, reason, counts and the bundle hash
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
+const untilIdle = () => new Promise((resolve) => setImmediate(() => setImmediate(resolve)));
+
 function refusalHarness(polled: (call: number) => boolean | Promise<boolean>) {
   const readiness = new Readiness('enforce');
   const signals = new EventEmitter();
@@ -294,8 +297,7 @@ test('a refusal answers 503, does not exit, stays refused while another worker p
 
 test('one empty poller read followed by a listed poller keeps the container refused', async () => {
   const harness = refusalHarness((call) => call !== 2);
-  await sleep(400);
-  assert.ok(harness.calls() >= 5);
+  await untilTrue(() => harness.calls() >= 5, 'a fifth poller check');
   assert.equal(harness.started(), 0);
   assert.equal(harness.readiness.state, 'refused');
   harness.signals.emit('SIGTERM', 'SIGTERM');
@@ -316,8 +318,7 @@ test('a failed poller check keeps the container refused', async () => {
   const harness = refusalHarness(async () => {
     throw new Error('describeTaskQueue failed');
   });
-  await sleep(400);
-  assert.ok(harness.calls() >= 3);
+  await untilTrue(() => harness.calls() >= 3, 'a third poller check');
   assert.equal(harness.started(), 0);
   assert.equal(harness.readiness.state, 'refused');
   harness.signals.emit('SIGTERM', 'SIGTERM');
@@ -325,11 +326,16 @@ test('a failed poller check keeps the container refused', async () => {
   assert.deepEqual(harness.exits, [0]);
 });
 
-test('a stop signal during a refusal exits 0, clears the fallback, and no worker is ever created', async () => {
+test('a stop signal during a refusal exits 0, clears the fallback, and no worker is ever created', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
   const harness = refusalHarness(() => false);
-  await sleep(20);
+  await untilIdle();
   harness.signals.emit('SIGTERM', 'SIGTERM');
-  await sleep(300);
+  await untilIdle();
+  for (let i = 0; i < 5; i++) {
+    t.mock.timers.tick(100);
+    await untilIdle();
+  }
   assert.deepEqual(harness.exits, [0]);
   assert.equal(harness.calls(), 1);
   assert.equal(harness.started(), 0);

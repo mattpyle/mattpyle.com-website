@@ -132,7 +132,7 @@ for (const width of [1440, 1024, 390]) {
 
         await page.click('.close');
         await page.waitForSelector('body:not(.is-open)', { state: 'attached' });
-        await page.waitForTimeout(500);
+        await page.evaluate('Promise.all(document.getAnimations().map((a) => a.finished.catch(() => null))).then(() => null)');
         assert.equal(await page.evaluate<number>('window.scrollY'), listScroll, 'closing the finding returns the list to its scroll position');
       }
     } finally {
