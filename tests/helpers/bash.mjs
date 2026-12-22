@@ -2,7 +2,14 @@ import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 
+let bash;
+
 export function findBash() {
+  bash ??= locateBash();
+  return bash;
+}
+
+function locateBash() {
   const candidates = process.platform === 'win32' ? gitBash() : ['/usr/bin/bash', '/bin/bash'];
   const found = candidates.find((path) => existsSync(path));
   if (!found) throw notFound(candidates.join(', '));

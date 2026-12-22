@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import { spawnSync, execFileSync } from 'node:child_process';
-import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { chmodSync, copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { test } from 'node:test';
+import { after, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { ESLint } from 'eslint';
 import stylelint from 'stylelint';
@@ -35,32 +35,46 @@ function write(dir, file, text = `${file}\n`) {
   writeFileSync(path.join(dir, file), text);
 }
 
-function setup() {
-  const dir = mkdtempSync(path.join(tmpdir(), 'pre-push-'));
-  const remote = path.join(dir, 'remote.git');
-  const noHooks = path.join(dir, 'no-hooks');
-  const hooks = path.join(dir, 'hooks');
-  mkdirSync(noHooks);
-  mkdirSync(hooks);
+const root = mkdtempSync(path.join(tmpdir(), 'pre-push-'));
+after(() => rmSync(root, { recursive: true, force: true }));
+
+const template = path.join(root, 'template');
+let copies = 0;
+
+const placesIn = (dir) => ({ remote: path.join(dir, 'remote.git'), seedDir: path.join(dir, 'seed'), workDir: path.join(dir, 'work') });
+
+function buildTemplate() {
+  const { remote, seedDir, workDir } = placesIn(template);
+  const noSampleHooks = path.join(root, 'no-sample-hooks');
+  const hooks = path.join(template, 'hooks');
+  for (const folder of [noSampleHooks, path.join(template, 'no-hooks'), hooks]) mkdirSync(folder, { recursive: true });
   for (const name of ['pre-push', 'lint-scope.sh']) copyFileSync(path.join(HOOKS, name), path.join(hooks, name));
   chmodSync(path.join(hooks, 'pre-push'), 0o755);
-  execFileSync('git', ['init', '--quiet', '--bare', '-b', 'master', remote], { env: ENV });
+  execFileSync('git', ['init', '--quiet', '--bare', `--template=${noSampleHooks}`, '-b', 'master', remote], { env: ENV });
 
-  const seedDir = path.join(dir, 'seed');
-  execFileSync('git', ['clone', '--quiet', remote, seedDir], { env: ENV, stdio: 'ignore' });
-  const seed = gitIn(seedDir);
-  seed('config', 'core.hooksPath', noHooks);
+  const clone = (dir, hooksPath) => {
+    execFileSync('git', ['clone', '--quiet', `--template=${noSampleHooks}`, remote, dir], { env: ENV, stdio: 'ignore' });
+    const git = gitIn(dir);
+    git('remote', 'set-url', 'origin', '../remote.git');
+    git('config', 'core.hooksPath', hooksPath);
+    return git;
+  };
+  const seed = clone(seedDir, '../no-hooks');
   seed('checkout', '--quiet', '-b', 'master');
   write(seedDir, 'README.md');
   write(seedDir, 'src/lib/existing.ts');
   seed('add', '-A');
   seed('commit', '--quiet', '-m', 'base');
   seed('push', '--quiet', 'origin', 'master');
+  clone(workDir, '../hooks');
+}
 
-  const workDir = path.join(dir, 'work');
-  execFileSync('git', ['clone', '--quiet', remote, workDir], { env: ENV, stdio: 'ignore' });
-  const work = gitIn(workDir);
-  work('config', 'core.hooksPath', hooks);
+function setup() {
+  if (!existsSync(template)) buildTemplate();
+  copies += 1;
+  const dir = path.join(root, `copy-${copies}`);
+  cpSync(template, dir, { recursive: true });
+  const { remote, seedDir, workDir } = placesIn(dir);
 
   const commit = (git, cwd, files, message) => {
     for (const file of files) write(cwd, file, `${message} ${file}\n`);
@@ -71,7 +85,7 @@ function setup() {
     const result = spawnSync('git', ['push', '--quiet', ...args], { cwd: workDir, env: ENV, encoding: 'utf8' });
     return { status: result.status, stderr: result.stderr };
   };
-  return { remote, seed, seedDir, work, workDir, push, commit };
+  return { remote, seed: gitIn(seedDir), seedDir, work: gitIn(workDir), workDir, push, commit };
 }
 
 const CONTENT = ['src/content/writing/a-post.md', 'src/assets/a-post/picture.png', 'public/a-file.txt', 'cspell.shared.yaml'];

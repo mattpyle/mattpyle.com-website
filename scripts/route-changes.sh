@@ -5,6 +5,7 @@
 # changed files it picks from.
 #
 #   scripts/route-changes.sh <event-name> <base-sha> [base]
+#   scripts/route-changes.sh files < changed-files
 #
 # Called from two workflows, `ci.yml` and `a11y.yml`, each in a `changes` job.
 # There is one copy on purpose: the two tables drifted apart within a day when
@@ -54,7 +55,7 @@
 # a failure included, turns the tests on.
 set -euo pipefail
 
-event_name="${1:?usage: route-changes.sh <event-name> <base-sha>}"
+event_name="${1:?usage: route-changes.sh <event-name> <base-sha>, or route-changes.sh files < changed-files}"
 base_sha="${2:-}"
 diff_from="${3:-}"
 output="${GITHUB_OUTPUT:-/dev/stdout}"
@@ -81,7 +82,10 @@ full=false
 lockfile_changed=false
 diff_base=
 browser_packages='lighthouse chrome-launcher axe-core @axe-core/cli chromedriver undici'
-if [ "$event_name" != "pull_request" ]; then
+if [ "$event_name" = files ]; then
+  cat > "$scratch/changed.txt"
+  event_name=pull_request
+elif [ "$event_name" != "pull_request" ]; then
   site=true
   tooling=true
   if [ -n "$base_sha" ] && [[ ! "$base_sha" =~ ^0+$ ]] \
@@ -174,7 +178,7 @@ if [ "$full" = false ]; then
   done < "$scratch/changed.txt"
   if [ "$event_name" = pull_request ] && [ "$lockfile_changed" = true ] && [ "$browser" = false ]; then
     packages='unsure: the lockfiles could not be compared'
-    if git show "$diff_base:package-lock.json" > "$scratch/lockfile-before.json" 2> /dev/null \
+    if [ -n "$diff_base" ] && git show "$diff_base:package-lock.json" > "$scratch/lockfile-before.json" 2> /dev/null \
       && git show HEAD:package-lock.json > "$scratch/lockfile-after.json" 2> /dev/null; then
       packages="$(awk -v roots="$browser_packages" -f "$(dirname "${BASH_SOURCE[0]}")/browser-packages-changed.awk" \
         "$scratch/lockfile-before.json" "$scratch/lockfile-after.json")" || packages='unsure: awk failed'

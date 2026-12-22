@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -22,44 +22,66 @@ function parseOutput(output) {
  * @param {string[]} args
  */
 export function routeIn(dir, args) {
-  const output = join(mkdtempSync(join(tmpdir(), 'route-scratch-')), 'routing');
+  return runScript(dir, args);
+}
+
+/**
+ * @param {string | undefined} dir
+ * @param {string[]} args
+ * @param {string} [input]
+ */
+function runScript(dir, args, input = '') {
+  const scratch = mkdtempSync(join(tmpdir(), 'route-scratch-'));
+  const output = join(scratch, 'routing');
   execFileSync(findBash(), [script, ...args], {
-    cwd: dir,
-    env: { ...process.env, GITHUB_OUTPUT: output, RUNNER_TEMP: dirname(output) },
-    stdio: 'ignore',
+    cwd: dir ?? scratch,
+    env: { ...process.env, GITHUB_OUTPUT: output, RUNNER_TEMP: scratch },
+    input,
+    stdio: ['pipe', 'ignore', 'ignore'],
   });
   return parseOutput(output);
 }
 
+/** @param {string} dir */
+const gitIn = (dir) => (/** @type {string[]} */ ...args) =>
+  execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', ...args], {
+    cwd: dir,
+    encoding: 'utf8',
+    stdio: ['ignore', 'pipe', 'ignore'],
+  }).trim();
+
+/** @type {string | undefined} */
+let template;
+
+function buildTemplate() {
+  const noSampleHooks = mkdtempSync(join(tmpdir(), 'route-no-hooks-'));
+  const dir = mkdtempSync(join(tmpdir(), 'route-template-'));
+  const git = gitIn(dir);
+  git('init', '-q', `--template=${noSampleHooks}`, '-b', 'master');
+  git('commit', '-q', '--allow-empty', '-m', 'base');
+  git('remote', 'add', 'origin', '.');
+  return dir;
+}
+
 export function pushRepo() {
+  template ??= buildTemplate();
   const dir = mkdtempSync(join(tmpdir(), 'route-push-'));
-  const git = (...args) =>
-    execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', ...args], {
-      cwd: dir,
-      encoding: 'utf8',
-      stdio: ['ignore', 'pipe', 'ignore'],
-    }).trim();
+  cpSync(template, dir, { recursive: true });
+  const git = gitIn(dir);
   const commit = (file, message) => {
     mkdirSync(dirname(join(dir, file)), { recursive: true });
     writeFileSync(join(dir, file), `${message}\n`);
     git('add', '-A');
     git('commit', '-q', '-m', message);
   };
-  git('init', '-q', '-b', 'master');
-  git('commit', '-q', '--allow-empty', '-m', 'base');
-  git('remote', 'add', 'origin', dir);
   return { dir, git, commit };
 }
 
+const routed = new Map();
+
 /** @param {string[]} files */
 export function route(...files) {
-  const { dir, git } = pushRepo();
-  const base = git('rev-parse', 'HEAD');
-  for (const file of files) {
-    mkdirSync(dirname(join(dir, file)), { recursive: true });
-    writeFileSync(join(dir, file), 'changed\n');
-  }
-  git('add', '-A');
-  git('commit', '-q', '-m', 'change');
-  return routeIn(dir, ['pull_request', base]);
+  const list = files.map((file) => `${file}\n`).join('');
+  if (!routed.has(list)) routed.set(list, runScript(undefined, ['files'], list));
+  return routed.get(list);
 }
