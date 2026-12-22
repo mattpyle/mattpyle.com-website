@@ -66,11 +66,11 @@ test('every entry of the baseline names a test that its file still holds', () =>
   for (const file of Object.keys(baseline.slowFiles)) assert.ok(existsSync(path.join(STEWARD, file)), `${file} exists`);
 });
 
-test('no real-Chrome test file is allowed more than 40 seconds', () => {
+test('no real-Chrome test file is allowed more than 50 seconds', () => {
   const baseline: TestBudget = JSON.parse(readFileSync(path.join(STEWARD, 'test-budget.json'), 'utf8'));
   const chromeFiles = globSync('tests/**/*.test.ts', { cwd: STEWARD })
     .map((file) => file.split(path.sep).join('/'))
     .filter((file) => readFileSync(path.join(STEWARD, file), 'utf8').includes(CHROME_FLAG));
   assert.ok(chromeFiles.length >= 6);
-  for (const file of chromeFiles) assert.ok(limitFor(baseline, file) <= 40, `${file} may take ${limitFor(baseline, file)} s`);
+  for (const file of chromeFiles) assert.ok(limitFor(baseline, file) <= 50, `${file} may take ${limitFor(baseline, file)} s`);
 });

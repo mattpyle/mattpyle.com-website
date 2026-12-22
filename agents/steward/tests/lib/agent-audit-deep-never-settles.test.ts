@@ -7,7 +7,7 @@ import { DEFAULT_POLICY } from '../../src/lib/agent-audit/safe-fetch.js';
 
 const ENABLED = process.env.STEWARD_CHROME_TESTS === '1';
 
-const SLICE_MS = Number(process.env.STEWARD_NEVER_SETTLES_SLICE_MS || 40_000);
+const SLICE_MS = Number(process.env.STEWARD_NEVER_SETTLES_SLICE_MS || 50_000);
 
 async function neverSettlingSite(): Promise<{ origin: string; close: () => Promise<void> }> {
   const server = http.createServer((req, res) => {

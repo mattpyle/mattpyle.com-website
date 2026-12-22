@@ -56,11 +56,11 @@ test('the files of a glob start heaviest first, and files named one by one keep 
   assert.deepEqual(filesToRun(['c.test.ts', 'b.test.ts'], secondsOf, root), ['c.test.ts', 'b.test.ts']);
 });
 
-test('the two deep Chrome files start first when the Chrome tests are on, and not when they are off', () => {
-  const deepChrome = ['tests/lib/agent-audit-deep-chrome.test.ts', 'tests/lib/agent-audit-deep-never-settles.test.ts'];
-  const first = (chrome: boolean) => filesToRun([ALL_TESTS], secondsEstimator({ chrome })).slice(0, 2);
-  assert.deepEqual(first(true).sort(), deepChrome);
-  assert.ok(first(false).every((file) => !deepChrome.includes(file)));
+test('the three longest Chrome files start first when the Chrome tests are on, and not when they are off', () => {
+  const longest = ['tests/lib/agent-audit-deep-chrome.test.ts', 'tests/lib/agent-audit-deep-never-settles.test.ts', 'tests/lib/audit-chrome-signing.test.ts'];
+  const first = (chrome: boolean) => filesToRun([ALL_TESTS], secondsEstimator({ chrome })).slice(0, 3);
+  assert.deepEqual(first(true).sort(), longest);
+  assert.ok(first(false).every((file) => !longest.includes(file)));
 });
 
 test('with Chrome on, a skipped or todo test counts as missed only in a file that names the flag, and never on Windows', () => {
