@@ -5,7 +5,6 @@ import {
   findingWorkflowId,
   isFindingSlug,
   isFindingVerdict,
-  parseFindingWorkflowId,
   parseFindingsIndex,
   pendingActivityLine,
   readableFailure,
@@ -18,12 +17,8 @@ import {
   waitingReasonLine,
 } from '../../src/lib/findings.js';
 
-test('the workflow ID round-trips and refuses anything else', () => {
-  const id = findingWorkflowId('mattpyle-com', 'ux-a--about');
-  assert.equal(id, 'finding/mattpyle-com/ux-a--about');
-  assert.deepEqual(parseFindingWorkflowId(id), { site: 'mattpyle-com', key: 'ux-a--about' });
-  assert.equal(parseFindingWorkflowId('steward-scorecard-scheduled-2026'), undefined);
-  assert.equal(parseFindingWorkflowId('finding/../x'), undefined);
+test('the workflow ID names the site and the finding', () => {
+  assert.equal(findingWorkflowId('mattpyle-com', 'ux-a--about'), 'finding/mattpyle-com/ux-a--about');
 });
 
 test('a slug is lower case letters, digits and hyphens, and nothing that traverses', () => {

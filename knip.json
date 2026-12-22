@@ -4,11 +4,16 @@
   "ignoreBinaries": ["temporal", "java"],
   "workspaces": {
     ".": {
-      "entry": ["astro.config.dev.mjs", "keystatic.config.ts"],
+      "entry": ["keystatic.config.ts", "scripts/build-if-stale.mjs", "scripts/guard-reporter.mjs", "tests/types/*.ts"],
       "ignoreDependencies": ["undici"]
     },
     "agents/steward": {
+      "entry": ["scripts/*.{ts,mjs}", "tests/helpers/fake-github-preload.ts"],
       "ignoreDependencies": ["pino-pretty"]
+    },
+    "agents/consultant": {
+      "entry": ["scripts/*.ts"],
+      "ignoreDependencies": ["@temporalio/plugin", "@temporalio/workflow-streams"]
     }
   }
 }

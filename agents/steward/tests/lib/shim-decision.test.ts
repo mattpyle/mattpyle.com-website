@@ -4,7 +4,6 @@ import fs from 'node:fs';
 import {
   INSTALLED_BY_SHIM_ENV,
   REINSTALL_EXIT_CODE,
-  envFileHasReference,
   guardedInstall,
   installFailureMessage,
   launchPlan,
@@ -129,12 +128,12 @@ test('the shim loads nothing from node_modules, which a failed npm ci may have e
 
 const REF = ['op:', '', 'Steward', 'DUMMY', 'credential'].join('/');
 
-test('envFileHasReference finds a reference value and ignores comments, plain values and key text', () => {
-  assert.equal(envFileHasReference(`A=1\nB=${REF}\n`), true);
-  assert.equal(envFileHasReference(`B="${REF}"\r\n`), true);
-  assert.equal(envFileHasReference(`# B=${REF}\nA=plain\n`), false);
-  assert.equal(envFileHasReference('A=https://example.test/op://x\n'), false);
-  assert.equal(envFileHasReference(''), false);
+test('an env file reference is found by its value, and comments, plain values and key text are ignored', () => {
+  assert.equal(referenceEntries(`A=1\nB=${REF}\n`).length, 1);
+  assert.equal(referenceEntries(`B="${REF}"\r\n`).length, 1);
+  assert.equal(referenceEntries(`# B=${REF}\nA=plain\n`).length, 0);
+  assert.equal(referenceEntries('A=https://example.test/op://x\n').length, 0);
+  assert.equal(referenceEntries('').length, 0);
 });
 
 test('launchPlan wraps and injects a reference line whose key the shell has not set', () => {

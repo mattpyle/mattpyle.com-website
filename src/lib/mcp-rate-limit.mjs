@@ -399,10 +399,6 @@ export function refundCommands(charged) {
   ]);
 }
 
-export function deepReuseKeyFor(hash, day) {
-  return keyFor(TIERS.deep.reusePrefix, hash, day);
-}
-
 /**
  * @param {{ charged: { key: string, ttlSeconds: number }[], reuse: { key: string, ttlSeconds: number }, env?: Record<string, string | undefined>, fetchImpl?: typeof fetch }} input
  * @returns {Promise<'refunded' | 'capped'>}

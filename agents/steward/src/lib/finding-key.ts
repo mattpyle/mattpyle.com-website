@@ -35,12 +35,6 @@ export interface ResolvedFindingKey {
   key: string;
 }
 
-export interface ResolvedFinding extends ResolvedFindingKey {
-  keyShort: string;
-  findingPath: string;
-  data: Record<string, unknown>;
-}
-
 function parsed(value: string): FindingKey {
   const found = parseFindingKey(value);
   if (!found) throw new FindingKeyError(`Invalid key "${value}".`);
@@ -95,7 +89,7 @@ async function listFromIndex(repo: string, site: string): Promise<Map<string, st
   return new Map((index ? parseFindingsIndex(index.text) : []).map((line) => [line.key, null]));
 }
 
-async function findByShortKey(repo: string, site: string, keyShort: string): Promise<ResolvedFinding> {
+async function findByShortKey(repo: string, site: string, keyShort: string): Promise<ResolvedFindingKey> {
   let files: Map<string, string | null>;
   try {
     files = await readFolder(repo, site);
@@ -103,7 +97,7 @@ async function findByShortKey(repo: string, site: string, keyShort: string): Pro
     console.error(`  The folder query failed, so each finding file is read: ${(err as Error).message}`);
     files = await listFromIndex(repo, site);
   }
-  const matches: ResolvedFinding[] = [];
+  const matches: ResolvedFindingKey[] = [];
   const unreadable: string[] = [];
   const match = async (key: string, text: string | null): Promise<void> => {
     const path = findingPath(site, key);
@@ -115,7 +109,7 @@ async function findByShortKey(repo: string, site: string, keyShort: string): Pro
       unreadable.push(key);
       return;
     }
-    if (data && shortOf(data) === keyShort) matches.push({ site, key, keyShort, findingPath: path, data });
+    if (data && shortOf(data) === keyShort) matches.push({ site, key });
   };
   const all = [...files];
   for (let at = 0; at < all.length; at += READS_AT_ONCE) {
@@ -133,16 +127,6 @@ async function findByShortKey(repo: string, site: string, keyShort: string): Pro
 export async function resolveFindingKey({ repo, site, key }: FindingKeyQuery): Promise<ResolvedFindingKey> {
   const typed = parsed(key);
   if (typed.form === 'full') return { site, key: typed.key };
-  return { site, key: (await findByShortKey(repo, site, typed.keyShort)).key };
+  return findByShortKey(repo, site, typed.keyShort);
 }
 
-export async function resolveFinding({ repo, site, key }: FindingKeyQuery): Promise<ResolvedFinding> {
-  const typed = parsed(key);
-  if (typed.form === 'short') return findByShortKey(repo, site, typed.keyShort);
-  const path = findingPath(site, typed.key);
-  const data = await readFrontmatter(repo, path);
-  if (!data) throw new FindingKeyError(`No finding with key ${typed.key} in site ${site}.`);
-  const keyShort = shortOf(data);
-  if (!keyShort) throw new FindingKeyError(`${typed.key} in site ${site} has no key_short.`);
-  return { site, key: typed.key, keyShort, findingPath: path, data };
-}

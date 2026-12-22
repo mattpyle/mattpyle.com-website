@@ -153,15 +153,6 @@ export function holdLineFor(input: { status: string; run: FindingRunView; refusa
   return input.autoFix ? 'Waits for the fixer; its run reads its settings again within a day.' : 'Waits for you: the site has no auto_fix, so Fix starts it.';
 }
 
-export function driftFor(
-  status: string,
-  fileStatus: string | null,
-  run: FindingRunView,
-  context: DriftContext = {},
-): string[] {
-  return assessRow(status, fileStatus, run, context).drift;
-}
-
 export function assessRow(
   status: string,
   fileStatus: string | null,
