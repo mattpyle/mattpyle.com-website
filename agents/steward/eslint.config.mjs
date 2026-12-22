@@ -26,6 +26,24 @@ export default [
     },
   },
   {
+    files: ['tests/**/*.ts'],
+    ignores: ['tests/helpers/refusal.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              group: ['**/src/lib/readiness.js'],
+              importNames: ['holdRefusal', 'serveOrRefuse'],
+              message: 'Import it from tests/helpers/refusal.ts: that helper stops every refusal when its test ends, so a failed test cannot keep the file running.',
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
     files: ['src/**/*.{ts,js}'],
     plugins: { history: historyCommentsPlugin },
     rules: { 'history/no-history-comments': 'error' },

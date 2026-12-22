@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import type { TestWorkflowEnvironment } from '@temporalio/testing';
 import { Worker, bundleWorkflowCode, type WorkflowBundle } from '@temporalio/worker';
 import { bounded, createLocalEnv } from '../helpers/test-env.js';
+import { REFUSAL_WAIT_MS, serveOrRefuse } from '../helpers/refusal.js';
 import { untilTrue } from '../helpers/until.js';
 import { clientSource, replayOpenRuns, runReplayGateAtStart } from '../../src/lib/replay-gate.js';
 import {
@@ -12,7 +13,6 @@ import {
   decideStart,
   gateCounts,
   queuePollers,
-  serveOrRefuse,
 } from '../../src/lib/readiness.js';
 import type { sendHealthPing } from '../../src/lib/health-ping.js';
 
@@ -133,15 +133,15 @@ test('enforce refuses an incompatible bundle, starts no poller while the old wor
           },
           send,
         });
-        await untilTrue(() => pollerAnswers.length >= 2, 'two poller checks answered');
-        await untilTrue(() => pings.some((summary) => summary.startsWith('replay gate: refusing to serve:')), 'the refusing ping');
+        await untilTrue(() => pollerAnswers.length >= 3, 'a third poller answer, which needs a recheck', REFUSAL_WAIT_MS);
+        await untilTrue(() => pings.some((summary) => summary.startsWith('replay gate: refusing to serve:')), 'the refusing ping', REFUSAL_WAIT_MS);
         assert.ok(pollerAnswers.every(Boolean));
         assert.equal(startedWorkers, 0);
         assert.equal(readiness.state, 'refused');
         assert.equal(readiness.answer().status, 503);
 
         signals.emit('SIGTERM', 'SIGTERM');
-        await untilTrue(() => exits.length > 0, 'the exit');
+        await untilTrue(() => exits.length > 0, 'the exit', REFUSAL_WAIT_MS);
         assert.deepEqual(exits, [0]);
         assert.equal(startedWorkers, 0);
         assert.equal(readiness.state, 'draining');

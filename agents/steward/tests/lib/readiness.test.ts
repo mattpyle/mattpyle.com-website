@@ -13,10 +13,8 @@ import {
   drainOnStop,
   decideStart,
   gateCounts,
-  holdRefusal,
   queuePollers,
   readinessHold,
-  serveOrRefuse,
   startReadinessListener,
   type HoldState,
   type PollingWorker,
@@ -24,6 +22,7 @@ import {
   type StartRule,
   type TaskQueueDescriber,
 } from '../../src/lib/readiness.js';
+import { REFUSAL_WAIT_MS, holdRefusal, serveOrRefuse, untilServed } from '../helpers/refusal.js';
 import { untilTrue } from '../helpers/until.js';
 
 const SHA = 'a'.repeat(40);
@@ -284,7 +283,7 @@ test('a refusal answers 503, does not exit, stays refused while another worker p
   assert.equal(harness.readiness.state, 'refused');
   assert.equal(harness.readiness.answer().status, 503);
   assert.equal(harness.started(), 0);
-  const { refusedMs } = await harness.result;
+  const { refusedMs } = await untilServed(harness.result);
   assert.equal(harness.calls(), 6);
   assert.ok((refusedMs ?? 0) >= 100);
   assert.equal(harness.started(), 1);
@@ -297,7 +296,7 @@ test('a refusal answers 503, does not exit, stays refused while another worker p
 
 test('one empty poller read followed by a listed poller keeps the container refused', async () => {
   const harness = refusalHarness((call) => call !== 2);
-  await untilTrue(() => harness.calls() >= 5, 'a fifth poller check');
+  await untilTrue(() => harness.calls() >= 5, 'a fifth poller check', REFUSAL_WAIT_MS);
   assert.equal(harness.started(), 0);
   assert.equal(harness.readiness.state, 'refused');
   harness.signals.emit('SIGTERM', 'SIGTERM');
@@ -307,7 +306,7 @@ test('one empty poller read followed by a listed poller keeps the container refu
 
 test('after the fallback, a stop signal no longer exits the process: the refusal\'s handlers are gone', async () => {
   const harness = refusalHarness(() => false);
-  await harness.result;
+  await untilServed(harness.result);
   assert.equal(harness.signals.listenerCount('SIGTERM'), 0);
   assert.equal(harness.signals.listenerCount('SIGINT'), 0);
   harness.signals.emit('SIGTERM', 'SIGTERM');
@@ -318,7 +317,7 @@ test('a failed poller check keeps the container refused', async () => {
   const harness = refusalHarness(async () => {
     throw new Error('describeTaskQueue failed');
   });
-  await untilTrue(() => harness.calls() >= 3, 'a third poller check');
+  await untilTrue(() => harness.calls() >= 3, 'a third poller check', REFUSAL_WAIT_MS);
   assert.equal(harness.started(), 0);
   assert.equal(harness.readiness.state, 'refused');
   harness.signals.emit('SIGTERM', 'SIGTERM');
