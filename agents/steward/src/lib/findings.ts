@@ -1197,12 +1197,16 @@ export type PreviewDraftAction =
   | { kind: 'not-open' }
   | { kind: 'readied' }
   | { kind: 'kept'; by: string | null }
+  | { kind: 'held' }
+  | { kind: 'released' }
+  | { kind: 'stuck' }
   | { kind: 'none' };
 
 export interface PreviewCommentContext {
   key?: string;
   earlier?: PreviewEarlierResult[];
   draft?: PreviewDraftAction;
+  working?: boolean;
 }
 
 export function previewFailureRoutes(key: string): string[] {
@@ -1211,6 +1215,29 @@ export function previewFailureRoutes(key: string): string[] {
     `2. The check or Steward is wrong: correct it, then run \`steward finding retest ${key}\`. Steward tests this PR's head again.`,
     "3. Judge it yourself: mark this PR ready and merge it. The finding's Verification section records that it merged over a failed preview test.",
   ];
+}
+
+export const STILL_WORKING_NOTE =
+  'Steward has not finished with this PR. A second agent may still have to read it, which can take up to an hour when it waits for another fix, and the fix log entry may still have to be written. If Steward made this PR a draft, it marks it ready once it is done, unless a check fails on the preview.';
+
+function stillWorkingSection(): string[] {
+  return ['', '### Still to come', '', STILL_WORKING_NOTE];
+}
+
+export function fixHoldComment(earlier: PreviewEarlierResult[]): string {
+  const history = earlier.length === 0 ? [] : ['', 'Earlier tests of this PR, oldest first:', '', ...earlier.map(earlierLine)];
+  return `${[PREVIEW_CHECKS_MARKER, 'Steward is working on this PR.', ...history, ...stillWorkingSection()].join('\n')}\n`;
+}
+
+function draftMarkLine(draft: PreviewDraftAction): string | null {
+  if (draft.kind === 'released') return 'Steward held this PR as a draft while it worked, and has marked it ready for review.';
+  if (draft.kind === 'stuck') return 'Steward could not mark this PR ready for review. If it is still a draft, mark it ready yourself.';
+  if (draft.kind === 'kept') {
+    return draft.by
+      ? `This PR is still a draft: ${draft.by} made it one, not Steward, so Steward leaves it.`
+      : 'This PR is still a draft, and Steward cannot tell who made it one, so Steward leaves it.';
+  }
+  return null;
 }
 
 function earlierLine(result: PreviewEarlierResult): string {
@@ -1228,15 +1255,17 @@ export function previewChecksComment(report: PreviewChecksReport, context: Previ
     if (earlier.length === 0) return;
     lines.push('', `Earlier tests of this PR, oldest first:`, '', ...earlier.map(earlierLine));
   };
+  const draft = context.draft ?? { kind: 'none' };
+  const mark = draftMarkLine(draft);
   if (!report.results) {
     lines.push(
-      `> **${report.noPreview ? 'The checks were not measured.' : 'The preview was not measured.'}** ${report.note ?? 'No reason was recorded.'} The same checks run on production after the merge.`,
+      `> **${report.noPreview ? 'The checks were not measured.' : 'The preview was not measured.'}** ${report.note ?? 'No reason was recorded.'} The same checks run on production after the merge.${mark ? ` ${mark}` : ''}`,
     );
     history();
+    if (context.working) lines.push(...stillWorkingSection());
     return `${lines.join('\n')}\n`;
   }
   const failed = failedChecks(report.results);
-  const draft = context.draft ?? { kind: 'none' };
   if (failed.length > 0) {
     const lead = `> **${checkNumbers(failed)} ${failed.length === 1 ? 'fails' : 'fail'} on the preview.**`;
     if (draft.kind === 'not-open') {
@@ -1252,14 +1281,8 @@ export function previewChecksComment(report: PreviewChecksReport, context: Previ
     const lead = `> **All ${report.results.length} ${report.results.length === 1 ? 'check passes' : 'checks pass'} on the preview.**`;
     if (draft.kind === 'readied') {
       lines.push(`${lead} Steward made this PR a draft after an earlier failed test, and has marked it ready for review again.`);
-    } else if (draft.kind === 'kept') {
-      lines.push(
-        draft.by
-          ? `${lead} This PR is still a draft: ${draft.by} made it one, not Steward, so Steward leaves it.`
-          : `${lead} This PR is still a draft, and Steward cannot tell who made it one, so Steward leaves it.`,
-      );
     } else {
-      lines.push(lead);
+      lines.push(mark ? `${lead} ${mark}` : lead);
     }
   }
   lines.push('', PREVIEW_ORIGIN_NOTE, '');
@@ -1271,6 +1294,7 @@ export function previewChecksComment(report: PreviewChecksReport, context: Previ
     lines.push(`   - ${row.pass ? 'Pass.' : 'Fail.'}`);
   }
   history();
+  if (context.working) lines.push(...stillWorkingSection());
   return `${lines.join('\n')}\n`;
 }
 
@@ -1295,9 +1319,10 @@ export function fixReviewSection(review: FixReviewSection): string[] {
 }
 
 export function fixPrComment(preview: (PreviewChecksReport & PreviewCommentContext) | null, draft: PreviewDraftAction | null, review: FixReviewSection): string {
+  const mark = draftMarkLine(draft ?? { kind: 'none' });
   const head = preview
     ? previewChecksComment(preview, { key: preview.key, earlier: preview.earlier ?? [], draft: draft ?? { kind: 'none' } }).trimEnd()
-    : `${PREVIEW_CHECKS_MARKER}\nThe finding has no \`verify:\` checks, so Steward ran none on this PR's preview.`;
+    : `${PREVIEW_CHECKS_MARKER}\nThe finding has no \`verify:\` checks, so Steward ran none on this PR's preview.${mark ? ` ${mark}` : ''}`;
   return `${[head, ...fixReviewSection(review)].join('\n')}\n`;
 }
 

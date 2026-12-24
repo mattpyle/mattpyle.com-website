@@ -8,10 +8,10 @@ import type { TestWorkflowEnvironment } from '@temporalio/testing';
 import { Worker } from '@temporalio/worker';
 import { QUEUE_FINDINGS, QUEUE_FINDINGS_CHECKS, QUEUE_FIX } from '../../src/config.js';
 import type { FixWorkResult } from '../../src/activities/fix-attempt.js';
-import type { WriteFixPrCommentInput } from '../../src/activities/findings.js';
+import type { HoldFixPrInput, SettleReviewInput, WriteFixPrCommentInput } from '../../src/activities/findings.js';
 import { FIX_REVIEW_LIMIT, FIX_REVIEW_OPTIONS, FIX_REVIEW_WORKFLOW_OPTIONS } from '../../src/lib/fix-review.js';
-import { FIX_REVIEW_PATCH, findingStateQuery, findingWorkflow, retestUpdate, verdictSignal, type FindingState } from '../../src/workflows/finding.js';
-import { bounded, createLocalEnv } from '../helpers/test-env.js';
+import { FIX_REVIEW_SEQUENTIAL_PATCH, findingStateQuery, findingWorkflow, retestUpdate, verdictSignal, type FindingState } from '../../src/workflows/finding.js';
+import { bounded, createLocalEnv, createTestEnv } from '../helpers/test-env.js';
 import { quietRun } from '../helpers/run-events.js';
 import { workflowBundle } from '../helpers/workflow-bundle.js';
 import { settings, skipVerdictMeasure } from '../helpers/verdict-measure.js';
@@ -21,7 +21,6 @@ const SITE = 'mattpyle-com';
 const SITE_REPO = 'mattpyle/mattpyle.com-website';
 const APPROVE = { status: 'approved' as const, reason: 'In the file.', source: 'file' as const, at: '2026-12-05T09:00:00.000Z' };
 const E = proto.temporal.api.enums.v1.EventType;
-const REVIEW_START_MS = 20_000;
 
 let env: TestWorkflowEnvironment;
 let client: Client;
@@ -44,18 +43,36 @@ interface Scene {
   merges: Merge[];
   reviewFails?: boolean;
   hangFirstReview?: boolean;
+  checksFail?: boolean;
+  previewFails?: boolean;
+  previewSha?: string;
+  entry?: ('committed' | 'moved' | 'lost' | 'failed')[];
+  pushDuringReview?: boolean;
+  holdFails?: boolean;
+  settle?: 'down' | 'down-once' | 'refused';
 }
 
 function mocks(scene: Scene) {
-  const live = { reviews: [] as string[], reviewOrigins: [] as (string | null)[], comments: [] as WriteFixPrCommentInput[], reports: 0, previews: 0, merges: 0, cancelled: 0, drafts: 0 };
+  const live = {
+    calls: [] as string[],
+    pr: { draft: false, head: 'preview-sha-1' },
+    draftAt: {} as Record<string, boolean[]>,
+    holds: [] as HoldFixPrInput[],
+    settles: [] as SettleReviewInput[],
+    reviews: [] as string[],
+    reviewOrigins: [] as (string | null)[],
+    comments: [] as WriteFixPrCommentInput[],
+    reports: [] as unknown[],
+    previews: 0,
+    merges: 0,
+    cancelled: 0,
+    entries: 0,
+  };
   let attempt = 0;
-  const reviewStarted = async (sha: string) => {
-    try {
-      await until(`the start of the review of ${sha}`, () => live.reviews.includes(sha), REVIEW_START_MS);
-    } catch (err) {
-      mockFault = err;
-      throw err;
-    }
+  const called = (name: string) => {
+    if (Context.current().info.attempt > 1) return;
+    live.calls.push(name);
+    (live.draftAt[name] ??= []).push(live.pr.draft);
   };
   const findings = skipVerdictMeasure({
     writeFindingVerdict: async () => ({ findingCommitSha: null, indexCommitSha: null, commitSha: 'c1' }),
@@ -82,25 +99,68 @@ function mocks(scene: Scene) {
     closeConflictingFixPr: async () => ({ closed: true, siblings: [], files: [] }),
     awaitPrPreview: async () => {
       if (Context.current().info.attempt === 1) live.previews++;
-      if (scene.skipped) return { origin: null, deploymentId: null, sha: `preview-sha-${live.previews}` };
-      return { origin: 'https://preview.example', deploymentId: 7, sha: `preview-sha-${live.previews}` };
+      called('awaitPrPreview');
+      if (scene.previewFails) throw ApplicationFailure.nonRetryable('The Preview deployment ended failure.', 'PreviewFailed');
+      const sha = scene.previewSha ?? `preview-sha-${live.previews}`;
+      live.pr.head = sha;
+      if (scene.skipped) return { origin: null, deploymentId: null, sha };
+      return { origin: 'https://preview.example', deploymentId: 7, sha };
     },
-    runFindingChecks: async () => ({
-      ranAt: '2026-12-20T09:00:00.000Z',
-      passed: true,
-      results: [{ n: 1, url: '/', kind: 'absent', pass: true, expected: '0 occurrences', measured: '0 occurrences' }],
-    }),
-    reportPreviewChecks: async () => {
-      live.reports++;
-      return { posted: live.reports === 1, failed: [], draft: false, action: { kind: 'none' as const } };
+    runFindingChecks: async () => {
+      const pass = !(scene.checksFail && live.previews === 1);
+      return { ranAt: '2026-12-20T09:00:00.000Z', passed: pass, results: [{ n: 1, url: '/', kind: 'absent', pass, expected: '0 occurrences', measured: pass ? '0 occurrences' : '1 occurrence' }] };
+    },
+    reportPreviewChecks: async (input: { holdReady?: true; results: { pass: boolean }[] | null }) => {
+      called('reportPreviewChecks');
+      live.reports.push(input.holdReady ?? null);
+      const failed = input.results?.some((row) => !row.pass) === true;
+      if (failed) live.pr.draft = true;
+      return { posted: live.reports.length === 1, failed: [], draft: failed, action: { kind: failed ? ('drafted' as const) : input.holdReady ? ('held' as const) : ('none' as const) } };
+    },
+    holdFixPr: async (input: HoldFixPrInput) => {
+      called('holdFixPr');
+      if (scene.holdFails) throw ApplicationFailure.nonRetryable('GitHub refused the draft', 'UnprocessableRequest');
+      live.holds.push(input);
+      live.pr.draft = true;
+      return { state: 'held' as const, commented: true };
+    },
+    draftFixLogEntry: async () => {
+      called('draftFixLogEntry');
+      return { state: 'drafted' as const, key: DEFECT_KEY, path: `src/content/fixes/${DEFECT_KEY}.md`, text: 'entry', title: 't', slug: 's', attempts: 1, reviewRounds: 1, removed: [], usage: {} };
+    },
+    commitFixLogEntry: async () => {
+      called('commitFixLogEntry');
+      const how = scene.entry?.[live.entries] ?? 'committed';
+      live.entries++;
+      if (how === 'failed') throw ApplicationFailure.nonRetryable('the entry was refused', 'UnprocessableRequest');
+      if (how === 'moved') {
+        live.pr.head = 'someone-pushed';
+        return { state: 'moved' as const, sha: null, parent: null };
+      }
+      const parent = live.pr.head;
+      live.pr.head = `entry-sha-${live.entries}`;
+      if (how === 'lost') return { state: 'exists' as const, sha: null, parent: null };
+      return { state: 'committed' as const, sha: live.pr.head, parent };
+    },
+    settleReview: async (input: SettleReviewInput) => {
+      called('settleReview');
+      if (scene.settle === 'refused') throw ApplicationFailure.nonRetryable('GitHub returned 404', 'NotFound');
+      if (scene.settle === 'down' || (scene.settle === 'down-once' && Context.current().info.attempt === 1)) throw new Error('GitHub 503');
+      live.settles.push(input);
+      if (input.heads && !input.heads.includes(live.pr.head)) return { state: 'moved' as const, headSha: live.pr.head };
+      const was = live.pr.draft;
+      live.pr.draft = false;
+      return { state: 'settled' as const, draft: { kind: was ? ('released' as const) : ('none' as const) } };
     },
     writeFixPrComment: async (input: WriteFixPrCommentInput) => {
+      called('writeFixPrComment');
       live.comments.push(input);
       return { posted: live.comments.length === 1 };
     },
     awaitFixPrMerge: async (prUrl: string) => {
       const state = scene.merges[Math.min(live.merges, scene.merges.length - 1)]!;
       if (Context.current().info.attempt === 1) live.merges++;
+      called('awaitFixPrMerge');
       if (state === 'open') {
         throw ApplicationFailure.create({ message: 'still open', type: 'FixPrOpen', nonRetryable: false, category: ApplicationFailureCategory.BENIGN });
       }
@@ -113,7 +173,6 @@ function mocks(scene: Scene) {
           clearInterval(beat);
         }
       }
-      if (scene.review && live.previews <= FIX_REVIEW_LIMIT) await reviewStarted(`preview-sha-${live.previews}`);
       if (state === 'pushed') return { prUrl, state, mergeSha: null, at: null, headSha: `pushed-${live.merges}` };
       return { prUrl, state, mergeSha: state === 'merged' ? 'm1' : null, at: null };
     },
@@ -146,6 +205,8 @@ function mocks(scene: Scene) {
   const fix = {
     fixWork: async () => work,
     fixReview: async (input: { sha: string; previewOrigin: string | null }) => {
+      called('fixReview');
+      if (scene.pushDuringReview && live.reviews.length === 0) live.pr.head = 'someone-pushed';
       live.reviews.push(input.sha);
       live.reviewOrigins.push(input.previewOrigin);
       if (scene.hangFirstReview && live.reviews.length === 1) {
@@ -189,7 +250,7 @@ async function run(scene: Scene, body: (handle: Handle, live: ReturnType<typeof 
             await handle.signal(verdictSignal, APPROVE);
             watching = handle;
             await body(handle, m.live);
-            await handle.terminate('test done');
+            await handle.terminate('test done').catch(() => undefined);
           })(),
           110_000,
         ),
@@ -243,118 +304,198 @@ test('the setting off is today\'s path: no marker, no review, no comment write',
     types = await activityTypes(handle);
     seen = await markers(handle);
   });
-  assert.ok(!seen.includes(FIX_REVIEW_PATCH), 'patched is never called while the setting is false');
+  assert.ok(!seen.includes(FIX_REVIEW_SEQUENTIAL_PATCH), 'patched is never called while the setting is false');
   assert.deepEqual(live.reviews, []);
   assert.ok(!types.includes('fixReview') && !types.includes('writeFixPrComment'));
 });
 
-test('the setting on: one review of the tested commit, its marker once, and one comment-only write', async () => {
+const ROUND = ['holdFixPr', 'awaitPrPreview', 'reportPreviewChecks', 'fixReview', 'draftFixLogEntry', 'commitFixLogEntry', 'settleReview', 'writeFixPrComment', 'awaitFixPrMerge'];
+const without = (...names: string[]) => ROUND.filter((name) => !names.includes(name));
+
+async function toMergeWait(handle: Handle, live: { merges: number }, merges = 1): Promise<FindingState> {
+  await until(`merge wait ${merges}`, async () => live.merges >= merges && (await state(handle)).step === 'waiting-merge');
+  await settled(handle);
+  return state(handle);
+}
+
+test('the setting on: draft, test, review, entry, ready, comment, and only then the merge wait', async () => {
   let seen: string[] = [];
+  let last: FindingState | null = null;
   const live = await run({ review: true, merges: ['hold'] }, async (handle, l) => {
-    await until('the comment', () => l.comments.length === 1);
-    await settled(handle);
+    last = await toMergeWait(handle, l);
     seen = await markers(handle);
   });
-  assert.deepEqual(live.reviews, ['preview-sha-1']);
-  assert.equal(seen.filter((id) => id === FIX_REVIEW_PATCH).length, 1);
-  assert.equal(live.reports, 1, 'the preview test wrote its comment once, and the review did not call reportPreviewChecks again');
+  assert.deepEqual(live.calls, ROUND);
+  assert.equal(seen.filter((id) => id === FIX_REVIEW_SEQUENTIAL_PATCH).length, 1);
+  assert.ok(!seen.includes('fix-review'));
+  for (const name of ROUND.slice(1, ROUND.indexOf('settleReview') + 1)) assert.deepEqual(live.draftAt[name], [true], `the PR is a draft at ${name}`);
+  assert.deepEqual(live.draftAt.awaitFixPrMerge, [false]);
+  assert.deepEqual(live.reports, [true]);
+  assert.deepEqual(live.settles[0].heads, ['preview-sha-1', 'entry-sha-1']);
+  assert.equal(live.comments.length, 1);
   assert.equal(live.comments[0].review.sha, 'preview-sha-1');
   assert.match(live.comments[0].review.text ?? '', /nothing to raise/);
-  assert.equal(live.comments[0].preview?.sha, 'preview-sha-1', 'the comment is rendered from the stored preview result');
+  assert.equal(live.comments[0].preview?.sha, 'preview-sha-1');
+  assert.deepEqual(live.comments[0].draft, { kind: 'released' });
+  assert.equal(last!.fixDraft, 'marked ready');
 });
 
-test('a finding without checks is reviewed when the setting is on: the preview is read, no preview comment, and retest is accepted', async () => {
-  let accepted: unknown;
-  const live = await run({ review: true, checks: false, merges: ['hold'] }, async (handle, l) => {
-    await until('the comment', () => l.comments.length === 1);
-    await settled(handle);
-    const s = await state(handle);
-    assert.equal(s.previewResult, 'skipped: the finding has no checks');
-    accepted = await handle.executeUpdate(retestUpdate, { args: [{ source: 'cli', at: '2026-12-20T10:00:00.000Z' }] });
-  });
-  assert.equal(live.reports, 0, 'no preview comment is written for a finding without checks');
-  assert.equal(live.previews, 1);
-  assert.deepEqual(live.reviews, ['preview-sha-1']);
-  assert.equal(live.comments[0].preview, null);
-  assert.ok(accepted);
+test('the preview test with the setting off neither holds the PR nor asks to', async () => {
+  const live = await run({ review: false, merges: ['hold'] }, async (handle, l) => void (await toMergeWait(handle, l)));
+  assert.deepEqual(live.calls, without('holdFixPr', 'fixReview', 'settleReview', 'writeFixPrComment'));
+  assert.deepEqual(live.reports, [null]);
 });
 
-for (const checks of [true, false]) {
-  test(`a fix whose preview Vercel skipped is reviewed from the tree, ${checks ? 'with' : 'without'} checks`, async () => {
-    const live = await run({ review: true, checks, skipped: true, merges: ['hold'] }, async (handle, l) => {
-      await until('the comment', () => l.comments.length === 1);
-      await settled(handle);
+for (const skipped of [false, true]) {
+  test(`a finding without checks${skipped ? ' and without a preview' : ''} is reviewed, marked ready, and accepts a retest`, async () => {
+    const live = await run({ review: true, checks: false, skipped, merges: ['hold'] }, async (handle, l) => {
+      assert.equal((await toMergeWait(handle, l)).previewResult, 'skipped: the finding has no checks');
+      assert.ok(await handle.executeUpdate(retestUpdate, { args: [{ source: 'cli', at: '2026-12-20T10:00:00.000Z' }] }));
     });
-    assert.equal(live.previews, 1);
-    assert.deepEqual(live.reviews, ['preview-sha-1']);
-    assert.deepEqual(live.reviewOrigins, [null]);
-    assert.match(live.comments[0].review.text ?? '', /nothing to raise/);
-    assert.equal(live.comments[0].preview?.noPreview, checks ? true : undefined);
+    assert.deepEqual(live.calls.slice(0, 8), without('reportPreviewChecks'));
+    assert.deepEqual(live.reviewOrigins[0], skipped ? null : 'https://preview.example');
+    assert.equal(live.comments[0].preview, null);
+    assert.deepEqual(live.settles[0].heads, ['preview-sha-1', 'entry-sha-1']);
   });
 }
 
-test('a new commit cancels the running review and the new commit is reviewed', async () => {
-  let types: string[] = [];
-  const live = await run({ review: true, merges: ['pushed', 'hold'], hangFirstReview: true }, async (handle, l) => {
-    await until('the second review\'s comment', () => l.comments.length === 1);
-    await settled(handle);
-    types = await activityTypes(handle);
-  });
-  assert.equal(live.cancelled, 1, 'the first review was cancelled');
-  assert.deepEqual(live.reviews, ['preview-sha-1', 'preview-sha-2']);
-  assert.equal(live.comments.length, 1, 'the cancelled review wrote nothing');
-  assert.equal(live.comments[0].review.sha, 'preview-sha-2');
-  assert.ok(types.indexOf('fixReview') < types.indexOf('awaitPrPreview', types.indexOf('fixReview')), 'the new test starts after the first review');
+test('a fix whose preview Vercel skipped is reviewed from the tree and marked ready', async () => {
+  const live = await run({ review: true, skipped: true, merges: ['hold'] }, async (handle, l) => void (await toMergeWait(handle, l)));
+  assert.deepEqual(live.calls, ROUND);
+  assert.deepEqual(live.reviewOrigins, [null]);
+  assert.equal(live.comments[0].preview?.noPreview, true);
+  assert.equal(live.pr.draft, false);
 });
 
-test(`at most ${FIX_REVIEW_LIMIT} reviews for an attempt`, async () => {
-  let types: string[] = [];
-  await run({ review: true, merges: ['pushed', 'pushed', 'pushed', 'pushed', 'hold'] }, async (handle, l) => {
-    await until('the fifth merge wait', () => l.merges >= 5);
-    await settled(handle);
-    types = await activityTypes(handle);
+for (const checks of [true, false]) {
+  test(`a preview that could not be read, ${checks ? 'with' : 'without'} checks: no review, and marked ready without comparing the head`, async () => {
+    const live = await run({ review: true, checks, previewFails: true, merges: ['hold'] }, async (handle, l) => void (await toMergeWait(handle, l)));
+    assert.deepEqual(live.calls, checks ? without('fixReview', 'draftFixLogEntry', 'commitFixLogEntry') : without('fixReview', 'reportPreviewChecks'));
+    assert.deepEqual(live.settles, [{ prUrl: live.holds[0].prUrl, heads: null }]);
+    assert.equal(live.pr.draft, false);
+    assert.match(live.comments[0].review.reason ?? '', /no preview/);
   });
-  assert.equal(types.filter((t) => t === 'fixReview').length, FIX_REVIEW_LIMIT);
+}
+
+test('a failed review is "not reviewed", and the PR is marked ready all the same', async () => {
+  const live = await run({ review: true, merges: ['hold'], reviewFails: true }, async (handle, l) => void (await toMergeWait(handle, l)));
+  assert.deepEqual(live.calls, ROUND);
+  assert.equal(live.comments[0].review.text, null);
+  assert.match(live.comments[0].review.reason ?? '', /could not be read/);
+  assert.equal(live.pr.draft, false);
 });
 
-test('a merge cancels the running review and waits for its cancellation before the run goes on', async () => {
-  let history: Awaited<ReturnType<typeof events>> = [];
-  const live = await run({ review: true, merges: ['merged'], hangFirstReview: true }, async (handle) => {
-    await until('the deploy wait', async () => (await state(handle)).step === 'waiting-deploy');
-    await quietRun(handle, { held: ['awaitProductionDeploy'] });
-    history = await events(handle);
+test('an entry that was not written does not keep the PR a draft', async () => {
+  const live = await run({ review: true, merges: ['hold'], entry: ['failed'] }, async (handle, l) => void (await toMergeWait(handle, l)));
+  assert.deepEqual(live.calls, ROUND);
+  assert.deepEqual(live.settles[0].heads, ['preview-sha-1']);
+  assert.equal(live.pr.draft, false);
+});
+
+test('a failed check keeps the draft and is still reviewed; a push is held, tested and marked ready', async () => {
+  const live = await run({ review: true, merges: ['pushed', 'hold'], checksFail: true }, async (handle, l) => void (await toMergeWait(handle, l, 2)));
+  assert.deepEqual(live.calls, [...without('draftFixLogEntry', 'commitFixLogEntry', 'settleReview'), ...ROUND]);
+  assert.deepEqual(live.draftAt.awaitFixPrMerge, [true, false]);
+  assert.deepEqual(live.comments[0].draft, { kind: 'drafted' });
+  assert.match(live.holds[1].earlier[0].line, /fails on the preview/);
+});
+
+for (const [how, scene] of [
+  ['a push during the review', { pushDuringReview: true }],
+  ['a push during the entry', { entry: ['moved'] }],
+  ['an entry commit whose answer was lost', { entry: ['lost'] }],
+] as [string, Partial<Scene>][]) {
+  test(`${how}: the PR stays a draft and the new head is tested at once, with no merge wait between`, async () => {
+    const live = await run({ review: true, merges: ['hold'], ...scene }, async (handle, l) => void (await toMergeWait(handle, l)));
+    assert.equal(live.calls.filter((c) => c === 'awaitFixPrMerge').length, 1);
+    assert.deepEqual(live.draftAt.settleReview, [true, true]);
+    assert.deepEqual(live.draftAt.holdFixPr, [false, true]);
+    assert.deepEqual(live.reviews, ['preview-sha-1', 'preview-sha-2']);
+    assert.equal(live.comments.length, 1);
+    assert.equal(live.pr.draft, false);
+  });
+}
+
+test(`at most ${FIX_REVIEW_LIMIT} reviews for an attempt, and the commit past the limit is marked ready`, async () => {
+  const live = await run({ review: true, merges: ['pushed', 'pushed', 'pushed', 'hold'] }, async (handle, l) => void (await toMergeWait(handle, l, 4)));
+  assert.equal(live.reviews.length, FIX_REVIEW_LIMIT);
+  assert.equal(live.settles.length, 4);
+  assert.match(live.comments[3].review.reason ?? '', /3 reviews/);
+  assert.equal(live.pr.draft, false);
+});
+
+test('a commit reviewed earlier keeps its review and is not read again', async () => {
+  const live = await run({ review: true, previewSha: 'same-sha', merges: ['pushed', 'hold'] }, async (handle, l) => void (await toMergeWait(handle, l, 2)));
+  assert.deepEqual(live.reviews, ['same-sha']);
+  assert.deepEqual(live.comments[1].review, live.comments[0].review);
+  assert.equal(live.pr.draft, false);
+});
+
+test('a PR that could not be made a draft is still reviewed, and the state says so while it runs', async () => {
+  let during: FindingState | null = null;
+  await run({ review: true, holdFails: true, hangFirstReview: true, merges: ['hold'] }, async (handle, l) => {
+    await until('the review', () => l.reviews.length === 1);
+    during = await state(handle);
+  });
+  assert.equal(during!.step, 'reviewing-fix');
+  assert.match(during!.fixDraft ?? '', /not held as a draft, so it can merge before its review: .*GitHub refused the draft/);
+});
+
+test('a ready call GitHub fails once is made again; one it refuses is recorded, and the merge wait goes on', async () => {
+  const again = await run({ review: true, settle: 'down-once', merges: ['hold'] }, async (handle, l) => void (await toMergeWait(handle, l)));
+  assert.equal(again.pr.draft, false);
+  let last: FindingState | null = null;
+  const refused = await run({ review: true, settle: 'refused', merges: ['hold'] }, async (handle, l) => {
+    last = await toMergeWait(handle, l);
+  });
+  assert.match(last!.fixDraft ?? '', /not marked ready: .*404/);
+  assert.deepEqual(refused.comments[0].draft, { kind: 'stuck' });
+});
+
+test('a retest during the review is refused, and names the step', async () => {
+  await run({ review: true, hangFirstReview: true, merges: ['hold'] }, async (handle, l) => {
+    await until('the review', () => l.reviews.length === 1);
+    await assert.rejects(handle.executeUpdate(retestUpdate, { args: [{ source: 'cli', at: '2026-12-20T10:00:00.000Z' }] }), (err: Error & { cause?: Error }) => /not finished .*reviewing-fix/.test(String(err.cause?.message)));
+  });
+});
+
+test('a run cancelled during the review stops the review, marks the PR ready, and ends', async () => {
+  const live = await run({ review: true, hangFirstReview: true, merges: ['hold'] }, async (handle, l) => {
+    await until('the review', () => l.reviews.length === 1);
+    await handle.cancel();
+    await assert.rejects(handle.result());
+    assert.equal((await handle.describe()).status.name, 'CANCELLED');
   });
   assert.equal(live.cancelled, 1);
+  assert.deepEqual(live.settles.map((x) => x.heads), [null]);
+  assert.equal(live.pr.draft, false);
   assert.equal(live.comments.length, 0);
-  const at = (type: number, name?: string) =>
-    history.findIndex((e) => e.eventType === type && (!name || e.activityTaskScheduledEventAttributes?.activityType?.name === name));
-  assert.ok(at(E.EVENT_TYPE_ACTIVITY_TASK_CANCELED) > 0, 'the review answered its cancellation');
-  assert.ok(at(E.EVENT_TYPE_ACTIVITY_TASK_CANCELED) < at(E.EVENT_TYPE_ACTIVITY_TASK_SCHEDULED, 'awaitProductionDeploy'), 'the deploy wait starts only after the cancelled review finished');
 });
 
-test('a failed review is "not reviewed" once, and the merge wait goes as it would with no review', async () => {
-  let off: string[] = [];
-  let on: string[] = [];
-  await run({ review: false, merges: ['pushed', 'hold'] }, async (handle, l) => {
-    await until(`the second merge wait`, () => l.merges >= 2);
-    await settled(handle);
-    off = await activityTypes(handle);
+test('a run cancelled during the review of a failed check leaves the draft', async () => {
+  const live = await run({ review: true, checksFail: true, hangFirstReview: true, merges: ['hold'] }, async (handle, l) => {
+    await until('the review', () => l.reviews.length === 1);
+    await handle.cancel();
+    await assert.rejects(handle.result());
   });
+  assert.deepEqual(live.settles, []);
+  assert.equal(live.pr.draft, true);
+});
+
+test('a cancelled run ends within minutes when GitHub keeps failing', async () => {
   await env.teardown();
-  env = await createLocalEnv();
+  env = await createTestEnv();
   client = new Client({ connection: env.connection, namespace: env.namespace });
-  const live = await run({ review: true, merges: ['pushed', 'hold'], reviewFails: true }, async (handle, l) => {
-    await until('the second merge wait', () => l.merges >= 2);
-    await until('two not-reviewed comments', () => l.comments.length === 2);
-    await settled(handle);
-    on = await activityTypes(handle);
+  let tookMs = 0;
+  await run({ review: true, hangFirstReview: true, settle: 'down', merges: ['hold'] }, async (handle, l) => {
+    await until('the review', () => l.reviews.length === 1);
+    const from = await env.currentTimeMs();
+    await handle.cancel();
+    await assert.rejects(env.client.workflow.getHandle(handle.workflowId).result());
+    tookMs = Number((await events(handle)).at(-1)!.eventTime!.seconds) * 1000 - from;
+    assert.equal((await handle.describe()).status.name, 'CANCELLED');
   });
-  const without = (types: string[]) => types.filter((t) => t !== 'fixReview' && t !== 'writeFixPrComment');
-  assert.deepEqual(without(on), without(off), 'the same activity sequence, apart from the review and its write');
-  assert.deepEqual(live.comments.map((c) => [c.review.sha, c.review.text, /ReviewUnparsed|could not be read/.test(c.review.reason ?? '')]), [
-    ['preview-sha-1', null, true],
-    ['preview-sha-2', null, true],
-  ]);
+  assert.ok(tookMs < 10 * 60_000, `the run took ${Math.round(tookMs / 1000)} s of workflow time to end`);
 });
 
 test('the review runs on steward-fix and its cancellation is waited for', () => {

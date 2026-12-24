@@ -1814,6 +1814,7 @@ finding
         console.log(`${at}preview: ${state.previewResult}${sha}${n}`);
       }
       if (state.fixLogEntry) console.log(`${at}fix log entry: ${state.fixLogEntry}`);
+      if (state.fixDraft) console.log(`${at}draft: ${state.fixDraft}`);
       if (state.fixLogConfirm) console.log(`${at}fix log confirmation: ${state.fixLogConfirm}`);
       if (state.retestRequested) console.log(`${at}retest: asked for; the next preview test starts now`);
       if (state.verdictMeasure) console.log(`${at}measured at verdict: ${state.verdictMeasure}`);

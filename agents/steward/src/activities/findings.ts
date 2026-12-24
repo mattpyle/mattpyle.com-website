@@ -34,6 +34,7 @@ import {
   parseIssueUrl,
   parsePrUrl,
   previewChecksComment,
+  fixHoldComment,
   fixPrComment,
   type FixReviewSection,
   type PreviewDraftAction,
@@ -1197,6 +1198,18 @@ export async function awaitPrPreview(input: AwaitPrPreviewInput): Promise<PrPrev
 export interface ReportPreviewChecksInput extends PreviewChecksReport {
   key: string;
   earlier?: PreviewEarlierResult[];
+  holdReady?: true;
+}
+
+async function writePreviewComment(pr: { repo: string; number: number }, body: string): Promise<{ posted: boolean }> {
+  const comments = (await gh(`/repos/${pr.repo}/issues/${pr.number}/comments?per_page=100`)) as { id?: number; body?: string | null }[];
+  const existing = comments.find((c) => (c.body ?? '').includes(PREVIEW_CHECKS_MARKER));
+  if (!existing) {
+    await gh(`/repos/${pr.repo}/issues/${pr.number}/comments`, { method: 'POST', body: JSON.stringify({ body }) });
+  } else if (existing.body !== body) {
+    await gh(`/repos/${pr.repo}/issues/comments/${existing.id}`, { method: 'PATCH', body: JSON.stringify({ body }) });
+  }
+  return { posted: !existing };
 }
 
 export interface ReportPreviewChecksResult {
@@ -1224,6 +1237,8 @@ export async function reportPreviewChecks(input: ReportPreviewChecksInput): Prom
       draft = data.draft === true;
       action = { kind: 'not-open' };
     }
+  } else if (input.holdReady) {
+    action = { kind: 'held' };
   } else if (input.results) {
     const data = await gh(`/repos/${pr.repo}/pulls/${pr.number}`);
     if (data.state === 'open' && data.draft === true) {
@@ -1245,19 +1260,8 @@ export async function reportPreviewChecks(input: ReportPreviewChecksInput): Prom
     }
   }
 
-  const body = previewChecksComment(input, { key: input.key, earlier: input.earlier ?? [], draft: action });
-  const comments = (await gh(`/repos/${pr.repo}/issues/${pr.number}/comments?per_page=100`)) as {
-    id?: number;
-    body?: string | null;
-  }[];
-  const existing = comments.find((c) => (c.body ?? '').includes(PREVIEW_CHECKS_MARKER));
-  let posted = false;
-  if (!existing) {
-    await gh(`/repos/${pr.repo}/issues/${pr.number}/comments`, { method: 'POST', body: JSON.stringify({ body }) });
-    posted = true;
-  } else if (existing.body !== body) {
-    await gh(`/repos/${pr.repo}/issues/comments/${existing.id}`, { method: 'PATCH', body: JSON.stringify({ body }) });
-  }
+  const body = previewChecksComment(input, { key: input.key, earlier: input.earlier ?? [], draft: action, working: input.holdReady === true });
+  const { posted } = await writePreviewComment(pr, body);
   log.info(
     { activity: 'reportPreviewChecks', key: input.key, prUrl: input.prUrl, posted, failed, draft, readied },
     'preview checks reported',
@@ -1276,15 +1280,65 @@ export async function writeFixPrComment(input: WriteFixPrCommentInput): Promise<
   const pr = parsePrUrl(input.prUrl);
   if (!pr) throw ApplicationFailure.nonRetryable(`${input.prUrl} is not a pull request URL.`, 'FindingMalformed');
   const body = fixPrComment(input.preview, input.draft, input.review);
-  const comments = (await gh(`/repos/${pr.repo}/issues/${pr.number}/comments?per_page=100`)) as { id?: number; body?: string | null }[];
-  const existing = comments.find((c) => (c.body ?? '').includes(PREVIEW_CHECKS_MARKER));
-  if (!existing) {
-    await gh(`/repos/${pr.repo}/issues/${pr.number}/comments`, { method: 'POST', body: JSON.stringify({ body }) });
-  } else if (existing.body !== body) {
-    await gh(`/repos/${pr.repo}/issues/comments/${existing.id}`, { method: 'PATCH', body: JSON.stringify({ body }) });
+  const { posted } = await writePreviewComment(pr, body);
+  log.info({ activity: 'writeFixPrComment', prUrl: input.prUrl, sha: input.review.sha, reviewed: input.review.text !== null, posted }, 'fix PR comment written');
+  return { posted };
+}
+
+export interface HoldFixPrInput {
+  prUrl: string;
+  earlier: PreviewEarlierResult[];
+}
+
+export async function holdFixPr(input: HoldFixPrInput): Promise<{ state: 'held' | 'not-open'; commented: boolean }> {
+  const pr = parsePrUrl(input.prUrl);
+  if (!pr) throw ApplicationFailure.nonRetryable(`${input.prUrl} is not a pull request URL.`, 'FindingMalformed');
+  const data = await gh(`/repos/${pr.repo}/pulls/${pr.number}`);
+  if (data.state !== 'open') return { state: 'not-open', commented: false };
+  await convertPrToDraft(pr.repo, pr.number);
+  let commented = true;
+  try {
+    await writePreviewComment(pr, fixHoldComment(input.earlier));
+  } catch (err) {
+    commented = false;
+    log.warn({ activity: 'holdFixPr', prUrl: input.prUrl, err: String(err) }, 'the PR is a draft, but its comment was not written');
   }
-  log.info({ activity: 'writeFixPrComment', prUrl: input.prUrl, sha: input.review.sha, reviewed: input.review.text !== null, posted: !existing }, 'fix PR comment written');
-  return { posted: !existing };
+  log.info({ activity: 'holdFixPr', prUrl: input.prUrl, commented }, 'fix PR held as a draft');
+  return { state: 'held', commented };
+}
+
+export interface SettleReviewInput {
+  prUrl: string;
+  heads: string[] | null;
+}
+
+export type SettleReviewResult = { state: 'moved'; headSha: string } | { state: 'settled'; draft: PreviewDraftAction };
+
+async function readBotLogin(): Promise<string> {
+  try {
+    return await stewardBotLogin();
+  } catch (err) {
+    throw ApplicationFailure.retryable(`Steward's bot login could not be read: ${String(err)}`, 'BotLoginUnread');
+  }
+}
+
+export async function settleReview(input: SettleReviewInput): Promise<SettleReviewResult> {
+  const pr = parsePrUrl(input.prUrl);
+  if (!pr) throw ApplicationFailure.nonRetryable(`${input.prUrl} is not a pull request URL.`, 'FindingMalformed');
+  const data = await authRetryable(() => gh(`/repos/${pr.repo}/pulls/${pr.number}`));
+  if (data.state !== 'open') return { state: 'settled', draft: { kind: 'not-open' } };
+  const headSha = String(data.head?.sha ?? '');
+  if (input.heads && !input.heads.includes(headSha)) {
+    log.info({ activity: 'settleReview', prUrl: input.prUrl, headSha }, 'the PR has a commit Steward did not test; it is not marked ready');
+    return { state: 'moved', headSha };
+  }
+  if (data.draft !== true) return { state: 'settled', draft: { kind: 'none' } };
+  const by = await authRetryable(() => lastDraftedBy(pr.repo, pr.number));
+  const bot = await readBotLogin();
+  if (by !== bot) return { state: 'settled', draft: { kind: 'kept', by } };
+  await authRetryable(() => markPrReady(pr.repo, pr.number));
+  log.info({ activity: 'settleReview', prUrl: input.prUrl, headSha }, 'fix PR marked ready');
+  return { state: 'settled', draft: { kind: 'released' } };
 }
 
 export interface WriteFindingReturnedInput extends RetryAuth {

@@ -384,10 +384,6 @@ const reviewFixtures = [
   { file: 'finding-review-wait-checks-pre.bin', what: 'a run in its merge wait with checks, from before the review, replays with no review' },
   { file: 'finding-review-wait-nochecks-pre.bin', what: 'a run in its merge wait without checks, from before the review, replays with no review' },
   { file: 'finding-review-read-true-pre.bin', what: 'a run without the marker whose settings said review replays today\'s path: the marker answers false' },
-  { file: 'finding-review-crossing.bin', what: 'a run re-cut across the deploy reviews nothing until a live read turns the review on, then reviews its next attempt' },
-  { file: 'finding-review-completed.bin', what: 'a review of the tested commit runs beside the merge wait and writes the comment' },
-  { file: 'finding-review-merge-cancel.bin', what: 'a merge cancels the running review and waits for it before the deploy wait' },
-  { file: 'finding-review-pushed-cancel.bin', what: 'a new commit cancels the running review, and the new commit is reviewed' },
 ];
 
 for (const { file, what } of reviewFixtures) {
@@ -396,14 +392,19 @@ for (const { file, what } of reviewFixtures) {
   });
 }
 
-const previewFixtures = [
-  { file: 'finding-preview-timeout-checks-pre.bin', what: 'a run whose second preview wait timed out, with checks, writes no fix log entry on replay' },
-  { file: 'finding-preview-timeout-nochecks-pre.bin', what: 'a run whose preview wait timed out, without checks, replays with no review' },
-  { file: 'finding-preview-skipped-checks.bin', what: 'a run with checks whose preview was never built writes its entry and is reviewed, with no check run' },
-  { file: 'finding-preview-skipped-nochecks.bin', what: 'a run without checks whose preview was never built writes its entry and is reviewed' },
+const sequentialReviewFixtures = [
+  { file: 'finding-review-sequential-completed.bin', what: 'a passing fix is held, tested, reviewed, given its entry, marked ready and only then waits for its merge' },
+  { file: 'finding-review-sequential-failed.bin', what: 'a failed review still marks the PR ready' },
+  { file: 'finding-review-sequential-pushed.bin', what: 'a push at the merge wait is held, tested and reviewed again, with no second entry' },
+  { file: 'finding-review-sequential-moved-timeout.bin', what: 'a push during the entry is tested at once, and the preview wait that times out writes no entry and marks the PR ready' },
+  { file: 'finding-review-sequential-timeout-nochecks.bin', what: 'a preview wait that times out without checks writes its entry, reviews nothing and marks the PR ready' },
+  { file: 'finding-review-sequential-skipped-checks.bin', what: 'a skipped preview with checks runs no check, is reviewed and marked ready' },
+  { file: 'finding-review-sequential-skipped-nochecks.bin', what: 'a skipped preview without checks is reviewed and marked ready' },
+  { file: 'finding-review-sequential-check-failed.bin', what: 'a failed check is reviewed, writes no entry and is never marked ready' },
+  { file: 'finding-review-sequential-cancelled.bin', what: 'a run cancelled during its review marks the PR ready before it ends' },
 ];
 
-for (const { file, what } of previewFixtures) {
+for (const { file, what } of sequentialReviewFixtures) {
   test(what, async () => {
     await replayFixture(file);
   });
