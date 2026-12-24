@@ -7,3 +7,4 @@ export * from './verify-finding.js';
 export * from './fix-dispatch.js';
 export * from './recheck-findings.js';
 export * from './fix-attempt.js';
+export * from './public-check.js';

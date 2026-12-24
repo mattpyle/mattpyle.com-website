@@ -36,6 +36,7 @@ export const SITE_READERS = {
 };
 
 export const RULE_COPY_READERS = {
+  'tests/lib/public-check.test.ts': ['src/lib/a2a-audit-skill.mjs'],
   'tests/lib/fix-log-rules.test.ts': ['src/content.config.ts', 'scripts/fix-log-entries.mjs', 'scripts/lib/fix-metadata.mjs'],
   'tests/lib/review-measure.test.ts': ['scripts/lib/style-diff.mjs'],
 };
