@@ -164,7 +164,7 @@ test('a meter that throws gives no gauge and one warning', () => {
 
 const ACTIVITIES = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'src', 'activities');
 
-const NOT_A_WAIT = new Set(['BranchMoved']);
+const NOT_A_WAIT = new Set(['BranchMoved', 'BotLoginUnread']);
 
 const HELPER_OF: Record<string, string> = { awaitPreviewDeploy: 'awaitPrPreview' };
 

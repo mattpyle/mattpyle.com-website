@@ -89,7 +89,7 @@ export const FIX_RECUT_CAP_PATCH = 'recut-cap';
 
 export const FIX_SLOT_WIDEN_PATCH = 'fix-slot-widen';
 
-export const FIX_REVIEW_PATCH = 'fix-review';
+export const FIX_REVIEW_SEQUENTIAL_PATCH = 'fix-review-sequential';
 
 export const RECUT_LIMIT = 2;
 
@@ -159,7 +159,9 @@ export type FindingStep =
   | 'waiting-slot'
   | 'fixing'
   | 'testing-preview'
+  | 'reviewing-fix'
   | 'writing-fix-log'
+  | 'marking-ready'
   | 'waiting-merge'
   | 'waiting-deploy'
   | 'verifying'
@@ -197,6 +199,7 @@ export interface FindingState {
   watchIssues?: number;
   lookRun?: string | null;
   fixLogEntry?: string | null;
+  fixDraft?: string | null;
   fixLogConfirm?: string | null;
   fixWorkflowId?: string | null;
   fixResult?: string | null;
@@ -474,7 +477,7 @@ const reporting = wf.proxyActivities<Pick<typeof activities, 'reportPreviewCheck
 
 const reviewer = wf.proxyActivities<{ fixReview: typeof fixReviewActivity }>(FIX_REVIEW_WORKFLOW_OPTIONS);
 
-const commentWriting = wf.proxyActivities<Pick<typeof findingsActivities, 'writeFixPrComment'>>({
+const prHolding = wf.proxyActivities<Pick<typeof findingsActivities, 'holdFixPr' | 'writeFixPrComment'>>({
   taskQueue: QUEUE_FINDINGS,
   startToCloseTimeout: '1 minute',
   retry: {
@@ -483,6 +486,22 @@ const commentWriting = wf.proxyActivities<Pick<typeof findingsActivities, 'write
     backoffCoefficient: 2,
     nonRetryableErrorTypes: [...GITHUB_PERMANENT, 'FindingMalformed'],
   },
+});
+
+const SETTLE_PERMANENT = [...GITHUB_PERMANENT_FOR_WAITS, 'FindingMalformed'];
+
+const readying = wf.proxyActivities<Pick<typeof findingsActivities, 'settleReview'>>({
+  taskQueue: QUEUE_FINDINGS,
+  startToCloseTimeout: '1 minute',
+  scheduleToCloseTimeout: DURABLE_BOUND,
+  retry: { ...DURABLE_RETRY, nonRetryableErrorTypes: SETTLE_PERMANENT },
+});
+
+const readyingOnCancel = wf.proxyActivities<Pick<typeof findingsActivities, 'settleReview'>>({
+  taskQueue: QUEUE_FINDINGS,
+  startToCloseTimeout: '1 minute',
+  scheduleToCloseTimeout: '5 minutes',
+  retry: { initialInterval: '2 seconds', backoffCoefficient: 2, maximumInterval: '30 seconds', nonRetryableErrorTypes: SETTLE_PERMANENT },
 });
 
 const merging = wf.proxyActivities<Pick<typeof activities, 'awaitFixPrMerge'>>({
@@ -1287,7 +1306,9 @@ function requestFixRefusal(state: FindingState, asks: ParkAsks, request: FixUpda
     case 'measuring':
       return null;
     case 'testing-preview':
+    case 'reviewing-fix':
     case 'writing-fix-log':
+    case 'marking-ready':
     case 'waiting-merge':
       return `${pr} is open: close it, and the run goes back to waiting for a fix.`;
     case 'waiting-deploy':
@@ -1342,6 +1363,9 @@ function retestRefusal(state: FindingState, retest: Retest, request: RetestReque
   if (!request || request.source !== 'cli' || typeof request.at !== 'string') return 'The retest request is malformed.';
   if (state.stopAfter !== 'resolved') return 'This run ends at the verdict, so it has no fix PR to test.';
   if (state.step === 'testing-preview') return `A preview test of ${state.prUrl ?? 'the fix PR'} is running now.`;
+  if (state.step === 'reviewing-fix' || state.step === 'marking-ready') {
+    return `Steward has not finished with ${state.prUrl ?? 'the fix PR'}: the run is at ${state.step}. Ask again once it waits for the merge.`;
+  }
   if (state.step !== 'waiting-merge' || !state.prUrl) {
     return `The finding has no open fix PR: the run is at ${state.step ?? 'an unknown step'}.`;
   }
@@ -1385,7 +1409,6 @@ async function lifecycle(
 ): Promise<FindingWorkflowResult> {
   let fixAttempts = 0;
   let reviewSetting = false;
-  const root = wf.CancellationScope.current();
   let lastPreview: findingsActivities.ReportPreviewChecksInput | null = null;
   let lastDraft: PreviewDraftAction | null = null;
   const end = (outcome: FindingOutcome, note: string, extra: Partial<FindingWorkflowResult> = {}): FindingWorkflowResult => {
@@ -1462,7 +1485,7 @@ async function lifecycle(
       state.previewSha = result.sha;
       lastPreview = { ...result, key: input.key, earlier: [...earlier] };
       try {
-        lastDraft = (await reporting.reportPreviewChecks({ ...result, key: input.key, earlier })).action ?? null;
+        lastDraft = (await reporting.reportPreviewChecks({ ...result, key: input.key, earlier, ...(reviewing ? { holdReady: true as const } : {}) })).action ?? null;
       } catch (err) {
         if (wf.isCancellation(err)) throw err;
         state.previewResult = `${line} (the PR comment failed: ${describeError(err)})`;
@@ -2245,66 +2268,44 @@ async function lifecycle(
 
       const earlier: PreviewEarlierResult[] = [];
       state.previewTests = 0;
-      let tested: PreviewOutcome | null = null;
-      const reviewing = reviewSetting && wf.patched(FIX_REVIEW_PATCH);
-      const reviews = { count: 0, asked: new Set<string>() };
-      let review: { scope: wf.CancellationScope; done: Promise<void> } | null = null;
+      let tested = null as PreviewOutcome | null;
+      const reviewing = reviewSetting && wf.patched(FIX_REVIEW_SEQUENTIAL_PATCH);
+      const reviews = { count: 0, sections: new Map<string, FixReviewSection>() };
       const reviewedPr = prUrl;
-      const startReview = (outcome: PreviewOutcome | null): void => {
-        if (!reviewing || !outcome || review) return;
+      const reviewFix = async (outcome: PreviewOutcome): Promise<FixReviewSection> => {
         const sha = outcome.sha;
-        const asked = sha ?? 'no-preview';
-        if (reviews.asked.has(asked) || reviews.count >= FIX_REVIEW_LIMIT) return;
-        reviews.asked.add(asked);
+        const unread = (reason: string): FixReviewSection => ({ sha, text: null, reason, costUsd: null, seconds: null });
         const pr = parsePrUrl(reviewedPr);
-        const scope = new wf.CancellationScope();
-        const done = scope
-          .run(async () => {
-            let section: FixReviewSection;
-            if (sha === null || !pr) {
-              section = { sha: null, text: null, reason: "no preview of this PR's head was found", costUsd: null, seconds: null };
-            } else {
-              reviews.count++;
-              try {
-                const result = await reviewer.fixReview({
-                  repo: input.repo,
-                  site: input.site,
-                  key: input.key,
-                  pr: pr.number,
-                  sha,
-                  previewOrigin: outcome.origin ?? null,
-                  ...(input.origin ? { baseOrigin: input.origin } : {}),
-                });
-                section =
-                  result.kind === 'superseded'
-                    ? { sha, text: null, reason: `superseded: ${result.reason}`, costUsd: null, seconds: null }
-                    : { sha, text: result.text, reason: null, costUsd: result.costUsd, seconds: Math.round(result.totalMs / 1000) };
-              } catch (err) {
-                if (wf.isCancellation(err)) return;
-                section = { sha, text: null, reason: describeError(err), costUsd: null, seconds: null };
-              }
-            }
-            if (root.consideredCancelled) return;
-            await wf.CancellationScope.nonCancellable(async () => {
-              try {
-                await commentWriting.writeFixPrComment({ prUrl: reviewedPr, preview: lastPreview, draft: lastDraft, review: section });
-              } catch (err) {
-                wf.log.warn('the review was not written to the PR comment', { key: input.key, sha, error: describeError(err) });
-              }
-            });
-          })
-          .catch(() => undefined);
-        review = { scope, done };
+        if (sha === null || !pr) return unread("no preview of this PR's head was found");
+        const earlierReview = reviews.sections.get(sha);
+        if (earlierReview) return earlierReview;
+        if (reviews.count >= FIX_REVIEW_LIMIT) return unread(`this attempt has had its ${FIX_REVIEW_LIMIT} reviews`);
+        reviews.count++;
+        state.step = 'reviewing-fix';
+        let section: FixReviewSection;
+        try {
+          const result = await reviewer.fixReview({
+            repo: input.repo,
+            site: input.site,
+            key: input.key,
+            pr: pr.number,
+            sha,
+            previewOrigin: outcome.origin ?? null,
+            ...(input.origin ? { baseOrigin: input.origin } : {}),
+          });
+          section =
+            result.kind === 'superseded'
+              ? unread(`superseded: ${result.reason}`)
+              : { sha, text: result.text, reason: null, costUsd: result.costUsd, seconds: Math.round(result.totalMs / 1000) };
+        } catch (err) {
+          if (wf.isCancellation(err)) throw err;
+          section = unread(describeError(err));
+        }
+        reviews.sections.set(sha, section);
+        return section;
       };
-      const cancelReview = async (): Promise<void> => {
-        const running = review;
-        review = null;
-        if (!running) return;
-        running.scope.cancel();
-        await running.done;
-      };
-      if (viaIssue && wf.patched(PREVIEW_TEST_PATCH)) tested = await testOnPreview(prUrl, earlier, reviewing);
-      let testedSha: string | null = tested?.sha ?? null;
+      const previewTest = viaIssue && wf.patched(PREVIEW_TEST_PATCH);
+      let testedSha: string | null = null;
       let entryDone = false;
       const entryAfterTest = async (): Promise<void> => {
         if (!tested || entryDone || !previewPassed(tested) || !wf.patched(FIX_LOG_ENTRY_PATCH)) return;
@@ -2312,8 +2313,85 @@ async function lifecycle(
         entryDone = written.done;
         if (written.testedSha) testedSha = written.testedSha;
       };
-      await entryAfterTest();
-      startReview(tested);
+      const holdAsDraft = async (): Promise<void> => {
+        state.step = 'testing-preview';
+        state.fixDraft = null;
+        try {
+          const held = await prHolding.holdFixPr({ prUrl: reviewedPr, earlier: [...earlier] });
+          state.fixDraft = held.state === 'held' ? 'held as a draft until Steward is done' : 'not held: the PR is no longer open';
+        } catch (err) {
+          if (wf.isCancellation(err)) throw err;
+          state.fixDraft = `not held as a draft, so it can merge before its review: ${describeError(err)}`;
+          wf.log.warn('the fix PR was not held as a draft; the run goes on', { key: input.key, error: state.fixDraft });
+        }
+      };
+      const markReady = async (outcome: PreviewOutcome): Promise<PreviewDraftAction | 'moved'> => {
+        state.step = 'marking-ready';
+        const heads = outcome.sha === null ? null : [...new Set([outcome.sha, testedSha ?? outcome.sha])];
+        try {
+          const settled = await readying.settleReview({ prUrl: reviewedPr, heads });
+          if (settled.state === 'moved') return 'moved';
+          state.fixDraft =
+            settled.draft.kind === 'kept' ? 'left a draft: Steward did not make it one' : settled.draft.kind === 'released' ? 'marked ready' : null;
+          return settled.draft;
+        } catch (err) {
+          if (wf.isCancellation(err)) throw err;
+          state.fixDraft = `not marked ready: ${describeError(err)}`;
+          wf.log.warn('the fix PR was not marked ready; the merge wait goes on', { key: input.key, error: state.fixDraft });
+          return { kind: 'stuck' };
+        }
+      };
+      const readyOnCancel = async (): Promise<void> => {
+        await wf.CancellationScope.nonCancellable(async () => {
+          try {
+            await readyingOnCancel.settleReview({ prUrl: reviewedPr, heads: null });
+          } catch (err) {
+            wf.log.warn('the run was cancelled and its fix PR may still be a draft', { key: input.key, error: describeError(err) });
+          }
+        });
+      };
+      const reviewRound = async (): Promise<'moved' | 'settled'> => {
+        let measuredFailure = tested?.failed === true;
+        lastPreview = null;
+        try {
+          await holdAsDraft();
+          tested = await testOnPreview(prUrl, earlier, true);
+          testedSha = tested.sha;
+          measuredFailure = tested.failed;
+          const review = await reviewFix(tested);
+          await entryAfterTest();
+          let draft = lastDraft;
+          if (!tested.failed) {
+            const marked = await markReady(tested);
+            if (marked === 'moved') return 'moved';
+            draft = marked;
+          }
+          try {
+            await prHolding.writeFixPrComment({ prUrl: reviewedPr, preview: lastPreview, draft, review });
+          } catch (err) {
+            if (wf.isCancellation(err)) throw err;
+            wf.log.warn('the review was not written to the PR comment', { key: input.key, sha: tested.sha, error: describeError(err) });
+          }
+          return 'settled';
+        } catch (err) {
+          const measured = lastPreview as findingsActivities.ReportPreviewChecksInput | null;
+          const failed = measured?.results ? measured.results.some((row) => !row.pass) : measuredFailure;
+          if (wf.isCancellation(err) && !failed) await readyOnCancel();
+          throw err;
+        }
+      };
+      const testHead = async (): Promise<void> => {
+        if (!reviewing) {
+          tested = await testOnPreview(prUrl, earlier);
+          testedSha = tested.sha;
+          await entryAfterTest();
+          return;
+        }
+        while ((await reviewRound()) === 'moved') {
+          if (tested) earlier.push({ sha: tested.sha, line: tested.line });
+        }
+      };
+      if (previewTest) await testHead();
 
       state.step = 'waiting-merge';
       let merge!: FixPrOutcome;
@@ -2339,13 +2417,9 @@ async function lifecycle(
                 mergeExpired,
               );
               if (waited === 'retest' || waited.state === 'pushed') {
-                await cancelReview();
-                if (waited === 'retest') reviews.asked.delete(tested.sha ?? 'no-preview');
+                if (waited === 'retest' && tested.sha) reviews.sections.delete(tested.sha);
                 earlier.push({ sha: tested.sha, line: tested.line });
-                tested = await testOnPreview(prUrl, earlier, reviewing);
-                testedSha = tested.sha;
-                await entryAfterTest();
-                startReview(tested);
+                await testHead();
                 state.step = 'waiting-merge';
                 continue;
               }
@@ -2364,7 +2438,6 @@ async function lifecycle(
             }
             capped ??= child !== null && recutPrs.length >= RECUT_LIMIT && wf.patched(FIX_RECUT_CAP_PATCH);
             const closeMode = child === null ? null : capped ? 'cap' : 'recut';
-            await cancelReview();
             let closed;
             try {
               closed = await durable(() =>
@@ -2395,7 +2468,6 @@ async function lifecycle(
           if (isTimeout(err)) {
             await release('merge timeout');
             if (!wf.patched(OPEN_UNTIL_VERIFIED_PATCH)) {
-              await cancelReview();
               return end('merge-timeout', `${prUrl} was not merged or closed within 30 days. The finding is still fixing.`);
             }
             mergeExpired = true;
@@ -2404,13 +2476,9 @@ async function lifecycle(
           }
           if (wf.isCancellation(err) || !wf.patched(OPEN_UNTIL_VERIFIED_PATCH)) throw err;
           const moved = await park({ kind: 'error', stage: 'merge', reason: `The merge wait on ${prUrl} failed: ${describeError(err)}.` });
-          if (typeof moved === 'object') {
-            await cancelReview();
-            return moved;
-          }
+          if (typeof moved === 'object') return moved;
         }
       }
-      await cancelReview();
       endWaitNote();
 
       if (merge.state === 'conflicting' || merge.state === 'red') {

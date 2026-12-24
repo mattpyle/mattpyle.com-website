@@ -3,12 +3,13 @@ import assert from 'node:assert/strict';
 import { ApplicationFailure } from '@temporalio/activity';
 import { installFakeGitHub, type FakeGitHub } from '../helpers/fake-github.js';
 import { DEFECT_FINDING, DEFECT_KEY } from '../helpers/finding-fixtures.js';
-import { awaitFixPrMerge, awaitPrPreview, reportPreviewChecks, siteReviewFixes, writeFixPrComment } from '../../src/activities/findings.js';
+import { awaitFixPrMerge, awaitPrPreview, holdFixPr, reportPreviewChecks, settleReview, siteReviewFixes, writeFixPrComment } from '../../src/activities/findings.js';
 import { FAKE_APP_SLUG } from '../helpers/fake-github-app.js';
 import {
   FIX_ISSUE_VERIFY_HEADING,
   NO_PREVIEW_NOTE,
   PREVIEW_CHECKS_MARKER,
+  STILL_WORKING_NOTE,
   fixIssueBody,
   fixIssueMarker,
   previewChecksComment,
@@ -392,6 +393,121 @@ test('the comment-only write edits the one marker comment and makes no draft, re
   const reason = "no preview of this PR's head was found";
   await writeFixPrComment({ prUrl: PR, preview: null, draft: null, review: { sha: null, text: null, reason, costUsd: null, seconds: null } });
   assert.ok((gh.pulls[0].comments?.[0] ?? '').includes(reason));
+});
+
+const TESTED = 'abcdef1234567';
+const ENTRY = 'eeeeeee1234567';
+const mutations = (gh: FakeGitHub) => gh.calls.filter((c) => c === 'POST /graphql').length;
+
+async function failing<T>(refuses: (method: string, url: string) => boolean, body: () => Promise<T>): Promise<T> {
+  const real = globalThis.fetch;
+  globalThis.fetch = (async (url: Parameters<typeof fetch>[0], init?: RequestInit) =>
+    refuses(init?.method ?? 'GET', String(url)) ? new Response(JSON.stringify({ message: 'unavailable' }), { status: 503 }) : real(url, init)) as typeof fetch;
+  try {
+    return await body();
+  } finally {
+    globalThis.fetch = real;
+  }
+}
+
+test('holding the PR makes it a draft and says in the one comment what is still to come', async () => {
+  const gh = stage();
+  assert.deepEqual(await holdFixPr({ prUrl: PR, earlier: [] }), { state: 'held', commented: true });
+  assert.equal(gh.pulls[0].draft, true);
+  assert.ok(gh.pulls[0].comments?.[0].startsWith(PREVIEW_CHECKS_MARKER));
+  assert.ok(gh.pulls[0].comments?.[0].includes(STILL_WORKING_NOTE));
+  const earlier = [{ sha: '1111111aaaa', line: 'check 2 of 2 fails on the preview; PR marked draft' }];
+  await holdFixPr({ prUrl: PR, earlier });
+  assert.equal(gh.pulls[0].comments?.length, 1);
+  assert.match(gh.pulls[0].comments?.[0] ?? '', /- `1111111`: check 2 of 2 fails/);
+  assert.equal(mutations(gh), 1, 'a PR that is a draft already is not converted again');
+});
+
+test('a hold whose comment fails still makes the draft; a closed PR is left alone', async () => {
+  const gh = stage();
+  const held = await failing((method, url) => method === 'POST' && url.includes('/comments'), () => holdFixPr({ prUrl: PR, earlier: [] }));
+  assert.deepEqual(held, { state: 'held', commented: false });
+  assert.equal(gh.pulls[0].draft, true);
+  gh.pulls[0].state = 'closed';
+  gh.pulls[0].draft = false;
+  assert.deepEqual(await holdFixPr({ prUrl: PR, earlier: [] }), { state: 'not-open', commented: false });
+  assert.equal(gh.pulls[0].draft, false);
+});
+
+test('a pass on a held PR keeps the draft and says Steward is still at work', async () => {
+  const gh = stage();
+  await holdFixPr({ prUrl: PR, earlier: [] });
+  const result = await reportPreviewChecks({ ...report([PASS]), key: DEFECT_KEY, holdReady: true });
+  assert.deepEqual(result.action, { kind: 'held' });
+  assert.equal(gh.pulls[0].draft, true);
+  assert.equal(gh.pulls[0].comments?.length, 1);
+  assert.match(gh.pulls[0].comments?.[0] ?? '', /All 1 check passes on the preview/);
+  assert.ok(gh.pulls[0].comments?.[0].includes(STILL_WORKING_NOTE));
+});
+
+test('settling marks ready a PR Steward drafted, only on a head it was given, or on any head when it was given none', async () => {
+  const gh = stage();
+  await holdFixPr({ prUrl: PR, earlier: [] });
+  gh.pulls[0].sha = 'fffffff1234567';
+  assert.deepEqual(await settleReview({ prUrl: PR, heads: [TESTED, ENTRY] }), { state: 'moved', headSha: 'fffffff1234567' });
+  assert.equal(gh.pulls[0].draft, true, 'a head nobody read stays a draft');
+  gh.pulls[0].sha = ENTRY;
+  assert.deepEqual(await settleReview({ prUrl: PR, heads: [TESTED, ENTRY] }), { state: 'settled', draft: { kind: 'released' } });
+  assert.equal(gh.pulls[0].draft, false);
+  assert.deepEqual(await settleReview({ prUrl: PR, heads: [ENTRY] }), { state: 'settled', draft: { kind: 'none' } }, 'a retry finds it ready');
+  await holdFixPr({ prUrl: PR, earlier: [] });
+  gh.pulls[0].sha = 'fffffff1234567';
+  assert.deepEqual(await settleReview({ prUrl: PR, heads: null }), { state: 'settled', draft: { kind: 'released' } });
+});
+
+test('settling leaves a closed PR and a draft that is not Steward\'s', async () => {
+  const gh = stage();
+  gh.pulls[0].draft = true;
+  assert.deepEqual(await settleReview({ prUrl: PR, heads: [TESTED] }), { state: 'settled', draft: { kind: 'kept', by: null } });
+  gh.pulls[0].timeline = [{ event: 'convert_to_draft', actor: { login: 'a-person' } }];
+  await holdFixPr({ prUrl: PR, earlier: [] });
+  assert.deepEqual(await settleReview({ prUrl: PR, heads: [TESTED] }), { state: 'settled', draft: { kind: 'kept', by: 'a-person' } });
+  assert.equal(gh.pulls[0].draft, true);
+  gh.pulls[0].state = 'closed';
+  assert.deepEqual(await settleReview({ prUrl: PR, heads: ['another'] }), { state: 'settled', draft: { kind: 'not-open' } });
+  assert.equal(mutations(gh), 0);
+});
+
+test("settling is tried again when Steward's bot login cannot be read, and the draft stays until then", async () => {
+  const gh = stage();
+  await holdFixPr({ prUrl: PR, earlier: [] });
+  const appId = process.env.STEWARD_GITHUB_APP_ID;
+  const real = globalThis.fetch;
+  globalThis.fetch = (async (url: Parameters<typeof fetch>[0], init?: RequestInit) => {
+    const answer = await real(url, init);
+    if (String(url).includes('/timeline')) delete process.env.STEWARD_GITHUB_APP_ID;
+    return answer;
+  }) as typeof fetch;
+  try {
+    await assert.rejects(settleReview({ prUrl: PR, heads: [TESTED] }), (err: ApplicationFailure) => err.type === 'BotLoginUnread' && err.nonRetryable === false);
+  } finally {
+    globalThis.fetch = real;
+    process.env.STEWARD_GITHUB_APP_ID = appId;
+  }
+  assert.equal(gh.pulls[0].draft, true);
+});
+
+test('the last comment says what happened to the draft, with checks, without a preview and without checks', async () => {
+  const gh = stage();
+  const review = { sha: TESTED, text: 'Nothing to raise.', reason: null, costUsd: 0.1, seconds: 5 };
+  for (const preview of [{ ...report([PASS]), key: DEFECT_KEY }, { ...report(null, NO_PREVIEW_NOTE), noPreview: true as const, key: DEFECT_KEY }, null]) {
+    for (const [draft, says] of [
+      [{ kind: 'released' }, /has marked it ready for review\./],
+      [{ kind: 'stuck' }, /could not mark this PR ready/],
+      [{ kind: 'kept', by: 'a-person' }, /a-person made it one/],
+    ] as const) {
+      await writeFixPrComment({ prUrl: PR, preview, draft, review });
+      const body = gh.pulls[0].comments?.[0] ?? '';
+      assert.match(body, says);
+      assert.match(body, /Nothing to raise\./);
+      assert.ok(!body.includes(STILL_WORKING_NOTE));
+    }
+  }
 });
 
 test('review_fixes in the site config turns the review on, and only true does', () => {
