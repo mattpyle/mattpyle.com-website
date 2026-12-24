@@ -20,6 +20,7 @@ import {
   BASE_NOT_KNOWN,
   BASE_RED,
   DEADLINE_RESERVE_MS,
+  INTERRUPT_GRACE_MS,
   KILL_ALL_TIMEOUT_MS,
   PART_BOUNDS_MS,
   WORK_DEADLINE,
@@ -218,6 +219,30 @@ async function rejects(promise: Promise<unknown>, type: string, nonRetryable: bo
   assert.equal(err.nonRetryable, nonRetryable, `${type} ${nonRetryable ? 'must not' : 'must'} be retried`);
   return err;
 }
+
+test('the interrupt goes to every fixer process as fixer, and Work keeps beating while the agent has its grace', async (t) => {
+  github();
+  t.mock.timers.enable({ apis: ['setInterval'] });
+  const { deps: d, calls, claudeRuns } = deps();
+  const { env, beats } = mock();
+  const inner = d.claude.bind(d);
+  let duringGrace = 0;
+  d.claude = async (options) => {
+    const ended = await inner(options);
+    assert.equal(options.interrupt?.graceMs, INTERRUPT_GRACE_MS);
+    await options.interrupt?.send();
+    assert.equal(calls.at(-1), "node -e try { process.kill(-1, 'SIGINT') } catch {}");
+    const before = beats.length;
+    t.mock.timers.tick(INTERRUPT_GRACE_MS);
+    duringGrace = beats.length - before;
+    return { ...ended, exitCode: 1, timedOut: true };
+  };
+  const result = await env.run(() => work(INPUT, d));
+  outcomeOf(result, 'agent-failed');
+  assert.ok(duringGrace >= 1, 'a heartbeat went out during the grace');
+  assert.equal(result.claude?.costUsd, 0.42);
+  assert.equal(claudeRuns.length, 1);
+});
 
 test('each command the agent ran is logged as it happens and listed in the result and the heartbeat, one that never finished included, with the key redacted', async (t) => {
   github();

@@ -158,6 +158,8 @@ export interface FixWorkDeps {
 
 export const KILL_ALL_TIMEOUT_MS = 30_000;
 const KILL_ALL_SCRIPT = "try { process.kill(-1, 'SIGKILL') } catch {}";
+const INTERRUPT_ALL_SCRIPT = "try { process.kill(-1, 'SIGINT') } catch {}";
+export const INTERRUPT_GRACE_MS = 15_000;
 
 async function killFixerProcesses(): Promise<void> {
   await runCancellable('sudo', fixerArgv('node', ['-e', KILL_ALL_SCRIPT]), {
@@ -586,6 +588,7 @@ export async function work(input: FixWorkInput, deps: FixWorkDeps): Promise<FixW
       timeoutMs: PART_BOUNDS_MS.agent,
       stallMs: AGENT_STALL_MS,
       onKill: () => stopFixerProcesses(deps.fixer),
+      interrupt: fixerInterrupt(deps.fixer),
       onLine: (line) => commands.line(line),
       redact: (text) => redactFixSecrets(text, deps.env),
       onActivity: (activity) => {
@@ -716,6 +719,11 @@ async function cleanUp(fixer: FixWorkDeps['fixer']): Promise<void> {
 
 export async function stopFixerProcesses(fixer: FixWorkDeps['fixer']): Promise<void> {
   await fixer('node', ['-e', KILL_ALL_SCRIPT], { signal: new AbortController().signal, timeoutMs: KILL_ALL_TIMEOUT_MS });
+}
+
+export function fixerInterrupt(fixer: FixWorkDeps['fixer']): NonNullable<ClaudeRunOptions['interrupt']> {
+  const send = () => fixer('node', ['-e', INTERRUPT_ALL_SCRIPT], { signal: new AbortController().signal, timeoutMs: KILL_ALL_TIMEOUT_MS });
+  return { send, graceMs: INTERRUPT_GRACE_MS };
 }
 
 export async function cleanUpFixer(fixer: FixWorkDeps['fixer'] = runAsFixer): Promise<'cleaned' | 'no fixer user'> {

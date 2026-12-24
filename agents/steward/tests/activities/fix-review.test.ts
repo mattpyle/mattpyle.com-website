@@ -8,7 +8,8 @@ import type { ClaudeOutcome, ClaudeRunOptions } from '../../src/lib/claude-runne
 import { FIX_BYPASS_ENV, FIX_KEY_ENV } from '../../src/lib/fix-attempt.js';
 import { FIX_REVIEW_OPTIONS, REVIEW_TREE, REVIEW_WORKDIR } from '../../src/lib/fix-review.js';
 import { review, type FixReviewDeps, type FixReviewInput, type FixReviewResult, type PullRequestRead } from '../../src/activities/fix-review.js';
-import type { ShellResult } from '../../src/activities/fix-attempt.js';
+import { INTERRUPT_GRACE_MS, type ShellResult } from '../../src/activities/fix-attempt.js';
+import { log } from '../../src/lib/logger.js';
 import { DEFECT_FINDING, DEFECT_KEY } from '../helpers/finding-fixtures.js';
 
 const SHA = 'a'.repeat(40);
@@ -35,6 +36,7 @@ interface Script {
   towardHead?: { status: string; paths: string[] | null };
   finalMessage?: string | null;
   exits?: Record<string, number>;
+  agent?: Partial<Omit<ClaudeOutcome, 'state'>>;
 }
 
 function deps(script: Script = {}, env: NodeJS.ProcessEnv = { [FIX_KEY_ENV]: KEY, [FIX_BYPASS_ENV]: BYPASS, GITHUB_TOKEN, GH_TOKEN: GITHUB_TOKEN, PATH: '/usr/bin' }) {
@@ -60,7 +62,7 @@ function deps(script: Script = {}, env: NodeJS.ProcessEnv = { [FIX_KEY_ENV]: KEY
     async claude(options): Promise<ClaudeOutcome> {
       runs.push(options);
       const state = { ...initialClaudeRunState(), finalMessage: script.finalMessage === undefined ? fenced({ concerns: [], looked: ['/changelog/ preview 390 px'] }) : script.finalMessage, costUsd: 0.31, numTurns: 12, model: 'claude-review-test' };
-      return { exitCode: 0, cancelled: false, timedOut: false, stalled: false, state, stderrTail: '' };
+      return { exitCode: 0, cancelled: false, timedOut: false, stalled: false, state, stderrTail: '', ...script.agent };
     },
     async readFinding(repo) {
       repos.push(`finding ${repo}`);
@@ -188,6 +190,17 @@ test('an unreadable review is a non-retryable ReviewUnparsed', async () => {
     const { d } = deps({ finalMessage });
     await assert.rejects(run(INPUT, d), (err: unknown) => err instanceof ApplicationFailure && err.type === 'ReviewUnparsed' && err.nonRetryable === true);
   }
+});
+
+test('a reviewer stopped at its limit is interrupted first as fixer, and its cost is logged and named in the fault', async (t) => {
+  const logged: Array<Record<string, unknown>> = [];
+  t.mock.method(log, 'info', (fields: Record<string, unknown>) => logged.push(fields));
+  const { d, calls, runs } = deps({ finalMessage: null, agent: { exitCode: 1, timedOut: true } });
+  await assert.rejects(run(INPUT, d), (err: unknown) => err instanceof ApplicationFailure && err.type === 'ReviewUnparsed' && err.message.includes('$0.31'));
+  assert.ok(logged.some((fields) => fields.costUsd === 0.31 && fields.timedOut === true), 'the cost is in the worker log');
+  assert.equal(runs[0].interrupt?.graceMs, INTERRUPT_GRACE_MS);
+  await runs[0].interrupt?.send();
+  assert.ok(calls.at(-1)?.includes("'SIGINT'"), calls.at(-1));
 });
 
 test('a look that cannot load stops the review before the clone and the session', async () => {

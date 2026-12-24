@@ -28,7 +28,7 @@ import { COMPARE_FILE_CAP, type ComparedPaths } from '../lib/github-contents.js'
 import { gh } from '../lib/github.js';
 import { log } from '../lib/logger.js';
 import { LOOK_DIR_ENV, ORIGIN_ENV, reportFileFor } from '../../scripts/review-look.mjs';
-import { AGENT_STALL_MS, DEADLINE_RESERVE_MS, REMOVE_TIMEOUT_MS, runAsFixer, stopFixerProcesses, type FixWorkDeps, type ShellResult } from './fix-attempt.js';
+import { AGENT_STALL_MS, DEADLINE_RESERVE_MS, REMOVE_TIMEOUT_MS, fixerInterrupt, runAsFixer, stopFixerProcesses, type FixWorkDeps, type ShellResult } from './fix-attempt.js';
 import { readFinding } from './findings.js';
 
 export const REVIEW_LOOK_SCRIPT = fileURLToPath(new URL('../../scripts/review-look.mjs', import.meta.url));
@@ -233,11 +233,17 @@ export async function review(input: FixReviewInput, deps: FixReviewDeps): Promis
       timeoutMs: REVIEW_BOUNDS_MS.agent,
       stallMs: AGENT_STALL_MS,
       onKill: () => stopFixerProcesses(deps.fixer),
+      interrupt: fixerInterrupt(deps.fixer),
       redact: (text) => redactFixSecrets(text, deps.env),
       onActivity: (activity) => {
         step = `claude -p: ${redactFixSecrets(activity, deps.env)}`;
       },
     });
+    const { costUsd, numTurns } = run.state;
+    log.info(
+      { activity: 'fixReview', pr: input.pr, sha: input.sha, exitCode: run.exitCode, timedOut: run.timedOut, stalled: run.stalled, costUsd, numTurns },
+      'fix review: claude -p exited',
+    );
     if (!overrun) {
       at('stopping what the agent started');
       await stopFixerProcesses(deps.fixer);
@@ -253,7 +259,10 @@ export async function review(input: FixReviewInput, deps: FixReviewDeps): Promis
     });
     if (ending.kind === 'retry') throw retry(ending.type, ending.message);
     if (ending.kind === 'fault') throw fault(ending.type, ending.message);
-    if (ending.kind === 'agent-failed') throw fault('ReviewUnparsed', `${ending.reason}, so it left no review.`);
+    if (ending.kind === 'agent-failed') {
+      const spent = costUsd === null ? '' : ` It cost $${costUsd.toFixed(2)}.`;
+      throw fault('ReviewUnparsed', `${ending.reason}, so it left no review.${spent}`);
+    }
 
     const finalMessage = run.state.finalMessage === null ? null : redactFixSecrets(run.state.finalMessage, deps.env);
     const parsed = parseReview(finalMessage);
