@@ -70,6 +70,12 @@ test('the prompt carries the rules and the whole finding', () => {
   assert.ok(prompt.includes(DEFECT_FINDING.trim()));
 });
 
+test('the prompt keeps the agent off the full Steward suite and names how to run one test file', () => {
+  const prompt = fixAttemptPrompt(DEFECT_FINDING);
+  assert.match(prompt, /run only the test files your change affects, with `node scripts\/run-tests\.mjs <file>` from `agents\/steward`, and leave the full Steward suite to CI/);
+  assert.match(prompt, /do not run `npm test -w @mattpyle\/steward`/);
+});
+
 test('the prompt names the command that updates one golden', () => {
   assert.ok(fixAttemptPrompt(DEFECT_FINDING).includes('npm run a11y:golden -- <template>'));
 });

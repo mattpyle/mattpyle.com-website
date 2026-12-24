@@ -10,7 +10,7 @@ import { installFakeGitHub, type FakeGitHub } from '../helpers/fake-github.js';
 import { DEFECT_FINDING, DEFECT_KEY } from '../helpers/finding-fixtures.js';
 import { initialClaudeRunState } from '../../src/lib/fixer.js';
 import type { ClaudeOutcome, ClaudeRunOptions } from '../../src/lib/claude-runner.js';
-import { AGENT_SECTION_END, AGENT_SECTION_START, FIX_KEY_ENV, FIX_WORKDIR, fixAttemptBranch } from '../../src/lib/fix-attempt.js';
+import { AGENT_COMMAND_TIMEOUT_MS, AGENT_SECTION_END, AGENT_SECTION_START, FIX_KEY_ENV, FIX_WORKDIR, fixAttemptBranch } from '../../src/lib/fix-attempt.js';
 import {
   AGENT_STALL_MS,
   BASE_CHECK_NAME,
@@ -258,7 +258,11 @@ test('Work runs as fixer, writes the commit and its branch as the App, opens no 
 
   assert.equal(claudeRuns.length, 1);
   const argv = claudeRuns[0].argv;
-  assert.deepEqual(argv.slice(0, 10), ['-n', '-u', 'fixer', '-H', '--', 'env', '-C', FIX_WORKDIR, 'CHROME_PATH=/usr/bin/chromium', 'claude']);
+  assert.deepEqual(argv.slice(0, 13), [
+    '-n', '-u', 'fixer', '-H', '--', 'env', '-C', FIX_WORKDIR, 'CHROME_PATH=/usr/bin/chromium',
+    'CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1', 'BASH_DEFAULT_TIMEOUT_MS=480000', 'BASH_MAX_TIMEOUT_MS=480000', 'claude',
+  ]);
+  assert.ok(AGENT_COMMAND_TIMEOUT_MS < AGENT_STALL_MS, 'a command ends before the silence limit would stop the agent');
   assert.equal(argv[argv.indexOf('--model') + 1], MODEL);
   assert.deepEqual(Object.keys(claudeRuns[0].env).sort(), [FIX_KEY_ENV, 'PATH']);
   assert.equal(claudeRuns[0].timeoutMs, PART_BOUNDS_MS.agent);

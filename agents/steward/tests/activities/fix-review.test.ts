@@ -177,6 +177,9 @@ test('the review never builds or runs the pull request: a two-commit shallow fet
   assert.equal(argv[argv.indexOf('--permission-mode') + 1], 'default', 'a tool off the list is refused, not accepted');
   assert.ok(argv.includes(`REVIEW_PREVIEW_ORIGIN=${PREVIEW}`));
   assert.ok(argv.includes('REVIEW_BASE_ORIGIN=https://www.mattpyle.com'), 'production is the base by default');
+  for (const setting of ['CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1', 'BASH_DEFAULT_TIMEOUT_MS=480000', 'BASH_MAX_TIMEOUT_MS=480000']) {
+    assert.ok(argv.indexOf(setting) > argv.indexOf('env') && argv.indexOf(setting) < argv.indexOf('claude'), setting);
+  }
   assert.equal(calls.at(-1), `rm -rf ${REVIEW_WORKDIR}`, 'the review removes its own folder');
 });
 

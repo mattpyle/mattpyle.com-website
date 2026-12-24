@@ -11,6 +11,7 @@ import { log } from '../lib/logger.js';
 import { readOomKillCount } from '../lib/process-log.js';
 import { runCancellable } from '../lib/proc.js';
 import {
+  AGENT_SHELL_ENV,
   FIX_KEY_ENV,
   FIX_WORKDIR,
   FIXER_CHROME_PATH,
@@ -558,7 +559,7 @@ export async function work(input: FixWorkInput, deps: FixWorkDeps): Promise<FixW
         'claude',
         claudeArgs({ prompt: fixAttemptPrompt(finding.text, { baseChecked: input.baseSha !== undefined, ...(red ? { red } : {}) }), systemPrompt: fixAttemptSystemPrompt(), model: deps.model }),
         dir,
-        { CHROME_PATH: FIXER_CHROME_PATH },
+        { CHROME_PATH: FIXER_CHROME_PATH, ...AGENT_SHELL_ENV },
       ),
       cwd: '/',
       env: agentEnv,

@@ -4,7 +4,7 @@ import { FIX_REVIEW_MODEL, GITHUB_REPO, PROD_ORIGIN } from '../config.js';
 import { runClaude, type ClaudeOutcome, type ClaudeRunOptions } from '../lib/claude-runner.js';
 import { checkOutputTail } from '../lib/fixer.js';
 import { findingPath } from '../lib/findings.js';
-import { FIX_KEY_ENV, FIXER_CHROME_PATH, classifyAgentExit, fixerArgv, fixerSudoEnv, redactFixSecrets } from '../lib/fix-attempt.js';
+import { AGENT_SHELL_ENV, FIX_KEY_ENV, FIXER_CHROME_PATH, classifyAgentExit, fixerArgv, fixerSudoEnv, redactFixSecrets } from '../lib/fix-attempt.js';
 import {
   REVIEW_DEADLINE,
   REVIEW_FAULT_TYPES,
@@ -221,7 +221,7 @@ export async function review(input: FixReviewInput, deps: FixReviewDeps): Promis
     await must('git checkout', 'CloneFailed', asFixer('git', ['checkout', '-q', '--detach', input.sha], { cwd: REVIEW_TREE }));
 
     at('claude -p: starting');
-    const vars: Record<string, string> = { CHROME_PATH: FIXER_CHROME_PATH, [LOOK_DIR_ENV]: REVIEW_LOOKS, [ORIGIN_ENV.base]: base };
+    const vars: Record<string, string> = { CHROME_PATH: FIXER_CHROME_PATH, ...AGENT_SHELL_ENV, [LOOK_DIR_ENV]: REVIEW_LOOKS, [ORIGIN_ENV.base]: base };
     if (preview) vars[ORIGIN_ENV.preview] = preview;
     const prompt = reviewPrompt({ findingText: finding.text, pr: input.pr, sha: input.sha, mergeBase, files: compared?.paths ?? [], previewOrigin: preview, baseOrigin: base });
     const run = await deps.claude({

@@ -12,6 +12,14 @@ export const FIXER_PATH = '/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sb
 
 export const FIXER_CHROME_PATH = '/usr/bin/chromium';
 
+export const AGENT_COMMAND_TIMEOUT_MS = 8 * 60_000;
+
+export const AGENT_SHELL_ENV: Readonly<Record<string, string>> = {
+  CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: '1',
+  BASH_DEFAULT_TIMEOUT_MS: String(AGENT_COMMAND_TIMEOUT_MS),
+  BASH_MAX_TIMEOUT_MS: String(AGENT_COMMAND_TIMEOUT_MS),
+};
+
 const LOOP_LEAD = "Steward's fix attempt made this change on its hosted worker.";
 
 export function fixerArgv(command: string, args: string[], cwd?: string, vars: Record<string, string> = {}): string[] {
@@ -111,7 +119,7 @@ export function fixAttemptPrompt(findingText: string, opts: { baseChecked?: bool
   return [
     'Fix the finding below in this checkout.',
     '',
-    'Rules: one finding, one fix. Change every place that states the fact the finding names, and nothing that is not this fact. Search the whole tree for the old words. Run `npm test`, `npm run check` and `npm run a11y -- --grep @golden --workers=2` before you finish and leave all three passing. A golden holds structure and redacted text, so a search for page words does not find it. When your change moved a golden, run `npm run a11y:golden -- <template>`, read the diff, and name the golden in your final message. When you change a file under `agents/steward/`, also run `npm run check:steward` and leave it passing. Leave `src/content/fixes/` alone.',
+    'Rules: one finding, one fix. Change every place that states the fact the finding names, and nothing that is not this fact. Search the whole tree for the old words. Run `npm test`, `npm run check` and `npm run a11y -- --grep @golden --workers=2` before you finish and leave all three passing. A golden holds structure and redacted text, so a search for page words does not find it. When your change moved a golden, run `npm run a11y:golden -- <template>`, read the diff, and name the golden in your final message. When you change a file under `agents/steward/`, also run `npm run check:steward` and leave it passing. For Steward\'s tests, run only the test files your change affects, with `node scripts/run-tests.mjs <file>` from `agents/steward`, and leave the full Steward suite to CI. This overrides the rule in `agents/steward/CLAUDE.md` to run the full suite: do not run `npm test -w @mattpyle/steward`. Leave `src/content/fixes/` alone.',
     '',
     ...(opts.baseChecked === true
       ? ['CI ran `npm test` and `npm run check` on this commit, and both passed. A failure after your edit is your own to fix.', '']
