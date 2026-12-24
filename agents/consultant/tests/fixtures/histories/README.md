@@ -5,10 +5,13 @@
 | Fixture | What it is |
 |---|---|
 | `scripted-agent-kit-0-8.json` | Recorded on 2026-12-12 by `scripts/record-scripted.ts` on `@temporalio/agent-kit` 0.8.0 and Temporal SDK 1.28.0, with the scripted model and the stub site. The `identity` and the sticky queue names are replaced by `consultant-fixture`. |
+| `scripted-model-unavailable.json` | Recorded on 2026-12-24 with `scripts/record-scripted.ts <file> --model-fails`, on `@temporalio/agent-kit` 0.9.0 and Temporal SDK 1.28.0. Claude's key is rejected in the last turn. |
 
-The session has three turns, with `ask_user`, `audit_site`, `site_facts` and one answer with no tool. It holds the `agent_kit.title` memo that Agent Kit writes on the first message, and a test holds that it does.
+The first session has three turns, with `ask_user`, `audit_site`, `site_facts` and one answer with no tool. It holds the `agent_kit.title` memo that Agent Kit writes on the first message, and a test holds that it does.
 
-It does not run `deep_audit`, an approval, a cap, a close or the output limit. `tests/agent.test.ts` runs those, and no recorded session replays them.
+The second session has the same first two turns. Its third model call is refused, so the turn is rolled back and the session ends as `model:unavailable`, and the close activity then completes the workflow.
+
+Neither runs `deep_audit`, an approval, a cap, a caller's close or the output limit. `tests/agent.test.ts` runs those, and no recorded session replays them.
 
 ## The move from 0.5.0 to 0.8.0
 
@@ -36,3 +39,5 @@ A red replay test on a downgrade of the kit is the intended alarm: a 0.5.0 worke
 2. A `sleep('1 second')` before the `consultantSiteFacts` call did the same.
 
 Removing each made the test pass again.
+
+A `sleep('1 second')` before `end('model:unavailable')` failed `scripted-model-unavailable.json` alone.
