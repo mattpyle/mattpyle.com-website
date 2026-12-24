@@ -1164,7 +1164,14 @@ export function nextMeasurementLine(info: PendingNextAttempt): string | null {
 export interface RunEnd {
   status: string;
   closeTime?: Date | null;
-  result?: { outcome?: string; verifyWorkflowId?: string | null } | null;
+  result?: {
+    outcome?: string;
+    verifyWorkflowId?: string | null;
+    note?: string;
+    prUrl?: string | null;
+    verdict?: { status: string; reason?: string; source: string; at: string } | null;
+    commitSha?: string | null;
+  } | null;
   failure?: string | null;
 }
 
@@ -1177,6 +1184,14 @@ const CLOSED_RUN_LABELS: Record<string, string> = {
   CONTINUED_AS_NEW: 'continued as new',
 };
 
+export function verdictLines(verdict: NonNullable<RunEnd['result']>['verdict'], commitSha: string | null | undefined): string[] {
+  return [
+    ...(verdict ? [`verdict: ${verdict.status} (source ${verdict.source}, at ${verdict.at})`] : []),
+    ...(verdict?.reason ? [`reason: ${verdict.reason}`] : []),
+    ...(commitSha ? [`commit: ${commitSha}`] : []),
+  ];
+}
+
 export function runStateLines(end: RunEnd): { closed: boolean; lines: string[] } {
   const label = CLOSED_RUN_LABELS[end.status];
   if (!label) return { closed: false, lines: ['run: open'] };
@@ -1186,6 +1201,9 @@ export function runStateLines(end: RunEnd): { closed: boolean; lines: string[] }
     if (end.result) {
       const verify = end.result.verifyWorkflowId ? ` (verify ${end.result.verifyWorkflowId})` : '';
       lines.push(`outcome: ${end.result.outcome ?? 'verdict'}${verify}`);
+      if (end.result.note) lines.push(`note: ${end.result.note}`);
+      if (end.result.prUrl) lines.push(`PR: ${end.result.prUrl}`);
+      lines.push(...verdictLines(end.result.verdict, end.result.commitSha));
     }
   } else if (end.failure) {
     lines.push(`failure: ${end.failure.replace(/\s+/g, ' ').trim()}`);

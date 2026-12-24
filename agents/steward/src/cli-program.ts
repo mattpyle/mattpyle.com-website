@@ -117,6 +117,7 @@ import {
   nextMeasurementLine,
   stepLine,
   runStateLines,
+  verdictLines,
   verifySourceLabel,
   verifyStamp,
   waitingReasonLine,
@@ -1368,7 +1369,7 @@ program
 program
   .command('replay-check')
   .description(
-    'Replay every running workflow on the hosted queues against the workflow code in this checkout. ' +
+    'Replay every running workflow against the workflow code in this checkout, and name the patches no open run needs. ' +
       'Exit 0 verified, 1 a run would fail, 2 could not verify',
   )
   .option('--public', 'check the public audit role: steward-audit against the public-audit workflows')
@@ -1762,98 +1763,93 @@ finding
   .command('status')
   .argument('<key>', KEY_HELP, parseKeyArgument)
   .option('--site <site>', 'site slug', parseFindingSlug('site'), FINDINGS_DEFAULT_SITE)
-  .description("A finding workflow's state: whether the run is open or how it ended, then the gate, the step and the verdict")
+  .description("A finding workflow's state: an open run's step, gate and verdict, or how a closed run ended")
   .action(async (typed: string, opts: { site: string }) => {
     const key = await fullKey(opts.site, typed);
     const c = await openTemporal('finding status');
     try {
       const id = findingWorkflowId(opts.site, key);
       const handle = c.workflow.getHandle(id);
-      let state: FindingState;
-      try {
-        state = await handle.query(findingStateQuery);
-      } catch (err) {
+      const { end, description } = await readRunEnd(handle).catch((err: unknown) => {
         if (err instanceof WorkflowNotFoundError) fail(`No workflow ${id}. \`steward finding list\` shows the open ones.`);
         throw err;
-      }
-      const { end, description } = await readRunEnd(handle);
+      });
       const run = runStateLines(end);
-      const pending = description.raw.pendingActivities ?? [];
       console.log('');
       console.log(`  ${id}`);
       for (const line of run.lines) console.log(`  ${line}`);
-      if (run.closed) console.log('  last state:');
-      const at = run.closed ? '    ' : '  ';
+      if (run.closed) {
+        console.log('');
+        return;
+      }
+      const state = await handle.query(findingStateQuery);
+      const pending = description.raw.pendingActivities ?? [];
       const step = stepLine(state);
-      if (step) console.log(`${at}${step}`);
+      if (step) console.log(`  ${step}`);
       console.log(
         state.status === 'held'
-          ? `${at}gate: held (the ${state.verdict?.status ?? 'held'} verdict is not written)`
-          : `${at}gate: ${state.status}`,
+          ? `  gate: held (the ${state.verdict?.status ?? 'held'} verdict is not written)`
+          : `  gate: ${state.status}`,
       );
       for (const activity of pending) {
         const line = pendingActivityLine(activity);
-        if (line) console.log(`${at}retrying: ${line}`);
+        if (line) console.log(`  retrying: ${line}`);
         const next = nextMeasurementLine(activity);
-        if (next) console.log(`${at}${next}`);
+        if (next) console.log(`  ${next}`);
       }
       const recordingPr = state.step === 'fixing' && state.prUrl && pending.some((a) => a.activityType?.name === 'writeFindingFix');
       if (recordingPr) {
-        console.log(`${at}PR: ${state.prUrl}  (open; its record is being written)`);
-        if (state.issueUrl) console.log(`${at}issue: ${state.issueUrl}`);
+        console.log(`  PR: ${state.prUrl}  (open; its record is being written)`);
+        if (state.issueUrl) console.log(`  issue: ${state.issueUrl}`);
       } else if (state.step === 'fixing' && state.issueUrl) {
-        console.log(`${at}issue: ${state.issueUrl}  (waiting for the PR)`);
-        if (state.prUrl) console.log(`${at}last PR: ${state.prUrl}`);
+        console.log(`  issue: ${state.issueUrl}  (waiting for the PR)`);
+        if (state.prUrl) console.log(`  last PR: ${state.prUrl}`);
       } else {
-        if (state.prUrl) console.log(`${at}PR: ${state.prUrl}`);
-        if (state.issueUrl) console.log(`${at}issue: ${state.issueUrl}`);
+        if (state.prUrl) console.log(`  PR: ${state.prUrl}`);
+        if (state.issueUrl) console.log(`  issue: ${state.issueUrl}`);
       }
       if (state.previewResult) {
         const sha = state.previewSha ? ` at ${state.previewSha.slice(0, 7)}` : '';
         const n = state.previewTests ? ` (test ${state.previewTests})` : '';
-        console.log(`${at}preview: ${state.previewResult}${sha}${n}`);
+        console.log(`  preview: ${state.previewResult}${sha}${n}`);
       }
-      if (state.fixLogEntry) console.log(`${at}fix log entry: ${state.fixLogEntry}`);
-      if (state.fixDraft) console.log(`${at}draft: ${state.fixDraft}`);
-      if (state.fixLogConfirm) console.log(`${at}fix log confirmation: ${state.fixLogConfirm}`);
-      if (state.retestRequested) console.log(`${at}retest: asked for; the next preview test starts now`);
-      if (state.verdictMeasure) console.log(`${at}measured at verdict: ${state.verdictMeasure}`);
+      if (state.fixLogEntry) console.log(`  fix log entry: ${state.fixLogEntry}`);
+      if (state.fixDraft) console.log(`  draft: ${state.fixDraft}`);
+      if (state.fixLogConfirm) console.log(`  fix log confirmation: ${state.fixLogConfirm}`);
+      if (state.retestRequested) console.log(`  retest: asked for; the next preview test starts now`);
+      if (state.verdictMeasure) console.log(`  measured at verdict: ${state.verdictMeasure}`);
       const waiting = waitingReasonLine(state);
-      if (waiting) console.log(`${at}${waiting}`);
+      if (waiting) console.log(`  ${waiting}`);
       if (state.step === 'waiting-slot') {
-        console.log(`${at}${waitingSlotLine(await readDispatchState(c, opts.site), id, state.slotPaths)}`);
+        console.log(`  ${waitingSlotLine(await readDispatchState(c, opts.site), id, state.slotPaths)}`);
       }
-      if (state.lastFixError) console.log(`${at}last fix failed: ${state.lastFixError}`);
+      if (state.lastFixError) console.log(`  last fix failed: ${state.lastFixError}`);
       if (state.parked) {
-        console.log(`${at}parked at ${state.parked.stage} since ${state.parked.since} (${state.parked.kind}): ${state.parked.reason}`);
-        console.log(`${at}moves it: ${state.parked.moves}`);
-        if (state.parked.commentError) console.log(`${at}the PR comment was not posted: ${state.parked.commentError}`);
-        if (state.parked.noticeUrl) console.log(`${at}notice: ${state.parked.noticeUrl}`);
-        if (state.parked.noticeError) console.log(`${at}the notice was not opened: ${state.parked.noticeError}`);
-        if (state.parked.readError) console.log(`${at}the last daily read failed: ${state.parked.readError}`);
+        console.log(`  parked at ${state.parked.stage} since ${state.parked.since} (${state.parked.kind}): ${state.parked.reason}`);
+        console.log(`  moves it: ${state.parked.moves}`);
+        if (state.parked.commentError) console.log(`  the PR comment was not posted: ${state.parked.commentError}`);
+        if (state.parked.noticeUrl) console.log(`  notice: ${state.parked.noticeUrl}`);
+        if (state.parked.noticeError) console.log(`  the notice was not opened: ${state.parked.noticeError}`);
+        if (state.parked.readError) console.log(`  the last daily read failed: ${state.parked.readError}`);
       }
       if (state.fixWorkflowId) {
         const named = state.step === 'fixing' || state.step === 'parked' || state.step === 'waiting-fix';
         if (named) {
           const how = state.step === 'fixing' && !state.fixResult ? '  (running; cancel it to stop the fix)' : '';
-          console.log(`${at}fix child: ${state.fixWorkflowId}${how}`);
-          if (state.fixResult) console.log(`${at}fix child ended: ${state.fixResult}`);
+          console.log(`  fix child: ${state.fixWorkflowId}${how}`);
+          if (state.fixResult) console.log(`  fix child ended: ${state.fixResult}`);
         }
         const work = await fixWorkStatusLines(c.workflow.getHandle(state.fixWorkflowId), Date.now());
-        if (work.length > 0 && !named) console.log(`${at}fix child: ${state.fixWorkflowId}`);
-        for (const line of work) console.log(`${at}  ${line}`);
+        if (work.length > 0 && !named) console.log(`  fix child: ${state.fixWorkflowId}`);
+        for (const line of work) console.log(`    ${line}`);
       }
-      if (state.issueClose) console.log(`${at}old fix issue: ${state.issueClose}`);
-      if (state.noticeClose) console.log(`${at}park notice: ${state.noticeClose}`);
-      if (state.waitNote) console.log(`${at}waiting past its bound: ${state.waitNote}`);
+      if (state.issueClose) console.log(`  old fix issue: ${state.issueClose}`);
+      if (state.noticeClose) console.log(`  park notice: ${state.noticeClose}`);
+      if (state.waitNote) console.log(`  waiting past its bound: ${state.waitNote}`);
       if (state.verifyWorkflowId && (state.step === 'verifying' || state.step === 'parked')) {
-        console.log(`${at}verify: ${state.verifyWorkflowId}`);
+        console.log(`  verify: ${state.verifyWorkflowId}`);
       }
-      if (state.verdict) {
-        console.log(`${at}verdict: ${state.verdict.status} (source ${state.verdict.source}, at ${state.verdict.at})`);
-        if (state.verdict.reason) console.log(`${at}reason: ${state.verdict.reason}`);
-      }
-      if (state.commitSha) console.log(`${at}commit: ${state.commitSha}`);
+      for (const line of verdictLines(state.verdict, state.commitSha)) console.log(`  ${line}`);
       console.log('');
     } finally {
       await c.connection.close();

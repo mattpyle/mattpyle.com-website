@@ -4,6 +4,7 @@ import fs from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { bundleWorkflowCode } from '@temporalio/worker';
 import { workflowBundle } from '../helpers/workflow-bundle.js';
+import { localWorkerQueues } from '../../src/config.js';
 import { hostedRegistry, publicRegistry } from '../../src/hosted-registry.js';
 import {
   announceReplayGate,
@@ -195,10 +196,11 @@ test('the total cap ends a hung fetch as could-not-verify and names nothing as c
   assert.equal(report.checked, 0);
 });
 
-test('a run over the event bound is unverified without being fetched, and the run cap makes the outcome could-not-verify', { timeout: 120_000 }, async () => {
+test('a run over the event bound is unverified without being fetched, and every other run is checked however many there are', { timeout: 120_000 }, async () => {
   const history = await recorded();
   const fetched: string[] = [];
-  const runs = [run('huge', { historyLength: 60_000 }), run('one'), run('two'), run('three')];
+  const others = Array.from({ length: 501 }, (_, i) => run(`run-${i}`));
+  const runs = [run('huge', { historyLength: 60_000 }), ...others];
   const report = await replayOpenRuns({
     source: source(runs, async (each) => {
       fetched.push(each.workflowId);
@@ -206,14 +208,12 @@ test('a run over the event bound is unverified without being fetched, and the ru
     }),
     bundle: await workflowBundle(),
     queues: QUEUES,
-    bounds: { maxRuns: 3 },
   });
-  assert.equal(report.outcome, 'could-not-verify');
-  assert.match(report.reason ?? '', /more than 3/);
-  assert.equal(report.unverified[0]!.workflowId, 'huge');
+  assert.equal(report.outcome, 'verified');
+  assert.deepEqual(report.unverified.map((each) => each.workflowId), ['huge']);
   assert.match(report.unverified[0]!.reason, /too large/);
   assert.equal(fetched.includes('huge'), false);
-  assert.equal(report.checked, 2);
+  assert.equal(report.checked, others.length);
 });
 
 test('the report names the run the replay was on when it stopped, and the exit codes keep the outcomes apart', () => {
@@ -238,10 +238,10 @@ test('the report names the run the replay was on when it stopped, and the exit c
   );
 });
 
-test('the verb and the worker check the same workflow queues', () => {
+test('the verb checks every queue that runs workflows, and --public checks the public worker\'s', () => {
   const carrying = (entries: readonly { taskQueue: string; carriesWorkflows: boolean }[]) =>
     entries.filter((entry) => entry.carriesWorkflows).map((entry) => entry.taskQueue);
-  assert.deepEqual([...DEFAULT_REPLAY_QUEUES], carrying(hostedRegistry()));
+  assert.deepEqual([...DEFAULT_REPLAY_QUEUES], [...carrying(hostedRegistry()), ...localWorkerQueues(true)]);
   assert.deepEqual([...PUBLIC_REPLAY_QUEUES], carrying(publicRegistry()));
 });
 
