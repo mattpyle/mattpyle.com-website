@@ -10,7 +10,7 @@ import { installFakeGitHub, type FakeGitHub } from '../helpers/fake-github.js';
 import { DEFECT_FINDING, DEFECT_KEY } from '../helpers/finding-fixtures.js';
 import { initialClaudeRunState } from '../../src/lib/fixer.js';
 import type { ClaudeOutcome, ClaudeRunOptions } from '../../src/lib/claude-runner.js';
-import { AGENT_SECTION_END, AGENT_SECTION_START, FIX_KEY_ENV, FIX_WORKDIR, fixAttemptBranch } from '../../src/lib/fix-attempt.js';
+import { AGENT_COMMAND_TIMEOUT_MS, AGENT_SECTION_END, AGENT_SECTION_START, FIX_KEY_ENV, FIX_WORKDIR, fixAttemptBranch } from '../../src/lib/fix-attempt.js';
 import {
   AGENT_STALL_MS,
   BASE_CHECK_NAME,
@@ -20,6 +20,7 @@ import {
   BASE_NOT_KNOWN,
   BASE_RED,
   DEADLINE_RESERVE_MS,
+  INTERRUPT_GRACE_MS,
   KILL_ALL_TIMEOUT_MS,
   PART_BOUNDS_MS,
   WORK_DEADLINE,
@@ -93,6 +94,7 @@ interface Scripted {
   links?: string[];
   agent?: Partial<Omit<ClaudeOutcome, 'state'>> & { state?: Partial<ClaudeOutcome['state']> };
   agentWaits?: boolean;
+  agentCommands?: string[];
 }
 
 function deps(script: Scripted = {}, env: NodeJS.ProcessEnv = { [FIX_KEY_ENV]: TOKEN }) {
@@ -133,6 +135,9 @@ function deps(script: Scripted = {}, env: NodeJS.ProcessEnv = { [FIX_KEY_ENV]: T
       options.onLine?.(looked('l1'));
       options.onLine?.(useLook('l2', 'after'));
       options.onLine?.(looked('l2'));
+      for (const [i, command] of (script.agentCommands ?? []).entries()) {
+        options.onLine?.(JSON.stringify({ type: 'assistant', message: { content: [{ type: 'tool_use', id: `c${i}`, name: 'Bash', input: { command } }] } }));
+      }
       options.onActivity?.(`Bash npm test ${TOKEN}`);
       if (script.agentWaits) {
         await new Promise<void>((resolve) => {
@@ -215,6 +220,75 @@ async function rejects(promise: Promise<unknown>, type: string, nonRetryable: bo
   return err;
 }
 
+test('the interrupt goes to every fixer process as fixer, and Work keeps beating while the agent has its grace', async (t) => {
+  github();
+  t.mock.timers.enable({ apis: ['setInterval'] });
+  const { deps: d, calls, claudeRuns } = deps({ agent: { state: { claudeCodeVersion: '9.8.7' } } });
+  const { env, beats } = mock();
+  const inner = d.claude.bind(d);
+  let duringGrace = 0;
+  d.claude = async (options) => {
+    const ended = await inner(options);
+    assert.equal(options.interrupt?.graceMs, INTERRUPT_GRACE_MS);
+    await options.interrupt?.send();
+    assert.equal(calls.at(-1), "node -e try { process.kill(-1, 'SIGINT') } catch {}");
+    const before = beats.length;
+    t.mock.timers.tick(INTERRUPT_GRACE_MS);
+    duringGrace = beats.length - before;
+    return { ...ended, exitCode: 1, timedOut: true };
+  };
+  const result = await env.run(() => work(INPUT, d));
+  outcomeOf(result, 'agent-failed');
+  assert.ok(duringGrace >= 1, 'a heartbeat went out during the grace');
+  assert.equal(result.claude?.costUsd, 0.42);
+  assert.equal(result.claude?.model, MODEL);
+  assert.equal(result.claude?.claudeCodeVersion, '9.8.7');
+  assert.equal(claudeRuns.length, 1);
+});
+
+test('each command the agent ran is logged as it happens and listed in the result and the heartbeat, one that never finished included, with the key redacted', async (t) => {
+  github();
+  const logged: Array<{ fields: Record<string, unknown>; message: string }> = [];
+  t.mock.method(log, 'info', (fields: Record<string, unknown>, message: string) => logged.push({ fields, message }));
+  const hung = `echo ${'x'.repeat(145)} ${TOKEN}`;
+  const { deps: d } = deps({ agentCommands: [hung], agent: { exitCode: -1, timedOut: true, state: { finalMessage: null, isError: null } } });
+  const { env, beats } = mock();
+  const result = await env.run(() => work(INPUT, d));
+
+  outcomeOf(result, 'agent-failed');
+  const listed = result.commands?.first ?? [];
+  assert.deepEqual(listed.map((c) => [c.exitCode, c.note]), [[0, undefined], [0, undefined], [null, 'did not finish']]);
+  const commandLogs = logged.filter((line) => line.message.startsWith('fix work: command '));
+  assert.equal(commandLogs.length, 6, 'a start and an end for each of the three');
+  for (const line of commandLogs) {
+    assert.equal(line.fields.workflowId, WORKFLOW_ID);
+    assert.equal(line.fields.attempt, 1);
+  }
+  const last = beats.findLast((beat: any) => beat.part === 'agent') as { stepAt: string; recent: unknown[] } | undefined;
+  assert.ok(last && !Number.isNaN(Date.parse(last.stepAt)));
+  assert.ok(beats.some((beat: any) => beat.recent?.length === 3), 'a beat holds the recent commands');
+  for (const held of [result, beats, commandLogs]) assert.doesNotMatch(JSON.stringify(held), /stand-in/);
+});
+
+test('a command running when the agent is interrupted is listed as not finished, whatever the agent answers for it', async () => {
+  github();
+  const { deps: d } = deps();
+  const inner = d.claude.bind(d);
+  d.claude = async (options) => {
+    const ended = await inner(options);
+    const line = (type: string, block: object) => options.onLine?.(JSON.stringify({ type, message: { content: [block] } }));
+    line('assistant', { type: 'tool_use', id: 'cut', name: 'Bash', input: { command: 'npm run build' } });
+    await options.interrupt?.send();
+    line('user', { type: 'tool_result', tool_use_id: 'cut', is_error: true, content: 'rejected' });
+    return { ...ended, exitCode: -1, timedOut: true };
+  };
+  const result = await mock().env.run(() => work(INPUT, d));
+  const cut = result.commands?.first.at(-1);
+  assert.equal(cut?.command, 'npm run build');
+  assert.equal(cut?.note, 'did not finish');
+  assert.equal(cut?.exitCode, null);
+});
+
 function outcomeOf<K extends WorkOutcome['kind']>(result: FixWorkResult, kind: K): Extract<WorkOutcome, { kind: K }> {
   assert.equal(result.outcome.kind, kind, JSON.stringify(result.outcome));
   return result.outcome as Extract<WorkOutcome, { kind: K }>;
@@ -258,7 +332,12 @@ test('Work runs as fixer, writes the commit and its branch as the App, opens no 
 
   assert.equal(claudeRuns.length, 1);
   const argv = claudeRuns[0].argv;
-  assert.deepEqual(argv.slice(0, 10), ['-n', '-u', 'fixer', '-H', '--', 'env', '-C', FIX_WORKDIR, 'CHROME_PATH=/usr/bin/chromium', 'claude']);
+  assert.deepEqual(argv.slice(0, 13), [
+    '-n', '-u', 'fixer', '-H', '--', 'env', '-C', FIX_WORKDIR, 'CHROME_PATH=/usr/bin/chromium',
+    'CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1', 'BASH_DEFAULT_TIMEOUT_MS=480000', 'BASH_MAX_TIMEOUT_MS=480000', 'claude',
+  ]);
+  assert.ok(AGENT_COMMAND_TIMEOUT_MS < AGENT_STALL_MS, 'a command ends before the silence limit would stop the agent');
+  assert.equal(claudeRuns[0].redact?.(`key ${TOKEN}`), 'key [redacted]');
   assert.equal(argv[argv.indexOf('--model') + 1], MODEL);
   assert.deepEqual(Object.keys(claudeRuns[0].env).sort(), [FIX_KEY_ENV, 'PATH']);
   assert.equal(claudeRuns[0].timeoutMs, PART_BOUNDS_MS.agent);

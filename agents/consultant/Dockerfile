@@ -12,7 +12,7 @@
 #   TEMPORAL_API_KEY                      for Temporal Cloud; TLS follows it
 #   ANTHROPIC_API_KEY                     required
 #   CONSULTANT_TASK_QUEUE                 default audit-consultant
-#   CONSULTANT_MODEL                      default claude-sonnet-5-5
+#   CONSULTANT_MODEL                      default the newest active Sonnet, looked up when the worker starts
 #   CONSULTANT_MCP_URL                    default https://www.mattpyle.com/mcp; https only
 #   CONSULTANT_CAP_*                      overrides for src/caps.ts
 # With a required value missing, the worker starts nothing and exits non-zero.

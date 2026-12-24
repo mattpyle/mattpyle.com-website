@@ -108,6 +108,7 @@ export function fixerChildEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
 export interface ClaudeRunState {
   lastActivity: string;
   model: string | null;
+  claudeCodeVersion: string | null;
   sessionId: string | null;
   finalMessage: string | null;
   isError: boolean | null;
@@ -123,6 +124,7 @@ export function initialClaudeRunState(): ClaudeRunState {
   return {
     lastActivity: 'starting',
     model: null,
+    claudeCodeVersion: null,
     sessionId: null,
     finalMessage: null,
     isError: null,
@@ -137,10 +139,14 @@ export function initialClaudeRunState(): ClaudeRunState {
 
 const clip = (text: string, max: number) => (text.length > max ? `${text.slice(0, max)}…` : text);
 
-function describeToolUse(block: { name?: string; input?: Record<string, unknown> }): string {
+type Redact = (text: string) => string;
+
+const unredacted: Redact = (text) => text;
+
+function describeToolUse(block: { name?: string; input?: Record<string, unknown> }, redact: Redact): string {
   const input = block.input ?? {};
   const detail = input.command ?? input.file_path ?? input.pattern ?? input.skill ?? '';
-  return clip(`${block.name ?? 'tool'} ${String(detail)}`.trim(), 160);
+  return clip(redact(`${block.name ?? 'tool'} ${String(detail)}`.trim()), 160);
 }
 
 function inputTokensOf(usage: any): number | null {
@@ -149,7 +155,7 @@ function inputTokensOf(usage: any): number | null {
   return usage.input_tokens + n(usage.cache_read_input_tokens) + n(usage.cache_creation_input_tokens);
 }
 
-export function reduceClaudeEvent(state: ClaudeRunState, line: string): ClaudeRunState {
+export function reduceClaudeEvent(state: ClaudeRunState, line: string, redact: Redact = unredacted): ClaudeRunState {
   let event: any;
   try {
     event = JSON.parse(line);
@@ -159,13 +165,15 @@ export function reduceClaudeEvent(state: ClaudeRunState, line: string): ClaudeRu
   if (!event || typeof event !== 'object') return state;
 
   if (event.type === 'system' && event.subtype === 'init') {
-    return { ...state, model: event.model ?? null, sessionId: event.session_id ?? null };
+    return { ...state, model: event.model ?? null, claudeCodeVersion: event.claude_code_version ?? null, sessionId: event.session_id ?? null };
   }
   if (event.type === 'assistant' && Array.isArray(event.message?.content)) {
+    const answered = event.parent_tool_use_id ? null : event.message.model;
+    if (typeof answered === 'string' && answered !== '<synthetic>') state = { ...state, model: answered };
     const tool = event.message.content.findLast((b: any) => b?.type === 'tool_use');
     const text = event.message.content.findLast((b: any) => b?.type === 'text');
-    if (tool) return { ...state, lastActivity: describeToolUse(tool) };
-    if (text) return { ...state, lastActivity: clip(`said: ${String(text.text).replace(/\s+/g, ' ')}`, 160) };
+    if (tool) return { ...state, lastActivity: describeToolUse(tool, redact) };
+    if (text) return { ...state, lastActivity: clip(`said: ${redact(String(text.text)).replace(/\s+/g, ' ')}`, 160) };
     return state;
   }
   if (event.type === 'result') {
@@ -182,7 +190,7 @@ export function reduceClaudeEvent(state: ClaudeRunState, line: string): ClaudeRu
       sessionId: event.session_id ?? state.sessionId,
       permissionDenials: Array.isArray(event.permission_denials)
         ? event.permission_denials.map((d: any) =>
-            describeToolUse({ name: d?.tool_name, input: d?.tool_input }),
+            describeToolUse({ name: d?.tool_name, input: d?.tool_input }, redact),
           )
         : [],
     };

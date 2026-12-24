@@ -12,6 +12,14 @@ export const FIXER_PATH = '/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sb
 
 export const FIXER_CHROME_PATH = '/usr/bin/chromium';
 
+export const AGENT_COMMAND_TIMEOUT_MS = 8 * 60_000;
+
+export const AGENT_SHELL_ENV: Readonly<Record<string, string>> = {
+  CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: '1',
+  BASH_DEFAULT_TIMEOUT_MS: String(AGENT_COMMAND_TIMEOUT_MS),
+  BASH_MAX_TIMEOUT_MS: String(AGENT_COMMAND_TIMEOUT_MS),
+};
+
 const LOOP_LEAD = "Steward's fix attempt made this change on its hosted worker.";
 
 export function fixerArgv(command: string, args: string[], cwd?: string, vars: Record<string, string> = {}): string[] {
@@ -111,7 +119,7 @@ export function fixAttemptPrompt(findingText: string, opts: { baseChecked?: bool
   return [
     'Fix the finding below in this checkout.',
     '',
-    'Rules: one finding, one fix. Change every place that states the fact the finding names, and nothing that is not this fact. Search the whole tree for the old words. Run `npm test`, `npm run check` and `npm run a11y -- --grep @golden --workers=2` before you finish and leave all three passing. A golden holds structure and redacted text, so a search for page words does not find it. When your change moved a golden, run `npm run a11y:golden -- <template>`, read the diff, and name the golden in your final message. When you change a file under `agents/steward/`, also run `npm run check:steward` and leave it passing. Leave `src/content/fixes/` alone.',
+    'Rules: one finding, one fix. Change every place that states the fact the finding names, and nothing that is not this fact. Search the whole tree for the old words. Run `npm test`, `npm run check` and `npm run a11y -- --grep @golden --workers=2` before you finish and leave all three passing. A golden holds structure and redacted text, so a search for page words does not find it. When your change moved a golden, run `npm run a11y:golden -- <template>`, read the diff, and name the golden in your final message. When you change a file under `agents/steward/`, also run `npm run check:steward` and leave it passing. For Steward\'s tests, run only the test files your change affects, with `node scripts/run-tests.mjs <file>` from `agents/steward`, and leave the full Steward suite to CI. This overrides the rule in `agents/steward/CLAUDE.md` to run the full suite: do not run `npm test -w @mattpyle/steward`. Leave `src/content/fixes/` alone.',
     '',
     ...(opts.baseChecked === true
       ? ['CI ran `npm test` and `npm run check` on this commit, and both passed. A failure after your edit is your own to fix.', '']
@@ -270,67 +278,6 @@ export class PartMeter {
 
   records(): PartRecord[] {
     return this.#records.map((record) => ({ ...record }));
-  }
-}
-
-export interface LookRun {
-  label: string | null;
-  ok: boolean | null;
-  exitCode: number | null;
-  durationMs: number | null;
-}
-
-function lookLabel(command: string): string | null {
-  const match = command.match(/--label[= ]+["']?([A-Za-z0-9_.-]+)/);
-  return match ? match[1] : null;
-}
-
-function resultText(content: unknown): string {
-  if (typeof content === 'string') return content;
-  if (Array.isArray(content)) return content.map((block) => (typeof block?.text === 'string' ? block.text : '')).join('\n');
-  return '';
-}
-
-export class LookWatcher {
-  readonly #runs: LookRun[] = [];
-  readonly #open = new Map<string, { run: LookRun; at: number }>();
-
-  constructor(private readonly now: () => number = Date.now) {}
-
-  line(line: string): void {
-    let event: any;
-    try {
-      event = JSON.parse(line);
-    } catch {
-      return;
-    }
-    const content = event?.message?.content;
-    if (!Array.isArray(content)) return;
-    if (event.type === 'assistant') {
-      for (const block of content) {
-        const command = block?.type === 'tool_use' ? block.input?.command : undefined;
-        if (typeof command !== 'string' || !/\bnpm run look\b/.test(command)) continue;
-        const run: LookRun = { label: lookLabel(command), ok: null, exitCode: null, durationMs: null };
-        this.#runs.push(run);
-        if (typeof block.id === 'string') this.#open.set(block.id, { run, at: this.now() });
-      }
-    }
-    if (event.type === 'user') {
-      for (const block of content) {
-        if (block?.type !== 'tool_result' || typeof block.tool_use_id !== 'string') continue;
-        const open = this.#open.get(block.tool_use_id);
-        if (!open) continue;
-        this.#open.delete(block.tool_use_id);
-        open.run.ok = block.is_error !== true;
-        open.run.durationMs = this.now() - open.at;
-        const exit = resultText(block.content).match(/exit code (\d+)/i);
-        open.run.exitCode = exit ? Number(exit[1]) : open.run.ok ? 0 : null;
-      }
-    }
-  }
-
-  runs(): LookRun[] {
-    return this.#runs.map((run) => ({ ...run }));
   }
 }
 

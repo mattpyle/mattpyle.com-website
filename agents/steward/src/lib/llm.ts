@@ -7,13 +7,16 @@ import type { z } from 'zod';
 import { FIX_LOG_MODEL, MODEL, RUBRICS_DIR } from '../config.js';
 import { log } from './logger.js';
 
-export const LLM_SETTINGS = {
-  model: MODEL,
-  // platform: thinking counts toward max_tokens.
-  maxTokens: 24_000,
-  thinking: { type: 'adaptive' },
-  effort: 'medium',
-} as const;
+// platform: thinking counts toward max_tokens.
+export const REVIEW_MAX_TOKENS = 24_000;
+
+export async function newestSonnet(client: Anthropic, signal?: AbortSignal): Promise<string> {
+  // platform: the model list names the most recently released first.
+  for await (const model of client.models.list({ limit: 100 }, { signal })) {
+    if (model.line === 'sonnet' && model.lifecycle === 'active') return model.id;
+  }
+  throw ApplicationFailure.retryable('The model list names no active Sonnet.', 'ModelUnavailable');
+}
 
 export interface LoadedRubric {
   name: string;
@@ -53,7 +56,12 @@ export function stripFences(raw: string): string {
   return trimmed;
 }
 
-export type RubricSend = (messages: Anthropic.MessageParam[], options?: { signal?: AbortSignal }) => Promise<string>;
+export interface RubricReply {
+  text: string;
+  model: string;
+}
+
+export type RubricSend = (messages: Anthropic.MessageParam[], options?: { signal?: AbortSignal }) => Promise<RubricReply>;
 
 export interface CallRubricOptions<T> {
   rubric: LoadedRubric;
@@ -65,6 +73,7 @@ export interface CallRubricOptions<T> {
 
 export interface CallRubricResult<T> {
   data: T;
+  model: string;
   attempts: number;
   usage?: { inputTokens: number; outputTokens: number };
 }
@@ -80,7 +89,7 @@ export async function callRubric<T>(options: CallRubricOptions<T>): Promise<Call
   let usage: CallRubricResult<T>['usage'];
 
   for (let attempt = 1; attempt <= 2; attempt++) {
-    const raw = await send(messages, { signal: options.signal });
+    const { text: raw, model } = await send(messages, { signal: options.signal });
     let parsedJson: unknown;
     try {
       parsedJson = JSON.parse(stripFences(raw));
@@ -98,7 +107,7 @@ export async function callRubric<T>(options: CallRubricOptions<T>): Promise<Call
 
     const result = options.schema.safeParse(parsedJson);
     if (result.success) {
-      return { data: result.data, attempts: attempt, usage };
+      return { data: result.data, model, attempts: attempt, usage };
     }
 
     lastError = result.error.issues
@@ -132,7 +141,7 @@ export type FixLogSend = (
   options?: { signal?: AbortSignal },
 ) => Promise<FixLogReply>;
 
-export function fixLogSend(model: string = FIX_LOG_MODEL): FixLogSend {
+export function fixLogSend(override: string | null = FIX_LOG_MODEL): FixLogSend {
   return async (system, messages, options = {}) => {
     if (!process.env.ANTHROPIC_API_KEY) {
       throw ApplicationFailure.nonRetryable(
@@ -143,6 +152,7 @@ export function fixLogSend(model: string = FIX_LOG_MODEL): FixLogSend {
     const client = new Anthropic({ maxRetries: 0, timeout: FIX_LOG_TIMEOUT_MS });
     let response: Anthropic.Message;
     try {
+      const model = override ?? (await newestSonnet(client, options.signal));
       response = await client.messages.create(
         {
           model,
@@ -204,13 +214,12 @@ function defaultSend(system: string): RubricSend {
     const client = new Anthropic({ maxRetries: 0 });
     let response: Anthropic.Message;
     try {
+      const model = MODEL ?? (await newestSonnet(client, options.signal));
       response = await client.messages
         .stream(
           {
-            model: LLM_SETTINGS.model,
-            max_tokens: LLM_SETTINGS.maxTokens,
-            thinking: LLM_SETTINGS.thinking,
-            output_config: { effort: LLM_SETTINGS.effort },
+            model,
+            max_tokens: REVIEW_MAX_TOKENS,
             system,
             messages,
           },
@@ -240,14 +249,15 @@ function defaultSend(system: string): RubricSend {
 
     if (response.stop_reason === 'max_tokens') {
       throw ApplicationFailure.nonRetryable(
-        `The model hit max_tokens (${LLM_SETTINGS.maxTokens}) and the JSON is truncated. Raise LLM_SETTINGS.maxTokens or shorten the post.`,
+        `The model hit max_tokens (${REVIEW_MAX_TOKENS}) and the JSON is truncated. Raise REVIEW_MAX_TOKENS or shorten the post.`,
         'ModelTruncated',
       );
     }
 
-    return response.content
+    const text = response.content
       .filter((b): b is Anthropic.TextBlock => b.type === 'text')
       .map((b) => b.text)
       .join('');
+    return { text, model: response.model };
   };
 }

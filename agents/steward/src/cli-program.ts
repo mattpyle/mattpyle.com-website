@@ -123,6 +123,7 @@ import {
   type FindingVerdict,
   type RunEnd,
 } from './lib/findings.js';
+import { fixWorkStatusLines } from './lib/agent-commands.js';
 import { parseFindingKey, resolveFindingKey } from './lib/finding-key.js';
 import {
   readFinding,
@@ -1830,10 +1831,16 @@ finding
         if (state.parked.noticeError) console.log(`${at}the notice was not opened: ${state.parked.noticeError}`);
         if (state.parked.readError) console.log(`${at}the last daily read failed: ${state.parked.readError}`);
       }
-      if (state.fixWorkflowId && (state.step === 'fixing' || state.step === 'parked' || state.step === 'waiting-fix')) {
-        const how = state.step === 'fixing' && !state.fixResult ? '  (running; cancel it to stop the fix)' : '';
-        console.log(`${at}fix child: ${state.fixWorkflowId}${how}`);
-        if (state.fixResult) console.log(`${at}fix child ended: ${state.fixResult}`);
+      if (state.fixWorkflowId) {
+        const named = state.step === 'fixing' || state.step === 'parked' || state.step === 'waiting-fix';
+        if (named) {
+          const how = state.step === 'fixing' && !state.fixResult ? '  (running; cancel it to stop the fix)' : '';
+          console.log(`${at}fix child: ${state.fixWorkflowId}${how}`);
+          if (state.fixResult) console.log(`${at}fix child ended: ${state.fixResult}`);
+        }
+        const work = await fixWorkStatusLines(c.workflow.getHandle(state.fixWorkflowId), Date.now());
+        if (work.length > 0 && !named) console.log(`${at}fix child: ${state.fixWorkflowId}`);
+        for (const line of work) console.log(`${at}  ${line}`);
       }
       if (state.issueClose) console.log(`${at}old fix issue: ${state.issueClose}`);
       if (state.waitNote) console.log(`${at}waiting past its bound: ${state.waitNote}`);

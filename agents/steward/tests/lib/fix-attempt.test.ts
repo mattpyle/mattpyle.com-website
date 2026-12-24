@@ -7,7 +7,6 @@ import {
   agentSection,
   withoutAgentSection,
   FIX_KEY_ENV,
-  LookWatcher,
   PartMeter,
   classifyAgentExit,
   commitPlace,
@@ -68,6 +67,10 @@ test('the prompt carries the rules and the whole finding', () => {
   const prompt = fixAttemptPrompt(DEFECT_FINDING);
   for (const command of ['npm test', 'npm run check', 'npm run a11y -- --grep @golden --workers=2']) assert.ok(prompt.includes(`\`${command}\``), command);
   assert.ok(prompt.includes(DEFECT_FINDING.trim()));
+});
+
+test('the prompt names the command that runs one Steward test file', () => {
+  assert.ok(fixAttemptPrompt(DEFECT_FINDING).includes('`node scripts/run-tests.mjs <file>`'));
 });
 
 test('the prompt names the command that updates one golden', () => {
@@ -235,28 +238,6 @@ test('where an earlier attempt wrote the branch, the body lists the files and sa
   assert.match(body, /checks are not known/);
   assert.doesNotMatch(body, /\| Command \|/);
   assert.doesNotMatch(body, /proof/i);
-});
-
-test('the look watcher records each npm run look the agent ran, its label, outcome and time, and nothing else', () => {
-  let now = 0;
-  const looks = new LookWatcher(() => now);
-  const toolUse = (id: string, command: string) =>
-    JSON.stringify({ type: 'assistant', message: { content: [{ type: 'tool_use', id, name: 'Bash', input: { command } }] } });
-  const toolResult = (id: string, isError: boolean, content: string) =>
-    JSON.stringify({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: id, is_error: isError, content }] } });
-  looks.line(toolUse('a', 'npm run look -- --label before /changelog/ --find "Updated"'));
-  looks.line(toolUse('b', 'npm test'));
-  now = 40_000;
-  looks.line(toolResult('a', false, 'wrote .look/before'));
-  looks.line(toolResult('b', false, 'ok'));
-  looks.line(toolUse('c', 'npm run look -- --label after /changelog/'));
-  now = 95_000;
-  looks.line(toolResult('c', true, [{ type: 'text', text: 'Exit code 1\nbrowser failed' }] as unknown as string));
-  looks.line('not json');
-  assert.deepEqual(looks.runs(), [
-    { label: 'before', ok: true, exitCode: 0, durationMs: 40_000 },
-    { label: 'after', ok: false, exitCode: 1, durationMs: 55_000 },
-  ]);
 });
 
 const exit = (part: Partial<AgentExit>): AgentExit => ({

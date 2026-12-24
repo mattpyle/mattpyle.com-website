@@ -30,7 +30,11 @@ on:
       - agents/steward/scripts/drain-check.sh
       - agents/steward/scripts/drain-slow-target.mjs
       - agents/steward/scripts/fixer-kill-check.ts
+      - agents/steward/scripts/fixer-interrupt-check.ts
       - agents/steward/src/activities/fix-attempt.ts
+      - agents/steward/src/lib/agent-commands.ts
+      - agents/steward/src/lib/fix-attempt.ts
+      - agents/steward/src/lib/fixer.ts
       - agents/steward/src/lib/claude-runner.ts
       - agents/steward/src/lib/proc.ts
       - .github/workflows/steward-image.yml
@@ -88,6 +92,11 @@ jobs:
 
       - name: A killed fixer command leaves no fixer process
         run: docker run --rm steward-worker:ci node --import tsx scripts/fixer-kill-check.ts
+
+      # The image's own Claude Code, run as `fixer` against a fake model API inside
+      # the container, so no model is called.
+      - name: An interrupted agent still reports its cost
+        run: docker run --rm steward-worker:ci node --import tsx scripts/fixer-interrupt-check.ts
 
       # The drain check runs the image as the public role, which needs no
       # credentials, against a dev server on the runner. The worker refuses a

@@ -80,12 +80,12 @@ export const METRICS_API_KEY = process.env.TEMPORAL_METRICS_API_KEY ?? '';
 
 export const METRICS_ENDPOINT = 'https://metrics.temporal.io/v1/metrics';
 
-export const MODEL = process.env.STEWARD_MODEL ?? 'claude-sonnet-5-5';
+export const MODEL = process.env.STEWARD_MODEL || null;
 
-export const FIX_LOG_MODEL = process.env.STEWARD_FIX_LOG_MODEL || 'claude-sonnet-5-5';
+export const FIX_LOG_MODEL = process.env.STEWARD_FIX_LOG_MODEL || null;
 
-export const FIX_MODEL = process.env.STEWARD_FIX_MODEL || 'claude-opus-5-5';
-export const FIX_REVIEW_MODEL = process.env.STEWARD_FIX_REVIEW_MODEL || 'claude-opus-5-5';
+export const FIX_MODEL = process.env.STEWARD_FIX_MODEL || 'opus';
+export const FIX_REVIEW_MODEL = process.env.STEWARD_FIX_REVIEW_MODEL || 'opus';
 
 export const TEMPORAL_ADDRESS = process.env.TEMPORAL_ADDRESS ?? 'localhost:7233';
 export const NAMESPACE = process.env.TEMPORAL_NAMESPACE ?? 'default';

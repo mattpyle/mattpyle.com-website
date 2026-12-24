@@ -4,7 +4,7 @@ import { FIX_REVIEW_MODEL, GITHUB_REPO, PROD_ORIGIN } from '../config.js';
 import { runClaude, type ClaudeOutcome, type ClaudeRunOptions } from '../lib/claude-runner.js';
 import { checkOutputTail } from '../lib/fixer.js';
 import { findingPath } from '../lib/findings.js';
-import { FIX_KEY_ENV, FIXER_CHROME_PATH, classifyAgentExit, fixerArgv, fixerSudoEnv, redactFixSecrets } from '../lib/fix-attempt.js';
+import { AGENT_SHELL_ENV, FIX_KEY_ENV, FIXER_CHROME_PATH, classifyAgentExit, fixerArgv, fixerSudoEnv, redactFixSecrets } from '../lib/fix-attempt.js';
 import {
   REVIEW_DEADLINE,
   REVIEW_FAULT_TYPES,
@@ -28,7 +28,7 @@ import { COMPARE_FILE_CAP, type ComparedPaths } from '../lib/github-contents.js'
 import { gh } from '../lib/github.js';
 import { log } from '../lib/logger.js';
 import { LOOK_DIR_ENV, ORIGIN_ENV, reportFileFor } from '../../scripts/review-look.mjs';
-import { AGENT_STALL_MS, DEADLINE_RESERVE_MS, REMOVE_TIMEOUT_MS, runAsFixer, stopFixerProcesses, type FixWorkDeps, type ShellResult } from './fix-attempt.js';
+import { AGENT_STALL_MS, DEADLINE_RESERVE_MS, REMOVE_TIMEOUT_MS, fixerInterrupt, runAsFixer, stopFixerProcesses, type FixWorkDeps, type ShellResult } from './fix-attempt.js';
 import { readFinding } from './findings.js';
 
 export const REVIEW_LOOK_SCRIPT = fileURLToPath(new URL('../../scripts/review-look.mjs', import.meta.url));
@@ -221,7 +221,7 @@ export async function review(input: FixReviewInput, deps: FixReviewDeps): Promis
     await must('git checkout', 'CloneFailed', asFixer('git', ['checkout', '-q', '--detach', input.sha], { cwd: REVIEW_TREE }));
 
     at('claude -p: starting');
-    const vars: Record<string, string> = { CHROME_PATH: FIXER_CHROME_PATH, [LOOK_DIR_ENV]: REVIEW_LOOKS, [ORIGIN_ENV.base]: base };
+    const vars: Record<string, string> = { CHROME_PATH: FIXER_CHROME_PATH, ...AGENT_SHELL_ENV, [LOOK_DIR_ENV]: REVIEW_LOOKS, [ORIGIN_ENV.base]: base };
     if (preview) vars[ORIGIN_ENV.preview] = preview;
     const prompt = reviewPrompt({ findingText: finding.text, pr: input.pr, sha: input.sha, mergeBase, files: compared?.paths ?? [], previewOrigin: preview, baseOrigin: base });
     const run = await deps.claude({
@@ -233,10 +233,17 @@ export async function review(input: FixReviewInput, deps: FixReviewDeps): Promis
       timeoutMs: REVIEW_BOUNDS_MS.agent,
       stallMs: AGENT_STALL_MS,
       onKill: () => stopFixerProcesses(deps.fixer),
+      interrupt: fixerInterrupt(deps.fixer),
+      redact: (text) => redactFixSecrets(text, deps.env),
       onActivity: (activity) => {
         step = `claude -p: ${redactFixSecrets(activity, deps.env)}`;
       },
     });
+    const { costUsd, numTurns } = run.state;
+    log.info(
+      { activity: 'fixReview', pr: input.pr, sha: input.sha, exitCode: run.exitCode, timedOut: run.timedOut, stalled: run.stalled, costUsd, numTurns },
+      'fix review: claude -p exited',
+    );
     if (!overrun) {
       at('stopping what the agent started');
       await stopFixerProcesses(deps.fixer);
@@ -252,7 +259,10 @@ export async function review(input: FixReviewInput, deps: FixReviewDeps): Promis
     });
     if (ending.kind === 'retry') throw retry(ending.type, ending.message);
     if (ending.kind === 'fault') throw fault(ending.type, ending.message);
-    if (ending.kind === 'agent-failed') throw fault('ReviewUnparsed', `${ending.reason}, so it left no review.`);
+    if (ending.kind === 'agent-failed') {
+      const spent = costUsd === null ? '' : ` It cost $${costUsd.toFixed(2)}.`;
+      throw fault('ReviewUnparsed', `${ending.reason}, so it left no review.${spent}`);
+    }
 
     const finalMessage = run.state.finalMessage === null ? null : redactFixSecrets(run.state.finalMessage, deps.env);
     const parsed = parseReview(finalMessage);

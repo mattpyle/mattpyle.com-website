@@ -286,8 +286,9 @@ test('the pass returns a flag PassResult with no patches and countable metrics',
       eprimeFindings: [valeFinding('vale-1', 20, 'write-good.E-Prime', 'is')],
     },
     {
-      send: async () =>
-        JSON.stringify({
+      send: async () => ({
+        model: 'stub-model',
+        text: JSON.stringify({
           suggestions: [
             {
               line: 20,
@@ -297,6 +298,7 @@ test('the pass returns a flag PassResult with no patches and countable metrics',
             },
           ],
         }),
+      }),
     },
   );
 
@@ -304,6 +306,7 @@ test('the pass returns a flag PassResult with no patches and countable metrics',
   assert.equal(result.verdict, 'flag');
   assert.deepEqual(result.patches, []);
   assert.equal(result.rubric?.path, 'agents/steward/src/rubrics/eprime-alternatives.md');
+  assert.equal(result.rubric?.model, 'stub-model');
   assert.equal(result.metrics?.eprimeInstances, 1);
   assert.equal(result.metrics?.suggestionsReturned, 1);
 });
@@ -314,7 +317,7 @@ test('a post the model finds nothing worth rewriting in passes cleanly', async (
       file: 'posts/known-good.md',
       eprimeFindings: [valeFinding('vale-1', 20, 'write-good.E-Prime', 'is')],
     },
-    { send: async () => JSON.stringify({ suggestions: [] }) },
+    { send: async () => ({ text: JSON.stringify({ suggestions: [] }), model: 'stub-model' }) },
   );
 
   assert.equal(result.verdict, 'pass');
