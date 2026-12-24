@@ -1,3 +1,6 @@
+import { defaultPayloadConverter } from '@temporalio/common';
+import { optionalTsToDate } from '@temporalio/common/lib/time';
+
 export const COMMAND_TEXT_MAX = 160;
 export const COMMAND_LOG_TEXT_MAX = 2_000;
 export const COMMANDS_KEPT = 60;
@@ -219,4 +222,35 @@ export function endedWorkLines(work: EndedWork | null | undefined): string[] {
       ]
     : [];
   return [...agent, ...commandListLines(work.commands)];
+}
+
+export interface FixChildHandle {
+  describe(): Promise<{
+    status: { name: string };
+    raw: {
+      pendingActivities?: Array<{
+        activityType?: { name?: string | null } | null;
+        attempt?: number | null;
+        heartbeatDetails?: { payloads?: Parameters<typeof defaultPayloadConverter.fromPayload>[0][] | null } | null;
+        lastHeartbeatTime?: Parameters<typeof optionalTsToDate>[0];
+      }> | null;
+    };
+  }>;
+  result(): Promise<unknown>;
+}
+
+export async function fixWorkStatusLines(child: FixChildHandle, nowMs: number): Promise<string[]> {
+  try {
+    const described = await child.describe();
+    const pending = described.raw.pendingActivities?.find((activity) => activity.activityType?.name === 'fixWork');
+    if (pending) {
+      const payload = pending.heartbeatDetails?.payloads?.[0];
+      const beat = payload ? defaultPayloadConverter.fromPayload<Partial<WorkHeartbeat>>(payload) : null;
+      return runningWorkLines(beat, pending.attempt ?? 1, optionalTsToDate(pending.lastHeartbeatTime)?.getTime() ?? null, nowMs);
+    }
+    if (described.status.name !== 'COMPLETED') return [];
+    return endedWorkLines(((await child.result()) as { work?: EndedWork | null }).work);
+  } catch (err) {
+    return [`fix child not read: ${err instanceof Error ? err.message : String(err)}`];
+  }
 }

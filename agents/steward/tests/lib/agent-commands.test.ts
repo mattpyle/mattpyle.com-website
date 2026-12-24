@@ -1,5 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { defaultPayloadConverter } from '@temporalio/common';
+import { msToTs } from '@temporalio/common/lib/time';
 import {
   COMMANDS_BYTES_MAX,
   COMMANDS_KEPT,
@@ -9,6 +11,7 @@ import {
   RECENT_BYTES_MAX,
   RECENT_COMMANDS_MAX,
   endedWorkLines,
+  fixWorkStatusLines,
   runningWorkLines,
   type AgentCommand,
   type CommandList,
@@ -151,4 +154,32 @@ test('after Work ends, the status carries the model, the Claude Code version, th
   }
   assert.deepEqual(endedWorkLines({ claude: { model: 'claude-x-1', costUsd: 1, numTurns: 1 } }), []);
   assert.deepEqual(endedWorkLines(null), []);
+});
+
+test("the status reads a running Work from the child's pending activity, decoded, and an ended one from the child's result", async () => {
+  const now = Date.parse('2026-01-05T10:05:00.000Z');
+  const beat = { part: 'agent', step: 'claude -p: Bash npm ci', stepAt: '2026-01-05T10:04:00.000Z' };
+  const running = {
+    describe: async () => ({
+      status: { name: 'RUNNING' },
+      raw: {
+        pendingActivities: [
+          { activityType: { name: 'fixWork' }, attempt: 2, heartbeatDetails: { payloads: [defaultPayloadConverter.toPayload(beat)] }, lastHeartbeatTime: msToTs(now - 7_000) },
+        ],
+      },
+    }),
+    result: async () => assert.fail('a running child has no result to wait for'),
+  };
+  const live = (await fixWorkStatusLines(running as never, now)).join('\n');
+  for (const carried of ['claude -p: Bash npm ci', '1m 0s', '7s', '2']) assert.ok(live.includes(carried), `${carried}\n${live}`);
+
+  const list: CommandList = { first: [{ command: 'npm run build', startedAt: '2026-01-05T10:00:00.000Z', durationMs: 5_000, exitCode: 0 }], dropped: 0, latest: [] };
+  const ended = (status: string, result: () => Promise<unknown>) => ({ describe: async () => ({ status: { name: status }, raw: {} }), result });
+  const done = await fixWorkStatusLines(ended('COMPLETED', async () => ({ work: { commands: list, claude: null } })), now);
+  assert.ok(done.join('\n').includes('npm run build'));
+  assert.deepEqual(await fixWorkStatusLines(ended('COMPLETED', async () => ({ work: { claude: null } })), now), [], 'an old result');
+  assert.deepEqual(await fixWorkStatusLines(ended('COMPLETED', async () => ({ work: null })), now), []);
+  assert.deepEqual(await fixWorkStatusLines(ended('FAILED', async () => assert.fail('no result')), now), []);
+  const gone = { describe: async () => Promise.reject(new Error('history is gone')), result: async () => null };
+  assert.match((await fixWorkStatusLines(gone, now))[0], /history is gone/);
 });
