@@ -138,3 +138,26 @@ jobs:
         run: |
           echo "### Drain check on the image's start chain" >> "$GITHUB_STEP_SUMMARY"
           bash agents/steward/scripts/drain-check.sh steward-worker:ci
+
+      - name: Temporary proof that a newer Claude Code release rebuilds its layer
+        if: ${{ !cancelled() }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/registry"
+          python3 -m http.server 8765 --directory "$RUNNER_TEMP/registry" > "$RUNNER_TEMP/registry.log" 2>&1 &
+          manifest=https://registry.npmjs.org/@anthropic-ai/claude-code/latest
+          newest="$(curl -sSf "$manifest" | jq -r .version)"
+          older="$(npm view @anthropic-ai/claude-code versions --json | jq -r --arg newest "$newest" '.[index($newest) - 1]')"
+          sed "s#$manifest#http://172.17.0.1:8765/latest#" agents/steward/Dockerfile > "$RUNNER_TEMP/proof.Dockerfile"
+          grep -q '172.17.0.1:8765/latest' "$RUNNER_TEMP/proof.Dockerfile"
+          build() {
+            echo "{\"version\": \"$1\"}" > "$RUNNER_TEMP/registry/latest"
+            sleep 2
+            docker buildx build --load --progress=plain -f "$RUNNER_TEMP/proof.Dockerfile" -t "proof:$2" .
+            built="$(docker run --rm --entrypoint claude "proof:$2" --version)"
+            echo "the $2 build holds $built"
+            test "${built%% *}" = "$1"
+          }
+          build "$older" first
+          build "$newest" second
+          echo "the manifest at one address changed from $older to $newest, and the second build holds $newest"
+          cat "$RUNNER_TEMP/registry.log"
