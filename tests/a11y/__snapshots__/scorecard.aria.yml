@@ -22,9 +22,6 @@
     - paragraph
     - text: /\d+ Accessibility \d+ Performance \d+ SEO \d+\/\d+ Agentic browsing/
     - paragraph
-    - paragraph:
-      - link "/activity":
-        - /url: /activity/
   - region "Previous runs":
     - heading "Previous runs" [level=2]
     - list:

@@ -94,8 +94,6 @@ const previousRuns = SCORECARD_HISTORY.map(run => ({
     {findings && <p class="findings">{findings}</p>}
 
     {readingBudget && <p class="findings reading-budget">{readingBudget}</p>}
-
-    <p class="crosslink">Agent traffic moved to <a href="/activity/">/activity</a>.</p>
   </section>
 
   <section class="rd-section band-previous" aria-labelledby="scorecard-previous-title">
@@ -141,14 +139,6 @@ const previousRuns = SCORECARD_HISTORY.map(run => ({
     color: var(--ink-6);
   }
 
-  .crosslink {
-    margin: 28px 0 0;
-    font-size: 18px;
-    line-height: 1.6;
-    color: var(--ink-6);
-  }
-
-  .crosslink a,
   .how-prose a {
     color: var(--agents);
     text-decoration: underline;
@@ -159,7 +149,6 @@ const previousRuns = SCORECARD_HISTORY.map(run => ({
   }
 
   @media (hover: hover) {
-    .crosslink a:hover,
     .how-prose a:hover {
       color: var(--agents-hover);
       text-decoration-color: currentColor;
