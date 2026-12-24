@@ -414,7 +414,7 @@ steward inbox                    # every review waiting on you, across every slu
 steward audit-url example.com    # agent-readiness checks against any site
 steward mcp-serve                # serve the audit over MCP, backed by local Temporal
 steward finding list             # open finding workflows, one per line; a run waiting for a fix slot is tagged, and a parked run says what it waits for
-steward finding status <key>     # opens with `run: open`, or how and when a closed run ended (and its outcome); a closed run's step, gate and verdict follow under `last state:`
+steward finding status <key>     # an open run's step, gate and verdict; for a closed run, how and when it ended, its outcome, PR and verdict
 steward finding approve <key>    # send the verdict as an Update; the workflow writes it into the file and answers
 steward finding reject <key> --reason "why"
 steward finding fix <key>        # ask the finding's lifecycle for a fix attempt: a `request-fix` Update, sent first, with no describe or query; a run still at its verdict, its settings read or its measurement accepts it and takes the fix when it reaches `waiting-fix`; refused with the reason. A run with no verdict, none at all, or one that ends at the verdict is started or replaced with `signalWithStart` and the file's verdict, then asked again
@@ -431,7 +431,7 @@ steward fix-log backfill --dry-run   # the merged fixes with no fix log entry; w
 steward keys generate            # print a new Web Bot Auth key pair as JWK; writes nothing
 steward credential rotate temporal-metrics   # issue, store in 1Password, set on Railway, rewrite its .env line, wait for the redeploy, verify, then delete the old key after you confirm; also healthcheck-base; --dry-run prints the plan, --duration sets the lifetime (90d)
 steward update                   # after a merge: pull master in the main checkout, restart the worker, then replay the running workflows against the pulled workflow code and print the result
-steward replay-check [--public]   # replay every running workflow on steward-audit and steward-findings (--public: steward-audit, public-audit workflows) against this checkout's workflow code; prints the target and the key variable first; exit 0 verified, 1 a run would fail, 2 could not verify
+steward replay-check [--public]   # replay every running workflow (--public: steward-audit, public-audit workflows) against this checkout's workflow code, and name the patches whose old code or `deprecatePatch` no open run needs; prints the target and the key variable first; exit 0 verified, 1 a run would fail, 2 could not verify
 ```
 
 A command's `<key>` takes either form of a finding's key: the short one (`MP-187`, any case) or the full one (`ux-more-menu-never-closes--sitewide`). So does `fix-log backfill --only`. A short key is looked up in the `--site` findings folder, which one GraphQL query reads; a full key needs no lookup.

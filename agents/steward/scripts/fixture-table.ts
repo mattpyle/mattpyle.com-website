@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { historyFromJSON } from '@temporalio/common/proto-utils';
 import proto from '@temporalio/proto';
 import ts from 'typescript';
+import { patchMarkers } from '../src/lib/patch-use.js';
 
 type History = proto.temporal.api.history.v1.IHistory;
 
@@ -52,14 +53,7 @@ export function decode(file: string): Decoded {
   const started = events[0].workflowExecutionStartedEventAttributes;
   if (!started?.workflowType?.name) throw new Error(`${file} does not start with WorkflowExecutionStarted`);
   const markers = new Map<string, boolean>();
-  for (const event of events) {
-    const marker = event.markerRecordedEventAttributes;
-    if (!marker || marker.markerName !== 'core_patch') continue;
-    const data = marker.details?.['patch-data']?.payloads?.[0]?.data;
-    if (!data) throw new Error(`${file} holds a patch marker with no patch data`);
-    const patch = JSON.parse(Buffer.from(data).toString('utf8')) as { id: string; deprecated?: boolean };
-    markers.set(patch.id, (markers.get(patch.id) ?? false) || patch.deprecated === true);
-  }
+  for (const { id, deprecated } of patchMarkers({ events })) markers.set(id, (markers.get(id) ?? false) || deprecated);
   return {
     workflow: started.workflowType.name,
     events: events.length,

@@ -1,12 +1,12 @@
-import { Worker, type WorkflowBundleOption } from '@temporalio/worker';
+import { Worker, type InjectedSinks, type WorkflowBundleOption } from '@temporalio/worker';
 import type { Client } from '@temporalio/client';
+import type { Sinks } from '@temporalio/workflow';
 import { sendHealthPing } from './health-ping.js';
 import { log } from './logger.js';
 
 export interface ReplayBounds {
   totalMs: number;
   callMs: number;
-  maxRuns: number;
   maxEvents: number;
   maxBytes: number;
   concurrency: number;
@@ -15,7 +15,6 @@ export interface ReplayBounds {
 export const REPLAY_BOUNDS: ReplayBounds = {
   totalMs: 120_000,
   callMs: 30_000,
-  maxRuns: 500,
   maxEvents: 50_000,
   maxBytes: 20 * 1024 * 1024,
   concurrency: 5,
@@ -130,6 +129,7 @@ export interface ReplayGateInput {
   queues: readonly string[];
   bounds?: Partial<ReplayBounds>;
   env?: Record<string, string | undefined>;
+  sinks?: InjectedSinks<Sinks>;
 }
 
 interface Tracked {
@@ -177,10 +177,6 @@ export async function replayOpenRuns(input: ReplayGateInput): Promise<ReplayGate
         const next = await withTimeout(listing.next(), bounds.callMs, 'the list call');
         if (next.done) break;
         report.listed++;
-        if (runs.length >= bounds.maxRuns) {
-          couldNot(`more than ${bounds.maxRuns} running runs; the first ${bounds.maxRuns} were checked`);
-          break;
-        }
         runs.push(next.value);
       }
     } catch (err) {
@@ -234,7 +230,12 @@ export async function replayOpenRuns(input: ReplayGateInput): Promise<ReplayGate
     }
 
     try {
-      const replayOptions = { workflowBundle: input.bundle, replayName: 'replay-gate', debugMode: false };
+      const replayOptions = {
+        workflowBundle: input.bundle,
+        replayName: 'replay-gate',
+        debugMode: false,
+        ...(input.sinks ? { sinks: input.sinks } : {}),
+      };
       const results = Worker.runReplayHistories(replayOptions, histories());
       iterator = results;
       for await (const result of results) {

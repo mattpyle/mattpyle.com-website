@@ -4,7 +4,7 @@ export interface StubInput {
   mode: 'open' | 'completed' | 'failed';
   step: string;
   gate: 'waiting' | 'writing' | 'held' | 'done';
-  result?: { outcome?: string; verifyWorkflowId?: string };
+  result?: { outcome?: string; verifyWorkflowId?: string; prUrl?: string };
   failure?: string;
   verdict?: { status: string; reason: string; source: string; at: string };
   prUrl?: string;

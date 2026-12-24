@@ -135,6 +135,16 @@ test('a completed run prints its outcome, the verify workflow where there is one
   assert.equal(runStateLines({ status: 'COMPLETED', closeTime, result: { outcome: 'rejected' } }).lines[1], 'outcome: rejected');
   assert.equal(runStateLines({ status: 'COMPLETED', closeTime, result: {} }).lines[1], 'outcome: verdict');
   assert.equal(runStateLines({ status: 'COMPLETED', closeTime }).lines.length, 1, 'no result read, no outcome line');
+  const verdict = { status: 'approved', reason: 'Real.', source: 'cli', at: '2026-10-30T18:00:00Z' };
+  const full = { outcome: 'resolved', note: 'Closed by hand.', prUrl: 'https://github.com/o/r/pull/1', verdict, commitSha: 'abc1234' };
+  assert.deepEqual(runStateLines({ status: 'COMPLETED', closeTime, result: full }).lines.slice(1), [
+    'outcome: resolved',
+    'note: Closed by hand.',
+    'PR: https://github.com/o/r/pull/1',
+    'verdict: approved (source cli, at 2026-10-30T18:00:00Z)',
+    'reason: Real.',
+    'commit: abc1234',
+  ]);
 });
 
 test('status says a watching run watches, and when it measures next (stage 4)', () => {
