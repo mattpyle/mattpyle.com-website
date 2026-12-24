@@ -5,6 +5,7 @@ import {
   METRICS_API_KEY,
   IS_TEMPORAL_CLOUD,
   NAMESPACE,
+  PROD_ORIGIN,
   REPO_ROOT,
   TEMPORAL_ADDRESS,
   WORKER_READY_LOG,
@@ -48,6 +49,7 @@ import {
 import { describeWorkerFailure, runWorkers } from './lib/worker-run.js';
 import { logProcessEnds, readOomKillCount } from './lib/process-log.js';
 import { retriedAttemptLog } from './lib/retry-log.js';
+import { ensurePublicCheckSchedule } from './lib/public-check-schedule.js';
 
 logProcessEnds();
 
@@ -219,6 +221,13 @@ async function main() {
       return created;
     },
   });
+  if (findings) {
+    void ensurePublicCheckSchedule(
+      new Client({ connection, namespace: NAMESPACE }).schedule,
+      { input: { origin: PROD_ORIGIN }, taskQueue: findings.taskQueue },
+      log,
+    );
+  }
 
   const common = {
     role,

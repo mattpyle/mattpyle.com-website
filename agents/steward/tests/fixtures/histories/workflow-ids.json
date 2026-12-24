@@ -76,6 +76,7 @@
   "fix-finding-preview.bin": "fix/mattpyle-com/content-perfect-score-labelled-fail--scorecard",
   "phase1b-smoke-test.json": "steward-review-phase1b-live-fixture",
   "phase1c-build-audit.json": "steward-review-hello-world",
+  "public-check.bin": "steward-public-check-fixture",
   "recheck-findings-owner-by-id.bin": "recheck/temporal-io/test",
   "recheck-findings-pre-heartbeat.bin": "recheck/temporal-io/test",
   "recheck-findings-watch-pre.bin": "recheck/temporal-io/test",

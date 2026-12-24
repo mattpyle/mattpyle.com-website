@@ -424,6 +424,10 @@ test('a history that is not valid fails its own replay, and the next one still r
   }
 });
 
+test('a daily public check that passed both checks replays', async () => {
+  await replayFixture('public-check.bin');
+});
+
 test('a replay that never answers fails at its limit, and the next one still replays', async (t) => {
   const own = new SharedReplay();
   t.after(() => own.close());

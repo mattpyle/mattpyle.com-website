@@ -41,6 +41,7 @@ import { readRecheckBlock, readSiteHosts, readWatchRun, writeFindingRecheck } fr
 import { writeFindingVerdictMeasure } from './activities/findings-verdict-measure.js';
 import { watchFinding } from './activities/findings-watch.js';
 import { writeFindingLook } from './activities/findings-look.js';
+import { readConsultantTask, runPublicFastAudit, sendConsultantQuestion } from './activities/public-check.js';
 import { commitFixLogEntry, draftFixLogEntry } from './activities/fix-log.js';
 import { mergeFixLogConfirmation, openFixLogConfirmation, readFixLogConfirmationChecks } from './activities/fix-log-confirm.js';
 import {
@@ -137,6 +138,9 @@ const findingsActivities = {
   fixPublish,
   fixBaseCheck,
   writeFixPrComment,
+  sendConsultantQuestion,
+  readConsultantTask,
+  runPublicFastAudit,
 };
 
 const watchActivities = { watchFinding };
