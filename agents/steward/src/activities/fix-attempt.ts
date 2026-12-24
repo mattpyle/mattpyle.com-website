@@ -1,6 +1,7 @@
 import fs from 'node:fs/promises';
 import { ApplicationFailure, CancelledFailure, Context } from '@temporalio/activity';
 import { FIX_MODEL, GITHUB_REPO } from '../config.js';
+import { CommandWatcher, type AgentCommand, type CommandList, type LookRun, type WorkHeartbeat } from '../lib/agent-commands.js';
 import { runClaude, type ClaudeOutcome, type ClaudeRunOptions } from '../lib/claude-runner.js';
 import { claudeArgs, checkOutputTail, FINAL_MESSAGE_MAX } from '../lib/fixer.js';
 import { WORK_FAULT_TYPES } from '../lib/fix-attempt-faults.js';
@@ -15,7 +16,6 @@ import {
   FIX_KEY_ENV,
   FIX_WORKDIR,
   FIXER_CHROME_PATH,
-  LookWatcher,
   PartMeter,
   classifyAgentExit,
   commitPlace,
@@ -40,7 +40,6 @@ import {
   type FixCheck,
   type FixPart,
   type IsolationProbe,
-  type LookRun,
   type MemorySample,
   type PartRecord,
   type RawAnnotation,
@@ -129,6 +128,7 @@ export interface FixWorkResult {
     finalMessage: string | null;
   } | null;
   looks: LookRun[];
+  commands?: CommandList;
   checks: FixCheck[];
   parts: PartRecord[];
   memoryBefore: MemorySample | null;
@@ -385,9 +385,24 @@ export async function work(input: FixWorkInput, deps: FixWorkDeps): Promise<FixW
   const limitMs = ctx.info.startToCloseTimeoutMs;
   const branch = fixAttemptBranch(input.workflowId);
   const meter = new PartMeter(deps.now);
-  const looks = new LookWatcher(deps.now);
   const checks: FixCheck[] = [];
   let step = 'starting';
+  let stepAt = deps.now();
+  const enterStep = (next: string) => {
+    if (next !== step) stepAt = deps.now();
+    step = next;
+  };
+  const logCommand = (event: 'started' | 'ended', command: string, entry: AgentCommand) =>
+    log.info({ activity: 'fixWork', key: input.key, workflowId: input.workflowId, attempt: ctx.info.attempt, ...entry, command }, `fix work: command ${event}`);
+  const commands = new CommandWatcher({
+    now: deps.now,
+    redact: (text) => redactFixSecrets(text, deps.env),
+    onStart: (command, entry) => {
+      stepAt = deps.now();
+      logCommand('started', command, entry);
+    },
+    onEnd: (command, entry) => logCommand('ended', command, entry),
+  });
   const deadline = new AbortController();
   const halting = AbortSignal.any([signal, deadline.signal]);
   let overrun: ApplicationFailure | null = null;
@@ -418,7 +433,10 @@ export async function work(input: FixWorkInput, deps: FixWorkDeps): Promise<FixW
         halting.addEventListener('abort', () => reject(new Error('halted')), { once: true });
       }),
     ]);
-  const beat = () => ctx.heartbeat({ part: meter.part, step, memoryBytes: memory?.current ?? null, oomKill });
+  const beat = () => {
+    const details: WorkHeartbeat = { part: meter.part, step, stepAt: new Date(stepAt).toISOString(), recent: commands.recent() };
+    ctx.heartbeat({ ...details, memoryBytes: memory?.current ?? null, oomKill });
+  };
   const readOomKills = () =>
     void deps.oomKills().then(
       (kills) => {
@@ -443,11 +461,11 @@ export async function work(input: FixWorkInput, deps: FixWorkDeps): Promise<FixW
   }, HEARTBEAT_MS);
   const enter = (part: FixPart, first: string) => {
     meter.start(part);
-    step = first;
+    enterStep(first);
     beat();
   };
   const at = (name: string) => {
-    step = name;
+    enterStep(name);
     beat();
   };
   const asFixer = async (command: string, args: string[], opts: { cwd?: string; timeoutMs?: number } = {}) => {
@@ -470,7 +488,8 @@ export async function work(input: FixWorkInput, deps: FixWorkDeps): Promise<FixW
       outcome,
       model: deps.model,
       claude,
-      looks: looks.runs(),
+      looks: commands.looks(),
+      ...(claude ? { commands: commands.list() } : {}),
       checks,
       parts: meter.records(),
       memoryBefore,
@@ -567,12 +586,13 @@ export async function work(input: FixWorkInput, deps: FixWorkDeps): Promise<FixW
       timeoutMs: PART_BOUNDS_MS.agent,
       stallMs: AGENT_STALL_MS,
       onKill: () => stopFixerProcesses(deps.fixer),
-      onLine: (line) => looks.line(line),
+      onLine: (line) => commands.line(line),
       redact: (text) => redactFixSecrets(text, deps.env),
       onActivity: (activity) => {
-        step = `claude -p: ${redactFixSecrets(activity, deps.env)}`;
+        enterStep(`claude -p: ${redactFixSecrets(activity, deps.env)}`);
       },
     });
+    commands.stop();
     if (!overrun) {
       at('stopping what the agent started');
       await stopFixerProcesses(deps.fixer);
@@ -586,7 +606,7 @@ export async function work(input: FixWorkInput, deps: FixWorkDeps): Promise<FixW
       costUsd: run.state.costUsd,
       finalMessage,
     };
-    log.info({ activity: 'fixWork', key: input.key, ...claude, finalMessage: undefined, stalled: run.stalled, looks: looks.runs() }, 'fix work: claude -p exited');
+    log.info({ activity: 'fixWork', key: input.key, ...claude, finalMessage: undefined, stalled: run.stalled, looks: commands.looks() }, 'fix work: claude -p exited');
     halt();
     if (run.cancelled) throw stopped(signal);
     await sample();
@@ -666,8 +686,9 @@ export async function work(input: FixWorkInput, deps: FixWorkDeps): Promise<FixW
     throw err;
   } finally {
     clearTimeout(deadlineTimer);
+    commands.stop();
     if (sudoWorks) {
-      step = 'cleaning up';
+      enterStep('cleaning up');
       await cleanUp(deps.fixer).catch(() => {});
     }
     clearInterval(pump);

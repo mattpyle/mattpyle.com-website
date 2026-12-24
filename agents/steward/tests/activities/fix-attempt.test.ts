@@ -93,6 +93,7 @@ interface Scripted {
   links?: string[];
   agent?: Partial<Omit<ClaudeOutcome, 'state'>> & { state?: Partial<ClaudeOutcome['state']> };
   agentWaits?: boolean;
+  agentCommands?: string[];
 }
 
 function deps(script: Scripted = {}, env: NodeJS.ProcessEnv = { [FIX_KEY_ENV]: TOKEN }) {
@@ -133,6 +134,9 @@ function deps(script: Scripted = {}, env: NodeJS.ProcessEnv = { [FIX_KEY_ENV]: T
       options.onLine?.(looked('l1'));
       options.onLine?.(useLook('l2', 'after'));
       options.onLine?.(looked('l2'));
+      for (const [i, command] of (script.agentCommands ?? []).entries()) {
+        options.onLine?.(JSON.stringify({ type: 'assistant', message: { content: [{ type: 'tool_use', id: `c${i}`, name: 'Bash', input: { command } }] } }));
+      }
       options.onActivity?.(`Bash npm test ${TOKEN}`);
       if (script.agentWaits) {
         await new Promise<void>((resolve) => {
@@ -214,6 +218,30 @@ async function rejects(promise: Promise<unknown>, type: string, nonRetryable: bo
   assert.equal(err.nonRetryable, nonRetryable, `${type} ${nonRetryable ? 'must not' : 'must'} be retried`);
   return err;
 }
+
+test('each command the agent ran is logged as it happens and listed in the result and the heartbeat, one that never finished included, with the key redacted', async (t) => {
+  github();
+  const logged: Array<{ fields: Record<string, unknown>; message: string }> = [];
+  t.mock.method(log, 'info', (fields: Record<string, unknown>, message: string) => logged.push({ fields, message }));
+  const hung = `echo ${'x'.repeat(145)} ${TOKEN}`;
+  const { deps: d } = deps({ agentCommands: [hung], agent: { exitCode: -1, timedOut: true, state: { finalMessage: null, isError: null } } });
+  const { env, beats } = mock();
+  const result = await env.run(() => work(INPUT, d));
+
+  outcomeOf(result, 'agent-failed');
+  const listed = result.commands?.first ?? [];
+  assert.deepEqual(listed.map((c) => [c.exitCode, c.note]), [[0, undefined], [0, undefined], [null, 'did not finish']]);
+  const commandLogs = logged.filter((line) => line.message.startsWith('fix work: command '));
+  assert.equal(commandLogs.length, 6, 'a start and an end for each of the three');
+  for (const line of commandLogs) {
+    assert.equal(line.fields.workflowId, WORKFLOW_ID);
+    assert.equal(line.fields.attempt, 1);
+  }
+  const last = beats.findLast((beat: any) => beat.part === 'agent') as { stepAt: string; recent: unknown[] } | undefined;
+  assert.ok(last && !Number.isNaN(Date.parse(last.stepAt)));
+  assert.ok(beats.some((beat: any) => beat.recent?.length === 3), 'a beat holds the recent commands');
+  for (const held of [result, beats, commandLogs]) assert.doesNotMatch(JSON.stringify(held), /stand-in/);
+});
 
 function outcomeOf<K extends WorkOutcome['kind']>(result: FixWorkResult, kind: K): Extract<WorkOutcome, { kind: K }> {
   assert.equal(result.outcome.kind, kind, JSON.stringify(result.outcome));

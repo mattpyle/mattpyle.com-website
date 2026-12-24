@@ -281,67 +281,6 @@ export class PartMeter {
   }
 }
 
-export interface LookRun {
-  label: string | null;
-  ok: boolean | null;
-  exitCode: number | null;
-  durationMs: number | null;
-}
-
-function lookLabel(command: string): string | null {
-  const match = command.match(/--label[= ]+["']?([A-Za-z0-9_.-]+)/);
-  return match ? match[1] : null;
-}
-
-function resultText(content: unknown): string {
-  if (typeof content === 'string') return content;
-  if (Array.isArray(content)) return content.map((block) => (typeof block?.text === 'string' ? block.text : '')).join('\n');
-  return '';
-}
-
-export class LookWatcher {
-  readonly #runs: LookRun[] = [];
-  readonly #open = new Map<string, { run: LookRun; at: number }>();
-
-  constructor(private readonly now: () => number = Date.now) {}
-
-  line(line: string): void {
-    let event: any;
-    try {
-      event = JSON.parse(line);
-    } catch {
-      return;
-    }
-    const content = event?.message?.content;
-    if (!Array.isArray(content)) return;
-    if (event.type === 'assistant') {
-      for (const block of content) {
-        const command = block?.type === 'tool_use' ? block.input?.command : undefined;
-        if (typeof command !== 'string' || !/\bnpm run look\b/.test(command)) continue;
-        const run: LookRun = { label: lookLabel(command), ok: null, exitCode: null, durationMs: null };
-        this.#runs.push(run);
-        if (typeof block.id === 'string') this.#open.set(block.id, { run, at: this.now() });
-      }
-    }
-    if (event.type === 'user') {
-      for (const block of content) {
-        if (block?.type !== 'tool_result' || typeof block.tool_use_id !== 'string') continue;
-        const open = this.#open.get(block.tool_use_id);
-        if (!open) continue;
-        this.#open.delete(block.tool_use_id);
-        open.run.ok = block.is_error !== true;
-        open.run.durationMs = this.now() - open.at;
-        const exit = resultText(block.content).match(/exit code (\d+)/i);
-        open.run.exitCode = exit ? Number(exit[1]) : open.run.ok ? 0 : null;
-      }
-    }
-  }
-
-  runs(): LookRun[] {
-    return this.#runs.map((run) => ({ ...run }));
-  }
-}
-
 export type AgentEnding =
   | { kind: 'finished' }
   | { kind: 'retry'; type: 'ModelApiFailed' | 'AgentKilled'; message: string }
