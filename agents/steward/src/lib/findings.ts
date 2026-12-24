@@ -680,6 +680,10 @@ export function verdictMeasureLine(measure: VerdictMeasure): string {
   return `${which} of ${total} ${failed.length === 1 ? 'fails' : 'fail'} on production`;
 }
 
+export function resolvedAtVerdict(line: string | null | undefined): boolean {
+  return /checks pass on production$/.test(line ?? '');
+}
+
 export function buildVerdictMeasureSection(measure: VerdictMeasure): string {
   const lines = [VERDICT_MEASURE_HEADING, ''];
   if (measure.rows === null) {
@@ -966,8 +970,43 @@ export function breakMentions(text: string): string {
   return text.replace(/@(?=[A-Za-z0-9_])/g, '@\u200B');
 }
 
+export function fixNoticeMarkerPrefix(site: string, key: string): string {
+  return `<!-- steward-fix-park ${site}/${key} `;
+}
+
 export function fixNoticeMarker(site: string, key: string, attemptKey: string): string {
-  return `<!-- steward-fix-park ${site}/${key} ${attemptKey} -->`;
+  return `${fixNoticeMarkerPrefix(site, key)}${attemptKey} -->`;
+}
+
+export const FIX_NOTICE_CAUSES = ['new-attempt', 'rejected', 'decided', 'cancelled'] as const;
+export type FixNoticeCause = (typeof FIX_NOTICE_CAUSES)[number];
+
+const FIX_NOTICE_CLOSED_WHY: Record<FixNoticeCause, string> = {
+  'new-attempt':
+    'A new attempt at this fix was asked for, so Steward closes this issue. The attempt may wait for its turn before it starts. If it parks too, it gets an issue of its own.',
+  rejected: 'The finding was rejected and its run ends, so Steward closes this issue.',
+  decided: 'The finding file says that this finding is decided and its run ends, so Steward closes this issue.',
+  cancelled: "The finding's run was cancelled, so nothing is parked here and Steward closes this issue.",
+};
+
+export function fixNoticeClosedMarker(site: string, key: string): string {
+  return `<!-- steward-fix-park-closed ${site}/${key} -->`;
+}
+
+export function fixNoticeClosedComment(site: string, key: string, cause: FixNoticeCause): string {
+  return [FIX_NOTICE_CLOSED_WHY[cause], '', fixNoticeClosedMarker(site, key)].join('\n');
+}
+
+export function fixBaseRedClosedMarker(site: string): string {
+  return `<!-- steward-fix-park-closed ${site} fix-base-red -->`;
+}
+
+export function fixBaseRedClosedComment(site: string, sha: string): string {
+  return [
+    `Steward found \`master\` green at ${sha}, so it closes this issue. Each finding parked for it still needs its own new attempt: \`steward finding fix <key>\`.`,
+    '',
+    fixBaseRedClosedMarker(site),
+  ].join('\n');
 }
 
 export function fixNoticeTitle(findingText: string): string {
@@ -1031,7 +1070,7 @@ export function fixBaseRedNoticeBody(args: { site: string; reason: string }): st
     '',
     `Reason: ${reason}`,
     '',
-    'Each finding parked for it needs its own `steward finding fix <key>` once `master` is green. Close this issue when `master` is green again.',
+    'Each finding parked for it needs its own `steward finding fix <key>` once `master` is green. Steward closes this issue at its next base check that finds `master` green, which runs when a fix starts.',
     '',
   ].join('\n');
   return `${breakMentions(body)}\n${fixBaseRedNoticeMarker(args.site)}\n`;

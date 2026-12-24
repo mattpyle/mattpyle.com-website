@@ -6,14 +6,16 @@ import { fileURLToPath } from 'node:url';
 import { ApplicationFailure } from '@temporalio/activity';
 import { installFakeGitHub, type FakeGitHub } from '../helpers/fake-github.js';
 import { DEFECT_FINDING, DEFECT_KEY } from '../helpers/finding-fixtures.js';
-import { openFixIssue, openFixNotice, type OpenFixNoticeInput } from '../../src/activities/findings.js';
+import { BASE_NOTICE_CLOSE, closeBaseRedNotice, closeFixNotice, openFixIssue, openFixNotice, type OpenFixNoticeInput } from '../../src/activities/findings.js';
 import {
+  FIX_NOTICE_CAUSES,
   FIX_PARK_KINDS,
   breakMentions,
   fixBaseRedNoticeBody,
   fixBaseRedNoticeMarker,
   fixBaseRedNoticeTitle,
   fixIssueMarker,
+  fixNoticeClosedComment,
   fixNoticeBody,
   fixNoticeMarker,
   fixNoticeTitle,
@@ -231,7 +233,7 @@ test('fix-base-red opens one issue for the site: a marker from the site alone, a
   assert.ok(issue.body.trimEnd().endsWith(`<!-- steward-fix-park ${SITE} fix-base-red -->`), 'the marker is the last line, with no key and no attempt');
   assert.match(issue.body, /^Reason: CI is red on master: Site tests at abc1234$/m, 'the reason is its own line');
   assert.match(issue.body, /steward finding fix <key>/);
-  assert.match(issue.body, /Close this issue when `master` is green again\./);
+  assert.match(issue.body, /Steward closes this issue at its next base check that finds `master` green/);
   assert.ok(!issue.body.includes(DEFECT_KEY) && !issue.title.includes(DEFECT_KEY), 'it names no finding');
   assert.ok(!startsTheAction(issue.title + issue.body));
 });
@@ -288,3 +290,104 @@ test('the site notice texts are pure functions of the lib, and its reason is cut
   assert.ok(reason.length <= 300 && reason.endsWith('…'), String(reason.length));
   assert.ok(fixBaseRedNoticeTitle('x'.repeat(400)).length <= 256);
 });
+
+const closeIt = (key = DEFECT_KEY) => closeFixNotice({ site: SITE, key, cause: 'new-attempt' });
+
+test('the close comments once, closes as completed, and a repeat changes nothing', async () => {
+  const gh = seed();
+  await notice();
+  assert.equal((await closeIt()).closed.length, 1);
+  assert.equal(gh.issues[0].state, 'closed');
+  assert.equal(gh.issues[0].stateReason, 'completed');
+  assert.equal(gh.issues[0].comments.length, 1);
+  assert.match(gh.issues[0].comments[0], /A new attempt at this fix was asked for/);
+  assert.deepEqual((await closeIt()).closed, []);
+  assert.equal(gh.issues[0].comments.length, 1);
+});
+
+test('a close that failed after its comment closes on the retry with no second comment', async () => {
+  const gh = seed();
+  await notice();
+  const real = globalThis.fetch;
+  let failed = 0;
+  globalThis.fetch = (async (url: Parameters<typeof fetch>[0], init?: RequestInit) => {
+    if (init?.method === 'PATCH' && failed++ === 0) return new Response('{"message":"unavailable"}', { status: 503 });
+    return await real(url, init);
+  }) as typeof fetch;
+  try {
+    await assert.rejects(closeIt(), /503/);
+    assert.equal(gh.issues[0].state, 'open');
+    await closeIt();
+  } finally {
+    globalThis.fetch = real;
+  }
+  assert.equal(gh.issues[0].state, 'closed');
+  assert.equal(gh.issues[0].comments.length, 1);
+});
+
+test("the close takes every open issue of its finding, and leaves another finding's, a longer key's and the site's", async () => {
+  const gh = seed();
+  const other = `${DEFECT_KEY}-two`;
+  await notice({ attemptKey: 'run-abc/1' });
+  await notice({ attemptKey: 'run-abc/2' });
+  await notice({ key: other });
+  await notice({ kind: 'fix-base-red' });
+  assert.equal((await closeIt()).closed.length, 2);
+  assert.deepEqual(gh.issues.map((i) => i.state), ['closed', 'closed', 'open', 'open']);
+  assert.equal((await closeIt(other)).closed.length, 1);
+  assert.equal(gh.issues[3].state, 'open');
+});
+
+test('each cause gives its own comment, and none can start the Action', () => {
+  const texts = FIX_NOTICE_CAUSES.map((cause) => fixNoticeClosedComment(SITE, DEFECT_KEY, cause));
+  assert.equal(new Set(texts).size, FIX_NOTICE_CAUSES.length);
+  for (const text of texts) assert.ok(!startsTheAction(text), text);
+});
+
+test("the site notice closes on a green master and says that each finding needs its own attempt; a finding's notice stays", async () => {
+  const gh = seed();
+  await notice({ kind: 'fix-base-red' });
+  await notice();
+  await closeBaseRedNotice(SITE, 'abc1234');
+  await closeBaseRedNotice(SITE, 'abc1234');
+  assert.deepEqual(gh.issues.map((i) => i.state), ['closed', 'open']);
+  assert.equal(gh.issues[0].stateReason, 'completed');
+  assert.equal(gh.issues[0].comments.length, 1);
+  assert.match(gh.issues[0].comments[0], /green at abc1234.*still needs its own new attempt/);
+});
+
+test('no notice text asks a person to close it', () => {
+  assert.doesNotMatch(fixBaseRedNoticeBody({ site: SITE, reason: 'r' }), /(^|\. )Close this issue/m);
+});
+
+for (const how of ['fails', 'is slow'] as const) {
+  test(`the site notice's close never throws when GitHub ${how}, and writes nothing late`, async () => {
+    const gh = seed();
+    await notice({ kind: 'fix-base-red' });
+    const real = globalThis.fetch;
+    const bound = BASE_NOTICE_CLOSE.boundMs;
+    let answer!: () => void;
+    const slow = new Promise<void>((resolve) => (answer = resolve));
+    let answered!: () => void;
+    const done = new Promise<void>((resolve) => (answered = resolve));
+    BASE_NOTICE_CLOSE.boundMs = 200;
+    globalThis.fetch = (async (url: Parameters<typeof fetch>[0], init?: RequestInit) => {
+      if (!String(url).includes('/comments')) return await real(url, init);
+      if (how === 'fails') return new Response('{"message":"unavailable"}', { status: 503 });
+      await slow;
+      const res = await real(url, init);
+      setTimeout(answered, 50);
+      return res;
+    }) as typeof fetch;
+    try {
+      await closeBaseRedNotice(SITE, 'abc1234');
+      answer();
+      if (how === 'is slow') await done;
+    } finally {
+      globalThis.fetch = real;
+      BASE_NOTICE_CLOSE.boundMs = bound;
+    }
+    assert.equal(gh.issues[0].state, 'open');
+    assert.equal(gh.issues[0].comments.length, 0);
+  });
+}

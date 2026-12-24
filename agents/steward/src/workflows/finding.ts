@@ -26,6 +26,8 @@ import {
   recutCauseLine,
   recutNote,
   rejectedAtParkLine,
+  resolvedAtVerdict,
+  type FixNoticeCause,
   waitExpiredComment,
   verdictMeasureLine,
   verdictMeasurePassed,
@@ -90,6 +92,8 @@ export const FIX_RECUT_CAP_PATCH = 'recut-cap';
 export const FIX_SLOT_WIDEN_PATCH = 'fix-slot-widen';
 
 export const FIX_REVIEW_SEQUENTIAL_PATCH = 'fix-review-sequential';
+
+export const FIX_NOTICE_CLOSE_PATCH = 'fix-notice-close';
 
 export const RECUT_LIMIT = 2;
 
@@ -205,6 +209,7 @@ export interface FindingState {
   fixResult?: string | null;
   fixClosedUnmerged?: boolean;
   issueClose?: string | null;
+  noticeClose?: string | null;
 }
 
 export interface FixRequest {
@@ -350,6 +355,13 @@ const BOUNDED = {
 const noticing = wf.proxyActivities<Pick<typeof findingsActivities, 'openFixNotice'>>({
   ...BOUNDED,
   retry: { ...BOUNDED.retry, nonRetryableErrorTypes: [...WRITE_PERMANENT, 'FixNoticeInvalid'] },
+  cancellationType: wf.ActivityCancellationType.WAIT_CANCELLATION_COMPLETED,
+});
+const closingNotice = wf.proxyActivities<Pick<typeof findingsActivities, 'closeFixNotice'>>({
+  taskQueue: QUEUE_FINDINGS,
+  startToCloseTimeout: '30 seconds',
+  scheduleToCloseTimeout: '2 minutes',
+  retry: { initialInterval: '2 seconds', backoffCoefficient: 2, nonRetryableErrorTypes: WRITE_PERMANENT },
 });
 const closingIssue = wf.proxyActivities<Pick<typeof findingsActivities, 'closeFixIssue'>>({
   ...BOUNDED,
@@ -1007,6 +1019,12 @@ export async function findingWorkflow(input: FindingWorkflowInput): Promise<Find
   return await lifecycle(input as LifecycleInput, state, base, fix, slot, retest, resume, rejection, false);
 }
 
+interface ParkAt {
+  kind: FindingParkKind;
+  stage: FindingParkStage;
+  reason: string;
+}
+
 interface ParkRejection {
   verdict: FindingVerdict | null;
   done: boolean;
@@ -1324,7 +1342,7 @@ function requestFixRefusal(state: FindingState, asks: ParkAsks, request: FixUpda
       }
       return `A fix is in flight: the run is at ${state.step}${state.issueUrl ? ` with ${state.issueUrl}` : ''}${state.step === 'fixing' && state.fixWorkflowId && !state.fixResult ? `, child ${state.fixWorkflowId}; cancel it to stop the fix` : ''}.`;
     case 'done':
-      return state.verdictMeasure
+      return resolvedAtVerdict(state.verdictMeasure)
         ? `The run resolved the finding at its verdict (${state.verdictMeasure}), so there is nothing to fix.`
         : 'The run has ended.';
     default:
@@ -1809,7 +1827,33 @@ async function lifecycle(
     syncMemo();
   };
 
-  const park = async (p: { kind: FindingParkKind; stage: FindingParkStage; reason: string }): Promise<'resume' | 'fix' | FindingWorkflowResult> => {
+  const closeNotice = async (cause: FixNoticeCause): Promise<'closed' | 'failed' | 'left'> => {
+    if (!wf.patched(FIX_NOTICE_CLOSE_PATCH)) return 'left';
+    try {
+      const { closed } = await wf.CancellationScope.nonCancellable(() => closingNotice.closeFixNotice({ site: input.site, key: input.key, cause }));
+      state.noticeClose = closed.length > 0 ? `${closed.join(', ')} closed (${cause})` : `no open notice to close (${cause})`;
+      return 'closed';
+    } catch (err) {
+      state.noticeClose = `not closed (${cause}): ${describeError(err)}`;
+      wf.log.warn('the notice of the fix park was not closed; the run goes on', { key: input.key, error: state.noticeClose });
+      return 'failed';
+    }
+  };
+
+  const park = async (p: ParkAt): Promise<'resume' | 'fix' | FindingWorkflowResult> => {
+    try {
+      return await holdPark(p);
+    } catch (err) {
+      if (p.stage === 'fix' && wf.isCancellation(err) && state.step !== 'done') {
+        state.step = 'done';
+        await closeNotice('cancelled');
+        await wf.CancellationScope.nonCancellable(() => wf.condition(wf.allHandlersFinished));
+      }
+      throw err;
+    }
+  };
+
+  const holdPark = async (p: ParkAt): Promise<'resume' | 'fix' | FindingWorkflowResult> => {
     await release(`parked at ${p.stage}`);
     const atFix = p.stage === 'fix';
     const parked: FindingPark = { ...p, since: nowIso(), moves: parkMoves(input.key, p.stage), prUrl: atFix ? null : (state.prUrl ?? null), commentError: null };
@@ -1855,6 +1899,7 @@ async function lifecycle(
       break;
     }
     const moved = fix.requested ? 'fix' : 'resume';
+    if (atFix && moved === 'fix') await closeNotice('new-attempt');
     resume.requested = false;
     state.parked = null;
     if (moved === 'fix') state.waitNote = null;
@@ -1874,11 +1919,14 @@ async function lifecycle(
     parked.readError = null;
     if (resume.requested || fix.requested || rejection.verdict !== null) return null;
     if (settings.status !== 'resolved' && settings.status !== 'rejected') return null;
+    state.step = 'done';
     state.parked = null;
+    const notice = await closeNotice('decided');
+    await wf.condition(wf.allHandlersFinished);
+    const fate = { closed: 'is closed', failed: 'could not be closed', left: 'is left as it is' }[notice];
     return end(
       'closed',
-      `Closed at its fix park: the finding file says ${settings.status}.` +
-        (parked.noticeUrl ? ` Its notice ${parked.noticeUrl} is left as it is.` : ''),
+      `Closed at its fix park: the finding file says ${settings.status}.` + (parked.noticeUrl ? ` Its notice ${parked.noticeUrl} ${fate}.` : ''),
       { prUrl: null },
     );
   };
@@ -1914,8 +1962,10 @@ async function lifecycle(
     state.commitSha = commitSha;
     state.parked = null;
     state.waitNote = null;
+    if (parkedAt === 'fix') state.step = 'done';
     rejection.done = true;
     rejection.verdict = null;
+    if (parkedAt === 'fix') await closeNotice('rejected');
     await wf.condition(wf.allHandlersFinished);
     return end('rejected', rejectedAtParkLine(parkedAt, state.prUrl), { verdict, commitSha, ...(parkedAt === 'fix' ? { prUrl: null } : {}) });
   };

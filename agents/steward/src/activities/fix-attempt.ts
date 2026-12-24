@@ -46,7 +46,7 @@ import {
   type RedAnnotation,
   type RedRecutContext,
 } from '../lib/fix-attempt.js';
-import { readFinding } from './findings.js';
+import { closeBaseRedNotice, readFinding } from './findings.js';
 
 const HEARTBEAT_MS = 5_000;
 
@@ -350,6 +350,7 @@ export async function fixBaseCheck(input: FixBaseCheckInput): Promise<FixBaseChe
   const waiting = [site, steward].find((at) => !isGreen(at));
   if (!waiting) {
     log.info({ activity: 'fixBaseCheck', key: input.key, sha: head, stewardSha: steward.sha, walked: steward.walked, attempt }, 'fix base check: master is green');
+    await closeBaseRedNotice(input.site, head);
     return { kind: 'green', sha: head };
   }
   const { check, sha, run } = waiting;

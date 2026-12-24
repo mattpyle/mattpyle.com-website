@@ -186,6 +186,7 @@ export function lifecycle(script: Script) {
       seen.notices.push(input);
       return { repo: SITE_REPO, number: 701, url: `https://github.com/${SITE_REPO}/issues/701`, reused: false };
     },
+    closeFixNotice: async () => ({ closed: [] }),
     closeFixIssue: async (input: CloseFixIssueInput) => {
       calls.push('closeFixIssue');
       seen.closes.push(input);
