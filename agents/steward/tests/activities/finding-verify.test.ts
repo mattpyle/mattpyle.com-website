@@ -278,6 +278,8 @@ function hangingProbe() {
 
 const JS_CHECK = { url: `${ORIGIN}/`, kind: 'js' as const, expect: { expression: 'document.title', equals: 'Home' } };
 const tick = () => new Promise((resolve) => setImmediate(resolve));
+const isRobots = (url: string | URL | Request) => String(url) === `${ORIGIN}/robots.txt`;
+const noRobotsFile = (async () => new Response('', { status: 404 })) as typeof fetch;
 
 test('the check run heartbeats at once and every five seconds while it runs, with details that carry nothing from the page', async (t) => {
   t.mock.timers.enable({ apis: ['setInterval'] });
@@ -287,7 +289,8 @@ test('the check run heartbeats at once and every five seconds while it runs, wit
   let answer!: (res: Response) => void;
   let asked = false;
   const runner = {
-    fetch: (() => {
+    fetch: ((url: string | URL | Request) => {
+      if (isRobots(url)) return noRobotsFile(url);
       asked = true;
       return new Promise<Response>((resolve) => (answer = resolve));
     }) as typeof fetch,
@@ -311,7 +314,7 @@ test('cancelling the activity closes the browser and fails the attempt as cancel
   const env = new MockActivityEnvironment();
   const { state, openProbe } = hangingProbe();
   const running = env.run(() =>
-    runFindingChecksActivity({ key: DEFECT_KEY, checks: [JS_CHECK, JS_CHECK] }, { fetch: globalThis.fetch, openProbe }),
+    runFindingChecksActivity({ key: DEFECT_KEY, checks: [JS_CHECK, JS_CHECK] }, { fetch: noRobotsFile, openProbe }),
   );
   while (state.evaluating === 0) await tick();
   assert.equal(state.closed, 0, 'the browser is open while the page is being measured');
@@ -333,7 +336,7 @@ test('a cancellation during the browser launch closes the browser once it has op
     runFindingChecksActivity(
       { key: DEFECT_KEY, checks: [JS_CHECK] },
       {
-        fetch: globalThis.fetch,
+        fetch: noRobotsFile,
         openProbe: async () => {
           launching = true;
           await gate;
@@ -354,7 +357,8 @@ test('a cancellation during the browser launch closes the browser once it has op
 test('a cancellation aborts the request in flight and no later check runs', async () => {
   const env = new MockActivityEnvironment();
   let requests = 0;
-  const fetcher = ((_url: string | URL | Request, init: RequestInit = {}) => {
+  const fetcher = ((url: string | URL | Request, init: RequestInit = {}) => {
+    if (isRobots(url)) return noRobotsFile(url);
     requests++;
     return new Promise<Response>((_, reject) => {
       init.signal?.addEventListener('abort', () => reject(new Error('aborted')), { once: true });

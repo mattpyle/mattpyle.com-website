@@ -1,4 +1,5 @@
 import matter from 'gray-matter';
+import { isAllowed, parseRobots, type ParsedRobots } from './agent-audit/robots.js';
 import { parseFrontmatter } from './frontmatter.js';
 
 export const VERIFY_KINDS = ['status', 'header', 'text', 'markdown', 'selector', 'js'] as const;
@@ -433,6 +434,10 @@ export class CheckBroken extends Error {
   override name = 'CheckBroken';
 }
 
+export class CheckDisallowed extends Error {
+  override name = 'CheckDisallowed';
+}
+
 const BODY_MAX = 5_000_000;
 const show = (value: unknown) => JSON.stringify(value) ?? 'undefined';
 const clip = (text: string, max = 300) => (text.length > max ? `${text.slice(0, max)}…` : text);
@@ -510,10 +515,9 @@ export async function runChecks(checks: VerifyCheck[], runner: CheckRunner): Pro
   const read = (text: string): string => (runner.readAs ? readOriginAs(text, runner.readAs.from, runner.readAs.to) : text);
   const readValue = (value: unknown): unknown => (runner.readAs ? readJsonAs(value, runner.readAs.from, runner.readAs.to) : value);
 
-  const get = async (check: VerifyCheck, url: string, init: RequestInit = {}): Promise<Response> => {
-    let res: Response;
+  const request = async (url: string, init: RequestInit = {}): Promise<Response> => {
     try {
-      res = await runner.fetch(url, {
+      return await runner.fetch(url, {
         ...init,
         headers: { 'User-Agent': runner.userAgent, ...(init.headers ?? {}) },
         signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)]) : AbortSignal.timeout(timeoutMs),
@@ -522,6 +526,61 @@ export async function runChecks(checks: VerifyCheck[], runner: CheckRunner): Pro
       stopped();
       throw new CheckUnavailable(`${url} did not answer: ${err instanceof Error ? err.message : String(err)}`);
     }
+  };
+
+  const robotsToken = runner.userAgent.split('/')[0];
+  const robotsByOrigin = new Map<string, ParsedRobots | null>();
+  const robotsFor = async (origin: string): Promise<ParsedRobots | null> => {
+    const known = robotsByOrigin.get(origin);
+    if (known !== undefined) return known;
+    const url = `${origin}/robots.txt`;
+    const res = await request(url);
+    const html = (res.headers.get('content-type') ?? '').toLowerCase().includes('text/html');
+    const readable = res.status === 200 && !html;
+    const robots = readable ? parseRobots((await res.text()).slice(0, BODY_MAX)) : null;
+    if (!readable) await res.body?.cancel().catch(() => {});
+    if (res.status >= 500) throw new CheckUnavailable(`${url} answered ${res.status}, so no page there may be requested`);
+    robotsByOrigin.set(origin, robots);
+    return robots;
+  };
+
+  const disallowedBy = async (url: string): Promise<string | null> => {
+    const { origin, pathname, search } = new URL(url);
+    if (pathname === '/robots.txt') return null;
+    const robots = await robotsFor(origin);
+    const verdict = robots && isAllowed(robots, robotsToken, `${pathname}${search}`);
+    if (!verdict || verdict.allowed) return null;
+    return `${origin}/robots.txt disallows ${url} to ${robotsToken}${verdict.rule ? ` ("Disallow: ${verdict.rule.path}")` : ''}`;
+  };
+
+  const requireAllowed = async (): Promise<void> => {
+    const refused: string[] = [];
+    for (const [i, check] of checks.entries()) {
+      for (const url of checkUrls(check.url)) {
+        stopped();
+        const reason = await disallowedBy(url);
+        if (reason) refused.push(`check ${i + 1}: ${reason}`);
+      }
+    }
+    if (refused.length > 0) throw new CheckDisallowed(`not checked, and no page was requested: ${refused.join('; ')}`);
+  };
+
+  const follow = async (start: string, init: RequestInit): Promise<Response> => {
+    let url = start;
+    for (let hop = 0; ; hop++) {
+      const res = await request(url, { ...init, redirect: 'manual' });
+      const location = res.headers.get('location');
+      if (init.redirect === 'manual' || res.status < 300 || res.status > 399 || !location) return res;
+      await res.body?.cancel().catch(() => {});
+      if (hop >= REDIRECTS_MAX) throw new CheckUnavailable(`${start} redirected more than ${REDIRECTS_MAX} times`);
+      url = new URL(location, url).href;
+      const reason = await disallowedBy(url);
+      if (reason) throw new CheckDisallowed(`not checked: ${start} redirects, and ${reason}`);
+    }
+  };
+
+  const get = async (check: VerifyCheck, url: string, init: RequestInit = {}): Promise<Response> => {
+    const res = await follow(url, init);
     if (res.status >= 500 && !(check.kind === 'status' && check.expect === res.status)) {
       throw new CheckUnavailable(`${url} answered ${res.status}`);
     }
@@ -586,6 +645,7 @@ export async function runChecks(checks: VerifyCheck[], runner: CheckRunner): Pro
 
   signal?.addEventListener('abort', onAbort, { once: true });
   try {
+    await requireAllowed();
     const results: VerifyCheckResult[] = [];
     for (const [i, check] of checks.entries()) {
       stopped();

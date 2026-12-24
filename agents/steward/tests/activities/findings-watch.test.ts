@@ -220,6 +220,23 @@ test('production not answering is thrown as it is, so the policy retries it in 1
   assert.ok(!(thrown instanceof ApplicationFailure && thrown.nonRetryable));
 });
 
+test('a site that disallows steward-audit costs one robots.txt request, writes nothing and waits for the next window', async (t) => {
+  t.mock.method(log, 'warn', () => {});
+  const f = seed();
+  const asked: string[] = [];
+  const fetcher = (async (url: string | URL) => {
+    asked.push(String(url));
+    return new Response('User-agent: steward-audit\nDisallow: /\n', { status: 200 });
+  }) as typeof fetch;
+  const err = await failure(run({ runner: { fetch: fetcher } }));
+  assert.equal(err.type, 'ChecksDisallowed');
+  assert.equal(err.nonRetryable, false, 'the watch goes on');
+  assert.equal(err.nextRetryDelay, watchRetryDelay(NOW, KEY));
+  assert.match(err.message, /^not checked, and no page was requested: check 1: https:\/\/temporal\.io\/robots\.txt disallows /);
+  assert.deepEqual(asked, ['https://temporal.io/robots.txt']);
+  assert.deepEqual(f.history('main'), ['seed'], 'a refusal is never written as a measurement');
+});
+
 test('a branch that moves under the commit is retried inside the attempt', async () => {
   const f = seed();
   const fakeFetch = globalThis.fetch;
@@ -262,6 +279,7 @@ const failingMarkdown = (): WatchFindingDeps['runner'] => ({
 });
 const jsBlock = ['verify:', '  - url: https://temporal.io/pricing', '    kind: js', '    expect: {expression: "document.title", equals: "x"}'].join('\n');
 const throwingProbe = (err: unknown): WatchFindingDeps['runner'] => ({
+  fetch: (async () => new Response('', { status: 404 })) as typeof fetch,
   openProbe: async () => {
     throw err;
   },

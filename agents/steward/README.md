@@ -521,6 +521,12 @@ the User-Agent's first product token, and a test holds the two together, because
 naming a token the auditor does not send is a refusal that silently does nothing. The string must
 also stay free of commas and semicolons: `@axe-core/cli` splits its `--chrome-options` value on both.
 
+The finding checks (`runChecks`) read each origin's robots.txt once per run, before any page. When it
+disallows a check's URL to `steward-audit`, no page is requested and the run fails as
+`ChecksDisallowed`, which names the checks that were refused; the daily watch tries again the next
+day. A fetch's redirect is checked against the rules before it is followed. A robots.txt that answers
+5xx, or not at all, leaves the run unavailable, so it is retried.
+
 The URL points at `/steward`, the public page explaining what the audit checks, what one costs a
 site, and how to refuse it.
 
