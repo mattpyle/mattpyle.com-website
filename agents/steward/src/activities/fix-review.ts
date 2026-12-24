@@ -233,6 +233,7 @@ export async function review(input: FixReviewInput, deps: FixReviewDeps): Promis
       timeoutMs: REVIEW_BOUNDS_MS.agent,
       stallMs: AGENT_STALL_MS,
       onKill: () => stopFixerProcesses(deps.fixer),
+      redact: (text) => redactFixSecrets(text, deps.env),
       onActivity: (activity) => {
         step = `claude -p: ${redactFixSecrets(activity, deps.env)}`;
       },

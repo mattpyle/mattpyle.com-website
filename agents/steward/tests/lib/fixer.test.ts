@@ -113,7 +113,7 @@ test('the reducer follows a run from init to result', () => {
       message: { content: [{ type: 'text', text: 'Building.' }, { type: 'tool_use', name: 'Bash', input: { command: 'npm run build' } }] },
     }),
   ];
-  let state = lines.reduce(reduceClaudeEvent, initialClaudeRunState());
+  let state = lines.reduce((read, line) => reduceClaudeEvent(read, line), initialClaudeRunState());
   assert.equal(state.model, 'claude-x');
   assert.equal(state.lastActivity, 'Bash npm run build');
   assert.equal(state.finalMessage, null);
@@ -137,6 +137,23 @@ test('the reducer follows a run from init to result', () => {
   assert.equal(state.numTurns, 12);
   assert.equal(state.costUsd, 1.5);
   assert.deepEqual(state.permissionDenials, ['Bash git push']);
+});
+
+test('a secret is redacted before the clip and the whitespace flattening, in every text a step is built from', () => {
+  const secret = ['stand', 'in', 'boundary', 'secret', 'value'].join('-');
+  const lines = ['stand-in first line', 'stand-in second line'].join('\n');
+  const redact = (text: string) => text.split(secret).join('[redacted]').split(lines).join('[redacted]');
+  const command = `${'x'.repeat(145)} ${secret}`;
+  const reduce = (event: object) => reduceClaudeEvent(initialClaudeRunState(), JSON.stringify(event), redact);
+  const used = reduce({ type: 'assistant', message: { content: [{ type: 'tool_use', name: 'Bash', input: { command } }] } });
+  const said = reduce({ type: 'assistant', message: { content: [{ type: 'text', text: command }] } });
+  const multiLine = reduce({ type: 'assistant', message: { content: [{ type: 'text', text: `it holds ${lines}` }] } });
+  const denied = reduce({ type: 'result', permission_denials: [{ tool_name: 'Bash', tool_input: { command } }] });
+  for (const text of [used.lastActivity, said.lastActivity, denied.permissionDenials[0]]) {
+    assert.doesNotMatch(text, /stand-in/, text);
+    assert.match(text, /\[reda/, text);
+  }
+  assert.equal(multiLine.lastActivity, 'said: it holds [redacted]');
 });
 
 for (const [name, key, finding] of [

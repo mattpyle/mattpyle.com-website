@@ -33,6 +33,18 @@ test('a finished run: exit 0, the result folded in, nothing flagged', { timeout:
   assert.ok(seen.includes('Bash npm test'), 'the heartbeat was told the tool call');
 });
 
+test("with no redact given, the step carries none of this process's secrets", { timeout: 30_000 }, async () => {
+  const name = 'STAND_IN_STEP_TOKEN';
+  process.env[name] = ['npm', 'test'].join(' ');
+  try {
+    const seen: string[] = [];
+    await runClaude(options('ok', { onActivity: (a) => seen.push(a) }));
+    assert.ok(seen.includes('Bash [redacted]'), seen.join(' | '));
+  } finally {
+    delete process.env[name];
+  }
+});
+
 test('the kill at the time limit: a run that never stops is stopped and says timedOut', { timeout: 30_000 }, async () => {
   const started = Date.now();
   const run = await runClaude(options('busy', { timeoutMs: 700 }));

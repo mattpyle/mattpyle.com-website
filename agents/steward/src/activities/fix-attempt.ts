@@ -568,6 +568,7 @@ export async function work(input: FixWorkInput, deps: FixWorkDeps): Promise<FixW
       stallMs: AGENT_STALL_MS,
       onKill: () => stopFixerProcesses(deps.fixer),
       onLine: (line) => looks.line(line),
+      redact: (text) => redactFixSecrets(text, deps.env),
       onActivity: (activity) => {
         step = `claude -p: ${redactFixSecrets(activity, deps.env)}`;
       },

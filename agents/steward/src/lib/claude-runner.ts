@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
 import { killableExit, type KillOptions } from './proc.js';
-import { initialClaudeRunState, reduceClaudeEvent, type ClaudeRunState } from './fixer.js';
+import { initialClaudeRunState, reduceClaudeEvent, redactSecrets, type ClaudeRunState } from './fixer.js';
 
 export interface ClaudeRunOptions extends KillOptions {
   command: string;
@@ -13,6 +13,7 @@ export interface ClaudeRunOptions extends KillOptions {
   stallMs: number;
   onActivity?: (activity: string) => void;
   onLine?: (line: string) => void;
+  redact?: (text: string) => string;
   stdin?: string;
 }
 
@@ -38,6 +39,7 @@ export async function runClaude(options: ClaudeRunOptions): Promise<ClaudeOutcom
     child.stdin!.end(options.stdin);
   }
 
+  const redact = options.redact ?? ((text: string) => redactSecrets(text, process.env));
   let state = initialClaudeRunState();
   let stderrTail = '';
   let cancelled = false;
@@ -61,7 +63,7 @@ export async function runClaude(options: ClaudeRunOptions): Promise<ClaudeOutcom
 
   createInterface({ input: child.stdout! }).on('line', (line) => {
     touch();
-    state = reduceClaudeEvent(state, line);
+    state = reduceClaudeEvent(state, line, redact);
     options.onLine?.(line);
     options.onActivity?.(state.lastActivity);
   });

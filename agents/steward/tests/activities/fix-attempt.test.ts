@@ -263,6 +263,7 @@ test('Work runs as fixer, writes the commit and its branch as the App, opens no 
     'CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1', 'BASH_DEFAULT_TIMEOUT_MS=480000', 'BASH_MAX_TIMEOUT_MS=480000', 'claude',
   ]);
   assert.ok(AGENT_COMMAND_TIMEOUT_MS < AGENT_STALL_MS, 'a command ends before the silence limit would stop the agent');
+  assert.equal(claudeRuns[0].redact?.(`key ${TOKEN}`), 'key [redacted]');
   assert.equal(argv[argv.indexOf('--model') + 1], MODEL);
   assert.deepEqual(Object.keys(claudeRuns[0].env).sort(), [FIX_KEY_ENV, 'PATH']);
   assert.equal(claudeRuns[0].timeoutMs, PART_BOUNDS_MS.agent);
