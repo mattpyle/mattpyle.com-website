@@ -10,8 +10,6 @@ const BROWSER_ACTIVITIES = [
   ['../../src/workflows/audit-site.ts', 'auditSiteFast'],
   ['../../src/workflows/scorecard-audit.ts', 'auditLiveUrl'],
   ['../../src/workflows/review-post.ts', 'buildAndAuditDraft'],
-  ['../../src/workflows/fix-finding.ts', 'runFixer'],
-  ['../../src/workflows/fix-finding.ts', 'generateHandoff'],
   ['../../src/workflows/fix-attempt.ts', 'fixWork'],
 ] as const;
 
@@ -56,13 +54,6 @@ for (const [relPath, count] of CHECK_STUBS) {
     for (const block of blocks) assert.match(block, /heartbeatTimeout: '30 seconds'/);
   });
 }
-
-test("the frozen fixer's runFindingChecks stub deliberately has no heartbeatTimeout", () => {
-  const source = fs.readFileSync(fileURLToPath(new URL('../../src/workflows/fix-finding.ts', import.meta.url)), 'utf8');
-  const blocks = proxyBlocks(source).filter((b) => b.includes("'runFindingChecks'"));
-  assert.equal(blocks.length, 1);
-  assert.doesNotMatch(blocks[0], /heartbeatTimeout:/);
-});
 
 test('the publish stubs deliberately have no heartbeatTimeout', () => {
   const source = fs.readFileSync(

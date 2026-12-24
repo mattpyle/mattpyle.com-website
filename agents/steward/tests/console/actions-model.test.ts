@@ -55,7 +55,7 @@ test('actions offer Fix and Verify only where the CLI gate accepts, and ask abou
         }
       },
       getHandle: () => ({
-        query: async () => ({ step: 'fixing', status: 'waiting', issueUrl: 'https://github.com/mattpyle/mattpyle.com-website/issues/900' }) as never,
+        query: async () => ({ step: 'fixing', status: 'waiting' }) as never,
       }),
     },
   };

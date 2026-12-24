@@ -47,13 +47,11 @@ test('a child that returns a pull request records the marker, writes fixing with
     return { s, history };
   });
   assert.equal(out.s.prUrl, PR1);
-  assert.equal(out.s.issueUrl, null);
   assert.match(out.s.fixWorkflowId ?? '', /^fix-attempt\/mattpyle-com\/content-perfect-score-labelled-fail--scorecard\/\d{4}-\d{2}-\d{2}T\d{6}Z-1$/);
   assert.equal(out.s.fixResult, `pull-request on greensh: ${PR1}`);
   assert.ok(out.s.previewResult, 'the preview test ran');
   assert.equal(m.fixWrites.length, 1);
   assert.equal(m.fixWrites[0]!.prUrl, PR1);
-  assert.ok(!m.calls.includes('openFixIssue') && !m.calls.includes('awaitFixPr'), 'no issue, no PR poll');
   const events = out.history.events ?? [];
   const markers = events
     .map((e) => e.upsertWorkflowSearchAttributesEventAttributes?.searchAttributes?.indexedFields?.TemporalChangeVersion?.data)

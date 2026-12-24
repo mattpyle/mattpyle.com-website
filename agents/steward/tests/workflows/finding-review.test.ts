@@ -187,7 +187,6 @@ function mocks(scene: Scene) {
       return null as never;
     },
     commentOnFixPr: async () => ({ posted: true }),
-    closeFixIssue: async () => ({ closed: true, reason: null }),
   });
   const work: FixWorkResult = {
     outcome: { kind: 'branch', branch: `steward/fix-attempt/${SITE}/${DEFECT_KEY}/a`, commitSha: 'c1', files: ['src/pages/scorecard.astro'], reused: false, pr: { title: 't', body: 'b' } },

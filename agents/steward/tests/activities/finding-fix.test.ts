@@ -3,9 +3,8 @@ import assert from 'node:assert/strict';
 import { ApplicationFailure } from '@temporalio/activity';
 import { installFakeGitHub, type FakeGitHub } from '../helpers/fake-github.js';
 import { writeFindingFix, type WriteFindingFixInput } from '../../src/activities/findings.js';
-import { openFixerPr, type OpenFixerPrInput } from '../../src/activities/fixer.js';
 import { parseFrontmatter } from '../../src/lib/frontmatter.js';
-import { DEFECT_FINDING, DEFECT_HANDOFF, DEFECT_KEY } from '../helpers/finding-fixtures.js';
+import { DEFECT_FINDING, DEFECT_KEY } from '../helpers/finding-fixtures.js';
 
 const REPO = 'mattpyle/argus';
 const FINDING = `sites/mattpyle-com/findings/${DEFECT_KEY}.md`;
@@ -113,75 +112,4 @@ test('a missing finding file is a non-retryable failure', async () => {
     assert.equal(err.type, 'FindingMissing');
     return true;
   });
-});
-
-function prInput(overrides: Partial<OpenFixerPrInput> = {}): OpenFixerPrInput {
-  return {
-    key: DEFECT_KEY,
-    findingText: DEFECT_FINDING,
-    handoff: DEFECT_HANDOFF,
-    branch: `fix/finding-${DEFECT_KEY}`,
-    base: 'master',
-    filesChanged: ['agents/steward/src/workflows/scorecard-audit.ts'],
-    checks: [{ n: 1, status: 'pass', command: 'npm test -w @mattpyle/steward' }],
-    exitCode: 0,
-    timedOut: false,
-    ...overrides,
-  };
-}
-
-test('a finished run opens a ready PR titled from the handoff, with the body from the finding', async () => {
-  fake = installFakeGitHub();
-  const result = await openFixerPr(prInput());
-  assert.equal(result.draft, false);
-  assert.equal(fake.pulls.length, 1);
-  const pull = fake.pulls[0];
-  assert.equal(pull.head, `fix/finding-${DEFECT_KEY}`);
-  assert.equal(pull.base, 'master');
-  assert.equal(pull.draft, false);
-  assert.equal(pull.title, 'Name the failing reason in scorecard commentary');
-  assert.match(pull.body, /^Fixes one finding from Argus/);
-  assert.match(pull.body, /- Result: pass\n   - Command: `npm test -w @mattpyle\/steward`/);
-});
-
-test('a non-zero exit with changes present opens a draft PR marked incomplete', async () => {
-  fake = installFakeGitHub();
-  const result = await openFixerPr(prInput({ exitCode: 1, checks: [] }));
-  assert.equal(result.draft, true);
-  assert.equal(fake.pulls[0].draft, true);
-  assert.match(fake.pulls[0].body, /^> \*\*Incomplete run\.\*\* Claude Code exited 1\./);
-  assert.match(fake.pulls[0].body, /- Result: not-run/);
-});
-
-test('a finished run with a failed check opens a draft PR that says a check failed', async () => {
-  fake = installFakeGitHub();
-  const result = await openFixerPr(
-    prInput({
-      checks: [
-        { n: 1, status: 'fail', command: 'npm test -w @mattpyle/steward' },
-        { n: 2, status: 'pass', command: 'npx tsc --noEmit -p agents/steward' },
-      ],
-    }),
-  );
-  assert.equal(result.draft, true);
-  assert.equal(fake.pulls[0].draft, true);
-  assert.match(fake.pulls[0].body, /^> \*\*A check failed\.\*\* Steward ran the Verify commands on this branch after the run\./);
-  assert.doesNotMatch(fake.pulls[0].body, /Incomplete run/);
-  assert.match(fake.pulls[0].body, /- Result: fail\n   - Command: `npm test -w @mattpyle\/steward`/);
-});
-
-test('a run killed at its time limit opens a draft PR that says so', async () => {
-  fake = installFakeGitHub();
-  const result = await openFixerPr(prInput({ exitCode: -1, timedOut: true }));
-  assert.equal(result.draft, true);
-  assert.match(fake.pulls[0].body, /^> \*\*Incomplete run\.\*\* Claude Code was stopped at its time limit\./);
-});
-
-test('a re-run updates the PR already open on the branch', async () => {
-  fake = installFakeGitHub();
-  const first = await openFixerPr(prInput());
-  const second = await openFixerPr(prInput({ filesChanged: ['a.ts', 'b.ts'] }));
-  assert.equal(fake.pulls.length, 1);
-  assert.equal(second.prUrl, first.prUrl);
-  assert.match(fake.pulls[0].body, /- `b\.ts`/);
 });

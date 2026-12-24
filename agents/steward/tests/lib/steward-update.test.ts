@@ -106,12 +106,12 @@ function harness(
 test('findBusyWorkflows names a workflow with a pending steward-heavy activity and skips the rest', async () => {
   const busy = await findBusyWorkflows(
     fakeClient([
-      { workflowId: 'finding/a', type: 'findingWorkflow', pending: ['awaitFixPr'] },
+      { workflowId: 'finding/a', type: 'findingWorkflow', pending: ['awaitFixPrMerge'] },
       { workflowId: 'steward-review-x', type: 'reviewPost', pending: [] },
-      { workflowId: 'fix/b', type: 'fixFindingWorkflow', pending: ['runFixer'] },
+      { workflowId: 'steward-review-b', type: 'reviewPost', pending: ['buildAndAuditDraft'] },
     ]),
   );
-  assert.deepEqual(busy, [{ workflowId: 'fix/b', workflowType: 'fixFindingWorkflow', activityType: 'runFixer' }]);
+  assert.deepEqual(busy, [{ workflowId: 'steward-review-b', workflowType: 'reviewPost', activityType: 'buildAndAuditDraft' }]);
 });
 
 test('a running heavy activity refuses the update, names the workflow, and changes nothing', async () => {
@@ -133,7 +133,7 @@ test('a running heavy activity refuses the update, names the workflow, and chang
 
 test('--force skips the check and goes on to pull and restart', async () => {
   const h = harness({
-    workflows: [{ workflowId: 'fix/b', type: 'fixFindingWorkflow', pending: ['runFixer'] }],
+    workflows: [{ workflowId: 'steward-review-b', type: 'reviewPost', pending: ['buildAndAuditDraft'] }],
   });
   const result = await prepareUpdate({ force: true }, h.deps);
   assert.deepEqual(h.calls, ['pull', 'killOrphans']);
@@ -142,7 +142,7 @@ test('--force skips the check and goes on to pull and restart', async () => {
 
 test('an idle namespace pulls, stops the stack, and skips npm ci when the lockfile is unchanged', async () => {
   const h = harness({
-    workflows: [{ workflowId: 'finding/a', type: 'findingWorkflow', pending: ['awaitFixPr'] }],
+    workflows: [{ workflowId: 'finding/a', type: 'findingWorkflow', pending: ['awaitFixPrMerge'] }],
   });
   const result = await prepareUpdate({ force: false }, h.deps);
   assert.deepEqual(h.calls, ['connect', 'close', 'pull', 'killOrphans']);

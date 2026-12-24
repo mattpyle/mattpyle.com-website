@@ -121,7 +121,6 @@ function activities(overrides: Record<string, unknown> = {}) {
       readFindingsIndex,
       readRecheckBlock,
       writeFindingRecheck,
-      listOpenFindingWorkflows: async () => assert.fail('the recheck asks for each run by ID'),
       runFindingChecks: async (input: RunFindingChecksInput): Promise<RunFindingChecksResult> => {
         ran.push(input.key);
         const urls = input.checks.flatMap((check) => checkUrls(check.url));

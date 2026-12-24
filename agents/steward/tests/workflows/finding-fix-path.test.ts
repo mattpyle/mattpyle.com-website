@@ -1,8 +1,5 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs/promises';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import type { TestWorkflowEnvironment } from '@temporalio/testing';
 import { Client, WorkflowNotFoundError } from '@temporalio/client';
 import { Worker } from '@temporalio/worker';
@@ -20,8 +17,6 @@ import {
   type FindingWorkflowInput,
 } from '../../src/workflows/finding.js';
 import type { FixPrOutcome, WriteFindingReturnedInput } from '../../src/activities/findings.js';
-
-const SRC = fileURLToPath(new URL('../../src/', import.meta.url));
 const FINDINGS = 'steward-findings';
 const SITE = 'mattpyle-com';
 const REPO = 'mattpyle/argus';
@@ -161,12 +156,9 @@ test('an approved finding with no lifecycle run gets one, with the verdict from 
     assert.equal(input.origin, ORIGIN);
     assert.equal(input.branch, `fix/finding-${key}`);
 
-    const reported: string[] = [];
     const children: string[] = [];
-    const fixed = await followFix(requested, (url) => reported.push(url), { pollMs: 50, onChild: (id) => children.push(id) });
+    const fixed = await followFix(requested, { pollMs: 50, onChild: (id) => children.push(id) });
     assert.equal(fixed.prUrl, ACTION_PR);
-    assert.equal(fixed.issueUrl, null, 'the child path opens no issue');
-    assert.deepEqual(reported, []);
     assert.equal(children.length, 1);
     assert.match(children[0]!, /^fix-attempt\/mattpyle-com\/one-fix-path-approved--page\//);
 
@@ -192,7 +184,7 @@ test('a fixing finding with no run and a closed PR is returned to approved, said
     assert.equal(requested.started, true);
     assert.equal(requested.returnedFrom, CLOSED_PR);
     assert.deepEqual(h.returned, [{ prUrl: CLOSED_PR }]);
-    const fixed = await followFix(requested, () => undefined, { pollMs: 50 });
+    const fixed = await followFix(requested, { pollMs: 50 });
     assert.equal(fixed.prUrl, ACTION_PR);
     await closeRun(key);
   });
@@ -272,7 +264,7 @@ test("an unquoted verdict_at, parsed as a Date, is the run's verdict time", asyn
     const requested = await requestFix(h.deps, SITE, key);
     const state = await requested.lifecycle.query(findingStateQuery);
     assert.equal(state.verdict?.at, '2026-09-13T02:45:00.000Z');
-    await followFix(requested, () => undefined, { pollMs: 50 });
+    await followFix(requested, { pollMs: 50 });
     await closeRun(key);
   });
 });
@@ -302,7 +294,7 @@ test('an open run that stops at the verdict gives way to a lifecycle run', async
     const was = await client.workflow.getHandle(old.workflowId, old.firstExecutionRunId).describe();
     assert.equal(was.status.name, 'CANCELLED');
     assert.equal((await startedInput(key)).stopAfter, 'resolved');
-    await followFix(requested, () => undefined, { pollMs: 50 });
+    await followFix(requested, { pollMs: 50 });
     await closeRun(key);
   });
   assert.match(h.said.join('\n'), /cancelled finding\/mattpyle-com\/one-fix-path-verdict-run--page: it stopped at the verdict/);
@@ -313,7 +305,7 @@ test('an open lifecycle run waiting for a fix is signalled, not replaced', async
   const h = harness(key, approvedFile());
   await withWorkers(h.activities, async () => {
     const first = await requestFix(h.deps, SITE, key);
-    await followFix(first, () => undefined, { pollMs: 50 });
+    await followFix(first, { pollMs: 50 });
     while ((await first.lifecycle.query(findingStateQuery)).step !== 'waiting-fix') {
       await new Promise((r) => setTimeout(r, 50));
     }
@@ -321,7 +313,7 @@ test('an open lifecycle run waiting for a fix is signalled, not replaced', async
     assert.equal(second.started, false);
     assert.equal(second.lifecycle.workflowId, first.lifecycle.workflowId);
     const children: string[] = [];
-    const again = await followFix(second, () => undefined, { pollMs: 50, onChild: (id) => children.push(id) });
+    const again = await followFix(second, { pollMs: 50, onChild: (id) => children.push(id) });
     assert.equal(again.prUrl, NEXT_PR, 'never the PR the last attempt took');
     const state: FindingState = await second.lifecycle.query(findingStateQuery);
     const taken = await second.accepted!.result();
@@ -341,15 +333,3 @@ test('a site with no production origin is refused before anything starts', async
   await assert.rejects(requestFix({ ...h.deps, origin: undefined }, SITE, key), /no production origin for mattpyle-com/);
 });
 
-test('nothing starts fixFindingWorkflow: the one child call is the replay branch in finding.ts', async () => {
-  const offenders: string[] = [];
-  const children: string[] = [];
-  for (const entry of await fs.readdir(SRC, { recursive: true })) {
-    if (!entry.endsWith('.ts')) continue;
-    const text = await fs.readFile(path.join(SRC, entry), 'utf8');
-    if (/\b(start|signalWithStart|execute)\(\s*['"]?fixFindingWorkflow\b/.test(text)) offenders.push(entry);
-    if (/executeChild\(\s*fixFindingWorkflow\b/.test(text)) children.push(entry.replaceAll('\\', '/'));
-  }
-  assert.deepEqual(offenders, []);
-  assert.deepEqual(children, ['workflows/finding.ts']);
-});

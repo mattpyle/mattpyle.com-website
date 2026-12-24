@@ -79,7 +79,7 @@ test('a retrying activity is one line: the type, the attempt and the last failur
     }),
     'awaitFixPrMerge attempt 7: GitHub rejected the credential (401): Bad credentials.',
   );
-  assert.equal(pendingActivityLine({ activityType: { name: 'awaitFixPr' }, attempt: 3, lastFailure: null }), 'awaitFixPr attempt 3');
+  assert.equal(pendingActivityLine({ activityType: { name: 'awaitFixPrMerge' }, attempt: 3, lastFailure: null }), 'awaitFixPrMerge attempt 3');
   assert.equal(pendingActivityLine({ attempt: 4 }), null, 'no type, no line');
 });
 

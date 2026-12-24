@@ -54,10 +54,6 @@ export const WORKTREE_DIR =
   process.env.STEWARD_WORKTREE_DIR ??
   path.resolve(SITE_DIR, '..', 'mattpyle.com-steward-worktree');
 
-export const FIXER_WORKTREE_DIR =
-  process.env.STEWARD_FIXER_WORKTREE_DIR ??
-  path.resolve(SITE_DIR, '..', 'mattpyle.com-fixer-worktree');
-
 export const PROD_ORIGIN = process.env.STEWARD_PROD_ORIGIN ?? 'https://www.mattpyle.com';
 
 export const SITEMAP_URL = `${PROD_ORIGIN}/sitemap-index.xml`;

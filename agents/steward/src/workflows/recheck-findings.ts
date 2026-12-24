@@ -1,6 +1,6 @@
 import * as wf from '@temporalio/workflow';
 import type { checksActivities, findingsActivities } from '../hosted-registry.js';
-import { findingWorkflowId, listedRuns, type Verification } from '../lib/findings.js';
+import { findingWorkflowId, type Verification } from '../lib/findings.js';
 import { findingsRecheckSignal, recheckShape } from '../lib/run-health.js';
 import {
   FINDING_OWNED,
@@ -16,9 +16,6 @@ import { QUEUE_FINDINGS, QUEUE_FINDINGS_CHECKS } from '../lib/task-queues.js';
 
 export type { RecheckFindingsInput, RecheckFindingsResult } from '../lib/findings-recheck.js';
 
-// determinism: RECHECK_OWNER_BY_ID_PATCH replaces the open-run list with lookups by ID.
-// determinism: recheck-findings-pre-heartbeat.bin and recheck-findings-watch-pre.bin lack it.
-// determinism: recheck-findings-owner-by-id.bin holds the path with the marker.
 export const RECHECK_OWNER_BY_ID_PATCH = 'recheck-owner-by-id';
 
 const WATCH_SECOND_READ_DELAY = '30 seconds';
@@ -29,7 +26,7 @@ const DURABLE = {
 } as const;
 
 const reading = wf.proxyActivities<
-  Pick<typeof findingsActivities, 'readSiteHosts' | 'readFindingsIndex' | 'listOpenFindingWorkflows' | 'readRecheckBlock' | 'readWatchRun'>
+  Pick<typeof findingsActivities, 'readSiteHosts' | 'readFindingsIndex' | 'readRecheckBlock' | 'readWatchRun'>
 >({
   taskQueue: QUEUE_FINDINGS,
   startToCloseTimeout: '1 minute',
@@ -101,18 +98,11 @@ async function recheck(input: RecheckFindingsInput): Promise<RecheckFindingsResu
   const index = await reading.readFindingsIndex(input.repo, input.site);
   const approved = index.filter((entry) => entry.status === 'approved').map((entry) => entry.key);
   if (watch === true) return { site: input.site, at, rows: await readWatches(input, approved, { origin, hosts }) };
-  const byId = wf.patched(RECHECK_OWNER_BY_ID_PATCH);
-  const open = byId
-    ? new Set<string>()
-    : new Set(listedRuns(await reading.listOpenFindingWorkflows({ idsOnly: true })).map((run) => (typeof run === 'string' ? run : run.workflowId)));
+  wf.deprecatePatch(RECHECK_OWNER_BY_ID_PATCH);
 
   const rows: RecheckRow[] = [];
   for (const key of approved) {
-    if (open.has(findingWorkflowId(input.site, key))) {
-      rows.push({ key, outcome: 'has an open run', detail: `${findingWorkflowId(input.site, key)} owns the file` });
-      continue;
-    }
-    const block = await reading.readRecheckBlock({ repo: input.repo, site: input.site, key, origin, hosts, ...(byId ? { skipOwnedFinding: true } : {}) });
+    const block = await reading.readRecheckBlock({ repo: input.repo, site: input.site, key, origin, hosts, skipOwnedFinding: true });
     if (block.state === 'owned') {
       rows.push({ key, outcome: 'has an open run', detail: `${block.workflowId} owns the file` });
       continue;

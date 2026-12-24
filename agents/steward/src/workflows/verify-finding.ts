@@ -174,10 +174,7 @@ export async function verifyFindingWorkflow(input: VerifyFindingInput): Promise<
     ranAt: null,
   };
   if (block.length === 0) {
-    if (!wf.patched(BLOCKLESS_CONFIRM_PATCH)) {
-      state.step = 'done';
-      return result;
-    }
+    wf.deprecatePatch(BLOCKLESS_CONFIRM_PATCH);
     return await confirmByDeploy(input, state, result, pr.prUrl, phases);
   }
 

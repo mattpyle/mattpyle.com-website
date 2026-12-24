@@ -28,10 +28,9 @@ test('Fix is offered for an approved finding with no open run on a site with a f
   assert.equal(fixOffered({ ...base, data: { status: 'approved', kind: 'direction' } }), false, 'a direction');
 });
 
-test('Fix is also offered for a run parked at waiting-fix with no issue, and not for one with an issue or mid-fix', () => {
-  const base = { site: 'mattpyle-com', status: 'approved', runOpen: true, runStep: 'waiting-fix', issueUrl: null, stopAfter: null, data: defect, text: textOf(true, true) };
+test('Fix is also offered for a run waiting for a fix, and not for one mid-fix', () => {
+  const base = { site: 'mattpyle-com', status: 'approved', runOpen: true, runStep: 'waiting-fix', stopAfter: null, data: defect, text: textOf(true, true) };
   assert.equal(fixOffered(base), true, 'a parked run the gate accepts');
-  assert.equal(fixOffered({ ...base, issueUrl: 'https://github.com/o/r/issues/1' }), false, 'its issue is open or its fix ended: the CLI retries it');
   assert.equal(fixOffered({ ...base, runStep: 'fixing' }), false, 'mid-fix');
   assert.equal(fixOffered({ ...base, runStep: null }), false, 'a run that was not queried');
   assert.equal(fixOffered({ ...base, text: textOf(true, false) }), false, 'a parked run the gate refuses');

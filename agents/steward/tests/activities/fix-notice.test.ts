@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { ApplicationFailure } from '@temporalio/activity';
 import { installFakeGitHub, type FakeGitHub } from '../helpers/fake-github.js';
 import { DEFECT_FINDING, DEFECT_KEY } from '../helpers/finding-fixtures.js';
-import { BASE_NOTICE_CLOSE, closeBaseRedNotice, closeFixNotice, openFixIssue, openFixNotice, type OpenFixNoticeInput } from '../../src/activities/findings.js';
+import { BASE_NOTICE_CLOSE, closeBaseRedNotice, closeFixNotice, openFixNotice, type OpenFixNoticeInput } from '../../src/activities/findings.js';
 import {
   FIX_NOTICE_CAUSES,
   FIX_PARK_KINDS,
@@ -14,12 +14,9 @@ import {
   fixBaseRedNoticeBody,
   fixBaseRedNoticeMarker,
   fixBaseRedNoticeTitle,
-  fixIssueMarker,
   fixNoticeClosedComment,
   fixNoticeBody,
-  fixNoticeMarker,
   fixNoticeTitle,
-  parseFindingBody,
 } from '../../src/lib/findings.js';
 
 const REPO = 'mattpyle/argus';
@@ -52,24 +49,6 @@ const notice = (over: Partial<OpenFixNoticeInput> = {}) =>
   });
 
 const startsTheAction = (text: string) => /@claude/i.test(text);
-
-test('one issue for an attempt: its title, its kind and reason, the finding file, the verbs that move the run, and its own marker', async () => {
-  const gh = seed();
-  const result = await notice();
-  assert.equal(result.reused, false);
-  assert.equal(gh.issues.length, 1);
-  const issue = gh.issues[0];
-  assert.equal(issue.title, `Steward parked a fix: ${parseFindingBody(DEFECT_FINDING).title}`);
-  assert.match(issue.body, /This issue starts nothing\./);
-  assert.ok(issue.body.includes(`\`${DEFECT_KEY}\``), 'it names the finding');
-  assert.match(issue.body, /What happened: a check failed on the fix\. npm run check exited 1/);
-  assert.ok(issue.body.includes(`https://github.com/${REPO}/blob/HEAD/${FINDING}`), 'it links the finding file');
-  assert.ok(issue.body.includes(`steward finding fix ${DEFECT_KEY}`));
-  assert.ok(issue.body.includes(`steward finding reject ${DEFECT_KEY}`));
-  assert.match(issue.body, /A rejection sent through Argus ends the run too\./);
-  assert.ok(issue.body.trimEnd().endsWith(fixNoticeMarker(SITE, DEFECT_KEY, 'run-abc/2')), 'the marker is the last line');
-  assert.ok(!issue.body.includes(fixIssueMarker(SITE, DEFECT_KEY)), 'it is not the fix issue, so openFixIssue never reuses it');
-});
 
 test('the issue holds no finding body and no check output, and no word of the agent beyond the one-line reason', async () => {
   const gh = seed();
@@ -170,17 +149,6 @@ test("the search reads only the issues Steward's App opened: an issue someone el
   const fresh = await notice();
   assert.equal(fresh.reused, false, 'with only the copy left, a new notice opens');
   assert.notEqual(fresh.number, 50);
-});
-
-test('the notice and the fix issue never find each other', async () => {
-  const gh = seed();
-  await notice();
-  const fix = await openFixIssue({ repo: REPO, site: SITE, key: DEFECT_KEY, findingPath: FINDING, supersedes: null, attemptKey: null });
-  assert.equal(fix.reused, false, 'openFixIssue does not take the notice for its issue');
-  assert.equal(gh.issues.length, 2);
-  const again = await notice();
-  assert.equal(again.reused, true, 'and the notice is not the fix issue');
-  assert.equal(gh.issues.length, 2);
 });
 
 test('an unknown site, a kind that is not a fix park\'s and a missing attempt key are refused without a retry', async () => {

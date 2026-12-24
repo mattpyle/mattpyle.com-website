@@ -36,8 +36,8 @@ test('a patch is still needed while one open run takes its old code or holds its
   ]);
 });
 
-test('a replay of recorded runs reports the markers each one holds and the old code it takes', async () => {
-  const files = ['finding-await-fix-pr-pending-pre.bin', 'finding-parked-with-issue-pre.bin'];
+test('a replay of recorded runs reports the markers each one holds', async () => {
+  const files = ['finding-review-sequential-completed.bin', 'finding-review-sequential-pushed.bin'];
   const use = new PatchUse();
   const runs = files.map((file) => {
     const history = loadHistory(file);
@@ -63,6 +63,4 @@ test('a replay of recorded runs reports the markers each one holds and the old c
   assert.equal(report.checked, 2);
   const held = [...new Set(files.flatMap((file) => decode(file).markers.map(({ id }) => id)))].sort();
   assert.deepEqual(use.report({ patched: [], deprecated: held }), [`patches whose deprecatePatch is still needed: ${held.map((id) => `${id} (2 open)`).join(', ')}`]);
-  const stillNeeded = use.report({ patched: patchesInCode(WORKFLOWS).patched, deprecated: [] }).at(-1)!;
-  assert.match(stillNeeded, /old code is still needed: .*parked-issue-reread \(1 open\)/);
 });

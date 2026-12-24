@@ -490,16 +490,9 @@ export async function reviewPost(input: ReviewPostInput): Promise<ReviewReport> 
     }
 
     if (publishInfo) {
-      if (wf.patched(MERGE_WAIT_RESUME_PATCH)) {
-        answer(decision, { accepted: true, state: 'waiting_for_merge', prUrl: publishInfo.prUrl });
-        if ((await awaitMergeThenVerify()) !== 'parked') {
-          await finish();
-          return report!;
-        }
-        continue;
-      }
-      answer(decision, { accepted: true, state: 'verifying_deploy', prUrl: publishInfo.prUrl });
-      if (await runVerification()) {
+      wf.deprecatePatch(MERGE_WAIT_RESUME_PATCH);
+      answer(decision, { accepted: true, state: 'waiting_for_merge', prUrl: publishInfo.prUrl });
+      if ((await awaitMergeThenVerify()) !== 'parked') {
         await finish();
         return report!;
       }
@@ -554,29 +547,20 @@ export async function reviewPost(input: ReviewPostInput): Promise<ReviewReport> 
       continue;
     }
 
-    const waitsForMerge = wf.patched(MERGE_WAIT_PATCH);
+    wf.deprecatePatch(MERGE_WAIT_PATCH);
     publishInfo = published;
     report!.publish = {
       ...report!.publish,
       branch: published.branch,
       prUrl: published.prUrl,
     };
-    if (waitsForMerge) state = 'waiting_for_merge';
+    state = 'waiting_for_merge';
     reportPath = (await light.reporting.archiveReport(report!)).reportPath;
     answer(decision, { accepted: true, prUrl: published.prUrl });
 
-    if (waitsForMerge) {
-      if ((await awaitMergeThenVerify()) !== 'parked') {
-        await finish();
-        return report!;
-      }
-      continue;
-    }
-
-    if (await runVerification()) {
+    if ((await awaitMergeThenVerify()) !== 'parked') {
       await finish();
       return report!;
     }
-    continue;
   }
 }

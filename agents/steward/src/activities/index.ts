@@ -36,30 +36,22 @@ export {
   readFixPr,
   readVerifyBlock,
   writeFindingVerification,
-  readSiteAutoFix,
   readFindingSettings,
-  openFixIssue,
-  awaitFixPr,
-  findFixPr,
   awaitFixPrMerge,
   awaitProductionDeploy,
   readProductionDeploy,
-  awaitPreviewDeploy,
   awaitPrPreview,
   reportPreviewChecks,
   writeFindingReturned,
-  listOpenFindingWorkflows,
   requestFixSlot,
   runningWorkflowIds,
   closeConflictingFixPr,
   commentOnFixPr,
 } from './findings.js';
-export { generateHandoff, generateVerifyBlock, readFixChecks, runFixer, reviewFixDiff, openFixerPr } from './fixer.js';
 export { runFindingChecks } from './verify-finding.js';
 export { readSiteHosts, readRecheckBlock, readWatchRun, writeFindingRecheck } from './findings-recheck.js';
 export { writeFindingVerdictMeasure } from './findings-verdict-measure.js';
 export { watchFinding } from './findings-watch.js';
 export { writeFindingLook } from './findings-look.js';
 export { draftFixLogEntry, commitFixLogEntry } from './fix-log.js';
-export { openFixLogConfirmation, readFixLogConfirmationChecks, mergeFixLogConfirmation } from './fix-log-confirm.js';
 export { fixBaseCheck, fixWork, fixPublish } from './fix-attempt.js';

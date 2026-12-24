@@ -144,7 +144,7 @@ import {
 } from './lib/recheck-schedule.js';
 import { recheckWorkflowId, summariseRecheck } from './lib/findings-recheck.js';
 import { recheckFindingsWorkflow } from './workflows/recheck-findings.js';
-import { findingStateQuery, type FindingState, type FindingWorkflowResult } from './workflows/finding.js';
+import { findingStateQuery, type FindingWorkflowResult } from './workflows/finding.js';
 import { dispatchStateQuery } from './workflows/fix-dispatch.js';
 import { dispatchWorkflowId, slotBlocker, waitingSlotLine, type DispatchState } from './lib/fix-dispatch.js';
 
@@ -1800,13 +1800,8 @@ finding
       const recordingPr = state.step === 'fixing' && state.prUrl && pending.some((a) => a.activityType?.name === 'writeFindingFix');
       if (recordingPr) {
         console.log(`  PR: ${state.prUrl}  (open; its record is being written)`);
-        if (state.issueUrl) console.log(`  issue: ${state.issueUrl}`);
-      } else if (state.step === 'fixing' && state.issueUrl) {
-        console.log(`  issue: ${state.issueUrl}  (waiting for the PR)`);
-        if (state.prUrl) console.log(`  last PR: ${state.prUrl}`);
-      } else {
-        if (state.prUrl) console.log(`  PR: ${state.prUrl}`);
-        if (state.issueUrl) console.log(`  issue: ${state.issueUrl}`);
+      } else if (state.prUrl) {
+        console.log(`  PR: ${state.prUrl}`);
       }
       if (state.previewResult) {
         const sha = state.previewSha ? ` at ${state.previewSha.slice(0, 7)}` : '';
@@ -1815,7 +1810,6 @@ finding
       }
       if (state.fixLogEntry) console.log(`  fix log entry: ${state.fixLogEntry}`);
       if (state.fixDraft) console.log(`  draft: ${state.fixDraft}`);
-      if (state.fixLogConfirm) console.log(`  fix log confirmation: ${state.fixLogConfirm}`);
       if (state.retestRequested) console.log(`  retest: asked for; the next preview test starts now`);
       if (state.verdictMeasure) console.log(`  measured at verdict: ${state.verdictMeasure}`);
       const waiting = waitingReasonLine(state);
@@ -1843,7 +1837,6 @@ finding
         if (work.length > 0 && !named) console.log(`  fix child: ${state.fixWorkflowId}`);
         for (const line of work) console.log(`    ${line}`);
       }
-      if (state.issueClose) console.log(`  old fix issue: ${state.issueClose}`);
       if (state.noticeClose) console.log(`  park notice: ${state.noticeClose}`);
       if (state.waitNote) console.log(`  waiting past its bound: ${state.waitNote}`);
       if (state.verifyWorkflowId && (state.step === 'verifying' || state.step === 'parked')) {
@@ -2029,11 +2022,7 @@ finding
       const elapsed = () => paint(`${Math.round((Date.now() - started) / 1000)}s`.padStart(6), DIM);
       let fixed;
       try {
-        fixed = await followFix(
-          requested,
-          (issueUrl, commented) => console.log(`  ${elapsed()}  ${commented ? 'comment on issue' : 'issue'} ${issueUrl}`),
-          { onChild: (childId) => console.log(`  ${elapsed()}  fix child ${childId}`) },
-        );
+        fixed = await followFix(requested, { onChild: (childId) => console.log(`  ${elapsed()}  fix child ${childId}`) });
       } catch (err) {
         await c.connection.close();
         fail(err instanceof Error ? err.message : String(err));

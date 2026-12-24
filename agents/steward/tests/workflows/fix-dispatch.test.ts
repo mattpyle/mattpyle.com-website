@@ -105,7 +105,7 @@ function mocks(script: Script) {
     fixPublish: async (input: FixPublishInput) => {
       const attempt = numberOfBranch.get(input.branch) as number;
       const n = (prPolls[attempt] = (prPolls[attempt] ?? 0) + 1);
-      if (n <= (script.prPolls ?? 0)) throw ApplicationFailure.retryable('No PR yet.', 'FixPrNotOpen');
+      if (n <= (script.prPolls ?? 0)) throw ApplicationFailure.retryable('No PR yet.', 'PublishNotDone');
       const number = attempt + 300;
       const key = issues.find((i) => i.number === attempt)?.key as string;
       keyOfPr.set(number, key);

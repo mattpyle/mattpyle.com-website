@@ -24,7 +24,7 @@ import {
   type RunGitHub,
 } from '../../src/lib/finding-report.js';
 
-const fixture = (name: string) => fileURLToPath(new URL(`../fixtures/histories/${name}`, import.meta.url));
+const fixture = (name: string) => fileURLToPath(new URL(`../fixtures/report-histories/${name}`, import.meta.url));
 const load = async (name: string) => proto.temporal.api.history.v1.History.decode(await fs.readFile(fixture(name)));
 
 const REPO = 'mattpyle/mattpyle.com-website';

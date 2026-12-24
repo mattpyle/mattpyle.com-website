@@ -161,7 +161,8 @@ async function recheckLowPerformance(
   const flagged = outcomes.filter(
     (p) => p.ok && !p.lighthouseSkipped && (p.scores.performance ?? 0) < PERFORMANCE_PASS_THRESHOLD,
   );
-  if (flagged.length === 0 || !wf.patched(PERFORMANCE_RECHECK_PATCH)) return { outcomes, samples };
+  if (flagged.length === 0) return { outcomes, samples };
+  wf.deprecatePatch(PERFORMANCE_RECHECK_PATCH);
 
   const rechecked = new Map<string, PageAuditOutcome>();
   for (const page of flagged) {
@@ -216,19 +217,19 @@ export async function scorecardAuditWorkflow(input: ScorecardAuditInput): Promis
     throw err;
   }
 
-  if (scheduled || !ran.shape.ok || wf.patched(RUN_SHAPE_RECOVERY_PATCH)) {
-    const outcome = await light.alerting.reportRunHealth({
-      signal: scheduled ? 'nightly-scorecard' : 'run-shape',
-      shape: ran.shape,
-    });
-    wf.log.info('run health reported', {
-      ok: ran.shape.ok,
-      signal: outcome.signal,
-      sent: outcome.sent,
-    });
-  }
+  if (!scheduled && ran.shape.ok) wf.deprecatePatch(RUN_SHAPE_RECOVERY_PATCH);
+  const outcome = await light.alerting.reportRunHealth({
+    signal: scheduled ? 'nightly-scorecard' : 'run-shape',
+    shape: ran.shape,
+  });
+  wf.log.info('run health reported', {
+    ok: ran.shape.ok,
+    signal: outcome.signal,
+    sent: outcome.sent,
+  });
 
-  if (ran.pendingMerge && wf.patched(SCORECARD_AUTO_MERGE_PATCH)) {
+  if (ran.pendingMerge) {
+    wf.deprecatePatch(SCORECARD_AUTO_MERGE_PATCH);
     const merge = await mergeRunLogPr(ran.pendingMerge);
     if (merge.merged) {
       ran.result.mergeSha = merge.mergeSha;
@@ -348,7 +349,8 @@ async function runScorecardAudit(input: ScorecardAuditInput): Promise<RanScoreca
   const scope = `${urls.length} live page${urls.length === 1 ? '' : 's'}`;
   const tools = [summariseLighthouseTool(perPage), summariseAxeTool(perPage)];
   const auditedCount = perPage.filter((p) => p.ok && !p.lighthouseSkipped).length;
-  const mixedVersions = lighthouseVersionCounts(perPage).length > 1 && wf.patched(MIXED_LIGHTHOUSE_PATCH);
+  const mixedVersions = lighthouseVersionCounts(perPage).length > 1;
+  if (mixedVersions) wf.deprecatePatch(MIXED_LIGHTHOUSE_PATCH);
   const gateDecision: PublishDecision =
     auditedCount === 0
       ? {
@@ -366,14 +368,12 @@ async function runScorecardAudit(input: ScorecardAuditInput): Promise<RanScoreca
           }
         : decidePublish({ iso, metrics, scope, tools }, published, input.maxAgeDays);
   const decidedByGate = auditedCount > 0 && !mixedVersions;
-  const decision: PublishDecision =
-    gateDecision.decision === 'no-op' &&
-    decidedByGate &&
-    input.triggeredBy === 'schedule' &&
-    input.publishMode === 'pr' &&
-    wf.patched(NIGHTLY_PUBLISH_PATCH)
-      ? decidePublish({ iso, metrics, scope, tools }, published, input.maxAgeDays, { everyNight: true })
-      : gateDecision;
+  const publishEveryNight =
+    gateDecision.decision === 'no-op' && decidedByGate && input.triggeredBy === 'schedule' && input.publishMode === 'pr';
+  if (publishEveryNight) wf.deprecatePatch(NIGHTLY_PUBLISH_PATCH);
+  const decision: PublishDecision = publishEveryNight
+    ? decidePublish({ iso, metrics, scope, tools }, published, input.maxAgeDays, { everyNight: true })
+    : gateDecision;
 
   const candidate: Omit<ScorecardRunRecord, 'id'> = {
     iso,
@@ -404,17 +404,18 @@ async function runScorecardAudit(input: ScorecardAuditInput): Promise<RanScoreca
   let archivedInPr = false;
   let record: ScorecardRunRecord = { ...candidate, id: iso };
   if (decision.decision === 'open-pr' && input.publishMode === 'pr') {
-    const held = !scorecardRunShape(shapeInput).ok && wf.patched(HOLD_UNHEALTHY_PATCH);
-    const archiveInPr = wf.patched(ARCHIVE_IN_PR_PATCH);
+    const held = !scorecardRunShape(shapeInput).ok;
+    if (held) wf.deprecatePatch(HOLD_UNHEALTHY_PATCH);
+    wf.deprecatePatch(ARCHIVE_IN_PR_PATCH);
     const opened = await light.publishing.publishScorecardRun({
       record: candidate,
       perPage: perPageSummary,
-      ...(archiveInPr ? { archive: { decision: decision.decision, reason: decision.reason } } : {}),
+      archive: { decision: decision.decision, reason: decision.reason },
       ...(held ? { held: { failedPages: failedCount, totalPages: perPage.length } } : {}),
     });
     prUrl = opened.prUrl;
     record = { ...candidate, id: opened.id };
-    archivedInPr = archiveInPr && opened.committed !== false;
+    archivedInPr = opened.committed !== false;
     if (held) {
       heldPr = opened.prUrl;
     } else if (opened.committed === true && opened.prNumber !== undefined && opened.headSha !== undefined) {

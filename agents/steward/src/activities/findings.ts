@@ -8,13 +8,7 @@ import { authRetryable, convertPrToDraft, gh, lastDraftedBy, markPrReady, stewar
 import { log } from '../lib/logger.js';
 import { FIRST_INTERVAL_MS, waitRetryDelayMs, type WaitKind } from '../lib/wait-delay.js';
 import {
-  attemptRefusal,
   compareContains,
-  fixIssueBody,
-  fixAttemptMarker,
-  fixIssueRetryComment,
-  fixIssueMarker,
-  fixIssueTitle,
   fixBaseRedNoticeBody,
   fixBaseRedClosedComment,
   fixBaseRedClosedMarker,
@@ -24,20 +18,16 @@ import {
   fixNoticeMarkerPrefix,
   type FixNoticeCause,
   fixBaseRedNoticeTitle,
-  fixIssueClosedComment,
-  fixIssueClosedMarker,
   fixNoticeBody,
   fixNoticeMarker,
   fixNoticeTitle,
   isFixParkKind,
   failedChecks,
-  fixPrBranchPrefix,
   fixPrUrl,
   fixRefusal,
   liveDeployment,
   parseFindingBody,
   parseFindingsIndex,
-  parseIssueUrl,
   parsePrUrl,
   previewChecksComment,
   fixHoldComment,
@@ -59,7 +49,6 @@ import {
   type FindingVerdictStatus,
   type FixParkKind,
   type FindingsIndexLine,
-  type OpenFindingWorkflow,
   type PreviewChecksReport,
   type DeploymentRecord,
   type Verification,
@@ -67,7 +56,7 @@ import {
 } from '../lib/findings.js';
 import { validateVerifyBlock, type VerifyCheck } from '../lib/verify-checks.js';
 import { causePaths, dispatchWorkflowId, type SlotRequest } from '../lib/fix-dispatch.js';
-import type { FindingState, FindingStopAfter } from '../workflows/finding.js';
+import type { FindingStopAfter } from '../workflows/finding.js';
 
 const BRANCH = 'main';
 
@@ -686,112 +675,6 @@ export async function readFindingSettings(input: ReadFindingSettingsInput): Prom
   };
 }
 
-export interface OpenFixIssueInput {
-  repo: string;
-  site: string;
-  key: string;
-  findingPath: string;
-  supersedes?: { url: string; reason: string } | null;
-  attemptKey?: string | null;
-  afterPr?: string | null;
-}
-
-export interface FixIssue {
-  repo: string;
-  number: number;
-  url: string;
-  reused: boolean;
-  commented?: boolean;
-}
-
-async function findOpenIssue(repo: string, marker: string): Promise<{ number: number; html_url: string } | undefined> {
-  for (let page = 1; ; page++) {
-    const items = (await gh(`/repos/${repo}/issues?state=open&per_page=100&page=${page}`)) as {
-      number: number;
-      html_url: string;
-      body?: string | null;
-      pull_request?: unknown;
-    }[];
-    for (const item of items) {
-      if (item.pull_request || !(item.body ?? '').includes(marker)) continue;
-      if (await issueIsOpen(repo, item.number)) return item;
-    }
-    if (items.length < 100) return undefined;
-  }
-}
-
-async function issueIsOpen(repo: string, number: number): Promise<boolean> {
-  const issue = (await gh(`/repos/${repo}/issues/${number}`)) as { state?: string };
-  return issue.state === 'open';
-}
-
-function attemptKeyOf(input: OpenFixIssueInput): string {
-  if (input.attemptKey) return input.attemptKey;
-  try {
-    const info = Context.current().info;
-    return `${info.workflowExecution?.runId ?? info.activityRunId ?? 'standalone'}/activity-${info.activityId}`;
-  } catch {
-    return 'unkeyed';
-  }
-}
-
-async function commentRetry(repo: string, number: number, reason: string, attemptKey: string): Promise<boolean> {
-  const marker = fixAttemptMarker(attemptKey);
-  for (let page = 1; ; page++) {
-    const comments = (await gh(`/repos/${repo}/issues/${number}/comments?per_page=100&page=${page}`)) as {
-      body?: string | null;
-    }[];
-    if (comments.some((c) => (c.body ?? '').includes(marker))) return false;
-    if (comments.length < 100) break;
-  }
-  await gh(`/repos/${repo}/issues/${number}/comments`, {
-    method: 'POST',
-    body: JSON.stringify({ body: `${fixIssueRetryComment(reason)}\n\n${marker}` }),
-  });
-  return true;
-}
-
-export async function openFixIssue(input: OpenFixIssueInput): Promise<FixIssue> {
-  const siteRepo = siteRepository(input.site);
-  if (!siteRepo) {
-    throw ApplicationFailure.nonRetryable(`Steward knows no site repository for ${input.site}.`, 'UnknownSite');
-  }
-  const finding = await readFinding(input.repo, input.findingPath);
-  const refusal = attemptRefusal(finding.data, parseFindingBody(finding.text), input.afterPr);
-  if (refusal) {
-    throw ApplicationFailure.nonRetryable(`${input.key} does not go to the fixer: ${refusal}.`, 'FindingNotFixable');
-  }
-
-  if (input.supersedes) {
-    const last = parseIssueUrl(input.supersedes.url);
-    if (!last) throw ApplicationFailure.nonRetryable(`${input.supersedes.url} is not an issue URL.`, 'FindingMalformed');
-    if (await issueIsOpen(last.repo, last.number)) {
-      const posted = await commentRetry(last.repo, last.number, input.supersedes.reason, attemptKeyOf(input));
-      log.info(
-        { activity: 'openFixIssue', key: input.key, issue: input.supersedes.url, posted },
-        posted ? 'fix issue commented for a new attempt' : 'fix issue already commented for this attempt',
-      );
-      return { repo: last.repo, number: last.number, url: input.supersedes.url, reused: true, commented: true };
-    }
-  }
-
-  const marker = fixIssueMarker(input.site, input.key);
-  const open = await findOpenIssue(siteRepo, marker);
-  if (open) {
-    log.info({ activity: 'openFixIssue', key: input.key, issue: open.html_url }, 'fix issue already open');
-    return { repo: siteRepo, number: open.number, url: open.html_url, reused: true, commented: false };
-  }
-  const created = await gh(`/repos/${siteRepo}/issues`, {
-    method: 'POST',
-    body: JSON.stringify({
-      title: fixIssueTitle(finding.text),
-      body: fixIssueBody(input.site, input.key, finding.text, finding.data.verdict_reason),
-    }),
-  });
-  log.info({ activity: 'openFixIssue', key: input.key, issue: created.html_url }, 'fix issue opened');
-  return { repo: siteRepo, number: created.number as number, url: created.html_url as string, reused: false, commented: false };
-}
-
 export interface OpenFixNoticeInput {
   repo: string;
   site: string;
@@ -889,46 +772,6 @@ async function findIssueByMarker(repo: string, marker: string, openOnly = false)
   return (await stewardIssues(repo, marker, openOnly ? 'open' : 'all', true))[0];
 }
 
-export interface CloseFixIssueInput {
-  site: string;
-  key: string;
-  issueUrl: string;
-}
-
-export interface CloseFixIssueResult {
-  closed: boolean;
-  reason: string | null;
-}
-
-export async function closeFixIssue(input: CloseFixIssueInput): Promise<CloseFixIssueResult> {
-  const siteRepo = siteRepository(input.site);
-  if (!siteRepo) {
-    throw ApplicationFailure.nonRetryable(`Steward knows no site repository for ${input.site}.`, 'UnknownSite');
-  }
-  const parsed = parseIssueUrl(input.issueUrl);
-  if (!parsed) throw ApplicationFailure.nonRetryable(`${input.issueUrl} is not an issue URL.`, 'FindingMalformed');
-  const skip = (reason: string): CloseFixIssueResult => {
-    log.info({ activity: 'closeFixIssue', key: input.key, issue: input.issueUrl, reason }, 'fix issue left as it is');
-    return { closed: false, reason };
-  };
-  if (parsed.repo !== siteRepo) return skip('the issue is not in the site repository');
-  const issue = (await gh(`/repos/${parsed.repo}/issues/${parsed.number}`)) as {
-    state?: string;
-    body?: string | null;
-    pull_request?: unknown;
-    user?: { login?: string } | null;
-  };
-  if (issue.pull_request) return skip('the number is a pull request');
-  if (issue.state !== 'open') return skip('the issue is already closed');
-  if (issue.user?.login !== (await stewardBotLogin())) return skip("Steward's App did not open the issue");
-  if (!(issue.body ?? '').includes(fixIssueMarker(input.site, input.key))) return skip("the issue is not this finding's fix issue");
-
-  const marker = fixIssueClosedMarker(input.site, input.key);
-  await commentOnceAndClose(parsed.repo, parsed.number, { marker, body: fixIssueClosedComment(input.site, input.key), reason: 'not_planned' });
-  log.info({ activity: 'closeFixIssue', key: input.key, issue: input.issueUrl }, 'fix issue closed');
-  return { closed: true, reason: null };
-}
-
 interface IssueClose {
   marker: string;
   body: string;
@@ -1013,45 +856,6 @@ export async function closeBaseRedNotice(site: string, sha: string): Promise<voi
   } finally {
     clearTimeout(timer);
   }
-}
-
-export interface AwaitFixPrInput {
-  repo: string;
-  issueNumber: number;
-  earlierIssueNumbers?: number[];
-  excludePrUrls?: string[];
-}
-
-export interface FixPr {
-  prUrl: string;
-  branch: string;
-}
-
-export async function awaitFixPr(input: AwaitFixPrInput): Promise<FixPr> {
-  const found = await matchFixPr(input);
-  if (!found) {
-    const prefix = fixPrBranchPrefix(input.issueNumber);
-    throw ApplicationFailure.retryable(`No open PR in ${input.repo} from a ${prefix} branch yet.`, 'FixPrNotOpen');
-  }
-  log.info({ activity: 'awaitFixPr', issue: input.issueNumber, pr: found.prUrl }, 'the fix PR is open');
-  return found;
-}
-
-export async function findFixPr(input: AwaitFixPrInput): Promise<FixPr | null> {
-  const found = await matchFixPr(input);
-  log.info({ activity: 'findFixPr', issue: input.issueNumber, pr: found?.prUrl ?? null }, found ? 'the fix PR is open' : 'no fix PR');
-  return found;
-}
-
-async function matchFixPr(input: AwaitFixPrInput): Promise<FixPr | null> {
-  const prefixes = [input.issueNumber, ...(input.earlierIssueNumbers ?? [])].map(fixPrBranchPrefix);
-  const taken = new Set(input.excludePrUrls ?? []);
-  const pulls = (await authRetryable(() => gh(`/repos/${input.repo}/pulls?state=open&per_page=100`))) as {
-    html_url: string;
-    head?: { ref?: string };
-  }[];
-  const match = pulls.find((pr) => !taken.has(pr.html_url) && prefixes.some((prefix) => pr.head?.ref?.startsWith(prefix)));
-  return match ? { prUrl: match.html_url, branch: match.head?.ref as string } : null;
 }
 
 export interface AwaitProductionDeployInput {
@@ -1648,45 +1452,6 @@ async function writeVerificationOnce(input: WriteFindingVerificationInput): Prom
 
 function productionOrigin(site: string): string | undefined {
   return site === FINDINGS_DEFAULT_SITE ? PROD_ORIGIN : undefined;
-}
-
-export type ListOpenFindingsInput = { idsOnly: true };
-
-export async function listOpenFindingWorkflows(input?: ListOpenFindingsInput): Promise<OpenFindingWorkflow[]> {
-  const client = Context.current().client;
-  const infos: Array<{ workflowId: string; runId: string }> = [];
-  for await (const info of client.workflow.list({
-    query: "WorkflowType='findingWorkflow' AND ExecutionStatus='Running'",
-  })) {
-    infos.push({ workflowId: info.workflowId, runId: info.runId });
-  }
-
-  const runs: OpenFindingWorkflow[] = [];
-  for (const info of infos) {
-    if (input?.idsOnly) {
-      runs.push({ workflowId: info.workflowId, step: null, fixAttempts: null, issueUrl: null, queried: false });
-      continue;
-    }
-    try {
-      const state = await client.workflow.getHandle(info.workflowId, info.runId).query<FindingState>('state');
-      if (state.step === 'done') continue;
-      runs.push({
-        workflowId: info.workflowId,
-        step: state.step ?? null,
-        fixAttempts: state.fixAttempts ?? null,
-        issueUrl: state.issueUrl ?? null,
-      });
-    } catch (err) {
-      if (err instanceof WorkflowNotFoundError) continue;
-      log.warn(
-        { activity: 'listOpenFindingWorkflows', workflowId: info.workflowId, error: err instanceof Error ? err.message : String(err) },
-        'state query failed; listing the run with no step',
-      );
-      runs.push({ workflowId: info.workflowId, step: null, fixAttempts: null, issueUrl: null });
-    }
-  }
-  runs.sort((a, b) => a.workflowId.localeCompare(b.workflowId));
-  return runs;
 }
 
 export interface RequestFixSlotInput {

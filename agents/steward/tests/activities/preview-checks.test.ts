@@ -2,24 +2,18 @@ import { test, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { ApplicationFailure } from '@temporalio/activity';
 import { installFakeGitHub, type FakeGitHub } from '../helpers/fake-github.js';
-import { DEFECT_FINDING, DEFECT_KEY } from '../helpers/finding-fixtures.js';
+import { DEFECT_KEY } from '../helpers/finding-fixtures.js';
 import { awaitFixPrMerge, awaitPrPreview, holdFixPr, reportPreviewChecks, settleReview, siteReviewFixes, writeFixPrComment } from '../../src/activities/findings.js';
 import { FAKE_APP_SLUG } from '../helpers/fake-github-app.js';
 import {
-  FIX_ISSUE_VERIFY_HEADING,
   NO_PREVIEW_NOTE,
   PREVIEW_CHECKS_MARKER,
   STILL_WORKING_NOTE,
-  fixIssueBody,
-  fixIssueMarker,
   previewChecksComment,
   previewResultLine,
-  verifyBlockSource,
   type PreviewCheckRow,
   type PreviewChecksReport,
 } from '../../src/lib/findings.js';
-
-const SITE = 'mattpyle-com';
 const SITE_REPO = 'mattpyle/mattpyle.com-website';
 const PR_NUMBER = 7;
 const PR = `https://github.com/${SITE_REPO}/pull/${PR_NUMBER}`;
@@ -60,54 +54,6 @@ const report = (results: PreviewCheckRow[] | null, note: string | null = null): 
   sha: 'abcdef1234567',
   results,
   note,
-});
-
-const BLOCK = [
-  'verify:',
-  '  # the claim, in the past tense',
-  '  - url: "https://www.mattpyle.com/writing/a/"',
-  '    kind: text',
-  '    expect:',
-  '      count: 0',
-  '      of: "filter widgets — one on <code>/writing</code>"',
-  '',
-  '  - url:',
-  '      - "https://www.mattpyle.com/"',
-  '      - "https://www.mattpyle.com/builds/"',
-  '    kind: status',
-  '    expect: 200',
-].join('\n');
-
-function findingWith(frontmatterTail: string): string {
-  return DEFECT_FINDING.replace('references: []', ['references: []', frontmatterTail].join('\n'));
-}
-
-test('the fix issue carries the finding\'s verify block verbatim, under a heading that says when it runs', () => {
-  const body = fixIssueBody(SITE, DEFECT_KEY, findingWith(BLOCK), 'Approved.');
-  assert.equal(verifyBlockSource(findingWith(BLOCK)), BLOCK, 'the block as written, comments and quoting included');
-  assert.ok(body.includes(`\n${FIX_ISSUE_VERIFY_HEADING}\n`), 'the heading');
-  assert.ok(body.includes(['```yaml', BLOCK, '```'].join('\n')), 'the block in a fence, byte for byte');
-  assert.match(body, /on this PR's Vercel preview before the merge, and on production after it/);
-  assert.match(body, /search your tree for the path of every needle/);
-  assert.ok(body.trimEnd().endsWith(fixIssueMarker(SITE, DEFECT_KEY)));
-  const lines = body.split('\n');
-  assert.equal(lines[8], 'Verdict: approved.');
-  assert.ok(body.indexOf(FIX_ISSUE_VERIFY_HEADING) > body.indexOf('## How to measure'), 'after the finding\'s own sections');
-});
-
-test('the block ends at the next top-level key of the frontmatter', () => {
-  const text = findingWith([BLOCK, 'links:', '  comment: https://example.com/c/1'].join('\n'));
-  assert.equal(verifyBlockSource(text), BLOCK);
-  const flat = findingWith(['verify:', '- url: "https://www.mattpyle.com/"', '  kind: status', '  expect: 200', 'priority: low'].join('\n'));
-  assert.equal(verifyBlockSource(flat), ['verify:', '- url: "https://www.mattpyle.com/"', '  kind: status', '  expect: 200'].join('\n'));
-});
-
-test('a finding with no verify block, or an empty one, gets the issue it always got', () => {
-  const plain = fixIssueBody(SITE, DEFECT_KEY, DEFECT_FINDING, 'Approved.');
-  assert.ok(!plain.includes(FIX_ISSUE_VERIFY_HEADING));
-  assert.equal(verifyBlockSource(DEFECT_FINDING), null);
-  assert.equal(fixIssueBody(SITE, DEFECT_KEY, findingWith('verify: []'), 'Approved.'), plain);
-  assert.equal(fixIssueBody(SITE, DEFECT_KEY, findingWith('verify: [] # unmeasurable'), 'Approved.'), plain);
 });
 
 test('the comment lists each check with its expected and measured value, and says a failure drafts the PR', () => {

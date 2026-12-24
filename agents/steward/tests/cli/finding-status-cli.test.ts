@@ -71,17 +71,14 @@ test('a run parked at its verdict says the gate holds a verdict that is not writ
   });
 });
 
-test('a run whose fix record is still being written says its PR is open, not that it waits for one (STW-689)', async () => {
+test('a run whose fix record is still being written says so beside its open PR (STW-689)', async () => {
   const pr = 'https://github.com/mattpyle/mattpyle.com-website/pull/402';
-  const issue = 'https://github.com/mattpyle/mattpyle.com-website/issues/102';
   await withWorker(async () => {
-    await start('recording-one', { mode: 'open', step: 'fixing', gate: 'done', prUrl: pr, issueUrl: issue, pendingWrite: true });
+    await start('recording-one', { mode: 'open', step: 'fixing', gate: 'done', prUrl: pr, pendingWrite: true });
     const recording = await status('recording-one');
     assert.ok(recording.includes(`  PR: ${pr}  (open; its record is being written)`), recording.join('\n'));
-    assert.ok(!recording.some((l) => l.includes('waiting for the PR') || l.includes('last PR:')), recording.join('\n'));
-    await start('waiting-one', { mode: 'open', step: 'fixing', gate: 'done', prUrl: pr, issueUrl: issue });
+    await start('waiting-one', { mode: 'open', step: 'fixing', gate: 'done', prUrl: pr });
     const waiting = await status('waiting-one');
-    assert.ok(waiting.includes(`  issue: ${issue}  (waiting for the PR)`), waiting.join('\n'));
-    assert.ok(waiting.includes(`  last PR: ${pr}`), waiting.join('\n'));
+    assert.ok(waiting.includes(`  PR: ${pr}`), waiting.join('\n'));
   });
 });

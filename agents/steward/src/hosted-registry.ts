@@ -7,23 +7,17 @@ import {
 } from './activities/agent-audit.js';
 import { checkActionUsage, reportRunHealth } from './activities/health.js';
 import {
-  awaitFixPr,
-  findFixPr,
   awaitFixPrMerge,
   awaitPrPreview,
   awaitProductionDeploy,
   closeConflictingFixPr,
   commentOnFixPr,
   readProductionDeploy,
-  listOpenFindingWorkflows,
-  openFixIssue,
-  closeFixIssue,
   closeFixNotice,
   openFixNotice,
   readFinding,
   readFindingsIndex,
   readFixPr,
-  readSiteAutoFix,
   readFindingSettings,
   holdFixPr,
   settleReview,
@@ -46,7 +40,6 @@ import { watchFinding } from './activities/findings-watch.js';
 import { writeFindingLook } from './activities/findings-look.js';
 import { readConsultantTask, runPublicFastAudit, sendConsultantQuestion } from './activities/public-check.js';
 import { commitFixLogEntry, draftFixLogEntry } from './activities/fix-log.js';
-import { mergeFixLogConfirmation, openFixLogConfirmation, readFixLogConfirmationChecks } from './activities/fix-log-confirm.js';
 import {
   archiveScorecardRun,
   auditLiveUrl,
@@ -108,20 +101,14 @@ export const findingsActivities = {
   readFinding,
   writeFindingVerdict,
   writeFindingReturned,
-  readSiteAutoFix,
   readFindingSettings,
-  openFixIssue,
   openFixNotice,
-  closeFixIssue,
   closeFixNotice,
-  awaitFixPr,
-  findFixPr,
   writeFindingFix,
   awaitFixPrMerge,
   awaitPrPreview,
   awaitProductionDeploy,
   readProductionDeploy,
-  listOpenFindingWorkflows,
   readFixPr,
   readVerifyBlock,
   runFindingChecks,
@@ -140,9 +127,6 @@ export const findingsActivities = {
   writeFindingLook,
   draftFixLogEntry,
   commitFixLogEntry,
-  openFixLogConfirmation,
-  readFixLogConfirmationChecks,
-  mergeFixLogConfirmation,
   fixPublish,
   fixBaseCheck,
   holdFixPr,

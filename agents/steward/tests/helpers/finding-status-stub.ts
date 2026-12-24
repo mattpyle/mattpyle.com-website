@@ -8,7 +8,6 @@ export interface StubInput {
   failure?: string;
   verdict?: { status: string; reason: string; source: string; at: string };
   prUrl?: string;
-  issueUrl?: string;
   pendingWrite?: boolean;
 }
 
@@ -16,7 +15,7 @@ const unserved = wf.proxyActivities<{ writeFindingFix(): Promise<void> }>({ task
 
 export async function findingWorkflow(input: StubInput): Promise<unknown> {
   wf.setHandler(
-    wf.defineQuery<{ site: string; key: string; status: string; step: string; stopAfter: string; verdict: StubInput['verdict'] | null; commitSha: null; prUrl: string | null; issueUrl: string | null }>('state'),
+    wf.defineQuery<{ site: string; key: string; status: string; step: string; stopAfter: string; verdict: StubInput['verdict'] | null; commitSha: null; prUrl: string | null; }>('state'),
     () => ({
       site: 'mattpyle-com',
       key: 'stub',
@@ -26,7 +25,6 @@ export async function findingWorkflow(input: StubInput): Promise<unknown> {
       verdict: input.verdict ?? null,
       commitSha: null,
       prUrl: input.prUrl ?? null,
-      issueUrl: input.issueUrl ?? null,
     }),
   );
   if (input.pendingWrite) void unserved.writeFindingFix().catch(() => undefined);

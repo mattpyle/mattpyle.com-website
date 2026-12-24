@@ -2,11 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   defectFixRefusal,
-  findingHandoffPath,
   findingPages,
-  fixBranch,
   fixRefusal,
-  fixWorkflowId,
   parseFindingBody,
   setFrontmatterFix,
   setIndexStatus,
@@ -15,12 +12,6 @@ import { parseFrontmatter } from '../../src/lib/frontmatter.js';
 import { DEFECT_FINDING, DEFECT_KEY, OPPORTUNITY_FINDING } from '../helpers/finding-fixtures.js';
 
 const data = (text: string) => parseFrontmatter(text).data as Record<string, unknown>;
-
-test('the fixer has its own workflow ID, handoff path and branch prefix', () => {
-  assert.equal(fixWorkflowId('mattpyle-com', 'ux-a--about'), 'fix/mattpyle-com/ux-a--about');
-  assert.equal(findingHandoffPath('mattpyle-com', 'ux-a--about'), 'sites/mattpyle-com/handoffs/ux-a--about.md');
-  assert.equal(fixBranch('ux-a--about'), 'fix/finding-ux-a--about');
-});
 
 test('a defect is read as its line, its evidence, its cause and its measure', () => {
   const parsed = parseFindingBody(DEFECT_FINDING.replace(/\n/g, '\r\n'));

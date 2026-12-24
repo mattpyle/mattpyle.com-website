@@ -1,6 +1,4 @@
-import matter from 'gray-matter';
 import { isAllowed, parseRobots, type ParsedRobots } from './agent-audit/robots.js';
-import { parseFrontmatter } from './frontmatter.js';
 
 export const VERIFY_KINDS = ['status', 'header', 'text', 'markdown', 'selector', 'js'] as const;
 export type VerifyKind = (typeof VERIFY_KINDS)[number];
@@ -35,10 +33,6 @@ export function checkUrls(url: string | string[]): string[] {
   return Array.isArray(url) ? url : [url];
 }
 
-export function urlLabel(url: string | string[]): string {
-  return Array.isArray(url) ? `${url.length} URLs (${url.join(', ')})` : url;
-}
-
 export const DEFAULT_VIEWPORT = '1280x800';
 
 export interface Viewport {
@@ -59,100 +53,6 @@ export function checkOrigins(origin: string, hosts: readonly string[] = []): str
   const own = new URL(origin).origin;
   const others = hosts.map((host) => `https://${host.toLowerCase()}`).filter((other) => other !== own);
   return [own, ...new Set(others)];
-}
-
-export function verifyBlockGuide(origin: string, hosts: readonly string[] = []): string[] {
-  return [
-    `Each check is \`{url, kind, expect}\`. \`url\` is a full URL on ${checkOrigins(origin, hosts).join(', ')} and nowhere else. \`kind\` is one of ${VERIFY_KINDS.map((k) => `\`${k}\``).join(', ')}.`,
-    '',
-    '- `status`: the HTTP status of a GET that follows no redirect. `expect: 200`.',
-    '- `header`: one response header. `expect: {name: link, contains: "text/markdown"}`, or `equals` for the whole value, or `absent: true`.',
-    '- `text`: the response body as served, HTML source included. One of three forms. `expect: {contains: "a literal string"}`. `expect: {count: 0, of: "a literal string"}`, the number of times the string occurs. `expect: {capture: "<link>([^<]*)</link>", equals: "the value"}`, the first group of the first match of a JavaScript regular expression.',
-    '- `markdown`: the same three forms as `text`, on the body a GET with `Accept: text/markdown` returns. It fails when the answer is not markdown.',
-    '- `selector`: the page rendered in a browser. `expect: {selector: "footer nav", count: 1}`, or `{selector: "h1", text: "the trimmed text of the first match"}`, or `{selector: "footer nav", attribute: "aria-label", equals: "Footer"}`.',
-    '- `js`: an expression evaluated in the rendered page. `expect: {expression: "document.title", equals: "the JSON value it returns"}`.',
-    '',
-    `One fact measured across many pages is one check: its \`url\` is a list of up to ${VERIFY_URLS_MAX} full URLs, and it passes when every URL passes. A list applies to \`status\`, \`header\`, \`text\` and \`markdown\`.`,
-    `Every \`selector\` and \`js\` check names the viewport its measurement was taken at, as \`viewport: "390x844"\`; a check without one runs at ${DEFAULT_VIEWPORT}.`,
-    'A `text` or `markdown` check reads a body only from a page that answers 200. For a page whose correct answer is an error status, add `status: 404` (an integer 100 to 599) to the check: it then reads the body of a 404 and fails on any other status.',
-    'Every check passes on production once the fix is live and fails before it.',
-    'Prefer `status`, `header`, `text` and `markdown`. Use `selector` or `js` only when the fact exists in the rendered page alone.',
-    'The retro appearance is the one page state a check may set. Its stylesheet loads on every page and applies when `<html>` carries `data-appearance="retro"`. A check in retro is a `js` check whose expression sets `document.documentElement.dataset.appearance = \'retro\'` before it measures, and fails on an empty match: `expect: {expression: "(() => { document.documentElement.dataset.appearance = \'retro\'; const cells = [...document.querySelectorAll(\'.facts td\')]; return cells.length > 0 && cells.every((cell) => getComputedStyle(cell).paddingLeft === \'8px\'); })()", equals: true}`.',
-    'Quote every string in double quotes. A measure that is a unit test, a judgement, a future event or a state a visitor has to set up cannot be a check, the retro appearance aside: write `verify: []`.',
-  ];
-}
-
-export function verifyCoverageGuide(): string[] {
-  return [
-    "Beside `verify`, write `coverage`: one entry for every surface the finding names. A surface is a URL, an endpoint, a file or a page that the finding's What or its How to measure names. List every one, including those no check can measure.",
-    '',
-    '- `{surface: "/llms.txt", checks: [1, 2]}`: the numbers of the checks that measure it, counting from 1 in the `verify` list.',
-    '- `{surface: "the A2A answer at /a2a", reason: "A2A is a POST; no check kind sends one"}`: why no check can measure it.',
-    '',
-    'An entry has `checks` or `reason`, never both. Every check is named by at least one entry. When `verify` is empty, every entry has a `reason`.',
-  ];
-}
-
-export const COVERAGE_KEY = 'verify_coverage';
-
-export type VerifyCoverageEntry = { surface: string; checks: number[] } | { surface: string; reason: string };
-
-export interface HandoffVerify {
-  present: boolean;
-  raw: unknown;
-  coveragePresent: boolean;
-  coverageRaw: unknown;
-  body: string;
-  data: Record<string, unknown>;
-}
-
-export function readHandoffVerify(markdown: string): HandoffVerify {
-  const parsed = parseFrontmatter(markdown);
-  const data = (parsed.data ?? {}) as Record<string, unknown>;
-  return {
-    present: Object.prototype.hasOwnProperty.call(data, 'verify'),
-    raw: data.verify,
-    coveragePresent: Object.prototype.hasOwnProperty.call(data, COVERAGE_KEY),
-    coverageRaw: data[COVERAGE_KEY],
-    body: parsed.content.replace(/^\s*\n/, ''),
-    data,
-  };
-}
-
-export function withVerifyBlock(markdown: string, checks: VerifyCheck[], coverage?: VerifyCoverageEntry[]): string {
-  const { body, data } = readHandoffVerify(markdown);
-  const { verify: _verify, [COVERAGE_KEY]: _coverage, ...rest } = data;
-  return matter.stringify(`\n${body.replace(/\s+$/, '')}\n`, {
-    ...rest,
-    verify: checks,
-    ...(coverage ? { [COVERAGE_KEY]: coverage } : {}),
-  });
-}
-
-export interface VerifyReply {
-  present: boolean;
-  raw: unknown;
-  coveragePresent: boolean;
-  coverageRaw: unknown;
-}
-
-export function parseVerifyReply(raw: string): VerifyReply {
-  let text = raw.replace(/\r\n/g, '\n').trim();
-  const fenced = /^```(?:ya?ml)?\n([\s\S]*)\n```$/.exec(text);
-  if (fenced) text = fenced[1].trim();
-  text = text.replace(/^---\n/, '').replace(/\n---$/, '');
-  let data: Record<string, unknown>;
-  try {
-    data = (parseFrontmatter(`---\n${text}\n---\n`).data ?? {}) as Record<string, unknown>;
-  } catch {
-    return { present: false, raw: undefined, coveragePresent: false, coverageRaw: undefined };
-  }
-  return {
-    present: Object.prototype.hasOwnProperty.call(data, 'verify'),
-    raw: data.verify,
-    coveragePresent: Object.prototype.hasOwnProperty.call(data, 'coverage'),
-    coverageRaw: data.coverage,
-  };
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -288,81 +188,6 @@ export function validateVerifyBlock(
     });
   });
   return problems.length > 0 ? { checks: [], problems } : { checks, problems };
-}
-
-export const VERIFY_COVERAGE_MAX = 24;
-
-export function validateVerifyCoverage(
-  raw: unknown,
-  checkCount: number,
-): { coverage: VerifyCoverageEntry[]; problems: string[] } {
-  if (raw === undefined || raw === null) return { coverage: [], problems: ['there is no coverage map'] };
-  if (!Array.isArray(raw)) return { coverage: [], problems: ['coverage is not a list'] };
-  if (raw.length === 0) return { coverage: [], problems: ['coverage names no surface'] };
-  const problems: string[] = [];
-  if (raw.length > VERIFY_COVERAGE_MAX) problems.push(`coverage has ${raw.length} entries, over ${VERIFY_COVERAGE_MAX}`);
-
-  const coverage: VerifyCoverageEntry[] = [];
-  const named = new Set<number>();
-  raw.forEach((item, i) => {
-    const at = `coverage entry ${i + 1}`;
-    if (!isRecord(item) || !isText(item.surface)) {
-      problems.push(`${at} has no surface`);
-      return;
-    }
-    const surface = item.surface.trim();
-    const hasChecks = Object.prototype.hasOwnProperty.call(item, 'checks');
-    const hasReason = Object.prototype.hasOwnProperty.call(item, 'reason');
-    if (hasChecks && hasReason) {
-      problems.push(`${at} (${surface}) has both checks and a reason`);
-      return;
-    }
-    if (!hasChecks && !hasReason) {
-      problems.push(`${at} (${surface}) has neither checks nor a reason`);
-      return;
-    }
-    if (!keysAre(item, ['surface', 'checks'], ['surface', 'reason'])) {
-      problems.push(`${at} (${surface}) has a key other than surface, checks and reason`);
-      return;
-    }
-    if (hasReason) {
-      if (isText(item.reason)) coverage.push({ surface, reason: item.reason.trim() });
-      else problems.push(`${at} (${surface}) has a reason that is not a string`);
-      return;
-    }
-    const checks = item.checks;
-    if (!Array.isArray(checks) || checks.length === 0) {
-      problems.push(`${at} (${surface}) has checks that are not a non-empty list`);
-      return;
-    }
-    const absent = checks.filter((n) => !(Number.isInteger(n) && n >= 1 && n <= checkCount));
-    if (absent.length > 0) {
-      problems.push(`${at} (${surface}) names check ${absent.map(String).join(', ')}, which the block does not have`);
-      return;
-    }
-    for (const n of checks) named.add(n);
-    coverage.push({ surface, checks: [...checks] });
-  });
-  const unnamed = Array.from({ length: checkCount }, (_, i) => i + 1).filter((n) => !named.has(n));
-  if (unnamed.length > 0) problems.push(`check ${unnamed.join(', ')} is named by no coverage entry`);
-  return problems.length > 0 ? { coverage: [], problems } : { coverage, problems };
-}
-
-export function validateGeneratedBlock(
-  verify: unknown,
-  coverage: unknown,
-  origin: string,
-): { checks: VerifyCheck[]; coverage: VerifyCoverageEntry[]; problems: string[] } {
-  const block = validateVerifyBlock(verify, origin);
-  const map = validateVerifyCoverage(coverage, Array.isArray(verify) ? verify.length : 0);
-  const problems = [...block.problems, ...map.problems];
-  return problems.length > 0
-    ? { checks: [], coverage: [], problems }
-    : { checks: block.checks, coverage: map.coverage, problems };
-}
-
-export function unmeasuredSurfaces(coverage: VerifyCoverageEntry[]): { surface: string; reason: string }[] {
-  return coverage.filter((entry): entry is { surface: string; reason: string } => 'reason' in entry);
 }
 
 export const VERCEL_BYPASS_HEADER = 'x-vercel-protection-bypass';

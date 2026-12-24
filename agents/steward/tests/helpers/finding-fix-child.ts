@@ -8,7 +8,7 @@ import type { TestWorkflowEnvironment } from '@temporalio/testing';
 import { Worker } from '@temporalio/worker';
 import { QUEUE_FINDINGS, QUEUE_FINDINGS_CHECKS, QUEUE_FIX } from '../../src/config.js';
 import { fixGateRefusal, type FixBaseCheckInput, type FixBaseCheckResult, type FixWorkInput, type FixWorkResult, type WorkOutcome } from '../../src/activities/fix-attempt.js';
-import { runningWorkflowIds, sendSlotRequest, type AwaitFixPrMergeOptions, type CloseConflictingFixPrResult, type RedClose, type CloseFixIssueInput, type CloseFixNoticeInput, type FindingSettings, type OpenFixNoticeInput, type RequestFixSlotInput, type WriteFindingFixInput } from '../../src/activities/findings.js';
+import { runningWorkflowIds, sendSlotRequest, type AwaitFixPrMergeOptions, type CloseConflictingFixPrResult, type RedClose, type CloseFixNoticeInput, type FindingSettings, type OpenFixNoticeInput, type RequestFixSlotInput, type WriteFindingFixInput } from '../../src/activities/findings.js';
 import { parseFindingBody } from '../../src/lib/findings.js';
 import { causePaths } from '../../src/lib/fix-dispatch.js';
 import { parseFrontmatter } from '../../src/lib/frontmatter.js';
@@ -81,7 +81,6 @@ function mocks(scene: Scene) {
   const childInputs: FixBaseCheckInput[] = [];
   const fixWrites: WriteFindingFixInput[] = [];
   const notices: OpenFixNoticeInput[] = [];
-  const closes: CloseFixIssueInput[] = [];
   const noticeCloses: CloseFixNoticeInput[] = [];
   const closeCalls: { prUrl: string; mode: string | undefined; red?: RedClose }[] = [];
   const mergeOptions: (AwaitFixPrMergeOptions | undefined)[] = [];
@@ -205,7 +204,6 @@ function mocks(scene: Scene) {
       await scene.closeNotice?.();
       return { closed: [NOTICE] };
     },
-    closeFixIssue: async (input: CloseFixIssueInput) => (calls.push('closeFixIssue'), closes.push(input), { closed: true, reason: null }),
     commentOnFixPr: async () => (calls.push('commentOnFixPr'), { posted: true }),
   });
 
@@ -249,7 +247,7 @@ function mocks(scene: Scene) {
   };
 
   const count = (name: string) => calls.filter((c) => c === name || c.startsWith(`${name}:`)).length;
-  return { findings, fix, calls, childInputs, fixWrites, notices, closes, noticeCloses, closeCalls, mergeOptions, workInputs, order, count, file };
+  return { findings, fix, calls, childInputs, fixWrites, notices, noticeCloses, closeCalls, mergeOptions, workInputs, order, count, file };
 }
 
 function input(): FindingWorkflowInput {

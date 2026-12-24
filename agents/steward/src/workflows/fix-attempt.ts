@@ -153,18 +153,16 @@ export async function runFixAttempt(input: FixAttemptInput, steps: FixAttemptSte
     return { sha: checked.sha, red: null, known: true };
   };
 
-  let base: FixAttemptBase | null = null;
-  if (wf.patched(FIX_BASE_CHECK_PATCH)) {
-    const checked = await checkBase();
-    if ('outcome' in checked) return checked;
-    base = checked;
-  }
+  wf.deprecatePatch(FIX_BASE_CHECK_PATCH);
+  const firstBase = await checkBase();
+  if ('outcome' in firstBase) return firstBase;
+  let base = firstBase;
 
-  const recutBeforePr = base !== null && wf.patched(FIX_RECUT_BEFORE_PR_PATCH);
+  wf.deprecatePatch(FIX_RECUT_BEFORE_PR_PATCH);
   let recuts = 0;
   let work: FixWorkResult;
   for (;;) {
-    const recutOnOverlap = recutBeforePr && recuts < RECUT_BEFORE_PR_LIMIT;
+    const recutOnOverlap = recuts < RECUT_BEFORE_PR_LIMIT;
     work = await steps.work({
       repo: input.repo,
       site: input.site,

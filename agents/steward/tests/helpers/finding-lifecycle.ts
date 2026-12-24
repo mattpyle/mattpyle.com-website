@@ -21,10 +21,8 @@ import {
 import type {
   AwaitPrPreviewInput,
   AwaitProductionDeployInput,
-  CloseFixIssueInput,
   FindingSettings,
   FixPrOutcome,
-  OpenFixIssueInput,
   OpenFixNoticeInput,
   RequestFixSlotInput,
   PrPreview,
@@ -117,8 +115,6 @@ export function lifecycle(script: Script) {
   const seen: {
     children: FixBaseCheckInput[];
     notices: OpenFixNoticeInput[];
-    closes: CloseFixIssueInput[];
-    issues: OpenFixIssueInput[];
     returned: WriteFindingReturnedInput[];
     deploy: AwaitProductionDeployInput[];
     previews: AwaitPrPreviewInput[];
@@ -131,8 +127,6 @@ export function lifecycle(script: Script) {
   } = {
     children: [],
     notices: [],
-    closes: [],
-    issues: [],
     returned: [],
     deploy: [],
     previews: [],
@@ -187,11 +181,6 @@ export function lifecycle(script: Script) {
       return { repo: SITE_REPO, number: 701, url: `https://github.com/${SITE_REPO}/issues/701`, reused: false };
     },
     closeFixNotice: async () => ({ closed: [] }),
-    closeFixIssue: async (input: CloseFixIssueInput) => {
-      calls.push('closeFixIssue');
-      seen.closes.push(input);
-      return { closed: true, reason: null };
-    },
     writeFindingFix: async (input: WriteFindingFixInput) => {
       calls.push('writeFindingFix');
       seen.fixes.push(input);
