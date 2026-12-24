@@ -80,6 +80,7 @@ function mocks(scene: Scene) {
         return script[Math.min(n - 1, script.length - 1)] ?? null;
       },
     }),
+    closeFixNotice: async () => ({ closed: [] }),
     openFixNotice: async () => (note('openFixNotice'), { repo: SITE_REPO, number: 701, url: `https://github.com/${SITE_REPO}/issues/701`, reused: false }),
     writeFindingReturned: async () => (note('writeFindingReturned'), { findingCommitSha: null, indexCommitSha: null, commitSha: null }),
     writeFindingFix: async () => (note('writeFindingFix'), { findingCommitSha: null, indexCommitSha: null, commitSha: null }),

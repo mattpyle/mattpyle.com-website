@@ -2,6 +2,7 @@ import { test, afterEach, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { ApplicationFailure, CancelledFailure } from '@temporalio/activity';
 import { ActivityCancellationDetails } from '@temporalio/common';
+import { openFixNotice } from '../../src/activities/findings.js';
 import { MockActivityEnvironment } from '@temporalio/testing';
 import { msToNumber as ms } from '@temporalio/common/lib/time';
 import { FIX_WORK_OPTIONS } from '../../src/workflows/fix-attempt.js';
@@ -839,6 +840,27 @@ test('a skipped Steward job on the head takes the result of the last commit that
   const err = await rejects(baseCheck(), BASE_RED, false);
   assert.deepEqual((err.details as BaseRedDetails[])[0], { check: STEWARD_BASE_CHECK_NAME, sha: older, conclusion: 'failure', url: 'https://github.com/run/1' });
   assert.equal(err.message, `${STEWARD_BASE_CHECK_NAME} ended failure on ${older}, the last commit that ran it before ${head}, the head of master.`);
+});
+
+test('a green base check closes the site notice; a red one, and a GitHub that refuses the close, leave it open', async () => {
+  const { fake } = githubWithReads();
+  const [head] = await masterCommits(fake, 1);
+  await openFixNotice({ repo: BASE_INPUT.repo, site: SITE, key: DEFECT_KEY, findingPath: FINDING_PATH, kind: 'fix-base-red', reason: 'red', attemptKey: 'r/1' });
+  fake.checkRuns.set(head, [routed, siteGreen, stewardRed]);
+  await assert.rejects(baseCheck());
+  assert.equal(fake.issues[0].state, 'open');
+
+  fake.checkRuns.set(head, [routed, siteGreen, stewardGreen]);
+  const inner = globalThis.fetch;
+  globalThis.fetch = (async (input: any, init?: RequestInit) =>
+    init?.method === 'PATCH' ? new Response('{"message":"unavailable"}', { status: 503 }) : inner(input, init)) as typeof fetch;
+  assert.deepEqual(await baseCheck(), { kind: 'green', sha: head });
+  assert.equal(fake.issues[0].state, 'open');
+
+  globalThis.fetch = inner;
+  assert.deepEqual(await baseCheck(), { kind: 'green', sha: head });
+  assert.equal(fake.issues[0].state, 'closed');
+  assert.equal(fake.issues[0].comments.length, 1);
 });
 
 test('a skipped Steward job on the head is green when the last commit that ran it passed, and the walk stops there', async () => {

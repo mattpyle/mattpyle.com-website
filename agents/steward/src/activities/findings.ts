@@ -16,7 +16,13 @@ import {
   fixIssueMarker,
   fixIssueTitle,
   fixBaseRedNoticeBody,
+  fixBaseRedClosedComment,
+  fixBaseRedClosedMarker,
   fixBaseRedNoticeMarker,
+  fixNoticeClosedComment,
+  fixNoticeClosedMarker,
+  fixNoticeMarkerPrefix,
+  type FixNoticeCause,
   fixBaseRedNoticeTitle,
   fixIssueClosedComment,
   fixIssueClosedMarker,
@@ -861,25 +867,26 @@ export async function openFixNotice(input: OpenFixNoticeInput): Promise<FixNotic
   return { repo: siteRepo, number: created.number as number, url: created.html_url as string, reused: false };
 }
 
-async function findIssueByMarker(
-  repo: string,
-  marker: string,
-  openOnly = false,
-): Promise<{ number: number; html_url: string } | undefined> {
+interface StewardIssue {
+  number: number;
+  html_url: string;
+}
+
+async function stewardIssues(repo: string, marker: string, state: 'open' | 'all', firstOnly = false): Promise<StewardIssue[]> {
   const creator = encodeURIComponent(await stewardBotLogin());
-  const state = openOnly ? 'open' : 'all';
+  const found: StewardIssue[] = [];
   for (let page = 1; ; page++) {
-    const items = (await gh(`/repos/${repo}/issues?state=${state}&creator=${creator}&per_page=100&page=${page}`)) as {
-      number: number;
-      html_url: string;
+    const items = (await gh(`/repos/${repo}/issues?state=${state}&creator=${creator}&per_page=100&page=${page}`)) as (StewardIssue & {
       body?: string | null;
       pull_request?: unknown;
-    }[];
-    for (const item of items) {
-      if (!item.pull_request && (item.body ?? '').includes(marker)) return item;
-    }
-    if (items.length < 100) return undefined;
+    })[];
+    found.push(...items.filter((item) => !item.pull_request && (item.body ?? '').includes(marker)));
+    if (items.length < 100 || (firstOnly && found.length > 0)) return found;
   }
+}
+
+async function findIssueByMarker(repo: string, marker: string, openOnly = false): Promise<StewardIssue | undefined> {
+  return (await stewardIssues(repo, marker, openOnly ? 'open' : 'all', true))[0];
 }
 
 export interface CloseFixIssueInput {
@@ -917,29 +924,95 @@ export async function closeFixIssue(input: CloseFixIssueInput): Promise<CloseFix
   if (!(issue.body ?? '').includes(fixIssueMarker(input.site, input.key))) return skip("the issue is not this finding's fix issue");
 
   const marker = fixIssueClosedMarker(input.site, input.key);
+  await commentOnceAndClose(parsed.repo, parsed.number, { marker, body: fixIssueClosedComment(input.site, input.key), reason: 'not_planned' });
+  log.info({ activity: 'closeFixIssue', key: input.key, issue: input.issueUrl }, 'fix issue closed');
+  return { closed: true, reason: null };
+}
+
+interface IssueClose {
+  marker: string;
+  body: string;
+  reason: 'completed' | 'not_planned';
+  inTime?: () => boolean;
+}
+
+async function commentOnceAndClose(repo: string, number: number, close: IssueClose): Promise<boolean> {
+  const inTime = close.inTime ?? (() => true);
   let commented = false;
   for (let page = 1; ; page++) {
-    const comments = (await gh(`/repos/${parsed.repo}/issues/${parsed.number}/comments?per_page=100&page=${page}`)) as {
-      body?: string | null;
-    }[];
-    if (comments.some((c) => (c.body ?? '').includes(marker))) {
+    const comments = (await gh(`/repos/${repo}/issues/${number}/comments?per_page=100&page=${page}`)) as { body?: string | null }[];
+    if (comments.some((c) => (c.body ?? '').includes(close.marker))) {
       commented = true;
       break;
     }
     if (comments.length < 100) break;
   }
+  if (!inTime()) return false;
   if (!commented) {
-    await gh(`/repos/${parsed.repo}/issues/${parsed.number}/comments`, {
-      method: 'POST',
-      body: JSON.stringify({ body: fixIssueClosedComment(input.site, input.key) }),
-    });
+    await gh(`/repos/${repo}/issues/${number}/comments`, { method: 'POST', body: JSON.stringify({ body: close.body }) });
   }
-  await gh(`/repos/${parsed.repo}/issues/${parsed.number}`, {
-    method: 'PATCH',
-    body: JSON.stringify({ state: 'closed', state_reason: 'not_planned' }),
+  if (!inTime()) return false;
+  await gh(`/repos/${repo}/issues/${number}`, { method: 'PATCH', body: JSON.stringify({ state: 'closed', state_reason: close.reason }) });
+  return true;
+}
+
+export interface CloseFixNoticeInput {
+  site: string;
+  key: string;
+  cause: FixNoticeCause;
+}
+
+export async function closeFixNotice(input: CloseFixNoticeInput): Promise<{ closed: string[] }> {
+  const siteRepo = siteRepository(input.site);
+  if (!siteRepo) {
+    throw ApplicationFailure.nonRetryable(`Steward knows no site repository for ${input.site}.`, 'UnknownSite');
+  }
+  const closed: string[] = [];
+  for (const issue of await stewardIssues(siteRepo, fixNoticeMarkerPrefix(input.site, input.key), 'open')) {
+    await commentOnceAndClose(siteRepo, issue.number, {
+      marker: fixNoticeClosedMarker(input.site, input.key),
+      body: fixNoticeClosedComment(input.site, input.key, input.cause),
+      reason: 'completed',
+    });
+    closed.push(issue.html_url);
+  }
+  log.info({ activity: 'closeFixNotice', key: input.key, cause: input.cause, closed }, 'fix notices closed');
+  return { closed };
+}
+
+export const BASE_NOTICE_CLOSE = { boundMs: 15_000 };
+
+export async function closeBaseRedNotice(site: string, sha: string): Promise<void> {
+  const siteRepo = siteRepository(site);
+  if (!siteRepo) return;
+  let late = false;
+  const inTime = () => !late;
+  const close = async (): Promise<void> => {
+    for (const issue of await stewardIssues(siteRepo, fixBaseRedNoticeMarker(site), 'open')) {
+      if (!inTime()) return;
+      const done = await commentOnceAndClose(siteRepo, issue.number, {
+        marker: fixBaseRedClosedMarker(site),
+        body: fixBaseRedClosedComment(site, sha),
+        reason: 'completed',
+        inTime,
+      });
+      if (done) log.info({ activity: 'fixBaseCheck', site, issue: issue.html_url }, 'base-red notice closed');
+    }
+  };
+  let timer: NodeJS.Timeout | undefined;
+  const bound = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      late = true;
+      reject(new Error(`the close took over ${BASE_NOTICE_CLOSE.boundMs / 1000} s`));
+    }, BASE_NOTICE_CLOSE.boundMs);
   });
-  log.info({ activity: 'closeFixIssue', key: input.key, issue: input.issueUrl }, 'fix issue closed');
-  return { closed: true, reason: null };
+  try {
+    await Promise.race([close(), bound]);
+  } catch (err) {
+    log.warn({ activity: 'fixBaseCheck', site, err: String(err) }, 'the base-red notice was not closed; the base check goes on');
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 export interface AwaitFixPrInput {

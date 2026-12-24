@@ -142,11 +142,12 @@ test('only findingWorkflow schedules the notice and the issue close, through pro
   const files = await fs.readdir(path.join(SRC, 'workflows'));
   for (const file of files.filter((name) => name.endsWith('.ts') && name !== 'finding.ts')) {
     const text = await fs.readFile(path.join(SRC, 'workflows', file), 'utf8');
-    assert.doesNotMatch(text, /openFixNotice|closeFixIssue/, file);
+    assert.doesNotMatch(text, /openFixNotice|closeFixIssue|closeFixNotice/, file);
   }
   const finding = await fs.readFile(path.join(SRC, 'workflows', 'finding.ts'), 'utf8');
   assert.match(finding, /Pick<typeof findingsActivities, 'openFixNotice'>/);
   assert.match(finding, /Pick<typeof findingsActivities, 'closeFixIssue'>/);
+  assert.match(finding, /Pick<typeof findingsActivities, 'closeFixNotice'>/);
   const index = await fs.readFile(path.join(SRC, 'activities', 'index.ts'), 'utf8');
-  assert.doesNotMatch(index, /openFixNotice|closeFixIssue/);
+  assert.doesNotMatch(index, /openFixNotice|closeFixIssue|closeFixNotice/);
 });

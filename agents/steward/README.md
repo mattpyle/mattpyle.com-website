@@ -233,6 +233,13 @@ that's the property being dogfooded here, on a low-stakes, real target.
   `fix-agent-failed`, `fix-publish-refused`, `fix-failed`, `fix-cancelled`, `fix-base-red`, `fix-recut-cap`). `openFixNotice`
   (on `steward-findings`) opens one GitHub issue on the site's repository for each attempt that parked, found
   again on a retry by its own marker; for `fix-base-red` it opens one for the site, however many findings wait.
+  `closeFixNotice` closes the finding's open notices as `completed`, with one comment that says why, when the run
+  leaves the park: a new attempt was asked for, the finding was rejected or decided in its file, or the run was
+  cancelled. It finds them by the finding's marker, so it also takes one that an earlier close left open. A run
+  that ends sets its step to `done` first, so it refuses a request that it could not act on. The close has 2 minutes, retries
+  included, and a failure never holds the run up: `steward finding status` prints the result on a `park notice:`
+  line. A terminated run closes nothing. The site's notice is closed by the next `fixBaseCheck` that finds `master` green,
+  within 15 seconds and without failing the check; each finding parked for it still needs its own `steward finding fix`.
   The notice holds the finding's key and title, the kind and one line of reason, a link to the finding file
   and the verbs that move the run. It breaks every `@handle`, so it cannot start the Action. A fix record that
   cannot be written parks the run at stage `record`, where `steward finding resume` writes it again.

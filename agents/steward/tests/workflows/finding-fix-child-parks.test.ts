@@ -144,7 +144,7 @@ test('the fix park closes the run when the daily read finds the file decided', a
   });
   const result = out as FindingWorkflowResult;
   assert.equal(result.outcome, 'closed');
-  assert.match(result.note ?? '', /Closed at its fix park: the finding file says resolved\. Its notice .*issues\/701/);
+  assert.match(result.note ?? '', /Closed at its fix park: the finding file says resolved\. Its notice .*issues\/701 is closed\./);
 });
 
 for (const how of ['the daily close', 'a rejection'] as const) {
@@ -249,6 +249,162 @@ test('a cancel of the run cancels the child after Work cleans up', { timeout: 12
     const childCancelled = types.indexOf(E.EVENT_TYPE_CHILD_WORKFLOW_EXECUTION_CANCELED);
     assert.ok(childCancelled >= 0, 'the child ended cancelled');
     assert.ok(childCancelled < types.indexOf(E.EVENT_TYPE_WORKFLOW_EXECUTION_CANCELED), 'the run waited for it');
+  } finally {
+    await local.teardown();
+  }
+});
+
+const REJECT = { status: 'rejected' as const, reason: 'Not worth a fix.', source: 'cli' as const, at: '2026-12-05T11:00:00.000Z' };
+
+const refused = async (asked: Promise<unknown>): Promise<string> =>
+  await asked.then(
+    () => assert.fail('the request was accepted'),
+    (err: Error) => String((err.cause as Error | undefined)?.message ?? err.message),
+  );
+
+test('a new attempt closes the notice before its child starts, and a second park has a notice of its own', async () => {
+  const { m, out } = await run({ steps: ['checks-failed', 'no-change'] }, async (_m, handle) => {
+    await until(handle, noticed, 'the first fix park');
+    await handle.executeUpdate(requestFixUpdate, { args: [ASK] });
+    const s = await until(handle, (x) => noticed(x) && x.fixAttempts === 2, 'the second fix park');
+    await handle.terminate('test over');
+    return s;
+  });
+  assert.deepEqual(m.noticeCloses.map((c) => c.cause), ['new-attempt']);
+  const order = m.calls.filter((c) => /^(openFixNotice|closeFixNotice|fixBaseCheck)/.test(c));
+  assert.deepEqual(order, ['fixBaseCheck:1', 'openFixNotice', 'closeFixNotice:new-attempt', 'fixBaseCheck:2', 'openFixNotice']);
+  assert.match(out.noticeClose ?? '', /issues\/701 closed \(new-attempt\)/);
+});
+
+test('while a new attempt closes the notice, a second fix, a resume and a rejection are refused', async () => {
+  const hold = gate();
+  const { out } = await run({ steps: ['no-change', 'branch'], closeNotice: hold.pass }, async (_m, handle) => {
+    await until(handle, noticed, 'the fix park');
+    await handle.executeUpdate(requestFixUpdate, { args: [ASK] });
+    await hold.reached;
+    const answers = [
+      await refused(handle.executeUpdate(requestFixUpdate, { args: [ASK] })),
+      await refused(handle.executeUpdate(resumeUpdate, { args: [ASK] })),
+      await refused(handle.executeUpdate(verdictUpdate, { args: [REJECT] })),
+    ];
+    hold.open();
+    const s = await until(handle, (x) => x.step === 'waiting-merge', 'the second attempt');
+    await handle.terminate('test over');
+    return { answers, s };
+  });
+  assert.match(out.answers[0]!, /A fix is already asked for/);
+  assert.match(out.answers[2]!, /A new fix attempt is already asked for/);
+  assert.equal(out.s.fixAttempts, 2);
+});
+
+const runEndings = [
+  { how: 'decided', status: 'COMPLETED', reject: /A verdict is already recorded: approved/ },
+  { how: 'cancelled', status: 'CANCELLED', reject: /A verdict is already recorded: approved/ },
+  { how: 'rejected', status: 'COMPLETED', reject: null },
+] as const;
+
+for (const { how, status, reject } of runEndings) {
+  test(`${how}: the run is done before it closes the notice, so no request is accepted and lost`, async () => {
+    const hold = gate();
+    const scene: Scene = { steps: ['no-change'], closeNotice: hold.pass };
+    const { m, out } = await run(scene, async (_m, handle) => {
+      await until(handle, noticed, 'the fix park');
+      if (how === 'rejected') await handle.executeUpdate(verdictUpdate, { args: [REJECT] });
+      if (how === 'cancelled') await handle.cancel();
+      if (how === 'decided') {
+        scene.now = settings({ autoFix: true, status: 'resolved' });
+        await untilDailyTimers(handle);
+        await env.sleep('86402 seconds');
+      }
+      await hold.reached;
+      const step = (await handle.query(findingStateQuery)).step;
+      const fix = await refused(handle.executeUpdate(requestFixUpdate, { args: [ASK] }));
+      const resumed = await refused(handle.executeUpdate(resumeUpdate, { args: [ASK] }));
+      const rejecting = handle.executeUpdate(verdictUpdate, { args: [REJECT] });
+      const rejected = reject ? await refused(rejecting) : (await rejecting).first;
+      hold.open();
+      await handle.result().catch(() => undefined);
+      return { step, fix, resumed, rejected, status: (await handle.describe()).status.name };
+    });
+    assert.equal(out.step, 'done');
+    assert.match(out.fix, how === 'rejected' ? /The verdict is rejected/ : /The run has ended\./);
+    assert.match(out.resumed, /not parked/);
+    if (reject) assert.match(String(out.rejected), reject);
+    else assert.equal(out.rejected, false, 'a repeat of the rejection is answered, not lost');
+    assert.equal(out.status, status);
+    assert.deepEqual(m.noticeCloses.map((c) => c.cause), [how]);
+  });
+}
+
+for (const how of ['new-attempt', 'rejected', 'decided', 'cancelled'] as const) {
+  test(`a GitHub that keeps refusing the close never holds the run up: ${how}`, async () => {
+    const scene: Scene = { steps: ['no-change', 'branch'], closeNotice: async () => { throw new Error('GitHub 503'); } };
+    const { out } = await run(scene, async (_m, handle) => {
+      await until(handle, noticed, 'the fix park');
+      const ended = env.client.workflow.getHandle<typeof findingWorkflow>(handle.workflowId);
+      if (how === 'new-attempt') {
+        await handle.executeUpdate(requestFixUpdate, { args: [ASK] });
+        await env.sleep('3 minutes');
+        const s = await until(handle, (x) => x.step === 'waiting-merge', 'the second attempt');
+        await handle.terminate('test over');
+        return { s, note: null, history: null };
+      }
+      if (how === 'rejected') await handle.executeUpdate(verdictUpdate, { args: [REJECT] });
+      if (how === 'cancelled') await handle.cancel();
+      if (how === 'decided') scene.now = settings({ autoFix: true, status: 'resolved' });
+      const note = await ended.result().then((r) => r.note ?? null, () => null);
+      return { s: await handle.query(findingStateQuery), note, history: await handle.fetchHistory() };
+    });
+    assert.match(out.s.noticeClose ?? '', /^not closed \(.*GitHub 503/);
+    if (how === 'decided') assert.match(out.note ?? '', /issues\/701 could not be closed\./);
+    if (out.history) {
+      const events = out.history.events ?? [];
+      const at = (e: (typeof events)[number]) => Number(e.eventTime!.seconds);
+      const close = events.find((e) => e.activityTaskScheduledEventAttributes?.activityType?.name === 'closeFixNotice')!;
+      assert.ok(at(events.at(-1)!) - at(close) <= 125, `the close took ${at(events.at(-1)!) - at(close)} s of workflow time`);
+    }
+  });
+}
+
+test('a cancel while the notice is being opened waits for it, then closes it', { timeout: 120_000 }, async () => {
+  const hold = gate();
+  const local = await createLocalEnv();
+  try {
+    const { m, out } = await run({ steps: ['no-change'], holdNotice: hold }, async (mm, handle) => {
+      await hold.reached;
+      await handle.cancel();
+      await cancelRequested(handle, 'openFixNotice');
+      assert.equal(mm.noticeCloses.length, 0, 'the close waits for the notice');
+      hold.open();
+      await handle.result().catch(() => undefined);
+      return (await handle.describe()).status.name;
+    }, { local });
+    assert.equal(out, 'CANCELLED');
+    assert.deepEqual(m.noticeCloses.map((c) => c.cause), ['cancelled']);
+  } finally {
+    await local.teardown();
+  }
+});
+
+test('a cancel during the retry delay of the notice ends the wait at once', { timeout: 120_000 }, async () => {
+  const local = await createLocalEnv();
+  try {
+    const { m, out } = await run({ steps: ['no-change'], noticeRetryIn: '1 hour' }, async (_m, handle) => {
+      const deadline = Date.now() + 60_000;
+      for (;;) {
+        const pending = (await handle.describe()).raw.pendingActivities ?? [];
+        if (pending.some((a) => a.activityType?.name === 'openFixNotice' && a.lastFailure && a.attempt === 2)) break;
+        if (Date.now() > deadline) assert.fail('the notice never waited for its retry');
+        await new Promise((r) => setTimeout(r, 50));
+      }
+      const asked = Date.now();
+      await handle.cancel();
+      await handle.result().catch(() => undefined);
+      return { ms: Date.now() - asked, status: (await handle.describe()).status.name };
+    }, { local });
+    assert.equal(out.status, 'CANCELLED');
+    assert.ok(out.ms < 20_000, `${out.ms} ms`);
+    assert.deepEqual(m.noticeCloses.map((c) => c.cause), ['cancelled']);
   } finally {
     await local.teardown();
   }

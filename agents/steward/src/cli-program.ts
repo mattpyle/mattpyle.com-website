@@ -1844,6 +1844,7 @@ finding
         for (const line of work) console.log(`${at}  ${line}`);
       }
       if (state.issueClose) console.log(`${at}old fix issue: ${state.issueClose}`);
+      if (state.noticeClose) console.log(`${at}park notice: ${state.noticeClose}`);
       if (state.waitNote) console.log(`${at}waiting past its bound: ${state.waitNote}`);
       if (state.verifyWorkflowId && (state.step === 'verifying' || state.step === 'parked')) {
         console.log(`${at}verify: ${state.verifyWorkflowId}`);

@@ -11,6 +11,7 @@
   "finding-fix-log-confirm-merged-pre.bin": "finding/mattpyle-com/synthetic-mp-950",
   "finding-fix-log-confirm-polling-pre.bin": "finding/mattpyle-com/synthetic-mp-950",
   "finding-fix-log-confirm-second-verify-pre.bin": "finding/mattpyle-com/synthetic-mp-950",
+  "finding-fix-park-close-crossing.bin": "finding/mattpyle-com/finding-fix-park-close-crossing",
   "finding-fix-park-request-fix.bin": "finding/mattpyle-com/fixture-fix-park--page",
   "finding-fix-wait-no-issue-pre.bin": "finding/mattpyle-com/fixture-fix-wait-no-issue--page",
   "finding-merge-rewait.bin": "finding/mattpyle-com/lifecycle-merge-timeout",

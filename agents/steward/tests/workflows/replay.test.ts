@@ -297,6 +297,7 @@ const fixChildFixtures = [
   { file: 'finding-crossing-attempt.bin', what: 'an Action attempt then a fix child in one run' },
   { file: 'finding-child-attempt-preview.bin', what: 'a fix child attempt through the preview test' },
   { file: 'finding-fix-park-request-fix.bin', what: 'a fix park and its request-fix' },
+  { file: 'finding-fix-park-close-crossing.bin', what: 'a fix park from before the notice close, left after it: the marker answers true and the notice closes' },
   { file: 'finding-request-fix-waiting-fix-pre.bin', what: 'a request-fix taken at waiting-fix on a first attempt, from before the early wait' },
   { file: 'finding-request-fix-early.bin', what: 'a request-fix accepted during the verdict write that waits to waiting-fix and starts the child' },
 ];

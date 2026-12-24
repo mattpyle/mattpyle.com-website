@@ -56,6 +56,7 @@ function activities(over: Record<string, unknown> = {}): Record<string, unknown>
     writeFindingVerdictMeasure: async () => ({ commitSha: null }),
     requestFixSlot: async () => ({ paths: [], dispatched: false }),
     ...fixChildActivities({ prFor: () => PR }),
+    closeFixNotice: async () => ({ closed: [] }),
     openFixNotice: async () => ({ repo: SITE_REPO, number: 701, url: `https://github.com/${SITE_REPO}/issues/701`, reused: false }),
     writeFindingFix: async () => commit,
     commentOnFixPr: async () => ({ posted: true }),
