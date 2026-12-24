@@ -270,6 +270,25 @@ test('each command the agent ran is logged as it happens and listed in the resul
   for (const held of [result, beats, commandLogs]) assert.doesNotMatch(JSON.stringify(held), /stand-in/);
 });
 
+test('a command running when the agent is interrupted is listed as not finished, whatever the agent answers for it', async () => {
+  github();
+  const { deps: d } = deps();
+  const inner = d.claude.bind(d);
+  d.claude = async (options) => {
+    const ended = await inner(options);
+    const line = (type: string, block: object) => options.onLine?.(JSON.stringify({ type, message: { content: [block] } }));
+    line('assistant', { type: 'tool_use', id: 'cut', name: 'Bash', input: { command: 'npm run build' } });
+    await options.interrupt?.send();
+    line('user', { type: 'tool_result', tool_use_id: 'cut', is_error: true, content: 'rejected' });
+    return { ...ended, exitCode: -1, timedOut: true };
+  };
+  const result = await mock().env.run(() => work(INPUT, d));
+  const cut = result.commands?.first.at(-1);
+  assert.equal(cut?.command, 'npm run build');
+  assert.equal(cut?.note, 'did not finish');
+  assert.equal(cut?.exitCode, null);
+});
+
 function outcomeOf<K extends WorkOutcome['kind']>(result: FixWorkResult, kind: K): Extract<WorkOutcome, { kind: K }> {
   assert.equal(result.outcome.kind, kind, JSON.stringify(result.outcome));
   return result.outcome as Extract<WorkOutcome, { kind: K }>;

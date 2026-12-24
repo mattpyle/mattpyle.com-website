@@ -598,7 +598,7 @@ export async function work(input: FixWorkInput, deps: FixWorkDeps): Promise<FixW
       timeoutMs: PART_BOUNDS_MS.agent,
       stallMs: AGENT_STALL_MS,
       onKill: () => stopFixerProcesses(deps.fixer),
-      interrupt: fixerInterrupt(deps.fixer),
+      interrupt: fixerInterrupt(deps.fixer, () => commands.stop()),
       onLine: (line) => commands.line(line),
       redact: (text) => redactFixSecrets(text, deps.env),
       onActivity: (activity) => {
@@ -732,8 +732,11 @@ export async function stopFixerProcesses(fixer: FixWorkDeps['fixer']): Promise<v
   await fixer('node', ['-e', KILL_ALL_SCRIPT], { signal: new AbortController().signal, timeoutMs: KILL_ALL_TIMEOUT_MS });
 }
 
-export function fixerInterrupt(fixer: FixWorkDeps['fixer']): NonNullable<ClaudeRunOptions['interrupt']> {
-  const send = () => fixer('node', ['-e', INTERRUPT_ALL_SCRIPT], { signal: new AbortController().signal, timeoutMs: KILL_ALL_TIMEOUT_MS });
+export function fixerInterrupt(fixer: FixWorkDeps['fixer'], stopping?: () => void): NonNullable<ClaudeRunOptions['interrupt']> {
+  const send = () => {
+    stopping?.();
+    return fixer('node', ['-e', INTERRUPT_ALL_SCRIPT], { signal: new AbortController().signal, timeoutMs: KILL_ALL_TIMEOUT_MS });
+  };
   return { send, graceMs: INTERRUPT_GRACE_MS };
 }
 

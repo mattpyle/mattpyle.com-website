@@ -3,15 +3,14 @@ import fs from 'node:fs';
 import { createServer, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { fixerInterrupt, runAsFixer, stopFixerProcesses, INTERRUPT_GRACE_MS } from '../src/activities/fix-attempt.js';
+import { fixerInterrupt, runAsFixer, stopFixerProcesses, AGENT_STALL_MS, INTERRUPT_GRACE_MS } from '../src/activities/fix-attempt.js';
 import { FIX_MODEL } from '../src/config.js';
 import { CommandWatcher, commandListLines } from '../src/lib/agent-commands.js';
 import { runClaude } from '../src/lib/claude-runner.js';
 import { AGENT_SHELL_ENV, FIX_KEY_ENV, FIXER_USER, fixAttemptSystemPrompt, fixerArgv, fixerSudoEnv } from '../src/lib/fix-attempt.js';
 import { claudeArgs } from '../src/lib/fixer.js';
 
-const STALL_MS = 45_000;
-const TIMEOUT_MS = 180_000;
+const TIMEOUT_MS = 45_000;
 
 const stayBusy = (ms: number) => `node -e "setTimeout(() => {}, ${ms})"`;
 const ASKED = [{ command: stayBusy(60_000), timeout: 2_000 }, { command: stayBusy(600_000) }];
@@ -75,7 +74,7 @@ const vars = {
   CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1',
 };
 const commands = new CommandWatcher();
-const interrupt = fixerInterrupt(runAsFixer);
+const interrupt = fixerInterrupt(runAsFixer, () => commands.stop());
 let interruptedAt: number | null = null;
 const run = await runClaude({
   command: 'sudo',
@@ -84,7 +83,7 @@ const run = await runClaude({
   env: fixerSudoEnv({ [FIX_KEY_ENV]: ['stand', 'in', 'key', 'for', 'a', 'local', 'fake'].join('-') }, { key: true }),
   signal: new AbortController().signal,
   timeoutMs: TIMEOUT_MS,
-  stallMs: STALL_MS,
+  stallMs: AGENT_STALL_MS,
   onKill: () => stopFixerProcesses(runAsFixer),
   interrupt: {
     graceMs: interrupt.graceMs,
@@ -111,11 +110,12 @@ say(`exit ${run.exitCode}, stalled ${run.stalled}, timedOut ${run.timedOut}, cos
 if (run.stderrTail) say(`stderr: ${run.stderrTail}`);
 
 const checks: Array<[string, boolean]> = [
-  ['the silence limit stopped the agent and sent the interrupt', run.stalled && interruptedAt !== null],
+  ['the time limit stopped the agent and sent the interrupt', run.timedOut && interruptedAt !== null],
   [`a result event arrived inside the ${INTERRUPT_GRACE_MS / 1000} s grace`, run.state.isError !== null && afterInterruptMs !== null && afterInterruptMs < INTERRUPT_GRACE_MS],
   ['the result carried a cost', (run.state.costUsd ?? 0) > 0],
   ['the stream named an Opus model and the Claude Code version', /opus/.test(run.state.model ?? '') && run.state.claudeCodeVersion !== null],
   ['the command past its own limit is recorded as timed out', list.first[0]?.note === 'timed out'],
+  ['the command the interrupt cut off is recorded as not finished', list.first[1]?.note === 'did not finish'],
   ['no fixer process was left', left.length === 0],
 ];
 for (const [name, ok] of checks) say(`${ok ? 'PASS' : 'FAIL'} ${name}`);
