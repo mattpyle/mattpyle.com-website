@@ -1,7 +1,6 @@
 import * as wf from '@temporalio/workflow';
-import type * as activities from '../activities/index.js';
-import type * as findingsActivities from '../activities/findings.js';
-import type { AwaitFixPrMergeOptions, FindingSettings, FixIssue, FixPrOutcome, ProductionDeploy } from '../activities/findings.js';
+import type { checksActivities, findingsActivities, fixActivities, watchActivities } from '../hosted-registry.js';
+import type { AwaitFixPrMergeOptions, FindingSettings, FixIssue, FixPrOutcome, ProductionDeploy, ReportPreviewChecksInput } from '../activities/findings.js';
 import type { WatchFindingResult } from '../activities/findings-watch.js';
 import {
   NO_PREVIEW_NOTE,
@@ -47,7 +46,6 @@ import {
   type VerifyOutcome,
 } from '../lib/findings.js';
 import { dispatchWorkflowId } from '../lib/fix-dispatch.js';
-import type { fixReview as fixReviewActivity } from '../activities/fix-review.js';
 import { FIX_REVIEW_LIMIT, FIX_REVIEW_WORKFLOW_OPTIONS } from '../lib/fix-review.js';
 import { isArgusRunId, type LookResolvedBy } from '../lib/finding-look.js';
 import { SLOW_INTERVAL, slowPhaseFor } from '../lib/retry-phases.js';
@@ -318,7 +316,7 @@ const DURABLE_BOUND = '7 days';
 
 const writing = wf.proxyActivities<
   Pick<
-    typeof activities,
+    typeof findingsActivities,
     | 'writeFindingVerdict'
     | 'writeFindingReturned'
     | 'writeFindingFix'
@@ -336,7 +334,7 @@ const writing = wf.proxyActivities<
   retry: { ...DURABLE_RETRY, nonRetryableErrorTypes: WRITE_PERMANENT },
 });
 
-const commenting = wf.proxyActivities<Pick<typeof activities, 'commentOnFixPr'>>({
+const commenting = wf.proxyActivities<Pick<typeof findingsActivities, 'commentOnFixPr'>>({
   taskQueue: QUEUE_FINDINGS,
   startToCloseTimeout: '1 minute',
   retry: {
@@ -367,11 +365,11 @@ const closingIssue = wf.proxyActivities<Pick<typeof findingsActivities, 'closeFi
   ...BOUNDED,
   retry: { ...BOUNDED.retry, nonRetryableErrorTypes: WRITE_PERMANENT },
 });
-const parkReading = wf.proxyActivities<Pick<typeof activities, 'readFindingSettings'>>({
+const parkReading = wf.proxyActivities<Pick<typeof findingsActivities, 'readFindingSettings'>>({
   ...BOUNDED,
   retry: { ...BOUNDED.retry, nonRetryableErrorTypes: GITHUB_PERMANENT_FOR_WAITS },
 });
-const slowFixWriting = wf.proxyActivities<Pick<typeof activities, 'writeFindingFix'>>({
+const slowFixWriting = wf.proxyActivities<Pick<typeof findingsActivities, 'writeFindingFix'>>({
   taskQueue: QUEUE_FINDINGS,
   startToCloseTimeout: '1 minute',
   retry: {
@@ -382,30 +380,30 @@ const slowFixWriting = wf.proxyActivities<Pick<typeof activities, 'writeFindingF
 });
 
 const FIX_LOG_PERMANENT = [...GITHUB_PERMANENT, 'ModelKeyMissing', 'ModelRequestRefused', 'FixLogEntryInvalid', 'FixLogEntryWithheld', 'FindingNotInLog', 'FindingMissing', 'FindingMalformed', 'FixLogBriefMissing'];
-const drafting = wf.proxyActivities<Pick<typeof activities, 'draftFixLogEntry'>>({
+const drafting = wf.proxyActivities<Pick<typeof findingsActivities, 'draftFixLogEntry'>>({
   taskQueue: QUEUE_FINDINGS,
   startToCloseTimeout: '5 minutes',
   scheduleToCloseTimeout: '15 minutes',
   heartbeatTimeout: '2 minutes',
   retry: { maximumAttempts: 3, initialInterval: '10 seconds', backoffCoefficient: 2, nonRetryableErrorTypes: FIX_LOG_PERMANENT },
 });
-const committingEntry = wf.proxyActivities<Pick<typeof activities, 'commitFixLogEntry'>>({
+const committingEntry = wf.proxyActivities<Pick<typeof findingsActivities, 'commitFixLogEntry'>>({
   taskQueue: QUEUE_FINDINGS,
   startToCloseTimeout: '1 minute',
   retry: { maximumAttempts: 3, initialInterval: '5 seconds', backoffCoefficient: 2, nonRetryableErrorTypes: [...GITHUB_PERMANENT, 'FindingMalformed'] },
 });
 
-const confirmingEntry = wf.proxyActivities<Pick<typeof activities, 'openFixLogConfirmation'>>({
+const confirmingEntry = wf.proxyActivities<Pick<typeof findingsActivities, 'openFixLogConfirmation'>>({
   taskQueue: QUEUE_FINDINGS,
   startToCloseTimeout: '2 minutes',
   retry: { maximumAttempts: 3, initialInterval: '10 seconds', backoffCoefficient: 2, nonRetryableErrorTypes: [...GITHUB_PERMANENT, 'FindingMissing', 'FindingMalformed', 'FixLogEntryInvalid'] },
 });
-const checkingConfirmation = wf.proxyActivities<Pick<typeof activities, 'readFixLogConfirmationChecks'>>({
+const checkingConfirmation = wf.proxyActivities<Pick<typeof findingsActivities, 'readFixLogConfirmationChecks'>>({
   taskQueue: QUEUE_FINDINGS,
   startToCloseTimeout: '1 minute',
   retry: { maximumAttempts: 3, initialInterval: '10 seconds', backoffCoefficient: 2, nonRetryableErrorTypes: GITHUB_PERMANENT },
 });
-const mergingConfirmation = wf.proxyActivities<Pick<typeof activities, 'mergeFixLogConfirmation'>>({
+const mergingConfirmation = wf.proxyActivities<Pick<typeof findingsActivities, 'mergeFixLogConfirmation'>>({
   taskQueue: QUEUE_FINDINGS,
   startToCloseTimeout: '2 minutes',
   retry: { maximumAttempts: 3, initialInterval: '10 seconds', backoffCoefficient: 2, nonRetryableErrorTypes: GITHUB_PERMANENT },
@@ -413,7 +411,7 @@ const mergingConfirmation = wf.proxyActivities<Pick<typeof activities, 'mergeFix
 export const FIX_LOG_CONFIRM_BOUND_MS = 30 * 60_000;
 const FIX_LOG_CONFIRM_POLL_MS = 60_000;
 
-const awaitingPr = wf.proxyActivities<Pick<typeof activities, 'awaitFixPr'>>({
+const awaitingPr = wf.proxyActivities<Pick<typeof findingsActivities, 'awaitFixPr'>>({
   taskQueue: QUEUE_FINDINGS,
   startToCloseTimeout: '1 minute',
   scheduleToCloseTimeout: '60 minutes',
@@ -424,7 +422,7 @@ const awaitingPr = wf.proxyActivities<Pick<typeof activities, 'awaitFixPr'>>({
   },
 });
 
-const looking = wf.proxyActivities<Pick<typeof activities, 'findFixPr'>>({
+const looking = wf.proxyActivities<Pick<typeof findingsActivities, 'findFixPr'>>({
   taskQueue: QUEUE_FINDINGS,
   startToCloseTimeout: '1 minute',
   scheduleToCloseTimeout: DURABLE_BOUND,
@@ -433,20 +431,20 @@ const looking = wf.proxyActivities<Pick<typeof activities, 'findFixPr'>>({
 
 const CHECKS_READ_PERMANENT = [...GITHUB_PERMANENT, 'FindingMissing', 'FindingMalformed', 'VerifyBlockInvalid'];
 
-const readingChecks = wf.proxyActivities<Pick<typeof activities, 'readFinding' | 'readVerifyBlock'>>({
+const readingChecks = wf.proxyActivities<Pick<typeof findingsActivities, 'readFinding' | 'readVerifyBlock'>>({
   taskQueue: QUEUE_FINDINGS,
   startToCloseTimeout: '1 minute',
   retry: { maximumAttempts: 3, nonRetryableErrorTypes: CHECKS_READ_PERMANENT },
 });
 
-const readingAtVerdict = wf.proxyActivities<Pick<typeof activities, 'readFinding' | 'readVerifyBlock'>>({
+const readingAtVerdict = wf.proxyActivities<Pick<typeof findingsActivities, 'readFinding' | 'readVerifyBlock'>>({
   taskQueue: QUEUE_FINDINGS,
   startToCloseTimeout: '1 minute',
   scheduleToCloseTimeout: DURABLE_BOUND,
   retry: { ...DURABLE_RETRY, nonRetryableErrorTypes: CHECKS_READ_PERMANENT },
 });
 
-const previewing = wf.proxyActivities<Pick<typeof activities, 'awaitPrPreview'>>({
+const previewing = wf.proxyActivities<Pick<typeof findingsActivities, 'awaitPrPreview'>>({
   taskQueue: QUEUE_FINDINGS,
   startToCloseTimeout: '1 minute',
   scheduleToCloseTimeout: PREVIEW_WAIT,
@@ -457,7 +455,7 @@ const previewing = wf.proxyActivities<Pick<typeof activities, 'awaitPrPreview'>>
   },
 });
 
-const checking = wf.proxyActivities<Pick<typeof activities, 'runFindingChecks'>>({
+const checking = wf.proxyActivities<Pick<typeof checksActivities, 'runFindingChecks'>>({
   taskQueue: QUEUE_FINDINGS_CHECKS,
   startToCloseTimeout: '5 minutes',
   heartbeatTimeout: '30 seconds',
@@ -469,14 +467,14 @@ const checking = wf.proxyActivities<Pick<typeof activities, 'runFindingChecks'>>
   },
 });
 
-const measuring = wf.proxyActivities<Pick<typeof activities, 'runFindingChecks'>>({
+const measuring = wf.proxyActivities<Pick<typeof checksActivities, 'runFindingChecks'>>({
   taskQueue: QUEUE_FINDINGS_CHECKS,
   startToCloseTimeout: '15 minutes',
   heartbeatTimeout: '30 seconds',
   retry: { maximumAttempts: 2, initialInterval: '30 seconds', nonRetryableErrorTypes: ['VerifyCheckBroken'] },
 });
 
-const reporting = wf.proxyActivities<Pick<typeof activities, 'reportPreviewChecks'>>({
+const reporting = wf.proxyActivities<Pick<typeof findingsActivities, 'reportPreviewChecks'>>({
   taskQueue: QUEUE_FINDINGS,
   startToCloseTimeout: '1 minute',
   retry: {
@@ -487,7 +485,7 @@ const reporting = wf.proxyActivities<Pick<typeof activities, 'reportPreviewCheck
   },
 });
 
-const reviewer = wf.proxyActivities<{ fixReview: typeof fixReviewActivity }>(FIX_REVIEW_WORKFLOW_OPTIONS);
+const reviewer = wf.proxyActivities<Pick<typeof fixActivities, 'fixReview'>>(FIX_REVIEW_WORKFLOW_OPTIONS);
 
 const prHolding = wf.proxyActivities<Pick<typeof findingsActivities, 'holdFixPr' | 'writeFixPrComment'>>({
   taskQueue: QUEUE_FINDINGS,
@@ -516,7 +514,7 @@ const readyingOnCancel = wf.proxyActivities<Pick<typeof findingsActivities, 'set
   retry: { initialInterval: '2 seconds', backoffCoefficient: 2, maximumInterval: '30 seconds', nonRetryableErrorTypes: SETTLE_PERMANENT },
 });
 
-const merging = wf.proxyActivities<Pick<typeof activities, 'awaitFixPrMerge'>>({
+const merging = wf.proxyActivities<Pick<typeof findingsActivities, 'awaitFixPrMerge'>>({
   taskQueue: QUEUE_FINDINGS,
   startToCloseTimeout: '1 minute',
   scheduleToCloseTimeout: '30 days',
@@ -527,7 +525,7 @@ const merging = wf.proxyActivities<Pick<typeof activities, 'awaitFixPrMerge'>>({
   },
 });
 
-const deploying = wf.proxyActivities<Pick<typeof activities, 'awaitProductionDeploy'>>({
+const deploying = wf.proxyActivities<Pick<typeof findingsActivities, 'awaitProductionDeploy'>>({
   taskQueue: QUEUE_FINDINGS,
   startToCloseTimeout: '1 minute',
   scheduleToCloseTimeout: '24 hours',
@@ -538,7 +536,7 @@ const deploying = wf.proxyActivities<Pick<typeof activities, 'awaitProductionDep
   },
 });
 
-const mergingOn = wf.proxyActivities<Pick<typeof activities, 'awaitFixPrMerge'>>({
+const mergingOn = wf.proxyActivities<Pick<typeof findingsActivities, 'awaitFixPrMerge'>>({
   taskQueue: QUEUE_FINDINGS,
   startToCloseTimeout: '1 minute',
   retry: {
@@ -548,7 +546,7 @@ const mergingOn = wf.proxyActivities<Pick<typeof activities, 'awaitFixPrMerge'>>
   },
 });
 
-const deployingOn = wf.proxyActivities<Pick<typeof activities, 'awaitProductionDeploy'>>({
+const deployingOn = wf.proxyActivities<Pick<typeof findingsActivities, 'awaitProductionDeploy'>>({
   taskQueue: QUEUE_FINDINGS,
   startToCloseTimeout: '1 minute',
   retry: {
@@ -558,7 +556,7 @@ const deployingOn = wf.proxyActivities<Pick<typeof activities, 'awaitProductionD
   },
 });
 
-const slowWriting = wf.proxyActivities<Pick<typeof activities, 'writeFindingReturned'>>({
+const slowWriting = wf.proxyActivities<Pick<typeof findingsActivities, 'writeFindingReturned'>>({
   taskQueue: QUEUE_FINDINGS,
   startToCloseTimeout: '1 minute',
   retry: {
@@ -568,7 +566,7 @@ const slowWriting = wf.proxyActivities<Pick<typeof activities, 'writeFindingRetu
   },
 });
 
-const settling = wf.proxyActivities<Pick<typeof activities, 'readFindingSettings'>>({
+const settling = wf.proxyActivities<Pick<typeof findingsActivities, 'readFindingSettings'>>({
   taskQueue: QUEUE_FINDINGS,
   startToCloseTimeout: '1 minute',
   scheduleToCloseTimeout: '30 days',
@@ -580,7 +578,7 @@ const settling = wf.proxyActivities<Pick<typeof activities, 'readFindingSettings
   },
 });
 
-const watching = wf.proxyActivities<Pick<typeof activities, 'watchFinding'>>({
+const watching = wf.proxyActivities<Pick<typeof watchActivities, 'watchFinding'>>({
   taskQueue: QUEUE_FINDINGS_WATCH,
   startToCloseTimeout: '15 minutes',
   heartbeatTimeout: '30 seconds',
@@ -1427,7 +1425,7 @@ async function lifecycle(
 ): Promise<FindingWorkflowResult> {
   let fixAttempts = 0;
   let reviewSetting = false;
-  let lastPreview: findingsActivities.ReportPreviewChecksInput | null = null;
+  let lastPreview: ReportPreviewChecksInput | null = null;
   let lastDraft: PreviewDraftAction | null = null;
   const end = (outcome: FindingOutcome, note: string, extra: Partial<FindingWorkflowResult> = {}): FindingWorkflowResult => {
     state.step = 'done';
@@ -2424,7 +2422,7 @@ async function lifecycle(
           }
           return 'settled';
         } catch (err) {
-          const measured = lastPreview as findingsActivities.ReportPreviewChecksInput | null;
+          const measured = lastPreview as ReportPreviewChecksInput | null;
           const failed = measured?.results ? measured.results.some((row) => !row.pass) : measuredFailure;
           if (wf.isCancellation(err) && !failed) await readyOnCancel();
           throw err;
