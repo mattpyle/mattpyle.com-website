@@ -473,7 +473,7 @@ One row per marker branch that no fixture replays: `new` when no fixture answers
 
 ### Removed markers
 
-1. `fix-review`, removed with the code that ran the review beside the merge wait, when `fix-review-sequential` took its place. No run that holds it was open. A closed run that holds it cannot be queried or reset: its replay fails with "Non-deprecated patch marker encountered for change fix-review".
+1. `fix-review`, removed with the code that ran the review beside the merge wait, when `fix-review-sequential` took its place. The removal is safe to deploy only while no open run holds it: `TemporalChangeVersion="fix-review" AND CloseTime IS NULL` must list none. A closed run that holds it cannot be queried or reset: its replay fails with "Non-deprecated patch marker encountered for change fix-review".
 
 ## Coverage gaps
 
