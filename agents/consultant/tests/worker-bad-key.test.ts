@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
+import { once } from 'node:events';
 import fs from 'node:fs';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -33,11 +34,13 @@ test('the worker starts with a key Claude rejects, says so, and keeps polling', 
       },
     },
   );
+  const ended = once(worker, 'close');
   let out = '';
   worker.stdout.on('data', (chunk) => (out += chunk));
   worker.stderr.on('data', (chunk) => (out += chunk));
   t.after(async () => {
-    worker.kill();
+    worker.kill('SIGKILL');
+    await ended;
     await env.teardown();
   });
   const entries = () => out.split('\n').filter((line) => line.startsWith('{')).map((line) => JSON.parse(line));
