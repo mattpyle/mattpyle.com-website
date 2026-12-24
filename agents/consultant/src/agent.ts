@@ -155,6 +155,8 @@ export const AuditConsultant = defineAgent({
     const agent = kitStrandsAgent(runner, {
       model: MODEL,
       activityOptions: MODEL_ACTIVITY_OPTIONS,
+      // platform: each batch of streamed text is one signal, and one workflow execution takes about 10,000.
+      streamingBatchInterval: '1 second',
       systemPrompt: SYSTEM_PROMPT,
       tools: [auditSite, deepAudit, siteFacts, askUser].map((t) => asStrandsTool(runner, t)),
       printer: false,
