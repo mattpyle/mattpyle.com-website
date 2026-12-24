@@ -8,6 +8,7 @@ import { StrandsPlugin } from '@temporalio/agent-kit-worker/ai-sdks/strands-agen
 import { kitObserverFactory } from '@temporalio/agent-kit-worker/ai-sdks/strands-agents';
 import { createActivities, type ConsultantActivities } from '../../src/activities.js';
 import { DEFAULT_CAPS, type Caps } from '../../src/caps.js';
+import { modelChoice } from '../../src/model.js';
 import { MODEL } from '../../src/names.js';
 import { bundlerOptions } from '../../src/sdk-compat.js';
 import { workflowsPath } from '../../src/worker.js';
@@ -65,6 +66,7 @@ export async function startHarness(): Promise<Harness> {
     workflowsPath,
     bundlerOptions,
     activities: indirect,
+    interceptors: { activity: [modelChoice({ model: 'scripted', anthropicApiKey: 'unused' }).interceptor] },
     plugins: [
       new StrandsPlugin({ models: { [MODEL]: () => new ScriptedModel(script) }, observerFactory: kitObserverFactory }),
       new AgentKitPlugin(),

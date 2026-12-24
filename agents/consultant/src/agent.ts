@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { ApplicationFailure, defineQuery, proxyActivities, proxyLocalActivities, setHandler, sleep, workflowInfo } from '@temporalio/workflow';
+import { ApplicationFailure, defineQuery, isCancellation, proxyActivities, proxyLocalActivities, setHandler, sleep, workflowInfo, type ActivityOptions } from '@temporalio/workflow';
 import {
   TextMessage,
   TextReply,
@@ -20,6 +20,7 @@ import {
   type EndReason,
   type Session,
 } from './caps.js';
+import { NON_RETRYABLE_MODEL_ERRORS, failedInAnActivity } from './failures.js';
 import { AGENT_NAME, MODEL, SESSION_QUERY } from './names.js';
 import { SYSTEM_PROMPT } from './system-prompt.js';
 import { SiteFactsInput, SiteFactsResult, ToolResult, UrlInput, refused, type Refusal } from './tools.js';
@@ -28,7 +29,12 @@ export { AGENT_NAME, MODEL, SESSION_QUERY };
 export const sessionQuery = defineQuery<Session>(SESSION_QUERY);
 
 // platform: the harness heartbeats per chunk only when a heartbeat timeout is set, so a dead worker's model call retries in seconds.
-export const MODEL_ACTIVITY_OPTIONS = { startToCloseTimeout: '2 minutes', heartbeatTimeout: '20 seconds' } as const;
+export const MODEL_ACTIVITY_OPTIONS: ActivityOptions = {
+  startToCloseTimeout: '5 minutes',
+  scheduleToCloseTimeout: '10 minutes',
+  heartbeatTimeout: '20 seconds',
+  retry: { nonRetryableErrorTypes: NON_RETRYABLE_MODEL_ERRORS },
+};
 
 const settings = proxyLocalActivities<ConsultantActivities>({ startToCloseTimeout: '10 seconds' });
 const fast = proxyActivities<ConsultantActivities>({
@@ -54,6 +60,13 @@ const isMaxTokens = (err: unknown) =>
 const TOO_LONG_TEXT =
   'My answer ran past its length limit, so I stopped. Ask again for a shorter answer or one part of it.';
 
+const UNAVAILABLE_TEXT = "Steward can't answer right now. Please try again later.";
+
+// platform: a timer nobody awaits rejects when the workflow is cancelled, and an unhandled rejection fails every workflow task from then on.
+const unlessCancelled = (err: unknown) => {
+  if (!isCancellation(err)) throw err;
+};
+
 const ENDED_TEXT = (reason: EndReason) =>
   `This session has ended (${reason}). Start a new session to continue.`;
 
@@ -75,9 +88,9 @@ export const AuditConsultant = defineAgent({
     const end = (reason: EndReason) => {
       if (session.ended) return;
       session = { ...session, ended: { reason, turn: session.turns } };
-      void sleep(session.caps.closeGraceSeconds * 1000).then(() =>
-        control.consultantCloseSession({ workflowId: workflowInfo().workflowId }),
-      );
+      void sleep(session.caps.closeGraceSeconds * 1000)
+        .then(() => control.consultantCloseSession({ workflowId: workflowInfo().workflowId }))
+        .catch(unlessCancelled);
     };
 
     const answered = (text: string) => {
@@ -154,7 +167,9 @@ export const AuditConsultant = defineAgent({
         session = newSession(await settings.consultantSettings());
         runner.setApprovalPolicy(ToolApprovalPolicy.allowInherentlySafe());
         const lifetimeMs = session.caps.lifetimeSeconds * 1000;
-        void sleep(lifetimeMs).then(() => end('cap:lifetime'));
+        void sleep(lifetimeMs)
+          .then(() => end('cap:lifetime'))
+          .catch(unlessCancelled);
       },
 
       async ask({ text }) {
@@ -168,9 +183,15 @@ export const AuditConsultant = defineAgent({
             limits: { turns: modelCallsPerTurn(session.caps), totalTokens: tokensLeft(session) },
           });
         } catch (err) {
-          if (!isMaxTokens(err)) throw err;
-          // platform: Strands calls MaxTokensError unrecoverable, leaves the turn half-written and reports no usage; roll the turn back and charge the output limit.
+          const tooLong = isMaxTokens(err);
+          if (!tooLong && !failedInAnActivity(err)) throw err;
+          // platform: Strands leaves a failed turn half-written in the conversation, so it is rolled back.
           agent.messages.splice(before);
+          if (!tooLong) {
+            end('model:unavailable');
+            return answered(UNAVAILABLE_TEXT);
+          }
+          // platform: Strands reports no usage for a MaxTokensError, so the output limit is charged.
           session = { ...session, unmeteredTokens: session.unmeteredTokens + session.caps.maxOutputTokens };
           session.totalTokens += session.caps.maxOutputTokens;
           const reason = capReached(session, undefined);

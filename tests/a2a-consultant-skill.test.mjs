@@ -148,6 +148,14 @@ const twoTurns = (over = {}) =>
     ...over,
   });
 const open = (over = {}) => ({ execution: 'RUNNING', status: status(), session: session(), ...over });
+const CANNOT = "Steward can't answer right now. Please try again later.";
+const unavailableSession = () =>
+  session({
+    turns: 3,
+    lastReply: { turn: 3, text: CANNOT },
+    replies: [{ turn: 1, text: 'The answer.' }, { turn: 2, text: 'Second answer.' }, { turn: 3, text: CANNOT }],
+    ended: { reason: 'model:unavailable', turn: 3 },
+  });
 
 test('the state mapping, row by row', () => {
   const cases = [
@@ -161,6 +169,8 @@ test('the state mapping, row by row', () => {
     [{ execution: 'RUNNING', status: status(), session: session({ ended: { reason: 'cap:turns', turn: 1 } }) }, 'completed', undefined, 'The answer.', 'cap:turns'],
     [{ execution: 'COMPLETED', status: status({ close_reason: 'requested' }), session: session({ ended: { reason: 'cap:tokens', turn: 1 } }) }, 'completed', undefined, 'The answer.', 'cap:tokens'],
     [{ execution: 'COMPLETED', status: status({ close_reason: 'idle_timeout_expired' }), session: session() }, 'completed', undefined, 'The answer.', 'idle'],
+    [open({ session: unavailableSession() }), 'failed', undefined, CANNOT, 'model:unavailable'],
+    [{ execution: 'COMPLETED', status: status({ close_reason: 'requested' }), session: unavailableSession() }, 'failed', undefined, CANNOT, 'model:unavailable'],
     [{ execution: 'COMPLETED', status: status({ close_reason: 'requested' }), session: session() }, 'canceled', undefined, 'The answer.'],
     [{ execution: 'RUNNING', status: status({ close_reason: 'requested' }), session: session() }, 'canceled'],
     [{ execution: 'TIMED_OUT', status: null, session: null }, 'failed', undefined, undefined, 'timed_out'],
@@ -243,6 +253,10 @@ test('each turn is its own task: earlier turns stay completed, the latest follow
     [{ execution: 'COMPLETED', status: status({ close_reason: 'idle_timeout_expired' }), session: session({ turns: 2 }) }, 2, 'completed', undefined, { closed: true, text: 'The session ended before this turn was answered.' }],
     [{ execution: 'FAILED', status: null, session: session({ turns: 2 }) }, 1, 'completed', 'The answer.'],
     [{ execution: 'TIMED_OUT', status: null, session: null }, 1, 'failed'],
+    [open({ session: unavailableSession() }), 3, 'failed', undefined, { text: CANNOT, ended: 'model:unavailable', closed: true }],
+    [open({ session: unavailableSession() }), null, 'failed', undefined, { text: CANNOT }],
+    [open({ session: unavailableSession() }), 2, 'completed', 'Second answer.'],
+    [{ execution: 'COMPLETED', status: status({ close_reason: 'requested' }), session: unavailableSession() }, 1, 'completed', 'The answer.'],
   ];
   for (const [reading, turn, state, answer, extra] of cases) {
     const view = consultantTurnFor(reading, turn);
@@ -583,6 +597,40 @@ async function stream(params, consultant, id = 1) {
   }
 }
 const kinds = (events) => events.map((event) => (event.error ? 'error' : Object.keys(event.result)[0]));
+test('a turn the model could not answer reads failed in the direct reply, the stream and GetTask', async () => {
+  const ended = () => open({ session: unavailableSession() });
+  const third = consultantTurnTaskId(ID, 3);
+  const assertFailed = (task) => {
+    assert.equal(task.status.state, 'TASK_STATE_FAILED');
+    assert.deepEqual(task.status.message.parts, [{ text: CANNOT, mediaType: 'text/markdown' }]);
+    assert.equal(task.artifacts, undefined);
+    assert.equal(task.metadata.ended, 'model:unavailable');
+    assert.equal(task.metadata.session, 'closed');
+  };
+
+  const readings = [open({ session: twoTurns() }), ended()];
+  const direct = await rpc(A2A_METHOD, message('three', { contextId: ID }), {
+    checkLimit: allow,
+    engine: fakeEngine(() => readings.shift() ?? ended()).engine,
+    ...fakeClock(),
+  });
+  assertFailed(direct.payload.result.task);
+
+  const streamed = [open({ session: twoTurns() }), ended()];
+  const { events } = await stream(message('three', { contextId: ID }), { checkLimit: allow, engine: fakeEngine(() => streamed.shift() ?? ended()).engine, clock: fakeClock().clock }, 'req-8');
+  assert.deepEqual(kinds(events), ['task', 'statusUpdate']);
+  assert.equal(events[1].result.statusUpdate.status.state, 'TASK_STATE_FAILED');
+
+  const read = await rpc('GetTask', { id: third }, { checkLimit: allow, engine: fakeEngine(ended()).engine });
+  assertFailed(read.payload.result);
+  const earlier = await rpc('GetTask', { id: T1 }, { checkLimit: allow, engine: fakeEngine(ended()).engine });
+  assert.equal(earlier.payload.result.status.state, 'TASK_STATE_COMPLETED');
+
+  const refused = await rpc(A2A_METHOD, message('four', { contextId: ID }), { checkLimit: async () => assert.fail('not charged'), engine: fakeEngine(ended()).engine });
+  assert.equal(refused.payload.error.code, -32004);
+  assert.match(refused.payload.error.message, /TASK_STATE_FAILED/);
+});
+
 const running = () => open({ status: status({ turn_active: true }), session: session({ turns: 1, lastReply: null, replies: [] }) });
 
 test('a streamed turn: the task at once, then the answer as an artifact and the completed status', async () => {

@@ -1,10 +1,20 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { DefaultFailureConverter, defaultPayloadConverter } from '@temporalio/common';
+import { Message, TextBlock } from '@strands-agents/sdk';
+import { AnthropicModel } from '@strands-agents/sdk/models/anthropic';
+import {
+  ActivityFailure,
+  ApplicationFailure,
+  CancelledFailure,
+  DefaultFailureConverter,
+  RetryState,
+  defaultPayloadConverter,
+} from '@temporalio/common';
 import type { SiteCall, SiteClient } from '../src/activities.js';
 import { DEFAULT_CAPS, capReached, capsFromEnv, newSession, tokensLeft, withReply } from '../src/caps.js';
 import { readConfig } from '../src/config.js';
-import { modelFor } from '../src/model.js';
+import { NON_RETRYABLE_MODEL_ERRORS, failedInAnActivity } from '../src/failures.js';
+import { modelChoice, modelFor } from '../src/model.js';
 import { normaliseOrigin, projectReport, projectSiteFacts } from '../src/project.js';
 import { CLIENT_NAME, SITE_FACTS_PATH, USER_AGENT, mcpSiteClient } from '../src/site.js';
 import { MARKER, cleanIndex, cleanReport, hostileReport } from './helpers/reports.js';
@@ -136,16 +146,91 @@ test('a model named in the environment is used with no lookup', async () => {
   if (named.ok) assert.equal(await modelFor(named.config, noRequest), 'claude-named');
 });
 
-test('a failed lookup names no model, and the next start looks up again', async () => {
-  let refused = true;
-  const fetch = async () =>
-    refused
-      ? Response.json({ type: 'error', error: { type: 'authentication_error', message: 'no' } }, { status: 401 })
-      : modelList();
-  await assert.rejects(modelFor(unnamed, fetch));
-  refused = false;
-  assert.equal(await modelFor(unnamed, fetch), 'claude-sonnet-newest');
-  await assert.rejects(modelFor(unnamed, async () => Response.json({ data: MODELS.slice(0, 2), has_more: false })));
+const apiError = (status: number) =>
+  Response.json({ type: 'error', error: { type: 'api_error', message: 'refused' } }, { status });
+
+function intercepted(choice: ReturnType<typeof modelChoice>) {
+  let beats = 0;
+  const run = (activityType: string) => {
+    const context = { info: { activityType }, heartbeat: () => void (beats += 1) };
+    const { inbound } = choice.interceptor(context as never);
+    return inbound!.execute!({ args: [], headers: {} }, async () => 'ran');
+  };
+  return { run, beats: () => beats };
+}
+
+test('the model is looked up before the first model activity only, once, and heartbeats after', async () => {
+  let lookups = 0;
+  const choice = modelChoice(unnamed, async () => ((lookups += 1), modelList()));
+  const { run, beats } = intercepted(choice);
+  assert.equal(await run('consultantFastAudit'), 'ran');
+  assert.equal(lookups, 0);
+  assert.throws(() => choice.current());
+  await Promise.all([run('strandsGetModelConfig'), run('invokeModelStreaming')]);
+  await run('invokeModel');
+  assert.equal(lookups, 1);
+  assert.equal(beats(), 2);
+  assert.equal(choice.current(), 'claude-sonnet-newest');
+});
+
+test('a failed lookup keeps its Anthropic name, is tried once, and is not kept', async () => {
+  for (const [status, name] of [
+    [401, 'AuthenticationError'],
+    [529, 'OverloadedError'],
+  ] as const) {
+    let requests = 0;
+    let refused = true;
+    const choice = modelChoice(unnamed, async () => ((requests += 1), refused ? apiError(status) : modelList()));
+    const { run } = intercepted(choice);
+    await assert.rejects(run('invokeModel'), (err: Error) => err.constructor.name === name);
+    assert.equal(requests, 1, 'the SDK retries nothing');
+    refused = false;
+    assert.equal(await run('invokeModel'), 'ran');
+    assert.equal(choice.current(), 'claude-sonnet-newest');
+  }
+});
+
+test('a model list with no active Sonnet is a failure that retries', async () => {
+  const none = modelFor(unnamed, async () => Response.json({ data: MODELS.slice(0, 2), has_more: false }));
+  await assert.rejects(none, (err: Error) => !NON_RETRYABLE_MODEL_ERRORS.includes(err.constructor.name));
+});
+
+async function errorFromClaude(status: number): Promise<string> {
+  const model = new AnthropicModel({
+    modelId: 'claude-stand-in',
+    apiKey: STAND_IN,
+    maxTokens: 16,
+    clientConfig: { fetch: async () => apiError(status), maxRetries: 0 },
+  });
+  const hello = [new Message({ role: 'user', content: [new TextBlock('hello')] })];
+  try {
+    for await (const event of model.stream(hello)) void event;
+  } catch (err) {
+    return (err as Error).constructor.name;
+  }
+  return assert.fail(`status ${status} did not throw`);
+}
+
+test('the errors named as non-retryable are the names the real Claude model throws', async () => {
+  const thrown = await Promise.all([401, 403, 402, 400, 404, 413, 422].map(errorFromClaude));
+  assert.deepEqual(thrown, NON_RETRYABLE_MODEL_ERRORS);
+});
+
+test('a rate limit or a server fault is left to retry', async () => {
+  for (const status of [429, 500, 503, 529]) {
+    const name = await errorFromClaude(status);
+    assert.ok(!NON_RETRYABLE_MODEL_ERRORS.includes(name), `${status} threw ${name}`);
+  }
+});
+
+test('only a failure that came from an activity, and was no cancellation, is caught', () => {
+  const failed = (cause: Error) => new ActivityFailure('failed', 'invokeModel', '1', RetryState.TIMEOUT, 'worker', cause);
+  const refused = failed(ApplicationFailure.create({ type: 'AuthenticationError' }));
+  assert.ok(failedInAnActivity(refused));
+  assert.ok(failedInAnActivity(ApplicationFailure.create({ type: 'ContextWindowOverflowError', cause: new Error('over', { cause: refused }) })));
+  assert.ok(!failedInAnActivity(failed(new CancelledFailure('cancelled'))));
+  assert.ok(!failedInAnActivity(new TypeError('a bug')));
+  assert.ok(!failedInAnActivity(ApplicationFailure.create({ type: 'MaxTokensError' })));
 });
 
 test('the site client names itself and refuses a plain-http endpoint', async () => {

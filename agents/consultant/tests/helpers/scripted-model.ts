@@ -2,7 +2,8 @@ import { Model, type BaseModelConfig, type Message, type ModelStreamEvent } from
 
 export type Step =
   | { text: string; usage?: Usage; stopReason?: string; delayMs?: number }
-  | { tool: string; input: Record<string, unknown>; usage?: Usage; delayMs?: number };
+  | { tool: string; input: Record<string, unknown>; usage?: Usage; delayMs?: number }
+  | { throws: Error; usage?: Usage; delayMs?: number };
 
 type Usage = { inputTokens: number; outputTokens: number; totalTokens?: number; cacheReadInputTokens?: number };
 
@@ -41,6 +42,7 @@ export class ScriptedModel extends Model<BaseModelConfig> {
     const step = this.script.steps.shift() ?? { text: 'Script exhausted.' };
     const usage = step.usage ?? { inputTokens: 100, outputTokens: 20 };
     if (step.delayMs) await new Promise((resolve) => setTimeout(resolve, step.delayMs));
+    if ('throws' in step) throw step.throws;
     yield { type: 'modelMessageStartEvent', role: 'assistant' } as ModelStreamEvent;
     if ('tool' in step) {
       toolUseCounter += 1;
