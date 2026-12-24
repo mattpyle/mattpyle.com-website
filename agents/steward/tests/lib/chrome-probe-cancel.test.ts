@@ -29,8 +29,8 @@ async function until(what: string, done: () => boolean, ms = 30_000): Promise<vo
 
 test('cancelling a check run in a real Chrome leaves no Chrome process behind', { skip: !ENABLED, timeout: 120_000 }, async () => {
   let requests = 0;
-  const server = http.createServer((_req, res) => {
-    requests++;
+  const server = http.createServer((req, res) => {
+    if (req.url === '/') requests++;
     res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
     res.end('<!doctype html><html><head><title>page</title></head><body><main>page</main></body></html>');
   });

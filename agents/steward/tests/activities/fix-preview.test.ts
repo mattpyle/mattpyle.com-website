@@ -94,7 +94,10 @@ test('the check run on a preview swaps the origin and carries the secret, and it
   }) as typeof fetch;
   const run = await runFindingChecks({ key: DEFECT_KEY, checks: [CHECK], previewOrigin: PREVIEW }, { fetch: fetcher });
 
-  assert.deepEqual(seen, [[`${PREVIEW}/scorecard/?view=runs`, SECRET]]);
+  assert.deepEqual(seen, [
+    [`${PREVIEW}/robots.txt`, SECRET],
+    [`${PREVIEW}/scorecard/?view=runs`, SECRET],
+  ]);
   assert.equal(run.passed, true);
   assert.ok(!JSON.stringify(run).includes(SECRET), 'the secret is in no result');
 });
@@ -142,17 +145,18 @@ test('the check run signs each request, a preview hop included, beside the bypas
   const preview = await runFindingChecks({ key: DEFECT_KEY, checks: [CHECK], previewOrigin: PREVIEW }, { fetch: fetcher });
   assert.equal(preview.passed, true);
   assert.deepEqual(seen.map(({ url, ua, bypass }) => [url, ua, bypass]), [
+    [`${PREVIEW}/robots.txt`, AUDIT_USER_AGENT, SECRET],
     [`${PREVIEW}/scorecard/?view=runs`, AUDIT_USER_AGENT, SECRET],
     [`${PREVIEW}/scorecard/runs/`, AUDIT_USER_AGENT, SECRET],
   ]);
   assert.ok(seen.every(({ signature }) => signature?.startsWith('sig1=:')));
-  assert.notEqual(seen[0].signature, seen[1].signature, 'each hop carries its own signature');
+  assert.equal(new Set(seen.map(({ signature }) => signature)).size, 3, 'each hop carries its own signature');
 
   seen.length = 0;
   await runFindingChecks({ key: DEFECT_KEY, checks: [CHECK] }, { fetch: fetcher });
-  assert.equal(seen.length, 1);
-  assert.equal(seen[0].bypass, null);
-  assert.ok(seen[0].signature?.startsWith('sig1=:'));
+  assert.equal(seen.length, 2);
+  assert.ok(seen.every(({ bypass }) => bypass === null));
+  assert.ok(seen.every(({ signature }) => signature?.startsWith('sig1=:')));
 });
 
 const DEPLOYS = `/repos/${SITE_REPO}/deployments?sha=c-head&environment=Preview&per_page=1`;

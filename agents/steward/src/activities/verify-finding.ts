@@ -8,6 +8,7 @@ import { log } from '../lib/logger.js';
 import { withHeartbeat } from './heartbeat.js';
 import {
   CheckBroken,
+  CheckDisallowed,
   bypassFetch,
   onOrigin,
   runChecks,
@@ -69,6 +70,7 @@ export async function runFindingChecks(
     );
   } catch (err) {
     if (err instanceof CheckBroken) throw ApplicationFailure.nonRetryable(err.message, 'VerifyCheckBroken');
+    if (err instanceof CheckDisallowed) throw ApplicationFailure.nonRetryable(err.message, 'ChecksDisallowed');
     throw err;
   }
   const passed = results.every((row) => row.pass);

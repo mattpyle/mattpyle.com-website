@@ -4,6 +4,7 @@ import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import {
   CheckBroken,
+  CheckDisallowed,
   CheckUnavailable,
   DEFAULT_VIEWPORT,
   parseVerifyReply,
@@ -20,6 +21,7 @@ import {
   type VerifyCheck,
   type Viewport,
 } from '../../src/lib/verify-checks.js';
+import { AUDIT_USER_AGENT } from '../../src/lib/agent-audit/safe-fetch.js';
 import { HANDOFF_GENERATOR_TOOLS, handoffGeneratorPrompt, validateHandoff } from '../../src/lib/fixer.js';
 import {
   VERIFY_BLOCK_SYSTEM_PROMPT,
@@ -642,6 +644,77 @@ test('a check that cannot be measured throws, and is never a failed row', async 
   });
   await assert.rejects(run([check('/', 'js', { expression: 'nope(', equals: 1 })], probe.runner), CheckBroken);
   assert.deepEqual(probe.counts(), { opened: 1, closed: 1 }, 'the browser is closed on a throw too');
+});
+
+function siteWith(pages: Record<string, () => Response>) {
+  const asked: string[] = [];
+  const fetcher = (async (url: string | URL) => {
+    asked.push(String(url));
+    return pages[String(url)]?.() ?? new Response('<p>page</p>', { status: 200, headers: { 'content-type': 'text/html' } });
+  }) as typeof fetch;
+  const measure = (checks: VerifyCheck[], openProbe = noBrowser.openProbe) =>
+    runChecks(checks, { fetch: fetcher, openProbe, userAgent: AUDIT_USER_AGENT });
+  return { asked, measure };
+}
+
+const A = 'https://a.example';
+const B = 'https://b.example';
+const status = (url: string | string[]): VerifyCheck => ({ url, kind: 'status', expect: 200 });
+const rules = (text: string) => () => new Response(text, { status: 200, headers: { 'content-type': 'text/plain' } });
+const REFUSED = rules('User-agent: *\nAllow: /\n\nUser-agent: steward-audit\nDisallow: /\n');
+
+test('a site that disallows steward-audit gets one robots.txt request, and neither a fetch nor a browser', async () => {
+  const { asked, measure } = siteWith({ [`${A}/robots.txt`]: REFUSED });
+  const browser = fakeProbe(() => 1);
+  await assert.rejects(
+    measure([status(`${A}/x`), { url: `${A}/y`, kind: 'selector', expect: { selector: 'h1', count: 1 } }], browser.runner.openProbe),
+    (err: Error) =>
+      err instanceof CheckDisallowed &&
+      err.message ===
+        `not checked, and no page was requested: check 1: ${A}/robots.txt disallows ${A}/x to steward-audit ("Disallow: /"); ` +
+          `check 2: ${A}/robots.txt disallows ${A}/y to steward-audit ("Disallow: /")`,
+  );
+  assert.deepEqual(asked, [`${A}/robots.txt`]);
+  assert.equal(browser.counts().opened, 0);
+});
+
+test('one disallowed URL, its query included, stops the run before any page, and only the refused check is named', async () => {
+  const { asked, measure } = siteWith({ [`${B}/robots.txt`]: rules('User-agent: *\nDisallow: /*?view=\n') });
+  await assert.rejects(measure([status(`${A}/x`), status([`${B}/ok`, `${B}/x?view=runs`])]), (err: Error) => {
+    assert.ok(err instanceof CheckDisallowed);
+    assert.match(err.message, /check 2: .*\/x\?view=runs to steward-audit/);
+    assert.doesNotMatch(err.message, /check 1:|\/ok/);
+    return true;
+  });
+  assert.deepEqual(asked, [`${A}/robots.txt`, `${B}/robots.txt`]);
+});
+
+test('robots.txt is read once per origin, is itself always allowed, and rules for another agent change nothing', async () => {
+  const { asked, measure } = siteWith({ [`${A}/robots.txt`]: rules('User-agent: GPTBot\nDisallow: /\n') });
+  const rows = await measure([status(`${A}/x`), status([`${A}/y`, `${B}/z`])]);
+  assert.deepEqual(rows.map((row) => row.pass), [true, true]);
+  assert.deepEqual(asked, [`${A}/robots.txt`, `${B}/robots.txt`, `${A}/x`, `${A}/y`, `${B}/z`]);
+
+  const refusing = siteWith({ [`${A}/robots.txt`]: REFUSED });
+  assert.equal((await refusing.measure([status(`${A}/robots.txt`)]))[0].pass, true);
+});
+
+test('a redirect to a disallowed URL is not followed', async () => {
+  const { asked, measure } = siteWith({
+    [`${A}/old`]: () => new Response(null, { status: 308, headers: { location: `${B}/new` } }),
+    [`${B}/robots.txt`]: REFUSED,
+  });
+  await assert.rejects(measure([{ url: `${A}/old`, kind: 'text', expect: { contains: 'page' } }]), CheckDisallowed);
+  assert.deepEqual(asked, [`${A}/robots.txt`, `${A}/old`, `${B}/robots.txt`]);
+});
+
+test('a robots.txt that answers 5xx leaves the checks unavailable, and one that answers 4xx allows them', async () => {
+  const down = siteWith({ [`${A}/robots.txt`]: () => new Response('', { status: 503 }) });
+  await assert.rejects(down.measure([status(`${A}/x`)]), CheckUnavailable);
+  assert.deepEqual(down.asked, [`${A}/robots.txt`]);
+
+  const missing = siteWith({ [`${A}/robots.txt`]: () => new Response('', { status: 404 }) });
+  assert.equal((await missing.measure([status(`${A}/x`)]))[0].pass, true);
 });
 
 const SITE = 'https://temporal.io';
