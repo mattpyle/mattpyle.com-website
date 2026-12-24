@@ -1,5 +1,5 @@
 import * as wf from '@temporalio/workflow';
-import type * as activities from '../activities/index.js';
+import type { publicAuditActivities } from '../hosted-registry.js';
 import type { AuditResult } from '../lib/agent-audit/result.js';
 import {
   AUDIT_TASK_QUEUE as QUEUE_AUDIT,
@@ -30,28 +30,28 @@ const FETCH_TIMEOUT = '8 minutes';
 
 const PAGE_TIMEOUT = '5 minutes';
 
-const fetching = wf.proxyActivities<Pick<typeof activities, 'auditSiteFetchChecks'>>({
+const fetching = wf.proxyActivities<Pick<typeof publicAuditActivities, 'auditSiteFetchChecks'>>({
   taskQueue: QUEUE_AUDIT,
   startToCloseTimeout: FETCH_TIMEOUT,
   heartbeatTimeout: '15 seconds',
   retry: { maximumAttempts: 1 },
 });
 
-const fast = wf.proxyActivities<Pick<typeof activities, 'auditSiteFast'>>({
+const fast = wf.proxyActivities<Pick<typeof publicAuditActivities, 'auditSiteFast'>>({
   taskQueue: QUEUE_AUDIT,
   startToCloseTimeout: FAST_TIMEOUT,
   heartbeatTimeout: '15 seconds',
   retry: { maximumAttempts: 1 },
 });
 
-const rendering = wf.proxyActivities<Pick<typeof activities, 'auditRenderedPage'>>({
+const rendering = wf.proxyActivities<Pick<typeof publicAuditActivities, 'auditRenderedPage'>>({
   taskQueue: QUEUE_AUDIT,
   startToCloseTimeout: PAGE_TIMEOUT,
   heartbeatTimeout: '30 seconds',
   retry: { maximumAttempts: 2, nonRetryableErrorTypes: ['BlockedTarget'] },
 });
 
-const assembling = wf.proxyActivities<Pick<typeof activities, 'assembleDeepAudit'>>({
+const assembling = wf.proxyActivities<Pick<typeof publicAuditActivities, 'assembleDeepAudit'>>({
   taskQueue: QUEUE_AUDIT,
   startToCloseTimeout: '2 minutes',
   retry: { maximumAttempts: 1 },

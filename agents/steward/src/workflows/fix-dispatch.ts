@@ -1,5 +1,5 @@
 import * as wf from '@temporalio/workflow';
-import type * as activities from '../activities/index.js';
+import type { findingsActivities } from '../hosted-registry.js';
 import {
   applyRelease,
   applyRequest,
@@ -37,7 +37,7 @@ export const slotGrantSignal = wf.defineSignal<[SlotGrant]>('slot-grant');
 export const widenSlotSignal = wf.defineSignal<[SlotWiden]>('slot-widen');
 export const dispatchStateQuery = wf.defineQuery<DispatchState>('dispatch-state');
 
-const sweeping = wf.proxyActivities<Pick<typeof activities, 'runningWorkflowIds'>>({
+const sweeping = wf.proxyActivities<Pick<typeof findingsActivities, 'runningWorkflowIds'>>({
   taskQueue: QUEUE_FINDINGS,
   startToCloseTimeout: '1 minute',
   retry: { maximumAttempts: 3, initialInterval: '10 seconds' },

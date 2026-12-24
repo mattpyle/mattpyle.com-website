@@ -1,7 +1,7 @@
 import { RetryState } from '@temporalio/common';
 import * as wf from '@temporalio/workflow';
 import type { ActivityOptions } from '@temporalio/workflow';
-import type * as activities from '../activities/index.js';
+import type { findingsActivities, fixActivities } from '../hosted-registry.js';
 import type {
   BaseNotKnownDetails,
   BaseRedDetails,
@@ -224,10 +224,10 @@ export async function runFixAttempt(input: FixAttemptInput, steps: FixAttemptSte
   }
 }
 
-const checking = wf.proxyActivities<Pick<typeof activities, 'fixBaseCheck'>>(FIX_BASE_CHECK_OPTIONS);
-const working = wf.proxyActivities<Pick<typeof activities, 'fixWork'>>(FIX_WORK_OPTIONS);
-const publishingFast = wf.proxyActivities<Pick<typeof activities, 'fixPublish'>>(FIX_PUBLISH_FAST_OPTIONS);
-const publishingSlow = wf.proxyActivities<Pick<typeof activities, 'fixPublish'>>(FIX_PUBLISH_SLOW_OPTIONS);
+const checking = wf.proxyActivities<Pick<typeof findingsActivities, 'fixBaseCheck'>>(FIX_BASE_CHECK_OPTIONS);
+const working = wf.proxyActivities<Pick<typeof fixActivities, 'fixWork'>>(FIX_WORK_OPTIONS);
+const publishingFast = wf.proxyActivities<Pick<typeof findingsActivities, 'fixPublish'>>(FIX_PUBLISH_FAST_OPTIONS);
+const publishingSlow = wf.proxyActivities<Pick<typeof findingsActivities, 'fixPublish'>>(FIX_PUBLISH_SLOW_OPTIONS);
 
 export async function fixAttemptWorkflow(input: FixAttemptInput): Promise<FixAttemptResult> {
   return runFixAttempt(input, {

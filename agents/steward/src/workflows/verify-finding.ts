@@ -1,5 +1,5 @@
 import * as wf from '@temporalio/workflow';
-import type * as activities from '../activities/index.js';
+import type { checksActivities, findingsActivities } from '../hosted-registry.js';
 import {
   fixPrUrl,
   verifyRefusal,
@@ -64,7 +64,7 @@ export const verifyFindingStateQuery = wf.defineQuery<VerifyFindingState>('state
 const GITHUB_PERMANENT = ['AuthError', 'NotFound', 'UnprocessableRequest'];
 
 const reading = wf.proxyActivities<
-  Pick<typeof activities, 'readFinding' | 'readFixPr' | 'readVerifyBlock' | 'readProductionDeploy'>
+  Pick<typeof findingsActivities, 'readFinding' | 'readFixPr' | 'readVerifyBlock' | 'readProductionDeploy'>
 >({
   taskQueue: QUEUE_FINDINGS,
   startToCloseTimeout: '1 minute',
@@ -74,14 +74,14 @@ const reading = wf.proxyActivities<
   },
 });
 
-const checking = wf.proxyActivities<Pick<typeof activities, 'runFindingChecks'>>({
+const checking = wf.proxyActivities<Pick<typeof checksActivities, 'runFindingChecks'>>({
   taskQueue: QUEUE_FINDINGS_CHECKS,
   startToCloseTimeout: '5 minutes',
   heartbeatTimeout: '30 seconds',
   retry: { maximumAttempts: 3, initialInterval: '15 seconds', backoffCoefficient: 4, nonRetryableErrorTypes: ['VerifyCheckBroken'] },
 });
 
-const writing = wf.proxyActivities<Pick<typeof activities, 'writeFindingVerification'>>({
+const writing = wf.proxyActivities<Pick<typeof findingsActivities, 'writeFindingVerification'>>({
   taskQueue: QUEUE_FINDINGS,
   startToCloseTimeout: '1 minute',
   retry: {
@@ -94,7 +94,7 @@ const writing = wf.proxyActivities<Pick<typeof activities, 'writeFindingVerifica
 
 const slowRetry = { initialInterval: SLOW_INTERVAL, backoffCoefficient: 1 } as const;
 const slowReading = wf.proxyActivities<
-  Pick<typeof activities, 'readFinding' | 'readFixPr' | 'readVerifyBlock' | 'readProductionDeploy'>
+  Pick<typeof findingsActivities, 'readFinding' | 'readFixPr' | 'readVerifyBlock' | 'readProductionDeploy'>
 >({
   taskQueue: QUEUE_FINDINGS,
   startToCloseTimeout: '1 minute',
@@ -103,13 +103,13 @@ const slowReading = wf.proxyActivities<
     nonRetryableErrorTypes: ['NotFound', 'UnprocessableRequest', 'FindingMissing', 'FindingMalformed', 'VerifyBlockInvalid'],
   },
 });
-const slowChecking = wf.proxyActivities<Pick<typeof activities, 'runFindingChecks'>>({
+const slowChecking = wf.proxyActivities<Pick<typeof checksActivities, 'runFindingChecks'>>({
   taskQueue: QUEUE_FINDINGS_CHECKS,
   startToCloseTimeout: '5 minutes',
   heartbeatTimeout: '30 seconds',
   retry: { ...slowRetry, nonRetryableErrorTypes: ['VerifyCheckBroken'] },
 });
-const slowWriting = wf.proxyActivities<Pick<typeof activities, 'writeFindingVerification'>>({
+const slowWriting = wf.proxyActivities<Pick<typeof findingsActivities, 'writeFindingVerification'>>({
   taskQueue: QUEUE_FINDINGS,
   startToCloseTimeout: '1 minute',
   retry: {

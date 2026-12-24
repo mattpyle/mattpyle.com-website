@@ -1,6 +1,6 @@
 import { RetryState } from '@temporalio/common';
 import * as wf from '@temporalio/workflow';
-import type * as activities from '../activities/public-check.js';
+import type { findingsActivities } from '../hosted-registry.js';
 import {
   AUDIT_START_TO_CLOSE_MS,
   POLL_INTERVAL,
@@ -18,18 +18,18 @@ import {
 
 export type { PublicCheckInput, PublicCheckResult } from '../lib/public-check.js';
 
-const sending = wf.proxyActivities<Pick<typeof activities, 'sendConsultantQuestion'>>({
+const sending = wf.proxyActivities<Pick<typeof findingsActivities, 'sendConsultantQuestion'>>({
   startToCloseTimeout: SEND_START_TO_CLOSE_MS,
   retry: { maximumAttempts: 2, initialInterval: RETRY_AFTER, backoffCoefficient: 1 },
 });
 
-const polling = wf.proxyActivities<Pick<typeof activities, 'readConsultantTask'>>({
+const polling = wf.proxyActivities<Pick<typeof findingsActivities, 'readConsultantTask'>>({
   startToCloseTimeout: POLL_START_TO_CLOSE_MS,
   scheduleToCloseTimeout: POLL_SCHEDULE_TO_CLOSE,
   retry: { initialInterval: POLL_INTERVAL, backoffCoefficient: 1 },
 });
 
-const auditing = wf.proxyActivities<Pick<typeof activities, 'runPublicFastAudit'>>({
+const auditing = wf.proxyActivities<Pick<typeof findingsActivities, 'runPublicFastAudit'>>({
   startToCloseTimeout: AUDIT_START_TO_CLOSE_MS,
   retry: { maximumAttempts: 3, initialInterval: RETRY_AFTER, backoffCoefficient: 1 },
 });

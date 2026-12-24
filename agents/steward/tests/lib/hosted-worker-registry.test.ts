@@ -17,7 +17,7 @@ import {
   QUEUE_FINDINGS_WATCH,
   QUEUE_FIX,
 } from '../../src/config.js';
-import { hostedRegistry } from '../../src/hosted-registry.js';
+import { hostedRegistry, type findingsActivities } from '../../src/hosted-registry.js';
 import * as taskQueues from '../../src/lib/task-queues.js';
 
 const SRC = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'src');
@@ -97,24 +97,31 @@ function entryFor(taskQueue: string) {
 
 const names = (taskQueue: string) => Object.keys(entryFor(taskQueue).activities);
 
-async function proxiesIn(file: string): Promise<{ activities: string[]; queue: string }[]> {
+const LISTS = {
+  publicAuditActivities: QUEUE_AUDIT,
+  auditActivities: QUEUE_AUDIT,
+  findingsActivities: QUEUE_FINDINGS,
+  watchActivities: QUEUE_FINDINGS_WATCH,
+  checksActivities: QUEUE_FINDINGS_CHECKS,
+  fixActivities: QUEUE_FIX,
+};
+
+async function proxiesIn(file: string): Promise<{ activities: string[]; list: string; queue: string }[]> {
   const source = await fs.readFile(path.join(SRC, 'workflows', file), 'utf8');
   const constants = new Map<string, string>(Object.entries(taskQueues));
-  return [...source.matchAll(/proxyActivities<\s*Pick<typeof activities,\s*([^>]*)>\s*>\(\{\s*taskQueue: (\w+),/g)].map((m) => {
-    const queue = constants.get(m[2]);
-    assert.ok(queue, `${file}: ${m[2]} is not a name src/lib/task-queues.ts exports`);
-    return { activities: [...m[1].matchAll(/'(\w+)'/g)].map((name) => name[1]), queue };
+  return [...source.matchAll(/proxyActivities<\s*Pick<\s*typeof (\w+),\s*([^>]*)>\s*>\(\{\s*taskQueue: (\w+),/g)].map((m) => {
+    const queue = constants.get(m[3]);
+    assert.ok(queue, `${file}: ${m[3]} is not a name src/lib/task-queues.ts exports`);
+    return { activities: [...m[2].matchAll(/'(\w+)'/g)].map((name) => name[1]), list: m[1], queue };
   });
 }
 
-function assertProxiesServed(file: string, proxies: { activities: string[]; queue: string }[]) {
-  for (const proxy of proxies) {
-    const registered = names(proxy.queue);
-    for (const name of proxy.activities) assert.ok(registered.includes(name), `${file}: ${name} is not registered on ${proxy.queue}`);
-    const expected = proxy.activities.includes('runFindingChecks') ? QUEUE_FINDINGS_CHECKS : QUEUE_FINDINGS;
-    assert.equal(proxy.queue, expected, `${file}: ${proxy.activities.join(', ')} schedules on ${proxy.queue}`);
-  }
-}
+type Registered<List, Name extends keyof List> = Name;
+export type UnregisteredStepFailsTheTypeCheck = Registered<
+  typeof findingsActivities,
+  // @ts-expect-error buildAndAuditDraft is a real activity that steward-findings does not serve
+  'buildAndAuditDraft'
+>;
 
 test('the hosted activity concurrency is 1, the serial-Lighthouse constraint', () => {
   assert.equal(HOSTED_ACTIVITY_CONCURRENCY, 1);
@@ -335,41 +342,12 @@ test('the audit and findings queues carry the workflow bundle; the fast queue ne
   );
 });
 
-test('every activity the verifier schedules is registered on the queue its proxy names', async () => {
-  const verifier = await fs.readFile(path.join(SRC, 'workflows', 'verify-finding.ts'), 'utf8');
-  const proxied = [...verifier.matchAll(/Pick<typeof activities, ([^>]*)>/g)].flatMap((m) =>
-    [...m[1].matchAll(/'(\w+)'/g)].map((name) => name[1]),
-  );
-  assert.deepEqual([...new Set(proxied)].sort(), [
-    'readFinding',
-    'readFixPr',
-    'readProductionDeploy',
-    'readVerifyBlock',
-    'runFindingChecks',
-    'writeFindingVerification',
-  ]);
-  assert.equal(proxied.length, 12);
-  const proxies = await proxiesIn('verify-finding.ts');
-  assert.deepEqual(proxies.flatMap((proxy) => proxy.activities), proxied, 'every proxy names its queue first');
-  assertProxiesServed('verify-finding.ts', proxies);
-});
-
-test('every activity the recheck schedules is registered on the queue its proxy names', async () => {
-  const recheck = await fs.readFile(path.join(SRC, 'workflows', 'recheck-findings.ts'), 'utf8');
-  const proxied = [...recheck.matchAll(/Pick<typeof activities,\s*([^>]*)>/g)].flatMap((m) =>
-    [...m[1].matchAll(/'(\w+)'/g)].map((name) => name[1]),
-  );
-  assert.deepEqual(proxied.sort(), [
-    'listOpenFindingWorkflows',
-    'readFindingsIndex',
-    'readRecheckBlock',
-    'readSiteHosts',
-    'readWatchRun',
-    'reportRunHealth',
-    'runFindingChecks',
-    'writeFindingRecheck',
-  ]);
-  const proxies = await proxiesIn('recheck-findings.ts');
-  assert.deepEqual(proxies.flatMap((proxy) => proxy.activities).sort(), proxied, 'every proxy names its queue first');
-  assertProxiesServed('recheck-findings.ts', proxies);
+test('a hosted workflow takes the types of its activities from the list its queue serves', async () => {
+  for (const file of ['audit-site.ts', 'finding.ts', 'fix-dispatch.ts', 'recheck-findings.ts', 'scorecard-audit.ts', 'verify-finding.ts']) {
+    const proxies = await proxiesIn(file);
+    assert.ok(proxies.length > 0, `${file}: no proxy found`);
+    for (const { activities, list, queue } of proxies) {
+      assert.equal(LISTS[list as keyof typeof LISTS], queue, `${file}: ${activities.join(', ')} is typed from ${list} and runs on ${queue}`);
+    }
+  }
 });
