@@ -123,6 +123,7 @@ export interface FixWorkResult {
     exitCode: number;
     timedOut: boolean;
     model: string | null;
+    claudeCodeVersion?: string | null;
     numTurns: number | null;
     costUsd: number | null;
     finalMessage: string | null;
@@ -501,7 +502,16 @@ export async function work(input: FixWorkInput, deps: FixWorkDeps): Promise<FixW
       totalMs: deps.now() - started,
     };
     log.info(
-      { activity: 'fixWork', key: input.key, outcome: outcome.kind, parts: result.parts, looks: result.looks, model: claude?.model ?? null, costUsd: claude?.costUsd ?? null },
+      {
+        activity: 'fixWork',
+        key: input.key,
+        outcome: outcome.kind,
+        parts: result.parts,
+        looks: result.looks,
+        model: claude?.model ?? null,
+        claudeCodeVersion: claude?.claudeCodeVersion ?? null,
+        costUsd: claude?.costUsd ?? null,
+      },
       'fix work: done',
     );
     return result;
@@ -605,6 +615,7 @@ export async function work(input: FixWorkInput, deps: FixWorkDeps): Promise<FixW
       exitCode: run.exitCode,
       timedOut: run.timedOut,
       model: run.state.model,
+      claudeCodeVersion: run.state.claudeCodeVersion,
       numTurns: run.state.numTurns,
       costUsd: run.state.costUsd,
       finalMessage,

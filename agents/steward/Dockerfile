@@ -132,7 +132,9 @@ RUN chromium_major="$(chromium --version | grep -oE '[0-9]+' | head -n 1)" \
 # `fixer`: any process running as `node` can read the worker's secrets in
 # `/proc/<pid>/environ`, and `fixer` cannot. `node` may run commands as `fixer`
 # and nothing else, and `sudo` keeps only Steward's model key and the Vercel
-# bypass secret from `node`'s environment. Claude Code is pinned, and the build stops if it cannot start.
+# bypass secret from `node`'s environment. Claude Code is the newest release at each
+# build: the registry's `latest` manifest is added first, so a new release misses
+# the cache of the install below it. The build stops if Claude Code cannot start.
 USER root
 RUN apt-get update \
   && apt-get install -y --no-install-recommends git sudo \
@@ -143,8 +145,9 @@ RUN apt-get update \
      'node ALL=(fixer) NOPASSWD: ALL' \
      > /etc/sudoers.d/fixer \
   && chmod 0440 /etc/sudoers.d/fixer \
-  && visudo -cf /etc/sudoers.d/fixer \
-  && npm install -g @anthropic-ai/claude-code@2.1.337 \
+  && visudo -cf /etc/sudoers.d/fixer
+ADD https://registry.npmjs.org/@anthropic-ai/claude-code/latest /tmp/claude-code.json
+RUN npm install -g "@anthropic-ai/claude-code@$(node -p "require('/tmp/claude-code.json').version")" \
   && claude --version
 USER node
 

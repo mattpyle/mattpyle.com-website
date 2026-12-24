@@ -108,6 +108,7 @@ export function fixerChildEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
 export interface ClaudeRunState {
   lastActivity: string;
   model: string | null;
+  claudeCodeVersion: string | null;
   sessionId: string | null;
   finalMessage: string | null;
   isError: boolean | null;
@@ -123,6 +124,7 @@ export function initialClaudeRunState(): ClaudeRunState {
   return {
     lastActivity: 'starting',
     model: null,
+    claudeCodeVersion: null,
     sessionId: null,
     finalMessage: null,
     isError: null,
@@ -163,9 +165,11 @@ export function reduceClaudeEvent(state: ClaudeRunState, line: string, redact: R
   if (!event || typeof event !== 'object') return state;
 
   if (event.type === 'system' && event.subtype === 'init') {
-    return { ...state, model: event.model ?? null, sessionId: event.session_id ?? null };
+    return { ...state, model: event.model ?? null, claudeCodeVersion: event.claude_code_version ?? null, sessionId: event.session_id ?? null };
   }
   if (event.type === 'assistant' && Array.isArray(event.message?.content)) {
+    const answered = event.parent_tool_use_id ? null : event.message.model;
+    if (typeof answered === 'string' && answered !== '<synthetic>') state = { ...state, model: answered };
     const tool = event.message.content.findLast((b: any) => b?.type === 'tool_use');
     const text = event.message.content.findLast((b: any) => b?.type === 'text');
     if (tool) return { ...state, lastActivity: describeToolUse(tool, redact) };

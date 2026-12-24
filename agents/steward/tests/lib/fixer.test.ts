@@ -106,7 +106,7 @@ test('no worker variable reaches the child, a secret added later included', () =
 
 test('the reducer follows a run from init to result', () => {
   const lines = [
-    JSON.stringify({ type: 'system', subtype: 'init', model: 'claude-x', session_id: 's1' }),
+    JSON.stringify({ type: 'system', subtype: 'init', model: 'claude-x', claude_code_version: '9.8.7', session_id: 's1' }),
     'not json, a stray hook line',
     JSON.stringify({
       type: 'assistant',
@@ -115,6 +115,7 @@ test('the reducer follows a run from init to result', () => {
   ];
   let state = lines.reduce((read, line) => reduceClaudeEvent(read, line), initialClaudeRunState());
   assert.equal(state.model, 'claude-x');
+  assert.equal(state.claudeCodeVersion, '9.8.7');
   assert.equal(state.lastActivity, 'Bash npm run build');
   assert.equal(state.finalMessage, null);
 
@@ -154,6 +155,14 @@ test('a secret is redacted before the clip and the whitespace flattening, in eve
     assert.match(text, /\[reda/, text);
   }
   assert.equal(multiLine.lastActivity, 'said: it holds [redacted]');
+});
+
+test('the model is the one that answered, not the one a subagent or a synthetic turn names', () => {
+  const said = (model: string, parent: string | null = null) =>
+    JSON.stringify({ type: 'assistant', parent_tool_use_id: parent, message: { model, content: [{ type: 'text', text: 'ok' }] } });
+  const lines = [JSON.stringify({ type: 'system', subtype: 'init', model: 'claude-asked' }), said('claude-answered'), said('claude-subagent', 'toolu_1'), said('<synthetic>')];
+  const state = lines.reduce((read, line) => reduceClaudeEvent(read, line), initialClaudeRunState());
+  assert.equal(state.model, 'claude-answered');
 });
 
 for (const [name, key, finding] of [

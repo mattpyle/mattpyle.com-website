@@ -223,7 +223,7 @@ async function rejects(promise: Promise<unknown>, type: string, nonRetryable: bo
 test('the interrupt goes to every fixer process as fixer, and Work keeps beating while the agent has its grace', async (t) => {
   github();
   t.mock.timers.enable({ apis: ['setInterval'] });
-  const { deps: d, calls, claudeRuns } = deps();
+  const { deps: d, calls, claudeRuns } = deps({ agent: { state: { claudeCodeVersion: '9.8.7' } } });
   const { env, beats } = mock();
   const inner = d.claude.bind(d);
   let duringGrace = 0;
@@ -241,6 +241,8 @@ test('the interrupt goes to every fixer process as fixer, and Work keeps beating
   outcomeOf(result, 'agent-failed');
   assert.ok(duringGrace >= 1, 'a heartbeat went out during the grace');
   assert.equal(result.claude?.costUsd, 0.42);
+  assert.equal(result.claude?.model, MODEL);
+  assert.equal(result.claude?.claudeCodeVersion, '9.8.7');
   assert.equal(claudeRuns.length, 1);
 });
 
