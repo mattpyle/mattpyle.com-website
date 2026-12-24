@@ -16,6 +16,8 @@ The model decides the path: whether to audit, which tier, and when to ask the ca
 | The activities: audits, the deep-audit start and wait, the close | `src/activities.ts` |
 | The calls to the public MCP endpoint and the site's content index | `src/site.ts` |
 | The cap values | `src/caps.ts` |
+| Which model errors end a session | `src/failures.ts` |
+| Which Claude model, and when it is looked up | `src/model.ts` |
 | The environment the worker reads | `src/config.ts` |
 | The worker | `src/worker.ts` |
 
@@ -26,6 +28,25 @@ The model decides the path: whether to audit, which tier, and when to ask the ca
 5. `consultant_session` also returns the latest answer as `lastReply` and every turn's answer as `replies`, so a client that does not stream reads them with a Query, not a stream poll. The A2A adapter on `/a2a` reads them this way: each turn is an A2A task, and an earlier turn's task still answers. The turn cap bounds `replies`. Agent Kit also writes the first 100 characters of a session's first message to the workflow memo, as `agent_kit.title`, so a workflow list in the Temporal UI shows them.
 6. A turn that is still open when the caller closes the session keeps no answer. Agent Kit denies its pending question or approval, the model may say one more thing, and that text is not recorded, so the turn's task reads `canceled`.
 7. A cap ends the session. Later messages get a fixed reply, `consultant_session` reports the reason, and Agent Kit closes the agent after a grace period.
+8. A model that cannot answer ends the session the same way, with the reason `model:unavailable`.
+
+## When Claude cannot answer
+
+| Fault | What happens |
+|---|---|
+| Claude rejects the request: bad key, no permission, no credit, bad request, unknown model, request too large | The first attempt fails. It is not retried. |
+| Rate limit, server error, network fault, no model list | Temporal retries until the model activity's time limit. |
+| The conversation overflows the model's context | The first attempt fails. It is not retried. |
+
+In each case the turn is rolled back and answered "Steward can't answer right now. Please try again later." The answer names no key and no provider error. `/a2a` reports that turn as `failed`, and earlier turns stay `completed`. The session takes no more messages.
+
+A model call has 5 minutes for one attempt and 10 minutes across attempts, with a 20-second heartbeat. A change to these limits reaches a conversation's next model call, and a call already retrying keeps its old limits.
+
+A reply that hits the output limit is not this case: it is rolled back, the caller is asked for a narrower question, and the session goes on.
+
+## The model
+
+The worker starts and polls without asking Claude which models exist. Before the first model call, it looks up the newest active Sonnet and keeps it until it restarts. A failed lookup is logged at error level, is not kept, and follows the table above. `CONSULTANT_MODEL` names a model and skips the lookup.
 
 ## Limits a reader must know
 
@@ -40,7 +61,7 @@ The model decides the path: whether to audit, which tier, and when to ask the ca
 | Tool calls in a turn | 5 | `CONSULTANT_CAP_TOOL_CALLS` |
 | Deep audits in a session | 1 | `CONSULTANT_CAP_DEEP_AUDITS` |
 | Tokens in a session (provider total, cache included) | 150,000 | `CONSULTANT_CAP_TOKENS` |
-| Output tokens in one model call | 1,024 | `CONSULTANT_CAP_OUTPUT_TOKENS` |
+| Output tokens in one model call | 16,000 | `CONSULTANT_CAP_OUTPUT_TOKENS` |
 | Idle close | 30 minutes | fixed |
 | Maximum lifetime | 2 hours | `CONSULTANT_CAP_LIFETIME_SECONDS` |
 

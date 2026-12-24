@@ -35,6 +35,8 @@ const STATES = Object.freeze({
   failed: { current: 'TASK_STATE_FAILED', legacy: 'failed' },
 });
 
+const MODEL_UNAVAILABLE = 'model:unavailable';
+
 const TERMINAL = new Set(['completed', 'canceled', 'failed']);
 const RUNNING = new Set(['working', 'submitted']);
 
@@ -79,6 +81,9 @@ export function consultantStateFor(reading) {
   }
   if (execution === 'CANCELED') return { state: 'canceled', text: lastText || 'The session was canceled.', turn };
 
+  if (session?.ended?.reason === MODEL_UNAVAILABLE) {
+    return { state: 'failed', text: lastText || FAILED_TEXT, ended: session.ended.reason, turn: session.ended.turn };
+  }
   if (session?.ended) {
     return { state: 'completed', text: lastText || 'The session has ended.', ended: session.ended.reason, turn };
   }
@@ -175,6 +180,9 @@ export function consultantTurnFor(reading, turn, { sent = false } = {}) {
       : { state: 'completed', turn: asked, text: NOT_KEPT_TEXT, ...shared };
   }
 
+  if (whole.ended === MODEL_UNAVAILABLE && asked === whole.turn) {
+    return { state: 'failed', turn: asked, text: reply?.text ?? FAILED_TEXT, ...shared };
+  }
   if (reply) return { state: 'completed', turn: asked, text: '', answer: reply.text, ...shared };
   if (whole.state === 'input_required' && whole.awaiting === 'message') {
     return { state: 'completed', turn: asked, text: NOT_KEPT_TEXT, ...shared };

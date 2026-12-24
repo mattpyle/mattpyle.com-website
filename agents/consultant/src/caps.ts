@@ -18,13 +18,13 @@ export const DEFAULT_CAPS: Caps = {
   toolCallsPerTurn: 5,
   deepAudits: 1,
   tokens: 150_000,
-  maxOutputTokens: 1024,
+  maxOutputTokens: 16_000,
   idleSeconds: 30 * 60,
   lifetimeSeconds: 2 * 60 * 60,
   closeGraceSeconds: 60,
 };
 
-export const END_REASONS = ['cap:turns', 'cap:tool_calls', 'cap:tokens', 'cap:lifetime'] as const;
+export const END_REASONS = ['cap:turns', 'cap:tool_calls', 'cap:tokens', 'cap:lifetime', 'model:unavailable'] as const;
 export type EndReason = (typeof END_REASONS)[number];
 
 export interface Session {
