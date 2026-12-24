@@ -396,6 +396,19 @@ for (const { file, what } of reviewFixtures) {
   });
 }
 
+const previewFixtures = [
+  { file: 'finding-preview-timeout-checks-pre.bin', what: 'a run whose second preview wait timed out, with checks, writes no fix log entry on replay' },
+  { file: 'finding-preview-timeout-nochecks-pre.bin', what: 'a run whose preview wait timed out, without checks, replays with no review' },
+  { file: 'finding-preview-skipped-checks.bin', what: 'a run with checks whose preview was never built writes its entry and is reviewed, with no check run' },
+  { file: 'finding-preview-skipped-nochecks.bin', what: 'a run without checks whose preview was never built writes its entry and is reviewed' },
+];
+
+for (const { file, what } of previewFixtures) {
+  test(what, async () => {
+    await replayFixture(file);
+  });
+}
+
 test('a break in only the second replay of a run fails that replay', async (t) => {
   const own = new SharedReplay();
   t.after(() => own.close());

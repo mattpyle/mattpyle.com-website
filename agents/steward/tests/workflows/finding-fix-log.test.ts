@@ -314,6 +314,28 @@ test('a finding with no checks writes its entry at once, and its merge wait is u
   });
 });
 
+test('a preview Vercel skipped: the entry is written at once, the checks are not run, and the entry commit counts as tested', async () => {
+  const gh = await stage(WITH_BLOCK, FAILING);
+  gh.deployments.length = 0;
+  gh.vercelStatus.set(gh.pulls[0].sha!, { state: 'SUCCESS', description: 'Canceled by Ignored Build Step' });
+  let checkRuns = 0;
+  const acts = activities(writer(), {
+    runFindingChecks: async (i: Parameters<typeof runFindingChecks>[0]) => {
+      checkRuns++;
+      return runFindingChecks(i);
+    },
+  });
+  await scenario(acts, async (handle) => {
+    const state = await until(handle, 'the merge wait after the entry', (s) => merging(1)(s) && !!s.fixLogEntry);
+    assert.match(state.fixLogEntry ?? '', /written as/);
+    assert.equal(entryCommits(gh), 1);
+    const steward = await head();
+    await mergeCall((o) => o.retestAfter === steward);
+    assert.equal(checkRuns, 0);
+    assert.match(gh.pulls[0].comments?.[0] ?? '', /Vercel built no preview of this commit/);
+  });
+});
+
 const OBJECTED = { quote: 'One of them had been removed.', rule: 'unsupported', reason: 'No source says it was removed.' };
 
 test('an objection the reviewer keeps is removed by code: the state line names the sentence, and no comment goes on the PR', async () => {

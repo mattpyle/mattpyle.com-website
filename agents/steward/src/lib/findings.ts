@@ -1173,7 +1173,10 @@ export interface PreviewChecksReport {
   sha: string | null;
   results: PreviewCheckRow[] | null;
   note: string | null;
+  noPreview?: true;
 }
+
+export const NO_PREVIEW_NOTE = 'Vercel built no preview of this commit.';
 
 export function failedChecks(results: PreviewCheckRow[] | null): number[] {
   return (results ?? []).filter((row) => !row.pass).map((row) => row.n);
@@ -1216,7 +1219,10 @@ function earlierLine(result: PreviewEarlierResult): string {
 
 export function previewChecksComment(report: PreviewChecksReport, context: PreviewCommentContext = {}): string {
   const sha = report.sha ? ` for commit \`${report.sha.slice(0, 7)}\`` : '';
-  const lines = [PREVIEW_CHECKS_MARKER, `Steward ran the finding's \`verify:\` checks on this PR's preview${sha}, before the merge.`, ''];
+  const opening = report.noPreview
+    ? `Steward did not run the finding's \`verify:\` checks${sha} before the merge.`
+    : `Steward ran the finding's \`verify:\` checks on this PR's preview${sha}, before the merge.`;
+  const lines = [PREVIEW_CHECKS_MARKER, opening, ''];
   const earlier = context.earlier ?? [];
   const history = (): void => {
     if (earlier.length === 0) return;
@@ -1224,7 +1230,7 @@ export function previewChecksComment(report: PreviewChecksReport, context: Previ
   };
   if (!report.results) {
     lines.push(
-      `> **The preview was not measured.** ${report.note ?? 'No reason was recorded.'} The same checks run on production after the merge.`,
+      `> **${report.noPreview ? 'The checks were not measured.' : 'The preview was not measured.'}** ${report.note ?? 'No reason was recorded.'} The same checks run on production after the merge.`,
     );
     history();
     return `${lines.join('\n')}\n`;

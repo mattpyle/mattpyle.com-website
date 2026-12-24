@@ -26,6 +26,7 @@ export interface FakeGitHub {
     followsBranch?: boolean;
   }>;
   checkRuns: Map<string, Array<{ name: string; status: string; conclusion: string | null }>>;
+  vercelStatus: Map<string, { state: string; description: string } | 'refused'>;
   merges: Array<{ number: number; body: Record<string, unknown> }>;
   deployments: Array<{
     id: number;
@@ -90,6 +91,7 @@ export function installFakeGitHub(options: FakeGitHubOptions = {}): FakeGitHub {
   const checkRuns: FakeGitHub['checkRuns'] = new Map();
   const merges: FakeGitHub['merges'] = [];
   const deployments: FakeGitHub['deployments'] = [];
+  const vercelStatus: FakeGitHub['vercelStatus'] = new Map();
   const issues: FakeGitHub['issues'] = [];
   const calls: string[] = [];
   const repos: string[] = [];
@@ -536,6 +538,13 @@ export function installFakeGitHub(options: FakeGitHubOptions = {}): FakeGitHub {
       return response(200, { data: { repository: { object } } });
     }
 
+    if (method === 'POST' && url.pathname === '/graphql' && String(body.query).includes('object(oid: $oid)')) {
+      const status = vercelStatus.get(String(body.variables?.oid));
+      if (status === 'refused') return response(200, { errors: [{ message: 'Resource not accessible by integration' }] });
+      const nodes = [{ __typename: 'CheckRun' }, ...(status ? [{ __typename: 'StatusContext', context: 'Vercel', ...status }] : [])];
+      return response(200, { data: { repository: { object: { statusCheckRollup: { contexts: { nodes } } } } } });
+    }
+
     if (method === 'POST' && url.pathname === '/graphql') {
       const pull = pulls.find((p) => `PR_${p.number}` === body.variables?.id);
       const query = String(body.query);
@@ -561,6 +570,7 @@ export function installFakeGitHub(options: FakeGitHubOptions = {}): FakeGitHub {
     pulls,
     tree,
     checkRuns,
+    vercelStatus,
     merges,
     deployments,
     issues,

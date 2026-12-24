@@ -4,6 +4,7 @@ import type * as findingsActivities from '../activities/findings.js';
 import type { AwaitFixPrMergeOptions, FindingSettings, FixIssue, FixPrOutcome, ProductionDeploy } from '../activities/findings.js';
 import type { WatchFindingResult } from '../activities/findings-watch.js';
 import {
+  NO_PREVIEW_NOTE,
   PREVIEW_SKIPPED_LINE,
   findingHandoffPath,
   type FixReviewSection,
@@ -1354,13 +1355,14 @@ interface PreviewOutcome {
   sha: string | null;
   origin?: string;
   hasChecks: boolean;
+  noPreview?: true;
   failed: boolean;
   measured: boolean;
   line: string;
 }
 
 function previewPassed(tested: PreviewOutcome): boolean {
-  return !tested.hasChecks || (tested.measured && !tested.failed);
+  return !tested.hasChecks || tested.noPreview === true || (tested.measured && !tested.failed);
 }
 
 interface Slot {
@@ -1466,7 +1468,7 @@ async function lifecycle(
         state.previewResult = `${line} (the PR comment failed: ${describeError(err)})`;
       }
       const failed = result.results !== null && result.results.some((row) => !row.pass);
-      return { sha: result.sha, ...(previewOrigin ? { origin: previewOrigin } : {}), hasChecks: true, failed, measured: result.results !== null, line };
+      return { sha: result.sha, ...(previewOrigin ? { origin: previewOrigin } : {}), hasChecks: true, ...(result.noPreview ? { noPreview: true } : {}), failed, measured: result.results !== null, line };
     };
     const unmeasured = (note: string, sha: string | null = null): Promise<PreviewOutcome> =>
       report({ prUrl, sha, results: null, note });
@@ -1494,7 +1496,7 @@ async function lifecycle(
       try {
         const seen = await previewing.awaitPrPreview({ prUrl, environment: PREVIEW_ENVIRONMENT });
         state.previewSha = seen.sha;
-        return { ...skipped, sha: seen.sha, origin: seen.origin };
+        return { ...skipped, sha: seen.sha, ...(seen.origin === null ? {} : { origin: seen.origin }) };
       } catch (err) {
         if (wf.isCancellation(err)) throw err;
         return skipped;
@@ -1504,13 +1506,15 @@ async function lifecycle(
     let preview;
     try {
       preview = await previewing.awaitPrPreview({ prUrl, environment: PREVIEW_ENVIRONMENT });
-      previewOrigin = preview.origin;
     } catch (err) {
       if (wf.isCancellation(err)) throw err;
       return await unmeasured(
         isTimeout(err) ? `No ${PREVIEW_ENVIRONMENT} deployment of the PR head was ready within ${PREVIEW_WAIT}.` : describeError(err),
       );
     }
+
+    if (preview.origin === null) return await report({ prUrl, sha: preview.sha, results: null, note: NO_PREVIEW_NOTE, noPreview: true });
+    previewOrigin = preview.origin;
 
     let results;
     try {

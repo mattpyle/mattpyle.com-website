@@ -99,6 +99,7 @@ export interface Script {
   previewPasses?: boolean;
   previewPolls?: number;
   previewNever?: boolean;
+  previewSkipped?: boolean;
   previewFail?: string;
   noBypass?: boolean;
   noBlock?: boolean;
@@ -211,6 +212,7 @@ export function lifecycle(script: Script) {
         throw notYet('No Preview deployment of the head yet.', 'PreviewNotReady');
       }
       calls.push('awaitPrPreview');
+      if (script.previewSkipped) return { origin: null, deploymentId: null, sha: 'head-sha-1' };
       return { origin: PREVIEW, deploymentId: 7, sha: 'head-sha-1' };
     },
     reportPreviewChecks: async (input: ReportPreviewChecksInput): Promise<ReportPreviewChecksResult> => {
