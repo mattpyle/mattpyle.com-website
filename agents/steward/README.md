@@ -522,7 +522,7 @@ site's `src/` may import from here.
 
 That constraint is why `runAudit` takes the deep tier as an injected `loadDeep` thunk rather than
 importing it: a dynamic import is lazy for Node and eager for every bundler. A third entry has to
-clear the same bar, with its own argument in the pull request and a packaging test.
+clear the same bar.
 
 ## The auditor's identity
 

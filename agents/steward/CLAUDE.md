@@ -2,7 +2,7 @@
 
 The rulebook for an agent changing Steward's code. It routes to the authoritative sources and states the rules they leave implicit. Where this file and a source disagree, the source wins; fix this file in the same change.
 
-The repository rules in the root `CLAUDE.md` apply here too, and so do these. No prerendered page imports from the Steward workspace, which `tests/steward-importers.test.mjs` holds. A worktree gets its own `npm ci`, never a junctioned or symlinked `node_modules`, and a worktree that holds such a link is never removed with `git worktree remove --force`, because the removal follows the link and deletes the other checkout's files. For Temporal code, use the Temporal skills and the temporal-docs MCP.
+The repository rules in the root `CLAUDE.md` apply here too: the Steward workspace import rule, the worktree rule, and the Temporal rule. This file does not repeat them.
 
 ## What Steward is
 

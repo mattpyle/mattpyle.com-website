@@ -111,8 +111,8 @@ words:
   # future reader can tell "we chose this word" from "the dictionary swap cost
   # us this word", and can re-test them if the en_GB dictionary is ever updated.
   #
-  # testbed — an en_GB gap, and core site vocabulary besides: README.md calls
-  # mattpyle.com a testbed for emerging web standards. Flagged as a `block` with the
+  # testbed — an en_GB gap, and core site vocabulary besides.
+  # Flagged as a `block` with the
   # suggestion "tested", which would have silently corrupted the sentence.
   - testbed
   #
