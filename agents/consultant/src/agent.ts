@@ -86,8 +86,10 @@ export const AuditConsultant = defineAgent({
     setHandler(sessionQuery, () => session);
 
     const end = (reason: EndReason) => {
-      if (session.ended) return;
+      const closing = session.ended !== null;
+      if (closing && reason !== 'model:unavailable') return;
       session = { ...session, ended: { reason, turn: session.turns } };
+      if (closing) return;
       void sleep(session.caps.closeGraceSeconds * 1000)
         .then(() => control.consultantCloseSession({ workflowId: workflowInfo().workflowId }))
         .catch(unlessCancelled);

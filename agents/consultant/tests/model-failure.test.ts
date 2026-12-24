@@ -74,6 +74,15 @@ test('a failure after two good turns leaves their answers, and ends the session'
   assert.equal(h.script.calls, 3);
 });
 
+test('a lifetime that runs out during the failing call still reads as unavailable', async () => {
+  h.reset({ lifetimeSeconds: 1, closeGraceSeconds: 30 });
+  h.script.set([{ ...rejectedKey(), delayMs: 2500 }]);
+  const s = await open('lifetime-and-fault');
+  const turn = await s.ask('What first?', caller());
+  assert.equal(turn.reply, UNAVAILABLE);
+  assert.deepEqual((await s.session()).ended, { reason: 'model:unavailable', turn: 1 });
+});
+
 test('an audit activity that fails is told to the model, and the session goes on', async () => {
   h.site.fastAudit = async () => {
     throw new Error('the endpoint is down');
