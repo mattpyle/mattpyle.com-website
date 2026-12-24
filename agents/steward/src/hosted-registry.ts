@@ -80,11 +80,15 @@ export interface HostedQueue {
   readonly maxHeartbeatThrottleInterval?: Duration;
 }
 
-const activities = {
+export const publicAuditActivities = {
   auditSiteFast,
   auditSiteFetchChecks,
   auditRenderedPage,
   assembleDeepAudit,
+};
+
+export const auditActivities = {
+  ...publicAuditActivities,
   resolveAuditUrls,
   resolveRunStamp,
   auditLiveUrl,
@@ -99,7 +103,7 @@ const activities = {
 
 const fastActivities = { auditSiteFast };
 
-const findingsActivities = {
+export const findingsActivities = {
   readFindingsIndex,
   readFinding,
   writeFindingVerdict,
@@ -149,17 +153,17 @@ const findingsActivities = {
   runPublicFastAudit,
 };
 
-const watchActivities = { watchFinding };
+export const watchActivities = { watchFinding };
 
-const checksActivities = { runFindingChecks };
+export const checksActivities = { runFindingChecks };
 
-const fixActivities = { fixWork, fixReview };
+export const fixActivities = { fixWork, fixReview };
 
 export function hostedRegistry(): readonly [HostedQueue, HostedQueue, HostedQueue, HostedQueue, HostedQueue, HostedQueue] {
   return [
     {
       taskQueue: QUEUE_AUDIT,
-      activities,
+      activities: auditActivities,
       carriesWorkflows: true,
       maxConcurrentActivityTaskExecutions: HOSTED_ACTIVITY_CONCURRENCY,
     },
@@ -201,7 +205,7 @@ export function publicRegistry(): readonly [HostedQueue, HostedQueue] {
   return [
     {
       taskQueue: QUEUE_AUDIT,
-      activities: { auditSiteFast, auditSiteFetchChecks, auditRenderedPage, assembleDeepAudit },
+      activities: publicAuditActivities,
       carriesWorkflows: true,
       maxConcurrentActivityTaskExecutions: HOSTED_ACTIVITY_CONCURRENCY,
     },

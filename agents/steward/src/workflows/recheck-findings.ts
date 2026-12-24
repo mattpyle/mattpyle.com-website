@@ -1,5 +1,5 @@
 import * as wf from '@temporalio/workflow';
-import type * as activities from '../activities/index.js';
+import type { checksActivities, findingsActivities } from '../hosted-registry.js';
 import { findingWorkflowId, listedRuns, type Verification } from '../lib/findings.js';
 import { findingsRecheckSignal, recheckShape } from '../lib/run-health.js';
 import {
@@ -29,7 +29,7 @@ const DURABLE = {
 } as const;
 
 const reading = wf.proxyActivities<
-  Pick<typeof activities, 'readSiteHosts' | 'readFindingsIndex' | 'listOpenFindingWorkflows' | 'readRecheckBlock' | 'readWatchRun'>
+  Pick<typeof findingsActivities, 'readSiteHosts' | 'readFindingsIndex' | 'listOpenFindingWorkflows' | 'readRecheckBlock' | 'readWatchRun'>
 >({
   taskQueue: QUEUE_FINDINGS,
   startToCloseTimeout: '1 minute',
@@ -37,21 +37,21 @@ const reading = wf.proxyActivities<
   retry: { ...DURABLE.retry, nonRetryableErrorTypes: ['AuthError', 'NotFound', 'StoreLayout', 'SiteConfigInvalid', 'FindingMissing'] },
 });
 
-const checking = wf.proxyActivities<Pick<typeof activities, 'runFindingChecks'>>({
+const checking = wf.proxyActivities<Pick<typeof checksActivities, 'runFindingChecks'>>({
   taskQueue: QUEUE_FINDINGS_CHECKS,
   startToCloseTimeout: '15 minutes',
   heartbeatTimeout: '30 seconds',
   retry: { maximumAttempts: 2, initialInterval: '30 seconds', nonRetryableErrorTypes: ['VerifyCheckBroken'] },
 });
 
-const writing = wf.proxyActivities<Pick<typeof activities, 'writeFindingRecheck'>>({
+const writing = wf.proxyActivities<Pick<typeof findingsActivities, 'writeFindingRecheck'>>({
   taskQueue: QUEUE_FINDINGS,
   startToCloseTimeout: '1 minute',
   scheduleToCloseTimeout: DURABLE.scheduleToCloseTimeout,
   retry: { ...DURABLE.retry, nonRetryableErrorTypes: ['AuthError', 'FindingMoved', 'FindingMissing', 'FindingMalformed', 'BadInput', FINDING_OWNED] },
 });
 
-const alerting = wf.proxyActivities<Pick<typeof activities, 'reportRunHealth'>>({
+const alerting = wf.proxyActivities<Pick<typeof findingsActivities, 'reportRunHealth'>>({
   taskQueue: QUEUE_FINDINGS,
   startToCloseTimeout: '1 minute',
   retry: { maximumAttempts: 1 },

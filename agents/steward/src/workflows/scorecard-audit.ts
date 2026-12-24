@@ -1,5 +1,5 @@
 import * as wf from '@temporalio/workflow';
-import type * as activities from '../activities/index.js';
+import type { auditActivities } from '../hosted-registry.js';
 import {
   aggregate,
   checkAuditSet,
@@ -74,17 +74,17 @@ const DURABLE = {
 } as const;
 
 const light = {
-  resolving: wf.proxyActivities<Pick<typeof activities, 'resolveAuditUrls' | 'resolveRunStamp'>>({
+  resolving: wf.proxyActivities<Pick<typeof auditActivities, 'resolveAuditUrls' | 'resolveRunStamp'>>({
     taskQueue: QUEUE_AUDIT,
     startToCloseTimeout: '1 minute',
     ...DURABLE,
   }),
-  reading: wf.proxyActivities<Pick<typeof activities, 'readPublishedScorecard'>>({
+  reading: wf.proxyActivities<Pick<typeof auditActivities, 'readPublishedScorecard'>>({
     taskQueue: QUEUE_AUDIT,
     startToCloseTimeout: '2 minutes',
     ...DURABLE,
   }),
-  publishing: wf.proxyActivities<Pick<typeof activities, 'publishScorecardRun'>>({
+  publishing: wf.proxyActivities<Pick<typeof auditActivities, 'publishScorecardRun'>>({
     taskQueue: QUEUE_AUDIT,
     startToCloseTimeout: '2 minutes',
     retry: {
@@ -92,31 +92,31 @@ const light = {
       nonRetryableErrorTypes: ['AuthError', 'NotFound', 'UnprocessableRequest'],
     },
   }),
-  archiving: wf.proxyActivities<Pick<typeof activities, 'archiveScorecardRun'>>({
+  archiving: wf.proxyActivities<Pick<typeof auditActivities, 'archiveScorecardRun'>>({
     taskQueue: QUEUE_AUDIT,
     startToCloseTimeout: '2 minutes',
     scheduleToCloseTimeout: DURABLE.scheduleToCloseTimeout,
     retry: { ...DURABLE.retry, nonRetryableErrorTypes: ['AuthError', 'NotFound', 'UnprocessableRequest'] },
   }),
-  checking: wf.proxyActivities<Pick<typeof activities, 'readScorecardPrChecks'>>({
+  checking: wf.proxyActivities<Pick<typeof auditActivities, 'readScorecardPrChecks'>>({
     taskQueue: QUEUE_AUDIT,
     startToCloseTimeout: '1 minute',
     ...DURABLE,
   }),
-  merging: wf.proxyActivities<Pick<typeof activities, 'mergeScorecardPr'>>({
+  merging: wf.proxyActivities<Pick<typeof auditActivities, 'mergeScorecardPr'>>({
     taskQueue: QUEUE_AUDIT,
     startToCloseTimeout: '2 minutes',
     scheduleToCloseTimeout: DURABLE.scheduleToCloseTimeout,
     retry: { ...DURABLE.retry, nonRetryableErrorTypes: ['AuthError', 'NotFound', 'UnprocessableRequest'] },
   }),
-  alerting: wf.proxyActivities<Pick<typeof activities, 'reportRunHealth' | 'checkActionUsage'>>({
+  alerting: wf.proxyActivities<Pick<typeof auditActivities, 'reportRunHealth' | 'checkActionUsage'>>({
     taskQueue: QUEUE_AUDIT,
     startToCloseTimeout: '1 minute',
     retry: { maximumAttempts: 1 },
   }),
 };
 
-const heavy = wf.proxyActivities<Pick<typeof activities, 'auditLiveUrl'>>({
+const heavy = wf.proxyActivities<Pick<typeof auditActivities, 'auditLiveUrl'>>({
   taskQueue: QUEUE_AUDIT,
   startToCloseTimeout: '5 minutes',
   heartbeatTimeout: '30 seconds',
