@@ -6,6 +6,7 @@ import { AgentKitPlugin } from '@temporalio/agent-kit-worker';
 import { StrandsPlugin } from '@temporalio/agent-kit-worker/ai-sdks/strands-agents';
 import { kitObserverFactory } from '@temporalio/agent-kit-worker/ai-sdks/strands-agents';
 import { createActivities } from './activities.js';
+import { modelFor } from './model.js';
 import { MODEL } from './names.js';
 import { readConfig, type Config } from './config.js';
 import { catchUncaughtAndStrands, installRuntimeLogger, log } from './logging.js';
@@ -14,7 +15,7 @@ import { mcpSiteClient } from './site.js';
 
 export const workflowsPath = fileURLToPath(new URL('./agent.ts', import.meta.url));
 
-export function claudeModel(config: Pick<Config, 'model' | 'anthropicApiKey' | 'caps'>) {
+export function claudeModel(config: Pick<Config, 'anthropicApiKey' | 'caps'> & { model: string }) {
   return () =>
     new AnthropicModel({
       modelId: config.model,
@@ -32,6 +33,13 @@ async function main(): Promise<number> {
     return 1;
   }
   const config = result.config;
+  let model: string;
+  try {
+    model = await modelFor(config);
+  } catch (err) {
+    log('error', 'audit-consultant worker not started', { problems: [`the model lookup failed: ${err instanceof Error ? err.message : String(err)}`] });
+    return 1;
+  }
   installRuntimeLogger();
   const { address, namespace, apiKey } = config.temporal;
   const tls = apiKey !== undefined;
@@ -48,14 +56,14 @@ async function main(): Promise<number> {
     bundlerOptions,
     activities: createActivities({ site: mcpSiteClient(config.mcpUrl), caps: config.caps, client }),
     plugins: [
-      new StrandsPlugin({ models: { [MODEL]: claudeModel(config) }, observerFactory: kitObserverFactory }),
+      new StrandsPlugin({ models: { [MODEL]: claudeModel({ ...config, model }) }, observerFactory: kitObserverFactory }),
       new AgentKitPlugin(),
     ],
   });
   log('info', 'audit-consultant worker up', {
     namespace,
     queue: config.taskQueue,
-    model: config.model,
+    model,
     mcp: config.mcpUrl.origin,
     pid: process.pid,
   });

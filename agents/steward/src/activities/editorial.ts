@@ -2,7 +2,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { z } from 'zod';
 import { SITE_DIR } from '../config.js';
-import { LLM_SETTINGS, callRubric, loadRubric, withLineNumbers, type RubricSend } from '../lib/llm.js';
+import { callRubric, loadRubric, withLineNumbers, type RubricSend } from '../lib/llm.js';
 import type { Finding, PassKind, PassResult, PatchProposal, Verdict } from '../lib/report.js';
 import { worstVerdict } from '../lib/report.js';
 import { log, timed } from '../lib/logger.js';
@@ -332,7 +332,7 @@ async function runEprimeAlternativesPass(
     const rubric = await loadRubric('eprime-alternatives');
     const text = await fs.readFile(path.join(SITE_DIR, input.file), 'utf8');
 
-    const { data, attempts } = await callRubric({
+    const { data, model, attempts } = await callRubric({
       rubric,
       userContent: buildEprimeRequest(text, input.eprimeFindings, limit),
       schema: EprimeAlternativesResponse,
@@ -343,6 +343,7 @@ async function runEprimeAlternativesPass(
     return {
       mapped: mapEprimeAlternativesResponse(data, input.file, text, limit),
       rubric,
+      model,
       attempts,
     };
   });
@@ -372,7 +373,7 @@ async function runEprimeAlternativesPass(
     rubric: {
       path: result.rubric.path,
       sha256: result.rubric.sha256,
-      model: LLM_SETTINGS.model,
+      model: result.model,
     },
     metrics: {
       validationAttempts: result.attempts,
@@ -525,7 +526,7 @@ async function runEditorialPass(
     const rubric = await loadRubric(rubricName);
     const text = await fs.readFile(path.join(SITE_DIR, file), 'utf8');
 
-    const { data, attempts } = await callRubric({
+    const { data, model, attempts } = await callRubric({
       rubric,
       userContent: withLineNumbers(text),
       schema: ClaimsStructureResponse,
@@ -537,6 +538,7 @@ async function runEditorialPass(
       ...mapClaimsResponse(data, file),
       dictionaryProposals: data.dictionaryProposals,
       rubric,
+      model,
       attempts,
     };
   });
@@ -551,7 +553,7 @@ async function runEditorialPass(
     rubric: {
       path: result.rubric.path,
       sha256: result.rubric.sha256,
-      model: LLM_SETTINGS.model,
+      model: result.model,
     },
     metrics: {
       validationAttempts: result.attempts,
@@ -565,7 +567,7 @@ async function aiTellsPass(file: string, options: EditorialPassOptions, signal: 
     const rubric = await loadRubric('ai-tells');
     const text = await fs.readFile(path.join(SITE_DIR, file), 'utf8');
 
-    const { data, attempts } = await callRubric({
+    const { data, model, attempts } = await callRubric({
       rubric,
       userContent: withLineNumbers(text),
       schema: AiTellsResponse,
@@ -573,7 +575,7 @@ async function aiTellsPass(file: string, options: EditorialPassOptions, signal: 
       signal,
     });
 
-    return { mapped: mapAiTellsResponse(data, file, text), rubric, attempts };
+    return { mapped: mapAiTellsResponse(data, file, text), rubric, model, attempts };
   });
 
   return {
@@ -586,7 +588,7 @@ async function aiTellsPass(file: string, options: EditorialPassOptions, signal: 
     rubric: {
       path: result.rubric.path,
       sha256: result.rubric.sha256,
-      model: LLM_SETTINGS.model,
+      model: result.model,
     },
     metrics: {
       validationAttempts: result.attempts,

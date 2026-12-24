@@ -2,7 +2,20 @@ import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { ApplicationFailure, CancelledFailure } from '@temporalio/activity';
 import { z } from 'zod';
-import { callRubric, fixLogSend } from '../../src/lib/llm.js';
+
+process.env.STEWARD_MODEL = '';
+process.env.STEWARD_FIX_LOG_MODEL = '';
+const { callRubric, fixLogSend } = await import('../../src/lib/llm.js');
+
+const listed = (id: string, line: string, lifecycle: string) => ({ type: 'model', id, line, lifecycle });
+const MODELS = [
+  listed('claude-opus-newest', 'opus', 'active'),
+  listed('claude-sonnet-deprecated', 'sonnet', 'deprecated'),
+  listed('claude-sonnet-newest', 'sonnet', 'active'),
+  listed('claude-sonnet-older', 'sonnet', 'active'),
+];
+const modelList = (models = MODELS) => Response.json({ data: models, has_more: false });
+const isModelList = (input: unknown) => String(input).includes('/v1/models');
 
 function streamed(message: Record<string, unknown>): Response {
   const { content, stop_reason, stop_details, usage } = message as {
@@ -25,8 +38,9 @@ function streamed(message: Record<string, unknown>): Response {
   return new Response(body, { headers: { 'content-type': 'text/event-stream' } });
 }
 
-function fakeModel(t: TestContext, reply: Record<string, unknown> = {}): Record<string, unknown>[] {
+function fakeModel(t: TestContext, reply: Record<string, unknown> = {}, list: () => Response = modelList) {
   const bodies: Record<string, unknown>[] = [];
+  const seen = { bodies, lookups: 0 };
   const realFetch = globalThis.fetch;
   const realKey = process.env.ANTHROPIC_API_KEY;
   process.env.ANTHROPIC_API_KEY = 'test-key';
@@ -35,7 +49,11 @@ function fakeModel(t: TestContext, reply: Record<string, unknown> = {}): Record<
     if (realKey === undefined) delete process.env.ANTHROPIC_API_KEY;
     else process.env.ANTHROPIC_API_KEY = realKey;
   });
-  globalThis.fetch = async (_input, init) => {
+  globalThis.fetch = async (input, init) => {
+    if (isModelList(input)) {
+      seen.lookups++;
+      return list();
+    }
     const body = JSON.parse(String(init?.body));
     bodies.push(body);
     const message = {
@@ -50,7 +68,7 @@ function fakeModel(t: TestContext, reply: Record<string, unknown> = {}): Record<
     };
     return body.stream ? streamed(message) : Response.json(message);
   };
-  return bodies;
+  return seen;
 }
 
 const review = () =>
@@ -60,19 +78,27 @@ const review = () =>
     schema: z.object({}),
   });
 
-test('the review call states its thinking and effort, and neither call sends a sampling setting', async (t) => {
-  const bodies = fakeModel(t);
+test('neither call sends an effort, a thinking or a sampling setting', async (t) => {
+  const { bodies } = fakeModel(t);
 
   await review();
-  await fixLogSend('claude-sonnet-4-6')('system', [{ role: 'user', content: 'x' }]);
+  await fixLogSend()('system', [{ role: 'user', content: 'x' }]);
 
   assert.equal(bodies.length, 2);
   const [reviewBody, fixLogBody] = bodies;
-  assert.deepEqual(Object.keys(reviewBody).sort(), ['max_tokens', 'messages', 'model', 'output_config', 'stream', 'system', 'thinking']);
-  assert.equal(reviewBody.stream, true);
-  assert.deepEqual(reviewBody.thinking, { type: 'adaptive' });
-  assert.deepEqual(reviewBody.output_config, { effort: 'medium' });
+  assert.deepEqual(Object.keys(reviewBody).sort(), ['max_tokens', 'messages', 'model', 'stream', 'system']);
   assert.deepEqual(Object.keys(fixLogBody).sort(), ['max_tokens', 'messages', 'model', 'system']);
+});
+
+test('with no model named, each call looks up the newest active Sonnet', async (t) => {
+  const seen = fakeModel(t);
+
+  const reviewed = await review();
+  await fixLogSend()('system', [{ role: 'user', content: 'x' }]);
+
+  assert.deepEqual(seen.bodies.map((body) => body.model), ['claude-sonnet-newest', 'claude-sonnet-newest']);
+  assert.equal(seen.lookups, 2);
+  assert.equal(reviewed.model, 'test-model', 'the review records the model that answered, not the one asked for');
 });
 
 function sortedAs(type: string, nonRetryable: boolean, message?: RegExp) {
@@ -95,7 +121,8 @@ function failingModel(t: TestContext, fail: () => Promise<Response>): { calls: n
     if (realKey === undefined) delete process.env.ANTHROPIC_API_KEY;
     else process.env.ANTHROPIC_API_KEY = realKey;
   });
-  globalThis.fetch = async () => {
+  globalThis.fetch = async (input) => {
+    if (isModelList(input)) return modelList();
     seen.calls++;
     return fail();
   };
@@ -165,3 +192,42 @@ test('an aborted fix-log call rejects with the signal\'s reason', async (t) => {
     },
   );
 });
+
+const calls = {
+  review,
+  'fix log draft': () => fixLogSend()('system', [{ role: 'user', content: 'x' }]),
+};
+
+const lookupFailures = {
+  'an overloaded API': {
+    list: () => Response.json({ type: 'error', error: { type: 'overloaded_error', message: 'busy' } }, { status: 529 }),
+    type: 'ModelUnavailable',
+    nonRetryable: false,
+  },
+  'a refused key': {
+    list: () => Response.json({ type: 'error', error: { type: 'authentication_error', message: 'no' } }, { status: 401 }),
+    type: 'ModelRequestRefused',
+    nonRetryable: true,
+  },
+  'a list with no active Sonnet': {
+    list: () => modelList(MODELS.slice(0, 2)),
+    type: 'ModelUnavailable',
+    nonRetryable: false,
+  },
+};
+
+for (const [caller, call] of Object.entries(calls)) {
+  for (const [name, failure] of Object.entries(lookupFailures)) {
+    test(`a ${caller} whose lookup meets ${name} asks no model, and works on the next attempt`, async (t) => {
+      let list = failure.list;
+      const seen = fakeModel(t, {}, () => list());
+
+      await assert.rejects(call(), sortedAs(failure.type, failure.nonRetryable));
+      assert.equal(seen.bodies.length, 0);
+
+      list = modelList;
+      await call();
+      assert.equal(seen.bodies[0]!.model, 'claude-sonnet-newest');
+    });
+  }
+}

@@ -42,6 +42,20 @@ test('the model asks which site, audits it, and answers', async () => {
   assert.equal(counts.ended, null);
 });
 
+test('a session past 40 messages still sends the model its first one', async () => {
+  const turn = [
+    ...Array.from({ length: DEFAULT_CAPS.toolCallsPerTurn }, () => ({ tool: 'site_facts', input: { topic: 'writing' } })),
+    { text: 'Done.' },
+  ];
+  const questions = ['the-first-question', 'second', 'third', 'fourth', 'fifth'];
+  h.script.set(questions.flatMap(() => turn));
+  const s = await open('long');
+  for (const question of questions) await s.ask(question, caller());
+  const sent = JSON.parse(h.script.seen.at(-1)!) as unknown[];
+  assert.ok(sent.length > 40, `the last call sent ${sent.length} messages`);
+  assert.ok(JSON.stringify(sent[0]).includes('the-first-question'));
+});
+
 test('a model that answers without a tool makes no site call', async () => {
   h.script.set([{ text: 'llms.txt lists your pages for agents.' }]);
   const s = await open('notool');

@@ -4,6 +4,7 @@ import { DefaultFailureConverter, defaultPayloadConverter } from '@temporalio/co
 import type { SiteCall, SiteClient } from '../src/activities.js';
 import { DEFAULT_CAPS, capReached, capsFromEnv, newSession, tokensLeft, withReply } from '../src/caps.js';
 import { readConfig } from '../src/config.js';
+import { modelFor } from '../src/model.js';
 import { normaliseOrigin, projectReport, projectSiteFacts } from '../src/project.js';
 import { CLIENT_NAME, SITE_FACTS_PATH, USER_AGENT, mcpSiteClient } from '../src/site.js';
 import { MARKER, cleanIndex, cleanReport, hostileReport } from './helpers/reports.js';
@@ -106,12 +107,45 @@ test('config: the namespace has no default, and the MCP endpoint must be https',
     assert.equal(ok.config.temporal.namespace, 'default');
     assert.equal(ok.config.mcpUrl.href, 'https://www.mattpyle.com/mcp');
     assert.equal(ok.config.taskQueue, 'audit-consultant');
-    assert.equal(ok.config.model, 'claude-sonnet-5-5');
+    assert.equal(ok.config.model, null);
   }
   for (const url of ['http://www.mattpyle.com/mcp', 'file:///etc/passwd', 'not a url']) {
     const bad = readConfig({ ...fullEnv, CONSULTANT_MCP_URL: url });
     assert.equal(bad.ok, false, url);
   }
+});
+
+const listed = (id: string, line: string, lifecycle: string) => ({ type: 'model', id, line, lifecycle });
+const MODELS = [
+  listed('claude-opus-newest', 'opus', 'active'),
+  listed('claude-sonnet-deprecated', 'sonnet', 'deprecated'),
+  listed('claude-sonnet-newest', 'sonnet', 'active'),
+  listed('claude-sonnet-older', 'sonnet', 'active'),
+];
+const unnamed = { model: null, anthropicApiKey: STAND_IN };
+const modelList = async () => Response.json({ data: MODELS, has_more: false });
+
+test('with no model named, the worker takes the newest active Sonnet', async () => {
+  assert.equal(await modelFor(unnamed, modelList), 'claude-sonnet-newest');
+});
+
+test('a model named in the environment is used with no lookup', async () => {
+  const noRequest = async () => assert.fail('no request');
+  const named = readConfig({ ...fullEnv, CONSULTANT_MODEL: ' claude-named ' });
+  assert.ok(named.ok);
+  if (named.ok) assert.equal(await modelFor(named.config, noRequest), 'claude-named');
+});
+
+test('a failed lookup names no model, and the next start looks up again', async () => {
+  let refused = true;
+  const fetch = async () =>
+    refused
+      ? Response.json({ type: 'error', error: { type: 'authentication_error', message: 'no' } }, { status: 401 })
+      : modelList();
+  await assert.rejects(modelFor(unnamed, fetch));
+  refused = false;
+  assert.equal(await modelFor(unnamed, fetch), 'claude-sonnet-newest');
+  await assert.rejects(modelFor(unnamed, async () => Response.json({ data: MODELS.slice(0, 2), has_more: false })));
 });
 
 test('the site client names itself and refuses a plain-http endpoint', async () => {

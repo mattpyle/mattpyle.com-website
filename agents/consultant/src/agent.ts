@@ -145,6 +145,8 @@ export const AuditConsultant = defineAgent({
       systemPrompt: SYSTEM_PROMPT,
       tools: [auditSite, deepAudit, siteFacts, askUser].map((t) => asStrandsTool(runner, t)),
       printer: false,
+      // platform: Sonnet refuses a thinking block once earlier messages are trimmed, and Strands trims past 40 by default.
+      contextManager: false,
     });
 
     return {

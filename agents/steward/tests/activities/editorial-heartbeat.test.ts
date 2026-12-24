@@ -18,7 +18,7 @@ function listen(env: InstanceType<typeof MockActivityEnvironment>) {
   env.on('heartbeat', (d: unknown) => beats.push(d));
   const afterSecondBeat = (answer: string) => async () => {
     await untilTrue(() => beats.length >= 2, 'a beat from the pump');
-    return answer;
+    return { text: answer, model: 'stub-model' };
   };
   return { beats, afterSecondBeat };
 }
@@ -65,14 +65,14 @@ test('with no interval of its own, the pump beats every five seconds', async (t)
     return real(beat, ms);
   }) as typeof setInterval);
   clearInterval(setInterval(() => undefined, 3_000));
-  const send = async () => JSON.stringify({ findings: [], patches: [] });
+  const send = async () => ({ text: JSON.stringify({ findings: [], patches: [] }), model: 'stub-model' });
   await new MockActivityEnvironment().run(editorialPass, 'posts/known-good.md', 'claims-structure', { send });
   assert.deepEqual(intervals, [5_000]);
 });
 
 test('outside an activity both passes run without a heartbeat', async () => {
   const result = await editorialPass('posts/known-good.md', 'claims-structure', {
-    send: async () => JSON.stringify({ findings: [], patches: [] }),
+    send: async () => ({ text: JSON.stringify({ findings: [], patches: [] }), model: 'stub-model' }),
   });
   assert.equal(result.pass, 'claims_structure');
 });

@@ -50,7 +50,10 @@ function holdRequest(n: number, env: MockActivityEnvironment, replies: string[],
     if (realKey === undefined) delete process.env.ANTHROPIC_API_KEY;
     else process.env.ANTHROPIC_API_KEY = realKey;
   });
-  globalThis.fetch = async (_input, init) => {
+  globalThis.fetch = async (input, init) => {
+    if (String(input).includes('/v1/models')) {
+      return Response.json({ data: [{ id: 'claude-sonnet-test', line: 'sonnet', lifecycle: 'active' }], has_more: false });
+    }
     seen.requests++;
     if (seen.requests !== n) return streamedText(replies[seen.requests - 1] ?? '{}');
     const signal = init?.signal;

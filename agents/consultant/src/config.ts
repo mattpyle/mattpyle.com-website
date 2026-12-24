@@ -1,13 +1,12 @@
 import { capsFromEnv, type Caps } from './caps.js';
 
 export const DEFAULT_TASK_QUEUE = 'audit-consultant';
-export const DEFAULT_MODEL = 'claude-sonnet-5-5';
 export const DEFAULT_MCP_URL = 'https://www.mattpyle.com/mcp';
 
 export interface Config {
   temporal: { address: string; namespace: string; apiKey: string | undefined };
   taskQueue: string;
-  model: string;
+  model: string | null;
   anthropicApiKey: string;
   mcpUrl: URL;
   caps: Caps;
@@ -49,7 +48,7 @@ export function readConfig(env: Record<string, string | undefined>): ConfigResul
     config: {
       temporal: { address, namespace, apiKey: env.TEMPORAL_API_KEY?.trim() || undefined },
       taskQueue: env.CONSULTANT_TASK_QUEUE?.trim() || DEFAULT_TASK_QUEUE,
-      model: env.CONSULTANT_MODEL?.trim() || DEFAULT_MODEL,
+      model: env.CONSULTANT_MODEL?.trim() || null,
       anthropicApiKey,
       mcpUrl,
       caps,

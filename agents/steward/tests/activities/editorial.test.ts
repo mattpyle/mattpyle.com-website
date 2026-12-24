@@ -208,6 +208,7 @@ test('clamp 2: an accepted patch produces both a finding and a linked patch', ()
 });
 
 const VALID = JSON.stringify({ findings: [], patches: [] });
+const reply = (text: string) => ({ text, model: 'stub-model' });
 
 test('accepts a valid response on the first attempt', async () => {
   const rubric = await loadRubric('claims-structure');
@@ -218,7 +219,7 @@ test('accepts a valid response on the first attempt', async () => {
     schema: ClaimsStructureResponse,
     send: async () => {
       calls += 1;
-      return VALID;
+      return reply(VALID);
     },
   });
   assert.equal(calls, 1);
@@ -237,7 +238,7 @@ test('retries once with the validation error appended, then succeeds', async () 
     send: async (messages) => {
       calls += 1;
       sent.push(String(messages[messages.length - 1].content));
-      return calls === 1 ? JSON.stringify({ findings: 'nope' }) : VALID;
+      return reply(calls === 1 ? JSON.stringify({ findings: 'nope' }) : VALID);
     },
   });
 
@@ -257,7 +258,7 @@ test('throws after two invalid responses rather than fuzzily parsing (design rul
       schema: ClaimsStructureResponse,
       send: async () => {
         calls += 1;
-        return '{"findings": "still wrong"}';
+        return reply('{"findings": "still wrong"}');
       },
     }),
     /invalid response twice/,
@@ -274,7 +275,7 @@ test('non-JSON responses take the same retry path', async () => {
     schema: ClaimsStructureResponse,
     send: async () => {
       calls += 1;
-      return calls === 1 ? 'Sure! Here is the review:' : VALID;
+      return reply(calls === 1 ? 'Sure! Here is the review:' : VALID);
     },
   });
   assert.equal(result.attempts, 2);
@@ -318,7 +319,7 @@ test('a fenced but otherwise valid response is accepted without a retry', async 
     schema: ClaimsStructureResponse,
     send: async () => {
       calls += 1;
-      return '```json\n' + VALID + '\n```';
+      return reply('```json\n' + VALID + '\n```');
     },
   });
   assert.equal(calls, 1);
@@ -344,18 +345,20 @@ test('an unknown rubric name fails clearly', async () => {
 test('editorialPass produces a PassResult with rubric provenance and no network', async () => {
   const result = await editorialPass('posts/known-good.md', 'claims-structure', {
     send: async () =>
-      JSON.stringify({
-        findings: [
-          {
-            category: 'overclaiming',
-            line: 5,
-            excerpt: 'this proves it',
-            message: 'Overclaims.',
-            evidence: 'No data shown.',
-          },
-        ],
-        patches: [],
-      }),
+      reply(
+        JSON.stringify({
+          findings: [
+            {
+              category: 'overclaiming',
+              line: 5,
+              excerpt: 'this proves it',
+              message: 'Overclaims.',
+              evidence: 'No data shown.',
+            },
+          ],
+          patches: [],
+        }),
+      ),
   });
 
   assert.equal(result.pass, 'claims_structure');
@@ -363,12 +366,13 @@ test('editorialPass produces a PassResult with rubric provenance and no network'
   assert.equal(result.findings.length, 1);
   assert.equal(result.rubric?.path, 'agents/steward/src/rubrics/claims-structure.md');
   assert.match(result.rubric!.sha256, /^[0-9a-f]{64}$/);
+  assert.equal(result.rubric!.model, 'stub-model');
   assert.equal(result.metrics?.validationAttempts, 1);
 });
 
 test('a clean post yields a pass verdict and no findings', async () => {
   const result = await editorialPass('posts/known-good.md', 'claims-structure', {
-    send: async () => VALID,
+    send: async () => reply(VALID),
   });
   assert.equal(result.verdict, 'pass');
   assert.deepEqual(result.findings, []);
@@ -411,9 +415,10 @@ const AI_TELLS_VALID = JSON.stringify({
 
 test('ai-tells reports the composite score and a per-category breakdown', async () => {
   const result = await editorialPass('posts/known-good.md', 'ai-tells', {
-    send: async () => AI_TELLS_VALID,
+    send: async () => reply(AI_TELLS_VALID),
   });
 
+  assert.equal(result.rubric?.model, 'stub-model');
   assert.equal(result.pass, 'ai_tells');
   assert.equal(result.metrics?.aiLikenessScore, 62);
   assert.equal(result.findings.length, 3);
@@ -437,7 +442,7 @@ test('ai-tells reports the composite score and a per-category breakdown', async 
 
 test('ai-tells findings are clamped to flag and never block (clamp 1)', async () => {
   const result = await editorialPass('posts/known-good.md', 'ai-tells', {
-    send: async () => AI_TELLS_VALID,
+    send: async () => reply(AI_TELLS_VALID),
   });
   assert.equal(result.verdict, 'flag');
   for (const f of result.findings) assert.equal(f.severity, 'flag');
@@ -453,7 +458,7 @@ test('ai-tells never yields a patch, even when the model proposes one (clamp 3)'
   });
 
   const result = await editorialPass('posts/known-good.md', 'ai-tells', {
-    send: async () => withPatches,
+    send: async () => reply(withPatches),
   });
 
   assert.deepEqual(result.patches, []);
@@ -482,7 +487,7 @@ test('an unrecognised tell category fails validation rather than going uncounted
     ],
   });
   await assert.rejects(
-    editorialPass('posts/known-good.md', 'ai-tells', { send: async () => bogus }),
+    editorialPass('posts/known-good.md', 'ai-tells', { send: async () => reply(bogus) }),
   );
 });
 
