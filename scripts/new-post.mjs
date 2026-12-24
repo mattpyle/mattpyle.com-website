@@ -19,7 +19,7 @@ draft: true
 
 <!-- ${PLACEHOLDER_MARKER} delete this comment. Lead each section with the answer, then support it. Models
      read one section at a time and quote it out of context, so a section that opens with
-     build-up gets extracted without its point. Full house style is in CLAUDE.md. -->
+     build-up gets extracted without its point. -->
 
 `;
 }
