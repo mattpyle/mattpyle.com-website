@@ -21,7 +21,7 @@ export const BYPASS_SECRET_ENV = 'VERCEL_AUTOMATION_BYPASS_SECRET';
 export interface RunFindingChecksInput {
   key: string;
   checks: VerifyCheck[];
-  previewOrigin?: string;
+  previewOrigin?: string | null;
 }
 
 export interface RunFindingChecksResult {
@@ -34,6 +34,9 @@ export async function runFindingChecks(
   input: RunFindingChecksInput,
   runner: Partial<CheckRunner> = {},
 ): Promise<RunFindingChecksResult> {
+  if (input.previewOrigin === null) {
+    throw ApplicationFailure.nonRetryable('No preview was built, so there is no origin to check. Production is not measured in its place.', 'PreviewNotBuilt');
+  }
   let checks = input.checks;
   const signer = signerFromEnv();
   const signedFetch = stewardFetch(runner.fetch ?? fetch, signer);

@@ -183,6 +183,28 @@ test('the preview test: a preview that never comes is unmeasured after 30 minute
   assert.equal(result.outcome, 'resolved');
 });
 
+test('the preview test: a preview Vercel skipped is asked for once, no check runs before the merge, and the run goes on', async () => {
+  const mocks = lifecycle({ merge: mergedAtOnce, deploys: liveAtOnce, previewSkipped: true });
+  let state!: FindingState;
+  const result = await withWorkers(mocks, async () => {
+    const handle = await startApproved('preview-not-built');
+    const done = await skipResult(handle);
+    state = await finalState(handle);
+    return done;
+  });
+  assert.equal(mocks.seen.previews.length, 1);
+  assert.deepEqual(mocks.seen.previewRuns, []);
+  assert.ok(mocks.calls.indexOf('runFindingChecks') > mocks.calls.indexOf('awaitFixPrMerge:merged'), 'the first check run is the verify after the merge');
+  assert.equal(mocks.seen.reports.length, 1);
+  assert.deepEqual(
+    { sha: mocks.seen.reports[0].sha, results: mocks.seen.reports[0].results, noPreview: mocks.seen.reports[0].noPreview },
+    { sha: 'head-sha-1', results: null, noPreview: true },
+  );
+  assert.equal(state.previewResult, 'unmeasured: Vercel built no preview of this commit.');
+  assert.equal(state.previewSha, 'head-sha-1');
+  assert.equal(result.outcome, 'resolved');
+});
+
 test('the preview test: a build that failed is unmeasured with the reason, not a failed fix', async () => {
   const mocks = lifecycle({ merge: mergedAtOnce, deploys: liveAtOnce, previewFail: 'PreviewFailed' });
   let state!: FindingState;

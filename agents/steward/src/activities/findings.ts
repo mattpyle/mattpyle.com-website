@@ -1123,8 +1123,58 @@ export interface AwaitPrPreviewInput {
   environment: string;
 }
 
-export interface PrPreview extends PreviewDeploy {
+export interface PrPreview {
   sha: string;
+  origin: string | null;
+  deploymentId: number | null;
+}
+
+const VERCEL_STATUS = 'Vercel';
+const BUILD_SKIPPED = 'Canceled by Ignored Build Step';
+
+const HEAD_STATUSES_QUERY = `query($owner: String!, $name: String!, $oid: GitObjectID!) {
+  repository(owner: $owner, name: $name) {
+    object(oid: $oid) {
+      ... on Commit {
+        statusCheckRollup {
+          contexts(first: 100) {
+            nodes {
+              __typename
+              ... on StatusContext { context state description }
+            }
+          }
+        }
+      }
+    }
+  }
+}`;
+
+async function vercelSkippedBuild(repo: string, sha: string): Promise<boolean> {
+  const [owner, name] = repo.split('/');
+  const reply = await gh('/graphql', {
+    method: 'POST',
+    body: JSON.stringify({ query: HEAD_STATUSES_QUERY, variables: { owner, name, oid: sha } }),
+  });
+  if (Array.isArray(reply.errors) && reply.errors.length > 0) {
+    throw new Error(`GitHub refused the status read of ${sha.slice(0, 7)}: ${reply.errors.map((e: { message?: string }) => e.message).join('; ')}`);
+  }
+  const nodes = (reply.data?.repository?.object?.statusCheckRollup?.contexts?.nodes ?? []) as Array<Record<string, unknown>>;
+  return nodes.some(
+    (n) => n.__typename === 'StatusContext' && n.context === VERCEL_STATUS && n.state === 'SUCCESS' && n.description === BUILD_SKIPPED,
+  );
+}
+
+async function previewWasSkipped(input: AwaitPreviewDeployInput): Promise<boolean> {
+  try {
+    if (!(await vercelSkippedBuild(input.repo, input.sha))) return false;
+    const list = (await gh(
+      `/repos/${input.repo}/deployments?sha=${encodeURIComponent(input.sha)}&environment=${encodeURIComponent(input.environment)}&per_page=1`,
+    )) as { id: number }[];
+    return list.length === 0;
+  } catch (err) {
+    log.warn({ activity: 'awaitPrPreview', sha: input.sha, err: String(err) }, "Vercel's status could not be read; the preview wait goes on");
+    return false;
+  }
 }
 
 export async function awaitPrPreview(input: AwaitPrPreviewInput): Promise<PrPreview> {
@@ -1133,8 +1183,15 @@ export async function awaitPrPreview(input: AwaitPrPreviewInput): Promise<PrPrev
   const data = await authRetryable(() => gh(`/repos/${pr.repo}/pulls/${pr.number}`));
   const sha = String(data.head?.sha ?? '');
   if (!sha) throw ApplicationFailure.retryable(`GitHub has no head commit for ${input.prUrl} yet.`, 'PreviewNotReady');
-  const preview = await authRetryable(() => awaitPreviewDeploy({ repo: pr.repo, sha, environment: input.environment }));
-  return { ...preview, sha };
+  const wanted = { repo: pr.repo, sha, environment: input.environment };
+  try {
+    return { ...(await authRetryable(() => awaitPreviewDeploy(wanted))), sha };
+  } catch (err) {
+    const notReady = err instanceof ApplicationFailure && err.type === 'PreviewNotReady';
+    if (!notReady || !(await previewWasSkipped(wanted))) throw err;
+    log.info({ activity: 'awaitPrPreview', prUrl: input.prUrl, sha }, 'Vercel skipped the preview build');
+    return { sha, origin: null, deploymentId: null };
+  }
 }
 
 export interface ReportPreviewChecksInput extends PreviewChecksReport {

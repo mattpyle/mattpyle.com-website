@@ -7,6 +7,7 @@ import { awaitFixPrMerge, awaitPrPreview, reportPreviewChecks, siteReviewFixes, 
 import { FAKE_APP_SLUG } from '../helpers/fake-github-app.js';
 import {
   FIX_ISSUE_VERIFY_HEADING,
+  NO_PREVIEW_NOTE,
   PREVIEW_CHECKS_MARKER,
   fixIssueBody,
   fixIssueMarker,
@@ -306,6 +307,71 @@ test('a preview build that failed is a permanent answer', async () => {
   const gh = stage();
   gh.deployments.push({ id: 1, sha: 'abcdef1234567', environment: 'Preview', statuses: [{ state: 'failure' }] });
   await rejectsWith(wait(), 'PreviewFailed', true);
+});
+
+const HEAD = 'abcdef1234567';
+const SKIPPED = { state: 'SUCCESS', description: 'Canceled by Ignored Build Step' };
+
+test('a preview Vercel skipped ends the wait at the first read, with the head and no origin', async () => {
+  const gh = stage();
+  gh.vercelStatus.set(HEAD, SKIPPED);
+  assert.deepEqual(await wait(), { sha: HEAD, origin: null, deploymentId: null });
+});
+
+test('a pending status and then a skip: one more poll, and the wait ends', async () => {
+  const gh = stage();
+  gh.vercelStatus.set(HEAD, { state: 'PENDING', description: 'Vercel is deploying your app' });
+  await rejectsWith(wait(), 'PreviewNotReady', false);
+  gh.vercelStatus.set(HEAD, SKIPPED);
+  assert.equal((await wait()).origin, null);
+});
+
+test('any other status, or a skip on another commit, keeps the wait', async () => {
+  const gh = stage();
+  gh.vercelStatus.set('fedcba7654321', SKIPPED);
+  await rejectsWith(wait(), 'PreviewNotReady', false);
+  for (const status of [
+    { state: 'SUCCESS', description: 'Deployment has completed' },
+    { state: 'SUCCESS', description: 'Canceled by Ignored Build Step.' },
+    { state: 'FAILURE', description: SKIPPED.description },
+    { state: 'PENDING', description: SKIPPED.description },
+  ]) {
+    gh.vercelStatus.set(HEAD, status);
+    await rejectsWith(wait(), 'PreviewNotReady', false);
+  }
+});
+
+test('a head with a Preview deployment is waited for, whatever the status says', async () => {
+  const gh = stage();
+  gh.vercelStatus.set(HEAD, SKIPPED);
+  gh.deployments.push({ id: 1, sha: HEAD, environment: 'Preview', statuses: [{ state: 'pending' }] });
+  await rejectsWith(wait(), 'PreviewNotReady', false);
+  gh.deployments[0].statuses.unshift({ state: 'success', environment_url: PREVIEW });
+  assert.equal((await wait()).origin, PREVIEW);
+});
+
+test('a status GitHub refuses to show keeps the wait', async () => {
+  const gh = stage();
+  gh.vercelStatus.set(HEAD, 'refused');
+  await rejectsWith(wait(), 'PreviewNotReady', false);
+});
+
+test('no preview was built: the comment says so and lists the earlier failure, and the draft mark is left alone', async () => {
+  const gh = stage();
+  await reportPreviewChecks({ ...report([PASS, FAIL]), key: DEFECT_KEY });
+  gh.calls.length = 0;
+  const earlier = [{ sha: '1111111aaaa', line: 'check 2 of 2 fails on the preview; PR marked draft' }];
+  const none = { ...report(null, NO_PREVIEW_NOTE), noPreview: true as const };
+  const result = await reportPreviewChecks({ ...none, key: DEFECT_KEY, earlier });
+  assert.deepEqual(result.action, { kind: 'none' });
+  assert.equal(gh.pulls[0].draft, true, 'the draft an earlier failure set stays');
+  assert.ok(!gh.calls.includes('POST /graphql'), 'no draft or ready mutation');
+  const body = gh.pulls[0].comments?.[0] ?? '';
+  assert.match(body, /did not run the finding's `verify:` checks for commit `abcdef1` before the merge\./);
+  assert.match(body, /not measured\.\*\* Vercel built no preview of this commit\. The same checks run on production after the merge\./);
+  assert.match(body, /- `1111111`: check 2 of 2 fails/);
+  assert.doesNotMatch(body, /Steward ran/);
+  assert.equal(previewResultLine(none), 'unmeasured: Vercel built no preview of this commit.');
 });
 
 test('the comment-only write edits the one marker comment and makes no draft, ready or state call', async () => {

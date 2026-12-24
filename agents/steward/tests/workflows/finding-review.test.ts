@@ -40,13 +40,14 @@ type Merge = 'open' | 'hold' | 'pushed' | 'merged' | 'closed';
 interface Scene {
   review: boolean;
   checks?: boolean;
+  skipped?: boolean;
   merges: Merge[];
   reviewFails?: boolean;
   hangFirstReview?: boolean;
 }
 
 function mocks(scene: Scene) {
-  const live = { reviews: [] as string[], comments: [] as WriteFixPrCommentInput[], reports: 0, previews: 0, merges: 0, cancelled: 0, drafts: 0 };
+  const live = { reviews: [] as string[], reviewOrigins: [] as (string | null)[], comments: [] as WriteFixPrCommentInput[], reports: 0, previews: 0, merges: 0, cancelled: 0, drafts: 0 };
   let attempt = 0;
   const reviewStarted = async (sha: string) => {
     try {
@@ -81,6 +82,7 @@ function mocks(scene: Scene) {
     closeConflictingFixPr: async () => ({ closed: true, siblings: [], files: [] }),
     awaitPrPreview: async () => {
       if (Context.current().info.attempt === 1) live.previews++;
+      if (scene.skipped) return { origin: null, deploymentId: null, sha: `preview-sha-${live.previews}` };
       return { origin: 'https://preview.example', deploymentId: 7, sha: `preview-sha-${live.previews}` };
     },
     runFindingChecks: async () => ({
@@ -143,8 +145,9 @@ function mocks(scene: Scene) {
   };
   const fix = {
     fixWork: async () => work,
-    fixReview: async (input: { sha: string }) => {
+    fixReview: async (input: { sha: string; previewOrigin: string | null }) => {
       live.reviews.push(input.sha);
+      live.reviewOrigins.push(input.previewOrigin);
       if (scene.hangFirstReview && live.reviews.length === 1) {
         const ctx = Context.current();
         const beat = setInterval(() => ctx.heartbeat(), 100);
@@ -275,6 +278,20 @@ test('a finding without checks is reviewed when the setting is on: the preview i
   assert.equal(live.comments[0].preview, null);
   assert.ok(accepted);
 });
+
+for (const checks of [true, false]) {
+  test(`a fix whose preview Vercel skipped is reviewed from the tree, ${checks ? 'with' : 'without'} checks`, async () => {
+    const live = await run({ review: true, checks, skipped: true, merges: ['hold'] }, async (handle, l) => {
+      await until('the comment', () => l.comments.length === 1);
+      await settled(handle);
+    });
+    assert.equal(live.previews, 1);
+    assert.deepEqual(live.reviews, ['preview-sha-1']);
+    assert.deepEqual(live.reviewOrigins, [null]);
+    assert.match(live.comments[0].review.text ?? '', /nothing to raise/);
+    assert.equal(live.comments[0].preview?.noPreview, checks ? true : undefined);
+  });
+}
 
 test('a new commit cancels the running review and the new commit is reviewed', async () => {
   let types: string[] = [];

@@ -99,6 +99,16 @@ test('the check run on a preview swaps the origin and carries the secret, and it
   assert.ok(!JSON.stringify(run).includes(SECRET), 'the secret is in no result');
 });
 
+test('a null preview origin is refused before any request, so production is not measured in its place', async () => {
+  let requests = 0;
+  const fetcher = (async () => {
+    requests++;
+    return new Response('');
+  }) as typeof fetch;
+  await rejectsWith(runFindingChecks({ key: DEFECT_KEY, checks: [CHECK], previewOrigin: null }, { fetch: fetcher }), 'PreviewNotBuilt', true);
+  assert.equal(requests, 0);
+});
+
 test('a worker without the bypass secret refuses the preview run before any request', async () => {
   process.env[BYPASS_SECRET_ENV] = '';
   let requests = 0;
