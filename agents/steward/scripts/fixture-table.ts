@@ -168,8 +168,8 @@ export function parsePatchMarkerHolds(readme: string): Map<string, string[]> {
   for (const line of section(readme, PATCH_MARKERS_HEADING).split('\n')) {
     const id = line.match(/^\| `([^`]+)` \(`[A-Z0-9_]+`\) \|/)?.[1];
     if (!id) continue;
-    const cell = cells(line)[3] ?? '';
-    holds.set(id, cell.startsWith('None:') ? [] : [...cell.matchAll(/`([^`]+\.(?:bin|json))`/g)].map((m) => m[1]));
+    const cell = cells(line)[2] ?? '';
+    holds.set(id, cell === 'None' ? [] : [...cell.matchAll(/`([^`]+\.(?:bin|json))`/g)].map((m) => m[1]));
   }
   return holds;
 }

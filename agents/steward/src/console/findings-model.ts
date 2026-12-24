@@ -38,7 +38,6 @@ export interface FindingRunView {
   queried: boolean;
   queryError: string | null;
   prUrl: string | null;
-  issueUrl: string | null;
   previewResult: string | null;
   lastFixError: string | null;
   slotLine: string | null;
@@ -149,7 +148,6 @@ export function holdLineFor(input: { status: string; run: FindingRunView; refusa
   if (input.refusal) return `The fixer's gate refuses it: ${input.refusal}.`;
   if (!run.open) return input.autoFix ? 'Waits for you: Fix starts it.' : 'Waits for you: the site has no auto_fix, so Fix starts it.';
   if (run.lastFixError) return `The last fix attempt failed: ${run.lastFixError}`;
-  if (run.issueUrl) return 'Its fix issue ended without a merged PR; Fix retries it.';
   return input.autoFix ? 'Waits for the fixer; its run reads its settings again within a day.' : 'Waits for you: the site has no auto_fix, so Fix starts it.';
 }
 
@@ -325,7 +323,6 @@ export function createFindingsLoader(sources: FindingsSources): { load(): Promis
             queried: false,
             queryError: null,
             prUrl: null,
-            issueUrl: null,
             previewResult: null,
             lastFixError: null,
             slotLine: null,
@@ -385,7 +382,6 @@ export function createFindingsLoader(sources: FindingsSources): { load(): Promis
             row.run.queried = true;
             row.run.step = state.step ?? (state.status === 'done' ? 'done' : 'waiting-verdict');
             row.run.prUrl = state.prUrl ?? null;
-            row.run.issueUrl = state.issueUrl ?? null;
             row.run.previewResult = state.previewResult ?? null;
             row.run.lastFixError = state.lastFixError ?? null;
             row.run.parked = state.parked ?? null;
@@ -426,7 +422,6 @@ export function createFindingsLoader(sources: FindingsSources): { load(): Promis
               runOpen: row.run.open,
               runStep: row.run.step,
               parkTakesFix: row.run.parked ? parkTakesFix(row.run.parked.stage) : false,
-              issueUrl: row.run.issueUrl,
               stopAfter,
               data: gate.data,
               text: gate.text,

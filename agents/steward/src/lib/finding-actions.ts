@@ -75,14 +75,13 @@ export function fixOffered(input: {
   runOpen: boolean;
   runStep?: string | null;
   parkTakesFix?: boolean;
-  issueUrl?: string | null;
   stopAfter: string | null;
   data: Record<string, unknown>;
   text: string;
 }): boolean {
   if (input.runOpen && input.runStep === 'parked') return input.parkTakesFix === true;
   if (input.status !== 'approved') return false;
-  if (input.runOpen && !(input.runStep === 'waiting-fix' && !input.issueUrl)) return false;
+  if (input.runOpen && input.runStep !== 'waiting-fix') return false;
   if (input.site !== FINDINGS_DEFAULT_SITE || input.stopAfter === 'verdict') return false;
   return fixRefusal(input.data, parseFindingBody(input.text)) === null;
 }

@@ -21,7 +21,6 @@ import {
   type FindingWorkflowResult,
 } from '../../src/workflows/finding.js';
 import { readFinding, readFixPr, type FixPrOutcome, type WriteFindingVerificationInput } from '../../src/activities/findings.js';
-import { mergeFixLogConfirmation, openFixLogConfirmation, readFixLogConfirmationChecks } from '../../src/activities/fix-log-confirm.js';
 import { PR_HEAD_SETTLE, commitFixLogEntry, draftFixLogEntry } from '../../src/activities/fix-log.js';
 import { entryData, entryFileText, entryPath, findingFacts } from '../../src/lib/fix-log-rules.js';
 import { findingWorkflowId, type FindingVerdict } from '../../src/lib/findings.js';
@@ -118,9 +117,6 @@ function activities(gh: FakeGitHub, production: { passes: boolean }, over: Recor
       gh.push('main', FINDING_PATH, verifiedFinding(input.verification.status === 'resolved'), 'the verification');
       return { findingCommitSha: 'c-w1', indexCommitSha: 'c-w2', commitSha: 'c-w2' };
     },
-    openFixLogConfirmation,
-    readFixLogConfirmationChecks,
-    mergeFixLogConfirmation,
     ...over,
   };
 }
@@ -162,69 +158,15 @@ function skipResult(handle: { workflowId: string }): Promise<FindingWorkflowResu
 }
 
 const state = async (handle: WorkflowHandle<typeof findingWorkflow>) => (await handle.query(findingStateQuery)) as FindingState;
-const masterEntry = (gh: FakeGitHub) => parseFrontmatter(gh.file('master', ENTRY)?.text ?? '').data as Record<string, any>;
 
 async function until(handle: WorkflowHandle<typeof findingWorkflow>, what: string, done: (s: FindingState) => boolean): Promise<FindingState> {
   for (let i = 0; i < 200; i++) {
     const s = await state(handle);
     if (done(s)) return s;
-    if (s.step === 'confirming-fix-log') await env.sleep('1 minute');
-    else await new Promise((resolve) => setTimeout(resolve, 50));
+    await new Promise((resolve) => setTimeout(resolve, 50));
   }
   throw new Error(`the run did not reach: ${what}`);
 }
-
-
-function counted(calls: string[]) {
-  const wrap = <A extends unknown[], R>(name: string, fn: (...args: A) => Promise<R>) => async (...args: A) => {
-    calls.push(name);
-    return fn(...args);
-  };
-  return {
-    openFixLogConfirmation: wrap('openFixLogConfirmation', openFixLogConfirmation),
-    readFixLogConfirmationChecks: wrap('readFixLogConfirmationChecks', readFixLogConfirmationChecks),
-    mergeFixLogConfirmation: wrap('mergeFixLogConfirmation', mergeFixLogConfirmation),
-  };
-}
-
-async function markers(handle: WorkflowHandle<typeof findingWorkflow>): Promise<string[]> {
-  const history = await handle.fetchHistory();
-  return (history.events ?? [])
-    .flatMap((e) => Object.values(e.markerRecordedEventAttributes?.details ?? {}))
-    .map((p) => Buffer.from(p.payloads?.[0]?.data ?? []).toString('utf8'))
-    .flatMap((text) => /"id":"([^"]+)"/.exec(text)?.[1] ?? []);
-}
-
-test('a fix production confirms: no confirmation PR, master as it was, and the run ends resolved (STW-768)', async () => {
-  const gh = await stage();
-  const calls: string[] = [];
-  const before = gh.file('master', ENTRY)?.text;
-  await run(activities(gh, { passes: true }, counted(calls)), async (handle) => {
-    const result = await skipResult(handle);
-    assert.equal(result.outcome, 'resolved');
-    const s = await state(handle);
-    assert.equal(s.fixLogConfirm ?? null, null);
-    const ids = await markers(handle);
-    assert.ok(ids.includes('fix-log-no-confirm'), 'the new marker is recorded');
-    assert.ok(!ids.includes('fix-log-confirm'), 'the old one is never read');
-  });
-  assert.deepEqual(calls, []);
-  assert.equal(gh.pulls.length, 1, 'no second pull request');
-  assert.equal(gh.merges.length, 0);
-  assert.equal(gh.file('master', ENTRY)?.text, before);
-});
-
-test('a reopened fix: the run parks as before, with no confirmation', async () => {
-  const gh = await stage();
-  const calls: string[] = [];
-  await run(activities(gh, { passes: false }, counted(calls)), async (handle) => {
-    const s = await until(handle, 'the park after the verify', (st) => st.step === 'parked');
-    assert.equal(s.parked?.stage, 'verify');
-    assert.equal(s.fixLogConfirm ?? null, null);
-  });
-  assert.deepEqual(calls, []);
-  assert.equal(gh.pulls.length, 1);
-});
 
 const PR2_NUMBER = 502;
 const PR2 = `https://github.com/${SITE_REPO}/pull/${PR2_NUMBER}`;
@@ -241,8 +183,7 @@ test('a later attempt lists its own PR in the entry, through the update kind, wi
   const drafts: string[] = [];
   const commits: string[] = [];
   const comments: string[] = [];
-  const calls: string[] = [];
-  const base = activities(gh, { passes: false }, counted(calls));
+  const base = activities(gh, { passes: false });
   const acts = {
     ...base,
     ...fixChildActivities({ prFor: (a) => (a === 1 ? PR : PR2) }),
@@ -286,7 +227,6 @@ test('a later attempt lists its own PR in the entry, through the update kind, wi
   assert.deepEqual(drafts, ['501:exists', '502:update']);
   assert.deepEqual(commits, [PR2], 'the commit activity runs once, for the update');
   assert.deepEqual(comments.filter((c) => c.includes('steward-fix-log-notes')), [], 'no notes comment');
-  assert.deepEqual(calls, [], 'no confirmation');
   const onBranch = parseFrontmatter(gh.file(BRANCH2, ENTRY)?.text ?? '').data as Record<string, any>;
   assert.deepEqual(onBranch.changes.map((c: { number: number }) => c.number), [PR_NUMBER, PR2_NUMBER]);
   assert.equal(onBranch.title, GOOD.title, "the writer's fields are as they were");

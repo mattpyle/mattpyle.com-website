@@ -223,7 +223,7 @@ test('drift: temporal-io stops at the verdict, an approved opportunity with no r
 });
 
 test('a row with no context reports its drift', () => {
-  const run: FindingRunView = { open: false, since: null, step: null, queried: false, queryError: null, prUrl: null, issueUrl: null, previewResult: null, lastFixError: null, slotLine: null };
+  const run: FindingRunView = { open: false, since: null, step: null, queried: false, queryError: null, prUrl: null, previewResult: null, lastFixError: null, slotLine: null };
   assert.deepEqual(assessRow('approved', 'approved', run).drift, ['approved with no open run']);
   assert.deepEqual(assessRow('fixing', 'fixing', run, { stopAfter: 'verdict' }).drift, ['fixing with no open run']);
 });

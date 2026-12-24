@@ -28,7 +28,7 @@ import {
   unsupportedChange,
   type AgentExit,
 } from '../../src/lib/fix-attempt.js';
-import { attemptRefusal, parseFindingBody } from '../../src/lib/findings.js';
+import { parseFindingBody } from '../../src/lib/findings.js';
 import { checkOutputTail } from '../../src/lib/fixer.js';
 import { parseFrontmatter } from '../../src/lib/frontmatter.js';
 
@@ -163,7 +163,7 @@ function findingWith(status: string, links?: string): string {
 const PR_ONE = 'https://github.com/mattpyle/mattpyle.com-website/pull/12';
 const PR_TWO = 'https://github.com/mattpyle/mattpyle.com-website/pull/99';
 
-test("the loop's gate is openFixIssue's: approved passes; reopened passes with its afterPr and is refused without it; proposed is refused", () => {
+test("the loop's gate: approved passes; reopened passes with its afterPr and is refused without it; proposed is refused", () => {
   const gate = (text: string, afterPr?: string) => fixLoopRefusal(parseFrontmatter(text).data, text, afterPr);
   assert.equal(gate(findingWith('approved')), null);
   assert.equal(gate(findingWith('reopened', PR_ONE), PR_ONE), null, 'a new attempt after its merged fix');
@@ -199,7 +199,7 @@ test('an approved opportunity passes the loop\'s gate', () => {
   assert.equal(fixLoopRefusal(data, OPPORTUNITY, undefined), null);
 });
 
-test("the loop's gate, openFixIssue's and the table agree on one set of cases", () => {
+test("the loop's gate over one table of cases", () => {
   const cases: Array<{ name: string; text: string; afterPr?: string; refused: boolean }> = [
     { name: 'approved defect', text: findingWith('approved'), refused: false },
     { name: 'approved opportunity', text: OPPORTUNITY, refused: false },
@@ -211,10 +211,7 @@ test("the loop's gate, openFixIssue's and the table agree on one set of cases", 
   ];
   for (const each of cases) {
     const data = parseFrontmatter(each.text).data;
-    const viaLoop = fixLoopRefusal(data, each.text, each.afterPr);
-    const viaIssue = attemptRefusal(data, parseFindingBody(each.text), each.afterPr);
-    assert.equal(viaLoop, viaIssue, each.name);
-    assert.equal(viaLoop !== null, each.refused, each.name);
+    assert.equal(fixLoopRefusal(data, each.text, each.afterPr) !== null, each.refused, each.name);
   }
 });
 

@@ -76,7 +76,6 @@ export interface FixRequested {
   replacedVerdictRun: boolean;
   accepted?: { result: () => Promise<FixAccepted> };
   priorAttempts?: number;
-  priorIssueUrl?: string | null;
   priorPrUrl?: string | null;
   priorFixWorkflowId?: string | null;
 }
@@ -281,7 +280,6 @@ export async function requestFix(deps: FindingFixDeps, site: string, key: string
 }
 
 export interface FixFollowed {
-  issueUrl: string | null;
   prUrl: string | null;
   running?: { fixWorkflowId: string };
   queued?: boolean;
@@ -290,7 +288,6 @@ export interface FixFollowed {
 
 export async function followFix(
   requested: FixRequested,
-  onIssue: (issueUrl: string, commented: boolean) => void,
   opts: { waitMs?: number; pollMs?: number; slotGraceMs?: number; onChild?: (fixWorkflowId: string) => void } = {},
 ): Promise<FixFollowed> {
   const waitMs = opts.waitMs ?? 65 * 60_000;
@@ -319,27 +316,17 @@ export async function followFix(
     requested = {
       ...requested,
       priorAttempts: taken.attempt - 1,
-      priorIssueUrl: taken.priorIssueUrl ?? null,
       priorPrUrl: taken.priorPrUrl ?? null,
       priorFixWorkflowId: taken.priorFixWorkflowId ?? null,
     };
   }
   const priorAttempts = requested.priorAttempts ?? 0;
-  let reported: string | null = null;
   let reportedChild: string | null = null;
   let slotSince: number | null = null;
 
   for (;;) {
     const state = await queryState(requested.lifecycle, deadline, pollMs);
     if ((state.fixAttempts ?? 0) > priorAttempts) {
-      const ours =
-        state.issueAttempt === undefined
-          ? state.issueUrl !== requested.priorIssueUrl
-          : state.issueAttempt === state.fixAttempts;
-      if (state.issueUrl && state.issueUrl !== reported && ours) {
-        reported = state.issueUrl;
-        onIssue(state.issueUrl, state.issueCommented === true);
-      }
       const child = state.fixWorkflowId ?? null;
       if (child && child !== (requested.priorFixWorkflowId ?? null) && child !== reportedChild) {
         reportedChild = child;
@@ -350,7 +337,7 @@ export async function followFix(
       }
       if (state.step === 'waiting-slot') {
         slotSince ??= Date.now();
-        if (Date.now() - slotSince > slotGraceMs) return { issueUrl: null, prUrl: null, queued: true };
+        if (Date.now() - slotSince > slotGraceMs) return { prUrl: null, queued: true };
         await sleep(pollMs);
         continue;
       }
@@ -360,16 +347,16 @@ export async function followFix(
       }
       if (state.step !== 'fixing') {
         if (!state.prUrl) throw new Error(`${id} is ${state.step} with no PR.`);
-        return { issueUrl: state.issueUrl ?? null, prUrl: state.prUrl };
+        return { prUrl: state.prUrl };
       }
       if (state.prUrl && state.prUrl !== (requested.priorPrUrl ?? null)) {
-        return { issueUrl: state.issueUrl ?? null, prUrl: state.prUrl, recording: true };
+        return { prUrl: state.prUrl, recording: true };
       }
     }
     if (Date.now() > deadline) {
       const child = state.fixWorkflowId ?? null;
       if ((state.fixAttempts ?? 0) > priorAttempts && state.step === 'fixing' && child && child !== (requested.priorFixWorkflowId ?? null)) {
-        return { issueUrl: null, prUrl: null, running: { fixWorkflowId: child } };
+        return { prUrl: null, running: { fixWorkflowId: child } };
       }
       throw new Error(`${id} has no PR after ${Math.round(waitMs / 60_000)} minutes. \`steward finding status\` shows the step.`);
     }

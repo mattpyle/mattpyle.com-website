@@ -9,7 +9,7 @@ const context: Record<string, unknown> = {};
 vm.runInNewContext(SCRIPT, context);
 const F = context.StewardFindings as any;
 
-const RUN = { open: false, since: null, step: null, queried: false, queryError: null, prUrl: null, issueUrl: null, previewResult: null, lastFixError: null, slotLine: null };
+const RUN = { open: false, since: null, step: null, queried: false, queryError: null, prUrl: null, previewResult: null, lastFixError: null, slotLine: null };
 const PR = 'https://github.com/mattpyle/mattpyle.com-website/pull/533';
 
 function row(partial: Partial<FindingRow> & Pick<FindingRow, 'key' | 'status'>): FindingRow {

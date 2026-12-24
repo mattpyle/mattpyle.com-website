@@ -7,19 +7,7 @@ export class UpdateRefused extends Error {
   }
 }
 
-export const HEAVY_ACTIVITY_TYPES: ReadonlySet<string> = new Set([
-  'buildAndAuditDraft',
-  'readFinding',
-  'generateHandoff',
-  'generateVerifyBlock',
-  'readFixChecks',
-  'runFindingChecks',
-  'runFixer',
-  'reviewFixDiff',
-  'openFixerPr',
-  'writeFindingFix',
-  'awaitPreviewDeploy',
-]);
+export const HEAVY_ACTIVITY_TYPES: ReadonlySet<string> = new Set(['buildAndAuditDraft']);
 
 export interface BusyWorkflow {
   workflowId: string;

@@ -5,7 +5,6 @@ import { MockActivityEnvironment } from '@temporalio/testing';
 import { installFakeGitHub, type FakeGitHub } from '../helpers/fake-github.js';
 import { installFakeAppCredentials, type FakeAppCredentials } from '../helpers/fake-github-app.js';
 import {
-  awaitFixPr,
   awaitFixPrMerge,
   awaitProductionDeploy,
   readProductionDeploy,
@@ -190,9 +189,9 @@ test('a 401 during the merge wait is a retryable AuthError, so the wait outlives
   assert.match(err.message, /GitHub rejected the credential \(401\): Bad credentials/);
 });
 
-test('a 403 during the PR wait and a 401 during the deploy wait are retryable too', async () => {
+test('a 403 during the merge wait and a 401 during the deploy wait are retryable too', async () => {
   rejectGitHub(403);
-  await rejectsWith(awaitFixPr({ repo: SITE_REPO, issueNumber: 363 }), 'AuthError', false);
+  await rejectsWith(awaitFixPrMerge(FIX_PR), 'AuthError', false);
   rejectGitHub(401);
   await rejectsWith(awaitProductionDeploy(input), 'AuthError', false);
 });

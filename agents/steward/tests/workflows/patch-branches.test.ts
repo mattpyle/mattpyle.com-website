@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import {
   HISTORIES_DIR,
   README,
@@ -10,11 +11,13 @@ import {
   parsePatchMarkerIds,
   type MissingBranch,
 } from '../../scripts/fixture-table.js';
+import { patchesInCode } from '../../src/lib/patch-use.js';
 import { fixtureWorkflowIds } from '../helpers/fixture-workflow-ids.js';
 import { patchedShimBundle, replayForAnswers, type FixtureAnswers, type ReplayedAnswers } from '../helpers/patch-answers.js';
 
-const MISSING_BRANCH_CEILING = 2;
+const MISSING_BRANCH_CEILING = 0;
 
+const inTwoBranches = patchesInCode(fileURLToPath(new URL('../../src/workflows', import.meta.url))).patched;
 const histories = fs.readdirSync(HISTORIES_DIR).filter(isHistoryFile).sort();
 const findingHistories = histories.filter((file) => decode(file).workflow === 'findingWorkflow');
 const otherHistories = histories.filter((file) => !findingHistories.includes(file));
@@ -44,7 +47,7 @@ function branchKey({ marker, branch }: Pick<MissingBranch, 'marker' | 'branch'>)
 async function measuredMissing(): Promise<Set<string>> {
   const results = await allAnswers();
   const missing = new Set<string>();
-  for (const marker of parsePatchMarkerIds(fs.readFileSync(README, 'utf8'))) {
+  for (const marker of inTwoBranches) {
     const answered = results.flatMap((r) => r.answers.get(marker) ?? []);
     if (!answered.includes(true)) missing.add(branchKey({ marker, branch: 'new' }));
     if (!answered.includes(false)) missing.add(branchKey({ marker, branch: 'old' }));
@@ -73,7 +76,7 @@ test('every other history replays on the bundle that reports patched() answers',
   assertReplayed(otherHistories, await replayed(otherHistories));
 });
 
-test('every patch marker has a fixture that answers true and one that answers false, or the missing branch is listed', async () => {
+test('every patch with both branches has a fixture that answers true and one that answers false, or the missing branch is listed', async () => {
   const listed = new Set(parseMissingBranches(fs.readFileSync(README, 'utf8')).map(branchKey));
   const unlisted = [...(await measuredMissing())].filter((key) => !listed.has(key)).sort();
   assert.deepEqual(unlisted, [], 'marker branches no fixture replays, missing from "Branches no fixture replays" in the fixtures README');

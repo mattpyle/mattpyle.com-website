@@ -7,31 +7,20 @@ import {
   CheckDisallowed,
   CheckUnavailable,
   DEFAULT_VIEWPORT,
-  parseVerifyReply,
   parseViewport,
-  readHandoffVerify,
   runChecks,
-  validateGeneratedBlock,
   validateVerifyBlock,
-  validateVerifyCoverage,
-  checkOrigins,
-  verifyBlockGuide,
-  withVerifyBlock,
   type CheckRunner,
   type VerifyCheck,
   type Viewport,
 } from '../../src/lib/verify-checks.js';
+import { parseFrontmatter } from '../../src/lib/frontmatter.js';
 import { AUDIT_USER_AGENT } from '../../src/lib/agent-audit/safe-fetch.js';
-import { HANDOFF_GENERATOR_TOOLS, handoffGeneratorPrompt, validateHandoff } from '../../src/lib/fixer.js';
-import {
-  VERIFY_BLOCK_SYSTEM_PROMPT,
-  handoffGeneratorArgs,
-  verifyBlockPrompt,
-  verifyBlockRetryPrompt,
-} from '../../src/lib/handoff-generator.js';
-import { DEFECT_FINDING, DEFECT_HANDOFF, DEFECT_KEY, MAPPED_HANDOFF, ORIGIN } from '../helpers/finding-fixtures.js';
+import { ORIGIN } from '../helpers/finding-fixtures.js';
 
 const FEED = '<rss><channel><link>https://www.mattpyle.com/changelog/</link><item><link>https://www.mattpyle.com/changelog/a/</link></item></channel></rss>';
+
+const verifyIn = (yaml: string): unknown => parseFrontmatter(`---\n${yaml}\n---\n`).data.verify;
 
 let server: http.Server;
 let origin: string;
@@ -157,7 +146,7 @@ test('a selector or js check may name a viewport, and keeps it', () => {
     { url: `${ORIGIN}/`, kind: 'selector', expect: { selector: '.nav-more', count: 1 }, viewport: '1280x800' },
   ];
   assert.deepEqual(validateVerifyBlock(phone, ORIGIN), { checks: phone, problems: [] });
-  const { raw } = parseVerifyReply(`verify:\n  - url: "${ORIGIN}/"\n    kind: "js"\n    expect: {expression: "innerWidth", equals: 390}\n    viewport: 390x844\n`);
+  const raw = verifyIn(`verify:\n  - url: "${ORIGIN}/"\n    kind: "js"\n    expect: {expression: "innerWidth", equals: 390}\n    viewport: 390x844\n`);
   assert.equal(validateVerifyBlock(raw, ORIGIN).checks[0].viewport, '390x844');
   assert.ok(!('viewport' in validateVerifyBlock(GOOD, ORIGIN).checks[1]), 'a check with none gets none');
 });
@@ -182,7 +171,7 @@ test('a text or markdown check may name the status it expects, and keeps it', ()
     { url: [`${ORIGIN}/a/`, `${ORIGIN}/b/`], kind: 'markdown', expect: { contains: 'x' }, status: 410 },
   ];
   assert.deepEqual(validateVerifyBlock(errors, ORIGIN), { checks: errors, problems: [] });
-  const { raw } = parseVerifyReply(`verify:
+  const raw = verifyIn(`verify:
   - url: "${ORIGIN}/x/"
     kind: "text"
     expect: {contains: "x"}
@@ -237,15 +226,15 @@ test('a status, header, text or markdown check may name a list of URLs, and keep
   ];
   assert.deepEqual(validateVerifyBlock(lists, ORIGIN), { checks: lists, problems: [] });
   const yaml = ['verify:', '  - url:', ...PAGES.map((url) => `      - "${url}"`), '    kind: "header"', '    expect: {name: "link", contains: "text/markdown"}'].join('\n');
-  assert.deepEqual(validateVerifyBlock(parseVerifyReply(yaml).raw, ORIGIN).checks, [lists[0]]);
+  assert.deepEqual(validateVerifyBlock(verifyIn(yaml), ORIGIN).checks, [lists[0]]);
 });
 
-test('a single-string url round-trips as a string, through the validator and the handoff', () => {
-  const [one] = validateVerifyBlock([GOOD[0]], ORIGIN).checks;
-  assert.equal(one.url, `${ORIGIN}/steward.md`);
-  const read = readHandoffVerify(withVerifyBlock('# Handoff\n', [GOOD[0], { ...GOOD[0], url: PAGES }]));
-  assert.deepEqual(validateVerifyBlock(read.raw, ORIGIN).checks, [GOOD[0], { ...GOOD[0], url: PAGES }]);
-  assert.equal(typeof (read.raw as VerifyCheck[])[0].url, 'string');
+test('a single-string url stays a string, beside a check that lists several', () => {
+  const raw = verifyIn(`verify:\n  - url: "${ORIGIN}/steward.md"\n    kind: "status"\n    expect: 200\n  - url: ["${PAGES[0]}", "${PAGES[1]}"]\n    kind: "status"\n    expect: 200\n`);
+  assert.deepEqual(
+    validateVerifyBlock(raw, ORIGIN).checks.map((check) => check.url),
+    [`${ORIGIN}/steward.md`, [PAGES[0], PAGES[1]]],
+  );
 });
 
 test('a list of URLs is refused when empty, over 20, off the production origin, or on a browser kind', () => {
@@ -272,190 +261,6 @@ test('a list check counts as one check toward the cap of twelve', () => {
   const twelve = Array.from({ length: 12 }, () => ({ url: PAGES, kind: 'status', expect: 200 }));
   assert.deepEqual(validateVerifyBlock(twelve, ORIGIN).problems, []);
   assert.match(validateVerifyBlock([...twelve, twelve[0]], ORIGIN).problems.join('; '), /13 checks, over 12/);
-});
-
-test('the guide names the list form, its cap and the kinds it applies to', () => {
-  assert.ok(
-    verifyBlockGuide(ORIGIN).includes(
-      'One fact measured across many pages is one check: its `url` is a list of up to 20 full URLs, and it passes when every URL passes. A list applies to `status`, `header`, `text` and `markdown`.',
-    ),
-  );
-});
-
-test('the guide names the status field, for a page whose correct answer is an error', () => {
-  assert.ok(
-    verifyBlockGuide(ORIGIN).includes(
-      'A `text` or `markdown` check reads a body only from a page that answers 200. For a page whose correct answer is an error status, add `status: 404` (an integer 100 to 599) to the check: it then reads the body of a 404 and fails on any other status.',
-    ),
-  );
-});
-
-test('a coverage map is admitted when every surface has checks or a reason and every check is named', () => {
-  const map = [
-    { surface: '/llms.txt', checks: [1, 2] },
-    { surface: '/agents.md', checks: [2] },
-    { surface: 'the A2A answer', reason: 'A2A is a POST; no check kind sends one' },
-  ];
-  assert.deepEqual(validateVerifyCoverage(map, 2), { coverage: map, problems: [] });
-  assert.deepEqual(validateVerifyCoverage([map[2]], 0).problems, []);
-});
-
-test('a coverage map is refused for each way it can leave the rules', () => {
-  const refused = (raw: unknown, checkCount: number, pattern: RegExp) => {
-    const { coverage, problems } = validateVerifyCoverage(raw, checkCount);
-    assert.match(problems.join('; '), pattern);
-    assert.deepEqual(coverage, [], 'a refused map holds no entry');
-  };
-  refused(undefined, 1, /there is no coverage map/);
-  refused(null, 1, /there is no coverage map/);
-  refused({ surface: '/llms.txt', checks: [1] }, 1, /coverage is not a list/);
-  refused([], 0, /coverage names no surface/);
-  refused([{ surface: '/llms.txt', checks: [1], reason: 'also this' }], 1, /entry 1 \(\/llms\.txt\) has both checks and a reason/);
-  refused([{ surface: '/llms.txt', checks: [1] }, { surface: '/agents.md' }], 1, /entry 2 \(\/agents\.md\) has neither checks nor a reason/);
-  refused([{ checks: [1] }], 1, /entry 1 has no surface/);
-  refused([{ surface: '/llms.txt', checks: [] }], 0, /not a non-empty list/);
-  refused([{ surface: '/llms.txt', checks: [1, 3] }], 2, /names check 3, which the block does not have/);
-  refused([{ surface: '/llms.txt', checks: [0] }], 1, /names check 0, which the block does not have/);
-  refused([{ surface: '/llms.txt', checks: ['1'] }], 1, /names check 1, which the block does not have/);
-  refused([{ surface: '/llms.txt', checks: [1] }, { surface: 'A2A', reason: 'a POST' }], 3, /check 2, 3 is named by no coverage entry/);
-});
-
-test('a generated block is refused when its map is, and the block\'s own problems come first', () => {
-  const block = [{ url: `${ORIGIN}/llms.txt`, kind: 'status', expect: 200 }];
-  assert.deepEqual(validateGeneratedBlock(block, [{ surface: '/llms.txt', checks: [1] }], ORIGIN), {
-    checks: block,
-    coverage: [{ surface: '/llms.txt', checks: [1] }],
-    problems: [],
-  });
-  const missing = validateGeneratedBlock(block, undefined, ORIGIN);
-  assert.deepEqual(missing.checks, []);
-  assert.deepEqual(missing.problems, ['there is no coverage map']);
-  const both = validateGeneratedBlock([{ ...block[0], url: 'https://example.com/' }], [{ surface: '/x', checks: [2] }], ORIGIN);
-  assert.match(both.problems[0], /not the production origin/);
-  assert.match(both.problems[1], /names check 2/);
-});
-
-test('validateHandoff admits a good block and refuses a bad or a missing one', () => {
-  const MAP = ['verify_coverage:', `  - surface: ${ORIGIN}/scorecard/`, '    checks: [1]'].join('\n');
-  const withBlock = (yaml: string) => DEFECT_HANDOFF.replace('verify: []', `${yaml}\n${MAP}`);
-  const good = withBlock(
-    ['verify:', `  - url: ${ORIGIN}/scorecard/`, '    kind: text', '    expect: {count: 0, of: "100/100 (Fail)"}'].join('\n'),
-  );
-  assert.deepEqual(validateHandoff(good, DEFECT_KEY, ORIGIN), []);
-  assert.deepEqual(validateHandoff(MAPPED_HANDOFF, DEFECT_KEY, ORIGIN), [], 'an empty list is a block');
-
-  const problems = (markdown: string) => validateHandoff(markdown, DEFECT_KEY, ORIGIN).join('; ');
-  assert.match(
-    problems(withBlock(['verify:', `  - url: ${ORIGIN}/scorecard/`, '    kind: curl', '    expect: 200'].join('\n'))),
-    /unknown kind "curl"/,
-  );
-  assert.match(
-    problems(withBlock(['verify:', '  - url: http://localhost:4321/scorecard/', '    kind: status', '    expect: 200'].join('\n'))),
-    /not the production origin/,
-  );
-  assert.match(problems(DEFECT_HANDOFF.replace('---\nverify: []\n---\n\n', '')), /no "verify" list/);
-  assert.match(validateHandoff(good, DEFECT_KEY, 'https://temporal.io').join('; '), /not the production origin/);
-});
-
-test('a block is written into a handoff that has none, and reads back as the same checks', () => {
-  const bare = DEFECT_HANDOFF.replace('---\nverify: []\n---\n\n', '');
-  assert.equal(readHandoffVerify(bare).present, false);
-
-  const map = [{ surface: '/steward.md', checks: [1] }, { surface: '/feed.xml', checks: [2] }];
-  const written = withVerifyBlock(bare, GOOD, map);
-  const read = readHandoffVerify(written);
-  assert.equal(read.present, true);
-  assert.deepEqual(validateVerifyBlock(read.raw, ORIGIN), { checks: GOOD, problems: [] });
-  assert.equal(read.coveragePresent, true);
-  assert.deepEqual(read.coverageRaw, map);
-  assert.equal(read.body, bare, 'the handoff under the frontmatter is unchanged');
-  assert.ok(written.startsWith('---\nverify:\n  - url: '));
-  assert.ok(written.indexOf('verify_coverage:') > written.indexOf('verify:'), 'the map sits after the block');
-  assert.deepEqual(validateHandoff(written, DEFECT_KEY, ORIGIN), []);
-  assert.equal(withVerifyBlock(written, GOOD, map), written, 'writing the same block twice changes nothing');
-  assert.equal(readHandoffVerify(withVerifyBlock(written, [GOOD[0]])).coveragePresent, false);
-});
-
-test("a model's reply is read as a verify key, fenced or bare, and anything else is not a block", () => {
-  const yaml = ['verify:', `  - url: ${ORIGIN}/steward.md`, '    kind: text', '    expect: {count: 0, of: "data-astro-cid"}'].join('\n');
-  for (const reply of [yaml, `\`\`\`yaml\n${yaml}\n\`\`\``, `---\n${yaml}\n---`]) {
-    const parsed = parseVerifyReply(reply);
-    assert.equal(parsed.present, true);
-    assert.deepEqual(validateVerifyBlock(parsed.raw, ORIGIN).checks, [GOOD[0]]);
-  }
-  assert.deepEqual(parseVerifyReply('verify: []'), { present: true, raw: [], coveragePresent: false, coverageRaw: undefined });
-  const mapped = parseVerifyReply(`${yaml}\ncoverage:\n  - surface: /steward.md\n    checks: [1]`);
-  assert.deepEqual(mapped.coverageRaw, [{ surface: '/steward.md', checks: [1] }]);
-  assert.deepEqual(validateGeneratedBlock(mapped.raw, mapped.coverageRaw, ORIGIN).problems, []);
-  assert.equal(parseVerifyReply('I could not find a measure.').present, false);
-});
-
-test('both generators are told the same six kinds and the one origin, and the block generator only reads', () => {
-  const whole = handoffGeneratorPrompt({ key: DEFECT_KEY, finding: DEFECT_FINDING, origin: ORIGIN });
-  const block = verifyBlockPrompt({ key: DEFECT_KEY, finding: DEFECT_FINDING, handoff: DEFECT_HANDOFF, origin: ORIGIN });
-  for (const prompt of [whole, block]) {
-    assert.match(prompt, /`url` is a full URL on https:\/\/www\.mattpyle\.com and nowhere else/);
-    assert.match(prompt, /`status`, `header`, `text`, `markdown`, `selector`, `js`/);
-    assert.match(prompt, /cannot be a check, the retro appearance aside: write `verify: \[\]`/);
-    assert.match(prompt, /\nverify:\n  - url: <a URL on the production origin>/);
-    assert.match(prompt, /Build the checks from the finding's "How to measure" and nothing else/);
-    assert.match(prompt, /one entry for every surface the finding names\. A surface is a URL, an endpoint, a file or a page/);
-    assert.match(prompt, /An entry has `checks` or `reason`, never both/);
-  }
-  assert.match(block, /\ncoverage:\n  - surface: <a URL, endpoint, file or page the finding names>\n    checks: \[/);
-  assert.match(whole, /\nverify_coverage:\n  - surface: <a URL, endpoint, file or page the finding names>\n    checks: \[/);
-  assert.match(whole, /write `verify_coverage`: one entry/);
-  const retry = verifyBlockRetryPrompt({
-    key: DEFECT_KEY,
-    finding: DEFECT_FINDING,
-    handoff: DEFECT_HANDOFF,
-    origin: ORIGIN,
-    rejected: { checks: GOOD, results: null, broken: 'x' },
-  });
-  assert.match(retry, /\ncoverage:\n  - surface: /);
-  assert.ok(whole.indexOf('---\nverify:') < whole.indexOf('# Handoff: <title>'), 'the block opens the handoff');
-  assert.ok(block.includes(`<finding>\n${DEFECT_FINDING.trim()}\n</finding>`));
-  assert.ok(block.includes(`<handoff>\n${DEFECT_HANDOFF.trim()}\n</handoff>`));
-  assert.match(block, /The fix is merged and deployed/);
-
-  const argv = handoffGeneratorArgs(block, VERIFY_BLOCK_SYSTEM_PROMPT);
-  assert.equal(argv[argv.indexOf('--system-prompt') + 1], VERIFY_BLOCK_SYSTEM_PROMPT);
-  assert.equal(argv[argv.indexOf('--tools') + 1], HANDOFF_GENERATOR_TOOLS.join(','));
-  assert.ok(argv.includes('--safe-mode') && argv.includes('--strict-mcp-config'));
-});
-
-test('the guide is the schema alone: it names no finding section, and its source rule is each caller\'s own', () => {
-  const guide = verifyBlockGuide(ORIGIN).join('\n');
-  for (const section of ['How to measure', 'What happened', 'What would serve them', 'Why it matters', 'Who wanted what']) {
-    assert.ok(!guide.includes(section), `the guide names "${section}"`);
-  }
-  assert.doesNotMatch(guide, /Build the checks from/);
-});
-
-test('the guide asks every browser check for its viewport and names the default', () => {
-  const guide = verifyBlockGuide(ORIGIN);
-  assert.ok(
-    guide.includes(
-      'Every `selector` and `js` check names the viewport its measurement was taken at, as `viewport: "390x844"`; a check without one runs at 1280x800.',
-    ),
-  );
-  assert.equal(DEFAULT_VIEWPORT, '1280x800');
-});
-
-test('the guide teaches the retro check: a js expression that sets the attribute, then measures a non-empty match', () => {
-  const guide = verifyBlockGuide(ORIGIN).join('\n');
-  assert.match(guide, /The retro appearance is the one page state a check may set\./);
-  assert.match(guide, /a `js` check whose expression sets `document\.documentElement\.dataset\.appearance = 'retro'` before it measures/);
-  assert.match(guide, /fails on an empty match/);
-  assert.match(guide, /a state a visitor has to set up cannot be a check, the retro appearance aside/);
-
-  const example = /`expect: (\{expression: "\(\(\) => \{ document[^`]*\})`/.exec(guide)?.[1];
-  assert.ok(example, 'the rule carries an example expect');
-  assert.match(example, /cells\.length > 0 && /);
-  const { raw } = parseVerifyReply(`verify:\n  - url: "${ORIGIN}/steward/"\n    kind: "js"\n    expect: ${example}\n`);
-  const admitted = validateVerifyBlock(raw, ORIGIN);
-  assert.deepEqual(admitted.problems, []);
-  assert.equal((admitted.checks[0].expect as { equals: unknown }).equals, true);
 });
 
 test('status: the code of a GET that follows no redirect', async () => {
@@ -749,10 +554,4 @@ test('without declared hosts only the site origin is admitted, as before', () =>
   assert.match(docs.problems[0], /not the production origin https:\/\/temporal\.io/);
   const own = [{ url: `${ORIGIN}/`, kind: 'status', expect: 200 }];
   assert.deepEqual(validateVerifyBlock(own, ORIGIN, []), { checks: own, problems: [] });
-});
-
-test('the guide names every origin a check may use', () => {
-  assert.deepEqual(checkOrigins(SITE, HOSTS), [SITE, 'https://docs.temporal.io', 'https://learn.temporal.io', 'https://trust.temporal.io']);
-  assert.match(verifyBlockGuide(SITE, HOSTS)[0], /on https:\/\/temporal\.io, https:\/\/docs\.temporal\.io, https:\/\/learn\.temporal\.io, https:\/\/trust\.temporal\.io and nowhere else/);
-  assert.match(verifyBlockGuide(ORIGIN)[0], /on https:\/\/www\.mattpyle\.com and nowhere else/);
 });

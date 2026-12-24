@@ -8,7 +8,6 @@ import type { FindingState } from '../../src/workflows/finding.js';
 
 const REPO = 'test/argus';
 const SITE = 'mattpyle-com';
-const ISSUE = 'https://github.com/mattpyle/mattpyle.com-website/issues/900';
 
 function finding(key: string, kind: string, serve: string, measure = true): string {
   return [
@@ -37,7 +36,7 @@ const KEYS = {
   waiting: ['opportunity', 'Change the lede on /about.'],
   refused: ['opportunity', 'Change the lede on /about and the footer on /contact.'],
   failed: ['opportunity', 'Change the lede on /about.'],
-  issued: ['defect', 'Change the lede on /about.'],
+  returned: ['defect', 'Change the lede on /about.'],
   idle: ['opportunity', 'Change the lede on /about.'],
   'idle-refused': ['opportunity', 'Change the lede on /about and the footer on /contact.'],
 } as const;
@@ -90,10 +89,10 @@ function fakeClient(states: Record<string, Partial<FindingState>>): ConsoleClien
 
 async function load(autoFix: boolean): Promise<Record<string, FindingRow>> {
   const states: Record<string, Partial<FindingState>> = {
-    waiting: { step: 'waiting-fix', fixAttempts: 0, issueUrl: null, lastFixError: null },
-    refused: { step: 'waiting-fix', fixAttempts: 1, issueUrl: null, lastFixError: 'refused does not go to the fixer: stale reason.' },
-    failed: { step: 'waiting-fix', fixAttempts: 1, issueUrl: null, lastFixError: 'GitHub rejected the credential (403).' },
-    issued: { step: 'waiting-fix', fixAttempts: 1, issueUrl: ISSUE, lastFixError: null },
+    waiting: { step: 'waiting-fix', fixAttempts: 0, lastFixError: null },
+    refused: { step: 'waiting-fix', fixAttempts: 1, lastFixError: 'refused does not go to the fixer: stale reason.' },
+    failed: { step: 'waiting-fix', fixAttempts: 1, lastFixError: 'GitHub rejected the credential (403).' },
+    returned: { step: 'waiting-fix', fixAttempts: 1, lastFixError: null },
   };
   const loader = createFindingsLoader({ repo: REPO, ghJson: fakeGitHub(files(autoFix)), client: fakeClient(states), now: () => new Date('2026-11-03T12:00:00Z') });
   const model = await loader.load();
@@ -105,7 +104,6 @@ test('an approved row at waiting-fix says what holds it: the gate, else the last
   assert.equal(rows.refused.holdLine, "The fixer's gate refuses it: it names more than one page (/about, /contact) in \"What would serve them\" and no verify check names a page, so no preview test can fail on its fix.");
   assert.equal(rows.failed.holdLine, 'The last fix attempt failed: GitHub rejected the credential (403).');
   assert.equal(rows.waiting.holdLine, 'Waits for the fixer; its run reads its settings again within a day.');
-  assert.equal(rows.issued.holdLine, 'Its fix issue ended without a merged PR; Fix retries it.');
 });
 
 test('a site without auto_fix says the wait is the person\'s', async () => {
@@ -127,16 +125,16 @@ test('an approved row with no open run on a site without auto_fix waits for the 
   assert.equal(rows.idle.holdLine, 'Waits for you: the site has no auto_fix, so Fix starts it.');
 });
 
-test('Fix is offered for a parked run the gate accepts and has no issue, and for no other', async () => {
+test('Fix is offered for a waiting run the gate accepts, and for no other', async () => {
   const rows = await load(true);
   assert.equal(rows.waiting.actions.fix, true);
-  assert.equal(rows.failed.actions.fix, true, 'a failed attempt with no issue is a retry the gate accepts');
+  assert.equal(rows.failed.actions.fix, true, 'a failed attempt is a retry the gate accepts');
   assert.equal(rows.refused.actions.fix, false, 'the gate refuses it');
-  assert.equal(rows.issued.actions.fix, false, 'it has an issue');
+  assert.equal(rows.returned.actions.fix, true, 'an attempt whose PR was closed can be tried again');
 });
 
 test('holdLineFor says nothing for a row that is not approved, or whose run is past waiting-fix', () => {
-  const run: FindingRunView = { open: true, since: null, step: 'waiting-fix', queried: true, queryError: null, prUrl: null, issueUrl: null, previewResult: null, lastFixError: null, slotLine: null };
+  const run: FindingRunView = { open: true, since: null, step: 'waiting-fix', queried: true, queryError: null, prUrl: null, previewResult: null, lastFixError: null, slotLine: null };
   assert.equal(holdLineFor({ status: 'fixing', run, refusal: null, autoFix: true }), null);
   assert.equal(holdLineFor({ status: 'approved', run: { ...run, step: 'waiting-merge' }, refusal: null, autoFix: true }), null);
   assert.equal(holdLineFor({ status: 'approved', run: { ...run, open: false }, refusal: null, autoFix: true }), 'Waits for you: Fix starts it.');
@@ -161,7 +159,7 @@ test('a resolved or rejected row whose run is parked says the run ends itself; o
     store[`sites/${SITE}/findings/${key}.md`] = finding(key, 'defect', 'Change the lede on /about.').replace('status: approved', `status: ${status}`);
   }
   const states: Record<string, Partial<FindingState>> = {};
-  for (const [key, [, step]] of Object.entries(closed)) if (step) states[key] = { step: step as never, fixAttempts: 0, issueUrl: null, lastFixError: null };
+  for (const [key, [, step]] of Object.entries(closed)) if (step) states[key] = { step: step as never, fixAttempts: 0, lastFixError: null };
   const loader = createFindingsLoader({ repo: REPO, ghJson: fakeGitHub(store), client: fakeClient(states), now: () => new Date('2026-11-07T12:00:00Z') });
   const rows = Object.fromEntries((await loader.load()).sites[0].rows.map((row) => [row.key, row]));
 
@@ -179,14 +177,14 @@ test('a resolved or rejected row whose run is parked says the run ends itself; o
 });
 
 test('a run measuring its checks at the verdict shows a hold line, and its resolve is not drift (STW-589)', () => {
-  const run: FindingRunView = { open: true, since: null, step: 'measuring', queried: true, queryError: null, prUrl: null, issueUrl: null, previewResult: null, lastFixError: null, slotLine: null };
+  const run: FindingRunView = { open: true, since: null, step: 'measuring', queried: true, queryError: null, prUrl: null, previewResult: null, lastFixError: null, slotLine: null };
   assert.equal(holdLineFor({ status: 'approved', run, refusal: null, autoFix: true }), HOLD_MEASURING);
   assert.deepEqual(assessRow('approved', 'approved', run), { drift: [], quietReason: null });
   assert.deepEqual(assessRow('resolved', 'resolved', run), { drift: [], quietReason: QUIET_RESOLVED_AT_VERDICT });
 });
 
 test('a watching run shows as watching, not as no fixer, and its resolve is not drift (stage 4)', () => {
-  const run: FindingRunView = { open: true, since: null, step: 'watching', queried: true, queryError: null, prUrl: null, issueUrl: null, previewResult: null, lastFixError: null, slotLine: null };
+  const run: FindingRunView = { open: true, since: null, step: 'watching', queried: true, queryError: null, prUrl: null, previewResult: null, lastFixError: null, slotLine: null };
   assert.equal(holdLineFor({ status: 'approved', run, refusal: 'Steward knows no site repository for temporal-io', autoFix: false }), HOLD_WATCHING);
   const approved = assessRow('approved', 'approved', run, { stopAfter: 'verdict' });
   assert.deepEqual(approved, { drift: [], quietReason: null });
@@ -203,7 +201,7 @@ test('a run parked after its fix PR holds its row with where it parked and what 
     moves: '`steward finding resume k` verifies again; `steward finding fix k` starts a new fix attempt.',
     prUrl: null,
   };
-  const run: FindingRunView = { open: true, since: null, step: 'parked', queried: true, queryError: null, prUrl: null, issueUrl: null, previewResult: null, lastFixError: null, slotLine: null, parked };
+  const run: FindingRunView = { open: true, since: null, step: 'parked', queried: true, queryError: null, prUrl: null, previewResult: null, lastFixError: null, slotLine: null, parked };
   assert.equal(parkHoldLine(run), `Parked at verify: Production at m1 failed check 1. ${parked.moves}`);
   assert.equal(parkHoldLine({ ...run, step: 'waiting-merge', parked: null, waitNote: 'PR was not merged within 30 days.' }), 'Waiting past its bound: PR was not merged within 30 days.');
   assert.equal(parkHoldLine({ ...run, open: false }), null);

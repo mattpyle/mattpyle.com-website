@@ -43,9 +43,6 @@
     "tests/workflows/check-heartbeat-retry.test.ts": {
       "an attempt that stops heartbeating is retried after the heartbeat timeout, not the start-to-close timeout": 9.7
     },
-    "tests/workflows/finding-fix-log-confirm.test.ts": {
-      "a fix production confirms: no confirmation PR, master as it was, and the run ends resolved (STW-768)": 7.4
-    },
     "tests/workflows/finding-fix-log.test.ts": {
       "a first pass commits the entry, and the merge wait takes that commit as tested": 9.5
     },

@@ -44,20 +44,14 @@ const FINDINGS_ACTIVITIES = [
   'readFinding',
   'writeFindingVerdict',
   'writeFindingReturned',
-  'readSiteAutoFix',
   'readFindingSettings',
-  'openFixIssue',
   'openFixNotice',
-  'closeFixIssue',
   'closeFixNotice',
-  'awaitFixPr',
-  'findFixPr',
   'writeFindingFix',
   'awaitFixPrMerge',
   'awaitPrPreview',
   'awaitProductionDeploy',
   'readProductionDeploy',
-  'listOpenFindingWorkflows',
   'readFixPr',
   'readVerifyBlock',
   'runFindingChecks',
@@ -76,9 +70,6 @@ const FINDINGS_ACTIVITIES = [
   'writeFindingLook',
   'draftFixLogEntry',
   'commitFixLogEntry',
-  'openFixLogConfirmation',
-  'readFixLogConfirmationChecks',
-  'mergeFixLogConfirmation',
   'fixPublish',
   'fixBaseCheck',
   'holdFixPr',
@@ -316,7 +307,7 @@ test('each queue registers exactly its own activities, by name', () => {
     `${QUEUE_FINDINGS}: the findings activities, plus reportRunHealth`,
   );
   assert.equal(names(QUEUE_AUDIT).length, 14);
-  assert.equal(names(QUEUE_FINDINGS).length, 47);
+  assert.equal(names(QUEUE_FINDINGS).length, 38);
 });
 
 test('every registered activity is a function', () => {

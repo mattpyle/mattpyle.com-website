@@ -6,7 +6,7 @@ import { CONSOLE_RESTART_STUBS } from '../helpers/console-options.js';
 import type { FindingRow, FindingsModel } from '../../src/console/findings-model.js';
 
 const SITE = 'temporal-io';
-const RUN = { open: false, since: null, step: null, queried: false, queryError: null, prUrl: null, issueUrl: null, previewResult: null, lastFixError: null, slotLine: null };
+const RUN = { open: false, since: null, step: null, queried: false, queryError: null, prUrl: null, previewResult: null, lastFixError: null, slotLine: null };
 const OPEN_KEY = 'ux-row-14--set-up';
 const VIEWPORT_HEIGHT = 800;
 const MIN_DOC_SHARE = 0.6;

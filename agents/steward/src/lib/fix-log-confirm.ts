@@ -1,4 +1,4 @@
-import { entryFileText, type FindingFacts } from './fix-log-rules.js';
+import { entryFileText } from './fix-log-rules.js';
 import { parseFrontmatter } from './frontmatter.js';
 
 export const CONFIRMED_FIELDS: readonly string[] = ['status', 'confirmedBy', 'verified', 'changes', 'checks'];
@@ -9,17 +9,6 @@ export interface EntryChange {
   opened: string;
   merged?: string;
 }
-
-export interface ConfirmInput {
-  facts: FindingFacts;
-  pr: EntryChange;
-  mergedAt?: (number: number) => string | null | undefined;
-}
-
-export type ConfirmedEntry =
-  | { state: 'confirmed'; text: string }
-  | { state: 'already'; reason: string }
-  | { state: 'unverified'; reason: string };
 
 interface Parsed {
   data: Record<string, any>;
@@ -37,43 +26,6 @@ function plainValue(value: unknown): unknown {
     return iso.endsWith('T00:00:00.000Z') ? iso.slice(0, 10) : iso;
   }
   return value;
-}
-
-export function confirmedFor(data: Record<string, any>, number: number): boolean {
-  const changes: Array<Record<string, unknown>> = Array.isArray(data.changes) ? data.changes : [];
-  return Boolean(data.verified) && changes.some((c) => Number(c?.number) === number && Boolean(c?.merged));
-}
-
-export function confirmEntry(entryText: string, input: ConfirmInput): ConfirmedEntry {
-  const { facts, pr } = input;
-  if (!facts.verified) return { state: 'unverified', reason: 'the finding holds no verification on production' };
-  const { data, story } = parse(entryText);
-  if (confirmedFor(data, pr.number) && same(data.verified, facts.verified)) {
-    return { state: 'already', reason: `the entry is already confirmed for PR ${pr.number} by this verify` };
-  }
-
-  const listed: EntryChange[] = (Array.isArray(data.changes) ? data.changes : []).map((c: Record<string, unknown>) => {
-    const change: EntryChange = { number: Number(c.number), title: String(c.title ?? ''), opened: String(plainValue(c.opened) ?? '') };
-    const merged = c.merged ? String(plainValue(c.merged)) : Number(c.number) === pr.number ? pr.merged : input.mergedAt?.(Number(c.number)) ?? undefined;
-    if (merged) change.merged = merged;
-    return change;
-  });
-  if (!listed.some((c) => c.number === pr.number)) listed.push({ ...pr });
-
-  const confirmed: Record<string, unknown> = {
-    status: facts.status,
-    confirmedBy: facts.confirmedBy,
-    verified: facts.verified,
-    changes: listed,
-    checks: facts.checks,
-  };
-  const out: Record<string, unknown> = {};
-  for (const [key, value] of Object.entries(data)) {
-    out[key] = key in confirmed ? confirmed[key] : plainValue(value);
-    if (key === 'approved' && !('verified' in data)) out.verified = confirmed.verified;
-  }
-  for (const key of CONFIRMED_FIELDS) if (!(key in out)) out[key] = confirmed[key];
-  return { state: 'confirmed', text: entryFileText(out, story) };
 }
 
 export type AttemptChange = { state: 'added'; text: string } | { state: 'listed' };
@@ -132,9 +84,4 @@ export function confirmationDiffRefusal(baseText: string, headText: string): str
     if (mergedBefore !== undefined && !same(mergedBefore, mergedAfter)) return `changes[${i}].merged changed`;
   }
   return null;
-}
-
-export function confirmationBranch(key: string, prNumber: number, verified: string): string {
-  const stamp = new Date(verified).toISOString().slice(0, 19).replace(/[-:]/g, '');
-  return `steward/fix-log-confirm-${key.toLowerCase()}-pr${prNumber}-${stamp.toLowerCase()}`;
 }

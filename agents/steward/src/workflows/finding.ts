@@ -1,6 +1,6 @@
 import * as wf from '@temporalio/workflow';
 import type { checksActivities, findingsActivities, fixActivities, watchActivities } from '../hosted-registry.js';
-import type { AwaitFixPrMergeOptions, FindingSettings, FixIssue, FixPrOutcome, ProductionDeploy, ReportPreviewChecksInput } from '../activities/findings.js';
+import type { AwaitFixPrMergeOptions, FindingSettings, FixPrOutcome, ProductionDeploy, ReportPreviewChecksInput } from '../activities/findings.js';
 import type { WatchFindingResult } from '../activities/findings-watch.js';
 import {
   NO_PREVIEW_NOTE,
@@ -11,7 +11,6 @@ import {
   fixAttemptWorkflowId,
   fixBranch,
   fixParkResumeRefusal,
-  fixWorkflowId,
   isFindingVerdict,
   isFixParkKind,
   parkComment,
@@ -50,22 +49,15 @@ import { FIX_REVIEW_LIMIT, FIX_REVIEW_WORKFLOW_OPTIONS } from '../lib/fix-review
 import { isArgusRunId, type LookResolvedBy } from '../lib/finding-look.js';
 import { SLOW_INTERVAL, slowPhaseFor } from '../lib/retry-phases.js';
 import { fixAttemptWorkflow, type FixAttemptResult } from './fix-attempt.js';
-import { fixFindingWorkflow } from './fix-finding.js';
 import { releaseSlotSignal, slotGrantSignal, widenSlotSignal } from './fix-dispatch.js';
 import { verifyFindingWorkflow } from './verify-finding.js';
-import { QUEUE_FINDINGS, QUEUE_FINDINGS_CHECKS, QUEUE_FINDINGS_WATCH, QUEUE_HEAVY } from '../lib/task-queues.js';
-
-export const ACTION_ADAPTER_PATCH = 'fixer-action-adapter';
-
-export const AUTO_FIX_PATCH = 'fixer-auto-fix';
+import { QUEUE_FINDINGS, QUEUE_FINDINGS_CHECKS, QUEUE_FINDINGS_WATCH } from '../lib/task-queues.js';
 
 export const VERIFIER_HOSTED_PATCH = 'verifier-hosted';
 
 export const FIX_DISPATCH_PATCH = 'fix-dispatch';
 
 export const PREVIEW_TEST_PATCH = 'fix-preview-test';
-
-export const VERDICT_MEASURE_PATCH = 'verdict-measure';
 
 export const SETTINGS_AT_USE_PATCH = 'settings-at-use';
 
@@ -75,11 +67,7 @@ export const OPEN_UNTIL_VERIFIED_PATCH = 'open-until-verified';
 
 export const FAILURE_PARKS_PATCH = 'failure-parks';
 
-export const FIXER_REOPEN_PATCH = 'fixer-reopen';
-
 export const FIX_LOG_ENTRY_PATCH = 'fix-log-entry';
-
-export const FIX_LOG_CONFIRM_PATCH = 'fix-log-confirm';
 
 export const FIX_LOG_NO_CONFIRM_PATCH = 'fix-log-no-confirm';
 
@@ -94,11 +82,6 @@ export const FIX_REVIEW_SEQUENTIAL_PATCH = 'fix-review-sequential';
 export const FIX_NOTICE_CLOSE_PATCH = 'fix-notice-close';
 
 export const RECUT_LIMIT = 2;
-
-const REOPEN_LIMIT = 3;
-
-const REOPEN_REST = '1 day';
-const REOPEN_REST_MS = 24 * 60 * 60 * 1000;
 
 const DEPLOY_REWAIT = '15 minutes';
 
@@ -124,7 +107,6 @@ export interface FindingWorkflowInput {
   handoffPath?: string;
   branch?: string;
   origin?: string;
-  waitsForPerson?: boolean;
   verdict?: FindingVerdict;
 }
 
@@ -167,7 +149,6 @@ export type FindingStep =
   | 'waiting-merge'
   | 'waiting-deploy'
   | 'verifying'
-  | 'confirming-fix-log'
   | 'parked'
   | 'watching'
   | 'recording-look'
@@ -182,9 +163,6 @@ export interface FindingState {
   stopAfter?: FindingStopAfter;
   step?: FindingStep;
   prUrl?: string | null;
-  issueUrl?: string | null;
-  issueAttempt?: number;
-  issueCommented?: boolean;
   fixAttempts?: number;
   lastFixError?: string | null;
   waitsForPerson?: boolean;
@@ -202,11 +180,9 @@ export interface FindingState {
   lookRun?: string | null;
   fixLogEntry?: string | null;
   fixDraft?: string | null;
-  fixLogConfirm?: string | null;
   fixWorkflowId?: string | null;
   fixResult?: string | null;
   fixClosedUnmerged?: boolean;
-  issueClose?: string | null;
   noticeClose?: string | null;
 }
 
@@ -250,7 +226,6 @@ export interface FixUpdateRequest {
 
 export interface FixAccepted {
   attempt: number;
-  priorIssueUrl?: string | null;
   priorPrUrl?: string | null;
   priorFixWorkflowId?: string | null;
 }
@@ -320,8 +295,6 @@ const writing = wf.proxyActivities<
     | 'writeFindingVerdict'
     | 'writeFindingReturned'
     | 'writeFindingFix'
-    | 'openFixIssue'
-    | 'readSiteAutoFix'
     | 'requestFixSlot'
     | 'closeConflictingFixPr'
     | 'writeFindingVerdictMeasure'
@@ -361,10 +334,6 @@ const closingNotice = wf.proxyActivities<Pick<typeof findingsActivities, 'closeF
   scheduleToCloseTimeout: '2 minutes',
   retry: { initialInterval: '2 seconds', backoffCoefficient: 2, nonRetryableErrorTypes: WRITE_PERMANENT },
 });
-const closingIssue = wf.proxyActivities<Pick<typeof findingsActivities, 'closeFixIssue'>>({
-  ...BOUNDED,
-  retry: { ...BOUNDED.retry, nonRetryableErrorTypes: WRITE_PERMANENT },
-});
 const parkReading = wf.proxyActivities<Pick<typeof findingsActivities, 'readFindingSettings'>>({
   ...BOUNDED,
   retry: { ...BOUNDED.retry, nonRetryableErrorTypes: GITHUB_PERMANENT_FOR_WAITS },
@@ -391,42 +360,6 @@ const committingEntry = wf.proxyActivities<Pick<typeof findingsActivities, 'comm
   taskQueue: QUEUE_FINDINGS,
   startToCloseTimeout: '1 minute',
   retry: { maximumAttempts: 3, initialInterval: '5 seconds', backoffCoefficient: 2, nonRetryableErrorTypes: [...GITHUB_PERMANENT, 'FindingMalformed'] },
-});
-
-const confirmingEntry = wf.proxyActivities<Pick<typeof findingsActivities, 'openFixLogConfirmation'>>({
-  taskQueue: QUEUE_FINDINGS,
-  startToCloseTimeout: '2 minutes',
-  retry: { maximumAttempts: 3, initialInterval: '10 seconds', backoffCoefficient: 2, nonRetryableErrorTypes: [...GITHUB_PERMANENT, 'FindingMissing', 'FindingMalformed', 'FixLogEntryInvalid'] },
-});
-const checkingConfirmation = wf.proxyActivities<Pick<typeof findingsActivities, 'readFixLogConfirmationChecks'>>({
-  taskQueue: QUEUE_FINDINGS,
-  startToCloseTimeout: '1 minute',
-  retry: { maximumAttempts: 3, initialInterval: '10 seconds', backoffCoefficient: 2, nonRetryableErrorTypes: GITHUB_PERMANENT },
-});
-const mergingConfirmation = wf.proxyActivities<Pick<typeof findingsActivities, 'mergeFixLogConfirmation'>>({
-  taskQueue: QUEUE_FINDINGS,
-  startToCloseTimeout: '2 minutes',
-  retry: { maximumAttempts: 3, initialInterval: '10 seconds', backoffCoefficient: 2, nonRetryableErrorTypes: GITHUB_PERMANENT },
-});
-export const FIX_LOG_CONFIRM_BOUND_MS = 30 * 60_000;
-const FIX_LOG_CONFIRM_POLL_MS = 60_000;
-
-const awaitingPr = wf.proxyActivities<Pick<typeof findingsActivities, 'awaitFixPr'>>({
-  taskQueue: QUEUE_FINDINGS,
-  startToCloseTimeout: '1 minute',
-  scheduleToCloseTimeout: '60 minutes',
-  retry: {
-    initialInterval: '1 minute',
-    backoffCoefficient: 1,
-    nonRetryableErrorTypes: GITHUB_PERMANENT_FOR_WAITS,
-  },
-});
-
-const looking = wf.proxyActivities<Pick<typeof findingsActivities, 'findFixPr'>>({
-  taskQueue: QUEUE_FINDINGS,
-  startToCloseTimeout: '1 minute',
-  scheduleToCloseTimeout: DURABLE_BOUND,
-  retry: { ...DURABLE_RETRY, nonRetryableErrorTypes: GITHUB_PERMANENT_FOR_WAITS },
 });
 
 const CHECKS_READ_PERMANENT = [...GITHUB_PERMANENT, 'FindingMissing', 'FindingMalformed', 'VerifyBlockInvalid'];
@@ -611,7 +544,8 @@ async function durable<T>(call: () => Promise<T>): Promise<T> {
     try {
       return await call();
     } catch (err) {
-      if (!endedOnBound(err) || !wf.patched(FAILURE_PARKS_PATCH)) throw err;
+      if (!endedOnBound(err)) throw err;
+      wf.deprecatePatch(FAILURE_PARKS_PATCH);
       wf.log.warn('a durable call ran out its bound; issuing it again', { error: describeError(err) });
     }
   }
@@ -646,15 +580,6 @@ function nowIso(): string {
   return new Date(Date.now()).toISOString();
 }
 
-function reopenLine(bounds: number, now: number = Date.now()): string {
-  if (bounds >= REOPEN_LIMIT) return `${REOPEN_LIMIT} fix attempts in a row got no PR, so the run waits for a person's fix.`;
-  if (bounds === REOPEN_LIMIT - 1) {
-    const at = new Date(now + REOPEN_REST_MS).toISOString().slice(0, 16).replace('T', ' ');
-    return `${bounds} fix attempts in a row got no PR, so a third starts at ${at} UTC.`;
-  }
-  return 'The run asks the fixer again now.';
-}
-
 export async function findingWorkflow(input: FindingWorkflowInput): Promise<FindingWorkflowResult> {
   if (input.stopAfter !== undefined && input.stopAfter !== 'verdict' && input.stopAfter !== 'resolved') {
     throw wf.ApplicationFailure.nonRetryable(
@@ -678,7 +603,6 @@ export async function findingWorkflow(input: FindingWorkflowInput): Promise<Find
     stopAfter: input.stopAfter,
     step: 'waiting-verdict',
     prUrl: null,
-    issueUrl: null,
     fixAttempts: 0,
     lastFixError: null,
   };
@@ -765,7 +689,6 @@ export async function findingWorkflow(input: FindingWorkflowInput): Promise<Find
     fix.requested = true;
     return {
       attempt: (state.fixAttempts ?? 0) + 1,
-      priorIssueUrl: state.issueUrl ?? null,
       priorPrUrl: state.prUrl ?? null,
       priorFixWorkflowId: state.fixWorkflowId ?? null,
     };
@@ -911,7 +834,8 @@ export async function findingWorkflow(input: FindingWorkflowInput): Promise<Find
           settling.readFindingSettings({ repo: input.repo, site: input.site, key: input.key, findingPath: input.findingPath }),
         );
       } catch (err) {
-        if (!gaveUp(err) || !wf.patched(FAILURE_PARKS_PATCH)) throw err;
+        if (!gaveUp(err)) throw err;
+        wf.deprecatePatch(FAILURE_PARKS_PATCH);
         await holdAtGate('settings', fullStop(`The site's settings could not be read: ${describeError(err)}`));
       }
     }
@@ -943,10 +867,11 @@ export async function findingWorkflow(input: FindingWorkflowInput): Promise<Find
         write.failed = wf.isCancellation(err)
           ? VERDICT_CANCELLED
           : `The verdict was not written: ${describeError(err)}`;
-        if (wf.isCancellation(err) || !gaveUp(err) || !wf.patched(FAILURE_PARKS_PATCH)) {
+        if (wf.isCancellation(err) || !gaveUp(err)) {
           await wf.CancellationScope.nonCancellable(() => wf.condition(() => wf.allHandlersFinished() || fixAsk.waiting));
           throw err;
         }
+        wf.deprecatePatch(FAILURE_PARKS_PATCH);
         if (isFindingMoved(err)) {
           const settings = await settingsAtGate();
           if (settings.status === 'resolved' || settings.status === 'rejected') {
@@ -977,7 +902,8 @@ export async function findingWorkflow(input: FindingWorkflowInput): Promise<Find
 
   const base = { site: input.site, key: input.key, verdict, commitSha: state.commitSha };
 
-  if (verdict.status === 'approved' && wf.patched(SETTINGS_AT_USE_PATCH)) {
+  if (verdict.status === 'approved') {
+    wf.deprecatePatch(SETTINGS_AT_USE_PATCH);
     state.step = 'reading-settings';
     const settings = await settingsAtGate();
     state.stopAfter = settings.stopAfter;
@@ -993,28 +919,13 @@ export async function findingWorkflow(input: FindingWorkflowInput): Promise<Find
       origin: settings.origin,
       handoffPath: input.handoffPath ?? findingHandoffPath(input.site, input.key),
       branch: input.branch ?? fixBranch(input.key),
-      waitsForPerson: false,
     };
-    return await lifecycle(atUse, state, base, fix, slot, retest, resume, rejection, true);
+    return await lifecycle(atUse, state, base, fix, slot, retest, resume, rejection);
   }
 
-  if (input.stopAfter === 'verdict') {
-    state.step = 'done';
-    await wf.condition(wf.allHandlersFinished);
-    return base;
-  }
-  if (verdict.status === 'rejected') {
-    state.step = 'done';
-    await wf.condition(wf.allHandlersFinished);
-    return { ...base, outcome: 'rejected', note: 'Rejected at the gate.' };
-  }
-  if (input.stopAfter !== 'resolved') {
-    state.step = 'done';
-    await wf.condition(wf.allHandlersFinished);
-    return base;
-  }
-
-  return await lifecycle(input as LifecycleInput, state, base, fix, slot, retest, resume, rejection, false);
+  state.step = 'done';
+  await wf.condition(wf.allHandlersFinished);
+  return input.stopAfter === 'verdict' ? base : { ...base, outcome: 'rejected', note: 'Rejected at the gate.' };
 }
 
 interface ParkAt {
@@ -1331,14 +1242,12 @@ function requestFixRefusal(state: FindingState, asks: ParkAsks, request: FixUpda
       return `${pr} is merged, and the run waits for production to serve it.`;
     case 'verifying':
       return `The run is verifying ${pr} on production now.`;
-    case 'confirming-fix-log':
-      return `${pr} is verified, and the run is completing its fix log entry: ask again once it parks.`;
     case 'waiting-slot':
     case 'fixing':
       if (state.step === 'fixing' && state.fixResult && state.prUrl) {
         return `${state.prUrl} is open, and the run is writing its fix record: once it waits on the merge, close the PR and the run goes back to waiting for a fix.`;
       }
-      return `A fix is in flight: the run is at ${state.step}${state.issueUrl ? ` with ${state.issueUrl}` : ''}${state.step === 'fixing' && state.fixWorkflowId && !state.fixResult ? `, child ${state.fixWorkflowId}; cancel it to stop the fix` : ''}.`;
+      return `A fix is in flight: the run is at ${state.step}${state.step === 'fixing' && state.fixWorkflowId && !state.fixResult ? `, child ${state.fixWorkflowId}; cancel it to stop the fix` : ''}.`;
     case 'done':
       return resolvedAtVerdict(state.verdictMeasure)
         ? `The run resolved the finding at its verdict (${state.verdictMeasure}), so there is nothing to fix.`
@@ -1421,7 +1330,6 @@ async function lifecycle(
   retest: Retest,
   resume: { requested: boolean },
   rejection: ParkRejection,
-  atUse: boolean,
 ): Promise<FindingWorkflowResult> {
   let fixAttempts = 0;
   let reviewSetting = false;
@@ -1459,7 +1367,8 @@ async function lifecycle(
   };
 
   const widenSlot = async (files: string[]): Promise<void> => {
-    if (!slot.active || !slot.dispatched || !wf.patched(FIX_SLOT_WIDEN_PATCH)) return;
+    if (!slot.active || !slot.dispatched) return;
+    wf.deprecatePatch(FIX_SLOT_WIDEN_PATCH);
     const held = state.slotPaths ?? [];
     if (files.every((path) => held.includes(path))) return;
     try {
@@ -1606,51 +1515,6 @@ async function lifecycle(
     }
   };
 
-  const confirmFixLogEntry = async (prUrl: string): Promise<void> => {
-    state.step = 'confirming-fix-log';
-    state.fixLogConfirm = null;
-    const deadline = Date.now() + FIX_LOG_CONFIRM_BOUND_MS;
-    try {
-      const opened = await confirmingEntry.openFixLogConfirmation({ repo: input.repo, findingPath: input.findingPath, key: input.key, prUrl });
-      if (opened.state === 'skipped') {
-        state.fixLogConfirm = `skipped: ${opened.reason}`;
-        return;
-      }
-      if (opened.state === 'merged') {
-        state.fixLogConfirm = `${opened.path} confirmed in ${opened.prUrl}, merged as ${opened.mergeSha.slice(0, 7)}`;
-        return;
-      }
-      const left = (why: string): void => {
-        state.fixLogConfirm = `left open: ${opened.prUrl}: ${why}`;
-        wf.log.warn('the fix log confirmation is left open for a person', { key: input.key, pr: opened.prUrl, why });
-      };
-      let passing = 0;
-      for (;;) {
-        const checks = await checkingConfirmation.readFixLogConfirmationChecks({ repo: opened.repo, headSha: opened.headSha });
-        if (checks.state === 'failing') return left(`checks failed: ${checks.failing.join(', ')}`);
-        passing = checks.state === 'passing' ? passing + 1 : 0;
-        if (passing >= 2) break;
-        if (Date.now() + FIX_LOG_CONFIRM_POLL_MS > deadline) {
-          return left(`the checks did not pass twice in a row within ${FIX_LOG_CONFIRM_BOUND_MS / 60_000} minutes`);
-        }
-        await wf.sleep(FIX_LOG_CONFIRM_POLL_MS);
-      }
-      const merged = await mergingConfirmation.mergeFixLogConfirmation({
-        repo: opened.repo,
-        prNumber: opened.prNumber,
-        branch: opened.branch,
-        expectedHeadSha: opened.headSha,
-        path: opened.path,
-      });
-      if (!merged.merged) return left(`${merged.condition}: ${merged.detail}`);
-      state.fixLogConfirm = `${opened.path} confirmed in ${opened.prUrl}, merged as ${merged.mergeSha.slice(0, 7)}`;
-    } catch (err) {
-      if (wf.isCancellation(err)) throw err;
-      state.fixLogConfirm = `failed: ${describeError(err)}`;
-      wf.log.warn('the fix log confirmation failed; the run goes on', { key: input.key, error: state.fixLogConfirm });
-    }
-  };
-
   const mergeOrRetest = async (
     prUrl: string,
     options: AwaitFixPrMergeOptions,
@@ -1744,20 +1608,17 @@ async function lifecycle(
 
   const waitAtUse = async (held: boolean): Promise<FindingWorkflowResult | null> => {
     if (fix.requested) return null;
-    const personsTurn = Boolean(state.issueUrl) || state.fixClosedUnmerged === true;
+    const personsTurn = state.fixClosedUnmerged === true;
     if (personsTurn || slot.active) {
-      if (personsTurn && !slot.active && wf.patched(PARKED_ISSUE_REREAD_PATCH)) {
+      if (personsTurn && !slot.active) {
+        wf.deprecatePatch(PARKED_ISSUE_REREAD_PATCH);
         for (;;) {
           if (await wf.condition(() => fix.requested, PARKED_REREAD)) return null;
           const read = await settingsAtUse();
           if (!('settings' in read)) return read.ended;
           const { settings } = read;
           if (settings.status === 'resolved' || settings.status === 'rejected') {
-            return end(
-              'closed',
-              `Closed while it waited for a fix: the finding file says ${settings.status}.` +
-                (state.issueUrl ? ` Its fix issue ${state.issueUrl} is left as it is.` : ''),
-            );
+            return end('closed', `Closed while it waited for a fix: the finding file says ${settings.status}.`);
           }
           if (fix.requested) return null;
         }
@@ -1825,8 +1686,8 @@ async function lifecycle(
     syncMemo();
   };
 
-  const closeNotice = async (cause: FixNoticeCause): Promise<'closed' | 'failed' | 'left'> => {
-    if (!wf.patched(FIX_NOTICE_CLOSE_PATCH)) return 'left';
+  const closeNotice = async (cause: FixNoticeCause): Promise<'closed' | 'failed'> => {
+    wf.deprecatePatch(FIX_NOTICE_CLOSE_PATCH);
     try {
       const { closed } = await wf.CancellationScope.nonCancellable(() => closingNotice.closeFixNotice({ site: input.site, key: input.key, cause }));
       state.noticeClose = closed.length > 0 ? `${closed.join(', ')} closed (${cause})` : `no open notice to close (${cause})`;
@@ -1977,7 +1838,8 @@ async function lifecycle(
         reviewSetting = settings.review === true;
         return { settings };
       } catch (err) {
-        if (!gaveUp(err) || !wf.patched(FAILURE_PARKS_PATCH)) throw err;
+        if (!gaveUp(err)) throw err;
+        wf.deprecatePatch(FAILURE_PARKS_PATCH);
         const back = state.step;
         const moved = await park({ kind: 'error', stage: 'settings', reason: fullStop(`The site's settings could not be read: ${describeError(err)}`) });
         if (typeof moved === 'object') return { ended: moved };
@@ -2020,18 +1882,6 @@ async function lifecycle(
   };
 
   const runFixChild = async (afterPr: string | null, recutCause: RecutCause | null): Promise<FixChildEnding> => {
-    if (state.issueUrl) {
-      const issueUrl = state.issueUrl;
-      try {
-        const closed = await closingIssue.closeFixIssue({ site: input.site, key: input.key, issueUrl });
-        state.issueClose = closed.closed ? `${issueUrl} closed before the first fix child` : `${issueUrl} left as it is: ${closed.reason}`;
-      } catch (err) {
-        if (wf.isCancellation(err)) throw err;
-        state.issueClose = `${issueUrl} not closed: ${describeError(err)}`;
-        wf.log.warn('the old fix issue was not closed; the fix goes on', { key: input.key, error: state.issueClose });
-      }
-      state.issueUrl = null;
-    }
     const childId = fixAttemptWorkflowId(input.site, input.key, `${verifyStamp(nowIso())}-${fixAttempts}`);
     state.fixWorkflowId = childId;
     state.fixResult = null;
@@ -2073,28 +1923,18 @@ async function lifecycle(
 
   async function fixLoop(): Promise<FindingWorkflowResult> {
     let heldAtVerdict = false;
-    if (atUse || wf.patched(VERDICT_MEASURE_PATCH)) {
-      const measured = await measureAtVerdict();
-      if (measured === 'resolved') {
-        const resolved = end('resolved', `Resolved at the verdict: ${state.verdictMeasure}, so no fix was opened.`);
-        await wf.condition(wf.allHandlersFinished);
-        return resolved;
-      }
-      if (measured === 'hold') {
-        heldAtVerdict = true;
-        fix.requested = false;
-      }
+    const measured = await measureAtVerdict();
+    if (measured === 'resolved') {
+      const resolved = end('resolved', `Resolved at the verdict: ${state.verdictMeasure}, so no fix was opened.`);
+      await wf.condition(wf.allHandlersFinished);
+      return resolved;
+    }
+    if (measured === 'hold') {
+      heldAtVerdict = true;
+      fix.requested = false;
     }
 
-    let autoFix = false;
-    if (!atUse && wf.patched(AUTO_FIX_PATCH)) {
-      autoFix = await durable(() => writing.readSiteAutoFix({ repo: input.repo, site: input.site }));
-    }
-
-    let lastIssue: { url: string; reason: string } | null = null;
-    const takenPrs: string[] = [];
     const askedAgain = (prUrl: string, why: string): void => {
-      if (lastIssue) lastIssue.reason = why;
       reattempt = { prUrl, at: nowIso(), note: `${why} A new fix was asked for.` };
     };
     const writeBack = async (prUrl: string, what: string): Promise<'done' | 'fix' | FindingWorkflowResult> => {
@@ -2113,7 +1953,8 @@ async function lifecycle(
           await writing.writeFindingReturned(returned);
           return 'done';
         } catch (err) {
-          if (wf.isCancellation(err) || !wf.patched(OPEN_UNTIL_VERIFIED_PATCH)) throw err;
+          if (wf.isCancellation(err)) throw err;
+          wf.deprecatePatch(OPEN_UNTIL_VERIFIED_PATCH);
           const settled = await slowOrPark(
             'returned',
             err,
@@ -2135,26 +1976,15 @@ async function lifecycle(
     let recutCauses: Record<string, RecutCause> = {};
     let recutNumber = 0;
     let recutFiles: string[] = [];
-    const unanswered: number[] = [];
-    let bounds = 0;
-    let reopen = false;
 
     attempts: for (;;) {
       state.step = 'waiting-fix';
       if (state.waitNote) endWaitNote();
-      if (reopen && bounds === REOPEN_LIMIT - 1 && (await wf.condition(() => fix.requested, REOPEN_REST))) reopen = false;
-      if (!reopen) bounds = 0;
-      if (!recut && !reopen && atUse) {
+      if (!recut) {
         const closed = await waitAtUse(heldAtVerdict && fixAttempts === 0);
         if (closed) return closed;
-      } else if (!recut && !reopen) {
-        const parked = input.waitsForPerson === true && fixAttempts === 0;
-        if (parked) state.waitsForPerson = true;
-        const held = heldAtVerdict && fixAttempts === 0;
-        if (parked || held || !(autoFix && fixAttempts === 0)) await wf.condition(() => fix.requested);
       }
       recut = false;
-      reopen = false;
       state.waitsForPerson = false;
       state.fixClosedUnmerged = false;
       if (fix.requested || fixAttempts === 0) {
@@ -2165,159 +1995,71 @@ async function lifecycle(
       fixAttempts++;
       state.fixAttempts = fixAttempts;
 
-      const dispatched = wf.patched(FIX_DISPATCH_PATCH);
-      state.step = dispatched ? 'waiting-slot' : 'fixing';
-      let prUrl!: string;
-      let viaIssue = false;
-      let child: FixChildEnding | null = null;
+      wf.deprecatePatch(FIX_DISPATCH_PATCH);
+      state.step = 'waiting-slot';
+      let child: FixChildEnding;
       try {
-        if (dispatched) {
-          await takeSlot(fixAttempts, recutFiles);
-          recutFiles = [];
-          state.step = 'fixing';
-        }
-        if (wf.patched(FIX_CHILD_PATCH)) {
-          child = await runFixChild(reattempt?.prUrl ?? recutFrom, !reattempt && recutFrom ? (recutCauses[recutFrom] ?? null) : null);
-        } else if (wf.patched(ACTION_ADAPTER_PATCH)) {
-          viaIssue = true;
-          const supersedes = lastIssue;
-          const afterPr = reattempt ? { afterPr: reattempt.prUrl } : {};
-          if (reattempt && !takenPrs.includes(reattempt.prUrl)) takenPrs.push(reattempt.prUrl);
-          const attemptKey = `${wf.workflowInfo().runId}/${fixAttempts}`;
-          const issue: FixIssue = await durable(() =>
-            writing.openFixIssue({
-              repo: input.repo,
-              site: input.site,
-              key: input.key,
-              findingPath: input.findingPath,
-              supersedes,
-              attemptKey,
-              ...afterPr,
-            }),
-          );
-          state.issueUrl = issue.url;
-          state.issueAttempt = fixAttempts;
-          state.issueCommented = issue.commented === true;
-          lastIssue = { url: issue.url, reason: '' };
-          const wait = {
-            repo: issue.repo,
-            issueNumber: issue.number,
-            earlierIssueNumbers: unanswered.filter((n) => n !== issue.number),
-            excludePrUrls: [...takenPrs],
-          };
-          let found: string | null;
-          try {
-            found = (await awaitingPr.awaitFixPr(wait)).prUrl;
-          } catch (err) {
-            if (!isTimeout(err)) throw err;
-            const noPr = `No PR from ${issue.url} within 60 minutes.`;
-            if (!unanswered.includes(issue.number)) unanswered.push(issue.number);
-            if (!wf.patched(FIXER_REOPEN_PATCH)) throw new Error(noPr);
-            found = (await durable(() => looking.findFixPr(wait)))?.prUrl ?? null;
-            if (found === null) {
-              lastIssue.reason = noPr;
-              bounds++;
-              reopen = bounds < REOPEN_LIMIT;
-              throw new Error(`${noPr} ${reopenLine(bounds)}`);
-            }
-          }
-          prUrl = found;
-          takenPrs.push(prUrl);
-          state.prUrl = prUrl;
-          const pr = prUrl;
-          const earlier = reattempt ? { earlier: reattempt } : {};
-          await durable(() =>
-            writing.writeFindingFix({
-              repo: input.repo,
-              site: input.site,
-              key: input.key,
-              findingPath: input.findingPath,
-              indexPath: input.indexPath,
-              prUrl: pr,
-              ...earlier,
-            }),
-          );
-          reattempt = null;
-          lastIssue.reason = `${prUrl} closed unmerged`;
-        } else {
-          const fixed = await wf.executeChild(fixFindingWorkflow, {
-            workflowId: fixWorkflowId(input.site, input.key),
-            taskQueue: QUEUE_HEAVY,
-            args: [
-              {
-                site: input.site,
-                key: input.key,
-                repo: input.repo,
-                findingPath: input.findingPath,
-                indexPath: input.indexPath,
-                handoffPath: input.handoffPath,
-                branch: input.branch,
-                stopAfter: 'pr',
-              },
-            ],
-          });
-          prUrl = fixed.prUrl;
-        }
+        await takeSlot(fixAttempts, recutFiles);
+        recutFiles = [];
+        state.step = 'fixing';
+        wf.deprecatePatch(FIX_CHILD_PATCH);
+        child = await runFixChild(reattempt?.prUrl ?? recutFrom, !reattempt && recutFrom ? (recutCauses[recutFrom] ?? null) : null);
       } catch (err) {
         if (wf.isCancellation(err)) throw err;
         state.lastFixError = describeError(err);
-        if (lastIssue && !lastIssue.reason) lastIssue.reason = state.lastFixError;
         wf.log.warn('the fix failed; waiting for the next fix signal', { key: input.key, error: state.lastFixError });
         await release('fix failed');
         continue;
       }
 
-      if (child) {
-        if (child.kind === 'park') {
-          for (;;) {
-            const moved = await park({ kind: child.parkKind, stage: 'fix', reason: child.reason });
-            if (typeof moved === 'object') return moved;
-            if (moved === 'fix') continue attempts;
-            wf.log.warn('a resume reached a fix park; parking again', { key: input.key });
-          }
-        }
-        prUrl = child.prUrl;
-        await widenSlot(child.files);
-        takenPrs.push(prUrl);
-        state.prUrl = prUrl;
-        const earlier =
-          reattempt ??
-          (recutFrom
-            ? { prUrl: recutFrom, at: nowIso(), note: recutNote(recutFrom, recutCauses[recutFrom] ?? { kind: 'conflict' }, recutNumber, RECUT_LIMIT) }
-            : null);
-        const record = {
-          repo: input.repo,
-          site: input.site,
-          key: input.key,
-          findingPath: input.findingPath,
-          indexPath: input.indexPath,
-          prUrl,
-          ...(earlier ? { earlier } : {}),
-        };
+      if (child.kind === 'park') {
         for (;;) {
-          state.step = 'fixing';
-          try {
-            await durable(() => writing.writeFindingFix(record));
-            break;
-          } catch (err) {
-            if (wf.isCancellation(err)) throw err;
-            const settled = await slowOrPark('record', err, () => slowFixWriting.writeFindingFix(record), `${prUrl} is open, but its fix record was not written`);
-            if (settled === 'done') break;
-            if (settled === 'resume' || settled === 'fix') continue;
-            return settled;
-          }
+          const moved = await park({ kind: child.parkKind, stage: 'fix', reason: child.reason });
+          if (typeof moved === 'object') return moved;
+          if (moved === 'fix') continue attempts;
+          wf.log.warn('a resume reached a fix park; parking again', { key: input.key });
         }
-        reattempt = null;
-        recutFrom = null;
-        viaIssue = true;
       }
+      const prUrl = child.prUrl;
+      await widenSlot(child.files);
+      state.prUrl = prUrl;
+      const replaced =
+        reattempt ??
+        (recutFrom
+          ? { prUrl: recutFrom, at: nowIso(), note: recutNote(recutFrom, recutCauses[recutFrom] ?? { kind: 'conflict' }, recutNumber, RECUT_LIMIT) }
+          : null);
+      const record = {
+        repo: input.repo,
+        site: input.site,
+        key: input.key,
+        findingPath: input.findingPath,
+        indexPath: input.indexPath,
+        prUrl,
+        ...(replaced ? { earlier: replaced } : {}),
+      };
+      for (;;) {
+        state.step = 'fixing';
+        try {
+          await durable(() => writing.writeFindingFix(record));
+          break;
+        } catch (err) {
+          if (wf.isCancellation(err)) throw err;
+          const settled = await slowOrPark('record', err, () => slowFixWriting.writeFindingFix(record), `${prUrl} is open, but its fix record was not written`);
+          if (settled === 'done') break;
+          if (settled === 'resume' || settled === 'fix') continue;
+          return settled;
+        }
+      }
+      reattempt = null;
+      recutFrom = null;
       state.prUrl = prUrl;
       state.lastFixError = null;
 
       const earlier: PreviewEarlierResult[] = [];
       state.previewTests = 0;
       let tested = null as PreviewOutcome | null;
-      const reviewing = reviewSetting && wf.patched(FIX_REVIEW_SEQUENTIAL_PATCH);
+      const reviewing = reviewSetting;
+      if (reviewing) wf.deprecatePatch(FIX_REVIEW_SEQUENTIAL_PATCH);
       const reviews = { count: 0, sections: new Map<string, FixReviewSection>() };
       const reviewedPr = prUrl;
       const reviewFix = async (outcome: PreviewOutcome): Promise<FixReviewSection> => {
@@ -2352,11 +2094,12 @@ async function lifecycle(
         reviews.sections.set(sha, section);
         return section;
       };
-      const previewTest = viaIssue && wf.patched(PREVIEW_TEST_PATCH);
+      wf.deprecatePatch(PREVIEW_TEST_PATCH);
       let testedSha: string | null = null;
       let entryDone = false;
       const entryAfterTest = async (): Promise<void> => {
-        if (!tested || entryDone || !previewPassed(tested) || !wf.patched(FIX_LOG_ENTRY_PATCH)) return;
+        if (!tested || entryDone || !previewPassed(tested)) return;
+        wf.deprecatePatch(FIX_LOG_ENTRY_PATCH);
         const written = await writeFixLogEntry(prUrl, tested.sha);
         entryDone = written.done;
         if (written.testedSha) testedSha = written.testedSha;
@@ -2439,14 +2182,14 @@ async function lifecycle(
           if (tested) earlier.push({ sha: tested.sha, line: tested.line });
         }
       };
-      if (previewTest) await testHead();
+      await testHead();
 
       state.step = 'waiting-merge';
       let merge!: FixPrOutcome;
-      let reportConflict = dispatched;
+      let reportConflict = true;
       let skipRed: string | null = null;
       let mergeExpired = false;
-      let capped: boolean | null = null;
+      let capped = false;
       mergeWait: for (;;) {
         state.step = 'waiting-merge';
         try {
@@ -2480,20 +2223,13 @@ async function lifecycle(
             if (merge.state !== 'conflicting' && merge.state !== 'red') break;
             const red = merge.state === 'red' ? { sha: merge.headSha ?? '', checks: merge.checks ?? [] } : null;
             skipRed = null;
-            if (red && child === null) {
-              skipRed = red.sha;
-              continue;
-            }
-            capped ??= child !== null && recutPrs.length >= RECUT_LIMIT && wf.patched(FIX_RECUT_CAP_PATCH);
-            const closeMode = child === null ? null : capped ? 'cap' : 'recut';
+            capped = recutPrs.length >= RECUT_LIMIT;
+            if (capped) wf.deprecatePatch(FIX_RECUT_CAP_PATCH);
+            const closeMode = capped ? 'cap' : 'recut';
             let closed;
             try {
               closed = await durable(() =>
-                red
-                  ? writing.closeConflictingFixPr(prUrl, closeMode ?? undefined, red)
-                  : closeMode
-                    ? writing.closeConflictingFixPr(prUrl, closeMode)
-                    : writing.closeConflictingFixPr(prUrl),
+                red ? writing.closeConflictingFixPr(prUrl, closeMode, red) : writing.closeConflictingFixPr(prUrl, closeMode),
               );
             } catch (err) {
               if (wf.isCancellation(err)) throw err;
@@ -2503,26 +2239,19 @@ async function lifecycle(
               continue;
             }
             if (!closed.closed) continue;
-            const sibling = closed.siblings.length > 0 ? ` with ${closed.siblings.join(', ')}` : '';
-            if (lastIssue) {
-              lastIssue.reason = red
-                ? `${prUrl} ${recutCauseLine({ kind: 'red', ...red })} and was closed; the fix is re-cut from the new master`
-                : `${prUrl} conflicted${sibling} and was closed; the fix is re-cut from the new master`;
-            }
             break;
           }
           break;
         } catch (err) {
           if (isTimeout(err)) {
             await release('merge timeout');
-            if (!wf.patched(OPEN_UNTIL_VERIFIED_PATCH)) {
-              return end('merge-timeout', `${prUrl} was not merged or closed within 30 days. The finding is still fixing.`);
-            }
+            wf.deprecatePatch(OPEN_UNTIL_VERIFIED_PATCH);
             mergeExpired = true;
             await waitExpired('merge', `${prUrl} was not merged or closed within 30 days.`);
             continue;
           }
-          if (wf.isCancellation(err) || !wf.patched(OPEN_UNTIL_VERIFIED_PATCH)) throw err;
+          if (wf.isCancellation(err)) throw err;
+          wf.deprecatePatch(OPEN_UNTIL_VERIFIED_PATCH);
           const moved = await park({ kind: 'error', stage: 'merge', reason: `The merge wait on ${prUrl} failed: ${describeError(err)}.` });
           if (typeof moved === 'object') return moved;
         }
@@ -2549,13 +2278,11 @@ async function lifecycle(
           }
         }
         recut = true;
-        if (child) {
-          recutFrom = prUrl;
-          recutFiles = child.kind === 'pull-request' ? child.files : [];
-          recutPrs.push(prUrl);
-          recutCauses[prUrl] = cause;
-          recutNumber = recutPrs.length;
-        }
+        recutFrom = prUrl;
+        recutFiles = child.files;
+        recutPrs.push(prUrl);
+        recutCauses[prUrl] = cause;
+        recutNumber = recutPrs.length;
         continue;
       }
 
@@ -2564,7 +2291,7 @@ async function lifecycle(
         const written = await writeBack(prUrl, 'closed unmerged');
         if (written === 'fix') continue attempts;
         if (written !== 'done') return written;
-        if (child) state.fixClosedUnmerged = true;
+        state.fixClosedUnmerged = true;
         continue;
       }
 
@@ -2586,18 +2313,13 @@ async function lifecycle(
         } catch (err) {
           if (isTimeout(err)) {
             await release('deploy timeout');
-            if (!wf.patched(OPEN_UNTIL_VERIFIED_PATCH)) {
-              return end(
-                'deploy-timeout',
-                `Production did not serve ${mergeSha.slice(0, 7)} within 24 hours. The finding is still fixing.`,
-                { mergeSha },
-              );
-            }
+            wf.deprecatePatch(OPEN_UNTIL_VERIFIED_PATCH);
             deployExpired = true;
             await waitExpired('deploy', `Production did not serve ${mergeSha.slice(0, 7)} within 24 hours of the merge.`);
             continue;
           }
-          if (wf.isCancellation(err) || !wf.patched(OPEN_UNTIL_VERIFIED_PATCH)) throw err;
+          if (wf.isCancellation(err)) throw err;
+          wf.deprecatePatch(OPEN_UNTIL_VERIFIED_PATCH);
           const reason = `The deploy wait for ${mergeSha.slice(0, 7)} failed: ${describeError(err)}.`;
           const moved = await park({ kind: 'error', stage: 'deploy', reason });
           if (typeof moved === 'object') return moved;
@@ -2615,13 +2337,13 @@ async function lifecycle(
         state.step = 'verifying';
         const at = nowIso();
         const verifyId = verifyWorkflowId(input.site, input.key, at);
-        const verifyQueue = wf.patched(VERIFIER_HOSTED_PATCH) ? QUEUE_FINDINGS : QUEUE_HEAVY;
+        wf.deprecatePatch(VERIFIER_HOSTED_PATCH);
         state.verifyWorkflowId = verifyId;
         let parkAs: { kind: FindingParkKind; reason: string };
         try {
           const verified = await wf.executeChild(verifyFindingWorkflow, {
             workflowId: verifyId,
-            taskQueue: verifyQueue,
+            taskQueue: QUEUE_FINDINGS,
             args: [
               {
                 site: input.site,
@@ -2639,9 +2361,7 @@ async function lifecycle(
           });
           const live = { mergeSha, liveSha: deploy.liveSha, verifyWorkflowId: verifyId };
           const answered = verified.outcome === 'resolved' || verified.outcome === 'confirmed' || verified.outcome === 'reopened';
-          if (viaIssue && answered && !wf.patched(FIX_LOG_NO_CONFIRM_PATCH) && wf.patched(FIX_LOG_CONFIRM_PATCH)) {
-            await confirmFixLogEntry(prUrl);
-          }
+          if (answered) wf.deprecatePatch(FIX_LOG_NO_CONFIRM_PATCH);
           if (verified.outcome === 'confirmed') {
             return end(
               'confirmed',
@@ -2657,19 +2377,14 @@ async function lifecycle(
               live,
             );
           }
-          if (verified.outcome !== 'reopened' || !wf.patched(OPEN_UNTIL_VERIFIED_PATCH)) {
+          if (verified.outcome !== 'reopened') {
             return end(verified.outcome, `Verified on production at ${deploy.liveSha.slice(0, 7)}: ${verified.outcome}.`, live);
           }
+          wf.deprecatePatch(OPEN_UNTIL_VERIFIED_PATCH);
           parkAs = { kind: 'checks-failed', reason: failedChecksLine(verified.checks, deploy.liveSha) };
         } catch (err) {
           if (wf.isCancellation(err)) throw err;
-          if (!wf.patched(OPEN_UNTIL_VERIFIED_PATCH)) {
-            return end('verify-failed', `The verify failed: ${describeError(err)}. The finding is still fixing.`, {
-              mergeSha,
-              liveSha: deploy.liveSha,
-              verifyWorkflowId: verifyId,
-            });
-          }
+          wf.deprecatePatch(OPEN_UNTIL_VERIFIED_PATCH);
           const type = failureType(err);
           if (type === 'FindingNotVerifiable' || type === 'FindingMoved') {
             const closed = await decidedElsewhere();

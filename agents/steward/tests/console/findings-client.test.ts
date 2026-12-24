@@ -24,7 +24,7 @@ function textOf(html: string): string {
   return out;
 }
 
-const RUN = { open: true, since: null, step: 'waiting-verdict', queried: false, queryError: null, prUrl: null, issueUrl: null, previewResult: null, lastFixError: null, slotLine: null };
+const RUN = { open: true, since: null, step: 'waiting-verdict', queried: false, queryError: null, prUrl: null, previewResult: null, lastFixError: null, slotLine: null };
 
 function row(partial: Partial<FindingRow> & Pick<FindingRow, 'site' | 'key' | 'status'>): FindingRow {
   return {

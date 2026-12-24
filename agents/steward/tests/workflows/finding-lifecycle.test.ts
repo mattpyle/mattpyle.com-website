@@ -114,7 +114,6 @@ test('auto_fix: the approved verdict starts the fix child with no fix signal, an
     await handle.signal(verdictSignal, APPROVE);
     const waiting = await untilState(handle, (s) => s.step === 'fixing' && Boolean(s.fixWorkflowId), 'fixing with a child');
     assert.match(waiting.fixWorkflowId ?? '', new RegExp(`^fix-attempt/mattpyle-com/${DEFECT_KEY}/`), 'the child is in the state while it runs');
-    assert.equal(waiting.issueUrl ?? null, null, 'no issue');
     assert.equal(waiting.prUrl ?? null, null, 'no PR while Work runs');
     release();
     return skipResult(handle);
@@ -251,7 +250,6 @@ test('a PR closed unmerged writes approved back, waits for a person, and the nex
     );
     const waiting = await handle.query(findingStateQuery);
     assert.equal(waiting.prUrl, PR_1, 'the closed PR is still the last one');
-    assert.equal(waiting.issueUrl ?? null, null);
     assert.equal(waiting.fixClosedUnmerged, true, 'a person closed it: the run waits for a person (STW-762)');
     await handle.signal(fixSignal, { ...FIX, at: '2026-10-13T19:30:00Z' });
     return handle.result();
@@ -309,7 +307,6 @@ test('an attempt that parks at fix is retried by request-fix, then runs to resol
 
   assert.equal(state.prUrl, PR_2);
   assert.equal(state.fixAttempts, 2);
-  assert.equal(state.issueUrl ?? null, null);
   assert.equal(state.lastFixError, null);
   assert.equal(mocks.seen.notices.length, 1, 'one notice for the parked attempt');
   assert.equal(mocks.seen.notices[0].kind, 'fix-refused');

@@ -86,13 +86,12 @@ that's the property being dogfooded here, on a low-stakes, real target.
   13:20 UTC plus a per-finding offset, writing `live_on` while it is still present and resolving it
   when every check passes; `steward finding measure-now <key>` measures at once, and a `rejected`
   verdict ends it. Argus's `record-look` Update, or the `looked_fixed` field it commits with its
-  `## Re-check` section, resolves the finding through `writeFindingLook` on `steward-findings`. The input's `stopAfter` decides only
-  for a run approved before that read existed. Any other site carries an approved finding the rest
-  of the way in the same execution: it waits for a `fix` signal, runs `fixFindingWorkflow` as a child, polls the PR until
+  `## Re-check` section, resolves the finding through `writeFindingLook` on `steward-findings`. Any other site carries an approved finding the rest
+  of the way in the same execution: it waits until a fix may start, runs `fixAttemptWorkflow` as a child, polls the PR until
   it merges or closes (every 5 minutes for the first hour, then every 30 minutes, up to 30 days), polls GitHub's `Production` deployments until
   production serves a commit containing the merge (every 2 minutes for the first hour, then every 30 minutes, up to 24 hours), then runs
   `verifyFindingWorkflow` as a child and completes with `resolved` or `confirmed`. A PR
-  closed unmerged writes `status: approved` back with a note, and the run waits for the next `fix`.
+  closed unmerged writes `status: approved` back with a note, and the run waits for `steward finding fix`.
   After its fix PR a run does not end with the finding undecided (STW-653). A merge or deploy wait
   that runs out its bound says so once on the PR and keeps waiting, polling once an hour.
   A write that cannot reach GitHub retries with backoff up to every 15 minutes for up to 7 days
@@ -111,18 +110,16 @@ that's the property being dogfooded here, on a low-stakes, real target.
   last run completed, and nothing in Steward returns a finding to the verdict gate. At its approved
   verdict a run reads the site's `auto_fix` and the fixer's gate on the finding file as it stands:
   with both in favour it attempts the fix, and otherwise it parks at `waiting-fix` with the reason
-  in `lastFixError`. Parked with no issue, it reads them again once a day, attempts when both are in
-  favour, and ends `closed` when the file says `resolved` or `rejected`. A run that has opened an
-  issue waits for `steward finding fix` and never attempts on its own; it reads the file once a
-  day all the same, and ends `closed` when the file is decided, leaving the issue as it is.
+  in `lastFixError`. There it reads them again once a day, attempts when both are in
+  favour, and ends `closed` when the file says `resolved` or `rejected`. A run whose fix PR was closed
+  unmerged waits for `steward finding fix` and never attempts on its own; it reads the file once a
+  day all the same, and ends `closed` when the file is decided.
   Right after an approved verdict, at step `measuring`, the run runs the finding's checks on
   production once and writes the values into the finding file as a `## Measured at the verdict`
   section: the before. When every check passes, the same commit resolves the finding and the run
   ends `resolved` with no fix. A finding with no checks, or one that could not be measured, records
   the reason and goes on to its fix. `steward finding status` prints the result as `measured at verdict:`.
-  Each new fix attempt starts `fixAttemptWorkflow` as a child (STW-762), in place of the Action issue; an
-  attempt an older history recorded on the issue replays as it ran. A run that still holds an open Action
-  issue closes it with a comment before its first child; an Action job already running on it can still open a PR, which the run does not take. A child that ends with no pull request parks the
+  Each fix attempt starts `fixAttemptWorkflow` as a child (STW-762). A child that ends with no pull request parks the
   run at stage `fix`, with one notice issue on the site's repository (none for a cancel by a person); the
   park takes `steward finding fix` or a rejection, reads the finding once a day, and ends `closed` when the
   file is decided. Nothing starts a new attempt by itself. A child's PR closed unmerged waits for
@@ -145,9 +142,9 @@ that's the property being dogfooded here, on a low-stakes, real target.
   The preview's own origin is read as the production origin in every measured value before it is compared; the expectations stay as the finding wrote them. The test runs when the PR opens, and again on the same PR each time its head commit changes, or when `steward finding retest <key>` asks; a run whose merge wait started before retests shipped is tested again by the verb only. A later test rewrites the one comment and keeps a line per earlier result, a pass clears a draft that Steward set (with the review on, `settleReview` does), and a PR merged while its last test failed is recorded in the finding's Verification section.
   When the site's `config.yaml` says `review_fixes: true`, each fix attempt also runs the second reader: `fixReview` on `steward-fix`, once for each commit that the preview test measured or whose preview Vercel skipped, at most three for an attempt. For a skipped preview the reviewer works from the tree alone. `readFindingSettings` carries the setting, and the attempt reads it once, right before its preview test, behind the `fix-review-sequential` marker; a re-cut reads no settings and keeps the run's last value, so an attempt that began before the setting or the deploy does not review. A finding with no checks then has its preview read too, with no preview comment, and accepts `steward finding retest`. Each round is one step after another, and the PR is a draft for all of it, so GitHub will not merge it: `holdFixPr` makes it a draft and says in the PR comment what is still to come, the preview test runs, `fixReview` runs (step `reviewing-fix`), the fix log entry is written, `settleReview` marks the PR ready (step `marking-ready`), and `writeFixPrComment` puts the review into the same comment. The merge wait starts after that. A review that fails or times out becomes "Not reviewed", and its verdict decides nothing: the PR is marked ready in every case but a check that failed on the preview. `fixReview` shares `steward-fix` with the fixes, one at a time, so it can wait behind another fix, up to its 60 minutes. `settleReview` marks ready only a PR that Steward's bot made a draft, and only while the head is the tested commit or the entry commit on top of it. For any other head it answers `moved`, the PR stays a draft, and the new head gets a round of its own at once. With no commit, because the preview wait timed out, the build failed or the checks could not be read, it does not compare the head. It is tried again for up to 7 days. If it gives up, the comment says to mark the PR ready by hand, and the merge wait starts. If `holdFixPr` fails, the run goes on and the PR can merge before its review. `steward finding status` prints both on a `draft:` line. A cancelled run marks the PR ready before it ends, within 5 minutes, unless a check failed. A terminated run cannot, and a person must mark its PR ready. `steward finding retest` is refused until the merge wait. With the setting off, the run has no hold, no review and no marker.
   After the first test that passes, or at once for a finding with no checks or a head whose preview Vercel skipped, the run writes the fix log entry into the PR: `draftFixLogEntry` drafts it with the model under `briefs/fix-log.md` as `master` holds it. A draft must pass the entry rules and the site's spell check, run with `cspell.json` and `cspell.shared.yaml` as `master` holds them. Then `commitFixLogEntry` commits `src/content/fixes/<key>.md` to the PR's branch, once per PR. The merge wait takes that commit as tested, so it starts no second test. The step needs `ANTHROPIC_API_KEY` on the hosted worker; whatever stops it is caught, and the merge wait goes on. `steward finding status` prints the result on a `fix log entry:` line.
-  A later attempt on a reopened finding finds the entry on its branch, cut from `master`: the draft makes no model call and adds the attempt's PR to `changes`, and the commit lands that change only, in the same PR. After the verify the run opens no second pull request: the entry dates the fix by its PR's opening time, and the facts true only after the merge stay in the finding and the run's history. A run that recorded the old confirmation (`openFixLogConfirmation`, `readFixLogConfirmationChecks`, `mergeFixLogConfirmation`) replays it, and `steward finding status` prints its `fix log confirmation:` line.
+  A later attempt on a reopened finding finds the entry on its branch, cut from `master`: the draft makes no model call and adds the attempt's PR to `changes`, and the commit lands that change only, in the same PR. After the verify the run opens no second pull request: the entry dates the fix by its PR's opening time, and the facts true only after the merge stay in the finding and the run's history.
 - **`fixDispatchWorkflow`**: one execution per site (`dispatch/<site>`) on `steward-findings`,
-  started by the first slot request. Before each fix attempt opens its issue, the
+  started by the first slot request. Before each fix attempt, the
   `findingWorkflow` sends it the repository paths its finding's cause names and parks at
   `waiting-slot`. A fix that names a path an in-flight fix names waits until that fix is live, so
   its PR is cut from the new `master`; fixes that share no path run side by side. Every exit from
@@ -161,17 +158,8 @@ that's the property being dogfooded here, on a low-stakes, real target.
   because revoking a grant would stop an agent run. Nothing recovers a lost widen: the slot keeps its cause paths,
   and a conflict falls back to the re-cut below. A dispatcher that has recorded a widen does not replay on code
   from before the handler, so the handler cannot be rolled back once a widen is recorded. A dispatched PR that GitHub computes as conflicting is closed with
-  a comment naming the sibling PR and re-cut under a new issue (a child's PR is re-cut as a new fix attempt, capped as above). `steward finding status` names the
+  a comment naming the sibling PR and re-cut as a new fix attempt, capped as above. `steward finding status` names the
   path and the fix a waiting run is behind, and `steward finding list` tags it.
-- **`fixFindingWorkflow`**: the fixer, one execution per approved finding (`fix/<site>/<key>`),
-  started as a child of a `'resolved'` `findingWorkflow`, or alone by `steward finding fix <key>` for
-  a finding whose workflow stops at the verdict. Five activities: read the finding, generate a handoff from
-  it with one `claude -p` run that reads the checkout through read-only tools, run Claude Code
-  headless on that handoff in its own worktree and then run the handoff's Verify commands, open one
-  PR whose body is written from the finding and those results, and write `status: fixing` and the PR
-  link back. It takes a finding that is approved, `kind: defect`, with a cause and a measure, and
-  refuses any other. It never merges. A generated handoff carries a `verify` list in its frontmatter:
-  the finding's measure as checks against production.
 - **`verifyFindingWorkflow`**: the verifier, one execution per run (`verify/<site>/<key>/<stamp>`),
   started as the lifecycle's last child once production serves the merge, or by `steward finding
   verify <key>` by hand, on `steward-findings`. It reads the finding, confirms the fixer's PR is
@@ -223,8 +211,8 @@ that's the property being dogfooded here, on a low-stakes, real target.
   its cost before it fails. The fixer's prompt tells the agent to run only the Steward test files its change
   affects and to leave the full suite to CI.
 
-  Work's gate is the one `openFixIssue` has (an approved defect or opportunity, or a finding an earlier merged
-  fix did not mend, when the input's `afterPr` names that fix's pull request), the pull request is ready for
+  Work has a gate of its own (an approved defect or opportunity, or a finding an earlier merged
+  fix did not mend, when the input's `afterPr` names that fix's pull request). The pull request is ready for
   review with the finding's title, and where an earlier attempt wrote the branch the body lists the files from
   the commit and says the checks are not known. The proof mode and its `fix-proof` verb are gone (STW-762); a
   closed proof run's `proof` flag is read past, and the run replays the same commands.
@@ -251,7 +239,7 @@ Eight queues, split by **locality** — which worker is allowed to do the work, 
 | Queue | Carries | Why it is where it is |
 |---|---|---|
 | `steward-light` | `reviewPost`'s passes | Reads the working copy and applies patches to local files |
-| `steward-heavy` | `buildAndAuditDraft`, and the frozen custom fixer: `fixFindingWorkflow` with its activities, which only a lifecycle run that started that child before the issue path replays, and a `verifyFindingWorkflow` child started before the verifier moved to `steward-findings` | Same working copy, plus a browser; the fixer also needs this machine's Claude Code login and git credentials |
+| `steward-heavy` | `buildAndAuditDraft` | Same working copy, plus a browser |
 | `steward-audit` | `auditSiteWorkflow` and `scorecardAuditWorkflow`, with all of their activities | Depends on nothing local: it reaches the site over HTTP and the repository over the GitHub API |
 | `steward-audit-fast` | `auditSiteFast` alone, started as a standalone activity by the public audit tool | Nothing local, and its own dispatch budget so a caller never waits behind a page render |
 | `steward-findings` | `findingWorkflow`, `verifyFindingWorkflow`, `recheckFindingsWorkflow`, `fixDispatchWorkflow` and `publicCheckWorkflow`, with their activities, including the lifecycle's merge and deploy waits and the fix log entry's model draft, and a fix attempt's base check and Publish. No browser. Hosted only | Nothing local: the findings repository, the fixer's PR and the site's deployments over the GitHub API, the model's API, and Temporal through the worker's client |
@@ -446,7 +434,7 @@ activity it is running. `steward update` does the whole sequence from the main c
 1. Stops if the checkout is not on `master` or has tracked local changes. A line-ending-only diff of
    `scripts/steward.mjs`, which `npm ci` leaves behind, counts as clean.
 2. Refuses, naming the workflow, while any running workflow has a pending activity on `steward-heavy`
-   (`runFixer` has one attempt, so a restart fails the fix). `--force` restarts anyway. The check
+   (`buildAndAuditDraft`, which a restart would kill). `--force` restarts anyway. The check
    runs before the pull, so a refusal changes nothing.
 3. Runs `git pull --ff-only`, stops the running worker, and runs `npm ci` only when
    `package-lock.json` changed or the install differs from it.

@@ -158,10 +158,10 @@ async function markers(handle: Handle): Promise<string[]> {
     .map((data) => Buffer.from(data as Uint8Array).toString('utf8'));
 }
 
-test('a run started with waitsForPerson for an opportunity attempts its fix at the verdict when the gate accepts', async () => {
+test('an opportunity the gate accepts attempts its fix at the verdict', async () => {
   const scene: Scene = { now: settings({ autoFix: true, kind: 'opportunity' }) };
   const { called, out } = await run(scene, async (_m, start) => {
-    const handle = await start('opportunity', input('opportunity', { waitsForPerson: true }));
+    const handle = await start('opportunity', input('opportunity'));
     await handle.signal(verdictSignal, APPROVE);
     const state = await until(handle, (s) => s.step === 'waiting-merge', 'the merge wait');
     const seen = await markers(handle);
@@ -169,7 +169,6 @@ test('a run started with waitsForPerson for an opportunity attempts its fix at t
     return { state, seen };
   });
   assert.equal(out.state.fixAttempts, 1);
-  assert.equal(out.state.issueUrl, null, 'the child path opens no issue');
   assert.ok(out.state.fixWorkflowId, 'the run names its fix child');
   assert.equal(out.state.waitsForPerson, false);
   assert.deepEqual(called.slice(0, 7), [
@@ -368,7 +367,6 @@ test('an attempt the child gate refuses parks at fix with one notice, and is not
     const parked = await until(handle, (s) => s.step === 'parked' && s.parked?.stage === 'fix', 'the fix park');
     assert.equal(parked.parked?.kind, 'fix-refused');
     assert.match(parked.parked?.reason ?? '', /the fixer refused it/);
-    assert.equal(parked.issueUrl, null);
     assert.equal(parked.lastFixError ?? null, null);
     await env.sleep('25 hours');
     const state = await handle.query(findingStateQuery);

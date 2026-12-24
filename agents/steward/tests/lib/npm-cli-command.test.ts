@@ -4,7 +4,6 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { npmCliCommand } from '../../scripts/npm-cli-command.mjs';
-import { REPO_COMMANDS } from '../../src/lib/fixer.js';
 
 const STEWARD = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const WINDOWS_NODE = 'C:\\Program Files\\nodejs\\node.exe';
@@ -12,29 +11,25 @@ const WINDOWS_NPM_BIN = 'C:\\Program Files\\nodejs\\node_modules\\npm\\bin';
 const windows = { platform: 'win32' as const, execPath: WINDOWS_NODE };
 const linux = { platform: 'linux' as const, execPath: '/usr/local/bin/node' };
 
-const CALL_SITES: Array<{ tool: 'npm' | 'npx'; args: string[] }> = [
+const COMMANDS: Array<{ tool: 'npm' | 'npx'; args: string[] }> = [
   { tool: 'npm', args: ['ci'] },
   { tool: 'npm', args: ['run', 'build'] },
-  ...REPO_COMMANDS.map((command) => ({ tool: command.binary, args: command.args })),
+  { tool: 'npx', args: ['tsc', '--noEmit'] },
 ];
 
-test('on Linux every call site starts the bare tool with its own arguments', () => {
-  for (const { tool, args } of CALL_SITES) {
+test('on Linux a command starts the bare tool with its own arguments', () => {
+  for (const { tool, args } of COMMANDS) {
     assert.deepEqual(npmCliCommand(tool, args, linux), { binary: tool, args });
   }
 });
 
-test('on Windows every call site starts node on the CLI script beside it', () => {
-  for (const { tool, args } of CALL_SITES) {
+test('on Windows a command starts node on the CLI script beside it', () => {
+  for (const { tool, args } of COMMANDS) {
     assert.deepEqual(npmCliCommand(tool, args, windows), {
       binary: WINDOWS_NODE,
       args: [`${WINDOWS_NPM_BIN}\\${tool}-cli.js`, ...args],
     });
   }
-});
-
-test('the fixer still has commands for both tools', () => {
-  assert.deepEqual([...new Set(REPO_COMMANDS.map((command) => command.binary))].sort(), ['npm', 'npx']);
 });
 
 test('the host defaults to the running process', () => {

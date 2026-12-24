@@ -2,8 +2,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 import { Client } from '@temporalio/client';
-import { Worker } from '@temporalio/worker';
+import { bundleWorkflowCode, Worker } from '@temporalio/worker';
 import { ApplicationFailure } from '@temporalio/activity';
+import { patchedAnswerSinks, reportPatchedAnswers } from '../../src/lib/patch-use.js';
 import { bounded, createLocalEnv } from '../helpers/test-env.js';
 import { quietRun, untilEvent } from '../helpers/run-events.js';
 
@@ -52,7 +53,16 @@ test('patched() answers false on replay at a site that ran before its marker was
   const markedAt = Number(markers[0].eventId);
   const signalAt = Number(history.events?.find((e) => e.workflowExecutionSignaledEventAttributes)?.eventId);
   assert.ok(failedAt < signalAt && signalAt < markedAt, 'the catch ran in a task before the marker');
-  await Worker.runReplayHistory({ workflowsPath: v2 }, history, 'patch-probe');
+  const answers: [string, boolean][] = [];
+  await Worker.runReplayHistory(
+    {
+      workflowBundle: await bundleWorkflowCode({ workflowsPath: v2, webpackConfigHook: reportPatchedAnswers }),
+      sinks: patchedAnswerSinks((_runId, id, value) => answers.push([id, value])),
+    },
+    history,
+    'patch-probe',
+  );
+  assert.deepEqual(answers, [['probe-marker', false], ['probe-marker', true]], 'the replay check reads each answer');
 });
 
 test('the probe can fail: a new command at that site, unguarded, breaks the replay', { timeout: 120_000 }, async () => {

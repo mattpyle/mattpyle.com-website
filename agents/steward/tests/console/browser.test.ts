@@ -7,7 +7,7 @@ import { buildFindingVerdict, CONSOLE_APPROVE_REASON, type FindingVerdictRequest
 import type { FindingRow, FindingsModel } from '../../src/console/findings-model.js';
 
 const SITE = 'mattpyle-com';
-const RUN = { open: false, since: null, step: null, queried: false, queryError: null, prUrl: null, issueUrl: null, previewResult: null, lastFixError: null, slotLine: null };
+const RUN = { open: false, since: null, step: null, queried: false, queryError: null, prUrl: null, previewResult: null, lastFixError: null, slotLine: null };
 
 function row(partial: Partial<FindingRow> & Pick<FindingRow, 'key' | 'status'>): FindingRow {
   return {

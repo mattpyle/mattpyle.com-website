@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { ApplicationFailure } from '@temporalio/activity';
 import { installFakeGitHub, type FakeGitHub } from '../helpers/fake-github.js';
 import { DEFECT_FINDING, DEFECT_KEY } from '../helpers/finding-fixtures.js';
-import { commentOnFixPr, openFixIssue, readFinding, writeFindingFix } from '../../src/activities/findings.js';
+import { commentOnFixPr, readFinding, writeFindingFix } from '../../src/activities/findings.js';
 import { parkedElsewhereLine } from '../../src/lib/finding-resume.js';
 import { parseFrontmatter } from '../../src/lib/frontmatter.js';
 import {
@@ -52,21 +52,6 @@ test('a park comment is posted once: a retry finds its marker and posts nothing'
   assert.deepEqual(await commentOnFixPr({ prUrl: OLD_PR, marker, body }), { posted: false });
   assert.equal(gh.pulls[0].comments?.length, 1);
   assert.equal(gh.pulls[0].comments?.[0], `${body}\n\n${marker}`);
-});
-
-test('the re-attempt\'s gate reads a reopened file as approved only for the PR the run named', async () => {
-  seed(REOPENED);
-  await assert.rejects(
-    openFixIssue({ repo: REPO, site: SITE, key: DEFECT_KEY, findingPath: FINDING }),
-    (err: unknown) => err instanceof ApplicationFailure && err.type === 'FindingNotFixable' && /status is reopened, not approved/.test(err.message),
-  );
-  await assert.rejects(
-    openFixIssue({ repo: REPO, site: SITE, key: DEFECT_KEY, findingPath: FINDING, afterPr: NEW_PR }),
-    (err: unknown) => err instanceof ApplicationFailure && err.type === 'FindingNotFixable',
-    'another PR does not open the gate',
-  );
-  const issue = await openFixIssue({ repo: REPO, site: SITE, key: DEFECT_KEY, findingPath: FINDING, afterPr: OLD_PR });
-  assert.equal(issue.reused, false);
 });
 
 test('a re-attempt\'s write moves a reopened file to fixing and records the earlier PR under ## Fix attempts', async () => {

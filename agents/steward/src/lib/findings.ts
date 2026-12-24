@@ -143,28 +143,6 @@ export function setFrontmatterVerdict(text: string, verdict: FindingVerdict): st
   return lines.join(eol);
 }
 
-export interface OpenFindingWorkflow {
-  workflowId: string;
-  step: string | null;
-  fixAttempts: number | null;
-  issueUrl?: string | null;
-  queried?: boolean;
-}
-
-export interface OpenFindingListing {
-  runs: OpenFindingWorkflow[];
-  queried: number;
-  indexReads: number;
-}
-
-export function listedRuns(listing: OpenFindingWorkflow[] | OpenFindingListing): OpenFindingWorkflow[] {
-  return Array.isArray(listing) ? listing : listing.runs;
-}
-
-export function fixWorkflowId(site: string, key: string): string {
-  return `fix/${site}/${key}`;
-}
-
 export function findingHandoffPath(site: string, key: string): string {
   return `sites/${site}/handoffs/${key}.md`;
 }
@@ -348,93 +326,6 @@ export function setFrontmatterFix(text: string, prUrl: string): string {
 }
 
 const ISSUE_TITLE_MAX = 256;
-
-export const FIX_ISSUE_HEADER = [
-  '@claude Fix the approved finding below.',
-  '',
-  'Rules: one finding, one fix, one PR. The fix covers every place that states the fact, unless the Verdict line below rejects it; the finding\'s Fix may not name them all. The row "A changed fact about the site or its author" in `CHANGE-KINDS.md` lists where facts hide. Search the whole tree for the old words; the list says where to start. Change nothing that is not this fact. The Verdict line below is the scope: a part it rejects is out of scope. Run `npm test` and `npm run check` before you push and leave both passing. Open the PR yourself. Keep the PR body short: what changed, why, and the evidence. Done is the "How to measure" check passing on the Vercel preview and a look with `npm run look` at every page your change reaches, aimed with `--find` at the changed text: for every change read the text, the rendered HTML, the markdown twin and the two aimed pictures it leaves; for a file with no page such as `agents.md`, read the served file. Aim `--find` with the sentence as it reads on the page, with no backticks, asterisks, link targets or tags, and with the words on both sides of any code, link or emphasis, because a join between two words is caught only when the aim crosses it; if the sentence is over 200 characters, aim with the clause that crosses the join. The PR says what you looked at and at which widths. Leave `src/content/fixes/` alone: Steward writes the fix log entry for this fix into the PR once the preview test passes.',
-  '',
-  '---',
-  '',
-  '',
-].join('\n');
-
-export function fixIssueMarker(site: string, key: string): string {
-  return `<!-- steward-finding: ${site}/${key} -->`;
-}
-
-export function fixIssueTitle(text: string): string {
-  const title = parseFindingBody(text).title;
-  return title.length <= ISSUE_TITLE_MAX ? title : `${title.slice(0, ISSUE_TITLE_MAX - 1)}…`;
-}
-
-export function fixIssueVerdictLine(reason: unknown): string {
-  const text = typeof reason === 'string' ? reason.replace(/\s+/g, ' ').trim() : '';
-  if (!text || /^approved?\.?$/i.test(text)) return 'Verdict: approved.';
-  if (/^approved\b/i.test(text)) return `Verdict: a${text.slice(1)}`;
-  return `Verdict: approved. ${text}`;
-}
-
-export function verifyBlockSource(text: string): string | null {
-  const lines = text.split(/\r?\n/);
-  if (lines[0] !== '---') return null;
-  const close = lines.indexOf('---', 1);
-  if (close < 0) return null;
-  const front = lines.slice(1, close);
-  const at = front.findIndex((line) => /^verify:/.test(line));
-  if (at < 0) return null;
-  let end = at + 1;
-  while (end < front.length && /^(\s|-|#|$)/.test(front[end])) end++;
-  const block = front.slice(at, end);
-  while (block.length > 0 && block[block.length - 1].trim() === '') block.pop();
-  return block.join('\n');
-}
-
-export const FIX_ISSUE_VERIFY_HEADING = '## Verify checks';
-
-export function fixIssueVerifyLines(text: string): string[] {
-  const block = verifyBlockSource(text);
-  if (block === null || /^verify:\s*\[\s*\]\s*(#.*)?$/.test(block.trim())) return [];
-  return [
-    FIX_ISSUE_VERIFY_HEADING,
-    '',
-    "Steward runs these checks on this PR's Vercel preview before the merge, and on production after it. Each `text` needle must read on your tree as its check expects, where the preview's own address counts as the production address; search your tree for the path of every needle before you push.",
-    '',
-    '```yaml',
-    block,
-    '```',
-  ];
-}
-
-export function fixIssueBody(site: string, key: string, text: string, verdictReason: unknown): string {
-  const lines = text.split(/\r?\n/);
-  let start = 0;
-  if (lines[0] === '---') {
-    const close = lines.indexOf('---', 1);
-    if (close > 0) start = close + 1;
-  }
-  const body = lines.slice(start);
-  while (body.length > 0 && body[0].trim() === '') body.shift();
-  while (body.length > 0 && body[body.length - 1].trim() === '') body.pop();
-  const h1 = body.findIndex((line) => /^#\s+\S/.test(line));
-  if (h1 >= 0) body.splice(h1 + 1, 0, '', fixIssueVerdictLine(verdictReason));
-  const verify = fixIssueVerifyLines(text);
-  if (verify.length > 0) body.push('', ...verify);
-  return `${FIX_ISSUE_HEADER}${body.join('\n')}\n\n${fixIssueMarker(site, key)}\n`;
-}
-
-export function fixIssueRetryComment(reason: string): string {
-  const why = reason.trim().replace(/\.$/, '') || 'The last attempt ended without a merged fix';
-  return `@claude ${why}. Fix the finding in this issue again.`;
-}
-
-export function fixAttemptMarker(attemptKey: string): string {
-  return `<!-- steward-attempt: ${attemptKey} -->`;
-}
-
-export function fixPrBranchPrefix(issueNumber: number): string {
-  return `claude/issue-${issueNumber}-`;
-}
 
 export function parseIssueUrl(url: string): { repo: string; number: number } | null {
   const match = /^https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/issues\/(\d+)$/.exec(url);
@@ -1039,18 +930,6 @@ export function fixNoticeBody(args: {
     '',
   ].join('\n');
   return `${breakMentions(body)}\n${fixNoticeMarker(args.site, args.key, args.attemptKey)}\n`;
-}
-
-export function fixIssueClosedMarker(site: string, key: string): string {
-  return `<!-- steward-fix-issue-closed ${site}/${key} -->`;
-}
-
-export function fixIssueClosedComment(site: string, key: string): string {
-  return [
-    'Steward now runs this fix itself, so it closes this issue. A pull request that arrives from this issue after this comment is not Steward\'s fix.',
-    '',
-    fixIssueClosedMarker(site, key),
-  ].join('\n');
 }
 
 export function fixBaseRedNoticeMarker(site: string): string {

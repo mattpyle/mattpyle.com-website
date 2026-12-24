@@ -10,14 +10,12 @@ import { log } from './logger.js';
 
 export const NOT_YET_FAILURE_TYPES: ReadonlySet<string> = new Set([
   'PrStillOpen',
-  'FixPrNotOpen',
   'DeployNotLive',
   'PreviewNotReady',
   'FixNotLive',
 ]);
 
 export const WAIT_ACTIVITY_TYPES: ReadonlySet<string> = new Set([
-  'awaitFixPr',
   'awaitFixPrMerge',
   'awaitProductionDeploy',
   'awaitPrPreview',
