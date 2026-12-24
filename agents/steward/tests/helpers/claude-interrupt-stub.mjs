@@ -6,8 +6,9 @@ const use = () => say({ type: 'assistant', message: { content: [{ type: 'tool_us
 
 use();
 if (mode === 'busy' || mode === 'busy-answers') setInterval(use, 50);
+if (mode === 'heartbeats') setInterval(() => say({ type: 'tool_progress', tool_use_id: 't1-heartbeat-0', tool_name: 'Bash', heartbeat: true }), 50);
 
-const answers = mode === 'answers' || mode === 'busy-answers';
+const answers = mode === 'answers' || mode === 'busy-answers' || mode === 'heartbeats';
 let told = false;
 setInterval(() => {
   if (told || !fs.existsSync(asked)) return;

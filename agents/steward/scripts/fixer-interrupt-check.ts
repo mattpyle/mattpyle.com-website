@@ -3,14 +3,15 @@ import fs from 'node:fs';
 import { createServer, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { fixerInterrupt, runAsFixer, stopFixerProcesses, AGENT_STALL_MS, INTERRUPT_GRACE_MS } from '../src/activities/fix-attempt.js';
+import { fixerInterrupt, runAsFixer, stopFixerProcesses, INTERRUPT_GRACE_MS } from '../src/activities/fix-attempt.js';
 import { FIX_MODEL } from '../src/config.js';
 import { CommandWatcher, commandListLines } from '../src/lib/agent-commands.js';
 import { runClaude } from '../src/lib/claude-runner.js';
 import { AGENT_SHELL_ENV, FIX_KEY_ENV, FIXER_USER, fixAttemptSystemPrompt, fixerArgv, fixerSudoEnv } from '../src/lib/fix-attempt.js';
 import { claudeArgs } from '../src/lib/fixer.js';
 
-const TIMEOUT_MS = 45_000;
+const STALL_MS = 45_000;
+const TIMEOUT_MS = 180_000;
 
 const stayBusy = (ms: number) => `node -e "setTimeout(() => {}, ${ms})"`;
 const ASKED = [{ command: stayBusy(60_000), timeout: 2_000 }, { command: stayBusy(600_000) }];
@@ -83,7 +84,7 @@ const run = await runClaude({
   env: fixerSudoEnv({ [FIX_KEY_ENV]: ['stand', 'in', 'key', 'for', 'a', 'local', 'fake'].join('-') }, { key: true }),
   signal: new AbortController().signal,
   timeoutMs: TIMEOUT_MS,
-  stallMs: AGENT_STALL_MS,
+  stallMs: STALL_MS,
   onKill: () => stopFixerProcesses(runAsFixer),
   interrupt: {
     graceMs: interrupt.graceMs,
@@ -110,7 +111,7 @@ say(`exit ${run.exitCode}, stalled ${run.stalled}, timedOut ${run.timedOut}, cos
 if (run.stderrTail) say(`stderr: ${run.stderrTail}`);
 
 const checks: Array<[string, boolean]> = [
-  ['the time limit stopped the agent and sent the interrupt', run.timedOut && interruptedAt !== null],
+  ['the silence limit stopped the agent and sent the interrupt', run.stalled && interruptedAt !== null],
   [`a result event arrived inside the ${INTERRUPT_GRACE_MS / 1000} s grace`, run.state.isError !== null && afterInterruptMs !== null && afterInterruptMs < INTERRUPT_GRACE_MS],
   ['the result carried a cost', (run.state.costUsd ?? 0) > 0],
   ['the stream named an Opus model and the Claude Code version', /opus/.test(run.state.model ?? '') && run.state.claudeCodeVersion !== null],

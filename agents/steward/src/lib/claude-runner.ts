@@ -28,6 +28,17 @@ export interface ClaudeOutcome {
   stderrTail: string;
 }
 
+// platform: Claude Code prints a tool_progress heartbeat every 30 seconds while a command runs, with nothing new from the command or the model.
+function isHeartbeat(line: string): boolean {
+  if (!line.includes('"heartbeat"')) return false;
+  try {
+    const event = JSON.parse(line);
+    return event?.type === 'tool_progress' && event.heartbeat === true;
+  } catch {
+    return false;
+  }
+}
+
 export async function runClaude(options: ClaudeRunOptions): Promise<ClaudeOutcome> {
   const child = spawn(options.command, options.argv, {
     cwd: options.cwd,
@@ -90,7 +101,7 @@ export async function runClaude(options: ClaudeRunOptions): Promise<ClaudeOutcom
   };
 
   createInterface({ input: child.stdout! }).on('line', (line) => {
-    touch();
+    if (!isHeartbeat(line)) touch();
     state = reduceClaudeEvent(state, line, redact);
     options.onLine?.(line);
     options.onActivity?.(state.lastActivity);

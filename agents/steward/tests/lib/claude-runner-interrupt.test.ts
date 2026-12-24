@@ -42,6 +42,7 @@ function run(mode: string, overrides: Partial<ClaudeRunOptions> = {}, graceMs = 
 for (const [limit, mode, overrides, flags] of [
   ['time limit', 'busy-answers', {}, [true, false]],
   ['silence limit', 'answers', { timeoutMs: 20_000, stallMs: 1_000 }, [false, true]],
+  ['silence limit with only heartbeats arriving', 'heartbeats', { timeoutMs: 8_000, stallMs: 1_000 }, [false, true]],
 ] as const) {
   test(`at the ${limit} the agent is interrupted first, its cost is kept, and it is killed as soon as its result arrives`, { timeout: 30_000 }, async () => {
     const { outcome, seen } = run(mode, overrides);
