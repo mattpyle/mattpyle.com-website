@@ -15,7 +15,7 @@ import { APP_ID_ENV, APP_KEY_ENV } from './lib/github.js';
 import { assertLighthouseMatchesLock } from './lib/install-state.js';
 import { log } from './lib/logger.js';
 import { currentValeProblem } from './lib/vale-check.js';
-import { VALE_VERSION } from '../scripts/vale-pin.mjs';
+import { VALE_VERSION } from './lib/vale-pin.mjs';
 import { installTemporalRuntime, sdkMetricsState } from './lib/temporal-logger.js';
 import { logProcessEnds } from './lib/process-log.js';
 import { retriedAttemptLog } from './lib/retry-log.js';

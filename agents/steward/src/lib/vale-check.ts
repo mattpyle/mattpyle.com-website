@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync, spawn } from 'node:child_process';
-import { VALE_VERSION, valeBinaryPath } from '../../scripts/vale-pin.mjs';
+import { VALE_VERSION, valeBinaryPath } from './vale-pin.mjs';
 
 export const VALE_SETUP_COMMAND = 'npm run setup:vale -w @mattpyle/steward';
 

@@ -20,8 +20,8 @@ on:
       - package.json
       - package-lock.json
       - agents/steward/package.json
-      - agents/steward/scripts/build-workflow-bundles.ts
-      - agents/steward/scripts/check-workflow-bundles.ts
+      - agents/steward/src/build-workflow-bundles.ts
+      - agents/steward/src/check-workflow-bundles.ts
       - agents/steward/src/lib/workflow-bundle-files.ts
       - agents/steward/src/worker-hosted.ts
       - agents/steward/src/lib/readiness.ts

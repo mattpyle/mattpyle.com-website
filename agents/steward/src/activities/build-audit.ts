@@ -22,7 +22,7 @@ import {
 } from '../lib/audit-map.js';
 import type { Finding, PassResult } from '../lib/report.js';
 import { log } from '../lib/logger.js';
-import { npmCliCommand } from '../../scripts/npm-cli-command.mjs';
+import { npmCliCommand } from '../lib/npm-cli-command.mjs';
 
 const INSTALL_STATE = path.join(STEWARD_DIR, '.cache', 'worktree-install.json');
 

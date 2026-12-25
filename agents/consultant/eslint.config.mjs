@@ -9,4 +9,20 @@ export default [
     plugins: { comments: commentsPlugin },
     rules: { 'comments/comment-allow-list': 'error' },
   },
+  {
+    files: ['src/**/*.{ts,mts,mjs}'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              regex: String.raw`^(\.\.?/)+(scripts|tests)/`,
+              message: 'The worker image holds only src/. Move the file into src/, or a worker that loads it breaks when it is deployed.',
+            },
+          ],
+        },
+      ],
+    },
+  },
 ];

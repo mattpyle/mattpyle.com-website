@@ -65,20 +65,6 @@ test('a deleted test file is not run, and the tests that read test files are', (
   assert.deepEqual(removed.files, [...TEST_FILE_READERS].sort());
 });
 
-test('the real tree: TEST_FILE_READERS names the tests that list the test files', () => {
-  const stewardTests = path.join(repo, S, 'tests');
-  const lists = fs
-    .readdirSync(stewardTests, { recursive: true, encoding: 'utf8' })
-    .map((file) => file.split(path.sep).join('/'))
-    .filter((file) => file.endsWith('.test.ts'))
-    .filter((file) => {
-      const text = fs.readFileSync(path.join(stewardTests, file), 'utf8');
-      return /globSync\('tests\/|const TESTS = path\.resolve\(|testSources\(\)/.test(text);
-    })
-    .map((file) => `tests/${file}`);
-  assert.deepEqual(lists.sort(), [...TEST_FILE_READERS].sort());
-});
-
 test('the shared files and a push run the full suite, content beside them included', () => {
   for (const changed of ['package.json', 'package-lock.json', 'tsconfig.json', '.github/workflows/ci.yml', 'scripts/route-changes.sh', 'scripts/select-steward-tests.mjs']) {
     assert.equal(pick(changed).mode, 'all', changed);

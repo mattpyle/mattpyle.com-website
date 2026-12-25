@@ -3,7 +3,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { alignChildren } from './lib/style-diff.mjs';
+import { alignChildren } from './style-diff.mjs';
 
 export const BYPASS_HEADER = 'x-vercel-protection-bypass';
 export const BYPASS_ENV = 'VERCEL_AUTOMATION_BYPASS_SECRET';

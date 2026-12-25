@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url';
 
 export const VALE_VERSION = '3.15.1';
 
-export const VALE_BIN_DIR = path.join(path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'), 'bin');
+export const VALE_BIN_DIR = path.join(path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..'), 'bin');
 
 /**
  * @param {string} [binDir]

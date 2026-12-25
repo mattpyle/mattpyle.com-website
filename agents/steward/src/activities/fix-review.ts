@@ -27,11 +27,11 @@ import {
 import { COMPARE_FILE_CAP, type ComparedPaths } from '../lib/github-contents.js';
 import { gh } from '../lib/github.js';
 import { log } from '../lib/logger.js';
-import { LOOK_DIR_ENV, ORIGIN_ENV, reportFileFor } from '../../scripts/review-look.mjs';
+import { LOOK_DIR_ENV, ORIGIN_ENV, reportFileFor } from '../lib/review-look.mjs';
 import { AGENT_STALL_MS, DEADLINE_RESERVE_MS, REMOVE_TIMEOUT_MS, fixerInterrupt, runAsFixer, stopFixerProcesses, type FixWorkDeps, type ShellResult } from './fix-attempt.js';
 import { readFinding } from './findings.js';
 
-export const REVIEW_LOOK_SCRIPT = fileURLToPath(new URL('../../scripts/review-look.mjs', import.meta.url));
+export const REVIEW_LOOK_SCRIPT = fileURLToPath(new URL('../lib/review-look.mjs', import.meta.url));
 
 export const REVIEW_BOUNDS_MS = {
   clone: 5 * 60_000,

@@ -11,7 +11,7 @@ import {
   type WorkflowExecutionInfo,
 } from '@temporalio/client';
 import { Command } from 'commander';
-import { INSTALLED_BY_SHIM_ENV, REINSTALL_EXIT_CODE } from '../scripts/shim-decision.mjs';
+import { INSTALLED_BY_SHIM_ENV, REINSTALL_EXIT_CODE } from './lib/shim-decision.mjs';
 import {
   ENABLE_AI_TELLS,
   ENABLE_BUILD_AUDIT,
