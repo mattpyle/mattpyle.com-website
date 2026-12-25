@@ -135,7 +135,9 @@ export const HEAVY_ACTIVITY_OPTIONS = {
   retry: { maximumAttempts: 2 },
 } as const;
 
-const heavy = wf.proxyActivities<Pick<typeof activities, 'buildAndAuditDraft'>>(
+export type HeavyActivity = 'buildAndAuditDraft';
+
+const heavy = wf.proxyActivities<Pick<typeof activities, HeavyActivity>>(
   HEAVY_ACTIVITY_OPTIONS,
 );
 

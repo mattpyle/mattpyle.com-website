@@ -121,7 +121,7 @@ function renderFragment(fragment: string): string {
   return decodeEntities(broken)
     .replace(/\r\n?/g, '\n')
     .split('\n')
-    .map((line) => line.replace(/[ \t\f\v ]+/g, ' ').trim())
+    .map((line) => line.replace(/[ \t\f\v\u00a0]+/g, ' ').trim())
     .filter((line) => line.length > 0)
     .join('\n');
 }
@@ -196,7 +196,7 @@ function overlap(ranges: Range[], windowEnd: number): number {
 }
 
 export function measureMarkdownBudget(markdown: string): MarkdownBudget {
-  const text = markdown.replace(/^﻿/, '').replace(/\r\n?/g, '\n');
+  const text = markdown.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n');
   const total = text.length;
   const chrome: Range[] = [];
 

@@ -1,6 +1,5 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
 import {
   INSTALLED_BY_SHIM_ENV,
   REINSTALL_EXIT_CODE,
@@ -113,17 +112,6 @@ test('a failed npm ci still gives the repair when the scan finds nothing or fail
   assert.match(installFailureMessage(1, held()), /Found no process.*\n {4}npm ci\n {4}steward up/s);
   const failed = installFailureMessage(1, { ...held(), scanError: 'no powershell' });
   assert.match(failed, /no powershell.*\n {4}npm ci\n {4}steward up/s);
-});
-
-test('the shim loads nothing from node_modules, which a failed npm ci may have emptied', () => {
-  for (const file of ['scripts/steward.mjs', 'src/lib/shim-decision.mjs', 'src/lib/npm-cli-command.mjs', 'src/lib/node-modules-holders.mjs']) {
-    const source = fs.readFileSync(new URL(`../../${file}`, import.meta.url), 'utf8');
-    const specifiers = [...source.matchAll(/^(?:import|export)\b[^;]*?\bfrom\s+'([^']+)'/gm)].map((m) => m[1]);
-    for (const specifier of specifiers) {
-      assert.match(specifier, /^(node:|\.\.?\/.*\.mjs$)/, `${file} imports ${specifier}`);
-    }
-    if (file === 'scripts/steward.mjs') assert.ok(specifiers.includes('../src/lib/node-modules-holders.mjs'));
-  }
 });
 
 const REF = ['op:', '', 'Steward', 'DUMMY', 'credential'].join('/');

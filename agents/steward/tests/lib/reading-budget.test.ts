@@ -129,7 +129,7 @@ test('markdown: a long document is cut at the window, chrome counted only inside
 });
 
 test('markdown: CRLF reads as LF and a BOM is ignored', () => {
-  const md = measureMarkdownBudget('﻿---\r\ntitle: x\r\n---\r\n\r\nHello there.\r\n');
+  const md = measureMarkdownBudget('\uFEFF---\r\ntitle: x\r\n---\r\n\r\nHello there.\r\n');
   assert.equal(md.frontMatter, '---\ntitle: x\n---\n'.length);
   assert.equal(md.content, 'Hello there.\n'.length + 1);
 });

@@ -1,4 +1,5 @@
 import type { Client } from '@temporalio/client';
+import type { HeavyActivity } from '../workflows/review-post.js';
 
 export class UpdateRefused extends Error {
   constructor(message: string) {
@@ -7,7 +8,8 @@ export class UpdateRefused extends Error {
   }
 }
 
-export const HEAVY_ACTIVITY_TYPES: ReadonlySet<string> = new Set(['buildAndAuditDraft']);
+const HEAVY_ACTIVITIES: Record<HeavyActivity, true> = { buildAndAuditDraft: true };
+const HEAVY_ACTIVITY_TYPES: ReadonlySet<string> = new Set(Object.keys(HEAVY_ACTIVITIES));
 
 export interface BusyWorkflow {
   workflowId: string;

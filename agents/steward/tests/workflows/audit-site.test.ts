@@ -4,13 +4,14 @@ import type { TestWorkflowEnvironment } from '@temporalio/testing';
 import { bounded, createTestEnv } from '../helpers/test-env.js';
 import { workflowBundle } from '../helpers/workflow-bundle.js';
 import { ApplicationFailure } from '@temporalio/common';
+import { tsToMs } from '@temporalio/common/time';
 import { Worker } from '@temporalio/worker';
 import {
   auditSiteWorkflow,
   getAuditState,
   type AuditSiteInput,
 } from '../../src/workflows/audit-site.js';
-import { DEFAULT_PAGE_TIMEOUT_MS } from '../../src/lib/agent-audit/deep-contract.js';
+import { DEFAULT_PAGE_TIMEOUT_MS, HEARTBEAT_MS } from '../../src/lib/agent-audit/deep-contract.js';
 import type { RenderedPageOutcome } from '../../src/lib/agent-audit/deep-assemble.js';
 import type { FetchChecksOutcome } from '../../src/lib/agent-audit/checks.js';
 import type { AuditResult } from '../../src/lib/agent-audit/result.js';
@@ -193,6 +194,24 @@ test('the deep tier fans out: the fetch pass, one activity per page, then assemb
   assert.equal(assembled()?.pages.length, 3);
   assert.deepEqual(assembled()?.skipped, []);
   assert.equal(assembled()?.available, 3);
+});
+
+test('a missed heartbeat ends each audit activity, and one late heartbeat does not', async () => {
+  const { activities } = mockActivities();
+  const timeouts = new Map<string, number>();
+  for (const tier of ['fast', 'deep'] as const) {
+    await run(activities, baseInput({ tier, budgetSeconds: 420 }));
+    const { events } = await env.client.workflow.getHandle(`audit-test-${runId}`).fetchHistory();
+    for (const { activityTaskScheduledEventAttributes: scheduled } of events ?? []) {
+      if (scheduled) timeouts.set(scheduled.activityType!.name!, tsToMs(scheduled.heartbeatTimeout));
+    }
+  }
+  const SDK_SENDS_A_HEARTBEAT_EVERY = 0.8;
+  for (const activity of ['auditSiteFast', 'auditSiteFetchChecks', 'auditRenderedPage']) {
+    const timeoutMs = timeouts.get(activity) ?? 0;
+    assert.ok(timeoutMs > 0 && timeoutMs <= 30_000, `${activity}: ${timeoutMs} ms`);
+    assert.ok(timeoutMs * SDK_SENDS_A_HEARTBEAT_EVERY >= 2 * HEARTBEAT_MS, `${activity}: ${timeoutMs} ms leaves no room for a late heartbeat`);
+  }
 });
 
 test("each page's slice is bounded by the page timeout and by what is left of the budget", async () => {

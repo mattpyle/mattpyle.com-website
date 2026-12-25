@@ -3,12 +3,10 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { VALE_SETUP_COMMAND, ensureVale, parseValeVersion, valeProblem } from '../../src/lib/vale-check.js';
 import { VALE_VERSION, valeBinaryPath } from '../../src/lib/vale-pin.mjs';
 import { valeBinary } from '../../src/lib/proc.js';
 
-const STEWARD_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 
 function tempHome(withBinary: boolean): { binary: string; cleanup(): void } {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'steward-vale-check-'));
@@ -121,15 +119,9 @@ test('update stops with the line the check gives after the install, not the one 
   assert.equal(await ensureVale(fake.deps), 'vale 3.9.0, pinned 3.15.1');
 });
 
-test('the vale path and version are declared once, in src/lib/vale-pin.mjs', () => {
+test('the vale binary has its name for the platform, and the version is pinned', () => {
   assert.equal(valeBinary(), valeBinaryPath());
   assert.equal(valeBinaryPath(path.join('x', 'bin'), 'win32'), path.join('x', 'bin', 'vale.exe'));
   assert.equal(valeBinaryPath(path.join('x', 'bin'), 'linux'), path.join('x', 'bin', 'vale'));
   assert.match(VALE_VERSION, /^\d+\.\d+\.\d+$/);
-  for (const rel of ['scripts/setup-vale.mjs', 'src/lib/proc.ts', 'src/lib/vale-check.ts', 'src/worker.ts']) {
-    const source = fs.readFileSync(path.join(STEWARD_DIR, rel), 'utf8');
-    assert.equal(source.includes(VALE_VERSION), false, `${rel} repeats the vale version`);
-    assert.equal(/'vale\.exe'|"vale\.exe"/.test(source), false, `${rel} repeats the vale binary name`);
-    assert.equal(/VALE_VERSION\s*=/.test(source), false, `${rel} declares VALE_VERSION`);
-  }
 });

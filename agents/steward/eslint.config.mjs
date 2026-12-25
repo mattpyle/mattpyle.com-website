@@ -2,6 +2,9 @@ import { globalIgnores } from 'eslint/config';
 import tseslint from 'typescript-eslint';
 import { commentsPlugin } from '../../lint/comment-allow-list.mjs';
 import { historyCommentsPlugin } from './lint/no-history-comments.mjs';
+import { stewardRules } from './lint/steward-rules.mjs';
+
+const SRC = ['src/**/*.{ts,mts,mjs}'];
 
 export default [
   globalIgnores(['.cache/**', '.workflow-bundles/**']),
@@ -72,5 +75,42 @@ export default [
   {
     files: ['src/workflows/**/*.ts'],
     rules: { 'comments/comment-allow-list': ['error', { determinism: true }] },
+  },
+  {
+    files: ['src/**/*.{ts,mts,mjs}', 'tests/**/*.ts'],
+    rules: { 'no-irregular-whitespace': ['error', { skipStrings: false }] },
+  },
+  {
+    files: ['src/workflows/**/*.ts'],
+    plugins: { steward: stewardRules },
+    rules: {
+      'steward/proxy-on-its-queue': 'error',
+      'steward/proxy-heartbeat-timeout': 'error',
+      'steward/no-queue-literal': 'error',
+      'steward/patch-names-a-constant': 'error',
+    },
+  },
+  {
+    files: SRC,
+    plugins: { steward: stewardRules },
+    rules: { 'steward/no-patch-activation-callback': 'error' },
+  },
+  {
+    files: SRC,
+    ignores: ['src/lib/agent-audit/{safe-fetch,request-signing,signed-fetch}.ts'],
+    plugins: { steward: stewardRules },
+    rules: { 'steward/sign-steward-requests': 'error' },
+  },
+  {
+    files: SRC,
+    ignores: ['src/activities/{fix-attempt,fix-review}.ts', 'src/lib/fix-attempt.ts', 'src/worker-hosted.ts'],
+    plugins: { steward: stewardRules },
+    rules: { 'steward/fixer-user-only': 'error' },
+  },
+  {
+    files: SRC,
+    ignores: ['src/lib/{stack,temporal-verbs}.ts', 'src/worker.ts', 'src/worker-hosted.ts'],
+    plugins: { steward: stewardRules },
+    rules: { 'steward/temporal-client-by-verb': 'error' },
   },
 ];

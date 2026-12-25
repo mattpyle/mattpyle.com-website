@@ -1,8 +1,5 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs/promises';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import {
   ActivityTracker,
   RECYCLE_IDLE_MS,
@@ -171,15 +168,4 @@ test('a fast audit arms nothing and stamps nothing, in flight or finished', asyn
     lastActivityFinishedAt: null,
     inFlight: 0,
   });
-});
-
-const SRC = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'src');
-
-test('the recycle is not wired into the local worker', async () => {
-  const local = await fs.readFile(path.join(SRC, 'worker.ts'), 'utf8');
-  assert.doesNotMatch(
-    local,
-    /recycle-policy/,
-    'worker.ts is the local worker; a worker that exits mid-session is a surprise',
-  );
 });

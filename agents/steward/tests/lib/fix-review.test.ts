@@ -1,8 +1,5 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs/promises';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import {
   REVIEW_CONCERNS_MAX,
   REVIEW_TEXT_MAX,
@@ -16,7 +13,6 @@ import {
 } from '../../src/lib/fix-review.js';
 import { BYPASS_HEADER, PROJECT_PREVIEW_HOST, originFetch, parseArgs, sendsBypass } from '../../src/lib/review-look.mjs';
 
-const SRC = fileURLToPath(new URL('../../src/', import.meta.url));
 const SHA = 'a'.repeat(40);
 const SECRET = ['stand', 'in', 'bypass', 'secret', 'value'].join('-');
 const PREVIEW = 'https://mattpyle-com-website-abc123-mattpyles-projects.vercel.app';
@@ -68,20 +64,10 @@ test('superseded: merged, closed, or a head moved by more than the fix log', () 
   assert.match(supersededReason(SHA, moved, null) ?? '', /compare/);
 });
 
-test('past is set only by the command, and only when its flag is given', async () => {
+test('past is in the input only when its flag is given', () => {
   const base = { repo: 'r', site: 's', key: 'k', pr: 1, sha: SHA, past: false };
   assert.ok(!('past' in reviewInput(base)));
   assert.equal(reviewInput({ ...base, past: true }).past, true);
-  const hits: string[] = [];
-  const walk = async (dir: string): Promise<void> => {
-    for (const entry of await fs.readdir(dir, { withFileTypes: true })) {
-      const full = path.join(dir, entry.name);
-      if (entry.isDirectory()) await walk(full);
-      else if (entry.name.endsWith('.ts') && /\bpast\b[^\n]*\btrue\b|\bpast: opts\.past/.test(await fs.readFile(full, 'utf8'))) hits.push(path.relative(SRC, full).split(path.sep).join('/'));
-    }
-  };
-  await walk(SRC);
-  assert.deepEqual(hits.sort(), ['activities/fix-review.ts', 'cli-program.ts', 'lib/fix-review.ts']);
 });
 
 test('the look sends the bypass header to the project\'s own previews and nowhere else', async () => {

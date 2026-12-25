@@ -63,3 +63,7 @@ test('the list covers the GitHub, model and preview credentials', () => {
     assert.ok(TEST_GUARDED_VARIABLES.includes(name), name);
   }
 });
+
+test('the runner that started this file guards every test process, one that loads no config.ts included', () => {
+  assert.equal(process.env[TEST_GUARD_MARKER], '1');
+});
