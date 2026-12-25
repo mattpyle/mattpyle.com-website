@@ -135,7 +135,7 @@ test('a lockfile that cannot be compared turns Chrome on', () => {
   assert.equal(browserFor(lockfile(without('node_modules/lighthouse')), lockfile({ ...without('node_modules/lighthouse'), 'node_modules/new': { version: '1.0.0' } })), 'true', 'a named package is gone');
 });
 
-test('the old lockfile comes from the commit the diff used: the merge parent, or the base when the caller asks', () => {
+test('the old lockfile comes from the commit the diff used: the merge parent, not the base', () => {
   const { dir, git, save, base } = lockfileRepo(lockfile(BROWSER_LOCK));
   git('checkout', '-q', '-b', 'branch');
   writeFileSync(join(dir, 'package.json'), 'a branch change\n');
@@ -145,7 +145,6 @@ test('the old lockfile comes from the commit the diff used: the merge parent, or
   git('merge', '-q', '--no-edit', 'branch');
   assert.ok(git('rev-parse', 'HEAD^2'));
   assert.equal(routeIn(dir, ['pull_request', base]).browser, 'false');
-  assert.equal(routeIn(dir, ['pull_request', base, 'base']).browser, 'true');
 });
 
 test('the real lockfile holds every browser package, and only a change to one of them turns Chrome on', () => {

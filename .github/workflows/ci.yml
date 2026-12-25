@@ -22,7 +22,9 @@ name: CI (tests & typecheck)
 # `vercel.json` runs `scripts/vercel-ignore.sh`, which skips a preview or a
 # production build when `site` is false and builds in every other case, errors
 # included. JSON has no comments, so the reason lives here: a build that cannot
-# change the site costs time and adds nothing.
+# change the site costs time and adds nothing. It first leaves out
+# `tests/`, `.github/`, `lint/` and `agents/steward/scripts/`: the site's tests run
+# for them, and the build reads none of them.
 #
 #   Changed file                                        steward  site  browser  tooling
 #   Markdown outside src/content/, src/data/,
