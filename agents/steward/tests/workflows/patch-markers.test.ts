@@ -61,6 +61,12 @@ function tableMarkers(): Marker[] {
     });
 }
 
+function unnamedPatchCalls(source: string, names: ReadonlySet<string>): string[] {
+  return [...source.matchAll(/\b(?:patched|deprecatePatch)\(([^)]*)\)/g)]
+    .filter((call) => !names.has(call[1].replace(/,\s*$/, '').trim()))
+    .map((call) => call[0]);
+}
+
 function duplicates(ids: string[]): string[] {
   return [...new Set(ids.filter((id, index) => ids.indexOf(id) !== index))];
 }
@@ -71,6 +77,18 @@ test('every exported patch marker has a row in the fixtures README, and every ro
   assert.ok(exported.size > 0, 'the workflow files export patch markers');
   assert.deepEqual([...exported].filter((id) => !tabled.has(id)).sort(), [], 'exported markers with no README row');
   assert.deepEqual([...tabled].filter((id) => !exported.has(id)).sort(), [], 'README rows with no exported marker');
+});
+
+test('every patch call in a workflow names an exported _PATCH constant, because the checks here see no other form', async () => {
+  const names = new Set((await exportedMarkers()).map((marker) => marker.name));
+  for (const file of fs.readdirSync(WORKFLOWS).filter((name) => name.endsWith('.ts'))) {
+    assert.deepEqual(unnamedPatchCalls(fs.readFileSync(path.join(WORKFLOWS, file), 'utf8'), names), [], file);
+  }
+});
+
+test('a patch call with a literal, or a constant by another name, is found', () => {
+  const source = "wf.patched(GOOD_PATCH); wf.deprecatePatch(\n  GOOD_PATCH,\n); wf.patched('a-literal'); wf.deprecatePatch(OTHER_MARKER);";
+  assert.deepEqual(unnamedPatchCalls(source, new Set(['GOOD_PATCH'])), ["patched('a-literal')", 'deprecatePatch(OTHER_MARKER)']);
 });
 
 test('each README row names the constant and the workflow file that export its id', async () => {
