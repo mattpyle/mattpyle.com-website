@@ -123,7 +123,7 @@ async function press(page: Page, selector: string, route: string): Promise<void>
   }
 }
 
-test('Approve, Reject and Fix in the page each reach the backend with the right finding', async (t) => {
+test('Approve, Reject and Fix in the page each reach the backend with the right finding @slow', async (t) => {
   if (!browser) {
     t.skip(missingChrome);
     return;

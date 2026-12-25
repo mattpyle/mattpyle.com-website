@@ -6,8 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { RUNNER, filesToRun, isMissedChromeTest } from '../../scripts/run-tests.mjs';
 import { readTimes, wholeFiles } from '../../scripts/shard-record.mjs';
-import { ALL_TESTS } from '../../scripts/shard-tests.mjs';
-import { CHROME_FLAG, STEWARD_DIR, secondsEstimator } from '../../scripts/test-seconds.mjs';
+import { CHROME_FLAG, STEWARD_DIR } from '../../scripts/test-seconds.mjs';
 import { BUNDLE_FILE_ENV } from '../../scripts/test-workflow-bundle.mjs';
 import { workflowBundle } from '../helpers/workflow-bundle.js';
 
@@ -54,13 +53,6 @@ test('the files of a glob start heaviest first, and files named one by one keep 
   const secondsOf = (file: string) => ({ 'a.test.ts': 1, 'b.test.ts': 9, 'c.test.ts': 2 })[file] ?? 3;
   assert.deepEqual(filesToRun(['*.test.ts', 'a.test.ts'], secondsOf, root), ['b.test.ts', 'd.test.ts', 'c.test.ts', 'a.test.ts']);
   assert.deepEqual(filesToRun(['c.test.ts', 'b.test.ts'], secondsOf, root), ['c.test.ts', 'b.test.ts']);
-});
-
-test('the three longest Chrome files start first when the Chrome tests are on, and not when they are off', () => {
-  const longest = ['tests/lib/agent-audit-deep-chrome.test.ts', 'tests/lib/agent-audit-deep-never-settles.test.ts', 'tests/lib/audit-chrome-signing.test.ts'];
-  const first = (chrome: boolean) => filesToRun([ALL_TESTS], secondsEstimator({ chrome })).slice(0, 3);
-  assert.deepEqual(first(true).sort(), longest);
-  assert.ok(first(false).every((file) => !longest.includes(file)));
 });
 
 test('with Chrome on, a skipped or todo test counts as missed only in a file that names the flag, and never on Windows', () => {

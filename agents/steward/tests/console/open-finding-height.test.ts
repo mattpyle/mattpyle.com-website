@@ -87,7 +87,7 @@ after(async () => {
 });
 
 for (const width of [1440, 1024, 390]) {
-  test(`an open finding fills the panel at ${width} px wide`, async (t) => {
+  test(`an open finding fills the panel at ${width} px wide @slow`, async (t) => {
     if (!browser) {
       t.skip(missingChrome);
       return;

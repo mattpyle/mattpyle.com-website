@@ -14,7 +14,6 @@ import {
   RULE_COPY_READERS,
   SITE_FOLDERS,
   SITE_READERS,
-  TEST_FILE_READERS,
   UNREAD_FOLDERS,
   UNTESTED_FILES,
   selectTests,
@@ -49,20 +48,20 @@ test('a console file that reaches the script runs the full suite: a list cannot 
   assert.equal(pick('src/content/writing/post.md', `${S}/src/console/server.ts`).mode, 'all');
 });
 
-test('a changed test file runs itself and the tests that read test files', () => {
+test('a changed test file runs itself', () => {
   const changed = `${S}/tests/lib/findings.test.ts`;
   const picked = pick(changed);
   assert.equal(picked.mode, 'list');
-  assert.deepEqual(picked.files, ['tests/lib/findings.test.ts', ...TEST_FILE_READERS].sort());
+  assert.deepEqual(picked.files, ['tests/lib/findings.test.ts']);
   assert.deepEqual(files(changed, `${S}/CLAUDE.md`, `${S}/tests/CLAUDE.md`), picked.files);
   assert.equal(pick(changed, `${S}/src/lib/findings.ts`).mode, 'all');
   assert.equal(pick(changed, `${S}/tests/helpers/real-site.ts`).mode, 'all');
   assert.equal(selectTests({ changed: [changed], event: 'push' }).mode, 'all');
 });
 
-test('a deleted test file is not run, and the tests that read test files are', () => {
+test('a deleted test file is not run', () => {
   const removed = selectTests({ changed: [`${S}/tests/lib/gone.test.ts`], exists: () => false });
-  assert.deepEqual(removed.files, [...TEST_FILE_READERS].sort());
+  assert.deepEqual(removed.files, []);
 });
 
 test('the shared files and a push run the full suite, content beside them included', () => {

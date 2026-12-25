@@ -53,7 +53,7 @@ async function hostileSite(): Promise<{ origin: string; close: () => Promise<voi
 }
 
 test(
-  'a real Chrome is refused both the blocked subresource and the blocked redirect target',
+  'a real Chrome is refused both the blocked subresource and the blocked redirect target @slow',
   { skip: ENABLED ? false : 'set STEWARD_CHROME_TESTS=1 to run the browser tests', timeout: 600_000 },
   async (t) => {
     const site = await hostileSite();

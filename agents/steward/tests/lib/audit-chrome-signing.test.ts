@@ -171,7 +171,7 @@ async function auditWithLighthouse(): Promise<{ site: Seen[]; other: Seen[] }> {
 let lighthouseAudit: ReturnType<typeof auditWithLighthouse> | undefined;
 const sharedLighthouseAudit = () => (lighthouseAudit ??= auditWithLighthouse());
 
-test("Lighthouse's own Chrome signs each request to the audited origin with its own signature, and none elsewhere", { skip: !ENABLED, timeout: 180_000 }, async () => {
+test("Lighthouse's own Chrome signs each request to the audited origin with its own signature, and none elsewhere @slow", { skip: !ENABLED, timeout: 180_000 }, async () => {
   const { site, other } = await sharedLighthouseAudit();
   const requests = site.filter(({ path: p }) => !LIGHTHOUSE_FETCHES.includes(p));
   assert.ok(requests.some(({ path: p }) => p === '/'), 'the page document was requested');
