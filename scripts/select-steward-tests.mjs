@@ -83,6 +83,7 @@ export function selectTests(input) {
       continue;
     }
     const inner = p.slice(STEWARD.length + 1);
+    if (path.posix.basename(p) === 'CLAUDE.md') continue;
     if (inner.endsWith('.md') && !inner.startsWith('src/') && !inner.startsWith('tests/fixtures/')) continue;
     return all(`${p} is a Steward file`);
   }

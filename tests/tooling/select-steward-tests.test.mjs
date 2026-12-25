@@ -86,7 +86,7 @@ test('a site file Steward keeps a copy of selects the test that compares them', 
 });
 
 test('a file no rule names selects nothing', () => {
-  for (const changed of ['src/pages/index.astro', 'lint/comment-allow-list.mjs', `${S}/README.md`, `${S}/CLAUDE.md`]) {
+  for (const changed of ['src/pages/index.astro', 'lint/comment-allow-list.mjs', `${S}/README.md`, `${S}/CLAUDE.md`, `${S}/src/workflows/CLAUDE.md`]) {
     assert.equal(pick(changed).mode, 'none', changed);
   }
 });
