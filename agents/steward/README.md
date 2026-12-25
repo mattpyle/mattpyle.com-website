@@ -568,7 +568,7 @@ Each caller that sends Steward's user agent, and whether it signs when the worke
 
 Each axe Chrome has a fresh profile and shares one disk cache, `.cache/axe-cache-<workflow run id>`, with the other pages of the same scorecard run, so a static asset loads once a run. A later run deletes the cache of an earlier one. A lost cache costs requests and never a different result. One lock in the worker process lets a single axe Chrome use the cache at a time; the hosted `steward-audit` queue runs one activity at once. A second worker process on the same checkout is not guarded. Lighthouse's Chrome never uses this cache.
 
-`tests/lib/audit-user-agent-signing-path.test.ts` fails when a file sends `AUDIT_USER_AGENT` through a plain `fetch` or sets it as a header by hand, outside `safe-fetch.ts`, `request-signing.ts` and `signed-fetch.ts`.
+The lint rule `steward/sign-steward-requests` fails when a file sends `AUDIT_USER_AGENT` through a plain `fetch` or sets it as a header by hand, outside `safe-fetch.ts`, `request-signing.ts` and `signed-fetch.ts`.
 
 ## Design principles
 
