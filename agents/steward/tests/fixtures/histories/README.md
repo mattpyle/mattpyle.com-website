@@ -281,7 +281,7 @@ A closed run that holds a removed marker cannot be queried or reset: its replay 
 
 ## Coverage gaps
 
-A fixture guards only the commands it holds, so a change to a branch in the table below replays green against every fixture here and strands an open run that took it. A change to one of those branches needs its own fixture, recorded before the change (`agents/steward/CLAUDE.md`, "Before changing workflow code").
+A fixture guards only the commands it holds, so a change to a branch in the table below replays green against every fixture here and strands an open run that took it. A change to one of those branches needs its own fixture, recorded before the change (`agents/steward/src/workflows/CLAUDE.md`, "Before changing workflow code").
 
 | Workflow | Branches no fixture covers |
 |---|---|
@@ -315,5 +315,5 @@ Each fact a fixture or a change here relies on, with what holds it.
 5. Write a binary history with `History.encode(...).finish()`, after `scrubHistory` has run on the history. The SDK's `historyToJSON` throws on the test server's payloads. To scrub a history that is already written, run `npx tsx scripts/scrub-history.ts <file>` from `agents/steward`.
 6. Run workflow workers with `maxCachedWorkflows: 0` when the history must hold two events in one workflow task, or two bundles in one run.
 7. Wait until the run has parked before you send the message that follows, so the park closes its own workflow task.
-8. Prove the fixture can fail: inject `wf.sleep('1 second')` before the changed command, watch the replay fail with `TMPRL1100`, and revert. `agents/steward/CLAUDE.md`, "Before changing workflow code", has the steps.
+8. Prove the fixture can fail: inject `wf.sleep('1 second')` before the changed command, watch the replay fail with `TMPRL1100`, and revert. `agents/steward/src/workflows/CLAUDE.md`, "Before changing workflow code", has the steps.
 9. Run `npx tsx scripts/fixture-table.ts` from `agents/steward`, fill the new row's "Recorded from", and add its entry under "What each fixture guards".
