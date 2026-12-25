@@ -85,7 +85,6 @@ export default [
     plugins: { steward: stewardRules },
     rules: {
       'steward/proxy-on-its-queue': 'error',
-      'steward/proxy-heartbeat-timeout': 'error',
       'steward/no-queue-literal': 'error',
       'steward/patch-names-a-constant': 'error',
     },
@@ -93,7 +92,11 @@ export default [
   {
     files: SRC,
     plugins: { steward: stewardRules },
-    rules: { 'steward/no-patch-activation-callback': 'error' },
+    rules: {
+      'steward/no-patch-activation-callback': 'error',
+      'steward/long-stub-heartbeats': 'error',
+      'steward/publish-not-as-fixer': 'error',
+    },
   },
   {
     files: SRC,

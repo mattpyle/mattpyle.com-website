@@ -24,6 +24,7 @@ on:
       - agents/steward/src/check-workflow-bundles.ts
       - agents/steward/src/lib/workflow-bundle-files.ts
       - agents/steward/src/worker-hosted.ts
+      - agents/steward/src/lib/process-log.ts
       - agents/steward/src/lib/readiness.ts
       - agents/steward/src/lib/temporal-logger.ts
       - agents/steward/src/lib/worker-run.ts
