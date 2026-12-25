@@ -166,7 +166,10 @@ exit_code="$(timeout 60 docker wait "$container")" || lose "the container did no
 if ! worker_logged 'steward hosted worker drained and stopped'; then
   lose "the activity completed, but the worker never logged its drain (exit $exit_code)"
 fi
+if ! worker_logged 'worker process exit'; then
+  lose "the worker drained, but its log does not say that the process ended (exit $exit_code)"
+fi
 if [ "$exit_code" != 0 ]; then
   lose "the worker drained but exited $exit_code"
 fi
-verdict "kept: the activity completed, the worker drained and exited 0"
+verdict "kept: the activity completed, the worker drained, logged its exit and exited 0"

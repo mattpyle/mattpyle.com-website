@@ -24,6 +24,7 @@ export const UNTESTED_FILES = [
   'eslint-suppressions.json',
   'stylelint.config.mjs',
   'stylelint-suppressions.json',
+  'tests/fixtures/histories/README.md',
 ].map((name) => `${STEWARD}/${name}`);
 
 const TEST_FILE = /^tests\/.+\.test\.ts$/;
@@ -31,9 +32,6 @@ const TEST_FILE = /^tests\/.+\.test\.ts$/;
 export const DOCKERFILE = `${STEWARD}/Dockerfile`;
 export const CHROME = 'tests/lib/agent-audit-deep-chrome.test.ts';
 export const DOCKERFILE_START = 'tests/lib/dockerfile-start.test.ts';
-
-export const FIXTURES_README = `${STEWARD}/tests/fixtures/histories/README.md`;
-export const FIXTURES_README_READERS = ['tests/workflows/patch-markers.test.ts'];
 
 export const SITE_FOLDERS = ['src/content/', 'src/data/'];
 export const SITE_READERS = {
@@ -79,10 +77,6 @@ export function selectTests(input) {
     const unread = UNREAD_FOLDERS.find((x) => p.startsWith(x));
     if (unread) {
       reasons.push(`no test reads ${unread} from disk (changed: ${p})`);
-      continue;
-    }
-    if (p === FIXTURES_README) {
-      for (const test of FIXTURES_README_READERS) add(test, `${test} reads ${FIXTURES_README}`);
       continue;
     }
     if (p === DOCKERFILE) {

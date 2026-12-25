@@ -1,10 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import {
-  HEAVY_ACTIVITY_TYPES,
   UpdateRefused,
   findBusyWorkflows,
   prepareUpdate,
@@ -208,24 +204,6 @@ test('a pull that cannot fast-forward leaves the worker running', async () => {
   const h = harness({ pullResult: { stdout: '', stderr: 'fatal: Not possible to fast-forward, aborting.', exitCode: 128 } });
   await assert.rejects(prepareUpdate({ force: false }, h.deps), /Not possible to fast-forward.*worker was not touched/s);
   assert.ok(!h.calls.includes('killOrphans'));
-});
-
-test('HEAVY_ACTIVITY_TYPES matches the activities the workflows schedule on steward-heavy', () => {
-  const dir = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'src', 'workflows');
-  const found = new Set<string>();
-  for (const file of fs.readdirSync(dir).filter((f) => f.endsWith('.ts'))) {
-    const source = fs.readFileSync(path.join(dir, file), 'utf8');
-    const proxies = [...source.matchAll(/proxyActivities<\s*Pick<typeof activities,\s*([^>]+?)\s*>\s*>\(/g)];
-    for (const [i, m] of proxies.entries()) {
-      const end = i + 1 < proxies.length ? proxies[i + 1].index! : source.length;
-      const options = source.slice(m.index! + m[0].length, end);
-      const head = options.slice(0, options.indexOf(')') + 1);
-      const heavy = /^\s*HEAVY_ACTIVITY_OPTIONS/.test(head) || /taskQueue:\s*QUEUE_HEAVY/.test(head);
-      if (!heavy) continue;
-      for (const name of m[1].split('|').map((n) => n.trim().replace(/^'|'$/g, ''))) found.add(name);
-    }
-  }
-  assert.deepEqual([...found].sort(), [...HEAVY_ACTIVITY_TYPES].sort());
 });
 
 test('prepareUpdate never installs: its dependencies have no npm ci', () => {

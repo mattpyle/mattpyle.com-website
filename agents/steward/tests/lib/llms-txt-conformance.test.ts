@@ -32,7 +32,7 @@ test('a conforming document has no violations', () => {
 });
 
 test('a byte order mark is optional in v2, not a failure', () => {
-  const result = checkLlmsTxtConformance(`﻿${CONFORMING}`);
+  const result = checkLlmsTxtConformance(`\uFEFF${CONFORMING}`);
   assert.deepEqual(result.violations, []);
   assert.equal(result.parsed.title, 'Matt Pyle');
 });

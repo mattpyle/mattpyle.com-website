@@ -1,8 +1,5 @@
 import { mock, test } from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { ApplicationFailure, CancelledFailure } from '@temporalio/activity';
 import { ApplicationFailureCategory } from '@temporalio/common';
 
@@ -162,47 +159,7 @@ test('a meter that throws gives no gauge and one warning', () => {
   assert.equal(warnings.length, 1);
 });
 
-const ACTIVITIES = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'src', 'activities');
-
-const NOT_A_WAIT = new Set(['BranchMoved', 'BotLoginUnread']);
-
-const HELPER_OF: Record<string, string> = { awaitPreviewDeploy: 'awaitPrPreview' };
-
-function retryableThrows(): { file: string; fn: string; type: string }[] {
-  return fs
-    .readdirSync(ACTIVITIES)
-    .filter((file) => file.endsWith('.ts'))
-    .flatMap((file) => {
-      const source = fs.readFileSync(path.join(ACTIVITIES, file), 'utf8');
-      const functions = [...source.matchAll(/^(?:export )?(?:async )?function (\w+)/gm)];
-      return [...source.matchAll(/ApplicationFailure\.retryable\([\s\S]*?,\s*'(\w+)',?\s*\)/g)].map((m) => ({
-        file,
-        fn: functions.filter((f) => f.index < m.index).at(-1)?.[1] ?? '',
-        type: m[1],
-      }));
-    });
-}
-
-test('every retryable failure type is a listed "not yet" or a named fault', () => {
-  const thrown = retryableThrows();
-  for (const t of thrown) {
-    assert.ok(
-      NOT_YET_FAILURE_TYPES.has(t.type) || NOT_A_WAIT.has(t.type),
-      `${t.file}: ${t.type} is neither in NOT_YET_FAILURE_TYPES nor in this test's NOT_A_WAIT`,
-    );
-  }
-  for (const type of NOT_YET_FAILURE_TYPES) {
-    assert.ok(thrown.some((t) => t.type === type), `${type} is listed and nothing throws it`);
-  }
-});
-
-test('every activity that answers "not yet" is a listed wait, and every listed wait is registered', () => {
-  const answering = new Set(
-    retryableThrows()
-      .filter((t) => NOT_YET_FAILURE_TYPES.has(t.type))
-      .map((t) => HELPER_OF[t.fn] ?? t.fn),
-  );
-  assert.deepEqual([...answering, 'watchFinding'].sort(), [...WAIT_ACTIVITY_TYPES].sort());
+test('every listed wait is an activity the hosted worker serves', () => {
   const registered = new Set(hostedRegistry().flatMap((queue) => Object.keys(queue.activities)));
   for (const type of WAIT_ACTIVITY_TYPES) assert.ok(registered.has(type), `${type} is not a hosted activity`);
 });

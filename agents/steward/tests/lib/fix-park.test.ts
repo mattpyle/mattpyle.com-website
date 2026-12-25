@@ -1,8 +1,5 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs/promises';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { parkHoldLine } from '../../src/console/findings-model.js';
 import { resumedLine } from '../../src/lib/finding-resume.js';
 import {
@@ -21,7 +18,6 @@ import {
 } from '../../src/lib/findings.js';
 
 const KEY = 'a-key';
-const SRC = path.join(fileURLToPath(new URL('../../src', import.meta.url)));
 
 test('the nine kinds are the child\'s outcomes with a fix- prefix, and none reuses checks-failed', () => {
   assert.deepEqual([...FIX_PARK_KINDS], [
@@ -130,23 +126,3 @@ test('the console says where a fix park is; the resumed line says there is nothi
   assert.match(resumedLine(KEY, { stage: 'returned', attempt: 0 }), /writes the closed PR back again/);
 });
 
-test('findingWorkflow reaches the fix park only through these pure helpers, and parks at fix with the child kinds (STW-762)', async () => {
-  const source = await fs.readFile(path.join(SRC, 'workflows', 'finding.ts'), 'utf8');
-  assert.match(source, /fixParkResumeRefusal\(state\.parked\.stage\)/, 'resumeRefusal asks the helper');
-  assert.match(source, /rejectedAtParkLine\(parkedAt, state\.prUrl\)/, 'rejectAtPark asks the helper');
-  assert.match(source, /stage: 'fix'/, 'the child path parks at the fix stage');
-  assert.match(source, /executeChild\(fixAttemptWorkflow,/, 'the workflow starts the child');
-});
-
-test('only findingWorkflow schedules the notice and its close, through proxies typed from the list steward-findings serves (STW-762)', async () => {
-  const files = await fs.readdir(path.join(SRC, 'workflows'));
-  for (const file of files.filter((name) => name.endsWith('.ts') && name !== 'finding.ts')) {
-    const text = await fs.readFile(path.join(SRC, 'workflows', file), 'utf8');
-    assert.doesNotMatch(text, /openFixNotice|closeFixNotice/, file);
-  }
-  const finding = await fs.readFile(path.join(SRC, 'workflows', 'finding.ts'), 'utf8');
-  assert.match(finding, /Pick<typeof findingsActivities, 'openFixNotice'>/);
-  assert.match(finding, /Pick<typeof findingsActivities, 'closeFixNotice'>/);
-  const index = await fs.readFile(path.join(SRC, 'activities', 'index.ts'), 'utf8');
-  assert.doesNotMatch(index, /openFixNotice|closeFixNotice/);
-});

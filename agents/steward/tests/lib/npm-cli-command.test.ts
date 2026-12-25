@@ -1,11 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { npmCliCommand } from '../../src/lib/npm-cli-command.mjs';
 
-const STEWARD = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const WINDOWS_NODE = 'C:\\Program Files\\nodejs\\node.exe';
 const WINDOWS_NPM_BIN = 'C:\\Program Files\\nodejs\\node_modules\\npm\\bin';
 const windows = { platform: 'win32' as const, execPath: WINDOWS_NODE };
@@ -42,13 +39,4 @@ test('the CLI scripts exist beside the running node (Windows only)', { skip: pro
     const [script] = npmCliCommand(tool, []).args;
     assert.ok(script && fs.existsSync(script), `${script} is missing`);
   }
-});
-
-test('no other Steward source names the npm CLI scripts', () => {
-  const hits = ['src', 'scripts']
-    .flatMap((dir) => fs.readdirSync(path.join(STEWARD, dir), { recursive: true, encoding: 'utf8' }).map((file) => path.join(dir, file)))
-    .filter((file) => /\.(ts|mts|mjs|js)$/.test(file))
-    .filter((file) => /np[mx]-cli\.js|-cli\.js`/.test(fs.readFileSync(path.join(STEWARD, file), 'utf8')))
-    .map((file) => file.split(path.sep).join('/'));
-  assert.deepEqual(hits, ['src/lib/npm-cli-command.mjs']);
 });

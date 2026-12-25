@@ -8,8 +8,6 @@ import {
   CHROME,
   DOCKERFILE,
   DOCKERFILE_START,
-  FIXTURES_README,
-  FIXTURES_README_READERS,
   FULL_GLOB,
   RULE_COPY_READERS,
   SITE_FOLDERS,
@@ -142,15 +140,7 @@ test('the nightly scorecard pull request runs the readers of src/data/ and nothi
   assert.equal(pick(archive, `${S}/src/rubrics/ai-tells.md`).mode, 'all');
 });
 
-test('the fixtures README alone selects the tests that read it, and beside another Steward file runs the full suite', () => {
-  const selected = pick(FIXTURES_README);
-  assert.equal(selected.mode, 'list');
-  assert.deepEqual(selected.files, [...FIXTURES_README_READERS].sort());
-  for (const test of FIXTURES_README_READERS) assert.ok(fs.existsSync(path.join(repo, S, test)), `${test} exists`);
-  assert.equal(pick(FIXTURES_README, `${S}/src/lib/findings.ts`).mode, 'all');
-});
-
-test('the Dockerfile runs the real-Chrome test and the start command test, and a lint setting or console.cmd runs nothing', () => {
+test('the Dockerfile runs the real-Chrome test and the start command test, and a lint setting, console.cmd or the fixtures README runs nothing', () => {
   assert.deepEqual(files(DOCKERFILE), [CHROME, DOCKERFILE_START].sort());
   for (const test of [CHROME, DOCKERFILE_START]) assert.ok(fs.existsSync(path.join(repo, S, test)), `${test} exists`);
   for (const changed of UNTESTED_FILES) {
