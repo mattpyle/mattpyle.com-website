@@ -81,6 +81,17 @@ export default [
     rules: { 'no-irregular-whitespace': ['error', { skipStrings: false }] },
   },
   {
+    files: ['tests/**/*.ts'],
+    ignores: ['tests/helpers/test-env.ts'],
+    plugins: { steward: stewardRules },
+    rules: { 'steward/skipping-server-per-test': 'error' },
+  },
+  {
+    files: ['tests/**/*.test.ts'],
+    plugins: { steward: stewardRules },
+    rules: { 'steward/shared-workflow-bundle': 'error' },
+  },
+  {
     files: ['src/workflows/**/*.ts'],
     plugins: { steward: stewardRules },
     rules: {
