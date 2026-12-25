@@ -196,7 +196,7 @@ test('the total cap ends a hung fetch as could-not-verify and names nothing as c
   assert.equal(report.checked, 0);
 });
 
-test('a run over the event bound is unverified without being fetched, and every other run is checked however many there are', { timeout: 120_000 }, async () => {
+test('a run over the event bound is unverified without being fetched, and every other run is checked however many there are @slow', { timeout: 120_000 }, async () => {
   const history = await recorded();
   const fetched: string[] = [];
   const others = Array.from({ length: 501 }, (_, i) => run(`run-${i}`));
