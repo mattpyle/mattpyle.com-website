@@ -50,7 +50,10 @@ export const stewardRules = {
       'Import the queue name from src/lib/task-queues.ts, so a workflow and its worker cannot differ.',
     ),
     'patch-names-a-constant': rule(
-      'CallExpression:matches([callee.name=/^(patched|deprecatePatch)$/], [callee.property.name=/^(patched|deprecatePatch)$/]):not([arguments.0.name=/_PATCH$/])',
+      [
+        'CallExpression:matches([callee.name=/^(patched|deprecatePatch)$/], [callee.property.name=/^(patched|deprecatePatch)$/]):not([arguments.0.name=/_PATCH$/])',
+        'Program > VariableDeclaration > VariableDeclarator[id.name=/_PATCH$/]',
+      ].join(', '),
       'Name an exported _PATCH constant: the replay check and the patch tests find no other form.',
     ),
     'no-patch-activation-callback': rule(

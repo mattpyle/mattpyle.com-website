@@ -90,12 +90,11 @@ name: CI (tests & typecheck)
 #                                                        nightly scorecard PR, this and
 #                                                        src/data/scorecard-runs.json, runs the
 #                                                        two readers of src/data/
-#   agents/steward/tests/fixtures/histories/README.md
-#     alone                                              the test that reads it
 #   agents/steward/Dockerfile                            the real-Chrome test of the blocked
 #                                                        addresses and the start command test
 #   the lint settings under agents/steward/,
-#     .env.example, console.cmd                          nothing; the typecheck and the lint
+#     .env.example, console.cmd,
+#     tests/fixtures/histories/README.md                 nothing; the typecheck and the lint
 #                                                        are the check
 #   test files (*.test.ts) under agents/steward/tests/   those files
 #   only under agents/steward/src/console/ or
