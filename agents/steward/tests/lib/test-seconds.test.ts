@@ -76,7 +76,7 @@ test('a file with no time takes the mean of its folder, and with no folder its t
   assert.ok(secondsOf('tests/y/long.test.ts') > secondsOf('tests/y/short.test.ts'));
 });
 
-test('a real-Chrome file takes its budgeted seconds when Chrome is on, and its saved time when it is off', () => {
+test('a real-Chrome file takes the time of a slow file when Chrome is on, and its saved time when it is off', () => {
   const saved = new Map([[DEEP_CHROME, [0.8]]]);
   assert.equal(secondsEstimator({ saved, chrome: false })(DEEP_CHROME), 0.8);
   assert.ok(secondsEstimator({ saved, chrome: true })(DEEP_CHROME) > 20);

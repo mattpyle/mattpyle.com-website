@@ -1,7 +1,7 @@
 export type SavedTimes = Map<string, number[]>;
 export type SecondsOf = (file: string) => number;
 export declare const STEWARD_DIR: string;
-export declare const BUDGET_FILE: string;
+export declare const SLOW_TAG: string;
 export declare const KEPT_TIMES: number;
 export declare function readSavedTimes(file: string | undefined): SavedTimes;
 export declare function median(values: number[]): number;

@@ -91,14 +91,13 @@ name: CI (tests & typecheck)
 #                                                        src/data/scorecard-runs.json, runs the
 #                                                        two readers of src/data/
 #   agents/steward/tests/fixtures/histories/README.md
-#     alone                                              the three tests that read it
+#     alone                                              the test that reads it
 #   agents/steward/Dockerfile                            the real-Chrome test of the blocked
 #                                                        addresses and the start command test
 #   the lint settings under agents/steward/,
 #     .env.example, console.cmd                          nothing; the typecheck and the lint
 #                                                        are the check
-#   test files (*.test.ts) under agents/steward/tests/   those files, and the tests that read
-#                                                        test files (TEST_FILE_READERS)
+#   test files (*.test.ts) under agents/steward/tests/   those files
 #   only under agents/steward/src/console/ or
 #     agents/steward/tests/console/, assets included     tests/console/**
 #   any other file under agents/steward/                 tests/**

@@ -5,23 +5,29 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { RUNNER } from './run-tests.mjs';
 import { readTimes, wholeFiles } from './shard-record.mjs';
-import { BUDGET_FILE, STEWARD_DIR } from './test-seconds.mjs';
+import { SLOW_TAG, STEWARD_DIR } from './test-seconds.mjs';
 
 export const rerunArguments = (file, timesFile) => [RUNNER, `--times=${timesFile}`, file];
 
-export function limitFor(budget, file, name) {
-  const [usual, measured] = name === undefined ? [budget.fileSeconds, budget.slowFiles[file]] : [budget.budgetSeconds, budget.slow[file]?.[name]];
-  return measured === undefined ? usual : Math.max(usual, measured * budget.listedFactor);
-}
+export const TEST_SECONDS = 10;
+export const FILE_SECONDS = 30;
+export const SLOW_SECONDS = 40;
 
-export function overBudget(times, budget) {
+const isSlow = ({ name }) => name?.endsWith(SLOW_TAG) ?? false;
+
+export function overBudget(times) {
+  const slowFiles = new Set(times.filter(isSlow).map((time) => time.file));
+  const limitFor = (time) => {
+    if (time.name === undefined) return slowFiles.has(time.file) ? SLOW_SECONDS : FILE_SECONDS;
+    return isSlow(time) ? SLOW_SECONDS : TEST_SECONDS;
+  };
   const worst = new Map();
   for (const time of times) {
     const key = JSON.stringify([time.file, time.name]);
     if (!worst.has(key) || worst.get(key).seconds < time.seconds) worst.set(key, time);
   }
   return [...worst.values()]
-    .map((time) => ({ ...time, limit: limitFor(budget, time.file, time.name) }))
+    .map((time) => ({ ...time, limit: limitFor(time) }))
     .filter((time) => time.seconds > time.limit);
 }
 
@@ -49,15 +55,14 @@ const subject = ({ file, name }) => (name === undefined ? `The whole file ${file
 const advice = ({ name }) =>
   name === undefined
     ? 'Split it into shorter files, because one file cannot be shared between shards.'
-    : `Make it faster, or list it in agents/steward/${BUDGET_FILE} with its measured time.`;
+    : `Make it faster, or end its title with ${SLOW_TAG} for a limit of ${SLOW_SECONDS} s.`;
 
 const seconds = (value) => (value === null ? 'no time' : `${value.toFixed(1)} s`);
 
 function main(timesFile) {
-  const budget = JSON.parse(fs.readFileSync(path.join(STEWARD_DIR, BUDGET_FILE), 'utf8'));
   const times = readTimes(timesFile);
   if (times.length === 0) throw new Error(`${timesFile} holds no test time, so the budget cannot be checked.`);
-  const first = overBudget(times, budget);
+  const first = overBudget(times);
   for (const breach of first) {
     console.log(`Over budget: ${subject(breach)} took ${seconds(breach.seconds)}, limit ${seconds(breach.limit)}. Running the file again alone.`);
   }

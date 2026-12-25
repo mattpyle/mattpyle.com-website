@@ -27,14 +27,13 @@ export const UNTESTED_FILES = [
 ].map((name) => `${STEWARD}/${name}`);
 
 const TEST_FILE = /^tests\/.+\.test\.ts$/;
-export const TEST_FILE_READERS = ['tests/lib/test-budget.test.ts', 'tests/workflows/bounded-workers.test.ts', 'tests/workflows/fixture-table.test.ts'];
 
 export const DOCKERFILE = `${STEWARD}/Dockerfile`;
 export const CHROME = 'tests/lib/agent-audit-deep-chrome.test.ts';
 export const DOCKERFILE_START = 'tests/lib/dockerfile-start.test.ts';
 
 export const FIXTURES_README = `${STEWARD}/tests/fixtures/histories/README.md`;
-export const FIXTURES_README_READERS = ['tests/workflows/fixture-table.test.ts', 'tests/workflows/patch-branches.test.ts', 'tests/workflows/patch-markers.test.ts'];
+export const FIXTURES_README_READERS = ['tests/workflows/patch-markers.test.ts'];
 
 export const SITE_FOLDERS = ['src/content/', 'src/data/'];
 export const SITE_READERS = {
@@ -99,7 +98,6 @@ export function selectTests(input) {
     if (path.posix.basename(p) === 'CLAUDE.md') continue;
     if (TEST_FILE.test(inner)) {
       if (exists(p)) add(inner, `${inner} changed`);
-      for (const test of TEST_FILE_READERS) add(test, `${test} reads the test files (changed: ${p})`);
       continue;
     }
     if (inner.endsWith('.md') && !inner.startsWith('src/') && !inner.startsWith('tests/fixtures/')) continue;

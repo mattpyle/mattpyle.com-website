@@ -43,7 +43,7 @@ async function neverSettlingSite(): Promise<{ origin: string; close: () => Promi
 }
 
 test(
-  'a page that never settles still returns Lighthouse scores inside its slice, with the load-timeout warning',
+  'a page that never settles still returns Lighthouse scores inside its slice, with the load-timeout warning @slow',
   { skip: ENABLED ? false : 'set STEWARD_CHROME_TESTS=1 to run the browser tests', timeout: 300_000 },
   async (t) => {
     const site = await neverSettlingSite();

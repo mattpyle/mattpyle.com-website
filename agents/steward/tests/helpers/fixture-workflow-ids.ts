@@ -6,7 +6,7 @@ const IDS = fileURLToPath(new URL('../fixtures/histories/workflow-ids.json', imp
 
 let ids: Record<string, string> | undefined;
 
-export function fixtureWorkflowIds(): Record<string, string> {
+function fixtureWorkflowIds(): Record<string, string> {
   ids ??= JSON.parse(fs.readFileSync(IDS, 'utf8')) as Record<string, string>;
   return ids;
 }

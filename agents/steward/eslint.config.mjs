@@ -22,6 +22,11 @@ export default [
           selector: 'MemberExpression[object.name="TestWorkflowEnvironment"][property.name=/^create/]',
           message: 'Use createTestEnv or createLocalEnv from tests/helpers/test-env.ts: they set how test workers run workflows.',
         },
+        {
+          selector:
+            'CallExpression[callee.property.name="runUntil"]:not([arguments.0.callee.name=/^(bounded|phase)$/]):not([arguments.0.callee.object.callee.name=/^(bounded|phase)$/]):not([arguments.0.callee.property.name="runUntil"])',
+          message: 'Wrap the argument in bounded(...) or phase(...): a worker with no bound can outlive its test, and the file then never ends.',
+        },
       ],
     },
   },
