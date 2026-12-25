@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import type { TestWorkflowEnvironment } from '@temporalio/testing';
 import { Client, type WorkflowHandle } from '@temporalio/client';
 import { Worker } from '@temporalio/worker';
-import { bounded, createTestEnv } from '../helpers/test-env.js';
+import { bounded, createLocalEnv } from '../helpers/test-env.js';
 import { workflowBundle } from '../helpers/workflow-bundle.js';
 import { findingStateQuery, findingWorkflow, verdictSignal, type FindingState, type FindingWorkflowInput } from '../../src/workflows/finding.js';
 import type { RunFindingChecksInput } from '../../src/activities/verify-finding.js';
@@ -23,7 +23,7 @@ let env: TestWorkflowEnvironment;
 let client: Client;
 
 beforeEach(async () => {
-  env = await createTestEnv();
+  env = await createLocalEnv();
   client = new Client({ connection: env.connection, namespace: env.namespace });
 }, { timeout: 120_000 });
 

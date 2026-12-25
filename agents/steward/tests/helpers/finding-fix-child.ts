@@ -1,4 +1,3 @@
-import { beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { ApplicationFailure, CancelledFailure, Context } from '@temporalio/activity';
 import { ApplicationFailureCategory } from '@temporalio/common';
@@ -15,7 +14,7 @@ import { parseFrontmatter } from '../../src/lib/frontmatter.js';
 import { findingStateQuery, findingWorkflow, verdictSignal, type FindingState, type FindingWorkflowInput } from '../../src/workflows/finding.js';
 import { DEFECT_FINDING, DEFECT_KEY } from './finding-fixtures.js';
 import { workResult } from './fix-child.js';
-import { bounded, createTestEnv } from './test-env.js';
+import { bounded, useTestEnv } from './test-env.js';
 import type { Gate } from './until.js';
 import { settings, skipVerdictMeasure } from './verdict-measure.js';
 import { workflowBundle } from './workflow-bundle.js';
@@ -33,13 +32,9 @@ export const RED_CHECK = 'axe-core Playwright audit and goldens';
 export let env: TestWorkflowEnvironment;
 let client: Client;
 
-beforeEach(async () => {
-  env = await createTestEnv();
-  client = new Client({ connection: env.connection, namespace: env.namespace });
-}, { timeout: 120_000 });
-
-afterEach(async () => {
-  await env?.teardown();
+useTestEnv((started) => {
+  env = started;
+  client = env.client;
 });
 
 export type Handle = WorkflowHandle<typeof findingWorkflow>;

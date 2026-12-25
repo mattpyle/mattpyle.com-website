@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Client, WorkflowUpdateFailedError } from '@temporalio/client';
-import { createTestEnv } from '../helpers/test-env.js';
+import { createLocalEnv } from '../helpers/test-env.js';
 import { describeVerdictSend, sendReviewVerdict, verdictUpdateId, type VerdictSend } from '../../src/lib/review-verdict.js';
 import { reviewPost } from '../../src/workflows/review-post.js';
 import type { ReviewStateResult, ReviewVerdictOutcome } from '../../src/lib/report.js';
@@ -127,7 +127,7 @@ test('an answered verdict prints its state, its reason and its pull request', ()
 });
 
 test('against a real server with no worker polling, the send stops at its deadline and records no signal', async () => {
-  const env = await createTestEnv();
+  const env = await createLocalEnv();
   try {
     const client = new Client({ connection: env.connection });
     const handle = await client.workflow.start(reviewPost, {

@@ -1,4 +1,4 @@
-import { test, before, after } from 'node:test';
+import { test } from 'node:test';
 import { ApplicationFailure, Context } from '@temporalio/activity';
 import { WorkflowFailedError } from '@temporalio/client';
 import { CancelledFailure } from '@temporalio/common';
@@ -6,7 +6,7 @@ import { ApplicationFailureCategory } from '@temporalio/common';
 import { buildScorecardScheduleOptions } from '../../src/lib/scorecard-schedule.js';
 import assert from 'node:assert/strict';
 import type { TestWorkflowEnvironment } from '@temporalio/testing';
-import { bounded, createTestEnv } from '../helpers/test-env.js';
+import { bounded, skipResult, useTestEnv } from '../helpers/test-env.js';
 import { workflowBundle } from '../helpers/workflow-bundle.js';
 import { Worker } from '@temporalio/worker';
 import { buildCommentary, scorecardAuditWorkflow, type ScorecardAuditInput } from '../../src/workflows/scorecard-audit.js';
@@ -17,13 +17,9 @@ const QUEUE = 'steward-audit';
 
 let env: TestWorkflowEnvironment;
 
-before(async () => {
-  env = await createTestEnv();
-}, { timeout: 120_000 });
-
-after(async () => {
-  await env?.teardown();
-});
+useTestEnv((started) => {
+  env = started;
+}, { reuse: true });
 
 const GREEN_PAGE: Extract<PageAuditOutcome, { ok: true }> = {
   url: 'https://www.mattpyle.com/',
@@ -158,11 +154,11 @@ function baseInput(overrides: Partial<ScorecardAuditInput> = {}): ScorecardAudit
 test('no published run yet: opens a PR even though every page is green', async () => {
   const { activities, calls, published } = mockActivities({ readPublishedScorecard: async () => undefined });
   const result = await withWorker(activities, () =>
-    env.client.workflow.execute(scorecardAuditWorkflow, {
+    skipResult(env, env.client.workflow.start(scorecardAuditWorkflow, {
       workflowId: 'sc-1',
       taskQueue: QUEUE,
       args: [baseInput()],
-    }),
+    })),
   );
   assert.equal(result.decision, 'open-pr');
   assert.equal(result.prUrl, 'https://github.com/o/r/pull/9');
@@ -186,11 +182,11 @@ test('unchanged and fresh: no-op, publishScorecardRun is never called', async ()
   };
   const { activities, calls } = mockActivities({ readPublishedScorecard: async () => published });
   const result = await withWorker(activities, () =>
-    env.client.workflow.execute(scorecardAuditWorkflow, {
+    skipResult(env, env.client.workflow.start(scorecardAuditWorkflow, {
       workflowId: 'sc-2',
       taskQueue: QUEUE,
       args: [baseInput({ maxAgeDays: 100_000 })],
-    }),
+    })),
   );
   assert.equal(result.decision, 'no-op');
   assert.equal(result.prUrl, undefined);
@@ -201,11 +197,11 @@ test('unchanged and fresh: no-op, publishScorecardRun is never called', async ()
 test('dry-run mode never calls publishScorecardRun, even when the decision is open-pr', async () => {
   const { activities, calls } = mockActivities({ readPublishedScorecard: async () => undefined });
   const result = await withWorker(activities, () =>
-    env.client.workflow.execute(scorecardAuditWorkflow, {
+    skipResult(env, env.client.workflow.start(scorecardAuditWorkflow, {
       workflowId: 'sc-3',
       taskQueue: QUEUE,
       args: [baseInput({ publishMode: 'dry-run' })],
-    }),
+    })),
   );
   assert.equal(result.decision, 'open-pr');
   assert.equal(result.prUrl, undefined);
@@ -221,11 +217,11 @@ test('a tool failure on one page blocks a green decision and is archived, not dr
     readPublishedScorecard: async () => undefined,
   });
   const result = await withWorker(activities, () =>
-    env.client.workflow.execute(scorecardAuditWorkflow, {
+    skipResult(env, env.client.workflow.start(scorecardAuditWorkflow, {
       workflowId: 'sc-4',
       taskQueue: QUEUE,
       args: [baseInput()],
-    }),
+    })),
   );
   for (const m of result.record.metrics) assert.equal(m.status, 'Fail');
   const sent = published[0] as { perPage: unknown[]; archive?: unknown };
@@ -253,11 +249,11 @@ test('every page failed: no-op, no run-log PR, the record is still archived', as
     readPublishedScorecard: async () => undefined,
   });
   const result = await withWorker(activities, () =>
-    env.client.workflow.execute(scorecardAuditWorkflow, {
+    skipResult(env, env.client.workflow.start(scorecardAuditWorkflow, {
       workflowId: 'sc-zero-1',
       taskQueue: QUEUE,
       args: [baseInput({ triggeredBy: 'schedule' })],
-    }),
+    })),
   );
 
   assert.equal(result.decision, 'no-op');
@@ -283,11 +279,11 @@ test('one page failed: the run-log PR opens held, with no check reads and no mer
     readPublishedScorecard: async () => undefined,
   });
   const result = await withWorker(activities, () =>
-    env.client.workflow.execute(scorecardAuditWorkflow, {
+    skipResult(env, env.client.workflow.start(scorecardAuditWorkflow, {
       workflowId: 'sc-zero-2',
       taskQueue: QUEUE,
       args: [baseInput()],
-    }),
+    })),
   );
 
   assert.equal(result.decision, 'open-pr');
@@ -317,11 +313,11 @@ test('a scheduled run with a failed page is held the same way, on the nightly ch
     readPublishedScorecard: async () => undefined,
   });
   const result = await withWorker(activities, () =>
-    env.client.workflow.execute(scorecardAuditWorkflow, {
+    skipResult(env, env.client.workflow.start(scorecardAuditWorkflow, {
       workflowId: 'sc-held-nightly',
       taskQueue: QUEUE,
       args: [baseInput({ triggeredBy: 'schedule' })],
-    }),
+    })),
   );
   assert.equal(result.prUrl, 'https://github.com/o/r/pull/9');
   assert.equal(checkReads.length + merges.length, 0);
@@ -335,11 +331,11 @@ test('a healthy run is unchanged: decidePublish decides and the PR opens', async
     readPublishedScorecard: async () => undefined,
   });
   const result = await withWorker(activities, () =>
-    env.client.workflow.execute(scorecardAuditWorkflow, {
+    skipResult(env, env.client.workflow.start(scorecardAuditWorkflow, {
       workflowId: 'sc-zero-3',
       taskQueue: QUEUE,
       args: [baseInput({ triggeredBy: 'schedule' })],
-    }),
+    })),
   );
 
   assert.equal(result.decision, 'open-pr');
@@ -362,11 +358,11 @@ test('commentary folds in the change delta decidePublish found, worded as a time
   };
   const { activities } = mockActivities({ readPublishedScorecard: async () => published });
   const result = await withWorker(activities, () =>
-    env.client.workflow.execute(scorecardAuditWorkflow, {
+    skipResult(env, env.client.workflow.start(scorecardAuditWorkflow, {
       workflowId: 'sc-6',
       taskQueue: QUEUE,
       args: [baseInput({ maxAgeDays: 100_000 })],
-    }),
+    })),
   );
   assert.equal(result.decision, 'open-pr');
   assert.match(result.record.commentary, /Agentic Browsing rose from 3\/3 to 4\/4/);
@@ -385,11 +381,11 @@ test('commentary states the plain pass fact, with no delta language, when nothin
   };
   const { activities } = mockActivities({ readPublishedScorecard: async () => published });
   const result = await withWorker(activities, () =>
-    env.client.workflow.execute(scorecardAuditWorkflow, {
+    skipResult(env, env.client.workflow.start(scorecardAuditWorkflow, {
       workflowId: 'sc-7',
       taskQueue: QUEUE,
       args: [baseInput({ maxAgeDays: 100_000 })],
-    }),
+    })),
   );
   assert.equal(result.decision, 'no-op');
   assert.match(result.record.commentary, /^All \d+ pages? passed all four public metrics\.$/);
@@ -474,11 +470,11 @@ const PUBLISHED_GREEN: PublishableRun = {
 test('a note leads the commentary and the machine draft still follows it', async () => {
   const { activities, archived } = mockActivities({ readPublishedScorecard: async () => PUBLISHED_GREEN });
   const result = await withWorker(activities, () =>
-    env.client.workflow.execute(scorecardAuditWorkflow, {
+    skipResult(env, env.client.workflow.start(scorecardAuditWorkflow, {
       workflowId: 'sc-note-1',
       taskQueue: QUEUE,
       args: [baseInput({ maxAgeDays: 100_000, note: 'Re-run by hand after the font subset landed' })],
-    }),
+    })),
   );
   assert.match(
     result.record.commentary,
@@ -491,11 +487,11 @@ test('a note leads the commentary and the machine draft still follows it', async
 test('a note that punctuates itself is not punctuated twice', async () => {
   const { activities } = mockActivities({ readPublishedScorecard: async () => PUBLISHED_GREEN });
   const result = await withWorker(activities, () =>
-    env.client.workflow.execute(scorecardAuditWorkflow, {
+    skipResult(env, env.client.workflow.start(scorecardAuditWorkflow, {
       workflowId: 'sc-note-2',
       taskQueue: QUEUE,
       args: [baseInput({ maxAgeDays: 100_000, note: 'Did the CLS regression come back?' })],
-    }),
+    })),
   );
   assert.match(result.record.commentary, /^Did the CLS regression come back\? All/);
 });
@@ -504,11 +500,11 @@ test('no note leaves the commentary byte-identical to the machine draft', async 
   const { activities } = mockActivities({ readPublishedScorecard: async () => PUBLISHED_GREEN });
   const run = (note: string | undefined, workflowId: string) =>
     withWorker(activities, () =>
-      env.client.workflow.execute(scorecardAuditWorkflow, {
+      skipResult(env, env.client.workflow.start(scorecardAuditWorkflow, {
         workflowId,
         taskQueue: QUEUE,
         args: [baseInput({ maxAgeDays: 100_000, note })],
-      }),
+      })),
     );
 
   const absent = await run(undefined, 'sc-note-3');
@@ -523,11 +519,11 @@ test('the run date comes from resolveRunStamp, not a hardcoded workflow clock re
     resolveRunStamp: async () => ({ iso: '2099-01-05', timestamp: '2099-01-05T03:00:00-08:00' }),
   });
   const result = await withWorker(activities, () =>
-    env.client.workflow.execute(scorecardAuditWorkflow, {
+    skipResult(env, env.client.workflow.start(scorecardAuditWorkflow, {
       workflowId: 'sc-8',
       taskQueue: QUEUE,
       args: [baseInput()],
-    }),
+    })),
   );
   assert.equal(result.record.iso, '2099-01-05');
   assert.equal(result.record.timestamp, '2099-01-05T03:00:00-08:00');
@@ -539,11 +535,11 @@ test('--date pins the run\'s iso but leaves the real audit timestamp alone', asy
     resolveRunStamp: async () => ({ iso: '2026-07-23', timestamp: '2026-07-23T10:00:00-07:00' }),
   });
   const result = await withWorker(activities, () =>
-    env.client.workflow.execute(scorecardAuditWorkflow, {
+    skipResult(env, env.client.workflow.start(scorecardAuditWorkflow, {
       workflowId: 'sc-9',
       taskQueue: QUEUE,
       args: [baseInput({ date: '2026-07-22' })],
-    }),
+    })),
   );
   assert.equal(result.record.iso, '2026-07-22');
   assert.equal(result.record.timestamp, '2026-07-23T10:00:00-07:00');
@@ -556,11 +552,11 @@ test('an explicit --urls override skips resolveAuditUrls entirely', async () => 
     },
   });
   const result = await withWorker(activities, () =>
-    env.client.workflow.execute(scorecardAuditWorkflow, {
+    skipResult(env, env.client.workflow.start(scorecardAuditWorkflow, {
       workflowId: 'sc-5',
       taskQueue: QUEUE,
       args: [baseInput({ urls: ['https://www.mattpyle.com/about/'] })],
-    }),
+    })),
   );
   assert.equal(result.perPage.length, 1);
   assert.equal(result.perPage[0].url, 'https://www.mattpyle.com/about/');
@@ -602,11 +598,11 @@ test('a shrunken audit set fails the run before a single page is audited', async
   await assertWorkflowFails(
     () =>
       withWorker(activities, () =>
-        env.client.workflow.execute(scorecardAuditWorkflow, {
+        skipResult(env, env.client.workflow.start(scorecardAuditWorkflow, {
           workflowId: 'sc-guard-1',
           taskQueue: QUEUE,
           args: [baseInput({ maxAgeDays: 100_000 })],
-        }),
+        })),
       ),
     /shrank: 3 URL\(s\) vs 18/,
   );
@@ -620,11 +616,11 @@ test('--allow-shrink lets the same shrunken set through', async () => {
     readPublishedScorecard: async () => PUBLISHED_18,
   });
   const result = await withWorker(activities, () =>
-    env.client.workflow.execute(scorecardAuditWorkflow, {
+    skipResult(env, env.client.workflow.start(scorecardAuditWorkflow, {
       workflowId: 'sc-guard-2',
       taskQueue: QUEUE,
       args: [baseInput({ maxAgeDays: 100_000, allowShrink: true })],
-    }),
+    })),
   );
   assert.equal(result.perPage.length, 3);
   assert.equal(calls.filter((c) => c.startsWith('auditLiveUrl')).length, 3);
@@ -638,11 +634,11 @@ test('an empty audit set fails the run', async () => {
   await assertWorkflowFails(
     () =>
       withWorker(activities, () =>
-        env.client.workflow.execute(scorecardAuditWorkflow, {
+        skipResult(env, env.client.workflow.start(scorecardAuditWorkflow, {
           workflowId: 'sc-guard-3',
           taskQueue: QUEUE,
           args: [baseInput({ maxAgeDays: 100_000, allowShrink: true })],
-        }),
+        })),
       ),
     /resolved audit set is empty/,
   );
@@ -654,11 +650,11 @@ test('a grown audit set passes the guard untouched', async () => {
     readPublishedScorecard: async () => PUBLISHED_18,
   });
   const result = await withWorker(activities, () =>
-    env.client.workflow.execute(scorecardAuditWorkflow, {
+    skipResult(env, env.client.workflow.start(scorecardAuditWorkflow, {
       workflowId: 'sc-guard-4',
       taskQueue: QUEUE,
       args: [baseInput({ maxAgeDays: 100_000 })],
-    }),
+    })),
   );
   assert.equal(result.perPage.length, 19);
   assert.equal(calls.filter((c) => c.startsWith('auditLiveUrl')).length, 19);
@@ -667,11 +663,11 @@ test('a grown audit set passes the guard untouched', async () => {
 test('--urls skips the shrink check, so a deliberate one-page run is allowed', async () => {
   const { activities } = mockActivities({ readPublishedScorecard: async () => PUBLISHED_18 });
   const result = await withWorker(activities, () =>
-    env.client.workflow.execute(scorecardAuditWorkflow, {
+    skipResult(env, env.client.workflow.start(scorecardAuditWorkflow, {
       workflowId: 'sc-guard-5',
       taskQueue: QUEUE,
       args: [baseInput({ maxAgeDays: 100_000, urls: ['https://www.mattpyle.com/about/'] })],
-    }),
+    })),
   );
   assert.equal(result.perPage.length, 1);
 });
@@ -686,11 +682,11 @@ test('the audited set is sorted, whatever order the sitemap returned it in', asy
     readPublishedScorecard: async () => undefined,
   });
   const result = await withWorker(activities, () =>
-    env.client.workflow.execute(scorecardAuditWorkflow, {
+    skipResult(env, env.client.workflow.start(scorecardAuditWorkflow, {
       workflowId: 'sc-guard-6',
       taskQueue: QUEUE,
       args: [baseInput()],
-    }),
+    })),
   );
   assert.deepEqual(
     result.perPage.map((p) => p.url),
@@ -718,11 +714,11 @@ test('a new page opens a PR even though no metric moved', async () => {
     readPublishedScorecard: async () => published,
   });
   const result = await withWorker(activities, () =>
-    env.client.workflow.execute(scorecardAuditWorkflow, {
+    skipResult(env, env.client.workflow.start(scorecardAuditWorkflow, {
       workflowId: 'sc-scope-1',
       taskQueue: QUEUE,
       args: [baseInput({ maxAgeDays: 100_000 })],
-    }),
+    })),
   );
 
   assert.equal(result.decision, 'open-pr');
@@ -746,11 +742,11 @@ test('an unchanged page count with unchanged metrics still no-ops', async () => 
     readPublishedScorecard: async () => published,
   });
   const result = await withWorker(activities, () =>
-    env.client.workflow.execute(scorecardAuditWorkflow, {
+    skipResult(env, env.client.workflow.start(scorecardAuditWorkflow, {
       workflowId: 'sc-scope-2',
       taskQueue: QUEUE,
       args: [baseInput({ maxAgeDays: 100_000 })],
-    }),
+    })),
   );
 
   assert.equal(result.decision, 'no-op');
@@ -771,11 +767,11 @@ test('the tools line names the Lighthouse version the reports carry', async () =
     auditLiveUrl: async (url: string) => ({ ...GREEN_PAGE, url, lighthouseVersion: '13.6.1' }),
   });
   const result = await withWorker(activities, () =>
-    env.client.workflow.execute(scorecardAuditWorkflow, {
+    skipResult(env, env.client.workflow.start(scorecardAuditWorkflow, {
       workflowId: 'sc-tools-1',
       taskQueue: QUEUE,
       args: [baseInput({ maxAgeDays: 100_000 })],
-    }),
+    })),
   );
 
   assert.deepEqual(result.record.tools, ['Lighthouse 13.6', 'axe-core 4.12']);
@@ -795,11 +791,11 @@ test('pages measured by two Lighthouse versions open no PR and fail the run shap
     }),
   });
   const result = await withWorker(activities, () =>
-    env.client.workflow.execute(scorecardAuditWorkflow, {
+    skipResult(env, env.client.workflow.start(scorecardAuditWorkflow, {
       workflowId: 'sc-mixed-lh',
       taskQueue: QUEUE,
       args: [baseInput()],
-    }),
+    })),
   );
   assert.equal(result.decision, 'no-op');
   assert.equal(result.prUrl, undefined);
@@ -812,11 +808,11 @@ test('pages measured by two Lighthouse versions open no PR and fail the run shap
 test('a healthy scheduled run signals the nightly check and samples action usage first', async () => {
   const { activities, calls, signals } = mockActivities();
   await withWorker(activities, () =>
-    env.client.workflow.execute(scorecardAuditWorkflow, {
+    skipResult(env, env.client.workflow.start(scorecardAuditWorkflow, {
       workflowId: 'sc-alert-1',
       taskQueue: QUEUE,
       args: [baseInput({ triggeredBy: 'schedule' })],
-    }),
+    })),
   );
 
   assert.deepEqual(signals.map((s) => [s.signal, s.ok]), [['nightly-scorecard', true]]);
@@ -826,11 +822,11 @@ test('a healthy scheduled run signals the nightly check and samples action usage
 test('a healthy manual run pings run-shape success and never the nightly check', async () => {
   const { activities, calls, signals } = mockActivities();
   await withWorker(activities, () =>
-    env.client.workflow.execute(scorecardAuditWorkflow, {
+    skipResult(env, env.client.workflow.start(scorecardAuditWorkflow, {
       workflowId: 'sc-alert-2',
       taskQueue: QUEUE,
       args: [baseInput({ triggeredBy: 'manual' })],
-    }),
+    })),
   );
 
   assert.deepEqual(signals.map((s) => [s.signal, s.ok]), [['run-shape', true]]);
@@ -845,11 +841,11 @@ test('a completed run with one failed page fails its check, naming the page', as
     resolveAuditUrls: async () => ['https://www.mattpyle.com/', 'https://www.mattpyle.com/broken/'],
   });
   const result = await withWorker(activities, () =>
-    env.client.workflow.execute(scorecardAuditWorkflow, {
+    skipResult(env, env.client.workflow.start(scorecardAuditWorkflow, {
       workflowId: 'sc-alert-3',
       taskQueue: QUEUE,
       args: [baseInput({ triggeredBy: 'schedule' })],
-    }),
+    })),
   );
 
   assert.equal(result.decision, 'open-pr');
@@ -863,11 +859,11 @@ test('a bad-shaped manual run fails run-shape rather than the nightly check', as
     auditLiveUrl: async (url: string) => ({ url, ok: false, error: 'Lighthouse timed out' }),
   });
   await withWorker(activities, () =>
-    env.client.workflow.execute(scorecardAuditWorkflow, {
+    skipResult(env, env.client.workflow.start(scorecardAuditWorkflow, {
       workflowId: 'sc-alert-4',
       taskQueue: QUEUE,
       args: [baseInput({ triggeredBy: 'manual' })],
-    }),
+    })),
   );
 
   assert.deepEqual(signals.map((s) => [s.signal, s.ok]), [['run-shape', false]]);
@@ -881,11 +877,11 @@ test('a run that throws still signals, and still fails', async () => {
   await assertWorkflowFails(
     () =>
       withWorker(activities, () =>
-        env.client.workflow.execute(scorecardAuditWorkflow, {
+        skipResult(env, env.client.workflow.start(scorecardAuditWorkflow, {
           workflowId: 'sc-alert-5',
           taskQueue: QUEUE,
           args: [baseInput({ maxAgeDays: 100_000, triggeredBy: 'schedule' })],
-        }),
+        })),
       ),
     /shrank: 3 URL\(s\) vs 18/,
   );
@@ -906,11 +902,11 @@ test('a permanent failure of a read ends it at once and fails the run', async ()
   await assertWorkflowFails(
     () =>
       withWorker(activities, () =>
-        env.client.workflow.execute(scorecardAuditWorkflow, {
+        skipResult(env, env.client.workflow.start(scorecardAuditWorkflow, {
           workflowId: 'sc-permanent-read',
           taskQueue: QUEUE,
           args: [baseInput({ triggeredBy: 'schedule' })],
-        }),
+        })),
       ),
     /Activity task failed/,
   );
@@ -941,12 +937,12 @@ test('a read that GitHub fails for two hours is waited out, and the scheduled ru
     input,
   }).action;
   const result = await withWorker(activities, () =>
-    env.client.workflow.execute(scorecardAuditWorkflow, {
+    skipResult(env, env.client.workflow.start(scorecardAuditWorkflow, {
       workflowId: 'sc-outage-read',
       taskQueue: QUEUE,
       args: [input],
       workflowExecutionTimeout,
-    }),
+    })),
   );
 
   assert.equal(reads, afterTwoHours);
@@ -977,12 +973,12 @@ test('an archive step that GitHub fails for an hour is waited out, and the run c
     input,
   }).action;
   const result = await withWorker(activities, () =>
-    env.client.workflow.execute(scorecardAuditWorkflow, {
+    skipResult(env, env.client.workflow.start(scorecardAuditWorkflow, {
       workflowId: 'sc-outage-archive',
       taskQueue: QUEUE,
       args: [input],
       workflowExecutionTimeout,
-    }),
+    })),
   );
 
   assert.equal(attempts, afterAnHour);
@@ -1004,11 +1000,11 @@ for (const type of ['AuthError', 'NotFound', 'UnprocessableRequest']) {
     await assertWorkflowFails(
       () =>
         withWorker(activities, () =>
-          env.client.workflow.execute(scorecardAuditWorkflow, {
+          skipResult(env, env.client.workflow.start(scorecardAuditWorkflow, {
             workflowId: `sc-archive-${type}`,
             taskQueue: QUEUE,
             args: [baseInput({ triggeredBy: 'schedule' })],
-          }),
+          })),
         ),
       /Activity task failed/,
     );
@@ -1025,11 +1021,11 @@ test('a monitoring service that cannot be reached does not fail the run', async 
     },
   };
   const result = await withWorker(withDeadAlerting, () =>
-    env.client.workflow.execute(scorecardAuditWorkflow, {
+    skipResult(env, env.client.workflow.start(scorecardAuditWorkflow, {
       workflowId: 'sc-alert-6',
       taskQueue: QUEUE,
       args: [baseInput({ triggeredBy: 'schedule' })],
-    }),
+    })),
   );
   assert.equal(result.decision, 'open-pr');
 });
@@ -1050,11 +1046,11 @@ test('a page\'s reading budget reaches the record, the PR body input and the arc
     },
   });
   const result = await withWorker(activities, () =>
-    env.client.workflow.execute(scorecardAuditWorkflow, {
+    skipResult(env, env.client.workflow.start(scorecardAuditWorkflow, {
       workflowId: 'sc-reading-budget',
       taskQueue: QUEUE,
       args: [baseInput()],
-    }),
+    })),
   );
 
   const expected = {
@@ -1072,11 +1068,11 @@ test('a page\'s reading budget reaches the record, the PR body input and the arc
 test('pages without a reading budget leave the record without one', async () => {
   const { activities, published } = mockActivities({ readPublishedScorecard: async () => undefined });
   const result = await withWorker(activities, () =>
-    env.client.workflow.execute(scorecardAuditWorkflow, {
+    skipResult(env, env.client.workflow.start(scorecardAuditWorkflow, {
       workflowId: 'sc-no-reading-budget',
       taskQueue: QUEUE,
       args: [baseInput()],
-    }),
+    })),
   );
   assert.equal('readingBudget' in result.record, false);
   assert.equal('readingBudget' in (published[0] as { record: object }).record, false);
@@ -1099,11 +1095,11 @@ function samplingActivities(perfByUrl: Record<string, number[]>) {
 async function runSampling(id: string, perfByUrl: Record<string, number[]>) {
   const { activities, served, archived } = samplingActivities(perfByUrl);
   const result = await withWorker(activities, () =>
-    env.client.workflow.execute(scorecardAuditWorkflow, {
+    skipResult(env, env.client.workflow.start(scorecardAuditWorkflow, {
       workflowId: id,
       taskQueue: QUEUE,
       args: [baseInput({ publishMode: 'dry-run' })],
-    }),
+    })),
   );
   return { result, served, archived };
 }
@@ -1161,7 +1157,7 @@ function checkSequence(states: Array<'passing' | 'pending' | 'failing'>, reads: 
 async function runMerge(id: string, overrides: MockOverrides, input: Partial<ScorecardAuditInput> = {}) {
   const mocks = mockActivities(overrides);
   const result = await withWorker(mocks.activities, () =>
-    env.client.workflow.execute(scorecardAuditWorkflow, { workflowId: id, taskQueue: QUEUE, args: [baseInput(input)] }),
+    skipResult(env, env.client.workflow.start(scorecardAuditWorkflow, { workflowId: id, taskQueue: QUEUE, args: [baseInput(input)] })),
   );
   return { ...mocks, result };
 }
@@ -1400,10 +1396,9 @@ test('a cancelled run ends as cancelled and schedules no activity after the canc
       throw new Error('unreachable');
     },
   });
-  const own = await createTestEnv();
-  const worker = await Worker.create({ connection: own.nativeConnection, workflowBundle: await workflowBundle(), activities, taskQueue: QUEUE });
+  const worker = await Worker.create({ connection: env.nativeConnection, workflowBundle: await workflowBundle(), activities, taskQueue: QUEUE });
   const events = await worker.runUntil(bounded((async () => {
-    const handle = await own.client.workflow.start(scorecardAuditWorkflow, {
+    const handle = await env.client.workflow.start(scorecardAuditWorkflow, {
       workflowId: 'sc-cancel',
       taskQueue: QUEUE,
       args: [baseInput()],
@@ -1413,7 +1408,7 @@ test('a cancelled run ends as cancelled and schedules no activity after the canc
     await assert.rejects(handle.result(), (err) => err instanceof WorkflowFailedError && err.cause instanceof CancelledFailure);
     assert.equal((await handle.describe()).status.name, 'CANCELLED');
     return (await handle.fetchHistory()).events ?? [];
-  })())).finally(() => own.teardown());
+  })()));
   const cancelAt = events.findIndex((e) => e.workflowExecutionCancelRequestedEventAttributes);
   assert.ok(cancelAt > 0);
   assert.equal(events.slice(cancelAt).filter((e) => e.activityTaskScheduledEventAttributes).length, 0);
@@ -1454,9 +1449,9 @@ test('an explicit urls input and an older list both mean Lighthouse on every pag
     auditLiveUrl: lighthouseAudit(seen, skipped),
   });
   await withWorker(activities, async () => {
-    await env.client.workflow.execute(scorecardAuditWorkflow, { workflowId: 'sc-urls', taskQueue: QUEUE, args: [baseInput({ urls })] });
+    await skipResult(env, env.client.workflow.start(scorecardAuditWorkflow, { workflowId: 'sc-urls', taskQueue: QUEUE, args: [baseInput({ urls })] }));
     assert.equal(resolved, 0);
-    await env.client.workflow.execute(scorecardAuditWorkflow, { workflowId: 'sc-old-list', taskQueue: QUEUE, args: [baseInput()] });
+    await skipResult(env, env.client.workflow.start(scorecardAuditWorkflow, { workflowId: 'sc-old-list', taskQueue: QUEUE, args: [baseInput()] }));
     assert.equal(resolved, 1);
   });
   assert.deepEqual(seen, [...urls, ...urls]);
@@ -1472,7 +1467,7 @@ test('a page Lighthouse skipped is told apart from a failed one, and the minimum
     auditLiveUrl: lighthouseAudit(seen, skipped),
   });
   const result = await withWorker(activities, () =>
-    env.client.workflow.execute(scorecardAuditWorkflow, { workflowId: 'sc-lh-plan', taskQueue: QUEUE, args: [baseInput()] }),
+    skipResult(env, env.client.workflow.start(scorecardAuditWorkflow, { workflowId: 'sc-lh-plan', taskQueue: QUEUE, args: [baseInput()] })),
   );
   assert.deepEqual(seen, SAMPLED);
   assert.equal(skipped.length, 3);
@@ -1496,7 +1491,7 @@ test('a measured page below a pass archives no lastmod, so the next night measur
     auditLiveUrl: lighthouseAudit(seen, skipped, { performance: 80, accessibility: 100, seo: 100 }),
   });
   await withWorker(activities, () =>
-    env.client.workflow.execute(scorecardAuditWorkflow, { workflowId: 'sc-lh-low', taskQueue: QUEUE, args: [baseInput()] }),
+    skipResult(env, env.client.workflow.start(scorecardAuditWorkflow, { workflowId: 'sc-lh-low', taskQueue: QUEUE, args: [baseInput()] })),
   );
   const rows = (published[0] as { perPage: Array<Record<string, unknown>> }).perPage;
   assert.ok(rows.every((r) => r.lighthouseLastmod === undefined));
@@ -1513,7 +1508,7 @@ test('two nights on an unchanged site measure only the template pages on both', 
       auditLiveUrl: lighthouseAudit(seen, skipped),
     });
     await withWorker(activities, () =>
-      env.client.workflow.execute(scorecardAuditWorkflow, { workflowId: `sc-lh-night-${night}`, taskQueue: QUEUE, args: [baseInput()] }),
+      skipResult(env, env.client.workflow.start(scorecardAuditWorkflow, { workflowId: `sc-lh-night-${night}`, taskQueue: QUEUE, args: [baseInput()] })),
     );
     nights.push(seen);
     prior = { iso: '2026-12-17', rows: (published[0] as { perPage: NonNullable<typeof prior>['rows'] }).perPage };
@@ -1529,7 +1524,7 @@ test('a run that measured no page with Lighthouse publishes nothing', async () =
     auditLiveUrl: lighthouseAudit(seen, skipped),
   });
   const result = await withWorker(activities, () =>
-    env.client.workflow.execute(scorecardAuditWorkflow, { workflowId: 'sc-lh-none', taskQueue: QUEUE, args: [baseInput()] }),
+    skipResult(env, env.client.workflow.start(scorecardAuditWorkflow, { workflowId: 'sc-lh-none', taskQueue: QUEUE, args: [baseInput()] })),
   );
   assert.equal(result.decision, 'no-op');
   assert.ok(!calls.includes('publishScorecardRun'));
@@ -1543,7 +1538,7 @@ test('a performance recheck never runs on a page Lighthouse skipped', async () =
     auditLiveUrl: lighthouseAudit(seen, skipped),
   });
   await withWorker(activities, () =>
-    env.client.workflow.execute(scorecardAuditWorkflow, { workflowId: 'sc-lh-recheck', taskQueue: QUEUE, args: [baseInput()] }),
+    skipResult(env, env.client.workflow.start(scorecardAuditWorkflow, { workflowId: 'sc-lh-recheck', taskQueue: QUEUE, args: [baseInput()] })),
   );
   assert.deepEqual(skipped, [`${SITE}/b/`]);
   assert.deepEqual(seen, [`${SITE}/a/`]);

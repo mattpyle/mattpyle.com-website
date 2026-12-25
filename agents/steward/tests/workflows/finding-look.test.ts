@@ -1,11 +1,11 @@
-import { test, beforeEach, afterEach } from 'node:test';
+import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { TestWorkflowEnvironment } from '@temporalio/testing';
 import { Client, WorkflowUpdateFailedError, WorkflowUpdateStage, type WorkflowHandle } from '@temporalio/client';
 import { Worker } from '@temporalio/worker';
 import { ApplicationFailure, Context } from '@temporalio/activity';
 import { ApplicationFailureCategory } from '@temporalio/common';
-import { bounded, createTestEnv } from '../helpers/test-env.js';
+import { bounded, skipResult, useTestEnv } from '../helpers/test-env.js';
 import { workflowBundle } from '../helpers/workflow-bundle.js';
 import { STOPS_AT_VERDICT } from '../helpers/verdict-measure.js';
 import {
@@ -34,14 +34,11 @@ const WATCHES: FindingSettings = { ...STOPS_AT_VERDICT, watch: true };
 let env: TestWorkflowEnvironment;
 let client: Client;
 
-beforeEach(async () => {
-  env = await createTestEnv();
-  client = new Client({ connection: env.connection, namespace: env.namespace });
-}, { timeout: 120_000 });
-
-afterEach(async () => {
-  await env?.teardown();
+useTestEnv((started) => {
+  env = started;
+  client = env.client;
 });
+
 
 type Handle = WorkflowHandle<typeof findingWorkflow>;
 
@@ -147,10 +144,6 @@ async function run<T>(scene: Scene, body: (m: ReturnType<typeof mocks>, start: (
   }
 }
 
-function skipResult(handle: { workflowId: string }) {
-  return env.client.workflow.getHandle<typeof findingWorkflow>(handle.workflowId).result();
-}
-
 async function watchingRun(m: ReturnType<typeof mocks>, start: (id: string) => Promise<Handle>, id: string): Promise<Handle> {
   const handle = await start(id);
   await until(handle, (s) => s.step === 'watching', 'watching');
@@ -172,7 +165,7 @@ test('a look closes a watching run: the watch is cancelled, the write runs on st
   const { out, lookQueues, lookInputs, called } = await run({ watch: ['still'] }, async (m, start) => {
     const handle = await watchingRun(m, start, 'look');
     const answer = await handle.executeUpdate(lookUpdate, { args: [LOOK] });
-    const result = await skipResult(handle);
+    const result = await skipResult(env, handle);
     const history = await handle.fetchHistory();
     return { answer, result, history };
   });
@@ -198,7 +191,7 @@ test('while the look is written, a rejection, measure-now and a second look are 
     const second = await refused(handle.executeUpdate(lookUpdate, { args: [{ ...LOOK, run: '2026-11-26T0900Z' }] }));
     m.release();
     const answer = await update.result();
-    return { state, rejection, measure, second, answer, result: await skipResult(handle) };
+    return { state, rejection, measure, second, answer, result: await skipResult(env, handle) };
   });
   assert.equal(out.state.lookRun, RUN);
   assert.equal(out.rejection, LOOK_BUSY);
@@ -212,7 +205,7 @@ test('a look that meets a file the watch already resolved answers success by wat
   const { out } = await run({ watch: ['still'], look: [{ by: 'watch', resolvedRun: '2026-11-26T1320Z', commitSha: null }] }, async (m, start) => {
     const handle = await watchingRun(m, start, 'already');
     const answer = await handle.executeUpdate(lookUpdate, { args: [LOOK] });
-    return { answer, result: await skipResult(handle) };
+    return { answer, result: await skipResult(env, handle) };
   });
   assert.equal(out.answer.by, 'watch');
   assert.equal(out.answer.resolvedRun, '2026-11-26T1320Z');
@@ -279,7 +272,7 @@ test('a file that moved fails the look and ends the run closed', async () => {
     } catch (err) {
       answer = err;
     }
-    return { answer, result: await skipResult(handle) };
+    return { answer, result: await skipResult(env, handle) };
   });
   assert.equal((out.answer as Error & { cause?: ApplicationFailure }).cause?.type, 'FindingMoved');
   assert.equal(out.result.outcome, 'closed');
@@ -318,7 +311,7 @@ test("looked_fixed read by the watch with no message: the run ends resolved, nam
     async (m, start) => {
       const handle = await watchingRun(m, start, 'by-file');
       await handle.executeUpdate(measureNowUpdate, { args: [{ source: 'cli', at: '2026-11-26T09:00:00.000Z' }] });
-      return await skipResult(handle);
+      return await skipResult(env, handle);
     },
   );
   assert.equal(out.outcome, 'resolved');

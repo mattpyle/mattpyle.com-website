@@ -12,20 +12,21 @@ import type { RunFindingChecksInput } from '../../src/activities/verify-finding.
 import { FIX_PR } from '../helpers/finding-fixtures.js';
 import { parkedRun, requestResume } from '../../src/lib/finding-resume.js';
 import {
-  useServer,
-  PR_1,
   client,
-  skipResult,
-  notYet,
-  type Script,
-  lifecycle,
-  withWorkers,
+  env,
   input,
-  startApproved,
+  lifecycle,
   merged,
-  untilState,
+  notYet,
+  PR_1,
+  startApproved,
+  type Script,
   untilRecorded,
+  untilState,
+  useServer,
+  withWorkers,
 } from '../helpers/finding-lifecycle.js';
+import { skipResult } from '../helpers/test-env.js';
 
 useServer();
 
@@ -77,7 +78,7 @@ test('merged and deployed, and the finding has no verify block: confirmed by the
     deploys: [[{ id: 2, sha: 'm1', state: 'success' }]],
     noBlock: true,
   });
-  const result = await withWorkers(mocks, async () => skipResult(await startApproved('confirmed')));
+  const result = await withWorkers(mocks, async () => skipResult(env, await startApproved('confirmed')));
 
   assert.equal(result.outcome, 'confirmed');
   assert.match(result.note ?? '', /^Confirmed by its deploy: production serves m1, which contains m1\. No check could measure the fix\.$/);
@@ -101,7 +102,7 @@ test('no verify block, and production does not yet contain the fix: the verify r
     noBlock: true,
     liveFromRead: 5,
   });
-  const result = await withWorkers(mocks, async () => skipResult(await startApproved('not-contained')));
+  const result = await withWorkers(mocks, async () => skipResult(env, await startApproved('not-contained')));
 
   assert.equal(result.outcome, 'confirmed');
   assert.equal(mocks.liveReads(), 5);
@@ -121,7 +122,7 @@ test('the preview test: a failing check is reported with its measured value, and
   let state!: FindingState;
   const result = await withWorkers(mocks, async () => {
     const handle = await startApproved('preview-fails');
-    const done = await skipResult(handle);
+    const done = await skipResult(env, handle);
     state = await finalState(handle);
     return done;
   });
@@ -144,7 +145,7 @@ test('the preview test: every check passing is reported, and the line says so', 
   let state!: FindingState;
   await withWorkers(mocks, async () => {
     const handle = await startApproved('preview-passes');
-    const done = await skipResult(handle);
+    const done = await skipResult(env, handle);
     state = await finalState(handle);
     return done;
   });
@@ -158,7 +159,7 @@ test('the preview test: a finding with no checks skips the step, waits for no pr
   let state!: FindingState;
   await withWorkers(mocks, async () => {
     const handle = await startApproved('preview-skipped');
-    const done = await skipResult(handle);
+    const done = await skipResult(env, handle);
     state = await finalState(handle);
     return done;
   });
@@ -172,7 +173,7 @@ test('the preview test: a preview that never comes is unmeasured after 30 minute
   let state!: FindingState;
   const result = await withWorkers(mocks, async () => {
     const handle = await startApproved('preview-never');
-    const done = await skipResult(handle);
+    const done = await skipResult(env, handle);
     state = await finalState(handle);
     return done;
   });
@@ -188,7 +189,7 @@ test('the preview test: a preview Vercel skipped is asked for once, no check run
   let state!: FindingState;
   const result = await withWorkers(mocks, async () => {
     const handle = await startApproved('preview-not-built');
-    const done = await skipResult(handle);
+    const done = await skipResult(env, handle);
     state = await finalState(handle);
     return done;
   });
@@ -210,7 +211,7 @@ test('the preview test: a build that failed is unmeasured with the reason, not a
   let state!: FindingState;
   const result = await withWorkers(mocks, async () => {
     const handle = await startApproved('preview-build-failed');
-    const done = await skipResult(handle);
+    const done = await skipResult(env, handle);
     state = await finalState(handle);
     return done;
   });
@@ -224,7 +225,7 @@ test('the preview test: a worker without the bypass secret records the step as u
   let state!: FindingState;
   const result = await withWorkers(mocks, async () => {
     const handle = await startApproved('preview-no-bypass');
-    const done = await skipResult(handle);
+    const done = await skipResult(env, handle);
     state = await finalState(handle);
     return done;
   });
@@ -260,7 +261,7 @@ test('the verifier cannot reach production or GitHub: its slow phase retries unt
     }
     return checks(input);
   };
-  const result = await withWorkers(mocks, async () => skipResult(await startApproved('slow-verify')));
+  const result = await withWorkers(mocks, async () => skipResult(env, await startApproved('slow-verify')));
 
   assert.equal(result.outcome, 'resolved');
   assert.equal(checkRuns, 5);

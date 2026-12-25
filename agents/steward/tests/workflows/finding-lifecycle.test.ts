@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { ApplicationFailure } from '@temporalio/activity';
-import { bounded } from '../helpers/test-env.js';
+import { skipResult } from '../helpers/test-env.js';
 import { settings } from '../helpers/verdict-measure.js';
 import {
   findingStateQuery,
@@ -14,25 +14,24 @@ import {
 import type { RunFindingChecksInput } from '../../src/activities/verify-finding.js';
 import { DEFECT_KEY } from '../helpers/finding-fixtures.js';
 import {
-  useServer,
+  APPROVE,
+  client,
+  env,
   FINDINGS,
-  SITE_REPO,
+  FIX,
+  input,
+  lifecycle,
+  merged,
   PR_1,
   PR_2,
   PREVIEW,
-  env,
-  client,
-  skipResult,
-  type Script,
-  lifecycle,
-  withWorkers,
-  input,
-  APPROVE,
-  FIX,
+  SITE_REPO,
   startApproved,
-  merged,
-  untilState,
+  type Script,
   untilRecorded,
+  untilState,
+  useServer,
+  withWorkers,
 } from '../helpers/finding-lifecycle.js';
 
 useServer();
@@ -45,7 +44,7 @@ test('merged, deployed and every check passes: resolved, with one execution carr
   let childQueues: (string | null | undefined)[] = [];
   const result = (await withWorkers(mocks, async () => {
     const handle = await startApproved('resolved');
-    const done = await skipResult(handle);
+    const done = await skipResult(env, handle);
     const history = await handle.fetchHistory();
     childQueues = (history.events ?? [])
       .map((e) => e.startChildWorkflowExecutionInitiatedEventAttributes)
@@ -116,7 +115,7 @@ test('auto_fix: the approved verdict starts the fix child with no fix signal, an
     assert.match(waiting.fixWorkflowId ?? '', new RegExp(`^fix-attempt/mattpyle-com/${DEFECT_KEY}/`), 'the child is in the state while it runs');
     assert.equal(waiting.prUrl ?? null, null, 'no PR while Work runs');
     release();
-    return skipResult(handle);
+    return skipResult(env, handle);
   });
 
   assert.equal(result.outcome, 'resolved');
@@ -392,7 +391,7 @@ test('two merges close together: production skips the first one\'s deploy, and t
     ],
     contains: { 'm1...m2': true, 'm1...old': false },
   });
-  const result = await withWorkers(mocks, async () => skipResult(await startApproved('two-merges')));
+  const result = await withWorkers(mocks, async () => skipResult(env, await startApproved('two-merges')));
 
   assert.equal(result.outcome, 'resolved');
   assert.equal(result.mergeSha, 'm1');
@@ -426,7 +425,7 @@ test('a rejected verdict ends a resolved run at the gate', async () => {
       args: [input('rejected')],
     });
     await handle.signal(verdictSignal, { ...APPROVE, status: 'rejected', reason: 'By design.' });
-    return skipResult(handle);
+    return skipResult(env, handle);
   });
   assert.equal(result.outcome, 'rejected');
   assert.deepEqual(mocks.calls, ['writeFindingVerdict']);

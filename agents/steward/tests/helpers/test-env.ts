@@ -1,7 +1,8 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { after } from 'node:test';
+import { after, beforeEach } from 'node:test';
+import { Client } from '@temporalio/client';
 import { TestWorkflowEnvironment } from '@temporalio/testing';
 import type { NativeConnectionPlugin, WorkerOptions, WorkerPlugin } from '@temporalio/worker';
 import { onLaunchBesideSpare, sparesOn, withSpare } from './spare-server.js';
@@ -35,15 +36,16 @@ export const TEST_SERVER_DIR =
     'temporal-test-server',
   );
 
-function startTestEnv(): Promise<TestWorkflowEnvironment> {
+async function startTestEnv(): Promise<TestWorkflowEnvironment> {
   fs.mkdirSync(TEST_SERVER_DIR, { recursive: true });
 
-  return TestWorkflowEnvironment.createTimeSkipping({
+  const env = await TestWorkflowEnvironment.createTimeSkipping({
     plugins: [inProcessWorkflows],
     server: {
       executable: { type: 'cached-download', downloadDir: TEST_SERVER_DIR, ttl: '365 days' },
     },
   });
+  return Object.assign(env, { client: new Client({ connection: env.connection, namespace: env.namespace }) });
 }
 
 export const DEV_SERVER_DIR =
@@ -74,6 +76,64 @@ function serverStarter(start: () => Promise<TestWorkflowEnvironment>): () => Pro
 
 export const createTestEnv = serverStarter(startTestEnv);
 export const createLocalEnv = serverStarter(startLocalEnv);
+
+const PROBE_LIMIT_MS = 1_000;
+
+export async function canStillSkipTime(env: TestWorkflowEnvironment): Promise<boolean> {
+  const { executions } = await env.connection.workflowService.listOpenWorkflowExecutions({
+    namespace: env.namespace,
+    maximumPageSize: 1,
+  });
+  if (executions.length > 0) return false;
+
+  return env.connection
+    .withDeadline(Date.now() + PROBE_LIMIT_MS, () => env.sleep(5 * PROBE_LIMIT_MS))
+    .then(
+      () => true,
+      () => false,
+    );
+}
+
+export function useTestEnv(use: (env: TestWorkflowEnvironment) => void, { reuse = false } = {}): void {
+  let env: TestWorkflowEnvironment | undefined;
+
+  beforeEach(async () => {
+    if (env && !(reuse && (await canStillSkipTime(env)))) {
+      const spent = env;
+      env = undefined;
+      await spent.teardown();
+    }
+    env ??= await createTestEnv();
+    use(env);
+  }, { timeout: 120_000 });
+
+  after(async () => {
+    await env?.teardown();
+  });
+}
+
+const skipping = new WeakSet<TestWorkflowEnvironment>();
+
+export async function skipResult<T>(
+  env: TestWorkflowEnvironment,
+  run: { result(): Promise<T> } | Promise<{ result(): Promise<T> }>,
+): Promise<T> {
+  const { testService } = env.connection;
+  if (!testService) throw new Error('This server is a real one and cannot skip time. Await the run with result().');
+  const handle = await run;
+  if (skipping.has(env)) throw new Error('This server is already skipping time for another run. Await one skipResult() at a time.');
+  skipping.add(env);
+  try {
+    await testService.unlockTimeSkipping({});
+    try {
+      return await handle.result();
+    } finally {
+      await testService.lockTimeSkipping({});
+    }
+  } finally {
+    skipping.delete(env);
+  }
+}
 
 export const WORKER_BOUND_MS = 50_000;
 

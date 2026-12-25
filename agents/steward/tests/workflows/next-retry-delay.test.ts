@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, test } from 'node:test';
+import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 import { Context } from '@temporalio/activity';
@@ -6,17 +6,14 @@ import type { TestWorkflowEnvironment } from '@temporalio/testing';
 import { Worker } from '@temporalio/worker';
 
 import { rateLimitFailure } from '../../src/lib/github.js';
-import { bounded, createTestEnv } from '../helpers/test-env.js';
+import { bounded, skipResult, useTestEnv } from '../helpers/test-env.js';
 
 let env: TestWorkflowEnvironment;
 
-beforeEach(async () => {
-  env = await createTestEnv();
+useTestEnv((started) => {
+  env = started;
 });
 
-afterEach(async () => {
-  await env?.teardown();
-});
 
 test('a nextRetryDelay longer than the maximum interval is waited in full', async () => {
   let attempts = 0;
@@ -35,10 +32,10 @@ test('a nextRetryDelay longer than the maximum interval is waited in full', asyn
   });
   const elapsed = await worker.runUntil(
     bounded(
-      env.client.workflow.execute('nextRetryDelayWorkflow', {
+      skipResult(env, env.client.workflow.start('nextRetryDelayWorkflow', {
         taskQueue: 'next-retry-delay',
         workflowId: 'next-retry-delay',
-      }),
+      })),
     ),
   );
   assert.equal(attempts, 2);

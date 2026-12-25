@@ -1,11 +1,11 @@
-import { test, beforeEach, afterEach } from 'node:test';
+import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { TestWorkflowEnvironment } from '@temporalio/testing';
 import { Client, WorkflowUpdateStage, type WorkflowHandle } from '@temporalio/client';
 import { Worker } from '@temporalio/worker';
 import { ApplicationFailure, Context } from '@temporalio/activity';
 import { ApplicationFailureCategory } from '@temporalio/common';
-import { bounded, createTestEnv } from '../helpers/test-env.js';
+import { bounded, skipResult, useTestEnv } from '../helpers/test-env.js';
 import { workflowBundle } from '../helpers/workflow-bundle.js';
 import { STOPS_AT_VERDICT } from '../helpers/verdict-measure.js';
 import {
@@ -29,14 +29,11 @@ const WATCHES: FindingSettings = { ...STOPS_AT_VERDICT, watch: true };
 let env: TestWorkflowEnvironment;
 let client: Client;
 
-beforeEach(async () => {
-  env = await createTestEnv();
-  client = new Client({ connection: env.connection, namespace: env.namespace });
-}, { timeout: 120_000 });
-
-afterEach(async () => {
-  await env?.teardown();
+useTestEnv((started) => {
+  env = started;
+  client = env.client;
 });
+
 
 type Handle = WorkflowHandle<typeof findingWorkflow>;
 
@@ -133,10 +130,6 @@ async function run<T>(scene: Scene, body: (m: ReturnType<typeof mocks>, start: (
   return { ...m, out };
 }
 
-function skipResult(handle: { workflowId: string }) {
-  return env.client.workflow.getHandle<typeof findingWorkflow>(handle.workflowId).result();
-}
-
 test('a watching run fails StillPresent, waits a day for the window, and measures again, with no fix and no write', async () => {
   const { called, queues, out } = await run({ watch: ['still'] }, async (m, start) => {
     const handle = await start('still-present');
@@ -162,7 +155,7 @@ test('a watching run fails StillPresent, waits a day for the window, and measure
 test('the watch resolves the finding: the run ends resolved', async () => {
   const { out } = await run({ watch: [{ outcome: 'resolved', commitSha: 'abcdef1234', rows: [], at: '2026-11-25T11:00:00.000Z' }] }, async (_m, start) => {
     const handle = await start('resolved');
-    return await skipResult(handle);
+    return await skipResult(env, handle);
   });
   assert.equal(out.outcome, 'resolved');
   assert.equal(out.note, 'Resolved by its own watch: every check passed on production (commit abcdef1).');
@@ -170,19 +163,19 @@ test('the watch resolves the finding: the run ends resolved', async () => {
 });
 
 test('a file decided elsewhere ends the run closed, a reopened one like any other', async () => {
-  const { out } = await run({ watch: [{ outcome: 'decided', status: 'reopened' }] }, async (_m, start) => skipResult(await start('decided')));
+  const { out } = await run({ watch: [{ outcome: 'decided', status: 'reopened' }] }, async (_m, start) => skipResult(env, await start('decided')));
   assert.equal(out.outcome, 'closed');
   assert.equal(out.note, 'Closed while it watched production: the finding file says reopened.');
 });
 
 test('a site that no longer watches ends the run as a run that stops at the verdict ends', async () => {
-  const { out } = await run({ watch: [{ outcome: 'stopped' }] }, async (_m, start) => skipResult(await start('stopped')));
+  const { out } = await run({ watch: [{ outcome: 'stopped' }] }, async (_m, start) => skipResult(env, await start('stopped')));
   assert.equal(out.outcome, undefined);
   assert.equal(out.verdict.status, 'approved');
 });
 
 test('a site whose settings do not watch ends at the verdict and never schedules the watch', async () => {
-  const { called, out } = await run({ settings: STOPS_AT_VERDICT, watch: ['still'] }, async (_m, start) => skipResult(await start('no-watch')));
+  const { called, out } = await run({ settings: STOPS_AT_VERDICT, watch: ['still'] }, async (_m, start) => skipResult(env, await start('no-watch')));
   assert.equal(out.outcome, undefined);
   assert.deepEqual(called, ['readFindingSettings']);
 });
@@ -222,7 +215,7 @@ test('a rejected verdict while it watches is written, answered, and ends the run
     await until(handle, (s) => s.step === 'watching', 'watching');
     await waitFor(() => m.attempts() === 1, 'the first attempt');
     const answer = await handle.executeUpdate(verdictUpdate, { args: [REJECT] });
-    return { answer, result: await skipResult(handle) };
+    return { answer, result: await skipResult(env, handle) };
   });
   assert.equal(out.answer.verdict.status, 'rejected');
   assert.equal(out.answer.commitSha, 'v1');

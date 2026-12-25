@@ -3,9 +3,10 @@ import assert from 'node:assert/strict';
 import proto from '@temporalio/proto';
 import { QUEUE_FINDINGS } from '../../src/config.js';
 import { fixGateRefusal } from '../../src/activities/fix-attempt.js';
-import { FIX_CHILD_PATCH, findingStateQuery, findingWorkflow, fixChildEnding, requestFixUpdate, resumeUpdate, type FindingWorkflowResult } from '../../src/workflows/finding.js';
+import { FIX_CHILD_PATCH, findingStateQuery, fixChildEnding, requestFixUpdate, resumeUpdate, type FindingWorkflowResult } from '../../src/workflows/finding.js';
 import type { FixAttemptResult } from '../../src/workflows/fix-attempt.js';
 import { ASK, branchOutcome, childStarts, E, env, fileData, noticed, PR1, PR2, prOf, RED_CHECK, run, until, untilDailyTimers, type Scene } from '../helpers/finding-fix-child.js';
+import { skipResult } from '../helpers/test-env.js';
 import { DEFECT_FINDING, DEFECT_KEY } from '../helpers/finding-fixtures.js';
 import { workResult } from '../helpers/fix-child.js';
 import { settings } from '../helpers/verdict-measure.js';
@@ -241,7 +242,7 @@ test('a writeFindingFix that meets FindingMoved on a decided file ends closed, a
   const scene: Scene = { steps: ['branch'], fixWriteFails: { count: 1, type: 'FindingMoved' } };
   scene.onFixWriteFail = () => (scene.now = settings({ autoFix: true, status: 'resolved' }));
   const { out } = await run(scene, async (_m, handle) => {
-    return await env.client.workflow.getHandle<typeof findingWorkflow>(handle.workflowId).result();
+    return await skipResult(env, handle);
   });
   const result = out as FindingWorkflowResult;
   assert.equal(result.outcome, 'closed');
