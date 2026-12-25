@@ -151,7 +151,24 @@ RUN npm install -g "@anthropic-ai/claude-code@$(node -p "require('/tmp/claude-co
   && claude --version
 USER node
 
-COPY --chown=node:node agents/steward/ ./agents/steward/
+# Only what the worker loads and what the two bundle steps below read, because a
+# merge that changes a copied file redeploys the workers. To copy something new,
+# also add it to the watch paths of the Railway services that run this image:
+# `tests/tooling/worker-images.test.mjs` holds the list and fails until you do.
+COPY --chown=node:node agents/steward/tsconfig.json ./agents/steward/
+COPY --chown=node:node agents/steward/src/ ./agents/steward/src/
+COPY --chown=node:node \
+     agents/steward/scripts/build-workflow-bundles.ts \
+     agents/steward/scripts/check-workflow-bundles.ts \
+     agents/steward/scripts/review-look.mjs \
+     agents/steward/scripts/vale-pin.mjs \
+     ./agents/steward/scripts/
+COPY --chown=node:node agents/steward/scripts/lib/style-diff.mjs ./agents/steward/scripts/lib/
+COPY --chown=node:node \
+     agents/steward/tests/fixtures/histories/phase1c-build-audit.json \
+     agents/steward/tests/fixtures/histories/stage3-audit-site-fanout.json \
+     agents/steward/tests/fixtures/histories/workflow-ids.json \
+     ./agents/steward/tests/fixtures/histories/
 
 RUN cd agents/steward \
   && npx tsx scripts/build-workflow-bundles.ts \

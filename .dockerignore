@@ -20,7 +20,7 @@ design_handoff_*/
 .claude/
 .agents/
 .impeccable/
-CLAUDE.md
+**/CLAUDE.md
 AGENTS.md
 
 # --- Never useful in an image ----------------------------------------------

@@ -91,12 +91,16 @@ jobs:
           '
 
       - name: A killed fixer command leaves no fixer process
-        run: docker run --rm steward-worker:ci node --import tsx scripts/fixer-kill-check.ts
+        run: |
+          docker run --rm -v "$PWD/agents/steward/scripts/fixer-kill-check.ts:/app/agents/steward/scripts/fixer-kill-check.ts:ro" \
+            steward-worker:ci node --import tsx scripts/fixer-kill-check.ts
 
       # The image's own Claude Code, run as `fixer` against a fake model API inside
       # the container, so no model is called.
       - name: An interrupted agent still reports its cost
-        run: docker run --rm steward-worker:ci node --import tsx scripts/fixer-interrupt-check.ts
+        run: |
+          docker run --rm -v "$PWD/agents/steward/scripts/fixer-interrupt-check.ts:/app/agents/steward/scripts/fixer-interrupt-check.ts:ro" \
+            steward-worker:ci node --import tsx scripts/fixer-interrupt-check.ts
 
       # The drain check runs the image as the public role, which needs no
       # credentials, against a dev server on the runner. The worker refuses a

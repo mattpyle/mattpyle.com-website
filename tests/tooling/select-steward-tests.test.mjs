@@ -14,6 +14,7 @@ import {
   RULE_COPY_READERS,
   SITE_FOLDERS,
   SITE_READERS,
+  TEST_FILE_READERS,
   UNREAD_FOLDERS,
   UNTESTED_FILES,
   selectTests,
@@ -25,11 +26,10 @@ const pick = (...changed) => selectTests({ changed });
 const files = (...changed) => pick(...changed).files;
 const readersOf = (folder) => Object.keys(SITE_READERS).filter((t) => SITE_READERS[t].includes(folder)).sort();
 
-test('a Steward source file, a Steward test or a Steward asset runs the full suite', () => {
+test('a Steward source file, a test helper, a fixture or a Steward asset runs the full suite', () => {
   for (const changed of [
     `${S}/src/lib/findings.ts`,
     `${S}/src/workflows/finding.ts`,
-    `${S}/tests/lib/findings.test.ts`,
     `${S}/tests/helpers/real-site.ts`,
     `${S}/tests/fixtures/histories/x.bin`,
     `${S}/src/rubrics/ai-tells.md`,
@@ -46,7 +46,37 @@ test('a Steward source file, a Steward test or a Steward asset runs the full sui
 
 test('a console file that reaches the script runs the full suite: a list cannot carry the console glob', () => {
   assert.equal(pick(`${S}/src/console/server.ts`).mode, 'all');
-  assert.equal(pick('src/content/writing/post.md', `${S}/tests/console/findings-client.test.ts`).mode, 'all');
+  assert.equal(pick('src/content/writing/post.md', `${S}/src/console/server.ts`).mode, 'all');
+});
+
+test('a changed test file runs itself and the tests that read test files', () => {
+  const changed = `${S}/tests/lib/findings.test.ts`;
+  const picked = pick(changed);
+  assert.equal(picked.mode, 'list');
+  assert.deepEqual(picked.files, ['tests/lib/findings.test.ts', ...TEST_FILE_READERS].sort());
+  assert.deepEqual(files(changed, `${S}/CLAUDE.md`, `${S}/tests/CLAUDE.md`), picked.files);
+  assert.equal(pick(changed, `${S}/src/lib/findings.ts`).mode, 'all');
+  assert.equal(pick(changed, `${S}/tests/helpers/real-site.ts`).mode, 'all');
+  assert.equal(selectTests({ changed: [changed], event: 'push' }).mode, 'all');
+});
+
+test('a deleted test file is not run, and the tests that read test files are', () => {
+  const removed = selectTests({ changed: [`${S}/tests/lib/gone.test.ts`], exists: () => false });
+  assert.deepEqual(removed.files, [...TEST_FILE_READERS].sort());
+});
+
+test('the real tree: TEST_FILE_READERS names the tests that list the test files', () => {
+  const stewardTests = path.join(repo, S, 'tests');
+  const lists = fs
+    .readdirSync(stewardTests, { recursive: true, encoding: 'utf8' })
+    .map((file) => file.split(path.sep).join('/'))
+    .filter((file) => file.endsWith('.test.ts'))
+    .filter((file) => {
+      const text = fs.readFileSync(path.join(stewardTests, file), 'utf8');
+      return /globSync\('tests\/|const TESTS = path\.resolve\(|testSources\(\)/.test(text);
+    })
+    .map((file) => `tests/${file}`);
+  assert.deepEqual(lists.sort(), [...TEST_FILE_READERS].sort());
 });
 
 test('the shared files and a push run the full suite, content beside them included', () => {
@@ -122,7 +152,6 @@ test('the nightly scorecard pull request runs the readers of src/data/ and nothi
   assert.equal(nightly.mode, 'list');
   assert.deepEqual(nightly.files, ['tests/lib/agent-audit-checks.test.ts', 'tests/lib/scorecard-aggregate.test.ts']);
   assert.ok(nightly.reasons.includes(`no test reads ${S}/reviews/_scorecard/ from disk (changed: ${archive})`), 'the log says why the archive adds nothing');
-  assert.deepEqual(UNREAD_FOLDERS, [`${S}/reviews/_scorecard/`]);
   assert.equal(pick(archive).mode, 'none');
   assert.equal(pick(`${S}/reviews/writing/x/latest.json`).mode, 'all');
   assert.equal(pick(archive, `${S}/src/rubrics/ai-tells.md`).mode, 'all');
@@ -136,10 +165,14 @@ test('the fixtures README alone selects the tests that read it, and beside anoth
   assert.equal(pick(FIXTURES_README, `${S}/src/lib/findings.ts`).mode, 'all');
 });
 
-test('the Dockerfile runs the real-Chrome test and the start command test, and .dockerignore and console.cmd run nothing', () => {
+test('the Dockerfile runs the real-Chrome test and the start command test, and a lint setting or console.cmd runs nothing', () => {
   assert.deepEqual(files(DOCKERFILE), [CHROME, DOCKERFILE_START].sort());
   for (const test of [CHROME, DOCKERFILE_START]) assert.ok(fs.existsSync(path.join(repo, S, test)), `${test} exists`);
-  for (const changed of UNTESTED_FILES) assert.equal(pick(changed).mode, 'none', changed);
+  for (const changed of UNTESTED_FILES) {
+    assert.ok(fs.existsSync(path.join(repo, changed)), `${changed} exists`);
+    assert.equal(pick(changed).mode, 'none', changed);
+  }
+  assert.equal(pick(`${S}/lint/no-history-comments.mjs`).mode, 'none');
   assert.deepEqual(files(DOCKERFILE, 'src/data/scorecard-runs.json'), [CHROME, DOCKERFILE_START, ...readersOf('src/data/')].sort());
 });
 

@@ -866,19 +866,24 @@ export interface AwaitProductionDeployInput {
 
 export interface ProductionDeploy {
   liveSha: string;
-  deploymentId: number;
+  deploymentId: number | null;
 }
 
 export async function awaitProductionDeploy(input: AwaitProductionDeployInput): Promise<ProductionDeploy> {
   const read = await authRetryable(() => readLive(input));
-  if (!read.live || !read.contains) throw retryIn(ApplicationFailure.retryable(read.why, 'DeployNotLive'), waitDelay('deploy'));
-  log.info({ activity: 'awaitProductionDeploy', mergeSha: input.mergeSha, liveSha: read.live.sha }, 'the merge commit is live');
-  return { liveSha: read.live.sha, deploymentId: read.live.id };
+  if (!read.liveSha || !read.contains) throw retryIn(ApplicationFailure.retryable(read.why, 'DeployNotLive'), waitDelay('deploy'));
+  log.info({ activity: 'awaitProductionDeploy', mergeSha: input.mergeSha, liveSha: read.liveSha }, 'the merge commit is live');
+  return { liveSha: read.liveSha, deploymentId: read.deploymentId };
 }
 
-async function readLive(
-  input: AwaitProductionDeployInput,
-): Promise<{ live: DeploymentRecord | undefined; contains: boolean; why: string }> {
+interface LiveRead {
+  liveSha: string | null;
+  deploymentId: number | null;
+  contains: boolean;
+  why: string;
+}
+
+async function readLive(input: AwaitProductionDeployInput): Promise<LiveRead> {
   const list = (await gh(
     `/repos/${input.repo}/deployments?environment=${encodeURIComponent(input.environment)}&per_page=10`,
   )) as { id: number; sha: string }[];
@@ -893,14 +898,16 @@ async function readLive(
   }
   const live = liveDeployment(records);
   if (!live) {
-    return { live, contains: false, why: `No ${input.environment} deployment of ${input.repo} has succeeded yet.` };
+    return { liveSha: null, deploymentId: null, contains: false, why: `No ${input.environment} deployment of ${input.repo} has succeeded yet.` };
   }
-  if (live.sha === input.mergeSha) return { live, contains: true, why: '' };
+  const served = { liveSha: live.sha, deploymentId: live.id };
+  if (live.sha === input.mergeSha) return { ...served, contains: true, why: '' };
   const compare = await gh(`/repos/${input.repo}/compare/${input.mergeSha}...${live.sha}`);
   const status = String(compare.status);
-  if (compareContains(status)) return { live, contains: true, why: '' };
+  if (compareContains(status)) return { ...served, contains: true, why: '' };
+  if (await productionMatchesSkippedMerge(input)) return { liveSha: input.mergeSha, deploymentId: null, contains: true, why: '' };
   return {
-    live,
+    ...served,
     contains: false,
     why: `${input.environment} serves ${live.sha.slice(0, 7)}, which does not contain ${input.mergeSha.slice(0, 7)} (${status}).`,
   };
@@ -938,13 +945,13 @@ export async function readProductionDeploy(input: ReadProductionDeployInput): Pr
     throw ApplicationFailure.retryable(`Production does not contain ${mergeSha.slice(0, 7)} yet: ${read.why}`, 'FixNotLive');
   }
   log.info(
-    { activity: 'readProductionDeploy', prUrl: input.prUrl, mergeSha, liveSha: read.live?.sha, contains: read.contains },
+    { activity: 'readProductionDeploy', prUrl: input.prUrl, mergeSha, liveSha: read.liveSha, contains: read.contains },
     'production read for a blockless verify',
   );
   return {
     ...none,
-    liveSha: read.live?.sha ?? null,
-    deploymentId: read.live?.id ?? null,
+    liveSha: read.liveSha,
+    deploymentId: read.deploymentId,
     contains: read.contains,
     why: read.why,
   };
@@ -1040,6 +1047,15 @@ async function vercelSkippedBuild(repo: string, sha: string): Promise<boolean> {
   return nodes.some(
     (n) => n.__typename === 'StatusContext' && n.context === VERCEL_STATUS && n.state === 'SUCCESS' && n.description === BUILD_SKIPPED,
   );
+}
+
+async function productionMatchesSkippedMerge(input: AwaitProductionDeployInput): Promise<boolean> {
+  try {
+    return await vercelSkippedBuild(input.repo, input.mergeSha);
+  } catch (err) {
+    log.warn({ activity: 'readLive', sha: input.mergeSha, err: String(err) }, "Vercel's status could not be read; the deploy wait goes on");
+    return false;
+  }
 }
 
 async function previewWasSkipped(input: AwaitPreviewDeployInput): Promise<boolean> {

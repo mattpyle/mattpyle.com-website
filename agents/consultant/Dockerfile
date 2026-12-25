@@ -36,7 +36,11 @@ COPY --chown=node:node agents/consultant/package.json ./agents/consultant/
 # No install script is needed: the native binaries arrive as platform packages.
 RUN npm ci --workspace @mattpyle/consultant --include-workspace-root=false --ignore-scripts
 
-COPY --chown=node:node agents/consultant/ ./agents/consultant/
+# Only what the worker loads, because a merge that changes a copied file
+# redeploys it. To copy something new, also add it to the watch paths of the
+# Railway service: `tests/tooling/worker-images.test.mjs` holds the list.
+COPY --chown=node:node agents/consultant/tsconfig.json ./agents/consultant/
+COPY --chown=node:node agents/consultant/src/ ./agents/consultant/src/
 
 WORKDIR /app/agents/consultant
 ENTRYPOINT ["dumb-init", "--"]
