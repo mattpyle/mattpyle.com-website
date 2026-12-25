@@ -151,11 +151,21 @@ RUN npm install -g "@anthropic-ai/claude-code@$(node -p "require('/tmp/claude-co
   && claude --version
 USER node
 
-COPY --chown=node:node agents/steward/ ./agents/steward/
+# The worker runs from `src/` alone, and the lint refuses an import that leaves
+# it. The host redeploys on a change to `src/` or to a file it is built with, so a
+# test, a document or a lint setting never restarts the worker.
+COPY --chown=node:node agents/steward/tsconfig.json ./agents/steward/
+COPY --chown=node:node agents/steward/src/ ./agents/steward/src/
+# The recordings that the bundle check below replays, and their workflow IDs.
+COPY --chown=node:node \
+     agents/steward/tests/fixtures/histories/phase1c-build-audit.json \
+     agents/steward/tests/fixtures/histories/stage3-audit-site-fanout.json \
+     agents/steward/tests/fixtures/histories/workflow-ids.json \
+     ./agents/steward/tests/fixtures/histories/
 
 RUN cd agents/steward \
-  && npx tsx scripts/build-workflow-bundles.ts \
-  && npx tsx scripts/check-workflow-bundles.ts
+  && npx tsx src/build-workflow-bundles.ts \
+  && npx tsx src/check-workflow-bundles.ts
 ENV STEWARD_WORKFLOW_BUNDLES=prebuilt
 
 # Chrome is launched with `--no-sandbox` (see `lib/audit-engine.ts`), which is

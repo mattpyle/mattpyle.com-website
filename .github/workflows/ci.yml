@@ -18,11 +18,11 @@ name: CI (tests & typecheck)
 # script plus this table.
 # A fourth output, `steward_tests`, says how the Steward job picks its tests.
 # Each suite then runs only when its output is true.
-# The Vercel preview build follows the `site` column too: `ignoreCommand` in
-# `vercel.json` runs `scripts/vercel-ignore.sh`, which skips a preview when
-# `site` is false and builds in every other case, errors included. JSON has no
-# comments, so the reason lives here: a preview that cannot change the site
-# costs a build and adds nothing to review.
+# The Vercel builds follow the `site` column too: `ignoreCommand` in
+# `vercel.json` runs `scripts/vercel-ignore.sh`, which skips a preview or a
+# production build when `site` is false and builds in every other case, errors
+# included. JSON has no comments, so the reason lives here: a build that cannot
+# change the site costs time and adds nothing.
 #
 #   Changed file                                        steward  site  browser  tooling
 #   Markdown outside src/content/, src/data/,
@@ -94,7 +94,11 @@ name: CI (tests & typecheck)
 #     alone                                              the three tests that read it
 #   agents/steward/Dockerfile                            the real-Chrome test of the blocked
 #                                                        addresses and the start command test
-#   agents/steward/.dockerignore, console.cmd            nothing; the typecheck is the check
+#   the lint settings under agents/steward/,
+#     .env.example, console.cmd                          nothing; the typecheck and the lint
+#                                                        are the check
+#   test files (*.test.ts) under agents/steward/tests/   those files, and the tests that read
+#                                                        test files (TEST_FILE_READERS)
 #   only under agents/steward/src/console/ or
 #     agents/steward/tests/console/, assets included     tests/console/**
 #   any other file under agents/steward/                 tests/**
@@ -111,8 +115,8 @@ name: CI (tests & typecheck)
 # loads on demand and whose assets its tests read by path. Every other change
 # under `agents/steward/` runs the full suite, sharded, except the few files a
 # static rule in `scripts/select-steward-tests.mjs` names: the scorecard
-# archive, the fixtures README, the Dockerfile, `.dockerignore` and
-# `console.cmd`.
+# archive, the fixtures README, the Dockerfile, the lint settings and a test
+# file itself. A push to master runs the full suite whatever the rule says.
 # When a selection is empty the test step is skipped and the job log says so.
 #
 # The split. Each shard divides the selected files by the times that `master` runs

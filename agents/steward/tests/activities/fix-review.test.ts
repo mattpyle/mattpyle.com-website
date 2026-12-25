@@ -14,7 +14,7 @@ import { DEFECT_FINDING, DEFECT_KEY } from '../helpers/finding-fixtures.js';
 
 const SHA = 'a'.repeat(40);
 const MERGE_BASE = 'b'.repeat(40);
-const LOOK = '/app/agents/steward/scripts/review-look.mjs';
+const LOOK = '/app/agents/steward/src/lib/review-look.mjs';
 const PREVIEW = 'https://mattpyle-com-website-abc123-mattpyles-projects.vercel.app';
 const KEY = ['stand', 'in', 'model', 'key', 'value'].join('-');
 const BYPASS = ['stand', 'in', 'bypass', 'secret', 'value'].join('-');

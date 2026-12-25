@@ -137,6 +137,8 @@ test('a URL that is not a PR fails at once rather than polling for a month', asy
 const DEPLOYS = `/repos/${SITE_REPO}/deployments?environment=Production&per_page=10`;
 const status = (id: number) => `/repos/${SITE_REPO}/deployments/${id}/statuses?per_page=1`;
 const input = { repo: SITE_REPO, mergeSha: 'm1', environment: 'Production' };
+const PR_312 = `/repos/${SITE_REPO}/pulls/312`;
+const mergedPr = { state: 'closed', merged: true, merge_commit_sha: 'm1', merged_at: AT };
 
 test('production serving the merge commit itself ends the wait without a compare', async () => {
   const calls = scriptGitHub({ [DEPLOYS]: [{ id: 7, sha: 'm1' }], [status(7)]: [{ state: 'success' }] });
@@ -165,6 +167,33 @@ test('a live commit that predates the merge, or none at all, is a retryable Depl
   assert.match(err.message, /serves old, which does not contain m1 \(behind\)/);
 
   scriptGitHub({ [DEPLOYS]: [] });
+  await rejectsWith(awaitProductionDeploy(input), 'DeployNotLive', false);
+});
+
+const vercelSays = (description: string) => ({
+  data: {
+    repository: {
+      object: { statusCheckRollup: { contexts: { nodes: [{ __typename: 'StatusContext', context: 'Vercel', state: 'SUCCESS', description }] } } },
+    },
+  },
+});
+const mergeAfterTheLiveBuild = {
+  [DEPLOYS]: [{ id: 6, sha: 'old' }],
+  [status(6)]: [{ state: 'success' }],
+  [`/repos/${SITE_REPO}/compare/m1...old`]: { status: 'behind' },
+};
+
+test('a merge that Vercel skipped, because it changes nothing on the site, ends the wait with no deployment', async () => {
+  scriptGitHub({ ...mergeAfterTheLiveBuild, '/graphql': vercelSays('Canceled by Ignored Build Step') });
+  assert.deepEqual(await awaitProductionDeploy(input), { liveSha: 'm1', deploymentId: null });
+
+  scriptGitHub({ ...mergeAfterTheLiveBuild, [PR_312]: mergedPr, '/graphql': vercelSays('Canceled by Ignored Build Step') });
+  const read = await readProductionDeploy({ prUrl: FIX_PR, environment: 'Production', requireLive: true });
+  assert.deepEqual([read.contains, read.liveSha, read.deploymentId], [true, 'm1', null]);
+});
+
+test('any other Vercel status on the merge keeps the wait', async () => {
+  scriptGitHub({ ...mergeAfterTheLiveBuild, '/graphql': vercelSays('Deployment has completed') });
   await rejectsWith(awaitProductionDeploy(input), 'DeployNotLive', false);
 });
 
@@ -204,9 +233,6 @@ test('a 401 during a write is still a permanent AuthError', async () => {
     true,
   );
 });
-
-const PR_312 = `/repos/${SITE_REPO}/pulls/312`;
-const mergedPr = { state: 'closed', merged: true, merge_commit_sha: 'm1', merged_at: AT };
 
 test('a live commit that contains the fix PR merge is contained, with the merge, the live commit and the deployment', async () => {
   const calls = scriptGitHub({

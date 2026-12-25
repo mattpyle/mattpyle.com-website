@@ -10,8 +10,8 @@ import {
   nextShimStep,
   opMissingMessage,
   referenceEntries,
-} from '../../scripts/shim-decision.mjs';
-import type { HolderScan } from '../../scripts/node-modules-holders.mjs';
+} from '../../src/lib/shim-decision.mjs';
+import type { HolderScan } from '../../src/lib/node-modules-holders.mjs';
 
 test('the reinstall exit code is a code no ordinary failure uses', () => {
   assert.equal(REINSTALL_EXIT_CODE, 75);
@@ -116,13 +116,13 @@ test('a failed npm ci still gives the repair when the scan finds nothing or fail
 });
 
 test('the shim loads nothing from node_modules, which a failed npm ci may have emptied', () => {
-  for (const file of ['steward.mjs', 'shim-decision.mjs', 'node-modules-holders.mjs']) {
-    const source = fs.readFileSync(new URL(`../../scripts/${file}`, import.meta.url), 'utf8');
+  for (const file of ['scripts/steward.mjs', 'src/lib/shim-decision.mjs', 'src/lib/npm-cli-command.mjs', 'src/lib/node-modules-holders.mjs']) {
+    const source = fs.readFileSync(new URL(`../../${file}`, import.meta.url), 'utf8');
     const specifiers = [...source.matchAll(/^(?:import|export)\b[^;]*?\bfrom\s+'([^']+)'/gm)].map((m) => m[1]);
     for (const specifier of specifiers) {
-      assert.match(specifier, /^(node:|\.\/.*\.mjs$)/, `${file} imports ${specifier}`);
+      assert.match(specifier, /^(node:|\.\.?\/.*\.mjs$)/, `${file} imports ${specifier}`);
     }
-    if (file === 'steward.mjs') assert.ok(specifiers.includes('./node-modules-holders.mjs'));
+    if (file === 'scripts/steward.mjs') assert.ok(specifiers.includes('../src/lib/node-modules-holders.mjs'));
   }
 });
 

@@ -36,7 +36,10 @@ COPY --chown=node:node agents/consultant/package.json ./agents/consultant/
 # No install script is needed: the native binaries arrive as platform packages.
 RUN npm ci --workspace @mattpyle/consultant --include-workspace-root=false --ignore-scripts
 
-COPY --chown=node:node agents/consultant/ ./agents/consultant/
+# The worker runs from `src/` alone, and the lint refuses an import that leaves
+# it. The host redeploys on a change to `src/` or to a file it is built with.
+COPY --chown=node:node agents/consultant/tsconfig.json ./agents/consultant/
+COPY --chown=node:node agents/consultant/src/ ./agents/consultant/src/
 
 WORKDIR /app/agents/consultant
 ENTRYPOINT ["dumb-init", "--"]

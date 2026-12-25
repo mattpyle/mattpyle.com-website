@@ -2,7 +2,7 @@
 
 Steward reviews drafts, audits sites, publishes the scorecard, and takes each problem it finds on a site through to a checked fix. It is a TypeScript application on Temporal.
 
-A workflow here can stay open for weeks. A merge that changes this folder deploys the hosted worker, and the new code then replays every open run. So a change can pass every test and still break a run that started last month.
+A workflow here can stay open for weeks. A merge that changes what the hosted worker runs deploys it, and the new code then replays every open run. So a change can pass every test and still break a run that started last month.
 
 ## Read first
 

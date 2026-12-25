@@ -8,8 +8,8 @@ import {
   holdersOf,
   nodeModulesRoots,
   type ProcessRow,
-} from '../../scripts/node-modules-holders.mjs';
-import { REINSTALL_EXIT_CODE } from '../../scripts/shim-decision.mjs';
+} from '../../src/lib/node-modules-holders.mjs';
+import { REINSTALL_EXIT_CODE } from '../../src/lib/shim-decision.mjs';
 import { copyShimFiles } from '../helpers/shim-files.js';
 
 const REPO = 'C:\\Users\\m\\repo';

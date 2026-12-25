@@ -1,4 +1,4 @@
-import { checkWorkflowBundles } from '../src/lib/workflow-bundle-files.js';
+import { checkWorkflowBundles } from './lib/workflow-bundle-files.js';
 
 try {
   for (const each of await checkWorkflowBundles(process.argv[2])) {

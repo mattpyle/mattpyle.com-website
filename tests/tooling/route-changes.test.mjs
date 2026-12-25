@@ -112,6 +112,14 @@ test('a page-only change, content or documentation skips the tooling suite and s
 
 const ignoreScript = fileURLToPath(new URL('../../scripts/vercel-ignore.sh', import.meta.url));
 
+/** @param {string} dir */
+function addRoutingScripts(dir) {
+  mkdirSync(join(dir, 'scripts'), { recursive: true });
+  for (const name of ['route-changes.sh', 'vercel-ignore.sh']) {
+    writeFileSync(join(dir, 'scripts', name), readFileSync(fileURLToPath(new URL(`../../scripts/${name}`, import.meta.url))));
+  }
+}
+
 function branchWithMasterMergedIn(branchFile) {
   const { dir, git, commit } = pushRepo();
   git('checkout', '-q', '-b', 'branch');
@@ -120,17 +128,18 @@ function branchWithMasterMergedIn(branchFile) {
   commit('agents/steward/src/lib/a-steward-file.ts', 'a steward change on master');
   git('checkout', '-q', 'branch');
   git('merge', '-q', '--no-edit', 'master');
-  mkdirSync(join(dir, 'scripts'), { recursive: true });
-  for (const name of ['route-changes.sh', 'vercel-ignore.sh']) {
-    writeFileSync(join(dir, 'scripts', name), readFileSync(fileURLToPath(new URL(`../../scripts/${name}`, import.meta.url))));
-  }
+  addRoutingScripts(dir);
   return { dir, base: git('merge-base', 'HEAD', 'master') };
 }
 
-function ignoreExit(dir) {
+/**
+ * @param {string} dir
+ * @param {Record<string, string>} [env]
+ */
+function ignoreExit(dir, env = { VERCEL_ENV: 'preview' }) {
   const bash = findBash();
   try {
-    execFileSync(bash, [ignoreScript], { cwd: dir, env: { ...process.env, VERCEL_ENV: 'preview' }, stdio: 'ignore' });
+    execFileSync(bash, [ignoreScript], { cwd: dir, env: { ...process.env, ...env }, stdio: 'ignore' });
     return 0;
   } catch (err) {
     return err.status;
@@ -151,6 +160,38 @@ test('Vercel builds a preview for a site change on a branch that merged master i
 test('Vercel skips a preview for a Steward-only branch that merged master in', () => {
   const { dir } = branchWithMasterMergedIn('agents/steward/src/lib/another-steward-file.ts');
   assert.equal(ignoreExit(dir), 0);
+});
+
+const production = (previous) => ({ VERCEL_ENV: 'production', VERCEL_GIT_PREVIOUS_SHA: previous });
+
+function deployedRepo() {
+  const repo = pushRepo();
+  addRoutingScripts(repo.dir);
+  repo.commit('src/pages/a-page.astro', 'deployed');
+  return { ...repo, deployed: repo.git('rev-parse', 'HEAD') };
+}
+
+test('Vercel skips production for merges that change nothing on the site since its last deployment', () => {
+  const { dir, commit, deployed } = deployedRepo();
+  commit('agents/steward/src/lib/a.ts', 'steward');
+  commit('README.md', 'words');
+  assert.equal(ignoreExit(dir, production(deployed)), 0);
+});
+
+test('Vercel builds production for a site change since its last deployment, also when a later merge does not touch the site', () => {
+  const { dir, commit, deployed } = deployedRepo();
+  commit('src/pages/another-page.astro', 'its build failed');
+  commit('agents/steward/src/lib/a.ts', 'steward');
+  assert.equal(ignoreExit(dir, production(deployed)), 1);
+});
+
+test('Vercel builds production on a redeploy of the same commit, with no earlier deployment, and with one it cannot fetch', () => {
+  const { dir, git, commit, deployed } = deployedRepo();
+  commit('agents/steward/src/lib/a.ts', 'steward');
+  assert.equal(ignoreExit(dir, production(deployed)), 0, 'the same change skips when there is a deployment to compare with');
+  assert.equal(ignoreExit(dir, production(git('rev-parse', 'HEAD'))), 1);
+  assert.equal(ignoreExit(dir, production('')), 1);
+  assert.equal(ignoreExit(dir, production('1'.repeat(40))), 1);
 });
 
 test('the comment rule and its config run the Steward and consultant lints', () => {

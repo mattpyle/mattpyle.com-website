@@ -14,7 +14,7 @@ import {
   reviewInput,
   supersededReason,
 } from '../../src/lib/fix-review.js';
-import { BYPASS_HEADER, PROJECT_PREVIEW_HOST, originFetch, parseArgs, sendsBypass } from '../../scripts/review-look.mjs';
+import { BYPASS_HEADER, PROJECT_PREVIEW_HOST, originFetch, parseArgs, sendsBypass } from '../../src/lib/review-look.mjs';
 
 const SRC = fileURLToPath(new URL('../../src/', import.meta.url));
 const SHA = 'a'.repeat(40);

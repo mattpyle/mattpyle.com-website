@@ -15,9 +15,19 @@ const FULL_EXACT = new Set([
   'scripts/select-steward-tests.mjs',
 ]);
 
-export const UNREAD_FOLDERS = [`${STEWARD}/reviews/_scorecard/`];
+export const UNREAD_FOLDERS = [`${STEWARD}/reviews/_scorecard/`, `${STEWARD}/lint/`];
 
-export const UNTESTED_FILES = [`${STEWARD}/.dockerignore`, `${STEWARD}/console.cmd`];
+export const UNTESTED_FILES = [
+  '.env.example',
+  'console.cmd',
+  'eslint.config.mjs',
+  'eslint-suppressions.json',
+  'stylelint.config.mjs',
+  'stylelint-suppressions.json',
+].map((name) => `${STEWARD}/${name}`);
+
+const TEST_FILE = /^tests\/.+\.test\.ts$/;
+export const TEST_FILE_READERS = ['tests/lib/test-budget.test.ts', 'tests/workflows/bounded-workers.test.ts', 'tests/workflows/fixture-table.test.ts'];
 
 export const DOCKERFILE = `${STEWARD}/Dockerfile`;
 export const CHROME = 'tests/lib/agent-audit-deep-chrome.test.ts';
@@ -42,17 +52,20 @@ export const RULE_COPY_READERS = {
 };
 
 const posix = (p) => p.split(path.sep).join('/');
+const REPO = path.resolve(import.meta.dirname, '..');
 
 /**
  * @param {object} input
  * @param {string[]} input.changed
  * @param {string} [input.event]
+ * @param {(file: string) => boolean} [input.exists]
  * @returns {{ mode: 'all' | 'list' | 'none', files: string[], reasons: string[] }}
  */
 export function selectTests(input) {
   const all = (reason) => ({ mode: 'all', files: [], reasons: [reason] });
   if ((input.event ?? 'pull_request') !== 'pull_request') return all(`the event is ${input.event}, not a pull request`);
 
+  const exists = input.exists ?? ((file) => fs.existsSync(path.join(REPO, file)));
   const paths = input.changed.map((p) => posix(p.trim())).filter(Boolean);
   const files = new Set();
   const reasons = [];
@@ -84,6 +97,11 @@ export function selectTests(input) {
     }
     const inner = p.slice(STEWARD.length + 1);
     if (path.posix.basename(p) === 'CLAUDE.md') continue;
+    if (TEST_FILE.test(inner)) {
+      if (exists(p)) add(inner, `${inner} changed`);
+      for (const test of TEST_FILE_READERS) add(test, `${test} reads the test files (changed: ${p})`);
+      continue;
+    }
     if (inner.endsWith('.md') && !inner.startsWith('src/') && !inner.startsWith('tests/fixtures/')) continue;
     return all(`${p} is a Steward file`);
   }

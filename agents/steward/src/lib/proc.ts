@@ -3,7 +3,7 @@ import { execFile, spawn, type ChildProcess } from 'node:child_process';
 import { promisify } from 'node:util';
 import { REPO_ROOT, STEWARD_DIR } from '../config.js';
 import { log } from './logger.js';
-import { valeBinaryPath } from '../../scripts/vale-pin.mjs';
+import { valeBinaryPath } from './vale-pin.mjs';
 
 const execFileAsync = promisify(execFile);
 

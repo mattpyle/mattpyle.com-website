@@ -1,4 +1,4 @@
-import { writeWorkflowBundles } from '../src/lib/workflow-bundle-files.js';
+import { writeWorkflowBundles } from './lib/workflow-bundle-files.js';
 
 const written = await writeWorkflowBundles(process.argv[2]);
 for (const bundle of written) {

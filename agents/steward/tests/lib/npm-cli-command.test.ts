@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { npmCliCommand } from '../../scripts/npm-cli-command.mjs';
+import { npmCliCommand } from '../../src/lib/npm-cli-command.mjs';
 
 const STEWARD = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const WINDOWS_NODE = 'C:\\Program Files\\nodejs\\node.exe';
@@ -50,5 +50,5 @@ test('no other Steward source names the npm CLI scripts', () => {
     .filter((file) => /\.(ts|mts|mjs|js)$/.test(file))
     .filter((file) => /np[mx]-cli\.js|-cli\.js`/.test(fs.readFileSync(path.join(STEWARD, file), 'utf8')))
     .map((file) => file.split(path.sep).join('/'));
-  assert.deepEqual(hits, ['scripts/npm-cli-command.mjs']);
+  assert.deepEqual(hits, ['src/lib/npm-cli-command.mjs']);
 });

@@ -7,7 +7,7 @@ import path from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { VALE_BIN_DIR, VALE_VERSION, valeBinaryPath } from './vale-pin.mjs';
+import { VALE_BIN_DIR, VALE_VERSION, valeBinaryPath } from '../src/lib/vale-pin.mjs';
 
 const execFileAsync = promisify(execFile);
 

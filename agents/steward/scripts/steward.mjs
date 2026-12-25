@@ -10,9 +10,9 @@ import {
   guardedInstall,
   launchPlan,
   nextShimStep,
-} from './shim-decision.mjs';
-import { scanNodeModulesHolders } from './node-modules-holders.mjs';
-import { npmCliCommand } from './npm-cli-command.mjs';
+} from '../src/lib/shim-decision.mjs';
+import { scanNodeModulesHolders } from '../src/lib/node-modules-holders.mjs';
+import { npmCliCommand } from '../src/lib/npm-cli-command.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const packageRoot = path.resolve(here, '..');

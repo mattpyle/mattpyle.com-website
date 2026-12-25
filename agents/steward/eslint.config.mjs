@@ -44,6 +44,22 @@ export default [
     },
   },
   {
+    files: ['src/**/*.{ts,mts,mjs}'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              regex: String.raw`^(\.\.?/)+(scripts|tests|lint|briefs|vale)/`,
+              message: 'The worker image holds only src/. Move the file into src/, or a worker that loads it breaks when it is deployed.',
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
     files: ['src/**/*.{ts,js}'],
     plugins: { history: historyCommentsPlugin },
     rules: { 'history/no-history-comments': 'error' },
