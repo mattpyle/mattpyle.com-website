@@ -129,7 +129,7 @@ function branchWithMasterMergedIn(branchFile) {
   git('checkout', '-q', 'branch');
   git('merge', '-q', '--no-edit', 'master');
   addRoutingScripts(dir);
-  return { dir, base: git('merge-base', 'HEAD', 'master') };
+  return { dir };
 }
 
 /**
@@ -145,12 +145,6 @@ function ignoreExit(dir, env = { VERCEL_ENV: 'preview' }) {
     return err.status;
   }
 }
-
-test('a branch that merged master in is diffed from the merge base when the caller asks', () => {
-  const { dir, base } = branchWithMasterMergedIn('src/pages/a-page.astro');
-  assert.equal(routeIn(dir, ['pull_request', base]).site, 'false');
-  assert.equal(routeIn(dir, ['pull_request', base, 'base']).site, 'true');
-});
 
 test('Vercel builds a preview for a site change on a branch that merged master in', () => {
   const { dir } = branchWithMasterMergedIn('src/pages/a-page.astro');
@@ -176,6 +170,16 @@ test('Vercel skips production for merges that change nothing on the site since i
   commit('agents/steward/src/lib/a.ts', 'steward');
   commit('README.md', 'words');
   assert.equal(ignoreExit(dir, production(deployed)), 0);
+});
+
+test('Vercel skips a change to tests, CI, the lint rules or a Steward script, which run the site suite in CI and never reach the build', () => {
+  const files = ['tests/a11y/a.spec.ts', '.github/workflows/ci.yml', 'lint/a-rule.mjs', 'agents/steward/scripts/shard-tests.mjs'];
+  for (const file of files) assert.equal(route(file).site, 'true', file);
+  const { dir, commit, deployed } = deployedRepo();
+  for (const file of files) commit(file, 'not built');
+  assert.equal(ignoreExit(dir, production(deployed)), 0);
+  commit('scripts/generate-page-paths.mjs', 'the build runs it');
+  assert.equal(ignoreExit(dir, production(deployed)), 1);
 });
 
 test('Vercel builds production for a site change since its last deployment, also when a later merge does not touch the site', () => {

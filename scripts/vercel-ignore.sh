@@ -4,9 +4,9 @@
 # A build skips when the changes since its base cannot reach the built site. For
 # a preview, the base is the branch's merge base with `master`. For production,
 # it is the last commit that Vercel deployed. The rule is
-# `scripts/route-changes.sh`, called here as a pull request would call it; this
-# wrapper owns only what Vercel needs around it: a shallow clone to deepen, a base
-# commit with no event to name it, and an exit code in place of the `site` line.
+# `scripts/route-changes.sh`, given the changed files; this wrapper owns only what
+# Vercel needs around it: a shallow clone to deepen, a base commit with no event
+# to name it, the folders only CI reads, and an exit code in place of the `site` line.
 #
 # Every path that is not a clear "skip" exits 1: a missing `origin`, a failed
 # fetch, a failed diff, a production build with no earlier one to compare with.
@@ -43,9 +43,12 @@ else
   base=$(git merge-base HEAD refs/remotes/origin/master) || exit 1
 fi
 
+git cat-file -e "$base^{commit}" 2> /dev/null || git fetch --no-tags --depth=1 origin "$base" || exit 1
+# CI runs the site's tests for a change to the folders left out here. The build
+# reads none of them.
+changed=$(git diff --name-only --no-renames "$base" HEAD -- . ':!tests' ':!.github' ':!lint' ':!agents/steward/scripts') || exit 1
+
 out=$(mktemp) || exit 1
-# `base`: diff from the merge base, even when HEAD is a merge commit. Here a merge
-# commit is the branch with master merged in, and its first parent is the branch.
-GITHUB_OUTPUT="$out" bash scripts/route-changes.sh pull_request "$base" base || exit 1
+GITHUB_OUTPUT="$out" bash scripts/route-changes.sh files <<< "$changed" || exit 1
 grep -qx 'site=false' "$out" && exit 0
 exit 1
