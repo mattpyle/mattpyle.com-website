@@ -132,8 +132,8 @@ name: CI (tests & typecheck)
 # which throws for a test the list does not name, and in a test process
 # `SITE_DIR` defaults to an empty directory, so a reader left off the list
 # fails where it is written.
-# Run the same selection locally: the header of the script and "The test suite" in
-# `agents/steward/CLAUDE.md`.
+# Run the same selection locally:
+# `git diff --name-only origin/master | node scripts/select-steward-tests.mjs`.
 #
 # The routing job only writes `steward_tests=select` and
 # the changed files, so it installs nothing and a docs-only pull request pays

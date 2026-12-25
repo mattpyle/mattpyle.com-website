@@ -15,6 +15,17 @@ test('markdown the site serves or builds from is a site change', () => {
   }
 });
 
+test('an instruction file runs no suite, wherever it sits', () => {
+  for (const file of ['CLAUDE.md', 'agents/steward/CLAUDE.md', 'agents/steward/src/workflows/CLAUDE.md', 'agents/steward/tests/CLAUDE.md']) {
+    const out = route(file);
+    for (const suite of ['site', 'steward', 'tooling', 'browser', 'consultant', 'benchmark']) assert.equal(out[suite], 'false', `${file}: ${suite}`);
+  }
+});
+
+test('an instruction file beside a source change does not hide the source', () => {
+  assert.equal(route('agents/steward/src/workflows/CLAUDE.md', 'agents/steward/src/workflows/finding.ts').steward, 'true');
+});
+
 test('markdown that documents the repository builds no preview', () => {
   for (const file of ['README.md', 'CLAUDE.md', 'agents/steward/README.md', 'agents/consultant/README.md']) {
     assert.equal(route(file).site, 'false', file);
