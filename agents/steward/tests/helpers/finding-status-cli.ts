@@ -6,7 +6,7 @@ import { promisify } from 'node:util';
 import type { TestWorkflowEnvironment } from '@temporalio/testing';
 import { Client } from '@temporalio/client';
 import { Worker } from '@temporalio/worker';
-import { bounded, createTestEnv } from './test-env.js';
+import { bounded, createLocalEnv } from './test-env.js';
 import { thisFileLaunchesProcesses } from './spare-server.js';
 import type { StubInput } from './finding-status-stub.js';
 
@@ -24,7 +24,7 @@ let client: Client;
 
 export function useServer(): void {
   beforeEach(async () => {
-    env = await createTestEnv();
+    env = await createLocalEnv();
     client = new Client({ connection: env.connection, namespace: env.namespace });
   }, { timeout: 120_000 });
 

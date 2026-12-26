@@ -1,9 +1,9 @@
-import { test, beforeEach, afterEach } from 'node:test';
+import { test, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import type { TestWorkflowEnvironment } from '@temporalio/testing';
 import { Client, type WorkflowHandle } from '@temporalio/client';
 import { ApplicationFailure, ApplicationFailureCategory } from '@temporalio/common';
-import { bounded, createTestEnv } from '../helpers/test-env.js';
+import { bounded, skipResult, useTestEnv } from '../helpers/test-env.js';
 import { createFindingsWorkers } from '../helpers/findings-workers.js';
 import { workflowBundle } from '../helpers/workflow-bundle.js';
 import { installFakeGitHub, type FakeGitHub } from '../helpers/fake-github.js';
@@ -27,17 +27,16 @@ let client: Client;
 let github: FakeGitHub | undefined;
 let openRuns: WorkflowHandle[] = [];
 
-beforeEach(async () => {
-  env = await createTestEnv();
-  client = new Client({ connection: env.connection, namespace: env.namespace });
-}, { timeout: 120_000 });
+useTestEnv((started) => {
+  env = started;
+  client = env.client;
+});
 
 afterEach(async () => {
   github?.restore();
   github = undefined;
   await Promise.all(openRuns.map((handle) => handle.terminate('test over').catch(() => undefined)));
   openRuns = [];
-  await env?.teardown();
 });
 
 const CONFIG = [
@@ -383,11 +382,11 @@ test('a run with no pending watch is read again after a wait, and named by its s
   });
   const result = await worker.runUntil(
     bounded(
-      env.client.workflow.execute(recheckFindingsWorkflow, {
+      skipResult(env, env.client.workflow.start(recheckFindingsWorkflow, {
         workflowId: `recheck/${SITE}/test`,
         taskQueue: QUEUE,
         args: [{ repo: REPO, site: SITE }],
-      }),
+      })),
     ),
   );
 
@@ -519,12 +518,12 @@ test('a first read that GitHub fails for an hour is waited out, and the schedule
   });
   const result = await worker.runUntil(
     bounded(
-      env.client.workflow.execute(recheckFindingsWorkflow, {
+      skipResult(env, env.client.workflow.start(recheckFindingsWorkflow, {
         workflowId: `recheck/${SITE}/outage`,
         taskQueue: QUEUE,
         args: [{ repo: REPO, site: SITE }],
         workflowExecutionTimeout: SCHEDULED_TIMEOUT,
-      }),
+      })),
     ),
   );
 

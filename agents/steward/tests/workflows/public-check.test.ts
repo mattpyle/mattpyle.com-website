@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, test } from 'node:test';
+import { afterEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { WorkflowFailedError } from '@temporalio/client';
 import { ApplicationFailure } from '@temporalio/common';
@@ -17,7 +17,7 @@ import {
   type SiteScript,
   type StubSite,
 } from '../helpers/public-check-site.js';
-import { bounded, createTestEnv } from '../helpers/test-env.js';
+import { bounded, skipResult, useTestEnv } from '../helpers/test-env.js';
 import { workflowBundle } from '../helpers/workflow-bundle.js';
 
 const QUEUE = 'steward-findings';
@@ -25,14 +25,13 @@ const QUEUE = 'steward-findings';
 let env: TestWorkflowEnvironment;
 let site: StubSite | undefined;
 
-beforeEach(async () => {
-  env = await createTestEnv();
-}, { timeout: 120_000 });
+useTestEnv((started) => {
+  env = started;
+});
 
 afterEach(async () => {
   await site?.close();
   site = undefined;
-  await env?.teardown();
 });
 
 async function check(script: SiteScript): Promise<{ result?: PublicCheckResult; failure?: ApplicationFailure; stub: StubSite }> {
@@ -47,12 +46,12 @@ async function check(script: SiteScript): Promise<{ result?: PublicCheckResult; 
   try {
     const result = await worker.runUntil(
       bounded(
-        env.client.workflow.execute(publicCheckWorkflow, {
+        skipResult(env, env.client.workflow.start(publicCheckWorkflow, {
           taskQueue: QUEUE,
           workflowId: 'public-check',
           args: [{ origin: stub.origin }],
           workflowExecutionTimeout: '1 hour',
-        }),
+        })),
       ),
     );
     return { result, stub };

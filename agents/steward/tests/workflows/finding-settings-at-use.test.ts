@@ -1,11 +1,11 @@
-import { test, beforeEach, afterEach } from 'node:test';
+import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { TestWorkflowEnvironment } from '@temporalio/testing';
 import { Client, type WorkflowHandle } from '@temporalio/client';
 import { Worker } from '@temporalio/worker';
 import { ApplicationFailure } from '@temporalio/activity';
 import { ApplicationFailureCategory } from '@temporalio/common';
-import { bounded, createTestEnv } from '../helpers/test-env.js';
+import { bounded, skipResult, useTestEnv } from '../helpers/test-env.js';
 import { fixChildActivities } from '../helpers/fix-child.js';
 import { QUEUE_FIX } from '../../src/config.js';
 import { workflowBundle } from '../helpers/workflow-bundle.js';
@@ -34,14 +34,11 @@ const PR = `https://github.com/${SITE_REPO}/pull/401`;
 let env: TestWorkflowEnvironment;
 let client: Client;
 
-beforeEach(async () => {
-  env = await createTestEnv();
-  client = new Client({ connection: env.connection, namespace: env.namespace });
-}, { timeout: 120_000 });
-
-afterEach(async () => {
-  await env?.teardown();
+useTestEnv((started) => {
+  env = started;
+  client = env.client;
 });
+
 
 type Handle = WorkflowHandle<typeof findingWorkflow>;
 
@@ -146,10 +143,6 @@ async function run<T>(scene: Scene, body: (m: ReturnType<typeof mocks>, start: (
   return { ...m, out };
 }
 
-function skipResult(handle: { workflowId: string }) {
-  return env.client.workflow.getHandle<typeof findingWorkflow>(handle.workflowId).result();
-}
-
 async function markers(handle: Handle): Promise<string[]> {
   const history = await handle.fetchHistory();
   return (history.events ?? [])
@@ -236,7 +229,7 @@ test('a parked run with no issue ends closed when its file is resolved or reject
     );
     assert.equal(parked.waitsForPerson, true, 'a direction waits for a person');
     scene.now = settings({ autoFix: true, status: 'resolved', refusal: 'its status is resolved, not approved' });
-    return (await skipResult(handle)) as FindingWorkflowResult;
+    return (await skipResult(env, handle)) as FindingWorkflowResult;
   });
   assert.equal(out.outcome, 'closed');
   assert.equal(out.note, 'Closed while it waited for a fix: the finding file says resolved.');
@@ -277,7 +270,7 @@ test('a run whose child PR a person closed ends closed when its file is decided 
     await until(handle, (s) => s.step === 'waiting-fix' && s.fixAttempts === 1 && s.fixClosedUnmerged === true, 'waiting-fix after the close');
     assert.equal(m.count('readFindingSettings'), 2);
     scene.now = settings({ autoFix: true, status: 'resolved', refusal: 'its status is resolved, not approved' });
-    return (await skipResult(handle)) as FindingWorkflowResult;
+    return (await skipResult(env, handle)) as FindingWorkflowResult;
   });
   assert.equal(out.outcome, 'closed');
   assert.equal(out.note, 'Closed while it waited for a fix: the finding file says resolved.', 'no issue to name');
@@ -405,7 +398,7 @@ test('a site that stops at the verdict ends a resolved-input run there, and its 
     const handle = await start('stops');
     await handle.signal(verdictSignal, APPROVE);
     await handle.signal(fixSignal, FIX);
-    return (await skipResult(handle)) as FindingWorkflowResult;
+    return (await skipResult(env, handle)) as FindingWorkflowResult;
   });
   assert.equal(out.outcome, undefined, 'the result has the shape a verdict-only run always had');
   assert.equal(out.verdict.status, 'approved');
@@ -416,7 +409,7 @@ test('a rejected verdict reads no settings and records no marker', async () => {
   const { called, out } = await run({ now: settings({ autoFix: true }) }, async (_m, start) => {
     const handle = await start('rejected');
     await handle.signal(verdictSignal, REJECT);
-    const result = (await skipResult(handle)) as FindingWorkflowResult;
+    const result = (await skipResult(env, handle)) as FindingWorkflowResult;
     return { result, seen: await markers(handle) };
   });
   assert.equal(out.result.outcome, 'rejected');
@@ -451,7 +444,7 @@ test('an input with no stop point is accepted: approved goes on by the settings,
 
     const rejected = await start('identity-rejected', identityOnly());
     await rejected.signal(verdictSignal, REJECT);
-    return { recorded, state, result: (await skipResult(rejected)) as FindingWorkflowResult };
+    return { recorded, state, result: (await skipResult(env, rejected)) as FindingWorkflowResult };
   });
   assert.equal(out.recorded.stopAfter, 'resolved', 'the Update answers before the read, with the start-time value');
   assert.equal(out.state.stopAfter, 'resolved');

@@ -11,7 +11,7 @@ import type { FixWorkResult } from '../../src/activities/fix-attempt.js';
 import type { HoldFixPrInput, SettleReviewInput, WriteFixPrCommentInput } from '../../src/activities/findings.js';
 import { FIX_REVIEW_LIMIT, FIX_REVIEW_OPTIONS, FIX_REVIEW_WORKFLOW_OPTIONS } from '../../src/lib/fix-review.js';
 import { FIX_REVIEW_SEQUENTIAL_PATCH, findingStateQuery, findingWorkflow, retestUpdate, verdictSignal, type FindingState } from '../../src/workflows/finding.js';
-import { bounded, createLocalEnv, createTestEnv } from '../helpers/test-env.js';
+import { bounded, createLocalEnv, createTestEnv, skipResult } from '../helpers/test-env.js';
 import { quietRun } from '../helpers/run-events.js';
 import { workflowBundle } from '../helpers/workflow-bundle.js';
 import { settings, skipVerdictMeasure } from '../helpers/verdict-measure.js';
@@ -484,13 +484,13 @@ test('a run cancelled during the review of a failed check leaves the draft', asy
 test('a cancelled run ends within minutes when GitHub keeps failing', async () => {
   await env.teardown();
   env = await createTestEnv();
-  client = new Client({ connection: env.connection, namespace: env.namespace });
+  client = env.client;
   let tookMs = 0;
   await run({ review: true, hangFirstReview: true, settle: 'down', merges: ['hold'] }, async (handle, l) => {
     await until('the review', () => l.reviews.length === 1);
     const from = await env.currentTimeMs();
     await handle.cancel();
-    await assert.rejects(env.client.workflow.getHandle(handle.workflowId).result());
+    await assert.rejects(skipResult(env, handle));
     tookMs = Number((await events(handle)).at(-1)!.eventTime!.seconds) * 1000 - from;
     assert.equal((await handle.describe()).status.name, 'CANCELLED');
   });

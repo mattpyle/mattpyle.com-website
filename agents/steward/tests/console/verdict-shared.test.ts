@@ -8,7 +8,7 @@ import type { TestWorkflowEnvironment } from '@temporalio/testing';
 import { Client } from '@temporalio/client';
 import { Worker } from '@temporalio/worker';
 import { thisFileLaunchesProcesses } from '../helpers/spare-server.js';
-import { bounded, createTestEnv } from '../helpers/test-env.js';
+import { bounded, createLocalEnv } from '../helpers/test-env.js';
 import { consoleRequest } from '../helpers/console-request.js';
 import { CONSOLE_RESTART_STUBS } from '../helpers/console-options.js';
 import { startConsoleServer } from '../../src/console/server.js';
@@ -43,7 +43,7 @@ let env: TestWorkflowEnvironment;
 let client: Client;
 
 beforeEach(async () => {
-  env = await createTestEnv();
+  env = await createLocalEnv();
   client = new Client({ connection: env.connection, namespace: env.namespace });
 }, { timeout: 120_000 });
 

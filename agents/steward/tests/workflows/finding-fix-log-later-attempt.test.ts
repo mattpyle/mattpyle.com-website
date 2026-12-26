@@ -1,8 +1,8 @@
-import { test, beforeEach, afterEach } from 'node:test';
+import { test, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import type { TestWorkflowEnvironment } from '@temporalio/testing';
 import { Client, type WorkflowHandle } from '@temporalio/client';
-import { bounded, createTestEnv } from '../helpers/test-env.js';
+import { bounded, skipResult, useTestEnv } from '../helpers/test-env.js';
 import { createFindingsWorkers } from '../helpers/findings-workers.js';
 import { workflowBundle } from '../helpers/workflow-bundle.js';
 import { skipVerdictMeasure } from '../helpers/verdict-measure.js';
@@ -18,7 +18,6 @@ import {
   verdictSignal,
   type FindingState,
   type FindingWorkflowInput,
-  type FindingWorkflowResult,
 } from '../../src/workflows/finding.js';
 import { readFinding, readFixPr, type FixPrOutcome, type WriteFindingVerificationInput } from '../../src/activities/findings.js';
 import { PR_HEAD_SETTLE, commitFixLogEntry, draftFixLogEntry } from '../../src/activities/fix-log.js';
@@ -45,15 +44,14 @@ let env: TestWorkflowEnvironment;
 let client: Client;
 let github: FakeGitHub | undefined;
 
-beforeEach(async () => {
-  env = await createTestEnv();
-  client = new Client({ connection: env.connection, namespace: env.namespace });
-}, { timeout: 120_000 });
+useTestEnv((started) => {
+  env = started;
+  client = env.client;
+});
 
 afterEach(async () => {
   github?.restore();
   github = undefined;
-  await env?.teardown();
 });
 
 function draftEntry(): string {
@@ -153,10 +151,6 @@ async function run<T>(acts: Record<string, unknown>, body: (handle: WorkflowHand
   );
 }
 
-function skipResult(handle: { workflowId: string }): Promise<FindingWorkflowResult> {
-  return env.client.workflow.getHandle<typeof findingWorkflow>(handle.workflowId).result() as Promise<FindingWorkflowResult>;
-}
-
 const state = async (handle: WorkflowHandle<typeof findingWorkflow>) => (await handle.query(findingStateQuery)) as FindingState;
 
 async function until(handle: WorkflowHandle<typeof findingWorkflow>, what: string, done: (s: FindingState) => boolean): Promise<FindingState> {
@@ -220,7 +214,7 @@ test('a later attempt lists its own PR in the entry, through the update kind, wi
   await run(acts, async (handle) => {
     await until(handle, 'the park after the reopened verify', (st) => st.step === 'parked');
     await handle.executeUpdate(requestFixUpdate, { args: [{ source: 'cli', at: '2026-11-28T18:00:00Z' }] });
-    const result = await skipResult(handle);
+    const result = await skipResult(env, handle);
     assert.equal(result.outcome, 'resolved');
     assert.match((await state(handle)).fixLogEntry ?? '', /^src\/content\/fixes\/mp-950\.md written as /);
   });

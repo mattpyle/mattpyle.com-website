@@ -1,10 +1,10 @@
-import { test, beforeEach, afterEach } from 'node:test';
+import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import proto from '@temporalio/proto';
 import type { TestWorkflowEnvironment } from '@temporalio/testing';
 import { Client, type WorkflowHandle } from '@temporalio/client';
 import { ApplicationFailure, Context } from '@temporalio/activity';
-import { bounded, createTestEnv } from '../helpers/test-env.js';
+import { bounded, useTestEnv } from '../helpers/test-env.js';
 import { createFindingsWorkers } from '../helpers/findings-workers.js';
 import { workflowBundle } from '../helpers/workflow-bundle.js';
 import {
@@ -31,14 +31,11 @@ const ROW = (pass: boolean): VerificationRow => ({ n: 1, url: CHECK.url, kind: '
 let env: TestWorkflowEnvironment;
 let client: Client;
 
-beforeEach(async () => {
-  env = await createTestEnv();
-  client = new Client({ connection: env.connection, namespace: env.namespace });
-}, { timeout: 120_000 });
-
-afterEach(async () => {
-  await env?.teardown();
+useTestEnv((started) => {
+  env = started;
+  client = env.client;
 });
+
 
 interface Scene {
   checks?: VerifyCheck[];

@@ -1,11 +1,11 @@
-import { test, beforeEach, afterEach } from 'node:test';
+import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { TestWorkflowEnvironment } from '@temporalio/testing';
 import { Client, WorkflowUpdateFailedError, WorkflowUpdateStage, type WorkflowHandle } from '@temporalio/client';
 import { Worker } from '@temporalio/worker';
 import { ApplicationFailure, Context } from '@temporalio/activity';
 import { ApplicationFailureCategory } from '@temporalio/common';
-import { bounded, createTestEnv, untilBetweenAttempts } from '../helpers/test-env.js';
+import { bounded, skipResult, untilBetweenAttempts, useTestEnv } from '../helpers/test-env.js';
 import { workflowBundle } from '../helpers/workflow-bundle.js';
 import { FIX_LOG_ENTRY_PRESENT, STOPS_AT_VERDICT, settings } from '../helpers/verdict-measure.js';
 import {
@@ -37,14 +37,11 @@ const FIX = { source: 'cli' as const, at: '2026-11-25T18:31:00Z' };
 let env: TestWorkflowEnvironment;
 let client: Client;
 
-beforeEach(async () => {
-  env = await createTestEnv();
-  client = new Client({ connection: env.connection, namespace: env.namespace });
-}, { timeout: 120_000 });
-
-afterEach(async () => {
-  await env?.teardown();
+useTestEnv((started) => {
+  env = started;
+  client = env.client;
 });
+
 
 type Handle = WorkflowHandle<typeof findingWorkflow>;
 
@@ -94,10 +91,6 @@ async function waitFor(check: () => boolean, what: string): Promise<void> {
   }
 }
 
-function skipResult(handle: { workflowId: string }) {
-  return env.client.workflow.getHandle<typeof findingWorkflow>(handle.workflowId).result();
-}
-
 async function refusal(promise: Promise<unknown>): Promise<string> {
   try {
     await promise;
@@ -140,7 +133,7 @@ test('a verdict write refused for good parks at verdict, held and unwritten; req
     const status = (await handle.describe()).status.name;
     const fix = await refusal(handle.executeUpdate(requestFixUpdate, { args: [FIX] }));
     const resumed = await handle.executeUpdate(resumeUpdate, { args: [RESUME] });
-    const result = await skipResult(handle);
+    const result = await skipResult(env, handle);
     return { answered, parked, status, fix, resumed, result, history: await handle.fetchHistory() };
   });
   assert.match(out.answered, /The verdict was not written: GitHub refused the credential/);
@@ -166,7 +159,7 @@ test('a rejection at a park at verdict replaces the held approval, is written, a
     await refusal(update.result());
     await until(handle, (s) => s.step === 'parked', 'the park');
     const answer = await handle.executeUpdate(verdictUpdate, { args: [REJECT] });
-    return { answer, result: await skipResult(handle) };
+    return { answer, result: await skipResult(env, handle) };
   });
   assert.equal(out.answer.first, true);
   assert.equal(out.answer.verdict.status, 'rejected');
@@ -184,7 +177,7 @@ test('a new approval at a park at verdict replaces the held one and is written w
     await refusal(update.result());
     await until(handle, (s) => s.step === 'parked', 'the park');
     const answer = await handle.executeUpdate(verdictUpdate, { args: [APPROVE_AGAIN] });
-    return { answer, result: await skipResult(handle) };
+    return { answer, result: await skipResult(env, handle) };
   });
   assert.equal(out.answer.first, true);
   assert.equal(out.answer.verdict.reason, APPROVE_AGAIN.reason);
@@ -204,7 +197,7 @@ test('a verdict write that meets a file decided elsewhere ends the run closed, w
       const handle = await start('verdict-moved');
       const update = await handle.startUpdate(verdictUpdate, { args: [APPROVE], waitForStage: WorkflowUpdateStage.ACCEPTED });
       const answered = await refusal(update.result());
-      const result = await skipResult(handle);
+      const result = await skipResult(env, handle);
       return { answered, result, last: await handle.query(findingStateQuery) };
     },
   );
@@ -234,7 +227,7 @@ test('a settings read refused for good at the gate parks at settings, refuses a 
       const reject = await refusal(handle.executeUpdate(verdictUpdate, { args: [REJECT] }));
       const fix = await refusal(handle.executeUpdate(requestFixUpdate, { args: [FIX] }));
       const resumed = await handle.executeUpdate(resumeUpdate, { args: [RESUME] });
-      return { answer, parked, reject, fix, resumed, result: await skipResult(handle) };
+      return { answer, parked, reject, fix, resumed, result: await skipResult(env, handle) };
     },
   );
   assert.equal(out.answer.commitSha, 'c-2');
@@ -271,7 +264,7 @@ test("a park's reason ends in one full stop when the activity's message brings i
       await handle.executeUpdate(resumeUpdate, { args: [RESUME] });
       const atSettings = await until(handle, (s) => s.parked?.stage === 'settings', 'the park at settings');
       await handle.executeUpdate(resumeUpdate, { args: [RESUME] });
-      await skipResult(handle);
+      await skipResult(env, handle);
       return { verdict: verdict.parked?.reason, settings: atSettings.parked?.reason };
     },
   );
@@ -342,7 +335,7 @@ test('a durable call that ends on its bound is issued again, and the run does no
     async () => {
       const handle = await start('bound');
       const update = await handle.startUpdate(verdictUpdate, { args: [APPROVE], waitForStage: WorkflowUpdateStage.ACCEPTED });
-      const result = await skipResult(handle);
+      const result = await skipResult(env, handle);
       return { answer: await update.result(), result, history: await handle.fetchHistory() };
     },
   );

@@ -1,8 +1,8 @@
-import { test, before, after } from 'node:test';
+import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import type { TestWorkflowEnvironment } from '@temporalio/testing';
-import { bounded, createTestEnv } from '../helpers/test-env.js';
+import { bounded, skipResult, useTestEnv } from '../helpers/test-env.js';
 import { untilEvent } from '../helpers/run-events.js';
 import { gate, type Gate } from '../helpers/until.js';
 import { workflowBundle } from '../helpers/workflow-bundle.js';
@@ -28,13 +28,9 @@ const QUEUE_HEAVY = 'steward-heavy';
 
 let env: TestWorkflowEnvironment;
 
-before(async () => {
-  env = await createTestEnv();
-}, { timeout: 120_000 });
-
-after(async () => {
-  await env?.teardown();
-});
+useTestEnv((started) => {
+  env = started;
+}, { reuse: true });
 
 const SHA = 'a'.repeat(64);
 
@@ -249,13 +245,7 @@ async function withWorker<T>(
   };
   const light = await Worker.create({ ...common, taskQueue: QUEUE });
   const heavy = await Worker.create({ ...common, taskQueue: QUEUE_HEAVY });
-  try {
-    return await light.runUntil(heavy.runUntil(bounded(fn())));
-  } catch (err) {
-    await env.teardown();
-    env = await createTestEnv();
-    throw err;
-  }
+  return light.runUntil(heavy.runUntil(bounded(fn())));
 }
 
 function start(id: string) {
@@ -327,7 +317,7 @@ test('happy path: clean passes → awaiting_verdict → approve → approved', a
     assert.ok(parked.reportPath, 'the report is archived at verdict time, before any decision');
 
     await handle.signal(approve, false);
-    const report = await handle.result();
+    const report = await skipResult(env, handle);
 
     assert.equal(report.human.decision, 'approved');
     assert.ok(report.human.decidedAt, 'the decision is timestamped');
@@ -364,7 +354,7 @@ test('block path: approve is refused without --force, accepted with it', async (
     assert.equal(archived.length, 1, 'a refused approve archives nothing new');
 
     await handle.signal(approve, true);
-    const report = await handle.result();
+    const report = await skipResult(env, handle);
     assert.equal(report.human.decision, 'approved_force');
   });
 });
@@ -397,7 +387,7 @@ test('stale path: a changed file refuses approve; rereview produces a fresh repo
     assert.ok(fresh.reportPath!.includes(NEW_SHA.slice(0, 12)), 'the new report is keyed by the new hash');
 
     await handle.signal(approve, false);
-    const report = await handle.result();
+    const report = await skipResult(env, handle);
     assert.equal(report.contentSha256, NEW_SHA);
     assert.equal(report.human.decision, 'approved');
   });
@@ -410,7 +400,7 @@ test('reject records the reason, re-archives, and completes', async () => {
     await waitForState(handle, 'awaiting_verdict');
 
     await handle.signal(reject, 'the lede is buried');
-    const report = await handle.result();
+    const report = await skipResult(env, handle);
 
     assert.equal(report.human.decision, 'rejected');
     assert.equal(report.human.reason, 'the lede is buried');
@@ -433,7 +423,7 @@ test('a failing check flags rather than failing the workflow or passing silently
     await assertThreeAttempts(handle, 'runCspell', attempts);
     assert.equal(parked.overall, 'flag', 'a broken linter must not produce a cleaner report');
     await handle.signal(approve, false);
-    const report = await handle.result();
+    const report = await skipResult(env, handle);
     const failed = report.passes.find((p) => p.pass === 'cspell');
     assert.equal(failed!.verdict, 'flag');
     assert.match(failed!.findings[0].message, /cspell exploded/);
@@ -456,7 +446,7 @@ test('two signals in quick succession are both processed, in order', async () =>
       await handle.signal(applyPatches, ['p1']);
       held.open();
 
-      const report = await handle.result();
+      const report = await skipResult(env, handle);
       assert.equal(report.human.decision, 'approved', 'the first signal must survive the second');
     });
   }
@@ -471,7 +461,7 @@ test('two signals in quick succession are both processed, in order', async () =>
       await handle.signal(approve, false);
       held.open();
 
-      const report = await handle.result();
+      const report = await skipResult(env, handle);
       assert.equal(report.human.decision, 'approved', 'the queued approve must still be processed');
     });
   }
@@ -540,7 +530,7 @@ test('patch path: applyPatches → stale → rereview → approve', async () => 
     );
 
     await handle.signal(approve, false);
-    const report = await handle.result();
+    const report = await skipResult(env, handle);
 
     assert.equal(report.contentSha256, NEW_SHA);
     assert.equal(report.human.decision, 'approved');
@@ -576,7 +566,7 @@ test('patch path: a signal arriving DURING the rereview fan-out is not dropped',
     await handle.signal(approve, false);
     held.open();
 
-    const report = await handle.result();
+    const report = await skipResult(env, handle);
     assert.equal(
       report.human.decision,
       'approved',
@@ -620,7 +610,7 @@ test('patch path: a refused patch parks back on the verdict instead of failing t
     assert.match(state.staleReason!, /occurs 3 times/, 'the real reason reaches the human');
 
     await handle.signal(approve, false);
-    const report = await handle.result();
+    const report = await skipResult(env, handle);
     assert.equal(report.human.decision, 'approved');
   });
 });
@@ -642,7 +632,7 @@ test('tool-failure path: a dead Vale still reaches awaiting_verdict with a synth
     assert.equal(parked.overall, 'flag');
 
     await handle.signal(approve, false);
-    const report = await handle.result();
+    const report = await skipResult(env, handle);
 
     const vale = report.passes.find((p) => p.pass === 'vale');
     assert.ok(vale, 'the failed pass still appears in the report');
@@ -672,7 +662,7 @@ test('tool-failure path: a dead editorial pass degrades the same way', async () 
     assert.equal(parked.overall, 'flag');
 
     await handle.signal(approve, false);
-    const report = await handle.result();
+    const report = await skipResult(env, handle);
     const editorial = report.passes.find((p) => p.pass === 'claims_structure');
     assert.equal(editorial!.verdict, 'flag');
     assert.match(editorial!.findings[0].message, /invalid response twice/);
@@ -687,7 +677,7 @@ test('a published post is refused outright', async () => {
   await withWorker(activities, async () => {
     const handle = await start('wf-notdraft');
     await assert.rejects(
-      () => handle.result(),
+      () => skipResult(env, handle),
       (err: Error) => {
         const chain: string[] = [];
         for (let e: unknown = err, i = 0; e instanceof Error && i < 5; i++, e = e.cause) {
@@ -711,7 +701,7 @@ test('audit mode: reviews published content and completes without a verdict', as
 
   await withWorker(activities, async () => {
     const handle = await startAudit('wf-audit-happy');
-    const report = await handle.result();
+    const report = await skipResult(env, handle);
 
     assert.equal(report.mode, 'audit');
     assert.equal(report.collection, 'changelog');
@@ -729,7 +719,7 @@ test('audit mode: the gate-mode draft refusal is unchanged', async () => {
 
   await withWorker(activities, async () => {
     const handle = await start('wf-audit-gate-still-refuses');
-    await assert.rejects(handle.result(), (err: unknown) => {
+    await assert.rejects(skipResult(env, handle), (err: unknown) => {
       let current: unknown = err;
       for (let depth = 0; current instanceof Error && depth < 5; depth++) {
         if (/already published/.test(current.message)) return true;
@@ -759,7 +749,7 @@ test('audit mode: applyPatches is refused — nothing is written to published co
     await held.reached;
     await handle.signal(applyPatches, ['patch-1']);
     held.open();
-    const report = await handle.result();
+    const report = await skipResult(env, handle);
 
     assert.equal(applyCalled, 0, 'the apply activity must never run against published content');
     assert.equal(report.human.patchesApplied, undefined);
@@ -773,7 +763,7 @@ test('approve without a publish payload records the decision and completes (pre-
     const handle = await start('wf-publish-off');
     await waitForState(handle, 'awaiting_verdict');
     await handle.signal(approve, false);
-    const report = await handle.result();
+    const report = await skipResult(env, handle);
 
     assert.equal(report.human.decision, 'approved');
     assert.equal(report.publish.prUrl, undefined);
@@ -796,7 +786,7 @@ test('test 6 — deploy-wait: verifyDeploy fails 3 times then succeeds → publi
     const handle = await start('wf-deploy-wait');
     await waitForState(handle, 'awaiting_verdict');
     await handle.signal(approve, false, true);
-    const report = await handle.result();
+    const report = await skipResult(env, handle);
 
     assert.equal(attempts, 4, 'must retry until production agrees, not give up on the first miss');
     assert.equal(report.publish.deployVerified, true);
@@ -860,7 +850,7 @@ test('a repeat approve after a park is an idempotent resume: it re-verifies and 
     assert.equal(verifyCalls, 10, 'the first pass must exhaust its ten attempts');
 
     await handle.signal(approve, false, false);
-    const report = await handle.result();
+    const report = await skipResult(env, handle);
 
     assert.equal(report.publish.deployVerified, true);
     assert.equal(publishCalls, 1, 'a resume must never open a second PR');
@@ -904,7 +894,7 @@ test('a GitHub 5xx during publish is retried by Temporal, and the run publishes 
     const handle = await startWithEprime('wf-publish-5xx', true);
     await waitForState(handle, 'awaiting_verdict');
     await handle.signal(approve, false, true);
-    const report = await handle.result();
+    const report = await skipResult(env, handle);
 
     assert.equal(publishCalls, 2, 'the second attempt is Temporal\'s retry, not a person\'s approve');
     assert.equal(report.publish.prUrl, 'https://github.com/o/r/pull/1');
@@ -972,7 +962,7 @@ test('a parked publish failure resumes on the next approve once the cause is fix
     assert.equal(parked.state, 'awaiting_verdict');
 
     await handle.signal(approve, false, true);
-    const report = await handle.result();
+    const report = await skipResult(env, handle);
 
     assert.equal(publishCalls, 2, 'the retry must actually re-run the publish');
     assert.equal(report.publish.prUrl, 'https://github.com/o/r/pull/1');
@@ -1012,7 +1002,7 @@ test('approve --force with the publish leg on publishes and records approved_for
     const handle = await start('wf-publish-force');
     await waitForState(handle, 'awaiting_verdict');
     await handle.signal(approve, true, true);
-    const report = await handle.result();
+    const report = await skipResult(env, handle);
 
     assert.equal(report.human.decision, 'approved_force');
     assert.equal(report.publish.deployVerified, true);
@@ -1310,7 +1300,7 @@ test('an approve Update publishes, answers with the PR, and the run reaches the 
     assert.equal(answer.state, 'waiting_for_merge');
     assert.equal(answer.prUrl, 'https://github.com/o/r/pull/1');
 
-    const report = await handle.result();
+    const report = await skipResult(env, handle);
     assert.equal(report.publish.deployVerified, true);
     assert.equal(polls, 4, 'three open polls, then the merge');
     assert.equal(publishCalls, 1);
@@ -1326,7 +1316,7 @@ test('a pull request closed without merging records the rejection and completes'
     const handle = await start('wf-update-closed');
     await waitForState(handle, 'awaiting_verdict');
     await handle.executeUpdate(approveReview, { args: [false, true], updateId: 'approve-1' });
-    const report = await handle.result();
+    const report = await skipResult(env, handle);
     assert.equal(report.human.decision, 'rejected');
     assert.match(report.human.reason ?? '', /pull\/1 was closed without merging/);
   });
@@ -1375,7 +1365,7 @@ test('each verdict Update answers its outcome: a refused approve, applied, rerev
     const rejected = await handle.executeUpdate(rejectReview, { args: ['not this week'], updateId: 'reject-1' });
     assert.equal(rejected.accepted, true);
     assert.equal(rejected.state, 'rejected');
-    const report = await handle.result();
+    const report = await skipResult(env, handle);
     assert.equal(report.human.reason, 'not this week');
   });
 });
@@ -1388,7 +1378,7 @@ test('an approve Update without the publish leg answers approved and completes',
     const answer = await handle.executeUpdate(approveReview, { args: [false, false], updateId: 'approve-1' });
     assert.equal(answer.accepted, true);
     assert.equal(answer.state, 'approved');
-    assert.equal((await handle.result()).human.decision, 'approved');
+    assert.equal((await skipResult(env, handle)).human.decision, 'approved');
   });
 });
 
@@ -1429,7 +1419,7 @@ test('validators refuse a verdict by state, and a refused Update never reaches t
     assert.equal((await handle.query(getReviewState)).decisions, 1, 'refused Updates never reach the loop');
 
     holdMerge.open();
-    const report = await handle.result();
+    const report = await skipResult(env, handle);
     assert.equal(report.publish.deployVerified, true);
   });
 });
@@ -1463,7 +1453,7 @@ test('an audit run refuses every verdict Update', async () => {
     const handle = await startAudit('wf-update-audit');
     assert.match(await refusal(handle.executeUpdate(rereviewReview, { updateId: 'rr' })), /audit mode/);
     held.open();
-    const report = await handle.result();
+    const report = await skipResult(env, handle);
     assert.equal(report.mode, 'audit');
   });
 });
@@ -1489,7 +1479,7 @@ test('an Update queued behind the verdict that ends the run is answered, and the
     assert.equal(endingAnswer.state, 'rejected');
     assert.equal(queuedAnswer.accepted, false);
     assert.match(queuedAnswer.reason ?? '', /ended as rejected before this verdict ran/);
-    const report = await handle.result();
+    const report = await skipResult(env, handle);
     assert.equal(report.human.decision, 'rejected');
   });
 });
@@ -1511,6 +1501,6 @@ test('a run that fails with an Update waiting gives its caller an error, not a h
       assert.match(String((err.cause as { type?: string } | undefined)?.type ?? err.cause), /AcceptedUpdateCompletedWorkflow/);
       return true;
     });
-    await assert.rejects(handle.result());
+    await assert.rejects(skipResult(env, handle));
   });
 });

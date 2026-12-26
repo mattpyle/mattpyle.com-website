@@ -1,11 +1,11 @@
-import { test, beforeEach, afterEach } from 'node:test';
+import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { TestWorkflowEnvironment } from '@temporalio/testing';
 import { Client, WorkflowUpdateStage, type WorkflowHandle } from '@temporalio/client';
 import { Worker } from '@temporalio/worker';
 import { ApplicationFailure, Context } from '@temporalio/activity';
 import { ApplicationFailureCategory } from '@temporalio/common';
-import { bounded, createTestEnv } from '../helpers/test-env.js';
+import { bounded, useTestEnv } from '../helpers/test-env.js';
 import { fixChildActivities } from '../helpers/fix-child.js';
 import { QUEUE_FIX } from '../../src/config.js';
 import { workflowBundle } from '../helpers/workflow-bundle.js';
@@ -34,14 +34,11 @@ const AFTER_AN_HOUR = 13;
 let env: TestWorkflowEnvironment;
 let client: Client;
 
-beforeEach(async () => {
-  env = await createTestEnv();
-  client = new Client({ connection: env.connection, namespace: env.namespace });
-}, { timeout: 120_000 });
-
-afterEach(async () => {
-  await env?.teardown();
+useTestEnv((started) => {
+  env = started;
+  client = env.client;
 });
+
 
 const down = () => ApplicationFailure.create({ message: 'GitHub answered 500.', type: 'GitHubUnavailable', category: ApplicationFailureCategory.BENIGN });
 const attempt = () => Context.current().info.attempt;

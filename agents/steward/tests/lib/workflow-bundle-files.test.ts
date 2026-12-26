@@ -19,7 +19,7 @@ import {
   type HostedBundle,
   type WrittenBundle,
 } from '../../src/lib/workflow-bundle-files.js';
-import { bounded, createTestEnv } from '../helpers/test-env.js';
+import { bounded, createLocalEnv } from '../helpers/test-env.js';
 
 const IN_IMAGE = { [PREBUILT_BUNDLES_ENV]: PREBUILT_BUNDLES_VALUE };
 
@@ -150,7 +150,7 @@ test('the bundle is resolved before the gate, and the gate gets the object the w
 });
 
 test('the printed SHA-256 is the suffix of the worker\'s default build ID', { timeout: 120_000 }, async () => {
-  const env = await createTestEnv();
+  const env = await createLocalEnv();
   try {
     const bundle = await resolveHostedBundle('public', IN_IMAGE, { dir, bundle: noBundling });
     const worker = await Worker.create({

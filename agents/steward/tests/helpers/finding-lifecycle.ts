@@ -1,4 +1,3 @@
-import { beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import type { TestWorkflowEnvironment } from '@temporalio/testing';
 import { Client, type WorkflowHandle } from '@temporalio/client';
@@ -6,7 +5,7 @@ import type { Worker, WorkerOptions } from '@temporalio/worker';
 import { ApplicationFailure, Context } from '@temporalio/activity';
 import { waitIsBounded } from '../../src/lib/wait-delay.js';
 import { ApplicationFailureCategory, type Duration } from '@temporalio/common';
-import { bounded, createTestEnv } from './test-env.js';
+import { bounded, useTestEnv } from './test-env.js';
 import { createFindingsWorkers } from './findings-workers.js';
 import { workflowBundle } from './workflow-bundle.js';
 import { settings, skipVerdictMeasure } from './verdict-measure.js';
@@ -64,18 +63,11 @@ export let env: TestWorkflowEnvironment;
 export let client: Client;
 
 export function useServer(): void {
-  beforeEach(async () => {
-    env = await createTestEnv();
-    client = new Client({ connection: env.connection, namespace: env.namespace });
-  }, { timeout: 120_000 });
-
-  afterEach(async () => {
-    await env?.teardown();
+  useTestEnv((started) => {
+    env = started;
+    client = env.client;
   });
-}
 
-export function skipResult(handle: { workflowId: string }) {
-  return env.client.workflow.getHandle<typeof findingWorkflow>(handle.workflowId).result();
 }
 
 export function notYet(message: string, type: string, nextRetryDelay?: Duration): ApplicationFailure {

@@ -1,9 +1,9 @@
-import { test, beforeEach, afterEach } from 'node:test';
+import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { TestWorkflowEnvironment } from '@temporalio/testing';
 import { ApplicationFailure } from '@temporalio/activity';
 import { Client, WorkflowFailedError } from '@temporalio/client';
-import { bounded, createTestEnv } from '../helpers/test-env.js';
+import { bounded, skipResult, useTestEnv } from '../helpers/test-env.js';
 import { createFindingsWorkers } from '../helpers/findings-workers.js';
 import { workflowBundle } from '../helpers/workflow-bundle.js';
 import {
@@ -38,18 +38,11 @@ function withBlock(checks: VerifyCheck[]): string {
 let env: TestWorkflowEnvironment;
 let client: Client;
 
-beforeEach(async () => {
-  env = await createTestEnv();
-  client = new Client({ connection: env.connection, namespace: env.namespace });
-}, { timeout: 120_000 });
-
-afterEach(async () => {
-  await env?.teardown();
+useTestEnv((started) => {
+  env = started;
+  client = env.client;
 });
 
-function skipResult(handle: { workflowId: string }) {
-  return env.client.workflow.getHandle<typeof verifyFindingWorkflow>(handle.workflowId).result();
-}
 
 interface Mocks {
   finding?: string;
@@ -354,7 +347,7 @@ test('production being down is retried, and a run that never measures writes not
       throw new Error('https://www.mattpyle.com/scorecard/ answered 503');
     },
   });
-  await withWorker(activities, async () => failure(skipResult(await start(input()))));
+  await withWorker(activities, async () => failure(skipResult(env, await start(input()))));
   assert.equal(attempts, 3);
   assert.ok(!calls.includes('writeFindingVerification'), 'an outage does not reopen a finding');
 });

@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, test } from 'node:test';
+import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 import { ApplicationFailure, Context } from '@temporalio/activity';
@@ -6,17 +6,14 @@ import type { TestWorkflowEnvironment } from '@temporalio/testing';
 import { Worker } from '@temporalio/worker';
 
 import { longRetryAlarm } from '../../src/lib/long-retry.js';
-import { bounded, createTestEnv } from '../helpers/test-env.js';
+import { bounded, skipResult, useTestEnv } from '../helpers/test-env.js';
 
 let env: TestWorkflowEnvironment;
 
-beforeEach(async () => {
-  env = await createTestEnv();
+useTestEnv((started) => {
+  env = started;
 });
 
-afterEach(async () => {
-  await env?.teardown();
-});
 
 test('the gauge is written once for each counted failure, with both labels, and not on a success', async () => {
   const writes: unknown[] = [];
@@ -42,7 +39,7 @@ test('the gauge is written once for each counted failure, with both labels, and 
     },
     interceptors: { activity: [longRetryAlarm({ set: (_value, labels) => void writes.push(labels) })] },
   });
-  await worker.runUntil(bounded(env.client.workflow.execute('lastFailureWorkflow', { taskQueue: 'last-failure', workflowId: 'last-failure' })));
+  await worker.runUntil(bounded(skipResult(env, env.client.workflow.start('lastFailureWorkflow', { taskQueue: 'last-failure', workflowId: 'last-failure' }))));
   assert.deepEqual(attempts, [
     'writeThing 1: 0',
     'writeThing 2: 1',

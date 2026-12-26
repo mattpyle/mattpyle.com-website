@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import type { TestWorkflowEnvironment } from '@temporalio/testing';
 import { Worker } from '@temporalio/worker';
 import { WorkflowFailedError } from '@temporalio/client';
-import { bounded, createTestEnv } from '../helpers/test-env.js';
+import { bounded, createLocalEnv } from '../helpers/test-env.js';
 import { STOPS_AT_VERDICT } from '../helpers/verdict-measure.js';
 import { workflowBundle } from '../helpers/workflow-bundle.js';
 import {
@@ -20,7 +20,7 @@ const QUEUE = 'steward-findings';
 let env: TestWorkflowEnvironment;
 
 before(async () => {
-  env = await createTestEnv();
+  env = await createLocalEnv();
 }, { timeout: 120_000 });
 
 after(async () => {

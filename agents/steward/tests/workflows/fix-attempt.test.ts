@@ -25,7 +25,7 @@ import {
   baseRedAtBound,
   type FixAttemptResult,
 } from '../../src/workflows/fix-attempt.js';
-import { bounded, createLocalEnv, createTestEnv } from '../helpers/test-env.js';
+import { bounded, createLocalEnv, createTestEnv, skipResult } from '../helpers/test-env.js';
 import { cancelRequested, lastAttemptMs, quietRun } from '../helpers/run-events.js';
 import { gate } from '../helpers/until.js';
 import { workflowBundle } from '../helpers/workflow-bundle.js';
@@ -96,8 +96,7 @@ async function runReal(activities: Activities) {
   return fix.runUntil(
     findings.runUntil(
       bounded(
-        env.client.workflow
-          .execute('fixAttemptWorkflow', { taskQueue: QUEUE_FINDINGS, workflowId: WORKFLOW_ID, args: [INPUT] })
+        skipResult(env, env.client.workflow.start('fixAttemptWorkflow', { taskQueue: QUEUE_FINDINGS, workflowId: WORKFLOW_ID, args: [INPUT] }))
           .then(
             (result) => ({ result: result as FixAttemptResult, error: undefined }),
             (error: unknown) => ({ result: undefined, error }),
@@ -182,7 +181,7 @@ test(`a closed proof run's input and the loop's issue the same commands, and bot
       },
     });
     const start = (workflowId: string, args: unknown) =>
-      env.client.workflow.execute('fixAttemptWorkflow', { taskQueue: QUEUE_FINDINGS, workflowId, args: [args] });
+      skipResult(env, env.client.workflow.start('fixAttemptWorkflow', { taskQueue: QUEUE_FINDINGS, workflowId, args: [args] }));
     const [proofId, loopId, afterId] = ['proof', 'loop', 'after'].map((name) => `fix-attempt/mattpyle-com/a-key/${name}`);
     const earlier = 'https://github.com/o/r/pull/7';
     await fix.runUntil(

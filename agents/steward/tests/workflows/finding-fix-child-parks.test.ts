@@ -5,7 +5,7 @@ import { Client, WorkflowFailedError } from '@temporalio/client';
 import { findingStateQuery, findingWorkflow, requestFixUpdate, resumeUpdate, verdictUpdate, type FindingState, type FindingWorkflowResult } from '../../src/workflows/finding.js';
 import { ASK, childStarts, E, env, NOTICE, noticed, parkedAtFix, PR1, run, until, untilDailyTimers, type Handle, type Scene, type Step } from '../helpers/finding-fix-child.js';
 import { cancelRequested, quietRun } from '../helpers/run-events.js';
-import { createLocalEnv } from '../helpers/test-env.js';
+import { createLocalEnv, skipResult } from '../helpers/test-env.js';
 import { gate } from '../helpers/until.js';
 import { settings } from '../helpers/verdict-measure.js';
 
@@ -140,7 +140,7 @@ test('the fix park closes the run when the daily read finds the file decided', a
   const { out } = await run(scene, async (_m, handle) => {
     await until(handle, parkedAtFix, 'the fix park');
     scene.now = settings({ autoFix: true, status: 'resolved' });
-    return await env.client.workflow.getHandle<typeof findingWorkflow>(handle.workflowId).result();
+    return await skipResult(env, handle);
   });
   const result = out as FindingWorkflowResult;
   assert.equal(result.outcome, 'closed');
@@ -159,7 +159,7 @@ for (const how of ['the daily close', 'a rejection'] as const) {
       } else {
         scene.now = settings({ autoFix: true, status: 'rejected' });
       }
-      const result = await env.client.workflow.getHandle<typeof findingWorkflow>(handle.workflowId).result();
+      const result = await skipResult(env, handle);
       return { s, result };
     });
     assert.equal(out.s.prUrl, PR1, 'the state still names the earlier PR');
@@ -341,7 +341,6 @@ for (const how of ['new-attempt', 'rejected', 'decided', 'cancelled'] as const) 
     const scene: Scene = { steps: ['no-change', 'branch'], closeNotice: async () => { throw new Error('GitHub 503'); } };
     const { out } = await run(scene, async (_m, handle) => {
       await until(handle, noticed, 'the fix park');
-      const ended = env.client.workflow.getHandle<typeof findingWorkflow>(handle.workflowId);
       if (how === 'new-attempt') {
         await handle.executeUpdate(requestFixUpdate, { args: [ASK] });
         await env.sleep('3 minutes');
@@ -352,7 +351,7 @@ for (const how of ['new-attempt', 'rejected', 'decided', 'cancelled'] as const) 
       if (how === 'rejected') await handle.executeUpdate(verdictUpdate, { args: [REJECT] });
       if (how === 'cancelled') await handle.cancel();
       if (how === 'decided') scene.now = settings({ autoFix: true, status: 'resolved' });
-      const note = await ended.result().then((r) => r.note ?? null, () => null);
+      const note = await skipResult(env, handle).then((r) => r.note ?? null, () => null);
       return { s: await handle.query(findingStateQuery), note, history: await handle.fetchHistory() };
     });
     assert.match(out.s.noticeClose ?? '', /^not closed \(.*GitHub 503/);

@@ -1,7 +1,7 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import type { TestWorkflowEnvironment } from '@temporalio/testing';
-import { bounded, createTestEnv } from '../helpers/test-env.js';
+import { bounded, createLocalEnv } from '../helpers/test-env.js';
 import { workflowBundle } from '../helpers/workflow-bundle.js';
 import { ApplicationFailure } from '@temporalio/common';
 import { tsToMs } from '@temporalio/common/time';
@@ -25,7 +25,7 @@ const QUEUE_AUDIT = 'steward-audit';
 let env: TestWorkflowEnvironment;
 
 before(async () => {
-  env = await createTestEnv();
+  env = await createLocalEnv();
 }, { timeout: 120_000 });
 
 after(async () => {

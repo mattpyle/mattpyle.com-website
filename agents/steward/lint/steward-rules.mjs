@@ -45,6 +45,14 @@ export const stewardRules = {
       'The queue here is not the one that serves this list of activities (src/hosted-registry.ts). No worker would run the activity, and the run would wait without an error.',
     ),
     'long-stub-heartbeats': longStubHeartbeats,
+    'skipping-server-per-test': rule(
+      'CallExpression[callee.name=/^before(Each)?$/] CallExpression[callee.name="createTestEnv"]',
+      'Use useTestEnv() from tests/helpers/test-env.ts. It gives each test a server that can still skip time, where a run left open on a shared one can hang every later test.',
+    ),
+    'shared-workflow-bundle': rule(
+      'Literal[value=/src\\u002fworkflows\\u002findex\\.ts$/]',
+      'Use workflowBundle() from tests/helpers/workflow-bundle.ts, which compiles the workflows once for the whole run.',
+    ),
     'no-queue-literal': rule(
       'Literal[value=/^steward-(light|heavy|audit|audit-fast|findings|findings-checks|findings-watch|fix)$/]',
       'Import the queue name from src/lib/task-queues.ts, so a workflow and its worker cannot differ.',

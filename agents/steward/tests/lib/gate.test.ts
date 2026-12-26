@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { WORKER_BOUND_MS, bounded } from '../helpers/test-env.js';
+import { bounded, WORKER_BOUND_MS } from '../helpers/test-env.js';
 import { gate } from '../helpers/until.js';
 
 test('a gate holds a mock until the test opens it', async () => {

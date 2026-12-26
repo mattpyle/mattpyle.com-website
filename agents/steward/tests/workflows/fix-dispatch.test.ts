@@ -1,9 +1,9 @@
-import { test, beforeEach, afterEach } from 'node:test';
+import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { TestWorkflowEnvironment } from '@temporalio/testing';
 import { Client, type WorkflowHandle } from '@temporalio/client';
 import { ApplicationFailure, Context } from '@temporalio/activity';
-import { bounded, createTestEnv, untilBetweenAttempts } from '../helpers/test-env.js';
+import { bounded, skipResult, untilBetweenAttempts, useTestEnv } from '../helpers/test-env.js';
 import { createFindingsWorkers } from '../helpers/findings-workers.js';
 import { workflowBundle } from '../helpers/workflow-bundle.js';
 import { skipVerdictMeasure } from '../helpers/verdict-measure.js';
@@ -40,14 +40,11 @@ const SITE_REPO = 'mattpyle/mattpyle.com-website';
 let env: TestWorkflowEnvironment;
 let client: Client;
 
-beforeEach(async () => {
-  env = await createTestEnv();
-  client = new Client({ connection: env.connection, namespace: env.namespace });
-}, { timeout: 120_000 });
-
-afterEach(async () => {
-  await env?.teardown();
+useTestEnv((started) => {
+  env = started;
+  client = env.client;
 });
+
 
 const APPROVE: FindingVerdict = { status: 'approved', reason: 'Real.', source: 'cli', at: '2026-10-30T18:00:00Z' };
 const FIX = { source: 'cli' as const, at: '2026-10-30T18:05:00Z' };
@@ -222,7 +219,7 @@ test('two findings naming one path: the second waits at waiting-slot, and its fi
     assert.deepEqual(m.log, [`issue:${a}`, `pr:${a}`], 'no fix child for the second finding while the first is in flight');
 
     const results: FindingWorkflowResult[] = [];
-    const secondResult = (await env.client.workflow.getHandle(second.workflowId).result()) as FindingWorkflowResult;
+    const secondResult = (await skipResult(env, second)) as FindingWorkflowResult;
     results.push((await first.result()) as FindingWorkflowResult, secondResult);
     assert.deepEqual(results.map((r) => r.outcome), ['resolved', 'resolved']);
   });
@@ -312,7 +309,7 @@ test('a PR GitHub answers as conflicting is closed naming the sibling, its slot 
   try {
     result = (await withWorker(m.activities, async () => {
       const handle = await startApproved(site, key);
-      return await env.client.workflow.getHandle(handle.workflowId).result();
+      return await skipResult(env, handle);
     })) as FindingWorkflowResult;
   } finally {
     globalThis.fetch = realFetch;
@@ -350,7 +347,7 @@ test('a holder that ends without releasing is swept within the hour, and the run
 
     await untilBetweenAttempts(holder, 'awaitFixPrMerge');
     await holder.terminate('abandoned for the test');
-    return await env.client.workflow.getHandle(waiter.workflowId).result();
+    return await skipResult(env, waiter);
   })) as FindingWorkflowResult;
 
   assert.equal(result.outcome, 'resolved');
@@ -430,7 +427,7 @@ test('a dispatcher past its history cap continues as new with its holder and wai
     assert.deepEqual(state.waiters.map((e) => e.key), [b]);
     assert.deepEqual(slotBlocker(state, second.workflowId), { key: a, path: 'src/shared.ts', held: true });
 
-    const result = (await env.client.workflow.getHandle(second.workflowId).result()) as FindingWorkflowResult;
+    const result = (await skipResult(env, second)) as FindingWorkflowResult;
     assert.equal(result.outcome, 'resolved');
     assert.equal(((await first.result()) as FindingWorkflowResult).outcome, 'resolved');
   });
@@ -465,7 +462,7 @@ test('a published fix holds the files it changed: a second finding naming one of
     await until(second, (s) => s.step === 'waiting-slot' && (s.slotPaths?.length ?? 0) > 0);
     assert.deepEqual(slotBlocker(await dispatchState(site), second.workflowId), { key: a, path: 'src/changed.ts', held: true });
     assert.deepEqual(m.log, [`issue:${a}`, `pr:${a}`], 'no fix child for the second finding while the first holds its changed file');
-    const secondResult = (await env.client.workflow.getHandle(second.workflowId).result()) as FindingWorkflowResult;
+    const secondResult = (await skipResult(env, second)) as FindingWorkflowResult;
     const results = [(await first.result()) as FindingWorkflowResult, secondResult];
     assert.deepEqual(results.map((r) => r.outcome), ['resolved', 'resolved']);
   });

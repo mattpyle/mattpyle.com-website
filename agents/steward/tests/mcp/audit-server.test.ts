@@ -1,17 +1,16 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { fileURLToPath } from 'node:url';
 import { ApplicationFailure } from '@temporalio/common';
 import type { TestWorkflowEnvironment } from '@temporalio/testing';
 import { Worker } from '@temporalio/worker';
 import { Client as McpClient } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
-import { createTestEnv } from '../helpers/test-env.js';
+import { createLocalEnv } from '../helpers/test-env.js';
+import { workflowBundle } from '../helpers/workflow-bundle.js';
 import { startMcpHttpServer, MCP_PATH, type McpHttpServer } from '../../src/mcp/http.js';
 import { GET_AUDIT_OUTPUT_SHAPE } from '../../src/mcp/get-audit-output.js';
 import type { AuditResult } from '../../src/lib/agent-audit/result.js';
 
-const workflowsPath = fileURLToPath(new URL('../../src/workflows/index.ts', import.meta.url));
 const QUEUE_AUDIT = 'steward-audit';
 
 let env: TestWorkflowEnvironment;
@@ -89,8 +88,8 @@ let workers: Worker[] = [];
 let running: Promise<void>[] = [];
 
 before(async () => {
-  env = await createTestEnv();
-  const common = { connection: env.nativeConnection, workflowsPath, activities, bundlerOptions: {} };
+  env = await createLocalEnv();
+  const common = { connection: env.nativeConnection, workflowBundle: await workflowBundle(), activities };
   workers = [await Worker.create({ ...common, taskQueue: QUEUE_AUDIT })];
   running = workers.map((worker) => worker.run());
   server = await startMcpHttpServer({ client: env.client, host: '127.0.0.1', port: 0 });
