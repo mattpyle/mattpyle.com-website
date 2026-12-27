@@ -9,6 +9,7 @@ import {
   NO_PREVIEW_NOTE,
   PREVIEW_CHECKS_MARKER,
   STILL_WORKING_NOTE,
+  TEST_ENDED_EARLY_NOTE,
   previewChecksComment,
   previewResultLine,
   type PreviewCheckRow,
@@ -166,17 +167,22 @@ test('a later pass says what happened to the draft, and lists each earlier resul
   assert.match(previewChecksComment(report(null, 'the build failed'), { earlier }), /not measured\.\*\* the build failed[\s\S]*Earlier tests of this PR/);
 });
 
-test('a retest rewrites the one comment in place, and a pass clears the draft Steward set', async () => {
+test('a retest posts its own comment and leaves the failure as it was, and a pass clears the draft Steward set', async () => {
   const gh = stage();
   await reportPreviewChecks({ ...report([PASS, FAIL]), key: DEFECT_KEY });
   assert.equal(gh.pulls[0].draft, true);
+  const failure = gh.pulls[0].comments?.[0];
   const earlier = [{ sha: 'abcdef1234567', line: 'check 2 of 2 fails on the preview; PR marked draft' }];
   const pass = await reportPreviewChecks({ ...report([PASS]), sha: '9999999bbbb', key: DEFECT_KEY, earlier });
-  assert.deepEqual(pass, { posted: false, failed: [], draft: false, readied: true, action: { kind: 'readied' } });
+  assert.deepEqual(pass, { posted: true, failed: [], draft: false, readied: true, action: { kind: 'readied' } });
   assert.equal(gh.pulls[0].draft, false);
-  assert.equal(gh.pulls[0].comments?.length, 1, 'still one comment');
-  assert.match(gh.pulls[0].comments?.[0] ?? '', /for commit `9999999`[\s\S]*- `abcdef1`: check 2 of 2 fails/);
-  assert.ok(gh.calls.some((c) => /^PATCH .*\/issues\/comments\/7000$/.test(c)), 'an edit, not a post');
+  assert.equal(gh.pulls[0].comments?.length, 2);
+  assert.equal(gh.pulls[0].comments?.[0], failure);
+  assert.match(gh.pulls[0].comments?.[1] ?? '', /for commit `9999999`[\s\S]*- `abcdef1`: check 2 of 2 fails/);
+
+  const retry = await reportPreviewChecks({ ...report([PASS]), sha: '9999999bbbb', key: DEFECT_KEY, earlier });
+  assert.equal(retry.posted, false, 'a retry finds the comment of its own test, though the draft line differs');
+  assert.equal(gh.pulls[0].comments?.length, 2);
 });
 
 test('a pass leaves a PR opened as a draft: no timeline event names Steward', async () => {
@@ -313,7 +319,7 @@ test('no preview was built: the comment says so and lists the earlier failure, a
   assert.deepEqual(result.action, { kind: 'none' });
   assert.equal(gh.pulls[0].draft, true, 'the draft an earlier failure set stays');
   assert.ok(!gh.calls.includes('POST /graphql'), 'no draft or ready mutation');
-  const body = gh.pulls[0].comments?.[0] ?? '';
+  const body = gh.pulls[0].comments?.[1] ?? '';
   assert.match(body, /did not run the finding's `verify:` checks for commit `abcdef1` before the merge\./);
   assert.match(body, /not measured\.\*\* Vercel built no preview of this commit\. The same checks run on production after the merge\./);
   assert.match(body, /- `1111111`: check 2 of 2 fails/);
@@ -321,14 +327,14 @@ test('no preview was built: the comment says so and lists the earlier failure, a
   assert.equal(previewResultLine(none), 'unmeasured: Vercel built no preview of this commit.');
 });
 
-test('the comment-only write edits the one marker comment and makes no draft, ready or state call', async () => {
+test('the comment-only write edits the comment of its own test and makes no draft, ready or state call', async () => {
   const gh = stage();
   await reportPreviewChecks({ ...report([PASS, FAIL]), key: DEFECT_KEY });
   gh.calls.length = 0;
   const review = { sha: 'abcdef1234567', text: 'The second reader raised 1 concern.\n\n1. A link lost its block layout.', reason: null, costUsd: 0.39, seconds: 83 };
   const first = await writeFixPrComment({ prUrl: PR, preview: { ...report([PASS, FAIL]), key: DEFECT_KEY }, draft: { kind: 'drafted' }, review });
   assert.deepEqual(first, { posted: false });
-  assert.equal(gh.pulls[0].comments?.length, 1, 'the one marker comment is edited');
+  assert.equal(gh.pulls[0].comments?.length, 1, 'its own comment is edited');
   const body = gh.pulls[0].comments?.[0] ?? '';
   assert.ok(body.startsWith(PREVIEW_CHECKS_MARKER));
   assert.ok(body.includes('abcdef1'));
@@ -337,8 +343,13 @@ test('the comment-only write edits the one marker comment and makes no draft, re
   assert.ok(!gh.calls.some((c) => /^GET .*\/pulls\/7$/.test(c)), 'the PR state is not read');
 
   const reason = "no preview of this PR's head was found";
-  await writeFixPrComment({ prUrl: PR, preview: null, draft: null, review: { sha: null, text: null, reason, costUsd: null, seconds: null } });
-  assert.ok((gh.pulls[0].comments?.[0] ?? '').includes(reason));
+  const none = { prUrl: PR, preview: null, draft: null, review: { sha: null, text: null, reason, costUsd: null, seconds: null } };
+  await holdFixPr({ prUrl: PR, earlier: [{ sha: 'abcdef1234567', line: 'skipped' }] });
+  assert.deepEqual(await writeFixPrComment(none), { posted: false }, 'a finding with no checks finishes the comment its hold posted');
+  assert.deepEqual(await writeFixPrComment(none), { posted: false }, 'a retry posts nothing more');
+  assert.equal(gh.pulls[0].comments?.length, 2);
+  assert.equal(gh.pulls[0].comments?.[0], body);
+  assert.ok((gh.pulls[0].comments?.[1] ?? '').includes(reason));
 });
 
 const TESTED = 'abcdef1234567';
@@ -356,7 +367,7 @@ async function failing<T>(refuses: (method: string, url: string) => boolean, bod
   }
 }
 
-test('holding the PR makes it a draft and says in the one comment what is still to come', async () => {
+test('holding the PR makes it a draft and says what is still to come; a newer hold ends the unfinished comment', async () => {
   const gh = stage();
   assert.deepEqual(await holdFixPr({ prUrl: PR, earlier: [] }), { state: 'held', commented: true });
   assert.equal(gh.pulls[0].draft, true);
@@ -364,8 +375,10 @@ test('holding the PR makes it a draft and says in the one comment what is still 
   assert.ok(gh.pulls[0].comments?.[0].includes(STILL_WORKING_NOTE));
   const earlier = [{ sha: '1111111aaaa', line: 'check 2 of 2 fails on the preview; PR marked draft' }];
   await holdFixPr({ prUrl: PR, earlier });
-  assert.equal(gh.pulls[0].comments?.length, 1);
-  assert.match(gh.pulls[0].comments?.[0] ?? '', /- `1111111`: check 2 of 2 fails/);
+  assert.equal(gh.pulls[0].comments?.length, 2);
+  assert.ok(!gh.pulls[0].comments?.[0].includes(STILL_WORKING_NOTE));
+  assert.ok(gh.pulls[0].comments?.[0].includes(TEST_ENDED_EARLY_NOTE));
+  assert.match(gh.pulls[0].comments?.[1] ?? '', /- `1111111`: check 2 of 2 fails/);
   assert.equal(mutations(gh), 1, 'a PR that is a draft already is not converted again');
 });
 
@@ -448,7 +461,7 @@ test('the last comment says what happened to the draft, with checks, without a p
       [{ kind: 'kept', by: 'a-person' }, /a-person made it one/],
     ] as const) {
       await writeFixPrComment({ prUrl: PR, preview, draft, review });
-      const body = gh.pulls[0].comments?.[0] ?? '';
+      const body = gh.pulls[0].comments?.at(-1) ?? '';
       assert.match(body, says);
       assert.match(body, /Nothing to raise\./);
       assert.ok(!body.includes(STILL_WORKING_NOTE));
