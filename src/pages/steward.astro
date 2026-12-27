@@ -72,8 +72,9 @@ const extraJsonLd = [
         acceptedAnswer: {
           '@type': 'Answer',
           text:
-            `${USER_AGENT} is an agent-readiness auditor run from mattpyle.com. Somebody asked it ` +
-            'for a report on one site; it is not a crawler and it does not come back on a schedule.',
+            `${USER_AGENT} is an agent-readiness auditor run from mattpyle.com. It audits a ` +
+            'site once, when somebody asks for a report. On a site where it watches approved ' +
+            'findings, it also re-checks the pages they name every day. It is not a crawler.',
         },
       },
       {
