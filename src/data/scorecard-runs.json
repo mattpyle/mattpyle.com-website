@@ -8,7 +8,7 @@
       "axe-core 4.14"
     ],
     "entry": "Nightly · automated",
-    "commentary": "All 151 pages passed all four public metrics.",
+    "commentary": "Coverage rose from 150 to 151 pages; all 151 pages passed all four public metrics.",
     "metrics": [
       {
         "name": "Accessibility",
@@ -114,7 +114,7 @@
       "axe-core 4.14"
     ],
     "entry": "Nightly · automated",
-    "commentary": "All 150 pages passed all four public metrics.",
+    "commentary": "Coverage rose from 149 to 150 pages; all 150 pages passed all four public metrics.",
     "metrics": [
       {
         "name": "Accessibility",
@@ -220,7 +220,7 @@
       "axe-core 4.14"
     ],
     "entry": "Nightly · automated",
-    "commentary": "All 148 pages passed all four public metrics.",
+    "commentary": "Measured with Lighthouse 13.9, axe-core 4.14 rather than Lighthouse 13.8, axe-core 4.14; all 148 pages passed all four public metrics.",
     "metrics": [
       {
         "name": "Accessibility",
@@ -485,7 +485,7 @@
       "axe-core 4.14"
     ],
     "entry": "Nightly · automated",
-    "commentary": "All 145 pages passed all four public metrics.",
+    "commentary": "Measured with Lighthouse 13.8, axe-core 4.14 rather than Lighthouse 13.8, axe-core 4.12; all 145 pages passed all four public metrics.",
     "metrics": [
       {
         "name": "Accessibility",

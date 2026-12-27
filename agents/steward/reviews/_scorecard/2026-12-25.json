@@ -7,7 +7,7 @@
     "axe-core 4.14"
   ],
   "entry": "Nightly · automated",
-  "commentary": "All 150 pages passed all four public metrics.",
+  "commentary": "Coverage rose from 149 to 150 pages; all 150 pages passed all four public metrics.",
   "metrics": [
     {
       "name": "Accessibility",
