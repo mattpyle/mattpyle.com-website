@@ -337,7 +337,7 @@ const AGENT_MARKER_WORD = /steward:agent-message/gi;
 export type AgentAccount = { kind: 'message'; text: string | null } | { kind: 'reused' };
 
 export function agentSection(account: AgentAccount): string[] {
-  const lines = [AGENT_SECTION_START, '', "### The agent's final message", ''];
+  const lines = [AGENT_SECTION_START, '', "## What changed, in the fixing agent's words", ''];
   if (account.kind === 'reused') {
     lines.push('An earlier attempt of this workflow ran the agent and wrote this branch. Its message was not kept.');
   } else if (account.text === null || !account.text.trim()) {
@@ -362,7 +362,24 @@ export function withoutAgentSection(body: string): string {
   }
 }
 
+const CODE_SPAN = /((?<!`)(`+)(?!`)[\s\S]*?(?<!`)\2(?!`))/;
+
+function inertMarkdown(text: string): string {
+  return text
+    .split(CODE_SPAN)
+    .filter((_, i) => i % 3 !== 2)
+    .map((part, i) => (i % 2 === 1 ? part : part.replace(/</g, '&lt;').replace(/@(?=\w)/g, '@\u200b').replace(/#(?=\d)/g, '#\u200b')))
+    .join('');
+}
+
+export function findingIssue(findingText: string): string | null {
+  const { sections, evidence } = parseFindingBody(findingText);
+  const issue = sections['in short'] || evidence.find((b) => /^what happened\b/i.test(b.label))?.text;
+  return issue ? inertMarkdown(issue) : null;
+}
+
 export function fixPrBody(args: {
+  issue: string | null;
   key: string;
   keyShort: string | null;
   workflowId: string;
@@ -372,11 +389,13 @@ export function fixPrBody(args: {
 }): string {
   const name = args.keyShort ? `${args.keyShort} (\`${args.key}\`)` : `\`${args.key}\``;
   return [
-    LOOP_LEAD,
+    ...(args.issue ? ['## The issue', '', args.issue, ''] : []),
+    ...agentSection(args.agent),
+    '## Checks and files',
     '',
-    `Finding: ${name}. Workflow: \`${args.workflowId}\`.`,
+    `${LOOP_LEAD} Finding: ${name}. Workflow: \`${args.workflowId}\`.`,
     '',
-    'Changed:',
+    'Files changed:',
     '',
     ...args.files.map((file) => `- \`${file}\``),
     '',
@@ -390,7 +409,6 @@ export function fixPrBody(args: {
           ...args.checks.map((check) => `| \`${check.command}\` | ${check.exitCode}${check.timedOut ? ' (timed out)' : ''} | ${Math.round(check.durationMs / 1000)} |`),
           '',
         ]),
-    ...agentSection(args.agent),
   ].join('\n');
 }
 

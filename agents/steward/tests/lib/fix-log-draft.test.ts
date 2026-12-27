@@ -47,6 +47,7 @@ test('a draft that passes first time returns the entry, its derived slug and the
 
 test("the agent's section of a fix pull request reaches neither the writer nor the reviewer (STW-763)", async () => {
   const body = fixPrBody({
+    issue: 'The page says the wrong thing.',
     key: 'MP-950',
     keyShort: null,
     workflowId: 'w',

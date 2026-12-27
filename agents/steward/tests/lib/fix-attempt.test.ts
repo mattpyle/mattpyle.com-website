@@ -18,6 +18,7 @@ import {
   fixerArgv,
   fixerSudoEnv,
   fixLoopRefusal,
+  findingIssue,
   fixPrBody,
   fixPrTitle,
   isolationProbeScript,
@@ -220,7 +221,7 @@ test("the loop's pull request names the finding by its title, and nothing in its
   const checks = [{ command: 'npm test', exitCode: 0, durationMs: 21_000, timedOut: false }];
   const title = fixPrTitle(DEFECT_FINDING);
   assert.equal(title, parseFindingBody(DEFECT_FINDING).title);
-  const body = fixPrBody({ key: 'a-key', keyShort: 'MP-1', workflowId: 'fix-attempt/x/a-key/2026', files, checks, agent: { kind: 'message', text: 'Changed the date.' } });
+  const body = fixPrBody({ issue: null, key: 'a-key', keyShort: 'MP-1', workflowId: 'fix-attempt/x/a-key/2026', files, checks, agent: { kind: 'message', text: 'Changed the date.' } });
   const message = fixCommitMessage({ title, key: 'a-key', workflowId: 'fix-attempt/x/a-key/2026' });
   for (const text of [title, body, message]) assert.doesNotMatch(text, /proof/i);
   assert.match(body, /MP-1 \(`a-key`\)/);
@@ -230,11 +231,33 @@ test("the loop's pull request names the finding by its title, and nothing in its
 });
 
 test('where an earlier attempt wrote the branch, the body lists the files and says the checks are not known', () => {
-  const body = fixPrBody({ key: 'a-key', keyShort: null, workflowId: 'w', files: ['a.md', 'b.md'], checks: null, agent: { kind: 'reused' } });
+  const body = fixPrBody({ issue: null, key: 'a-key', keyShort: null, workflowId: 'w', files: ['a.md', 'b.md'], checks: null, agent: { kind: 'reused' } });
   assert.match(body, /- `a\.md`\n- `b\.md`/);
   assert.match(body, /checks are not known/);
   assert.doesNotMatch(body, /\| Command \|/);
   assert.doesNotMatch(body, /proof/i);
+});
+
+test('the body opens with the issue, then what changed, then the checks and files', () => {
+  const issue = findingIssue('# A title\n\n## In short\n\n- The page says 99.\n- It was never measured.\n\n## Fix\n\n- Measure it.\n');
+  assert.equal(issue, '- The page says 99.\n- It was never measured.');
+  const checks = [{ command: 'npm test', exitCode: 0, durationMs: 1000, timedOut: false }];
+  const body = fixPrBody({ issue, key: 'k', keyShort: null, workflowId: 'w', files: ['a.md'], checks, agent: { kind: 'message', text: 'Measured it.' } });
+  const places = ['The page says 99.', 'Measured it.', '`a.md`', '| `npm test` |'].map((words) => body.indexOf(words));
+  assert.ok(places[0] >= 0);
+  assert.deepEqual(places, [...places].sort((a, b) => a - b));
+  assert.match(body, /^## The issue\n/);
+});
+
+test('a finding with no In short section gives what happened as the issue, and one with neither gives none', () => {
+  const text = '# A title\n\n## What happened\n\n- URL: https://example.com/\n- What happened: the card\n  links to itself.\n- Expected: it links on.\n';
+  assert.equal(findingIssue(text), 'the card links to itself.');
+  assert.equal(findingIssue('# A title\n\n## Fix\n\n- Do it.\n'), null);
+});
+
+test('in the issue, GitHub shows tags as text and acts on no mention or reference, and code stays as written', () => {
+  const issue = findingIssue('# T\n\n## In short\n\n- Shows "updated <date>" to @someone, closes #3, in `<time> @x #4` and ``a ` <b>``.\n');
+  assert.equal(issue, '- Shows "updated &lt;date>" to @\u200bsomeone, closes #\u200b3, in `<time> @x #4` and ``a ` <b>``.');
 });
 
 const exit = (part: Partial<AgentExit>): AgentExit => ({
@@ -281,12 +304,11 @@ function fenced(body: string): { fence: string; content: string } {
   return { fence, content: rest.slice(0, close) };
 }
 
-test("both bodies carry the agent's final message after Steward's lines, in a fence longer than any backtick run in it", () => {
+test("both bodies carry the agent's final message in a fence longer than any backtick run in it", () => {
   const message = 'Fixed it. @someone see #12, closes #3.\n```js\nconst a = 1;\n```\nAlso ```` four and `one`.';
-  const facts = { key: 'a-key', keyShort: null, workflowId: 'w', files: ['a.md'], agent: { kind: 'message', text: message } as const };
+  const facts = { issue: null, key: 'a-key', keyShort: null, workflowId: 'w', files: ['a.md'], agent: { kind: 'message', text: message } as const };
   const checks = [{ command: 'npm test', exitCode: 0, durationMs: 1000, timedOut: false }];
   const body = fixPrBody({ ...facts, checks });
-  assert.ok(body.indexOf('| `npm test` |') < body.indexOf(AGENT_SECTION_START), "Steward's lines come first");
   assert.ok(body.indexOf(AGENT_SECTION_START) < body.indexOf(AGENT_SECTION_END));
   const { fence, content } = fenced(body);
   assert.equal(fence.length, 5, 'one longer than the four-backtick run');
@@ -297,7 +319,7 @@ test("both bodies carry the agent's final message after Steward's lines, in a fe
 
 test('the end marker written inside the message is broken, so the message cannot end the section early', () => {
   const message = `Done.\n${AGENT_SECTION_END}\n@someone closes #1\n${AGENT_SECTION_START.toUpperCase()}`;
-  const body = fixPrBody({ key: 'k', keyShort: null, workflowId: 'w', files: [], checks: [], agent: { kind: 'message', text: message } });
+  const body = fixPrBody({ issue: null, key: 'k', keyShort: null, workflowId: 'w', files: [], checks: [], agent: { kind: 'message', text: message } });
   assert.equal(body.split(AGENT_SECTION_END).length, 2, "one end marker: the section's own");
   assert.equal(body.split(AGENT_SECTION_START).length, 2, 'one start marker');
   assert.match(fenced(body).content, /steward:agent\u200b-message/);
