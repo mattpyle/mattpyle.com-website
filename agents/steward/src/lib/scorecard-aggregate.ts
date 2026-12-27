@@ -162,12 +162,21 @@ function min(values: number[]): number {
   return values.length ? Math.min(...values) : 0;
 }
 
+function lighthouseCoverage(perPage: PageAuditOutcome[], scoredCount: number): string {
+  const tested = perPage.filter((p) => !(p.ok && p.lighthouseSkipped)).length;
+  const plural = scoredCount === 1 ? '' : 's';
+  return tested === scoredCount
+    ? `${scoredCount} tested page${plural}`
+    : `${scoredCount} page${plural}, ${tested} of them tested in this run`;
+}
+
 export function aggregate(perPage: PageAuditOutcome[]): ScorecardMetric[] {
   const pages = perPage.map(normalize);
   const scored = perPage
     .filter((p) => !(p.ok && p.lighthouseSkipped && Object.keys(p.scores).length === 0))
     .map(normalize);
   const pageCount = perPage.length;
+  const coverage = lighthouseCoverage(perPage, scored.length);
 
   const a11yScores = scored.map((p) => p.scores.accessibility ?? 0);
   const minA11y = min(a11yScores);
@@ -180,7 +189,7 @@ export function aggregate(perPage: PageAuditOutcome[]): ScorecardMetric[] {
     description:
       totalAxeViolations > 0
         ? `${totalAxeViolations} axe violation${totalAxeViolations === 1 ? '' : 's'} across ${pageCount} tested page${pageCount === 1 ? '' : 's'}.`
-        : `The lowest Lighthouse accessibility score across ${pageCount} tested page${pageCount === 1 ? '' : 's'}. No automated WCAG violations.`,
+        : `The lowest Lighthouse accessibility score across ${coverage}. No automated WCAG violations.`,
   };
 
   const perfScores = scored.map((p) => p.scores.performance ?? 0);
@@ -190,7 +199,7 @@ export function aggregate(perPage: PageAuditOutcome[]): ScorecardMetric[] {
     value: String(minPerf),
     maximum: '100',
     status: minPerf >= PERFORMANCE_PASS_THRESHOLD ? 'Pass' : minPerf >= 90 ? 'Partial' : 'Fail',
-    description: `The lowest Lighthouse performance score across ${pageCount} tested page${pageCount === 1 ? '' : 's'}.`,
+    description: `The lowest Lighthouse performance score across ${coverage}.`,
   };
 
   const seoScores = scored.map((p) => p.scores.seo ?? 0);
@@ -200,7 +209,7 @@ export function aggregate(perPage: PageAuditOutcome[]): ScorecardMetric[] {
     value: String(minSeo),
     maximum: '100',
     status: minSeo === 100 ? 'Pass' : 'Fail',
-    description: `The lowest Lighthouse SEO score across ${pageCount} tested page${pageCount === 1 ? '' : 's'}.`,
+    description: `The lowest Lighthouse SEO score across ${coverage}.`,
   };
 
   const agentic = aggregateAgentic(perPage);
