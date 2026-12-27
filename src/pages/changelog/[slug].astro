@@ -1,10 +1,10 @@
 ---
 import { getCollection, render } from 'astro:content';
-import { Image } from 'astro:assets';
 import Layout from '../../layouts/Layout.astro';
 import DraftBanner from '../../components/DraftBanner.astro';
 import EntryHead from '../../components/EntryHead.astro';
 import EntryBody from '../../components/EntryBody.astro';
+import EntryHero from '../../components/EntryHero.astro';
 import ChangelogRail from '../../components/changelog/ChangelogRail.astro';
 import EntryNav from '../../components/EntryNav.astro';
 import { showDrafts } from '../../lib/show-drafts';
@@ -69,11 +69,7 @@ const revisedOn = updated && updated.getTime() !== date.getTime() ? updated : nu
       <ChangelogRail slot="rail" date={date} type={type} significance={significance} revisedOn={revisedOn} markdownUrl={markdownUrl} />
 
       <Fragment slot="hero">
-        {hero && (
-          <figure class="hero">
-            <Image src={hero} alt={heroAlt ?? ''} loading="eager" />
-          </figure>
-        )}
+        {hero && <EntryHero image={hero} alt={heroAlt} />}
       </Fragment>
 
       <div class="prose">
