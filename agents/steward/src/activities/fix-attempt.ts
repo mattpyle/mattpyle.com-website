@@ -27,6 +27,7 @@ import {
   fixerArgv,
   fixerSudoEnv,
   fixLoopRefusal,
+  findingIssue,
   fixPrBody,
   fixPrTitle,
   isolationProbeScript,
@@ -526,9 +527,10 @@ export async function work(input: FixWorkInput, deps: FixWorkDeps): Promise<FixW
     if (refusal) return await finish({ kind: 'refused', reason: refusal });
     const keyShort = typeof finding.data.key_short === 'string' ? finding.data.key_short : null;
     const title = fixPrTitle(finding.text);
+    const issue = findingIssue(finding.text);
     const pr = (files: string[], agent: string | null | 'reused'): PullRequestText => {
       const account: AgentAccount = agent === 'reused' ? { kind: 'reused' } : { kind: 'message', text: agent };
-      const facts = { key: input.key, keyShort, workflowId: input.workflowId, files, agent: account };
+      const facts = { issue, key: input.key, keyShort, workflowId: input.workflowId, files, agent: account };
       return { title, ready: true, body: fixPrBody({ ...facts, checks: agent === 'reused' ? null : checks }) };
     };
 

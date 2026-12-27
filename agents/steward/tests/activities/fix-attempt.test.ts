@@ -307,7 +307,7 @@ test('Work runs as fixer, writes the commit and its branch as the App, opens no 
   assert.deepEqual(outcome.files, [CHANGED_PATH]);
   assert.equal(outcome.pr.title, parseFindingTitle(DEFECT_FINDING));
   assert.equal(outcome.pr.ready, true);
-  assert.match(outcome.pr.body, /^Steward's fix attempt made this change/);
+  assert.match(outcome.pr.body, /^## The issue\n\nthe row reads "Accessibility: 100\/100 \(Fail\)\."/);
   assert.ok(outcome.pr.body.includes('| `npm test` | 0 |'), outcome.pr.body);
   assert.deepEqual(blobs, [CHANGED_TEXT], 'the commit holds the text the agent left');
   assert.ok(fake.branches.has(BRANCH), 'the branch is written');

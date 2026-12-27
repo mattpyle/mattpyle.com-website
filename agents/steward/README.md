@@ -193,8 +193,9 @@ that's the property being dogfooded here, on a low-stakes, real target.
   a new marker). The second Work commits on its own base whatever `master` did since, and GitHub's merge check
   decides from there. A compare that fails, or gives no complete file list, commits on the base as before. Publish (`fixPublish`, on
   `steward-findings`) opens the pull request, retrying fast and then slowly with no limit. The pull
-  request body holds Steward's lines, then the agent's final message in a fenced block between two comment
-  markers, which the fix log's sources cut out. The result names its outcome: `pull-request`,
+  request body opens with the issue, from the finding's "In short" section or, where it has none, its "What
+  happened" line. The agent's final message follows in a fenced block between two comment markers, which the
+  fix log's sources cut out. The checks and the changed files come last. The result names its outcome: `pull-request`,
   `checks-failed`, `refused`, `no-change`, `agent-failed`, `publish-refused` or `base-red`, and its `base`
   says what the base check read, and `recuts` how many times it cut again. A fault fails the workflow; a cancel waits for Work's cleanup. Work's result gives each
   part's time and peak memory, process memory apart from page cache, shared memory (part of the cache, which
