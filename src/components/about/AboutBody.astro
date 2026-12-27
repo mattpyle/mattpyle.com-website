@@ -1,4 +1,6 @@
 ---
+import { Image } from 'astro:assets';
+import headshot from '../../assets/matt-pyle-headshot.jpg';
 import SideRail from '../SideRail.astro';
 
 interface Props {
@@ -6,6 +8,8 @@ interface Props {
 }
 
 const { markdownUrl } = Astro.props;
+
+const PHOTO_WIDTH_BEFORE_CROP = 347;
 
 const REACH = [
   {
@@ -140,12 +144,12 @@ const REACH = [
   </div>
 
   <SideRail pin="viewport" class="rail" aria-label="Matt Pyle at a glance">
-    <img
+    <Image
       class="rail-photo"
-      src="/matt-pyle-headshot.jpg"
+      src={headshot}
       alt="Matt Pyle"
-      width="520"
-      height="650"
+      widths={[PHOTO_WIDTH_BEFORE_CROP, PHOTO_WIDTH_BEFORE_CROP * 2, headshot.width]}
+      sizes={`${PHOTO_WIDTH_BEFORE_CROP}px`}
       loading="eager"
     />
     <p class="rail-caption">Growth by trade. Hobbyist builder otherwise.</p>
