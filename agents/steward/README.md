@@ -38,8 +38,9 @@ that's the property being dogfooded here, on a low-stakes, real target.
   not the one its last pass recorded. axe and the reading budget run on every page. The plan comes
   from `resolveAuditUrls`, which reads the archive file of the newest published run; a page
   Lighthouse did not run on is marked `lighthouseSkipped` in the archive and the pull request, and
-  an archived page that passed carries `lighthouseLastmod`. The Lighthouse minimums are over the
-  pages it measured. An explicit `--urls` list measures every page.
+  an archived page that passed carries `lighthouseLastmod`. A skipped page keeps the scores it last
+  measured, in its own archive row, and the Lighthouse minimums are over every page. An explicit
+  `--urls` list measures every page.
 - **`auditSiteWorkflow`** — one agent-readiness audit of *any* site, run durably: the fetch-based
   checks, and on the deep tier one browser-rendered page per activity, then assembly. Started by the
   local MCP server (`steward mcp-serve`) and by the site's public `/mcp` endpoint's `deep_audit` tool;

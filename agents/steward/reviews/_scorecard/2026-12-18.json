@@ -7,7 +7,7 @@
     "axe-core 4.14"
   ],
   "entry": "Nightly · automated",
-  "commentary": "Performance rose from 95 to 99; all 145 pages passed all four public metrics.",
+  "commentary": "Measured with Lighthouse 13.8, axe-core 4.14 rather than Lighthouse 13.8, axe-core 4.12; all 145 pages passed all four public metrics.",
   "metrics": [
     {
       "name": "Accessibility",
@@ -18,7 +18,7 @@
     },
     {
       "name": "Performance",
-      "value": "99",
+      "value": "95",
       "maximum": "100",
       "status": "Pass",
       "description": "The lowest Lighthouse performance score across 145 tested pages."
@@ -353,7 +353,13 @@
     },
     {
       "url": "https://www.mattpyle.com/changelog/agent-driven-retro-mode/",
-      "scores": {},
+      "scores": {
+        "performance": 100,
+        "accessibility": 100,
+        "best-practices": 100,
+        "seo": 100,
+        "agentic-browsing": 100
+      },
       "axeViolations": 0,
       "readingBudget": {
         "text": {
@@ -370,7 +376,13 @@
     },
     {
       "url": "https://www.mattpyle.com/changelog/agent-reading-budget/",
-      "scores": {},
+      "scores": {
+        "performance": 100,
+        "accessibility": 100,
+        "best-practices": 100,
+        "seo": 100,
+        "agentic-browsing": 100
+      },
       "axeViolations": 0,
       "readingBudget": {
         "text": {
@@ -387,7 +399,13 @@
     },
     {
       "url": "https://www.mattpyle.com/changelog/agent-signed-guestbook/",
-      "scores": {},
+      "scores": {
+        "performance": 99,
+        "accessibility": 100,
+        "best-practices": 100,
+        "seo": 100,
+        "agentic-browsing": 100
+      },
       "axeViolations": 0,
       "readingBudget": {
         "text": {
@@ -404,7 +422,13 @@
     },
     {
       "url": "https://www.mattpyle.com/changelog/astro-rebuild/",
-      "scores": {},
+      "scores": {
+        "performance": 99,
+        "accessibility": 100,
+        "best-practices": 100,
+        "seo": 100,
+        "agentic-browsing": 100
+      },
       "axeViolations": 0,
       "readingBudget": {
         "text": {
@@ -421,7 +445,13 @@
     },
     {
       "url": "https://www.mattpyle.com/changelog/homepage-activity-from-changelog/",
-      "scores": {},
+      "scores": {
+        "performance": 99,
+        "accessibility": 100,
+        "best-practices": 100,
+        "seo": 100,
+        "agentic-browsing": 100
+      },
       "axeViolations": 0,
       "readingBudget": {
         "text": {
@@ -438,7 +468,13 @@
     },
     {
       "url": "https://www.mattpyle.com/changelog/light-theme/",
-      "scores": {},
+      "scores": {
+        "performance": 100,
+        "accessibility": 100,
+        "best-practices": 100,
+        "seo": 100,
+        "agentic-browsing": 100
+      },
       "axeViolations": 0,
       "readingBudget": {
         "text": {
@@ -455,7 +491,13 @@
     },
     {
       "url": "https://www.mattpyle.com/changelog/markdown-post-variants/",
-      "scores": {},
+      "scores": {
+        "performance": 100,
+        "accessibility": 100,
+        "best-practices": 100,
+        "seo": 100,
+        "agentic-browsing": 100
+      },
       "axeViolations": 0,
       "readingBudget": {
         "text": {
@@ -472,7 +514,13 @@
     },
     {
       "url": "https://www.mattpyle.com/changelog/public-changelog/",
-      "scores": {},
+      "scores": {
+        "performance": 100,
+        "accessibility": 100,
+        "best-practices": 100,
+        "seo": 100,
+        "agentic-browsing": 100
+      },
       "axeViolations": 0,
       "readingBudget": {
         "text": {
@@ -489,7 +537,13 @@
     },
     {
       "url": "https://www.mattpyle.com/changelog/public-scorecard/",
-      "scores": {},
+      "scores": {
+        "performance": 100,
+        "accessibility": 100,
+        "best-practices": 100,
+        "seo": 100,
+        "agentic-browsing": 100
+      },
       "axeViolations": 0,
       "readingBudget": {
         "text": {
@@ -506,7 +560,13 @@
     },
     {
       "url": "https://www.mattpyle.com/changelog/scorecard-run-history/",
-      "scores": {},
+      "scores": {
+        "performance": 100,
+        "accessibility": 100,
+        "best-practices": 100,
+        "seo": 100,
+        "agentic-browsing": 100
+      },
       "axeViolations": 0,
       "readingBudget": {
         "text": {
@@ -523,7 +583,13 @@
     },
     {
       "url": "https://www.mattpyle.com/changelog/self-hosted-fonts/",
-      "scores": {},
+      "scores": {
+        "performance": 100,
+        "accessibility": 100,
+        "best-practices": 100,
+        "seo": 100,
+        "agentic-browsing": 100
+      },
       "axeViolations": 0,
       "readingBudget": {
         "text": {
@@ -540,7 +606,13 @@
     },
     {
       "url": "https://www.mattpyle.com/changelog/site-live/",
-      "scores": {},
+      "scores": {
+        "performance": 100,
+        "accessibility": 100,
+        "best-practices": 100,
+        "seo": 100,
+        "agentic-browsing": 100
+      },
       "axeViolations": 0,
       "readingBudget": {
         "text": {
@@ -557,7 +629,13 @@
     },
     {
       "url": "https://www.mattpyle.com/changelog/webmcp-resource-page/",
-      "scores": {},
+      "scores": {
+        "performance": 100,
+        "accessibility": 100,
+        "best-practices": 100,
+        "seo": 100,
+        "agentic-browsing": 100
+      },
       "axeViolations": 0,
       "readingBudget": {
         "text": {
@@ -574,7 +652,13 @@
     },
     {
       "url": "https://www.mattpyle.com/changelog/webmcp-tools/",
-      "scores": {},
+      "scores": {
+        "performance": 99,
+        "accessibility": 100,
+        "best-practices": 100,
+        "seo": 100,
+        "agentic-browsing": 100
+      },
       "axeViolations": 0,
       "readingBudget": {
         "text": {
@@ -689,7 +773,13 @@
     },
     {
       "url": "https://www.mattpyle.com/fix-log/a-changelog-entry-writing-slug-md-showed-as-writing-md/",
-      "scores": {},
+      "scores": {
+        "performance": 100,
+        "accessibility": 100,
+        "best-practices": 100,
+        "seo": 100,
+        "agentic-browsing": 100
+      },
       "axeViolations": 0,
       "readingBudget": {
         "text": {
@@ -706,7 +796,13 @@
     },
     {
       "url": "https://www.mattpyle.com/fix-log/a-project-card-on-the-projects-page-linked-to-the-page-itself/",
-      "scores": {},
+      "scores": {
+        "performance": 100,
+        "accessibility": 100,
+        "best-practices": 100,
+        "seo": 100,
+        "agentic-browsing": 100
+      },
       "axeViolations": 0,
       "readingBudget": {
         "text": {
@@ -723,7 +819,13 @@
     },
     {
       "url": "https://www.mattpyle.com/fix-log/abouts-experiment-list-left-out-the-a2a-agent-and-mcp-server/",
-      "scores": {},
+      "scores": {
+        "performance": 100,
+        "accessibility": 100,
+        "best-practices": 100,
+        "seo": 100,
+        "agentic-browsing": 100
+      },
       "axeViolations": 0,
       "readingBudget": {
         "text": {
@@ -740,7 +842,13 @@
     },
     {
       "url": "https://www.mattpyle.com/fix-log/activitys-markdown-said-the-sites-own-auditor-went-uncounted/",
-      "scores": {},
+      "scores": {
+        "performance": 100,
+        "accessibility": 100,
+        "best-practices": 100,
+        "seo": 100,
+        "agentic-browsing": 100
+      },
       "axeViolations": 0,
       "readingBudget": {
         "text": {
@@ -757,7 +865,13 @@
     },
     {
       "url": "https://www.mattpyle.com/fix-log/agents-md-and-the-mcp-document-left-out-the-2025-11-25-revision/",
-      "scores": {},
+      "scores": {
+        "performance": 100,
+        "accessibility": 100,
+        "best-practices": 100,
+        "seo": 100,
+        "agentic-browsing": 100
+      },
       "axeViolations": 0,
       "readingBudget": {
         "text": {
@@ -774,7 +888,13 @@
     },
     {
       "url": "https://www.mattpyle.com/fix-log/agents-md-named-only-github-and-linkedin-as-ways-to-reach-matt/",
-      "scores": {},
+      "scores": {
+        "performance": 100,
+        "accessibility": 100,
+        "best-practices": 100,
+        "seo": 100,
+        "agentic-browsing": 100
+      },
       "axeViolations": 0,
       "readingBudget": {
         "text": {
@@ -791,7 +911,13 @@
     },
     {
       "url": "https://www.mattpyle.com/fix-log/agents-md-taught-agents-a-webmcp-call-that-now-fails/",
-      "scores": {},
+      "scores": {
+        "performance": 99,
+        "accessibility": 100,
+        "best-practices": 100,
+        "seo": 100,
+        "agentic-browsing": 100
+      },
       "axeViolations": 0,
       "readingBudget": {
         "text": {
@@ -808,7 +934,13 @@
     },
     {
       "url": "https://www.mattpyle.com/fix-log/alt-text-on-the-webmcp-posts-hero-began-with-hero-image/",
-      "scores": {},
+      "scores": {
+        "performance": 100,
+        "accessibility": 100,
+        "best-practices": 100,
+        "seo": 100,
+        "agentic-browsing": 100
+      },
       "axeViolations": 0,
       "readingBudget": {
         "text": {
@@ -825,7 +957,13 @@
     },
     {
       "url": "https://www.mattpyle.com/fix-log/asked-how-to-reach-matt-the-sites-a2a-agent-left-out-bluesky/",
-      "scores": {},
+      "scores": {
+        "performance": 99,
+        "accessibility": 100,
+        "best-practices": 100,
+        "seo": 100,
+        "agentic-browsing": 100
+      },
       "axeViolations": 0,
       "readingBudget": {
         "text": {
@@ -842,7 +980,13 @@
     },
     {
       "url": "https://www.mattpyle.com/fix-log/audit-reports-counted-the-content-share-figure-as-a-passed-check/",
-      "scores": {},
+      "scores": {
+        "performance": 100,
+        "accessibility": 100,
+        "best-practices": 100,
+        "seo": 100,
+        "agentic-browsing": 100
+      },
       "axeViolations": 0,
       "readingBudget": {
         "text": {
@@ -859,7 +1003,13 @@
     },
     {
       "url": "https://www.mattpyle.com/fix-log/build-notes-in-the-readme-listed-five-of-ten-guard-scripts/",
-      "scores": {},
+      "scores": {
+        "performance": 99,
+        "accessibility": 100,
+        "best-practices": 100,
+        "seo": 100,
+        "agentic-browsing": 100
+      },
       "axeViolations": 0,
       "readingBudget": {
         "text": {
@@ -876,7 +1026,13 @@
     },
     {
       "url": "https://www.mattpyle.com/fix-log/changelog-entries-hid-the-date-they-were-last-revised/",
-      "scores": {},
+      "scores": {
+        "performance": 100,
+        "accessibility": 100,
+        "best-practices": 100,
+        "seo": 100,
+        "agentic-browsing": 100
+      },
       "axeViolations": 0,
       "readingBudget": {
         "text": {
@@ -893,7 +1049,13 @@
     },
     {
       "url": "https://www.mattpyle.com/fix-log/changelog-entries-never-said-who-wrote-them-on-the-page/",
-      "scores": {},
+      "scores": {
+        "performance": 100,
+        "accessibility": 100,
+        "best-practices": 100,
+        "seo": 100,
+        "agentic-browsing": 100
+      },
       "axeViolations": 0,
       "readingBudget": {
         "text": {
@@ -910,7 +1072,13 @@
     },
     {
       "url": "https://www.mattpyle.com/fix-log/docs-for-the-audit-tool-said-it-ignored-any-path-in-a-url/",
-      "scores": {},
+      "scores": {
+        "performance": 100,
+        "accessibility": 100,
+        "best-practices": 100,
+        "seo": 100,
+        "agentic-browsing": 100
+      },
       "axeViolations": 0,
       "readingBudget": {
         "text": {
@@ -927,7 +1095,13 @@
     },
     {
       "url": "https://www.mattpyle.com/fix-log/eighty-markdown-copies-of-pages-linked-back-to-themselves/",
-      "scores": {},
+      "scores": {
+        "performance": 99,
+        "accessibility": 100,
+        "best-practices": 100,
+        "seo": 100,
+        "agentic-browsing": 100
+      },
       "axeViolations": 0,
       "readingBudget": {
         "text": {
@@ -944,7 +1118,13 @@
     },
     {
       "url": "https://www.mattpyle.com/fix-log/every-pages-llms-txt-link-claimed-a-type-the-server-did-not-send/",
-      "scores": {},
+      "scores": {
+        "performance": 100,
+        "accessibility": 100,
+        "best-practices": 100,
+        "seo": 100,
+        "agentic-browsing": 100
+      },
       "axeViolations": 0,
       "readingBudget": {
         "text": {
@@ -961,7 +1141,13 @@
     },
     {
       "url": "https://www.mattpyle.com/fix-log/feed-readers-west-of-utc-showed-posts-a-day-early/",
-      "scores": {},
+      "scores": {
+        "performance": 100,
+        "accessibility": 100,
+        "best-practices": 100,
+        "seo": 100,
+        "agentic-browsing": 100
+      },
       "axeViolations": 0,
       "readingBudget": {
         "text": {
@@ -978,7 +1164,13 @@
     },
     {
       "url": "https://www.mattpyle.com/fix-log/fix-log-and-audit-were-missing-from-the-agents-md-page-map/",
-      "scores": {},
+      "scores": {
+        "performance": 100,
+        "accessibility": 100,
+        "best-practices": 100,
+        "seo": 100,
+        "agentic-browsing": 100
+      },
       "axeViolations": 0,
       "readingBudget": {
         "text": {
@@ -995,7 +1187,13 @@
     },
     {
       "url": "https://www.mattpyle.com/fix-log/four-tool-input-tables-on-webmcp-were-silent-tab-stops/",
-      "scores": {},
+      "scores": {
+        "performance": 100,
+        "accessibility": 100,
+        "best-practices": 100,
+        "seo": 100,
+        "agentic-browsing": 100
+      },
       "axeViolations": 0,
       "readingBudget": {
         "text": {
@@ -1012,7 +1210,13 @@
     },
     {
       "url": "https://www.mattpyle.com/fix-log/hello-worlds-search-description-called-it-the-first-post/",
-      "scores": {},
+      "scores": {
+        "performance": 100,
+        "accessibility": 100,
+        "best-practices": 100,
+        "seo": 100,
+        "agentic-browsing": 100
+      },
       "axeViolations": 0,
       "readingBudget": {
         "text": {
@@ -1029,7 +1233,13 @@
     },
     {
       "url": "https://www.mattpyle.com/fix-log/keyboard-focus-slid-under-the-sticky-header-on-the-webmcp-post/",
-      "scores": {},
+      "scores": {
+        "performance": 100,
+        "accessibility": 100,
+        "best-practices": 100,
+        "seo": 100,
+        "agentic-browsing": 100
+      },
       "axeViolations": 0,
       "readingBudget": {
         "text": {
@@ -1046,7 +1256,13 @@
     },
     {
       "url": "https://www.mattpyle.com/fix-log/leaving-retro-mode-with-the-banner-button-dropped-keyboard-focus/",
-      "scores": {},
+      "scores": {
+        "performance": 100,
+        "accessibility": 100,
+        "best-practices": 100,
+        "seo": 100,
+        "agentic-browsing": 100
+      },
       "axeViolations": 0,
       "readingBudget": {
         "text": {
@@ -1063,7 +1279,13 @@
     },
     {
       "url": "https://www.mattpyle.com/fix-log/llms-full-txt-was-described-three-ways-none-naming-the-fix-log/",
-      "scores": {},
+      "scores": {
+        "performance": 100,
+        "accessibility": 100,
+        "best-practices": 100,
+        "seo": 100,
+        "agentic-browsing": 100
+      },
       "axeViolations": 0,
       "readingBudget": {
         "text": {
@@ -1080,7 +1302,13 @@
     },
     {
       "url": "https://www.mattpyle.com/fix-log/llms-txt-listed-no-rss-feed-for-following-the-site/",
-      "scores": {},
+      "scores": {
+        "performance": 100,
+        "accessibility": 100,
+        "best-practices": 100,
+        "seo": 100,
+        "agentic-browsing": 100
+      },
       "axeViolations": 0,
       "readingBudget": {
         "text": {
@@ -1097,7 +1325,13 @@
     },
     {
       "url": "https://www.mattpyle.com/fix-log/markdown-pages-repeated-a-screen-reader-hint-inside-link-text/",
-      "scores": {},
+      "scores": {
+        "performance": 99,
+        "accessibility": 100,
+        "best-practices": 100,
+        "seo": 100,
+        "agentic-browsing": 100
+      },
       "axeViolations": 0,
       "readingBudget": {
         "text": {
@@ -1114,7 +1348,13 @@
     },
     {
       "url": "https://www.mattpyle.com/fix-log/matts-employer-in-the-page-data-had-no-web-address/",
-      "scores": {},
+      "scores": {
+        "performance": 100,
+        "accessibility": 100,
+        "best-practices": 100,
+        "seo": 100,
+        "agentic-browsing": 100
+      },
       "axeViolations": 0,
       "readingBudget": {
         "text": {
@@ -1131,7 +1371,13 @@
     },
     {
       "url": "https://www.mattpyle.com/fix-log/not-a-professional-engineer-appeared-twice-on-the-about-page/",
-      "scores": {},
+      "scores": {
+        "performance": 100,
+        "accessibility": 100,
+        "best-practices": 100,
+        "seo": 100,
+        "agentic-browsing": 100
+      },
       "axeViolations": 0,
       "readingBudget": {
         "text": {
@@ -1148,7 +1394,13 @@
     },
     {
       "url": "https://www.mattpyle.com/fix-log/on-a-phone-a-posts-first-sentence-sat-two-screens-down/",
-      "scores": {},
+      "scores": {
+        "performance": 100,
+        "accessibility": 100,
+        "best-practices": 100,
+        "seo": 100,
+        "agentic-browsing": 100
+      },
       "axeViolations": 0,
       "readingBudget": {
         "text": {
@@ -1165,7 +1417,13 @@
     },
     {
       "url": "https://www.mattpyle.com/fix-log/on-phones-the-about-page-put-matts-photo-and-job-title-last/",
-      "scores": {},
+      "scores": {
+        "performance": 100,
+        "accessibility": 100,
+        "best-practices": 100,
+        "seo": 100,
+        "agentic-browsing": 100
+      },
       "axeViolations": 0,
       "readingBudget": {
         "text": {
@@ -1182,7 +1440,13 @@
     },
     {
       "url": "https://www.mattpyle.com/fix-log/on-phones-the-headers-more-menu-stayed-open-over-the-page/",
-      "scores": {},
+      "scores": {
+        "performance": 100,
+        "accessibility": 100,
+        "best-practices": 100,
+        "seo": 100,
+        "agentic-browsing": 100
+      },
       "axeViolations": 0,
       "readingBudget": {
         "text": {
@@ -1199,7 +1463,13 @@
     },
     {
       "url": "https://www.mattpyle.com/fix-log/posts-and-changelog-entries-sent-no-markdown-link-header/",
-      "scores": {},
+      "scores": {
+        "performance": 98,
+        "accessibility": 100,
+        "best-practices": 100,
+        "seo": 100,
+        "agentic-browsing": 100
+      },
       "axeViolations": 0,
       "readingBudget": {
         "text": {
@@ -1216,7 +1486,13 @@
     },
     {
       "url": "https://www.mattpyle.com/fix-log/retro-mode-tables-on-steward-drew-their-text-against-the-frame/",
-      "scores": {},
+      "scores": {
+        "performance": 100,
+        "accessibility": 100,
+        "best-practices": 100,
+        "seo": 100,
+        "agentic-browsing": 100
+      },
       "axeViolations": 0,
       "readingBudget": {
         "text": {
@@ -1233,7 +1509,13 @@
     },
     {
       "url": "https://www.mattpyle.com/fix-log/screen-readers-spoke-the-slash-in-every-nav-link/",
-      "scores": {},
+      "scores": {
+        "performance": 100,
+        "accessibility": 100,
+        "best-practices": 100,
+        "seo": 100,
+        "agentic-browsing": 100
+      },
       "axeViolations": 0,
       "readingBudget": {
         "text": {
@@ -1250,7 +1532,13 @@
     },
     {
       "url": "https://www.mattpyle.com/fix-log/steward-audit-reports-said-every-check-passed-when-some-errored/",
-      "scores": {},
+      "scores": {
+        "performance": 99,
+        "accessibility": 100,
+        "best-practices": 100,
+        "seo": 100,
+        "agentic-browsing": 100
+      },
       "axeViolations": 0,
       "readingBudget": {
         "text": {
@@ -1267,7 +1555,13 @@
     },
     {
       "url": "https://www.mattpyle.com/fix-log/stewards-docs-called-get-audit-free-though-reads-were-capped/",
-      "scores": {},
+      "scores": {
+        "performance": 98,
+        "accessibility": 100,
+        "best-practices": 100,
+        "seo": 100,
+        "agentic-browsing": 100
+      },
       "axeViolations": 0,
       "readingBudget": {
         "text": {
@@ -1284,7 +1578,13 @@
     },
     {
       "url": "https://www.mattpyle.com/fix-log/structured-data-on-the-steward-page-gave-a-stale-change-date/",
-      "scores": {},
+      "scores": {
+        "performance": 100,
+        "accessibility": 100,
+        "best-practices": 100,
+        "seo": 100,
+        "agentic-browsing": 100
+      },
       "axeViolations": 0,
       "readingBudget": {
         "text": {
@@ -1301,7 +1601,13 @@
     },
     {
       "url": "https://www.mattpyle.com/fix-log/ten-changelog-entries-markdown-left-out-their-updated-date/",
-      "scores": {},
+      "scores": {
+        "performance": 99,
+        "accessibility": 100,
+        "best-practices": 100,
+        "seo": 100,
+        "agentic-browsing": 100
+      },
       "axeViolations": 0,
       "readingBudget": {
         "text": {
@@ -1318,7 +1624,13 @@
     },
     {
       "url": "https://www.mattpyle.com/fix-log/the-17-nov-scorecard-run-scored-a-webmcp-outage-as-a-pass/",
-      "scores": {},
+      "scores": {
+        "performance": 100,
+        "accessibility": 100,
+        "best-practices": 100,
+        "seo": 100,
+        "agentic-browsing": 100
+      },
       "axeViolations": 0,
       "readingBudget": {
         "text": {
@@ -1335,7 +1647,13 @@
     },
     {
       "url": "https://www.mattpyle.com/fix-log/the-404-page-promised-moved-pages-that-the-changelog-never-lists/",
-      "scores": {},
+      "scores": {
+        "performance": 100,
+        "accessibility": 100,
+        "best-practices": 100,
+        "seo": 100,
+        "agentic-browsing": 100
+      },
       "axeViolations": 0,
       "readingBudget": {
         "text": {
@@ -1352,7 +1670,13 @@
     },
     {
       "url": "https://www.mattpyle.com/fix-log/the-a2a-endpoints-own-description-left-out-canceltask/",
-      "scores": {},
+      "scores": {
+        "performance": 100,
+        "accessibility": 100,
+        "best-practices": 100,
+        "seo": 100,
+        "agentic-browsing": 100
+      },
       "axeViolations": 0,
       "readingBudget": {
         "text": {
@@ -1369,7 +1693,13 @@
     },
     {
       "url": "https://www.mattpyle.com/fix-log/the-about-page-said-the-code-is-public-without-linking-to-it/",
-      "scores": {},
+      "scores": {
+        "performance": 99,
+        "accessibility": 100,
+        "best-practices": 100,
+        "seo": 100,
+        "agentic-browsing": 100
+      },
       "axeViolations": 0,
       "readingBudget": {
         "text": {
@@ -1386,7 +1716,13 @@
     },
     {
       "url": "https://www.mattpyle.com/fix-log/the-about-page-was-not-marked-as-matts-profile-page/",
-      "scores": {},
+      "scores": {
+        "performance": 100,
+        "accessibility": 100,
+        "best-practices": 100,
+        "seo": 100,
+        "agentic-browsing": 100
+      },
       "axeViolations": 0,
       "readingBudget": {
         "text": {
@@ -1403,7 +1739,13 @@
     },
     {
       "url": "https://www.mattpyle.com/fix-log/the-about-pages-markdown-ended-on-a-label-with-no-value/",
-      "scores": {},
+      "scores": {
+        "performance": 100,
+        "accessibility": 100,
+        "best-practices": 100,
+        "seo": 100,
+        "agentic-browsing": 100
+      },
       "axeViolations": 0,
       "readingBudget": {
         "text": {
@@ -1420,7 +1762,13 @@
     },
     {
       "url": "https://www.mattpyle.com/fix-log/the-accessibility-post-described-two-filter-widgets-that-were-gone/",
-      "scores": {},
+      "scores": {
+        "performance": 100,
+        "accessibility": 100,
+        "best-practices": 100,
+        "seo": 100,
+        "agentic-browsing": 100
+      },
       "axeViolations": 0,
       "readingBudget": {
         "text": {
@@ -1437,7 +1785,13 @@
     },
     {
       "url": "https://www.mattpyle.com/fix-log/the-activity-client-table-cut-rows-by-a-count-it-did-not-show/",
-      "scores": {},
+      "scores": {
+        "performance": 97,
+        "accessibility": 100,
+        "best-practices": 100,
+        "seo": 100,
+        "agentic-browsing": 100
+      },
       "axeViolations": 0,
       "readingBudget": {
         "text": {
@@ -1454,7 +1808,13 @@
     },
     {
       "url": "https://www.mattpyle.com/fix-log/the-activity-page-counted-the-sites-own-auditor-as-agent-traffic/",
-      "scores": {},
+      "scores": {
+        "performance": 100,
+        "accessibility": 100,
+        "best-practices": 100,
+        "seo": 100,
+        "agentic-browsing": 100
+      },
       "axeViolations": 0,
       "readingBudget": {
         "text": {
@@ -1471,7 +1831,13 @@
     },
     {
       "url": "https://www.mattpyle.com/fix-log/the-activity-pages-bot-or-agent-column-was-silent-to-screen-readers/",
-      "scores": {},
+      "scores": {
+        "performance": 100,
+        "accessibility": 100,
+        "best-practices": 100,
+        "seo": 100,
+        "agentic-browsing": 100
+      },
       "axeViolations": 0,
       "readingBudget": {
         "text": {
@@ -1488,7 +1854,13 @@
     },
     {
       "url": "https://www.mattpyle.com/fix-log/the-agent-docs-said-a2a-replies-always-use-the-1-0-shape/",
-      "scores": {},
+      "scores": {
+        "performance": 100,
+        "accessibility": 100,
+        "best-practices": 100,
+        "seo": 100,
+        "agentic-browsing": 100
+      },
       "axeViolations": 0,
       "readingBudget": {
         "text": {
@@ -1505,7 +1877,13 @@
     },
     {
       "url": "https://www.mattpyle.com/fix-log/the-agent-index-said-the-homepage-holds-a-bio-which-it-lacks/",
-      "scores": {},
+      "scores": {
+        "performance": 100,
+        "accessibility": 100,
+        "best-practices": 100,
+        "seo": 100,
+        "agentic-browsing": 100
+      },
       "axeViolations": 0,
       "readingBudget": {
         "text": {
@@ -1522,7 +1900,13 @@
     },
     {
       "url": "https://www.mattpyle.com/fix-log/the-agents-md-a2a-notes-said-a-method-error-named-only-one-method/",
-      "scores": {},
+      "scores": {
+        "performance": 100,
+        "accessibility": 100,
+        "best-practices": 100,
+        "seo": 100,
+        "agentic-browsing": 100
+      },
       "axeViolations": 0,
       "readingBudget": {
         "text": {
@@ -1539,7 +1923,13 @@
     },
     {
       "url": "https://www.mattpyle.com/fix-log/the-agents-md-page-map-said-the-homepage-holds-a-bio/",
-      "scores": {},
+      "scores": {
+        "performance": 98,
+        "accessibility": 100,
+        "best-practices": 100,
+        "seo": 100,
+        "agentic-browsing": 100
+      },
       "axeViolations": 0,
       "readingBudget": {
         "text": {
@@ -1556,7 +1946,13 @@
     },
     {
       "url": "https://www.mattpyle.com/fix-log/the-audit-check-list-showed-stray-backticks-around-two-terms/",
-      "scores": {},
+      "scores": {
+        "performance": 100,
+        "accessibility": 100,
+        "best-practices": 100,
+        "seo": 100,
+        "agentic-browsing": 100
+      },
       "axeViolations": 0,
       "readingBudget": {
         "text": {
@@ -1573,7 +1969,13 @@
     },
     {
       "url": "https://www.mattpyle.com/fix-log/the-audit-form-did-not-mark-a-refused-address-as-invalid/",
-      "scores": {},
+      "scores": {
+        "performance": 100,
+        "accessibility": 100,
+        "best-practices": 100,
+        "seo": 100,
+        "agentic-browsing": 100
+      },
       "axeViolations": 0,
       "readingBudget": {
         "text": {
@@ -1590,7 +1992,13 @@
     },
     {
       "url": "https://www.mattpyle.com/fix-log/the-audit-headline-counted-checks-that-did-not-apply/",
-      "scores": {},
+      "scores": {
+        "performance": 100,
+        "accessibility": 100,
+        "best-practices": 100,
+        "seo": 100,
+        "agentic-browsing": 100
+      },
       "axeViolations": 0,
       "readingBudget": {
         "text": {
@@ -1607,7 +2015,13 @@
     },
     {
       "url": "https://www.mattpyle.com/fix-log/the-audit-measured-the-first-callers-page-for-everyone/",
-      "scores": {},
+      "scores": {
+        "performance": 100,
+        "accessibility": 100,
+        "best-practices": 100,
+        "seo": 100,
+        "agentic-browsing": 100
+      },
       "axeViolations": 0,
       "readingBudget": {
         "text": {
@@ -1624,7 +2038,13 @@
     },
     {
       "url": "https://www.mattpyle.com/fix-log/the-audit-page-head-had-no-link-to-its-markdown-version/",
-      "scores": {},
+      "scores": {
+        "performance": 100,
+        "accessibility": 100,
+        "best-practices": 100,
+        "seo": 100,
+        "agentic-browsing": 100
+      },
       "axeViolations": 0,
       "readingBudget": {
         "text": {
@@ -1641,7 +2061,13 @@
     },
     {
       "url": "https://www.mattpyle.com/fix-log/the-audit-pages-markdown-held-its-fact-table-as-raw-html/",
-      "scores": {},
+      "scores": {
+        "performance": 100,
+        "accessibility": 100,
+        "best-practices": 100,
+        "seo": 100,
+        "agentic-browsing": 100
+      },
       "axeViolations": 0,
       "readingBudget": {
         "text": {
@@ -1658,7 +2084,13 @@
     },
     {
       "url": "https://www.mattpyle.com/fix-log/the-audit-report-page-had-the-same-title-as-the-empty-form/",
-      "scores": {},
+      "scores": {
+        "performance": 100,
+        "accessibility": 100,
+        "best-practices": 100,
+        "seo": 100,
+        "agentic-browsing": 100
+      },
       "axeViolations": 0,
       "readingBudget": {
         "text": {
@@ -1675,7 +2107,13 @@
     },
     {
       "url": "https://www.mattpyle.com/fix-log/the-audits-bad-address-error-asked-for-a-scheme-it-did-not-need/",
-      "scores": {},
+      "scores": {
+        "performance": 100,
+        "accessibility": 100,
+        "best-practices": 100,
+        "seo": 100,
+        "agentic-browsing": 100
+      },
       "axeViolations": 0,
       "readingBudget": {
         "text": {
@@ -1692,7 +2130,13 @@
     },
     {
       "url": "https://www.mattpyle.com/fix-log/the-changelog-feed-carried-no-entry-types-to-filter-on/",
-      "scores": {},
+      "scores": {
+        "performance": 100,
+        "accessibility": 100,
+        "best-practices": 100,
+        "seo": 100,
+        "agentic-browsing": 100
+      },
       "axeViolations": 0,
       "readingBudget": {
         "text": {
@@ -1709,7 +2153,13 @@
     },
     {
       "url": "https://www.mattpyle.com/fix-log/the-changelog-feeds-website-link-opened-the-homepage-not-the-changelog/",
-      "scores": {},
+      "scores": {
+        "performance": 99,
+        "accessibility": 100,
+        "best-practices": 100,
+        "seo": 100,
+        "agentic-browsing": 100
+      },
       "axeViolations": 0,
       "readingBudget": {
         "text": {
@@ -1726,7 +2176,13 @@
     },
     {
       "url": "https://www.mattpyle.com/fix-log/the-discovery-documents-said-nothing-is-stored-but-reports-were-kept/",
-      "scores": {},
+      "scores": {
+        "performance": 100,
+        "accessibility": 100,
+        "best-practices": 100,
+        "seo": 100,
+        "agentic-browsing": 100
+      },
       "axeViolations": 0,
       "readingBudget": {
         "text": {
@@ -1743,7 +2199,13 @@
     },
     {
       "url": "https://www.mattpyle.com/fix-log/the-end-of-post-link-said-next-but-led-to-an-older-post/",
-      "scores": {},
+      "scores": {
+        "performance": 100,
+        "accessibility": 100,
+        "best-practices": 100,
+        "seo": 100,
+        "agentic-browsing": 100
+      },
       "axeViolations": 0,
       "readingBudget": {
         "text": {
@@ -1760,7 +2222,13 @@
     },
     {
       "url": "https://www.mattpyle.com/fix-log/the-feed-and-llms-files-retyped-the-site-description/",
-      "scores": {},
+      "scores": {
+        "performance": 100,
+        "accessibility": 100,
+        "best-practices": 100,
+        "seo": 100,
+        "agentic-browsing": 100
+      },
       "axeViolations": 0,
       "readingBudget": {
         "text": {
@@ -1777,7 +2245,13 @@
     },
     {
       "url": "https://www.mattpyle.com/fix-log/the-five-experiment-pages-all-shared-the-generic-site-card/",
-      "scores": {},
+      "scores": {
+        "performance": 97,
+        "accessibility": 100,
+        "best-practices": 100,
+        "seo": 100,
+        "agentic-browsing": 100
+      },
       "axeViolations": 0,
       "readingBudget": {
         "text": {
@@ -1794,7 +2268,13 @@
     },
     {
       "url": "https://www.mattpyle.com/fix-log/the-fix-log-index-head-did-not-point-to-its-markdown-version/",
-      "scores": {},
+      "scores": {
+        "performance": 100,
+        "accessibility": 100,
+        "best-practices": 100,
+        "seo": 100,
+        "agentic-browsing": 100
+      },
       "axeViolations": 0,
       "readingBudget": {
         "text": {
@@ -1811,7 +2291,13 @@
     },
     {
       "url": "https://www.mattpyle.com/fix-log/the-footer-navigation-was-labelled-social-links-for-seven-controls/",
-      "scores": {},
+      "scores": {
+        "performance": 100,
+        "accessibility": 100,
+        "best-practices": 100,
+        "seo": 100,
+        "agentic-browsing": 100
+      },
       "axeViolations": 0,
       "readingBudget": {
         "text": {
@@ -1828,7 +2314,13 @@
     },
     {
       "url": "https://www.mattpyle.com/fix-log/the-full-content-export-dropped-updated-dates-from-13-pages/",
-      "scores": {},
+      "scores": {
+        "performance": 100,
+        "accessibility": 100,
+        "best-practices": 100,
+        "seo": 100,
+        "agentic-browsing": 100
+      },
       "axeViolations": 0,
       "readingBudget": {
         "text": {
@@ -1845,7 +2337,13 @@
     },
     {
       "url": "https://www.mattpyle.com/fix-log/the-header-marked-the-writing-link-as-the-current-page-on-posts/",
-      "scores": {},
+      "scores": {
+        "performance": 97,
+        "accessibility": 100,
+        "best-practices": 100,
+        "seo": 100,
+        "agentic-browsing": 100
+      },
       "axeViolations": 0,
       "readingBudget": {
         "text": {
@@ -1862,7 +2360,13 @@
     },
     {
       "url": "https://www.mattpyle.com/fix-log/the-hello-world-post-said-two-public-files-were-private/",
-      "scores": {},
+      "scores": {
+        "performance": 100,
+        "accessibility": 100,
+        "best-practices": 100,
+        "seo": 100,
+        "agentic-browsing": 100
+      },
       "axeViolations": 0,
       "readingBudget": {
         "text": {
@@ -1879,7 +2383,13 @@
     },
     {
       "url": "https://www.mattpyle.com/fix-log/the-llms-full-txt-export-ranked-post-sections-above-post-titles/",
-      "scores": {},
+      "scores": {
+        "performance": 100,
+        "accessibility": 100,
+        "best-practices": 100,
+        "seo": 100,
+        "agentic-browsing": 100
+      },
       "axeViolations": 0,
       "readingBudget": {
         "text": {
@@ -1896,7 +2406,13 @@
     },
     {
       "url": "https://www.mattpyle.com/fix-log/the-markdown-check-list-ran-each-name-text-and-weight-together/",
-      "scores": {},
+      "scores": {
+        "performance": 100,
+        "accessibility": 100,
+        "best-practices": 100,
+        "seo": 100,
+        "agentic-browsing": 100
+      },
       "axeViolations": 0,
       "readingBudget": {
         "text": {
@@ -1913,7 +2429,13 @@
     },
     {
       "url": "https://www.mattpyle.com/fix-log/the-markdown-copy-of-a-post-left-out-its-updated-date/",
-      "scores": {},
+      "scores": {
+        "performance": 99,
+        "accessibility": 100,
+        "best-practices": 100,
+        "seo": 100,
+        "agentic-browsing": 100
+      },
       "axeViolations": 0,
       "readingBudget": {
         "text": {
@@ -1930,7 +2452,13 @@
     },
     {
       "url": "https://www.mattpyle.com/fix-log/the-markdown-index-pages-ran-each-list-item-into-one-line/",
-      "scores": {},
+      "scores": {
+        "performance": 98,
+        "accessibility": 100,
+        "best-practices": 100,
+        "seo": 100,
+        "agentic-browsing": 100
+      },
       "axeViolations": 0,
       "readingBudget": {
         "text": {
@@ -1947,7 +2475,13 @@
     },
     {
       "url": "https://www.mattpyle.com/fix-log/the-oldest-post-ended-without-a-link-to-any-other-post/",
-      "scores": {},
+      "scores": {
+        "performance": 100,
+        "accessibility": 100,
+        "best-practices": 100,
+        "seo": 100,
+        "agentic-browsing": 100
+      },
       "axeViolations": 0,
       "readingBudget": {
         "text": {
@@ -1964,7 +2498,13 @@
     },
     {
       "url": "https://www.mattpyle.com/fix-log/the-on-this-page-contents-of-a-post-were-not-a-list/",
-      "scores": {},
+      "scores": {
+        "performance": 99,
+        "accessibility": 100,
+        "best-practices": 100,
+        "seo": 100,
+        "agentic-browsing": 100
+      },
       "axeViolations": 0,
       "readingBudget": {
         "text": {
@@ -1981,7 +2521,13 @@
     },
     {
       "url": "https://www.mattpyle.com/fix-log/the-page-list-the-site-gives-agents-left-out-the-fix-log/",
-      "scores": {},
+      "scores": {
+        "performance": 99,
+        "accessibility": 100,
+        "best-practices": 100,
+        "seo": 100,
+        "agentic-browsing": 100
+      },
       "axeViolations": 0,
       "readingBudget": {
         "text": {
@@ -1998,7 +2544,13 @@
     },
     {
       "url": "https://www.mattpyle.com/fix-log/the-post-on-accessibility-and-ai-said-its-filters-were-buttons/",
-      "scores": {},
+      "scores": {
+        "performance": 100,
+        "accessibility": 100,
+        "best-practices": 100,
+        "seo": 100,
+        "agentic-browsing": 100
+      },
       "axeViolations": 0,
       "readingBudget": {
         "text": {
@@ -2015,7 +2567,13 @@
     },
     {
       "url": "https://www.mattpyle.com/fix-log/the-post-rail-hid-its-rss-link-on-the-longest-post/",
-      "scores": {},
+      "scores": {
+        "performance": 99,
+        "accessibility": 100,
+        "best-practices": 100,
+        "seo": 100,
+        "agentic-browsing": 100
+      },
       "axeViolations": 0,
       "readingBudget": {
         "text": {
@@ -2032,7 +2590,13 @@
     },
     {
       "url": "https://www.mattpyle.com/fix-log/the-projects-page-card-described-this-site-as-static/",
-      "scores": {},
+      "scores": {
+        "performance": 100,
+        "accessibility": 100,
+        "best-practices": 100,
+        "seo": 100,
+        "agentic-browsing": 100
+      },
       "axeViolations": 0,
       "readingBudget": {
         "text": {
@@ -2049,7 +2613,13 @@
     },
     {
       "url": "https://www.mattpyle.com/fix-log/the-projects-page-claimed-every-change-starts-from-a-hypothesis/",
-      "scores": {},
+      "scores": {
+        "performance": 100,
+        "accessibility": 100,
+        "best-practices": 100,
+        "seo": 100,
+        "agentic-browsing": 100
+      },
       "axeViolations": 0,
       "readingBudget": {
         "text": {
@@ -2066,7 +2636,13 @@
     },
     {
       "url": "https://www.mattpyle.com/fix-log/the-rate-limit-sentence-on-the-steward-page-read-get-auditspends/",
-      "scores": {},
+      "scores": {
+        "performance": 100,
+        "accessibility": 100,
+        "best-practices": 100,
+        "seo": 100,
+        "agentic-browsing": 100
+      },
       "axeViolations": 0,
       "readingBudget": {
         "text": {
@@ -2083,7 +2659,13 @@
     },
     {
       "url": "https://www.mattpyle.com/fix-log/the-reading-budget-changelog-entry-named-steward-without-a-link/",
-      "scores": {},
+      "scores": {
+        "performance": 100,
+        "accessibility": 100,
+        "best-practices": 100,
+        "seo": 100,
+        "agentic-browsing": 100
+      },
       "axeViolations": 0,
       "readingBudget": {
         "text": {
@@ -2100,7 +2682,13 @@
     },
     {
       "url": "https://www.mattpyle.com/fix-log/the-reading-budget-entry-cited-a-study-it-never-linked/",
-      "scores": {},
+      "scores": {
+        "performance": 97,
+        "accessibility": 100,
+        "best-practices": 100,
+        "seo": 100,
+        "agentic-browsing": 100
+      },
       "axeViolations": 0,
       "readingBudget": {
         "text": {
@@ -2117,7 +2705,13 @@
     },
     {
       "url": "https://www.mattpyle.com/fix-log/the-repository-readme-said-the-site-has-no-backend/",
-      "scores": {},
+      "scores": {
+        "performance": 100,
+        "accessibility": 100,
+        "best-practices": 100,
+        "seo": 100,
+        "agentic-browsing": 100
+      },
       "axeViolations": 0,
       "readingBudget": {
         "text": {
@@ -2134,7 +2728,13 @@
     },
     {
       "url": "https://www.mattpyle.com/fix-log/the-repository-the-site-invites-readers-to-reuse-had-no-licence/",
-      "scores": {},
+      "scores": {
+        "performance": 100,
+        "accessibility": 100,
+        "best-practices": 100,
+        "seo": 100,
+        "agentic-browsing": 100
+      },
       "axeViolations": 0,
       "readingBudget": {
         "text": {
@@ -2151,7 +2751,13 @@
     },
     {
       "url": "https://www.mattpyle.com/fix-log/the-resource-list-in-agents-md-left-out-both-rss-feeds/",
-      "scores": {},
+      "scores": {
+        "performance": 99,
+        "accessibility": 100,
+        "best-practices": 100,
+        "seo": 100,
+        "agentic-browsing": 100
+      },
       "axeViolations": 0,
       "readingBudget": {
         "text": {
@@ -2168,7 +2774,13 @@
     },
     {
       "url": "https://www.mattpyle.com/fix-log/the-retro-mode-banner-put-a-gap-before-its-full-stop/",
-      "scores": {},
+      "scores": {
+        "performance": 97,
+        "accessibility": 100,
+        "best-practices": 100,
+        "seo": 100,
+        "agentic-browsing": 100
+      },
       "axeViolations": 0,
       "readingBudget": {
         "text": {
@@ -2185,7 +2797,13 @@
     },
     {
       "url": "https://www.mattpyle.com/fix-log/the-retro-webmaster-note-lost-focus-and-was-read-out-twice/",
-      "scores": {},
+      "scores": {
+        "performance": 100,
+        "accessibility": 100,
+        "best-practices": 100,
+        "seo": 100,
+        "agentic-browsing": 100
+      },
       "axeViolations": 0,
       "readingBudget": {
         "text": {
@@ -2202,7 +2820,13 @@
     },
     {
       "url": "https://www.mattpyle.com/fix-log/the-scorecard-labelled-a-perfect-accessibility-score-as-a-failure/",
-      "scores": {},
+      "scores": {
+        "performance": 100,
+        "accessibility": 100,
+        "best-practices": 100,
+        "seo": 100,
+        "agentic-browsing": 100
+      },
       "axeViolations": 0,
       "readingBudget": {
         "text": {
@@ -2219,7 +2843,13 @@
     },
     {
       "url": "https://www.mattpyle.com/fix-log/the-scorecard-page-still-gave-the-old-rule-for-which-runs-it-logs/",
-      "scores": {},
+      "scores": {
+        "performance": 99,
+        "accessibility": 100,
+        "best-practices": 100,
+        "seo": 100,
+        "agentic-browsing": 100
+      },
       "axeViolations": 0,
       "readingBudget": {
         "text": {
@@ -2236,7 +2866,13 @@
     },
     {
       "url": "https://www.mattpyle.com/fix-log/the-scorecard-run-time-carried-a-retired-zone-name/",
-      "scores": {},
+      "scores": {
+        "performance": 98,
+        "accessibility": 100,
+        "best-practices": 100,
+        "seo": 100,
+        "agentic-browsing": 100
+      },
       "axeViolations": 0,
       "readingBudget": {
         "text": {
@@ -2253,7 +2889,13 @@
     },
     {
       "url": "https://www.mattpyle.com/fix-log/the-screen-reader-posts-20-nov-correction-kept-a-30-oct-date/",
-      "scores": {},
+      "scores": {
+        "performance": 100,
+        "accessibility": 100,
+        "best-practices": 100,
+        "seo": 100,
+        "agentic-browsing": 100
+      },
       "axeViolations": 0,
       "readingBudget": {
         "text": {
@@ -2270,7 +2912,13 @@
     },
     {
       "url": "https://www.mattpyle.com/fix-log/the-signature-agent-card-gave-its-robots-txt-claim-as-a-list/",
-      "scores": {},
+      "scores": {
+        "performance": 100,
+        "accessibility": 100,
+        "best-practices": 100,
+        "seo": 100,
+        "agentic-browsing": 100
+      },
       "axeViolations": 0,
       "readingBudget": {
         "text": {
@@ -2287,7 +2935,13 @@
     },
     {
       "url": "https://www.mattpyle.com/fix-log/the-signature-row-on-the-agent-page-read-its-signature-agent/",
-      "scores": {},
+      "scores": {
+        "performance": 96,
+        "accessibility": 100,
+        "best-practices": 100,
+        "seo": 100,
+        "agentic-browsing": 100
+      },
       "axeViolations": 0,
       "readingBudget": {
         "text": {
@@ -2304,7 +2958,13 @@
     },
     {
       "url": "https://www.mattpyle.com/fix-log/the-site-description-tools-left-out-the-audit-and-tools-pages/",
-      "scores": {},
+      "scores": {
+        "performance": 100,
+        "accessibility": 100,
+        "best-practices": 100,
+        "seo": 100,
+        "agentic-browsing": 100
+      },
       "axeViolations": 0,
       "readingBudget": {
         "text": {
@@ -2321,7 +2981,13 @@
     },
     {
       "url": "https://www.mattpyle.com/fix-log/the-site-skill-said-llms-full-txt-held-every-published-word/",
-      "scores": {},
+      "scores": {
+        "performance": 99,
+        "accessibility": 100,
+        "best-practices": 100,
+        "seo": 100,
+        "agentic-browsing": 100
+      },
       "axeViolations": 0,
       "readingBudget": {
         "text": {
@@ -2338,7 +3004,13 @@
     },
     {
       "url": "https://www.mattpyle.com/fix-log/the-sitemap-dated-the-projects-page-before-it-existed/",
-      "scores": {},
+      "scores": {
+        "performance": 100,
+        "accessibility": 100,
+        "best-practices": 100,
+        "seo": 100,
+        "agentic-browsing": 100
+      },
       "axeViolations": 0,
       "readingBudget": {
         "text": {
@@ -2355,7 +3027,13 @@
     },
     {
       "url": "https://www.mattpyle.com/fix-log/the-sites-agent-cited-two-pages-with-redirecting-addresses/",
-      "scores": {},
+      "scores": {
+        "performance": 99,
+        "accessibility": 100,
+        "best-practices": 100,
+        "seo": 100,
+        "agentic-browsing": 100
+      },
       "axeViolations": 0,
       "readingBudget": {
         "text": {
@@ -2372,7 +3050,13 @@
     },
     {
       "url": "https://www.mattpyle.com/fix-log/the-sites-agent-files-called-it-a-portfolio-its-own-page-denied-it/",
-      "scores": {},
+      "scores": {
+        "performance": 99,
+        "accessibility": 100,
+        "best-practices": 100,
+        "seo": 100,
+        "agentic-browsing": 100
+      },
       "axeViolations": 0,
       "readingBudget": {
         "text": {
@@ -2389,7 +3073,13 @@
     },
     {
       "url": "https://www.mattpyle.com/fix-log/the-sites-agent-left-the-mcp-endpoint-out-of-its-surface-list/",
-      "scores": {},
+      "scores": {
+        "performance": 100,
+        "accessibility": 100,
+        "best-practices": 100,
+        "seo": 100,
+        "agentic-browsing": 100
+      },
       "axeViolations": 0,
       "readingBudget": {
         "text": {
@@ -2406,7 +3096,13 @@
     },
     {
       "url": "https://www.mattpyle.com/fix-log/the-sites-agent-said-its-endpoint-takes-send-message-only/",
-      "scores": {},
+      "scores": {
+        "performance": 97,
+        "accessibility": 100,
+        "best-practices": 100,
+        "seo": 100,
+        "agentic-browsing": 100
+      },
       "axeViolations": 0,
       "readingBudget": {
         "text": {
@@ -2423,7 +3119,13 @@
     },
     {
       "url": "https://www.mattpyle.com/fix-log/the-steward-page-never-linked-to-the-code-it-describes/",
-      "scores": {},
+      "scores": {
+        "performance": 99,
+        "accessibility": 100,
+        "best-practices": 100,
+        "seo": 100,
+        "agentic-browsing": 100
+      },
       "axeViolations": 0,
       "readingBudget": {
         "text": {
@@ -2440,7 +3142,13 @@
     },
     {
       "url": "https://www.mattpyle.com/fix-log/the-steward-page-ran-its-code-link-into-the-next-word/",
-      "scores": {},
+      "scores": {
+        "performance": 96,
+        "accessibility": 100,
+        "best-practices": 100,
+        "seo": 100,
+        "agentic-browsing": 100
+      },
       "axeViolations": 0,
       "readingBudget": {
         "text": {
@@ -2457,7 +3165,13 @@
     },
     {
       "url": "https://www.mattpyle.com/fix-log/the-steward-page-said-every-audit-call-spends-a-dozen-requests/",
-      "scores": {},
+      "scores": {
+        "performance": 98,
+        "accessibility": 100,
+        "best-practices": 100,
+        "seo": 100,
+        "agentic-browsing": 100
+      },
       "axeViolations": 0,
       "readingBudget": {
         "text": {
@@ -2474,7 +3188,13 @@
     },
     {
       "url": "https://www.mattpyle.com/fix-log/the-webmcp-index-gave-every-project-the-same-projects-url/",
-      "scores": {},
+      "scores": {
+        "performance": 95,
+        "accessibility": 100,
+        "best-practices": 100,
+        "seo": 100,
+        "agentic-browsing": 100
+      },
       "axeViolations": 0,
       "readingBudget": {
         "text": {
@@ -2491,7 +3211,13 @@
     },
     {
       "url": "https://www.mattpyle.com/fix-log/the-webmcp-post-changed-three-times-but-showed-no-update/",
-      "scores": {},
+      "scores": {
+        "performance": 100,
+        "accessibility": 100,
+        "best-practices": 100,
+        "seo": 100,
+        "agentic-browsing": 100
+      },
       "axeViolations": 0,
       "readingBudget": {
         "text": {
@@ -2508,7 +3234,13 @@
     },
     {
       "url": "https://www.mattpyle.com/fix-log/the-webmcp-post-sent-readers-to-its-tools-through-a-redirect/",
-      "scores": {},
+      "scores": {
+        "performance": 100,
+        "accessibility": 100,
+        "best-practices": 100,
+        "seo": 100,
+        "agentic-browsing": 100
+      },
       "axeViolations": 0,
       "readingBudget": {
         "text": {
@@ -2525,7 +3257,13 @@
     },
     {
       "url": "https://www.mattpyle.com/fix-log/the-webmcp-posts-copyable-handler-skipped-input-checks/",
-      "scores": {},
+      "scores": {
+        "performance": 98,
+        "accessibility": 100,
+        "best-practices": 100,
+        "seo": 100,
+        "agentic-browsing": 100
+      },
       "axeViolations": 0,
       "readingBudget": {
         "text": {
@@ -2542,7 +3280,13 @@
     },
     {
       "url": "https://www.mattpyle.com/fix-log/the-webmcp-testing-lines-named-a-chrome-too-old-for-their-code/",
-      "scores": {},
+      "scores": {
+        "performance": 100,
+        "accessibility": 100,
+        "best-practices": 100,
+        "seo": 100,
+        "agentic-browsing": 100
+      },
       "axeViolations": 0,
       "readingBudget": {
         "text": {
@@ -2559,7 +3303,13 @@
     },
     {
       "url": "https://www.mattpyle.com/fix-log/the-writing-feeds-title-link-opened-the-homepage-not-the-list-of-posts/",
-      "scores": {},
+      "scores": {
+        "performance": 100,
+        "accessibility": 100,
+        "best-practices": 100,
+        "seo": 100,
+        "agentic-browsing": 100
+      },
       "axeViolations": 0,
       "readingBudget": {
         "text": {
@@ -2576,7 +3326,13 @@
     },
     {
       "url": "https://www.mattpyle.com/fix-log/three-required-homepage-form-fields-did-not-say-so/",
-      "scores": {},
+      "scores": {
+        "performance": 99,
+        "accessibility": 100,
+        "best-practices": 100,
+        "seo": 100,
+        "agentic-browsing": 100
+      },
       "axeViolations": 0,
       "readingBudget": {
         "text": {
@@ -2593,7 +3349,13 @@
     },
     {
       "url": "https://www.mattpyle.com/fix-log/two-posts-showed-an-updated-date-for-a-change-nobody-could-see/",
-      "scores": {},
+      "scores": {
+        "performance": 96,
+        "accessibility": 100,
+        "best-practices": 100,
+        "seo": 100,
+        "agentic-browsing": 100
+      },
       "axeViolations": 0,
       "readingBudget": {
         "text": {
@@ -2610,7 +3372,13 @@
     },
     {
       "url": "https://www.mattpyle.com/fix-log/webmcp-examples-passed-a-json-string-that-chrome-now-rejects/",
-      "scores": {},
+      "scores": {
+        "performance": 98,
+        "accessibility": 100,
+        "best-practices": 100,
+        "seo": 100,
+        "agentic-browsing": 100
+      },
       "axeViolations": 0,
       "readingBudget": {
         "text": {
@@ -2627,7 +3395,13 @@
     },
     {
       "url": "https://www.mattpyle.com/fix-log/webmcp-read-tools-did-not-declare-themselves-read-only/",
-      "scores": {},
+      "scores": {
+        "performance": 98,
+        "accessibility": 100,
+        "best-practices": 100,
+        "seo": 100,
+        "agentic-browsing": 100
+      },
       "axeViolations": 0,
       "readingBudget": {
         "text": {
@@ -2938,7 +3712,13 @@
     },
     {
       "url": "https://www.mattpyle.com/writing/hello-world/",
-      "scores": {},
+      "scores": {
+        "performance": 100,
+        "accessibility": 100,
+        "best-practices": 100,
+        "seo": 100,
+        "agentic-browsing": 100
+      },
       "axeViolations": 0,
       "readingBudget": {
         "text": {
@@ -2955,7 +3735,13 @@
     },
     {
       "url": "https://www.mattpyle.com/writing/how-to-implement-webmcp-on-a-website/",
-      "scores": {},
+      "scores": {
+        "performance": 100,
+        "accessibility": 100,
+        "best-practices": 100,
+        "seo": 100,
+        "agentic-browsing": 100
+      },
       "axeViolations": 0,
       "readingBudget": {
         "text": {
@@ -2972,5 +3758,5 @@
     }
   ],
   "decision": "open-pr",
-  "reason": "Performance 95→99"
+  "reason": "Tools Lighthouse 13.8, axe-core 4.12→Lighthouse 13.8, axe-core 4.14"
 }
