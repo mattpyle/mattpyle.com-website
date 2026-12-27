@@ -21,7 +21,7 @@ const post = closedObject(
 
 const searchResult = closedObject(
   {
-    type: { type: 'string', enum: ['writing', 'project', 'changelog'] },
+    type: { type: 'string', enum: ['writing', 'project', 'changelog', 'fix'] },
     title: string,
     url: string,
     snippet: string,
@@ -70,7 +70,7 @@ export const OUTPUT_SCHEMAS = Object.freeze({
       closedObject({
         results: { type: 'array', maxItems: 0 },
         query: string,
-        corpus: closedObject({ writing: count, projects: count, changelog: count }),
+        corpus: closedObject({ writing: count, projects: count, changelog: count, fixes: count }),
         note: string,
       }),
     ],

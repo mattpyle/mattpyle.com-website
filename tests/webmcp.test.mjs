@@ -67,6 +67,15 @@ const INDEX = {
       description: 'Dropped the render-blocking Google Fonts stylesheet for self-hosted woff2 files.',
     },
   ],
+  fixes: [
+    {
+      title: 'The fixture repository had no licence',
+      url: 'https://www.mattpyle.com/fix-log/the-fixture-repository-had-no-licence/',
+      date: '2026-11-20T00:00:00.000Z',
+      type: 'content',
+      description: 'A developer could not tell whether reuse was allowed.',
+    },
+  ],
 };
 
 const getIndex = async () => INDEX;
@@ -187,7 +196,7 @@ test('a non-empty get_recent_writing result gains no diagnostic fields', async (
   assert.deepEqual(Object.keys(result), ['posts']);
 });
 
-test('search_content matches title, description, and tags across writing, projects, and changelog', async () => {
+test('search_content matches title, description, and tags across writing, projects, changelog, and the fix log', async () => {
   const tool = toolsByName().search_content;
 
   const byTitle = await tool.execute({ query: 'screen reader' });
@@ -209,11 +218,21 @@ test('search_content matches title, description, and tags across writing, projec
   assert.equal(clResult.url, 'https://www.mattpyle.com/changelog/self-hosted-fonts');
   assert.equal(clResult.significance, 'major');
 
+  const fixHit = await tool.execute({ query: 'licence' });
+  assert.deepEqual(fixHit.results, [
+    {
+      type: 'fix',
+      title: 'The fixture repository had no licence',
+      url: 'https://www.mattpyle.com/fix-log/the-fixture-repository-had-no-licence/',
+      snippet: 'A developer could not tell whether reuse was allowed.',
+    },
+  ]);
+
   assert.deepEqual((await tool.execute({ query: 'nothing matches this' })).results, []);
 });
 
-test('search_content still works when the index predates the changelog field', async () => {
-  const legacyIndex = { ...INDEX, changelog: undefined };
+test('search_content still works when the index predates the changelog and fixes fields', async () => {
+  const legacyIndex = { ...INDEX, changelog: undefined, fixes: undefined };
   const [tool] = schemaCheckedTools(async () => legacyIndex).filter((t) => t.name === 'search_content');
   const { results } = await tool.execute({ query: 'screen reader' });
   assert.equal(results.length, 1);
@@ -239,9 +258,9 @@ test('a query that matches nothing names the query and the corpus it searched', 
 
   assert.deepEqual(result.results, []);
   assert.equal(result.query, 'nothing matches this');
-  assert.deepEqual(result.corpus, { writing: 2, projects: 1, changelog: 1 });
+  assert.deepEqual(result.corpus, { writing: 2, projects: 1, changelog: 1, fixes: 1 });
   assert.match(result.note, /nothing matches this/);
-  assert.match(result.note, /4 entries/);
+  assert.match(result.note, /5 entries \(2 writing, 1 projects, 1 changelog, 1 fix log\)/);
 });
 
 test('a non-empty search_content result gains no diagnostic fields', async () => {

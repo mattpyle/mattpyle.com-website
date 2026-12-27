@@ -110,7 +110,7 @@
     - heading "Machine-readable resources" [level=2]
     - 'link "/webmcp/tools.json The tool manifest: names, descriptions, input schemas, and an example call for each. Generated from the real tool objects at build time."':
       - /url: /webmcp/tools.json
-    - 'link "/webmcp/index.json The content index the tools themselves read: the author entity, the section map, and every published article, project, and changelog entry."':
+    - 'link "/webmcp/index.json The content index the tools themselves read: the author entity, the section map, and every published article, project, changelog entry, and fix log entry."':
       - /url: /webmcp/index.json
     - link "/llms.txt The site index, written for machines and readable by anyone.":
       - /url: /llms.txt

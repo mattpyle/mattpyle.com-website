@@ -69,7 +69,7 @@ export function siteResources(base, { skills, ardEntryCount }) {
       name: 'WebMCP content index',
       path: '/webmcp/index.json',
       summary:
-        'The JSON index the WebMCP tools read: author entity, section map, and every published article, project, and changelog entry.',
+        'The JSON index the WebMCP tools read: author entity, section map, and every published article, project, changelog entry, and fix log entry.',
       detail: 'A plain static file; any agent can fetch it directly, no tool call required.',
     },
     {
