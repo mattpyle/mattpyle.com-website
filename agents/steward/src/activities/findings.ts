@@ -37,6 +37,9 @@ import {
   type PreviewEarlierResult,
   findingsIndexPath,
   PREVIEW_CHECKS_MARKER,
+  endedEarlyComment,
+  isUnfinishedComment,
+  previewTestMarker,
   setFindingFixAttempt,
   setFindingReturned,
   setFindingVerification,
@@ -1094,15 +1097,42 @@ export interface ReportPreviewChecksInput extends PreviewChecksReport {
   holdReady?: true;
 }
 
-async function writePreviewComment(pr: { repo: string; number: number }, body: string): Promise<{ posted: boolean }> {
-  const comments = (await gh(`/repos/${pr.repo}/issues/${pr.number}/comments?per_page=100`)) as { id?: number; body?: string | null }[];
-  const existing = comments.find((c) => (c.body ?? '').includes(PREVIEW_CHECKS_MARKER));
-  if (!existing) {
-    await gh(`/repos/${pr.repo}/issues/${pr.number}/comments`, { method: 'POST', body: JSON.stringify({ body }) });
-  } else if (existing.body !== body) {
-    await gh(`/repos/${pr.repo}/issues/comments/${existing.id}`, { method: 'PATCH', body: JSON.stringify({ body }) });
+interface PreviewComment {
+  id: number;
+  body: string;
+}
+
+async function previewComments(pr: { repo: string; number: number }): Promise<PreviewComment[]> {
+  const comments = (await gh(`/repos/${pr.repo}/issues/${pr.number}/comments?per_page=100`)) as { id: number; body?: string | null }[];
+  return comments.map(({ id, body }) => ({ id, body: body ?? '' })).filter(({ body }) => body.includes(PREVIEW_CHECKS_MARKER));
+}
+
+async function editPreviewComment(repo: string, comment: PreviewComment, body: string): Promise<void> {
+  if (comment.body === body) return;
+  await gh(`/repos/${repo}/issues/comments/${comment.id}`, { method: 'PATCH', body: JSON.stringify({ body }) });
+}
+
+async function writePreviewComment(
+  pr: { repo: string; number: number },
+  body: string,
+  earlier: PreviewEarlierResult[] | null,
+): Promise<{ posted: boolean }> {
+  const comments = await previewComments(pr);
+  const newest = comments.at(-1);
+  const own = earlier
+    ? comments.find((comment) => comment.body.includes(previewTestMarker(earlier)))
+    : newest && (isUnfinishedComment(newest.body) || newest.body === body)
+      ? newest
+      : undefined;
+  if (own) {
+    await editPreviewComment(pr.repo, own, body);
+    return { posted: false };
   }
-  return { posted: !existing };
+  for (const comment of comments) {
+    if (isUnfinishedComment(comment.body)) await editPreviewComment(pr.repo, comment, endedEarlyComment(comment.body));
+  }
+  await gh(`/repos/${pr.repo}/issues/${pr.number}/comments`, { method: 'POST', body: JSON.stringify({ body }) });
+  return { posted: true };
 }
 
 export interface ReportPreviewChecksResult {
@@ -1154,7 +1184,7 @@ export async function reportPreviewChecks(input: ReportPreviewChecksInput): Prom
   }
 
   const body = previewChecksComment(input, { key: input.key, earlier: input.earlier ?? [], draft: action, working: input.holdReady === true });
-  const { posted } = await writePreviewComment(pr, body);
+  const { posted } = await writePreviewComment(pr, body, input.earlier ?? []);
   log.info(
     { activity: 'reportPreviewChecks', key: input.key, prUrl: input.prUrl, posted, failed, draft, readied },
     'preview checks reported',
@@ -1173,7 +1203,7 @@ export async function writeFixPrComment(input: WriteFixPrCommentInput): Promise<
   const pr = parsePrUrl(input.prUrl);
   if (!pr) throw ApplicationFailure.nonRetryable(`${input.prUrl} is not a pull request URL.`, 'FindingMalformed');
   const body = fixPrComment(input.preview, input.draft, input.review);
-  const { posted } = await writePreviewComment(pr, body);
+  const { posted } = await writePreviewComment(pr, body, input.preview ? (input.preview.earlier ?? []) : null);
   log.info({ activity: 'writeFixPrComment', prUrl: input.prUrl, sha: input.review.sha, reviewed: input.review.text !== null, posted }, 'fix PR comment written');
   return { posted };
 }
@@ -1191,7 +1221,7 @@ export async function holdFixPr(input: HoldFixPrInput): Promise<{ state: 'held' 
   await convertPrToDraft(pr.repo, pr.number);
   let commented = true;
   try {
-    await writePreviewComment(pr, fixHoldComment(input.earlier));
+    await writePreviewComment(pr, fixHoldComment(input.earlier), input.earlier);
   } catch (err) {
     commented = false;
     log.warn({ activity: 'holdFixPr', prUrl: input.prUrl, err: String(err) }, 'the PR is a draft, but its comment was not written');

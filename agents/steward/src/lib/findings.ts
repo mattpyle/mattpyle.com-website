@@ -1092,6 +1092,10 @@ export function runStateLines(end: RunEnd): { closed: boolean; lines: string[] }
 
 export const PREVIEW_CHECKS_MARKER = '<!-- steward:preview-checks -->';
 
+export function previewTestMarker(earlier: PreviewEarlierResult[]): string {
+  return `<!-- steward:preview-test:${earlier.length + 1} -->`;
+}
+
 export const PREVIEW_ORIGIN_NOTE =
   "Steward read the preview's own origin as the production origin in the measured values before it compared them.";
 
@@ -1156,13 +1160,24 @@ export function previewFailureRoutes(key: string): string[] {
 export const STILL_WORKING_NOTE =
   'Steward has not finished with this PR. A second agent may still have to read it, which can take up to an hour when it waits for another fix, and the fix log entry may still have to be written. If Steward made this PR a draft, it marks it ready once it is done, unless a check fails on the preview.';
 
+export const TEST_ENDED_EARLY_NOTE =
+  "Steward stopped working on this commit when it started another test of this PR. That test has its own comment.";
+
 function stillWorkingSection(): string[] {
   return ['', '### Still to come', '', STILL_WORKING_NOTE];
 }
 
+export function isUnfinishedComment(body: string): boolean {
+  return body.includes(STILL_WORKING_NOTE);
+}
+
+export function endedEarlyComment(body: string): string {
+  return body.replace(stillWorkingSection().join('\n'), `\n${TEST_ENDED_EARLY_NOTE}`);
+}
+
 export function fixHoldComment(earlier: PreviewEarlierResult[]): string {
   const history = earlier.length === 0 ? [] : ['', 'Earlier tests of this PR, oldest first:', '', ...earlier.map(earlierLine)];
-  return `${[PREVIEW_CHECKS_MARKER, 'Steward is working on this PR.', ...history, ...stillWorkingSection()].join('\n')}\n`;
+  return `${[PREVIEW_CHECKS_MARKER, previewTestMarker(earlier), 'Steward is working on this PR.', ...history, ...stillWorkingSection()].join('\n')}\n`;
 }
 
 function draftMarkLine(draft: PreviewDraftAction): string | null {
@@ -1185,8 +1200,8 @@ export function previewChecksComment(report: PreviewChecksReport, context: Previ
   const opening = report.noPreview
     ? `Steward did not run the finding's \`verify:\` checks${sha} before the merge.`
     : `Steward ran the finding's \`verify:\` checks on this PR's preview${sha}, before the merge.`;
-  const lines = [PREVIEW_CHECKS_MARKER, opening, ''];
   const earlier = context.earlier ?? [];
+  const lines = [PREVIEW_CHECKS_MARKER, previewTestMarker(earlier), opening, ''];
   const history = (): void => {
     if (earlier.length === 0) return;
     lines.push('', `Earlier tests of this PR, oldest first:`, '', ...earlier.map(earlierLine));

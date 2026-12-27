@@ -248,11 +248,12 @@ test('a new head commit after a failed test is tested again, and a pass clears t
       [`convert_to_draft/${FAKE_APP_SLUG}[bot]`, `ready_for_review/${FAKE_APP_SLUG}[bot]`],
     );
     const comments = gh.pulls[0].comments ?? [];
-    assert.equal(comments.length, 1, 'one comment, rewritten in place');
-    assert.ok(comments[0].includes(PREVIEW_CHECKS_MARKER));
-    assert.match(comments[0], /for commit `bbbbbbb`/);
-    assert.match(comments[0], /has marked it ready for review again/);
-    assert.match(comments[0], /Earlier tests of this PR, oldest first:\n\n- `aaaaaaa`: check 2 of 2 fails on the preview; PR marked draft/);
+    assert.equal(comments.length, 2, 'one comment for each test');
+    assert.match(comments[0], /for commit `aaaaaaa`/);
+    assert.ok(comments[1].includes(PREVIEW_CHECKS_MARKER));
+    assert.match(comments[1], /for commit `bbbbbbb`/);
+    assert.match(comments[1], /has marked it ready for review again/);
+    assert.match(comments[1], /Earlier tests of this PR, oldest first:\n\n- `aaaaaaa`: check 2 of 2 fails on the preview; PR marked draft/);
     await mergeCall((o) => o.retestAfter === SECOND);
     assert.deepEqual(mergeCalls.at(-1), { reportConflict: true, retestAfter: SECOND });
   });
@@ -277,7 +278,7 @@ test('steward finding retest tests the same head again, and the failure comment 
     assert.equal(second.previewSha, FIRST, 'the same head');
     assert.equal(second.retestRequested, false);
     assert.equal(gh.pulls[0].draft, false);
-    assert.match(gh.pulls[0].comments?.[0] ?? '', /- `aaaaaaa`: check 2 of 2 fails/);
+    assert.match(gh.pulls[0].comments?.[1] ?? '', /- `aaaaaaa`: check 2 of 2 fails/);
   });
 });
 
@@ -322,7 +323,7 @@ test('a pass leaves a draft a person set, and the comment names who set it', asy
     const second = await until(handle, 'the second test', merging(2));
     assert.equal(second.previewResult, '2 of 2 checks pass on the preview');
     assert.equal(gh.pulls[0].draft, true, "a person's draft stays");
-    assert.match(gh.pulls[0].comments?.[0] ?? '', /This PR is still a draft: mattpyle made it one, not Steward, so Steward leaves it\./);
+    assert.match(gh.pulls[0].comments?.[1] ?? '', /This PR is still a draft: mattpyle made it one, not Steward, so Steward leaves it\./);
   });
 });
 
