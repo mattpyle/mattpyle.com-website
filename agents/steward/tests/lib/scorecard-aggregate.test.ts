@@ -638,6 +638,20 @@ test('a skipped page counts at the scores it last measured, so skipping it raise
   assert.equal(aggregate(outcomes).find((m) => m.name === 'Performance')!.value, '95');
 });
 
+test('the Lighthouse sentences tell pages tested in the run from pages scored, and the axe sentence counts every page', () => {
+  const scores = { performance: 95, accessibility: 100, seo: 100 };
+  const describe = (pages: PageAuditOutcome[]) => aggregate(pages).slice(0, 3).map((m) => m.description);
+  const carried = carrySkippedScores([page({ url: 'a' }), skipped('b'), skipped('c')], { b: scores, c: scores });
+  assert.deepEqual(describe(carried), [
+    'The lowest Lighthouse accessibility score across 3 pages, 1 of them tested in this run. No automated WCAG violations.',
+    'The lowest Lighthouse performance score across 3 pages, 1 of them tested in this run.',
+    'The lowest Lighthouse SEO score across 3 pages, 1 of them tested in this run.',
+  ]);
+  assert.equal(describe([page({ url: 'a' }), page({ url: 'b' })])[1], 'The lowest Lighthouse performance score across 2 tested pages.');
+  assert.equal(describe([page({ url: 'a' }), skipped('b')])[1], 'The lowest Lighthouse performance score across 1 tested page.');
+  assert.equal(describe([page({ url: 'a' }), skipped('b', 1)])[0], '1 axe violation across 2 tested pages.');
+});
+
 test('a failed page still reads as zero beside a skipped one', () => {
   const metrics = aggregate([page({ url: 'a' }), { url: 'b', ok: false, error: 'timed out' }, skipped('c')]);
   assert.equal(metrics.find((m) => m.name === 'Performance')!.value, '0');

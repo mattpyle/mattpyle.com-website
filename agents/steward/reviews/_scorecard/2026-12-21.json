@@ -14,21 +14,21 @@
       "value": "100",
       "maximum": "100",
       "status": "Pass",
-      "description": "The lowest Lighthouse accessibility score across 148 tested pages. No automated WCAG violations."
+      "description": "The lowest Lighthouse accessibility score across 148 pages, 17 of them tested in this run. No automated WCAG violations."
     },
     {
       "name": "Performance",
       "value": "95",
       "maximum": "100",
       "status": "Pass",
-      "description": "The lowest Lighthouse performance score across 148 tested pages."
+      "description": "The lowest Lighthouse performance score across 148 pages, 17 of them tested in this run."
     },
     {
       "name": "SEO",
       "value": "100",
       "maximum": "100",
       "status": "Pass",
-      "description": "The lowest Lighthouse SEO score across 148 tested pages."
+      "description": "The lowest Lighthouse SEO score across 148 pages, 17 of them tested in this run."
     },
     {
       "name": "Agentic Browsing",
