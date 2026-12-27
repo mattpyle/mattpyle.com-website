@@ -91,7 +91,7 @@ curl -sS https://www.mattpyle.com/a2a   -H 'Content-Type: application/json'   -d
 
 Poll until `status.state` is `TASK_STATE_COMPLETED`; the report is then the task's single artifact, in the same two renderings. `TASK_STATE_SUBMITTED` means the run is durable and waiting for the worker, and `metadata.queuePosition` says where it stands.
 
-Three things to know before you call it. The auditor obeys the target's robots.txt and arrives as `steward-audit/0.2.0 (+https://www.mattpyle.com/steward)`, so one audit is one visitor in that site's log. Audits are rate limited per caller and per day on a budget shared with the MCP endpoint at `https://www.mattpyle.com/mcp`, and the deep cap is much the smaller of the two; a refusal is `-32000` naming the limit and the retry delay. `GetTask` is free.
+Three things to know before you call it. The auditor obeys the target's robots.txt and arrives as `steward-audit/0.2.0 (+https://www.mattpyle.com/steward)`, so one audit is one visitor in that site's log. Audits are rate limited per caller and per day on a budget shared with the MCP endpoint at `https://www.mattpyle.com/mcp`, and the deep cap is much the smaller of the two; a refusal is `-32000` naming the limit and the retry delay. `GetTask` spends no audit allowance, but reads are capped per caller per minute, shared by /mcp and /a2a.
 
 ## Call the tools
 
