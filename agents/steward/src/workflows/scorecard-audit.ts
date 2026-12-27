@@ -2,6 +2,7 @@ import * as wf from '@temporalio/workflow';
 import type { auditActivities } from '../hosted-registry.js';
 import {
   aggregate,
+  carrySkippedScores,
   checkAuditSet,
   decidePublish,
   lighthousePassed,
@@ -322,7 +323,8 @@ async function runScorecardAudit(input: ScorecardAuditInput): Promise<RanScoreca
   }
 
   const firstPass = await auditAll(urls, new Set(plan.skip));
-  const { outcomes: perPage, samples } = await recheckLowPerformance(firstPass);
+  const { outcomes, samples } = await recheckLowPerformance(firstPass);
+  const perPage = carrySkippedScores(outcomes, plan.carried);
 
   const metrics = aggregate(perPage);
   const stamp = await light.resolving.resolveRunStamp(input.timeZone);
