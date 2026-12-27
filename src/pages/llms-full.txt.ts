@@ -84,7 +84,7 @@ export const GET: APIRoute = async ({ site }) => {
   );
   lines.push('');
   lines.push(
-    `Machine-readable: ${base}/webmcp/tools.json is the tool manifest (names, descriptions, input schemas, example calls), generated from the live tool objects. ${base}/webmcp/index.json is the static content index the tools read — the same author entity, section map, writing list, and projects list exported below — and you can fetch it directly. ${base}/webmcp/ is the human-facing page, with the per-tool detail and the current state of the standard.`
+    `Machine-readable: ${base}/webmcp/tools.json is the tool manifest (names, descriptions, input schemas, example calls), generated from the live tool objects. ${base}/webmcp/index.json is the static content index the tools read — the same author entity, section map, writing list, projects list, changelog, and fix log exported below — and you can fetch it directly. ${base}/webmcp/ is the human-facing page, with the per-tool detail and the current state of the standard.`
   );
   lines.push('');
   lines.push('---');

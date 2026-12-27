@@ -2,6 +2,7 @@ import type { APIRoute } from 'astro';
 import { getCollection } from 'astro:content';
 import { compareChangelogEntries } from '../../lib/changelog-order';
 import { modifiedInstant } from '../../lib/entry-dates.mjs';
+import { fixTime, fixUrl, getFixesNewest } from '../../lib/fix-log';
 import {
   SITE_DESCRIPTION,
   SITE_NAME,
@@ -22,6 +23,7 @@ export const GET: APIRoute = async ({ site }) => {
   const changelog = (await getCollection('changelog', ({ data }) => !data.draft)).sort(
     compareChangelogEntries
   );
+  const fixes = await getFixesNewest();
 
   const index = {
     generated: new Date().toISOString(),
@@ -70,6 +72,13 @@ export const GET: APIRoute = async ({ site }) => {
       significance: entry.data.significance,
       tags: entry.data.tags,
       description: entry.data.summary,
+    })),
+    fixes: fixes.map((fix) => ({
+      title: fix.data.title,
+      url: `${base}${fixUrl(fix)}`,
+      date: fixTime(fix).toISOString(),
+      type: fix.data.type,
+      description: fix.data.lead,
     })),
   };
 

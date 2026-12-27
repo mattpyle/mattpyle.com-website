@@ -3,7 +3,7 @@ import Ajv from 'ajv';
 import { createTools } from '../../src/lib/webmcp-tools.mjs';
 
 type IndexEntry = { title: string; tags?: string[] };
-type BuiltIndex = { site: unknown; writing: IndexEntry[]; projects: IndexEntry[]; changelog: IndexEntry[] };
+type BuiltIndex = { site: unknown; writing: IndexEntry[]; projects: IndexEntry[]; changelog: IndexEntry[]; fixes: IndexEntry[] };
 
 const ajv = new Ajv({ strict: true, allErrors: true, allowUnionTypes: true });
 
@@ -14,7 +14,7 @@ test('the read tools, run over the built /webmcp/index.json, return results thei
 
   const tools = Object.fromEntries(createTools(async () => index).map((tool) => [tool.name, tool]));
   const tags = [...new Set(index.writing.flatMap((post) => post.tags ?? []))];
-  const titles = [...index.writing, ...index.projects, ...index.changelog].map((entry) => entry.title);
+  const titles = [...index.writing, ...index.projects, ...index.changelog, ...index.fixes].map((entry) => entry.title);
 
   const calls: [string, Record<string, unknown>][] = [
     ['describe_site', {}],
