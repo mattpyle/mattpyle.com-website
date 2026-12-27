@@ -259,14 +259,14 @@ The tools require no authentication, expose no personal data beyond the public b
 
 If you arrived here from a `steward-audit` line in your access log, [/steward](https://www.mattpyle.com/steward) is the page that string points at and the fuller answer. The short version:
 
-`steward-audit` is an agent-readiness auditor run from this site. It checks whether a site is legible to an AI agent: robots.txt, the sitemap, `llms.txt`, `agents.md`, the well-known discovery documents, whether pages that claim to serve markdown actually do, and — on its deep tier only — Lighthouse and axe-core over a few rendered pages. It is a diagnostic rather than a crawler. Somebody asks for one URL and reads one report.
+`steward-audit` is an agent-readiness auditor run from this site. It checks whether a site is legible to an AI agent: robots.txt, the sitemap, `llms.txt`, `agents.md`, the well-known discovery documents, whether pages that claim to serve markdown actually do, and — on its deep tier only — Lighthouse and axe-core over a few rendered pages. It is a diagnostic rather than a crawler. Somebody asks for one URL and reads one report, and on some sites Steward re-checks the pages with known problems every day.
 
 | | |
 |---|---|
 | User-Agent | `steward-audit/0.2.0 (+https://www.mattpyle.com/steward)` |
 | Cost of one audit | Roughly a dozen HTTP requests. A deep audit adds up to three of your pages loaded in a headless browser. |
-| Frequency | Once, when a person or an agent asks for it. No schedule, no repeat visits, no crawl. |
-| Purpose | Producing a report for whoever ran it. |
+| Frequency | An audit runs once, when a person or an agent asks for it. On a site where Steward watches approved findings (problems a person has confirmed), it also re-checks the pages they name every day, until each finding is closed. No crawl. |
+| Purpose | Producing a report for whoever ran it, or checking whether an approved finding is fixed. |
 | Signature | Web Bot Auth (RFC 9421), draft-ietf-webbotauth-httpsig-protocol-01. `Signature-Agent` names the key directory, `https://www.mattpyle.com/.well-known/http-message-signatures-directory`, with no parameter. The headless browser's own requests are unsigned. |
 
 The rendered pages are the expensive half, and they are the deep tier only. When they do run, a headless browser loads the page and, like any browser, fetches that page's own images, scripts, and stylesheets. Those requests carry the same User-Agent as the rest of the audit, so everything one audit does is attributable to one visitor in your log.

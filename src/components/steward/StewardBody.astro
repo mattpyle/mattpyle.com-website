@@ -70,9 +70,9 @@ const GUARANTEES = [
 <AgentBody module="steward-body">
   <AgentFetched id="rd-steward-logs" name="Steward">
     <Fragment slot="intro">
-      Then somebody asked for a report on it. Steward reads what a site says about itself over
-      plain HTTP, writes the report for whoever ran it, and leaves. It does not index anything
-      and it does not come back on a schedule.
+      Then somebody asked for a report on it, or Steward came back to see whether a problem
+      found there is fixed. For a report, it reads what a site says about itself over plain
+      HTTP, writes the report for whoever ran it, and leaves. It does not index anything.
     </Fragment>
     <tr>
       <th scope="row">User-Agent</th>
@@ -102,7 +102,11 @@ const GUARANTEES = [
     </tr>
     <tr>
       <th scope="row">Frequency</th>
-      <td>Once, when a person or an agent asks. No schedule, no repeat visits, no crawl.</td>
+      <td>
+        An audit runs once, when a person or an agent asks. On a site where Steward watches
+        approved findings (problems a person has confirmed), it also re-checks the pages they
+        name every day, until each finding is closed. No crawl.
+      </td>
     </tr>
     <tr>
       <th scope="row">What it collects</th>
