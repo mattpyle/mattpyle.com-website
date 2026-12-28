@@ -595,8 +595,5 @@ The lint rule `steward/sign-steward-requests` fails when a file sends `AUDIT_USE
 
 ## Operator documentation
 
-Task-shaped units — run a review, approve, audit a site, rotate a credential, troubleshoot a stuck
-workflow — live in `steward/docs/`, one file per question, indexed by `steward/docs/README.md`.
-That directory is private to this machine and not part of the repository, along with the design spec
-and the build log. This README is the public account of what Steward is; the units are how it is
-operated day to day.
+The day-to-day guides are private and are not part of this repository. This README is the public
+account of what Steward is.

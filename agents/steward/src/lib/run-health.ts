@@ -258,6 +258,6 @@ export function actionUsageUnavailableShape(namespace: string, reason: string): 
       'always does — but until this clears, nothing is watching the action rate, which is the ' +
       'one spend surface on this account that bills past its credits. A 401 or 403 means the ' +
       'metrics API key expired or lost its role; anything else is the endpoint itself. ' +
-      'Re-issuing the key is in steward/docs/rotate-a-credential.md, in the private operator docs.',
+      '`steward credential rotate temporal-metrics` replaces the key.',
   };
 }
