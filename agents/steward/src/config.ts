@@ -165,9 +165,30 @@ export function chooseTemporalConnection(
   return { options, keyName, keyLine: `temporal key: ${keyName}${unset}` };
 }
 
-export function temporalChoice(reads: boolean): TemporalChoice {
+export interface TemporalTarget {
+  address: string;
+  namespace: string;
+}
+
+export const OWN_TARGET: TemporalTarget = { address: TEMPORAL_ADDRESS, namespace: NAMESPACE };
+
+export function publicAuditTarget(
+  own: TemporalTarget = OWN_TARGET,
+  publicNamespace: string = process.env.TEMPORAL_PUBLIC_AUDIT_NAMESPACE ?? '',
+): TemporalTarget {
+  if (isLoopbackAddress(own.address)) return own;
+  if (publicNamespace === '' || publicNamespace === own.namespace) {
+    throw new Error(
+      'TEMPORAL_PUBLIC_AUDIT_NAMESPACE must name the namespace the public audits run in, which is not ' +
+        "Steward's own. Set it in agents/steward/.env.",
+    );
+  }
+  return { address: own.address.replace(own.namespace, publicNamespace), namespace: publicNamespace };
+}
+
+export function temporalChoice(reads: boolean, target: TemporalTarget = OWN_TARGET): TemporalChoice {
   const keys = { apiKey: TEMPORAL_API_KEY, readOnlyKey: TEMPORAL_READ_ONLY_API_KEY };
-  return chooseTemporalConnection(TEMPORAL_ADDRESS, NAMESPACE, keys, reads);
+  return chooseTemporalConnection(target.address, target.namespace, keys, reads);
 }
 
 export {

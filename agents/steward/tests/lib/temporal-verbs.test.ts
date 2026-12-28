@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { chooseTemporalConnection } from '../../src/config.js';
+import { chooseTemporalConnection, publicAuditTarget } from '../../src/config.js';
 import { TEMPORAL_READ_VERBS, TEMPORAL_WRITE_VERBS, verbOnlyReads } from '../../src/lib/temporal-verbs.js';
 
 const STEWARD = fileURLToPath(new URL('../../', import.meta.url));
@@ -102,3 +102,16 @@ for (const { args, line } of PRINTED) {
     assert.ok(!out.includes(FULL) && !out.includes(READ));
   });
 }
+
+test('the public audits are read in their own namespace, never in Steward\'s', () => {
+  const own = { address: 'stand.in.tmprl.cloud:7233', namespace: 'stand.in' };
+  assert.deepEqual(publicAuditTarget(own, 'public.in'), { address: 'public.in.tmprl.cloud:7233', namespace: 'public.in' });
+  for (const wrong of ['', 'stand.in']) {
+    assert.throws(() => publicAuditTarget(own, wrong), /TEMPORAL_PUBLIC_AUDIT_NAMESPACE/);
+  }
+});
+
+test('on the local dev server the public audits share the one namespace', () => {
+  const local = { address: 'localhost:7233', namespace: 'default' };
+  assert.deepEqual(publicAuditTarget(local, ''), local);
+});

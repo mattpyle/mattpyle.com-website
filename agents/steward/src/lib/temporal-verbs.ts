@@ -1,5 +1,5 @@
 import { Client, Connection } from '@temporalio/client';
-import { NAMESPACE, temporalChoice } from '../config.js';
+import { OWN_TARGET, temporalChoice, type TemporalTarget } from '../config.js';
 
 export const TEMPORAL_READ_VERBS = [
   'status',
@@ -56,9 +56,10 @@ function announceReadKey(verb: TemporalVerb, keyLine: string): void {
 export async function openTemporal(
   verb: TemporalVerb,
   announce: (verb: TemporalVerb, keyLine: string) => void = announceReadKey,
+  target: TemporalTarget = OWN_TARGET,
 ): Promise<Client> {
-  const { options, keyLine } = temporalChoice(verbOnlyReads(verb));
+  const { options, keyLine } = temporalChoice(verbOnlyReads(verb), target);
   announce(verb, keyLine);
   const connection = await Connection.connect(options);
-  return new Client({ connection, namespace: NAMESPACE });
+  return new Client({ connection, namespace: target.namespace });
 }
