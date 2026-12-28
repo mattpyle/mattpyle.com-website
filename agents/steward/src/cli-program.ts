@@ -1372,7 +1372,7 @@ program
     'Replay every running workflow against the workflow code in this checkout, and name the patches no open run needs. ' +
       'Exit 0 verified, 1 a run would fail, 2 could not verify',
   )
-  .option('--public', 'check the public audit role: steward-audit against the public-audit workflows')
+  .option('--public', 'check the public audits, in the namespace TEMPORAL_PUBLIC_AUDIT_NAMESPACE names')
   .option('--queues <list>', 'comma-separated task queues, in place of the default for the role')
   .option('--workflows <file>', 'workflow entry file, in place of the default for the role')
   .action(async (opts: { public?: boolean; queues?: string; workflows?: string }) => {
@@ -1382,13 +1382,21 @@ program
       : opts.public
         ? check.PUBLIC_REPLAY_QUEUES
         : check.DEFAULT_REPLAY_QUEUES;
-    const report = await check.runReplayCheck({
-      verb: 'replay-check',
-      queues,
-      workflowsPath: opts.workflows ?? (opts.public ? check.PUBLIC_WORKFLOWS_FILE : check.DEFAULT_WORKFLOWS_FILE),
-      print: (line) => console.log(line),
-    });
-    process.exit(check.replayCheckExitCode(report));
+    const { OWN_TARGET, publicAuditTarget } = await import('./config.js');
+    try {
+      const report = await check.runReplayCheck({
+        verb: 'replay-check',
+        queues,
+        workflowsPath: opts.workflows ?? (opts.public ? check.PUBLIC_WORKFLOWS_FILE : check.DEFAULT_WORKFLOWS_FILE),
+        target: opts.public ? publicAuditTarget() : OWN_TARGET,
+        print: (line) => console.log(line),
+      });
+      process.exitCode = check.replayCheckExitCode(report);
+    } catch (err) {
+      console.error(`replay gate: could not verify: ${err instanceof Error ? err.message : String(err)}`);
+      process.exitCode = 2;
+    }
+    process.exit();
   });
 
 program
