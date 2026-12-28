@@ -108,7 +108,7 @@
     "typescript": "^6.0.3",
     "typescript-eslint": "^8.76.0",
     "typescript-native": "npm:typescript@7.0.2",
-    "vnu-jar": "26.12.17",
+    "vnu-jar": "26.12.22",
     "wait-on": "^9.5.1",
     "wawoff2": "^2.0.1",
     "yaml": "^2.9.1"
