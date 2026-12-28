@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
-import { CREDENTIALS, STEWARD_TARGET } from '../../src/lib/credentials.js';
+import { CREDENTIALS, STEWARD_TARGET, STEWARD_VERIFIERS, targetOf } from '../../src/lib/credentials.js';
 import {
   RotateStopped,
   fieldByLabel,
@@ -25,8 +25,8 @@ import {
 } from '../../src/lib/credential-rotate.js';
 
 const fresh = (prefix: string) => `${prefix}${randomBytes(24).toString('hex')}`;
-const metrics = CREDENTIALS['temporal-metrics'];
-const healthcheck = CREDENTIALS['healthcheck-base'];
+const metrics = CREDENTIALS['steward-temporal-metrics'];
+const healthcheck = CREDENTIALS['steward-healthchecks'];
 
 const FAST: RotateTimings = {
   deployPollMs: 1,
@@ -268,7 +268,7 @@ test('the dry run names the pasted path when tcld is absent', () => {
   assert.match(withTcld, /after you confirm/);
 });
 
-test('temporal-metrics rotates end to end through tcld, in order, and deletes the old key after a yes', async () => {
+test('steward-temporal-metrics rotates end to end through tcld, in order, and deletes the old key after a yes', async () => {
   const w = world();
   const result = await run(w);
 
@@ -625,7 +625,7 @@ test('a pasted expiry that is not a date stops the run', async () => {
   assert.ok(!w.calls.includes('op.edit'));
 });
 
-test('healthcheck-base is pasted, verified with one /log ping, and has no retire', async () => {
+test('steward-healthchecks is pasted, verified with one /log ping, and has no retire', async () => {
   const base = `https://hc-ping.com/${fresh('')}`;
   const w = world({ secrets: [base] });
   w.item = { fields: [{ id: 'password', label: 'password', type: 'CONCEALED', value: 'old' }] };
@@ -641,7 +641,7 @@ test('healthcheck-base is pasted, verified with one /log ping, and has no retire
   assert.ok(!w.edits[0].fields.some((f) => f.label === 'expires'), 'a credential without an expiry writes none');
 });
 
-test('healthcheck-base rejects a ping base that is not a hc-ping.com URL', async () => {
+test('steward-healthchecks rejects a ping base that is not a hc-ping.com URL', async () => {
   const w = world({ secrets: ['https://hc-ping.com/abc/'] });
   const err = await stoppedAt(run(w, healthcheck));
   assert.equal(err.step, 'issue');
@@ -744,7 +744,7 @@ test('an item with no usable value field stops the run with a message that names
   const w = world();
   w.item = { fields: [{ id: 'a', label: 'a', type: 'CONCEALED', value: '1' }, { id: 'b', label: 'b', type: 'CONCEALED', value: '2' }] };
   const err = await stoppedAt(run(w));
-  assert.match(err.message, /TEMPORAL_METRICS_API_KEY/);
+  assert.match(err.message, /steward-temporal-metrics/);
 });
 
 test('a failed push stops before the env step, and a rerun resumes at the push without a second key', async () => {
@@ -765,7 +765,7 @@ test('a failed push stops before the env step, and a rerun resumes at the push w
   assert.equal(result.completed, true);
   assert.equal(w.calls.filter((c) => c === 'tcld.create').length, 1);
   assert.equal(w.calls.filter((c) => c === 'op.edit').length, 1);
-  assert.ok(w.logs.some((l) => l.includes('Resuming temporal-metrics')));
+  assert.ok(w.logs.some((l) => l.includes('Resuming steward-temporal-metrics')));
 });
 
 test('the env step failing leaves the push done, and the rerun does the env step alone', async () => {
@@ -924,10 +924,83 @@ test('readyLineSays reads the worker\'s JSON line and a terminal line alike', ()
 
 test('the credential table has one row per credential, with every column filled', () => {
   for (const spec of Object.values(CREDENTIALS)) {
-    for (const key of ['name', 'envVar', 'opItem', 'railwayVariable', 'issuer', 'verify', 'readyField', 'readyValue'] as const) {
+    for (const key of ['name', 'issuer', 'pasteLabel', 'verify', 'verifyPlan', 'verifyDone'] as const) {
       assert.ok(spec[key], `${spec.name} has ${key}`);
     }
-    assert.equal(spec.envVar, spec.railwayVariable, 'the .env name and the Railway name agree');
+    if (spec.envVar && spec.railwayVariable) assert.equal(spec.envVar, spec.railwayVariable, 'the .env name and the Railway name agree');
   }
-  assert.deepEqual(Object.keys(CREDENTIALS), ['temporal-metrics', 'healthcheck-base']);
+  for (const spec of Object.values(CREDENTIALS)) {
+    assert.ok(STEWARD_VERIFIERS[spec.verify], `${spec.name} names a verifier that exists`);
+    if (spec.issuer === 'tcld') assert.ok(spec.serviceAccount, `${spec.name} names its service account`);
+    if (spec.issuer === 'manual' && spec.dated) assert.ok(spec.retireSteps, `${spec.name} says how to delete the old key`);
+  }
+});
+
+const localClaude = CREDENTIALS['steward-pc-claude'];
+const argus = CREDENTIALS['argus-temporal'];
+const claudeWorld = (overrides: Partial<World> = {}) => {
+  const w = world(overrides, null);
+  const pasted = `sk-ant-${randomBytes(24).toString('hex')}`;
+  w.secrets = [pasted];
+  w.deps.verifiers.claude = async (key) => {
+    w.calls.push('claude');
+    assert.equal(key, pasted);
+  };
+  return { w, pasted };
+};
+
+test('a key with no Railway copy is stored and verified without touching Railway', async () => {
+  const { w, pasted } = claudeWorld();
+  const result = await run(w, localClaude);
+  assert.equal(result.completed, true);
+  assert.equal(result.retire, 'deleted');
+  assert.equal(result.deploymentId, undefined);
+  assert.deepEqual(w.envWrites, [{ key: 'ANTHROPIC_API_KEY', value: pasted }]);
+  assert.ok(!w.calls.some((c) => c.startsWith('railway.')), w.calls.join(', '));
+  for (const line of w.logs) assert.ok(!line.includes(pasted), `log leaks the pasted value: ${line}`);
+});
+
+test('a pasted key keeps its retire step open until Matt says the old key is deleted', async () => {
+  const { w } = claudeWorld({ confirms: [false, true] });
+  const first = await run(w, localClaude);
+  assert.equal(first.completed, false);
+  assert.deepEqual(first.remaining, ['retire']);
+  const second = await run(w, localClaude);
+  assert.equal(second.completed, true);
+  assert.equal(w.edits.length, 1, 'the rerun stores nothing again');
+});
+
+test('a Claude key of the wrong shape is refused before anything is stored', async () => {
+  const { w } = claudeWorld();
+  w.secrets = [fresh('other_')];
+  const err = await stoppedAt(run(w, localClaude));
+  assert.equal(err.step, 'issue');
+  assert.match(err.message, /starts with sk-ant-/);
+  assert.equal(w.edits.length, 0);
+});
+
+test('a key copied by hand stops at push until it is in place, and the old key is not deleted first', async () => {
+  const w = world({ confirms: [false, true, true] });
+  w.deps.verifiers['temporal-identity'] = async (key) => {
+    w.calls.push('identity');
+    assert.equal(key, w.secret);
+  };
+  const err = await stoppedAt(run(w, argus));
+  assert.equal(err.step, 'push');
+  assert.deepEqual(w.deleted, []);
+
+  const result = await run(w, argus);
+  assert.equal(result.completed, true);
+  assert.equal(w.calls.filter((c) => c === 'tcld.create').length, 1, 'the rerun issues no second key');
+  assert.ok(w.calls.indexOf('identity') < w.calls.indexOf('tcld.delete:oldkey123'));
+  assert.deepEqual(w.envWrites, []);
+  assert.deepEqual(w.railwaySets, []);
+});
+
+test('each credential goes to its own vault and service', () => {
+  assert.deepEqual(targetOf(metrics), STEWARD_TARGET);
+  const consultant = targetOf(CREDENTIALS['consultant-claude']);
+  assert.equal(consultant.railwayService, 'consultant-worker');
+  assert.equal(consultant.railwayProject, STEWARD_TARGET.railwayProject);
+  assert.notEqual(consultant.opVault, STEWARD_TARGET.opVault);
 });

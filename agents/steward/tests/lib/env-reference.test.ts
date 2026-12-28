@@ -68,6 +68,7 @@ test('the rotate .env write keeps a reference line and writes a plain line', asy
       checkout: dir,
       envFile: 'agents/steward/.env',
       target: { railwayService: 's', railwayEnvironment: 'e' } as never,
+      needs: {},
       verifiers: {},
       timeZone: 'UTC',
       log: () => {},

@@ -11,20 +11,22 @@ export interface RotateTarget {
 
 export interface CredentialSpec {
   name: string;
-  envVar: string;
-  opItem: string;
-  railwayVariable: string;
+  target?: Partial<RotateTarget>;
+  envVar?: string;
+  railwayVariable?: string;
+  handCopySteps?: string[];
+  needsVariable?: string;
   issuer: 'tcld' | 'manual';
   serviceAccount?: string;
   keyDisplayName?: string;
   pasteLabel: string;
   manualSteps: string[];
+  retireSteps?: string[];
   dated: boolean;
   verify: string;
   verifyPlan: string;
   verifyDone: string;
-  readyField: string;
-  readyValue: string;
+  ready?: { field: string; value: string };
   checkValue(value: string): string | null;
 }
 
@@ -265,28 +267,44 @@ export function describePlan(
   const viaTcld = spec.issuer === 'tcld' && hasTcld && !options.fromOp;
   const lines: string[] = [];
   if (options.fromOp) {
-    lines.push(`1. issue: skipped (--from-op). The new value is already in the 1Password item "${spec.opItem}".`);
+    lines.push(`1. issue: skipped (--from-op). The new value is already in the 1Password item "${spec.name}".`);
     lines.push('2. store: skipped (--from-op).');
   } else if (viaTcld) {
     lines.push(
       `1. issue: tcld apikey create for the ${spec.serviceAccount} service account, duration ${options.duration}.`,
     );
-    lines.push(`2. store: write the value, expires and key_id into the 1Password item "${spec.opItem}" and read it back.`);
+    lines.push(`2. store: write the value, expires and key_id into the 1Password item "${spec.name}" and read it back.`);
   } else {
     const why = spec.issuer === 'manual' ? 'this issuer has no API' : 'tcld is not on PATH';
     lines.push(`1. issue: print the console steps (${why}) and take ${spec.pasteLabel} from a hidden prompt.`);
-    lines.push(`2. store: write the value${spec.dated ? ', expires and key_id' : ''} into the 1Password item "${spec.opItem}" and read it back.`);
+    lines.push(`2. store: write the value${spec.dated ? ', expires and key_id' : ''} into the 1Password item "${spec.name}" and read it back.`);
   }
-  lines.push(`3. push: railway variable set ${spec.railwayVariable} --stdin on ${target.railwayService}/${target.railwayEnvironment}, which redeploys.`);
-  lines.push(`4. env: rewrite the ${spec.envVar} line in ${envPath}, unless it is an op:// reference (the 1Password item is then the local copy).`);
-  lines.push(`5. wait: the new deployment, then its log for the ready line with ${spec.readyField}: ${spec.readyValue}.`);
+  lines.push(
+    spec.railwayVariable
+      ? `3. push: railway variable set ${spec.railwayVariable} --stdin on ${target.railwayService}/${target.railwayEnvironment}, which redeploys.`
+      : spec.handCopySteps
+        ? '3. push: print the steps that put the value where it is used, and ask you to confirm.'
+        : '3. push: nothing to set. The 1Password item is the only copy.',
+  );
+  lines.push(
+    spec.envVar
+      ? `4. env: rewrite the ${spec.envVar} line in ${envPath}, unless it is an op:// reference (the 1Password item is then the local copy).`
+      : '4. env: nothing to write. No line in the .env file holds it.',
+  );
+  lines.push(
+    spec.railwayVariable
+      ? `5. wait: the new deployment, then its log for the ready line${spec.ready ? ` with ${spec.ready.field}: ${spec.ready.value}` : ''}.`
+      : '5. wait: nothing to wait for. No service redeploys.',
+  );
   lines.push(`6. verify: ${spec.verifyPlan}`);
   lines.push(
     spec.issuer === 'tcld'
       ? viaTcld
         ? '7. retire: delete the old key with tcld apikey delete, after you confirm.'
         : '7. retire: print the Cloud steps to delete the old key. tcld is absent, so you delete it.'
-      : '7. retire: nothing to delete. Regenerating the value at the issuer already ended the old one.',
+      : spec.retireSteps
+        ? '7. retire: print the steps to delete the old key, and ask you to confirm.'
+        : '7. retire: nothing to delete. Regenerating the value at the issuer already ended the old one.',
   );
   return lines;
 }
@@ -336,6 +354,7 @@ export async function rotateCredential(
     const raw = err instanceof Error ? err.message : String(err);
     throw new RotateStopped(step, redactSecrets(raw, secrets), remaining());
   };
+  const printSteps = (steps: string[]) => steps.forEach((step, i) => deps.log(`    ${i + 1}. ${step}`));
   const hasTcld = deps.hasTcld();
   let retire: RotateResult['retire'] = 'pending';
   const warnings: string[] = [];
@@ -370,7 +389,7 @@ export async function rotateCredential(
     let expires: string | undefined;
 
     if (options.fromOp) {
-      say('issue', `skipped: the new value is already in the 1Password item "${spec.opItem}" (--from-op)`);
+      say('issue', `skipped: the new value is already in the 1Password item "${spec.name}" (--from-op)`);
     } else if (spec.issuer === 'tcld' && hasTcld) {
       const issueStartedAt = deps.now().getTime();
       let saId: string | undefined;
@@ -410,7 +429,8 @@ export async function rotateCredential(
       deps.log('');
       const why = spec.issuer === 'manual' ? 'This issuer has no API.' : 'tcld is not on PATH.';
       deps.log(`  ${why} Do these steps, then paste the value:`);
-      spec.manualSteps.forEach((step, i) => deps.log(`    ${i + 1}. ${step}`));
+      printSteps(spec.manualSteps);
+      if (spec.dated) deps.log(`  Expiry date to give it: ${deps.isoDatePlus(deps.now(), days)}.`);
       deps.log('');
       try {
         value = (await deps.prompt.secret(`Paste ${spec.pasteLabel}`)).trim();
@@ -435,20 +455,20 @@ export async function rotateCredential(
       let back: OpItem | undefined;
       let concealedAfter = true;
       try {
-        const item = await deps.op.readItem(spec.opItem);
+        const item = await deps.op.readItem(spec.name);
         secrets.push(...secretValues(item));
         const valueField = pickValueField(item);
         if (!valueField) {
-          throw new Error(`The 1Password item "${spec.opItem}" has no credential or password field, and not exactly one concealed field.`);
+          throw new Error(`The 1Password item "${spec.name}" has no credential or password field, and not exactly one concealed field.`);
         }
         if (!st.oldKeyId) {
           const old = fieldByLabel(item, 'key_id')?.value?.trim();
           if (old && old !== keyId && !st.deletedKeyIds?.includes(old)) st.oldKeyId = old;
         }
-        await deps.op.editItem(spec.opItem, buildTemplate({ item, valueField, value: value!, keyId, expires }));
-        back = await deps.op.readItem(spec.opItem);
+        await deps.op.editItem(spec.name, buildTemplate({ item, valueField, value: value!, keyId, expires }));
+        back = await deps.op.readItem(spec.name);
         const backField = pickValueField(back);
-        if (backField?.value !== value) throw new Error(`The 1Password item "${spec.opItem}" does not hold the new value after the edit.`);
+        if (backField?.value !== value) throw new Error(`The 1Password item "${spec.name}" does not hold the new value after the edit.`);
         concealedAfter = backField.type === 'CONCEALED';
       } catch (err) {
         stop('store', err);
@@ -458,7 +478,7 @@ export async function rotateCredential(
       st.orphanKeyId = undefined;
       await finish('issue');
       await finish('store');
-      say('store', `wrote ${spec.opItem} in the ${target.opVault} vault and read it back${st.oldKeyId ? `; old key id ${st.oldKeyId}` : ''}`);
+      say('store', `wrote ${spec.name} in the ${target.opVault} vault and read it back${st.oldKeyId ? `; old key id ${st.oldKeyId}` : ''}`);
       if (!concealedAfter) {
         warn(`the item's ${pickValueField(back!)?.id} field is still plain text, not concealed. Set its type to Password in the 1Password app.`);
       }
@@ -484,8 +504,8 @@ export async function rotateCredential(
 
   const stored = async (step: RotateStep): Promise<string> => {
     try {
-      const field = pickValueField(await deps.op.readItem(spec.opItem));
-      if (!field?.value) throw new Error(`The 1Password item "${spec.opItem}" holds no value.`);
+      const field = pickValueField(await deps.op.readItem(spec.name));
+      if (!field?.value) throw new Error(`The 1Password item "${spec.name}" holds no value.`);
       secrets.push(field.value);
       return field.value;
     } catch (err) {
@@ -493,7 +513,9 @@ export async function rotateCredential(
     }
   };
 
-  if (!isDone('push')) {
+  if (isDone('push')) {
+    say('push', 'already done');
+  } else if (spec.railwayVariable) {
     const value = await stored('push');
     try {
       st.priorDeploymentId = (await deps.railway.latestDeploymentId()) ?? undefined;
@@ -505,11 +527,29 @@ export async function rotateCredential(
     }
     say('push', `set ${spec.railwayVariable} on ${target.railwayService}/${target.railwayEnvironment}; the service redeploys`);
     await finish('push');
+  } else if (spec.handCopySteps) {
+    deps.log(`  Copy the new value from the 1Password item "${spec.name}", then do these steps:`);
+    printSteps(spec.handCopySteps);
+    let placed = false;
+    try {
+      placed = await deps.prompt.confirm('Is the new value in place?');
+    } catch (err) {
+      stop('push', err);
+    }
+    if (!placed) stop('push', new Error('The new value is not in place yet. The old key still works.'));
+    say('push', 'you confirmed that the new value is in place');
+    await finish('push');
   } else {
-    say('push', 'already done');
+    say('push', 'nothing to set: the 1Password item is the only copy');
+    await finish('push');
   }
 
-  if (!isDone('env')) {
+  if (isDone('env')) {
+    say('env', 'already done');
+  } else if (!spec.envVar) {
+    say('env', 'nothing to write: no line in the .env file holds it');
+    await finish('env');
+  } else {
     const value = await stored('env');
     let kept = false;
     try {
@@ -520,15 +560,18 @@ export async function rotateCredential(
     say(
       'env',
       kept
-        ? `${spec.envVar} in ${deps.env.path} is a 1Password reference; the item "${spec.opItem}" is the local copy, so nothing was written`
+        ? `${spec.envVar} in ${deps.env.path} is a 1Password reference; the item "${spec.name}" is the local copy, so nothing was written`
         : `rewrote the ${spec.envVar} line in ${deps.env.path}`,
     );
     await finish('env');
-  } else {
-    say('env', 'already done');
   }
 
-  if (!isDone('wait')) {
+  if (isDone('wait')) {
+    say('wait', `already done: deployment ${st.deploymentId ?? 'none'}`);
+  } else if (!spec.railwayVariable) {
+    say('wait', 'nothing to wait for: no service redeploys');
+    await finish('wait');
+  } else {
     try {
       const t0 = Date.now();
       let deployment: RailwayDeployment | undefined;
@@ -556,17 +599,15 @@ export async function rotateCredential(
         }
         await deps.sleep(timings.deployPollMs);
       }
-      if (!readyLineSays(readyLine, spec.readyField, spec.readyValue)) {
-        throw new Error(`Deployment ${deployment!.id} is up, but its ready line does not say ${spec.readyField}: ${spec.readyValue}.`);
+      if (spec.ready && !readyLineSays(readyLine, spec.ready.field, spec.ready.value)) {
+        throw new Error(`Deployment ${deployment!.id} is up, but its ready line does not say ${spec.ready.field}: ${spec.ready.value}.`);
       }
       st.deploymentId = deployment!.id;
-      say('wait', `deployment ${deployment!.id} is up; ready line says ${spec.readyField}: ${spec.readyValue}`);
+      say('wait', `deployment ${deployment!.id} is up${spec.ready ? `; ready line says ${spec.ready.field}: ${spec.ready.value}` : ''}`);
     } catch (err) {
       stop('wait', err);
     }
     await finish('wait');
-  } else {
-    say('wait', `already done: deployment ${st.deploymentId ?? 'unknown'}`);
   }
 
   if (!isDone('verify')) {
@@ -597,7 +638,19 @@ export async function rotateCredential(
   }
 
   if (!isDone('retire')) {
-    if (spec.issuer !== 'tcld') {
+    if (spec.issuer !== 'tcld' && spec.retireSteps) {
+      deps.log('  The new key works. Now do these steps:');
+      printSteps(spec.retireSteps);
+      let gone = false;
+      try {
+        gone = await deps.prompt.confirm('Is the old key deleted?');
+      } catch (err) {
+        stop('retire', err);
+      }
+      retire = gone ? 'deleted' : 'declined';
+      say('retire', gone ? 'you confirmed that the old key is deleted' : 'the old key is still in place; rerun this command to be asked again');
+      if (gone) await finish('retire');
+    } else if (spec.issuer !== 'tcld') {
       retire = 'not-applicable';
       say('retire', 'nothing to delete: regenerating the ping key already ended the old one');
       await finish('retire');

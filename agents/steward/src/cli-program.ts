@@ -2220,14 +2220,14 @@ const credential = program
 
 credential
   .command('rotate <name>')
-  .option('--duration <duration>', 'lifetime of the new key, for example 90d or 4d12h', '90d')
+  .option('--duration <duration>', 'lifetime of the new key, for example 100d or 4d12h', '100d')
   .option('--dry-run', 'print the plan and make no call')
   .option('--from-op', 'the new value is already in its 1Password item: skip issue and store')
   .option('--restart', 'discard the stored progress of an earlier run and start again')
   .option('--service-account-id <id>', 'the Temporal Cloud service account id, when the lookup by name fails')
   .option('--checkout <dir>', 'the main checkout, which holds agents/steward/.env and the Railway link (default: the main checkout of this repository)')
   .description(
-    'Issue a new key, store it in 1Password, set it on Railway, rewrite its .env line, wait for the redeploy, verify it and retire the old key',
+    'Issue a new key, store it in 1Password, put it everywhere it is used, verify it and retire the old key. The name is the 1Password item name',
   )
   .action(
     async (
@@ -2235,14 +2235,16 @@ credential
       opts: { duration: string; dryRun?: boolean; fromOp?: boolean; restart?: boolean; serviceAccountId?: string; checkout?: string },
     ) => {
       const { RotateStopped, rotateCredential } = await import('./lib/credential-rotate.js');
-      const { CREDENTIALS, STEWARD_TARGET, STEWARD_VERIFIERS, credentialNames } = await import('./lib/credentials.js');
+      const { CREDENTIALS, STEWARD_VERIFIERS, credentialNames, targetOf } = await import('./lib/credentials.js');
       const { createRealDeps, mainCheckout } = await import('./lib/credential-rotate-deps.js');
       const spec = CREDENTIALS[name];
       if (!spec) fail(`${name} is not a credential this command rotates. Choose one of: ${credentialNames().join(', ')}.`);
+      const target = targetOf(spec);
       const { deps } = createRealDeps({
         checkout: opts.checkout ? path.resolve(opts.checkout) : await mainCheckout(REPO_ROOT),
         envFile: 'agents/steward/.env',
-        target: STEWARD_TARGET,
+        target,
+        needs: spec,
         verifiers: STEWARD_VERIFIERS,
         timeZone: STEWARD_TIMEZONE,
         log: (line) => console.log(line),
@@ -2251,7 +2253,7 @@ credential
       try {
         const result = await rotateCredential(
           spec,
-          STEWARD_TARGET,
+          target,
           {
             duration: opts.duration,
             dryRun: opts.dryRun === true,
@@ -2268,7 +2270,7 @@ credential
         console.log('');
         for (const warning of result.warnings) console.log(`  Fix by hand: ${warning}`);
         if (result.completed) {
-          console.log(`  ${paint(`${name} rotated.`, GREEN)} Deployment ${result.deploymentId ?? 'unknown'}.`);
+          console.log(`  ${paint(`${name} rotated.`, GREEN)}${result.deploymentId ? ` Deployment ${result.deploymentId}.` : ''}`);
         } else {
           console.log(`  ${name} is rotated and verified. Left: ${result.remaining.join(', ')}. Rerun the same command to finish.`);
         }

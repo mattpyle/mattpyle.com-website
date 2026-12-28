@@ -6,6 +6,7 @@ import readline from 'node:readline';
 import { envLineIsReference } from './env-reference.js';
 import { run } from './proc.js';
 import type {
+  CredentialSpec,
   OpItem,
   RailwayDeployment,
   RotateDeps,
@@ -208,6 +209,7 @@ export interface RealDepsOptions {
   checkout: string;
   envFile: string;
   target: RotateTarget;
+  needs: Pick<CredentialSpec, 'railwayVariable' | 'needsVariable'>;
   verifiers: RotateDeps['verifiers'];
   timeZone: string;
   log(line: string): void;
@@ -330,11 +332,15 @@ export function createRealDeps(options: RealDepsOptions): { deps: RotateDeps; se
     preflight: async () => {
       const problems: string[] = [];
       if (!resolveBinary('op')) problems.push('op (the 1Password CLI) is not on PATH.');
-      if (!resolveBinary('railway', [RAILWAY_SIBLING])) problems.push('railway is not on PATH, or its npm package has no railway.exe beside the shim.');
+      if (options.needs.needsVariable && !process.env[options.needs.needsVariable]) {
+        problems.push(`${options.needs.needsVariable} is not set. Add it to ${envPath}.`);
+      }
+      const usesRailway = options.needs.railwayVariable !== undefined;
+      if (usesRailway && !resolveBinary('railway', [RAILWAY_SIBLING])) problems.push('railway is not on PATH, or its npm package has no railway.exe beside the shim.');
       if (!fs.existsSync(envPath)) {
         problems.push(`${envPath} does not exist. A worktree has none: pass --checkout <the main checkout>.`);
       }
-      if (problems.length === 0) {
+      if (usesRailway && problems.length === 0) {
         try {
           await railwayTarget();
         } catch (err) {
