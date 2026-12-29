@@ -88,164 +88,166 @@ import TextField from './TextField.astro';
 </section>
 
 <style>
-  .gb-panel { display: block; }
+  @layer components {
+    .gb-panel { display: block; }
 
-  .gb-header {
-    display: flex;
-    justify-content: space-between;
-    flex-wrap: wrap;
-    gap: 12px;
-    padding: 13px 18px;
-  }
+    .gb-header {
+      display: flex;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 12px;
+      padding: 13px 18px;
+    }
 
-  .gb-header h2 {
-    margin: 0;
-    font-size: 21px;
-    line-height: 1.2;
-  }
+    .gb-header h2 {
+      margin: 0;
+      font-size: 21px;
+      line-height: 1.2;
+    }
 
-  .gb-body {
-    display: flex;
-    flex-direction: column;
-    gap: 22px;
-    padding: 20px 18px 22px;
-  }
+    .gb-body {
+      display: flex;
+      flex-direction: column;
+      gap: 22px;
+      padding: 20px 18px 22px;
+    }
 
-  .gb-form {
-    display: flex;
-    flex-direction: column;
-    gap: 16px;
-    margin: 0;
-  }
+    .gb-form {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      margin: 0;
+    }
 
-  .gb-fields {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 16px;
-  }
+    .gb-fields {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 16px;
+    }
 
-  .gb-field {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-  }
+    .gb-field {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
 
-  .gb-field--name { flex: 0 1 260px; }
-  .gb-field--message { flex: 1 1 100%; }
+    .gb-field--name { flex: 0 1 260px; }
+    .gb-field--message { flex: 1 1 100%; }
 
-  .gb-label {
-    font-size: 11.5px;
-    font-weight: 700;
-  }
+    .gb-label {
+      font-size: 11.5px;
+      font-weight: 700;
+    }
 
-  .gb-underline {
-    display: flex;
-    justify-content: space-between;
-    align-items: baseline;
-    gap: 12px;
-  }
+    .gb-underline {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 12px;
+    }
 
-  .gb-hint {
-    font-size: 10.5px;
-    line-height: 1.45;
-  }
+    .gb-hint {
+      font-size: 10.5px;
+      line-height: 1.45;
+    }
 
-  .gb-count {
-    font-size: 10.5px;
-    white-space: nowrap;
-  }
+    .gb-count {
+      font-size: 10.5px;
+      white-space: nowrap;
+    }
 
-  .gb-error {
-    margin: 0;
-    font-size: 11.5px;
-    font-weight: 700;
-    line-height: 1.45;
-  }
+    .gb-error {
+      margin: 0;
+      font-size: 11.5px;
+      font-weight: 700;
+      line-height: 1.45;
+    }
 
-  .gb-actions {
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 14px;
-  }
+    .gb-actions {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 14px;
+    }
 
-  .gb-nojs {
-    margin: 0;
-    font-size: 10.5px;
-  }
+    .gb-nojs {
+      margin: 0;
+      font-size: 10.5px;
+    }
 
-  .gb-confirm {
-    margin: 0;
-    max-width: 62ch;
-    font-size: 14px;
-    line-height: 1.6;
-  }
+    .gb-confirm {
+      margin: 0;
+      max-width: 62ch;
+      font-size: 14px;
+      line-height: 1.6;
+    }
 
-  .gb-confirm:empty { display: none; }
+    .gb-confirm:empty { display: none; }
 
-  .gb-entries {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-  }
+    .gb-entries {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+    }
 
-  /* platform: Astro puts no scope attribute on nodes a script builds with createElement, so entry rules need :global(). */
-  [data-module='guestbook'] :global(.gb-entry) { padding: 14px 16px; }
+    /* platform: Astro puts no scope attribute on nodes a script builds with createElement, so entry rules need :global(). */
+    .gb-panel :global(.gb-entry) { padding: 14px 16px; }
 
-  [data-module='guestbook'] :global(.gb-entry-meta) {
-    display: flex;
-    justify-content: space-between;
-    align-items: baseline;
-    flex-wrap: wrap;
-    gap: 5px 20px;
-  }
+    .gb-panel :global(.gb-entry-meta) {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      flex-wrap: wrap;
+      gap: 5px 20px;
+    }
 
-  [data-module='guestbook'] :global(.gb-entry-lead) {
-    display: flex;
-    align-items: baseline;
-    flex-wrap: wrap;
-    gap: 5px 14px;
-  }
+    .gb-panel :global(.gb-entry-lead) {
+      display: flex;
+      align-items: baseline;
+      flex-wrap: wrap;
+      gap: 5px 14px;
+    }
 
-  [data-module='guestbook'] :global(.gb-entry-number) { font-size: 11.5px; font-weight: 700; }
-  [data-module='guestbook'] :global(.gb-entry-name) { font-size: 12.5px; font-weight: 700; }
+    .gb-panel :global(.gb-entry-number) { font-size: 11.5px; font-weight: 700; }
+    .gb-panel :global(.gb-entry-name) { font-size: 12.5px; font-weight: 700; }
 
-  [data-module='guestbook'] :global(.gb-entry-date) {
-    font-size: 11px;
-    white-space: nowrap;
-  }
+    .gb-panel :global(.gb-entry-date) {
+      font-size: 11px;
+      white-space: nowrap;
+    }
 
-  [data-module='guestbook'] :global(.gb-entry-message) {
-    margin: 8px 0 0;
-    max-width: 64ch;
-    font-size: 15px;
-    line-height: 1.6;
-    text-wrap: pretty;
-    white-space: pre-line;
-  }
+    .gb-panel :global(.gb-entry-message) {
+      margin: 8px 0 0;
+      max-width: 64ch;
+      font-size: 15px;
+      line-height: 1.6;
+      text-wrap: pretty;
+      white-space: pre-line;
+    }
 
-  [data-module='guestbook'] :global(.gb-entry-provenance) {
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 6px 14px;
-    margin: 12px 0 0;
-  }
+    .gb-panel :global(.gb-entry-provenance) {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 6px 14px;
+      margin: 12px 0 0;
+    }
 
-  [data-module='guestbook'] :global(.gb-badge) {
-    padding: 3px calc(8px - .14em) 3px 8px;
-    font-size: 10.5px;
-    font-weight: 700;
-    letter-spacing: .14em;
-  }
+    .gb-panel :global(.gb-badge) {
+      padding: 3px calc(8px - .14em) 3px 8px;
+      font-size: 10.5px;
+      font-weight: 700;
+      letter-spacing: .14em;
+    }
 
-  [data-module='guestbook'] :global(.gb-via) { font-size: 11px; }
+    .gb-panel :global(.gb-via) { font-size: 11px; }
 
-  @media (max-width: 600px) {
-    .gb-header { padding: 12px 14px; }
-    .gb-body { padding: 16px 12px 18px; }
-    .gb-field--name { flex: 1 1 100%; }
-    [data-module='guestbook'] :global(.gb-entry) { padding: 13px 12px; }
+    @media (max-width: 600px) {
+      .gb-header { padding: 12px 14px; }
+      .gb-body { padding: 16px 12px 18px; }
+      .gb-field--name { flex: 1 1 100%; }
+      .gb-panel :global(.gb-entry) { padding: 13px 12px; }
+    }
   }
 </style>
 

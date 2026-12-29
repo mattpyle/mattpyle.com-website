@@ -53,92 +53,94 @@ import TextField from './TextField.astro';
 </section>
 
 <style>
-  .wm-panel { display: block; }
+  @layer components {
+    .wm-panel { display: block; }
 
-  .wm-header {
-    display: flex;
-    justify-content: space-between;
-    flex-wrap: wrap;
-    gap: 12px;
-    padding: 13px 18px;
-  }
+    .wm-header {
+      display: flex;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 12px;
+      padding: 13px 18px;
+    }
 
-  .wm-header h2 {
-    margin: 0;
-    font-size: 21px;
-    line-height: 1.2;
-  }
+    .wm-header h2 {
+      margin: 0;
+      font-size: 21px;
+      line-height: 1.2;
+    }
 
-  .wm-body {
-    display: grid;
-    padding: 20px 18px 22px;
-    min-height: 196px;
-  }
+    .wm-body {
+      display: grid;
+      padding: 20px 18px 22px;
+      min-height: 196px;
+    }
 
-  .wm-form,
-  .wm-filed { grid-area: 1 / 1; }
+    .wm-form,
+    .wm-filed { grid-area: 1 / 1; }
 
-  .wm-form {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-    margin: 0;
-  }
+    .wm-form {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      margin: 0;
+    }
 
-  .wm-underline {
-    display: flex;
-    justify-content: space-between;
-    align-items: baseline;
-    gap: 12px;
-  }
+    .wm-underline {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 12px;
+    }
 
-  .wm-hint { font-size: 10.5px; line-height: 1.45; }
-  .wm-count { font-size: 10.5px; white-space: nowrap; }
+    .wm-hint { font-size: 10.5px; line-height: 1.45; }
+    .wm-count { font-size: 10.5px; white-space: nowrap; }
 
-  .wm-error {
-    margin: 0;
-    font-size: 11.5px;
-    font-weight: 700;
-    line-height: 1.45;
-  }
+    .wm-error {
+      margin: 0;
+      font-size: 11.5px;
+      font-weight: 700;
+      line-height: 1.45;
+    }
 
-  .wm-actions {
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 14px;
-    margin-top: 10px;
-  }
+    .wm-actions {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 14px;
+      margin-top: 10px;
+    }
 
-  .wm-nojs { margin: 0; font-size: 10.5px; }
+    .wm-nojs { margin: 0; font-size: 10.5px; }
 
-  .wm-filed {
-    display: flex;
-    flex-direction: column;
-    gap: 11px;
-    padding: 16px 16px 18px;
-  }
+    .wm-filed {
+      display: flex;
+      flex-direction: column;
+      gap: 11px;
+      padding: 16px 16px 18px;
+    }
 
-  .wm-form[hidden],
-  .wm-filed[hidden] { visibility: hidden; }
+    .wm-form[hidden],
+    .wm-filed[hidden] { visibility: hidden; }
 
-  .wm-filed-copy {
-    margin: 0;
-    max-width: 60ch;
-    font-size: 15.5px;
-    line-height: 1.65;
-  }
+    .wm-filed-copy {
+      margin: 0;
+      max-width: 60ch;
+      font-size: 15.5px;
+      line-height: 1.65;
+    }
 
-  .wm-linkedin {
-    margin: 0;
-    padding-top: 11px;
-    font-size: 12.5px;
-    line-height: 1.7;
-  }
+    .wm-linkedin {
+      margin: 0;
+      padding-top: 11px;
+      font-size: 12.5px;
+      line-height: 1.7;
+    }
 
-  @media (max-width: 600px) {
-    .wm-header { padding: 12px 14px; }
-    .wm-body { padding: 16px 12px 18px; min-height: 250px; }
+    @media (max-width: 600px) {
+      .wm-header { padding: 12px 14px; }
+      .wm-body { padding: 16px 12px 18px; min-height: 250px; }
+    }
   }
 </style>
 
