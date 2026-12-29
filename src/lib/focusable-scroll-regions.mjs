@@ -1,5 +1,5 @@
 /**
- * @type {import('satteri').MdastPluginDefinition}
+ * @type {Exclude<import('@astrojs/markdown-satteri').SatteriResolvedOptions['mdastPlugins'][number], Function>}
  */
 export const focusableScrollRegionsMdastPlugin = {
   name: 'focusable-scroll-regions',
@@ -12,7 +12,7 @@ export const focusableScrollRegionsMdastPlugin = {
   },
 };
 
-/** @type {import('satteri').HastPluginDefinition} */
+/** @type {Exclude<import('@astrojs/markdown-satteri').SatteriResolvedOptions['hastPlugins'][number], Function>} */
 export const focusableCodeBlocksHastPlugin = {
   name: 'focusable-code-blocks',
   element: {

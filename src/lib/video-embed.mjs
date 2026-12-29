@@ -76,7 +76,7 @@ export function rewriteVideoTags(body) {
 }
 
 /**
- * @type {import('satteri').MdastPluginDefinition}
+ * @type {Exclude<import('@astrojs/markdown-satteri').SatteriResolvedOptions['mdastPlugins'][number], Function>}
  */
 export const videoEmbedMdastPlugin = {
   name: 'video-embed',
