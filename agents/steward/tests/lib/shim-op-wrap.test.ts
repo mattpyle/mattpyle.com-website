@@ -7,7 +7,7 @@ import { spawnSync } from 'node:child_process';
 import { copyShimFiles } from '../helpers/shim-files.js';
 
 const win = process.platform === 'win32';
-const REF = ['op:', '', 'Steward', 'DUMMY', 'credential'].join('/');
+const REF = ['op:', '', 'a-vault', 'DUMMY', 'credential'].join('/');
 const VALUE = `dummy-${Math.random().toString(36).slice(2)}`;
 
 function scratchTree(envText: string | null, withOp: boolean) {

@@ -23,10 +23,12 @@ import {
   type RotateState,
   type RotateTimings,
 } from '../../src/lib/credential-rotate.js';
+import type { OpLocation } from '../../src/lib/env-reference.js';
 
 const fresh = (prefix: string) => `${prefix}${randomBytes(24).toString('hex')}`;
 const metrics = CREDENTIALS['temporal-metrics'];
 const healthcheck = CREDENTIALS['healthcheck-base'];
+const reference = (vault: string, item: string) => ['op:', '', vault, item, 'credential'].join('/');
 
 const FAST: RotateTimings = {
   deployPollMs: 1,
@@ -46,6 +48,8 @@ interface World {
   calls: string[];
   logs: string[];
   item: OpItem;
+  references: Map<string, OpLocation>;
+  opAt: OpLocation[];
   states: Map<string, RotateState>;
   envWrites: Array<{ key: string; value: string }>;
   railwaySets: Array<{ name: string; value: string }>;
@@ -86,6 +90,11 @@ function world(overrides: Partial<World> = {}, oldKeyId: string | null = 'oldkey
     calls: [],
     logs: [],
     item,
+    references: new Map([
+      [metrics.envVar, { vault: 'vault-on-the-line', item: 'item-on-the-line' }],
+      [healthcheck.envVar, { vault: 'vault-on-the-line', item: 'item-on-another-line' }],
+    ]),
+    opAt: [],
     states: new Map(),
     envWrites: [],
     railwaySets: [],
@@ -172,12 +181,14 @@ function world(overrides: Partial<World> = {}, oldKeyId: string | null = 'oldkey
       },
     },
     op: {
-      readItem: async () => {
+      readItem: async (at) => {
         call('op.read');
+        w.opAt.push(at);
         return structuredClone(w.item);
       },
-      editItem: async (_item, template) => {
+      editItem: async (at, template) => {
         call('op.edit');
+        w.opAt.push(at);
         if (w.editFails) throw new Error('1Password approval was refused');
         w.edits.push(template);
         for (const f of template.fields) {
@@ -216,6 +227,10 @@ function world(overrides: Partial<World> = {}, oldKeyId: string | null = 'oldkey
     },
     env: {
       path: 'C:\\main\\agents\\steward\\.env',
+      reference: async (key) => {
+        call('env.reference');
+        return w.references.get(key) ?? null;
+      },
       setLine: async (key, value) => {
         call('env.set');
         w.envWrites.push({ key, value });
@@ -235,6 +250,15 @@ function world(overrides: Partial<World> = {}, oldKeyId: string | null = 'oldkey
   };
   return w;
 }
+
+function withLine(at: OpLocation | null): World {
+  const w = world();
+  if (at) w.references.set(metrics.envVar, at);
+  else w.references.delete(metrics.envVar);
+  return w;
+}
+
+const reached = (w: World) => w.calls.filter((c) => /^(op|railway|tcld|prompt)\.|^env\.set$|^confirm:/.test(c));
 
 const run = (w: World, spec = metrics, options: Partial<RotateOptions> = {}) =>
   rotateCredential(spec, STEWARD_TARGET, { ...OPTIONS, ...options }, w.deps, FAST);
@@ -658,6 +682,50 @@ test('--from-op skips issue and store and pushes what the item already holds', a
   assert.equal(result.newKeyId, undefined);
 });
 
+test('the vault and the item come from the reference on the variable\'s own .env line, with or without an --item that agrees', async () => {
+  for (const item of [undefined, reference('some-vault', 'some-item')]) {
+    const w = withLine({ vault: 'some-vault', item: 'some-item' });
+    const result = await run(w, metrics, { item });
+    assert.equal(result.completed, true);
+    assert.ok(w.opAt.length > 0);
+    assert.ok(w.opAt.every((at) => at.vault === 'some-vault' && at.item === 'some-item'));
+  }
+});
+
+test('a plain .env line and no --item stops the run before any service is called or anything is written', async () => {
+  const w = withLine(null);
+  const err = await stoppedAt(run(w));
+  assert.equal(err.step, 'preflight');
+  assert.deepEqual(reached(w), []);
+});
+
+test('--item names the item when the .env line holds a plain value, and the line is rewritten', async () => {
+  const w = withLine(null);
+  const result = await run(w, metrics, { item: reference('typed-vault', 'typed-item') });
+  assert.equal(result.completed, true);
+  assert.ok(w.opAt.length > 0);
+  assert.ok(w.opAt.every((at) => at.vault === 'typed-vault' && at.item === 'typed-item'));
+  assert.deepEqual(w.envWrites, [{ key: metrics.envVar, value: w.secret }]);
+});
+
+test('--item that names another item or another vault than the .env line stops the run before any service is called', async () => {
+  for (const typed of [reference('some-vault', 'other-item'), reference('other-vault', 'some-item')]) {
+    const w = withLine({ vault: 'some-vault', item: 'some-item' });
+    const err = await stoppedAt(run(w, metrics, { item: typed }));
+    assert.equal(err.step, 'preflight');
+    assert.deepEqual(reached(w), []);
+  }
+});
+
+test('--item that is not a reference stops the run before any call, and the message does not repeat what was typed', async () => {
+  const w = world();
+  const typed = fresh('pasted_');
+  const err = await stoppedAt(run(w, metrics, { item: typed, dryRun: true }));
+  assert.equal(err.step, 'preflight');
+  assert.ok(!err.message.includes(typed));
+  assert.deepEqual(w.calls, []);
+});
+
 test('preflight problems stop the run before any call that changes anything', async () => {
   const w = world({ problems: ['railway is not on PATH.'] });
   const err = await stoppedAt(run(w));
@@ -744,7 +812,7 @@ test('an item with no usable value field stops the run with a message that names
   const w = world();
   w.item = { fields: [{ id: 'a', label: 'a', type: 'CONCEALED', value: '1' }, { id: 'b', label: 'b', type: 'CONCEALED', value: '2' }] };
   const err = await stoppedAt(run(w));
-  assert.match(err.message, /TEMPORAL_METRICS_API_KEY/);
+  assert.ok(err.message.includes('item-on-the-line'));
 });
 
 test('a failed push stops before the env step, and a rerun resumes at the push without a second key', async () => {
@@ -924,7 +992,7 @@ test('readyLineSays reads the worker\'s JSON line and a terminal line alike', ()
 
 test('the credential table has one row per credential, with every column filled', () => {
   for (const spec of Object.values(CREDENTIALS)) {
-    for (const key of ['name', 'envVar', 'opItem', 'railwayVariable', 'issuer', 'verify', 'readyField', 'readyValue'] as const) {
+    for (const key of ['name', 'envVar', 'railwayVariable', 'issuer', 'verify', 'readyField', 'readyValue'] as const) {
       assert.ok(spec[key], `${spec.name} has ${key}`);
     }
     assert.equal(spec.envVar, spec.railwayVariable, 'the .env name and the Railway name agree');

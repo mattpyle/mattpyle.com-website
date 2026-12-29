@@ -1,5 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { randomBytes } from 'node:crypto';
+import os from 'node:os';
 import { launchCli, runInProcess } from '../helpers/cli.js';
 
 test('an unknown credential is named, with the two that exist', async () => {
@@ -24,4 +26,11 @@ test('a bad --duration is refused before any call', async () => {
   const { code, stderr } = await launchCli(['credential', 'rotate', 'temporal-metrics', '--duration', 'soon']);
   assert.equal(code, 1);
   assert.match(stderr, /--duration soon is not a duration/);
+});
+
+test('an --item that is not a reference is refused, and what was typed is not repeated', async () => {
+  const typed = `typed-${randomBytes(12).toString('hex')}`;
+  const { code, out } = await runInProcess(['credential', 'rotate', 'temporal-metrics', '--dry-run', '--checkout', os.tmpdir(), '--item', typed]);
+  assert.equal(code, 1);
+  assert.ok(!out.includes(typed));
 });

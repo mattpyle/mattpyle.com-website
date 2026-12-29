@@ -386,13 +386,13 @@ npm link                     # optional: makes `steward` a real command on PATH
 steward up                   # starts the worker, and the dev server if that's the target
 ```
 
-**Secrets from 1Password.** A secret line in `.env` can hold a reference (`op://Steward/<ITEM>/<field>`)
+**Secrets from 1Password.** A secret line in `.env` can hold a reference (`op://<vault>/<item>/<field>`)
 instead of a value; `.env.example` lists which variables are secrets. For each such line whose variable
 the shell has not set, `steward` passes the reference to the CLI under `op run --`, which resolves
 references in environment variables and needs the 1Password CLI on PATH. A variable already set in
 the shell wins over the file, as for plain values. A reference that reaches Steward unresolved (a run through `npx tsx` or `node --env-file`) stops
 the process with a message naming the variable. `steward credential rotate` leaves a reference line
-alone: the 1Password item is the local copy. The hosted worker has no `op` and holds real values.
+alone: the 1Password item is the local copy. It reads the vault and the item from that line, so a variable whose line holds a plain value needs `--item`. The hosted worker has no `op` and holds real values.
 
 Then, in another terminal:
 
@@ -420,7 +420,7 @@ steward finding recheck-schedule create --site temporal-io  # create | describe 
 steward console                  # findings page on 127.0.0.1: a static page over GET /api/findings that filters and sorts every finding, opens one beside the list, and approves or rejects through POST /api/verdict (JSON only; the page has no form). A header menu shows the running commit and restarts the console onto the checkout's current code (POST /api/restart); `GET /api/commit` answers the commit and token without loading the model; the restart does not pull, `steward update` does. The panel's Fix and Verify post to `POST /api/run/fix` and `/api/run/verify`, the functions the `finding fix|verify` verbs call (`src/lib/finding-actions.ts`)
 steward fix-log backfill --dry-run   # the merged fixes with no fix log entry; without --dry-run, drafts each with the model, commits it to one branch and opens one pull request, never merging; --only MP-1,MP-2
 steward keys generate            # print a new Web Bot Auth key pair as JWK; writes nothing
-steward credential rotate temporal-metrics   # issue, store in 1Password, set on Railway, rewrite its .env line, wait for the redeploy, verify, then delete the old key after you confirm; also healthcheck-base; --dry-run prints the plan, --duration sets the lifetime (90d)
+steward credential rotate temporal-metrics   # issue, store in 1Password, set on Railway, rewrite its .env line, wait for the redeploy, verify, then delete the old key after you confirm; also healthcheck-base; --dry-run prints the plan, --item names the 1Password item when its .env line holds a plain value, --duration sets the lifetime (90d)
 steward update                   # after a merge: pull master in the main checkout, restart the worker, then replay the running workflows against the pulled workflow code and print the result
 steward replay-check [--public]   # replay every running workflow (--public: the public audits, in the namespace `TEMPORAL_PUBLIC_AUDIT_NAMESPACE` names) against this checkout's workflow code, and name the patches whose old code or `deprecatePatch` no open run needs; prints the target and the key variable first; exit 0 verified, 1 a run would fail, 2 could not verify
 ```
