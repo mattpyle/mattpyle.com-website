@@ -205,7 +205,6 @@ test(`a closed proof run's input and the loop's issue the same commands, and bot
       'EVENT_TYPE_ACTIVITY_TASK_SCHEDULED fixBaseCheck on steward-findings start-to-close 60 schedule-to-close 259200 heartbeat 0 attempts 0 interval 600 coefficient 1',
       'the base check runs first, with its own options',
     );
-    assert.ok(proof.includes('EVENT_TYPE_MARKER_RECORDED'), 'behind its marker');
     assert.ok(scheduled[1].startsWith('EVENT_TYPE_ACTIVITY_TASK_SCHEDULED fixWork on steward-fix'), proof.join('\n'));
     assert.ok(proof.some((line) => line.startsWith('EVENT_TYPE_ACTIVITY_TASK_SCHEDULED fixPublish on steward-findings')), proof.join('\n'));
 

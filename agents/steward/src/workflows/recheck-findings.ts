@@ -16,8 +16,6 @@ import { QUEUE_FINDINGS, QUEUE_FINDINGS_CHECKS } from '../lib/task-queues.js';
 
 export type { RecheckFindingsInput, RecheckFindingsResult } from '../lib/findings-recheck.js';
 
-export const RECHECK_OWNER_BY_ID_PATCH = 'recheck-owner-by-id';
-
 const WATCH_SECOND_READ_DELAY = '30 seconds';
 
 const DURABLE = {
@@ -98,7 +96,6 @@ async function recheck(input: RecheckFindingsInput): Promise<RecheckFindingsResu
   const index = await reading.readFindingsIndex(input.repo, input.site);
   const approved = index.filter((entry) => entry.status === 'approved').map((entry) => entry.key);
   if (watch === true) return { site: input.site, at, rows: await readWatches(input, approved, { origin, hosts }) };
-  wf.deprecatePatch(RECHECK_OWNER_BY_ID_PATCH);
 
   const rows: RecheckRow[] = [];
   for (const key of approved) {

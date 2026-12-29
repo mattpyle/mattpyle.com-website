@@ -11,7 +11,6 @@ import { QUEUE_FIX } from '../../src/config.js';
 import { workflowBundle } from '../helpers/workflow-bundle.js';
 import { FIX_LOG_ENTRY_PRESENT, STOPS_AT_VERDICT, settings } from '../helpers/verdict-measure.js';
 import {
-  PARKED_ISSUE_REREAD_PATCH,
   SETTINGS_AT_USE_PATCH,
   findingStateQuery,
   findingWorkflow,
@@ -245,16 +244,14 @@ test('a run whose child PR a person closed reads its file daily and is never re-
     await handle.signal(verdictSignal, APPROVE);
     await until(handle, (s) => s.step === 'waiting-fix' && s.fixAttempts === 1 && s.fixClosedUnmerged === true, 'waiting-fix after the close');
     const reads = m.count('readFindingSettings');
-    const seen = await markers(handle);
     await env.sleep('73 hours');
     await until(handle, () => m.count('readFindingSettings') === reads + 3, 'three daily reads');
     const state = await handle.query(findingStateQuery);
     const status = (await handle.describe()).status.name;
     await handle.terminate('test over');
-    return { state, status, reads, seen };
+    return { state, status, reads };
   });
   assert.equal(out.reads, 2, 'no read before the first day is over');
-  assert.ok(out.seen.some((marker) => marker.includes(PARKED_ISSUE_REREAD_PATCH)), 'the park records its marker');
   assert.equal(out.status, 'RUNNING', 'an approved file does not close the run');
   assert.equal(out.state.step, 'waiting-fix');
   assert.equal(out.state.fixClosedUnmerged, true);

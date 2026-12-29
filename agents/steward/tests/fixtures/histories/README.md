@@ -8,6 +8,8 @@ The histories in this folder are replayed on the current workflow code, so a cha
 
 One entry per fixture or group, at most three sentences: the path or change it guards, what it does not prove where a probe found a limit, and the probe that proved it can fail, with what was injected and the failing message. An entry also names the commit a history was recorded from, unless that was the code of the change it guards.
 
+A history that would hold a marker under "Removed markers" holds it as deprecated, the way a run that crossed the removal does. 24 of them were recorded again for that from `be18f69`, and an entry's own commit is where the path was first recorded. Six were not recorded again, because no test takes the same path. Their markers were edited to deprecated instead: `finding-request-fix-early.bin`, `finding-request-fix-waiting-fix-pre.bin`, `finding-review-sequential-moved-timeout.bin`, `finding-review-sequential-timeout-nochecks.bin`, `finding-sdk-1-28.bin` and `recheck-findings-owner-by-id.bin`.
+
 ### `phase1b-smoke-test.json`
 
 A real execution covering the full review cycle: fan-out → `applyPatches` → `applyPatchesActivity` → `rereview` → a second full fan-out → `approve --force` → completion. It exercises both fan-outs, the patch activity, and all three signal handlers. Probe: a `wf.sleep('1 second')` injected before the first activity: `Timer machine does not handle this event`.
@@ -46,7 +48,7 @@ A verify from before `runFindingChecks` had a heartbeat timeout: read, PR, block
 
 ### `recheck-findings-owner-by-id.bin`
 
-A recheck of four approved findings that looks each run up by its ID: one resolved, one still present, one whose run was open when its block was read (`owned`), and one whose run opened while its checks ran, refused at the write with `FindingOwned`. Nobody noted which code it was recorded from. Probe: the marker's call removed failed it with `Non-deprecated patch marker encountered for change recheck-owner-by-id, but there is no corresponding change command!`.
+A recheck of four approved findings that looks each run up by its ID: one resolved, one still present, one whose run was open when its block was read (`owned`), and one whose run opened while its checks ran, refused at the write with `FindingOwned`. Nobody noted which code it was recorded from. Probe: `await wf.sleep('1 second')` before the `readRecheckBlock` that skips an owned finding failed this fixture alone: `[TMPRL1100] Nondeterminism error`.
 
 ### `verify-finding-slow-phase.bin`
 
@@ -74,27 +76,27 @@ One recheck on a watch site, four approved findings read by ID: `watching`, `wat
 
 ### `finding-verdict-parked.bin`, `finding-settings-parked.bin`
 
-Two parks before the lifecycle: the gate's verdict write failed `AuthError`, the run parked at stage `verdict` with the `failure-parks` marker and one memo upsert, and a `resume` Update wrote the held verdict again before the run completed (`finding-verdict-parked.bin`); the verdict was written, the settings read after it failed `NotFound`, the run parked at stage `settings`, and a `resume` read again before it completed (`finding-settings-parked.bin`). The park reasons' text changed at the three sites that build one at `verdict` or `settings`, and both fixtures replayed green, so replay does not compare the `waitsFor` memo's value; with the gate's memo upsert removed instead, both failed as nondeterministic; no fixture holds a park at `settings` in the lifecycle, which upserts the same memo. Probe: the `failure-parks` branch removed at every site failed both with `TMPRL1100`.
+Two parks before the lifecycle: the gate's verdict write failed `AuthError`, the run parked at stage `verdict` with one memo upsert, and a `resume` Update wrote the held verdict again before the run completed (`finding-verdict-parked.bin`); the verdict was written, the settings read after it failed `NotFound`, the run parked at stage `settings`, and a `resume` read again before it completed (`finding-settings-parked.bin`). The park reasons' text changed at the three sites that build one at `verdict` or `settings`, and both fixtures replayed green, so replay does not compare the `waitsFor` memo's value; with the gate's memo upsert removed instead, both failed as nondeterministic; no fixture holds a park at `settings` in the lifecycle, which upserts the same memo. Probe: `await wf.sleep('1 second')` at the start of `holdAtGate` failed both with `TMPRL1100`, and the same at stage `settings` only failed the second alone.
 
 ### `fix-attempt-recut-before-pr.bin`
 
-A fix attempt on the new branch of `fix-attempt-recut-before-pr`: Work answers `base-moved`, the base check runs again, and the second Work, with no re-cut left, returns the branch that Publish opens. `fix-attempt-base-check.bin`, recorded before the marker, holds its old branch: an attempt open when the marker ships reaches Work with no marker. Probes: the marker's read replaced with `false` failed this fixture with `Non-deprecated patch marker encountered for change fix-attempt-recut-before-pr, but there is no corresponding change command!`; a `wf.sleep('1 second')` before the marker's read failed `fix-attempt-base-check.bin` with `Timer machine does not handle this event: HistoryEvent(id: 13, ActivityTaskScheduled)`.
+A fix attempt cut again before any pull request: Work answers `base-moved`, the base check runs again, and the second Work, with no re-cut left, returns the branch that Publish opens. Probe: `await wf.sleep('1 second')` before the second base check failed this fixture alone: `[TMPRL1100] Nondeterminism error`.
 
-### `finding-waiting-slot-pre.bin`, `finding-child-attempt-preview.bin`
+### `finding-child-attempt-preview.bin`
 
-A run at `waiting-slot` that starts the fix child when the grant comes, recorded before the fix child shipped (`finding-waiting-slot-pre.bin`), and a child attempt through the preview test and the fix log entry to the merge wait (`finding-child-attempt-preview.bin`). `finding-waiting-slot-pre.bin` was recorded from `1a386cf`. Probes: `wf.sleep('1 second')` before `takeSlot` failed `finding-waiting-slot-pre.bin`, and before the child start failed `finding-child-attempt-preview.bin`, each with `Timer machine does not handle this event`.
+A child attempt with no review, through the preview test and the fix log entry to the merge wait. Recorded from `tests/workflows/finding-review.test.ts`, "the setting off is today's path". Probes: `await wf.sleep('1 second')` before the child start failed it, with every other history that starts a child, and `reviewing = true` failed it with every history whose fix has no review.
 
-### `finding-child-started-pre.bin`, `finding-slot-widen-crossing.bin`
+### `finding-slot-widen.bin`
 
-`finding-child-started-pre.bin` is a dispatched finding run from before `fix-slot-widen`, stopped at `ChildWorkflowExecutionStarted`: a run whose fix child is working. `finding-slot-widen-crossing.bin` is the same run finished on later code: it records `fix-slot-widen` when the child completes and sends one `slot-widen` before `writeFindingFix`. Both were recorded from `91d4710`, the second finished on the change's code. Probes: a `wf.sleep('1 second')` before the fix child's start failed the first with `Timer machine does not handle this event: HistoryEvent(id: 57, StartChildWorkflowExecutionInitiated)`; the marker's call removed failed the second with `Non-deprecated patch marker encountered for change fix-slot-widen, but there is no corresponding change command!`.
+A dispatched finding run whose fix child changed a file outside its slot: one `slot-widen` goes to the dispatcher before `writeFindingFix`, where the history ends. Recorded from `tests/workflows/finding-fix-child.test.ts` and cut there. Probe: `await wf.sleep('1 second')` before the `slot-widen` signal failed this fixture alone: `[TMPRL1100] Nondeterminism error`.
 
-### `finding-recut-one-pre.bin`
+### `finding-recut-one.bin`
 
-One conflict re-cut: the first child, `writeFindingFix`, the merge wait that answered `conflicting`, `closeConflictingFixPr`, the release, the second child with `afterPr`, and its `writeFindingFix`, ending on the second merge wait. It does not reach the third conflict, where the cap parks the run. Recorded from `04d2951`. Probe: `wf.sleep('1 second')` after `release('conflict')` and before the re-cut's child: `Timer machine does not handle this event`.
+One conflict re-cut: the first child, `writeFindingFix`, the merge wait that answered `conflicting`, `closeConflictingFixPr`, the release, the second child with `afterPr`, and its `writeFindingFix`, to the second merge wait. It does not reach the third conflict, where the cap parks the run. Probe: `await wf.sleep('1 second')` before `closeConflictingFixPr` failed this fixture and `finding-red-recut.bin`: `[TMPRL1100] Nondeterminism error`.
 
 ### `finding-red-recut.bin`
 
-A child's pull request red on a required check, closed and re-cut, on current code. The merge wait is scheduled with the input a run open at the deploy already holds, `reportConflict` and `retestAfter` and no `skipRed`, after a preview test that failed, and answers `red`. Then `closeConflictingFixPr` in red mode, the second child, and its `writeFindingFix`, ending on the second merge wait. It needs no marker: no history recorded before the change holds `red`, and the switch is read in the activity, so the new command follows only an activity result that old code never received (rule 5). Recorded from `tests/workflows/finding-fix-child.test.ts`, "red wins over a failed preview test". Probe: `await wf.sleep('1 second')` before the red close failed exactly this fixture and `finding-red-action-path.test.ts`: `Timer machine does not handle this event: HistoryEvent(id: 113, ActivityTaskScheduled)`.
+A child's pull request red on a required check, closed and re-cut. The merge wait answers `red` after a preview test that failed. Then `closeConflictingFixPr` in red mode, the second child, and its `writeFindingFix`, to the second merge wait. Recorded from `tests/workflows/finding-fix-child.test.ts`, "red wins over a failed preview test". Probe: `await wf.sleep('1 second')` before the red close alone failed exactly this fixture: `[TMPRL1100] Nondeterminism error`.
 
 ### `finding-request-fix-waiting-fix-pre.bin`, `finding-request-fix-early.bin`
 
@@ -102,7 +104,7 @@ The `request-fix` handler takes the fix in the job when the run is past `waiting
 
 ### `fix-attempt-base-check.bin`
 
-A fix child whose base check answered red twice and then green, retried by Temporal inside one activity, then Work and Publish to a pull request. It and `fix-attempt-recut-before-pr.bin` are the histories that answer `fix-attempt-base-check` true. Recorded from `tests/workflows/fix-attempt.test.ts`, "a base check red twice and then green goes on to Work…". The code was `a09ff9f`. Probe: `await wf.sleep('1 second')` before the base check failed this fixture: `Timer machine does not handle this event: HistoryEvent(id: 7, ActivityTaskScheduled)`.
+A fix child whose base check answered red twice and then green, retried by Temporal inside one activity, then Work and Publish to a pull request. Recorded from `tests/workflows/fix-attempt.test.ts`, "a base check red twice and then green goes on to Work…". The code was `a09ff9f`. Probe: `await wf.sleep('1 second')` before the base check failed this fixture: `Timer machine does not handle this event: HistoryEvent(id: 7, ActivityTaskScheduled)`.
 
 ### `scorecard-lighthouse-plan.bin`
 
@@ -110,34 +112,28 @@ A manual `publishMode: 'pr'` run on current code whose `resolveAuditUrls` result
 
 ### `scorecard-mixed-lighthouse.bin`, `scorecard-performance-recheck.bin`, `scorecard-nightly-publish.bin`, `scorecard-hold-unhealthy.bin`
 
-Four scorecard runs on current code, each the only history that answers its marker true. `scorecard-mixed-lighthouse.bin`: pages measured by two Lighthouse versions, no PR, a failing run shape (`scorecard-mixed-lighthouse-refusal`). `scorecard-performance-recheck.bin`: one page sampled three times below 95 (`scorecard-performance-recheck`). `scorecard-nightly-publish.bin`: a scheduled run with unchanged scores that published, put the archive file in its PR and merged (`scorecard-nightly-publish`, `scorecard-archive-in-pr`, `scorecard-auto-merge`). `scorecard-hold-unhealthy.bin`: one page failed, the PR opened held, no check reads and no merge (`scorecard-hold-unhealthy`, `scorecard-archive-in-pr`). Recorded from `tests/workflows/scorecard-audit.test.ts`. The code was `a09ff9f`. Probes, each `await wf.sleep('1 second')` placed where only that marker's true branch reaches it, and each reverted: the mixed and Performance probes failed only their own fixture with `Timer machine does not handle this event`; the nightly probe (after the decision, when the nightly rule changed it) and the held probe each failed only their own fixture with `Non-deprecated patch marker encountered for change scorecard-archive-in-pr`; the archive probe failed the nightly and held fixtures and no other.
+Four scorecard runs, each the only history of its path. `scorecard-mixed-lighthouse.bin`: pages measured by two Lighthouse versions, no PR, a failing run shape. `scorecard-performance-recheck.bin`: one page sampled three times below 95. `scorecard-nightly-publish.bin`: a scheduled run with unchanged scores that published, put the archive file in its PR and merged. `scorecard-hold-unhealthy.bin`: one page failed, the PR opened held, no check reads and no merge. Recorded from `tests/workflows/scorecard-audit.test.ts`. The code was `a09ff9f`. Probes, each `await wf.sleep('1 second')` placed where only that path reaches it, and each reverted: each failed its own fixture alone with `[TMPRL1100] Nondeterminism error`. The same before `publishScorecardRun` failed the nightly and held fixtures and `scorecard-lighthouse-plan.bin`.
 
 ### `verify-finding-blockless-confirm.bin`
 
-A verify of a finding with no `verify` block, confirmed by its production deploy: read, PR, block, `readProductionDeploy`, the write, `confirmed`. It is the only history that answers `verify-blockless-confirm` true. Recorded from `tests/workflows/verify-finding.test.ts`, "confirmed: a finding with no verify key is resolved by its deploy…". The code was `a09ff9f`. Probe: `await wf.sleep('1 second')` at the start of `confirmByDeploy` failed exactly this fixture: `Timer machine does not handle this event: HistoryEvent(id: 25, ActivityTaskScheduled)`.
+A verify of a finding with no `verify` block, confirmed by its production deploy: read, PR, block, `readProductionDeploy`, the write, `confirmed`. It is the only history of `confirmByDeploy`. Recorded from `tests/workflows/verify-finding.test.ts`, "confirmed: a finding with no verify key is resolved by its deploy…". The code was `a09ff9f`. Probe: `await wf.sleep('1 second')` at the start of `confirmByDeploy` failed exactly this fixture: `Timer machine does not handle this event: HistoryEvent(id: 25, ActivityTaskScheduled)`.
 
 ### `audit-site-sdk-1-28.bin`, `finding-sdk-1-28.bin`
 
-Two histories recorded on Temporal SDK 1.28.0, the only ones here written by that SDK; every other history was written by 1.27.0 or earlier. They hold that a run a 1.28.0 worker wrote replays on the current code, and, replayed on a 1.27.0 install, that a revert to 1.27.0 strands no such run. Each first `WorkflowTaskCompleted` names `sdkVersion` 1.28.0 with Core flags 1 to 4, the set 1.27.0 writes. `audit-site-sdk-1-28.bin`: a deep audit of three pages, run to completion; recorded with the activities `tests/workflows/audit-site.test.ts` mocks. `finding-sdk-1-28.bin`: a finding approved, fixed by a child attempt, merged, verified and ended `resolved`; recorded from `tests/workflows/finding-fix-log-confirm.test.ts`, "a fix production confirms…". Probes, each `await wf.sleep('1 second')` at the top of the workflow function, each reverted: the audit probe failed `audit-site-sdk-1-28.bin` with `Timer machine does not handle this event: HistoryEvent(id: 5, ActivityTaskScheduled)`; the finding probe failed `finding-sdk-1-28.bin` with `Non-deprecated patch marker encountered for change settings-at-use`.
+The first two histories recorded on Temporal SDK 1.28.0. They hold that a run a 1.28.0 worker wrote replays on the current code, and, replayed on a 1.27.0 install, that a revert to 1.27.0 strands no such run. Each first `WorkflowTaskCompleted` names `sdkVersion` 1.28.0 with Core flags 1 to 4, the set 1.27.0 writes. `audit-site-sdk-1-28.bin`: a deep audit of three pages, run to completion; recorded with the activities `tests/workflows/audit-site.test.ts` mocks. `finding-sdk-1-28.bin`: a finding approved, fixed by a child attempt, merged, verified and ended `resolved`; recorded from `tests/workflows/finding-fix-log-confirm.test.ts`, "a fix production confirms…". Probes, each `await wf.sleep('1 second')` at the top of the workflow function, each reverted: the audit probe failed `audit-site-sdk-1-28.bin` with `Timer machine does not handle this event: HistoryEvent(id: 5, ActivityTaskScheduled)`; the finding probe failed `finding-sdk-1-28.bin` with `Non-deprecated patch marker encountered for change settings-at-use`.
 
-### `finding-fix-park-close-crossing.bin`
+### `finding-fix-park-close.bin`
 
-A run parked at `fix` by code from before `closeFixNotice`, then left on later code: the park and its notice, a `request-fix`, the marker, and `closeFixNotice` scheduled, where it ends. The marker is recorded at each way out of the park, never on the way in, so a run parked before that change closes its notice when it leaves. `WAIT_CANCELLATION_COMPLETED` on `openFixNotice` has no marker, because it changes only what a cancel does while that activity runs. Recorded from `a4bc3a9`, then the change's code.
-
-Probes, each a nondeterminism error: the marker's call removed, the marker recorded when the park starts, and `wf.sleep('1 second')` before `closeFixNotice` each failed this history.
-
-### `finding-review-wait-checks-pre.bin`, `finding-review-wait-nochecks-pre.bin`
-
-A fix child's pull request to its merge wait, with one check and with none, and no review: the path of a site whose settings leave `review` off. Both were recorded from `71ae20e`, before any review code. Probe: `reviewing = true` failed both.
+A run parked at `fix` with its notice open, then a `request-fix` that leaves the park, and `closeFixNotice` scheduled, where the history ends. `WAIT_CANCELLATION_COMPLETED` on `openFixNotice` changes only what a cancel does while that activity runs. Recorded from `tests/workflows/finding-fix-child-parks.test.ts` and cut there. Probe: `await wf.sleep('1 second')` before `closeFixNotice` failed this fixture alone: `[TMPRL1100] Nondeterminism error`.
 
 ### `finding-review-sequential-completed.bin`, `finding-review-sequential-failed.bin`, `finding-review-sequential-pushed.bin`, `finding-review-sequential-moved-timeout.bin`, `finding-review-sequential-timeout-nochecks.bin`, `finding-review-sequential-skipped-checks.bin`, `finding-review-sequential-skipped-nochecks.bin`, `finding-review-sequential-check-failed.bin`, `finding-review-sequential-cancelled.bin`
 
-`fix-review-sequential` is recorded once per attempt before the preview test, and only when the site's last settings read said `review: true`. Each round is one step after another: `holdFixPr`, the preview test, `fixReview`, the fix log entry, `settleReview`, `writeFixPrComment`, and then the merge wait. All nine were recorded on the change's code.
+A fix is reviewed only when the site's last settings read said `review: true`. Each round is one step after another: `holdFixPr`, the preview test, `fixReview`, the fix log entry, `settleReview`, `writeFixPrComment`, and then the merge wait. `check-failed`, `pushed` and `skipped-nochecks` are cut at the merge wait that ends the path.
 
 1. `completed`: a passing fix goes through the whole round.
 2. `failed`: `fixReview` fails, and the round goes on to `settleReview`.
 3. `pushed`: the merge wait answers `pushed`, and a second round runs. It writes no second entry.
-4. `moved-timeout`: the entry commit and `settleReview` answer `moved`, so a second round starts with no merge wait between. Its preview wait reaches its bound, so the round writes no entry and still calls `settleReview`. The first round records `fix-log-entry`, which is what lets a replay reach the entry a second time.
+4. `moved-timeout`: the entry commit and `settleReview` answer `moved`, so a second round starts with no merge wait between. Its preview wait reaches its bound, so the round writes no entry and still calls `settleReview`.
 5. `timeout-nochecks`: the preview wait reaches its bound for a finding without checks. The entry is written and nothing is reviewed.
 6. `skipped-checks` and `skipped-nochecks`: `awaitPrPreview` answers a null origin for a head whose preview build Vercel skipped. Neither schedules `runFindingChecks` for the pull request.
 7. `check-failed`: a check fails on the preview. The commit is reviewed, and neither the entry nor `settleReview` is scheduled.
@@ -179,6 +175,14 @@ A closed run that holds a removed marker cannot be queried or reset: its replay 
 1. `fix-review`, removed when `fix-review-sequential` took its place.
 2. `fixer-action-adapter`, `fixer-auto-fix`, `verdict-measure`, `fixer-reopen` and `fix-log-confirm`, removed with the GitHub-issue path and the settings read at the start of a run.
 3. `fixer-preview-verify` and `fixer-diff-review`, removed with `fixFindingWorkflow`.
+4. Removed together, when no open run held them:
+   - `findingWorkflow`: `failure-parks`, `fix-child`, `fix-dispatch`, `fix-log-entry`, `fix-log-no-confirm`, `fix-notice-close`, `fix-preview-test`, `fix-review-sequential`, `fix-slot-widen`, `open-until-verified`, `parked-issue-reread`, `recut-cap` and `verifier-hosted`.
+   - `fixAttemptWorkflow`: `fix-attempt-base-check` and `fix-attempt-recut-before-pr`.
+   - `scorecardAuditWorkflow`: `scorecard-archive-in-pr`, `scorecard-auto-merge`, `scorecard-hold-unhealthy`, `scorecard-mixed-lighthouse-refusal`, `scorecard-nightly-publish`, `scorecard-performance-recheck` and `scorecard-run-shape-recovery`.
+   - `reviewPost`: `review-post-merge-wait` and `review-post-merge-wait-resume`.
+   - `recheckFindingsWorkflow`: `recheck-owner-by-id`. `verifyFindingWorkflow`: `verify-blockless-confirm`.
+
+   Do not roll back past pull request 1206, which removed their old code. A run started since holds no marker, so code from before it would take the old branch.
 
 ## Coverage gaps
 

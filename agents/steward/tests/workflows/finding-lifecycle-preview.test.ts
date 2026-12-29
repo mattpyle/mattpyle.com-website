@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import { ApplicationFailure } from '@temporalio/activity';
 import {
   findingStateQuery,
-  OPEN_UNTIL_VERIFIED_PATCH,
   resumeUpdate,
   type FindingState,
   type FindingWorkflowResult,
@@ -234,10 +233,6 @@ test('the preview test: a worker without the bypass secret records the step as u
   assert.equal(mocks.seen.reports[0].results, null);
   assert.equal(mocks.seen.reports[0].sha, 'head-sha-1');
   assert.equal(result.outcome, 'resolved');
-});
-
-test('the open-until-verified marker is the exported constant', () => {
-  assert.equal(OPEN_UNTIL_VERIFIED_PATCH, 'open-until-verified');
 });
 
 test('the verifier cannot reach production or GitHub: its slow phase retries until it can, nobody is told, and the run ends resolved', async () => {

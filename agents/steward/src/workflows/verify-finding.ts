@@ -10,8 +10,6 @@ import {
 import { SLOW_INTERVAL, slowPhaseFor } from '../lib/retry-phases.js';
 import { QUEUE_FINDINGS, QUEUE_FINDINGS_CHECKS } from '../lib/task-queues.js';
 
-export const BLOCKLESS_CONFIRM_PATCH = 'verify-blockless-confirm';
-
 const PRODUCTION_ENVIRONMENT = 'Production';
 
 export interface VerifyFindingInput {
@@ -174,7 +172,6 @@ export async function verifyFindingWorkflow(input: VerifyFindingInput): Promise<
     ranAt: null,
   };
   if (block.length === 0) {
-    wf.deprecatePatch(BLOCKLESS_CONFIRM_PATCH);
     return await confirmByDeploy(input, state, result, pr.prUrl, phases);
   }
 

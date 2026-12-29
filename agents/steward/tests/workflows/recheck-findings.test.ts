@@ -424,11 +424,6 @@ test('a site without the key reads each block, the open run included, and lists 
     'readRecheckBlock',
     'reportRunHealth',
   ]);
-  const markers = history.events!.flatMap((event) => {
-    const marker = event.markerRecordedEventAttributes;
-    return marker?.markerName === 'core_patch' ? [marker] : [];
-  });
-  assert.equal(markers.length, 1);
 });
 
 test('a run that opens while the checks run is seen by the write, which writes nothing', async () => {

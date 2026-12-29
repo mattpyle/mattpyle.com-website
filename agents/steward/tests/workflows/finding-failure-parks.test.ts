@@ -9,7 +9,6 @@ import { bounded, skipResult, untilBetweenAttempts, useTestEnv } from '../helper
 import { workflowBundle } from '../helpers/workflow-bundle.js';
 import { FIX_LOG_ENTRY_PRESENT, STOPS_AT_VERDICT, settings } from '../helpers/verdict-measure.js';
 import {
-  FAILURE_PARKS_PATCH,
   findingStateQuery,
   findingWorkflow,
   requestFixUpdate,
@@ -101,13 +100,6 @@ async function refusal(promise: Promise<unknown>): Promise<string> {
   assert.fail('the Update was accepted');
 }
 
-function markers(history: { events?: Array<{ markerRecordedEventAttributes?: { details?: Record<string, { payloads?: Array<{ data?: Uint8Array | null }> | null }> | null } | null }> | null }): string[] {
-  return (history.events ?? [])
-    .map((e) => e.markerRecordedEventAttributes?.details?.['patch-data']?.payloads?.[0]?.data)
-    .filter((d): d is Uint8Array => d instanceof Uint8Array)
-    .map((d) => (JSON.parse(Buffer.from(d).toString('utf8')) as { id: string }).id);
-}
-
 function gateMocks() {
   const writes: Array<{ status: string; reason: string }> = [];
   return {
@@ -134,7 +126,7 @@ test('a verdict write refused for good parks at verdict, held and unwritten; req
     const fix = await refusal(handle.executeUpdate(requestFixUpdate, { args: [FIX] }));
     const resumed = await handle.executeUpdate(resumeUpdate, { args: [RESUME] });
     const result = await skipResult(env, handle);
-    return { answered, parked, status, fix, resumed, result, history: await handle.fetchHistory() };
+    return { answered, parked, status, fix, resumed, result };
   });
   assert.match(out.answered, /The verdict was not written: GitHub refused the credential/);
   assert.equal(out.status, 'RUNNING', 'the run did not fail');
@@ -148,7 +140,6 @@ test('a verdict write refused for good parks at verdict, held and unwritten; req
   assert.deepEqual(out.resumed, { stage: 'verdict', attempt: 0 });
   assert.equal(out.result.commitSha, 'c-2');
   assert.equal(m.writes.length, 2);
-  assert.ok(markers(out.history).includes(FAILURE_PARKS_PATCH));
 });
 
 test('a rejection at a park at verdict replaces the held approval, is written, and ends the run rejected', async () => {
@@ -346,10 +337,9 @@ test('a durable call that ends on its bound is issued again, and the run does no
   assert.equal(events.filter((e) => e.activityTaskScheduledEventAttributes?.activityType?.name === 'writeFindingVerdict').length, 2);
   const closed = events.find((e) => e.activityTaskFailedEventAttributes)?.activityTaskFailedEventAttributes;
   assert.equal(closed?.retryState, 3, 'RETRY_STATE_TIMEOUT');
-  assert.ok(markers(out.history).includes(FAILURE_PARKS_PATCH));
 });
 
-test('a durable call refused for good never reads the marker: the fix record write parks the run at record', async () => {
+test('a durable call refused for good parks the run at record: the fix record write', async () => {
   let reads = 0;
   const out = await withWorker(
     {
@@ -369,14 +359,12 @@ test('a durable call refused for good never reads the marker: the fix record wri
       const handle = await start('permanent-durable', { stopAfter: 'resolved', handoffPath: 'h.md', branch: 'fix/x', origin: ORIGIN });
       await handle.executeUpdate(verdictUpdate, { args: [APPROVE] });
       const state = await until(handle, (s) => s.step === 'parked' && s.parked?.stage === 'record', 'the record park');
-      const history = await handle.fetchHistory();
       await handle.terminate('test over');
-      return { state, history };
+      return { state };
     },
   );
   assert.match(out.state.parked?.reason ?? '', /404/);
   assert.equal(out.state.parked?.prUrl, PR);
-  assert.ok(!markers(out.history).includes(FAILURE_PARKS_PATCH), 'no failure-parks marker');
 });
 
 test('a second rejection while the first is being written is refused, at a watch', async () => {

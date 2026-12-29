@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import proto from '@temporalio/proto';
 import { QUEUE_FINDINGS } from '../../src/config.js';
 import { fixGateRefusal } from '../../src/activities/fix-attempt.js';
-import { FIX_CHILD_PATCH, findingStateQuery, fixChildEnding, requestFixUpdate, resumeUpdate, type FindingWorkflowResult } from '../../src/workflows/finding.js';
+import { findingStateQuery, fixChildEnding, requestFixUpdate, resumeUpdate, type FindingWorkflowResult } from '../../src/workflows/finding.js';
 import type { FixAttemptResult } from '../../src/workflows/fix-attempt.js';
 import { ASK, branchOutcome, childStarts, E, env, fileData, noticed, PR1, PR2, prOf, RED_CHECK, run, until, untilDailyTimers, type Scene } from '../helpers/finding-fix-child.js';
 import { skipResult } from '../helpers/test-env.js';
@@ -40,7 +40,7 @@ test('the run keeps five fields of the child result, never work, and every outco
   assert.deepEqual(pr, { kind: 'pull-request', prUrl: PR1, branch: 'b', files: ['src/pages/scorecard.astro'], summary: `pull-request on abcdef1: ${PR1}` });
 });
 
-test('a child that returns a pull request records the marker, writes fixing with the PR, and takes the preview test to the merge wait', async () => {
+test('a child that returns a pull request writes fixing with the PR, and takes the preview test to the merge wait', async () => {
   const { m, out } = await run({ steps: ['branch'] }, async (_m, handle) => {
     const s = await until(handle, (x) => x.step === 'waiting-merge', 'the merge wait');
     const history = await handle.fetchHistory();
@@ -54,11 +54,6 @@ test('a child that returns a pull request records the marker, writes fixing with
   assert.equal(m.fixWrites.length, 1);
   assert.equal(m.fixWrites[0]!.prUrl, PR1);
   const events = out.history.events ?? [];
-  const markers = events
-    .map((e) => e.upsertWorkflowSearchAttributesEventAttributes?.searchAttributes?.indexedFields?.TemporalChangeVersion?.data)
-    .filter(Boolean)
-    .map((d) => Buffer.from(d as Uint8Array).toString('utf8'));
-  assert.ok(markers.some((d) => d.includes(FIX_CHILD_PATCH)), `the fix-child marker is recorded: ${markers.join(', ')}`);
   const child = events.find((e) => e.eventType === E.EVENT_TYPE_START_CHILD_WORKFLOW_EXECUTION_INITIATED)?.startChildWorkflowExecutionInitiatedEventAttributes;
   assert.equal(child?.taskQueue?.name, QUEUE_FINDINGS);
   assert.equal(child?.parentClosePolicy, proto.temporal.api.enums.v1.ParentClosePolicy.PARENT_CLOSE_POLICY_REQUEST_CANCEL);

@@ -23,20 +23,6 @@ import type { ReadingBudget } from '../lib/agent-audit/reading-budget.js';
 import { scorecardRunShape, type RunShape, type ScorecardMergeShape, type ScorecardShapeInput } from '../lib/run-health.js';
 import { QUEUE_AUDIT } from '../lib/task-queues.js';
 
-export const RUN_SHAPE_RECOVERY_PATCH = 'scorecard-run-shape-recovery';
-
-export const MIXED_LIGHTHOUSE_PATCH = 'scorecard-mixed-lighthouse-refusal';
-
-export const PERFORMANCE_RECHECK_PATCH = 'scorecard-performance-recheck';
-
-export const SCORECARD_AUTO_MERGE_PATCH = 'scorecard-auto-merge';
-
-export const NIGHTLY_PUBLISH_PATCH = 'scorecard-nightly-publish';
-
-export const HOLD_UNHEALTHY_PATCH = 'scorecard-hold-unhealthy';
-
-export const ARCHIVE_IN_PR_PATCH = 'scorecard-archive-in-pr';
-
 export const MERGE_POLL_LIMIT = 30;
 export const MERGE_POLL_INTERVAL = '60 seconds';
 
@@ -163,7 +149,6 @@ async function recheckLowPerformance(
     (p) => p.ok && !p.lighthouseSkipped && (p.scores.performance ?? 0) < PERFORMANCE_PASS_THRESHOLD,
   );
   if (flagged.length === 0) return { outcomes, samples };
-  wf.deprecatePatch(PERFORMANCE_RECHECK_PATCH);
 
   const rechecked = new Map<string, PageAuditOutcome>();
   for (const page of flagged) {
@@ -218,7 +203,6 @@ export async function scorecardAuditWorkflow(input: ScorecardAuditInput): Promis
     throw err;
   }
 
-  if (!scheduled && ran.shape.ok) wf.deprecatePatch(RUN_SHAPE_RECOVERY_PATCH);
   const outcome = await light.alerting.reportRunHealth({
     signal: scheduled ? 'nightly-scorecard' : 'run-shape',
     shape: ran.shape,
@@ -230,7 +214,6 @@ export async function scorecardAuditWorkflow(input: ScorecardAuditInput): Promis
   });
 
   if (ran.pendingMerge) {
-    wf.deprecatePatch(SCORECARD_AUTO_MERGE_PATCH);
     const merge = await mergeRunLogPr(ran.pendingMerge);
     if (merge.merged) {
       ran.result.mergeSha = merge.mergeSha;
@@ -352,7 +335,6 @@ async function runScorecardAudit(input: ScorecardAuditInput): Promise<RanScoreca
   const tools = [summariseLighthouseTool(perPage), summariseAxeTool(perPage)];
   const auditedCount = perPage.filter((p) => p.ok && !p.lighthouseSkipped).length;
   const mixedVersions = lighthouseVersionCounts(perPage).length > 1;
-  if (mixedVersions) wf.deprecatePatch(MIXED_LIGHTHOUSE_PATCH);
   const gateDecision: PublishDecision =
     auditedCount === 0
       ? {
@@ -372,7 +354,6 @@ async function runScorecardAudit(input: ScorecardAuditInput): Promise<RanScoreca
   const decidedByGate = auditedCount > 0 && !mixedVersions;
   const publishEveryNight =
     gateDecision.decision === 'no-op' && decidedByGate && input.triggeredBy === 'schedule' && input.publishMode === 'pr';
-  if (publishEveryNight) wf.deprecatePatch(NIGHTLY_PUBLISH_PATCH);
   const decision: PublishDecision = publishEveryNight
     ? decidePublish({ iso, metrics, scope, tools }, published, input.maxAgeDays, { everyNight: true })
     : gateDecision;
@@ -407,8 +388,6 @@ async function runScorecardAudit(input: ScorecardAuditInput): Promise<RanScoreca
   let record: ScorecardRunRecord = { ...candidate, id: iso };
   if (decision.decision === 'open-pr' && input.publishMode === 'pr') {
     const held = !scorecardRunShape(shapeInput).ok;
-    if (held) wf.deprecatePatch(HOLD_UNHEALTHY_PATCH);
-    wf.deprecatePatch(ARCHIVE_IN_PR_PATCH);
     const opened = await light.publishing.publishScorecardRun({
       record: candidate,
       perPage: perPageSummary,

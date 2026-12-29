@@ -33,9 +33,6 @@ export const rejectReview = wf.defineUpdate<ReviewVerdictOutcome, [string]>('rej
 export const applyReviewPatches = wf.defineUpdate<ReviewVerdictOutcome, [string[]]>('applyReviewPatches');
 export const rereviewReview = wf.defineUpdate<ReviewVerdictOutcome, []>('rereviewReview');
 
-export const MERGE_WAIT_PATCH = 'review-post-merge-wait';
-export const MERGE_WAIT_RESUME_PATCH = 'review-post-merge-wait-resume';
-
 export const getReviewState = wf.defineQuery<ReviewStateResult>('getReviewState');
 
 export const PUBLISH_ACTIVITY_OPTIONS = {
@@ -492,7 +489,6 @@ export async function reviewPost(input: ReviewPostInput): Promise<ReviewReport> 
     }
 
     if (publishInfo) {
-      wf.deprecatePatch(MERGE_WAIT_RESUME_PATCH);
       answer(decision, { accepted: true, state: 'waiting_for_merge', prUrl: publishInfo.prUrl });
       if ((await awaitMergeThenVerify()) !== 'parked') {
         await finish();
@@ -549,7 +545,6 @@ export async function reviewPost(input: ReviewPostInput): Promise<ReviewReport> 
       continue;
     }
 
-    wf.deprecatePatch(MERGE_WAIT_PATCH);
     publishInfo = published;
     report!.publish = {
       ...report!.publish,

@@ -44,7 +44,7 @@ test('a verify that ran its checks before the heartbeat timeout replays with it'
   await replayFixture('verify-finding-checks-pre-heartbeat.bin');
 });
 
-test('a recheck that asks for each run by ID replays with its marker', async () => {
+test('a recheck that asks for each run by ID replays', async () => {
   await replayFixture('recheck-findings-owner-by-id.bin');
 });
 
@@ -124,8 +124,7 @@ for (const file of threeCheckFixtures) {
 const fixLockReplays = [
   { file: 'fix-attempt-recut-before-pr.bin', what: 'a fix attempt that cut again before any pull request replays its second base check and Work' },
   { file: 'fix-dispatch-widen.bin', what: 'a dispatcher whose holder widened its slot holds a later waiter until the release' },
-  { file: 'finding-child-started-pre.bin', what: 'a finding run with its fix child started, from before the slot widen, replays to the child' },
-  { file: 'finding-slot-widen-crossing.bin', what: 'a finding run whose child ended after the deploy widens its slot once, then writes the fix' },
+  { file: 'finding-slot-widen.bin', what: 'a finding run whose child ended widens its slot, then writes the fix' },
 ];
 
 for (const { file, what } of fixLockReplays) {
@@ -135,9 +134,8 @@ for (const { file, what } of fixLockReplays) {
 }
 
 const fixChildFixtures = [
-  { file: 'finding-waiting-slot-pre.bin', what: 'a run waiting for its slot before the fix child' },
   { file: 'finding-child-attempt-preview.bin', what: 'a fix child attempt through the preview test' },
-  { file: 'finding-fix-park-close-crossing.bin', what: 'a fix park from before the notice close, left after it: the marker answers true and the notice closes' },
+  { file: 'finding-fix-park-close.bin', what: 'a fix park left by a request-fix closes its notice' },
   { file: 'finding-request-fix-waiting-fix-pre.bin', what: 'a request-fix taken at waiting-fix on a first attempt, from before the early wait' },
   { file: 'finding-request-fix-early.bin', what: 'a request-fix accepted during the verdict write that waits to waiting-fix and starts the child' },
 ];
@@ -149,14 +147,14 @@ for (const { file, what } of fixChildFixtures) {
 }
 
 test('a child PR re-cut once after a conflict replays', async () => {
-  await replayFixture('finding-recut-one-pre.bin');
+  await replayFixture('finding-recut-one.bin');
 });
 
-test('a child PR whose merge wait, scheduled with the old input, answered red and was closed and re-cut replays', async () => {
+test('a child PR whose merge wait answered red and was closed and re-cut replays', async () => {
   await replayFixture('finding-red-recut.bin');
 });
 
-const markerBranchFixtures = [
+const branchFixtures = [
   { file: 'fix-attempt-base-check.bin', what: 'a fix attempt whose base check went red twice and then green' },
   { file: 'scorecard-mixed-lighthouse.bin', what: 'a scorecard run refused for two Lighthouse versions' },
   { file: 'scorecard-performance-recheck.bin', what: 'a scorecard run that sampled a low Performance page three times' },
@@ -165,7 +163,7 @@ const markerBranchFixtures = [
   { file: 'verify-finding-blockless-confirm.bin', what: 'a blockless verify confirmed by its deploy' },
 ];
 
-for (const { file, what } of markerBranchFixtures) {
+for (const { file, what } of branchFixtures) {
   test(`${what} replays`, async () => {
     await replayFixture(file);
   });
@@ -178,17 +176,6 @@ const sdkFixtures = [
 
 for (const { file, what } of sdkFixtures) {
   test(`${what} replays`, async () => {
-    await replayFixture(file);
-  });
-}
-
-const reviewFixtures = [
-  { file: 'finding-review-wait-checks-pre.bin', what: 'a run in its merge wait with checks, from before the review, replays with no review' },
-  { file: 'finding-review-wait-nochecks-pre.bin', what: 'a run in its merge wait without checks, from before the review, replays with no review' },
-];
-
-for (const { file, what } of reviewFixtures) {
-  test(what, async () => {
     await replayFixture(file);
   });
 }
