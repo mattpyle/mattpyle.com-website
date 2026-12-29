@@ -158,25 +158,27 @@ const { pills, groupLabel, itemSelector, itemDataAttr, matchMode, noun, nounPlur
 </script>
 
 <style>
-  .filter-pills {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-  }
+  @layer components {
+    .filter-pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
 
-  html:not([data-appearance='retro']) body.skin-redesign .filter-pills {
-    gap: 8px 26px;
-  }
+    html:not([data-appearance='retro']) body.skin-redesign .filter-pills {
+      gap: 8px 26px;
+    }
 
-  .filter-status.sr-only {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    padding: 0;
-    margin: -1px;
-    overflow: hidden;
-    clip: rect(0, 0, 0, 0);
-    white-space: nowrap;
-    border: 0;
+    .filter-status.sr-only {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      white-space: nowrap;
+      border: 0;
+    }
   }
 </style>

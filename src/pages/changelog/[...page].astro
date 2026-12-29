@@ -65,48 +65,50 @@ const markdownUrl = markdownSiblingFor(breadcrumbUrl) ?? undefined;
 </Layout>
 
 <style>
-  .log-pager {
-    display: flex;
-    align-items: baseline;
-    justify-content: space-between;
-    flex-wrap: wrap;
-    gap: 16px 28px;
-    padding-top: 26px;
-  }
-
-  .pager-links {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 28px;
-  }
-
-  .pager-link {
-    font-family: var(--font-mono-plex);
-    font-size: 17px;
-    color: var(--changelog);
-  }
-
-  @media (hover: hover) {
-    .pager-link:hover { color: var(--changelog-hover); }
-  }
-
-  .pager-count {
-    font-family: var(--font-mono-plex);
-    font-size: 17px;
-    color: var(--ink-6);
-  }
-
-  @media (max-width: 720px) {
-    .log-pager { padding-top: 20px; }
-
-    .pager-link {
-      display: inline-flex;
-      align-items: center;
-      min-height: 44px;
-      padding: 10px 0;
-      font-size: 16px;
+  @layer components {
+    .log-pager {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 16px 28px;
+      padding-top: 26px;
     }
 
-    .pager-count { font-size: 16px; }
+    .pager-links {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 28px;
+    }
+
+    .pager-link {
+      font-family: var(--font-mono-plex);
+      font-size: 17px;
+      color: var(--changelog);
+    }
+
+    @media (hover: hover) {
+      .pager-link:hover { color: var(--changelog-hover); }
+    }
+
+    .pager-count {
+      font-family: var(--font-mono-plex);
+      font-size: 17px;
+      color: var(--ink-6);
+    }
+
+    @media (max-width: 720px) {
+      .log-pager { padding-top: 20px; }
+
+      .pager-link {
+        display: inline-flex;
+        align-items: center;
+        min-height: 44px;
+        padding: 10px 0;
+        font-size: 16px;
+      }
+
+      .pager-count { font-size: 16px; }
+    }
   }
 </style>

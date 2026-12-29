@@ -56,7 +56,7 @@ const { head: titleHead, fill: titleFill } = splitTitleFill(title);
     { name: title, url: `/writing/${article.id}/` },
   ]}
 >
-  <article data-module="article" class="post">
+  <article data-module="article" class="post entry-page">
 
     {showDrafts && article.data.draft && (
       <DraftBanner />
@@ -109,9 +109,11 @@ const { head: titleHead, fill: titleFill } = splitTitleFill(title);
 </Layout>
 
 <style>
-  [data-module="article"] {
-    max-width: none;
-    margin: 0;
-    padding: 0;
+  @layer components {
+    [data-module="article"] {
+      max-width: none;
+      margin: 0;
+      padding: 0;
+    }
   }
 </style>
