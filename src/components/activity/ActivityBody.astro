@@ -1317,7 +1317,7 @@ const initialHour = initial && initial.recentHours.length > 0 ? initial.recentHo
   document.addEventListener('astro:page-load', initActivity);
 </script>
 
-<style>
+<style is:global>
   @layer components {
     .act-controls {
       margin-top: 24px;
@@ -1564,10 +1564,10 @@ const initialHour = initial && initial.recentHours.length > 0 ? initial.recentHo
       font-family: var(--font-mono-plex);
     }
 
-    .act-surface-table :global(.c-num),
-    .act-chart-table :global(.c-num),
-    .act-flow-table :global(.c-num),
-    .act-client-table :global(.c-num) {
+    .act-surface-table .c-num,
+    .act-chart-table .c-num,
+    .act-flow-table .c-num,
+    .act-client-table .c-num {
       text-align: right;
       white-space: nowrap;
       font-variant-numeric: tabular-nums;
@@ -2038,14 +2038,14 @@ const initialHour = initial && initial.recentHours.length > 0 ? initial.recentHo
         width: 72px;
       }
 
-      .act-surface-table :global(th),
-      .act-surface-table :global(td) {
+      .act-surface-table th,
+      .act-surface-table td {
         padding-right: 6px;
         font-size: 15px;
       }
 
-      .act-surface-table :global(th + th),
-      .act-surface-table :global(td + td) {
+      .act-surface-table th + th,
+      .act-surface-table td + td {
         padding-left: 8px;
       }
 
@@ -2067,8 +2067,8 @@ const initialHour = initial && initial.recentHours.length > 0 ? initial.recentHo
         display: none;
       }
 
-      .act-surface-table :global(th + th),
-      .act-surface-table :global(td + td) {
+      .act-surface-table th + th,
+      .act-surface-table td + td {
         padding-left: 6px;
       }
     }

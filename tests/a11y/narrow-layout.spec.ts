@@ -300,6 +300,32 @@ for (const appearance of APPEARANCES) {
     await expect(page.locator('.act-chart-table tbody tr')).toHaveCount(7);
   });
 
+  test(`/activity (${appearance}): interactive clicks keep SVG fills, sparklines, and surface button styles`, async ({ page }) => {
+    await open(page, '/activity', appearance);
+    await page.locator('.act-bar-hit').first().click();
+    await page.locator('.act-surf-btn').first().click();
+    await page.locator('.act-flow-node').first().click();
+
+    const styles = await page.evaluate(() => {
+      const bar = document.querySelector('.act-bar--disc');
+      const link = document.querySelector('.act-flow-link');
+      const spark = document.querySelector('.act-spark-line');
+      const surf = document.querySelector('.act-surf-btn');
+      return {
+        barFill: bar ? getComputedStyle(bar).fill : null,
+        linkFill: link ? getComputedStyle(link).fill : null,
+        sparkFill: spark ? getComputedStyle(spark).fill : null,
+        surfBg: surf ? getComputedStyle(surf).backgroundColor : null,
+        surfBorder: surf ? getComputedStyle(surf).borderTopWidth : null,
+      };
+    });
+    expect(styles.barFill).not.toBe('rgb(0, 0, 0)');
+    expect(styles.linkFill).toBe('none');
+    expect(styles.sparkFill).toBe('none');
+    expect(styles.surfBg).toBe('rgba(0, 0, 0, 0)');
+    expect(styles.surfBorder).toBe('0px');
+  });
+
   for (const path of ['/', '/scorecard', '/activity', '/steward']) {
     test(`${path} (${appearance}): a section heading wraps its row at 320px rather than breaking a word`, async ({ page }) => {
       await open(page, path, appearance);
