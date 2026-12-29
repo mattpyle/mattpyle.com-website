@@ -1,4 +1,12 @@
 {
   "$comment": "The public half of Argus's Web Bot Auth signing key, as a JWK Set. Served at /.well-known/argus/http-message-signatures-directory. When the key is replaced, keep the old one here beside the new one until every signature it made has expired, then remove it. Public values only: the private half stays with Argus.",
-  "keys": []
+  "keys": [
+    {
+      "kty": "OKP",
+      "crv": "Ed25519",
+      "x": "eUQi5Z9ITvqA2zIngZan_1kcq5rfntJ6-Z8xUZ15aUA",
+      "kid": "w2YSQu3QvP9atC2bQyfLx51iZKe1p8W_zT7Tt5AFaY0",
+      "use": "sig"
+    }
+  ]
 }
