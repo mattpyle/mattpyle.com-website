@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { register } from 'tsx/esm/api';
 import { randomBytes } from 'node:crypto';
 import { createA2aObserver } from '../src/lib/a2a-observations.mjs';
@@ -126,11 +127,24 @@ async function story(t, observe, epoch = start, route = POST) {
 }
 
 const admission = {
+  VERCEL: '1',
+  VERCEL_ENV: 'production',
   EBSY_A2A_ENABLED: 'true',
-  EBSY_A2A_URL: 'https://admission.test/events',
+  EBSY_A2A_URL: 'https://ebsy-receiver.vercel.app/a2a',
   EBSY_A2A_TOKEN: 'ab'.repeat(32),
   EBSY_A2A_KEY: 'cd'.repeat(32),
 };
+
+function identity(id, exp = 2_000_000_000) {
+  const body = Buffer.from(JSON.stringify({ id, exp })).toString('base64url');
+  return `e30.${body}.c2ln`;
+}
+
+function vercelContext(t, current = () => identity('site')) {
+  const context = globalThis[Symbol.for('@vercel/request-context')];
+  const get = context.get;
+  t.mock.method(context, 'get', () => ({ ...get(), headers: { 'x-vercel-oidc-token': current() } }));
+}
 
 let configId = 0;
 async function configuredPost(overrides = {}) {
@@ -146,6 +160,7 @@ async function configuredPost(overrides = {}) {
 
 test('POST only sends private observations with explicit, complete server configuration', async t => {
   setup(t);
+  vercelContext(t);
   const requests = [];
   edges.route(admission.EBSY_A2A_URL, (_, init) => {
     requests.push(init);
@@ -153,6 +168,8 @@ test('POST only sends private observations with explicit, complete server config
   });
   const baseline = await story(t);
   for (const invalid of [
+    { VERCEL_ENV: 'preview' }, { VERCEL: '' }, { EBSY_A2A_URL: 'https://elsewhere.test/a2a' },
+    { EBSY_A2A_URL: admission.EBSY_A2A_URL + '/other' },
     { EBSY_A2A_ENABLED: 'false' }, { EBSY_A2A_ENABLED: '1' }, { EBSY_A2A_TOKEN: '' },
     { EBSY_A2A_KEY: 'short' }, { EBSY_A2A_KEY: admission.EBSY_A2A_TOKEN },
     { EBSY_A2A_URL: 'http://admission.test' }, { EBSY_A2A_URL: 'invalid' },
@@ -170,11 +187,12 @@ test('POST only sends private observations with explicit, complete server config
     assert.equal(init.method, 'POST');
     assert.equal(init.redirect, 'error');
     assert.equal(new Headers(init.headers).get('authorization'), 'Bearer ' + admission.EBSY_A2A_TOKEN);
+    assert.equal(new Headers(init.headers).get('x-vercel-trusted-oidc-idp-token'), identity('site'));
     assert.ok(init.signal instanceof AbortSignal);
     const row = JSON.parse(init.body);
     assert.equal(row.v, 1);
     assert.equal(row.origin, 'unknown');
-    for (const value of [secret, A, B, '203.0.113.9', ...Object.values(admission)]) {
+    for (const value of [secret, A, B, '203.0.113.9', identity('site'), admission.EBSY_A2A_TOKEN, admission.EBSY_A2A_KEY]) {
       assert.ok(!init.body.includes(value));
     }
   }
@@ -183,8 +201,36 @@ test('POST only sends private observations with explicit, complete server config
   assert.notEqual(rows[0].taskRef, rows[1].taskRef);
 });
 
+test('only the current Vercel request identity reaches the receiver', async t => {
+  setup(t);
+  const local = new AsyncLocalStorage();
+  vercelContext(t, () => local.getStore());
+  const seen = [];
+  edges.route(admission.EBSY_A2A_URL, (_, init) => {
+    seen.push(new Headers(init.headers).get('x-vercel-trusted-oidc-idp-token'));
+    return new Response(null, { status: 204 });
+  });
+  const route = await configuredPost();
+  const baseline = await read(await POST({ request: request(null) }));
+  const sendWith = token => local.run(token, async () => {
+    const incoming = request(null);
+    incoming.headers.set('x-vercel-oidc-token', identity('caller'));
+    assert.deepEqual(await read(await route({ request: incoming })), baseline);
+  });
+  const saved = process.env;
+  try {
+    process.env = { ...saved, VERCEL_OIDC_TOKEN: identity('fallback') };
+    await Promise.all([undefined, 'invalid', 'a.b.c', identity('expired', 1), identity('first'), identity('second')].map(sendWith));
+    await edges.settle();
+    assert.deepEqual(seen.sort(), [identity('first'), identity('second')].sort());
+  } finally {
+    process.env = saved;
+  }
+});
+
 test('failed admission never retries or changes replies, counters or Temporal calls', async t => {
   setup(t);
+  vercelContext(t);
   const baseline = await story(t);
   let attempts = 0;
   edges.route(admission.EBSY_A2A_URL, () => {
@@ -197,6 +243,7 @@ test('failed admission never retries or changes replies, counters or Temporal ca
 
 test('POST returns before admission and shares one pending limit across requests', async t => {
   setup(t);
+  vercelContext(t);
   const route = await configuredPost();
   const signals = new Set();
   const deadlines = new Map();
