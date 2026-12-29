@@ -37,7 +37,7 @@ test('a patch is still needed while one open run takes its old code or holds its
 });
 
 test('a replay of recorded runs reports the markers each one holds', async () => {
-  const files = ['finding-review-sequential-completed.bin', 'finding-review-sequential-pushed.bin'];
+  const files = ['finding-watching.bin', 'finding-watch-resolved.bin'];
   const use = new PatchUse();
   const runs = files.map((file) => {
     const history = loadHistory(file);

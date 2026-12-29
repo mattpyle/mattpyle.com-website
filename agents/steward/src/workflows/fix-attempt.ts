@@ -27,10 +27,6 @@ export const FIX_WORK_OPTIONS = {
   },
 } satisfies ActivityOptions;
 
-export const FIX_BASE_CHECK_PATCH = 'fix-attempt-base-check';
-
-export const FIX_RECUT_BEFORE_PR_PATCH = 'fix-attempt-recut-before-pr';
-
 export const RECUT_BEFORE_PR_LIMIT = 1;
 
 export const FIX_BASE_CHECK_OPTIONS = {
@@ -153,12 +149,10 @@ export async function runFixAttempt(input: FixAttemptInput, steps: FixAttemptSte
     return { sha: checked.sha, red: null, known: true };
   };
 
-  wf.deprecatePatch(FIX_BASE_CHECK_PATCH);
   const firstBase = await checkBase();
   if ('outcome' in firstBase) return firstBase;
   let base = firstBase;
 
-  wf.deprecatePatch(FIX_RECUT_BEFORE_PR_PATCH);
   let recuts = 0;
   let work: FixWorkResult;
   for (;;) {

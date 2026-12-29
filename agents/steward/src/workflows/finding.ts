@@ -53,33 +53,7 @@ import { releaseSlotSignal, slotGrantSignal, widenSlotSignal } from './fix-dispa
 import { verifyFindingWorkflow } from './verify-finding.js';
 import { QUEUE_FINDINGS, QUEUE_FINDINGS_CHECKS, QUEUE_FINDINGS_WATCH } from '../lib/task-queues.js';
 
-export const VERIFIER_HOSTED_PATCH = 'verifier-hosted';
-
-export const FIX_DISPATCH_PATCH = 'fix-dispatch';
-
-export const PREVIEW_TEST_PATCH = 'fix-preview-test';
-
 export const SETTINGS_AT_USE_PATCH = 'settings-at-use';
-
-export const PARKED_ISSUE_REREAD_PATCH = 'parked-issue-reread';
-
-export const OPEN_UNTIL_VERIFIED_PATCH = 'open-until-verified';
-
-export const FAILURE_PARKS_PATCH = 'failure-parks';
-
-export const FIX_LOG_ENTRY_PATCH = 'fix-log-entry';
-
-export const FIX_LOG_NO_CONFIRM_PATCH = 'fix-log-no-confirm';
-
-export const FIX_CHILD_PATCH = 'fix-child';
-
-export const FIX_RECUT_CAP_PATCH = 'recut-cap';
-
-export const FIX_SLOT_WIDEN_PATCH = 'fix-slot-widen';
-
-export const FIX_REVIEW_SEQUENTIAL_PATCH = 'fix-review-sequential';
-
-export const FIX_NOTICE_CLOSE_PATCH = 'fix-notice-close';
 
 export const RECUT_LIMIT = 2;
 
@@ -545,7 +519,6 @@ async function durable<T>(call: () => Promise<T>): Promise<T> {
       return await call();
     } catch (err) {
       if (!endedOnBound(err)) throw err;
-      wf.deprecatePatch(FAILURE_PARKS_PATCH);
       wf.log.warn('a durable call ran out its bound; issuing it again', { error: describeError(err) });
     }
   }
@@ -835,7 +808,6 @@ export async function findingWorkflow(input: FindingWorkflowInput): Promise<Find
         );
       } catch (err) {
         if (!gaveUp(err)) throw err;
-        wf.deprecatePatch(FAILURE_PARKS_PATCH);
         await holdAtGate('settings', fullStop(`The site's settings could not be read: ${describeError(err)}`));
       }
     }
@@ -871,7 +843,6 @@ export async function findingWorkflow(input: FindingWorkflowInput): Promise<Find
           await wf.CancellationScope.nonCancellable(() => wf.condition(() => wf.allHandlersFinished() || fixAsk.waiting));
           throw err;
         }
-        wf.deprecatePatch(FAILURE_PARKS_PATCH);
         if (isFindingMoved(err)) {
           const settings = await settingsAtGate();
           if (settings.status === 'resolved' || settings.status === 'rejected') {
@@ -1368,7 +1339,6 @@ async function lifecycle(
 
   const widenSlot = async (files: string[]): Promise<void> => {
     if (!slot.active || !slot.dispatched) return;
-    wf.deprecatePatch(FIX_SLOT_WIDEN_PATCH);
     const held = state.slotPaths ?? [];
     if (files.every((path) => held.includes(path))) return;
     try {
@@ -1611,7 +1581,6 @@ async function lifecycle(
     const personsTurn = state.fixClosedUnmerged === true;
     if (personsTurn || slot.active) {
       if (personsTurn && !slot.active) {
-        wf.deprecatePatch(PARKED_ISSUE_REREAD_PATCH);
         for (;;) {
           if (await wf.condition(() => fix.requested, PARKED_REREAD)) return null;
           const read = await settingsAtUse();
@@ -1687,7 +1656,6 @@ async function lifecycle(
   };
 
   const closeNotice = async (cause: FixNoticeCause): Promise<'closed' | 'failed'> => {
-    wf.deprecatePatch(FIX_NOTICE_CLOSE_PATCH);
     try {
       const { closed } = await wf.CancellationScope.nonCancellable(() => closingNotice.closeFixNotice({ site: input.site, key: input.key, cause }));
       state.noticeClose = closed.length > 0 ? `${closed.join(', ')} closed (${cause})` : `no open notice to close (${cause})`;
@@ -1839,7 +1807,6 @@ async function lifecycle(
         return { settings };
       } catch (err) {
         if (!gaveUp(err)) throw err;
-        wf.deprecatePatch(FAILURE_PARKS_PATCH);
         const back = state.step;
         const moved = await park({ kind: 'error', stage: 'settings', reason: fullStop(`The site's settings could not be read: ${describeError(err)}`) });
         if (typeof moved === 'object') return { ended: moved };
@@ -1954,7 +1921,6 @@ async function lifecycle(
           return 'done';
         } catch (err) {
           if (wf.isCancellation(err)) throw err;
-          wf.deprecatePatch(OPEN_UNTIL_VERIFIED_PATCH);
           const settled = await slowOrPark(
             'returned',
             err,
@@ -1995,14 +1961,12 @@ async function lifecycle(
       fixAttempts++;
       state.fixAttempts = fixAttempts;
 
-      wf.deprecatePatch(FIX_DISPATCH_PATCH);
       state.step = 'waiting-slot';
       let child: FixChildEnding;
       try {
         await takeSlot(fixAttempts, recutFiles);
         recutFiles = [];
         state.step = 'fixing';
-        wf.deprecatePatch(FIX_CHILD_PATCH);
         child = await runFixChild(reattempt?.prUrl ?? recutFrom, !reattempt && recutFrom ? (recutCauses[recutFrom] ?? null) : null);
       } catch (err) {
         if (wf.isCancellation(err)) throw err;
@@ -2059,7 +2023,6 @@ async function lifecycle(
       state.previewTests = 0;
       let tested = null as PreviewOutcome | null;
       const reviewing = reviewSetting;
-      if (reviewing) wf.deprecatePatch(FIX_REVIEW_SEQUENTIAL_PATCH);
       const reviews = { count: 0, sections: new Map<string, FixReviewSection>() };
       const reviewedPr = prUrl;
       const reviewFix = async (outcome: PreviewOutcome): Promise<FixReviewSection> => {
@@ -2094,12 +2057,10 @@ async function lifecycle(
         reviews.sections.set(sha, section);
         return section;
       };
-      wf.deprecatePatch(PREVIEW_TEST_PATCH);
       let testedSha: string | null = null;
       let entryDone = false;
       const entryAfterTest = async (): Promise<void> => {
         if (!tested || entryDone || !previewPassed(tested)) return;
-        wf.deprecatePatch(FIX_LOG_ENTRY_PATCH);
         const written = await writeFixLogEntry(prUrl, tested.sha);
         entryDone = written.done;
         if (written.testedSha) testedSha = written.testedSha;
@@ -2224,7 +2185,6 @@ async function lifecycle(
             const red = merge.state === 'red' ? { sha: merge.headSha ?? '', checks: merge.checks ?? [] } : null;
             skipRed = null;
             capped = recutPrs.length >= RECUT_LIMIT;
-            if (capped) wf.deprecatePatch(FIX_RECUT_CAP_PATCH);
             const closeMode = capped ? 'cap' : 'recut';
             let closed;
             try {
@@ -2245,13 +2205,11 @@ async function lifecycle(
         } catch (err) {
           if (isTimeout(err)) {
             await release('merge timeout');
-            wf.deprecatePatch(OPEN_UNTIL_VERIFIED_PATCH);
             mergeExpired = true;
             await waitExpired('merge', `${prUrl} was not merged or closed within 30 days.`);
             continue;
           }
           if (wf.isCancellation(err)) throw err;
-          wf.deprecatePatch(OPEN_UNTIL_VERIFIED_PATCH);
           const moved = await park({ kind: 'error', stage: 'merge', reason: `The merge wait on ${prUrl} failed: ${describeError(err)}.` });
           if (typeof moved === 'object') return moved;
         }
@@ -2313,13 +2271,11 @@ async function lifecycle(
         } catch (err) {
           if (isTimeout(err)) {
             await release('deploy timeout');
-            wf.deprecatePatch(OPEN_UNTIL_VERIFIED_PATCH);
             deployExpired = true;
             await waitExpired('deploy', `Production did not serve ${mergeSha.slice(0, 7)} within 24 hours of the merge.`);
             continue;
           }
           if (wf.isCancellation(err)) throw err;
-          wf.deprecatePatch(OPEN_UNTIL_VERIFIED_PATCH);
           const reason = `The deploy wait for ${mergeSha.slice(0, 7)} failed: ${describeError(err)}.`;
           const moved = await park({ kind: 'error', stage: 'deploy', reason });
           if (typeof moved === 'object') return moved;
@@ -2337,7 +2293,6 @@ async function lifecycle(
         state.step = 'verifying';
         const at = nowIso();
         const verifyId = verifyWorkflowId(input.site, input.key, at);
-        wf.deprecatePatch(VERIFIER_HOSTED_PATCH);
         state.verifyWorkflowId = verifyId;
         let parkAs: { kind: FindingParkKind; reason: string };
         try {
@@ -2360,8 +2315,6 @@ async function lifecycle(
             ],
           });
           const live = { mergeSha, liveSha: deploy.liveSha, verifyWorkflowId: verifyId };
-          const answered = verified.outcome === 'resolved' || verified.outcome === 'confirmed' || verified.outcome === 'reopened';
-          if (answered) wf.deprecatePatch(FIX_LOG_NO_CONFIRM_PATCH);
           if (verified.outcome === 'confirmed') {
             return end(
               'confirmed',
@@ -2380,11 +2333,9 @@ async function lifecycle(
           if (verified.outcome !== 'reopened') {
             return end(verified.outcome, `Verified on production at ${deploy.liveSha.slice(0, 7)}: ${verified.outcome}.`, live);
           }
-          wf.deprecatePatch(OPEN_UNTIL_VERIFIED_PATCH);
           parkAs = { kind: 'checks-failed', reason: failedChecksLine(verified.checks, deploy.liveSha) };
         } catch (err) {
           if (wf.isCancellation(err)) throw err;
-          wf.deprecatePatch(OPEN_UNTIL_VERIFIED_PATCH);
           const type = failureType(err);
           if (type === 'FindingNotVerifiable' || type === 'FindingMoved') {
             const closed = await decidedElsewhere();

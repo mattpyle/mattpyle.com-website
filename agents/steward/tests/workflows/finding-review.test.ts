@@ -10,7 +10,7 @@ import { QUEUE_FINDINGS, QUEUE_FINDINGS_CHECKS, QUEUE_FIX } from '../../src/conf
 import type { FixWorkResult } from '../../src/activities/fix-attempt.js';
 import type { HoldFixPrInput, SettleReviewInput, WriteFixPrCommentInput } from '../../src/activities/findings.js';
 import { FIX_REVIEW_LIMIT, FIX_REVIEW_OPTIONS, FIX_REVIEW_WORKFLOW_OPTIONS } from '../../src/lib/fix-review.js';
-import { FIX_REVIEW_SEQUENTIAL_PATCH, findingStateQuery, findingWorkflow, retestUpdate, verdictSignal, type FindingState } from '../../src/workflows/finding.js';
+import { findingStateQuery, findingWorkflow, retestUpdate, verdictSignal, type FindingState } from '../../src/workflows/finding.js';
 import { bounded, createLocalEnv, createTestEnv, skipResult } from '../helpers/test-env.js';
 import { quietRun } from '../helpers/run-events.js';
 import { workflowBundle } from '../helpers/workflow-bundle.js';
@@ -283,27 +283,15 @@ async function activityTypes(handle: Handle): Promise<string[]> {
     .map((e) => String(e.activityTaskScheduledEventAttributes?.activityType?.name));
 }
 
-async function markers(handle: Handle): Promise<string[]> {
-  return (await events(handle))
-    .filter((e) => e.eventType === E.EVENT_TYPE_MARKER_RECORDED)
-    .map((e) => {
-      const data = e.markerRecordedEventAttributes?.details?.['patch-data']?.payloads?.[0]?.data;
-      return data ? String(JSON.parse(Buffer.from(data).toString()).id) : '';
-    });
-}
-
 const settled = (handle: Handle) => quietRun(handle, { held: ['awaitFixPrMerge'] });
 
-test('the setting off is today\'s path: no marker, no review, no comment write', async () => {
+test('the setting off is today\'s path: no review, no comment write', async () => {
   let types: string[] = [];
-  let seen: string[] = [];
   const live = await run({ review: false, merges: ['hold'] }, async (handle) => {
     await until('the merge wait', async () => (await state(handle)).step === 'waiting-merge');
     await settled(handle);
     types = await activityTypes(handle);
-    seen = await markers(handle);
   });
-  assert.ok(!seen.includes(FIX_REVIEW_SEQUENTIAL_PATCH), 'patched is never called while the setting is false');
   assert.deepEqual(live.reviews, []);
   assert.ok(!types.includes('fixReview') && !types.includes('writeFixPrComment'));
 });
@@ -318,15 +306,11 @@ async function toMergeWait(handle: Handle, live: { merges: number }, merges = 1)
 }
 
 test('the setting on: draft, test, review, entry, ready, comment, and only then the merge wait', async () => {
-  let seen: string[] = [];
   let last: FindingState | null = null;
   const live = await run({ review: true, merges: ['hold'] }, async (handle, l) => {
     last = await toMergeWait(handle, l);
-    seen = await markers(handle);
   });
   assert.deepEqual(live.calls, ROUND);
-  assert.equal(seen.filter((id) => id === FIX_REVIEW_SEQUENTIAL_PATCH).length, 1);
-  assert.ok(!seen.includes('fix-review'));
   for (const name of ROUND.slice(1, ROUND.indexOf('settleReview') + 1)) assert.deepEqual(live.draftAt[name], [true], `the PR is a draft at ${name}`);
   assert.deepEqual(live.draftAt.awaitFixPrMerge, [false]);
   assert.deepEqual(live.reports, [true]);
