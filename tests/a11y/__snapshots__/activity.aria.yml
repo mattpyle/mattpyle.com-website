@@ -57,21 +57,134 @@
           - cell
           - cell:
             - img "·"
+  - region "Who is calling":
+    - heading "Who is calling" [level=2]
+    - heading "Top clients" [level=3]
+    - table:
+      - rowgroup:
+        - row:
+          - columnheader "Client"
+          - columnheader "Verification"
+          - columnheader "Requests"
+          - columnheader "Share"
+      - rowgroup:
+        - row:
+          - cell:
+            - strong
+          - cell
+          - cell:
+            - strong
+          - cell
+        - row:
+          - cell:
+            - strong
+          - cell
+          - cell:
+            - strong
+          - cell
+        - row:
+          - cell:
+            - strong
+          - cell
+          - cell:
+            - strong
+          - cell
+        - row:
+          - cell:
+            - strong
+          - cell
+          - cell:
+            - strong
+          - cell
+        - row:
+          - cell:
+            - strong
+          - cell
+          - cell:
+            - strong
+          - cell
+        - row:
+          - cell:
+            - strong
+          - cell
+          - cell:
+            - strong
+          - cell
+        - row:
+          - cell:
+            - strong
+          - cell
+          - cell:
+            - strong
+          - cell
+        - row:
+          - cell:
+            - strong
+          - cell
+          - cell:
+            - strong
+          - cell
+    - group
+    - heading "Other verified signers" [level=3]
+    - paragraph
+    - region "Other verified signers":
+      - table:
+        - rowgroup:
+          - row:
+            - columnheader "Host"
+            - columnheader "Last verified (UTC)"
+            - columnheader "Requests"
+        - rowgroup:
+          - row:
+            - cell:
+              - strong
+            - cell
+            - cell
+          - row:
+            - cell:
+              - strong
+            - cell
+            - cell
+    - heading "Failed Signature-Agent headers" [level=3]
+    - paragraph
+    - region "Failed Signature-Agent headers":
+      - table:
+        - rowgroup:
+          - row:
+            - columnheader "Host"
+            - columnheader "Form"
+            - columnheader "Last seen (UTC)"
+            - columnheader "Count"
+        - rowgroup:
+          - row:
+            - cell:
+              - strong
+            - cell
+            - cell
+            - cell
+          - row:
+            - cell:
+              - strong
+            - cell
+            - cell
+            - cell
+          - row:
+            - cell:
+              - strong
+            - cell
+            - cell
+            - cell
+          - row:
+            - cell:
+              - strong
+            - cell
+            - cell
+            - cell
   - region "How traffic flows":
     - heading "How traffic flows" [level=2]
     - region "Traffic flow diagram":
       - img "·": · · · · · · · · · · · · · · · · · · · · · · ·
     - group
-  - region "Signers and failed checks":
-    - heading "Signers and failed checks" [level=2]
-    - heading "Verified unnamed signers" [level=3]
-    - strong
-    - strong
-    - heading "Failed Signature-Agent headers" [level=3]
-    - strong
-    - strong
-    - strong
-    - strong
   - region "Protocol endpoints":
     - heading "Protocol endpoints" [level=2]
     - heading "MCP (/mcp)" [level=3]:
@@ -79,6 +192,9 @@
     - strong
     - strong
     - strong
+    - strong
+    - strong
+    - heading "Identified clients" [level=4]
     - strong
     - strong
     - heading "A2A (/a2a)" [level=3]:
@@ -89,7 +205,6 @@
     - link "/webmcp":
       - /url: /webmcp
   - region "Detailed records":
-    - group
     - group
   - region "The same numbers, as data":
     - heading "The same numbers, as data" [level=2]

@@ -270,6 +270,7 @@ for (const appearance of APPEARANCES) {
       await expectNoOverflowPastLayoutWidth(page, '/activity layout');
       expect(await page.locator('.act-surface-table tbody tr').count(), 'no surface rows to measure').toBeGreaterThan(0);
       expect(await textPastItsCell(page, '.act-surface-table'), 'surface-table text leaves its box on /activity').toEqual([]);
+      expect(await textPastItsCell(page, '.act-clients-table'), 'clients-table text leaves its box on /activity').toEqual([]);
       const chartBox = await page.locator('#act-chart-svg').boundingBox();
       expect(chartBox && chartBox.width > 0 && chartBox.height > 0, 'the SVG chart has no box').toBe(true);
       await expect(page.locator('#act-bar-readout')).toBeVisible();
@@ -311,12 +312,17 @@ for (const appearance of APPEARANCES) {
       const link = document.querySelector('.act-flow-link');
       const spark = document.querySelector('.act-spark-line');
       const surf = document.querySelector('.act-surf-btn');
+      const detailTd = document.querySelector('.act-detail-row > td');
+      const detailCopy = document.querySelector('.act-detail-copy');
       return {
         barFill: bar ? getComputedStyle(bar).fill : null,
         linkFill: link ? getComputedStyle(link).fill : null,
         sparkFill: spark ? getComputedStyle(spark).fill : null,
         surfBg: surf ? getComputedStyle(surf).backgroundColor : null,
         surfBorder: surf ? getComputedStyle(surf).borderTopWidth : null,
+        detailTdBg: detailTd ? getComputedStyle(detailTd).backgroundColor : null,
+        detailBorderLeft: detailCopy ? getComputedStyle(detailCopy).borderLeftWidth : null,
+        detailPaddingLeft: detailCopy ? getComputedStyle(detailCopy).paddingLeft : null,
       };
     });
     expect(styles.barFill).not.toBe('rgb(0, 0, 0)');
@@ -324,6 +330,9 @@ for (const appearance of APPEARANCES) {
     expect(styles.sparkFill).toBe('none');
     expect(styles.surfBg).toBe('rgba(0, 0, 0, 0)');
     expect(styles.surfBorder).toBe('0px');
+    expect(styles.detailTdBg).toBe('rgba(0, 0, 0, 0)');
+    expect(styles.detailBorderLeft).toBe('3px');
+    expect(styles.detailPaddingLeft).toBe('14px');
   });
 
   for (const path of ['/', '/scorecard', '/activity', '/steward']) {

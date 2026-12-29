@@ -17,8 +17,13 @@ interface Props {
 
 const { view, emptyStateCopy } = Astro.props;
 const defaultWin: WindowKey = '7d';
+const TOP_CLIENTS_LIMIT = 8;
 const initial = view && view.counted ? view.windows[defaultWin].external : null;
 const initialSteward = view && view.counted ? view.windows[defaultWin].stewardDelta : 0;
+
+function isVerified(ver: string): boolean {
+  return ver === 'signed' || ver === 'IP-verified';
+}
 
 function safeDataJson(data: ActivityView): string {
   return JSON.stringify(data).replace(/</g, '\\u003c');
@@ -346,6 +351,138 @@ const initialHour = initial && initial.recentHours.length > 0 ? initial.recentHo
         </div>
       </section>
 
+      <section class="act-band" aria-labelledby="act-h-callers">
+        <SectionHeading id="act-h-callers" title="Who is calling" section="agents">
+          <span class="act-sec-meta">Top clients and signature checks</span>
+        </SectionHeading>
+
+        <div class="act-panel">
+          <div class="act-panel-head">
+            <h3 class="act-h3">Top clients</h3>
+            <span class="act-meta" id="act-clients-count">
+              {initial.clients.length > 0
+                ? `Showing ${Math.min(TOP_CLIENTS_LIMIT, initial.clients.length)} of ${initial.clients.length} in ${defaultWin}`
+                : `0 in ${defaultWin}`}
+            </span>
+          </div>
+          <div id="act-top-clients-wrap" hidden={initial.clients.length === 0}>
+            <DataTable class="act-clients-table" fitsWidth>
+              <thead>
+                <tr>
+                  <th scope="col">Client</th>
+                  <th scope="col">Verification</th>
+                  <th scope="col" class="c-num">Requests</th>
+                  <th scope="col" class="c-num act-hide-phone">Share</th>
+                </tr>
+              </thead>
+              <tbody id="act-top-clients-tbody">
+                {initial.clients.slice(0, TOP_CLIENTS_LIMIT).map((c) => (
+                  <tr>
+                    <td class="cell-lead"><strong>{c.name}</strong></td>
+                    <td class={`act-mono${isVerified(c.ver) ? ' act-ver--verified' : ''}`}>{c.ver}</td>
+                    <td class="c-num act-mono"><strong>{c.count}</strong></td>
+                    <td class="c-num act-mono act-hide-phone">{`${c.sharePct}%`}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </DataTable>
+          </div>
+          <div id="act-top-clients-empty" hidden={initial.clients.length > 0}>
+            <EmptyState message="No client requests in this window." />
+          </div>
+        </div>
+
+        <div id="act-disc-clients-wrap" class="act-table-disc" hidden={initial.clients.length <= TOP_CLIENTS_LIMIT}>
+          <Disclosure id="act-disc-clients" summary={`All clients in ${defaultWin} (${initial.clients.length})`} section="agents">
+            <div class="act-panel act-panel--table">
+              <DataTable class="act-clients-table act-clients-all-table" fitsWidth>
+                <thead>
+                  <tr>
+                    <th scope="col">Client</th>
+                    <th scope="col">Verification</th>
+                    <th scope="col" class="c-num">Requests</th>
+                    <th scope="col" class="c-num act-hide-phone">Share</th>
+                  </tr>
+                </thead>
+                <tbody id="act-clients-tbody">
+                  {initial.clients.map((c) => (
+                    <tr>
+                      <td class="cell-lead"><strong>{c.name}</strong></td>
+                      <td class={`act-mono${isVerified(c.ver) ? ' act-ver--verified' : ''}`}>{c.ver}</td>
+                      <td class="c-num act-mono"><strong>{c.count}</strong></td>
+                      <td class="c-num act-mono act-hide-phone">{`${c.sharePct}%`}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </DataTable>
+            </div>
+          </Disclosure>
+        </div>
+
+        <div class="act-signers-grid">
+          <div class="act-panel">
+            <h3 class="act-h3">Other verified signers</h3>
+            <p class="act-help">Signed bots not on the named client list above. Times mark the UTC hour bucket.</p>
+            <div id="act-signers-table-wrap" hidden={initial.signers.length === 0}>
+              <DataTable class="act-compact-table act-signers-table" scrollLabel="Other verified signers">
+                <thead>
+                  <tr>
+                    <th scope="col">Host</th>
+                    <th scope="col">Last verified (UTC)</th>
+                    <th scope="col" class="c-num">Requests</th>
+                  </tr>
+                </thead>
+                <tbody id="act-signers-tbody">
+                  {initial.signers.map((s) => (
+                    <tr>
+                      <td class="act-mono cell-lead"><strong>{s.host}</strong></td>
+                      <td class="act-mono">{s.lastIso}</td>
+                      <td class="c-num act-mono">{s.count}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </DataTable>
+            </div>
+            <div id="act-signers-empty" hidden={initial.signers.length > 0}>
+              <EmptyState message="No other verified signer in this window." />
+            </div>
+          </div>
+
+          <div class="act-panel act-panel--fail">
+            <div class="act-panel-head">
+              <h3 class="act-h3 act-h3--fail">Failed Signature-Agent headers</h3>
+              <span class="act-meta" id="act-fail-total">{`${initial.failedSigners.total} in ${defaultWin}`}</span>
+            </div>
+            <p class="act-help">Headers that failed key verification. Times mark the UTC hour bucket.</p>
+            <div id="act-failed-table-wrap" hidden={initial.failedSigners.rows.length === 0}>
+              <DataTable class="act-compact-table act-failed-table" scrollLabel="Failed Signature-Agent headers">
+                <thead>
+                  <tr>
+                    <th scope="col">Host</th>
+                    <th scope="col">Form</th>
+                    <th scope="col">Last seen (UTC)</th>
+                    <th scope="col" class="c-num">Count</th>
+                  </tr>
+                </thead>
+                <tbody id="act-failed-tbody">
+                  {initial.failedSigners.rows.map((f) => (
+                    <tr>
+                      <td class="act-mono cell-lead"><strong>{f.host}</strong></td>
+                      <td class="act-mono">{f.form}</td>
+                      <td class="act-mono">{f.lastIso}</td>
+                      <td class="c-num act-mono act-fail-count">{f.count}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </DataTable>
+            </div>
+            <div id="act-failed-empty" hidden={initial.failedSigners.rows.length > 0}>
+              <EmptyState message="No failed Signature-Agent header in this window." />
+            </div>
+          </div>
+        </div>
+      </section>
+
       <section class="act-band" aria-labelledby="act-h-flow">
         <SectionHeading id="act-h-flow" title="How traffic flows" section="agents">
           <span class="act-sec-meta">Caller to identity check to surface</span>
@@ -411,55 +548,6 @@ const initialHour = initial && initial.recentHours.length > 0 ? initial.recentHo
         </Disclosure>
       </section>
 
-      <section class="act-band" aria-labelledby="act-h-signers">
-        <SectionHeading id="act-h-signers" title="Signers and failed checks" section="agents" />
-
-        <div class="act-2col">
-          <div class="act-panel">
-            <h3 class="act-h3">Verified unnamed signers</h3>
-            <div id="act-signers-list">
-              {initial.signers.length === 0 ? (
-                <EmptyState message="No unnamed signer verified in this window." />
-              ) : (
-                initial.signers.map((s) => (
-                  <div class="act-row-item">
-                    <div class="act-row-split">
-                      <span class="act-row-title act-mono"><strong>{s.host}</strong></span>
-                      <span class="act-row-sub act-mono">{`${s.lastIso} · ${s.count}`}</span>
-                    </div>
-                  </div>
-                ))
-              )}
-            </div>
-          </div>
-
-          <div class="act-panel act-panel--fail">
-            <div class="act-panel-head">
-              <h3 class="act-h3 act-h3--fail">Failed Signature-Agent headers</h3>
-              <span class="act-meta" id="act-fail-total">{`${initial.failedSigners.total} in ${defaultWin}`}</span>
-            </div>
-            <div id="act-failed-list">
-              {initial.failedSigners.rows.length === 0 ? (
-                <EmptyState message="No failed Signature-Agent header in this window." />
-              ) : (
-                initial.failedSigners.rows.map((f) => (
-                  <div class="act-row-item">
-                    <div class="act-row-split">
-                      <span class="act-row-title act-mono"><strong>{f.host}</strong></span>
-                      <span class="act-fail-count act-mono">{f.count}</span>
-                    </div>
-                    <div class="act-row-split act-row-sub act-mono">
-                      <span>{`form: ${f.form}`}</span>
-                      <span>{f.lastIso}</span>
-                    </div>
-                  </div>
-                ))
-              )}
-            </div>
-          </div>
-        </div>
-      </section>
-
       <section class="act-band" aria-labelledby="act-h-protocols">
         <SectionHeading id="act-h-protocols" title="Protocol endpoints" section="agents" />
 
@@ -470,14 +558,24 @@ const initialHour = initial && initial.recentHours.length > 0 ? initial.recentHo
               {initial.mcp.methods.map((m) => (
                 <div class="act-proto-row">
                   <span>{m.method}</span>
-                  <span class="act-proto-val"><strong>{m.count}</strong>{` · ${m.total30} / 30d`}</span>
+                  <span class="act-proto-val"><strong>{m.count}</strong></span>
                 </div>
               ))}
             </div>
-            <div class="act-proto-foot" id="act-mcp-clients">
-              {initial.mcp.clients.length > 0
-                ? `Clients: ${initial.mcp.clients.map((c) => `${c.name} (${c.protocolVersion})`).join(', ')}`
-                : 'No MCP client identified in this window.'}
+            <div class="act-proto-sub">
+              <h4 class="act-h4">Identified clients</h4>
+              <div id="act-mcp-clients" class="act-proto-list">
+                {initial.mcp.clients.length === 0 ? (
+                  <EmptyState message="No MCP client identified in this window." />
+                ) : (
+                  initial.mcp.clients.map((c) => (
+                    <div class="act-proto-row">
+                      <span>{c.name} <span class="act-row-sub">{`(${c.protocolVersion})`}</span></span>
+                      <span class="act-proto-val"><strong>{c.count}</strong></span>
+                    </div>
+                  ))
+                )}
+              </div>
             </div>
           </div>
 
@@ -487,18 +585,18 @@ const initialHour = initial && initial.recentHours.length > 0 ? initial.recentHo
               {initial.a2a.skills.map((sk) => (
                 <div class="act-proto-row">
                   <span>{sk.value}</span>
-                  <span class="act-proto-val"><strong>{sk.count}</strong>{` · ${sk.total30} / 30d`}</span>
+                  <span class="act-proto-val"><strong>{sk.count}</strong></span>
                 </div>
               ))}
             </div>
             <div class="act-tier-grid" id="act-a2a-tiers">
               <div class="act-tier-cell">
                 <div class="act-tier-num">{initial.a2a.tiers.fast}</div>
-                <div class="act-tier-lbl">fast tier</div>
+                <div class="act-tier-lbl">fast audit</div>
               </div>
               <div class="act-tier-cell">
                 <div class="act-tier-num">{initial.a2a.tiers.deep}</div>
-                <div class="act-tier-lbl">deep (Temporal)</div>
+                <div class="act-tier-lbl">deep audit</div>
               </div>
               <div class="act-tier-cell">
                 <div class="act-tier-num">{initial.a2a.tiers.none}</div>
@@ -513,33 +611,6 @@ const initialHour = initial && initial.recentHours.length > 0 ? initial.recentHo
       </section>
 
       <section class="act-band" aria-label="Detailed records">
-        <div class="act-disclosure-row">
-          <Disclosure id="act-disc-clients" summary={`All clients (${initial.clients.length})`} section="agents">
-            <div class="act-panel act-panel--table">
-              <DataTable class="act-client-table" scrollLabel="All clients">
-                <thead>
-                  <tr>
-                    <th scope="col">Client</th>
-                    <th scope="col">Verification</th>
-                    <th scope="col" class="c-num">7 days</th>
-                    <th scope="col" class="c-num act-hide-phone">30 days</th>
-                  </tr>
-                </thead>
-                <tbody id="act-clients-tbody">
-                  {initial.clients.map((c) => (
-                    <tr>
-                      <td><strong>{c.name}</strong></td>
-                      <td class="act-mono">{c.ver}</td>
-                      <td class="c-num act-mono">{c.d7}</td>
-                      <td class="c-num act-mono act-hide-phone">{c.d30}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </DataTable>
-            </div>
-          </Disclosure>
-        </div>
-
         <div class="act-disclosure-row act-disclosure-row--last">
           <Disclosure id="act-disc-hours" summary={`Recent hours (${initial.recentHours.length} UTC buckets)`} section="agents">
             <div class="act-log-toolbar">
@@ -649,6 +720,12 @@ const initialHour = initial && initial.recentHours.length > 0 ? initial.recentHo
     tableRows: { caller: string; check: string; dest: string; count: number }[];
   }
 
+  const TOP_CLIENTS_LIMIT = 8;
+
+  function isVerified(ver: string): boolean {
+    return ver === 'signed' || ver === 'IP-verified';
+  }
+
   interface Variant {
     headline: {
       requests: number;
@@ -665,9 +742,9 @@ const initialHour = initial && initial.recentHours.length > 0 ? initial.recentHo
     flow: FlowData;
     signers: { host: string; lastIso: string; count: number }[];
     failedSigners: { total: number; rows: { host: string; form: string; lastIso: string; count: number }[] };
-    mcp: { methods: { method: string; count: number; total30: number }[]; clients: { name: string; protocolVersion: string; count: number }[] };
-    a2a: { skills: { value: string; count: number; total30: number }[]; methods: { value: string; count: number }[]; tiers: { fast: number; deep: number; none: number } };
-    clients: { name: string; ver: string; d7: number; d30: number }[];
+    mcp: { methods: { method: string; count: number }[]; clients: { name: string; protocolVersion: string; count: number }[] };
+    a2a: { skills: { value: string; count: number }[]; methods: { value: string; count: number }[]; tiers: { fast: number; deep: number; none: number } };
+    clients: { name: string; ver: string; count: number; sharePct: number }[];
     recentHours: { iso: string; total: number; rows: { client: string; ver: string; event: string; path: string; count: number }[] }[];
   }
 
@@ -1043,47 +1120,83 @@ const initialHour = initial && initial.recentHours.length > 0 ? initial.recentHo
       }
     }
 
+    function buildClientRow(c: Variant['clients'][number]): HTMLTableRowElement {
+      const tr = htmlEl('tr');
+      const tdName = htmlEl('td', 'cell-lead');
+      tdName.append(htmlEl('strong', undefined, c.name));
+      const tdVer = htmlEl('td', `act-mono${isVerified(c.ver) ? ' act-ver--verified' : ''}`, c.ver);
+      const tdCount = htmlEl('td', 'c-num act-mono');
+      tdCount.append(htmlEl('strong', undefined, String(c.count)));
+      const tdShare = htmlEl('td', 'c-num act-mono act-hide-phone', `${c.sharePct}%`);
+      tr.append(tdName, tdVer, tdCount, tdShare);
+      return tr;
+    }
+
     function updateSignersAndProtocols(v: Variant) {
-      const signersEl = document.getElementById('act-signers-list');
-      if (signersEl) {
-        if (v.signers.length === 0) {
-          signersEl.replaceChildren(htmlEl('p', 'empty-state', 'No unnamed signer verified in this window.'));
-        } else {
-          signersEl.replaceChildren(
-            ...v.signers.map((s) => {
-              const row = htmlEl('div', 'act-row-item');
-              const split = htmlEl('div', 'act-row-split');
-              const left = htmlEl('span', 'act-row-title act-mono');
-              left.append(htmlEl('strong', undefined, s.host));
-              split.append(left, htmlEl('span', 'act-row-sub act-mono', `${s.lastIso} · ${s.count}`));
-              row.append(split);
-              return row;
-            })
-          );
-        }
+      const clientsCount = document.getElementById('act-clients-count');
+      if (clientsCount) {
+        clientsCount.textContent =
+          v.clients.length > 0
+            ? `Showing ${Math.min(TOP_CLIENTS_LIMIT, v.clients.length)} of ${v.clients.length} in ${state.win}`
+            : `0 in ${state.win}`;
+      }
+      const topWrap = document.getElementById('act-top-clients-wrap');
+      const topEmpty = document.getElementById('act-top-clients-empty');
+      if (topWrap) topWrap.hidden = v.clients.length === 0;
+      if (topEmpty) topEmpty.hidden = v.clients.length > 0;
+      const topTbody = document.getElementById('act-top-clients-tbody');
+      if (topTbody) {
+        topTbody.replaceChildren(...v.clients.slice(0, TOP_CLIENTS_LIMIT).map(buildClientRow));
+      }
+
+      const discWrap = document.getElementById('act-disc-clients-wrap');
+      if (discWrap) discWrap.hidden = v.clients.length <= TOP_CLIENTS_LIMIT;
+      const clientSum = root!.querySelector('#act-disc-clients .disclosure-summary');
+      if (clientSum) clientSum.textContent = `All clients in ${state.win} (${v.clients.length})`;
+      const clientsTbody = document.getElementById('act-clients-tbody');
+      if (clientsTbody) {
+        clientsTbody.replaceChildren(...v.clients.map(buildClientRow));
+      }
+
+      const signersWrap = document.getElementById('act-signers-table-wrap');
+      const signersEmpty = document.getElementById('act-signers-empty');
+      if (signersWrap) signersWrap.hidden = v.signers.length === 0;
+      if (signersEmpty) signersEmpty.hidden = v.signers.length > 0;
+      const signersTbody = document.getElementById('act-signers-tbody');
+      if (signersTbody) {
+        signersTbody.replaceChildren(
+          ...v.signers.map((s) => {
+            const tr = htmlEl('tr');
+            const tdHost = htmlEl('td', 'act-mono cell-lead');
+            tdHost.append(htmlEl('strong', undefined, s.host));
+            tr.append(tdHost, htmlEl('td', 'act-mono', s.lastIso), htmlEl('td', 'c-num act-mono', String(s.count)));
+            return tr;
+          })
+        );
       }
 
       const failTotalEl = document.getElementById('act-fail-total');
       if (failTotalEl) failTotalEl.textContent = `${v.failedSigners.total} in ${state.win}`;
-      const failedEl = document.getElementById('act-failed-list');
-      if (failedEl) {
-        if (v.failedSigners.rows.length === 0) {
-          failedEl.replaceChildren(htmlEl('p', 'empty-state', 'No failed Signature-Agent header in this window.'));
-        } else {
-          failedEl.replaceChildren(
-            ...v.failedSigners.rows.map((f) => {
-              const row = htmlEl('div', 'act-row-item');
-              const top = htmlEl('div', 'act-row-split');
-              const host = htmlEl('span', 'act-row-title act-mono');
-              host.append(htmlEl('strong', undefined, f.host));
-              top.append(host, htmlEl('span', 'act-fail-count act-mono', String(f.count)));
-              const sub = htmlEl('div', 'act-row-split act-row-sub act-mono');
-              sub.append(htmlEl('span', undefined, `form: ${f.form}`), htmlEl('span', undefined, f.lastIso));
-              row.append(top, sub);
-              return row;
-            })
-          );
-        }
+      const failedWrap = document.getElementById('act-failed-table-wrap');
+      const failedEmpty = document.getElementById('act-failed-empty');
+      if (failedWrap) failedWrap.hidden = v.failedSigners.rows.length === 0;
+      if (failedEmpty) failedEmpty.hidden = v.failedSigners.rows.length > 0;
+      const failedTbody = document.getElementById('act-failed-tbody');
+      if (failedTbody) {
+        failedTbody.replaceChildren(
+          ...v.failedSigners.rows.map((f) => {
+            const tr = htmlEl('tr');
+            const tdHost = htmlEl('td', 'act-mono cell-lead');
+            tdHost.append(htmlEl('strong', undefined, f.host));
+            tr.append(
+              tdHost,
+              htmlEl('td', 'act-mono', f.form),
+              htmlEl('td', 'act-mono', f.lastIso),
+              htmlEl('td', 'c-num act-mono act-fail-count', String(f.count))
+            );
+            return tr;
+          })
+        );
       }
 
       const mcpMethods = document.getElementById('act-mcp-methods');
@@ -1092,7 +1205,7 @@ const initialHour = initial && initial.recentHours.length > 0 ? initial.recentHo
           ...v.mcp.methods.map((m) => {
             const row = htmlEl('div', 'act-proto-row');
             const val = htmlEl('span', 'act-proto-val');
-            val.append(htmlEl('strong', undefined, String(m.count)), ` · ${m.total30} / 30d`);
+            val.append(htmlEl('strong', undefined, String(m.count)));
             row.append(htmlEl('span', undefined, m.method), val);
             return row;
           })
@@ -1101,10 +1214,21 @@ const initialHour = initial && initial.recentHours.length > 0 ? initial.recentHo
 
       const mcpClients = document.getElementById('act-mcp-clients');
       if (mcpClients) {
-        mcpClients.textContent =
-          v.mcp.clients.length > 0
-            ? `Clients: ${v.mcp.clients.map((c) => `${c.name} (${c.protocolVersion})`).join(', ')}`
-            : 'No MCP client identified in this window.';
+        if (v.mcp.clients.length === 0) {
+          mcpClients.replaceChildren(htmlEl('p', 'empty-state', 'No MCP client identified in this window.'));
+        } else {
+          mcpClients.replaceChildren(
+            ...v.mcp.clients.map((c) => {
+              const row = htmlEl('div', 'act-proto-row');
+              const left = htmlEl('span');
+              left.append(c.name, ' ', htmlEl('span', 'act-row-sub', `(${c.protocolVersion})`));
+              const val = htmlEl('span', 'act-proto-val');
+              val.append(htmlEl('strong', undefined, String(c.count)));
+              row.append(left, val);
+              return row;
+            })
+          );
+        }
       }
 
       const a2aSkills = document.getElementById('act-a2a-skills');
@@ -1113,7 +1237,7 @@ const initialHour = initial && initial.recentHours.length > 0 ? initial.recentHo
           ...v.a2a.skills.map((sk) => {
             const row = htmlEl('div', 'act-proto-row');
             const val = htmlEl('span', 'act-proto-val');
-            val.append(htmlEl('strong', undefined, String(sk.count)), ` · ${sk.total30} / 30d`);
+            val.append(htmlEl('strong', undefined, String(sk.count)));
             row.append(htmlEl('span', undefined, sk.value), val);
             return row;
           })
@@ -1128,28 +1252,14 @@ const initialHour = initial && initial.recentHours.length > 0 ? initial.recentHo
           return cell;
         };
         tiersEl.replaceChildren(
-          makeTier(v.a2a.tiers.fast, 'fast tier'),
-          makeTier(v.a2a.tiers.deep, 'deep (Temporal)'),
+          makeTier(v.a2a.tiers.fast, 'fast audit'),
+          makeTier(v.a2a.tiers.deep, 'deep audit'),
           makeTier(v.a2a.tiers.none, 'other / none')
         );
       }
     }
 
     function updateDisclosures(v: Variant) {
-      const clientSum = root!.querySelector('#act-disc-clients .disclosure-summary');
-      if (clientSum) clientSum.textContent = `All clients (${v.clients.length})`;
-      const clientsTbody = document.getElementById('act-clients-tbody');
-      if (clientsTbody) {
-        clientsTbody.replaceChildren(
-          ...v.clients.map((c) => {
-            const tr = htmlEl('tr');
-            const tdName = htmlEl('td');
-            tdName.append(htmlEl('strong', undefined, c.name));
-            tr.append(tdName, htmlEl('td', 'act-mono', c.ver), htmlEl('td', 'c-num act-mono', String(c.d7)), htmlEl('td', 'c-num act-mono act-hide-phone', String(c.d30)));
-            return tr;
-          })
-        );
-      }
 
       const q = state.logQuery.trim().toLowerCase();
       const filtered = v.recentHours
@@ -1471,6 +1581,7 @@ const initialHour = initial && initial.recentHours.length > 0 ? initial.recentHo
     .act-swatch--unk { background: var(--track); border: 1px solid var(--rule); }
 
     .act-panel {
+      min-width: 0;
       background: var(--surface);
       border: 1px solid var(--rule);
       border-radius: var(--radius);
@@ -1564,13 +1675,55 @@ const initialHour = initial && initial.recentHours.length > 0 ? initial.recentHo
       font-family: var(--font-mono-plex);
     }
 
-    .act-surface-table .c-num,
+    .act-panel .data-table .c-num,
     .act-chart-table .c-num,
-    .act-flow-table .c-num,
-    .act-client-table .c-num {
+    .act-flow-table .c-num {
       text-align: right;
       white-space: nowrap;
       font-variant-numeric: tabular-nums;
+    }
+
+    .act-panel .data-table.act-compact-table th {
+      font-size: 15px;
+      padding: 0 0 8px;
+    }
+
+    .act-panel .data-table.act-compact-table td {
+      font-size: 15px;
+      padding: 9px 0;
+    }
+
+    .act-panel .data-table.act-compact-table th + th,
+    .act-panel .data-table.act-compact-table td + td {
+      padding-left: 14px;
+    }
+
+    .act-panel .data-table td.act-ver--verified {
+      color: var(--status-pass);
+    }
+
+    .act-panel .data-table td.act-fail-count {
+      color: var(--ds-chart-fail);
+      font-weight: 700;
+    }
+
+    .act-clients-table td:first-child {
+      overflow-wrap: anywhere;
+    }
+
+    .act-help {
+      margin: 0 0 12px;
+      font-size: 15px;
+      color: var(--ink-6);
+      line-height: 1.45;
+    }
+
+    .act-signers-grid {
+      display: grid;
+      grid-template-columns: minmax(0, .9fr) minmax(0, 1.15fr);
+      gap: 28px;
+      align-items: start;
+      margin-top: 24px;
     }
 
     .act-surf-btn {
@@ -1628,12 +1781,9 @@ const initialHour = initial && initial.recentHours.length > 0 ? initial.recentHo
     .act-trust-ver { fill: var(--status-pass); }
     .act-trust-clm { fill: var(--ink-6); }
 
-    .act-detail-row > td {
-      background: var(--bg);
-      padding: 12px;
-    }
-
     .act-detail-copy {
+      border-left: 3px solid var(--agents);
+      padding: 2px 0 2px 14px;
       font-family: var(--font-mono-plex);
       font-size: 15px;
       color: var(--ink-2);
@@ -1823,6 +1973,20 @@ const initialHour = initial && initial.recentHours.length > 0 ? initial.recentHo
       color: var(--ink-6);
     }
 
+    .act-proto-sub {
+      margin-top: 16px;
+      padding-top: 14px;
+      border-top: 1px solid var(--rule-2);
+    }
+
+    .act-h4 {
+      margin: 0 0 8px;
+      font-family: var(--font-mono-plex);
+      font-size: 15px;
+      font-weight: 600;
+      color: var(--ink-6);
+    }
+
     .act-proto-foot {
       margin-top: 14px;
       padding-top: 12px;
@@ -1979,6 +2143,13 @@ const initialHour = initial && initial.recentHours.length > 0 ? initial.recentHo
       border-top: 1px solid var(--rule-2);
     }
 
+    @media (max-width: 900px) {
+      .act-signers-grid {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 18px;
+      }
+    }
+
     @media (max-width: 720px) {
       .act-controls {
         margin-top: 16px;
@@ -2045,8 +2216,17 @@ const initialHour = initial && initial.recentHours.length > 0 ? initial.recentHo
       }
 
       .act-surface-table th + th,
-      .act-surface-table td + td {
-        padding-left: 8px;
+      .act-surface-table td + td,
+      .act-panel .data-table.act-clients-table th + th,
+      .act-panel .data-table.act-clients-table td + td,
+      .act-panel .data-table.act-compact-table th + th,
+      .act-panel .data-table.act-compact-table td + td {
+        padding-left: 10px;
+      }
+
+      .act-panel .data-table.act-clients-table th,
+      .act-panel .data-table.act-clients-table td {
+        font-size: 15px;
       }
 
       .act-surf-btn {
@@ -2068,7 +2248,9 @@ const initialHour = initial && initial.recentHours.length > 0 ? initial.recentHo
       }
 
       .act-surface-table th + th,
-      .act-surface-table td + td {
+      .act-surface-table td + td,
+      .act-panel .data-table.act-clients-table th + th,
+      .act-panel .data-table.act-clients-table td + td {
         padding-left: 6px;
       }
     }

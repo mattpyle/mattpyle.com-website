@@ -214,9 +214,10 @@ test('buildActivityView builds 24h, 7d, and 30d buckets and separates self-audit
     { hour: NOW_HOUR - 2, kind: 'tier', value: 'fast', count: 2 },
     { hour: NOW_HOUR - 2, kind: 'tier', value: 'fast', count: 1, self: /** @type {true} */ (true) },
   ];
+  const signers = [{ hour: NOW_HOUR - 1, host: 'signer.example', count: 3 }];
   const unverified = [{ hour: NOW_HOUR - 3, host: 'other-host', form: 'string', count: 2 }];
 
-  const view = buildActivityView(traffic, NOW, { mcp, a2a, unverified });
+  const view = buildActivityView(traffic, NOW, { signers, mcp, a2a, unverified });
   assert.equal(view.counted, true);
   assert.equal(view.windows['24h'].external.buckets.length, 24);
   assert.equal(view.windows['7d'].external.buckets.length, 7);
@@ -226,13 +227,29 @@ test('buildActivityView builds 24h, 7d, and 30d buckets and separates self-audit
   assert.equal(view.windows['7d'].external.headline.requests, 10);
   assert.equal(view.windows['7d'].all.headline.requests, 16);
 
-  assert.equal(view.windows['7d'].external.mcp.methods.find((m) => m.method === 'tools/call').count, 2);
+  const toolsCall7d = view.windows['7d'].external.mcp.methods.find((m) => m.method === 'tools/call');
+  assert.equal(toolsCall7d.count, 2);
+  assert.equal('total30' in toolsCall7d, false);
   assert.equal(view.windows['7d'].all.mcp.methods.find((m) => m.method === 'tools/call').count, 3);
   assert.equal(view.windows['7d'].external.a2a.tiers.fast, 2);
   assert.equal(view.windows['7d'].all.a2a.tiers.fast, 3);
+  assert.ok(view.windows['7d'].external.a2a.skills.every((s) => !('total30' in s)));
 
   const failed7d = view.windows['7d'].external.failedSigners;
   assert.equal(failed7d.total, 2);
+  assert.match(failed7d.rows[0].lastIso, /^\d{4}-\d{2}-\d{2} \d{2}:00$/);
+  assert.match(view.windows['7d'].external.signers[0].lastIso, /^\d{4}-\d{2}-\d{2} \d{2}:00$/);
+
+  const curl24 = view.windows['24h'].external.clients.find((c) => c.name === 'curl' && c.ver === 'claimed');
+  const curl7d = view.windows['7d'].external.clients.find((c) => c.name === 'curl' && c.ver === 'claimed');
+  const curl30d = view.windows['30d'].external.clients.find((c) => c.name === 'curl' && c.ver === 'claimed');
+  assert.equal(curl24.count, 7);
+  assert.equal(curl7d.count, 7);
+  assert.equal(curl30d.count, 12);
+  assert.equal(curl7d.sharePct, 70);
+  assert.equal(curl30d.sharePct, Math.round((12 / 19) * 100));
+  assert.equal('d7' in curl7d, false);
+  assert.equal('d30' in curl7d, false);
 
   const llms7d = view.windows['7d'].external.surfaces.find((s) => s.id === 'llms');
   assert.equal(llms7d.compareLabel, 'prior 7d');

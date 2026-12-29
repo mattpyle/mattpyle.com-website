@@ -65,6 +65,11 @@ function plainHost(host) {
   return host;
 }
 
+/** @param {Date} date */
+function utcHourStamp(date) {
+  return utcStamp(date).replace(/ UTC$/, '');
+}
+
 /** @param {{ event: string, path: string }} row */
 function seriesKeyFor(row) {
   if (row.event === 'markdown') return 'md';
@@ -384,7 +389,7 @@ function buildVariant(rows, win, nowHour, includeSteward, signers, unverified, m
   const signerRows = [...signerMap.values()]
     .sort((a, b) => b.count - a.count || b.lastHour - a.lastHour || a.host.localeCompare(b.host))
     .slice(0, 10)
-    .map((s) => ({ host: plainHost(s.host), lastIso: utcStamp(hourStart(s.lastHour)), count: s.count }));
+    .map((s) => ({ host: plainHost(s.host), lastIso: utcHourStamp(hourStart(s.lastHour)), count: s.count }));
 
   /** @type {Map<string, { host: string, form: string, count: number, lastHour: number }>} */
   const unvMap = new Map();
@@ -403,17 +408,14 @@ function buildVariant(rows, win, nowHour, includeSteward, signers, unverified, m
   const failedRows = [...unvMap.values()]
     .sort((a, b) => b.count - a.count || b.lastHour - a.lastHour || a.host.localeCompare(b.host))
     .slice(0, 10)
-    .map((u) => ({ host: plainHost(u.host), form: u.form, lastIso: utcStamp(hourStart(u.lastHour)), count: u.count }));
+    .map((u) => ({ host: plainHost(u.host), form: u.form, lastIso: utcHourStamp(hourStart(u.lastHour)), count: u.count }));
 
-  const monthRange = windowBounds('30d', nowHour);
   const mcpFiltered = mcp.filter((m) => includeSteward || !m.self);
   const mcpMethodWin = new Map();
-  const mcpMethod30 = new Map();
   const mcpClientMap = new Map();
   for (const m of mcpFiltered) {
-    if (m.kind === 'method' && m.method) {
-      if (inRange(m.hour, monthRange)) mcpMethod30.set(m.method, (mcpMethod30.get(m.method) ?? 0) + m.count);
-      if (inRange(m.hour, bounds)) mcpMethodWin.set(m.method, (mcpMethodWin.get(m.method) ?? 0) + m.count);
+    if (m.kind === 'method' && m.method && inRange(m.hour, bounds)) {
+      mcpMethodWin.set(m.method, (mcpMethodWin.get(m.method) ?? 0) + m.count);
     }
     if (m.kind === 'client' && inRange(m.hour, bounds)) {
       const ck = `${m.name}\u0000${m.protocolVersion}`;
@@ -423,7 +425,6 @@ function buildVariant(rows, win, nowHour, includeSteward, signers, unverified, m
   const mcpMethods = [...MCP_METHODS, OTHER_MCP_METHOD].map((method) => ({
     method,
     count: mcpMethodWin.get(method) ?? 0,
-    total30: mcpMethod30.get(method) ?? 0,
   }));
   const mcpClients = [...mcpClientMap.entries()]
     .map(([ck, count]) => {
@@ -435,13 +436,11 @@ function buildVariant(rows, win, nowHour, includeSteward, signers, unverified, m
 
   const a2aFiltered = a2a.filter((a) => includeSteward || !a.self);
   const a2aSkillWin = new Map();
-  const a2aSkill30 = new Map();
   const a2aMethodWin = new Map();
   const a2aTiers = { fast: 0, deep: 0, none: 0 };
   for (const a of a2aFiltered) {
-    if (a.kind === 'skill') {
-      if (inRange(a.hour, monthRange)) a2aSkill30.set(a.value, (a2aSkill30.get(a.value) ?? 0) + a.count);
-      if (inRange(a.hour, bounds)) a2aSkillWin.set(a.value, (a2aSkillWin.get(a.value) ?? 0) + a.count);
+    if (a.kind === 'skill' && inRange(a.hour, bounds)) {
+      a2aSkillWin.set(a.value, (a2aSkillWin.get(a.value) ?? 0) + a.count);
     }
     if (a.kind === 'method' && inRange(a.hour, bounds)) {
       a2aMethodWin.set(a.value, (a2aMethodWin.get(a.value) ?? 0) + a.count);
@@ -455,32 +454,29 @@ function buildVariant(rows, win, nowHour, includeSteward, signers, unverified, m
   const a2aSkills = A2A_SKILLS_COUNTED.map((value) => ({
     value,
     count: a2aSkillWin.get(value) ?? 0,
-    total30: a2aSkill30.get(value) ?? 0,
   }));
   const a2aMethods = A2A_METHOD_VALUES.map((value) => ({
     value,
     count: a2aMethodWin.get(value) ?? 0,
   })).filter((m) => m.count > 0);
 
-  const weekBounds = windowBounds('7d', nowHour);
-  /** @type {Map<string, { name: string, ver: string, d7: number, d30: number }>} */
+  /** @type {Map<string, { name: string, ver: string, count: number }>} */
   const clientMap = new Map();
-  for (const r of filteredRows) {
-    const h = /** @type {number} */ (r.hour);
-    const inW = inRange(h, weekBounds);
-    const inM = inRange(h, monthRange);
-    if (!inW && !inM) continue;
+  for (const r of winRows) {
     const ver = verificationLabel(r.verification) || 'unverified';
     const key = `${r.family}\u0000${ver}`;
     const found = clientMap.get(key);
-    if (found) {
-      if (inW) found.d7 += r.count;
-      if (inM) found.d30 += r.count;
-    } else {
-      clientMap.set(key, { name: r.family, ver, d7: inW ? r.count : 0, d30: inM ? r.count : 0 });
-    }
+    if (found) found.count += r.count;
+    else clientMap.set(key, { name: r.family, ver, count: r.count });
   }
-  const clients = [...clientMap.values()].sort((a, b) => b.d7 - a.d7 || b.d30 - a.d30 || a.name.localeCompare(b.name));
+  const clients = [...clientMap.values()]
+    .map((c) => ({
+      name: c.name,
+      ver: c.ver,
+      count: c.count,
+      sharePct: requests > 0 ? Math.round((c.count / requests) * 100) : 0,
+    }))
+    .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name) || a.ver.localeCompare(b.ver));
 
   const dayBounds = windowBounds('24h', nowHour);
   /** @type {Map<number, { hour: number, iso: string, total: number, rows: Array<{ client: string, ver: string, event: string, path: string, count: number }> }>} */

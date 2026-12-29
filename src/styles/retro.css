@@ -1589,6 +1589,8 @@ html[data-appearance='retro'] [data-module='scorecard-body'] .how-prose {
   html[data-appearance='retro'] .act-legend,
   html[data-appearance='retro'] .act-tier-lbl,
   html[data-appearance='retro'] .act-detail-copy,
+  html[data-appearance='retro'] .act-help,
+  html[data-appearance='retro'] .act-h4,
   html[data-appearance='retro'] .act-row-sub,
   html[data-appearance='retro'] .act-bucket-sub,
   html[data-appearance='retro'] .act-log-head-meta,
@@ -1676,8 +1678,16 @@ html[data-appearance='retro'] [data-module='scorecard-body'] .how-prose {
     stroke: var(--retro-ink-muted);
   }
 
-  html[data-appearance='retro'] .act-detail-row > td {
-    background: var(--retro-sidebar-bg);
+  html[data-appearance='retro'] .act-panel .data-table td.act-ver--verified {
+    color: var(--retro-status-pass);
+  }
+
+  html[data-appearance='retro'] .act-panel .data-table td.act-fail-count {
+    color: var(--retro-maroon);
+  }
+
+  html[data-appearance='retro'] .act-detail-copy {
+    border-left-color: var(--retro-maroon);
   }
 
   html[data-appearance='retro'] .act-bucket-btn[aria-pressed='true'] {
@@ -1702,6 +1712,7 @@ html[data-appearance='retro'] [data-module='scorecard-body'] .how-prose {
   html[data-appearance='retro'] .act-tier-grid,
   html[data-appearance='retro'] .act-bucket-btn,
   html[data-appearance='retro'] .act-log-head,
+  html[data-appearance='retro'] .act-proto-sub,
   html[data-appearance='retro'] .act-proto-foot,
   html[data-appearance='retro'] .act-readout-row,
   html[data-appearance='retro'] .act-disclosure-row {
