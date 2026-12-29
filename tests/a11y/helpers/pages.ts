@@ -172,7 +172,6 @@ export const PAGES: PageSpec[] = [
       '#act-btn-steward',
       '#act-bar-readout',
       '#act-bar-peak',
-      '#act-steward-note',
       '#act-chart-svg',
       '#act-flow-svg',
       '.act-chart-table tbody tr',

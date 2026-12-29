@@ -198,6 +198,11 @@ export function computeChartGeometry(buckets, hiddenSeries, selectedBarIdx) {
   };
 }
 
+/** @param {Array<{ client: string }>} rows */
+export function uniqueClientSummary(rows) {
+  return [...new Set(rows.map((r) => r.client))].join(', ');
+}
+
 /** @param {FlowInput} flow */
 export function layoutFlow(flow) {
   const colX = [10, 355, 700];

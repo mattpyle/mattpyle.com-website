@@ -22,6 +22,7 @@ import {
   requestsSub,
   sparkPoints,
   stewardBtnLabel,
+  uniqueClientSummary,
 } from '../../lib/activity-layout.mjs';
 
 type ActivityView = ReturnType<typeof buildActivityView>;
@@ -96,7 +97,6 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
             { id: 'act-kpi-rpc', value: initial.headline.rpcTotal.toLocaleString('en-GB'), label: 'MCP & A2A', sub: 'POST calls' },
           ]}
         />
-        <span class="sr-only" id="act-steward-note">{`Self-audits available in this window: ${initialSteward}.`}</span>
         <div class="sr-only" id="act-live-status" aria-live="polite" aria-atomic="true"></div>
       </section>
 
@@ -636,7 +636,7 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
                       <strong class="act-bucket-iso">{b.iso}</strong>
                       <strong class="act-bucket-total">{b.total}</strong>
                     </span>
-                    <span class="act-bucket-sub">{b.rows.map((r) => r.client).join(', ')}</span>
+                    <span class="act-bucket-sub">{uniqueClientSummary(b.rows)}</span>
                   </button>
                 ))}
               </div>
@@ -691,6 +691,7 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
     requestsSub,
     sparkPoints,
     stewardBtnLabel,
+    uniqueClientSummary,
     type Bucket,
     type SeriesKey,
   } from '../../lib/activity-layout.mjs';
@@ -1327,7 +1328,7 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
               btn.setAttribute('aria-pressed', selected?.iso === b.iso ? 'true' : 'false');
               const top = htmlEl('span', 'act-bucket-top');
               top.append(htmlEl('strong', 'act-bucket-iso', b.iso), htmlEl('strong', 'act-bucket-total', String(b.total)));
-              const sub = htmlEl('span', 'act-bucket-sub', b.rows.map((r) => r.client).join(', '));
+              const sub = htmlEl('span', 'act-bucket-sub', uniqueClientSummary(b.rows));
               btn.append(top, sub);
               return btn;
             })
@@ -1448,6 +1449,10 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
       if (target.closest('#act-flow-reset')) {
         state.flowFocus = null;
         updateFlow(current());
+        const flowTarget =
+          document.querySelector<SVGElement>('#act-flow-svg [data-fnode]') ??
+          document.querySelector<HTMLElement>('.act-flow-scroll');
+        flowTarget?.focus();
         return;
       }
 

@@ -417,6 +417,21 @@ for (const appearance of APPEARANCES) {
     expect(styles.detailText).not.toContain('No prior');
     expect(styles.detailText).not.toContain('Share change:');
 
+    expect(await page.locator('#act-steward-note').count(), 'stale #act-steward-note should be removed').toBe(0);
+    await page.locator('#act-flow-reset').click();
+    const focusAfterReset = await page.evaluate(() => Boolean(document.getElementById('act-flow-svg')?.contains(document.activeElement)));
+    expect(focusAfterReset, 'clicking #act-flow-reset must move focus into the flow diagram').toBe(true);
+
+    await page.locator('#act-btn-steward').click();
+    const repeatedHourClients = await page.locator('#act-hour-list .act-bucket-sub').evaluateAll((els) =>
+      els.flatMap((el) => {
+        const names = (el.textContent ?? '').split(',').map((s) => s.trim()).filter(Boolean);
+        return new Set(names).size < names.length ? [names.join(', ')] : [];
+      })
+    );
+    expect(repeatedHourClients, 'Recent hours must list each client name once per hour').toEqual([]);
+    await page.locator('#act-btn-steward').click();
+
     await page.locator('[data-win="30d"]').click();
     const collapsedCount = await page.locator('#act-top-clients-tbody tr').count();
     expect(collapsedCount).toBe(5);

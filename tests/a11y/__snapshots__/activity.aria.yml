@@ -26,7 +26,7 @@
     - button "7d" [pressed]
     - button "30d"
   - button "·"
-  - region "Headline counts": · Requests · · Verified · · Markdown · · MCP & A2A · ·
+  - region "Headline counts": · Requests · · Verified · · Markdown · · MCP & A2A ·
   - region "Activity over time":
     - heading "Activity over time" [level=2]
     - group "Chart series":
