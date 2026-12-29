@@ -49,7 +49,7 @@ test('the JSON twin exposes external counts by default alongside selfAudits and 
   const body = await (await jsonTwin(/** @type {any} */ ({}))).json();
 
   assert.equal(body.selfAudits.excludedByDefault, true);
-  assert.equal(body.selfAudits.family, 'steward-audit');
+  assert.deepEqual(body.selfAudits.families, ['steward-audit', 'argus']);
   assert.ok(body.selfAudits.totals.last7Days > 0);
   assert.equal(
     body.totals.last7Days + body.selfAudits.totals.last7Days,
@@ -59,8 +59,11 @@ test('the JSON twin exposes external counts by default alongside selfAudits and 
     body.totals.last30Days + body.selfAudits.totals.last30Days,
     body.includingSelfAudits.totals.last30Days,
   );
-  assert.equal(body.clients.rows.some((row) => row.client === 'steward-audit'), false);
-  assert.equal(body.includingSelfAudits.clients.rows.some((row) => row.client === 'steward-audit'), true);
+  for (const family of ['steward-audit', 'argus']) {
+    assert.ok(body.counts.includes(`(${family})`), family);
+    assert.equal(body.clients.rows.some((row) => row.client === family), false, family);
+    assert.equal(body.includingSelfAudits.clients.rows.some((row) => row.client === family), true, family);
+  }
 
   const extTools = body.mcp.methods.rows.find((row) => row.method === 'tools/call');
   const allTools = body.includingSelfAudits.mcp.methods.rows.find((row) => row.method === 'tools/call');
@@ -79,5 +82,8 @@ test('the markdown twin splits external, self-audit, and combined headline total
   const byClientStart = text.indexOf('## By client');
   const byClientEnd = text.indexOf('## Markdown negotiation');
   assert.ok(byClientStart !== -1 && byClientEnd > byClientStart);
-  assert.equal(text.slice(byClientStart, byClientEnd).includes('steward-audit'), false);
+  assert.doesNotMatch(text.slice(byClientStart, byClientEnd), /steward-audit|argus/);
+  const named = "this site's own nightly auditor (`steward-audit`) and this site's own inspector (`argus`)";
+  assert.ok(text.includes(`Default counts below exclude ${named}, matching`));
+  assert.ok(text.includes(`Requests from ${named}.`));
 });

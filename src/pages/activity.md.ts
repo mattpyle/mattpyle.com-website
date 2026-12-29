@@ -13,6 +13,7 @@ import {
   buildActivity,
   excludeSelfAuditCensus,
   excludeSelfAuditTraffic,
+  selfAuditAgents,
   utcStamp,
   verificationLabel,
 } from '../lib/activity-summary.mjs';
@@ -75,7 +76,7 @@ export const GET: APIRoute = async () => {
     ].join('\n'),
 
     '# Activity',
-    "Fetches of this site's agent surfaces, pages served as Markdown to clients that asked for them, and pages fetched by a bot this site can name by its user agent. Page views by a browser, and by any client this site cannot name, are not counted. Default counts below exclude this site's own nightly auditor (`steward-audit`), matching `/activity`. Headline counts show external, self-audit, and combined totals side by side.",
+    `Fetches of this site's agent surfaces, pages served as Markdown to clients that asked for them, and pages fetched by a bot this site can name by its user agent. Page views by a browser, and by any client this site cannot name, are not counted. Default counts below exclude ${selfAuditAgents('`')}, matching \`/activity\`. Headline counts show external, self-audit, and combined totals side by side.`,
     `Read from the store at ${utcStamp(renderedAt)}. Every count is a UTC hour bucket or a rolling window over hour buckets; there are no per-request records and no sub-hour timestamps. The same figures as JSON: ${SITE_ORIGIN}/activity.json`,
   ];
 
@@ -259,7 +260,7 @@ export const GET: APIRoute = async () => {
         [...activity.a2a.skills.rows, ...activity.a2a.tiers.rows].map(row => [row.value, row.kind, row.week, row.month])
       ),
       '## Self-audits',
-      "Requests from this site's own nightly auditor (`steward-audit`). These are excluded from the external tables above and included under `includingSelfAudits` in `/activity.json`.",
+      `Requests from ${selfAuditAgents('`')}. These are excluded from the external tables above and included under \`includingSelfAudits\` in \`/activity.json\`.`,
       table(
         ['Window', 'Self-audits'],
         [

@@ -7,7 +7,7 @@ import {
   NO_HOST,
   OTHER_MCP_METHOD,
   OTHER_SIGNER_HOST,
-  SELF_AUDIT_FAMILY,
+  isSelfAuditFamily,
 } from './agent-hits.mjs';
 import { epochHour, hourStart } from './agent-traffic.mjs';
 import { clientKind, utcStamp, verificationLabel } from './activity-summary.mjs';
@@ -35,7 +35,7 @@ const SURFACE_GROUPS = Object.freeze([
 
 const LLMS_PATHS = new Set(['/llms.txt', '/llms-full.txt', '/agents.md']);
 
-const CALLER_ORDER = Object.freeze(['Named bots', 'CLI tools', 'Browsers', 'Unidentified', 'steward-audit']);
+const CALLER_ORDER = Object.freeze(['Named bots', 'CLI tools', 'Browsers', 'Unidentified', 'Self-audits']);
 const CHECK_ORDER = Object.freeze(['Signed', 'IP-verified', 'Claimed UA', 'Unverified']);
 const DEST_ORDER = Object.freeze(['Discovery files', 'Bot HTML', 'Markdown (.md)', 'MCP & A2A']);
 
@@ -44,7 +44,7 @@ const CALLER_TONES = Object.freeze({
   'CLI tools': 'c2',
   Browsers: 'c3',
   Unidentified: 'c4',
-  'steward-audit': 'pass',
+  'Self-audits': 'pass',
 });
 
 const CHECK_TONES = Object.freeze({
@@ -93,7 +93,7 @@ function surfaceGroupFor(row) {
 
 /** @param {string} family */
 function callerGroupFor(family) {
-  if (family === SELF_AUDIT_FAMILY) return 'steward-audit';
+  if (isSelfAuditFamily(family)) return 'Self-audits';
   const kind = clientKind(family);
   if (kind === 'tool') return 'CLI tools';
   if (kind === 'browser') return 'Browsers';
@@ -184,7 +184,7 @@ function inRange(hour, range) {
  */
 function buildVariant(rows, win, nowHour, includeSteward, signers, unverified, mcp, a2a) {
   const bounds = windowBounds(win, nowHour);
-  const filteredRows = rows.filter((r) => r.hour !== null && (includeSteward || r.family !== SELF_AUDIT_FAMILY));
+  const filteredRows = rows.filter((r) => r.hour !== null && (includeSteward || !isSelfAuditFamily(r.family)));
   const winRows = filteredRows.filter((r) => inRange(/** @type {number} */ (r.hour), bounds));
   const unvWin = unverified.filter((r) => inRange(r.hour, bounds));
 
@@ -541,7 +541,7 @@ function buildVariant(rows, win, nowHour, includeSteward, signers, unverified, m
  */
 function buildRecentHours(rows, nowHour, includeSteward, unverified) {
   const dayBounds = windowBounds('24h', nowHour);
-  const filteredRows = rows.filter((r) => r.hour !== null && (includeSteward || r.family !== SELF_AUDIT_FAMILY));
+  const filteredRows = rows.filter((r) => r.hour !== null && (includeSteward || !isSelfAuditFamily(r.family)));
   /** @type {Map<number, { hour: number, iso: string, total: number, failedTotal: number, rows: Array<{ client: string, ver: string, event: string, path: string, count: number }> }>} */
   const hourMap = new Map();
   for (const r of filteredRows) {
@@ -599,7 +599,7 @@ export function buildActivityView(rows, now, { signers = [], unverified = [], mc
   for (const win of ACTIVITY_WINDOWS) {
     const bounds = windowBounds(win, nowHour);
     const stewardDelta = rows
-      .filter((r) => r.hour !== null && r.family === SELF_AUDIT_FAMILY && inRange(r.hour, bounds))
+      .filter((r) => r.hour !== null && isSelfAuditFamily(r.family) && inRange(r.hour, bounds))
       .reduce((s, r) => s + r.count, 0);
     windows[win] = {
       stewardDelta,

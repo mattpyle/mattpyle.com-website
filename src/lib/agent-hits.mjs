@@ -78,7 +78,7 @@ export const CLIENT_FAMILIES = [
 
 export const FALLBACK_FAMILY = 'other';
 export const ABSENT_FAMILY = 'none';
-export const SELF_AUDIT_FAMILY = 'steward-audit';
+export const SELF_AUDIT_FAMILIES = Object.freeze(/** @type {const} */ (['steward-audit', 'argus']));
 export const SELF_AUDIT_TAG = 'self';
 
 /**
@@ -91,12 +91,22 @@ export function classifyClient(ua) {
   return found ? found.family : FALLBACK_FAMILY;
 }
 
+const SELF_AUDITORS = new Set(/** @type {readonly string[]} */ (SELF_AUDIT_FAMILIES));
+
+/**
+ * @param {string} family
+ * @returns {boolean}
+ */
+export function isSelfAuditFamily(family) {
+  return SELF_AUDITORS.has(family);
+}
+
 /**
  * @param {string | null | undefined} ua
  * @returns {boolean}
  */
 export function isSelfAuditUa(ua) {
-  return classifyClient(ua) === SELF_AUDIT_FAMILY;
+  return isSelfAuditFamily(classifyClient(ua));
 }
 
 export function knownFamilies() {

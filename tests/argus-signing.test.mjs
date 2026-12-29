@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { sign } from 'web-bot-auth';
 import { signerFromJWK, verifierFromJWK } from 'web-bot-auth/crypto';
-import { classifyClient } from '../src/lib/agent-hits.mjs';
+import { classifyClient, isSelfAuditUa } from '../src/lib/agent-hits.mjs';
 import {
   ARGUS_AGENT_TOKEN,
   ARGUS_DIRECTORY_PATH,
@@ -94,6 +94,7 @@ test("the directory decides the name, so Steward's signature under Argus's User-
 
 test("Argus's User-Agent is counted under its own name", () => {
   assert.equal(classifyClient(ARGUS_USER_AGENT), 'argus');
+  assert.equal(isSelfAuditUa(ARGUS_USER_AGENT), true);
   assert.equal(classifyClient(STEWARD_USER_AGENT), 'steward-audit');
 });
 
