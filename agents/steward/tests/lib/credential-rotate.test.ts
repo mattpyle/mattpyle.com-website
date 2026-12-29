@@ -23,10 +23,12 @@ import {
   type RotateState,
   type RotateTimings,
 } from '../../src/lib/credential-rotate.js';
+import type { OpLocation } from '../../src/lib/env-reference.js';
 
 const fresh = (prefix: string) => `${prefix}${randomBytes(24).toString('hex')}`;
 const metrics = CREDENTIALS['temporal-metrics'];
 const healthcheck = CREDENTIALS['healthcheck-base'];
+const reference = (vault: string, item: string) => ['op:', '', vault, item, 'credential'].join('/');
 
 const FAST: RotateTimings = {
   deployPollMs: 1,
@@ -46,6 +48,8 @@ interface World {
   calls: string[];
   logs: string[];
   item: OpItem;
+  reference: OpLocation | null;
+  opAt: OpLocation[];
   states: Map<string, RotateState>;
   envWrites: Array<{ key: string; value: string }>;
   railwaySets: Array<{ name: string; value: string }>;
@@ -86,6 +90,8 @@ function world(overrides: Partial<World> = {}, oldKeyId: string | null = 'oldkey
     calls: [],
     logs: [],
     item,
+    reference: { vault: 'vault-on-the-line', item: 'item-on-the-line' },
+    opAt: [],
     states: new Map(),
     envWrites: [],
     railwaySets: [],
@@ -172,12 +178,14 @@ function world(overrides: Partial<World> = {}, oldKeyId: string | null = 'oldkey
       },
     },
     op: {
-      readItem: async () => {
+      readItem: async (at) => {
         call('op.read');
+        w.opAt.push(at);
         return structuredClone(w.item);
       },
-      editItem: async (_item, template) => {
+      editItem: async (at, template) => {
         call('op.edit');
+        w.opAt.push(at);
         if (w.editFails) throw new Error('1Password approval was refused');
         w.edits.push(template);
         for (const f of template.fields) {
@@ -216,6 +224,10 @@ function world(overrides: Partial<World> = {}, oldKeyId: string | null = 'oldkey
     },
     env: {
       path: 'C:\\main\\agents\\steward\\.env',
+      reference: async () => {
+        call('env.reference');
+        return w.reference;
+      },
       setLine: async (key, value) => {
         call('env.set');
         w.envWrites.push({ key, value });
@@ -253,17 +265,18 @@ test('a dry run prints the plan and makes no call at all', async () => {
   const w = world();
   const result = await run(w, metrics, { dryRun: true });
   assert.equal(result.completed, false);
-  assert.deepEqual(w.calls, [], 'no dependency is called, not even preflight');
+  assert.deepEqual(w.calls, ['env.reference'], 'only the .env line is read, and preflight is not run');
+  assert.ok(w.logs.some((l) => l.includes('"item-on-the-line"')), 'the plan names the item the .env line names');
   assert.ok(w.logs.some((l) => l.includes('tcld apikey create')));
   assert.ok(w.logs.some((l) => l.includes('railway variable set TEMPORAL_METRICS_API_KEY --stdin')));
   assert.ok(w.logs.some((l) => l.includes('7. retire')));
 });
 
 test('the dry run names the pasted path when tcld is absent', () => {
-  const plan = describePlan(metrics, STEWARD_TARGET, OPTIONS, false, 'x/.env').join('\n');
+  const plan = describePlan(metrics, STEWARD_TARGET, OPTIONS, false, 'x/.env', 'an-item').join('\n');
   assert.match(plan, /tcld is not on PATH/);
   assert.match(plan, /tcld is absent, so you delete it/);
-  const withTcld = describePlan(metrics, STEWARD_TARGET, OPTIONS, true, 'x/.env').join('\n');
+  const withTcld = describePlan(metrics, STEWARD_TARGET, OPTIONS, true, 'x/.env', 'an-item').join('\n');
   assert.match(withTcld, /service account/);
   assert.match(withTcld, /after you confirm/);
 });
@@ -658,6 +671,53 @@ test('--from-op skips issue and store and pushes what the item already holds', a
   assert.equal(result.newKeyId, undefined);
 });
 
+test('the vault and the item come from the reference on the variable\'s .env line', async () => {
+  const w = world({ reference: { vault: 'some-vault', item: 'some-item' } });
+  const result = await run(w);
+  assert.equal(result.completed, true);
+  assert.ok(w.opAt.length > 0);
+  assert.ok(w.opAt.every((at) => at.vault === 'some-vault' && at.item === 'some-item'));
+});
+
+test('a plain .env line and no --item stops after preflight, before any item is read or written', async () => {
+  const w = world({ reference: null });
+  const err = await stoppedAt(run(w));
+  assert.equal(err.step, 'preflight');
+  assert.deepEqual(w.calls, ['preflight', 'env.reference']);
+});
+
+test('a dry run stops the same way when the .env line names no item', async () => {
+  const w = world({ reference: null });
+  const err = await stoppedAt(run(w, metrics, { dryRun: true }));
+  assert.equal(err.step, 'preflight');
+  assert.deepEqual(w.calls, ['env.reference']);
+});
+
+test('--item names the item when the .env line holds a plain value, and the line is rewritten', async () => {
+  const w = world({ reference: null });
+  const result = await run(w, metrics, { item: reference('typed-vault', 'typed-item') });
+  assert.equal(result.completed, true);
+  assert.ok(w.opAt.length > 0);
+  assert.ok(w.opAt.every((at) => at.vault === 'typed-vault' && at.item === 'typed-item'));
+  assert.deepEqual(w.envWrites, [{ key: metrics.envVar, value: w.secret }]);
+});
+
+test('--item that names another item than the .env line stops the run before any item is read', async () => {
+  const w = world({ reference: { vault: 'some-vault', item: 'some-item' } });
+  const err = await stoppedAt(run(w, metrics, { item: reference('some-vault', 'other-item') }));
+  assert.equal(err.step, 'preflight');
+  assert.ok(!w.calls.includes('op.read'));
+});
+
+test('--item that is not a reference stops the run, and the message does not repeat what was typed', async () => {
+  const w = world();
+  const typed = fresh('pasted_');
+  const err = await stoppedAt(run(w, metrics, { item: typed }));
+  assert.equal(err.step, 'preflight');
+  assert.ok(!err.message.includes(typed));
+  assert.ok(!w.calls.includes('op.read'));
+});
+
 test('preflight problems stop the run before any call that changes anything', async () => {
   const w = world({ problems: ['railway is not on PATH.'] });
   const err = await stoppedAt(run(w));
@@ -744,7 +804,7 @@ test('an item with no usable value field stops the run with a message that names
   const w = world();
   w.item = { fields: [{ id: 'a', label: 'a', type: 'CONCEALED', value: '1' }, { id: 'b', label: 'b', type: 'CONCEALED', value: '2' }] };
   const err = await stoppedAt(run(w));
-  assert.ok(err.message.includes(`"${metrics.opItem}"`));
+  assert.ok(err.message.includes('"item-on-the-line"'));
 });
 
 test('a failed push stops before the env step, and a rerun resumes at the push without a second key', async () => {
@@ -924,7 +984,7 @@ test('readyLineSays reads the worker\'s JSON line and a terminal line alike', ()
 
 test('the credential table has one row per credential, with every column filled', () => {
   for (const spec of Object.values(CREDENTIALS)) {
-    for (const key of ['name', 'envVar', 'opItem', 'railwayVariable', 'issuer', 'verify', 'readyField', 'readyValue'] as const) {
+    for (const key of ['name', 'envVar', 'railwayVariable', 'issuer', 'verify', 'readyField', 'readyValue'] as const) {
       assert.ok(spec[key], `${spec.name} has ${key}`);
     }
     assert.equal(spec.envVar, spec.railwayVariable, 'the .env name and the Railway name agree');

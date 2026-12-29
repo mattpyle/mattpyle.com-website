@@ -3,7 +3,7 @@ import fsp from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import readline from 'node:readline';
-import { envLineIsReference } from './env-reference.js';
+import { envLineIsReference, envLineReference } from './env-reference.js';
 import { run } from './proc.js';
 import type {
   OpItem,
@@ -372,13 +372,13 @@ export function createRealDeps(options: RealDepsOptions): { deps: RotateDeps; se
       },
     },
     op: {
-      readItem: async (item) => {
-        const out = await runChecked(opBinary(), ['item', 'get', item, '--vault', where.opVault, '--format', 'json']);
+      readItem: async (at) => {
+        const out = await runChecked(opBinary(), ['item', 'get', at.item, '--vault', at.vault, '--format', 'json']);
         const parsed = JSON.parse(out) as { fields?: OpItem['fields'] };
         return { fields: (parsed.fields ?? []).map((f) => ({ ...f, label: f.label ?? '' })) };
       },
-      editItem: async (item, template) => {
-        await runChecked(opBinary(), ['item', 'edit', item, '--vault', where.opVault], JSON.stringify(template));
+      editItem: async (at, template) => {
+        await runChecked(opBinary(), ['item', 'edit', at.item, '--vault', at.vault], JSON.stringify(template));
       },
     },
     railway: {
@@ -407,6 +407,15 @@ export function createRealDeps(options: RealDepsOptions): { deps: RotateDeps; se
     },
     env: {
       path: envPath,
+      reference: async (key) => {
+        let text: string;
+        try {
+          text = await fsp.readFile(envPath, 'utf8');
+        } catch {
+          return null;
+        }
+        return envLineReference(text, key);
+      },
       setLine: async (key, value) => {
         const before = await fsp.readFile(envPath, 'utf8');
         if (envLineIsReference(before, key)) return 'kept-reference';

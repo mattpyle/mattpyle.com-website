@@ -2200,6 +2200,7 @@ credential
   .option('--from-op', 'the new value is already in its 1Password item: skip issue and store')
   .option('--restart', 'discard the stored progress of an earlier run and start again')
   .option('--service-account-id <id>', 'the Temporal Cloud service account id, when the lookup by name fails')
+  .option('--item <reference>', 'the 1Password item to write, as op://<vault>/<item>/<field>, when its .env line holds a plain value and not a reference')
   .option('--checkout <dir>', 'the main checkout, which holds agents/steward/.env and the Railway link (default: the main checkout of this repository)')
   .description(
     'Issue a new key, store it in 1Password, set it on Railway, rewrite its .env line, wait for the redeploy, verify it and retire the old key',
@@ -2207,7 +2208,7 @@ credential
   .action(
     async (
       name: string,
-      opts: { duration: string; dryRun?: boolean; fromOp?: boolean; restart?: boolean; serviceAccountId?: string; checkout?: string },
+      opts: { duration: string; dryRun?: boolean; fromOp?: boolean; restart?: boolean; serviceAccountId?: string; item?: string; checkout?: string },
     ) => {
       const { RotateStopped, rotateCredential } = await import('./lib/credential-rotate.js');
       const { CREDENTIALS, STEWARD_TARGET, STEWARD_VERIFIERS, credentialNames } = await import('./lib/credentials.js');
@@ -2233,6 +2234,7 @@ credential
             fromOp: opts.fromOp === true,
             restart: opts.restart === true,
             serviceAccountId: opts.serviceAccountId,
+            item: opts.item,
           },
           deps,
         );

@@ -1,3 +1,5 @@
+import { parseOpReference, type OpLocation } from './env-reference.js';
+
 export const ROTATE_STEPS = ['issue', 'store', 'push', 'env', 'wait', 'verify', 'retire'] as const;
 export type RotateStep = (typeof ROTATE_STEPS)[number];
 
@@ -5,14 +7,12 @@ export interface RotateTarget {
   railwayProject: string;
   railwayService: string;
   railwayEnvironment: string;
-  opVault: string;
   readyMarker: string;
 }
 
 export interface CredentialSpec {
   name: string;
   envVar: string;
-  opItem: string;
   railwayVariable: string;
   issuer: 'tcld' | 'manual';
   serviceAccount?: string;
@@ -99,8 +99,8 @@ export interface RotateDeps {
     deleteKey(keyId: string): Promise<string | undefined>;
   };
   op: {
-    readItem(item: string): Promise<OpItem>;
-    editItem(item: string, template: { fields: Array<Record<string, unknown>> }): Promise<void>;
+    readItem(at: OpLocation): Promise<OpItem>;
+    editItem(at: OpLocation, template: { fields: Array<Record<string, unknown>> }): Promise<void>;
   };
   railway: {
     latestDeploymentId(): Promise<string | null>;
@@ -110,6 +110,7 @@ export interface RotateDeps {
   };
   env: {
     path: string;
+    reference(key: string): Promise<OpLocation | null>;
     setLine(key: string, value: string): Promise<void | 'kept-reference'>;
   };
   verifiers: Record<string, (value: string) => Promise<void>>;
@@ -121,6 +122,7 @@ export interface RotateOptions {
   fromOp: boolean;
   restart: boolean;
   serviceAccountId?: string;
+  item?: string;
 }
 
 export interface RotateTimings {
@@ -261,21 +263,22 @@ export function describePlan(
   options: RotateOptions,
   hasTcld: boolean,
   envPath: string,
+  item: string,
 ): string[] {
   const viaTcld = spec.issuer === 'tcld' && hasTcld && !options.fromOp;
   const lines: string[] = [];
   if (options.fromOp) {
-    lines.push(`1. issue: skipped (--from-op). The new value is already in the 1Password item "${spec.opItem}".`);
+    lines.push(`1. issue: skipped (--from-op). The new value is already in the 1Password item "${item}".`);
     lines.push('2. store: skipped (--from-op).');
   } else if (viaTcld) {
     lines.push(
       `1. issue: tcld apikey create for the ${spec.serviceAccount} service account, duration ${options.duration}.`,
     );
-    lines.push(`2. store: write the value, expires and key_id into the 1Password item "${spec.opItem}" and read it back.`);
+    lines.push(`2. store: write the value, expires and key_id into the 1Password item "${item}" and read it back.`);
   } else {
     const why = spec.issuer === 'manual' ? 'this issuer has no API' : 'tcld is not on PATH';
     lines.push(`1. issue: print the console steps (${why}) and take ${spec.pasteLabel} from a hidden prompt.`);
-    lines.push(`2. store: write the value${spec.dated ? ', expires and key_id' : ''} into the 1Password item "${spec.opItem}" and read it back.`);
+    lines.push(`2. store: write the value${spec.dated ? ', expires and key_id' : ''} into the 1Password item "${item}" and read it back.`);
   }
   lines.push(`3. push: railway variable set ${spec.railwayVariable} --stdin on ${target.railwayService}/${target.railwayEnvironment}, which redeploys.`);
   lines.push(`4. env: rewrite the ${spec.envVar} line in ${envPath}, unless it is an op:// reference (the 1Password item is then the local copy).`);
@@ -303,9 +306,33 @@ export async function rotateCredential(
     throw new RotateStopped('preflight', `--duration ${options.duration} is not a duration. Use forms like 90d or 4d12h.`, [...ROTATE_STEPS]);
   }
 
+  const locate = async (): Promise<OpLocation> => {
+    const refuse = (message: string): never => {
+      throw new RotateStopped('preflight', message, [...ROTATE_STEPS]);
+    };
+    const typed = options.item === undefined ? null : parseOpReference(options.item);
+    if (options.item !== undefined && !typed) {
+      refuse('--item is not a 1Password reference. Use the form op://<vault>/<item>/<field>.');
+    }
+    const onLine = await deps.env.reference(spec.envVar);
+    if (onLine && typed && (onLine.vault !== typed.vault || onLine.item !== typed.item)) {
+      refuse(
+        `--item names the item "${typed.item}", but the ${spec.envVar} line in ${deps.env.path} names "${onLine.item}". Leave --item out, or change that line.`,
+      );
+    }
+    return (
+      onLine ??
+      typed ??
+      refuse(
+        `${deps.env.path} holds no 1Password reference on its ${spec.envVar} line, so this command cannot tell which item holds the value. Put a reference on that line, or pass --item op://<vault>/<item>/<field>.`,
+      )
+    );
+  };
+
   if (options.dryRun) {
+    const planned = await locate();
     deps.log(`Plan for ${spec.name} (dry run, no call is made):`);
-    for (const line of describePlan(spec, target, options, deps.hasTcld(), deps.env.path)) deps.log(`  ${line}`);
+    for (const line of describePlan(spec, target, options, deps.hasTcld(), deps.env.path, planned.item)) deps.log(`  ${line}`);
     return { completed: false, retire: 'pending', remaining: [...ROTATE_STEPS], warnings: [] };
   }
 
@@ -316,6 +343,7 @@ export async function rotateCredential(
   if (problems.length > 0) {
     throw new RotateStopped('preflight', `Cannot start:\n${problems.map((p) => `  - ${p}`).join('\n')}`, [...ROTATE_STEPS]);
   }
+  const at = await locate();
 
   if (options.restart) await deps.state.clear(spec.name);
   let state = await deps.state.load(spec.name);
@@ -370,7 +398,7 @@ export async function rotateCredential(
     let expires: string | undefined;
 
     if (options.fromOp) {
-      say('issue', `skipped: the new value is already in the 1Password item "${spec.opItem}" (--from-op)`);
+      say('issue', `skipped: the new value is already in the 1Password item "${at.item}" (--from-op)`);
     } else if (spec.issuer === 'tcld' && hasTcld) {
       const issueStartedAt = deps.now().getTime();
       let saId: string | undefined;
@@ -435,20 +463,20 @@ export async function rotateCredential(
       let back: OpItem | undefined;
       let concealedAfter = true;
       try {
-        const item = await deps.op.readItem(spec.opItem);
+        const item = await deps.op.readItem(at);
         secrets.push(...secretValues(item));
         const valueField = pickValueField(item);
         if (!valueField) {
-          throw new Error(`The 1Password item "${spec.opItem}" has no credential or password field, and not exactly one concealed field.`);
+          throw new Error(`The 1Password item "${at.item}" has no credential or password field, and not exactly one concealed field.`);
         }
         if (!st.oldKeyId) {
           const old = fieldByLabel(item, 'key_id')?.value?.trim();
           if (old && old !== keyId && !st.deletedKeyIds?.includes(old)) st.oldKeyId = old;
         }
-        await deps.op.editItem(spec.opItem, buildTemplate({ item, valueField, value: value!, keyId, expires }));
-        back = await deps.op.readItem(spec.opItem);
+        await deps.op.editItem(at, buildTemplate({ item, valueField, value: value!, keyId, expires }));
+        back = await deps.op.readItem(at);
         const backField = pickValueField(back);
-        if (backField?.value !== value) throw new Error(`The 1Password item "${spec.opItem}" does not hold the new value after the edit.`);
+        if (backField?.value !== value) throw new Error(`The 1Password item "${at.item}" does not hold the new value after the edit.`);
         concealedAfter = backField.type === 'CONCEALED';
       } catch (err) {
         stop('store', err);
@@ -458,7 +486,7 @@ export async function rotateCredential(
       st.orphanKeyId = undefined;
       await finish('issue');
       await finish('store');
-      say('store', `wrote ${spec.opItem} in the ${target.opVault} vault and read it back${st.oldKeyId ? `; old key id ${st.oldKeyId}` : ''}`);
+      say('store', `wrote ${at.item} in the ${at.vault} vault and read it back${st.oldKeyId ? `; old key id ${st.oldKeyId}` : ''}`);
       if (!concealedAfter) {
         warn(`the item's ${pickValueField(back!)?.id} field is still plain text, not concealed. Set its type to Password in the 1Password app.`);
       }
@@ -484,8 +512,8 @@ export async function rotateCredential(
 
   const stored = async (step: RotateStep): Promise<string> => {
     try {
-      const field = pickValueField(await deps.op.readItem(spec.opItem));
-      if (!field?.value) throw new Error(`The 1Password item "${spec.opItem}" holds no value.`);
+      const field = pickValueField(await deps.op.readItem(at));
+      if (!field?.value) throw new Error(`The 1Password item "${at.item}" holds no value.`);
       secrets.push(field.value);
       return field.value;
     } catch (err) {
@@ -520,7 +548,7 @@ export async function rotateCredential(
     say(
       'env',
       kept
-        ? `${spec.envVar} in ${deps.env.path} is a 1Password reference; the item "${spec.opItem}" is the local copy, so nothing was written`
+        ? `${spec.envVar} in ${deps.env.path} is a 1Password reference; the item "${at.item}" is the local copy, so nothing was written`
         : `rewrote the ${spec.envVar} line in ${deps.env.path}`,
     );
     await finish('env');

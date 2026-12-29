@@ -114,7 +114,7 @@ test('a failed npm ci still gives the repair when the scan finds nothing or fail
   assert.match(failed, /no powershell.*\n {4}npm ci\n {4}steward up/s);
 });
 
-const REF = ['op:', '', 'Steward', 'DUMMY', 'credential'].join('/');
+const REF = ['op:', '', 'a-vault', 'DUMMY', 'credential'].join('/');
 
 test('an env file reference is found by its value, and comments, plain values and key text are ignored', () => {
   assert.equal(referenceEntries(`A=1\nB=${REF}\n`).length, 1);

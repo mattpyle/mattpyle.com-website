@@ -5,10 +5,10 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { envLineIsReference, isOpReference, unresolvedReferenceRefusal } from '../../src/lib/env-reference.js';
+import { envLineIsReference, envLineReference, isOpReference, parseOpReference, unresolvedReferenceRefusal } from '../../src/lib/env-reference.js';
 import { createRealDeps } from '../../src/lib/credential-rotate-deps.js';
 
-const ref = (item: string) => ['op:', '', 'Steward', item, 'credential'].join('/');
+const ref = (item: string) => ['op:', '', 'a-vault', item, 'credential'].join('/');
 
 test('a clean environment passes the guard', () => {
   assert.equal(unresolvedReferenceRefusal({ PATH: '/bin', TEMPORAL_API_KEY: 'plain-value' }), null);
@@ -57,6 +57,21 @@ test('envLineIsReference reads a key with a regex metacharacter as a literal', (
   assert.equal(envLineIsReference(`A.B=${ref('A')}\n`, 'A.B'), true);
 });
 
+test('envLineReference gives the vault and the item of a reference line, and null for a plain or missing line', () => {
+  const text = `KEY_A=plain\nKEY_B=${ref('some-item')}\nKEY_C = "${['op:', '', 'vault with spaces', 'i', 'section', 'field'].join('/')}"\n`;
+  assert.equal(envLineReference(text, 'KEY_A'), null);
+  assert.deepEqual(envLineReference(text, 'KEY_B'), { vault: 'a-vault', item: 'some-item' });
+  assert.deepEqual(envLineReference(text, 'KEY_C'), { vault: 'vault with spaces', item: 'i' });
+  assert.equal(envLineReference(text, 'KEY_D'), null);
+});
+
+test('parseOpReference refuses a reference that names no item', () => {
+  assert.equal(parseOpReference(['op:', '', 'only-a-vault'].join('/')), null);
+  assert.equal(parseOpReference(['op:', '', ''].join('/')), null);
+  assert.equal(parseOpReference(undefined), null);
+  assert.equal(parseOpReference('plain-value'), null);
+});
+
 test('the rotate .env write keeps a reference line and writes a plain line', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'steward-envref-'));
   try {
@@ -72,6 +87,8 @@ test('the rotate .env write keeps a reference line and writes a plain line', asy
       timeZone: 'UTC',
       log: () => {},
     });
+    assert.deepEqual(await deps.env.reference('KEY_REF'), { vault: 'a-vault', item: 'R' });
+    assert.equal(await deps.env.reference('KEY_PLAIN'), null);
     assert.equal(await deps.env.setLine('KEY_REF', 'new-value'), 'kept-reference');
     assert.equal(fs.readFileSync(file, 'utf8'), start, 'a reference line is untouched');
     assert.equal(await deps.env.setLine('KEY_PLAIN', 'new-value'), undefined);

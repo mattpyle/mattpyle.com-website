@@ -15,14 +15,37 @@ export function unresolvedReferenceRefusal(env: NodeJS.ProcessEnv = process.env)
   );
 }
 
-export function envLineIsReference(text: string, key: string): boolean {
+export interface OpLocation {
+  vault: string;
+  item: string;
+}
+
+export function parseOpReference(value: string | undefined): OpLocation | null {
+  if (value === undefined || !isOpReference(value)) return null;
+  const [vault, item] = value
+    .trim()
+    .replace(/^["']|["']$/g, '')
+    .slice(OP_REFERENCE_PREFIX.length)
+    .split('/');
+  return vault && item ? { vault, item } : null;
+}
+
+function envLineValue(text: string, key: string): string | undefined {
   for (const line of text.split(/\r?\n/)) {
     const trimmed = line.trim();
     if (!trimmed || trimmed.startsWith('#')) continue;
     const eq = trimmed.indexOf('=');
     if (eq === -1) continue;
     if (trimmed.slice(0, eq).trim() !== key) continue;
-    return isOpReference(trimmed.slice(eq + 1));
+    return trimmed.slice(eq + 1);
   }
-  return false;
+  return undefined;
+}
+
+export function envLineIsReference(text: string, key: string): boolean {
+  return isOpReference(envLineValue(text, key));
+}
+
+export function envLineReference(text: string, key: string): OpLocation | null {
+  return parseOpReference(envLineValue(text, key));
 }
