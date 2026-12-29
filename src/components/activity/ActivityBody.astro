@@ -21,10 +21,6 @@ const TOP_CLIENTS_LIMIT = 8;
 const initial = view && view.counted ? view.windows[defaultWin].external : null;
 const initialSteward = view && view.counted ? view.windows[defaultWin].stewardDelta : 0;
 
-function isVerified(ver: string): boolean {
-  return ver === 'signed' || ver === 'IP-verified';
-}
-
 function safeDataJson(data: ActivityView): string {
   return JSON.stringify(data).replace(/</g, '\\u003c');
 }
@@ -379,7 +375,7 @@ const initialHour = initial && initial.recentHours.length > 0 ? initial.recentHo
                 {initial.clients.slice(0, TOP_CLIENTS_LIMIT).map((c) => (
                   <tr>
                     <td class="cell-lead"><strong>{c.name}</strong></td>
-                    <td class={`act-mono${isVerified(c.ver) ? ' act-ver--verified' : ''}`}>{c.ver}</td>
+                    <td class={`act-mono${c.verified ? ' act-ver--verified' : ''}`}>{c.ver}</td>
                     <td class="c-num act-mono"><strong>{c.count}</strong></td>
                     <td class="c-num act-mono act-hide-phone">{`${c.sharePct}%`}</td>
                   </tr>
@@ -408,7 +404,7 @@ const initialHour = initial && initial.recentHours.length > 0 ? initial.recentHo
                   {initial.clients.map((c) => (
                     <tr>
                       <td class="cell-lead"><strong>{c.name}</strong></td>
-                      <td class={`act-mono${isVerified(c.ver) ? ' act-ver--verified' : ''}`}>{c.ver}</td>
+                      <td class={`act-mono${c.verified ? ' act-ver--verified' : ''}`}>{c.ver}</td>
                       <td class="c-num act-mono"><strong>{c.count}</strong></td>
                       <td class="c-num act-mono act-hide-phone">{`${c.sharePct}%`}</td>
                     </tr>
@@ -711,7 +707,7 @@ const initialHour = initial && initial.recentHours.length > 0 ? initial.recentHo
     compareLabel: string;
     shareTrend: number[];
     trust: { verified: number; claimed: number; unk: number };
-    notable: string;
+    notablePaths: { path: string; count: number }[];
   }
 
   interface FlowData {
@@ -721,10 +717,6 @@ const initialHour = initial && initial.recentHours.length > 0 ? initial.recentHo
   }
 
   const TOP_CLIENTS_LIMIT = 8;
-
-  function isVerified(ver: string): boolean {
-    return ver === 'signed' || ver === 'IP-verified';
-  }
 
   interface Variant {
     headline: {
@@ -744,7 +736,7 @@ const initialHour = initial && initial.recentHours.length > 0 ? initial.recentHo
     failedSigners: { total: number; rows: { host: string; form: string; lastIso: string; count: number }[] };
     mcp: { methods: { method: string; count: number }[]; clients: { name: string; protocolVersion: string; count: number }[] };
     a2a: { skills: { value: string; count: number }[]; methods: { value: string; count: number }[]; tiers: { fast: number; deep: number; none: number } };
-    clients: { name: string; ver: string; count: number; sharePct: number }[];
+    clients: { name: string; ver: string; verified: boolean; count: number; sharePct: number }[];
     recentHours: { iso: string; total: number; rows: { client: string; ver: string; event: string; path: string; count: number }[] }[];
   }
 
@@ -1017,11 +1009,22 @@ const initialHour = initial && initial.recentHours.length > 0 ? initial.recentHo
           const detailTr = htmlEl('tr', 'act-detail-row');
           const detailTd = htmlEl('td');
           detailTd.colSpan = 5;
-          const deltaText =
-            s.prevShareDiff === null
-              ? 'No prior window data'
-              : `Share change: ${s.prevShareDiff >= 0 ? '+' : ''}${s.prevShareDiff.toFixed(1)} pp vs ${s.compareLabel}`;
-          detailTd.append(htmlEl('div', 'act-detail-copy', `${deltaText} · Notable: ${s.notable}`));
+          const copy = htmlEl('div', 'act-detail-copy');
+          if (s.prevShareDiff !== null) {
+            const sign = s.prevShareDiff >= 0 ? '+' : '';
+            copy.append(htmlEl('div', 'act-detail-line', `Share change: ${sign}${s.prevShareDiff.toFixed(1)} pp vs ${s.compareLabel}`));
+          }
+          if (s.notablePaths.length === 0) {
+            copy.append(htmlEl('div', 'act-detail-line', 'No requests in this window.'));
+          } else {
+            copy.append(htmlEl('div', 'act-detail-label', 'Top paths:'));
+            const list = htmlEl('ul', 'act-detail-paths');
+            for (const p of s.notablePaths) {
+              list.append(htmlEl('li', 'act-detail-path', `${p.path} (${p.count})`));
+            }
+            copy.append(list);
+          }
+          detailTd.append(copy);
           detailTr.append(detailTd);
           rows.push(detailTr);
         }
@@ -1124,7 +1127,7 @@ const initialHour = initial && initial.recentHours.length > 0 ? initial.recentHo
       const tr = htmlEl('tr');
       const tdName = htmlEl('td', 'cell-lead');
       tdName.append(htmlEl('strong', undefined, c.name));
-      const tdVer = htmlEl('td', `act-mono${isVerified(c.ver) ? ' act-ver--verified' : ''}`, c.ver);
+      const tdVer = htmlEl('td', `act-mono${c.verified ? ' act-ver--verified' : ''}`, c.ver);
       const tdCount = htmlEl('td', 'c-num act-mono');
       tdCount.append(htmlEl('strong', undefined, String(c.count)));
       const tdShare = htmlEl('td', 'c-num act-mono act-hide-phone', `${c.sharePct}%`);
@@ -1782,12 +1785,28 @@ const initialHour = initial && initial.recentHours.length > 0 ? initial.recentHo
     .act-trust-clm { fill: var(--ink-6); }
 
     .act-detail-copy {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
       border-left: 3px solid var(--agents);
       padding: 2px 0 2px 14px;
       font-family: var(--font-mono-plex);
       font-size: 15px;
       color: var(--ink-2);
       overflow-wrap: anywhere;
+    }
+
+    .act-detail-label {
+      color: var(--ink-6);
+    }
+
+    .act-detail-paths {
+      list-style: none;
+      margin: 0;
+      padding: 0 0 0 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
     }
 
     .act-legend {

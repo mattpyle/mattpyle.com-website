@@ -240,24 +240,41 @@ test('buildActivityView builds 24h, 7d, and 30d buckets and separates self-audit
   assert.match(failed7d.rows[0].lastIso, /^\d{4}-\d{2}-\d{2} \d{2}:00$/);
   assert.match(view.windows['7d'].external.signers[0].lastIso, /^\d{4}-\d{2}-\d{2} \d{2}:00$/);
 
-  const curl24 = view.windows['24h'].external.clients.find((c) => c.name === 'curl' && c.ver === 'claimed');
-  const curl7d = view.windows['7d'].external.clients.find((c) => c.name === 'curl' && c.ver === 'claimed');
-  const curl30d = view.windows['30d'].external.clients.find((c) => c.name === 'curl' && c.ver === 'claimed');
-  assert.equal(curl24.count, 7);
-  assert.equal(curl7d.count, 7);
-  assert.equal(curl30d.count, 12);
-  assert.equal(curl7d.sharePct, 70);
-  assert.equal(curl30d.sharePct, Math.round((12 / 19) * 100));
-  assert.equal('d7' in curl7d, false);
-  assert.equal('d30' in curl7d, false);
+  const curlRows7d = view.windows['7d'].external.clients.filter((c) => c.name === 'curl');
+  assert.equal(curlRows7d.length, 1);
+  assert.equal(curlRows7d[0].count, 8);
+  assert.equal(curlRows7d[0].ver, 'mixed (13% verified)');
+  assert.equal(curlRows7d[0].verified, false);
+  assert.equal(curlRows7d[0].sharePct, 80);
+  assert.equal('d7' in curlRows7d[0], false);
+  assert.equal('d30' in curlRows7d[0], false);
+
+  const gptbot7d = view.windows['7d'].external.clients.find((c) => c.name === 'gptbot');
+  assert.equal(gptbot7d.ver, 'IP-verified');
+  assert.equal(gptbot7d.verified, true);
+
+  const curl30d = view.windows['30d'].external.clients.find((c) => c.name === 'curl');
+  assert.equal(curl30d.count, 13);
+  assert.equal(curl30d.ver, 'mixed (8% verified)');
 
   const llms7d = view.windows['7d'].external.surfaces.find((s) => s.id === 'llms');
   assert.equal(llms7d.compareLabel, 'prior 7d');
   assert.ok(typeof llms7d.prevShareDiff === 'number');
+  assert.equal('notable' in llms7d, false);
+  assert.deepEqual(llms7d.notablePaths, [{ path: '/llms.txt', count: 4 }]);
 
   const llms30d = view.windows['30d'].external.surfaces.find((s) => s.id === 'llms');
-  assert.equal(llms30d.compareLabel, 'first 15d');
-  assert.ok(typeof llms30d.prevShareDiff === 'number');
+  assert.equal(llms30d.compareLabel, 'prior 30d');
+  assert.equal(llms30d.prevShareDiff, null);
+
+  const fullView = buildActivityView(
+    [...traffic, { ...row(1430, 'gptbot', '/about', 2, 'page'), verification: 'ip-verified' }],
+    NOW,
+    { signers, mcp, a2a, unverified },
+  );
+  const fullLlms30d = fullView.windows['30d'].external.surfaces.find((s) => s.id === 'llms');
+  assert.equal(fullLlms30d.compareLabel, 'prior 30d');
+  assert.ok(typeof fullLlms30d.prevShareDiff === 'number');
 });
 
 test('ActivityBody uses inline SVG chart without .bar--h utility classes or inline style attributes', () => {

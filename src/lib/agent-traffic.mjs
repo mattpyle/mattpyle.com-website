@@ -389,13 +389,15 @@ export function summarizeA2a(rows, now = new Date()) {
 }
 
 
+export const HOURLY_RETENTION_HOURS = WINDOW_HOURS.month * 2;
+
 export const ROLLUP_MARGIN_HOURS = 48;
 
-export const HOURLY_LOOKBACK_DAYS = (WINDOW_HOURS.month + ROLLUP_MARGIN_HOURS) / 24;
+export const HOURLY_LOOKBACK_DAYS = (HOURLY_RETENTION_HOURS + ROLLUP_MARGIN_HOURS) / 24;
 
 /** @param {Date} now */
 export function rollupCutoffHour(now) {
-  return windowStart(epochHour(now), WINDOW_HOURS.month) - ROLLUP_MARGIN_HOURS;
+  return windowStart(epochHour(now), HOURLY_RETENTION_HOURS) - ROLLUP_MARGIN_HOURS;
 }
 
 /**

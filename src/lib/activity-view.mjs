@@ -147,16 +147,13 @@ function windowBounds(win, nowHour) {
     };
   }
   const start = nowHour - 719;
-  const split = start + 360;
   return {
     start,
     end: nowHour,
     hours: 720,
-    recentStart: split,
-    recentEnd: nowHour,
-    priorStart: start,
-    priorEnd: split - 1,
-    compareLabel: 'first 15d',
+    priorStart: start - 720,
+    priorEnd: start - 1,
+    compareLabel: 'prior 30d',
     bucketCount: 30,
     bucketHours: 24,
     trendParts: 6,
@@ -269,14 +266,15 @@ function buildVariant(rows, win, nowHour, includeSteward, signers, unverified, m
     fail,
   }));
 
-  const priorRows =
-    win === '30d'
-      ? filteredRows.filter((r) => inRange(/** @type {number} */ (r.hour), { start: bounds.priorStart, end: bounds.priorEnd }))
-      : filteredRows.filter((r) => inRange(/** @type {number} */ (r.hour), { start: bounds.priorStart, end: bounds.priorEnd }));
-  const recentRows =
-    win === '30d'
-      ? filteredRows.filter((r) => inRange(/** @type {number} */ (r.hour), { start: /** @type {number} */ (bounds.recentStart), end: /** @type {number} */ (bounds.recentEnd) }))
-      : winRows;
+  const priorRows = filteredRows.filter((r) => inRange(/** @type {number} */ (r.hour), { start: bounds.priorStart, end: bounds.priorEnd }));
+  const recentRows = winRows;
+
+  let earliestHour = Infinity;
+  for (const r of filteredRows) {
+    if (/** @type {number} */ (r.hour) < earliestHour) earliestHour = /** @type {number} */ (r.hour);
+  }
+  const priorTolerance = Math.min(24, Math.floor(bounds.hours / 4));
+  const hasFullPrior = earliestHour <= bounds.priorStart + priorTolerance;
 
   const priorTotal = priorRows.reduce((s, r) => s + r.count, 0);
   const recentTotal = recentRows.reduce((s, r) => s + r.count, 0);
@@ -290,7 +288,7 @@ function buildVariant(rows, win, nowHour, includeSteward, signers, unverified, m
     const recentGroupCount = recentRows.filter((r) => surfaceGroupFor(r) === group.id).reduce((s, r) => s + r.count, 0);
     const priorGroupCount = priorRows.filter((r) => surfaceGroupFor(r) === group.id).reduce((s, r) => s + r.count, 0);
     const prevShareDiff =
-      priorTotal > 0 && recentTotal > 0
+      hasFullPrior && priorTotal > 0 && recentTotal > 0
         ? Math.round(((recentGroupCount / recentTotal) - (priorGroupCount / priorTotal)) * 1000) / 10
         : null;
 
@@ -317,11 +315,10 @@ function buildVariant(rows, win, nowHour, includeSteward, signers, unverified, m
       else trust.unk += r.count;
       paths.set(r.path, (paths.get(r.path) ?? 0) + r.count);
     }
-    const notable = [...paths.entries()]
+    const notablePaths = [...paths.entries()]
       .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
       .slice(0, 3)
-      .map(([p, c]) => `${p} (${c})`)
-      .join(', ');
+      .map(([path, count]) => ({ path, count }));
 
     return {
       id: group.id,
@@ -332,7 +329,7 @@ function buildVariant(rows, win, nowHour, includeSteward, signers, unverified, m
       compareLabel: bounds.compareLabel,
       shareTrend,
       trust,
-      notable: notable || 'No requests in this window',
+      notablePaths,
     };
   });
 
@@ -460,23 +457,33 @@ function buildVariant(rows, win, nowHour, includeSteward, signers, unverified, m
     count: a2aMethodWin.get(value) ?? 0,
   })).filter((m) => m.count > 0);
 
-  /** @type {Map<string, { name: string, ver: string, count: number }>} */
+  /** @type {Map<string, { name: string, count: number, verified: number, states: Set<string> }>} */
   const clientMap = new Map();
   for (const r of winRows) {
-    const ver = verificationLabel(r.verification) || 'unverified';
-    const key = `${r.family}\u0000${ver}`;
-    const found = clientMap.get(key);
-    if (found) found.count += r.count;
-    else clientMap.set(key, { name: r.family, ver, count: r.count });
+    const label = verificationLabel(r.verification) || 'unverified';
+    const isVer = r.verification === 'signed' || r.verification === 'ip-verified';
+    const found = clientMap.get(r.family);
+    if (found) {
+      found.count += r.count;
+      if (isVer) found.verified += r.count;
+      found.states.add(label);
+    } else {
+      clientMap.set(r.family, { name: r.family, count: r.count, verified: isVer ? r.count : 0, states: new Set([label]) });
+    }
   }
   const clients = [...clientMap.values()]
-    .map((c) => ({
-      name: c.name,
-      ver: c.ver,
-      count: c.count,
-      sharePct: requests > 0 ? Math.round((c.count / requests) * 100) : 0,
-    }))
-    .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name) || a.ver.localeCompare(b.ver));
+    .map((c) => {
+      const verifiedPct = c.count > 0 ? Math.round((c.verified / c.count) * 100) : 0;
+      const ver = c.states.size === 1 ? [...c.states][0] : `mixed (${verifiedPct}% verified)`;
+      return {
+        name: c.name,
+        ver,
+        verified: c.count > 0 && c.verified === c.count,
+        count: c.count,
+        sharePct: requests > 0 ? Math.round((c.count / requests) * 100) : 0,
+      };
+    })
+    .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
 
   const dayBounds = windowBounds('24h', nowHour);
   /** @type {Map<number, { hour: number, iso: string, total: number, rows: Array<{ client: string, ver: string, event: string, path: string, count: number }> }>} */

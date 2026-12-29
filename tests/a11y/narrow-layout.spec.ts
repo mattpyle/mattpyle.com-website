@@ -323,6 +323,8 @@ for (const appearance of APPEARANCES) {
         detailTdBg: detailTd ? getComputedStyle(detailTd).backgroundColor : null,
         detailBorderLeft: detailCopy ? getComputedStyle(detailCopy).borderLeftWidth : null,
         detailPaddingLeft: detailCopy ? getComputedStyle(detailCopy).paddingLeft : null,
+        detailPathCount: document.querySelectorAll('.act-detail-paths li').length,
+        detailText: detailCopy ? detailCopy.textContent ?? '' : '',
       };
     });
     expect(styles.barFill).not.toBe('rgb(0, 0, 0)');
@@ -333,6 +335,8 @@ for (const appearance of APPEARANCES) {
     expect(styles.detailTdBg).toBe('rgba(0, 0, 0, 0)');
     expect(styles.detailBorderLeft).toBe('3px');
     expect(styles.detailPaddingLeft).toBe('14px');
+    expect(styles.detailPathCount).toBeGreaterThan(0);
+    expect(styles.detailText).not.toContain('No prior');
   });
 
   for (const path of ['/', '/scorecard', '/activity', '/steward']) {

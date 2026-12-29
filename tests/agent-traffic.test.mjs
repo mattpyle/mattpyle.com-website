@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  HOURLY_RETENTION_HOURS,
   MAX_TABLE_ROWS,
   ROLLUP_MARGIN_HOURS,
   WINDOW_HOURS,
@@ -298,7 +299,7 @@ function readFrom(state) {
 }
 
 test('a day is only eligible once no window can reach any hour in it', () => {
-  const cutoffHoursAgo = WINDOW_HOURS.month - 1 + ROLLUP_MARGIN_HOURS;
+  const cutoffHoursAgo = HOURLY_RETENTION_HOURS - 1 + ROLLUP_MARGIN_HOURS;
   const dayOf = (hoursAgo) =>
     hourStart(NOW_HOUR - hoursAgo)
       .toISOString()
@@ -449,10 +450,10 @@ test('rolling old days up changes no number the page renders', () => {
     bucket(0, 'surface', 'curl', '/llms.txt', 4),
     bucket(30, 'surface', 'claudebot', '/agents.md', 3),
     bucket(700, 'markdown', 'curl', '/about', 2),
-    bucket(1000, 'surface', 'curl', '/llms.txt', 5),
-    bucket(1001, 'surface', 'curl', '/llms.txt', 1),
-    bucket(1400, 'surface', 'googlebot', '/sitemap-index.xml', 8),
-    bucket(1600, 'markdown', 'claude-user', '/writing/accessibility-and-ai', 6),
+    bucket(1600, 'surface', 'curl', '/llms.txt', 5),
+    bucket(1601, 'surface', 'curl', '/llms.txt', 1),
+    bucket(2000, 'surface', 'googlebot', '/sitemap-index.xml', 8),
+    bucket(2200, 'markdown', 'claude-user', '/writing/accessibility-and-ai', 6),
   ];
 
   const state = storeFrom(buckets);
@@ -691,7 +692,7 @@ function storeFetch({ days, months = [], dayFields = {}, legacyDays = [], legacy
 }
 
 test('a render with an eligible day takes the lock in the read pipeline and then folds it', async () => {
-  const old = hourStart(NOW_HOUR - 1200)
+  const old = hourStart(NOW_HOUR - 1600)
     .toISOString()
     .slice(0, 10);
   const today = NOW.toISOString().slice(0, 10);
@@ -728,7 +729,7 @@ test('a render with an eligible day takes the lock in the read pipeline and then
 });
 
 test('a v1 day folds into a v1 month, in the v1 shape', async () => {
-  const old = hourStart(NOW_HOUR - 1200)
+  const old = hourStart(NOW_HOUR - 1600)
     .toISOString()
     .slice(0, 10);
   const sent = [];
@@ -754,7 +755,7 @@ test('a v1 day folds into a v1 month, in the v1 shape', async () => {
 });
 
 test('losing the lock skips the fold and leaves the read exactly as it is', async () => {
-  const old = hourStart(NOW_HOUR - 1200)
+  const old = hourStart(NOW_HOUR - 1600)
     .toISOString()
     .slice(0, 10);
   const sent = [];
@@ -782,7 +783,7 @@ test('a render with nothing to fold never asks for the lock at all', async () =>
 });
 
 test('a fold that fails is still a successful read', async () => {
-  const old = hourStart(NOW_HOUR - 1200)
+  const old = hourStart(NOW_HOUR - 1600)
     .toISOString()
     .slice(0, 10);
   let call = 0;
