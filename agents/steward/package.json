@@ -28,7 +28,7 @@
     "lint": "stylelint \"**/*.css\" && node ../../lint/check-stylelint-suppressions.mjs \"**/*.css\" && eslint --config eslint.config.mjs --max-warnings 0 ."
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "1.23.0",
+    "@anthropic-ai/sdk": "1.25.0",
     "@axe-core/cli": "4.14.1",
     "@modelcontextprotocol/sdk": "1.32.3",
     "@temporalio/activity": "1.28.0",
@@ -51,7 +51,7 @@
     "@temporalio/proto": "1.28.0",
     "@temporalio/testing": "1.28.0",
     "@types/node": "24.19.5",
-    "marked": "18.4.2",
+    "marked": "18.4.4",
     "playwright": "1.66.1",
     "tsx": "4.23.16",
     "typescript": "6.0.3"
