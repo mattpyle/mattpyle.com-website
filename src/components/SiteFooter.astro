@@ -3,7 +3,7 @@ import { FIX_LOG } from '../lib/fix-log-name';
 import Button from './Button.astro';
 ---
 
-<footer data-module="site-footer">
+<footer class="site-footer" data-module="site-footer">
   <div class="footer-inner">
     <div class="footer-bio">
       <span class="footer-name">Matt Pyle</span>
@@ -52,93 +52,95 @@ import Button from './Button.astro';
 </footer>
 
 <style>
-  [data-module="site-footer"] {
-    margin-top: 96px;
-    border-top: 1px solid var(--rule);
-    background: var(--footer-bg);
-  }
-
-  .footer-inner {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: flex-start;
-    justify-content: space-between;
-    gap: 40px;
-    max-width: var(--shell);
-    margin: 0 auto;
-    padding: 46px var(--shell-gutter) 54px;
-  }
-
-  .footer-bio {
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-    max-width: 46ch;
-  }
-
-  .footer-name {
-    font-family: var(--font-display);
-    font-weight: 700;
-    font-size: 22px;
-    letter-spacing: -.02em;
-    color: var(--ink);
-  }
-
-  .footer-blurb {
-    margin: 0;
-    font-size: 17.5px;
-    line-height: 1.55;
-    color: var(--ink-4);
-    text-wrap: pretty;
-  }
-
-  .footer-links {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    column-gap: 20px;
-    row-gap: 8px;
-    font-family: var(--font-mono-plex);
-    font-size: 16px;
-  }
-
-  .footer-links a {
-    color: var(--ink-6);
-  }
-
-  @media (hover: hover) {
-    .footer-links a:hover {
-      color: var(--agents);
+  @layer components {
+    .site-footer {
+      margin-top: 96px;
+      border-top: 1px solid var(--rule);
+      background: var(--footer-bg);
     }
-  }
-
-  .footer-wink {
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-    font-family: var(--font-mono-plex);
-    font-size: 16px;
-    line-height: 1.4;
-    color: var(--ink-6);
-    text-align: right;
-  }
-
-  .wink-last { color: var(--agents); }
-
-  @media (max-width: 720px) {
-    [data-module="site-footer"] { margin-top: 56px; }
 
     .footer-inner {
-      gap: 28px;
-      padding: 34px var(--shell-gutter-mobile) 40px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 40px;
+      max-width: var(--shell);
+      margin: 0 auto;
+      padding: 46px var(--shell-gutter) 54px;
     }
 
-    .footer-wink { text-align: left; }
+    .footer-bio {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      max-width: 46ch;
+    }
+
+    .footer-name {
+      font-family: var(--font-display);
+      font-weight: 700;
+      font-size: 22px;
+      letter-spacing: -.02em;
+      color: var(--ink);
+    }
+
+    .footer-blurb {
+      margin: 0;
+      font-size: 17.5px;
+      line-height: 1.55;
+      color: var(--ink-4);
+      text-wrap: pretty;
+    }
+
+    .footer-links {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      column-gap: 20px;
+      row-gap: 8px;
+      font-family: var(--font-mono-plex);
+      font-size: 16px;
+    }
 
     .footer-links a {
-      display: inline-flex;
-      align-items: center;
-      min-height: 44px;
+      color: var(--ink-6);
+    }
+
+    @media (hover: hover) {
+      .footer-links a:hover {
+        color: var(--agents);
+      }
+    }
+
+    .footer-wink {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      font-family: var(--font-mono-plex);
+      font-size: 16px;
+      line-height: 1.4;
+      color: var(--ink-6);
+      text-align: right;
+    }
+
+    .wink-last { color: var(--agents); }
+
+    @media (max-width: 720px) {
+      .site-footer { margin-top: 56px; }
+
+      .footer-inner {
+        gap: 28px;
+        padding: 34px var(--shell-gutter-mobile) 40px;
+      }
+
+      .footer-wink { text-align: left; }
+
+      .footer-links a {
+        display: inline-flex;
+        align-items: center;
+        min-height: 44px;
+      }
     }
   }
 </style>
