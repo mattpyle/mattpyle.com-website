@@ -1802,6 +1802,10 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
       padding-left: 14px;
     }
 
+    .act-panel .data-table.act-compact-table td:first-child {
+      overflow-wrap: anywhere;
+    }
+
     .act-panel .data-table td.act-ver--verified {
       color: var(--status-pass);
     }
@@ -2274,7 +2278,7 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
       border-top: 1px solid var(--rule-2);
     }
 
-    @media (max-width: 900px) {
+    @media (max-width: 1100px) {
       .act-signers-grid {
         grid-template-columns: minmax(0, 1fr);
         gap: 18px;
@@ -2385,10 +2389,6 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
 
       .act-panel .data-table.act-compact-table th:nth-child(3) {
         width: 21%;
-      }
-
-      .act-panel .data-table.act-compact-table td:first-child {
-        overflow-wrap: anywhere;
       }
 
       .act-surf-btn {

@@ -18,7 +18,7 @@
   - heading "Activity" [level=1]
   - paragraph
   - link "activity.json":
-    - /url: "#data"
+    - /url: /activity.json
   - link "activity.md":
     - /url: /activity.md
   - group "Time window":

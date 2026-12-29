@@ -327,6 +327,26 @@ for (const appearance of APPEARANCES) {
     expect(flowWidth, 'flow SVG must stay >= 910px so 15px text is not scaled down').toBeGreaterThanOrEqual(909);
   });
 
+  test(`/activity (${appearance}): the signer tables show every Count between tablet and desktop width`, async ({ page }) => {
+    await open(page, '/activity', appearance);
+    await page.locator('#act-signers-table tbody tr:first-child td:first-child strong').evaluate((host) => {
+      host.textContent = 'exauser.crawler.exa.ai';
+    });
+    const clipped: string[] = [];
+    for (const width of [768, 901, 1000, 1024, 1100, 1101, 1280]) {
+      await page.setViewportSize({ width, height: 900 });
+      for (const id of ['act-signers-table', 'act-failed-table']) {
+        const hidden = await page.locator(`#${id}`).evaluate((table) => {
+          const box = table.closest('.act-panel')!;
+          const inner = box.getBoundingClientRect().right - parseFloat(getComputedStyle(box).paddingRight);
+          return Math.round(table.getBoundingClientRect().right - inner);
+        });
+        if (hidden > 1) clipped.push(`#${id} at ${width}px runs ${hidden}px past its panel`);
+      }
+    }
+    expect(clipped, 'a cut-off Count reads as a smaller number').toEqual([]);
+  });
+
   test(`/activity (${appearance}): initial SSR render matches client re-render of 7d`, async ({ page }) => {
     await open(page, '/activity', appearance);
     const snapshot = () =>
