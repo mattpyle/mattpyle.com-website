@@ -1,5 +1,5 @@
 ---
-import { Image } from 'astro:assets';
+import { Picture } from 'astro:assets';
 import { CARD_NAME_CLASS } from '../lib/card-titles.mjs';
 import { formatSiteDate } from '../lib/format-date.mjs';
 import EmptyState from './EmptyState.astro';
@@ -21,10 +21,11 @@ interface Props {
   projects: Project[];
   meta?: boolean;
   anchors?: boolean;
+  leadImage?: boolean;
   fallbackHref?: string;
 }
 
-const { projects, meta = false, anchors = false, fallbackHref } = Astro.props;
+const { projects, meta = false, anchors = false, leadImage = false, fallbackHref } = Astro.props;
 
 const SITE_ORIGIN = Astro.site ? new URL(Astro.site).origin : 'https://www.mattpyle.com';
 
@@ -48,7 +49,7 @@ function cardHref(project: Project): { href: string; external: boolean } | null 
 
 {projects.length > 0 ? (
   <div class="grid project-cards">
-    {projects.map(project => {
+    {projects.map((project, index) => {
       const link = cardHref(project);
       const external = link?.external ?? false;
       const Card = link ? 'a' : 'div';
@@ -63,7 +64,15 @@ function cardHref(project: Project): { href: string; external: boolean } | null 
         >
           <span class="card-image" aria-hidden="true">
             {project.data.image && (
-              <Image src={project.data.image} alt="" widths={[400, 800, 1200]} sizes="(max-width: 720px) 100vw, 50vw" />
+              <Picture
+                src={project.data.image}
+                alt=""
+                formats={['avif']}
+                fallbackFormat="webp"
+                widths={[400, 560, 800, 1200]}
+                sizes="(max-width: 720px) calc(100vw - 40px), (max-width: 1180px) 45vw, 535px"
+                priority={leadImage && index === 0}
+              />
             )}
           </span>
           <span class="card-body">
@@ -126,6 +135,10 @@ function cardHref(project: Project): { href: string; external: boolean } | null 
         var(--hatch-projects-a) 0 8px,
         var(--hatch-projects-b) 8px 16px
       );
+    }
+
+    .card-image :global(picture) {
+      display: contents;
     }
 
     .card-image :global(img) {
