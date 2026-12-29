@@ -4,17 +4,62 @@
 # `Set-Item` before every session. The rig can read the file itself. Variables already set in the
 # shell always win: an explicit `$env:TEMPORAL_ADDRESS` for one run is not to be overwritten by a
 # file the operator forgot was there.
+#
+# A line can hold a 1Password reference (`op://<vault>/<item>/<field>`) in place of a key. The
+# loader swaps it for the value by asking the `op` CLI, so the file holds no secret.
 
 from __future__ import annotations
 
 import os
 import re
+import shutil
+import subprocess
+from collections.abc import Callable
 from pathlib import Path
 
-__all__ = ["load_env_file", "default_env_file"]
+__all__ = ["EnvReferenceError", "default_env_file", "load_env_file", "read_reference"]
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 ENV_FILE_NAME = ".env.local"
+REFERENCE_PREFIX = "op://"
+OP_TIMEOUT_SECONDS = 120
+
+
+class EnvReferenceError(SystemExit):
+    """A reference in the env file could not be read. Ends the command with the reason.
+
+    The message names the variable and the file. It leaves out the reference and whatever `op`
+    printed, because a run's output is kept and the reference says how the vault is laid out.
+    """
+
+    def __init__(self, name: str, file_path: Path, reason: str) -> None:
+        super().__init__(f"error: {name} in {file_path} is a 1Password reference, and {reason}.")
+
+
+def read_reference(reference: str) -> str:
+    """The value a 1Password reference names, read by the `op` CLI.
+
+    Raises `LookupError` with the reason when `op` is absent, refuses, or does not answer.
+    """
+    op = shutil.which("op")
+    if op is None:
+        raise LookupError("the 1Password CLI, `op`, is not on PATH")
+    try:
+        result = subprocess.run(
+            [op, "read", "--no-newline", reference],
+            capture_output=True,
+            text=True,
+            timeout=OP_TIMEOUT_SECONDS,
+            check=False,
+        )
+    except subprocess.TimeoutExpired:
+        raise LookupError(f"`op` did not answer within {OP_TIMEOUT_SECONDS} seconds") from None
+    if result.returncode != 0 or not result.stdout:
+        raise LookupError(
+            f"`op read` could not read it (exit {result.returncode}). Check that you are signed "
+            "in to 1Password and that the item exists"
+        )
+    return result.stdout
 
 
 def default_env_file() -> Path:
@@ -46,8 +91,17 @@ def _value(raw: str) -> str:
 _COMMENT = re.compile(r"(?:(?<=\s)|^)#")
 
 
-def load_env_file(path: Path | None = None, environ: dict[str, str] | None = None) -> list[str]:
+def load_env_file(
+    path: Path | None = None,
+    environ: dict[str, str] | None = None,
+    read: Callable[[str], str] = read_reference,
+) -> list[str]:
     """Set variables from `path` that are not already set, and return the names set.
+
+    A value that is a 1Password reference is swapped for what `read` returns for it. A variable
+    the shell already set is left alone and its reference is never read, so a run started under
+    `op run` asks 1Password once and not twice. A reference that cannot be read ends the command:
+    a run that carried on would send the reference text to the provider as its key.
 
     A missing file is not an error: the rig runs on a machine where every key is exported in the
     shell just as well as on one where none are. Lines that are blank, commented, or not
@@ -77,6 +131,11 @@ def load_env_file(path: Path | None = None, environ: dict[str, str] | None = Non
         value = _value(value)
         if name in target:
             continue
+        if value.startswith(REFERENCE_PREFIX):
+            try:
+                value = read(value)
+            except LookupError as reason:
+                raise EnvReferenceError(name, file_path, str(reason)) from None
         target[name] = value
         loaded.append(name)
     return loaded

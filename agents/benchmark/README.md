@@ -45,6 +45,10 @@ across routes — the entry URL is configuration, not part of the prompt.
    Set `BENCHMARK_ENV_FILE` to read a different file, or to a path that does not exist to read
    none.
 
+   A key line can hold a 1Password reference, `op://<vault>/<item>/<field>`, in place of the key.
+   Each command then asks the 1Password CLI, `op`, for the value at start, so no key sits in the
+   file. A reference that cannot be read ends the command with the variable's name.
+
 4. Point the runner at the task pack. It defaults to
    `docs/reference/benchmark-task-pack-temporal-v1.md` in this repository; set
    `BENCHMARK_TASK_PACK` to use a copy elsewhere. Prompts are read from that file at run time and
@@ -229,7 +233,7 @@ comment.
 | `benchmark/tools.py` | The Agent Kit adapter — the one file that knows about both the fetch tool and Agent Kit. |
 | `benchmark/workflow.py` | The agent workflow, driven by Pydantic AI through Agent Kit. |
 | `benchmark/cli.py` | One run: hosts a worker, starts the workflow, streams the turn to disk, writes the artifacts. |
-| `benchmark/envfile.py` | Reads `.env.local` at CLI start, never over a variable the shell already set. |
+| `benchmark/envfile.py` | Reads `.env.local` at CLI start, never over a variable the shell already set, and swaps a 1Password reference for its value. |
 | `benchmark/marking_sheet.py` | Reads the machine-readable marking sheet, and refuses one it cannot mark from. |
 | `benchmark/marking.py` | The code pass: the Sources list, the fetch log, the live check, the sheet's deterministic rules. Model-free and network-injected. |
 | `benchmark/judge.py` | What the judge sees, and the one call that sends it. Blindness is a property of what this file renders. |

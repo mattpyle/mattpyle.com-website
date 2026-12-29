@@ -5,7 +5,13 @@
 
 from __future__ import annotations
 
-from benchmark.envfile import default_env_file, load_env_file
+import pytest
+
+from benchmark.envfile import EnvReferenceError, default_env_file, load_env_file, read_reference
+
+# Joined at run time, so no file in the repository holds a whole reference.
+REFERENCE = "/".join(["op:", "", "a-vault", "an-item", "credential"])
+OTHER_REFERENCE = "/".join(["op:", "", "a-vault", "another-item", "credential"])
 
 FILE = """\
 # a comment
@@ -67,3 +73,43 @@ def test_an_unquoted_trailing_comment_is_not_part_of_the_value(tmp_path):
         environ,
     )
     assert environ == {"A": "value", "B": "quoted # kept", "C": "pass#word"}
+
+
+def test_a_reference_is_swapped_for_its_value_and_one_the_shell_already_set_is_never_read(tmp_path):
+    asked: list[str] = []
+
+    def read(reference: str) -> str:
+        asked.append(reference)
+        return "the-real-key"
+
+    environ = {"GOOGLE_API_KEY": "from-shell"}
+    text = f'DEEPSEEK_API_KEY="{REFERENCE}"\nGOOGLE_API_KEY={OTHER_REFERENCE}\nPLAIN=kept\n'
+    loaded = load_env_file(_write(tmp_path, text), environ, read)
+    assert environ == {
+        "GOOGLE_API_KEY": "from-shell",
+        "DEEPSEEK_API_KEY": "the-real-key",
+        "PLAIN": "kept",
+    }
+    assert asked == [REFERENCE]
+    assert sorted(loaded) == ["DEEPSEEK_API_KEY", "PLAIN"]
+
+
+def test_a_reference_that_cannot_be_read_ends_the_command_and_names_the_variable_only(tmp_path):
+    def read(reference: str) -> str:
+        raise LookupError("it could not be read")
+
+    environ: dict[str, str] = {}
+    with pytest.raises(EnvReferenceError) as stopped:
+        load_env_file(_write(tmp_path, f"DEEPSEEK_API_KEY={REFERENCE}\n"), environ, read)
+    message = str(stopped.value)
+    assert "DEEPSEEK_API_KEY" in message
+    assert "an-item" not in message and "a-vault" not in message
+    assert "DEEPSEEK_API_KEY" not in environ
+
+
+def test_reading_a_reference_with_no_1password_cli_gives_a_reason_and_not_a_crash(
+    tmp_path, monkeypatch
+):
+    monkeypatch.setenv("PATH", str(tmp_path))
+    with pytest.raises(LookupError):
+        read_reference(REFERENCE)
