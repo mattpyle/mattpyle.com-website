@@ -134,24 +134,50 @@ const FOCUS_VISIBLE_SELECTOR = 'a, button, input, select, summary, textarea, [ta
 const HOVER_SELECTOR_BASE = 'a';
 const HOVER_SELECTOR_ALL = 'a, h2, div:has(> h2), div:has(> h2) > *';
 
-const PREPARE = {
-  '/webmcp': async (page) => {
-    const run = page.locator('.tool-card .run-button:not([disabled])').first();
-    await run.waitFor({ state: 'visible', timeout: 15_000 });
-    await run.click();
-    await page
-      .locator('.tool-card [data-frame][data-state="success"]')
-      .first()
-      .waitFor({ timeout: 15_000 });
-  },
+async function runFirstTool(page, outcome) {
+  const run = page.locator('.tool-card .run-button:not([disabled])').first();
+  await run.waitFor({ state: 'visible', timeout: 15_000 });
+  await run.click();
+  await page.locator(`.tool-card [data-frame][data-state="${outcome}"]`).first().waitFor({ timeout: 15_000 });
+}
+
+const WEBMCP_INDEX = '**/webmcp/index.json';
+
+const ROUTE_STATES = {
+  '/webmcp': [
+    { label: 'tool not run' },
+    { label: 'tool returned', prepare: (page) => runFirstTool(page, 'success') },
+    {
+      label: 'tool running',
+      prepare: async (page) => {
+        await page.route(WEBMCP_INDEX, () => {});
+        await runFirstTool(page, 'running');
+      },
+    },
+    {
+      label: 'tool failed',
+      prepare: async (page) => {
+        await page.route(WEBMCP_INDEX, (request) => request.abort());
+        await runFirstTool(page, 'error');
+      },
+    },
+  ],
 };
+
+const views = routes.flatMap((route) =>
+  (ROUTE_STATES[route] ?? [{}]).map(({ label, prepare }) => ({
+    route,
+    prepare,
+    name: label ? `${route} (${label})` : route,
+  })),
+);
 
 function normaliseValue(value, origin) {
   if (!value) return value;
   return origin ? value.replaceAll(origin, '<origin>') : value;
 }
 
-async function openPage(context, origin, route, appearance) {
+async function openPage(context, origin, { route, prepare }, appearance) {
   const page = await context.newPage();
   await page.addInitScript((mode) => {
     try {
@@ -176,7 +202,7 @@ async function openPage(context, origin, route, appearance) {
     throw new Error(`${route} (${appearance}): data-appearance is "retro", expected modern on ${origin}.`);
   }
 
-  await PREPARE[route]?.(page);
+  await prepare?.(page);
   await page.evaluate(() => document.fonts.ready);
   return page;
 }
@@ -429,7 +455,7 @@ async function snapshotForcedPseudoStates(context, page, origin, mode, restingSn
 
 const startedAt = Date.now();
 console.log(
-  `compare-computed-styles: ${routes.length} route(s), ${appearances.join(' + ')}, widths ${widths.join('px, ')}px, properties ${propertiesMode}`,
+  `compare-computed-styles: ${routes.length} route(s) in ${views.length} view(s), ${appearances.join(' + ')}, widths ${widths.join('px, ')}px, properties ${propertiesMode}`,
 );
 console.log(`  before: ${beforeOrigin}`);
 console.log(`  after:  ${afterOrigin}`);
@@ -447,10 +473,10 @@ try {
 
     try {
       for (const appearance of appearances) {
-        for (const route of routes) {
+        for (const view of views) {
           const [beforePage, afterPage] = await Promise.all([
-            openPage(beforeContext, beforeOrigin, route, appearance),
-            openPage(afterContext, afterOrigin, route, appearance),
+            openPage(beforeContext, beforeOrigin, view, appearance),
+            openPage(afterContext, afterOrigin, view, appearance),
           ]);
 
           try {
@@ -470,14 +496,14 @@ try {
             ]);
 
             for (const skip of beforeForced.skipped) {
-              allSkipped.push({ origin: 'before', route, appearance, width, ...skip });
+              allSkipped.push({ origin: 'before', route: view.name, appearance, width, ...skip });
             }
             for (const skip of afterForced.skipped) {
-              allSkipped.push({ origin: 'after', route, appearance, width, ...skip });
+              allSkipped.push({ origin: 'after', route: view.name, appearance, width, ...skip });
             }
 
             totalComparisons += Math.max(beforeResting.nodeCount, afterResting.nodeCount);
-            const diffs = diffTrees(beforeResting, afterResting, { route, appearance, width });
+            const diffs = diffTrees(beforeResting, afterResting, { route: view.name, appearance, width });
             allDiffs.push(...diffs);
           } finally {
             await Promise.all([beforePage.close(), afterPage.close()]);
