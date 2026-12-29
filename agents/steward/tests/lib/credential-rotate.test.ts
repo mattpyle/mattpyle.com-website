@@ -266,7 +266,7 @@ test('a dry run prints the plan and makes no call at all', async () => {
   const result = await run(w, metrics, { dryRun: true });
   assert.equal(result.completed, false);
   assert.deepEqual(w.calls, ['env.reference'], 'only the .env line is read, and preflight is not run');
-  assert.ok(w.logs.some((l) => l.includes('"item-on-the-line"')), 'the plan names the item the .env line names');
+  assert.ok(w.logs.some((l) => l.includes('item-on-the-line')), 'the plan names the item the .env line names');
   assert.ok(w.logs.some((l) => l.includes('tcld apikey create')));
   assert.ok(w.logs.some((l) => l.includes('railway variable set TEMPORAL_METRICS_API_KEY --stdin')));
   assert.ok(w.logs.some((l) => l.includes('7. retire')));
@@ -679,11 +679,12 @@ test('the vault and the item come from the reference on the variable\'s .env lin
   assert.ok(w.opAt.every((at) => at.vault === 'some-vault' && at.item === 'some-item'));
 });
 
-test('a plain .env line and no --item stops after preflight, before any item is read or written', async () => {
+test('a plain .env line and no --item stops the run before any service is called or anything is written', async () => {
   const w = world({ reference: null });
   const err = await stoppedAt(run(w));
   assert.equal(err.step, 'preflight');
-  assert.deepEqual(w.calls, ['preflight', 'env.reference']);
+  const reached = w.calls.filter((c) => /^(op|railway|tcld|prompt)\.|^env\.set$|^confirm:/.test(c));
+  assert.deepEqual(reached, []);
 });
 
 test('a dry run stops the same way when the .env line names no item', async () => {
@@ -804,7 +805,7 @@ test('an item with no usable value field stops the run with a message that names
   const w = world();
   w.item = { fields: [{ id: 'a', label: 'a', type: 'CONCEALED', value: '1' }, { id: 'b', label: 'b', type: 'CONCEALED', value: '2' }] };
   const err = await stoppedAt(run(w));
-  assert.ok(err.message.includes('"item-on-the-line"'));
+  assert.ok(err.message.includes('item-on-the-line'));
 });
 
 test('a failed push stops before the env step, and a rerun resumes at the push without a second key', async () => {

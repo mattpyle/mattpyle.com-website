@@ -411,8 +411,9 @@ export function createRealDeps(options: RealDepsOptions): { deps: RotateDeps; se
         let text: string;
         try {
           text = await fsp.readFile(envPath, 'utf8');
-        } catch {
-          return null;
+        } catch (err) {
+          if ((err as NodeJS.ErrnoException).code === 'ENOENT') return null;
+          throw err;
         }
         return envLineReference(text, key);
       },

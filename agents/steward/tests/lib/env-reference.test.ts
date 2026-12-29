@@ -87,12 +87,33 @@ test('the rotate .env write keeps a reference line and writes a plain line', asy
       timeZone: 'UTC',
       log: () => {},
     });
-    assert.deepEqual(await deps.env.reference('KEY_REF'), { vault: 'a-vault', item: 'R' });
-    assert.equal(await deps.env.reference('KEY_PLAIN'), null);
     assert.equal(await deps.env.setLine('KEY_REF', 'new-value'), 'kept-reference');
     assert.equal(fs.readFileSync(file, 'utf8'), start, 'a reference line is untouched');
     assert.equal(await deps.env.setLine('KEY_PLAIN', 'new-value'), undefined);
     assert.equal(fs.readFileSync(file, 'utf8'), `KEY_REF=${ref('R')}\nKEY_PLAIN=new-value\n`);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('the rotate command reads the vault and the item from a real .env, and gets nothing from a plain line or a missing file', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'steward-envref-'));
+  try {
+    fs.mkdirSync(path.join(dir, 'agents', 'steward'), { recursive: true });
+    const file = path.join(dir, 'agents', 'steward', '.env');
+    fs.writeFileSync(file, `KEY_REF=${ref('R')}\nKEY_PLAIN=old\n`);
+    const { deps } = createRealDeps({
+      checkout: dir,
+      envFile: 'agents/steward/.env',
+      target: { railwayService: 's', railwayEnvironment: 'e' } as never,
+      verifiers: {},
+      timeZone: 'UTC',
+      log: () => {},
+    });
+    assert.deepEqual(await deps.env.reference('KEY_REF'), { vault: 'a-vault', item: 'R' });
+    assert.equal(await deps.env.reference('KEY_PLAIN'), null);
+    fs.rmSync(file);
+    assert.equal(await deps.env.reference('KEY_REF'), null);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
