@@ -20,6 +20,7 @@ import ListRow from '../components/ListRow.astro';
 import LinkCards from '../components/LinkCards.astro';
 import ProjectCards from '../components/ProjectCards.astro';
 import SectionHeading from '../components/SectionHeading.astro';
+import SegmentedControl from '../components/SegmentedControl.astro';
 import StatTiles from '../components/StatTiles.astro';
 import TextField from '../components/TextField.astro';
 import designTokens from '../data/design-tokens.generated.json';
@@ -32,6 +33,7 @@ const colorGroups = [
   'Status and controls',
   'Tints and hatching',
   'Chrome',
+  'Charts',
 ];
 
 const modernByGroup = colorGroups.map((group) => ({
@@ -67,7 +69,7 @@ const constraints = [
 const exceptions = [
   { where: 'SiteHeader.astro (<= 720px and <= 374px)', rule: '15px type floor', reason: 'Mobile priority-plus nav steps down to 13px/12px so two or three links plus "more" fit at 320px without horizontal overflow.' },
   { where: 'SiteHeader.astro (<= 720px)', rule: 'No shadows anywhere', reason: 'Subtle sticky-header and overflow-panel drop shadows replace scroll-linked elevation without JavaScript.' },
-  { where: 'ActivityBody.astro (.tick)', rule: '15px type floor', reason: 'Existing 14px chart ticks; a candidate for alignment in Phase 3.' },
+  { where: 'ActivityBody.astro & ActivityHero.astro', rule: 'Dates read DD MMM YYYY', reason: 'Network-log timestamps use ISO YYYY-MM-DD HH:00 UTC for machine readability and Canadian date format.' },
 ];
 ---
 
@@ -459,12 +461,21 @@ const exceptions = [
 
       <div class="ds-subgroup">
         <h3>Stat tiles (<code>StatTiles.astro</code>)</h3>
-        <div class="ds-component-stage">
+        <div class="ds-component-stage ds-control-rows">
           <StatTiles
             tiles={[
               { value: '20', label: 'Requests, last 24 hours' },
               { value: '40', label: 'Requests, last 7 days' },
               { value: '96', label: 'Requests recorded' },
+            ]}
+          />
+          <StatTiles
+            compactMobile
+            tiles={[
+              { value: '40', label: 'Requests', sub: '7d' },
+              { value: '23%', label: 'Verified', sub: '9 signed / IP' },
+              { value: '20%', label: 'Markdown', sub: '3 of 15 reads' },
+              { value: '12', label: 'MCP & A2A', sub: 'POST calls' },
             ]}
           />
         </div>
@@ -531,8 +542,41 @@ const exceptions = [
                 <td class="cell-lead">llms.txt</td>
                 <td class="num">Example</td>
               </tr>
+              <tr class="detail-row">
+                <td colspan="2">
+                  <div class="detail-copy">
+                    <span>Expanded detail row uses the shared left-border callout pattern.</span>
+                  </div>
+                </td>
+              </tr>
             </tbody>
           </DataTable>
+        </div>
+      </div>
+
+      <div class="ds-subgroup">
+        <h3>Segmented control (<code>SegmentedControl.astro</code>)</h3>
+        <div class="ds-component-stage">
+          <SegmentedControl
+            label="Example time window"
+            activeValue="7d"
+            options={[
+              { value: '24h', label: '24h' },
+              { value: '7d', label: '7d' },
+              { value: '30d', label: '30d' },
+            ]}
+          />
+        </div>
+      </div>
+
+      <div class="ds-subgroup">
+        <h3>Chart series swatches (<code>--ds-chart-*</code>)</h3>
+        <div class="ds-component-stage ds-chart-swatch-row">
+          <span class="ds-chart-swatch-item"><span class="ds-chart-swatch ds-chart-swatch--1" aria-hidden="true"></span><code>--ds-chart-1</code> Discovery</span>
+          <span class="ds-chart-swatch-item"><span class="ds-chart-swatch ds-chart-swatch--2" aria-hidden="true"></span><code>--ds-chart-2</code> Markdown</span>
+          <span class="ds-chart-swatch-item"><span class="ds-chart-swatch ds-chart-swatch--3" aria-hidden="true"></span><code>--ds-chart-3</code> MCP &amp; A2A</span>
+          <span class="ds-chart-swatch-item"><span class="ds-chart-swatch ds-chart-swatch--4" aria-hidden="true"></span><code>--ds-chart-4</code> Bot HTML</span>
+          <span class="ds-chart-swatch-item"><span class="ds-chart-swatch ds-chart-swatch--fail" aria-hidden="true"></span><code>--ds-chart-fail</code> Failed sigs</span>
         </div>
       </div>
 
@@ -1174,6 +1218,34 @@ const exceptions = [
     line-height: 1.55;
     color: var(--ds-text-prose);
   }
+
+  .ds-chart-swatch-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px 20px;
+    font-family: var(--ds-font-mono);
+    font-size: 15px;
+    color: var(--ds-text-muted);
+  }
+
+  .ds-chart-swatch-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .ds-chart-swatch {
+    width: 12px;
+    height: 12px;
+    display: inline-block;
+    flex: none;
+  }
+
+  .ds-chart-swatch--1 { background: var(--ds-chart-1); }
+  .ds-chart-swatch--2 { background: var(--ds-chart-2); }
+  .ds-chart-swatch--3 { background: var(--ds-chart-3); }
+  .ds-chart-swatch--4 { background: var(--ds-chart-4); }
+  .ds-chart-swatch--fail { background: var(--ds-chart-fail); }
 
   @media (max-width: 900px) {
     .ds-families-grid { grid-template-columns: minmax(0, 1fr); }

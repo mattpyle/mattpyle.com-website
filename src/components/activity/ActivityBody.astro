@@ -1,10 +1,13 @@
 ---
+import Button from '../Button.astro';
 import DataLinkBlock from '../DataLinkBlock.astro';
 import DataTable from '../DataTable.astro';
 import Disclosure from '../Disclosure.astro';
 import EmptyState from '../EmptyState.astro';
 import SectionHeading from '../SectionHeading.astro';
+import SegmentedControl from '../SegmentedControl.astro';
 import StatTiles from '../StatTiles.astro';
+import TextField from '../TextField.astro';
 import { CHART_SERIES, type buildActivityView } from '../../lib/activity-view.mjs';
 
 type ActivityView = ReturnType<typeof buildActivityView>;
@@ -153,27 +156,25 @@ const initialHour = initial && initial.recentHours.length > 0 ? initial.recentHo
   ) : (
     <>
       <div class="act-controls">
-        <div class="act-seg" role="group" aria-label="Time window">
-          {(['24h', '7d', '30d'] as const).map((w) => (
-            <button
-              type="button"
-              class="act-seg-btn"
-              data-win={w}
-              aria-pressed={w === defaultWin ? 'true' : 'false'}
-            >
-              {w}
-            </button>
-          ))}
-        </div>
+        <SegmentedControl
+          label="Time window"
+          dataAttr="win"
+          activeValue={defaultWin}
+          options={[
+            { value: '24h', label: '24h' },
+            { value: '7d', label: '7d' },
+            { value: '30d', label: '30d' },
+          ]}
+        />
 
-        <button
-          type="button"
-          class="act-toggle-btn"
+        <Button
+          variant="choice"
           id="act-btn-steward"
+          class="act-toggle-btn"
           aria-pressed="false"
         >
           Self-audits: off
-        </button>
+        </Button>
       </div>
 
       <section class="act-counts" aria-label="Headline counts">
@@ -406,15 +407,14 @@ const initialHour = initial && initial.recentHours.length > 0 ? initial.recentHo
             <EmptyState message="No client requests in this window." />
           </div>
           <div class="act-table-more" id="act-clients-more-wrap" hidden={initial.clients.length <= TOP_CLIENTS_LIMIT}>
-            <button
-              type="button"
-              class="act-chip-btn act-more-btn"
+            <Button
+              variant="secondary"
               id="act-clients-more-btn"
               aria-expanded="false"
               aria-controls="act-top-clients-table"
             >
               {`Show ${Math.max(0, initial.clients.length - TOP_CLIENTS_LIMIT)} more ${initial.clients.length - TOP_CLIENTS_LIMIT === 1 ? 'client' : 'clients'}`}
-            </button>
+            </Button>
           </div>
         </div>
 
@@ -490,7 +490,7 @@ const initialHour = initial && initial.recentHours.length > 0 ? initial.recentHo
         <div class="act-panel">
           <div class="act-flow-bar">
             <span class="act-meta" id="act-flow-msg">{`All ${defaultWin} traffic. Click a node or path to trace.`}</span>
-            <button type="button" class="act-chip-btn" id="act-flow-reset" hidden>Reset</button>
+            <Button variant="secondary" id="act-flow-reset" hidden>Reset</Button>
           </div>
           <div class="act-flow-scroll" role="region" tabindex="0" aria-label="Traffic flow diagram">
             <svg
@@ -614,7 +614,7 @@ const initialHour = initial && initial.recentHours.length > 0 ? initial.recentHo
         <div class="act-disclosure-row act-disclosure-row--last">
           <Disclosure id="act-disc-hours" summary={`Recent hours (${initial.recentHours.length} UTC buckets)`} section="agents">
             <div class="act-log-toolbar">
-              <input
+              <TextField
                 type="search"
                 id="act-log-query"
                 class="act-input"
@@ -1047,7 +1047,7 @@ const initialHour = initial && initial.recentHours.length > 0 ? initial.recentHo
           const detailTr = htmlEl('tr', 'act-detail-row');
           const detailTd = htmlEl('td');
           detailTd.colSpan = 5;
-          const copy = htmlEl('div', 'act-detail-copy');
+          const copy = htmlEl('div', 'detail-copy act-detail-copy');
           if (s.notablePaths.length === 0) {
             copy.append(htmlEl('div', 'act-detail-line', 'No requests in this window.'));
           } else {
@@ -1511,61 +1511,12 @@ const initialHour = initial && initial.recentHours.length > 0 ? initial.recentHo
       flex-wrap: wrap;
     }
 
-    .act-seg {
-      display: inline-flex;
-      border: 1px solid var(--control-border);
-      border-radius: var(--radius);
-      background: var(--surface);
-    }
-
-    .act-seg-btn {
-      border: 0;
-      border-right: 1px solid var(--rule);
-      background: transparent;
-      color: var(--ink-2);
-      padding: 7px 14px;
-      min-height: 40px;
-      font-family: var(--font-mono-plex);
-      font-size: 15px;
-      cursor: pointer;
-    }
-
-    .act-seg-btn:first-child {
-      border-radius: calc(var(--radius) - 1px) 0 0 calc(var(--radius) - 1px);
-    }
-
-    .act-seg-btn:last-child {
-      border-right: 0;
-      border-radius: 0 calc(var(--radius) - 1px) calc(var(--radius) - 1px) 0;
-    }
-
-    .act-seg-btn:focus-visible {
-      position: relative;
-      z-index: 1;
-    }
-
-    .act-seg-btn[aria-pressed='true'] {
-      background: var(--agents);
-      color: var(--paper);
-    }
-
     .act-toggle-btn {
-      border: 1px solid var(--control-border);
-      border-radius: var(--radius);
-      background: var(--surface);
-      color: var(--ink-2);
-      padding: 7px 14px;
-      min-height: 40px;
       font-family: var(--font-mono-plex);
       font-size: 15px;
-      cursor: pointer;
+      padding: 7px 14px;
+      min-height: 40px;
       white-space: nowrap;
-    }
-
-    .act-toggle-btn[aria-pressed='true'] {
-      background: var(--status-pass);
-      border-color: var(--status-pass);
-      color: var(--paper);
     }
 
     .act-counts {
@@ -1872,18 +1823,6 @@ const initialHour = initial && initial.recentHours.length > 0 ? initial.recentHo
     .act-trust-ver { fill: var(--status-pass); }
     .act-trust-clm { fill: var(--ink-6); }
 
-    .act-detail-copy {
-      display: flex;
-      flex-direction: column;
-      gap: 6px;
-      border-left: 3px solid var(--agents);
-      padding: 2px 0 2px 14px;
-      font-family: var(--font-mono-plex);
-      font-size: 15px;
-      color: var(--ink-2);
-      overflow-wrap: anywhere;
-    }
-
     .act-detail-label {
       color: var(--ink-6);
     }
@@ -2063,10 +2002,6 @@ const initialHour = initial && initial.recentHours.length > 0 ? initial.recentHo
       margin-top: 14px;
     }
 
-    .act-more-btn {
-      min-height: 40px;
-    }
-
     .act-tier-grid {
       display: grid;
       grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -2131,15 +2066,6 @@ const initialHour = initial && initial.recentHours.length > 0 ? initial.recentHo
     }
 
     .act-input {
-      background: var(--surface);
-      border: 1px solid var(--control-border);
-      border-radius: var(--radius);
-      padding: 8px 12px;
-      min-height: 44px;
-      font-family: var(--font-mono-plex);
-      font-size: 15px;
-      color: var(--ink);
-      width: 100%;
       max-width: 300px;
     }
 
@@ -2269,17 +2195,8 @@ const initialHour = initial && initial.recentHours.length > 0 ? initial.recentHo
         flex-wrap: nowrap;
       }
 
-      .act-seg-btn {
-        padding: 6px 10px;
-        min-height: 44px;
-      }
-
       .act-toggle-btn {
         padding: 6px 11px;
-        min-height: 44px;
-      }
-
-      .act-more-btn {
         min-height: 44px;
       }
 

@@ -1512,43 +1512,29 @@ html[data-appearance='retro'] [data-module='scorecard-body'] .how-prose {
     border-bottom-color: var(--retro-frame-border);
   }
 
-  html[data-appearance='retro'] .act-seg {
+  html[data-appearance='retro'] .seg-control {
     border-color: var(--retro-frame-border);
     border-radius: 0;
     background: var(--retro-frame-bg);
   }
 
-  html[data-appearance='retro'] .act-seg-btn {
+  html[data-appearance='retro'] .seg-control-btn {
     border-right-color: var(--retro-frame-border);
     border-radius: 0;
     font-family: var(--retro-font-mono);
     color: var(--retro-ink);
   }
 
-  html[data-appearance='retro'] .act-seg-btn:first-child,
-  html[data-appearance='retro'] .act-seg-btn:last-child,
+  html[data-appearance='retro'] .seg-control-btn:first-child,
+  html[data-appearance='retro'] .seg-control-btn:last-child,
   html[data-appearance='retro'] .act-bucket-btn:first-child,
   html[data-appearance='retro'] .act-bucket-btn:last-child {
     border-radius: 0;
   }
 
-  html[data-appearance='retro'] .act-seg-btn[aria-pressed='true'] {
+  html[data-appearance='retro'] .seg-control-btn[aria-pressed='true'] {
     background: var(--retro-maroon);
     color: var(--retro-gold);
-  }
-
-  html[data-appearance='retro'] .act-toggle-btn {
-    border-color: var(--retro-frame-border);
-    border-radius: 0;
-    background: var(--retro-frame-bg);
-    font-family: var(--retro-font-mono);
-    color: var(--retro-ink);
-  }
-
-  html[data-appearance='retro'] .act-toggle-btn[aria-pressed='true'] {
-    background: var(--retro-status-pass);
-    border-color: var(--retro-status-pass);
-    color: var(--retro-frame-bg);
   }
 
   html[data-appearance='retro'] .act-panel {
@@ -1588,7 +1574,7 @@ html[data-appearance='retro'] [data-module='scorecard-body'] .how-prose {
   html[data-appearance='retro'] .act-flow-vol,
   html[data-appearance='retro'] .act-legend,
   html[data-appearance='retro'] .act-tier-lbl,
-  html[data-appearance='retro'] .act-detail-copy,
+  html[data-appearance='retro'] .data-table .detail-copy,
   html[data-appearance='retro'] .act-detail-label,
   html[data-appearance='retro'] .act-help,
   html[data-appearance='retro'] .act-h4,
@@ -1687,7 +1673,7 @@ html[data-appearance='retro'] [data-module='scorecard-body'] .how-prose {
     color: var(--retro-maroon);
   }
 
-  html[data-appearance='retro'] .act-detail-copy {
+  html[data-appearance='retro'] .data-table .detail-copy {
     border-left-color: var(--retro-maroon);
   }
 
@@ -1698,14 +1684,6 @@ html[data-appearance='retro'] [data-module='scorecard-body'] .how-prose {
 
   html[data-appearance='retro'] .act-bucket-total {
     color: var(--retro-maroon);
-  }
-
-  html[data-appearance='retro'] .act-input {
-    border-color: var(--retro-frame-border);
-    border-radius: 0;
-    background: var(--retro-frame-bg);
-    font-family: var(--retro-font-mono);
-    color: var(--retro-ink);
   }
 
   html[data-appearance='retro'] .act-row-item,
