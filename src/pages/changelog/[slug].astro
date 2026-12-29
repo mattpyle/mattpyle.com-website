@@ -51,7 +51,7 @@ const revisedOn = updated && updated.getTime() !== date.getTime() ? updated : nu
     { name: title, url: `/changelog/${entry.id}/` },
   ]}
 >
-  <article data-module="article">
+  <article data-module="article" class="entry-page">
 
     {showDrafts && draft && (
       <DraftBanner />

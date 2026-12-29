@@ -69,36 +69,35 @@
     background: var(--retro-maroon);
     border-radius: 0;
   }
-}
 
-/* platform: these stay unlayered while the .entry-step rules in EntryNav.astro are unlayered. */
-html[data-appearance='retro'] [data-module='design-system'] .entry-step {
-  border-top: 2px dashed var(--retro-frame-border);
-  color: var(--retro-ink);
-}
-
-@media (hover: hover) {
-  html[data-appearance='retro'] [data-module='design-system'] .entry-step:hover {
-    background: var(--retro-sidebar-bg);
+  html[data-appearance='retro'] .ds-body .entry-step {
+    border-top: 2px dashed var(--retro-frame-border);
+    color: var(--retro-ink);
   }
-}
 
-html[data-appearance='retro'] [data-module='design-system'] .entry-step-label {
-  font-family: var(--retro-font-mono);
-  font-size: 12px;
-  color: var(--retro-ink-muted);
-}
+  @media (hover: hover) {
+    html[data-appearance='retro'] .ds-body .entry-step:hover {
+      background: var(--retro-sidebar-bg);
+    }
+  }
 
-html[data-appearance='retro'] [data-module='design-system'] .entry-step-title {
-  font-family: var(--retro-font-display);
-  font-size: 20px;
-  font-weight: normal;
-  letter-spacing: normal;
-  color: var(--retro-maroon);
-}
+  html[data-appearance='retro'] .ds-body .entry-step-label {
+    font-family: var(--retro-font-mono);
+    font-size: 12px;
+    color: var(--retro-ink-muted);
+  }
 
-@media (hover: hover) {
-  html[data-appearance='retro'] [data-module='design-system'] .entry-step:hover .entry-step-title {
-    color: var(--retro-link);
+  html[data-appearance='retro'] .ds-body .entry-step-title {
+    font-family: var(--retro-font-display);
+    font-size: 20px;
+    font-weight: normal;
+    letter-spacing: normal;
+    color: var(--retro-maroon);
+  }
+
+  @media (hover: hover) {
+    html[data-appearance='retro'] .ds-body .entry-step:hover .entry-step-title {
+      color: var(--retro-link);
+    }
   }
 }

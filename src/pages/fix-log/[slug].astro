@@ -36,7 +36,7 @@ const markdownUrl = `${path.slice(0, -1)}.md`;
     { name: title, url: path },
   ]}
 >
-  <article data-module="article">
+  <article data-module="article" class="entry-page">
     <EntryHead
       backHref={FIX_LOG.path}
       backLabel="all fixes"
@@ -67,20 +67,22 @@ const markdownUrl = `${path.slice(0, -1)}.md`;
 </Layout>
 
 <style>
-  .fix-main { display: flex; flex-direction: column; gap: 64px; min-width: 0; }
+  @layer components {
+    .fix-main { display: flex; flex-direction: column; gap: 64px; min-width: 0; }
 
-  .fix-h {
-    margin: 0 0 24px;
-    font-family: var(--font-display);
-    font-weight: 700;
-    font-size: 30px;
-    line-height: 1.2;
-    letter-spacing: -.025em;
-    color: var(--ink);
-  }
+    .fix-h {
+      margin: 0 0 24px;
+      font-family: var(--font-display);
+      font-weight: 700;
+      font-size: 30px;
+      line-height: 1.2;
+      letter-spacing: -.025em;
+      color: var(--ink);
+    }
 
-  @media (max-width: 720px) {
-    .fix-main { gap: 48px; }
-    .fix-h { font-size: 26px; margin-bottom: 18px; }
+    @media (max-width: 720px) {
+      .fix-main { gap: 48px; }
+      .fix-h { font-size: 26px; margin-bottom: 18px; }
+    }
   }
 </style>

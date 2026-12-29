@@ -1142,10 +1142,9 @@ const exceptions = [
       padding: 0 24px 24px;
     }
 
-    /* platform: the unlayered .rd-section and .entry-nav rules beat every layer, so only !important holds these. */
     .ds-component-stage--flush :global(.entry-nav) {
-      margin-top: 24px !important;
-      padding-inline: 0 !important;
+      margin-top: 24px;
+      padding-inline: 0;
     }
 
     .ds-entry-demos {
@@ -1156,7 +1155,7 @@ const exceptions = [
 
     .ds-component-stage--flush :global(.entry-header) {
       padding-top: 24px;
-      padding-inline: 0 !important;
+      padding-inline: 0;
     }
 
     .ds-component-stage :global(.entry-draft-banner) {

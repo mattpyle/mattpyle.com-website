@@ -174,131 +174,131 @@ const REACH = [
 </div>
 
 <style>
-  .about-body {
-    display: grid;
-    grid-template-columns: minmax(0, 68ch) 300px;
-    justify-content: space-between;
-    gap: 72px;
-    align-items: start;
-    padding-block: 64px 0;
-  }
-
-  .reading {
-    display: flex;
-    flex-direction: column;
-    gap: 44px;
-  }
-
-  .about-section {
-    display: flex;
-    flex-direction: column;
-    gap: 16px;
-  }
-
-  .about-section--hello { gap: 22px; }
-
-  h2 {
-    margin: 0;
-    font-family: var(--font-display);
-    font-weight: 700;
-    font-size: 30px;
-    line-height: 1.2;
-    letter-spacing: -.025em;
-    color: var(--ink);
-    scroll-margin-top: 110px;
-  }
-
-  html:not([data-appearance='retro']) body.skin-redesign .prose :global(a) {
-    color: var(--agents);
-    text-decoration-color: var(--rule);
-  }
-
-  @media (hover: hover) {
-    html:not([data-appearance='retro']) body.skin-redesign .prose :global(a:hover) {
-      color: var(--agents-hover);
-      text-decoration-color: currentColor;
-    }
-  }
-
-  .about-aside {
-    margin: 0;
-    padding: 22px 26px;
-    background: var(--surface);
-    border: 1px solid var(--rule);
-    border-left: 3px solid var(--agents);
-    border-radius: 0 var(--radius) var(--radius) 0;
-    font-size: 21px;
-    line-height: 1.5;
-    color: var(--ink-2);
-    text-wrap: pretty;
-  }
-
-  .about-divider {
-    height: 1px;
-    margin: 0;
-    border: 0;
-    background: var(--rule);
-  }
-
-  .reach {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 2px;
-    background: var(--rule);
-    border: 1px solid var(--rule);
-    border-radius: var(--radius);
-    overflow: hidden;
-  }
-
-  .reach-card {
-    display: flex;
-    align-items: center;
-    gap: 14px;
-    padding: 20px 22px;
-    background: var(--surface);
-    transition: background 240ms ease;
-  }
-
-  @media (hover: hover) {
-    .reach-card:hover { background: var(--tint-agents); }
-  }
-
-  :global(html:not([data-appearance='retro'])) .reach-card:focus-visible {
-    outline-offset: -3px;
-  }
-
-  .reach-icon {
-    width: 20px;
-    height: 20px;
-    flex: none;
-    color: var(--agents);
-  }
-
-  .reach-text {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-  }
-
-  .reach-label {
-    font-family: var(--font-mono-plex);
-    font-size: 19px;
-    color: var(--agents);
-  }
-
-  .reach-detail {
-    font-size: 17px;
-    color: var(--ink-6);
-  }
-
-  .reach-note {
-    margin: 0;
-    font-size: 17px;
-    line-height: 1.5;
-    color: var(--ink-6);
-  }
-
   @layer components {
+    .about-body {
+      display: grid;
+      grid-template-columns: minmax(0, 68ch) 300px;
+      justify-content: space-between;
+      gap: 72px;
+      align-items: start;
+      padding-block: 64px 0;
+    }
+
+    .reading {
+      display: flex;
+      flex-direction: column;
+      gap: 44px;
+    }
+
+    .about-section {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .about-section--hello { gap: 22px; }
+
+    h2 {
+      margin: 0;
+      font-family: var(--font-display);
+      font-weight: 700;
+      font-size: 30px;
+      line-height: 1.2;
+      letter-spacing: -.025em;
+      color: var(--ink);
+      scroll-margin-top: 110px;
+    }
+
+    html:not([data-appearance='retro']) body.skin-redesign .prose :global(a) {
+      color: var(--agents);
+      text-decoration-color: var(--rule);
+    }
+
+    @media (hover: hover) {
+      html:not([data-appearance='retro']) body.skin-redesign .prose :global(a:hover) {
+        color: var(--agents-hover);
+        text-decoration-color: currentColor;
+      }
+    }
+
+    .about-aside {
+      margin: 0;
+      padding: 22px 26px;
+      background: var(--surface);
+      border: 1px solid var(--rule);
+      border-left: 3px solid var(--agents);
+      border-radius: 0 var(--radius) var(--radius) 0;
+      font-size: 21px;
+      line-height: 1.5;
+      color: var(--ink-2);
+      text-wrap: pretty;
+    }
+
+    .about-divider {
+      height: 1px;
+      margin: 0;
+      border: 0;
+      background: var(--rule);
+    }
+
+    .reach {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 2px;
+      background: var(--rule);
+      border: 1px solid var(--rule);
+      border-radius: var(--radius);
+      overflow: hidden;
+    }
+
+    .reach-card {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      padding: 20px 22px;
+      background: var(--surface);
+      transition: background 240ms ease;
+    }
+
+    @media (hover: hover) {
+      .reach-card:hover { background: var(--tint-agents); }
+    }
+
+    :global(html:not([data-appearance='retro'])) .reach-card:focus-visible {
+      outline-offset: -3px;
+    }
+
+    .reach-icon {
+      width: 20px;
+      height: 20px;
+      flex: none;
+      color: var(--agents);
+    }
+
+    .reach-text {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .reach-label {
+      font-family: var(--font-mono-plex);
+      font-size: 19px;
+      color: var(--agents);
+    }
+
+    .reach-detail {
+      font-size: 17px;
+      color: var(--ink-6);
+    }
+
+    .reach-note {
+      margin: 0;
+      font-size: 17px;
+      line-height: 1.5;
+      color: var(--ink-6);
+    }
+
     .rail-photo {
       display: block;
       width: 100%;
@@ -365,30 +365,30 @@ const REACH = [
         order: -1;
       }
     }
-  }
 
-  @media (max-width: 1000px) {
-    .about-body {
-      grid-template-columns: minmax(0, 1fr);
-      gap: 48px;
-      padding-block: 48px 0;
+    @media (max-width: 1000px) {
+      .about-body {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 48px;
+        padding-block: 48px 0;
+      }
+
+      .reading { display: contents; }
+
+      .reading > .prose:first-child { order: -2; }
     }
 
-    .reading { display: contents; }
+    @media (max-width: 720px) {
+      .about-body { padding-block: 36px 0; }
 
-    .reading > .prose:first-child { order: -2; }
-  }
+      h2 { font-size: 26px; }
 
-  @media (max-width: 720px) {
-    .about-body { padding-block: 36px 0; }
+      .about-aside {
+        padding: 18px 20px;
+        font-size: 19px;
+      }
 
-    h2 { font-size: 26px; }
-
-    .about-aside {
-      padding: 18px 20px;
-      font-size: 19px;
+      .reach { grid-template-columns: 1fr; }
     }
-
-    .reach { grid-template-columns: 1fr; }
   }
 </style>
