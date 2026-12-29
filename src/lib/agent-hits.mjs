@@ -63,6 +63,7 @@ export const CLIENT_FAMILIES = [
   { family: 'chatgpt-agent', match: null },
 
   { family: 'steward-audit', match: /^steward-audit\//i },
+  { family: 'argus', match: /\bargus site inspector\b/i },
 
   { family: 'curl', match: /^curl\//i },
   { family: 'wget', match: /^wget\//i },

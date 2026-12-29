@@ -14,6 +14,7 @@ export const KNOWN_SIGNERS = Object.freeze([
   { identifier: `https://agent.bot.goog${DIRECTORY_PATH}`, family: 'google-agent' },
   { identifier: `https://chatgpt.com${DIRECTORY_PATH}`, family: 'chatgpt-agent' },
   { identifier: `https://www.mattpyle.com${DIRECTORY_PATH}`, family: 'steward-audit' },
+  { identifier: 'https://www.mattpyle.com/.well-known/argus/http-message-signatures-directory', family: 'argus' },
 ]);
 
 const SIGNER_FAMILY = new Map(KNOWN_SIGNERS.map(({ identifier, family }) => [identifier, family]));
