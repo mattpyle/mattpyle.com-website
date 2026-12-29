@@ -2683,188 +2683,193 @@ html[data-appearance='retro'] .webmcp-modern .output-body:focus-visible {
   }
 }
 
-html[data-appearance='retro'] [data-module='audit-hero'],
-html[data-appearance='retro'] [data-module='audit'] {
-  --ink: var(--retro-ink);
-  --ink-2: var(--retro-ink-muted);
-  --ink-4: var(--retro-ink-muted);
-  --ink-6: var(--retro-ink-muted);
-  --rule: var(--retro-frame-border);
-  --rule-2: var(--retro-frame-border);
-  --track: var(--retro-frame-border);
-  --surface: var(--retro-frame-bg);
-  --paper: var(--retro-frame-bg);
-  --bg: var(--retro-parchment);
-  --agents: var(--retro-maroon);
-  --agents-hover: var(--retro-link);
-  --agents-pressed: var(--retro-ink);
-  --control-border: var(--retro-frame-border);
-  --status-pass: var(--retro-status-pass);
-  --status-fail: var(--retro-maroon);
-  --font-display: var(--retro-font-display);
-  --font-body: var(--retro-font-body);
-  --font-mono-plex: var(--retro-font-mono);
-  --radius: 0;
-}
-
 @layer themes {
-  html[data-appearance='retro'] [data-module='audit-hero'] .rd-fill {
+  html[data-appearance='retro'] .audit-hero,
+  html[data-appearance='retro'] .audit-body {
+    --ink: var(--retro-ink);
+    --ink-2: var(--retro-ink-muted);
+    --ink-4: var(--retro-ink-muted);
+    --ink-6: var(--retro-ink-muted);
+    --rule: var(--retro-frame-border);
+    --rule-2: var(--retro-frame-border);
+    --track: var(--retro-frame-border);
+    --surface: var(--retro-frame-bg);
+    --paper: var(--retro-frame-bg);
+    --bg: var(--retro-parchment);
+    --agents: var(--retro-maroon);
+    --agents-hover: var(--retro-link);
+    --agents-pressed: var(--retro-ink);
+    --control-border: var(--retro-frame-border);
+    --status-pass: var(--retro-status-pass);
+    --status-fail: var(--retro-maroon);
+    --font-display: var(--retro-font-display);
+    --font-body: var(--retro-font-body);
+    --font-mono-plex: var(--retro-font-mono);
+    --radius: 0;
+  }
+
+  html[data-appearance='retro'] .audit-hero .rd-fill {
     background: none;
     color: var(--retro-maroon);
     padding: 0;
   }
 
-  html[data-appearance='retro'] [data-module='audit-hero'] .hero-statement {
+  html[data-appearance='retro'] .audit-hero .hero-statement {
     font-family: var(--retro-font-body);
     font-size: 19px;
     font-weight: normal;
     letter-spacing: normal;
   }
-}
 
-html[data-appearance='retro'] [data-module='audit'] h3 {
-  font-family: var(--retro-font-display);
-  font-size: 20px;
-  font-weight: normal;
-  letter-spacing: normal;
-  color: var(--retro-ink);
-}
+  html[data-appearance='retro'] .audit-body h3 {
+    font-family: var(--retro-font-display);
+    font-size: 20px;
+    font-weight: normal;
+    letter-spacing: normal;
+    color: var(--retro-ink);
+  }
 
-html[data-appearance='retro'] [data-module='audit'] .band-body,
-html[data-appearance='retro'] [data-module='audit'] .report-summary {
-  border-color: var(--retro-maroon);
-  border-style: dotted;
-  border-width: 0;
-}
+  html[data-appearance='retro'] .audit-body .count-col h3 { font-size: 21px; }
 
-html[data-appearance='retro'] [data-module='audit'] .band-body { border-top-width: 2px; }
+  html[data-appearance='retro'] .audit-body .band-body,
+  html[data-appearance='retro'] .audit-body .report-summary {
+    border-color: var(--retro-maroon);
+    border-style: dotted;
+    border-width: 0;
+  }
 
-html[data-appearance='retro'] [data-module='audit'] .report-summary {
-  border-bottom-width: 2px;
-  font-family: var(--retro-font-display);
-  font-size: 26px;
-  font-weight: normal;
-  letter-spacing: normal;
-  color: var(--retro-maroon);
-}
+  html[data-appearance='retro'] .audit-body .band-body { border-top-width: 2px; }
 
-@media (max-width: 720px) {
-  html[data-appearance='retro'] [data-module='audit'] .report-summary { font-size: 22px; }
-}
+  html[data-appearance='retro'] .audit-body .report-summary {
+    border-bottom-width: 2px;
+    font-family: var(--retro-font-display);
+    font-size: 26px;
+    font-weight: normal;
+    letter-spacing: normal;
+    color: var(--retro-maroon);
+  }
 
-html[data-appearance='retro'] [data-module='audit'] .callout {
-  background: var(--retro-frame-bg);
-  border: 3px ridge var(--retro-frame-border);
-  box-shadow: 4px 4px 0 rgba(90, 60, 20, .25);
-}
+  @media (max-width: 720px) {
+    html[data-appearance='retro'] .audit-body .report-summary { font-size: 22px; }
+  }
 
-html[data-appearance='retro'] [data-module='audit'] .callout h2 {
-  font-family: var(--retro-font-display);
-  font-size: 28px;
-  font-weight: normal;
-  letter-spacing: normal;
-  color: var(--retro-maroon);
-}
+  html[data-appearance='retro'] .audit-body .callout {
+    background: var(--retro-frame-bg);
+    border: 3px ridge var(--retro-frame-border);
+    box-shadow: 4px 4px 0 rgba(90, 60, 20, .25);
+  }
 
-@media (max-width: 720px) {
-  html[data-appearance='retro'] [data-module='audit'] .callout h2 { font-size: 24px; }
-}
+  html[data-appearance='retro'] .audit-body .callout h2 {
+    font-family: var(--retro-font-display);
+    font-size: 28px;
+    font-weight: normal;
+    letter-spacing: normal;
+    color: var(--retro-maroon);
+  }
 
-html[data-appearance='retro'] [data-module='audit'] .callout p {
-  font-family: var(--retro-font-body);
-  color: var(--retro-ink);
-}
+  @media (max-width: 720px) {
+    html[data-appearance='retro'] .audit-body .callout h2 { font-size: 24px; }
+  }
 
-html[data-appearance='retro'] [data-module='audit'] .audit-form label {
-  font-family: var(--retro-font-ui);
-  font-size: 15px;
-}
+  html[data-appearance='retro'] .audit-body .callout p {
+    font-family: var(--retro-font-body);
+    color: var(--retro-ink);
+  }
 
-html[data-appearance='retro'] [data-module='audit'] .run-status {
-  font-family: var(--retro-font-mono);
-  color: var(--retro-ink);
-}
+  html[data-appearance='retro'] .audit-body .audit-form label {
+    font-family: var(--retro-font-ui);
+    font-size: 15px;
+  }
 
-html[data-appearance='retro'] [data-module='audit'] .form-note {
-  font-family: var(--retro-font-body);
-  color: var(--retro-ink);
-}
+  html[data-appearance='retro'] .audit-body .run-status {
+    font-family: var(--retro-font-mono);
+    color: var(--retro-ink);
+  }
 
-html[data-appearance='retro'] [data-module='audit'] .form-note a {
-  color: var(--retro-link);
-  text-decoration-color: var(--retro-link);
-}
+  html[data-appearance='retro'] .audit-body .form-note {
+    font-family: var(--retro-font-body);
+    color: var(--retro-ink);
+  }
 
-html[data-appearance='retro'] [data-module='audit'] .form-note a:visited { color: var(--retro-link-visited); }
+  html[data-appearance='retro'] .audit-body .form-note a {
+    color: var(--retro-link);
+    text-decoration-color: var(--retro-link);
+  }
 
-@media (hover: hover) {
-  html[data-appearance='retro'] [data-module='audit'] .form-note a:hover { color: var(--retro-maroon); }
-}
+  html[data-appearance='retro'] .audit-body .form-note a:visited { color: var(--retro-link-visited); }
 
-html[data-appearance='retro'] [data-module='audit'] .group-summary,
-html[data-appearance='retro'] [data-module='audit'] .all-caption,
-html[data-appearance='retro'] [data-module='audit'] .fixes-none,
-html[data-appearance='retro'] [data-module='audit'] .fix-line,
-html[data-appearance='retro'] [data-module='audit'] .notes li,
-html[data-appearance='retro'] [data-module='audit'] .agent-lines li {
-  font-family: var(--retro-font-body);
-}
+  @media (hover: hover) {
+    html[data-appearance='retro'] .audit-body .form-note a:hover {
+      color: var(--retro-maroon);
+      text-decoration-color: currentColor;
+    }
+  }
 
-html[data-appearance='retro'] [data-module='audit'] .notes li,
-html[data-appearance='retro'] [data-module='audit'] .agent-lines li {
-  border-top-color: var(--retro-frame-border);
-  border-top-style: dotted;
-}
+  html[data-appearance='retro'] .audit-body .group-summary,
+  html[data-appearance='retro'] .audit-body .all-caption,
+  html[data-appearance='retro'] .audit-body .fixes-none,
+  html[data-appearance='retro'] .audit-body .fix-line,
+  html[data-appearance='retro'] .audit-body .notes li,
+  html[data-appearance='retro'] .audit-body .agent-lines li {
+    font-family: var(--retro-font-body);
+  }
 
-html[data-appearance='retro'] [data-module='audit'] .counts {
-  border-top-color: var(--retro-frame-border);
-  border-top-style: dotted;
-  border-bottom-color: var(--retro-frame-border);
-  border-bottom-style: dotted;
-}
+  html[data-appearance='retro'] .audit-body .notes li:not(:first-child),
+  html[data-appearance='retro'] .audit-body .agent-lines li:not(:first-child) {
+    border-top-color: var(--retro-frame-border);
+    border-top-style: dotted;
+  }
 
-html[data-appearance='retro'] [data-module='audit'] .count-col {
-  border-left-color: var(--retro-frame-border);
-  border-left-style: dotted;
-  border-top-color: var(--retro-frame-border);
-  border-top-style: dotted;
-}
+  html[data-appearance='retro'] .audit-body .counts {
+    border-top-color: var(--retro-frame-border);
+    border-top-style: dotted;
+    border-bottom-color: var(--retro-frame-border);
+    border-bottom-style: dotted;
+  }
 
-html[data-appearance='retro'] [data-module='audit'] .fix {
-  border-bottom-color: var(--retro-frame-border);
-  border-bottom-style: dotted;
-}
+  html[data-appearance='retro'] .audit-body .count-col {
+    border-left-color: var(--retro-frame-border);
+    border-left-style: dotted;
+    border-top-color: var(--retro-frame-border);
+    border-top-style: dotted;
+  }
 
-html[data-appearance='retro'] [data-module='audit'] .group-count,
-html[data-appearance='retro'] [data-module='audit'] .run-stamp,
-html[data-appearance='retro'] [data-module='audit'] .count-col dl,
-html[data-appearance='retro'] [data-module='audit'] .fix-meta,
-html[data-appearance='retro'] [data-module='audit'] .fix-label,
-html[data-appearance='retro'] [data-module='audit'] .report-generated {
-  font-family: var(--retro-font-mono);
-  color: var(--retro-ink-muted);
-}
+  html[data-appearance='retro'] .audit-body .fix {
+    border-bottom-color: var(--retro-frame-border);
+    border-bottom-style: dotted;
+  }
 
-html[data-appearance='retro'] [data-module='audit'] .count-row dd { color: var(--retro-ink); }
+  html[data-appearance='retro'] .audit-body .group-count,
+  html[data-appearance='retro'] .audit-body .run-stamp,
+  html[data-appearance='retro'] .audit-body .count-col dl,
+  html[data-appearance='retro'] .audit-body .fix-meta,
+  html[data-appearance='retro'] .audit-body .fix-label,
+  html[data-appearance='retro'] .audit-body .report-generated {
+    font-family: var(--retro-font-mono);
+    color: var(--retro-ink-muted);
+  }
 
-html[data-appearance='retro'] [data-module='audit'] .mark {
-  font-family: var(--retro-font-mono);
-  background: var(--retro-frame-bg);
-  border: 1px solid var(--retro-frame-border);
-  color: var(--retro-ink);
-  border-radius: 0;
-}
+  html[data-appearance='retro'] .audit-body .count-row dd { color: var(--retro-ink); }
 
-html[data-appearance='retro'] [data-module='audit'] .mark--pass {
-  background: var(--retro-status-pass);
-  border-color: var(--retro-status-pass);
-  color: var(--retro-frame-bg);
-}
+  html[data-appearance='retro'] .audit-body .mark {
+    font-family: var(--retro-font-mono);
+    background: var(--retro-frame-bg);
+    border: 1px solid var(--retro-frame-border);
+    color: var(--retro-ink);
+    border-radius: 0;
+  }
 
-html[data-appearance='retro'] [data-module='audit'] .mark--fail {
-  background: var(--retro-maroon);
-  border-color: var(--retro-maroon);
-  color: var(--retro-gold);
+  html[data-appearance='retro'] .audit-body .mark--pass {
+    background: var(--retro-status-pass);
+    border-color: var(--retro-status-pass);
+    color: var(--retro-frame-bg);
+  }
+
+  html[data-appearance='retro'] .audit-body .mark--fail {
+    background: var(--retro-maroon);
+    border-color: var(--retro-maroon);
+    color: var(--retro-gold);
+  }
 }
 
 @layer themes {

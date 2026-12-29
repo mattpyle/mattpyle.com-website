@@ -8,8 +8,8 @@ const root = fileURLToPath(new URL('..', import.meta.url));
 const read = (...parts) => readFileSync(join(root, ...parts), 'utf8');
 
 const CEILINGS = {
-  unlayeredAstroFiles: 3,
-  retroModulePrefixLines: 61,
+  unlayeredAstroFiles: 0,
+  retroModulePrefixLines: 20,
 };
 
 const RETRO_GUARD = "html:not([data-appearance='retro'])";
