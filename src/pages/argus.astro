@@ -6,13 +6,21 @@ import AgentContact from '../components/agent-page/AgentContact.astro';
 import AgentFetched from '../components/agent-page/AgentFetched.astro';
 import AgentHero from '../components/agent-page/AgentHero.astro';
 import AgentRefusal from '../components/agent-page/AgentRefusal.astro';
-import { ARGUS_AGENT_TOKEN as AGENT_TOKEN, ARGUS_USER_AGENT as USER_AGENT } from '../lib/argus-identity.mjs';
+import {
+  ARGUS_AGENT_TOKEN as AGENT_TOKEN,
+  ARGUS_DIRECTORY_PATH,
+  ARGUS_SIGNATURE_AGENT_CARD_PATH,
+  ARGUS_USER_AGENT as USER_AGENT,
+} from '../lib/argus-identity.mjs';
 import { markdownSiblingFor } from '../lib/markdown-negotiation.mjs';
 import { resolveStaticLastmod } from '../data/sitemap-lastmod.mjs';
 
 const markdownUrl = markdownSiblingFor('/argus/') ?? undefined;
 
 const ISSUES_URL = 'https://github.com/mattpyle/mattpyle.com-website/issues';
+
+const signatureDirectoryUrl = new URL(ARGUS_DIRECTORY_PATH, Astro.site).toString();
+const signatureCardUrl = new URL(ARGUS_SIGNATURE_AGENT_CARD_PATH, Astro.site).toString();
 
 const refusalSnippet = `User-agent: ${AGENT_TOKEN}\nDisallow: /`;
 
@@ -68,6 +76,14 @@ const extraJsonLd = [
       <tr>
         <th scope="row">robots.txt token</th>
         <td><code>{AGENT_TOKEN}</code></td>
+      </tr>
+      <tr>
+        <th scope="row">Signature</th>
+        <td>
+          Web Bot Auth (RFC 9421): each scripted request is signed, and its <code>Signature-Agent</code> header
+          names <a href={signatureDirectoryUrl}>the key directory</a>. <a href={signatureCardUrl}>The Signature Agent Card</a> says
+          who Argus is. The pages it opens in a browser are not signed.
+        </td>
       </tr>
       <tr>
         <th scope="row">Frequency</th>

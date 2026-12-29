@@ -26,7 +26,7 @@ export const STATIC_ROUTE_LASTMOD = Object.freeze({
   '/': '2026-12-28',
   '/about/': '2026-10-02',
   '/activity/': '2026-12-28',
-  '/argus/': '2026-12-19',
+  '/argus/': '2026-12-29',
   '/audit/': '2026-09-06',
   '/projects/': '2026-12-28',
   '/changelog/': '2026-07-17',
