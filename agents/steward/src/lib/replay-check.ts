@@ -1,7 +1,7 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DefaultLogger, bundleWorkflowCode } from '@temporalio/worker';
-import { NAMESPACE, QUEUE_AUDIT, QUEUE_FINDINGS, TEMPORAL_ADDRESS, localWorkerQueues, temporalChoice } from '../config.js';
+import { OWN_TARGET, QUEUE_AUDIT, QUEUE_FINDINGS, localWorkerQueues, temporalChoice, type TemporalTarget } from '../config.js';
 import { clientSource, formatReplayReport, replayOpenRuns, type ReplayGateReport } from './replay-gate.js';
 import { PatchUse, patchedAnswerSinks, patchesInCode, reportPatchedAnswers } from './patch-use.js';
 import { openTemporal, verbOnlyReads, type TemporalVerb } from './temporal-verbs.js';
@@ -15,6 +15,7 @@ export interface ReplayCheckOptions {
   verb: TemporalVerb;
   queues: readonly string[];
   workflowsPath: string;
+  target?: TemporalTarget;
   print: (line: string) => void;
 }
 
@@ -24,9 +25,10 @@ export function replayCheckExitCode(report: ReplayGateReport): number {
 }
 
 export async function runReplayCheck(options: ReplayCheckOptions): Promise<ReplayGateReport> {
-  const { keyName, keyLine } = temporalChoice(verbOnlyReads(options.verb));
+  const target = options.target ?? OWN_TARGET;
+  const { keyName, keyLine } = temporalChoice(verbOnlyReads(options.verb), target);
   const server = keyName ? 'Temporal Cloud' : 'local dev server';
-  options.print(`target: ${TEMPORAL_ADDRESS}, namespace ${NAMESPACE}, ${server}, ${keyLine}`);
+  options.print(`target: ${target.address}, namespace ${target.namespace}, ${server}, ${keyLine}`);
   const bundleStarted = Date.now();
   const bundle = await bundleWorkflowCode({
     workflowsPath: options.workflowsPath,
@@ -34,7 +36,7 @@ export async function runReplayCheck(options: ReplayCheckOptions): Promise<Repla
     webpackConfigHook: reportPatchedAnswers,
   });
   options.print(`bundled ${options.workflowsPath} in ${Date.now() - bundleStarted} ms`);
-  const client = await openTemporal(options.verb, () => {});
+  const client = await openTemporal(options.verb, () => {}, target);
   try {
     const patches = new PatchUse();
     const source = clientSource(client);

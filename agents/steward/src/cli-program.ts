@@ -1372,7 +1372,7 @@ program
     'Replay every running workflow against the workflow code in this checkout, and name the patches no open run needs. ' +
       'Exit 0 verified, 1 a run would fail, 2 could not verify',
   )
-  .option('--public', 'check the public audit role: steward-audit against the public-audit workflows')
+  .option('--public', 'check the public audits, in the namespace TEMPORAL_PUBLIC_AUDIT_NAMESPACE names')
   .option('--queues <list>', 'comma-separated task queues, in place of the default for the role')
   .option('--workflows <file>', 'workflow entry file, in place of the default for the role')
   .action(async (opts: { public?: boolean; queues?: string; workflows?: string }) => {
@@ -1382,13 +1382,21 @@ program
       : opts.public
         ? check.PUBLIC_REPLAY_QUEUES
         : check.DEFAULT_REPLAY_QUEUES;
-    const report = await check.runReplayCheck({
-      verb: 'replay-check',
-      queues,
-      workflowsPath: opts.workflows ?? (opts.public ? check.PUBLIC_WORKFLOWS_FILE : check.DEFAULT_WORKFLOWS_FILE),
-      print: (line) => console.log(line),
-    });
-    process.exit(check.replayCheckExitCode(report));
+    const { OWN_TARGET, publicAuditTarget } = await import('./config.js');
+    try {
+      const report = await check.runReplayCheck({
+        verb: 'replay-check',
+        queues,
+        workflowsPath: opts.workflows ?? (opts.public ? check.PUBLIC_WORKFLOWS_FILE : check.DEFAULT_WORKFLOWS_FILE),
+        target: opts.public ? publicAuditTarget() : OWN_TARGET,
+        print: (line) => console.log(line),
+      });
+      process.exitCode = check.replayCheckExitCode(report);
+    } catch (err) {
+      console.error(`replay gate: could not verify: ${err instanceof Error ? err.message : String(err)}`);
+      process.exitCode = 2;
+    }
+    process.exit();
   });
 
 program
@@ -1398,31 +1406,6 @@ program
     const { killOrphans } = await import('./lib/stack.js');
     const n = await killOrphans();
     console.log(n === 0 ? '\n  Nothing to clean up.\n' : `\n  Killed ${n} process tree(s).\n`);
-  });
-
-program
-  .command('docs')
-  .description('Re-render the operator docs viewer at steward/docs.html and print its path')
-  .action(async () => {
-    const { generateDocsViewer, DocsUnitError, docsExitCode } = await import('./lib/docs-viewer.js');
-    try {
-      const result = await generateDocsViewer();
-      const { outPath, units, groups, warnings, unlisted } = result;
-      console.log('');
-      console.log(`  ${BOLD}${units.length} units${RESET} in ${groups.length} groups`);
-      for (const warning of warnings) console.log(`  ${paint(warning, DIM)}`);
-      console.log(`  ${outPath}`);
-      console.log(`  ${paint('Open it in a browser; it needs no server and no connection.', DIM)}`);
-      console.log('');
-      if (unlisted.length > 0) {
-        console.error(`  Not in the README index: ${unlisted.join(', ')}. Add each page to steward/docs/README.md.`);
-        console.error('');
-      }
-      process.exitCode = docsExitCode(result);
-    } catch (err) {
-      if (err instanceof DocsUnitError) fail(err.message);
-      throw err;
-    }
   });
 
 program
@@ -1714,7 +1697,7 @@ async function readRunEnd(handle: WorkflowHandle): Promise<{ end: RunEnd; descri
 
 const finding = program
   .command('finding')
-  .description('The findings gate: list, inspect and decide Argus findings (steward/docs/record-a-finding-verdict.md)');
+  .description('The findings gate: list, inspect and decide Argus findings');
 
 finding
   .command('list')
