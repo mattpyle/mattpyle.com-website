@@ -1520,8 +1520,16 @@ html[data-appearance='retro'] [data-module='scorecard-body'] .how-prose {
 
   html[data-appearance='retro'] .act-seg-btn {
     border-right-color: var(--retro-frame-border);
+    border-radius: 0;
     font-family: var(--retro-font-mono);
     color: var(--retro-ink);
+  }
+
+  html[data-appearance='retro'] .act-seg-btn:first-child,
+  html[data-appearance='retro'] .act-seg-btn:last-child,
+  html[data-appearance='retro'] .act-bucket-btn:first-child,
+  html[data-appearance='retro'] .act-bucket-btn:last-child {
+    border-radius: 0;
   }
 
   html[data-appearance='retro'] .act-seg-btn[aria-pressed='true'] {
@@ -1672,7 +1680,7 @@ html[data-appearance='retro'] [data-module='scorecard-body'] .how-prose {
     background: var(--retro-sidebar-bg);
   }
 
-  html[data-appearance='retro'] .act-bucket-btn[aria-selected='true'] {
+  html[data-appearance='retro'] .act-bucket-btn[aria-pressed='true'] {
     background: var(--retro-sidebar-bg);
     border-left-color: var(--retro-maroon);
   }

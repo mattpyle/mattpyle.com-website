@@ -356,7 +356,7 @@ const initialHour = initial && initial.recentHours.length > 0 ? initial.recentHo
             <span class="act-meta" id="act-flow-msg">{`All ${defaultWin} traffic. Click a node or path to trace.`}</span>
             <button type="button" class="act-chip-btn" id="act-flow-reset" hidden>Reset</button>
           </div>
-          <div class="act-flow-scroll">
+          <div class="act-flow-scroll" role="region" tabindex="0" aria-label="Traffic flow diagram">
             <svg
               id="act-flow-svg"
               class="act-flow-svg"
@@ -559,7 +559,7 @@ const initialHour = initial && initial.recentHours.length > 0 ? initial.recentHo
                     type="button"
                     class="act-bucket-btn"
                     data-hour={b.iso}
-                    aria-selected={initialHour?.iso === b.iso ? 'true' : 'false'}
+                    aria-pressed={initialHour?.iso === b.iso ? 'true' : 'false'}
                   >
                     <span class="act-bucket-top">
                       <strong class="act-bucket-iso">{b.iso}</strong>
@@ -1172,7 +1172,7 @@ const initialHour = initial && initial.recentHours.length > 0 ? initial.recentHo
               const btn = htmlEl('button', 'act-bucket-btn');
               btn.type = 'button';
               btn.dataset.hour = b.iso;
-              btn.setAttribute('aria-selected', selected?.iso === b.iso ? 'true' : 'false');
+              btn.setAttribute('aria-pressed', selected?.iso === b.iso ? 'true' : 'false');
               const top = htmlEl('span', 'act-bucket-top');
               top.append(htmlEl('strong', 'act-bucket-iso', b.iso), htmlEl('strong', 'act-bucket-total', String(b.total)));
               const sub = htmlEl('span', 'act-bucket-sub', b.rows.map((r) => r.client).join(', '));
@@ -1336,7 +1336,6 @@ const initialHour = initial && initial.recentHours.length > 0 ? initial.recentHo
       border: 1px solid var(--control-border);
       border-radius: var(--radius);
       background: var(--surface);
-      overflow: hidden;
     }
 
     .act-seg-btn {
@@ -1351,8 +1350,18 @@ const initialHour = initial && initial.recentHours.length > 0 ? initial.recentHo
       cursor: pointer;
     }
 
+    .act-seg-btn:first-child {
+      border-radius: calc(var(--radius) - 1px) 0 0 calc(var(--radius) - 1px);
+    }
+
     .act-seg-btn:last-child {
       border-right: 0;
+      border-radius: 0 calc(var(--radius) - 1px) calc(var(--radius) - 1px) 0;
+    }
+
+    .act-seg-btn:focus-visible {
+      position: relative;
+      z-index: 1;
     }
 
     .act-seg-btn[aria-pressed='true'] {
@@ -1474,7 +1483,6 @@ const initialHour = initial && initial.recentHours.length > 0 ? initial.recentHo
 
     .act-panel--flush {
       padding: 0;
-      overflow: hidden;
     }
 
     .act-panel-head {
@@ -1879,11 +1887,21 @@ const initialHour = initial && initial.recentHours.length > 0 ? initial.recentHo
       gap: 4px;
     }
 
-    .act-bucket-btn:last-child {
-      border-bottom: 0;
+    .act-bucket-btn:first-child {
+      border-radius: calc(var(--radius) - 1px) calc(var(--radius) - 1px) 0 0;
     }
 
-    .act-bucket-btn[aria-selected='true'] {
+    .act-bucket-btn:last-child {
+      border-bottom: 0;
+      border-radius: 0 0 calc(var(--radius) - 1px) calc(var(--radius) - 1px);
+    }
+
+    .act-bucket-btn:focus-visible {
+      position: relative;
+      z-index: 1;
+    }
+
+    .act-bucket-btn[aria-pressed='true'] {
       background: var(--tint-agents);
       border-left: 3px solid var(--agents);
       padding-left: 11px;

@@ -59,7 +59,8 @@
             - img "·"
   - region "How traffic flows":
     - heading "How traffic flows" [level=2]
-    - img "·": · · · · · · · · · · · · · · · · · · · · · · ·
+    - region "Traffic flow diagram":
+      - img "·": · · · · · · · · · · · · · · · · · · · · · · ·
     - group
   - region "Signers and failed checks":
     - heading "Signers and failed checks" [level=2]
