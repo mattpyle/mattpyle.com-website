@@ -744,7 +744,7 @@ test('an item with no usable value field stops the run with a message that names
   const w = world();
   w.item = { fields: [{ id: 'a', label: 'a', type: 'CONCEALED', value: '1' }, { id: 'b', label: 'b', type: 'CONCEALED', value: '2' }] };
   const err = await stoppedAt(run(w));
-  assert.match(err.message, /TEMPORAL_METRICS_API_KEY/);
+  assert.ok(err.message.includes(`"${metrics.opItem}"`));
 });
 
 test('a failed push stops before the env step, and a rerun resumes at the push without a second key', async () => {

@@ -15,7 +15,7 @@ export const CREDENTIALS: Record<string, CredentialSpec> = {
   'temporal-metrics': {
     name: 'temporal-metrics',
     envVar: 'TEMPORAL_METRICS_API_KEY',
-    opItem: 'TEMPORAL_METRICS_API_KEY',
+    opItem: 'steward-temporal-metrics',
     railwayVariable: 'TEMPORAL_METRICS_API_KEY',
     issuer: 'tcld',
     serviceAccount: 'steward-metrics',
@@ -37,7 +37,7 @@ export const CREDENTIALS: Record<string, CredentialSpec> = {
   'healthcheck-base': {
     name: 'healthcheck-base',
     envVar: 'STEWARD_HEALTHCHECK_BASE',
-    opItem: 'STEWARD_HEALTHCHECK_BASE',
+    opItem: 'steward-healthchecks-ping',
     railwayVariable: 'STEWARD_HEALTHCHECK_BASE',
     issuer: 'manual',
     pasteLabel: 'the new ping base (https://hc-ping.com/<ping-key>)',
