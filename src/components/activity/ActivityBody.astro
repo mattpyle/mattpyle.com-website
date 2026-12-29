@@ -371,7 +371,7 @@ const initialHour = initial && initial.recentHours.length > 0 ? initial.recentHo
           <span class="act-sec-meta">Top clients and signature checks</span>
         </SectionHeading>
 
-        <div class="act-panel">
+        <div class="act-panel" id="act-top-clients-panel">
           <div class="act-panel-head">
             <h3 class="act-h3">Top clients</h3>
             <span class="act-meta" id="act-clients-count">
@@ -1397,6 +1397,13 @@ const initialHour = initial && initial.recentHours.length > 0 ? initial.recentHo
         state.clientsExpanded = !state.clientsExpanded;
         const v = current();
         updateClients(v);
+        if (!state.clientsExpanded) {
+          const panel = document.getElementById('act-top-clients-panel');
+          const btn = document.getElementById('act-clients-more-btn');
+          if (btn && btn.getBoundingClientRect().top < 110 && panel) {
+            panel.scrollIntoView({ block: 'start' });
+          }
+        }
         announce(
           state.clientsExpanded
             ? `Showing all ${v.clients.length} clients.`
@@ -1770,7 +1777,28 @@ const initialHour = initial && initial.recentHours.length > 0 ? initial.recentHo
       font-weight: 700;
     }
 
-    .act-clients-table td:first-child {
+    #act-top-clients-panel {
+      scroll-margin-top: 110px;
+    }
+
+    .act-panel .data-table.act-clients-table {
+      table-layout: fixed;
+    }
+
+    .act-panel .data-table.act-clients-table th:nth-child(2) {
+      width: 240px;
+    }
+
+    .act-panel .data-table.act-clients-table th:nth-child(3) {
+      width: 110px;
+    }
+
+    .act-panel .data-table.act-clients-table th:nth-child(4) {
+      width: 90px;
+    }
+
+    .act-clients-table td:first-child,
+    .act-clients-table td:nth-child(2) {
       overflow-wrap: anywhere;
     }
 
@@ -2317,6 +2345,18 @@ const initialHour = initial && initial.recentHours.length > 0 ? initial.recentHo
         font-size: 15px;
       }
 
+      .act-panel .data-table.act-clients-table th:nth-child(1) {
+        width: 32%;
+      }
+
+      .act-panel .data-table.act-clients-table th:nth-child(2) {
+        width: 40%;
+      }
+
+      .act-panel .data-table.act-clients-table th:nth-child(3) {
+        width: 28%;
+      }
+
       .act-surf-btn {
         font-size: 15px;
       }
@@ -2340,6 +2380,18 @@ const initialHour = initial && initial.recentHours.length > 0 ? initial.recentHo
       .act-panel .data-table.act-clients-table th + th,
       .act-panel .data-table.act-clients-table td + td {
         padding-left: 6px;
+      }
+
+      .act-panel .data-table.act-clients-table th:nth-child(1) {
+        width: 24%;
+      }
+
+      .act-panel .data-table.act-clients-table th:nth-child(2) {
+        width: 45%;
+      }
+
+      .act-panel .data-table.act-clients-table th:nth-child(3) {
+        width: 31%;
       }
     }
   }
