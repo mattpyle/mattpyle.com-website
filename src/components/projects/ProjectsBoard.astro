@@ -28,9 +28,11 @@ const { projects } = Astro.props;
 </section>
 
 <style>
-  .board { padding-top: 72px; }
+  @layer components {
+    .board { padding-top: 72px; }
 
-  @media (max-width: 720px) {
-    .board { padding-top: 48px; }
+    @media (max-width: 720px) {
+      .board { padding-top: 48px; }
+    }
   }
 </style>

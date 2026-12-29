@@ -39,23 +39,25 @@ const WAYS_BACK = [
 </Layout>
 
 <style>
-  .ways { padding-top: 72px; }
+  @layer components {
+    .ways { padding-top: 72px; }
 
-  h2 {
-    margin: 0 0 22px;
-    font-family: var(--font-display);
-    font-weight: 700;
-    font-size: 30px;
-    line-height: 1.2;
-    letter-spacing: -.025em;
-    color: var(--ink);
-  }
+    h2 {
+      margin: 0 0 22px;
+      font-family: var(--font-display);
+      font-weight: 700;
+      font-size: 30px;
+      line-height: 1.2;
+      letter-spacing: -.025em;
+      color: var(--ink);
+    }
 
-  .ways :global(.way-list) { max-width: 760px; }
+    .ways :global(.way-list) { max-width: 760px; }
 
-  @media (max-width: 720px) {
-    .ways { padding-top: 48px; }
+    @media (max-width: 720px) {
+      .ways { padding-top: 48px; }
 
-    h2 { font-size: 26px; }
+      h2 { font-size: 26px; }
+    }
   }
 </style>

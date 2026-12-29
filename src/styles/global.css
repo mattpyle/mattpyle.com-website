@@ -416,12 +416,6 @@
   to   { transform: scaleX(1); }
 }
 
-.rd-section {
-  max-width: var(--shell);
-  margin: 0 auto;
-  padding-inline: var(--shell-gutter);
-}
-
 .sr-only {
   position: absolute;
   width: 1px;
@@ -434,8 +428,16 @@
   border: 0;
 }
 
-@media (max-width: 720px) {
-  .rd-section { padding-inline: var(--shell-gutter-mobile); }
+@layer base {
+  .rd-section {
+    max-width: var(--shell);
+    margin: 0 auto;
+    padding-inline: var(--shell-gutter);
+  }
+
+  @media (max-width: 720px) {
+    .rd-section { padding-inline: var(--shell-gutter-mobile); }
+  }
 }
 
 @layer base {
