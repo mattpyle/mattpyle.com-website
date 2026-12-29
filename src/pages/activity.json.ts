@@ -10,6 +10,8 @@ import {
   UNVERIFIED_FORMS,
   UNVERIFIED_LEGEND,
   buildActivity,
+  excludeSelfAuditCensus,
+  excludeSelfAuditTraffic,
 } from '../lib/activity-summary.mjs';
 import { SUB_HASH_LOOKBACK_DAYS, flattenA2aHashes, flattenMcpHashes, flattenSignerHashes, flattenTraffic, flattenUnverifiedHashes, hourStart, readAgentTraffic } from '../lib/agent-traffic.mjs';
 import {
@@ -21,6 +23,7 @@ import {
   OTHER_MCP_METHOD,
   OTHER_MCP_VERSION,
   OTHER_SIGNER_HOST,
+  SELF_AUDIT_FAMILY,
   UNVERIFIED_NAMED_WITHIN_DAYS,
   UNNAMED_MCP_CLIENT,
   UNSTATED_MCP_VERSION,
@@ -60,80 +63,184 @@ export const GET: APIRoute = async () => {
     );
   }
 
-  const activity = buildActivity(flattenTraffic(traffic), renderedAt, {
-    signers: flattenSignerHashes(traffic.signerHashes),
-    unverified: flattenUnverifiedHashes(traffic.unverifiedHashes),
-    mcp: flattenMcpHashes(traffic.mcpHashes),
-    a2a: flattenA2aHashes(traffic.a2aHashes),
+  const allRows = flattenTraffic(traffic);
+  const signers = flattenSignerHashes(traffic.signerHashes);
+  const unverified = flattenUnverifiedHashes(traffic.unverifiedHashes);
+  const allMcp = flattenMcpHashes(traffic.mcpHashes);
+  const allA2a = flattenA2aHashes(traffic.a2aHashes);
+
+  const allActivity = buildActivity(allRows, renderedAt, {
+    signers,
+    unverified,
+    mcp: allMcp,
+    a2a: allA2a,
   });
+  const externalActivity = buildActivity(excludeSelfAuditTraffic(allRows), renderedAt, {
+    signers,
+    unverified,
+    mcp: excludeSelfAuditCensus(allMcp),
+    a2a: excludeSelfAuditCensus(allA2a),
+  });
+
+  function serializeBreakdown(activity: ReturnType<typeof buildActivity>) {
+    return {
+      totals: {
+        last24Hours: activity.totals.day,
+        last7Days: activity.totals.week,
+        last30Days: activity.totals.month,
+        recorded: activity.totals.total,
+      },
+      hours: activity.hours.map(hour => ({
+        startedAt: hourStart(hour.bucket).toISOString(),
+        utcHour: hour.utcHour,
+        count: hour.count,
+      })),
+      lastHour: {
+        startedAt: hourStart(activity.hours[activity.hours.length - 1].bucket).toISOString(),
+        total: activity.lastHour.total,
+        rows: activity.lastHour.rows.map(row => ({
+          client: row.family,
+          kind: row.kind,
+          path: row.path,
+          count: row.count,
+        })),
+      },
+      surfaces: {
+        rows: activity.surfaces.rows.map(row => ({
+          path: row.path,
+          last7Days: row.week,
+          last30Days: row.month,
+          recorded: row.total,
+        })),
+        omitted: activity.surfaces.omitted,
+      },
+      verification: activity.verification.map(row => ({
+        state: row.state,
+        last24Hours: row.day,
+        last7Days: row.week,
+        last30Days: row.month,
+        recorded: row.total,
+      })),
+      clients: {
+        rows: activity.clients.rows.map(row => ({
+          client: row.family,
+          kind: row.kind,
+          verification: row.verification || null,
+          last7Days: row.week,
+          last30Days: row.month,
+          recorded: row.total,
+        })),
+        omitted: activity.clients.omitted,
+      },
+      mcp: {
+        methods: {
+          proves: MCP_METHODS_LEGEND,
+          otherMethod: OTHER_MCP_METHOD,
+          rows: activity.mcp.methods.rows.map(row => ({
+            method: row.method,
+            last24Hours: row.day,
+            last7Days: row.week,
+            last30Days: row.month,
+          })),
+        },
+        clients: {
+          proves: MCP_CLIENTS_LEGEND,
+          namedClientsPerDay: MAX_MCP_CLIENTS_PER_DAY,
+          namedVersionsPerDay: MAX_MCP_VERSIONS_PER_DAY,
+          otherClient: OTHER_MCP_CLIENT,
+          otherVersion: OTHER_MCP_VERSION,
+          unnamed: UNNAMED_MCP_CLIENT,
+          unstated: UNSTATED_MCP_VERSION,
+          rows: activity.mcp.clients.rows.map(row => ({
+            client: row.name,
+            protocolVersion: row.protocolVersion,
+            last7Days: row.week,
+            last30Days: row.month,
+          })),
+          omitted: activity.mcp.clients.omitted,
+        },
+      },
+      a2a: {
+        methods: {
+          proves: A2A_METHODS_LEGEND,
+          rows: activity.a2a.methods.rows.map(row => ({
+            method: row.value,
+            last24Hours: row.day,
+            last7Days: row.week,
+            last30Days: row.month,
+          })),
+        },
+        skillsAndTiers: {
+          proves: A2A_SKILLS_LEGEND,
+          rows: [...activity.a2a.skills.rows, ...activity.a2a.tiers.rows].map(row => ({
+            kind: row.kind,
+            value: row.value,
+            last24Hours: row.day,
+            last7Days: row.week,
+            last30Days: row.month,
+          })),
+        },
+      },
+      botPages: {
+        rows: activity.botPages.rows.map(row => ({
+          page: row.path,
+          last7Days: row.week,
+          last30Days: row.month,
+          recorded: row.total,
+        })),
+        omitted: activity.botPages.omitted,
+      },
+      markdown: {
+        rows: activity.pages.rows.map(row => ({
+          page: row.path,
+          markdown: markdownSiblingFor(row.path ?? '') ?? row.path,
+          last7Days: row.week,
+          last30Days: row.month,
+          recorded: row.total,
+        })),
+        omitted: activity.pages.omitted,
+      },
+    };
+  }
+
+  const external = serializeBreakdown(externalActivity);
+  const combined = serializeBreakdown(allActivity);
 
   const body = {
     source: CANONICAL,
     renderedAt: renderedAt.toISOString(),
     resolution: 'utc-hour',
-    counts: 'Fetches of this site\'s agent surfaces, pages served as Markdown to clients that asked for them, and pages fetched by a bot this site can name by its user agent. Page views by a browser, and by any client this site cannot name, are not counted. A request whose Web Bot Auth signature verified under a signer this site does not name is also counted by the hostname of the key directory that verified it, and by nothing else. A request that offered a Signature-Agent header that did not verify is also counted by the host the header named and the form of its first member. ' + MCP_COUNTS_NOTE + ' ' + A2A_COUNTS_NOTE,
-    counted: activity.counted,
-    totals: {
-      last24Hours: activity.totals.day,
-      last7Days: activity.totals.week,
-      last30Days: activity.totals.month,
-      recorded: activity.totals.total,
+    counts: 'Fetches of this site\'s agent surfaces, pages served as Markdown to clients that asked for them, and pages fetched by a bot this site can name by its user agent. Page views by a browser, and by any client this site cannot name, are not counted. A request whose Web Bot Auth signature verified under a signer this site does not name is also counted by the hostname of the key directory that verified it, and by nothing else. A request that offered a Signature-Agent header that did not verify is also counted by the host the header named and the form of its first member. ' + MCP_COUNTS_NOTE + ' ' + A2A_COUNTS_NOTE + ' Top-level counts exclude this site\'s own nightly auditor (steward-audit), matching the default view on /activity; selfAudits gives its excluded counts and includingSelfAudits gives the combined totals.',
+    counted: allActivity.counted,
+    selfAudits: {
+      excludedByDefault: true,
+      family: SELF_AUDIT_FAMILY,
+      totals: {
+        last24Hours: allActivity.totals.day - externalActivity.totals.day,
+        last7Days: allActivity.totals.week - externalActivity.totals.week,
+        last30Days: allActivity.totals.month - externalActivity.totals.month,
+        recorded: allActivity.totals.total - externalActivity.totals.total,
+      },
     },
-    hours: activity.hours.map(hour => ({
-      startedAt: hourStart(hour.bucket).toISOString(),
-      utcHour: hour.utcHour,
-      count: hour.count,
-    })),
-    lastHour: {
-      startedAt: hourStart(activity.hours[activity.hours.length - 1].bucket).toISOString(),
-      total: activity.lastHour.total,
-      rows: activity.lastHour.rows.map(row => ({
-        client: row.family,
-        kind: row.kind,
-        path: row.path,
-        count: row.count,
-      })),
-    },
-    surfaces: {
-      rows: activity.surfaces.rows.map(row => ({
-        path: row.path,
-        last7Days: row.week,
-        last30Days: row.month,
-        recorded: row.total,
-      })),
-      omitted: activity.surfaces.omitted,
-    },
-    verification: activity.verification.map(row => ({
-      state: row.state,
-      last24Hours: row.day,
-      last7Days: row.week,
-      last30Days: row.month,
-      recorded: row.total,
-    })),
-    clients: {
-      rows: activity.clients.rows.map(row => ({
-        client: row.family,
-        kind: row.kind,
-        verification: row.verification || null,
-        last7Days: row.week,
-        last30Days: row.month,
-        recorded: row.total,
-      })),
-      omitted: activity.clients.omitted,
-    },
+    totals: external.totals,
+    hours: external.hours,
+    lastHour: external.lastHour,
+    surfaces: external.surfaces,
+    verification: external.verification,
+    clients: external.clients,
     signers: {
       proves: SIGNERS_LEGEND,
       namedHostsPerDay: MAX_SIGNER_HOSTS_PER_DAY,
       otherHost: OTHER_SIGNER_HOST,
       lastVerifiedLooksBackDays: SUB_HASH_LOOKBACK_DAYS,
-      rows: activity.signers.rows.map(row => ({
+      rows: allActivity.signers.rows.map(row => ({
         host: row.host,
         last24Hours: row.day,
         last7Days: row.week,
         last30Days: row.month,
         lastVerifiedHour: row.lastHour === null ? null : hourStart(row.lastHour).toISOString(),
       })),
-      omitted: activity.signers.omitted,
+      omitted: allActivity.signers.omitted,
     },
     unverifiedSignatures: {
       proves: UNVERIFIED_LEGEND,
@@ -142,86 +249,23 @@ export const GET: APIRoute = async () => {
       noHost: NO_HOST,
       forms: UNVERIFIED_FORMS,
       totals: {
-        last24Hours: activity.unverified.totals.day,
-        last7Days: activity.unverified.totals.week,
+        last24Hours: allActivity.unverified.totals.day,
+        last7Days: allActivity.unverified.totals.week,
       },
-      rows: activity.unverified.rows.map(row => ({
+      rows: allActivity.unverified.rows.map(row => ({
         namedHost: row.host,
         form: row.form,
         last24Hours: row.day,
         last7Days: row.week,
         lastSeenHour: row.lastHour === null ? null : hourStart(row.lastHour).toISOString(),
       })),
-      omitted: activity.unverified.omitted,
+      omitted: allActivity.unverified.omitted,
     },
-    mcp: {
-      methods: {
-        proves: MCP_METHODS_LEGEND,
-        otherMethod: OTHER_MCP_METHOD,
-        rows: activity.mcp.methods.rows.map(row => ({
-          method: row.method,
-          last24Hours: row.day,
-          last7Days: row.week,
-          last30Days: row.month,
-        })),
-      },
-      clients: {
-        proves: MCP_CLIENTS_LEGEND,
-        namedClientsPerDay: MAX_MCP_CLIENTS_PER_DAY,
-        namedVersionsPerDay: MAX_MCP_VERSIONS_PER_DAY,
-        otherClient: OTHER_MCP_CLIENT,
-        otherVersion: OTHER_MCP_VERSION,
-        unnamed: UNNAMED_MCP_CLIENT,
-        unstated: UNSTATED_MCP_VERSION,
-        rows: activity.mcp.clients.rows.map(row => ({
-          client: row.name,
-          protocolVersion: row.protocolVersion,
-          last7Days: row.week,
-          last30Days: row.month,
-        })),
-        omitted: activity.mcp.clients.omitted,
-      },
-    },
-    a2a: {
-      methods: {
-        proves: A2A_METHODS_LEGEND,
-        rows: activity.a2a.methods.rows.map(row => ({
-          method: row.value,
-          last24Hours: row.day,
-          last7Days: row.week,
-          last30Days: row.month,
-        })),
-      },
-      skillsAndTiers: {
-        proves: A2A_SKILLS_LEGEND,
-        rows: [...activity.a2a.skills.rows, ...activity.a2a.tiers.rows].map(row => ({
-          kind: row.kind,
-          value: row.value,
-          last24Hours: row.day,
-          last7Days: row.week,
-          last30Days: row.month,
-        })),
-      },
-    },
-    botPages: {
-      rows: activity.botPages.rows.map(row => ({
-        page: row.path,
-        last7Days: row.week,
-        last30Days: row.month,
-        recorded: row.total,
-      })),
-      omitted: activity.botPages.omitted,
-    },
-    markdown: {
-      rows: activity.pages.rows.map(row => ({
-        page: row.path,
-        markdown: markdownSiblingFor(row.path ?? '') ?? row.path,
-        last7Days: row.week,
-        last30Days: row.month,
-        recorded: row.total,
-      })),
-      omitted: activity.pages.omitted,
-    },
+    mcp: external.mcp,
+    a2a: external.a2a,
+    botPages: external.botPages,
+    markdown: external.markdown,
+    includingSelfAudits: combined,
   };
 
   return new Response(`${JSON.stringify(body, null, 2)}\n`, { headers: HEADERS });
