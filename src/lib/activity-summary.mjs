@@ -47,6 +47,7 @@ export const FAMILY_NOTES = Object.freeze({
   other: 'unrecognised',
   'other-bot': 'says it is a bot, unnamed here',
   'steward-audit': 'this site\'s own nightly auditor',
+  argus: 'this site\'s own inspector',
 });
 
 export const VERIFICATION_LABELS = Object.freeze({

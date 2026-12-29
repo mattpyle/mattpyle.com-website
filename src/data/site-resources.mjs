@@ -107,6 +107,20 @@ export function siteResources(base, { skills, ardEntryCount }) {
         'They are a JWK Set served as `application/http-message-signatures-directory+json`, each `kid` its JWK thumbprint.',
     },
     {
+      name: "Argus's Signature Agent Card",
+      path: '/.well-known/argus/signature-agent-card',
+      summary:
+        'The Web Bot Auth identity of the Argus site inspector, per draft-meunier-webbotauth-registry-04, and also its OAuth Client ID Metadata Document.',
+      detail: 'It is served as `application/json`; its `client_id` is its own URL, and its `jwks_uri` names Argus\'s own key directory.',
+    },
+    {
+      name: "Argus's key directory",
+      path: '/.well-known/argus/http-message-signatures-directory',
+      summary: "The Ed25519 public keys that verify Argus's request signatures. Argus and Steward share no key.",
+      detail:
+        'They are a JWK Set served as `application/http-message-signatures-directory+json`, each `kid` its JWK thumbprint.',
+    },
+    {
       name: 'Agent Skills index',
       path: '/.well-known/agent-skills/index.json',
       summary: `The Agent Skills Discovery RFC v0.2.0 index. It lists ${skillCount} skills, each with a sha256 digest of the artifact so a client can verify what it downloaded.`,

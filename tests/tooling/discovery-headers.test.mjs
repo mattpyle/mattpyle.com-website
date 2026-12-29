@@ -39,6 +39,10 @@ const EXPECTED = {
     'content-type': 'application/http-message-signatures-directory+json',
   },
   '/.well-known/signature-agent-card': { 'content-type': 'application/json; charset=utf-8' },
+  '/.well-known/argus/http-message-signatures-directory': {
+    'content-type': 'application/http-message-signatures-directory+json',
+  },
+  '/.well-known/argus/signature-agent-card': { 'content-type': 'application/json; charset=utf-8' },
 };
 
 let folder;
@@ -51,7 +55,14 @@ before(async () => {
     mkdirSync(dirname(join(folder, path)), { recursive: true });
     copyFileSync(join(REPO, 'public', path), join(folder, path));
   }
-  for (const name of ['ai-catalog.json', 'http-message-signatures-directory', 'signature-agent-card']) {
+  mkdirSync(join(folder, '.well-known/argus'));
+  for (const name of [
+    'ai-catalog.json',
+    'http-message-signatures-directory',
+    'signature-agent-card',
+    'argus/http-message-signatures-directory',
+    'argus/signature-agent-card',
+  ]) {
     writeFileSync(join(folder, '.well-known', name), '{}');
   }
 

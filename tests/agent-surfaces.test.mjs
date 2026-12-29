@@ -45,10 +45,17 @@ test('the named well-known surfaces are the ones the site actually publishes', (
     ...readSkills().map((skill) => skillUrlFor(skill.name)),
     '/.well-known/http-message-signatures-directory',
     '/.well-known/signature-agent-card',
+    '/.well-known/argus/http-message-signatures-directory',
+    '/.well-known/argus/signature-agent-card',
   ];
   assert.deepEqual([...WELL_KNOWN_SURFACE_PATHS].sort(), expected.sort());
 
-  for (const path of ['/.well-known/http-message-signatures-directory', '/.well-known/signature-agent-card']) {
+  for (const path of [
+    '/.well-known/http-message-signatures-directory',
+    '/.well-known/signature-agent-card',
+    '/.well-known/argus/http-message-signatures-directory',
+    '/.well-known/argus/signature-agent-card',
+  ]) {
     const route = fileURLToPath(new URL(`../src/pages${path}.ts`, import.meta.url));
     assert.doesNotThrow(() => readFileSync(route), `${path} is listed as a surface but src/pages${path}.ts does not exist`);
   }

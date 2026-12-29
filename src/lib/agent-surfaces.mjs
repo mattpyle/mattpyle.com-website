@@ -26,6 +26,8 @@ export const WELL_KNOWN_SURFACE_PATHS = [
   '/.well-known/agent-skills/using-mattpyle-com/SKILL.md',
   '/.well-known/http-message-signatures-directory',
   '/.well-known/signature-agent-card',
+  '/.well-known/argus/http-message-signatures-directory',
+  '/.well-known/argus/signature-agent-card',
 ];
 
 function normalize(pathname) {
