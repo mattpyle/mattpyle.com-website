@@ -395,6 +395,8 @@ export const ROLLUP_MARGIN_HOURS = 48;
 
 export const HOURLY_LOOKBACK_DAYS = (HOURLY_RETENTION_HOURS + ROLLUP_MARGIN_HOURS) / 24;
 
+export const SUB_HASH_LOOKBACK_DAYS = (WINDOW_HOURS.month + ROLLUP_MARGIN_HOURS) / 24;
+
 /** @param {Date} now */
 export function rollupCutoffHour(now) {
   return windowStart(epochHour(now), HOURLY_RETENTION_HOURS) - ROLLUP_MARGIN_HOURS;
@@ -568,15 +570,21 @@ export async function readAgentTraffic({ env = process.env, fetchImpl = fetch, n
       )
     );
     const anyEligible = orderedDays.some(({ day }) => eligible.has(day));
-    const signerDays = orderedDays.filter(({ version }) => version === KEY_VERSION).map(({ day }) => day);
-    const unverifiedDays = signerDays;
+    const subCutoff = windowStart(epochHour(now), WINDOW_HOURS.month) - ROLLUP_MARGIN_HOURS;
+    const recentV2Days = orderedDays
+      .filter(({ version, day }) => {
+        if (version !== KEY_VERSION) return false;
+        const lastHour = bucketHour(day, '23');
+        return lastHour !== null && lastHour >= subCutoff;
+      })
+      .map(({ day }) => day);
     const commands = [
       ...orderedDays.map(({ day, version }) => ['HGETALL', dayKeyFor(day, version)]),
       ...orderedMonths.map(({ month, version }) => ['HGETALL', monthKeyFor(month, version)]),
-      ...signerDays.map((day) => ['HGETALL', signersKeyFor(day)]),
-      ...signerDays.map((day) => ['HGETALL', mcpKeyFor(day)]),
-      ...signerDays.map((day) => ['HGETALL', a2aKeyFor(day)]),
-      ...unverifiedDays.map((day) => ['HGETALL', unverifiedKeyFor(day)]),
+      ...recentV2Days.map((day) => ['HGETALL', signersKeyFor(day)]),
+      ...recentV2Days.map((day) => ['HGETALL', mcpKeyFor(day)]),
+      ...recentV2Days.map((day) => ['HGETALL', a2aKeyFor(day)]),
+      ...recentV2Days.map((day) => ['HGETALL', unverifiedKeyFor(day)]),
     ];
     if (anyEligible) commands.push(rollupLockCommand(now.toISOString()));
 
@@ -592,24 +600,24 @@ export async function readAgentTraffic({ env = process.env, fetchImpl = fetch, n
       version,
       fields: toFieldMap(results[orderedDays.length + index]),
     }));
-    const signerHashes = signerDays.map((day, index) => ({
+    const signerHashes = recentV2Days.map((day, index) => ({
       day,
       fields: toFieldMap(results[orderedDays.length + orderedMonths.length + index]),
     }));
 
-    const mcpHashes = signerDays.map((day, index) => ({
+    const mcpHashes = recentV2Days.map((day, index) => ({
       day,
-      fields: toFieldMap(results[orderedDays.length + orderedMonths.length + signerDays.length + index]),
+      fields: toFieldMap(results[orderedDays.length + orderedMonths.length + recentV2Days.length + index]),
     }));
 
-    const a2aHashes = signerDays.map((day, index) => ({
+    const a2aHashes = recentV2Days.map((day, index) => ({
       day,
-      fields: toFieldMap(results[orderedDays.length + orderedMonths.length + signerDays.length * 2 + index]),
+      fields: toFieldMap(results[orderedDays.length + orderedMonths.length + recentV2Days.length * 2 + index]),
     }));
 
-    const unverifiedHashes = unverifiedDays.map((day, index) => ({
+    const unverifiedHashes = recentV2Days.map((day, index) => ({
       day,
-      fields: toFieldMap(results[orderedDays.length + orderedMonths.length + signerDays.length * 3 + index]),
+      fields: toFieldMap(results[orderedDays.length + orderedMonths.length + recentV2Days.length * 3 + index]),
     }));
 
     if (anyEligible && results[commands.length - 1] !== null) {

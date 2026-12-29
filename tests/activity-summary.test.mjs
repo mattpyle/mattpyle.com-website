@@ -220,8 +220,29 @@ test('buildActivityView builds 24h, 7d, and 30d buckets and separates self-audit
   const view = buildActivityView(traffic, NOW, { signers, mcp, a2a, unverified });
   assert.equal(view.counted, true);
   assert.equal(view.windows['24h'].external.buckets.length, 24);
-  assert.equal(view.windows['7d'].external.buckets.length, 7);
-  assert.equal(view.windows['30d'].external.buckets.length, 30);
+  assert.equal(view.windows['7d'].external.buckets.length, 8);
+  assert.equal(view.windows['30d'].external.buckets.length, 31);
+  assert.equal(view.windows['7d'].external.buckets.at(-1).fullLabel, '2026-08-22 (00:00 to 06:00 UTC)');
+  const lateDay = new Date('2026-08-22T23:20:00.000Z');
+  const lateView = buildActivityView(traffic, lateDay, { signers, mcp, a2a, unverified });
+  assert.equal(lateView.windows['7d'].external.buckets.length, 7);
+  assert.equal(lateView.windows['7d'].external.buckets.at(-1).fullLabel, '2026-08-22');
+
+  const bucketSum7d = view.windows['7d'].external.buckets.reduce(
+    (sum, b) => sum + b.disc + b.md + b.rpc + b.html,
+    0,
+  );
+  assert.equal(bucketSum7d, view.windows['7d'].external.headline.requests);
+  assert.equal('recentHours' in view.windows['7d'].external, false);
+  assert.equal('recentHours' in view.windows['30d'].all, false);
+  assert.ok(Array.isArray(view.recentHours.external));
+  assert.ok(Array.isArray(view.recentHours.all));
+  const failHour = view.recentHours.external.find((h) => h.failedTotal > 0);
+  assert.ok(failHour);
+  assert.equal(failHour.failedTotal, 2);
+  assert.equal(failHour.total, 2);
+  const unvNode = view.windows['7d'].external.flow.nodes.find((n) => n.id === 'Unverified');
+  assert.equal(unvNode, undefined);
 
   assert.equal(view.windows['7d'].stewardDelta, 6);
   assert.equal(view.windows['7d'].external.headline.requests, 10);
@@ -323,6 +344,31 @@ test('buildActivityView caps notablePaths at 5 with morePathsCount and keeps ful
   assert.equal(view.windows['7d'].external.signers.length, 12);
   assert.equal(view.windows['7d'].external.failedSigners.rows.length, 12);
   assert.equal(view.windows['7d'].external.mcp.clients.length, 8);
+});
+
+test('buildActivityView groups browsers separately, keeps Unverified neutral, and never double-counts failed signatures', () => {
+  const traffic = [
+    { ...row(1, 'browser', '/llms.txt', 3, 'surface'), verification: '' },
+    { ...row(1, 'gptbot', '/robots.txt', 1, 'surface'), verification: 'ip-verified' },
+  ];
+  const unverified = [{ hour: NOW_HOUR - 1, host: 'other-host', form: 'string', count: 2 }];
+
+  const view = buildActivityView(traffic, NOW, { unverified });
+  const v7 = view.windows['7d'].external;
+  const browsersNode = v7.flow.nodes.find((n) => n.id === 'Browsers');
+  assert.ok(browsersNode, 'browser family must map to Browsers caller group');
+  assert.equal(v7.flow.tableRows.find((r) => r.caller === 'Browsers')?.count, 3);
+  const unvNode = v7.flow.nodes.find((n) => n.id === 'Unverified');
+  assert.equal(unvNode?.tone, 'c4', 'Unverified must use neutral slate tone, not fail red');
+
+  const lastBucket = v7.buckets.at(-1);
+  assert.equal(lastBucket.disc, 4);
+  assert.equal(lastBucket.fail, 2);
+  assert.equal(v7.peak, 4, 'peak must not stack failed signatures on top of request count');
+
+  const hourBucket = view.recentHours.external[0];
+  assert.equal(hourBucket.total, 4, 'recentHours total must exclude failed signature rows');
+  assert.equal(hourBucket.failedTotal, 2, 'recentHours failedTotal must track failed signatures separately');
 });
 
 test('ActivityBody uses inline SVG chart without .bar--h utility classes or inline style attributes', () => {

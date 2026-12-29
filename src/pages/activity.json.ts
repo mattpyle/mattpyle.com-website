@@ -11,7 +11,7 @@ import {
   UNVERIFIED_LEGEND,
   buildActivity,
 } from '../lib/activity-summary.mjs';
-import { HOURLY_LOOKBACK_DAYS, flattenA2aHashes, flattenMcpHashes, flattenSignerHashes, flattenTraffic, flattenUnverifiedHashes, hourStart, readAgentTraffic } from '../lib/agent-traffic.mjs';
+import { SUB_HASH_LOOKBACK_DAYS, flattenA2aHashes, flattenMcpHashes, flattenSignerHashes, flattenTraffic, flattenUnverifiedHashes, hourStart, readAgentTraffic } from '../lib/agent-traffic.mjs';
 import {
   MAX_MCP_CLIENTS_PER_DAY,
   MAX_MCP_VERSIONS_PER_DAY,
@@ -125,7 +125,7 @@ export const GET: APIRoute = async () => {
       proves: SIGNERS_LEGEND,
       namedHostsPerDay: MAX_SIGNER_HOSTS_PER_DAY,
       otherHost: OTHER_SIGNER_HOST,
-      lastVerifiedLooksBackDays: HOURLY_LOOKBACK_DAYS,
+      lastVerifiedLooksBackDays: SUB_HASH_LOOKBACK_DAYS,
       rows: activity.signers.rows.map(row => ({
         host: row.host,
         last24Hours: row.day,

@@ -843,3 +843,38 @@ test('the fixture is opt-in, never reaches a store, and fills every window', asy
     daysOnly.surfaces.rows.map((row) => row.path).sort()
   );
 });
+
+test('secondary hashes are only read for days within the 32-day lookback, while day hashes stay at 62 days', async () => {
+  const recentDay = hourStart(NOW_HOUR - 24).toISOString().slice(0, 10);
+  const olderDay = hourStart(NOW_HOUR - 45 * 24).toISOString().slice(0, 10);
+  const sent = [];
+
+  const result = await readAgentTraffic({
+    env: { KV_REST_API_URL: 'https://store.example', KV_REST_API_TOKEN: 't' },
+    now: NOW,
+    fetchImpl: async (_url, init) => {
+      const commands = JSON.parse(init.body);
+      sent.push(commands);
+      if (sent.length === 1) {
+        return new Response(
+          JSON.stringify([{ result: [] }, { result: [] }, { result: [olderDay, recentDay] }, { result: [] }]),
+          { status: 200 }
+        );
+      }
+      return new Response(
+        JSON.stringify(commands.map(() => ({ result: [] }))),
+        { status: 200 }
+      );
+    },
+  });
+
+  assert.equal(result.ok, true);
+  assert.deepEqual(sent[1], [
+    ['HGETALL', dayKeyFor(olderDay)],
+    ['HGETALL', dayKeyFor(recentDay)],
+    ['HGETALL', signersKeyFor(recentDay)],
+    ['HGETALL', mcpKeyFor(recentDay)],
+    ['HGETALL', a2aKeyFor(recentDay)],
+    ['HGETALL', unverifiedKeyFor(recentDay)],
+  ]);
+});

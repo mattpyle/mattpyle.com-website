@@ -1556,6 +1556,17 @@ html[data-appearance='retro'] [data-module='scorecard-body'] .how-prose {
     color: var(--retro-ink);
   }
 
+  html[data-appearance='retro'] .act-chip-btn[aria-pressed='false'] {
+    background: var(--retro-sidebar-bg);
+    border-color: var(--retro-ink-muted);
+    color: var(--retro-ink-muted);
+  }
+
+  html[data-appearance='retro'] .act-chip-btn[aria-pressed='false'] .act-swatch {
+    background: transparent;
+    border-color: var(--retro-ink-muted);
+  }
+
   html[data-appearance='retro'] .act-h3 {
     font-family: var(--retro-font-display);
     color: var(--retro-ink);
@@ -1597,7 +1608,6 @@ html[data-appearance='retro'] [data-module='scorecard-body'] .how-prose {
     fill: var(--retro-ink-muted);
   }
 
-  html[data-appearance='retro'] .act-row-title,
   html[data-appearance='retro'] .act-surf-btn,
   html[data-appearance='retro'] .act-bucket-iso,
   html[data-appearance='retro'] .act-tier-num,
@@ -1619,8 +1629,7 @@ html[data-appearance='retro'] [data-module='scorecard-body'] .how-prose {
     stroke: var(--retro-frame-border);
   }
 
-  html[data-appearance='retro'] .act-trust-track,
-  html[data-appearance='retro'] .act-bar-track {
+  html[data-appearance='retro'] .act-trust-track {
     fill: var(--retro-sidebar-bg);
   }
 

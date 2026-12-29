@@ -297,19 +297,93 @@ for (const appearance of APPEARANCES) {
   test(`/activity (${appearance}): at 390px the chart exposes its buckets as an accessible table inside its disclosure`, async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 720 });
     await open(page, '/activity', appearance);
-    await expect(page.locator('#act-chart-svg')).toHaveAttribute('role', 'img');
-    await expect(page.locator('.act-chart-table tbody tr')).toHaveCount(7);
+    await expect(page.locator('#act-chart-svg')).toHaveAttribute('role', 'group');
+    const rowCount = await page.locator('.act-chart-table tbody tr').count();
+    expect(rowCount).toBeGreaterThanOrEqual(7);
+    expect(rowCount).toBeLessThanOrEqual(8);
+  });
+
+  test(`/activity (${appearance}): at 390px ISO dates stay on one line, failed Count fits, and flow SVG keeps 1:1 width`, async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 720 });
+    await open(page, '/activity', appearance);
+    const wrappedDates = await page.locator('.act-iso-date').evaluateAll((cells) =>
+      cells.flatMap((cell) => {
+        const range = document.createRange();
+        range.selectNodeContents(cell);
+        const lines = new Set([...range.getClientRects()].map((rect) => Math.round(rect.top))).size;
+        return lines > 1 ? [`"${cell.textContent?.trim()}" wrapped onto ${lines} lines`] : [];
+      })
+    );
+    expect(wrappedDates, 'ISO dates must not wrap mid-date').toEqual([]);
+    for (const sel of ['#act-signers-table', '#act-failed-table']) {
+      const fits = await page.locator(sel).evaluate((table) => {
+        const box = table.parentElement!.getBoundingClientRect();
+        const lastHead = table.querySelector('th:last-child')!.getBoundingClientRect();
+        return { right: Math.round(lastHead.right), containerRight: Math.round(box.right) };
+      });
+      expect(fits.right, `${sel} Count column must fit without clipping`).toBeLessThanOrEqual(fits.containerRight + 2);
+    }
+    const flowWidth = await page.locator('#act-flow-svg').evaluate((el) => el.getBoundingClientRect().width);
+    expect(flowWidth, 'flow SVG must stay >= 910px so 15px text is not scaled down').toBeGreaterThanOrEqual(909);
+  });
+
+  test(`/activity (${appearance}): initial SSR render matches client re-render of 7d`, async ({ page }) => {
+    await open(page, '/activity', appearance);
+    const snapshot = () =>
+      page.evaluate(() => ({
+        requests: document.getElementById('act-kpi-requests-value')?.textContent?.trim(),
+        requestsSub: document.getElementById('act-kpi-requests-sub')?.textContent?.trim(),
+        verified: document.getElementById('act-kpi-verified-value')?.textContent?.trim(),
+        markdown: document.getElementById('act-kpi-markdown-value')?.textContent?.trim(),
+        rpc: document.getElementById('act-kpi-rpc-value')?.textContent?.trim(),
+        stewardBtn: document.getElementById('act-btn-steward')?.textContent?.trim(),
+        readout: document.getElementById('act-bar-readout')?.textContent?.trim(),
+        peak: document.getElementById('act-bar-peak')?.textContent?.trim(),
+        chartRows: document.querySelectorAll('#act-chart-tbody tr').length,
+        surfaceRows: document.querySelectorAll('#act-surface-tbody tr').length,
+        clientRows: [...document.querySelectorAll('#act-top-clients-tbody tr')].map((r) => r.textContent?.trim()),
+        signerRows: [...document.querySelectorAll('#act-signers-tbody tr')].map((r) => r.textContent?.trim()),
+        failedRows: [...document.querySelectorAll('#act-failed-tbody tr')].map((r) => r.textContent?.trim()),
+        flowNodes: [...document.querySelectorAll('#act-flow-svg .act-flow-node')].map((g) => g.textContent?.trim()),
+        mcpMethods: document.getElementById('act-mcp-methods')?.textContent?.trim(),
+        a2aMethods: document.getElementById('act-a2a-methods')?.textContent?.trim(),
+        a2aSkills: document.getElementById('act-a2a-skills')?.textContent?.trim(),
+        hoursSummary: document.querySelector('#act-disc-hours .disclosure-summary')?.textContent?.trim(),
+      }));
+    const ssr = await snapshot();
+    await page.locator('[data-win="24h"]').click();
+    await page.locator('[data-win="7d"]').click();
+    const client = await snapshot();
+    expect(client).toEqual(ssr);
   });
 
   test(`/activity (${appearance}): interactive clicks keep SVG fills, sparklines, and surface button styles`, async ({ page }) => {
     await open(page, '/activity', appearance);
-    await page.locator('.act-bar-hit').first().click();
+    const defaultReadout = await page.locator('#act-bar-readout').textContent();
+    await page.locator('.act-bar-hit').first().hover();
+    const hoveredReadout = await page.locator('#act-bar-readout').textContent();
+    expect(hoveredReadout).not.toBe(defaultReadout);
+    await page.locator('#act-bar-readout').hover();
+    expect(await page.locator('#act-bar-readout').textContent(), 'mouseleave must restore bar readout').toBe(defaultReadout);
+
+    const lastHit = page.locator('.act-bar-hit').last();
+    await lastHit.focus();
+    await page.keyboard.press('ArrowLeft');
+    await page.keyboard.press('Enter');
+    const selectedPressed = await page.locator('.act-bar-hit[aria-pressed="true"]').count();
+    expect(selectedPressed, 'Enter on chart bar hit must toggle aria-pressed').toBe(1);
     const firstSurfBtn = page.locator('.act-surf-btn').first();
     const surfId = await firstSurfBtn.getAttribute('data-surf');
     await firstSurfBtn.click();
     const surfFocusKept = await page.evaluate((id) => document.activeElement?.getAttribute('data-surf') === id, surfId);
     expect(surfFocusKept, 'expanding a surface row must preserve keyboard focus').toBe(true);
-    await page.locator('.act-flow-node').first().click();
+    const firstFlowNode = page.locator('.act-flow-node-bg').first();
+    await firstFlowNode.focus();
+    await page.keyboard.press('Enter');
+    await expect(firstFlowNode).toHaveAttribute('aria-pressed', 'true');
+    await page.keyboard.press('Enter');
+    await expect(firstFlowNode).toHaveAttribute('aria-pressed', 'false');
+    await firstFlowNode.click();
 
     const styles = await page.evaluate(() => {
       const bar = document.querySelector('.act-bar--disc');

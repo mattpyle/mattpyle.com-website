@@ -1,6 +1,6 @@
 import { A2A_METHODS, countWord, methodsPlain } from './a2a-methods.mjs';
 import {
-  HOURLY_LOOKBACK_DAYS,
+  SUB_HASH_LOOKBACK_DAYS,
   epochHour,
   hourStart,
   summarizeA2a,
@@ -67,7 +67,7 @@ export const SIGNER_HOST_NOTES = Object.freeze({
 
 export const SIGNERS_LEGEND =
   'Each row is a Web Bot Auth signature that verified against the key directory at this host, from a signer this site does not yet name. The host is the operator\'s domain, recorded alone; a signer this site names appears under its own name in By client. ' +
-  `Last verified is the UTC hour of the newest signature from this host that verified, looking back at least ${HOURLY_LOOKBACK_DAYS} days.`;
+  `Last verified is the UTC hour of the newest signature from this host that verified, looking back at least ${SUB_HASH_LOOKBACK_DAYS} days.`;
 
 export const UNVERIFIED_FORMS = Object.freeze({
   string: 'a bare String',

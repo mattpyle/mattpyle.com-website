@@ -35,13 +35,14 @@ const SURFACE_GROUPS = Object.freeze([
 
 const LLMS_PATHS = new Set(['/llms.txt', '/llms-full.txt', '/agents.md']);
 
-const CALLER_ORDER = Object.freeze(['Named bots', 'CLI tools', 'Unidentified', 'steward-audit']);
+const CALLER_ORDER = Object.freeze(['Named bots', 'CLI tools', 'Browsers', 'Unidentified', 'steward-audit']);
 const CHECK_ORDER = Object.freeze(['Signed', 'IP-verified', 'Claimed UA', 'Unverified']);
 const DEST_ORDER = Object.freeze(['Discovery files', 'Bot HTML', 'Markdown (.md)', 'MCP & A2A']);
 
 const CALLER_TONES = Object.freeze({
   'Named bots': 'c1',
   'CLI tools': 'c2',
+  Browsers: 'c3',
   Unidentified: 'c4',
   'steward-audit': 'pass',
 });
@@ -50,7 +51,7 @@ const CHECK_TONES = Object.freeze({
   Signed: 'pass',
   'IP-verified': 'pass',
   'Claimed UA': 'c4',
-  Unverified: 'fail',
+  Unverified: 'c4',
 });
 
 const DEST_TONES = Object.freeze({
@@ -95,6 +96,7 @@ function callerGroupFor(family) {
   if (family === SELF_AUDIT_FAMILY) return 'steward-audit';
   const kind = clientKind(family);
   if (kind === 'tool') return 'CLI tools';
+  if (kind === 'browser') return 'Browsers';
   if (kind === 'unknown') return 'Unidentified';
   return 'Named bots';
 }
@@ -223,53 +225,77 @@ function buildVariant(rows, win, nowHour, includeSteward, signers, unverified, m
     rpcTotal,
   };
 
+  const firstDay = Math.floor(bounds.start / 24);
+  const lastDay = Math.floor(bounds.end / 24);
   const buckets = [];
-  for (let i = 0; i < bounds.bucketCount; i += 1) {
-    const bStart = bounds.start + i * bounds.bucketHours;
-    const bEnd = bStart + bounds.bucketHours - 1;
-    const at = hourStart(bEnd);
-    const utcHour = at.getUTCHours();
-    const hh = String(utcHour).padStart(2, '0');
-    const iso = at.toISOString().slice(0, 10);
-    const mmdd = iso.slice(5);
-    const isLast = i === bounds.bucketCount - 1;
-    const fullLabel = win === '24h' ? `${iso} ${hh}:00 UTC` : iso;
-    const tickDesk =
-      win === '24h'
-        ? (utcHour % 6 === 0 ? `${hh}:00` : '')
-        : win === '7d'
+  if (win === '24h') {
+    for (let i = 0; i < bounds.bucketCount; i += 1) {
+      const bStart = bounds.start + i;
+      const at = hourStart(bStart);
+      const utcHour = at.getUTCHours();
+      const hh = String(utcHour).padStart(2, '0');
+      const iso = at.toISOString().slice(0, 10);
+      const tick = utcHour % 6 === 0 ? `${hh}:00` : '';
+      buckets.push({
+        start: bStart,
+        end: bStart,
+        fullLabel: `${iso} ${hh}:00 UTC`,
+        tickDesk: tick,
+        tickPhone: tick,
+        disc: 0,
+        md: 0,
+        rpc: 0,
+        html: 0,
+        fail: 0,
+      });
+    }
+  } else {
+    const dayCount = lastDay - firstDay + 1;
+    for (let i = 0; i < dayCount; i += 1) {
+      const d = firstDay + i;
+      const bStart = Math.max(bounds.start, d * 24);
+      const bEnd = Math.min(bounds.end, d * 24 + 23);
+      const iso = hourStart(d * 24).toISOString().slice(0, 10);
+      const mmdd = iso.slice(5);
+      const isPartial = bStart > d * 24 || bEnd < d * 24 + 23;
+      const startHh = String(hourStart(bStart).getUTCHours()).padStart(2, '0');
+      const endHh = String(hourStart(bEnd).getUTCHours()).padStart(2, '0');
+      const isLast = i === dayCount - 1;
+      const fullLabel = isPartial ? `${iso} (${startHh}:00 to ${endHh}:00 UTC)` : iso;
+      const tickDesk =
+        win === '7d'
           ? mmdd
-          : (i === 0 || i === 5 || i === 10 || i === 15 || i === 20 || i === 25 || isLast ? mmdd : '');
-    const tickPhone =
-      win === '24h'
-        ? (utcHour % 6 === 0 ? `${hh}:00` : '')
-        : win === '7d'
-          ? (i === 0 || i === 3 || isLast ? mmdd : '')
+          : (i === 0 || (i % 5 === 0 && dayCount - 1 - i >= 3) || isLast ? mmdd : '');
+      const tickPhone =
+        win === '7d'
+          ? (i === 0 || i === Math.floor((dayCount - 1) / 2) || isLast ? mmdd : '')
           : (i === 0 || i === 10 || i === 20 || isLast ? mmdd : '');
-    buckets.push({
-      start: bStart,
-      end: bEnd,
-      fullLabel,
-      tickDesk,
-      tickPhone,
-      disc: 0,
-      md: 0,
-      rpc: 0,
-      html: 0,
-      fail: 0,
-    });
+      buckets.push({
+        start: bStart,
+        end: bEnd,
+        fullLabel,
+        tickDesk,
+        tickPhone,
+        disc: 0,
+        md: 0,
+        rpc: 0,
+        html: 0,
+        fail: 0,
+      });
+    }
   }
 
   for (const r of winRows) {
-    const idx = Math.min(bounds.bucketCount - 1, Math.max(0, Math.floor((/** @type {number} */ (r.hour) - bounds.start) / bounds.bucketHours)));
-    buckets[idx][seriesKeyFor(r)] += r.count;
+    const h = /** @type {number} */ (r.hour);
+    const idx = win === '24h' ? h - bounds.start : Math.floor(h / 24) - firstDay;
+    if (idx >= 0 && idx < buckets.length) buckets[idx][seriesKeyFor(r)] += r.count;
   }
   for (const u of unvWin) {
-    const idx = Math.min(bounds.bucketCount - 1, Math.max(0, Math.floor((u.hour - bounds.start) / bounds.bucketHours)));
-    buckets[idx].fail += u.count;
+    const idx = win === '24h' ? u.hour - bounds.start : Math.floor(u.hour / 24) - firstDay;
+    if (idx >= 0 && idx < buckets.length) buckets[idx].fail += u.count;
   }
 
-  const peak = Math.max(0, ...buckets.map((b) => b.disc + b.md + b.rpc + b.html + b.fail));
+  const peak = Math.max(0, ...buckets.map((b) => Math.max(b.disc + b.md + b.rpc + b.html, b.fail)));
   const cleanBuckets = buckets.map(({ fullLabel, tickDesk, tickPhone, disc, md, rpc, html, fail }) => ({
     fullLabel,
     tickDesk,
@@ -493,15 +519,37 @@ function buildVariant(rows, win, nowHour, includeSteward, signers, unverified, m
     })
     .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
 
+  return {
+    headline,
+    buckets: cleanBuckets,
+    peak,
+    surfaces,
+    flow: { nodes: flowNodes, links: flowLinks, tableRows: flowTableRows },
+    signers: signerRows,
+    failedSigners: { total: failedTotal, rows: failedRows },
+    mcp: { methods: mcpMethods, clients: mcpClients },
+    a2a: { skills: a2aSkills, methods: a2aMethods, tiers: a2aTiers },
+    clients,
+  };
+}
+
+/**
+ * @param {Array<{ hour: number | null, event: string, family: string, path: string, verification: string, count: number }>} rows
+ * @param {number} nowHour
+ * @param {boolean} includeSteward
+ * @param {Array<{ hour: number, host: string, form: string, count: number }>} unverified
+ */
+function buildRecentHours(rows, nowHour, includeSteward, unverified) {
   const dayBounds = windowBounds('24h', nowHour);
-  /** @type {Map<number, { hour: number, iso: string, total: number, rows: Array<{ client: string, ver: string, event: string, path: string, count: number }> }>} */
+  const filteredRows = rows.filter((r) => r.hour !== null && (includeSteward || r.family !== SELF_AUDIT_FAMILY));
+  /** @type {Map<number, { hour: number, iso: string, total: number, failedTotal: number, rows: Array<{ client: string, ver: string, event: string, path: string, count: number }> }>} */
   const hourMap = new Map();
   for (const r of filteredRows) {
     const h = /** @type {number} */ (r.hour);
     if (!inRange(h, dayBounds)) continue;
     let bucket = hourMap.get(h);
     if (!bucket) {
-      bucket = { hour: h, iso: utcStamp(hourStart(h)), total: 0, rows: [] };
+      bucket = { hour: h, iso: utcStamp(hourStart(h)), total: 0, failedTotal: 0, rows: [] };
       hourMap.set(h, bucket);
     }
     bucket.total += r.count;
@@ -517,10 +565,10 @@ function buildVariant(rows, win, nowHour, includeSteward, signers, unverified, m
     if (!inRange(u.hour, dayBounds)) continue;
     let bucket = hourMap.get(u.hour);
     if (!bucket) {
-      bucket = { hour: u.hour, iso: utcStamp(hourStart(u.hour)), total: 0, rows: [] };
+      bucket = { hour: u.hour, iso: utcStamp(hourStart(u.hour)), total: 0, failedTotal: 0, rows: [] };
       hourMap.set(u.hour, bucket);
     }
-    bucket.total += u.count;
+    bucket.failedTotal += u.count;
     bucket.rows.push({
       client: plainHost(u.host),
       ver: u.form,
@@ -529,27 +577,14 @@ function buildVariant(rows, win, nowHour, includeSteward, signers, unverified, m
       count: u.count,
     });
   }
-  const recentHours = [...hourMap.values()]
+  return [...hourMap.values()]
     .sort((a, b) => b.hour - a.hour)
-    .map(({ iso, total, rows: hRows }) => ({
+    .map(({ iso, total, failedTotal, rows: hRows }) => ({
       iso,
       total,
+      failedTotal,
       rows: hRows.sort((a, b) => b.count - a.count || a.client.localeCompare(b.client)),
     }));
-
-  return {
-    headline,
-    buckets: cleanBuckets,
-    peak,
-    surfaces,
-    flow: { nodes: flowNodes, links: flowLinks, tableRows: flowTableRows },
-    signers: signerRows,
-    failedSigners: { total: failedTotal, rows: failedRows },
-    mcp: { methods: mcpMethods, clients: mcpClients },
-    a2a: { skills: a2aSkills, methods: a2aMethods, tiers: a2aTiers },
-    clients,
-    recentHours,
-  };
 }
 
 /**
@@ -577,5 +612,9 @@ export function buildActivityView(rows, now, { signers = [], unverified = [], mc
     renderedIso: utcStamp(now),
     counted: rows.length > 0 || unverified.length > 0,
     windows,
+    recentHours: {
+      external: buildRecentHours(rows, nowHour, false, unverified),
+      all: buildRecentHours(rows, nowHour, true, unverified),
+    },
   };
 }

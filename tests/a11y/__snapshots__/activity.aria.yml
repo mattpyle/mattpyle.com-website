@@ -25,7 +25,7 @@
     - button "24h"
     - button "7d" [pressed]
     - button "30d"
-  - 'button "Self-audits: off"'
+  - button "·"
   - region "Headline counts": · Requests · · Verified · · Markdown · · MCP & A2A · ·
   - region "Activity over time":
     - heading "Activity over time" [level=2]
@@ -35,7 +35,15 @@
       - button "MCP & A2A" [pressed]
       - button "Bot HTML" [pressed]
       - button "Failed sigs" [pressed]
-    - img "·": · · · · · · ·
+    - group "·":
+      - button "·"
+      - button "·"
+      - button "·"
+      - button "·"
+      - button "·"
+      - button "·"
+      - button "·"
+      - button "·"
     - group
   - region "What agents ask for":
     - heading "What agents ask for" [level=2]
@@ -75,35 +83,7 @@
           - cell:
             - strong
           - cell
-        - row:
-          - cell:
-            - strong
-          - cell
-          - cell:
-            - strong
-          - cell
-        - row:
-          - cell:
-            - strong
-          - cell
-          - cell:
-            - strong
-          - cell
-        - row:
-          - cell:
-            - strong
-          - cell
-          - cell:
-            - strong
-          - cell
-        - row:
-          - cell:
-            - strong
-          - cell
-          - cell:
-            - strong
-          - cell
-    - button "Show 3 more"
+    - button "·"
     - heading "Other verified signers" [level=3]
     - paragraph
     - region "Other verified signers":
@@ -112,13 +92,8 @@
           - row:
             - columnheader "Host"
             - columnheader "Last verified (UTC)"
-            - columnheader "Requests"
+            - columnheader "Count"
         - rowgroup:
-          - row:
-            - cell:
-              - strong
-            - cell
-            - cell
           - row:
             - cell:
               - strong
@@ -130,8 +105,7 @@
       - table:
         - rowgroup:
           - row:
-            - columnheader "Host"
-            - columnheader "Form"
+            - columnheader "Host and form"
             - columnheader "Last seen (UTC)"
             - columnheader "Count"
         - rowgroup:
@@ -140,29 +114,20 @@
               - strong
             - cell
             - cell
-            - cell
-          - row:
-            - cell:
-              - strong
-            - cell
-            - cell
-            - cell
-          - row:
-            - cell:
-              - strong
-            - cell
-            - cell
-            - cell
-          - row:
-            - cell:
-              - strong
-            - cell
-            - cell
-            - cell
   - region "How traffic flows":
     - heading "How traffic flows" [level=2]
     - region "Traffic flow diagram":
-      - img "·": · · · · · · · · · · · · · · · · · · · · · · ·
+      - group "·":
+        - button "·"
+        - button "·"
+        - button "·"
+        - button "·"
+        - button "·"
+        - button "·"
+        - button "·"
+        - button "·"
+        - button "·"
+        - button "·"
     - group
   - region "Protocol endpoints":
     - heading "Protocol endpoints" [level=2]
@@ -179,6 +144,11 @@
     - strong
     - heading "A2A (/a2a)" [level=3]:
       - code
+    - heading "Methods" [level=4]
+    - strong
+    - strong
+    - strong
+    - strong
     - heading "Skills" [level=4]
     - strong
     - strong

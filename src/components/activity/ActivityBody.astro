@@ -9,6 +9,20 @@ import SegmentedControl from '../SegmentedControl.astro';
 import StatTiles from '../StatTiles.astro';
 import TextField from '../TextField.astro';
 import { CHART_SERIES, type buildActivityView } from '../../lib/activity-view.mjs';
+import {
+  CHART_BASE_Y,
+  CHART_H,
+  CHART_W,
+  computeChartGeometry,
+  formatBucketReadout,
+  formatDiff,
+  formatPct,
+  hourDetailTotal,
+  layoutFlow,
+  requestsSub,
+  sparkPoints,
+  stewardBtnLabel,
+} from '../../lib/activity-layout.mjs';
 
 type ActivityView = ReturnType<typeof buildActivityView>;
 type WindowKey = '24h' | '7d' | '30d';
@@ -23,131 +37,26 @@ const defaultWin: WindowKey = '7d';
 const PREVIEW_LIMIT = 5;
 const initial = view && view.counted ? view.windows[defaultWin].external : null;
 const initialSteward = view && view.counted ? view.windows[defaultWin].stewardDelta : 0;
+const initialRecentHours = view && view.counted ? view.recentHours.external : [];
 
 function safeDataJson(data: ActivityView): string {
   return JSON.stringify(data).replace(/</g, '\\u003c');
 }
 
-function sparkPoints(vals: number[]): string {
-  const w = 74;
-  const h = 20;
-  const max = Math.max(...vals, 1);
-  const min = Math.min(...vals, 0);
-  const rng = max - min || 1;
-  return vals
-    .map((v, i) => {
-      const x = vals.length > 1 ? (i / (vals.length - 1)) * w : w / 2;
-      const y = h - 3 - ((v - min) / rng) * (h - 6);
-      return `${x.toFixed(1)},${y.toFixed(1)}`;
-    })
-    .join(' ');
+function splitIsoCell(iso: string): [string, string] {
+  const idx = iso.indexOf(' ');
+  return idx === -1 ? [iso, ''] : [iso.slice(0, idx), iso.slice(idx + 1)];
 }
 
-function formatDiff(diff: number | null): string {
-  if (diff === null) return '';
-  return `${diff >= 0 ? '+' : ''}${diff.toFixed(1)} pp`;
-}
-
-function formatPct(pct: number): string {
-  return `${pct >= 0 ? '+' : ''}${pct}%`;
-}
-
-function requestsSub(win: WindowKey, headline: NonNullable<typeof initial>['headline']): string {
-  if (headline.prevRequestsPct !== null) {
-    return `${win} · ${formatPct(headline.prevRequestsPct)} vs ${headline.compareLabel}`;
-  }
-  return win;
-}
-
-function initialBarReadout(variant: NonNullable<typeof initial>): string {
-  if (variant.buckets.length === 0) return 'No traffic in this window.';
-  const last = variant.buckets[variant.buckets.length - 1];
-  const parts = CHART_SERIES.filter((s) => last[s.key as keyof typeof last] as number > 0).map(
-    (s) => `${last[s.key as keyof typeof last]} ${s.label}`
-  );
-  const sum = CHART_SERIES.reduce((acc, s) => acc + Number(last[s.key as keyof typeof last] ?? 0), 0);
-  return `${last.fullLabel}: ${sum} total${parts.length ? ` (${parts.join(', ')})` : ''}`;
-}
-
-const chartW = 960;
-const chartH = 172;
-const baseY = 126;
-const maxH = 104;
-
-function chartRects(variant: NonNullable<typeof initial>) {
-  const maxBucket = Math.max(variant.peak, 1);
-  const step = chartW / Math.max(1, variant.buckets.length);
-  const gap = variant.buckets.length > 20 ? 3 : 6;
-  const barW = Math.max(6, step - gap);
-  const rects: { x: string; y: string; w: string; h: string; key: string }[] = [];
-  const hits: { x: string; w: string; idx: number }[] = [];
-  const ticks: { x: string; desk: string; phone: string }[] = [];
-
-  variant.buckets.forEach((b, idx) => {
-    const x = idx * step + (step - barW) / 2;
-    let curY = baseY;
-    for (const s of CHART_SERIES) {
-      const val = Number(b[s.key as keyof typeof b] ?? 0);
-      if (val <= 0) continue;
-      const segH = Math.max(3, Math.round((val / maxBucket) * maxH));
-      curY -= segH;
-      rects.push({ x: x.toFixed(1), y: curY.toFixed(1), w: barW.toFixed(1), h: String(segH), key: s.key });
-    }
-    hits.push({ x: (idx * step).toFixed(1), w: step.toFixed(1), idx });
-    if (b.tickDesk || b.tickPhone) {
-      ticks.push({ x: (x + barW / 2).toFixed(1), desk: b.tickDesk, phone: b.tickPhone });
-    }
-  });
-  return { rects, hits, ticks };
-}
-
-function layoutFlow(flow: NonNullable<typeof initial>['flow']) {
-  const colX = [10, 355, 700];
-  const nodeW = 200;
-  const svgH = 290;
-  const topPad = 28;
-  const usableH = svgH - topPad - 10;
-  const pos = new Map<string, { id: string; col: number; tone: string; x: number; y: number; h: number; vol: number }>();
-
-  for (const col of [0, 1, 2]) {
-    const list = flow.nodes.filter((n) => n.col === col);
-    if (list.length === 0) continue;
-    const gap = 12;
-    const h = (usableH - gap * (list.length - 1)) / list.length;
-    list.forEach((n, i) => {
-      const inSum = flow.links.filter((l) => l.to === n.id).reduce((a, l) => a + l.val, 0);
-      const outSum = flow.links.filter((l) => l.from === n.id).reduce((a, l) => a + l.val, 0);
-      pos.set(n.id, { ...n, x: colX[col], y: topPad + i * (h + gap), h, vol: Math.max(inSum, outSum) });
-    });
-  }
-
-  const maxVal = Math.max(1, ...flow.links.map((l) => l.val));
-  const paths = flow.links
-    .map((l) => {
-      const a = pos.get(l.from);
-      const b = pos.get(l.to);
-      if (!a || !b) return null;
-      const x1 = a.x + nodeW;
-      const y1 = a.y + a.h / 2;
-      const x2 = b.x;
-      const y2 = b.y + b.h / 2;
-      const cx = (x1 + x2) / 2;
-      const sw = Math.max(3, (l.val / maxVal) * 24);
-      return {
-        id: l.id,
-        tone: l.tone,
-        d: `M ${x1} ${y1} C ${cx} ${y1}, ${cx} ${y2}, ${x2} ${y2}`,
-        sw: sw.toFixed(1),
-      };
-    })
-    .filter((p): p is NonNullable<typeof p> => p !== null);
-
-  return { nodes: [...pos.values()], paths, nodeW, svgH };
-}
-
-const initialChart = initial ? chartRects(initial) : null;
+const initialHidden = new Set<string>();
+const initialChart = initial ? computeChartGeometry(initial.buckets, initialHidden, null) : null;
+const initialActiveBarIdx = initial ? initial.buckets.length - 1 : -1;
+const initialBarReadoutText =
+  initial && initial.buckets.length > 0
+    ? formatBucketReadout(initial.buckets[initial.buckets.length - 1], initialHidden)
+    : 'No traffic in this window.';
 const initialFlow = initial ? layoutFlow(initial.flow) : null;
-const initialHour = initial && initial.recentHours.length > 0 ? initial.recentHours[0] : null;
+const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null;
 ---
 
 <div class="rd-section act-body" data-module="activity-body">
@@ -173,7 +82,7 @@ const initialHour = initial && initial.recentHours.length > 0 ? initial.recentHo
           class="act-toggle-btn"
           aria-pressed="false"
         >
-          Self-audits: off
+          {stewardBtnLabel(false, initialSteward)}
         </Button>
       </div>
 
@@ -230,27 +139,39 @@ const initialHour = initial && initial.recentHours.length > 0 ? initial.recentHo
           <svg
             id="act-chart-svg"
             class="act-chart-svg"
-            viewBox={`0 0 ${chartW} ${chartH}`}
-            role="img"
-            aria-label="Requests over time"
+            viewBox={`0 0 ${CHART_W} ${CHART_H}`}
+            role="group"
+            tabindex="-1"
+            aria-label="Requests over time. Use left and right arrow keys to inspect buckets."
           >
-            <line class="act-chart-axis" x1="0" y1={baseY} x2={chartW} y2={baseY} stroke-width="1" />
+            <line class="act-chart-axis" x1="0" y1={CHART_BASE_Y} x2={CHART_W} y2={CHART_BASE_Y} stroke-width="1" />
             {initialChart.rects.map((r) => (
               <rect class={`act-bar act-bar--${r.key}`} x={r.x} y={r.y} width={r.w} height={r.h} />
             ))}
             {initialChart.hits.map((h) => (
-              <rect class="act-bar-hit" x={h.x} y="0" width={h.w} height={baseY} data-bidx={h.idx} />
+              <rect
+                class="act-bar-hit"
+                x={h.x}
+                y={h.y}
+                width={h.w}
+                height={h.h}
+                data-bidx={h.idx}
+                role="button"
+                tabindex={h.idx === initialActiveBarIdx ? '0' : '-1'}
+                aria-pressed="false"
+                aria-label={h.label}
+              />
             ))}
             {initialChart.ticks.map((t) => (
               <>
-                {t.desk && <text class="act-chart-tick act-tick-desk" x={t.x} y={baseY + 22} text-anchor="middle">{t.desk}</text>}
-                {t.phone && <text class="act-chart-tick act-tick-phone" x={t.x} y={baseY + 38} text-anchor="middle">{t.phone}</text>}
+                {t.desk && <text class="act-chart-tick act-tick-desk" x={t.x} y={CHART_BASE_Y + 22} text-anchor="middle">{t.desk}</text>}
+                {t.phone && <text class="act-chart-tick act-tick-phone" x={t.x} y={CHART_BASE_Y + 38} text-anchor="middle">{t.phone}</text>}
               </>
             ))}
           </svg>
           <div class="act-readout-row">
-            <span class="act-readout" id="act-bar-readout">{initialBarReadout(initial)}</span>
-            <span class="act-meta" id="act-bar-peak">{`Peak: ${initial.peak}`}</span>
+            <span class="act-readout" id="act-bar-readout">{initialBarReadoutText}</span>
+            <span class="act-meta" id="act-bar-peak">{initialChart.peakLabel}</span>
           </div>
         </div>
 
@@ -436,17 +357,22 @@ const initialHour = initial && initial.recentHours.length > 0 ? initial.recentHo
                   <tr>
                     <th scope="col">Host</th>
                     <th scope="col">Last verified (UTC)</th>
-                    <th scope="col" class="c-num">Requests</th>
+                    <th scope="col" class="c-num">Count</th>
                   </tr>
                 </thead>
                 <tbody id="act-signers-tbody">
-                  {initial.signers.slice(0, PREVIEW_LIMIT).map((s) => (
-                    <tr>
-                      <td class="act-mono cell-lead"><strong>{s.host}</strong></td>
-                      <td class="act-mono">{s.lastIso}</td>
-                      <td class="c-num act-mono">{s.count}</td>
-                    </tr>
-                  ))}
+                  {initial.signers.slice(0, PREVIEW_LIMIT).map((s) => {
+                    const [d, t] = splitIsoCell(s.lastIso);
+                    return (
+                      <tr>
+                        <td class="act-mono cell-lead"><strong>{s.host}</strong></td>
+                        <td class="act-mono act-iso-cell">
+                          <span class="act-iso-date">{d}</span>{t ? <> <span class="act-iso-time">{t}</span></> : null}
+                        </td>
+                        <td class="c-num act-mono">{s.count}</td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </DataTable>
             </div>
@@ -476,21 +402,27 @@ const initialHour = initial && initial.recentHours.length > 0 ? initial.recentHo
               <DataTable id="act-failed-table" class="act-compact-table act-failed-table" scrollLabel="Failed Signature-Agent headers">
                 <thead>
                   <tr>
-                    <th scope="col">Host</th>
-                    <th scope="col">Form</th>
+                    <th scope="col">Host and form</th>
                     <th scope="col">Last seen (UTC)</th>
                     <th scope="col" class="c-num">Count</th>
                   </tr>
                 </thead>
                 <tbody id="act-failed-tbody">
-                  {initial.failedSigners.rows.slice(0, PREVIEW_LIMIT).map((f) => (
-                    <tr>
-                      <td class="act-mono cell-lead"><strong>{f.host}</strong></td>
-                      <td class="act-mono">{f.form}</td>
-                      <td class="act-mono">{f.lastIso}</td>
-                      <td class="c-num act-mono act-fail-count">{f.count}</td>
-                    </tr>
-                  ))}
+                  {initial.failedSigners.rows.slice(0, PREVIEW_LIMIT).map((f) => {
+                    const [d, t] = splitIsoCell(f.lastIso);
+                    return (
+                      <tr>
+                        <td class="act-mono cell-lead">
+                          <strong>{f.host}</strong>
+                          <div class="act-row-sub act-mono">{f.form}</div>
+                        </td>
+                        <td class="act-mono act-iso-cell">
+                          <span class="act-iso-date">{d}</span>{t ? <> <span class="act-iso-time">{t}</span></> : null}
+                        </td>
+                        <td class="c-num act-mono act-fail-count">{f.count}</td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </DataTable>
             </div>
@@ -519,7 +451,7 @@ const initialHour = initial && initial.recentHours.length > 0 ? initial.recentHo
 
         <div class="act-panel">
           <div class="act-flow-bar">
-            <span class="act-meta" id="act-flow-msg">{`All ${defaultWin} traffic. Click a node or path to trace.`}</span>
+            <span class="act-meta" id="act-flow-msg">{`All ${defaultWin} traffic. Select a node or path to trace.`}</span>
             <Button variant="secondary" id="act-flow-reset" hidden>Reset</Button>
           </div>
           <div class="act-flow-scroll" role="region" tabindex="0" aria-label="Traffic flow diagram">
@@ -527,7 +459,7 @@ const initialHour = initial && initial.recentHours.length > 0 ? initial.recentHo
               id="act-flow-svg"
               class="act-flow-svg"
               viewBox={`0 0 910 ${initialFlow.svgH}`}
-              role="img"
+              role="group"
               aria-label="How traffic flows from callers through identity checks to surfaces"
             >
               <text class="act-flow-head" x="10" y="16">CALLERS</text>
@@ -542,9 +474,21 @@ const initialHour = initial && initial.recentHours.length > 0 ? initial.recentHo
                 />
               ))}
               {initialFlow.nodes.map((n) => (
-                <g class="act-flow-node" data-fnode={n.id}>
-                  <rect class="act-flow-node-bg" x={n.x} y={n.y} width={initialFlow.nodeW} height={n.h} rx="5" />
-                  <rect class={`act-fill--${n.tone}`} x={n.x} y={n.y} width="4" height={n.h} rx="1.5" />
+                <g class="act-flow-node">
+                  <rect
+                    class="act-flow-node-bg"
+                    x={n.x}
+                    y={n.y}
+                    width={initialFlow.nodeW}
+                    height={n.h}
+                    rx="5"
+                    data-fnode={n.id}
+                    role="button"
+                    tabindex="0"
+                    aria-pressed="false"
+                    aria-label={`${n.id}: ${n.vol} requests`}
+                  />
+                  <rect class={`act-flow-accent act-fill--${n.tone}`} x={n.x} y={n.y} width="4" height={n.h} rx="1.5" />
                   <text class="act-flow-label" x={n.x + 12} y={n.y + n.h / 2 - 2}>{n.id}</text>
                   <text class="act-flow-vol" x={n.x + 12} y={n.y + n.h / 2 + 15}>{n.vol}</text>
                 </g>
@@ -622,14 +566,29 @@ const initialHour = initial && initial.recentHours.length > 0 ? initial.recentHo
 
           <div class="act-panel">
             <h3 class="act-h3">A2A (<code>/a2a</code>)</h3>
-            <h4 class="act-h4">Skills</h4>
-            <div id="act-a2a-skills" class="act-proto-list">
-              {initial.a2a.skills.map((sk) => (
-                <div class="act-proto-row">
-                  <span>{sk.value}</span>
-                  <span class="act-proto-val"><strong>{sk.count}</strong></span>
-                </div>
-              ))}
+            <h4 class="act-h4">Methods</h4>
+            <div id="act-a2a-methods" class="act-proto-list">
+              {initial.a2a.methods.length === 0 ? (
+                <EmptyState message="No A2A calls in this window." />
+              ) : (
+                initial.a2a.methods.map((m) => (
+                  <div class="act-proto-row">
+                    <span>{m.value}</span>
+                    <span class="act-proto-val"><strong>{m.count}</strong></span>
+                  </div>
+                ))
+              )}
+            </div>
+            <div class="act-proto-sub">
+              <h4 class="act-h4">Skills</h4>
+              <div id="act-a2a-skills" class="act-proto-list">
+                {initial.a2a.skills.map((sk) => (
+                  <div class="act-proto-row">
+                    <span>{sk.value}</span>
+                    <span class="act-proto-val"><strong>{sk.count}</strong></span>
+                  </div>
+                ))}
+              </div>
             </div>
             <div class="act-proto-sub">
               <h4 class="act-h4">Audit depth</h4>
@@ -653,7 +612,7 @@ const initialHour = initial && initial.recentHours.length > 0 ? initial.recentHo
 
       <section class="act-band" aria-label="Detailed records">
         <div class="act-disclosure-row act-disclosure-row--last">
-          <Disclosure id="act-disc-hours" summary={`Recent hours (${initial.recentHours.length} UTC buckets)`} section="agents">
+          <Disclosure id="act-disc-hours" summary={`Recent hours (${initialRecentHours.length} UTC buckets)`} section="agents">
             <div class="act-log-toolbar">
               <TextField
                 type="search"
@@ -666,7 +625,7 @@ const initialHour = initial && initial.recentHours.length > 0 ? initial.recentHo
             </div>
             <div class="act-log-split">
               <div class="act-panel act-panel--flush" id="act-hour-list">
-                {initial.recentHours.map((b) => (
+                {initialRecentHours.map((b) => (
                   <button
                     type="button"
                     class="act-bucket-btn"
@@ -686,7 +645,7 @@ const initialHour = initial && initial.recentHours.length > 0 ? initial.recentHo
                   <>
                     <div class="act-log-head">
                       <strong class="act-mono">{initialHour.iso}</strong>
-                      <span class="act-log-head-meta">{`Total: ${initialHour.total}`}</span>
+                      <span class="act-log-head-meta">{hourDetailTotal(initialHour.total, initialHour.failedTotal)}</span>
                     </div>
                     {initialHour.rows.map((r) => (
                       <div class="act-row-item">
@@ -720,28 +679,24 @@ const initialHour = initial && initial.recentHours.length > 0 ? initial.recentHo
 </div>
 
 <script>
+  import {
+    ALL_SERIES,
+    CHART_BASE_Y,
+    CHART_W,
+    computeChartGeometry,
+    formatBucketReadout,
+    formatPct,
+    hourDetailTotal,
+    layoutFlow,
+    requestsSub,
+    sparkPoints,
+    stewardBtnLabel,
+    type Bucket,
+    type SeriesKey,
+  } from '../../lib/activity-layout.mjs';
+
   const SVG_NS = 'http://www.w3.org/2000/svg';
-  const SERIES = [
-    { key: 'disc', label: 'Discovery' },
-    { key: 'md', label: 'Markdown' },
-    { key: 'rpc', label: 'MCP & A2A' },
-    { key: 'html', label: 'Bot HTML' },
-    { key: 'fail', label: 'Failed sigs' },
-  ] as const;
-
-  type SeriesKey = (typeof SERIES)[number]['key'];
   type WindowKey = '24h' | '7d' | '30d';
-
-  interface Bucket {
-    fullLabel: string;
-    tickDesk: string;
-    tickPhone: string;
-    disc: number;
-    md: number;
-    rpc: number;
-    html: number;
-    fail: number;
-  }
 
   interface SurfaceRow {
     id: string;
@@ -761,6 +716,13 @@ const initialHour = initial && initial.recentHours.length > 0 ? initial.recentHo
     nodes: { id: string; col: number; tone: string }[];
     links: { id: string; from: string; to: string; val: number; tone: string }[];
     tableRows: { caller: string; check: string; dest: string; count: number }[];
+  }
+
+  interface RecentHour {
+    iso: string;
+    total: number;
+    failedTotal: number;
+    rows: { client: string; ver: string; event: string; path: string; count: number }[];
   }
 
   const PREVIEW_LIMIT = 5;
@@ -787,13 +749,13 @@ const initialHour = initial && initial.recentHours.length > 0 ? initial.recentHo
     mcp: { methods: { method: string; count: number }[]; clients: { name: string; protocolVersion: string; count: number }[] };
     a2a: { skills: { value: string; count: number }[]; methods: { value: string; count: number }[]; tiers: { fast: number; deep: number } };
     clients: { name: string; ver: string; verified: boolean; count: number; sharePct: number }[];
-    recentHours: { iso: string; total: number; rows: { client: string; ver: string; event: string; path: string; count: number }[] }[];
   }
 
   interface ActivityPayload {
     renderedIso: string;
     counted: boolean;
     windows: Record<WindowKey, { stewardDelta: number; external: Variant; all: Variant }>;
+    recentHours: { external: RecentHour[]; all: RecentHour[] };
   }
 
   function svgEl(tag: string, attrs: Record<string, string | number>): SVGElement {
@@ -813,19 +775,15 @@ const initialHour = initial && initial.recentHours.length > 0 ? initial.recentHo
     return el;
   }
 
-  function sparkPoints(vals: number[]): string {
-    const w = 74;
-    const h = 20;
-    const max = Math.max(...vals, 1);
-    const min = Math.min(...vals, 0);
-    const rng = max - min || 1;
-    return vals
-      .map((v, i) => {
-        const x = vals.length > 1 ? (i / (vals.length - 1)) * w : w / 2;
-        const y = h - 3 - ((v - min) / rng) * (h - 6);
-        return `${x.toFixed(1)},${y.toFixed(1)}`;
-      })
-      .join(' ');
+  function buildIsoCell(iso: string): HTMLTableCellElement {
+    const td = htmlEl('td', 'act-mono act-iso-cell');
+    const idx = iso.indexOf(' ');
+    if (idx === -1) {
+      td.append(htmlEl('span', 'act-iso-date', iso));
+    } else {
+      td.append(htmlEl('span', 'act-iso-date', iso.slice(0, idx)), ' ', htmlEl('span', 'act-iso-time', iso.slice(idx + 1)));
+    }
+    return td;
   }
 
   function initActivity() {
@@ -864,17 +822,6 @@ const initialHour = initial && initial.recentHours.length > 0 ? initial.recentHo
       selectedHourIso: null,
     };
 
-    function formatPct(pct: number): string {
-      return `${pct >= 0 ? '+' : ''}${pct}%`;
-    }
-
-    function requestsSub(win: WindowKey, headline: Variant['headline']): string {
-      if (headline.prevRequestsPct !== null) {
-        return `${win} · ${formatPct(headline.prevRequestsPct)} vs ${headline.compareLabel}`;
-      }
-      return win;
-    }
-
     function announce(msg: string) {
       const el = document.getElementById('act-live-status');
       if (!el) return;
@@ -889,18 +836,18 @@ const initialHour = initial && initial.recentHours.length > 0 ? initial.recentHo
       return state.includeSteward ? w.all : w.external;
     };
 
-    function formatBarReadout(v: Variant): string {
+    const currentRecentHours = (): RecentHour[] =>
+      state.includeSteward ? payload.recentHours.all : payload.recentHours.external;
+
+    function formatBarReadout(v: Variant, overrideIdx?: number): string {
       if (v.buckets.length === 0) return 'No traffic in this window.';
       const idx =
-        state.selectedBarIdx !== null && v.buckets[state.selectedBarIdx]
-          ? state.selectedBarIdx
-          : v.buckets.length - 1;
-      const b = v.buckets[idx];
-      const parts = SERIES.filter((s) => !state.hiddenSeries.has(s.key) && b[s.key] > 0).map(
-        (s) => `${b[s.key]} ${s.label}`
-      );
-      const sum = SERIES.reduce((acc, s) => acc + (state.hiddenSeries.has(s.key) ? 0 : b[s.key]), 0);
-      return `${b.fullLabel}: ${sum} total${parts.length ? ` (${parts.join(', ')})` : ''}`;
+        overrideIdx !== undefined && v.buckets[overrideIdx]
+          ? overrideIdx
+          : state.selectedBarIdx !== null && v.buckets[state.selectedBarIdx]
+            ? state.selectedBarIdx
+            : v.buckets.length - 1;
+      return formatBucketReadout(v.buckets[idx], state.hiddenSeries);
     }
 
     function updateControls() {
@@ -911,11 +858,11 @@ const initialHour = initial && initial.recentHours.length > 0 ? initial.recentHo
       const stwBtn = document.getElementById('act-btn-steward');
       if (stwBtn) {
         stwBtn.setAttribute('aria-pressed', state.includeSteward ? 'true' : 'false');
-        stwBtn.textContent = state.includeSteward ? `Self-audits: +${delta}` : 'Self-audits: off';
+        stwBtn.textContent = stewardBtnLabel(state.includeSteward, delta);
       }
-      const shownCount = SERIES.length - state.hiddenSeries.size;
+      const shownCount = ALL_SERIES.length - state.hiddenSeries.size;
       const seriesSummary = root!.querySelector('.act-series-disc .disclosure-summary');
-      if (seriesSummary) seriesSummary.textContent = `Filter series (${shownCount} of ${SERIES.length} shown)`;
+      if (seriesSummary) seriesSummary.textContent = `Filter series (${shownCount} of ${ALL_SERIES.length} shown)`;
       root!.querySelectorAll<HTMLButtonElement>('[data-series]').forEach((btn) => {
         const key = btn.dataset.series as SeriesKey;
         btn.setAttribute('aria-pressed', state.hiddenSeries.has(key) ? 'false' : 'true');
@@ -939,67 +886,57 @@ const initialHour = initial && initial.recentHours.length > 0 ? initial.recentHo
     function updateChart(v: Variant) {
       const svg = document.getElementById('act-chart-svg');
       if (!svg) return;
-      const w = 960;
-      const baseY = 126;
-      const maxH = 104;
-      const maxBucket = Math.max(
-        1,
-        ...v.buckets.map((b) => SERIES.reduce((acc, s) => acc + (state.hiddenSeries.has(s.key) ? 0 : b[s.key]), 0))
-      );
-      const step = w / Math.max(1, v.buckets.length);
-      const gap = v.buckets.length > 20 ? 3 : 6;
-      const barW = Math.max(6, step - gap);
+      const geom = computeChartGeometry(v.buckets, state.hiddenSeries, state.selectedBarIdx);
+      const activeBarIdx =
+        state.selectedBarIdx !== null && v.buckets[state.selectedBarIdx]
+          ? state.selectedBarIdx
+          : v.buckets.length - 1;
 
       const children: SVGElement[] = [
-        svgEl('line', { class: 'act-chart-axis', x1: 0, y1: baseY, x2: w, y2: baseY, 'stroke-width': 1 }),
-      ];
-
-      v.buckets.forEach((b, idx) => {
-        const x = idx * step + (step - barW) / 2;
-        let curY = baseY;
-        const dim = state.selectedBarIdx !== null && state.selectedBarIdx !== idx;
-        for (const s of SERIES) {
-          const val = b[s.key];
-          if (state.hiddenSeries.has(s.key) || val <= 0) continue;
-          const segH = Math.max(3, Math.round((val / maxBucket) * maxH));
-          curY -= segH;
-          children.push(
-            svgEl('rect', {
-              class: `act-bar act-bar--${s.key}${dim ? ' is-dimmed' : ''}`,
-              x: x.toFixed(1),
-              y: curY.toFixed(1),
-              width: barW.toFixed(1),
-              height: segH,
-            })
-          );
-        }
-        children.push(
+        svgEl('line', { class: 'act-chart-axis', x1: 0, y1: CHART_BASE_Y, x2: CHART_W, y2: CHART_BASE_Y, 'stroke-width': 1 }),
+        ...geom.rects.map((r) =>
+          svgEl('rect', {
+            class: `act-bar act-bar--${r.key}${r.dimmed ? ' is-dimmed' : ''}`,
+            x: r.x,
+            y: r.y,
+            width: r.w,
+            height: r.h,
+          })
+        ),
+        ...geom.hits.map((h) =>
           svgEl('rect', {
             class: 'act-bar-hit',
-            x: (idx * step).toFixed(1),
-            y: 0,
-            width: step.toFixed(1),
-            height: baseY,
-            'data-bidx': idx,
+            x: h.x,
+            y: h.y,
+            width: h.w,
+            height: h.h,
+            'data-bidx': h.idx,
+            role: 'button',
+            tabindex: h.idx === activeBarIdx ? '0' : '-1',
+            'aria-pressed': state.selectedBarIdx === h.idx ? 'true' : 'false',
+            'aria-label': h.label,
           })
-        );
-        if (b.tickDesk) {
-          const t = svgEl('text', { class: 'act-chart-tick act-tick-desk', x: (x + barW / 2).toFixed(1), y: baseY + 22, 'text-anchor': 'middle' });
-          t.textContent = b.tickDesk;
-          children.push(t);
+        ),
+      ];
+
+      for (const t of geom.ticks) {
+        if (t.desk) {
+          const td = svgEl('text', { class: 'act-chart-tick act-tick-desk', x: t.x, y: CHART_BASE_Y + 22, 'text-anchor': 'middle' });
+          td.textContent = t.desk;
+          children.push(td);
         }
-        if (b.tickPhone) {
-          const t = svgEl('text', { class: 'act-chart-tick act-tick-phone', x: (x + barW / 2).toFixed(1), y: baseY + 38, 'text-anchor': 'middle' });
-          t.textContent = b.tickPhone;
-          children.push(t);
+        if (t.phone) {
+          const tp = svgEl('text', { class: 'act-chart-tick act-tick-phone', x: t.x, y: CHART_BASE_Y + 38, 'text-anchor': 'middle' });
+          tp.textContent = t.phone;
+          children.push(tp);
         }
-      });
+      }
       svg.replaceChildren(...children);
 
       const readout = document.getElementById('act-bar-readout');
       if (readout) readout.textContent = formatBarReadout(v);
       const peakEl = document.getElementById('act-bar-peak');
-      if (peakEl) peakEl.textContent = `Peak: ${maxBucket === 1 && v.peak === 0 ? 0 : maxBucket}`;
+      if (peakEl) peakEl.textContent = geom.peakLabel;
 
       const tbody = document.getElementById('act-chart-tbody');
       if (tbody) {
@@ -1119,28 +1056,10 @@ const initialHour = initial && initial.recentHours.length > 0 ? initial.recentHo
       const resetBtn = document.getElementById('act-flow-reset');
       if (!svg) return;
 
-      const colX = [10, 355, 700];
-      const nodeW = 200;
-      const svgH = 290;
-      const topPad = 28;
-      const usableH = svgH - topPad - 10;
-      const pos = new Map<string, { id: string; col: number; tone: string; x: number; y: number; h: number; vol: number }>();
-
-      for (const col of [0, 1, 2]) {
-        const list = v.flow.nodes.filter((n) => n.col === col);
-        if (list.length === 0) continue;
-        const gap = 12;
-        const h = (usableH - gap * (list.length - 1)) / list.length;
-        list.forEach((n, i) => {
-          const inSum = v.flow.links.filter((l) => l.to === n.id).reduce((a, l) => a + l.val, 0);
-          const outSum = v.flow.links.filter((l) => l.from === n.id).reduce((a, l) => a + l.val, 0);
-          pos.set(n.id, { ...n, x: colX[col], y: topPad + i * (h + gap), h, vol: Math.max(inSum, outSum) });
-        });
-      }
-
-      const maxVal = Math.max(1, ...v.flow.links.map((l) => l.val));
+      const layout = layoutFlow(v.flow);
+      const pos = new Map(layout.nodes.map((n) => [n.id, n]));
       const f = state.flowFocus;
-      let msg = `All ${state.win} traffic. Click a node or path to trace.`;
+      let msg = `All ${state.win} traffic. Select a node or path to trace.`;
       if (f?.type === 'node' && pos.has(f.id)) msg = `${f.id}: ${pos.get(f.id)!.vol} requests`;
       if (f?.type === 'link') {
         const lk = v.flow.links.find((l) => l.id === f.id);
@@ -1156,33 +1075,36 @@ const initialHour = initial && initial.recentHours.length > 0 ? initial.recentHo
         return t;
       });
 
-      for (const l of v.flow.links) {
-        const a = pos.get(l.from);
-        const b = pos.get(l.to);
-        if (!a || !b) continue;
-        const x1 = a.x + nodeW;
-        const y1 = a.y + a.h / 2;
-        const x2 = b.x;
-        const y2 = b.y + b.h / 2;
-        const cx = (x1 + x2) / 2;
-        const sw = Math.max(3, (l.val / maxVal) * 24);
+      for (const l of layout.paths) {
         const hit = !f || (f.type === 'link' && f.id === l.id) || (f.type === 'node' && (l.from === f.id || l.to === f.id));
         const cls = `act-flow-link act-stroke--${l.tone}${f ? (hit ? ' is-active' : ' is-dimmed') : ''}`;
         children.push(
-          svgEl('path', { class: cls, d: `M ${x1} ${y1} C ${cx} ${y1}, ${cx} ${y2}, ${x2} ${y2}`, 'stroke-width': sw.toFixed(1), 'data-flink': l.id })
+          svgEl('path', { class: cls, d: l.d, 'stroke-width': l.sw, 'data-flink': l.id })
         );
       }
 
-      for (const n of pos.values()) {
+      for (const n of layout.nodes) {
         const sel = f?.type === 'node' && f.id === n.id;
-        const g = svgEl('g', { class: `act-flow-node${sel ? ' is-selected' : ''}`, 'data-fnode': n.id });
+        const g = svgEl('g', { class: `act-flow-node${sel ? ' is-selected' : ''}` });
         const lbl = svgEl('text', { class: 'act-flow-label', x: n.x + 12, y: n.y + n.h / 2 - 2 });
         lbl.textContent = n.id;
         const vol = svgEl('text', { class: 'act-flow-vol', x: n.x + 12, y: n.y + n.h / 2 + 15 });
         vol.textContent = String(n.vol);
         g.append(
-          svgEl('rect', { class: 'act-flow-node-bg', x: n.x, y: n.y, width: nodeW, height: n.h, rx: 5 }),
-          svgEl('rect', { class: `act-fill--${n.tone}`, x: n.x, y: n.y, width: 4, height: n.h, rx: 1.5 }),
+          svgEl('rect', {
+            class: 'act-flow-node-bg',
+            x: n.x,
+            y: n.y,
+            width: layout.nodeW,
+            height: n.h,
+            rx: 5,
+            'data-fnode': n.id,
+            role: 'button',
+            tabindex: '0',
+            'aria-pressed': sel ? 'true' : 'false',
+            'aria-label': `${n.id}: ${n.vol} requests`,
+          }),
+          svgEl('rect', { class: `act-flow-accent act-fill--${n.tone}`, x: n.x, y: n.y, width: 4, height: n.h, rx: 1.5 }),
           lbl,
           vol
         );
@@ -1268,7 +1190,7 @@ const initialHour = initial && initial.recentHours.length > 0 ? initial.recentHo
             const tr = htmlEl('tr');
             const tdHost = htmlEl('td', 'act-mono cell-lead');
             tdHost.append(htmlEl('strong', undefined, s.host));
-            tr.append(tdHost, htmlEl('td', 'act-mono', s.lastIso), htmlEl('td', 'c-num act-mono', String(s.count)));
+            tr.append(tdHost, buildIsoCell(s.lastIso), htmlEl('td', 'c-num act-mono', String(s.count)));
             return tr;
           })
         );
@@ -1288,11 +1210,10 @@ const initialHour = initial && initial.recentHours.length > 0 ? initial.recentHo
           ...shownFailed.map((f) => {
             const tr = htmlEl('tr');
             const tdHost = htmlEl('td', 'act-mono cell-lead');
-            tdHost.append(htmlEl('strong', undefined, f.host));
+            tdHost.append(htmlEl('strong', undefined, f.host), htmlEl('div', 'act-row-sub act-mono', f.form));
             tr.append(
               tdHost,
-              htmlEl('td', 'act-mono', f.form),
-              htmlEl('td', 'act-mono', f.lastIso),
+              buildIsoCell(f.lastIso),
               htmlEl('td', 'c-num act-mono act-fail-count', String(f.count))
             );
             return tr;
@@ -1335,6 +1256,23 @@ const initialHour = initial && initial.recentHours.length > 0 ? initial.recentHo
       }
       syncExpandButton('act-mcp-clients-more-wrap', 'act-mcp-clients-more-btn', v.mcp.clients.length, state.expandedLists.mcpClients);
 
+      const a2aMethods = document.getElementById('act-a2a-methods');
+      if (a2aMethods) {
+        if (v.a2a.methods.length === 0) {
+          a2aMethods.replaceChildren(htmlEl('p', 'empty-state', 'No A2A calls in this window.'));
+        } else {
+          a2aMethods.replaceChildren(
+            ...v.a2a.methods.map((m) => {
+              const row = htmlEl('div', 'act-proto-row');
+              const val = htmlEl('span', 'act-proto-val');
+              val.append(htmlEl('strong', undefined, String(m.count)));
+              row.append(htmlEl('span', undefined, m.value), val);
+              return row;
+            })
+          );
+        }
+      }
+
       const a2aSkills = document.getElementById('act-a2a-skills');
       if (a2aSkills) {
         a2aSkills.replaceChildren(
@@ -1362,13 +1300,14 @@ const initialHour = initial && initial.recentHours.length > 0 ? initial.recentHo
       }
     }
 
-    function updateDisclosures(v: Variant) {
-
+    function updateDisclosures() {
       const q = state.logQuery.trim().toLowerCase();
-      const filtered = v.recentHours
+      const filtered = currentRecentHours()
         .map((b) => {
           const rows = q ? b.rows.filter((r) => r.client.toLowerCase().includes(q) || r.path.toLowerCase().includes(q)) : b.rows;
-          return { ...b, rows, total: rows.reduce((s, r) => s + r.count, 0) };
+          const total = rows.reduce((s, r) => s + (r.event === 'failed-sig' ? 0 : r.count), 0);
+          const failedTotal = rows.reduce((s, r) => s + (r.event === 'failed-sig' ? r.count : 0), 0);
+          return { ...b, rows, total, failedTotal };
         })
         .filter((b) => b.rows.length > 0);
       const selected = filtered.find((b) => b.iso === state.selectedHourIso) ?? filtered[0] ?? null;
@@ -1402,7 +1341,7 @@ const initialHour = initial && initial.recentHours.length > 0 ? initial.recentHo
           detailEl.replaceChildren(htmlEl('p', 'empty-state', 'Select an hour bucket to inspect its rows.'));
         } else {
           const head = htmlEl('div', 'act-log-head');
-          head.append(htmlEl('strong', 'act-mono', selected.iso), htmlEl('span', 'act-log-head-meta', `Total: ${selected.total}`));
+          head.append(htmlEl('strong', 'act-mono', selected.iso), htmlEl('span', 'act-log-head-meta', hourDetailTotal(selected.total, selected.failedTotal)));
           const items = selected.rows.map((r) => {
             const row = htmlEl('div', 'act-row-item');
             const top = htmlEl('div', 'act-row-split');
@@ -1425,7 +1364,7 @@ const initialHour = initial && initial.recentHours.length > 0 ? initial.recentHo
       updateSurfaces(v);
       updateFlow(v);
       updateSignersAndProtocols(v);
-      updateDisclosures(v);
+      updateDisclosures();
     }
 
     root.addEventListener('click', (event) => {
@@ -1483,7 +1422,7 @@ const initialHour = initial && initial.recentHours.length > 0 ? initial.recentHo
       if (seriesBtn && seriesBtn.dataset.series) {
         const key = seriesBtn.dataset.series as SeriesKey;
         if (state.hiddenSeries.has(key)) state.hiddenSeries.delete(key);
-        else if (state.hiddenSeries.size < SERIES.length - 1) state.hiddenSeries.add(key);
+        else if (state.hiddenSeries.size < ALL_SERIES.length - 1) state.hiddenSeries.add(key);
         updateControls();
         updateChart(current());
         return;
@@ -1532,7 +1471,7 @@ const initialHour = initial && initial.recentHours.length > 0 ? initial.recentHo
       if (hourBtn && hourBtn.dataset.hour) {
         const iso = hourBtn.dataset.hour;
         state.selectedHourIso = iso;
-        updateDisclosures(current());
+        updateDisclosures();
         document.querySelector<HTMLButtonElement>(`#act-hour-list [data-hour="${iso}"]`)?.focus();
       }
     });
@@ -1544,11 +1483,64 @@ const initialHour = initial && initial.recentHours.length > 0 ? initial.recentHo
         if (!hit) return;
         const idx = Number(hit.dataset.bidx);
         const readout = document.getElementById('act-bar-readout');
-        if (!readout) return;
-        const saved = state.selectedBarIdx;
-        state.selectedBarIdx = idx;
-        readout.textContent = formatBarReadout(current());
-        state.selectedBarIdx = saved;
+        if (readout) readout.textContent = formatBarReadout(current(), idx);
+      });
+      chartSvg.addEventListener('mouseleave', () => {
+        const readout = document.getElementById('act-bar-readout');
+        if (readout) readout.textContent = formatBarReadout(current());
+      });
+      chartSvg.addEventListener('focusin', (event) => {
+        const hit = (event.target as Element | null)?.closest<SVGElement>('[data-bidx]');
+        if (!hit) return;
+        const idx = Number(hit.dataset.bidx);
+        const readout = document.getElementById('act-bar-readout');
+        if (readout) readout.textContent = formatBarReadout(current(), idx);
+      });
+      chartSvg.addEventListener('focusout', (event) => {
+        const next = (event as FocusEvent).relatedTarget as Node | null;
+        if (next && chartSvg.contains(next)) return;
+        const readout = document.getElementById('act-bar-readout');
+        if (readout) readout.textContent = formatBarReadout(current());
+      });
+      chartSvg.addEventListener('keydown', (event) => {
+        const hit = (event.target as Element | null)?.closest<SVGElement>('[data-bidx]');
+        if (!hit) return;
+        const count = current().buckets.length;
+        if (count === 0) return;
+        const idx = Number(hit.dataset.bidx);
+        let nextIdx: number | null = null;
+        if (event.key === 'ArrowLeft') nextIdx = Math.max(0, idx - 1);
+        else if (event.key === 'ArrowRight') nextIdx = Math.min(count - 1, idx + 1);
+        else if (event.key === 'Home') nextIdx = 0;
+        else if (event.key === 'End') nextIdx = count - 1;
+        if (nextIdx !== null) {
+          event.preventDefault();
+          chartSvg.querySelectorAll<SVGElement>('[data-bidx]').forEach((el) => {
+            el.setAttribute('tabindex', Number(el.dataset.bidx) === nextIdx ? '0' : '-1');
+          });
+          chartSvg.querySelector<SVGElement>(`[data-bidx="${nextIdx}"]`)?.focus();
+          return;
+        }
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault();
+          state.selectedBarIdx = state.selectedBarIdx === idx ? null : idx;
+          updateChart(current());
+          chartSvg.querySelector<SVGElement>(`[data-bidx="${idx}"]`)?.focus();
+        }
+      });
+    }
+
+    const flowSvg = document.getElementById('act-flow-svg');
+    if (flowSvg) {
+      flowSvg.addEventListener('keydown', (event) => {
+        const node = (event.target as Element | null)?.closest<SVGElement>('[data-fnode]');
+        if (!node || !node.dataset.fnode) return;
+        if (event.key !== 'Enter' && event.key !== ' ') return;
+        event.preventDefault();
+        const id = node.dataset.fnode;
+        state.flowFocus = state.flowFocus?.type === 'node' && state.flowFocus.id === id ? null : { type: 'node', id };
+        updateFlow(current());
+        flowSvg.querySelector<SVGElement>(`[data-fnode="${id}"]`)?.focus();
       });
     }
 
@@ -1556,7 +1548,7 @@ const initialHour = initial && initial.recentHours.length > 0 ? initial.recentHo
     if (logQuery) {
       logQuery.addEventListener('input', () => {
         state.logQuery = logQuery.value;
-        updateDisclosures(current());
+        updateDisclosures();
       });
     }
   }
@@ -1639,7 +1631,16 @@ const initialHour = initial && initial.recentHours.length > 0 ? initial.recentHo
     }
 
     .act-chip-btn[aria-pressed='false'] {
-      opacity: .45;
+      background: var(--bg);
+      border-style: dashed;
+      border-color: var(--ink-6);
+      color: var(--ink-6);
+      text-decoration: line-through;
+    }
+
+    .act-chip-btn[aria-pressed='false'] .act-swatch {
+      background: transparent;
+      border: 1px solid var(--ink-6);
     }
 
     .act-chip-btn[hidden] {
@@ -1713,6 +1714,7 @@ const initialHour = initial && initial.recentHours.length > 0 ? initial.recentHo
       display: block;
       width: 100%;
       height: auto;
+      overflow: visible;
     }
 
     .act-chart-axis {
@@ -1725,7 +1727,16 @@ const initialHour = initial && initial.recentHours.length > 0 ? initial.recentHo
     .act-bar--html { fill: var(--ds-chart-4); }
     .act-bar--fail { fill: var(--ds-chart-fail); }
     .act-bar.is-dimmed { opacity: .4; }
-    .act-bar-hit { fill: transparent; cursor: pointer; }
+    .act-bar-hit {
+      fill: transparent;
+      cursor: pointer;
+    }
+
+    .act-bar-hit:focus-visible,
+    .act-flow-node-bg:focus-visible {
+      outline: 2px solid var(--ink);
+      outline-offset: 2px;
+    }
 
     .act-chart-tick {
       font-family: var(--font-mono-plex);
@@ -1827,9 +1838,18 @@ const initialHour = initial && initial.recentHours.length > 0 ? initial.recentHo
       line-height: 1.45;
     }
 
+    .act-iso-cell {
+      white-space: nowrap;
+    }
+
+    .act-iso-date,
+    .act-iso-time {
+      white-space: nowrap;
+    }
+
     .act-signers-grid {
       display: grid;
-      grid-template-columns: minmax(0, .9fr) minmax(0, 1.15fr);
+      grid-template-columns: repeat(2, minmax(0, 1fr));
       gap: 28px;
       align-items: start;
       margin-top: 24px;
@@ -1844,7 +1864,7 @@ const initialHour = initial && initial.recentHours.length > 0 ? initial.recentHo
       font-size: 16px;
       text-align: left;
       cursor: pointer;
-      overflow-wrap: anywhere;
+      overflow-wrap: break-word;
     }
 
     @media (hover: hover) {
@@ -1930,13 +1950,15 @@ const initialHour = initial && initial.recentHours.length > 0 ? initial.recentHo
 
     .act-flow-scroll {
       overflow-x: auto;
+      padding: 6px;
     }
 
     .act-flow-svg {
       display: block;
       width: 100%;
-      min-width: 660px;
+      min-width: 910px;
       height: auto;
+      overflow: visible;
       user-select: none;
     }
 
@@ -1977,6 +1999,12 @@ const initialHour = initial && initial.recentHours.length > 0 ? initial.recentHo
       fill: var(--surface);
       stroke: var(--rule);
       stroke-width: 1;
+      cursor: pointer;
+      scroll-margin-inline: 8px;
+    }
+
+    .act-flow-accent {
+      pointer-events: none;
     }
 
     .act-flow-node.is-selected .act-flow-node-bg {
@@ -1989,12 +2017,14 @@ const initialHour = initial && initial.recentHours.length > 0 ? initial.recentHo
       font-size: 15px;
       font-weight: 700;
       fill: var(--ink);
+      pointer-events: none;
     }
 
     .act-flow-vol {
       font-family: var(--font-mono-plex);
       font-size: 15px;
       fill: var(--ink-6);
+      pointer-events: none;
     }
 
     .act-2col {
@@ -2020,11 +2050,6 @@ const initialHour = initial && initial.recentHours.length > 0 ? initial.recentHo
       justify-content: space-between;
       flex-wrap: wrap;
       gap: 4px 12px;
-    }
-
-    .act-row-title {
-      color: var(--ink);
-      overflow-wrap: anywhere;
     }
 
     .act-row-sub {
@@ -2117,10 +2142,6 @@ const initialHour = initial && initial.recentHours.length > 0 ? initial.recentHo
 
     .act-disclosure-row--last {
       border-bottom: 1px solid var(--rule-2);
-    }
-
-    .act-panel--table {
-      margin-top: 8px;
     }
 
     .act-log-toolbar {
@@ -2259,7 +2280,7 @@ const initialHour = initial && initial.recentHours.length > 0 ? initial.recentHo
       .act-controls {
         margin-top: 16px;
         padding: 10px 0;
-        flex-wrap: nowrap;
+        flex-wrap: wrap;
       }
 
       .act-toggle-btn {
@@ -2293,6 +2314,10 @@ const initialHour = initial && initial.recentHours.length > 0 ? initial.recentHo
 
       .act-panel {
         padding: 16px;
+      }
+
+      .act-iso-cell {
+        white-space: normal;
       }
 
       .act-2col,
@@ -2339,6 +2364,26 @@ const initialHour = initial && initial.recentHours.length > 0 ? initial.recentHo
 
       .act-panel .data-table.act-clients-table th:nth-child(3) {
         width: 28%;
+      }
+
+      .act-panel .data-table.act-compact-table {
+        table-layout: fixed;
+      }
+
+      .act-panel .data-table.act-compact-table th:nth-child(1) {
+        width: 43%;
+      }
+
+      .act-panel .data-table.act-compact-table th:nth-child(2) {
+        width: 36%;
+      }
+
+      .act-panel .data-table.act-compact-table th:nth-child(3) {
+        width: 21%;
+      }
+
+      .act-panel .data-table.act-compact-table td:first-child {
+        overflow-wrap: anywhere;
       }
 
       .act-surf-btn {
