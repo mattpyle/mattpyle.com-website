@@ -17,207 +17,153 @@
 - main:
   - heading "Activity" [level=1]
   - paragraph
-  - region "Headline counts":
-    - heading "Headline counts" [level=2]
-  - region "The last day, hour by hour":
-    - heading "The last day, hour by hour" [level=2]
-    - list:
-      - listitem
-    - paragraph
-  - region "The last hour":
-    - heading "The last hour" [level=2]
-    - table:
-      - rowgroup:
-        - row:
-          - columnheader "bot or agent"
-          - columnheader "Client"
-          - columnheader "Asked for"
-          - columnheader "Requests"
-      - rowgroup:
-        - row:
-          - cell
-          - cell
-          - cell
-          - cell
-  - region "By surface":
-    - heading "By surface" [level=2]
+  - link "activity.json":
+    - /url: "#data"
+  - link "activity.md":
+    - /url: /activity.md
+  - group "Time window":
+    - button "24h"
+    - button "7d" [pressed]
+    - button "30d"
+  - button "·"
+  - region "Headline counts": · Requests · · Verified · · Markdown · · MCP & A2A ·
+  - region "Activity over time":
+    - heading "Activity over time" [level=2]
+    - group "Chart series":
+      - button "Discovery" [pressed]
+      - button "Markdown" [pressed]
+      - button "MCP & A2A" [pressed]
+      - button "Bot HTML" [pressed]
+      - button "Failed sigs" [pressed]
+    - group "·":
+      - button "·"
+      - button "·"
+      - button "·"
+      - button "·"
+      - button "·"
+      - button "·"
+      - button "·"
+      - button "·"
+    - group
+  - region "What agents ask for":
+    - heading "What agents ask for" [level=2]
     - table:
       - rowgroup:
         - row:
           - columnheader "Surface"
-          - columnheader "7 days"
-          - columnheader "30 days"
-          - columnheader "Recorded"
-      - rowgroup:
-        - row:
-          - cell
-          - cell
-          - cell
-          - cell
-  - region "Pages read by bots":
-    - heading "Pages read by bots" [level=2]
-    - table:
-      - rowgroup:
-        - row:
-          - columnheader "Page"
-          - columnheader "7 days"
-          - columnheader "30 days"
-          - columnheader "Recorded"
-      - rowgroup:
-        - row:
-          - cell
-          - cell
-          - cell
-          - cell
-  - region "By client":
-    - heading "By client" [level=2]
-    - table:
-      - rowgroup:
-        - row:
-          - columnheader "bot or agent"
-          - columnheader "Client"
+          - columnheader "Requests"
+          - columnheader "Share"
+          - columnheader "Share trend"
           - columnheader "Verified"
-          - columnheader "7 days"
-          - columnheader "30 days"
       - rowgroup:
         - row:
+          - cell:
+            - button "·"
+          - cell:
+            - strong
           - cell
           - cell
-          - cell
-          - cell
-          - cell
-    - paragraph
-  - region "Markdown negotiation":
-    - heading "Markdown negotiation" [level=2]
-    - table:
-      - rowgroup:
-        - row:
-          - columnheader "Page"
-          - columnheader "7 days"
-          - columnheader "30 days"
-      - rowgroup:
-        - row:
-          - cell
-          - cell
-          - cell
-  - region "Signers":
-    - heading "Signers" [level=2]
-    - table:
-      - rowgroup:
-        - row:
-          - columnheader "Host"
-          - columnheader "Last verified"
-          - columnheader "24 hours"
-          - columnheader "7 days"
-          - columnheader "30 days"
-      - rowgroup:
-        - row:
-          - cell
-          - cell
-          - cell
-          - cell
-          - cell
-    - paragraph
-  - region "Signatures that did not verify":
-    - heading "Signatures that did not verify" [level=2]
-    - table:
-      - rowgroup:
-        - row:
-          - columnheader "Host named"
-          - columnheader "Form"
-          - columnheader "Last seen"
-          - columnheader "7 days"
-          - columnheader "24 hours"
-      - rowgroup:
-        - row:
-          - cell
-          - cell
-          - cell
-          - cell
-          - cell
-        - row:
-          - cell
-          - cell
-          - cell
-          - cell
-          - cell
-        - row:
-          - cell
-          - cell
-          - cell
-          - cell
-          - cell
-        - row:
-          - cell
-          - cell
-          - cell
-          - cell
-          - cell
-    - paragraph
-  - region "MCP clients":
-    - heading "MCP clients" [level=2]
+          - cell:
+            - img "·"
+  - region "Who is calling":
+    - heading "Who is calling" [level=2]
+    - heading "Top clients" [level=3]
     - table:
       - rowgroup:
         - row:
           - columnheader "Client"
-          - columnheader "Protocol version"
-          - columnheader "7 days"
-          - columnheader "30 days"
+          - columnheader "Verification"
+          - columnheader "Requests"
+          - columnheader "Share"
       - rowgroup:
         - row:
+          - cell:
+            - strong
           - cell
+          - cell:
+            - strong
           - cell
-          - cell
-          - cell
+    - button "·"
+    - heading "Other verified signers" [level=3]
     - paragraph
-  - region "MCP methods":
-    - heading "MCP methods" [level=2]
-    - table:
-      - rowgroup:
-        - row:
-          - columnheader "Method"
-          - columnheader "7 days"
-          - columnheader "30 days"
-      - rowgroup:
-        - row:
-          - cell
-          - cell
-          - cell
+    - region "Other verified signers":
+      - table:
+        - rowgroup:
+          - row:
+            - columnheader "Host"
+            - columnheader "Last verified (UTC)"
+            - columnheader "Count"
+        - rowgroup:
+          - row:
+            - cell:
+              - strong
+            - cell
+            - cell
+    - heading "Failed Signature-Agent headers" [level=3]
     - paragraph
-  - region "A2A methods":
-    - heading "A2A methods" [level=2]
-    - table:
-      - rowgroup:
-        - row:
-          - columnheader "Method"
-          - columnheader "7 days"
-          - columnheader "30 days"
-      - rowgroup:
-        - row:
-          - cell
-          - cell
-          - cell
-    - paragraph
-  - region "A2A skills and tiers":
-    - heading "A2A skills and tiers" [level=2]
-    - table:
-      - rowgroup:
-        - row:
-          - columnheader "Value"
-          - columnheader "Kind"
-          - columnheader "7 days"
-          - columnheader "30 days"
-      - rowgroup:
-        - row:
-          - cell
-          - cell
-          - cell
-          - cell
-    - paragraph
+    - region "Failed Signature-Agent headers":
+      - table:
+        - rowgroup:
+          - row:
+            - columnheader "Host and form"
+            - columnheader "Last seen (UTC)"
+            - columnheader "Count"
+        - rowgroup:
+          - row:
+            - cell:
+              - strong
+            - cell
+            - cell
+  - region "How traffic flows":
+    - heading "How traffic flows" [level=2]
+    - region "Traffic flow diagram":
+      - group "·":
+        - button "·"
+        - button "·"
+        - button "·"
+        - button "·"
+        - button "·"
+        - button "·"
+        - button "·"
+        - button "·"
+        - button "·"
+        - button "·"
+    - group
+  - region "Protocol endpoints":
+    - heading "Protocol endpoints" [level=2]
+    - heading "MCP (/mcp)" [level=3]:
+      - code
+    - heading "Methods" [level=4]
+    - strong
+    - strong
+    - strong
+    - strong
+    - strong
+    - heading "Identified clients" [level=4]
+    - strong
+    - strong
+    - heading "A2A (/a2a)" [level=3]:
+      - code
+    - heading "Methods" [level=4]
+    - strong
+    - strong
+    - strong
+    - strong
+    - heading "Skills" [level=4]
+    - strong
+    - strong
+    - strong
+    - heading "Audit depth" [level=4]
+    - link "/webmcp":
+      - /url: /webmcp
+  - region "Detailed records":
+    - group
   - region "The same numbers, as data":
     - heading "The same numbers, as data" [level=2]
     - link "activity.json":
       - /url: /activity.json
+    - link "activity.md":
+      - /url: /activity.md
 - contentinfo:
   - paragraph
   - navigation "Footer":

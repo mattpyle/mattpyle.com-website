@@ -78,6 +78,8 @@ export const CLIENT_FAMILIES = [
 
 export const FALLBACK_FAMILY = 'other';
 export const ABSENT_FAMILY = 'none';
+export const SELF_AUDIT_FAMILY = 'steward-audit';
+export const SELF_AUDIT_TAG = 'self';
 
 /**
  * @param {string | null | undefined} ua
@@ -87,6 +89,14 @@ export function classifyClient(ua) {
   if (!ua || !ua.trim()) return ABSENT_FAMILY;
   const found = CLIENT_FAMILIES.find(({ match }) => match?.test(ua));
   return found ? found.family : FALLBACK_FAMILY;
+}
+
+/**
+ * @param {string | null | undefined} ua
+ * @returns {boolean}
+ */
+export function isSelfAuditUa(ua) {
+  return classifyClient(ua) === SELF_AUDIT_FAMILY;
 }
 
 export function knownFamilies() {
@@ -432,19 +442,21 @@ export function mcpFactsFrom(body) {
 
 /**
  * @param {string} field
- * @returns {{ hour: string, kind: 'method', method: string } | { hour: string, kind: 'client', name: string, protocolVersion: string } | null}
+ * @returns {{ hour: string, kind: 'method', method: string, self?: true } | { hour: string, kind: 'client', name: string, protocolVersion: string, self?: true } | null}
  */
 export function parseMcpField(field) {
   const parts = field.split(FIELD_DELIMITER);
   const [hour, kind] = parts;
   if (!/^\d{2}$/.test(hour ?? '')) return null;
-  if (kind === 'method' && parts.length === 3) {
-    return COUNTED_MCP_METHODS.has(parts[2]) ? { hour, kind, method: parts[2] } : null;
+  if (kind === 'method' && (parts.length === 3 || (parts.length === 4 && parts[3] === SELF_AUDIT_TAG))) {
+    return COUNTED_MCP_METHODS.has(parts[2])
+      ? { hour, kind, method: parts[2], ...(parts.length === 4 ? { self: true } : {}) }
+      : null;
   }
-  if (kind === 'client' && parts.length === 4) {
+  if (kind === 'client' && (parts.length === 4 || (parts.length === 5 && parts[4] === SELF_AUDIT_TAG))) {
     const [, , name, protocolVersion] = parts;
     if (!MCP_CLIENT_NAME_SHAPE.test(name) || name !== name.trim() || !MCP_VERSION_SHAPE.test(protocolVersion)) return null;
-    return { hour, kind, name, protocolVersion };
+    return { hour, kind, name, protocolVersion, ...(parts.length === 5 ? { self: true } : {}) };
   }
   return null;
 }
@@ -491,19 +503,23 @@ export function mcpClientField({ clientName, protocolVersion }, { names, version
 /**
  * @param {{ method: string, clientName: string | null, protocolVersion: string | null }} facts
  * @param {{ names: Iterable<string>, versions: Iterable<string> }} seen
- * @param {Date} now
+ * @param {Date} [now]
+ * @param {{ selfAudit?: boolean }} [options]
  * @returns {{ day: string, methodField: string, clientField: string | null, commands: string[][] }}
  */
-export function mcpCensusKeys(facts, seen, now = new Date()) {
+export function mcpCensusKeys(facts, seen, now = new Date(), { selfAudit = false } = {}) {
   const day = counterDay(now);
   const hour = counterHour(now);
   const key = mcpKeyFor(day);
-  const methodField = [hour, 'method', facts.method].join(FIELD_DELIMITER);
+  const suffix = selfAudit ? [SELF_AUDIT_TAG] : [];
+  const methodField = [hour, 'method', facts.method, ...suffix].join(FIELD_DELIMITER);
   const counted =
     facts.clientName !== null && facts.protocolVersion !== null
       ? mcpClientField({ clientName: facts.clientName, protocolVersion: facts.protocolVersion }, seen)
       : null;
-  const clientField = counted ? [hour, 'client', counted.name, counted.protocolVersion].join(FIELD_DELIMITER) : null;
+  const clientField = counted
+    ? [hour, 'client', counted.name, counted.protocolVersion, ...suffix].join(FIELD_DELIMITER)
+    : null;
 
   const commands = [['HINCRBY', key, methodField, '1']];
   if (clientField) commands.push(['HINCRBY', key, clientField, '1']);
@@ -741,10 +757,10 @@ async function readSignerHosts(store, day, fetchImpl) {
 }
 
 /**
- * @param {{ body: unknown, now?: Date, env?: Record<string, string | undefined>, fetchImpl?: typeof fetch }} request
+ * @param {{ body: unknown, selfAudit?: boolean, now?: Date, env?: Record<string, string | undefined>, fetchImpl?: typeof fetch }} request
  * @returns {Promise<{ ok: boolean, reason?: string, methodField?: string, clientField?: string | null }>}
  */
-export async function recordMcpRequest({ body, now, env = process.env, fetchImpl = fetch }) {
+export async function recordMcpRequest({ body, selfAudit = false, now, env = process.env, fetchImpl = fetch }) {
   try {
     const store = readStoreConfig(env);
     if (!store) return { ok: false, reason: 'no-store' };
@@ -752,7 +768,12 @@ export async function recordMcpRequest({ body, now, env = process.env, fetchImpl
     const facts = mcpFactsFrom(body);
     const at = now ?? new Date();
     const seen = facts.clientName === null ? null : await readMcpNamed(store, counterDay(at), fetchImpl);
-    const keys = mcpCensusKeys(seen ? facts : { ...facts, clientName: null, protocolVersion: null }, seen ?? { names: [], versions: [] }, at);
+    const keys = mcpCensusKeys(
+      seen ? facts : { ...facts, clientName: null, protocolVersion: null },
+      seen ?? { names: [], versions: [] },
+      at,
+      { selfAudit }
+    );
 
     const response = await pipeline(store, keys.commands, fetchImpl);
     if (!response.ok) return { ok: false, reason: `status-${response.status}`, methodField: keys.methodField, clientField: keys.clientField };
@@ -844,29 +865,32 @@ export function a2aFactsFrom(body, routeFor) {
 
 /**
  * @param {string} field
- * @returns {{ hour: string, kind: 'method' | 'skill' | 'tier', value: string } | null}
+ * @returns {{ hour: string, kind: 'method' | 'skill' | 'tier', value: string, self?: true } | null}
  */
 export function parseA2aField(field) {
   const parts = field.split(FIELD_DELIMITER);
   const [hour, kind, value] = parts;
-  if (parts.length !== 3 || !/^\d{2}$/.test(hour ?? '')) return null;
+  const isValidLen = parts.length === 3 || (parts.length === 4 && parts[3] === SELF_AUDIT_TAG);
+  if (!isValidLen || !/^\d{2}$/.test(hour ?? '')) return null;
   const allowed = { method: A2A_METHOD_VALUES, skill: A2A_SKILL_VALUES, tier: A2A_TIER_VALUES }[/** @type {'method'} */ (kind)];
   if (!allowed || !allowed.includes(value)) return null;
-  return { hour, kind: /** @type {'method' | 'skill' | 'tier'} */ (kind), value };
+  return { hour, kind: /** @type {'method' | 'skill' | 'tier'} */ (kind), value, ...(parts.length === 4 ? { self: true } : {}) };
 }
 
 /**
  * @param {{ method: string, skill: string, tier: string }} facts
- * @param {Date} now
+ * @param {Date} [now]
+ * @param {{ selfAudit?: boolean }} [options]
  */
-export function a2aCensusKeys(facts, now = new Date()) {
+export function a2aCensusKeys(facts, now = new Date(), { selfAudit = false } = {}) {
   const day = counterDay(now);
   const hour = counterHour(now);
   const key = a2aKeyFor(day);
+  const suffix = selfAudit ? [SELF_AUDIT_TAG] : [];
   const fields = [
-    [hour, 'method', facts.method].join(FIELD_DELIMITER),
-    [hour, 'skill', facts.skill].join(FIELD_DELIMITER),
-    [hour, 'tier', facts.tier].join(FIELD_DELIMITER),
+    [hour, 'method', facts.method, ...suffix].join(FIELD_DELIMITER),
+    [hour, 'skill', facts.skill, ...suffix].join(FIELD_DELIMITER),
+    [hour, 'tier', facts.tier, ...suffix].join(FIELD_DELIMITER),
   ];
   const commands = fields.map((field) => ['HINCRBY', key, field, '1']);
   commands.push(['SADD', DAYS_KEY, day]);
@@ -874,10 +898,10 @@ export function a2aCensusKeys(facts, now = new Date()) {
 }
 
 /**
- * @param {{ facts: { method: string, skill: string, tier: string }, now?: Date, env?: Record<string, string | undefined>, fetchImpl?: typeof fetch }} request
+ * @param {{ facts: { method: string, skill: string, tier: string }, selfAudit?: boolean, now?: Date, env?: Record<string, string | undefined>, fetchImpl?: typeof fetch }} request
  * @returns {Promise<{ ok: boolean, reason?: string, fields?: string[] }>}
  */
-export async function recordA2aRequest({ facts, now, env = process.env, fetchImpl = fetch }) {
+export async function recordA2aRequest({ facts, selfAudit = false, now, env = process.env, fetchImpl = fetch }) {
   try {
     const store = readStoreConfig(env);
     if (!store) return { ok: false, reason: 'no-store' };
@@ -888,7 +912,7 @@ export async function recordA2aRequest({ facts, now, env = process.env, fetchImp
     ) {
       return { ok: false, reason: 'unlisted-fact' };
     }
-    const keys = a2aCensusKeys(facts, now ?? new Date());
+    const keys = a2aCensusKeys(facts, now ?? new Date(), { selfAudit });
     const response = await pipeline(store, keys.commands, fetchImpl);
     if (!response.ok) return { ok: false, reason: `status-${response.status}`, fields: keys.fields };
     return { ok: true, fields: keys.fields };

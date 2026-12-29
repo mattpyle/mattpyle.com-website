@@ -294,8 +294,39 @@ test('the middleware matcher still leaves /a2a out', () => {
   assert.ok(!matcherEntries().some((entry) => entry.includes('a2a')), 'a slash rule reaching /a2a would 308 a JSON-RPC POST');
 });
 
-test('the page body carries the A2A legends and reads the same rows', () => {
-  assert.match(bodySource, /A2A_METHODS_LEGEND/);
-  assert.match(bodySource, /A2A_SKILLS_LEGEND/);
-  assert.match(bodySource, /activity\.a2a/);
+test('the page body carries A2A data, while JSON and Markdown keep the legends', () => {
+  const jsonSource = readFileSync(fileURLToPath(new URL('../src/pages/activity.json.ts', import.meta.url)), 'utf8');
+  const mdSource = readFileSync(fileURLToPath(new URL('../src/pages/activity.md.ts', import.meta.url)), 'utf8');
+  assert.match(jsonSource, /A2A_METHODS_LEGEND/);
+  assert.match(jsonSource, /A2A_SKILLS_LEGEND/);
+  assert.match(mdSource, /A2A_METHODS_LEGEND/);
+  assert.match(mdSource, /A2A_SKILLS_LEGEND/);
+  assert.match(bodySource, /act-a2a-skills/);
+});
+
+test('self-audit A2A writes append |self and parse back with self: true', async () => {
+  const facts = { method: 'SendMessage', skill: AUDIT_SKILL_ID, tier: 'fast' };
+  const keys = a2aCensusKeys(facts, AT, { selfAudit: true });
+  assert.deepEqual(keys.fields, [
+    '20|method|SendMessage|self',
+    `20|skill|${AUDIT_SKILL_ID}|self`,
+    '20|tier|fast|self',
+  ]);
+  assert.deepEqual(parseA2aField(keys.fields[0]), { hour: '20', kind: 'method', value: 'SendMessage', self: true });
+  assert.equal(parseA2aField('20|method|SendMessage|other'), null);
+
+  const flat = flattenA2aHashes([{ day: '2026-11-12', fields: { '20|tier|fast': '2', '20|tier|fast|self': '1' } }]);
+  assert.deepEqual(flat, [
+    { hour: bucketHour('2026-11-12', '20'), kind: 'tier', value: 'fast', count: 2 },
+    { hour: bucketHour('2026-11-12', '20'), kind: 'tier', value: 'fast', count: 1, self: true },
+  ]);
+
+  const calls = [];
+  const fetchImpl = async (_url, init) => {
+    calls.push(JSON.parse(init.body));
+    return { ok: true, status: 200 };
+  };
+  const result = await recordA2aRequest({ facts, selfAudit: true, now: AT, env: STORE_ENV, fetchImpl });
+  assert.equal(result.ok, true);
+  assert.equal(calls[0][0][2], '20|method|SendMessage|self');
 });

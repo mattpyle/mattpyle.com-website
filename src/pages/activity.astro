@@ -2,7 +2,7 @@
 import Layout from '../layouts/Layout.astro';
 import ActivityHero from '../components/activity/ActivityHero.astro';
 import ActivityBody from '../components/activity/ActivityBody.astro';
-import { buildActivity } from '../lib/activity-summary.mjs';
+import { buildActivityView } from '../lib/activity-view.mjs';
 import { flattenA2aHashes, flattenMcpHashes, flattenSignerHashes, flattenTraffic, flattenUnverifiedHashes, readAgentTraffic } from '../lib/agent-traffic.mjs';
 import { markdownSiblingFor } from '../lib/markdown-negotiation.mjs';
 
@@ -14,8 +14,8 @@ Astro.response.headers.set('Cache-Control', 'public, s-maxage=300, stale-while-r
 
 const renderedAt = new Date();
 const traffic = await readAgentTraffic({ now: renderedAt, fixture: Astro.url.searchParams.get('fixture') });
-const activity = traffic.ok
-  ? buildActivity(flattenTraffic(traffic), renderedAt, {
+const view = traffic.ok
+  ? buildActivityView(flattenTraffic(traffic), renderedAt, {
       signers: flattenSignerHashes(traffic.signerHashes),
       unverified: flattenUnverifiedHashes(traffic.unverifiedHashes),
       mcp: flattenMcpHashes(traffic.mcpHashes),
@@ -34,10 +34,9 @@ const emptyStateCopy = traffic.ok
   title="Activity"
   image="/og/pages/activity.png"
   fullTitle="Activity: agent traffic to mattpyle.com"
-  description="Requests to this site's agent surfaces, pages served as Markdown, and pages read by named bots: the last 24 hours hour by hour, by surface, by client, and by page."
+  description="Requests to this site's agent surfaces, pages served as Markdown, and pages read by named bots: over 24 hours, 7 days, and 30 days."
   markdownAlternate={markdownUrl}
 >
   <ActivityHero renderedAt={renderedAt} />
-  <ActivityBody activity={activity} emptyStateCopy={emptyStateCopy} />
+  <ActivityBody view={view} emptyStateCopy={emptyStateCopy} />
 </Layout>
-

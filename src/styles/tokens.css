@@ -36,6 +36,10 @@
     --tint-agents: oklch(0.975 0.012 330);
     --hatch-projects-a: oklch(0.93 0.014 155);
     --hatch-projects-b: oklch(0.965 0.008 155);
+    --chart-1: oklch(0.47 0.16 330);
+    --chart-2: oklch(0.51 0.095 212);
+    --chart-3: oklch(0.58 0.13 76);
+    --chart-4: oklch(0.54 0.028 265);
     --font-display: 'Bricolage Grotesque', 'Bricolage Grotesque Fallback', Arial, sans-serif;
     --font-body: 'IBM Plex Sans', 'IBM Plex Sans Fallback', Arial, sans-serif;
     --font-mono-plex: 'IBM Plex Mono', 'IBM Plex Mono Fallback', 'Courier New', monospace;
@@ -44,9 +48,19 @@
     --shell-gutter-mobile: 20px;
     --radius: 6px;
     --control-border: var(--ink-6);
+    --ds-chart-1: var(--chart-1);
+    --ds-chart-2: var(--chart-2);
+    --ds-chart-3: var(--chart-3);
+    --ds-chart-4: var(--chart-4);
+    --ds-chart-fail: var(--status-fail);
   }
 
   html[data-appearance='retro'] {
+    --ds-chart-1: var(--retro-chart-1);
+    --ds-chart-2: var(--retro-chart-2);
+    --ds-chart-3: var(--retro-chart-3);
+    --ds-chart-4: var(--retro-chart-4);
+    --ds-chart-fail: var(--retro-maroon);
     --retro-parchment: #e8dcc0;
     --retro-parchment-light: #efe6d0;
     --retro-parchment-dark: #e0d2b0;
@@ -72,6 +86,10 @@
     --retro-lcd-digit: #39ff14;
     --retro-lcd-dim: #63c25a;
     --retro-lcd-danger: #ff6b5e;
+    --retro-chart-1: #7a1f5c;
+    --retro-chart-2: #176573;
+    --retro-chart-3: #9c6311;
+    --retro-chart-4: #5a5863;
     --retro-font-body: Georgia, 'Times New Roman', serif;
     --retro-font-display: 'Comic Sans MS', cursive, sans-serif;
     --retro-font-ui: Verdana, sans-serif;

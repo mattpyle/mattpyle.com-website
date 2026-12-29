@@ -1,828 +1,2432 @@
 ---
-import {
-  A2A_METHODS_LEGEND,
-  A2A_SKILLS_LEGEND,
-  FAMILY_NOTES,
-  MCP_CLIENTS_LEGEND,
-  MCP_CLIENT_NOTES,
-  MCP_METHODS_LEGEND,
-  MCP_VERSION_NOTES,
-  SIGNERS_LEGEND,
-  SIGNER_HOST_NOTES,
-  UNVERIFIED_HOST_NOTES,
-  UNVERIFIED_LEGEND,
-  utcStamp,
-  verificationLabel,
-} from '../../lib/activity-summary.mjs';
-import { MAX_TABLE_ROWS, hourStart } from '../../lib/agent-traffic.mjs';
-import { markdownSiblingFor } from '../../lib/markdown-negotiation.mjs';
-import SectionHeading from '../SectionHeading.astro';
-import DataTable from '../DataTable.astro';
-import StatTiles from '../StatTiles.astro';
+import Button from '../Button.astro';
 import DataLinkBlock from '../DataLinkBlock.astro';
+import DataTable from '../DataTable.astro';
+import Disclosure from '../Disclosure.astro';
+import EmptyState from '../EmptyState.astro';
+import SectionHeading from '../SectionHeading.astro';
+import SegmentedControl from '../SegmentedControl.astro';
+import StatTiles from '../StatTiles.astro';
+import TextField from '../TextField.astro';
+import { CHART_SERIES, type buildActivityView } from '../../lib/activity-view.mjs';
+import {
+  CHART_BASE_Y,
+  CHART_H,
+  CHART_W,
+  computeChartGeometry,
+  formatBucketReadout,
+  formatDiff,
+  formatPct,
+  hourDetailTotal,
+  layoutFlow,
+  requestsSub,
+  sparkPoints,
+  stewardBtnLabel,
+  uniqueClientSummary,
+} from '../../lib/activity-layout.mjs';
+
+type ActivityView = ReturnType<typeof buildActivityView>;
+type WindowKey = '24h' | '7d' | '30d';
 
 interface Props {
-  activity: ReturnType<typeof import('../../lib/activity-summary.mjs').buildActivity> | null;
+  view: ActivityView | null;
   emptyStateCopy: string;
 }
 
-const { activity, emptyStateCopy } = Astro.props;
+const { view, emptyStateCopy } = Astro.props;
+const defaultWin: WindowKey = '7d';
+const PREVIEW_LIMIT = 5;
+const initial = view && view.counted ? view.windows[defaultWin].external : null;
+const initialSteward = view && view.counted ? view.windows[defaultWin].stewardDelta : 0;
+const initialRecentHours = view && view.counted ? view.recentHours.external : [];
 
-const counts = new Intl.NumberFormat('en-GB');
-
-const hasData = Boolean(activity && activity.counted);
-
-function familyNote(family: string): string | undefined {
-  return FAMILY_NOTES[family as keyof typeof FAMILY_NOTES];
+function safeDataJson(data: ActivityView): string {
+  return JSON.stringify(data).replace(/</g, '\\u003c');
 }
 
-function signerHostNote(host: string): string | undefined {
-  return SIGNER_HOST_NOTES[host as keyof typeof SIGNER_HOST_NOTES];
+function splitIsoCell(iso: string): [string, string] {
+  const idx = iso.indexOf(' ');
+  return idx === -1 ? [iso, ''] : [iso.slice(0, idx), iso.slice(idx + 1)];
 }
 
-function unverifiedHostNote(host: string): string | undefined {
-  return UNVERIFIED_HOST_NOTES[host as keyof typeof UNVERIFIED_HOST_NOTES];
-}
-
-function hourStamp(hour: number | null): string {
-  return hour === null ? '' : utcStamp(hourStart(hour));
-}
-
-function mcpClientNote(name: string): string | undefined {
-  return MCP_CLIENT_NOTES[name as keyof typeof MCP_CLIENT_NOTES];
-}
-
-function mcpVersionNote(version: string): string | undefined {
-  return MCP_VERSION_NOTES[version as keyof typeof MCP_VERSION_NOTES];
-}
+const initialHidden = new Set<string>();
+const initialChart = initial ? computeChartGeometry(initial.buckets, initialHidden, null) : null;
+const initialActiveBarIdx = initial ? initial.buckets.length - 1 : -1;
+const initialBarReadoutText =
+  initial && initial.buckets.length > 0
+    ? formatBucketReadout(initial.buckets[initial.buckets.length - 1], initialHidden)
+    : 'No traffic in this window.';
+const initialFlow = initial ? layoutFlow(initial.flow) : null;
+const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null;
 ---
 
-<div data-module="activity-body">
-  {hasData && activity ? (
-    <Fragment>
-      <section class="rd-section band-counts" aria-labelledby="activity-counts-title">
-        <h2 id="activity-counts-title" class="sr-only">Headline counts</h2>
-        <StatTiles
-          tiles={[
-            { value: counts.format(activity.totals.day), label: 'Requests, last 24 hours' },
-            { value: counts.format(activity.totals.week), label: 'Requests, last 7 days' },
-            { value: counts.format(activity.totals.total), label: 'Requests recorded' },
+<div class="rd-section act-body" data-module="activity-body">
+  {!view || !view.counted || !initial || !initialChart || !initialFlow ? (
+    <EmptyState class="act-empty-lead" message={emptyStateCopy} />
+  ) : (
+    <>
+      <div class="act-controls">
+        <SegmentedControl
+          label="Time window"
+          dataAttr="win"
+          activeValue={defaultWin}
+          options={[
+            { value: '24h', label: '24h' },
+            { value: '7d', label: '7d' },
+            { value: '30d', label: '30d' },
           ]}
         />
+
+        <Button
+          variant="choice"
+          id="act-btn-steward"
+          class="act-toggle-btn"
+          aria-pressed="false"
+        >
+          {stewardBtnLabel(false, initialSteward)}
+        </Button>
+      </div>
+
+      <section class="act-counts" aria-label="Headline counts">
+        <StatTiles
+          compactMobile
+          tiles={[
+            { id: 'act-kpi-requests', value: initial.headline.requests.toLocaleString('en-GB'), label: 'Requests', sub: requestsSub(defaultWin, initial.headline) },
+            { id: 'act-kpi-verified', value: `${initial.headline.verifiedPct}%`, label: 'Verified', sub: `${initial.headline.verifiedCount} signed / IP` },
+            { id: 'act-kpi-markdown', value: `${initial.headline.markdownSharePct}%`, label: 'Markdown', sub: `${initial.headline.markdownCount} of ${initial.headline.markdownCount + initial.headline.botHtmlCount} reads` },
+            { id: 'act-kpi-rpc', value: initial.headline.rpcTotal.toLocaleString('en-GB'), label: 'MCP & A2A', sub: 'POST calls' },
+          ]}
+        />
+        <div class="sr-only" id="act-live-status" aria-live="polite" aria-atomic="true"></div>
       </section>
 
-      <section class="rd-section band-chart" aria-labelledby="activity-chart-title">
-        <SectionHeading id="activity-chart-title" title="The last day, hour by hour" section="agents" />
-
-        <ul class="chart" role="list">
-          {activity.hours.map(hour => (
-            <li class="chart-col">
-              <span class="sr-only">{String(hour.utcHour).padStart(2, '0')}:00 UTC, </span>
-              <span class="chart-count">{counts.format(hour.count)}</span>
-              <span class:list={['chart-bar', `bar--h${hour.percent}`]} aria-hidden="true"></span>
-            </li>
-          ))}
-        </ul>
-
-        <div class="ticks" aria-hidden="true">
-          {activity.hours.map(hour => <span class="tick">{hour.tick}</span>)}
-        </div>
-
-        <p class="chart-note">Requests per hour, UTC.</p>
-      </section>
-
-      <section class="rd-section band-hour" aria-labelledby="activity-hour-title">
-        <SectionHeading id="activity-hour-title" title="The last hour" section="agents">
-          <span class="legend"><span class="legend-swatch" aria-hidden="true"></span> bot/agent</span>
+      <section class="act-band" aria-labelledby="act-h-time">
+        <SectionHeading id="act-h-time" title="Activity over time" section="agents">
+          <div class="act-series-desk" role="group" aria-label="Chart series">
+            {CHART_SERIES.map((s) => (
+              <button
+                type="button"
+                class={`act-chip-btn act-chip--${s.key}`}
+                data-series={s.key}
+                aria-pressed="true"
+              >
+                <span class={`act-swatch act-swatch--${s.key}`} aria-hidden="true"></span>
+                {s.label}
+              </button>
+            ))}
+          </div>
         </SectionHeading>
 
-        {activity.lastHour.rows.length > 0 ? (
-          <DataTable class="grid-table hour-table" fitsWidth>
-            <thead>
-              <tr>
-                <th scope="col" class="c-marker"><span class="sr-only">bot or agent</span></th>
-                <th scope="col" class="c-client">Client</th>
-                <th scope="col" class="c-path">Asked for</th>
-                <th scope="col" class="c-num num">Requests</th>
-              </tr>
-            </thead>
-            <tbody>
-              {activity.lastHour.rows.map(row => (
-                <tr>
-                  <td class="c-marker">
-                    <span class:list={['marker', row.kind === 'agent' && 'marker--agent']} aria-hidden="true"></span>
-                    {row.kind === 'agent' && <span class="sr-only">bot or agent</span>}
-                  </td>
-                  <td class="c-client cell-lead">{row.family}{familyNote(row.family) && <span class="family-note"> ({familyNote(row.family)})</span>}</td>
-                  <td class="c-path cell-second">{row.path}</td>
-                  <td class="c-num num cell-lead">{counts.format(row.count)}</td>
-                </tr>
+        <div class="act-series-phone">
+          <Disclosure summary={`Filter series (${CHART_SERIES.length} of ${CHART_SERIES.length} shown)`} section="agents" class="act-series-disc">
+            <div class="act-series-list" role="group" aria-label="Chart series">
+              {CHART_SERIES.map((s) => (
+                <button
+                  type="button"
+                  class={`act-chip-btn act-chip--${s.key}`}
+                  data-series={s.key}
+                  aria-pressed="true"
+                >
+                  <span class={`act-swatch act-swatch--${s.key}`} aria-hidden="true"></span>
+                  {s.label}
+                </button>
               ))}
-            </tbody>
-          </DataTable>
-        ) : (
-          <p class="band-empty">Nothing has been counted in the hour so far.</p>
-        )}
-      </section>
+            </div>
+          </Disclosure>
+        </div>
 
-      <section class="rd-section band-surfaces" aria-labelledby="activity-surfaces-title">
-        <SectionHeading id="activity-surfaces-title" title="By surface" section="agents" />
-        <DataTable class="grid-table surface-table" fitsWidth>
-          <thead>
-            <tr>
-              <th scope="col" class="c-path">Surface</th>
-              <th scope="col" class="c-num num c-wide">7 days</th>
-              <th scope="col" class="c-num num c-wide">30 days</th>
-              <th scope="col" class="c-num num c-wide">Recorded</th>
-            </tr>
-          </thead>
-          <tbody>
-            {activity.surfaces.rows.map(row => (
-              <tr>
-                <td class="c-path cell-second">{row.path}</td>
-                <td class="c-num num cell-lead">{counts.format(row.week)}</td>
-                <td class="c-num num">{counts.format(row.month)}</td>
-                <td class="c-num num">{counts.format(row.total)}</td>
-              </tr>
+        <div class="act-panel">
+          <svg
+            id="act-chart-svg"
+            class="act-chart-svg"
+            viewBox={`0 0 ${CHART_W} ${CHART_H}`}
+            role="group"
+            tabindex="-1"
+            aria-label="Requests over time. Use left and right arrow keys to inspect buckets."
+          >
+            <line class="act-chart-axis" x1="0" y1={CHART_BASE_Y} x2={CHART_W} y2={CHART_BASE_Y} stroke-width="1" />
+            {initialChart.rects.map((r) => (
+              <rect class={`act-bar act-bar--${r.key}`} x={r.x} y={r.y} width={r.w} height={r.h} />
             ))}
-          </tbody>
-        </DataTable>
-        {activity.surfaces.omitted > 0 && (
-          <p class="omitted">{activity.surfaces.omitted} further surface(s) below the top {MAX_TABLE_ROWS} are not shown.</p>
-        )}
-      </section>
+            {initialChart.hits.map((h) => (
+              <rect
+                class="act-bar-hit"
+                x={h.x}
+                y={h.y}
+                width={h.w}
+                height={h.h}
+                data-bidx={h.idx}
+                role="button"
+                tabindex={h.idx === initialActiveBarIdx ? '0' : '-1'}
+                aria-pressed="false"
+                aria-label={h.label}
+              />
+            ))}
+            {initialChart.ticks.map((t) => (
+              <>
+                {t.desk && <text class="act-chart-tick act-tick-desk" x={t.x} y={CHART_BASE_Y + 22} text-anchor="middle">{t.desk}</text>}
+                {t.phone && <text class="act-chart-tick act-tick-phone" x={t.x} y={CHART_BASE_Y + 38} text-anchor="middle">{t.phone}</text>}
+              </>
+            ))}
+          </svg>
+          <div class="act-readout-row">
+            <span class="act-readout" id="act-bar-readout">{initialBarReadoutText}</span>
+            <span class="act-meta" id="act-bar-peak">{initialChart.peakLabel}</span>
+          </div>
+        </div>
 
-      <section class="rd-section band-bot-pages" aria-labelledby="activity-bot-pages-title">
-        <SectionHeading id="activity-bot-pages-title" title="Pages read by bots" section="agents" />
-        {activity.botPages.rows.length > 0 ? (
-          <DataTable class="grid-table bot-page-table" fitsWidth>
+        <Disclosure summary="View chart data as a table" section="agents" class="act-table-disc">
+          <DataTable class="act-chart-table" scrollLabel="Activity over time by bucket">
             <thead>
               <tr>
-                <th scope="col" class="c-path">Page</th>
-                <th scope="col" class="c-num num c-wide">7 days</th>
-                <th scope="col" class="c-num num c-wide">30 days</th>
-                <th scope="col" class="c-num num c-wide">Recorded</th>
+                <th scope="col">Bucket</th>
+                <th scope="col" class="c-num">Discovery</th>
+                <th scope="col" class="c-num">Markdown</th>
+                <th scope="col" class="c-num">MCP &amp; A2A</th>
+                <th scope="col" class="c-num">Bot HTML</th>
+                <th scope="col" class="c-num">Failed sigs</th>
               </tr>
             </thead>
-            <tbody>
-              {activity.botPages.rows.map(row => (
+            <tbody id="act-chart-tbody">
+              {initial.buckets.map((b) => (
                 <tr>
-                  <td class="c-path cell-second">{row.path}</td>
-                  <td class="c-num num cell-lead">{counts.format(row.week)}</td>
-                  <td class="c-num num">{counts.format(row.month)}</td>
-                  <td class="c-num num">{counts.format(row.total)}</td>
+                  <td class="act-mono">{b.fullLabel}</td>
+                  <td class="c-num">{b.disc}</td>
+                  <td class="c-num">{b.md}</td>
+                  <td class="c-num">{b.rpc}</td>
+                  <td class="c-num">{b.html}</td>
+                  <td class="c-num">{b.fail}</td>
                 </tr>
               ))}
             </tbody>
           </DataTable>
-        ) : (
-          <p class="band-empty">
-            No named bot has fetched an ordinary page yet. Only clients this site can name by
-            user agent are counted here; a page a browser loads is not counted at all.
-          </p>
-        )}
-        {activity.botPages.omitted > 0 && (
-          <p class="omitted">{activity.botPages.omitted} further page(s) below the top {MAX_TABLE_ROWS} are not shown.</p>
-        )}
+        </Disclosure>
       </section>
 
-      <div class="rd-section band-tables">
-        <section class="table-half" aria-labelledby="activity-clients-title">
-          <SectionHeading id="activity-clients-title" title="By client" section="agents">
-            <span class="legend"><span class="legend-swatch" aria-hidden="true"></span> bot/agent</span>
-          </SectionHeading>
-          <DataTable class="grid-table client-table" fitsWidth>
+      <section class="act-band" aria-labelledby="act-h-surfaces">
+        <SectionHeading id="act-h-surfaces" title="What agents ask for" section="agents">
+          <span class="act-sec-meta">Trend shows share of all requests</span>
+        </SectionHeading>
+
+        <div class="act-panel">
+          <DataTable class="act-surface-table" fitsWidth>
             <thead>
               <tr>
-                <th scope="col" class="c-marker"><span class="sr-only">bot or agent</span></th>
-                <th scope="col" class="c-client">Client</th>
-                <th scope="col" class="c-state">Verified</th>
-                <th scope="col" class="c-num num">7 days</th>
-                <th scope="col" class="c-num num">30 days</th>
+                <th scope="col">Surface</th>
+                <th scope="col" class="c-num">Requests</th>
+                <th scope="col" class="c-num">Share</th>
+                <th scope="col" class="act-hide-phone">Share trend</th>
+                <th scope="col" class="act-col-trust">Verified</th>
               </tr>
             </thead>
-            <tbody>
-              {activity.clients.rows.map(row => (
-                <tr>
-                  <td class="c-marker">
-                    <span class:list={['marker', row.kind === 'agent' && 'marker--agent']} aria-hidden="true"></span>
-                    {row.kind === 'agent' && <span class="sr-only">bot or agent</span>}
-                  </td>
-                  <td class="c-client cell-lead">{row.family}{familyNote(row.family ?? '') && <span class="family-note"> ({familyNote(row.family ?? '')})</span>}</td>
-                  <td class="c-state cell-second">{verificationLabel(row.verification)}</td>
-                  <td class="c-num num cell-lead">{counts.format(row.week)}</td>
-                  <td class="c-num num">{counts.format(row.month)}</td>
-                </tr>
-              ))}
+            <tbody id="act-surface-tbody">
+              {initial.surfaces.map((s) => {
+                const totT = Math.max(1, s.trust.verified + s.trust.claimed + s.trust.unk);
+                const pVer = ((s.trust.verified / totT) * 100).toFixed(1);
+                const pClm = ((s.trust.claimed / totT) * 100).toFixed(1);
+                const diffUp = (s.prevShareDiff ?? 0) >= 0;
+                return (
+                  <tr data-surf-row={s.id}>
+                    <td>
+                      <button
+                        type="button"
+                        class="act-surf-btn"
+                        data-surf={s.id}
+                        aria-expanded="false"
+                      >
+                        {s.name}
+                      </button>
+                    </td>
+                    <td class="c-num act-mono">
+                      <strong>{s.count}</strong>
+                      {s.prevCountPct !== null && (
+                        <span class={`act-delta act-hide-phone ${s.prevCountPct >= 0 ? 'act-delta--up' : 'act-delta--down'}`}>
+                          {` (${formatPct(s.prevCountPct)})`}
+                        </span>
+                      )}
+                    </td>
+                    <td class="c-num act-mono">
+                      <span>{`${s.sharePct}%`}</span>
+                      {s.prevShareDiff !== null && (
+                        <span class={`act-delta act-hide-phone ${diffUp ? 'act-delta--up' : 'act-delta--down'}`}>
+                          {` (${formatDiff(s.prevShareDiff)})`}
+                        </span>
+                      )}
+                    </td>
+                    <td class="act-hide-phone">
+                      <svg class="act-spark" viewBox="0 0 74 20" width="74" height="20" aria-hidden="true">
+                        <polyline
+                          class={`act-spark-line ${diffUp ? 'act-spark--up' : 'act-spark--down'}`}
+                          points={sparkPoints(s.shareTrend)}
+                        />
+                      </svg>
+                    </td>
+                    <td class="act-col-trust">
+                      <svg
+                        class="act-trust-svg"
+                        viewBox="0 0 100 8"
+                        preserveAspectRatio="none"
+                        role="img"
+                        aria-label={`${s.trust.verified} verified, ${s.trust.claimed} claimed, ${s.trust.unk} unidentified`}
+                      >
+                        <rect class="act-trust-track" x="0" y="0" width="100" height="8" rx="2" />
+                        <rect class="act-trust-ver" x="0" y="0" width={pVer} height="8" />
+                        <rect class="act-trust-clm" x={pVer} y="0" width={pClm} height="8" />
+                      </svg>
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </DataTable>
-          {activity.clients.omitted > 0 && (
-            <p class="omitted">{activity.clients.omitted} further client(s) below the top {MAX_TABLE_ROWS} are not shown.</p>
-          )}
-          <p class="state-legend">Signed: a Web Bot Auth signature checked against the operator's published key. IP-verified: an address in the operator's published ranges. Claimed: the user agent alone. Blank on a bot: counted before checks began on 17 Oct 2026.</p>
-        </section>
 
-        <section class="table-half" aria-labelledby="activity-markdown-title">
-          <SectionHeading id="activity-markdown-title" title="Markdown negotiation" section="agents" />
-          {activity.pages.rows.length > 0 ? (
-            <DataTable class="grid-table markdown-table" fitsWidth>
+          <div class="act-legend">
+            <span class="act-legend-item"><span class="act-swatch act-swatch--pass" aria-hidden="true"></span>Signed / IP-verified</span>
+            <span class="act-legend-item"><span class="act-swatch act-swatch--claimed" aria-hidden="true"></span>Claimed UA</span>
+            <span class="act-legend-item"><span class="act-swatch act-swatch--unk" aria-hidden="true"></span>Unidentified</span>
+          </div>
+        </div>
+      </section>
+
+      <section class="act-band" aria-labelledby="act-h-callers">
+        <SectionHeading id="act-h-callers" title="Who is calling" section="agents">
+          <span class="act-sec-meta">Top clients and signature checks</span>
+        </SectionHeading>
+
+        <div class="act-panel act-expandable-panel" id="act-top-clients-panel">
+          <div class="act-panel-head">
+            <h3 class="act-h3">Top clients</h3>
+            <span class="act-meta" id="act-clients-count">
+              {initial.clients.length > 0
+                ? `Showing ${Math.min(PREVIEW_LIMIT, initial.clients.length)} of ${initial.clients.length} in ${defaultWin}`
+                : `0 in ${defaultWin}`}
+            </span>
+          </div>
+          <div id="act-top-clients-wrap" hidden={initial.clients.length === 0}>
+            <DataTable id="act-top-clients-table" class="act-clients-table" fitsWidth>
               <thead>
                 <tr>
-                  <th scope="col" class="c-path">Page</th>
-                  <th scope="col" class="c-num num">7 days</th>
-                  <th scope="col" class="c-num num">30 days</th>
+                  <th scope="col">Client</th>
+                  <th scope="col">Verification</th>
+                  <th scope="col" class="c-num">Requests</th>
+                  <th scope="col" class="c-num act-hide-phone">Share</th>
                 </tr>
               </thead>
-              <tbody>
-                {activity.pages.rows.map(row => (
+              <tbody id="act-top-clients-tbody">
+                {initial.clients.slice(0, PREVIEW_LIMIT).map((c) => (
                   <tr>
-                    <td class="c-path cell-second">{markdownSiblingFor(row.path ?? '') ?? row.path}</td>
-                    <td class="c-num num cell-lead">{counts.format(row.week)}</td>
-                    <td class="c-num num">{counts.format(row.month)}</td>
+                    <td class="cell-lead"><strong>{c.name}</strong></td>
+                    <td class={`act-mono${c.verified ? ' act-ver--verified' : ''}`}>{c.ver}</td>
+                    <td class="c-num act-mono"><strong>{c.count}</strong></td>
+                    <td class="c-num act-mono act-hide-phone">{`${c.sharePct}%`}</td>
                   </tr>
                 ))}
               </tbody>
             </DataTable>
-          ) : (
-            <p class="band-empty">
-              No page has been served as Markdown yet. Every page here has a Markdown
-              representation and answers a request for it; this table fills in the first time
-              something asks.
-            </p>
-          )}
-          {activity.pages.omitted > 0 && (
-            <p class="omitted">{activity.pages.omitted} further page(s) below the top {MAX_TABLE_ROWS} are not shown.</p>
-          )}
-        </section>
-      </div>
+          </div>
+          <div id="act-top-clients-empty" hidden={initial.clients.length > 0}>
+            <EmptyState message="No client requests in this window." />
+          </div>
+          <div class="act-table-more" id="act-clients-more-wrap" hidden={initial.clients.length <= PREVIEW_LIMIT}>
+            <Button
+              variant="secondary"
+              id="act-clients-more-btn"
+              data-expand-list="clients"
+              aria-expanded="false"
+              aria-controls="act-top-clients-table"
+            >
+              {`Show ${Math.max(0, initial.clients.length - PREVIEW_LIMIT)} more`}
+            </Button>
+          </div>
+        </div>
 
-      <section class="rd-section band-signers" aria-labelledby="activity-signers-title">
-        <SectionHeading id="activity-signers-title" title="Signers" section="agents" />
-        {activity.signers.rows.length > 0 ? (
-          <DataTable class="grid-table signer-table" fitsWidth>
-            <thead>
-              <tr>
-                <th scope="col" class="c-client">Host</th>
-                <th scope="col" class="c-when">Last verified</th>
-                <th scope="col" class="c-num num">24 hours</th>
-                <th scope="col" class="c-num num">7 days</th>
-                <th scope="col" class="c-num num">30 days</th>
-              </tr>
-            </thead>
-            <tbody>
-              {activity.signers.rows.map(row => (
-                <tr>
-                  <td class="c-client cell-lead">{row.host}{signerHostNote(row.host) && <span class="family-note"> ({signerHostNote(row.host)})</span>}</td>
-                  <td class="c-when cell-second">{hourStamp(row.lastHour)}</td>
-                  <td class="c-num num">{counts.format(row.day)}</td>
-                  <td class="c-num num cell-lead">{counts.format(row.week)}</td>
-                  <td class="c-num num">{counts.format(row.month)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </DataTable>
-        ) : (
-          <p class="band-empty">
-            No signature from a signer this site does not name has verified yet. A signer this site
-            names appears under its own name in By client.
-          </p>
-        )}
-        {activity.signers.omitted > 0 && (
-          <p class="omitted">{activity.signers.omitted} further host(s) below the top {MAX_TABLE_ROWS} are not shown.</p>
-        )}
-        <p class="state-legend">{SIGNERS_LEGEND}</p>
-      </section>
-
-      <section class="rd-section band-signers" aria-labelledby="activity-unverified-title">
-        <SectionHeading id="activity-unverified-title" title="Signatures that did not verify" section="agents" />
-        {activity.unverified.rows.length > 0 ? (
-          <DataTable class="grid-table unverified-table" fitsWidth>
-            <thead>
-              <tr>
-                <th scope="col" class="c-client">Host named</th>
-                <th scope="col" class="c-form">Form</th>
-                <th scope="col" class="c-when">Last seen</th>
-                <th scope="col" class="c-num num">7 days</th>
-                <th scope="col" class="c-num num">24 hours</th>
-              </tr>
-            </thead>
-            <tbody>
-              {activity.unverified.rows.map(row => (
-                <tr>
-                  <td class="c-client cell-lead">{row.host}{unverifiedHostNote(row.host) && <span class="family-note"> ({unverifiedHostNote(row.host)})</span>}</td>
-                  <td class="c-form cell-second">{row.form}</td>
-                  <td class="c-when cell-second">{hourStamp(row.lastHour)}</td>
-                  <td class="c-num num cell-lead">{counts.format(row.week)}</td>
-                  <td class="c-num num">{counts.format(row.day)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </DataTable>
-        ) : (
-          <p class="band-empty">
-            No request has offered a Signature-Agent header that did not verify in the last 7 days.
-          </p>
-        )}
-        {activity.unverified.omitted > 0 && (
-          <p class="omitted">{activity.unverified.omitted} further row(s) below the top {MAX_TABLE_ROWS} are not shown.</p>
-        )}
-        <p class="state-legend">{UNVERIFIED_LEGEND}</p>
-      </section>
-
-      <div class="rd-section band-tables band-mcp">
-        <section class="table-half" aria-labelledby="activity-mcp-clients-title">
-          <SectionHeading id="activity-mcp-clients-title" title="MCP clients" section="agents" />
-          {activity.mcp.clients.rows.length > 0 ? (
-            <DataTable class="grid-table mcp-client-table" fitsWidth>
-              <thead>
-                <tr>
-                  <th scope="col" class="c-client">Client</th>
-                  <th scope="col" class="c-version">Protocol version</th>
-                  <th scope="col" class="c-num num">7 days</th>
-                  <th scope="col" class="c-num num">30 days</th>
-                </tr>
-              </thead>
-              <tbody>
-                {activity.mcp.clients.rows.map(row => (
+        <div class="act-signers-grid">
+          <div class="act-panel act-expandable-panel" id="act-signers-panel">
+            <div class="act-panel-head">
+              <h3 class="act-h3">Other verified signers</h3>
+              <span class="act-meta" id="act-signers-count">
+                {initial.signers.length > 0
+                  ? `Showing ${Math.min(PREVIEW_LIMIT, initial.signers.length)} of ${initial.signers.length} in ${defaultWin}`
+                  : `0 in ${defaultWin}`}
+              </span>
+            </div>
+            <p class="act-help">Signed bots not on the named client list above. Times mark the UTC hour bucket.</p>
+            <div id="act-signers-table-wrap" hidden={initial.signers.length === 0}>
+              <DataTable id="act-signers-table" class="act-compact-table act-signers-table" scrollLabel="Other verified signers">
+                <thead>
                   <tr>
-                    <td class="c-client cell-lead">{row.name}{mcpClientNote(row.name ?? '') && <span class="family-note"> ({mcpClientNote(row.name ?? '')})</span>}</td>
-                    <td class="c-version cell-second">{row.protocolVersion}{mcpVersionNote(row.protocolVersion ?? '') && <span class="family-note"> ({mcpVersionNote(row.protocolVersion ?? '')})</span>}</td>
-                    <td class="c-num num cell-lead">{counts.format(row.week)}</td>
-                    <td class="c-num num">{counts.format(row.month)}</td>
+                    <th scope="col">Host</th>
+                    <th scope="col">Last verified (UTC)</th>
+                    <th scope="col" class="c-num">Count</th>
                   </tr>
+                </thead>
+                <tbody id="act-signers-tbody">
+                  {initial.signers.slice(0, PREVIEW_LIMIT).map((s) => {
+                    const [d, t] = splitIsoCell(s.lastIso);
+                    return (
+                      <tr>
+                        <td class="act-mono cell-lead"><strong>{s.host}</strong></td>
+                        <td class="act-mono act-iso-cell">
+                          <span class="act-iso-date">{d}</span>{t ? <> <span class="act-iso-time">{t}</span></> : null}
+                        </td>
+                        <td class="c-num act-mono">{s.count}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </DataTable>
+            </div>
+            <div id="act-signers-empty" hidden={initial.signers.length > 0}>
+              <EmptyState message="No other verified signer in this window." />
+            </div>
+            <div class="act-table-more" id="act-signers-more-wrap" hidden={initial.signers.length <= PREVIEW_LIMIT}>
+              <Button
+                variant="secondary"
+                id="act-signers-more-btn"
+                data-expand-list="signers"
+                aria-expanded="false"
+                aria-controls="act-signers-table"
+              >
+                {`Show ${Math.max(0, initial.signers.length - PREVIEW_LIMIT)} more`}
+              </Button>
+            </div>
+          </div>
+
+          <div class="act-panel act-panel--fail act-expandable-panel" id="act-failed-panel">
+            <div class="act-panel-head">
+              <h3 class="act-h3 act-h3--fail">Failed Signature-Agent headers</h3>
+              <span class="act-meta" id="act-fail-total">{`${initial.failedSigners.total} in ${defaultWin}`}</span>
+            </div>
+            <p class="act-help">Headers that failed key verification. Times mark the UTC hour bucket.</p>
+            <div id="act-failed-table-wrap" hidden={initial.failedSigners.rows.length === 0}>
+              <DataTable id="act-failed-table" class="act-compact-table act-failed-table" scrollLabel="Failed Signature-Agent headers">
+                <thead>
+                  <tr>
+                    <th scope="col">Host and form</th>
+                    <th scope="col">Last seen (UTC)</th>
+                    <th scope="col" class="c-num">Count</th>
+                  </tr>
+                </thead>
+                <tbody id="act-failed-tbody">
+                  {initial.failedSigners.rows.slice(0, PREVIEW_LIMIT).map((f) => {
+                    const [d, t] = splitIsoCell(f.lastIso);
+                    return (
+                      <tr>
+                        <td class="act-mono cell-lead">
+                          <strong>{f.host}</strong>
+                          <div class="act-row-sub act-mono">{f.form}</div>
+                        </td>
+                        <td class="act-mono act-iso-cell">
+                          <span class="act-iso-date">{d}</span>{t ? <> <span class="act-iso-time">{t}</span></> : null}
+                        </td>
+                        <td class="c-num act-mono act-fail-count">{f.count}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </DataTable>
+            </div>
+            <div id="act-failed-empty" hidden={initial.failedSigners.rows.length > 0}>
+              <EmptyState message="No failed Signature-Agent header in this window." />
+            </div>
+            <div class="act-table-more" id="act-failed-more-wrap" hidden={initial.failedSigners.rows.length <= PREVIEW_LIMIT}>
+              <Button
+                variant="secondary"
+                id="act-failed-more-btn"
+                data-expand-list="failed"
+                aria-expanded="false"
+                aria-controls="act-failed-table"
+              >
+                {`Show ${Math.max(0, initial.failedSigners.rows.length - PREVIEW_LIMIT)} more`}
+              </Button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="act-band" aria-labelledby="act-h-flow">
+        <SectionHeading id="act-h-flow" title="How traffic flows" section="agents">
+          <span class="act-sec-meta">Caller to identity check to surface</span>
+        </SectionHeading>
+
+        <div class="act-panel">
+          <div class="act-flow-bar">
+            <span class="act-meta" id="act-flow-msg">{`All ${defaultWin} traffic. Select a node or path to trace.`}</span>
+            <Button variant="secondary" id="act-flow-reset" hidden>Reset</Button>
+          </div>
+          <div class="act-flow-scroll" role="region" tabindex="0" aria-label="Traffic flow diagram">
+            <svg
+              id="act-flow-svg"
+              class="act-flow-svg"
+              viewBox={`0 0 910 ${initialFlow.svgH}`}
+              role="group"
+              aria-label="How traffic flows from callers through identity checks to surfaces"
+            >
+              <text class="act-flow-head" x="10" y="16">CALLERS</text>
+              <text class="act-flow-head" x="355" y="16">IDENTITY CHECK</text>
+              <text class="act-flow-head" x="700" y="16">WHAT THEY FETCHED</text>
+              {initialFlow.paths.map((p) => (
+                <path
+                  class={`act-flow-link act-stroke--${p.tone}`}
+                  d={p.d}
+                  stroke-width={p.sw}
+                  data-flink={p.id}
+                />
+              ))}
+              {initialFlow.nodes.map((n) => (
+                <g class="act-flow-node">
+                  <rect
+                    class="act-flow-node-bg"
+                    x={n.x}
+                    y={n.y}
+                    width={initialFlow.nodeW}
+                    height={n.h}
+                    rx="5"
+                    data-fnode={n.id}
+                    role="button"
+                    tabindex="0"
+                    aria-pressed="false"
+                    aria-label={`${n.id}: ${n.vol} requests`}
+                  />
+                  <rect class={`act-flow-accent act-fill--${n.tone}`} x={n.x} y={n.y} width="4" height={n.h} rx="1.5" />
+                  <text class="act-flow-label" x={n.x + 12} y={n.y + n.h / 2 - 2}>{n.id}</text>
+                  <text class="act-flow-vol" x={n.x + 12} y={n.y + n.h / 2 + 15}>{n.vol}</text>
+                </g>
+              ))}
+            </svg>
+          </div>
+        </div>
+
+        <Disclosure summary="View traffic flow as a table" section="agents" class="act-table-disc">
+          <DataTable class="act-flow-table" scrollLabel="Traffic flow paths">
+            <thead>
+              <tr>
+                <th scope="col">Caller</th>
+                <th scope="col">Identity check</th>
+                <th scope="col">Destination</th>
+                <th scope="col" class="c-num">Requests</th>
+              </tr>
+            </thead>
+            <tbody id="act-flow-tbody">
+              {initial.flow.tableRows.map((r) => (
+                <tr>
+                  <td>{r.caller}</td>
+                  <td>{r.check}</td>
+                  <td>{r.dest}</td>
+                  <td class="c-num act-mono">{r.count}</td>
+                </tr>
+              ))}
+            </tbody>
+          </DataTable>
+        </Disclosure>
+      </section>
+
+      <section class="act-band" aria-labelledby="act-h-protocols">
+        <SectionHeading id="act-h-protocols" title="Protocol endpoints" section="agents" />
+
+        <div class="act-2col">
+          <div class="act-panel act-expandable-panel" id="act-mcp-panel">
+            <h3 class="act-h3">MCP (<code>/mcp</code>)</h3>
+            <h4 class="act-h4">Methods</h4>
+            <div id="act-mcp-methods" class="act-proto-list">
+              {initial.mcp.methods.map((m) => (
+                <div class="act-proto-row">
+                  <span>{m.method}</span>
+                  <span class="act-proto-val"><strong>{m.count}</strong></span>
+                </div>
+              ))}
+            </div>
+            <div class="act-proto-sub">
+              <h4 class="act-h4">Identified clients</h4>
+              <div id="act-mcp-clients" class="act-proto-list">
+                {initial.mcp.clients.length === 0 ? (
+                  <EmptyState message="No MCP client identified in this window." />
+                ) : (
+                  initial.mcp.clients.slice(0, PREVIEW_LIMIT).map((c) => (
+                    <div class="act-proto-row">
+                      <span>{c.name} <span class="act-row-sub">{`(${c.protocolVersion})`}</span></span>
+                      <span class="act-proto-val"><strong>{c.count}</strong></span>
+                    </div>
+                  ))
+                )}
+              </div>
+              <div class="act-table-more" id="act-mcp-clients-more-wrap" hidden={initial.mcp.clients.length <= PREVIEW_LIMIT}>
+                <Button
+                  variant="secondary"
+                  id="act-mcp-clients-more-btn"
+                  data-expand-list="mcpClients"
+                  aria-expanded="false"
+                  aria-controls="act-mcp-clients"
+                >
+                  {`Show ${Math.max(0, initial.mcp.clients.length - PREVIEW_LIMIT)} more`}
+                </Button>
+              </div>
+            </div>
+          </div>
+
+          <div class="act-panel">
+            <h3 class="act-h3">A2A (<code>/a2a</code>)</h3>
+            <h4 class="act-h4">Methods</h4>
+            <div id="act-a2a-methods" class="act-proto-list">
+              {initial.a2a.methods.length === 0 ? (
+                <EmptyState message="No A2A calls in this window." />
+              ) : (
+                initial.a2a.methods.map((m) => (
+                  <div class="act-proto-row">
+                    <span>{m.value}</span>
+                    <span class="act-proto-val"><strong>{m.count}</strong></span>
+                  </div>
+                ))
+              )}
+            </div>
+            <div class="act-proto-sub">
+              <h4 class="act-h4">Skills</h4>
+              <div id="act-a2a-skills" class="act-proto-list">
+                {initial.a2a.skills.map((sk) => (
+                  <div class="act-proto-row">
+                    <span>{sk.value}</span>
+                    <span class="act-proto-val"><strong>{sk.count}</strong></span>
+                  </div>
                 ))}
-              </tbody>
-            </DataTable>
-          ) : (
-            <p class="band-empty">
-              No client has identified itself to the MCP endpoint yet. The first one fills
-              this in.
-            </p>
-          )}
-          {activity.mcp.clients.omitted > 0 && (
-            <p class="omitted">{activity.mcp.clients.omitted} further client(s) below the top {MAX_TABLE_ROWS} are not shown.</p>
-          )}
-          <p class="state-legend">{MCP_CLIENTS_LEGEND}</p>
-        </section>
+              </div>
+            </div>
+            <div class="act-proto-sub">
+              <h4 class="act-h4">Audit depth</h4>
+              <div class="act-tier-grid" id="act-a2a-tiers">
+                <div class="act-tier-cell">
+                  <div class="act-tier-num">{initial.a2a.tiers.fast}</div>
+                  <div class="act-tier-lbl">fast audit</div>
+                </div>
+                <div class="act-tier-cell">
+                  <div class="act-tier-num">{initial.a2a.tiers.deep}</div>
+                  <div class="act-tier-lbl">deep audit</div>
+                </div>
+              </div>
+            </div>
+            <div class="act-proto-foot">
+              Browser-side tools live on <a href="/webmcp" class="act-link act-mono">/webmcp</a>.
+            </div>
+          </div>
+        </div>
+      </section>
 
-        <section class="table-half" aria-labelledby="activity-mcp-methods-title">
-          <SectionHeading id="activity-mcp-methods-title" title="MCP methods" section="agents" />
-          <DataTable class="grid-table mcp-method-table" fitsWidth>
-            <thead>
-              <tr>
-                <th scope="col" class="c-client">Method</th>
-                <th scope="col" class="c-num num">7 days</th>
-                <th scope="col" class="c-num num">30 days</th>
-              </tr>
-            </thead>
-            <tbody>
-              {activity.mcp.methods.rows.map(row => (
-                <tr>
-                  <td class="c-client cell-lead">{row.method}</td>
-                  <td class="c-num num cell-lead">{counts.format(row.week)}</td>
-                  <td class="c-num num">{counts.format(row.month)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </DataTable>
-          <p class="state-legend">{MCP_METHODS_LEGEND}</p>
-        </section>
-      </div>
+      <section class="act-band" aria-label="Detailed records">
+        <div class="act-disclosure-row act-disclosure-row--last">
+          <Disclosure id="act-disc-hours" summary={`Recent hours (${initialRecentHours.length} UTC buckets)`} section="agents">
+            <div class="act-log-toolbar">
+              <TextField
+                type="search"
+                id="act-log-query"
+                class="act-input"
+                aria-label="Filter recent hours by client or path"
+                placeholder="Filter client or path..."
+              />
+              <span class="act-meta">Aggregated by UTC hour; no IP addresses stored</span>
+            </div>
+            <div class="act-log-split">
+              <div class="act-panel act-panel--flush" id="act-hour-list">
+                {initialRecentHours.map((b) => (
+                  <button
+                    type="button"
+                    class="act-bucket-btn"
+                    data-hour={b.iso}
+                    aria-pressed={initialHour?.iso === b.iso ? 'true' : 'false'}
+                  >
+                    <span class="act-bucket-top">
+                      <strong class="act-bucket-iso">{b.iso}</strong>
+                      <strong class="act-bucket-total">{b.total}</strong>
+                    </span>
+                    <span class="act-bucket-sub">{uniqueClientSummary(b.rows)}</span>
+                  </button>
+                ))}
+              </div>
+              <div class="act-panel" id="act-hour-detail">
+                {initialHour ? (
+                  <>
+                    <div class="act-log-head">
+                      <strong class="act-mono">{initialHour.iso}</strong>
+                      <span class="act-log-head-meta">{hourDetailTotal(initialHour.total, initialHour.failedTotal)}</span>
+                    </div>
+                    {initialHour.rows.map((r) => (
+                      <div class="act-row-item">
+                        <div class="act-row-split">
+                          <span><strong>{r.client}</strong> <span class="act-row-sub act-mono">{`(${r.ver})`}</span></span>
+                          <strong class="act-mono">{r.count}</strong>
+                        </div>
+                        <div class="act-row-sub act-mono act-wrap-path">{`${r.event}: ${r.path}`}</div>
+                      </div>
+                    ))}
+                  </>
+                ) : (
+                  <EmptyState message="No hourly buckets in the last 24 hours." />
+                )}
+              </div>
+            </div>
+          </Disclosure>
+        </div>
+      </section>
 
-      <div class="rd-section band-tables band-mcp">
-        <section class="table-half" aria-labelledby="activity-a2a-methods-title">
-          <SectionHeading id="activity-a2a-methods-title" title="A2A methods" section="agents" />
-          <DataTable class="grid-table a2a-method-table" fitsWidth>
-            <thead>
-              <tr>
-                <th scope="col" class="c-client">Method</th>
-                <th scope="col" class="c-num num">7 days</th>
-                <th scope="col" class="c-num num">30 days</th>
-              </tr>
-            </thead>
-            <tbody>
-              {activity.a2a.methods.rows.map(row => (
-                <tr>
-                  <td class="c-client cell-lead">{row.value}</td>
-                  <td class="c-num num cell-lead">{counts.format(row.week)}</td>
-                  <td class="c-num num">{counts.format(row.month)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </DataTable>
-          <p class="state-legend">{A2A_METHODS_LEGEND}</p>
-        </section>
+      <section class="act-band act-band--data" id="data" aria-labelledby="act-h-data">
+        <div class="act-data-row">
+          <DataLinkBlock href="/activity.json" file="activity.json" headingId="act-h-data" />
+          <a href="/activity.md" class="act-link act-mono act-data-md">activity.md</a>
+        </div>
+      </section>
 
-        <section class="table-half" aria-labelledby="activity-a2a-skills-title">
-          <SectionHeading id="activity-a2a-skills-title" title="A2A skills and tiers" section="agents" />
-          <DataTable class="grid-table a2a-skill-table" fitsWidth>
-            <thead>
-              <tr>
-                <th scope="col" class="c-client">Value</th>
-                <th scope="col" class="c-version">Kind</th>
-                <th scope="col" class="c-num num">7 days</th>
-                <th scope="col" class="c-num num">30 days</th>
-              </tr>
-            </thead>
-            <tbody>
-              {[...activity.a2a.skills.rows, ...activity.a2a.tiers.rows].map(row => (
-                <tr>
-                  <td class="c-client cell-lead">{row.value}</td>
-                  <td class="c-version cell-second">{row.kind}</td>
-                  <td class="c-num num cell-lead">{counts.format(row.week)}</td>
-                  <td class="c-num num">{counts.format(row.month)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </DataTable>
-          <p class="state-legend">{A2A_SKILLS_LEGEND}</p>
-        </section>
-      </div>
-    </Fragment>
-  ) : (
-    <section class="rd-section band-counts" aria-labelledby="activity-unavailable-title">
-      <h2 id="activity-unavailable-title" class="sr-only">Counts</h2>
-      <p class="band-empty band-empty--lead">{emptyStateCopy}</p>
-    </section>
+      <script type="application/json" id="activity-data" is:inline set:html={safeDataJson(view)}></script>
+    </>
   )}
-
-  <section class="rd-section band-how" aria-labelledby="activity-data-title">
-    <DataLinkBlock href="/activity.json" file="activity.json" headingId="activity-data-title" />
-  </section>
 </div>
 
-<style>
-  .band-empty {
-    margin: 0;
-    max-width: 62ch;
-    font-size: 19px;
-    line-height: 1.6;
-    color: var(--ink-6);
-    text-wrap: pretty;
+<script>
+  import {
+    ALL_SERIES,
+    CHART_BASE_Y,
+    CHART_W,
+    computeChartGeometry,
+    formatBucketReadout,
+    formatPct,
+    hourDetailTotal,
+    layoutFlow,
+    requestsSub,
+    sparkPoints,
+    stewardBtnLabel,
+    uniqueClientSummary,
+    type Bucket,
+    type SeriesKey,
+  } from '../../lib/activity-layout.mjs';
+
+  const SVG_NS = 'http://www.w3.org/2000/svg';
+  type WindowKey = '24h' | '7d' | '30d';
+
+  interface SurfaceRow {
+    id: string;
+    name: string;
+    count: number;
+    prevCountPct: number | null;
+    sharePct: number;
+    prevShareDiff: number | null;
+    compareLabel: string;
+    shareTrend: number[];
+    trust: { verified: number; claimed: number; unk: number };
+    notablePaths: { path: string; count: number }[];
+    morePathsCount: number;
   }
 
-  .band-empty--lead {
-    padding-top: 34px;
-    border-top: 1px solid var(--rule-2);
-    font-size: 20px;
-    color: var(--ink-2);
+  interface FlowData {
+    nodes: { id: string; col: number; tone: string }[];
+    links: { id: string; from: string; to: string; val: number; tone: string }[];
+    tableRows: { caller: string; check: string; dest: string; count: number }[];
   }
 
-  .omitted {
-    margin: 14px 0 0;
-    font-size: 17px;
-    color: var(--ink-6);
+  interface RecentHour {
+    iso: string;
+    total: number;
+    failedTotal: number;
+    rows: { client: string; ver: string; event: string; path: string; count: number }[];
   }
 
-  .band-counts { padding-top: 72px; }
+  const PREVIEW_LIMIT = 5;
+  type ExpandListKey = 'clients' | 'signers' | 'failed' | 'mcpClients';
 
-  .band-chart { padding-top: 76px; }
-
-  .chart {
-    display: flex;
-    align-items: flex-end;
-    gap: 5px;
-    height: 170px;
-    margin: 0;
-    padding: 0;
-    list-style: none;
-    border-bottom: 1px solid var(--rule-2);
+  interface Variant {
+    headline: {
+      requests: number;
+      compareLabel: string;
+      prevRequestsPct: number | null;
+      verifiedCount: number;
+      verifiedPct: number;
+      markdownCount: number;
+      botHtmlCount: number;
+      markdownSharePct: number;
+      rpcTotal: number;
+    };
+    buckets: Bucket[];
+    peak: number;
+    surfaces: SurfaceRow[];
+    flow: FlowData;
+    signers: { host: string; lastIso: string; count: number }[];
+    failedSigners: { total: number; rows: { host: string; form: string; lastIso: string; count: number }[] };
+    mcp: { methods: { method: string; count: number }[]; clients: { name: string; protocolVersion: string; count: number }[] };
+    a2a: { skills: { value: string; count: number }[]; methods: { value: string; count: number }[]; tiers: { fast: number; deep: number } };
+    clients: { name: string; ver: string; verified: boolean; count: number; sharePct: number }[];
   }
 
-  .chart-col {
-    flex: 1;
-    height: 100%;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: flex-end;
-    gap: 6px;
+  interface ActivityPayload {
+    renderedIso: string;
+    counted: boolean;
+    windows: Record<WindowKey, { stewardDelta: number; external: Variant; all: Variant }>;
+    recentHours: { external: RecentHour[]; all: RecentHour[] };
   }
 
-  .chart-count {
-    font-size: 16px;
-    color: var(--ink-6);
-    font-variant-numeric: tabular-nums;
+  function svgEl(tag: string, attrs: Record<string, string | number>): SVGElement {
+    const el = document.createElementNS(SVG_NS, tag);
+    for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, String(v));
+    return el;
   }
 
-  .chart-bar {
-    width: 100%;
-    background: var(--agents);
+  function htmlEl<K extends keyof HTMLElementTagNameMap>(
+    tag: K,
+    className?: string,
+    text?: string
+  ): HTMLElementTagNameMap[K] {
+    const el = document.createElement(tag);
+    if (className) el.className = className;
+    if (text !== undefined) el.textContent = text;
+    return el;
   }
 
-  .ticks {
-    display: flex;
-    gap: 5px;
-    margin-top: 10px;
+  function buildIsoCell(iso: string): HTMLTableCellElement {
+    const td = htmlEl('td', 'act-mono act-iso-cell');
+    const idx = iso.indexOf(' ');
+    if (idx === -1) {
+      td.append(htmlEl('span', 'act-iso-date', iso));
+    } else {
+      td.append(htmlEl('span', 'act-iso-date', iso.slice(0, idx)), ' ', htmlEl('span', 'act-iso-time', iso.slice(idx + 1)));
+    }
+    return td;
   }
 
-  .tick {
-    flex: 1;
-    text-align: center;
-    font-size: 16px;
-    color: var(--ink-6);
-    font-variant-numeric: tabular-nums;
-    min-height: 1em;
-  }
+  function initActivity() {
+    const root = document.querySelector<HTMLElement>('[data-module="activity-body"]');
+    const dataEl = document.getElementById('activity-data');
+    if (!root || !dataEl || root.dataset.actReady === '1') return;
+    root.dataset.actReady = '1';
 
-  .chart-note {
-    margin: 14px 0 0;
-    font-size: 18px;
-    color: var(--ink-6);
-  }
+    let payload: ActivityPayload;
+    try {
+      payload = JSON.parse(dataEl.textContent ?? '{}');
+    } catch {
+      return;
+    }
+    if (!payload.counted) return;
 
-  .band-hour { padding-top: 76px; }
+    const state: {
+      win: WindowKey;
+      includeSteward: boolean;
+      hiddenSeries: Set<SeriesKey>;
+      selectedBarIdx: number | null;
+      expandedSurface: string | null;
+      expandedLists: Record<ExpandListKey, boolean>;
+      flowFocus: { type: 'node' | 'link'; id: string } | null;
+      logQuery: string;
+      selectedHourIso: string | null;
+    } = {
+      win: '7d',
+      includeSteward: false,
+      hiddenSeries: new Set(),
+      selectedBarIdx: null,
+      expandedSurface: null,
+      expandedLists: { clients: false, signers: false, failed: false, mcpClients: false },
+      flowFocus: null,
+      logQuery: '',
+      selectedHourIso: null,
+    };
 
-  .legend {
-    margin-left: auto;
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    font-size: 18px;
-    color: var(--ink-6);
-  }
-
-  .legend-swatch {
-    display: block;
-    width: 9px;
-    height: 9px;
-    background: var(--agents);
-  }
-
-  .marker {
-    display: block;
-    width: 9px;
-    height: 9px;
-    background: transparent;
-  }
-
-  .marker--agent { background: var(--agents); }
-
-  .grid-table { table-layout: fixed; }
-
-  .grid-table td { overflow-wrap: anywhere; }
-
-  .grid-table .c-num { width: 96px; }
-
-  .surface-table .c-wide,
-  .bot-page-table .c-wide { width: 130px; }
-
-  .grid-table .c-when { width: 240px; }
-
-  .grid-table .c-form { width: 170px; }
-
-  .c-marker {
-    width: 9px;
-    padding-right: 0;
-  }
-
-  .grid-table .c-state { width: 118px; }
-
-  .grid-table .c-version { width: 138px; }
-
-  .state-legend {
-    margin: 14px 0 0;
-    font-size: 17px;
-    line-height: 1.5;
-    color: var(--ink-6);
-    text-wrap: pretty;
-  }
-
-  .hour-table .c-client { width: 220px; }
-
-  .hour-table .c-num { width: 110px; }
-
-  .grid-table td.c-marker { vertical-align: middle; }
-
-  .family-note { color: var(--ink-6); }
-
-  .band-surfaces,
-  .band-bot-pages,
-  .band-signers { padding-top: 76px; }
-
-  .band-tables {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    column-gap: 72px;
-    align-items: start;
-    padding-top: 76px;
-  }
-
-  .band-how {
-    padding-top: 76px;
-  }
-
-  @media (max-width: 900px) {
-    .band-tables {
-      grid-template-columns: minmax(0, 1fr);
-      row-gap: 56px;
+    function announce(msg: string) {
+      const el = document.getElementById('act-live-status');
+      if (!el) return;
+      el.textContent = '';
+      requestAnimationFrame(() => {
+        el.textContent = msg;
+      });
     }
 
-    /* platform: a grid row inside a table-row-group gets an anonymous table cell, so the table and its row groups need display: block. */
-    .hour-table,
-    .hour-table thead,
-    .hour-table tbody { display: block; }
+    const current = (): Variant => {
+      const w = payload.windows[state.win];
+      return state.includeSteward ? w.all : w.external;
+    };
 
-    .hour-table thead .c-path {
-      position: absolute;
-      width: 1px;
-      height: 1px;
-      padding: 0;
-      margin: -1px;
-      overflow: hidden;
-      clip-path: inset(50%);
-      white-space: nowrap;
+    const currentRecentHours = (): RecentHour[] =>
+      state.includeSteward ? payload.recentHours.all : payload.recentHours.external;
+
+    function formatBarReadout(v: Variant, overrideIdx?: number): string {
+      if (v.buckets.length === 0) return 'No traffic in this window.';
+      const idx =
+        overrideIdx !== undefined && v.buckets[overrideIdx]
+          ? overrideIdx
+          : state.selectedBarIdx !== null && v.buckets[state.selectedBarIdx]
+            ? state.selectedBarIdx
+            : v.buckets.length - 1;
+      return formatBucketReadout(v.buckets[idx], state.hiddenSeries);
     }
 
-    .hour-table .c-client { width: auto; }
-
-    .hour-table thead tr,
-    .hour-table tbody tr {
-      display: grid;
-      grid-template-columns: 9px minmax(0, 1fr) max-content;
-      gap: 0 20px;
+    function updateControls() {
+      const delta = payload.windows[state.win].stewardDelta;
+      root!.querySelectorAll<HTMLButtonElement>('[data-win]').forEach((btn) => {
+        btn.setAttribute('aria-pressed', btn.dataset.win === state.win ? 'true' : 'false');
+      });
+      const stwBtn = document.getElementById('act-btn-steward');
+      if (stwBtn) {
+        stwBtn.setAttribute('aria-pressed', state.includeSteward ? 'true' : 'false');
+        stwBtn.textContent = stewardBtnLabel(state.includeSteward, delta);
+      }
+      const shownCount = ALL_SERIES.length - state.hiddenSeries.size;
+      const seriesSummary = root!.querySelector('.act-series-disc .disclosure-summary');
+      if (seriesSummary) seriesSummary.textContent = `Filter series (${shownCount} of ${ALL_SERIES.length} shown)`;
+      root!.querySelectorAll<HTMLButtonElement>('[data-series]').forEach((btn) => {
+        const key = btn.dataset.series as SeriesKey;
+        btn.setAttribute('aria-pressed', state.hiddenSeries.has(key) ? 'false' : 'true');
+      });
     }
 
-    .hour-table thead tr { border-bottom: 1px solid var(--rule-2); }
-
-    .hour-table thead th { border-bottom: 0; }
-
-    .hour-table tbody tr { border-bottom: 1px solid var(--track); }
-
-    .hour-table tbody td {
-      border-bottom: 0;
-      padding-top: 14px;
-      padding-bottom: 4px;
+    function updateHeadline(v: Variant) {
+      const set = (id: string, text: string) => {
+        const el = document.getElementById(id);
+        if (el) el.textContent = text;
+      };
+      set('act-kpi-requests-value', v.headline.requests.toLocaleString('en-GB'));
+      set('act-kpi-requests-sub', requestsSub(state.win, v.headline));
+      set('act-kpi-verified-value', `${v.headline.verifiedPct}%`);
+      set('act-kpi-verified-sub', `${v.headline.verifiedCount} signed / IP`);
+      set('act-kpi-markdown-value', `${v.headline.markdownSharePct}%`);
+      set('act-kpi-markdown-sub', `${v.headline.markdownCount} of ${v.headline.markdownCount + v.headline.botHtmlCount} reads`);
+      set('act-kpi-rpc-value', v.headline.rpcTotal.toLocaleString('en-GB'));
     }
 
-    .hour-table tbody td.c-marker { grid-area: 1 / 1; }
+    function updateChart(v: Variant) {
+      const svg = document.getElementById('act-chart-svg');
+      if (!svg) return;
+      const geom = computeChartGeometry(v.buckets, state.hiddenSeries, state.selectedBarIdx);
+      const activeBarIdx =
+        state.selectedBarIdx !== null && v.buckets[state.selectedBarIdx]
+          ? state.selectedBarIdx
+          : v.buckets.length - 1;
 
-    .hour-table tbody td.c-client { grid-area: 1 / 2; }
+      const children: SVGElement[] = [
+        svgEl('line', { class: 'act-chart-axis', x1: 0, y1: CHART_BASE_Y, x2: CHART_W, y2: CHART_BASE_Y, 'stroke-width': 1 }),
+        ...geom.rects.map((r) =>
+          svgEl('rect', {
+            class: `act-bar act-bar--${r.key}${r.dimmed ? ' is-dimmed' : ''}`,
+            x: r.x,
+            y: r.y,
+            width: r.w,
+            height: r.h,
+          })
+        ),
+        ...geom.hits.map((h) =>
+          svgEl('rect', {
+            class: 'act-bar-hit',
+            x: h.x,
+            y: h.y,
+            width: h.w,
+            height: h.h,
+            'data-bidx': h.idx,
+            role: 'button',
+            tabindex: h.idx === activeBarIdx ? '0' : '-1',
+            'aria-pressed': state.selectedBarIdx === h.idx ? 'true' : 'false',
+            'aria-label': h.label,
+          })
+        ),
+      ];
 
-    .hour-table tbody td.c-num { grid-area: 1 / 3; }
+      for (const t of geom.ticks) {
+        if (t.desk) {
+          const td = svgEl('text', { class: 'act-chart-tick act-tick-desk', x: t.x, y: CHART_BASE_Y + 22, 'text-anchor': 'middle' });
+          td.textContent = t.desk;
+          children.push(td);
+        }
+        if (t.phone) {
+          const tp = svgEl('text', { class: 'act-chart-tick act-tick-phone', x: t.x, y: CHART_BASE_Y + 38, 'text-anchor': 'middle' });
+          tp.textContent = t.phone;
+          children.push(tp);
+        }
+      }
+      svg.replaceChildren(...children);
 
-    .hour-table tbody td.c-path {
-      grid-area: 2 / 2 / 3 / -1;
-      padding: 0 0 14px;
+      const readout = document.getElementById('act-bar-readout');
+      if (readout) readout.textContent = formatBarReadout(v);
+      const peakEl = document.getElementById('act-bar-peak');
+      if (peakEl) peakEl.textContent = geom.peakLabel;
+
+      const tbody = document.getElementById('act-chart-tbody');
+      if (tbody) {
+        tbody.replaceChildren(
+          ...v.buckets.map((b) => {
+            const tr = htmlEl('tr');
+            tr.append(
+              htmlEl('td', 'act-mono', b.fullLabel),
+              htmlEl('td', 'c-num', String(b.disc)),
+              htmlEl('td', 'c-num', String(b.md)),
+              htmlEl('td', 'c-num', String(b.rpc)),
+              htmlEl('td', 'c-num', String(b.html)),
+              htmlEl('td', 'c-num', String(b.fail))
+            );
+            return tr;
+          })
+        );
+      }
+    }
+
+    function updateSurfaces(v: Variant) {
+      const tbody = document.getElementById('act-surface-tbody');
+      if (!tbody) return;
+      const rows: HTMLTableRowElement[] = [];
+
+      for (const s of v.surfaces) {
+        const totT = Math.max(1, s.trust.verified + s.trust.claimed + s.trust.unk);
+        const pVer = ((s.trust.verified / totT) * 100).toFixed(1);
+        const pClm = ((s.trust.claimed / totT) * 100).toFixed(1);
+        const diffUp = (s.prevShareDiff ?? 0) >= 0;
+        const expanded = state.expandedSurface === s.id;
+
+        const tr = htmlEl('tr');
+        tr.dataset.surfRow = s.id;
+
+        const tdName = htmlEl('td');
+        const btn = htmlEl('button', 'act-surf-btn', s.name);
+        btn.type = 'button';
+        btn.dataset.surf = s.id;
+        btn.setAttribute('aria-expanded', expanded ? 'true' : 'false');
+        tdName.append(btn);
+
+        const tdCount = htmlEl('td', 'c-num act-mono');
+        tdCount.append(htmlEl('strong', undefined, String(s.count)));
+        if (s.prevCountPct !== null) {
+          tdCount.append(
+            htmlEl(
+              'span',
+              `act-delta act-hide-phone ${s.prevCountPct >= 0 ? 'act-delta--up' : 'act-delta--down'}`,
+              ` (${formatPct(s.prevCountPct)})`
+            )
+          );
+        }
+
+        const tdShare = htmlEl('td', 'c-num act-mono');
+        tdShare.append(htmlEl('span', undefined, `${s.sharePct}%`));
+        if (s.prevShareDiff !== null) {
+          const sign = s.prevShareDiff >= 0 ? '+' : '';
+          tdShare.append(
+            htmlEl('span', `act-delta act-hide-phone ${diffUp ? 'act-delta--up' : 'act-delta--down'}`, ` (${sign}${s.prevShareDiff.toFixed(1)} pp)`)
+          );
+        }
+
+        const tdSpark = htmlEl('td', 'act-hide-phone');
+        const sparkSvg = svgEl('svg', { class: 'act-spark', viewBox: '0 0 74 20', width: 74, height: 20, 'aria-hidden': 'true' });
+        sparkSvg.append(svgEl('polyline', { class: `act-spark-line ${diffUp ? 'act-spark--up' : 'act-spark--down'}`, points: sparkPoints(s.shareTrend) }));
+        tdSpark.append(sparkSvg);
+
+        const tdTrust = htmlEl('td', 'act-col-trust');
+        const trustSvg = svgEl('svg', {
+          class: 'act-trust-svg',
+          viewBox: '0 0 100 8',
+          preserveAspectRatio: 'none',
+          role: 'img',
+          'aria-label': `${s.trust.verified} verified, ${s.trust.claimed} claimed, ${s.trust.unk} unidentified`,
+        });
+        trustSvg.append(
+          svgEl('rect', { class: 'act-trust-track', x: 0, y: 0, width: 100, height: 8, rx: 2 }),
+          svgEl('rect', { class: 'act-trust-ver', x: 0, y: 0, width: pVer, height: 8 }),
+          svgEl('rect', { class: 'act-trust-clm', x: pVer, y: 0, width: pClm, height: 8 })
+        );
+        tdTrust.append(trustSvg);
+
+        tr.append(tdName, tdCount, tdShare, tdSpark, tdTrust);
+        rows.push(tr);
+
+        if (expanded) {
+          const detailTr = htmlEl('tr', 'act-detail-row');
+          const detailTd = htmlEl('td');
+          detailTd.colSpan = 5;
+          const copy = htmlEl('div', 'detail-copy act-detail-copy');
+          if (s.notablePaths.length === 0) {
+            copy.append(htmlEl('div', 'act-detail-line', 'No requests in this window.'));
+          } else {
+            copy.append(htmlEl('div', 'act-detail-label', 'Top paths:'));
+            const list = htmlEl('ul', 'act-detail-paths');
+            for (const p of s.notablePaths) {
+              list.append(htmlEl('li', 'act-detail-path', `${p.path} (${p.count})`));
+            }
+            copy.append(list);
+            if (s.morePathsCount > 0) {
+              copy.append(htmlEl('div', 'act-detail-label', `and ${s.morePathsCount} more ${s.morePathsCount === 1 ? 'path' : 'paths'}`));
+            }
+          }
+          detailTd.append(copy);
+          detailTr.append(detailTd);
+          rows.push(detailTr);
+        }
+      }
+
+      tbody.replaceChildren(...rows);
+    }
+
+    function updateFlow(v: Variant) {
+      const svg = document.getElementById('act-flow-svg');
+      const msgEl = document.getElementById('act-flow-msg');
+      const resetBtn = document.getElementById('act-flow-reset');
+      if (!svg) return;
+
+      const layout = layoutFlow(v.flow);
+      const pos = new Map(layout.nodes.map((n) => [n.id, n]));
+      const f = state.flowFocus;
+      let msg = `All ${state.win} traffic. Select a node or path to trace.`;
+      if (f?.type === 'node' && pos.has(f.id)) msg = `${f.id}: ${pos.get(f.id)!.vol} requests`;
+      if (f?.type === 'link') {
+        const lk = v.flow.links.find((l) => l.id === f.id);
+        if (lk) msg = `${lk.from} to ${lk.to}: ${lk.val} requests`;
+      }
+      if (msgEl) msgEl.textContent = msg;
+      if (resetBtn) resetBtn.hidden = f === null;
+
+      const heads: [number, string][] = [[10, 'CALLERS'], [355, 'IDENTITY CHECK'], [700, 'WHAT THEY FETCHED']];
+      const children: SVGElement[] = heads.map(([x, label]) => {
+        const t = svgEl('text', { class: 'act-flow-head', x, y: 16 });
+        t.textContent = label;
+        return t;
+      });
+
+      for (const l of layout.paths) {
+        const hit = !f || (f.type === 'link' && f.id === l.id) || (f.type === 'node' && (l.from === f.id || l.to === f.id));
+        const cls = `act-flow-link act-stroke--${l.tone}${f ? (hit ? ' is-active' : ' is-dimmed') : ''}`;
+        children.push(
+          svgEl('path', { class: cls, d: l.d, 'stroke-width': l.sw, 'data-flink': l.id })
+        );
+      }
+
+      for (const n of layout.nodes) {
+        const sel = f?.type === 'node' && f.id === n.id;
+        const g = svgEl('g', { class: `act-flow-node${sel ? ' is-selected' : ''}` });
+        const lbl = svgEl('text', { class: 'act-flow-label', x: n.x + 12, y: n.y + n.h / 2 - 2 });
+        lbl.textContent = n.id;
+        const vol = svgEl('text', { class: 'act-flow-vol', x: n.x + 12, y: n.y + n.h / 2 + 15 });
+        vol.textContent = String(n.vol);
+        g.append(
+          svgEl('rect', {
+            class: 'act-flow-node-bg',
+            x: n.x,
+            y: n.y,
+            width: layout.nodeW,
+            height: n.h,
+            rx: 5,
+            'data-fnode': n.id,
+            role: 'button',
+            tabindex: '0',
+            'aria-pressed': sel ? 'true' : 'false',
+            'aria-label': `${n.id}: ${n.vol} requests`,
+          }),
+          svgEl('rect', { class: `act-flow-accent act-fill--${n.tone}`, x: n.x, y: n.y, width: 4, height: n.h, rx: 1.5 }),
+          lbl,
+          vol
+        );
+        children.push(g);
+      }
+
+      svg.replaceChildren(...children);
+
+      const flowTbody = document.getElementById('act-flow-tbody');
+      if (flowTbody) {
+        flowTbody.replaceChildren(
+          ...v.flow.tableRows.map((r) => {
+            const tr = htmlEl('tr');
+            tr.append(htmlEl('td', undefined, r.caller), htmlEl('td', undefined, r.check), htmlEl('td', undefined, r.dest), htmlEl('td', 'c-num act-mono', String(r.count)));
+            return tr;
+          })
+        );
+      }
+    }
+
+    function buildClientRow(c: Variant['clients'][number]): HTMLTableRowElement {
+      const tr = htmlEl('tr');
+      const tdName = htmlEl('td', 'cell-lead');
+      tdName.append(htmlEl('strong', undefined, c.name));
+      const tdVer = htmlEl('td', `act-mono${c.verified ? ' act-ver--verified' : ''}`, c.ver);
+      const tdCount = htmlEl('td', 'c-num act-mono');
+      tdCount.append(htmlEl('strong', undefined, String(c.count)));
+      const tdShare = htmlEl('td', 'c-num act-mono act-hide-phone', `${c.sharePct}%`);
+      tr.append(tdName, tdVer, tdCount, tdShare);
+      return tr;
+    }
+
+    function syncExpandButton(wrapId: string, btnId: string, total: number, expanded: boolean) {
+      const wrap = document.getElementById(wrapId);
+      if (wrap) wrap.hidden = total <= PREVIEW_LIMIT;
+      const btn = document.getElementById(btnId);
+      if (btn) {
+        btn.setAttribute('aria-expanded', expanded ? 'true' : 'false');
+        btn.textContent = expanded ? `Show top ${PREVIEW_LIMIT}` : `Show ${total - PREVIEW_LIMIT} more`;
+      }
+    }
+
+    function updateClients(v: Variant) {
+      const shown = state.expandedLists.clients ? v.clients : v.clients.slice(0, PREVIEW_LIMIT);
+      const clientsCount = document.getElementById('act-clients-count');
+      if (clientsCount) {
+        clientsCount.textContent =
+          v.clients.length > 0
+            ? `Showing ${shown.length} of ${v.clients.length} in ${state.win}`
+            : `0 in ${state.win}`;
+      }
+      const topWrap = document.getElementById('act-top-clients-wrap');
+      const topEmpty = document.getElementById('act-top-clients-empty');
+      if (topWrap) topWrap.hidden = v.clients.length === 0;
+      if (topEmpty) topEmpty.hidden = v.clients.length > 0;
+      const topTbody = document.getElementById('act-top-clients-tbody');
+      if (topTbody) {
+        topTbody.replaceChildren(...shown.map(buildClientRow));
+      }
+
+      syncExpandButton('act-clients-more-wrap', 'act-clients-more-btn', v.clients.length, state.expandedLists.clients);
+    }
+
+    function updateSignersAndProtocols(v: Variant) {
+      updateClients(v);
+
+      const shownSigners = state.expandedLists.signers ? v.signers : v.signers.slice(0, PREVIEW_LIMIT);
+      const signersCount = document.getElementById('act-signers-count');
+      if (signersCount) {
+        signersCount.textContent =
+          v.signers.length > 0
+            ? `Showing ${shownSigners.length} of ${v.signers.length} in ${state.win}`
+            : `0 in ${state.win}`;
+      }
+      const signersWrap = document.getElementById('act-signers-table-wrap');
+      const signersEmpty = document.getElementById('act-signers-empty');
+      if (signersWrap) signersWrap.hidden = v.signers.length === 0;
+      if (signersEmpty) signersEmpty.hidden = v.signers.length > 0;
+      const signersTbody = document.getElementById('act-signers-tbody');
+      if (signersTbody) {
+        signersTbody.replaceChildren(
+          ...shownSigners.map((s) => {
+            const tr = htmlEl('tr');
+            const tdHost = htmlEl('td', 'act-mono cell-lead');
+            tdHost.append(htmlEl('strong', undefined, s.host));
+            tr.append(tdHost, buildIsoCell(s.lastIso), htmlEl('td', 'c-num act-mono', String(s.count)));
+            return tr;
+          })
+        );
+      }
+      syncExpandButton('act-signers-more-wrap', 'act-signers-more-btn', v.signers.length, state.expandedLists.signers);
+
+      const shownFailed = state.expandedLists.failed ? v.failedSigners.rows : v.failedSigners.rows.slice(0, PREVIEW_LIMIT);
+      const failTotalEl = document.getElementById('act-fail-total');
+      if (failTotalEl) failTotalEl.textContent = `${v.failedSigners.total} in ${state.win}`;
+      const failedWrap = document.getElementById('act-failed-table-wrap');
+      const failedEmpty = document.getElementById('act-failed-empty');
+      if (failedWrap) failedWrap.hidden = v.failedSigners.rows.length === 0;
+      if (failedEmpty) failedEmpty.hidden = v.failedSigners.rows.length > 0;
+      const failedTbody = document.getElementById('act-failed-tbody');
+      if (failedTbody) {
+        failedTbody.replaceChildren(
+          ...shownFailed.map((f) => {
+            const tr = htmlEl('tr');
+            const tdHost = htmlEl('td', 'act-mono cell-lead');
+            tdHost.append(htmlEl('strong', undefined, f.host), htmlEl('div', 'act-row-sub act-mono', f.form));
+            tr.append(
+              tdHost,
+              buildIsoCell(f.lastIso),
+              htmlEl('td', 'c-num act-mono act-fail-count', String(f.count))
+            );
+            return tr;
+          })
+        );
+      }
+      syncExpandButton('act-failed-more-wrap', 'act-failed-more-btn', v.failedSigners.rows.length, state.expandedLists.failed);
+
+      const mcpMethods = document.getElementById('act-mcp-methods');
+      if (mcpMethods) {
+        mcpMethods.replaceChildren(
+          ...v.mcp.methods.map((m) => {
+            const row = htmlEl('div', 'act-proto-row');
+            const val = htmlEl('span', 'act-proto-val');
+            val.append(htmlEl('strong', undefined, String(m.count)));
+            row.append(htmlEl('span', undefined, m.method), val);
+            return row;
+          })
+        );
+      }
+
+      const shownMcpClients = state.expandedLists.mcpClients ? v.mcp.clients : v.mcp.clients.slice(0, PREVIEW_LIMIT);
+      const mcpClients = document.getElementById('act-mcp-clients');
+      if (mcpClients) {
+        if (v.mcp.clients.length === 0) {
+          mcpClients.replaceChildren(htmlEl('p', 'empty-state', 'No MCP client identified in this window.'));
+        } else {
+          mcpClients.replaceChildren(
+            ...shownMcpClients.map((c) => {
+              const row = htmlEl('div', 'act-proto-row');
+              const left = htmlEl('span');
+              left.append(c.name, ' ', htmlEl('span', 'act-row-sub', `(${c.protocolVersion})`));
+              const val = htmlEl('span', 'act-proto-val');
+              val.append(htmlEl('strong', undefined, String(c.count)));
+              row.append(left, val);
+              return row;
+            })
+          );
+        }
+      }
+      syncExpandButton('act-mcp-clients-more-wrap', 'act-mcp-clients-more-btn', v.mcp.clients.length, state.expandedLists.mcpClients);
+
+      const a2aMethods = document.getElementById('act-a2a-methods');
+      if (a2aMethods) {
+        if (v.a2a.methods.length === 0) {
+          a2aMethods.replaceChildren(htmlEl('p', 'empty-state', 'No A2A calls in this window.'));
+        } else {
+          a2aMethods.replaceChildren(
+            ...v.a2a.methods.map((m) => {
+              const row = htmlEl('div', 'act-proto-row');
+              const val = htmlEl('span', 'act-proto-val');
+              val.append(htmlEl('strong', undefined, String(m.count)));
+              row.append(htmlEl('span', undefined, m.value), val);
+              return row;
+            })
+          );
+        }
+      }
+
+      const a2aSkills = document.getElementById('act-a2a-skills');
+      if (a2aSkills) {
+        a2aSkills.replaceChildren(
+          ...v.a2a.skills.map((sk) => {
+            const row = htmlEl('div', 'act-proto-row');
+            const val = htmlEl('span', 'act-proto-val');
+            val.append(htmlEl('strong', undefined, String(sk.count)));
+            row.append(htmlEl('span', undefined, sk.value), val);
+            return row;
+          })
+        );
+      }
+
+      const tiersEl = document.getElementById('act-a2a-tiers');
+      if (tiersEl) {
+        const makeTier = (num: number, lbl: string) => {
+          const cell = htmlEl('div', 'act-tier-cell');
+          cell.append(htmlEl('div', 'act-tier-num', String(num)), htmlEl('div', 'act-tier-lbl', lbl));
+          return cell;
+        };
+        tiersEl.replaceChildren(
+          makeTier(v.a2a.tiers.fast, 'fast audit'),
+          makeTier(v.a2a.tiers.deep, 'deep audit')
+        );
+      }
+    }
+
+    function updateDisclosures() {
+      const q = state.logQuery.trim().toLowerCase();
+      const filtered = currentRecentHours()
+        .map((b) => {
+          const rows = q ? b.rows.filter((r) => r.client.toLowerCase().includes(q) || r.path.toLowerCase().includes(q)) : b.rows;
+          const total = rows.reduce((s, r) => s + (r.event === 'failed-sig' ? 0 : r.count), 0);
+          const failedTotal = rows.reduce((s, r) => s + (r.event === 'failed-sig' ? r.count : 0), 0);
+          return { ...b, rows, total, failedTotal };
+        })
+        .filter((b) => b.rows.length > 0);
+      const selected = filtered.find((b) => b.iso === state.selectedHourIso) ?? filtered[0] ?? null;
+      const hoursSum = root!.querySelector('#act-disc-hours .disclosure-summary');
+      if (hoursSum) hoursSum.textContent = `Recent hours (${filtered.length} UTC buckets)`;
+
+      const listEl = document.getElementById('act-hour-list');
+      if (listEl) {
+        if (filtered.length === 0) {
+          listEl.replaceChildren(htmlEl('p', 'empty-state act-pad-empty', 'No matching UTC hour buckets.'));
+        } else {
+          listEl.replaceChildren(
+            ...filtered.map((b) => {
+              const btn = htmlEl('button', 'act-bucket-btn');
+              btn.type = 'button';
+              btn.dataset.hour = b.iso;
+              btn.setAttribute('aria-pressed', selected?.iso === b.iso ? 'true' : 'false');
+              const top = htmlEl('span', 'act-bucket-top');
+              top.append(htmlEl('strong', 'act-bucket-iso', b.iso), htmlEl('strong', 'act-bucket-total', String(b.total)));
+              const sub = htmlEl('span', 'act-bucket-sub', uniqueClientSummary(b.rows));
+              btn.append(top, sub);
+              return btn;
+            })
+          );
+        }
+      }
+
+      const detailEl = document.getElementById('act-hour-detail');
+      if (detailEl) {
+        if (!selected) {
+          detailEl.replaceChildren(htmlEl('p', 'empty-state', 'Select an hour bucket to inspect its rows.'));
+        } else {
+          const head = htmlEl('div', 'act-log-head');
+          head.append(htmlEl('strong', 'act-mono', selected.iso), htmlEl('span', 'act-log-head-meta', hourDetailTotal(selected.total, selected.failedTotal)));
+          const items = selected.rows.map((r) => {
+            const row = htmlEl('div', 'act-row-item');
+            const top = htmlEl('div', 'act-row-split');
+            const left = htmlEl('span');
+            left.append(htmlEl('strong', undefined, r.client), ' ', htmlEl('span', 'act-row-sub act-mono', `(${r.ver})`));
+            top.append(left, htmlEl('strong', 'act-mono', String(r.count)));
+            row.append(top, htmlEl('div', 'act-row-sub act-mono act-wrap-path', `${r.event}: ${r.path}`));
+            return row;
+          });
+          detailEl.replaceChildren(head, ...items);
+        }
+      }
+    }
+
+    function renderAll() {
+      const v = current();
+      updateControls();
+      updateHeadline(v);
+      updateChart(v);
+      updateSurfaces(v);
+      updateFlow(v);
+      updateSignersAndProtocols(v);
+      updateDisclosures();
+    }
+
+    root.addEventListener('click', (event) => {
+      const target = event.target as Element | null;
+      if (!target) return;
+
+      const winBtn = target.closest<HTMLButtonElement>('[data-win]');
+      if (winBtn && winBtn.dataset.win) {
+        state.win = winBtn.dataset.win as WindowKey;
+        state.selectedBarIdx = null;
+        state.flowFocus = null;
+        state.expandedLists = { clients: false, signers: false, failed: false, mcpClients: false };
+        renderAll();
+        announce(`Showing ${state.win} activity: ${current().headline.requests} requests.`);
+        return;
+      }
+
+      if (target.closest('#act-btn-steward')) {
+        state.includeSteward = !state.includeSteward;
+        state.flowFocus = null;
+        renderAll();
+        announce(state.includeSteward ? 'Self-audits included.' : 'Self-audits hidden.');
+        return;
+      }
+
+      const expandBtn = target.closest<HTMLButtonElement>('[data-expand-list]');
+      if (expandBtn && expandBtn.dataset.expandList) {
+        const key = expandBtn.dataset.expandList as ExpandListKey;
+        const expanded = !state.expandedLists[key];
+        state.expandedLists[key] = expanded;
+        const v = current();
+        updateSignersAndProtocols(v);
+        const panelMap: Record<ExpandListKey, { panelId: string; total: number; noun: string }> = {
+          clients: { panelId: 'act-top-clients-panel', total: v.clients.length, noun: 'clients' },
+          signers: { panelId: 'act-signers-panel', total: v.signers.length, noun: 'other verified signers' },
+          failed: { panelId: 'act-failed-panel', total: v.failedSigners.rows.length, noun: 'failed headers' },
+          mcpClients: { panelId: 'act-mcp-panel', total: v.mcp.clients.length, noun: 'identified MCP clients' },
+        };
+        const meta = panelMap[key];
+        if (!expanded) {
+          const panel = document.getElementById(meta.panelId);
+          if (expandBtn.getBoundingClientRect().top < 110 && panel) {
+            panel.scrollIntoView({ block: 'start' });
+          }
+        }
+        announce(
+          expanded
+            ? `Showing all ${meta.total} ${meta.noun}.`
+            : `Showing top ${Math.min(PREVIEW_LIMIT, meta.total)} ${meta.noun}.`
+        );
+        return;
+      }
+
+      const seriesBtn = target.closest<HTMLButtonElement>('[data-series]');
+      if (seriesBtn && seriesBtn.dataset.series) {
+        const key = seriesBtn.dataset.series as SeriesKey;
+        if (state.hiddenSeries.has(key)) state.hiddenSeries.delete(key);
+        else if (state.hiddenSeries.size < ALL_SERIES.length - 1) state.hiddenSeries.add(key);
+        updateControls();
+        updateChart(current());
+        return;
+      }
+
+      const hitRect = target.closest<SVGElement>('[data-bidx]');
+      if (hitRect) {
+        const idx = Number(hitRect.dataset.bidx);
+        state.selectedBarIdx = state.selectedBarIdx === idx ? null : idx;
+        updateChart(current());
+        return;
+      }
+
+      const surfBtn = target.closest<HTMLButtonElement>('[data-surf]');
+      if (surfBtn && surfBtn.dataset.surf) {
+        const id = surfBtn.dataset.surf;
+        state.expandedSurface = state.expandedSurface === id ? null : id;
+        updateSurfaces(current());
+        document.querySelector<HTMLButtonElement>(`#act-surface-tbody [data-surf="${id}"]`)?.focus();
+        return;
+      }
+
+      if (target.closest('#act-flow-reset')) {
+        state.flowFocus = null;
+        updateFlow(current());
+        const flowTarget =
+          document.querySelector<SVGElement>('#act-flow-svg [data-fnode]') ??
+          document.querySelector<HTMLElement>('.act-flow-scroll');
+        flowTarget?.focus();
+        return;
+      }
+
+      const flink = target.closest<SVGElement>('[data-flink]');
+      if (flink && flink.dataset.flink) {
+        const id = flink.dataset.flink;
+        state.flowFocus = state.flowFocus?.type === 'link' && state.flowFocus.id === id ? null : { type: 'link', id };
+        updateFlow(current());
+        return;
+      }
+
+      const fnode = target.closest<SVGElement>('[data-fnode]');
+      if (fnode && fnode.dataset.fnode) {
+        const id = fnode.dataset.fnode;
+        state.flowFocus = state.flowFocus?.type === 'node' && state.flowFocus.id === id ? null : { type: 'node', id };
+        updateFlow(current());
+        return;
+      }
+
+      const hourBtn = target.closest<HTMLButtonElement>('[data-hour]');
+      if (hourBtn && hourBtn.dataset.hour) {
+        const iso = hourBtn.dataset.hour;
+        state.selectedHourIso = iso;
+        updateDisclosures();
+        document.querySelector<HTMLButtonElement>(`#act-hour-list [data-hour="${iso}"]`)?.focus();
+      }
+    });
+
+    const chartSvg = document.getElementById('act-chart-svg');
+    if (chartSvg) {
+      chartSvg.addEventListener('mousemove', (event) => {
+        const hit = (event.target as Element | null)?.closest<SVGElement>('[data-bidx]');
+        if (!hit) return;
+        const idx = Number(hit.dataset.bidx);
+        const readout = document.getElementById('act-bar-readout');
+        if (readout) readout.textContent = formatBarReadout(current(), idx);
+      });
+      chartSvg.addEventListener('mouseleave', () => {
+        const readout = document.getElementById('act-bar-readout');
+        if (readout) readout.textContent = formatBarReadout(current());
+      });
+      chartSvg.addEventListener('focusin', (event) => {
+        const hit = (event.target as Element | null)?.closest<SVGElement>('[data-bidx]');
+        if (!hit) return;
+        const idx = Number(hit.dataset.bidx);
+        const readout = document.getElementById('act-bar-readout');
+        if (readout) readout.textContent = formatBarReadout(current(), idx);
+      });
+      chartSvg.addEventListener('focusout', (event) => {
+        const next = (event as FocusEvent).relatedTarget as Node | null;
+        if (next && chartSvg.contains(next)) return;
+        const readout = document.getElementById('act-bar-readout');
+        if (readout) readout.textContent = formatBarReadout(current());
+      });
+      chartSvg.addEventListener('keydown', (event) => {
+        const hit = (event.target as Element | null)?.closest<SVGElement>('[data-bidx]');
+        if (!hit) return;
+        const count = current().buckets.length;
+        if (count === 0) return;
+        const idx = Number(hit.dataset.bidx);
+        let nextIdx: number | null = null;
+        if (event.key === 'ArrowLeft') nextIdx = Math.max(0, idx - 1);
+        else if (event.key === 'ArrowRight') nextIdx = Math.min(count - 1, idx + 1);
+        else if (event.key === 'Home') nextIdx = 0;
+        else if (event.key === 'End') nextIdx = count - 1;
+        if (nextIdx !== null) {
+          event.preventDefault();
+          chartSvg.querySelectorAll<SVGElement>('[data-bidx]').forEach((el) => {
+            el.setAttribute('tabindex', Number(el.dataset.bidx) === nextIdx ? '0' : '-1');
+          });
+          chartSvg.querySelector<SVGElement>(`[data-bidx="${nextIdx}"]`)?.focus();
+          return;
+        }
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault();
+          state.selectedBarIdx = state.selectedBarIdx === idx ? null : idx;
+          updateChart(current());
+          chartSvg.querySelector<SVGElement>(`[data-bidx="${idx}"]`)?.focus();
+        }
+      });
+    }
+
+    const flowSvg = document.getElementById('act-flow-svg');
+    if (flowSvg) {
+      flowSvg.addEventListener('keydown', (event) => {
+        const node = (event.target as Element | null)?.closest<SVGElement>('[data-fnode]');
+        if (!node || !node.dataset.fnode) return;
+        if (event.key !== 'Enter' && event.key !== ' ') return;
+        event.preventDefault();
+        const id = node.dataset.fnode;
+        state.flowFocus = state.flowFocus?.type === 'node' && state.flowFocus.id === id ? null : { type: 'node', id };
+        updateFlow(current());
+        flowSvg.querySelector<SVGElement>(`[data-fnode="${id}"]`)?.focus();
+      });
+    }
+
+    const logQuery = document.getElementById('act-log-query') as HTMLInputElement | null;
+    if (logQuery) {
+      logQuery.addEventListener('input', () => {
+        state.logQuery = logQuery.value;
+        updateDisclosures();
+      });
     }
   }
 
-  @media (max-width: 720px) {
-    .band-counts,
-    .band-chart,
-    .band-hour,
-    .band-surfaces,
-    .band-bot-pages,
-    .band-tables,
-    .band-signers,
-    .band-how { padding-top: 56px; }
+  document.addEventListener('astro:page-load', initActivity);
+</script>
 
-    .chart { height: 140px; gap: 3px; }
-
-    .chart-count {
-      position: absolute;
-      width: 1px;
-      height: 1px;
-      padding: 0;
-      margin: -1px;
-      overflow: hidden;
-      clip-path: inset(50%);
-      white-space: nowrap;
-    }
-
-    .ticks { gap: 3px; }
-
-    .tick {
+<style is:global>
+  @layer components {
+    .act-controls {
+      margin-top: 24px;
+      padding: 14px 0;
+      border-top: 1px solid var(--rule-2);
+      border-bottom: 1px solid var(--rule-2);
       display: flex;
-      justify-content: center;
-      min-width: 0;
-      font-size: 14px;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
     }
 
-    .grid-table .c-num,
-    .surface-table .c-wide,
-    .bot-page-table .c-wide { width: 68px; }
+    .act-toggle-btn {
+      font-family: var(--font-mono-plex);
+      font-size: 15px;
+      padding: 7px 14px;
+      min-height: 40px;
+      white-space: nowrap;
+    }
 
-    .grid-table .c-when { width: 104px; }
+    .act-counts {
+      padding-top: 8px;
+    }
 
-    .grid-table .c-form { width: 112px; }
+    .act-band {
+      padding-top: 56px;
+    }
 
-    .hour-table tbody td.c-client { padding-left: 0; }
+    .act-band--data {
+      padding-top: 48px;
+    }
 
-    .hour-table .c-num { width: auto; }
+    .act-sec-meta {
+      margin-left: auto;
+      font-family: var(--font-mono-plex);
+      font-size: 15px;
+      color: var(--ink-6);
+    }
 
-    .grid-table .c-state { width: 100px; }
+    .act-series-desk {
+      margin-left: auto;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
 
-    .grid-table .c-version { width: 112px; }
+    .act-series-phone {
+      display: none;
+      margin-bottom: 12px;
+    }
 
-    .state-legend { font-size: 16px; }
+    .act-series-list {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
 
+    .act-chip-btn {
+      border: 1px solid var(--rule);
+      border-radius: var(--radius);
+      background: var(--surface);
+      color: var(--ink-2);
+      padding: 5px 11px;
+      min-height: 36px;
+      font-family: var(--font-mono-plex);
+      font-size: 15px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+    }
+
+    .act-chip-btn[aria-pressed='false'] {
+      background: var(--bg);
+      border-style: dashed;
+      border-color: var(--ink-6);
+      color: var(--ink-6);
+      text-decoration: line-through;
+    }
+
+    .act-chip-btn[aria-pressed='false'] .act-swatch {
+      background: transparent;
+      border: 1px solid var(--ink-6);
+    }
+
+    .act-chip-btn[hidden] {
+      display: none;
+    }
+
+    .act-chip--disc[aria-pressed='true'] { border-color: var(--ds-chart-1); }
+    .act-chip--md[aria-pressed='true'] { border-color: var(--ds-chart-2); }
+    .act-chip--rpc[aria-pressed='true'] { border-color: var(--ds-chart-3); }
+    .act-chip--html[aria-pressed='true'] { border-color: var(--ds-chart-4); }
+    .act-chip--fail[aria-pressed='true'] { border-color: var(--ds-chart-fail); }
+
+    .act-swatch {
+      width: 10px;
+      height: 10px;
+      display: inline-block;
+      flex: none;
+    }
+
+    .act-swatch--disc { background: var(--ds-chart-1); }
+    .act-swatch--md { background: var(--ds-chart-2); }
+    .act-swatch--rpc { background: var(--ds-chart-3); }
+    .act-swatch--html { background: var(--ds-chart-4); }
+    .act-swatch--fail { background: var(--ds-chart-fail); }
+    .act-swatch--pass { background: var(--status-pass); }
+    .act-swatch--claimed { background: var(--ink-6); }
+    .act-swatch--unk { background: var(--track); border: 1px solid var(--rule); }
+
+    .act-panel {
+      min-width: 0;
+      background: var(--surface);
+      border: 1px solid var(--rule);
+      border-radius: var(--radius);
+      padding: 20px 22px;
+    }
+
+    .act-panel--fail {
+      border-left: 3px solid var(--ds-chart-fail);
+    }
+
+    .act-panel--flush {
+      padding: 0;
+    }
+
+    .act-panel-head {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+
+    .act-h3 {
+      margin: 0 0 12px;
+      font-family: var(--font-display);
+      font-weight: 700;
+      font-size: 20px;
+      color: var(--ink);
+    }
+
+    .act-panel-head .act-h3 {
+      margin-bottom: 0;
+    }
+
+    .act-h3--fail {
+      color: var(--ds-chart-fail);
+    }
+
+    .act-chart-svg {
+      display: block;
+      width: 100%;
+      height: auto;
+      overflow: visible;
+    }
+
+    .act-chart-axis {
+      stroke: var(--rule-2);
+    }
+
+    .act-bar--disc { fill: var(--ds-chart-1); }
+    .act-bar--md { fill: var(--ds-chart-2); }
+    .act-bar--rpc { fill: var(--ds-chart-3); }
+    .act-bar--html { fill: var(--ds-chart-4); }
+    .act-bar--fail { fill: var(--ds-chart-fail); }
+    .act-bar.is-dimmed { opacity: .4; }
+    .act-bar-hit {
+      fill: transparent;
+      cursor: pointer;
+    }
+
+    .act-bar-hit:focus-visible,
+    .act-flow-node-bg:focus-visible {
+      outline: 2px solid var(--ink);
+      outline-offset: 2px;
+    }
+
+    .act-chart-tick {
+      font-family: var(--font-mono-plex);
+      font-size: 15px;
+      fill: var(--ink-6);
+    }
+
+    .act-tick-phone {
+      display: none;
+      font-size: 32px;
+    }
+
+    .act-readout-row {
+      margin-top: 12px;
+      padding-top: 12px;
+      border-top: 1px solid var(--rule-2);
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .act-readout,
+    .act-meta {
+      font-family: var(--font-mono-plex);
+      font-size: 15px;
+      color: var(--ink-5);
+    }
+
+    .act-table-disc {
+      margin-top: 12px;
+    }
+
+    .act-mono {
+      font-family: var(--font-mono-plex);
+    }
+
+    .act-panel .data-table .c-num,
+    .act-chart-table .c-num,
+    .act-flow-table .c-num {
+      text-align: right;
+      white-space: nowrap;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .act-panel .data-table.act-compact-table th {
+      font-size: 15px;
+      padding: 0 0 8px;
+    }
+
+    .act-panel .data-table.act-compact-table td {
+      font-size: 15px;
+      padding: 9px 0;
+    }
+
+    .act-panel .data-table.act-compact-table th + th,
+    .act-panel .data-table.act-compact-table td + td {
+      padding-left: 14px;
+    }
+
+    .act-panel .data-table td.act-ver--verified {
+      color: var(--status-pass);
+    }
+
+    .act-panel .data-table td.act-fail-count {
+      color: var(--ds-chart-fail);
+      font-weight: 700;
+    }
+
+    .act-expandable-panel {
+      scroll-margin-top: 110px;
+    }
+
+    .act-panel .data-table.act-clients-table {
+      table-layout: fixed;
+    }
+
+    .act-panel .data-table.act-clients-table th:nth-child(2) {
+      width: 240px;
+    }
+
+    .act-panel .data-table.act-clients-table th:nth-child(3) {
+      width: 110px;
+    }
+
+    .act-panel .data-table.act-clients-table th:nth-child(4) {
+      width: 90px;
+    }
+
+    .act-clients-table td:first-child,
+    .act-clients-table td:nth-child(2) {
+      overflow-wrap: anywhere;
+    }
+
+    .act-help {
+      margin: 0 0 12px;
+      font-size: 15px;
+      color: var(--ink-6);
+      line-height: 1.45;
+    }
+
+    .act-iso-cell {
+      white-space: nowrap;
+    }
+
+    .act-iso-date,
+    .act-iso-time {
+      white-space: nowrap;
+    }
+
+    .act-signers-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 28px;
+      align-items: start;
+      margin-top: 24px;
+    }
+
+    .act-surf-btn {
+      border: 0;
+      padding: 0;
+      background: transparent;
+      color: var(--ink);
+      font-family: var(--font-mono-plex);
+      font-size: 16px;
+      text-align: left;
+      cursor: pointer;
+      overflow-wrap: break-word;
+    }
+
+    @media (hover: hover) {
+      .act-surf-btn:hover {
+        color: var(--agents);
+        text-decoration: underline;
+        text-underline-offset: 3px;
+      }
+    }
+
+    .act-delta {
+      font-size: 15px;
+    }
+
+    .act-delta--up { color: var(--status-pass); }
+    .act-delta--down { color: var(--ink-6); }
+
+    .act-spark {
+      display: block;
+    }
+
+    .act-spark-line {
+      fill: none;
+      stroke-width: 1.75;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+
+    .act-spark--up { stroke: var(--status-pass); }
+    .act-spark--down { stroke: var(--ink-6); }
+
+    .act-col-trust {
+      width: 120px;
+    }
+
+    .act-trust-svg {
+      display: block;
+      width: 100%;
+      height: 8px;
+    }
+
+    .act-trust-track { fill: var(--track); }
+    .act-trust-ver { fill: var(--status-pass); }
+    .act-trust-clm { fill: var(--ink-6); }
+
+    .act-detail-label {
+      color: var(--ink-6);
+    }
+
+    .act-detail-paths {
+      list-style: none;
+      margin: 0;
+      padding: 0 0 0 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+
+    .act-legend {
+      margin-top: 14px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px 18px;
+      font-family: var(--font-mono-plex);
+      font-size: 15px;
+      color: var(--ink-6);
+    }
+
+    .act-legend-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+    }
+
+    .act-flow-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 14px;
+    }
+
+    .act-flow-scroll {
+      overflow-x: auto;
+      padding: 6px;
+    }
+
+    .act-flow-svg {
+      display: block;
+      width: 100%;
+      min-width: 910px;
+      height: auto;
+      overflow: visible;
+      user-select: none;
+    }
+
+    .act-flow-head {
+      font-family: var(--font-mono-plex);
+      font-size: 15px;
+      fill: var(--ink-6);
+    }
+
+    .act-flow-link {
+      fill: none;
+      stroke-opacity: .28;
+      cursor: pointer;
+    }
+
+    .act-flow-link.is-active { stroke-opacity: .72; }
+    .act-flow-link.is-dimmed { stroke-opacity: .06; }
+
+    .act-stroke--c1 { stroke: var(--ds-chart-1); }
+    .act-stroke--c2 { stroke: var(--ds-chart-2); }
+    .act-stroke--c3 { stroke: var(--ds-chart-3); }
+    .act-stroke--c4 { stroke: var(--ds-chart-4); }
+    .act-stroke--pass { stroke: var(--status-pass); }
+    .act-stroke--fail { stroke: var(--ds-chart-fail); }
+
+    .act-fill--c1 { fill: var(--ds-chart-1); }
+    .act-fill--c2 { fill: var(--ds-chart-2); }
+    .act-fill--c3 { fill: var(--ds-chart-3); }
+    .act-fill--c4 { fill: var(--ds-chart-4); }
+    .act-fill--pass { fill: var(--status-pass); }
+    .act-fill--fail { fill: var(--ds-chart-fail); }
+
+    .act-flow-node {
+      cursor: pointer;
+    }
+
+    .act-flow-node-bg {
+      fill: var(--surface);
+      stroke: var(--rule);
+      stroke-width: 1;
+      cursor: pointer;
+      scroll-margin-inline: 8px;
+    }
+
+    .act-flow-accent {
+      pointer-events: none;
+    }
+
+    .act-flow-node.is-selected .act-flow-node-bg {
+      stroke: var(--ink);
+      stroke-width: 2;
+    }
+
+    .act-flow-label {
+      font-family: var(--font-display);
+      font-size: 15px;
+      font-weight: 700;
+      fill: var(--ink);
+      pointer-events: none;
+    }
+
+    .act-flow-vol {
+      font-family: var(--font-mono-plex);
+      font-size: 15px;
+      fill: var(--ink-6);
+      pointer-events: none;
+    }
+
+    .act-2col {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 28px;
+      align-items: start;
+    }
+
+    .act-row-item {
+      padding: 10px 0;
+      border-bottom: 1px solid var(--track);
+      font-size: 15px;
+    }
+
+    .act-row-item:last-child {
+      border-bottom: 0;
+    }
+
+    .act-row-split {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 4px 12px;
+    }
+
+    .act-row-sub {
+      color: var(--ink-6);
+      font-size: 15px;
+    }
+
+    .act-fail-count {
+      color: var(--ds-chart-fail);
+      font-weight: 700;
+    }
+
+    .act-wrap-path {
+      overflow-wrap: anywhere;
+      margin-top: 2px;
+    }
+
+    .act-proto-list {
+      font-family: var(--font-mono-plex);
+      font-size: 15px;
+    }
+
+    .act-proto-row {
+      display: flex;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 8px 0;
+      border-bottom: 1px solid var(--track);
+      color: var(--ink-2);
+    }
+
+    .act-proto-row:last-child {
+      border-bottom: 0;
+    }
+
+    .act-proto-val {
+      white-space: nowrap;
+      color: var(--ink);
+    }
+
+    .act-table-more {
+      margin-top: 14px;
+    }
+
+    .act-tier-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px;
+      font-family: var(--font-mono-plex);
+    }
+
+    .act-tier-num {
+      font-size: 22px;
+      font-weight: 700;
+      color: var(--ink);
+    }
+
+    .act-tier-lbl {
+      font-size: 15px;
+      color: var(--ink-6);
+    }
+
+    .act-proto-sub {
+      margin-top: 16px;
+      padding-top: 14px;
+      border-top: 1px solid var(--rule-2);
+    }
+
+    .act-h4 {
+      margin: 0 0 8px;
+      font-family: var(--font-mono-plex);
+      font-size: 15px;
+      font-weight: 600;
+      color: var(--ink-6);
+    }
+
+    .act-proto-foot {
+      margin-top: 14px;
+      padding-top: 12px;
+      border-top: 1px solid var(--rule-2);
+      font-size: 15px;
+      color: var(--ink-6);
+      overflow-wrap: anywhere;
+    }
+
+    .act-disclosure-row {
+      border-top: 1px solid var(--rule-2);
+      padding: 14px 0;
+    }
+
+    .act-disclosure-row--last {
+      border-bottom: 1px solid var(--rule-2);
+    }
+
+    .act-log-toolbar {
+      margin: 8px 0 14px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .act-input {
+      max-width: 300px;
+    }
+
+    .act-log-split {
+      display: grid;
+      grid-template-columns: minmax(0, .9fr) minmax(0, 1.35fr);
+      gap: 20px;
+      align-items: start;
+    }
+
+    .act-bucket-btn {
+      width: 100%;
+      text-align: left;
+      padding: 12px 14px;
+      border: 0;
+      border-bottom: 1px solid var(--track);
+      background: transparent;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .act-bucket-btn:first-child {
+      border-radius: calc(var(--radius) - 1px) calc(var(--radius) - 1px) 0 0;
+    }
+
+    .act-bucket-btn:last-child {
+      border-bottom: 0;
+      border-radius: 0 0 calc(var(--radius) - 1px) calc(var(--radius) - 1px);
+    }
+
+    .act-bucket-btn:focus-visible {
+      position: relative;
+      z-index: 1;
+    }
+
+    .act-bucket-btn[aria-pressed='true'] {
+      background: var(--tint-agents);
+      border-left: 3px solid var(--agents);
+      padding-left: 11px;
+    }
+
+    .act-bucket-top {
+      display: flex;
+      justify-content: space-between;
+      gap: 8px;
+      font-family: var(--font-mono-plex);
+      font-size: 15px;
+    }
+
+    .act-bucket-iso {
+      color: var(--ink);
+    }
+
+    .act-bucket-total {
+      color: var(--agents);
+    }
+
+    .act-bucket-sub {
+      font-family: var(--font-mono-plex);
+      font-size: 15px;
+      color: var(--ink-6);
+      overflow-wrap: anywhere;
+    }
+
+    .act-log-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      flex-wrap: wrap;
+      gap: 8px;
+      padding-bottom: 10px;
+      border-bottom: 1px solid var(--rule-2);
+      margin-bottom: 6px;
+    }
+
+    .act-log-head-meta {
+      font-family: var(--font-mono-plex);
+      font-size: 15px;
+      color: var(--ink-6);
+    }
+
+    .act-pad-empty {
+      padding: 16px;
+    }
+
+    .act-link {
+      color: var(--agents);
+      text-decoration: underline;
+      text-underline-offset: 3px;
+    }
+
+    @media (hover: hover) {
+      .act-link:hover {
+        color: var(--agents-hover);
+      }
+    }
+
+    .act-data-row {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .act-data-md {
+      font-size: 18px;
+      align-self: flex-start;
+    }
+
+    .act-empty-lead {
+      padding-top: 24px;
+      border-top: 1px solid var(--rule-2);
+    }
+
+    @media (max-width: 900px) {
+      .act-signers-grid {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 18px;
+      }
+    }
+
+    @media (max-width: 720px) {
+      .act-controls {
+        margin-top: 16px;
+        padding: 10px 0;
+        flex-wrap: wrap;
+      }
+
+      .act-toggle-btn {
+        padding: 6px 11px;
+        min-height: 44px;
+      }
+
+      .act-band {
+        padding-top: 38px;
+      }
+
+      .act-sec-meta {
+        margin-left: 0;
+      }
+
+      .act-series-desk {
+        display: none;
+      }
+
+      .act-series-phone {
+        display: block;
+      }
+
+      .act-tick-desk {
+        display: none;
+      }
+
+      .act-tick-phone {
+        display: block;
+      }
+
+      .act-panel {
+        padding: 16px;
+      }
+
+      .act-iso-cell {
+        white-space: normal;
+      }
+
+      .act-2col,
+      .act-log-split {
+        grid-template-columns: 1fr;
+        gap: 18px;
+      }
+
+      .act-hide-phone {
+        display: none;
+      }
+
+      .act-col-trust {
+        width: 72px;
+      }
+
+      .act-surface-table th,
+      .act-surface-table td {
+        padding-right: 6px;
+        font-size: 15px;
+      }
+
+      .act-surface-table th + th,
+      .act-surface-table td + td,
+      .act-panel .data-table.act-clients-table th + th,
+      .act-panel .data-table.act-clients-table td + td,
+      .act-panel .data-table.act-compact-table th + th,
+      .act-panel .data-table.act-compact-table td + td {
+        padding-left: 10px;
+      }
+
+      .act-panel .data-table.act-clients-table th,
+      .act-panel .data-table.act-clients-table td {
+        font-size: 15px;
+      }
+
+      .act-panel .data-table.act-clients-table th:nth-child(1) {
+        width: 32%;
+      }
+
+      .act-panel .data-table.act-clients-table th:nth-child(2) {
+        width: 40%;
+      }
+
+      .act-panel .data-table.act-clients-table th:nth-child(3) {
+        width: 28%;
+      }
+
+      .act-panel .data-table.act-compact-table {
+        table-layout: fixed;
+      }
+
+      .act-panel .data-table.act-compact-table th:nth-child(1) {
+        width: 43%;
+      }
+
+      .act-panel .data-table.act-compact-table th:nth-child(2) {
+        width: 36%;
+      }
+
+      .act-panel .data-table.act-compact-table th:nth-child(3) {
+        width: 21%;
+      }
+
+      .act-panel .data-table.act-compact-table td:first-child {
+        overflow-wrap: anywhere;
+      }
+
+      .act-surf-btn {
+        font-size: 15px;
+      }
+    }
+
+    @media (max-width: 360px) {
+      .act-controls {
+        flex-wrap: wrap;
+      }
+
+      .act-panel {
+        padding: 12px;
+      }
+
+      .act-col-trust {
+        display: none;
+      }
+
+      .act-surface-table th + th,
+      .act-surface-table td + td,
+      .act-panel .data-table.act-clients-table th + th,
+      .act-panel .data-table.act-clients-table td + td {
+        padding-left: 6px;
+      }
+
+      .act-panel .data-table.act-clients-table th:nth-child(1) {
+        width: 24%;
+      }
+
+      .act-panel .data-table.act-clients-table th:nth-child(2) {
+        width: 45%;
+      }
+
+      .act-panel .data-table.act-clients-table th:nth-child(3) {
+        width: 31%;
+      }
+    }
   }
-
-  @media (max-width: 500px) {
-    .surface-table th:last-child,
-    .surface-table td:last-child,
-    .bot-page-table th:last-child,
-    .bot-page-table td:last-child,
-    .client-table th:last-child,
-    .client-table td:last-child,
-    .markdown-table th:last-child,
-    .markdown-table td:last-child,
-    .signer-table th:last-child,
-    .signer-table td:last-child,
-    .signer-table th:nth-child(3),
-    .signer-table td:nth-child(3),
-    .unverified-table .c-when,
-    .unverified-table th:last-child,
-    .unverified-table td:last-child,
-    .mcp-client-table th:last-child,
-    .mcp-client-table td:last-child,
-    .mcp-method-table th:last-child,
-    .mcp-method-table td:last-child,
-    .a2a-method-table th:last-child,
-    .a2a-method-table td:last-child,
-    .a2a-skill-table th:last-child,
-    .a2a-skill-table td:last-child { display: none; }
-  }
-
-  .bar--h0 { height: 0; }
-  .bar--h4 { height: 4%; }
-  .bar--h5 { height: 5%; }
-  .bar--h6 { height: 6%; }
-  .bar--h7 { height: 7%; }
-  .bar--h8 { height: 8%; }
-  .bar--h9 { height: 9%; }
-  .bar--h10 { height: 10%; }
-  .bar--h11 { height: 11%; }
-  .bar--h12 { height: 12%; }
-  .bar--h13 { height: 13%; }
-  .bar--h14 { height: 14%; }
-  .bar--h15 { height: 15%; }
-  .bar--h16 { height: 16%; }
-  .bar--h17 { height: 17%; }
-  .bar--h18 { height: 18%; }
-  .bar--h19 { height: 19%; }
-  .bar--h20 { height: 20%; }
-  .bar--h21 { height: 21%; }
-  .bar--h22 { height: 22%; }
-  .bar--h23 { height: 23%; }
-  .bar--h24 { height: 24%; }
-  .bar--h25 { height: 25%; }
-  .bar--h26 { height: 26%; }
-  .bar--h27 { height: 27%; }
-  .bar--h28 { height: 28%; }
-  .bar--h29 { height: 29%; }
-  .bar--h30 { height: 30%; }
-  .bar--h31 { height: 31%; }
-  .bar--h32 { height: 32%; }
-  .bar--h33 { height: 33%; }
-  .bar--h34 { height: 34%; }
-  .bar--h35 { height: 35%; }
-  .bar--h36 { height: 36%; }
-  .bar--h37 { height: 37%; }
-  .bar--h38 { height: 38%; }
-  .bar--h39 { height: 39%; }
-  .bar--h40 { height: 40%; }
-  .bar--h41 { height: 41%; }
-  .bar--h42 { height: 42%; }
-  .bar--h43 { height: 43%; }
-  .bar--h44 { height: 44%; }
-  .bar--h45 { height: 45%; }
-  .bar--h46 { height: 46%; }
-  .bar--h47 { height: 47%; }
-  .bar--h48 { height: 48%; }
-  .bar--h49 { height: 49%; }
-  .bar--h50 { height: 50%; }
-  .bar--h51 { height: 51%; }
-  .bar--h52 { height: 52%; }
-  .bar--h53 { height: 53%; }
-  .bar--h54 { height: 54%; }
-  .bar--h55 { height: 55%; }
-  .bar--h56 { height: 56%; }
-  .bar--h57 { height: 57%; }
-  .bar--h58 { height: 58%; }
-  .bar--h59 { height: 59%; }
-  .bar--h60 { height: 60%; }
-  .bar--h61 { height: 61%; }
-  .bar--h62 { height: 62%; }
-  .bar--h63 { height: 63%; }
-  .bar--h64 { height: 64%; }
-  .bar--h65 { height: 65%; }
-  .bar--h66 { height: 66%; }
-  .bar--h67 { height: 67%; }
-  .bar--h68 { height: 68%; }
-  .bar--h69 { height: 69%; }
-  .bar--h70 { height: 70%; }
-  .bar--h71 { height: 71%; }
-  .bar--h72 { height: 72%; }
-  .bar--h73 { height: 73%; }
-  .bar--h74 { height: 74%; }
-  .bar--h75 { height: 75%; }
-  .bar--h76 { height: 76%; }
-  .bar--h77 { height: 77%; }
-  .bar--h78 { height: 78%; }
-  .bar--h79 { height: 79%; }
-  .bar--h80 { height: 80%; }
-  .bar--h81 { height: 81%; }
-  .bar--h82 { height: 82%; }
 </style>

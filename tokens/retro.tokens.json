@@ -151,6 +151,30 @@
         "$value": "#ff6b5e",
         "$description": "LCD error text (7.1:1 on ground).",
         "$extensions": { "com.mattpyle": { "cssVar": "--retro-lcd-danger" } }
+      },
+      "chart-1": {
+        "$type": "color",
+        "$value": "#7a1f5c",
+        "$description": "Retro chart series 1 (Discovery).",
+        "$extensions": { "com.mattpyle": { "cssVar": "--retro-chart-1" } }
+      },
+      "chart-2": {
+        "$type": "color",
+        "$value": "#176573",
+        "$description": "Retro chart series 2 (Markdown).",
+        "$extensions": { "com.mattpyle": { "cssVar": "--retro-chart-2" } }
+      },
+      "chart-3": {
+        "$type": "color",
+        "$value": "#9c6311",
+        "$description": "Retro chart series 3 (MCP & A2A).",
+        "$extensions": { "com.mattpyle": { "cssVar": "--retro-chart-3" } }
+      },
+      "chart-4": {
+        "$type": "color",
+        "$value": "#5a5863",
+        "$description": "Retro chart series 4 (Bot HTML).",
+        "$extensions": { "com.mattpyle": { "cssVar": "--retro-chart-4" } }
       }
     },
     "font": {
@@ -211,6 +235,13 @@
       "heading": { "$type": "fontFamily", "$value": "{retro.font.display}" },
       "body": { "$type": "fontFamily", "$value": "{retro.font.body}" },
       "mono": { "$type": "fontFamily", "$value": "{retro.font.mono}" }
+    },
+    "chart": {
+      "1": { "$type": "color", "$value": "{retro.color.chart-1}" },
+      "2": { "$type": "color", "$value": "{retro.color.chart-2}" },
+      "3": { "$type": "color", "$value": "{retro.color.chart-3}" },
+      "4": { "$type": "color", "$value": "{retro.color.chart-4}" },
+      "fail": { "$type": "color", "$value": "{retro.color.maroon}" }
     }
   }
 }

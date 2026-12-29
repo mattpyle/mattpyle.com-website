@@ -110,6 +110,33 @@
         "$value": "{font.family.mono}",
         "$description": "UI metadata, dates, navigation, and code font stack."
       }
+    },
+    "chart": {
+      "1": {
+        "$type": "color",
+        "$value": "{color.chart.1}",
+        "$description": "Categorical chart series 1 (Discovery)."
+      },
+      "2": {
+        "$type": "color",
+        "$value": "{color.chart.2}",
+        "$description": "Categorical chart series 2 (Markdown)."
+      },
+      "3": {
+        "$type": "color",
+        "$value": "{color.chart.3}",
+        "$description": "Categorical chart series 3 (MCP & A2A)."
+      },
+      "4": {
+        "$type": "color",
+        "$value": "{color.chart.4}",
+        "$description": "Categorical chart series 4 (Bot HTML)."
+      },
+      "fail": {
+        "$type": "color",
+        "$value": "{color.status.fail}",
+        "$description": "Chart failure series (Failed Signature-Agent headers)."
+      }
     }
   }
 }

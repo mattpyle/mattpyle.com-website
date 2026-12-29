@@ -1,0 +1,78 @@
+---
+interface Option {
+  value: string;
+  label: string;
+}
+
+interface Props {
+  options: Option[];
+  activeValue: string;
+  label: string;
+  dataAttr?: string;
+  class?: string;
+}
+
+const { options, activeValue, label, dataAttr = 'seg-value', class: className } = Astro.props;
+---
+
+<div class:list={['seg-control', className]} role="group" aria-label={label}>
+  {options.map((opt) => (
+    <button
+      type="button"
+      class="seg-control-btn"
+      {...{ [`data-${dataAttr}`]: opt.value }}
+      aria-pressed={opt.value === activeValue ? 'true' : 'false'}
+    >
+      {opt.label}
+    </button>
+  ))}
+</div>
+
+<style>
+  @layer components {
+    .seg-control {
+      display: inline-flex;
+      border: 1px solid var(--control-border);
+      border-radius: var(--radius);
+      background: var(--surface);
+    }
+
+    .seg-control-btn {
+      border: 0;
+      border-right: 1px solid var(--rule);
+      background: transparent;
+      color: var(--ink-2);
+      padding: 7px 14px;
+      min-height: 40px;
+      font-family: var(--font-mono-plex);
+      font-size: 15px;
+      cursor: pointer;
+    }
+
+    .seg-control-btn:first-child {
+      border-radius: calc(var(--radius) - 1px) 0 0 calc(var(--radius) - 1px);
+    }
+
+    .seg-control-btn:last-child {
+      border-right: 0;
+      border-radius: 0 calc(var(--radius) - 1px) calc(var(--radius) - 1px) 0;
+    }
+
+    .seg-control-btn:focus-visible {
+      position: relative;
+      z-index: 1;
+    }
+
+    .seg-control-btn[aria-pressed='true'] {
+      background: var(--agents);
+      color: var(--paper);
+    }
+
+    @media (max-width: 720px) {
+      .seg-control-btn {
+        padding: 6px 10px;
+        min-height: 44px;
+      }
+    }
+  }
+</style>

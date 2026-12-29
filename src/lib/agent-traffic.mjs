@@ -143,7 +143,7 @@ export function flattenUnverifiedHashes(unverifiedHashes) {
 
 /**
  * @param {Array<{ day: string, fields: Record<string, string | number> }>} mcpHashes
- * @returns {Array<{ hour: number, kind: 'method', method: string, count: number } | { hour: number, kind: 'client', name: string, protocolVersion: string, count: number }>}
+ * @returns {Array<{ hour: number, kind: 'method', method: string, count: number, self?: true } | { hour: number, kind: 'client', name: string, protocolVersion: string, count: number, self?: true }>}
  */
 export function flattenMcpHashes(mcpHashes) {
   const rows = [];
@@ -155,8 +155,9 @@ export function flattenMcpHashes(mcpHashes) {
       if (hour === null) continue;
       const count = Number(rawCount);
       if (!Number.isFinite(count) || count <= 0) continue;
-      if (parsed.kind === 'method') rows.push({ hour, kind: 'method', method: parsed.method, count });
-      else rows.push({ hour, kind: 'client', name: parsed.name, protocolVersion: parsed.protocolVersion, count });
+      const selfFlag = parsed.self ? { self: /** @type {true} */ (true) } : {};
+      if (parsed.kind === 'method') rows.push({ hour, kind: 'method', method: parsed.method, count, ...selfFlag });
+      else rows.push({ hour, kind: 'client', name: parsed.name, protocolVersion: parsed.protocolVersion, count, ...selfFlag });
     }
   }
   return rows;
@@ -164,7 +165,7 @@ export function flattenMcpHashes(mcpHashes) {
 
 /**
  * @param {Array<{ day: string, fields: Record<string, string | number> }>} a2aHashes
- * @returns {Array<{ hour: number, kind: 'method' | 'skill' | 'tier', value: string, count: number }>}
+ * @returns {Array<{ hour: number, kind: 'method' | 'skill' | 'tier', value: string, count: number, self?: true }>}
  */
 export function flattenA2aHashes(a2aHashes) {
   const rows = [];
@@ -176,7 +177,8 @@ export function flattenA2aHashes(a2aHashes) {
       if (hour === null) continue;
       const count = Number(rawCount);
       if (!Number.isFinite(count) || count <= 0) continue;
-      rows.push({ hour, kind: parsed.kind, value: parsed.value, count });
+      const selfFlag = parsed.self ? { self: /** @type {true} */ (true) } : {};
+      rows.push({ hour, kind: parsed.kind, value: parsed.value, count, ...selfFlag });
     }
   }
   return rows;
@@ -387,13 +389,17 @@ export function summarizeA2a(rows, now = new Date()) {
 }
 
 
+export const HOURLY_RETENTION_HOURS = WINDOW_HOURS.month * 2;
+
 export const ROLLUP_MARGIN_HOURS = 48;
 
-export const HOURLY_LOOKBACK_DAYS = (WINDOW_HOURS.month + ROLLUP_MARGIN_HOURS) / 24;
+export const HOURLY_LOOKBACK_DAYS = (HOURLY_RETENTION_HOURS + ROLLUP_MARGIN_HOURS) / 24;
+
+export const SUB_HASH_LOOKBACK_DAYS = (WINDOW_HOURS.month + ROLLUP_MARGIN_HOURS) / 24;
 
 /** @param {Date} now */
 export function rollupCutoffHour(now) {
-  return windowStart(epochHour(now), WINDOW_HOURS.month) - ROLLUP_MARGIN_HOURS;
+  return windowStart(epochHour(now), HOURLY_RETENTION_HOURS) - ROLLUP_MARGIN_HOURS;
 }
 
 /**
@@ -564,16 +570,21 @@ export async function readAgentTraffic({ env = process.env, fetchImpl = fetch, n
       )
     );
     const anyEligible = orderedDays.some(({ day }) => eligible.has(day));
-    const signerDays = orderedDays.filter(({ version }) => version === KEY_VERSION).map(({ day }) => day);
-    const firstUnverifiedDay = hourStart(windowStart(epochHour(now), WINDOW_HOURS.week)).toISOString().slice(0, 10);
-    const unverifiedDays = signerDays.filter((day) => day >= firstUnverifiedDay);
+    const subCutoff = windowStart(epochHour(now), WINDOW_HOURS.month) - ROLLUP_MARGIN_HOURS;
+    const recentV2Days = orderedDays
+      .filter(({ version, day }) => {
+        if (version !== KEY_VERSION) return false;
+        const lastHour = bucketHour(day, '23');
+        return lastHour !== null && lastHour >= subCutoff;
+      })
+      .map(({ day }) => day);
     const commands = [
       ...orderedDays.map(({ day, version }) => ['HGETALL', dayKeyFor(day, version)]),
       ...orderedMonths.map(({ month, version }) => ['HGETALL', monthKeyFor(month, version)]),
-      ...signerDays.map((day) => ['HGETALL', signersKeyFor(day)]),
-      ...signerDays.map((day) => ['HGETALL', mcpKeyFor(day)]),
-      ...signerDays.map((day) => ['HGETALL', a2aKeyFor(day)]),
-      ...unverifiedDays.map((day) => ['HGETALL', unverifiedKeyFor(day)]),
+      ...recentV2Days.map((day) => ['HGETALL', signersKeyFor(day)]),
+      ...recentV2Days.map((day) => ['HGETALL', mcpKeyFor(day)]),
+      ...recentV2Days.map((day) => ['HGETALL', a2aKeyFor(day)]),
+      ...recentV2Days.map((day) => ['HGETALL', unverifiedKeyFor(day)]),
     ];
     if (anyEligible) commands.push(rollupLockCommand(now.toISOString()));
 
@@ -589,24 +600,24 @@ export async function readAgentTraffic({ env = process.env, fetchImpl = fetch, n
       version,
       fields: toFieldMap(results[orderedDays.length + index]),
     }));
-    const signerHashes = signerDays.map((day, index) => ({
+    const signerHashes = recentV2Days.map((day, index) => ({
       day,
       fields: toFieldMap(results[orderedDays.length + orderedMonths.length + index]),
     }));
 
-    const mcpHashes = signerDays.map((day, index) => ({
+    const mcpHashes = recentV2Days.map((day, index) => ({
       day,
-      fields: toFieldMap(results[orderedDays.length + orderedMonths.length + signerDays.length + index]),
+      fields: toFieldMap(results[orderedDays.length + orderedMonths.length + recentV2Days.length + index]),
     }));
 
-    const a2aHashes = signerDays.map((day, index) => ({
+    const a2aHashes = recentV2Days.map((day, index) => ({
       day,
-      fields: toFieldMap(results[orderedDays.length + orderedMonths.length + signerDays.length * 2 + index]),
+      fields: toFieldMap(results[orderedDays.length + orderedMonths.length + recentV2Days.length * 2 + index]),
     }));
 
-    const unverifiedHashes = unverifiedDays.map((day, index) => ({
+    const unverifiedHashes = recentV2Days.map((day, index) => ({
       day,
-      fields: toFieldMap(results[orderedDays.length + orderedMonths.length + signerDays.length * 3 + index]),
+      fields: toFieldMap(results[orderedDays.length + orderedMonths.length + recentV2Days.length * 3 + index]),
     }));
 
     if (anyEligible && results[commands.length - 1] !== null) {
@@ -655,6 +666,10 @@ function fixtureDayHashes(now) {
     [6, 'page|google-agent|/writing/accessibility-and-ai|signed', 1],
     [12, 'page|perplexitybot|/about|claimed', 2],
     [80, 'page|claudebot|/writing/accessibility-and-ai|claimed', 4],
+    [4, 'surface|steward-audit|/llms.txt|signed', 6],
+    [4, 'surface|steward-audit|/mcp|signed', 2],
+    [4, 'surface|steward-audit|/a2a|signed', 2],
+    [40, 'surface|steward-audit|/robots.txt|signed', 4],
   ];
 
   /** @type {Map<string, Record<string, string>>} */
@@ -740,6 +755,7 @@ function fixtureMcpHashes(now) {
     [30, 'client|probe.example|2025-03-26', 2],
     [400, 'client|example-client|2025-06-18', 5],
     [500, 'client|unnamed|unstated', 1],
+    [4, 'method|tools/call|self', 2],
   ];
 
   /** @type {Map<string, Record<string, string>>} */
@@ -774,6 +790,9 @@ function fixtureA2aHashes(now) {
     [2, 'tier|fast', 1],
     [30, 'tier|deep', 1],
     [1, 'tier|none', 3],
+    [4, 'method|SendMessage|self', 2],
+    [4, 'skill|audit-a-site|self', 1],
+    [4, 'tier|fast|self', 1],
   ];
 
   /** @type {Map<string, Record<string, string>>} */

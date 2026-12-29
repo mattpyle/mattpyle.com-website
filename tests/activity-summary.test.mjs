@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import postcss from 'postcss';
 import {
   BAR_CEILING_PERCENT,
   CHART_HOURS,
@@ -13,6 +12,7 @@ import {
   lastHourRows,
   verificationLabel,
 } from '../src/lib/activity-summary.mjs';
+import { buildActivityView } from '../src/lib/activity-view.mjs';
 import { epochHour } from '../src/lib/agent-traffic.mjs';
 import { OTHER_SIGNER_HOST } from '../src/lib/agent-hits.mjs';
 
@@ -196,24 +196,186 @@ test('the Signers table is built from its own row list and is empty without one'
   assert.ok(SIGNER_HOST_NOTES[OTHER_SIGNER_HOST]);
 });
 
-test('the activity page has a bar rule for every percent the chart can return', () => {
-  const percents = new Set([0]);
-  for (let count = 1; count <= 200; count += 1) {
-    for (const bucket of hourlySeries([row(0, 'curl', '/a', 200), row(1, 'curl', '/b', count)], NOW)) {
-      percents.add(bucket.percent);
-    }
-  }
-  assert.ok(percents.size > 2);
+test('buildActivityView builds 24h, 7d, and 30d buckets and separates self-audits', () => {
+  const traffic = [
+    { ...row(1, 'curl', '/llms.txt', 4, 'surface'), verification: 'claimed' },
+    { ...row(2, 'steward-audit', '/llms.txt', 6, 'surface'), verification: 'signed' },
+    { ...row(3, 'gptbot', '/writing/accessibility-and-ai', 2, 'page'), verification: 'ip-verified' },
+    { ...row(4, 'curl', '/about', 1, 'markdown'), verification: 'signed' },
+    { ...row(5, 'curl', '/mcp', 3, 'surface'), verification: 'claimed' },
+    { ...row(200, 'curl', '/llms.txt', 5, 'surface'), verification: 'claimed' },
+    { ...row(500, 'gptbot', '/about', 4, 'page'), verification: 'ip-verified' },
+  ];
+  const mcp = [
+    { hour: NOW_HOUR - 2, kind: 'method', method: 'tools/call', count: 2 },
+    { hour: NOW_HOUR - 2, kind: 'method', method: 'tools/call', count: 1, self: /** @type {true} */ (true) },
+  ];
+  const a2a = [
+    { hour: NOW_HOUR - 2, kind: 'tier', value: 'fast', count: 2 },
+    { hour: NOW_HOUR - 2, kind: 'tier', value: 'fast', count: 1, self: /** @type {true} */ (true) },
+  ];
+  const signers = [{ hour: NOW_HOUR - 1, host: 'signer.example', count: 3 }];
+  const unverified = [{ hour: NOW_HOUR - 3, host: 'other-host', form: 'string', count: 2 }];
 
+  const view = buildActivityView(traffic, NOW, { signers, mcp, a2a, unverified });
+  assert.equal(view.counted, true);
+  assert.equal(view.windows['24h'].external.buckets.length, 24);
+  assert.equal(view.windows['7d'].external.buckets.length, 8);
+  assert.equal(view.windows['30d'].external.buckets.length, 31);
+  assert.equal(view.windows['7d'].external.buckets.at(-1).fullLabel, '2026-08-22 (00:00 to 06:00 UTC)');
+  const lateDay = new Date('2026-08-22T23:20:00.000Z');
+  const lateView = buildActivityView(traffic, lateDay, { signers, mcp, a2a, unverified });
+  assert.equal(lateView.windows['7d'].external.buckets.length, 7);
+  assert.equal(lateView.windows['7d'].external.buckets.at(-1).fullLabel, '2026-08-22');
+
+  const bucketSum7d = view.windows['7d'].external.buckets.reduce(
+    (sum, b) => sum + b.disc + b.md + b.rpc + b.html,
+    0,
+  );
+  assert.equal(bucketSum7d, view.windows['7d'].external.headline.requests);
+  assert.equal('recentHours' in view.windows['7d'].external, false);
+  assert.equal('recentHours' in view.windows['30d'].all, false);
+  assert.ok(Array.isArray(view.recentHours.external));
+  assert.ok(Array.isArray(view.recentHours.all));
+  const failHour = view.recentHours.external.find((h) => h.failedTotal > 0);
+  assert.ok(failHour);
+  assert.equal(failHour.failedTotal, 2);
+  assert.equal(failHour.total, 2);
+  const unvNode = view.windows['7d'].external.flow.nodes.find((n) => n.id === 'Unverified');
+  assert.equal(unvNode, undefined);
+
+  assert.equal(view.windows['7d'].stewardDelta, 6);
+  assert.equal(view.windows['7d'].external.headline.requests, 10);
+  assert.equal(view.windows['7d'].external.headline.compareLabel, 'prior 7d');
+  assert.equal(view.windows['7d'].external.headline.prevRequestsPct, 100);
+  assert.equal(view.windows['30d'].external.headline.compareLabel, 'prior 30d');
+  assert.equal(view.windows['30d'].external.headline.prevRequestsPct, null);
+  assert.equal(view.windows['7d'].all.headline.requests, 16);
+
+  const toolsCall7d = view.windows['7d'].external.mcp.methods.find((m) => m.method === 'tools/call');
+  assert.equal(toolsCall7d.count, 2);
+  assert.equal('total30' in toolsCall7d, false);
+  assert.equal(view.windows['7d'].all.mcp.methods.find((m) => m.method === 'tools/call').count, 3);
+  assert.deepEqual(Object.keys(view.windows['7d'].external.a2a.tiers), ['fast', 'deep']);
+  assert.equal(view.windows['7d'].external.a2a.tiers.fast, 2);
+  assert.equal(view.windows['7d'].all.a2a.tiers.fast, 3);
+  assert.ok(view.windows['7d'].external.a2a.skills.every((s) => !('total30' in s)));
+
+  const failed7d = view.windows['7d'].external.failedSigners;
+  assert.equal(failed7d.total, 2);
+  assert.match(failed7d.rows[0].lastIso, /^\d{4}-\d{2}-\d{2} \d{2}:00$/);
+  assert.match(view.windows['7d'].external.signers[0].lastIso, /^\d{4}-\d{2}-\d{2} \d{2}:00$/);
+
+  const curlRows7d = view.windows['7d'].external.clients.filter((c) => c.name === 'curl');
+  assert.equal(curlRows7d.length, 1);
+  assert.equal(curlRows7d[0].count, 8);
+  assert.equal(curlRows7d[0].ver, 'mixed (13% verified)');
+  assert.equal(curlRows7d[0].verified, false);
+  assert.equal(curlRows7d[0].sharePct, 80);
+  assert.equal('d7' in curlRows7d[0], false);
+  assert.equal('d30' in curlRows7d[0], false);
+
+  const gptbot7d = view.windows['7d'].external.clients.find((c) => c.name === 'gptbot');
+  assert.equal(gptbot7d.ver, 'IP-verified');
+  assert.equal(gptbot7d.verified, true);
+
+  const curl30d = view.windows['30d'].external.clients.find((c) => c.name === 'curl');
+  assert.equal(curl30d.count, 13);
+  assert.equal(curl30d.ver, 'mixed (8% verified)');
+
+  const llms7d = view.windows['7d'].external.surfaces.find((s) => s.id === 'llms');
+  assert.equal(llms7d.compareLabel, 'prior 7d');
+  assert.equal(llms7d.prevCountPct, -20);
+  assert.ok(typeof llms7d.prevShareDiff === 'number');
+  assert.equal('notable' in llms7d, false);
+  assert.deepEqual(llms7d.notablePaths, [{ path: '/llms.txt', count: 4 }]);
+  assert.equal(llms7d.morePathsCount, 0);
+
+  const llms30d = view.windows['30d'].external.surfaces.find((s) => s.id === 'llms');
+  assert.equal(llms30d.compareLabel, 'prior 30d');
+  assert.equal(llms30d.prevCountPct, null);
+  assert.equal(llms30d.prevShareDiff, null);
+
+  const fullView = buildActivityView(
+    [...traffic, { ...row(1430, 'gptbot', '/about', 2, 'page'), verification: 'ip-verified' }],
+    NOW,
+    { signers, mcp, a2a, unverified },
+  );
+  assert.equal(fullView.windows['30d'].external.headline.prevRequestsPct, 850);
+  const fullLlms30d = fullView.windows['30d'].external.surfaces.find((s) => s.id === 'llms');
+  assert.equal(fullLlms30d.compareLabel, 'prior 30d');
+  assert.ok(typeof fullLlms30d.prevShareDiff === 'number');
+  const fullBotHtml30d = fullView.windows['30d'].external.surfaces.find((s) => s.id === 'bothtml');
+  assert.equal(fullBotHtml30d.prevCountPct, 200);
+});
+
+test('buildActivityView caps notablePaths at 5 with morePathsCount and keeps full signer/failed/MCP lists', () => {
+  const manyPaths = Array.from({ length: 6 }, (_, i) => ({
+    ...row(1, 'curl', `/p-${i}`, 10 - i, 'page'),
+    verification: 'claimed',
+  }));
+  const manySigners = Array.from({ length: 12 }, (_, i) => ({
+    hour: NOW_HOUR - 1,
+    host: `s-${i}.example`,
+    count: 20 - i,
+  }));
+  const manyFailed = Array.from({ length: 12 }, (_, i) => ({
+    hour: NOW_HOUR - 1,
+    host: `f-${i}.example`,
+    form: 'string',
+    count: 20 - i,
+  }));
+  const manyMcpClients = Array.from({ length: 8 }, (_, i) => ({
+    hour: NOW_HOUR - 1,
+    kind: 'client',
+    name: `client-${i}`,
+    protocolVersion: '2025-06-18',
+    count: 10 - i,
+  }));
+
+  const view = buildActivityView(manyPaths, NOW, {
+    signers: manySigners,
+    unverified: manyFailed,
+    mcp: manyMcpClients,
+  });
+  const botHtml = view.windows['7d'].external.surfaces.find((s) => s.id === 'bothtml');
+  assert.equal(botHtml.notablePaths.length, 5);
+  assert.equal(botHtml.morePathsCount, 1);
+  assert.equal(view.windows['7d'].external.signers.length, 12);
+  assert.equal(view.windows['7d'].external.failedSigners.rows.length, 12);
+  assert.equal(view.windows['7d'].external.mcp.clients.length, 8);
+});
+
+test('buildActivityView groups browsers separately, keeps Unverified neutral, and never double-counts failed signatures', () => {
+  const traffic = [
+    { ...row(1, 'browser', '/llms.txt', 3, 'surface'), verification: '' },
+    { ...row(1, 'gptbot', '/robots.txt', 1, 'surface'), verification: 'ip-verified' },
+  ];
+  const unverified = [{ hour: NOW_HOUR - 1, host: 'other-host', form: 'string', count: 2 }];
+
+  const view = buildActivityView(traffic, NOW, { unverified });
+  const v7 = view.windows['7d'].external;
+  const browsersNode = v7.flow.nodes.find((n) => n.id === 'Browsers');
+  assert.ok(browsersNode, 'browser family must map to Browsers caller group');
+  assert.equal(v7.flow.tableRows.find((r) => r.caller === 'Browsers')?.count, 3);
+  const unvNode = v7.flow.nodes.find((n) => n.id === 'Unverified');
+  assert.equal(unvNode?.tone, 'c4', 'Unverified must use neutral slate tone, not fail red');
+
+  const lastBucket = v7.buckets.at(-1);
+  assert.equal(lastBucket.disc, 4);
+  assert.equal(lastBucket.fail, 2);
+  assert.equal(v7.peak, 4, 'peak must not stack failed signatures on top of request count');
+
+  const hourBucket = view.recentHours.external[0];
+  assert.equal(hourBucket.total, 4, 'recentHours total must exclude failed signature rows');
+  assert.equal(hourBucket.failedTotal, 2, 'recentHours failedTotal must track failed signatures separately');
+});
+
+test('ActivityBody uses inline SVG chart without .bar--h utility classes or inline style attributes', () => {
   const source = readFileSync(
     fileURLToPath(new URL('../src/components/activity/ActivityBody.astro', import.meta.url)),
     'utf8',
   );
-  const css = source.match(/<style>([\s\S]*?)<\/style>/)[1];
-  const ruled = new Set();
-  postcss.parse(css).walkRules((rule) => {
-    for (const match of rule.selector.matchAll(/\.bar--h(\d+)\b/g)) ruled.add(Number(match[1]));
-  });
-
-  assert.deepEqual([...percents].filter((percent) => !ruled.has(percent)), []);
+  assert.ok(!/\.bar--h\d+/.test(source), 'no generated .bar--h rules remain');
+  assert.ok(!/\sstyle=/.test(source), 'no inline style attributes exist in ActivityBody.astro');
 });

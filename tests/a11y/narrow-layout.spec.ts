@@ -263,45 +263,17 @@ for (const appearance of APPEARANCES) {
     expect(edges.text, '.list-row-title text ends past its box').toBeLessThanOrEqual(edges.box + 1);
   });
 
-  test(`/activity (${appearance}): at 320px the count tables drop their last column, so no cell text runs into the next`, async ({ page }) => {
-    await open(page, '/activity', appearance);
-    expect(await page.locator('table.data-table:not(.hour-table)').count(), 'no tables to measure').toBeGreaterThan(0);
-    expect(await textPastItsCell(page), 'count-table text leaves its box on /activity').toEqual([]);
-    const lastCells = page.locator('table.data-table:not(.hour-table) tr > :last-child');
-    expect(await lastCells.count(), 'no last cells to measure').toBeGreaterThan(0);
-    expect(await lastCells.filter({ visible: true }).count(), 'the last column still shows').toBe(0);
-  });
-
   for (const width of [320, 390]) {
-    test(`/activity (${appearance}): at ${width}px the hour table keeps each header and a six-digit count inside its cell`, async ({ page }) => {
+    test(`/activity (${appearance}): at ${width}px the redesigned layout keeps surface cells inside their boxes with no overflow`, async ({ page }) => {
       await page.setViewportSize({ width, height: 720 });
       await open(page, '/activity', appearance);
-      expect(await page.locator('table.hour-table tbody tr').count(), 'no hour rows to measure').toBeGreaterThan(0);
-      await write(page.locator('table.hour-table tbody td.c-num'), '888,888');
-      expect(await textPastItsCell(page, 'table.hour-table'), 'hour-table text leaves its box on /activity').toEqual([]);
-    });
-
-    test(`/activity (${appearance}): at ${width}px each hour label in the chart sits centred under its own bar`, async ({ page }) => {
-      await page.setViewportSize({ width, height: 720 });
-      await open(page, '/activity', appearance);
-      const offsets = await page.locator('main').evaluate(main => {
-        const bars = [...main.querySelectorAll('ul.chart .chart-bar')];
-        const ticks = [...main.querySelectorAll('.ticks .tick')];
-        if (bars.length !== 24 || ticks.length !== 24) return null;
-        return ticks.flatMap((tick, hour) => {
-          const label = tick.textContent!.trim();
-          if (!label) return [];
-          const range = document.createRange();
-          range.selectNodeContents(tick);
-          const text = range.getBoundingClientRect();
-          const bar = bars[hour].getBoundingClientRect();
-          return [{ label, off: Math.abs(text.left + text.width / 2 - (bar.left + bar.width / 2)) }];
-        });
-      });
-      expect(offsets, 'the chart does not hold 24 bars and 24 ticks').not.toBeNull();
-      expect(offsets!.length, 'no labelled tick to measure').toBeGreaterThan(0);
-      const drifted = offsets!.filter(({ off }) => off > 0.5).map(({ label, off }) => `"${label}" ${off.toFixed(2)}px off its bar`);
-      expect(drifted, 'an hour label sits off the bar it names').toEqual([]);
+      await expectNoOverflowPastLayoutWidth(page, '/activity layout');
+      expect(await page.locator('.act-surface-table tbody tr').count(), 'no surface rows to measure').toBeGreaterThan(0);
+      expect(await textPastItsCell(page, '.act-surface-table'), 'surface-table text leaves its box on /activity').toEqual([]);
+      expect(await textPastItsCell(page, '.act-clients-table'), 'clients-table text leaves its box on /activity').toEqual([]);
+      const chartBox = await page.locator('#act-chart-svg').boundingBox();
+      expect(chartBox && chartBox.width > 0 && chartBox.height > 0, 'the SVG chart has no box').toBe(true);
+      await expect(page.locator('#act-bar-readout')).toBeVisible();
     });
   }
 
@@ -322,17 +294,166 @@ for (const appearance of APPEARANCES) {
     expect(uneven, 'a responsive rule restructured cells, so a screen reader pairs cells with the wrong header').toEqual([]);
   });
 
-  test(`/activity (${appearance}): at 390px each hour in the chart reads its count, hidden from sight but not from the tree`, async ({ page }) => {
+  test(`/activity (${appearance}): at 390px the chart exposes its buckets as an accessible table inside its disclosure`, async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 720 });
     await open(page, '/activity', appearance);
-    const counts = page.locator('ul.chart .chart-count');
-    await expect(counts).toHaveCount(24);
-    const drawn = await counts.evaluateAll(all => all.map(count => count.getBoundingClientRect().width));
-    expect(Math.max(...drawn), 'the counts still show at 390px, so this width does not reach the hiding rule').toBeLessThanOrEqual(1);
-    const items = (await page.locator('ul.chart').ariaSnapshot()).split('\n').filter(line => line.includes('- listitem'));
-    expect(items, 'the chart list does not hold 24 hours').toHaveLength(24);
-    const unread = items.filter(line => !/- listitem: \d\d:00 UTC, [\d,]+$/.test(line));
-    expect(unread, 'a screen reader no longer reads these hours with their counts').toEqual([]);
+    await expect(page.locator('#act-chart-svg')).toHaveAttribute('role', 'group');
+    const rowCount = await page.locator('.act-chart-table tbody tr').count();
+    expect(rowCount).toBeGreaterThanOrEqual(7);
+    expect(rowCount).toBeLessThanOrEqual(8);
+  });
+
+  test(`/activity (${appearance}): at 390px ISO dates stay on one line, failed Count fits, and flow SVG keeps 1:1 width`, async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 720 });
+    await open(page, '/activity', appearance);
+    const wrappedDates = await page.locator('.act-iso-date').evaluateAll((cells) =>
+      cells.flatMap((cell) => {
+        const range = document.createRange();
+        range.selectNodeContents(cell);
+        const lines = new Set([...range.getClientRects()].map((rect) => Math.round(rect.top))).size;
+        return lines > 1 ? [`"${cell.textContent?.trim()}" wrapped onto ${lines} lines`] : [];
+      })
+    );
+    expect(wrappedDates, 'ISO dates must not wrap mid-date').toEqual([]);
+    for (const sel of ['#act-signers-table', '#act-failed-table']) {
+      const fits = await page.locator(sel).evaluate((table) => {
+        const box = table.parentElement!.getBoundingClientRect();
+        const lastHead = table.querySelector('th:last-child')!.getBoundingClientRect();
+        return { right: Math.round(lastHead.right), containerRight: Math.round(box.right) };
+      });
+      expect(fits.right, `${sel} Count column must fit without clipping`).toBeLessThanOrEqual(fits.containerRight + 2);
+    }
+    const flowWidth = await page.locator('#act-flow-svg').evaluate((el) => el.getBoundingClientRect().width);
+    expect(flowWidth, 'flow SVG must stay >= 910px so 15px text is not scaled down').toBeGreaterThanOrEqual(909);
+  });
+
+  test(`/activity (${appearance}): initial SSR render matches client re-render of 7d`, async ({ page }) => {
+    await open(page, '/activity', appearance);
+    const snapshot = () =>
+      page.evaluate(() => ({
+        requests: document.getElementById('act-kpi-requests-value')?.textContent?.trim(),
+        requestsSub: document.getElementById('act-kpi-requests-sub')?.textContent?.trim(),
+        verified: document.getElementById('act-kpi-verified-value')?.textContent?.trim(),
+        markdown: document.getElementById('act-kpi-markdown-value')?.textContent?.trim(),
+        rpc: document.getElementById('act-kpi-rpc-value')?.textContent?.trim(),
+        stewardBtn: document.getElementById('act-btn-steward')?.textContent?.trim(),
+        readout: document.getElementById('act-bar-readout')?.textContent?.trim(),
+        peak: document.getElementById('act-bar-peak')?.textContent?.trim(),
+        chartRows: document.querySelectorAll('#act-chart-tbody tr').length,
+        surfaceRows: document.querySelectorAll('#act-surface-tbody tr').length,
+        clientRows: [...document.querySelectorAll('#act-top-clients-tbody tr')].map((r) => r.textContent?.trim()),
+        signerRows: [...document.querySelectorAll('#act-signers-tbody tr')].map((r) => r.textContent?.trim()),
+        failedRows: [...document.querySelectorAll('#act-failed-tbody tr')].map((r) => r.textContent?.trim()),
+        flowNodes: [...document.querySelectorAll('#act-flow-svg .act-flow-node')].map((g) => g.textContent?.trim()),
+        mcpMethods: document.getElementById('act-mcp-methods')?.textContent?.trim(),
+        a2aMethods: document.getElementById('act-a2a-methods')?.textContent?.trim(),
+        a2aSkills: document.getElementById('act-a2a-skills')?.textContent?.trim(),
+        hoursSummary: document.querySelector('#act-disc-hours .disclosure-summary')?.textContent?.trim(),
+      }));
+    const ssr = await snapshot();
+    await page.locator('[data-win="24h"]').click();
+    await page.locator('[data-win="7d"]').click();
+    const client = await snapshot();
+    expect(client).toEqual(ssr);
+  });
+
+  test(`/activity (${appearance}): interactive clicks keep SVG fills, sparklines, and surface button styles`, async ({ page }) => {
+    await open(page, '/activity', appearance);
+    const defaultReadout = await page.locator('#act-bar-readout').textContent();
+    await page.locator('.act-bar-hit').first().hover();
+    const hoveredReadout = await page.locator('#act-bar-readout').textContent();
+    expect(hoveredReadout).not.toBe(defaultReadout);
+    await page.locator('#act-bar-readout').hover();
+    expect(await page.locator('#act-bar-readout').textContent(), 'mouseleave must restore bar readout').toBe(defaultReadout);
+
+    const lastHit = page.locator('.act-bar-hit').last();
+    await lastHit.focus();
+    await page.keyboard.press('ArrowLeft');
+    await page.keyboard.press('Enter');
+    const selectedPressed = await page.locator('.act-bar-hit[aria-pressed="true"]').count();
+    expect(selectedPressed, 'Enter on chart bar hit must toggle aria-pressed').toBe(1);
+    const firstSurfBtn = page.locator('.act-surf-btn').first();
+    const surfId = await firstSurfBtn.getAttribute('data-surf');
+    await firstSurfBtn.click();
+    const surfFocusKept = await page.evaluate((id) => document.activeElement?.getAttribute('data-surf') === id, surfId);
+    expect(surfFocusKept, 'expanding a surface row must preserve keyboard focus').toBe(true);
+    const firstFlowNode = page.locator('.act-flow-node-bg').first();
+    await firstFlowNode.focus();
+    await page.keyboard.press('Enter');
+    await expect(firstFlowNode).toHaveAttribute('aria-pressed', 'true');
+    await page.keyboard.press('Enter');
+    await expect(firstFlowNode).toHaveAttribute('aria-pressed', 'false');
+    await firstFlowNode.click();
+
+    const styles = await page.evaluate(() => {
+      const bar = document.querySelector('.act-bar--disc');
+      const link = document.querySelector('.act-flow-link');
+      const spark = document.querySelector('.act-spark-line');
+      const surf = document.querySelector('.act-surf-btn');
+      const detailTd = document.querySelector('.act-detail-row > td');
+      const detailCopy = document.querySelector('.act-detail-copy');
+      return {
+        barFill: bar ? getComputedStyle(bar).fill : null,
+        linkFill: link ? getComputedStyle(link).fill : null,
+        sparkFill: spark ? getComputedStyle(spark).fill : null,
+        surfBg: surf ? getComputedStyle(surf).backgroundColor : null,
+        surfBorder: surf ? getComputedStyle(surf).borderTopWidth : null,
+        detailTdBg: detailTd ? getComputedStyle(detailTd).backgroundColor : null,
+        detailBorderLeft: detailCopy ? getComputedStyle(detailCopy).borderLeftWidth : null,
+        detailPaddingLeft: detailCopy ? getComputedStyle(detailCopy).paddingLeft : null,
+        detailPathCount: document.querySelectorAll('.act-detail-paths li').length,
+        detailText: detailCopy ? detailCopy.textContent ?? '' : '',
+      };
+    });
+    expect(styles.barFill).not.toBe('rgb(0, 0, 0)');
+    expect(styles.linkFill).toBe('none');
+    expect(styles.sparkFill).toBe('none');
+    expect(styles.surfBg).toBe('rgba(0, 0, 0, 0)');
+    expect(styles.surfBorder).toBe('0px');
+    expect(styles.detailTdBg).toBe('rgba(0, 0, 0, 0)');
+    expect(styles.detailBorderLeft).toBe('3px');
+    expect(styles.detailPaddingLeft).toBe('14px');
+    expect(styles.detailPathCount).toBeGreaterThan(0);
+    expect(styles.detailText).not.toContain('No prior');
+    expect(styles.detailText).not.toContain('Share change:');
+
+    expect(await page.locator('#act-steward-note').count(), 'stale #act-steward-note should be removed').toBe(0);
+    await page.locator('#act-flow-reset').click();
+    const focusAfterReset = await page.evaluate(() => Boolean(document.getElementById('act-flow-svg')?.contains(document.activeElement)));
+    expect(focusAfterReset, 'clicking #act-flow-reset must move focus into the flow diagram').toBe(true);
+
+    await page.locator('#act-btn-steward').click();
+    const repeatedHourClients = await page.locator('#act-hour-list .act-bucket-sub').evaluateAll((els) =>
+      els.flatMap((el) => {
+        const names = (el.textContent ?? '').split(',').map((s) => s.trim()).filter(Boolean);
+        return new Set(names).size < names.length ? [names.join(', ')] : [];
+      })
+    );
+    expect(repeatedHourClients, 'Recent hours must list each client name once per hour').toEqual([]);
+    await page.locator('#act-btn-steward').click();
+
+    await page.locator('[data-win="30d"]').click();
+    const collapsedCount = await page.locator('#act-top-clients-tbody tr').count();
+    expect(collapsedCount).toBe(5);
+    const firstColBefore = await page.locator('#act-top-clients-table th:first-child').boundingBox();
+    const moreBtn = page.locator('#act-clients-more-btn');
+    await expect(moreBtn).toBeVisible();
+    await expect(moreBtn).toHaveAttribute('aria-expanded', 'false');
+    await moreBtn.click();
+    await expect(moreBtn).toHaveAttribute('aria-expanded', 'true');
+    const firstColAfter = await page.locator('#act-top-clients-table th:first-child').boundingBox();
+    expect(firstColBefore && firstColAfter).toBeTruthy();
+    expect(Math.abs(firstColAfter!.width - firstColBefore!.width), 'Top clients column 1 width must not shift on expand').toBeLessThanOrEqual(0.5);
+    const expandedCount = await page.locator('#act-top-clients-tbody tr').count();
+    expect(expandedCount).toBeGreaterThan(5);
+    const clientNames = await page.locator('#act-top-clients-tbody td:first-child').allTextContents();
+    expect(new Set(clientNames).size, 'expanding Top clients must not duplicate rows').toBe(clientNames.length);
+    await moreBtn.click();
+    await expect(moreBtn).toHaveAttribute('aria-expanded', 'false');
+    expect(await page.locator('#act-top-clients-tbody tr').count()).toBe(5);
+    const btnBoxAfterCollapse = await moreBtn.boundingBox();
+    const vh = await page.evaluate(() => window.innerHeight);
+    expect(btnBoxAfterCollapse && btnBoxAfterCollapse.y >= 0 && btnBoxAfterCollapse.y < vh, 'collapse button must remain visible in viewport').toBe(true);
   });
 
   for (const path of ['/', '/scorecard', '/activity', '/steward']) {

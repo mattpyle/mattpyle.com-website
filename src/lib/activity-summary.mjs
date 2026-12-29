@@ -1,6 +1,6 @@
 import { A2A_METHODS, countWord, methodsPlain } from './a2a-methods.mjs';
 import {
-  HOURLY_LOOKBACK_DAYS,
+  SUB_HASH_LOOKBACK_DAYS,
   epochHour,
   hourStart,
   summarizeA2a,
@@ -16,9 +16,28 @@ import {
   OTHER_MCP_VERSION,
   NO_HOST,
   OTHER_SIGNER_HOST,
+  SELF_AUDIT_FAMILY,
   UNNAMED_MCP_CLIENT,
   UNSTATED_MCP_VERSION,
 } from './agent-hits.mjs';
+
+/**
+ * @template {{ family: string }} T
+ * @param {T[]} rows
+ * @returns {T[]}
+ */
+export function excludeSelfAuditTraffic(rows) {
+  return rows.filter((row) => row.family !== SELF_AUDIT_FAMILY);
+}
+
+/**
+ * @template {{ self?: boolean }} T
+ * @param {T[]} rows
+ * @returns {T[]}
+ */
+export function excludeSelfAuditCensus(rows) {
+  return rows.filter((row) => !row.self);
+}
 
 export const CHART_HOURS = 24;
 
@@ -68,7 +87,7 @@ export const SIGNER_HOST_NOTES = Object.freeze({
 
 export const SIGNERS_LEGEND =
   'Each row is a Web Bot Auth signature that verified against the key directory at this host, from a signer this site does not yet name. The host is the operator\'s domain, recorded alone; a signer this site names appears under its own name in By client. ' +
-  `Last verified is the UTC hour of the newest signature from this host that verified, looking back at least ${HOURLY_LOOKBACK_DAYS} days.`;
+  `Last verified is the UTC hour of the newest signature from this host that verified, looking back at least ${SUB_HASH_LOOKBACK_DAYS} days.`;
 
 export const UNVERIFIED_FORMS = Object.freeze({
   string: 'a bare String',
@@ -102,16 +121,16 @@ export const MCP_CLIENTS_LEGEND =
   'Each row is a client that identified itself to /mcp: the name it gave itself and the protocol revision it asked for. A 2025-era client gives both in its initialize request, once per session; a 2026-07-28 client gives them in the _meta envelope of every request, so its row counts requests. The client chooses both, so a row shows what a piece of software says it is, not who runs it.';
 
 export const MCP_METHODS_LEGEND =
-  'Every POST to /mcp counts once under its JSON-RPC method, whether the server answered it or refused it. other-method covers any method not listed, a notification, and a body that is not a JSON-RPC request. server/discover is the discovery request of the 2026-07-28 protocol revision. This site\'s own daily check is included in these counts.';
+  'Every POST to /mcp counts once under its JSON-RPC method, whether the server answered it or refused it. other-method covers any method not listed, a notification, and a body that is not a JSON-RPC request. server/discover is the discovery request of the 2026-07-28 protocol revision. This site\'s own daily check is excluded from external counts and included when self-audits are shown.';
 
 export const MCP_COUNTS_NOTE =
   'A POST to the MCP endpoint is also counted by its JSON-RPC method, and a request that identifies its client, an initialize or any request carrying the 2026-07-28 _meta envelope, by the client name and protocol revision it gives. A client name is the name of a piece of software, such as an editor or an inspector tool, and not of a person; it is stored alone, lowercased and cut to 64 characters, and nothing else in the request body is read.';
 
 export const A2A_METHODS_LEGEND =
-  `Every POST to /a2a counts once under its JSON-RPC method, whether the endpoint answered it or refused it. ${methodsPlain()} are the ${countWord(A2A_METHODS.length)} methods it implements, and their pre-1.0 spellings count under them. other-method is any method not listed, and a body that is not a JSON-RPC request. unparsed is a body that was not JSON at all. This site's own daily check is included in these counts.`;
+  `Every POST to /a2a counts once under its JSON-RPC method, whether the endpoint answered it or refused it. ${methodsPlain()} are the ${countWord(A2A_METHODS.length)} methods it implements, and their pre-1.0 spellings count under them. other-method is any method not listed, and a body that is not a JSON-RPC request. unparsed is a body that was not JSON at all. This site's own daily check is excluded from external counts and included when self-audits are shown.`;
 
 export const A2A_SKILLS_LEGEND =
-  'Each SendMessage that carries text counts once under the skill it routed to, and an audit request counts once under the tier it asked for: fast answers in the call, deep starts a durable workflow and is the costly path. none is a request that routed to no skill, such as a GetTask or a malformed message. This site\'s own daily check is included in these counts.';
+  'Each SendMessage that carries text counts once under the skill it routed to, and an audit request counts once under the tier it asked for: fast answers in the call, deep starts a durable workflow and is the costly path. none is a request that routed to no skill, such as a GetTask or a malformed message. This site\'s own daily check is excluded from external counts and included when self-audits are shown.';
 
 export const A2A_COUNTS_NOTE =
   'A POST to the A2A endpoint is also counted by its JSON-RPC method, the skill it routed to and the audit tier it asked for, each from a fixed list. The message text, the audited site and the task id are not read into the store.';

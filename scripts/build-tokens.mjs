@@ -374,6 +374,10 @@ export async function compileTokens() {
     { appearance: 'modern', fg: 'color.neutral.paper', bg: 'color.status.pass', min: 4.5, role: 'Pass badge text on pass fill' },
     { appearance: 'modern', fg: 'color.neutral.paper', bg: 'color.status.fail', min: 4.5, role: 'Fail badge text on fail fill' },
     { appearance: 'modern', fg: 'color.neutral.paper', bg: 'color.section.agents-pressed', min: 4.5, role: 'Button text on pressed agents fill' },
+    { appearance: 'modern', fg: 'color.chart.1', bg: 'color.neutral.surface', min: 3.0, role: 'Chart series 1 on card surface (WCAG 1.4.11)' },
+    { appearance: 'modern', fg: 'color.chart.2', bg: 'color.neutral.surface', min: 3.0, role: 'Chart series 2 on card surface (WCAG 1.4.11)' },
+    { appearance: 'modern', fg: 'color.chart.3', bg: 'color.neutral.surface', min: 3.0, role: 'Chart series 3 on card surface (WCAG 1.4.11)' },
+    { appearance: 'modern', fg: 'color.chart.4', bg: 'color.neutral.surface', min: 3.0, role: 'Chart series 4 on card surface (WCAG 1.4.11)' },
     { appearance: 'retro', fg: 'retro.color.ink', bg: 'retro.color.parchment', min: 4.5, role: 'Retro text on parchment' },
     { appearance: 'retro', fg: 'retro.color.ink-muted', bg: 'retro.color.parchment', min: 4.5, role: 'Retro muted text on parchment' },
     { appearance: 'retro', fg: 'retro.color.ink-muted', bg: 'retro.color.sidebar-bg', min: 4.5, role: 'Retro muted text on sidebar ground' },
@@ -386,6 +390,10 @@ export async function compileTokens() {
     { appearance: 'retro', fg: 'retro.color.lcd-digit', bg: 'retro.color.lcd-ground', min: 4.5, role: 'Retro LCD bright output' },
     { appearance: 'retro', fg: 'retro.color.lcd-dim', bg: 'retro.color.lcd-ground', min: 4.5, role: 'Retro LCD idle copy' },
     { appearance: 'retro', fg: 'retro.color.lcd-danger', bg: 'retro.color.lcd-ground', min: 4.5, role: 'Retro LCD error text' },
+    { appearance: 'retro', fg: 'retro.color.chart-1', bg: 'retro.color.frame-bg', min: 3.0, role: 'Retro chart series 1 on frame (WCAG 1.4.11)' },
+    { appearance: 'retro', fg: 'retro.color.chart-2', bg: 'retro.color.frame-bg', min: 3.0, role: 'Retro chart series 2 on frame (WCAG 1.4.11)' },
+    { appearance: 'retro', fg: 'retro.color.chart-3', bg: 'retro.color.frame-bg', min: 3.0, role: 'Retro chart series 3 on frame (WCAG 1.4.11)' },
+    { appearance: 'retro', fg: 'retro.color.chart-4', bg: 'retro.color.frame-bg', min: 3.0, role: 'Retro chart series 4 on frame (WCAG 1.4.11)' },
   ].map((pair) => {
     const map = pair.appearance === 'retro' ? retroByPath : modernByPath;
     const fgTok = map.get(pair.fg);

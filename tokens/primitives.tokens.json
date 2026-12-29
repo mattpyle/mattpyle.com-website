@@ -248,6 +248,40 @@
           "com.mattpyle": { "cssVar": "--hatch-projects-b", "group": "Tints and hatching" }
         }
       }
+    },
+    "chart": {
+      "1": {
+        "$type": "color",
+        "$value": "oklch(0.47 0.16 330)",
+        "$description": "Chart series 1: agent discovery fetches (matches --agents magenta).",
+        "$extensions": {
+          "com.mattpyle": { "cssVar": "--chart-1", "group": "Charts" }
+        }
+      },
+      "2": {
+        "$type": "color",
+        "$value": "oklch(0.51 0.095 212)",
+        "$description": "Chart series 2: Markdown content negotiation (deep teal).",
+        "$extensions": {
+          "com.mattpyle": { "cssVar": "--chart-2", "group": "Charts" }
+        }
+      },
+      "3": {
+        "$type": "color",
+        "$value": "oklch(0.58 0.13 76)",
+        "$description": "Chart series 3: MCP and A2A protocol calls (warm ochre).",
+        "$extensions": {
+          "com.mattpyle": { "cssVar": "--chart-3", "group": "Charts" }
+        }
+      },
+      "4": {
+        "$type": "color",
+        "$value": "oklch(0.54 0.028 265)",
+        "$description": "Chart series 4: HTML pages read by named bots (cool slate).",
+        "$extensions": {
+          "com.mattpyle": { "cssVar": "--chart-4", "group": "Charts" }
+        }
+      }
     }
   },
   "font": {

@@ -58,6 +58,18 @@ const { scrollLabel, scrollLabelledby, fitsWidth, class: className, ...attrs } =
 
     .data-table :global(td.cell-second) { color: var(--ink-2); }
 
+    .data-table :global(.detail-copy) {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      border-left: 3px solid var(--agents);
+      padding: 2px 0 2px 14px;
+      font-family: var(--font-mono-plex);
+      font-size: 15px;
+      color: var(--ink-2);
+      overflow-wrap: anywhere;
+    }
+
     @media (max-width: 720px) {
       .data-table :global(th + th),
       .data-table :global(td + td) { padding-left: 12px; }

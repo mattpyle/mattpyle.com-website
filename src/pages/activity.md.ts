@@ -11,6 +11,8 @@ import {
   UNVERIFIED_HOST_NOTES,
   UNVERIFIED_LEGEND,
   buildActivity,
+  excludeSelfAuditCensus,
+  excludeSelfAuditTraffic,
   utcStamp,
   verificationLabel,
 } from '../lib/activity-summary.mjs';
@@ -37,12 +39,26 @@ function table(headers: string[], rows: (string | number)[][]): string {
 export const GET: APIRoute = async () => {
   const renderedAt = new Date();
   const traffic = await readAgentTraffic({ now: renderedAt });
+  const allRows = traffic.ok ? flattenTraffic(traffic) : [];
+  const signers = traffic.ok ? flattenSignerHashes(traffic.signerHashes) : [];
+  const unverified = traffic.ok ? flattenUnverifiedHashes(traffic.unverifiedHashes) : [];
+  const allMcp = traffic.ok ? flattenMcpHashes(traffic.mcpHashes) : [];
+  const allA2a = traffic.ok ? flattenA2aHashes(traffic.a2aHashes) : [];
+
+  const allActivity = traffic.ok
+    ? buildActivity(allRows, renderedAt, {
+        signers,
+        unverified,
+        mcp: allMcp,
+        a2a: allA2a,
+      })
+    : null;
   const activity = traffic.ok
-    ? buildActivity(flattenTraffic(traffic), renderedAt, {
-        signers: flattenSignerHashes(traffic.signerHashes),
-        unverified: flattenUnverifiedHashes(traffic.unverifiedHashes),
-        mcp: flattenMcpHashes(traffic.mcpHashes),
-        a2a: flattenA2aHashes(traffic.a2aHashes),
+    ? buildActivity(excludeSelfAuditTraffic(allRows), renderedAt, {
+        signers,
+        unverified,
+        mcp: excludeSelfAuditCensus(allMcp),
+        a2a: excludeSelfAuditCensus(allA2a),
       })
     : null;
 
@@ -59,20 +75,47 @@ export const GET: APIRoute = async () => {
     ].join('\n'),
 
     '# Activity',
-    "Fetches of this site's agent surfaces, pages served as Markdown to clients that asked for them, and pages fetched by a bot this site can name by its user agent. Page views by a browser, and by any client this site cannot name, are not counted. This site's own nightly auditor is counted, under `steward-audit`.",
+    "Fetches of this site's agent surfaces, pages served as Markdown to clients that asked for them, and pages fetched by a bot this site can name by its user agent. Page views by a browser, and by any client this site cannot name, are not counted. Default counts below exclude this site's own nightly auditor (`steward-audit`), matching `/activity`. Headline counts show external, self-audit, and combined totals side by side.",
     `Read from the store at ${utcStamp(renderedAt)}. Every count is a UTC hour bucket or a rolling window over hour buckets; there are no per-request records and no sub-hour timestamps. The same figures as JSON: ${SITE_ORIGIN}/activity.json`,
   ];
 
-  if (activity && activity.counted) {
+  if (allActivity && activity && allActivity.counted) {
+    const selfTotals = {
+      day: allActivity.totals.day - activity.totals.day,
+      week: allActivity.totals.week - activity.totals.week,
+      month: allActivity.totals.month - activity.totals.month,
+      total: allActivity.totals.total - activity.totals.total,
+    };
+    const selfMcpMethods = allActivity.mcp.methods.rows
+      .map((row, i) => {
+        const ext = activity.mcp.methods.rows[i];
+        return {
+          method: row.method,
+          week: row.week - (ext?.week ?? 0),
+          month: row.month - (ext?.month ?? 0),
+        };
+      })
+      .filter((row) => row.week > 0 || row.month > 0);
+    const selfA2aAll = [
+      ...allActivity.a2a.skills.rows.map((row, i) => {
+        const ext = activity.a2a.skills.rows[i];
+        return { kind: row.kind, value: row.value, week: row.week - (ext?.week ?? 0), month: row.month - (ext?.month ?? 0) };
+      }),
+      ...allActivity.a2a.tiers.rows.map((row, i) => {
+        const ext = activity.a2a.tiers.rows[i];
+        return { kind: row.kind, value: row.value, week: row.week - (ext?.week ?? 0), month: row.month - (ext?.month ?? 0) };
+      }),
+    ].filter((row) => row.week > 0 || row.month > 0);
+
     sections.push(
       '## Headline counts',
       table(
-        ['Window', 'Requests'],
+        ['Window', 'External', 'Self-audits', 'All traffic'],
         [
-          ['Last 24 hours', activity.totals.day],
-          ['Last 7 days', activity.totals.week],
-          ['Last 30 days', activity.totals.month],
-          ['Recorded', activity.totals.total],
+          ['Last 24 hours', activity.totals.day, selfTotals.day, allActivity.totals.day],
+          ['Last 7 days', activity.totals.week, selfTotals.week, allActivity.totals.week],
+          ['Last 30 days', activity.totals.month, selfTotals.month, allActivity.totals.month],
+          ['Recorded', activity.totals.total, selfTotals.total, allActivity.totals.total],
         ]
       ),
 
@@ -214,8 +257,35 @@ export const GET: APIRoute = async () => {
       table(
         ['Value', 'Kind', '7 days', '30 days'],
         [...activity.a2a.skills.rows, ...activity.a2a.tiers.rows].map(row => [row.value, row.kind, row.week, row.month])
+      ),
+      '## Self-audits',
+      "Requests from this site's own nightly auditor (`steward-audit`). These are excluded from the external tables above and included under `includingSelfAudits` in `/activity.json`.",
+      table(
+        ['Window', 'Self-audits'],
+        [
+          ['Last 24 hours', selfTotals.day],
+          ['Last 7 days', selfTotals.week],
+          ['Last 30 days', selfTotals.month],
+          ['Recorded', selfTotals.total],
+        ]
       )
     );
+    if (selfMcpMethods.length > 0) {
+      sections.push(
+        table(
+          ['MCP method', '7 days', '30 days'],
+          selfMcpMethods.map(row => [row.method, row.week, row.month])
+        )
+      );
+    }
+    if (selfA2aAll.length > 0) {
+      sections.push(
+        table(
+          ['A2A value', 'Kind', '7 days', '30 days'],
+          selfA2aAll.map(row => [row.value, row.kind, row.week, row.month])
+        )
+      );
+    }
   } else if (traffic.ok) {
     sections.push('Nothing has been counted yet.');
   } else {
