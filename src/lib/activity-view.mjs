@@ -184,6 +184,17 @@ function buildVariant(rows, win, nowHour, includeSteward, signers, unverified, m
   const winRows = filteredRows.filter((r) => inRange(/** @type {number} */ (r.hour), bounds));
   const unvWin = unverified.filter((r) => inRange(r.hour, bounds));
 
+  const priorRows = filteredRows.filter((r) => inRange(/** @type {number} */ (r.hour), { start: bounds.priorStart, end: bounds.priorEnd }));
+  const recentRows = winRows;
+
+  let earliestHour = Infinity;
+  for (const r of filteredRows) {
+    if (/** @type {number} */ (r.hour) < earliestHour) earliestHour = /** @type {number} */ (r.hour);
+  }
+  const priorTolerance = Math.min(24, Math.floor(bounds.hours / 4));
+  const hasFullPrior = earliestHour <= bounds.priorStart + priorTolerance;
+  const priorTotal = priorRows.reduce((s, r) => s + r.count, 0);
+
   let requests = 0;
   let verifiedCount = 0;
   let markdownCount = 0;
@@ -200,6 +211,8 @@ function buildVariant(rows, win, nowHour, includeSteward, signers, unverified, m
 
   const headline = {
     requests,
+    compareLabel: bounds.compareLabel,
+    prevRequestsPct: hasFullPrior && priorTotal > 0 ? Math.round(((requests - priorTotal) / priorTotal) * 100) : null,
     verifiedCount,
     verifiedPct: requests > 0 ? Math.round((verifiedCount / requests) * 100) : 0,
     markdownCount,
@@ -266,17 +279,6 @@ function buildVariant(rows, win, nowHour, includeSteward, signers, unverified, m
     fail,
   }));
 
-  const priorRows = filteredRows.filter((r) => inRange(/** @type {number} */ (r.hour), { start: bounds.priorStart, end: bounds.priorEnd }));
-  const recentRows = winRows;
-
-  let earliestHour = Infinity;
-  for (const r of filteredRows) {
-    if (/** @type {number} */ (r.hour) < earliestHour) earliestHour = /** @type {number} */ (r.hour);
-  }
-  const priorTolerance = Math.min(24, Math.floor(bounds.hours / 4));
-  const hasFullPrior = earliestHour <= bounds.priorStart + priorTolerance;
-
-  const priorTotal = priorRows.reduce((s, r) => s + r.count, 0);
   const recentTotal = recentRows.reduce((s, r) => s + r.count, 0);
   const partHours = bounds.hours / bounds.trendParts;
 
@@ -287,6 +289,10 @@ function buildVariant(rows, win, nowHour, includeSteward, signers, unverified, m
 
     const recentGroupCount = recentRows.filter((r) => surfaceGroupFor(r) === group.id).reduce((s, r) => s + r.count, 0);
     const priorGroupCount = priorRows.filter((r) => surfaceGroupFor(r) === group.id).reduce((s, r) => s + r.count, 0);
+    const prevCountPct =
+      hasFullPrior && priorGroupCount > 0
+        ? Math.round(((recentGroupCount - priorGroupCount) / priorGroupCount) * 100)
+        : null;
     const prevShareDiff =
       hasFullPrior && priorTotal > 0 && recentTotal > 0
         ? Math.round(((recentGroupCount / recentTotal) - (priorGroupCount / priorTotal)) * 1000) / 10
@@ -324,6 +330,7 @@ function buildVariant(rows, win, nowHour, includeSteward, signers, unverified, m
       id: group.id,
       name: group.name,
       count,
+      prevCountPct,
       sharePct,
       prevShareDiff,
       compareLabel: bounds.compareLabel,
@@ -434,7 +441,7 @@ function buildVariant(rows, win, nowHour, includeSteward, signers, unverified, m
   const a2aFiltered = a2a.filter((a) => includeSteward || !a.self);
   const a2aSkillWin = new Map();
   const a2aMethodWin = new Map();
-  const a2aTiers = { fast: 0, deep: 0, none: 0 };
+  const a2aTiers = { fast: 0, deep: 0 };
   for (const a of a2aFiltered) {
     if (a.kind === 'skill' && inRange(a.hour, bounds)) {
       a2aSkillWin.set(a.value, (a2aSkillWin.get(a.value) ?? 0) + a.count);
@@ -445,7 +452,6 @@ function buildVariant(rows, win, nowHour, includeSteward, signers, unverified, m
     if (a.kind === 'tier' && inRange(a.hour, bounds)) {
       if (a.value === 'fast') a2aTiers.fast += a.count;
       else if (a.value === 'deep') a2aTiers.deep += a.count;
-      else a2aTiers.none += a.count;
     }
   }
   const a2aSkills = A2A_SKILLS_COUNTED.map((value) => ({

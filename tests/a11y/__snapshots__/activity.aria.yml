@@ -188,6 +188,7 @@
     - heading "Protocol endpoints" [level=2]
     - heading "MCP (/mcp)" [level=3]:
       - code
+    - heading "Methods" [level=4]
     - strong
     - strong
     - strong
@@ -198,9 +199,11 @@
     - strong
     - heading "A2A (/a2a)" [level=3]:
       - code
+    - heading "Skills" [level=4]
     - strong
     - strong
     - strong
+    - heading "Audit depth" [level=4]
     - link "/webmcp":
       - /url: /webmcp
   - region "Detailed records":

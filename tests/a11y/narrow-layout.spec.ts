@@ -304,7 +304,11 @@ for (const appearance of APPEARANCES) {
   test(`/activity (${appearance}): interactive clicks keep SVG fills, sparklines, and surface button styles`, async ({ page }) => {
     await open(page, '/activity', appearance);
     await page.locator('.act-bar-hit').first().click();
-    await page.locator('.act-surf-btn').first().click();
+    const firstSurfBtn = page.locator('.act-surf-btn').first();
+    const surfId = await firstSurfBtn.getAttribute('data-surf');
+    await firstSurfBtn.click();
+    const surfFocusKept = await page.evaluate((id) => document.activeElement?.getAttribute('data-surf') === id, surfId);
+    expect(surfFocusKept, 'expanding a surface row must preserve keyboard focus').toBe(true);
     await page.locator('.act-flow-node').first().click();
 
     const styles = await page.evaluate(() => {
@@ -337,6 +341,23 @@ for (const appearance of APPEARANCES) {
     expect(styles.detailPaddingLeft).toBe('14px');
     expect(styles.detailPathCount).toBeGreaterThan(0);
     expect(styles.detailText).not.toContain('No prior');
+    expect(styles.detailText).not.toContain('Share change:');
+
+    await page.locator('[data-win="30d"]').click();
+    const collapsedCount = await page.locator('#act-top-clients-tbody tr').count();
+    expect(collapsedCount).toBe(8);
+    const moreBtn = page.locator('#act-clients-more-btn');
+    await expect(moreBtn).toBeVisible();
+    await expect(moreBtn).toHaveAttribute('aria-expanded', 'false');
+    await moreBtn.click();
+    await expect(moreBtn).toHaveAttribute('aria-expanded', 'true');
+    const expandedCount = await page.locator('#act-top-clients-tbody tr').count();
+    expect(expandedCount).toBeGreaterThan(8);
+    const clientNames = await page.locator('#act-top-clients-tbody td:first-child').allTextContents();
+    expect(new Set(clientNames).size, 'expanding Top clients must not duplicate rows').toBe(clientNames.length);
+    await moreBtn.click();
+    await expect(moreBtn).toHaveAttribute('aria-expanded', 'false');
+    expect(await page.locator('#act-top-clients-tbody tr').count()).toBe(8);
   });
 
   for (const path of ['/', '/scorecard', '/activity', '/steward']) {

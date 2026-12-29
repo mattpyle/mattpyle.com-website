@@ -45,6 +45,17 @@ function formatDiff(diff: number | null): string {
   return `${diff >= 0 ? '+' : ''}${diff.toFixed(1)} pp`;
 }
 
+function formatPct(pct: number): string {
+  return `${pct >= 0 ? '+' : ''}${pct}%`;
+}
+
+function requestsSub(win: WindowKey, headline: NonNullable<typeof initial>['headline']): string {
+  if (headline.prevRequestsPct !== null) {
+    return `${win} · ${formatPct(headline.prevRequestsPct)} vs ${headline.compareLabel}`;
+  }
+  return win;
+}
+
 function initialBarReadout(variant: NonNullable<typeof initial>): string {
   if (variant.buckets.length === 0) return 'No traffic in this window.';
   const last = variant.buckets[variant.buckets.length - 1];
@@ -169,13 +180,14 @@ const initialHour = initial && initial.recentHours.length > 0 ? initial.recentHo
         <StatTiles
           compactMobile
           tiles={[
-            { id: 'act-kpi-requests', value: initial.headline.requests.toLocaleString('en-GB'), label: 'Requests', sub: defaultWin },
+            { id: 'act-kpi-requests', value: initial.headline.requests.toLocaleString('en-GB'), label: 'Requests', sub: requestsSub(defaultWin, initial.headline) },
             { id: 'act-kpi-verified', value: `${initial.headline.verifiedPct}%`, label: 'Verified', sub: `${initial.headline.verifiedCount} signed / IP` },
             { id: 'act-kpi-markdown', value: `${initial.headline.markdownSharePct}%`, label: 'Markdown', sub: `${initial.headline.markdownCount} of ${initial.headline.markdownCount + initial.headline.botHtmlCount} reads` },
             { id: 'act-kpi-rpc', value: initial.headline.rpcTotal.toLocaleString('en-GB'), label: 'MCP & A2A', sub: 'POST calls' },
           ]}
         />
         <span class="sr-only" id="act-steward-note">{`Self-audits available in this window: ${initialSteward}.`}</span>
+        <div class="sr-only" id="act-live-status" aria-live="polite" aria-atomic="true"></div>
       </section>
 
       <section class="act-band" aria-labelledby="act-h-time">
@@ -303,7 +315,14 @@ const initialHour = initial && initial.recentHours.length > 0 ? initial.recentHo
                         {s.name}
                       </button>
                     </td>
-                    <td class="c-num act-mono"><strong>{s.count}</strong></td>
+                    <td class="c-num act-mono">
+                      <strong>{s.count}</strong>
+                      {s.prevCountPct !== null && (
+                        <span class={`act-delta act-hide-phone ${s.prevCountPct >= 0 ? 'act-delta--up' : 'act-delta--down'}`}>
+                          {` (${formatPct(s.prevCountPct)})`}
+                        </span>
+                      )}
+                    </td>
                     <td class="c-num act-mono">
                       <span>{`${s.sharePct}%`}</span>
                       {s.prevShareDiff !== null && (
@@ -362,7 +381,7 @@ const initialHour = initial && initial.recentHours.length > 0 ? initial.recentHo
             </span>
           </div>
           <div id="act-top-clients-wrap" hidden={initial.clients.length === 0}>
-            <DataTable class="act-clients-table" fitsWidth>
+            <DataTable id="act-top-clients-table" class="act-clients-table" fitsWidth>
               <thead>
                 <tr>
                   <th scope="col">Client</th>
@@ -386,33 +405,17 @@ const initialHour = initial && initial.recentHours.length > 0 ? initial.recentHo
           <div id="act-top-clients-empty" hidden={initial.clients.length > 0}>
             <EmptyState message="No client requests in this window." />
           </div>
-        </div>
-
-        <div id="act-disc-clients-wrap" class="act-table-disc" hidden={initial.clients.length <= TOP_CLIENTS_LIMIT}>
-          <Disclosure id="act-disc-clients" summary={`All clients in ${defaultWin} (${initial.clients.length})`} section="agents">
-            <div class="act-panel act-panel--table">
-              <DataTable class="act-clients-table act-clients-all-table" fitsWidth>
-                <thead>
-                  <tr>
-                    <th scope="col">Client</th>
-                    <th scope="col">Verification</th>
-                    <th scope="col" class="c-num">Requests</th>
-                    <th scope="col" class="c-num act-hide-phone">Share</th>
-                  </tr>
-                </thead>
-                <tbody id="act-clients-tbody">
-                  {initial.clients.map((c) => (
-                    <tr>
-                      <td class="cell-lead"><strong>{c.name}</strong></td>
-                      <td class={`act-mono${c.verified ? ' act-ver--verified' : ''}`}>{c.ver}</td>
-                      <td class="c-num act-mono"><strong>{c.count}</strong></td>
-                      <td class="c-num act-mono act-hide-phone">{`${c.sharePct}%`}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </DataTable>
-            </div>
-          </Disclosure>
+          <div class="act-table-more" id="act-clients-more-wrap" hidden={initial.clients.length <= TOP_CLIENTS_LIMIT}>
+            <button
+              type="button"
+              class="act-chip-btn act-more-btn"
+              id="act-clients-more-btn"
+              aria-expanded="false"
+              aria-controls="act-top-clients-table"
+            >
+              {`Show ${Math.max(0, initial.clients.length - TOP_CLIENTS_LIMIT)} more ${initial.clients.length - TOP_CLIENTS_LIMIT === 1 ? 'client' : 'clients'}`}
+            </button>
+          </div>
         </div>
 
         <div class="act-signers-grid">
@@ -550,6 +553,7 @@ const initialHour = initial && initial.recentHours.length > 0 ? initial.recentHo
         <div class="act-2col">
           <div class="act-panel">
             <h3 class="act-h3">MCP (<code>/mcp</code>)</h3>
+            <h4 class="act-h4">Methods</h4>
             <div id="act-mcp-methods" class="act-proto-list">
               {initial.mcp.methods.map((m) => (
                 <div class="act-proto-row">
@@ -577,6 +581,7 @@ const initialHour = initial && initial.recentHours.length > 0 ? initial.recentHo
 
           <div class="act-panel">
             <h3 class="act-h3">A2A (<code>/a2a</code>)</h3>
+            <h4 class="act-h4">Skills</h4>
             <div id="act-a2a-skills" class="act-proto-list">
               {initial.a2a.skills.map((sk) => (
                 <div class="act-proto-row">
@@ -585,18 +590,17 @@ const initialHour = initial && initial.recentHours.length > 0 ? initial.recentHo
                 </div>
               ))}
             </div>
-            <div class="act-tier-grid" id="act-a2a-tiers">
-              <div class="act-tier-cell">
-                <div class="act-tier-num">{initial.a2a.tiers.fast}</div>
-                <div class="act-tier-lbl">fast audit</div>
-              </div>
-              <div class="act-tier-cell">
-                <div class="act-tier-num">{initial.a2a.tiers.deep}</div>
-                <div class="act-tier-lbl">deep audit</div>
-              </div>
-              <div class="act-tier-cell">
-                <div class="act-tier-num">{initial.a2a.tiers.none}</div>
-                <div class="act-tier-lbl">other / none</div>
+            <div class="act-proto-sub">
+              <h4 class="act-h4">Audit depth</h4>
+              <div class="act-tier-grid" id="act-a2a-tiers">
+                <div class="act-tier-cell">
+                  <div class="act-tier-num">{initial.a2a.tiers.fast}</div>
+                  <div class="act-tier-lbl">fast audit</div>
+                </div>
+                <div class="act-tier-cell">
+                  <div class="act-tier-num">{initial.a2a.tiers.deep}</div>
+                  <div class="act-tier-lbl">deep audit</div>
+                </div>
               </div>
             </div>
             <div class="act-proto-foot">
@@ -702,6 +706,7 @@ const initialHour = initial && initial.recentHours.length > 0 ? initial.recentHo
     id: string;
     name: string;
     count: number;
+    prevCountPct: number | null;
     sharePct: number;
     prevShareDiff: number | null;
     compareLabel: string;
@@ -721,6 +726,8 @@ const initialHour = initial && initial.recentHours.length > 0 ? initial.recentHo
   interface Variant {
     headline: {
       requests: number;
+      compareLabel: string;
+      prevRequestsPct: number | null;
       verifiedCount: number;
       verifiedPct: number;
       markdownCount: number;
@@ -735,7 +742,7 @@ const initialHour = initial && initial.recentHours.length > 0 ? initial.recentHo
     signers: { host: string; lastIso: string; count: number }[];
     failedSigners: { total: number; rows: { host: string; form: string; lastIso: string; count: number }[] };
     mcp: { methods: { method: string; count: number }[]; clients: { name: string; protocolVersion: string; count: number }[] };
-    a2a: { skills: { value: string; count: number }[]; methods: { value: string; count: number }[]; tiers: { fast: number; deep: number; none: number } };
+    a2a: { skills: { value: string; count: number }[]; methods: { value: string; count: number }[]; tiers: { fast: number; deep: number } };
     clients: { name: string; ver: string; verified: boolean; count: number; sharePct: number }[];
     recentHours: { iso: string; total: number; rows: { client: string; ver: string; event: string; path: string; count: number }[] }[];
   }
@@ -798,6 +805,7 @@ const initialHour = initial && initial.recentHours.length > 0 ? initial.recentHo
       hiddenSeries: Set<SeriesKey>;
       selectedBarIdx: number | null;
       expandedSurface: string | null;
+      clientsExpanded: boolean;
       flowFocus: { type: 'node' | 'link'; id: string } | null;
       logQuery: string;
       selectedHourIso: string | null;
@@ -807,10 +815,31 @@ const initialHour = initial && initial.recentHours.length > 0 ? initial.recentHo
       hiddenSeries: new Set(),
       selectedBarIdx: null,
       expandedSurface: null,
+      clientsExpanded: false,
       flowFocus: null,
       logQuery: '',
       selectedHourIso: null,
     };
+
+    function formatPct(pct: number): string {
+      return `${pct >= 0 ? '+' : ''}${pct}%`;
+    }
+
+    function requestsSub(win: WindowKey, headline: Variant['headline']): string {
+      if (headline.prevRequestsPct !== null) {
+        return `${win} · ${formatPct(headline.prevRequestsPct)} vs ${headline.compareLabel}`;
+      }
+      return win;
+    }
+
+    function announce(msg: string) {
+      const el = document.getElementById('act-live-status');
+      if (!el) return;
+      el.textContent = '';
+      requestAnimationFrame(() => {
+        el.textContent = msg;
+      });
+    }
 
     const current = (): Variant => {
       const w = payload.windows[state.win];
@@ -856,7 +885,7 @@ const initialHour = initial && initial.recentHours.length > 0 ? initial.recentHo
         if (el) el.textContent = text;
       };
       set('act-kpi-requests-value', v.headline.requests.toLocaleString('en-GB'));
-      set('act-kpi-requests-sub', state.win);
+      set('act-kpi-requests-sub', requestsSub(state.win, v.headline));
       set('act-kpi-verified-value', `${v.headline.verifiedPct}%`);
       set('act-kpi-verified-sub', `${v.headline.verifiedCount} signed / IP`);
       set('act-kpi-markdown-value', `${v.headline.markdownSharePct}%`);
@@ -972,6 +1001,15 @@ const initialHour = initial && initial.recentHours.length > 0 ? initial.recentHo
 
         const tdCount = htmlEl('td', 'c-num act-mono');
         tdCount.append(htmlEl('strong', undefined, String(s.count)));
+        if (s.prevCountPct !== null) {
+          tdCount.append(
+            htmlEl(
+              'span',
+              `act-delta act-hide-phone ${s.prevCountPct >= 0 ? 'act-delta--up' : 'act-delta--down'}`,
+              ` (${formatPct(s.prevCountPct)})`
+            )
+          );
+        }
 
         const tdShare = htmlEl('td', 'c-num act-mono');
         tdShare.append(htmlEl('span', undefined, `${s.sharePct}%`));
@@ -1010,10 +1048,6 @@ const initialHour = initial && initial.recentHours.length > 0 ? initial.recentHo
           const detailTd = htmlEl('td');
           detailTd.colSpan = 5;
           const copy = htmlEl('div', 'act-detail-copy');
-          if (s.prevShareDiff !== null) {
-            const sign = s.prevShareDiff >= 0 ? '+' : '';
-            copy.append(htmlEl('div', 'act-detail-line', `Share change: ${sign}${s.prevShareDiff.toFixed(1)} pp vs ${s.compareLabel}`));
-          }
           if (s.notablePaths.length === 0) {
             copy.append(htmlEl('div', 'act-detail-line', 'No requests in this window.'));
           } else {
@@ -1135,12 +1169,13 @@ const initialHour = initial && initial.recentHours.length > 0 ? initial.recentHo
       return tr;
     }
 
-    function updateSignersAndProtocols(v: Variant) {
+    function updateClients(v: Variant) {
+      const shown = state.clientsExpanded ? v.clients : v.clients.slice(0, TOP_CLIENTS_LIMIT);
       const clientsCount = document.getElementById('act-clients-count');
       if (clientsCount) {
         clientsCount.textContent =
           v.clients.length > 0
-            ? `Showing ${Math.min(TOP_CLIENTS_LIMIT, v.clients.length)} of ${v.clients.length} in ${state.win}`
+            ? `Showing ${shown.length} of ${v.clients.length} in ${state.win}`
             : `0 in ${state.win}`;
       }
       const topWrap = document.getElementById('act-top-clients-wrap');
@@ -1149,17 +1184,25 @@ const initialHour = initial && initial.recentHours.length > 0 ? initial.recentHo
       if (topEmpty) topEmpty.hidden = v.clients.length > 0;
       const topTbody = document.getElementById('act-top-clients-tbody');
       if (topTbody) {
-        topTbody.replaceChildren(...v.clients.slice(0, TOP_CLIENTS_LIMIT).map(buildClientRow));
+        topTbody.replaceChildren(...shown.map(buildClientRow));
       }
 
-      const discWrap = document.getElementById('act-disc-clients-wrap');
-      if (discWrap) discWrap.hidden = v.clients.length <= TOP_CLIENTS_LIMIT;
-      const clientSum = root!.querySelector('#act-disc-clients .disclosure-summary');
-      if (clientSum) clientSum.textContent = `All clients in ${state.win} (${v.clients.length})`;
-      const clientsTbody = document.getElementById('act-clients-tbody');
-      if (clientsTbody) {
-        clientsTbody.replaceChildren(...v.clients.map(buildClientRow));
+      const moreWrap = document.getElementById('act-clients-more-wrap');
+      if (moreWrap) moreWrap.hidden = v.clients.length <= TOP_CLIENTS_LIMIT;
+      const moreBtn = document.getElementById('act-clients-more-btn');
+      if (moreBtn) {
+        moreBtn.setAttribute('aria-expanded', state.clientsExpanded ? 'true' : 'false');
+        if (state.clientsExpanded) {
+          moreBtn.textContent = `Show top ${TOP_CLIENTS_LIMIT} clients`;
+        } else {
+          const rem = v.clients.length - TOP_CLIENTS_LIMIT;
+          moreBtn.textContent = `Show ${rem} more ${rem === 1 ? 'client' : 'clients'}`;
+        }
       }
+    }
+
+    function updateSignersAndProtocols(v: Variant) {
+      updateClients(v);
 
       const signersWrap = document.getElementById('act-signers-table-wrap');
       const signersEmpty = document.getElementById('act-signers-empty');
@@ -1256,8 +1299,7 @@ const initialHour = initial && initial.recentHours.length > 0 ? initial.recentHo
         };
         tiersEl.replaceChildren(
           makeTier(v.a2a.tiers.fast, 'fast audit'),
-          makeTier(v.a2a.tiers.deep, 'deep audit'),
-          makeTier(v.a2a.tiers.none, 'other / none')
+          makeTier(v.a2a.tiers.deep, 'deep audit')
         );
       }
     }
@@ -1337,7 +1379,9 @@ const initialHour = initial && initial.recentHours.length > 0 ? initial.recentHo
         state.win = winBtn.dataset.win as WindowKey;
         state.selectedBarIdx = null;
         state.flowFocus = null;
+        state.clientsExpanded = false;
         renderAll();
+        announce(`Showing ${state.win} activity: ${current().headline.requests} requests.`);
         return;
       }
 
@@ -1345,6 +1389,19 @@ const initialHour = initial && initial.recentHours.length > 0 ? initial.recentHo
         state.includeSteward = !state.includeSteward;
         state.flowFocus = null;
         renderAll();
+        announce(state.includeSteward ? 'Self-audits included.' : 'Self-audits hidden.');
+        return;
+      }
+
+      if (target.closest('#act-clients-more-btn')) {
+        state.clientsExpanded = !state.clientsExpanded;
+        const v = current();
+        updateClients(v);
+        announce(
+          state.clientsExpanded
+            ? `Showing all ${v.clients.length} clients.`
+            : `Showing top ${Math.min(TOP_CLIENTS_LIMIT, v.clients.length)} clients.`
+        );
         return;
       }
 
@@ -1371,6 +1428,7 @@ const initialHour = initial && initial.recentHours.length > 0 ? initial.recentHo
         const id = surfBtn.dataset.surf;
         state.expandedSurface = state.expandedSurface === id ? null : id;
         updateSurfaces(current());
+        document.querySelector<HTMLButtonElement>(`#act-surface-tbody [data-surf="${id}"]`)?.focus();
         return;
       }
 
@@ -1398,8 +1456,10 @@ const initialHour = initial && initial.recentHours.length > 0 ? initial.recentHo
 
       const hourBtn = target.closest<HTMLButtonElement>('[data-hour]');
       if (hourBtn && hourBtn.dataset.hour) {
-        state.selectedHourIso = hourBtn.dataset.hour;
+        const iso = hourBtn.dataset.hour;
+        state.selectedHourIso = iso;
         updateDisclosures(current());
+        document.querySelector<HTMLButtonElement>(`#act-hour-list [data-hour="${iso}"]`)?.focus();
       }
     });
 
@@ -1971,12 +2031,17 @@ const initialHour = initial && initial.recentHours.length > 0 ? initial.recentHo
       color: var(--ink);
     }
 
-    .act-tier-grid {
+    .act-table-more {
       margin-top: 14px;
-      padding-top: 14px;
-      border-top: 1px solid var(--rule-2);
+    }
+
+    .act-more-btn {
+      min-height: 40px;
+    }
+
+    .act-tier-grid {
       display: grid;
-      grid-template-columns: repeat(3, minmax(0, 1fr));
+      grid-template-columns: repeat(2, minmax(0, 1fr));
       gap: 12px;
       font-family: var(--font-mono-plex);
     }
@@ -2183,6 +2248,10 @@ const initialHour = initial && initial.recentHours.length > 0 ? initial.recentHo
 
       .act-toggle-btn {
         padding: 6px 11px;
+        min-height: 44px;
+      }
+
+      .act-more-btn {
         min-height: 44px;
       }
 

@@ -225,12 +225,17 @@ test('buildActivityView builds 24h, 7d, and 30d buckets and separates self-audit
 
   assert.equal(view.windows['7d'].stewardDelta, 6);
   assert.equal(view.windows['7d'].external.headline.requests, 10);
+  assert.equal(view.windows['7d'].external.headline.compareLabel, 'prior 7d');
+  assert.equal(view.windows['7d'].external.headline.prevRequestsPct, 100);
+  assert.equal(view.windows['30d'].external.headline.compareLabel, 'prior 30d');
+  assert.equal(view.windows['30d'].external.headline.prevRequestsPct, null);
   assert.equal(view.windows['7d'].all.headline.requests, 16);
 
   const toolsCall7d = view.windows['7d'].external.mcp.methods.find((m) => m.method === 'tools/call');
   assert.equal(toolsCall7d.count, 2);
   assert.equal('total30' in toolsCall7d, false);
   assert.equal(view.windows['7d'].all.mcp.methods.find((m) => m.method === 'tools/call').count, 3);
+  assert.deepEqual(Object.keys(view.windows['7d'].external.a2a.tiers), ['fast', 'deep']);
   assert.equal(view.windows['7d'].external.a2a.tiers.fast, 2);
   assert.equal(view.windows['7d'].all.a2a.tiers.fast, 3);
   assert.ok(view.windows['7d'].external.a2a.skills.every((s) => !('total30' in s)));
@@ -259,12 +264,14 @@ test('buildActivityView builds 24h, 7d, and 30d buckets and separates self-audit
 
   const llms7d = view.windows['7d'].external.surfaces.find((s) => s.id === 'llms');
   assert.equal(llms7d.compareLabel, 'prior 7d');
+  assert.equal(llms7d.prevCountPct, -20);
   assert.ok(typeof llms7d.prevShareDiff === 'number');
   assert.equal('notable' in llms7d, false);
   assert.deepEqual(llms7d.notablePaths, [{ path: '/llms.txt', count: 4 }]);
 
   const llms30d = view.windows['30d'].external.surfaces.find((s) => s.id === 'llms');
   assert.equal(llms30d.compareLabel, 'prior 30d');
+  assert.equal(llms30d.prevCountPct, null);
   assert.equal(llms30d.prevShareDiff, null);
 
   const fullView = buildActivityView(
@@ -272,9 +279,12 @@ test('buildActivityView builds 24h, 7d, and 30d buckets and separates self-audit
     NOW,
     { signers, mcp, a2a, unverified },
   );
+  assert.equal(fullView.windows['30d'].external.headline.prevRequestsPct, 850);
   const fullLlms30d = fullView.windows['30d'].external.surfaces.find((s) => s.id === 'llms');
   assert.equal(fullLlms30d.compareLabel, 'prior 30d');
   assert.ok(typeof fullLlms30d.prevShareDiff === 'number');
+  const fullBotHtml30d = fullView.windows['30d'].external.surfaces.find((s) => s.id === 'bothtml');
+  assert.equal(fullBotHtml30d.prevCountPct, 200);
 });
 
 test('ActivityBody uses inline SVG chart without .bar--h utility classes or inline style attributes', () => {
