@@ -14,6 +14,8 @@ import { clientKind, utcStamp, verificationLabel } from './activity-summary.mjs'
 
 export const ACTIVITY_WINDOWS = Object.freeze(['24h', '7d', '30d']);
 
+export const PREVIEW_LIMIT = 5;
+
 export const CHART_SERIES = Object.freeze([
   { key: 'disc', label: 'Discovery', token: '--ds-chart-1' },
   { key: 'md', label: 'Markdown', token: '--ds-chart-2' },
@@ -321,10 +323,12 @@ function buildVariant(rows, win, nowHour, includeSteward, signers, unverified, m
       else trust.unk += r.count;
       paths.set(r.path, (paths.get(r.path) ?? 0) + r.count);
     }
-    const notablePaths = [...paths.entries()]
-      .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
-      .slice(0, 3)
+    const sortedPaths = [...paths.entries()]
+      .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+    const notablePaths = sortedPaths
+      .slice(0, PREVIEW_LIMIT)
       .map(([path, count]) => ({ path, count }));
+    const morePathsCount = Math.max(0, sortedPaths.length - PREVIEW_LIMIT);
 
     return {
       id: group.id,
@@ -337,6 +341,7 @@ function buildVariant(rows, win, nowHour, includeSteward, signers, unverified, m
       shareTrend,
       trust,
       notablePaths,
+      morePathsCount,
     };
   });
 
@@ -392,7 +397,6 @@ function buildVariant(rows, win, nowHour, includeSteward, signers, unverified, m
   }
   const signerRows = [...signerMap.values()]
     .sort((a, b) => b.count - a.count || b.lastHour - a.lastHour || a.host.localeCompare(b.host))
-    .slice(0, 10)
     .map((s) => ({ host: plainHost(s.host), lastIso: utcHourStamp(hourStart(s.lastHour)), count: s.count }));
 
   /** @type {Map<string, { host: string, form: string, count: number, lastHour: number }>} */
@@ -411,7 +415,6 @@ function buildVariant(rows, win, nowHour, includeSteward, signers, unverified, m
   }
   const failedRows = [...unvMap.values()]
     .sort((a, b) => b.count - a.count || b.lastHour - a.lastHour || a.host.localeCompare(b.host))
-    .slice(0, 10)
     .map((u) => ({ host: plainHost(u.host), form: u.form, lastIso: utcHourStamp(hourStart(u.lastHour)), count: u.count }));
 
   const mcpFiltered = mcp.filter((m) => includeSteward || !m.self);
@@ -435,8 +438,7 @@ function buildVariant(rows, win, nowHour, includeSteward, signers, unverified, m
       const [name, protocolVersion] = ck.split('\u0000');
       return { name, protocolVersion, count };
     })
-    .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name))
-    .slice(0, 6);
+    .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
 
   const a2aFiltered = a2a.filter((a) => includeSteward || !a.self);
   const a2aSkillWin = new Map();

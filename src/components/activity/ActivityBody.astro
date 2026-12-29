@@ -20,7 +20,7 @@ interface Props {
 
 const { view, emptyStateCopy } = Astro.props;
 const defaultWin: WindowKey = '7d';
-const TOP_CLIENTS_LIMIT = 8;
+const PREVIEW_LIMIT = 5;
 const initial = view && view.counted ? view.windows[defaultWin].external : null;
 const initialSteward = view && view.counted ? view.windows[defaultWin].stewardDelta : 0;
 
@@ -372,12 +372,12 @@ const initialHour = initial && initial.recentHours.length > 0 ? initial.recentHo
           <span class="act-sec-meta">Top clients and signature checks</span>
         </SectionHeading>
 
-        <div class="act-panel" id="act-top-clients-panel">
+        <div class="act-panel act-expandable-panel" id="act-top-clients-panel">
           <div class="act-panel-head">
             <h3 class="act-h3">Top clients</h3>
             <span class="act-meta" id="act-clients-count">
               {initial.clients.length > 0
-                ? `Showing ${Math.min(TOP_CLIENTS_LIMIT, initial.clients.length)} of ${initial.clients.length} in ${defaultWin}`
+                ? `Showing ${Math.min(PREVIEW_LIMIT, initial.clients.length)} of ${initial.clients.length} in ${defaultWin}`
                 : `0 in ${defaultWin}`}
             </span>
           </div>
@@ -392,7 +392,7 @@ const initialHour = initial && initial.recentHours.length > 0 ? initial.recentHo
                 </tr>
               </thead>
               <tbody id="act-top-clients-tbody">
-                {initial.clients.slice(0, TOP_CLIENTS_LIMIT).map((c) => (
+                {initial.clients.slice(0, PREVIEW_LIMIT).map((c) => (
                   <tr>
                     <td class="cell-lead"><strong>{c.name}</strong></td>
                     <td class={`act-mono${c.verified ? ' act-ver--verified' : ''}`}>{c.ver}</td>
@@ -406,24 +406,32 @@ const initialHour = initial && initial.recentHours.length > 0 ? initial.recentHo
           <div id="act-top-clients-empty" hidden={initial.clients.length > 0}>
             <EmptyState message="No client requests in this window." />
           </div>
-          <div class="act-table-more" id="act-clients-more-wrap" hidden={initial.clients.length <= TOP_CLIENTS_LIMIT}>
+          <div class="act-table-more" id="act-clients-more-wrap" hidden={initial.clients.length <= PREVIEW_LIMIT}>
             <Button
               variant="secondary"
               id="act-clients-more-btn"
+              data-expand-list="clients"
               aria-expanded="false"
               aria-controls="act-top-clients-table"
             >
-              {`Show ${Math.max(0, initial.clients.length - TOP_CLIENTS_LIMIT)} more ${initial.clients.length - TOP_CLIENTS_LIMIT === 1 ? 'client' : 'clients'}`}
+              {`Show ${Math.max(0, initial.clients.length - PREVIEW_LIMIT)} more`}
             </Button>
           </div>
         </div>
 
         <div class="act-signers-grid">
-          <div class="act-panel">
-            <h3 class="act-h3">Other verified signers</h3>
+          <div class="act-panel act-expandable-panel" id="act-signers-panel">
+            <div class="act-panel-head">
+              <h3 class="act-h3">Other verified signers</h3>
+              <span class="act-meta" id="act-signers-count">
+                {initial.signers.length > 0
+                  ? `Showing ${Math.min(PREVIEW_LIMIT, initial.signers.length)} of ${initial.signers.length} in ${defaultWin}`
+                  : `0 in ${defaultWin}`}
+              </span>
+            </div>
             <p class="act-help">Signed bots not on the named client list above. Times mark the UTC hour bucket.</p>
             <div id="act-signers-table-wrap" hidden={initial.signers.length === 0}>
-              <DataTable class="act-compact-table act-signers-table" scrollLabel="Other verified signers">
+              <DataTable id="act-signers-table" class="act-compact-table act-signers-table" scrollLabel="Other verified signers">
                 <thead>
                   <tr>
                     <th scope="col">Host</th>
@@ -432,7 +440,7 @@ const initialHour = initial && initial.recentHours.length > 0 ? initial.recentHo
                   </tr>
                 </thead>
                 <tbody id="act-signers-tbody">
-                  {initial.signers.map((s) => (
+                  {initial.signers.slice(0, PREVIEW_LIMIT).map((s) => (
                     <tr>
                       <td class="act-mono cell-lead"><strong>{s.host}</strong></td>
                       <td class="act-mono">{s.lastIso}</td>
@@ -445,16 +453,27 @@ const initialHour = initial && initial.recentHours.length > 0 ? initial.recentHo
             <div id="act-signers-empty" hidden={initial.signers.length > 0}>
               <EmptyState message="No other verified signer in this window." />
             </div>
+            <div class="act-table-more" id="act-signers-more-wrap" hidden={initial.signers.length <= PREVIEW_LIMIT}>
+              <Button
+                variant="secondary"
+                id="act-signers-more-btn"
+                data-expand-list="signers"
+                aria-expanded="false"
+                aria-controls="act-signers-table"
+              >
+                {`Show ${Math.max(0, initial.signers.length - PREVIEW_LIMIT)} more`}
+              </Button>
+            </div>
           </div>
 
-          <div class="act-panel act-panel--fail">
+          <div class="act-panel act-panel--fail act-expandable-panel" id="act-failed-panel">
             <div class="act-panel-head">
               <h3 class="act-h3 act-h3--fail">Failed Signature-Agent headers</h3>
               <span class="act-meta" id="act-fail-total">{`${initial.failedSigners.total} in ${defaultWin}`}</span>
             </div>
             <p class="act-help">Headers that failed key verification. Times mark the UTC hour bucket.</p>
             <div id="act-failed-table-wrap" hidden={initial.failedSigners.rows.length === 0}>
-              <DataTable class="act-compact-table act-failed-table" scrollLabel="Failed Signature-Agent headers">
+              <DataTable id="act-failed-table" class="act-compact-table act-failed-table" scrollLabel="Failed Signature-Agent headers">
                 <thead>
                   <tr>
                     <th scope="col">Host</th>
@@ -464,7 +483,7 @@ const initialHour = initial && initial.recentHours.length > 0 ? initial.recentHo
                   </tr>
                 </thead>
                 <tbody id="act-failed-tbody">
-                  {initial.failedSigners.rows.map((f) => (
+                  {initial.failedSigners.rows.slice(0, PREVIEW_LIMIT).map((f) => (
                     <tr>
                       <td class="act-mono cell-lead"><strong>{f.host}</strong></td>
                       <td class="act-mono">{f.form}</td>
@@ -477,6 +496,17 @@ const initialHour = initial && initial.recentHours.length > 0 ? initial.recentHo
             </div>
             <div id="act-failed-empty" hidden={initial.failedSigners.rows.length > 0}>
               <EmptyState message="No failed Signature-Agent header in this window." />
+            </div>
+            <div class="act-table-more" id="act-failed-more-wrap" hidden={initial.failedSigners.rows.length <= PREVIEW_LIMIT}>
+              <Button
+                variant="secondary"
+                id="act-failed-more-btn"
+                data-expand-list="failed"
+                aria-expanded="false"
+                aria-controls="act-failed-table"
+              >
+                {`Show ${Math.max(0, initial.failedSigners.rows.length - PREVIEW_LIMIT)} more`}
+              </Button>
             </div>
           </div>
         </div>
@@ -551,7 +581,7 @@ const initialHour = initial && initial.recentHours.length > 0 ? initial.recentHo
         <SectionHeading id="act-h-protocols" title="Protocol endpoints" section="agents" />
 
         <div class="act-2col">
-          <div class="act-panel">
+          <div class="act-panel act-expandable-panel" id="act-mcp-panel">
             <h3 class="act-h3">MCP (<code>/mcp</code>)</h3>
             <h4 class="act-h4">Methods</h4>
             <div id="act-mcp-methods" class="act-proto-list">
@@ -568,13 +598,24 @@ const initialHour = initial && initial.recentHours.length > 0 ? initial.recentHo
                 {initial.mcp.clients.length === 0 ? (
                   <EmptyState message="No MCP client identified in this window." />
                 ) : (
-                  initial.mcp.clients.map((c) => (
+                  initial.mcp.clients.slice(0, PREVIEW_LIMIT).map((c) => (
                     <div class="act-proto-row">
                       <span>{c.name} <span class="act-row-sub">{`(${c.protocolVersion})`}</span></span>
                       <span class="act-proto-val"><strong>{c.count}</strong></span>
                     </div>
                   ))
                 )}
+              </div>
+              <div class="act-table-more" id="act-mcp-clients-more-wrap" hidden={initial.mcp.clients.length <= PREVIEW_LIMIT}>
+                <Button
+                  variant="secondary"
+                  id="act-mcp-clients-more-btn"
+                  data-expand-list="mcpClients"
+                  aria-expanded="false"
+                  aria-controls="act-mcp-clients"
+                >
+                  {`Show ${Math.max(0, initial.mcp.clients.length - PREVIEW_LIMIT)} more`}
+                </Button>
               </div>
             </div>
           </div>
@@ -713,6 +754,7 @@ const initialHour = initial && initial.recentHours.length > 0 ? initial.recentHo
     shareTrend: number[];
     trust: { verified: number; claimed: number; unk: number };
     notablePaths: { path: string; count: number }[];
+    morePathsCount: number;
   }
 
   interface FlowData {
@@ -721,7 +763,8 @@ const initialHour = initial && initial.recentHours.length > 0 ? initial.recentHo
     tableRows: { caller: string; check: string; dest: string; count: number }[];
   }
 
-  const TOP_CLIENTS_LIMIT = 8;
+  const PREVIEW_LIMIT = 5;
+  type ExpandListKey = 'clients' | 'signers' | 'failed' | 'mcpClients';
 
   interface Variant {
     headline: {
@@ -805,7 +848,7 @@ const initialHour = initial && initial.recentHours.length > 0 ? initial.recentHo
       hiddenSeries: Set<SeriesKey>;
       selectedBarIdx: number | null;
       expandedSurface: string | null;
-      clientsExpanded: boolean;
+      expandedLists: Record<ExpandListKey, boolean>;
       flowFocus: { type: 'node' | 'link'; id: string } | null;
       logQuery: string;
       selectedHourIso: string | null;
@@ -815,7 +858,7 @@ const initialHour = initial && initial.recentHours.length > 0 ? initial.recentHo
       hiddenSeries: new Set(),
       selectedBarIdx: null,
       expandedSurface: null,
-      clientsExpanded: false,
+      expandedLists: { clients: false, signers: false, failed: false, mcpClients: false },
       flowFocus: null,
       logQuery: '',
       selectedHourIso: null,
@@ -1057,6 +1100,9 @@ const initialHour = initial && initial.recentHours.length > 0 ? initial.recentHo
               list.append(htmlEl('li', 'act-detail-path', `${p.path} (${p.count})`));
             }
             copy.append(list);
+            if (s.morePathsCount > 0) {
+              copy.append(htmlEl('div', 'act-detail-label', `and ${s.morePathsCount} more ${s.morePathsCount === 1 ? 'path' : 'paths'}`));
+            }
           }
           detailTd.append(copy);
           detailTr.append(detailTd);
@@ -1169,8 +1215,18 @@ const initialHour = initial && initial.recentHours.length > 0 ? initial.recentHo
       return tr;
     }
 
+    function syncExpandButton(wrapId: string, btnId: string, total: number, expanded: boolean) {
+      const wrap = document.getElementById(wrapId);
+      if (wrap) wrap.hidden = total <= PREVIEW_LIMIT;
+      const btn = document.getElementById(btnId);
+      if (btn) {
+        btn.setAttribute('aria-expanded', expanded ? 'true' : 'false');
+        btn.textContent = expanded ? `Show top ${PREVIEW_LIMIT}` : `Show ${total - PREVIEW_LIMIT} more`;
+      }
+    }
+
     function updateClients(v: Variant) {
-      const shown = state.clientsExpanded ? v.clients : v.clients.slice(0, TOP_CLIENTS_LIMIT);
+      const shown = state.expandedLists.clients ? v.clients : v.clients.slice(0, PREVIEW_LIMIT);
       const clientsCount = document.getElementById('act-clients-count');
       if (clientsCount) {
         clientsCount.textContent =
@@ -1187,23 +1243,20 @@ const initialHour = initial && initial.recentHours.length > 0 ? initial.recentHo
         topTbody.replaceChildren(...shown.map(buildClientRow));
       }
 
-      const moreWrap = document.getElementById('act-clients-more-wrap');
-      if (moreWrap) moreWrap.hidden = v.clients.length <= TOP_CLIENTS_LIMIT;
-      const moreBtn = document.getElementById('act-clients-more-btn');
-      if (moreBtn) {
-        moreBtn.setAttribute('aria-expanded', state.clientsExpanded ? 'true' : 'false');
-        if (state.clientsExpanded) {
-          moreBtn.textContent = `Show top ${TOP_CLIENTS_LIMIT} clients`;
-        } else {
-          const rem = v.clients.length - TOP_CLIENTS_LIMIT;
-          moreBtn.textContent = `Show ${rem} more ${rem === 1 ? 'client' : 'clients'}`;
-        }
-      }
+      syncExpandButton('act-clients-more-wrap', 'act-clients-more-btn', v.clients.length, state.expandedLists.clients);
     }
 
     function updateSignersAndProtocols(v: Variant) {
       updateClients(v);
 
+      const shownSigners = state.expandedLists.signers ? v.signers : v.signers.slice(0, PREVIEW_LIMIT);
+      const signersCount = document.getElementById('act-signers-count');
+      if (signersCount) {
+        signersCount.textContent =
+          v.signers.length > 0
+            ? `Showing ${shownSigners.length} of ${v.signers.length} in ${state.win}`
+            : `0 in ${state.win}`;
+      }
       const signersWrap = document.getElementById('act-signers-table-wrap');
       const signersEmpty = document.getElementById('act-signers-empty');
       if (signersWrap) signersWrap.hidden = v.signers.length === 0;
@@ -1211,7 +1264,7 @@ const initialHour = initial && initial.recentHours.length > 0 ? initial.recentHo
       const signersTbody = document.getElementById('act-signers-tbody');
       if (signersTbody) {
         signersTbody.replaceChildren(
-          ...v.signers.map((s) => {
+          ...shownSigners.map((s) => {
             const tr = htmlEl('tr');
             const tdHost = htmlEl('td', 'act-mono cell-lead');
             tdHost.append(htmlEl('strong', undefined, s.host));
@@ -1220,7 +1273,9 @@ const initialHour = initial && initial.recentHours.length > 0 ? initial.recentHo
           })
         );
       }
+      syncExpandButton('act-signers-more-wrap', 'act-signers-more-btn', v.signers.length, state.expandedLists.signers);
 
+      const shownFailed = state.expandedLists.failed ? v.failedSigners.rows : v.failedSigners.rows.slice(0, PREVIEW_LIMIT);
       const failTotalEl = document.getElementById('act-fail-total');
       if (failTotalEl) failTotalEl.textContent = `${v.failedSigners.total} in ${state.win}`;
       const failedWrap = document.getElementById('act-failed-table-wrap');
@@ -1230,7 +1285,7 @@ const initialHour = initial && initial.recentHours.length > 0 ? initial.recentHo
       const failedTbody = document.getElementById('act-failed-tbody');
       if (failedTbody) {
         failedTbody.replaceChildren(
-          ...v.failedSigners.rows.map((f) => {
+          ...shownFailed.map((f) => {
             const tr = htmlEl('tr');
             const tdHost = htmlEl('td', 'act-mono cell-lead');
             tdHost.append(htmlEl('strong', undefined, f.host));
@@ -1244,6 +1299,7 @@ const initialHour = initial && initial.recentHours.length > 0 ? initial.recentHo
           })
         );
       }
+      syncExpandButton('act-failed-more-wrap', 'act-failed-more-btn', v.failedSigners.rows.length, state.expandedLists.failed);
 
       const mcpMethods = document.getElementById('act-mcp-methods');
       if (mcpMethods) {
@@ -1258,13 +1314,14 @@ const initialHour = initial && initial.recentHours.length > 0 ? initial.recentHo
         );
       }
 
+      const shownMcpClients = state.expandedLists.mcpClients ? v.mcp.clients : v.mcp.clients.slice(0, PREVIEW_LIMIT);
       const mcpClients = document.getElementById('act-mcp-clients');
       if (mcpClients) {
         if (v.mcp.clients.length === 0) {
           mcpClients.replaceChildren(htmlEl('p', 'empty-state', 'No MCP client identified in this window.'));
         } else {
           mcpClients.replaceChildren(
-            ...v.mcp.clients.map((c) => {
+            ...shownMcpClients.map((c) => {
               const row = htmlEl('div', 'act-proto-row');
               const left = htmlEl('span');
               left.append(c.name, ' ', htmlEl('span', 'act-row-sub', `(${c.protocolVersion})`));
@@ -1276,6 +1333,7 @@ const initialHour = initial && initial.recentHours.length > 0 ? initial.recentHo
           );
         }
       }
+      syncExpandButton('act-mcp-clients-more-wrap', 'act-mcp-clients-more-btn', v.mcp.clients.length, state.expandedLists.mcpClients);
 
       const a2aSkills = document.getElementById('act-a2a-skills');
       if (a2aSkills) {
@@ -1379,7 +1437,7 @@ const initialHour = initial && initial.recentHours.length > 0 ? initial.recentHo
         state.win = winBtn.dataset.win as WindowKey;
         state.selectedBarIdx = null;
         state.flowFocus = null;
-        state.clientsExpanded = false;
+        state.expandedLists = { clients: false, signers: false, failed: false, mcpClients: false };
         renderAll();
         announce(`Showing ${state.win} activity: ${current().headline.requests} requests.`);
         return;
@@ -1393,21 +1451,30 @@ const initialHour = initial && initial.recentHours.length > 0 ? initial.recentHo
         return;
       }
 
-      if (target.closest('#act-clients-more-btn')) {
-        state.clientsExpanded = !state.clientsExpanded;
+      const expandBtn = target.closest<HTMLButtonElement>('[data-expand-list]');
+      if (expandBtn && expandBtn.dataset.expandList) {
+        const key = expandBtn.dataset.expandList as ExpandListKey;
+        const expanded = !state.expandedLists[key];
+        state.expandedLists[key] = expanded;
         const v = current();
-        updateClients(v);
-        if (!state.clientsExpanded) {
-          const panel = document.getElementById('act-top-clients-panel');
-          const btn = document.getElementById('act-clients-more-btn');
-          if (btn && btn.getBoundingClientRect().top < 110 && panel) {
+        updateSignersAndProtocols(v);
+        const panelMap: Record<ExpandListKey, { panelId: string; total: number; noun: string }> = {
+          clients: { panelId: 'act-top-clients-panel', total: v.clients.length, noun: 'clients' },
+          signers: { panelId: 'act-signers-panel', total: v.signers.length, noun: 'other verified signers' },
+          failed: { panelId: 'act-failed-panel', total: v.failedSigners.rows.length, noun: 'failed headers' },
+          mcpClients: { panelId: 'act-mcp-panel', total: v.mcp.clients.length, noun: 'identified MCP clients' },
+        };
+        const meta = panelMap[key];
+        if (!expanded) {
+          const panel = document.getElementById(meta.panelId);
+          if (expandBtn.getBoundingClientRect().top < 110 && panel) {
             panel.scrollIntoView({ block: 'start' });
           }
         }
         announce(
-          state.clientsExpanded
-            ? `Showing all ${v.clients.length} clients.`
-            : `Showing top ${Math.min(TOP_CLIENTS_LIMIT, v.clients.length)} clients.`
+          expanded
+            ? `Showing all ${meta.total} ${meta.noun}.`
+            : `Showing top ${Math.min(PREVIEW_LIMIT, meta.total)} ${meta.noun}.`
         );
         return;
       }
@@ -1728,7 +1795,7 @@ const initialHour = initial && initial.recentHours.length > 0 ? initial.recentHo
       font-weight: 700;
     }
 
-    #act-top-clients-panel {
+    .act-expandable-panel {
       scroll-margin-top: 110px;
     }
 

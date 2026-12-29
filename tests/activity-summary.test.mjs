@@ -268,6 +268,7 @@ test('buildActivityView builds 24h, 7d, and 30d buckets and separates self-audit
   assert.ok(typeof llms7d.prevShareDiff === 'number');
   assert.equal('notable' in llms7d, false);
   assert.deepEqual(llms7d.notablePaths, [{ path: '/llms.txt', count: 4 }]);
+  assert.equal(llms7d.morePathsCount, 0);
 
   const llms30d = view.windows['30d'].external.surfaces.find((s) => s.id === 'llms');
   assert.equal(llms30d.compareLabel, 'prior 30d');
@@ -285,6 +286,43 @@ test('buildActivityView builds 24h, 7d, and 30d buckets and separates self-audit
   assert.ok(typeof fullLlms30d.prevShareDiff === 'number');
   const fullBotHtml30d = fullView.windows['30d'].external.surfaces.find((s) => s.id === 'bothtml');
   assert.equal(fullBotHtml30d.prevCountPct, 200);
+});
+
+test('buildActivityView caps notablePaths at 5 with morePathsCount and keeps full signer/failed/MCP lists', () => {
+  const manyPaths = Array.from({ length: 6 }, (_, i) => ({
+    ...row(1, 'curl', `/p-${i}`, 10 - i, 'page'),
+    verification: 'claimed',
+  }));
+  const manySigners = Array.from({ length: 12 }, (_, i) => ({
+    hour: NOW_HOUR - 1,
+    host: `s-${i}.example`,
+    count: 20 - i,
+  }));
+  const manyFailed = Array.from({ length: 12 }, (_, i) => ({
+    hour: NOW_HOUR - 1,
+    host: `f-${i}.example`,
+    form: 'string',
+    count: 20 - i,
+  }));
+  const manyMcpClients = Array.from({ length: 8 }, (_, i) => ({
+    hour: NOW_HOUR - 1,
+    kind: 'client',
+    name: `client-${i}`,
+    protocolVersion: '2025-06-18',
+    count: 10 - i,
+  }));
+
+  const view = buildActivityView(manyPaths, NOW, {
+    signers: manySigners,
+    unverified: manyFailed,
+    mcp: manyMcpClients,
+  });
+  const botHtml = view.windows['7d'].external.surfaces.find((s) => s.id === 'bothtml');
+  assert.equal(botHtml.notablePaths.length, 5);
+  assert.equal(botHtml.morePathsCount, 1);
+  assert.equal(view.windows['7d'].external.signers.length, 12);
+  assert.equal(view.windows['7d'].external.failedSigners.rows.length, 12);
+  assert.equal(view.windows['7d'].external.mcp.clients.length, 8);
 });
 
 test('ActivityBody uses inline SVG chart without .bar--h utility classes or inline style attributes', () => {
