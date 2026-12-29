@@ -1,0 +1,9 @@
+#!/bin/sh
+# Git puts only tracked files in a new worktree. AGENTS.md is ignored here, so an
+# agent that starts in one would have no instructions. A failed copy never fails
+# the checkout, and a branch that does not ignore the file never gets it.
+main=$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")
+if [ ! -e AGENTS.md ] && [ -f "$main/AGENTS.md" ] && git check-ignore -q AGENTS.md; then
+  cp "$main/AGENTS.md" AGENTS.md || echo 'post-checkout: AGENTS.md was not copied' >&2
+fi
+exit 0
