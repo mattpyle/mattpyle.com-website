@@ -7,11 +7,6 @@ import { fileURLToPath } from 'node:url';
 const root = fileURLToPath(new URL('..', import.meta.url));
 const read = (...parts) => readFileSync(join(root, ...parts), 'utf8');
 
-const CEILINGS = {
-  unlayeredAstroFiles: 0,
-  retroModulePrefixLines: 20,
-};
-
 const RETRO_GUARD = "html:not([data-appearance='retro'])";
 const TYPE_AND_COLOUR = /^(color|font|font-[a-z-]+|letter-spacing|text-decoration[a-z-]*|text-shadow|background[a-z-]*|border(-(top|right|bottom|left))?-color)$/;
 
@@ -68,33 +63,23 @@ function holdsRuleOutsideComponentsLayer(source) {
   );
 }
 
-test('the .astro files with a style rule outside @layer components stay at their ceiling', () => {
+test('every .astro style rule sits in @layer components', () => {
   const unlayered = astroFiles(join(root, 'src'))
     .filter((file) => holdsRuleOutsideComponentsLayer(readFileSync(file, 'utf8')))
     .map((file) => relative(root, file).replaceAll('\\', '/'))
     .sort();
-  const count = unlayered.length;
-  assert.ok(
-    count <= CEILINGS.unlayeredAstroFiles,
-    `${count} .astro files hold a style rule outside @layer components, over the ceiling of ${CEILINGS.unlayeredAstroFiles}. Wrap the new rules in @layer components { … } so Retro rules win by layer order:\n${unlayered.join('\n')}`,
-  );
-  assert.ok(
-    count >= CEILINGS.unlayeredAstroFiles,
-    `${count} .astro files hold a style rule outside @layer components. Lower CEILINGS.unlayeredAstroFiles in tests/cascade-layers.test.mjs to ${count}.`,
-  );
+  assert.deepEqual(unlayered, [], 'These files hold a style rule outside @layer components. Wrap it in @layer components { … } so a Retro rule wins by layer order.');
 });
 
-test('the retro.css lines with a [data-module= prefix stay at their ceiling', () => {
-  const count = read('src', 'styles', 'retro.css').split('\n').filter((line) => line.includes('[data-module=')).length;
-  assert.ok(
-    count <= CEILINGS.retroModulePrefixLines,
-    `retro.css has ${count} lines with a [data-module= prefix, over the ceiling of ${CEILINGS.retroModulePrefixLines}. Put the new Retro rule in @layer themes and drop a prefix that only adds specificity.`,
-  );
-  assert.ok(
-    count >= CEILINGS.retroModulePrefixLines,
-    `retro.css has ${count} lines with a [data-module= prefix. Lower CEILINGS.retroModulePrefixLines in tests/cascade-layers.test.mjs to ${count}.`,
-  );
-});
+for (const sheet of ['retro.css', 'workbench-retro.css']) {
+  test(`every ${sheet} rule sits in @layer themes and names a class, not a module`, () => {
+    const css = withoutComments(read('src', 'styles', sheet));
+    const outside = blocks(css).map(({ head }) => head).filter((head) => head !== '@layer themes');
+    assert.deepEqual(outside, [], `${sheet} holds a rule outside @layer themes. Put it inside, or it beats every layered rule on the site.`);
+    const prefixed = css.split('\n').filter((line) => line.includes('[data-module=')).map((line) => line.trim());
+    assert.deepEqual(prefixed, [], `${sheet} selects on [data-module=. @layer themes already beats the component, so scope the rule by the component's class.`);
+  });
+}
 
 test('every unlayered global.css rule that sets type or colour is modern-only or the shared prose base', () => {
   const rules = unlayeredRules(withoutComments(read('src', 'styles', 'global.css')));
