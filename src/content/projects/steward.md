@@ -6,7 +6,7 @@ status: "live"
 live: "https://www.mattpyle.com/steward/"
 github: "https://github.com/mattpyle/mattpyle.com-website"
 date: 2026-07-18
-image: ../../assets/projects/steward.png
+image: ../../assets/projects/steward.webp
 ---
 
 Steward started as the agent that reviews a draft post: spelling, prose linting, an editorial pass, and a real production build with accessibility and performance audits. It waits durably for approval, publishes by pull request, then verifies production.

@@ -5,6 +5,7 @@ tags: ["agents", "Hermes", "QA"]
 status: "live"
 live: "https://www.mattpyle.com/argus/"
 date: 2026-09-07
+image: ../../assets/projects/argus.webp
 ---
 
 Argus runs on Hermes, not Temporal. Each run wears one scenario with a goal, a first action and a definition of success. It browses the site at desktop and phone widths, measures what it suspects, and reads the site's source to name the cause.
