@@ -67,71 +67,73 @@ const lines = (specimen: Specimen): { text: string; added: boolean }[] =>
 </section>
 
 <style>
-  .fix-h {
-    margin: 0 0 24px;
-    font-family: var(--font-display);
-    font-weight: 700;
-    font-size: 30px;
-    line-height: 1.2;
-    letter-spacing: -.025em;
-    color: var(--ink);
-  }
+  @layer components {
+    .fix-h {
+      margin: 0 0 24px;
+      font-family: var(--font-display);
+      font-weight: 700;
+      font-size: 30px;
+      line-height: 1.2;
+      letter-spacing: -.025em;
+      color: var(--ink);
+    }
 
-  .fix-measures { width: 100%; border-collapse: collapse; table-layout: fixed; }
+    .fix-measures { width: 100%; border-collapse: collapse; table-layout: fixed; }
 
-  .fix-measures :global(caption) {
-    padding: 0 0 14px;
-    text-align: left;
-    caption-side: top;
-  }
+    .fix-measures :global(caption) {
+      padding: 0 0 14px;
+      text-align: left;
+      caption-side: top;
+    }
 
-  .fix-measures td {
-    padding: 34px 32px 0 0;
-    vertical-align: top;
-    border-top: 1px solid var(--rule-2);
-  }
+    .fix-measures td {
+      padding: 34px 32px 0 0;
+      vertical-align: top;
+      border-top: 1px solid var(--rule-2);
+    }
 
-  .fix-measures td + td { padding-left: 32px; border-left: 1px solid var(--rule); }
+    .fix-measures td + td { padding-left: 32px; border-left: 1px solid var(--rule); }
 
-  .cell { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+    .cell { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 
-  .side { font-family: var(--font-mono-plex); font-size: 15px; color: var(--ink-6); }
+    .side { font-family: var(--font-mono-plex); font-size: 15px; color: var(--ink-6); }
 
-  .v-words {
-    font-family: var(--font-display);
-    font-weight: 500;
-    font-size: 30px;
-    line-height: 1.16;
-    letter-spacing: -.025em;
-    color: var(--ink);
-    text-wrap: balance;
-    overflow-wrap: anywhere;
-  }
+    .v-words {
+      font-family: var(--font-display);
+      font-weight: 500;
+      font-size: 30px;
+      line-height: 1.16;
+      letter-spacing: -.025em;
+      color: var(--ink);
+      text-wrap: balance;
+      overflow-wrap: anywhere;
+    }
 
-  .specimens { display: flex; flex-direction: column; gap: 28px; }
+    .specimens { display: flex; flex-direction: column; gap: 28px; }
 
-  .spec { margin: 0; min-width: 0; }
+    .spec { margin: 0; min-width: 0; }
 
-  .added { font-weight: 600; }
+    .added { font-weight: 600; }
 
-  .spec figcaption {
-    margin-top: 10px;
-    font-family: var(--font-mono-plex);
-    font-size: 15px;
-    color: var(--ink-6);
-    overflow-wrap: anywhere;
-  }
+    .spec figcaption {
+      margin-top: 10px;
+      font-family: var(--font-mono-plex);
+      font-size: 15px;
+      color: var(--ink-6);
+      overflow-wrap: anywhere;
+    }
 
-  .spec-side { color: var(--ink); }
+    .spec-side { color: var(--ink); }
 
-  @media (max-width: 1000px) {
-    .fix-measures tr { display: grid; grid-template-columns: minmax(0, 1fr); }
-    .fix-measures td { display: block; padding: 24px 0 0; }
-    .fix-measures td + td { margin-top: 24px; padding-left: 0; border-left: 0; }
-  }
+    @media (max-width: 1000px) {
+      .fix-measures tr { display: grid; grid-template-columns: minmax(0, 1fr); }
+      .fix-measures td { display: block; padding: 24px 0 0; }
+      .fix-measures td + td { margin-top: 24px; padding-left: 0; border-left: 0; }
+    }
 
-  @media (max-width: 720px) {
-    .fix-h { font-size: 26px; margin-bottom: 18px; }
-    .v-words { font-size: 24px; }
+    @media (max-width: 720px) {
+      .fix-h { font-size: 26px; margin-bottom: 18px; }
+      .v-words { font-size: 24px; }
+    }
   }
 </style>

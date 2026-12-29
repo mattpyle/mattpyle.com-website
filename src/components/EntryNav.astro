@@ -32,57 +32,59 @@ const { label, newer = null, older = null } = Astro.props;
 )}
 
 <style>
-  .entry-nav { margin-top: 76px; }
-
-  .entry-step {
-    display: grid;
-    grid-template-columns: 210px minmax(0, 1fr);
-    gap: 56px;
-    align-items: baseline;
-    padding: 30px 20px 34px;
-    margin: 0 -20px;
-    border-top: 1px solid var(--rule);
-    color: var(--ink);
-    transition: background 240ms ease;
-  }
-
-  @media (hover: hover) {
-    .entry-step:hover { background: var(--tint-writing); }
-  }
-
-  .entry-step-label {
-    font-family: var(--font-mono-plex);
-    font-size: 17px;
-    color: var(--ink-6);
-  }
-
-  .entry-step-title {
-    font-family: var(--font-display);
-    font-weight: 500;
-    font-size: 30px;
-    line-height: 1.16;
-    letter-spacing: -.025em;
-    text-wrap: balance;
-    overflow-wrap: anywhere;
-  }
-
-  @media (max-width: 900px) {
-    .entry-step {
-      grid-template-columns: minmax(0, 1fr);
-      gap: 10px;
-    }
-  }
-
-  @media (max-width: 720px) {
-    .entry-nav { margin-top: 48px; }
+  @layer components {
+    .entry-nav { margin-top: 76px; }
 
     .entry-step {
-      padding: 22px 0 24px;
-      margin: 0;
+      display: grid;
+      grid-template-columns: 210px minmax(0, 1fr);
+      gap: 56px;
+      align-items: baseline;
+      padding: 30px 20px 34px;
+      margin: 0 -20px;
+      border-top: 1px solid var(--rule);
+      color: var(--ink);
+      transition: background 240ms ease;
     }
 
-    .entry-step-label { font-size: 16px; }
+    @media (hover: hover) {
+      .entry-step:hover { background: var(--tint-writing); }
+    }
 
-    .entry-step-title { font-size: 25px; }
+    .entry-step-label {
+      font-family: var(--font-mono-plex);
+      font-size: 17px;
+      color: var(--ink-6);
+    }
+
+    .entry-step-title {
+      font-family: var(--font-display);
+      font-weight: 500;
+      font-size: 30px;
+      line-height: 1.16;
+      letter-spacing: -.025em;
+      text-wrap: balance;
+      overflow-wrap: anywhere;
+    }
+
+    @media (max-width: 900px) {
+      .entry-step {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 10px;
+      }
+    }
+
+    @media (max-width: 720px) {
+      .entry-nav { margin-top: 48px; }
+
+      .entry-step {
+        padding: 22px 0 24px;
+        margin: 0;
+      }
+
+      .entry-step-label { font-size: 16px; }
+
+      .entry-step-title { font-size: 25px; }
+    }
   }
 </style>

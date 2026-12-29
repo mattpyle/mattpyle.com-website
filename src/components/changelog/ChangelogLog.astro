@@ -74,13 +74,15 @@ for (const entry of entries) {
 </section>
 
 <style>
-  .log { padding-top: 56px; }
+  @layer components {
+    .log { padding-top: 56px; }
 
-  .log-filter { padding-bottom: 34px; }
+    .log-filter { padding-bottom: 34px; }
 
-  @media (max-width: 720px) {
-    .log { padding-top: 40px; }
+    @media (max-width: 720px) {
+      .log { padding-top: 40px; }
 
-    .log-filter { padding-bottom: 22px; }
+      .log-filter { padding-bottom: 22px; }
+    }
   }
 </style>
