@@ -1,97 +1,95 @@
-
-html[data-appearance='retro'] body {
-  font-family: var(--retro-font-body);
-  color: var(--retro-ink);
-  background-color: var(--retro-parchment);
-  background-image:
-    repeating-linear-gradient(0deg, rgba(120, 90, 50, .05), rgba(120, 90, 50, .05) 1px, transparent 1px, transparent 4px),
-    radial-gradient(circle at 30% 20%, var(--retro-parchment-light), var(--retro-parchment-dark));
-}
-
-html[data-appearance='retro'] a:focus-visible,
-html[data-appearance='retro'] button:focus-visible,
-html[data-appearance='retro'] input:focus-visible,
-html[data-appearance='retro'] select:focus-visible,
-html[data-appearance='retro'] textarea:focus-visible,
-html[data-appearance='retro'] [tabindex]:focus-visible {
-  outline: 3px solid var(--retro-link);
-  outline-offset: 2px;
-}
-
-html[data-appearance='retro'] .skip-link:focus-visible,
-html[data-appearance='retro'] .retro-mode-banner button:focus-visible,
-html[data-appearance='retro'] .site-header .wordmark:focus-visible,
-html[data-appearance='retro'] .site-header .header-link:focus-visible,
-html[data-appearance='retro'] .site-header .nav-row-link:focus-visible,
-html[data-appearance='retro'] .site-header .nav-more > summary:focus-visible,
-html[data-appearance='retro'] .site-footer a:focus-visible,
-html[data-appearance='retro'] .site-footer button:focus-visible {
-  outline: 3px solid var(--retro-gold);
-  outline-offset: 2px;
-}
-
-html[data-appearance='retro'] #main:focus-visible {
-  outline: none;
-}
-
-html[data-appearance='retro'] .prose h2,
-html[data-appearance='retro'] .prose h3,
-html[data-appearance='retro'] h1 {
-  font-family: var(--retro-font-display);
-}
-
-html[data-appearance='retro'] .prose h2 {
-  color: var(--retro-maroon);
-  border-bottom: 2px dotted var(--retro-frame-border);
-  padding-bottom: 4px;
-}
-
-html[data-appearance='retro'] .prose h2::before {
-  content: '';
-  display: inline-block;
-  width: 12px;
-  height: 12px;
-  margin-right: 8px;
-  border-radius: 50%;
-  vertical-align: baseline;
-  background: radial-gradient(circle at 35% 30%, #fff, #e85d5d 45%, var(--retro-maroon));
-  box-shadow: 0 1px 2px rgba(0, 0, 0, .45);
-}
-
-html[data-appearance='retro'] .prose a {
-  color: var(--retro-link);
-}
-
-html[data-appearance='retro'] .prose a:visited {
-  color: var(--retro-link-visited);
-}
-
-html[data-appearance='retro'] .prose code {
-  font-family: var(--retro-font-mono);
-  background: var(--retro-cream);
-  border: 1px solid var(--retro-frame-border);
-  color: var(--retro-maroon);
-}
-
-html[data-appearance='retro'] .prose figcaption {
-  font-family: var(--retro-font-mono);
-}
-
-html[data-appearance='retro'] .prose pre {
-  font-family: var(--retro-font-mono);
-  background: var(--retro-cream);
-  border: 2px inset var(--retro-frame-border);
-  color: var(--retro-ink);
-}
-
-html[data-appearance='retro'] .prose pre code {
-  background: none;
-  border: none;
-  color: var(--retro-ink);
-}
-
-
 @layer themes {
+  html[data-appearance='retro'] body {
+    font-family: var(--retro-font-body);
+    color: var(--retro-ink);
+    background-color: var(--retro-parchment);
+    background-image:
+      repeating-linear-gradient(0deg, rgba(120, 90, 50, .05), rgba(120, 90, 50, .05) 1px, transparent 1px, transparent 4px),
+      radial-gradient(circle at 30% 20%, var(--retro-parchment-light), var(--retro-parchment-dark));
+  }
+
+  html[data-appearance='retro'] a:focus-visible,
+  html[data-appearance='retro'] button:focus-visible,
+  html[data-appearance='retro'] input:focus-visible,
+  html[data-appearance='retro'] select:focus-visible,
+  html[data-appearance='retro'] textarea:focus-visible,
+  html[data-appearance='retro'] [tabindex]:focus-visible {
+    outline: 3px solid var(--retro-link);
+    outline-offset: 2px;
+  }
+
+  html[data-appearance='retro'] .skip-link:focus-visible,
+  html[data-appearance='retro'] .retro-mode-banner button:focus-visible,
+  html[data-appearance='retro'] .site-header .wordmark:focus-visible,
+  html[data-appearance='retro'] .site-header .header-link:focus-visible,
+  html[data-appearance='retro'] .site-header .nav-row-link:focus-visible,
+  html[data-appearance='retro'] .site-header .nav-more > summary:focus-visible,
+  html[data-appearance='retro'] .site-footer a:focus-visible,
+  html[data-appearance='retro'] .site-footer button:focus-visible {
+    outline: 3px solid var(--retro-gold);
+    outline-offset: 2px;
+  }
+
+  html[data-appearance='retro'] #main:focus-visible {
+    outline: none;
+  }
+
+  html[data-appearance='retro'] .prose h2,
+  html[data-appearance='retro'] .prose h3,
+  html[data-appearance='retro'] h1 {
+    font-family: var(--retro-font-display);
+  }
+
+  html[data-appearance='retro'] .prose h2 {
+    color: var(--retro-maroon);
+    border-bottom: 2px dotted var(--retro-frame-border);
+    padding-bottom: 4px;
+  }
+
+  html[data-appearance='retro'] .prose h2::before {
+    content: '';
+    display: inline-block;
+    width: 12px;
+    height: 12px;
+    margin-right: 8px;
+    border-radius: 50%;
+    vertical-align: baseline;
+    background: radial-gradient(circle at 35% 30%, #fff, #e85d5d 45%, var(--retro-maroon));
+    box-shadow: 0 1px 2px rgba(0, 0, 0, .45);
+  }
+
+  html[data-appearance='retro'] .prose a {
+    color: var(--retro-link);
+  }
+
+  html[data-appearance='retro'] .prose a:visited {
+    color: var(--retro-link-visited);
+  }
+
+  html[data-appearance='retro'] .prose code {
+    font-family: var(--retro-font-mono);
+    background: var(--retro-cream);
+    border: 1px solid var(--retro-frame-border);
+    color: var(--retro-maroon);
+  }
+
+  html[data-appearance='retro'] .prose figcaption {
+    font-family: var(--retro-font-mono);
+  }
+
+  html[data-appearance='retro'] .prose pre {
+    font-family: var(--retro-font-mono);
+    background: var(--retro-cream);
+    border: 2px inset var(--retro-frame-border);
+    color: var(--retro-ink);
+  }
+
+  html[data-appearance='retro'] .prose pre code {
+    background: none;
+    border: none;
+    color: var(--retro-ink);
+  }
+
   html[data-appearance='retro'] .site-header {
     background: var(--retro-forest);
     border-bottom: 4px solid var(--retro-maroon);
@@ -233,28 +231,26 @@ html[data-appearance='retro'] .prose pre code {
   html[data-appearance='retro'] .site-header .nav-panel-link[aria-current] {
     color: var(--retro-maroon);
   }
-}
 
-html:not([data-appearance='retro']) .retro-mode-banner {
-  display: none;
-}
+  html:not([data-appearance='retro']) .retro-mode-banner {
+    display: none;
+  }
 
-html[data-appearance='retro'] .retro-mode-banner {
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  gap: 6px;
-  flex-wrap: wrap;
-  background: var(--retro-forest);
-  color: var(--retro-cream);
-  text-align: center;
-  padding: 8px 12px;
-  font-size: 13px;
-  font-family: var(--retro-font-ui);
-  border-bottom: 3px double var(--retro-maroon);
-}
+  html[data-appearance='retro'] .retro-mode-banner {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+    background: var(--retro-forest);
+    color: var(--retro-cream);
+    text-align: center;
+    padding: 8px 12px;
+    font-size: 13px;
+    font-family: var(--retro-font-ui);
+    border-bottom: 3px double var(--retro-maroon);
+  }
 
-@layer themes {
   html:not([data-appearance='retro']) .retro-furniture {
     display: none;
   }
@@ -397,9 +393,7 @@ html[data-appearance='retro'] .retro-mode-banner {
     font-size: 10px;
     padding: 2px 5px;
   }
-}
 
-@layer themes {
   html[data-appearance='retro'] .rd-hero h1 {
     font-size: 44px;
     line-height: 1.1;
@@ -407,38 +401,30 @@ html[data-appearance='retro'] .retro-mode-banner {
     color: var(--retro-maroon);
     animation: none;
   }
-}
 
-@layer themes {
-  html[data-appearance='retro'] [data-module='home-hero'] .rd-fill {
-    background-image: none;
+  html[data-appearance='retro'] .rd-hero .rd-fill {
+    background: none;
+    color: var(--retro-maroon);
     padding: 0;
-    margin: 0;
-    color: var(--retro-maroon);
   }
 
-  @media (hover: hover) {
-    html[data-appearance='retro'] [data-module='home-hero'] .rd-fill:hover {
-      background-size: 0 0;
-      color: var(--retro-maroon);
-    }
-  }
-
-  html[data-appearance='retro'] [data-module='home-hero'] .rd-fill:active {
-    background-size: 0 0;
-    color: var(--retro-maroon);
-  }
-
-  html[data-appearance='retro'] [data-module='home-hero'] .hero-statement {
+  html[data-appearance='retro'] .rd-hero .hero-statement {
     font-family: var(--retro-font-body);
-    font-style: italic;
-    font-size: 21px;
+    font-size: 19px;
+    font-weight: normal;
     letter-spacing: normal;
     color: var(--retro-ink);
   }
-}
 
-@layer themes {
+  html[data-appearance='retro'] .home-hero .rd-fill {
+    margin: 0;
+  }
+
+  html[data-appearance='retro'] .home-hero .hero-statement {
+    font-style: italic;
+    font-size: 21px;
+  }
+
   html[data-appearance='retro'] .hero-aside {
     background: var(--retro-frame-bg);
     border: 3px ridge var(--retro-frame-border);
@@ -468,9 +454,7 @@ html[data-appearance='retro'] .retro-mode-banner {
       color: var(--retro-maroon);
     }
   }
-}
 
-@layer themes {
   html[data-appearance='retro'] .section-heading h2 {
     font-family: var(--retro-font-display);
     font-size: 22px;
@@ -503,9 +487,7 @@ html[data-appearance='retro'] .retro-mode-banner {
       color: var(--retro-maroon);
     }
   }
-}
 
-@layer themes {
   html[data-appearance='retro'] .list-row,
   html[data-appearance='retro'] .list-rows-end {
     border-top: 2px dashed var(--retro-frame-border);
@@ -574,9 +556,7 @@ html[data-appearance='retro'] .retro-mode-banner {
   html[data-appearance='retro'] .list-group-head + .list-row {
     border-top: 0;
   }
-}
 
-@layer themes {
   html[data-appearance='retro'] .entry-header-title {
     font-family: var(--retro-font-display);
     font-size: 34px;
@@ -622,17 +602,13 @@ html[data-appearance='retro'] .retro-mode-banner {
   html[data-appearance='retro'] .entry-body[data-has-rail] {
     border-top: 3px double var(--retro-frame-border);
   }
-}
 
-@layer themes {
   html[data-appearance='retro'] .entry-header-title .rd-fill {
     background: none;
     color: var(--retro-maroon);
     padding: 0;
   }
-}
 
-@layer themes {
   html[data-appearance='retro'] .project-cards .card {
     background: var(--retro-frame-bg);
     border: 3px ridge var(--retro-frame-border);
@@ -688,9 +664,7 @@ html[data-appearance='retro'] .retro-mode-banner {
     font-family: var(--retro-font-body);
     color: var(--retro-ink);
   }
-}
 
-@layer themes {
   html[data-appearance='retro'] .agents .panel {
     background: var(--retro-frame-bg);
     border: 4px ridge var(--retro-frame-border);
@@ -768,9 +742,7 @@ html[data-appearance='retro'] .retro-mode-banner {
     background: var(--retro-forest);
     border-radius: 0;
   }
-}
 
-@layer themes {
   html[data-appearance='retro'] .link-card {
     background: var(--retro-frame-bg);
     border: 2px outset var(--retro-frame-border);
@@ -797,9 +769,7 @@ html[data-appearance='retro'] .retro-mode-banner {
     font-family: var(--retro-font-body);
     color: var(--retro-ink);
   }
-}
 
-@layer themes {
   html[data-appearance='retro'] .check-rows {
     border-bottom-color: var(--retro-frame-border);
     border-bottom-style: dotted;
@@ -918,9 +888,7 @@ html[data-appearance='retro'] .retro-mode-banner {
     border-bottom-color: var(--retro-frame-border);
     border-bottom-style: dotted;
   }
-}
 
-@layer themes {
   html[data-appearance='retro'] .stat-tiles {
     background: var(--retro-frame-bg);
     border: 4px ridge var(--retro-frame-border);
@@ -965,9 +933,7 @@ html[data-appearance='retro'] .retro-mode-banner {
       color: var(--retro-maroon);
     }
   }
-}
 
-@layer themes {
   html[data-appearance='retro'] .changelog .row {
     border-top: 1px dotted var(--retro-frame-border);
   }
@@ -982,25 +948,7 @@ html[data-appearance='retro'] .retro-mode-banner {
     font-family: var(--retro-font-body);
     color: var(--retro-ink);
   }
-}
 
-@layer themes {
-  html[data-appearance='retro'] [data-module='writing-hero'] .rd-fill {
-    background: none;
-    color: var(--retro-maroon);
-    padding: 0;
-  }
-
-  html[data-appearance='retro'] [data-module='writing-hero'] .hero-statement {
-    font-family: var(--retro-font-body);
-    font-size: 19px;
-    font-weight: normal;
-    letter-spacing: normal;
-    color: var(--retro-ink);
-  }
-}
-
-@layer themes {
   html[data-appearance='retro'] .entry-page .hero img {
     border: 3px ridge var(--retro-frame-border);
     border-radius: 0;
@@ -1011,9 +959,7 @@ html[data-appearance='retro'] .retro-mode-banner {
   html[data-appearance='retro'] .entry-page .hero {
     max-width: 816px;
   }
-}
 
-@layer themes {
   html[data-appearance='retro'] .btn {
     border-radius: 0;
   }
@@ -1207,9 +1153,7 @@ html[data-appearance='retro'] .retro-mode-banner {
     outline: 3px solid var(--retro-link);
     outline-offset: 2px;
   }
-}
 
-@layer themes {
   html[data-appearance='retro'] .side-rail {
     background: var(--retro-sidebar-bg);
     border: 3px ridge var(--retro-frame-border);
@@ -1329,39 +1273,7 @@ html[data-appearance='retro'] .retro-mode-banner {
       color: var(--retro-maroon);
     }
   }
-}
 
-@layer themes {
-  html[data-appearance='retro'] [data-module='projects-hero'] .rd-fill {
-    background: none;
-    color: var(--retro-maroon);
-    padding: 0;
-  }
-
-  html[data-appearance='retro'] [data-module='projects-hero'] .hero-statement {
-    font-family: var(--retro-font-body);
-    font-size: 19px;
-    font-weight: normal;
-    letter-spacing: normal;
-    color: var(--retro-ink);
-  }
-
-  html[data-appearance='retro'] [data-module='changelog-hero'] .rd-fill {
-    background: none;
-    color: var(--retro-maroon);
-    padding: 0;
-  }
-
-  html[data-appearance='retro'] [data-module='changelog-hero'] .hero-statement {
-    font-family: var(--retro-font-body);
-    font-size: 19px;
-    font-weight: normal;
-    letter-spacing: normal;
-    color: var(--retro-ink);
-  }
-}
-
-@layer themes {
   html[data-appearance='retro'] .log-pager .pager-link {
     font-family: var(--retro-font-mono);
     font-size: 12px;
@@ -1411,25 +1323,7 @@ html[data-appearance='retro'] .retro-mode-banner {
       color: var(--retro-link);
     }
   }
-}
 
-@layer themes {
-  html[data-appearance='retro'] [data-module='scorecard-hero'] .rd-fill {
-    background: none;
-    color: var(--retro-maroon);
-    padding: 0;
-  }
-
-  html[data-appearance='retro'] [data-module='scorecard-hero'] .hero-statement {
-    font-family: var(--retro-font-body);
-    font-size: 19px;
-    font-weight: normal;
-    letter-spacing: normal;
-    color: var(--retro-ink);
-  }
-}
-
-@layer themes {
   html[data-appearance='retro'] .scorecard-body .provenance {
     font-family: var(--retro-font-mono);
     font-size: 14px;
@@ -1492,25 +1386,7 @@ html[data-appearance='retro'] .retro-mode-banner {
     font-size: 17px;
     color: var(--retro-ink);
   }
-}
 
-@layer themes {
-  html[data-appearance='retro'] [data-module='activity-hero'] .rd-fill {
-    background: none;
-    color: var(--retro-maroon);
-    padding: 0;
-  }
-
-  html[data-appearance='retro'] [data-module='activity-hero'] .hero-statement {
-    font-family: var(--retro-font-body);
-    font-size: 19px;
-    font-weight: normal;
-    letter-spacing: normal;
-    color: var(--retro-ink);
-  }
-}
-
-@layer themes {
   html[data-appearance='retro'] .act-empty-lead {
     background: var(--retro-frame-bg);
     border: 4px ridge var(--retro-frame-border);
@@ -1742,25 +1618,7 @@ html[data-appearance='retro'] .retro-mode-banner {
       color: var(--retro-link);
     }
   }
-}
 
-@layer themes {
-  html[data-appearance='retro'] [data-module='about-hero'] .rd-fill {
-    background: none;
-    color: var(--retro-maroon);
-    padding: 0;
-  }
-
-  html[data-appearance='retro'] [data-module='about-hero'] .hero-statement {
-    font-family: var(--retro-font-body);
-    font-size: 19px;
-    font-weight: normal;
-    letter-spacing: normal;
-    color: var(--retro-ink);
-  }
-}
-
-@layer themes {
   html[data-appearance='retro'] .about-body h2 {
     font-family: var(--retro-font-display);
     font-size: 22px;
@@ -1844,24 +1702,6 @@ html[data-appearance='retro'] .retro-mode-banner {
     font-size: 15px;
     color: var(--retro-ink-muted);
   }
-}
-
-@layer themes {
-  html[data-appearance='retro'] .notfound-hero .rd-fill {
-    background: none;
-    color: var(--retro-maroon);
-    padding: 0;
-  }
-}
-
-@layer themes {
-  html[data-appearance='retro'] .notfound-hero .hero-statement {
-    font-family: var(--retro-font-body);
-    font-size: 19px;
-    font-weight: normal;
-    letter-spacing: normal;
-    color: var(--retro-ink);
-  }
 
   html[data-appearance='retro'] .ways h2 {
     font-family: var(--retro-font-display);
@@ -1871,22 +1711,6 @@ html[data-appearance='retro'] .retro-mode-banner {
     color: var(--retro-maroon);
     border-bottom: 2px dotted var(--retro-frame-border);
     padding-bottom: 4px;
-  }
-}
-
-@layer themes {
-  html[data-appearance='retro'] .agent-hero .rd-fill {
-    background: none;
-    color: var(--retro-maroon);
-    padding: 0;
-  }
-
-  html[data-appearance='retro'] .agent-hero .hero-statement {
-    font-family: var(--retro-font-body);
-    font-size: 19px;
-    font-weight: normal;
-    letter-spacing: normal;
-    color: var(--retro-ink);
   }
 
   html[data-appearance='retro'] .agent-body h3 {
@@ -2089,29 +1913,11 @@ html[data-appearance='retro'] .retro-mode-banner {
     font-size: 14px;
     color: var(--retro-ink-muted);
   }
-}
 
-@layer themes {
-  html[data-appearance='retro'] [data-module='webmcp-hero'] .rd-fill {
-    background: none;
-    color: var(--retro-maroon);
-    padding: 0;
-  }
-
-  html[data-appearance='retro'] [data-module='webmcp-hero'] .hero-row {
+  html[data-appearance='retro'] .webmcp-hero .hero-row {
     animation: none;
   }
 
-  html[data-appearance='retro'] [data-module='webmcp-hero'] .hero-statement {
-    font-family: var(--retro-font-body);
-    font-size: 19px;
-    font-weight: normal;
-    letter-spacing: normal;
-    color: var(--retro-ink);
-  }
-}
-
-@layer themes {
   html[data-appearance='retro'] .webmcp-modern .band-prose {
     border-top: 2px dotted var(--retro-frame-border);
     font-family: var(--retro-font-body);
@@ -2394,14 +2200,12 @@ html[data-appearance='retro'] .retro-mode-banner {
 
     html[data-appearance='retro'] .webmcp-modern .resource-list { padding: 0 10px; }
   }
-}
 
-html[data-appearance='retro'] .webmcp-modern .output-body:focus-visible {
-  outline: 3px solid var(--retro-link);
-  outline-offset: 3px;
-}
+  html[data-appearance='retro'] .webmcp-modern .output-body:focus-visible {
+    outline: 3px solid var(--retro-link);
+    outline-offset: 3px;
+  }
 
-@layer themes {
   html[data-appearance='retro'] .retro-ad-inner {
     background: var(--retro-sidebar-bg);
     border: 4px ridge var(--retro-frame-border);
@@ -2681,9 +2485,7 @@ html[data-appearance='retro'] .webmcp-modern .output-body:focus-visible {
       animation: none;
     }
   }
-}
 
-@layer themes {
   html[data-appearance='retro'] .audit-hero,
   html[data-appearance='retro'] .audit-body {
     --ink: var(--retro-ink);
@@ -2706,19 +2508,6 @@ html[data-appearance='retro'] .webmcp-modern .output-body:focus-visible {
     --font-body: var(--retro-font-body);
     --font-mono-plex: var(--retro-font-mono);
     --radius: 0;
-  }
-
-  html[data-appearance='retro'] .audit-hero .rd-fill {
-    background: none;
-    color: var(--retro-maroon);
-    padding: 0;
-  }
-
-  html[data-appearance='retro'] .audit-hero .hero-statement {
-    font-family: var(--retro-font-body);
-    font-size: 19px;
-    font-weight: normal;
-    letter-spacing: normal;
   }
 
   html[data-appearance='retro'] .audit-body h3 {
@@ -2870,17 +2659,7 @@ html[data-appearance='retro'] .webmcp-modern .output-body:focus-visible {
     border-color: var(--retro-maroon);
     color: var(--retro-gold);
   }
-}
 
-@layer themes {
-  html[data-appearance='retro'] [data-module='fixlog-hero'] .rd-fill {
-    background: none;
-    color: var(--retro-maroon);
-    padding: 0;
-  }
-}
-
-@layer themes {
   html[data-appearance='retro'] .entry-page .fix-h {
     font-family: var(--retro-font-display);
     font-size: 24px;
