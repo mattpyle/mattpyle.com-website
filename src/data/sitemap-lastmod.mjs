@@ -23,12 +23,12 @@ export const SCORECARD_VERIFIED = Object.freeze({
 });
 
 export const STATIC_ROUTE_LASTMOD = Object.freeze({
-  '/': '2026-10-02',
+  '/': '2026-12-28',
   '/about/': '2026-10-02',
   '/activity/': '2026-08-22',
   '/argus/': '2026-12-19',
   '/audit/': '2026-09-06',
-  '/projects/': '2026-10-17',
+  '/projects/': '2026-12-28',
   '/changelog/': '2026-07-17',
   '/fix-log/': '2026-11-11',
   '/scorecard/': '2026-12-27',
