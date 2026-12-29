@@ -13,7 +13,6 @@ const ENV_INPUTS = ['SHOW_DRAFTS', 'VERCEL_ENV', 'VERCEL_URL'];
 const NOT_INPUTS = [
   /^tests\//,
   /^agents\/steward\/tests\//,
-  /^agents\/benchmark\//,
   /^\.github\//,
   /^\.githooks\//,
   /^[^/]*\.md$/,
