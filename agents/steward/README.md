@@ -386,7 +386,7 @@ npm link                     # optional: makes `steward` a real command on PATH
 steward up                   # starts the worker, and the dev server if that's the target
 ```
 
-**Secrets from 1Password.** A secret line in `.env` can hold a reference (`op://Steward/<ITEM>/<field>`)
+**Secrets from 1Password.** A secret line in `.env` can hold a reference (`op://<vault>/<item>/<field>`)
 instead of a value; `.env.example` lists which variables are secrets. For each such line whose variable
 the shell has not set, `steward` passes the reference to the CLI under `op run --`, which resolves
 references in environment variables and needs the 1Password CLI on PATH. A variable already set in
