@@ -34,6 +34,14 @@
           - cell:
             - code
         - row:
+          - rowheader "Signature"
+          - cell:
+            - code
+            - link "the key directory":
+              - /url: https://www.mattpyle.com/.well-known/argus/http-message-signatures-directory
+            - link "a Signature Agent Card":
+              - /url: https://www.mattpyle.com/.well-known/argus/signature-agent-card
+        - row:
           - rowheader "Frequency"
           - cell
   - region "What it requests":
