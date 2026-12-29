@@ -8,6 +8,7 @@ import {
 import digest from '../data/a2a-digest.json';
 import { A2A_METHOD, A2A_METHODS, CANCEL_TASK_METHOD, GET_TASK_METHOD, STREAM_METHOD, respondOrStream } from '../lib/a2a-responder.mjs';
 import { SSE_HEADERS, sseBody } from '../lib/a2a-sse.mjs';
+import { configuredA2aObserver } from '../lib/a2a-admission.mjs';
 import type { createA2aObserver } from '../lib/a2a-observations.mjs';
 import { AUDIT_SKILL_ID, ASK_SKILL_ID, CONSULTANT_SKILL_ID, routeMessage } from '../lib/a2a-audit-skill.mjs';
 import { consultantEngine } from '../lib/a2a-consultant-temporal.mjs';
@@ -57,7 +58,9 @@ function countRequest(request: Request, body: unknown, now: Date) {
   return facts;
 }
 
-export const POST: APIRoute = ({ request }) => handlePost(request);
+const observe = configuredA2aObserver(process.env);
+
+export const POST: APIRoute = ({ request }) => handlePost(request, observe);
 
 export async function handlePost(request: Request, observe?: () => ReturnType<ReturnType<typeof createA2aObserver>>) {
   const startedAt = Date.now();

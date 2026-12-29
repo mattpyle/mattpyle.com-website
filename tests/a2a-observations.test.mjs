@@ -8,6 +8,7 @@ import { installOfflineEdges } from './helpers/offline-edges.mjs';
 
 const edges = installOfflineEdges({
   env: {
+    EBSY_A2A_ENABLED: undefined,
     MCP_AUDIT_RATE_SECRET: 'test-only-rate-secret',
     TEMPORAL_ADDRESS: 'temporal.test:7233',
     TEMPORAL_NAMESPACE: 'offline',
@@ -43,7 +44,7 @@ async function read(response) {
   return { headers: [...response.headers], status: response.status, body: await response.text() };
 }
 
-function fixture(t, observe, state) {
+function fixture(t, observe, state, route = POST) {
   const calls = [];
   const ids = [A, B];
   const workflow = {
@@ -73,7 +74,7 @@ function fixture(t, observe, state) {
   for (const [name, fn] of Object.entries(engine)) t.mock.method(consultantEngine, name, fn);
   const post = (method, params) => {
     const input = request(method, params);
-    return observe ? handlePost(input, observe) : POST(/** @type {any} */ ({ request: input }));
+    return observe ? handlePost(input, observe) : route(/** @type {any} */ ({ request: input }));
   };
   return { calls, post };
 }
@@ -87,7 +88,7 @@ function setup(t) {
 const waiting = { pending_callbacks: [{ tool_id: secret, tool_input: { question: secret } }] };
 const finished = { turns: 1, lastReply: { turn: 1, text: secret } };
 
-async function story(t, observe, epoch = start) {
+async function story(t, observe, epoch = start, route = POST) {
   const first = Promise.withResolvers();
   const second = Promise.withResolvers();
   let answered = false;
@@ -97,7 +98,7 @@ async function story(t, observe, epoch = start) {
       return second.promise;
     }
     return id === session && !answered ? { turns: 1 } : finished;
-  });
+  }, route);
   const at = (ms) => t.mock.timers.setTime(epoch + ms);
   at(0);
   const a = await post('SendStreamingMessage', send());
@@ -123,6 +124,102 @@ async function story(t, observe, epoch = start) {
   await edges.settle();
   return { calls, responses, counters: edges.storeCalls.splice(0) };
 }
+
+const admission = {
+  EBSY_A2A_ENABLED: 'true',
+  EBSY_A2A_URL: 'https://admission.test/events',
+  EBSY_A2A_TOKEN: 'ab'.repeat(32),
+  EBSY_A2A_KEY: 'cd'.repeat(32),
+};
+
+let configId = 0;
+async function configuredPost(overrides = {}) {
+  const saved = process.env;
+  try {
+    process.env = { ...saved, ...admission, ...overrides };
+    const route = await import(`../src/pages/a2a.ts?config=${++configId}`);
+    return route.POST;
+  } finally {
+    process.env = saved;
+  }
+}
+
+test('POST only sends private observations with explicit, complete server configuration', async t => {
+  setup(t);
+  const requests = [];
+  edges.route(admission.EBSY_A2A_URL, (_, init) => {
+    requests.push(init);
+    return new Response(null, { status: 204 });
+  });
+  const baseline = await story(t);
+  for (const invalid of [
+    { EBSY_A2A_ENABLED: 'false' }, { EBSY_A2A_ENABLED: '1' }, { EBSY_A2A_TOKEN: '' },
+    { EBSY_A2A_KEY: 'short' }, { EBSY_A2A_KEY: admission.EBSY_A2A_TOKEN },
+    { EBSY_A2A_URL: 'http://admission.test' }, { EBSY_A2A_URL: 'invalid' },
+    { EBSY_A2A_URL: 'https://user:pass@admission.test/' },
+  ]) {
+    const route = await configuredPost(invalid);
+    await read(await route({ request: request(null) }));
+  }
+  await edges.settle();
+  edges.storeCalls.length = 0;
+  assert.equal(requests.length, 0);
+  assert.deepEqual(await story(t, undefined, start, await configuredPost()), baseline);
+  assert.equal(requests.length, 12);
+  for (const init of requests) {
+    assert.equal(init.method, 'POST');
+    assert.equal(init.redirect, 'error');
+    assert.equal(new Headers(init.headers).get('authorization'), 'Bearer ' + admission.EBSY_A2A_TOKEN);
+    assert.ok(init.signal instanceof AbortSignal);
+    const row = JSON.parse(init.body);
+    assert.equal(row.v, 1);
+    assert.equal(row.origin, 'unknown');
+    for (const value of [secret, A, B, '203.0.113.9', ...Object.values(admission)]) {
+      assert.ok(!init.body.includes(value));
+    }
+  }
+  const rows = requests.map(init => JSON.parse(init.body));
+  assert.equal(rows[0].taskRef, rows[10].taskRef);
+  assert.notEqual(rows[0].taskRef, rows[1].taskRef);
+});
+
+test('failed admission never retries or changes replies, counters or Temporal calls', async t => {
+  setup(t);
+  const baseline = await story(t);
+  let attempts = 0;
+  edges.route(admission.EBSY_A2A_URL, () => {
+    if (++attempts % 2) throw new Error('offline');
+    return new Response(null, { status: 503 });
+  });
+  assert.deepEqual(await story(t, undefined, start, await configuredPost()), baseline);
+  assert.equal(attempts, 12);
+});
+
+test('POST returns before admission and shares one pending limit across requests', async t => {
+  setup(t);
+  const route = await configuredPost();
+  const signals = new Set();
+  const deadlines = new Map();
+  t.mock.method(AbortSignal, 'timeout', ms => {
+    const controller = new AbortController();
+    deadlines.set(controller.signal, { controller, ms });
+    return controller.signal;
+  });
+  edges.route(admission.EBSY_A2A_URL, (_, init) => new Promise((_, reject) => {
+    signals.add(init.signal);
+    init.signal.addEventListener('abort', () => reject(new Error('timeout')));
+  }));
+  const post = () => route({ request: request(null) }).then(read);
+  const baseline = await read(await POST({ request: request(null) }));
+  for (let i = 0; i < 33; i++) assert.deepEqual(await post(), baseline);
+  assert.equal(signals.size, 32);
+  for (const signal of signals) {
+    const { controller, ms } = deadlines.get(signal);
+    assert.equal(ms, 1500);
+    controller.abort();
+  }
+  await edges.settle();
+});
 
 test('the observer preserves interleaved streams, response bytes, counters and Temporal calls', async t => {
   setup(t);
