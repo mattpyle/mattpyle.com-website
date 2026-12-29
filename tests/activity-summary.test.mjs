@@ -309,6 +309,25 @@ test('buildActivityView builds 24h, 7d, and 30d buckets and separates self-audit
   assert.equal(fullBotHtml30d.prevCountPct, 200);
 });
 
+test('buildActivityView counts steward-audit and argus as self-audits', () => {
+  const view = buildActivityView(
+    [
+      { ...row(1, 'curl', '/llms.txt', 4, 'surface'), verification: 'claimed' },
+      { ...row(1, 'steward-audit', '/llms.txt', 6, 'surface'), verification: 'signed' },
+      { ...row(1, 'argus', '/llms.txt', 3, 'surface'), verification: 'signed' },
+    ],
+    NOW,
+  );
+  const { stewardDelta, external, all } = view.windows['7d'];
+
+  assert.equal(stewardDelta, 9);
+  assert.deepEqual(external.clients.map((c) => c.name), ['curl']);
+  assert.deepEqual(all.clients.map((c) => c.name), ['steward-audit', 'curl', 'argus']);
+  assert.deepEqual(view.recentHours.external.flatMap((h) => h.rows.map((r) => r.client)), ['curl']);
+  assert.equal(external.flow.nodes.some((n) => n.id === 'Self-audits'), false);
+  assert.equal(all.flow.tableRows.find((r) => r.caller === 'Self-audits')?.count, 9);
+});
+
 test('buildActivityView caps notablePaths at 5 with morePathsCount and keeps full signer/failed/MCP lists', () => {
   const manyPaths = Array.from({ length: 6 }, (_, i) => ({
     ...row(1, 'curl', `/p-${i}`, 10 - i, 'page'),

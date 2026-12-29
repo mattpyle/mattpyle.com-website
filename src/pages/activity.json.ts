@@ -12,6 +12,7 @@ import {
   buildActivity,
   excludeSelfAuditCensus,
   excludeSelfAuditTraffic,
+  selfAuditAgents,
 } from '../lib/activity-summary.mjs';
 import { SUB_HASH_LOOKBACK_DAYS, flattenA2aHashes, flattenMcpHashes, flattenSignerHashes, flattenTraffic, flattenUnverifiedHashes, hourStart, readAgentTraffic } from '../lib/agent-traffic.mjs';
 import {
@@ -23,7 +24,7 @@ import {
   OTHER_MCP_METHOD,
   OTHER_MCP_VERSION,
   OTHER_SIGNER_HOST,
-  SELF_AUDIT_FAMILY,
+  SELF_AUDIT_FAMILIES,
   UNVERIFIED_NAMED_WITHIN_DAYS,
   UNNAMED_MCP_CLIENT,
   UNSTATED_MCP_VERSION,
@@ -210,11 +211,11 @@ export const GET: APIRoute = async () => {
     source: CANONICAL,
     renderedAt: renderedAt.toISOString(),
     resolution: 'utc-hour',
-    counts: 'Fetches of this site\'s agent surfaces, pages served as Markdown to clients that asked for them, and pages fetched by a bot this site can name by its user agent. Page views by a browser, and by any client this site cannot name, are not counted. A request whose Web Bot Auth signature verified under a signer this site does not name is also counted by the hostname of the key directory that verified it, and by nothing else. A request that offered a Signature-Agent header that did not verify is also counted by the host the header named and the form of its first member. ' + MCP_COUNTS_NOTE + ' ' + A2A_COUNTS_NOTE + ' Top-level counts exclude this site\'s own nightly auditor (steward-audit), matching the default view on /activity; selfAudits gives its excluded counts and includingSelfAudits gives the combined totals.',
+    counts: 'Fetches of this site\'s agent surfaces, pages served as Markdown to clients that asked for them, and pages fetched by a bot this site can name by its user agent. Page views by a browser, and by any client this site cannot name, are not counted. A request whose Web Bot Auth signature verified under a signer this site does not name is also counted by the hostname of the key directory that verified it, and by nothing else. A request that offered a Signature-Agent header that did not verify is also counted by the host the header named and the form of its first member. ' + MCP_COUNTS_NOTE + ' ' + A2A_COUNTS_NOTE + ` Top-level counts exclude ${selfAuditAgents()}, matching the default view on /activity; selfAudits gives their excluded counts and includingSelfAudits gives the combined totals.`,
     counted: allActivity.counted,
     selfAudits: {
       excludedByDefault: true,
-      family: SELF_AUDIT_FAMILY,
+      families: SELF_AUDIT_FAMILIES,
       totals: {
         last24Hours: allActivity.totals.day - externalActivity.totals.day,
         last7Days: allActivity.totals.week - externalActivity.totals.week,

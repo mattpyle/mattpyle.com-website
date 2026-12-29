@@ -670,6 +670,8 @@ function fixtureDayHashes(now) {
     [4, 'surface|steward-audit|/mcp|signed', 2],
     [4, 'surface|steward-audit|/a2a|signed', 2],
     [40, 'surface|steward-audit|/robots.txt|signed', 4],
+    [0, 'surface|argus|/llms.txt|signed', 3],
+    [12, 'page|argus|/about|claimed', 2],
   ];
 
   /** @type {Map<string, Record<string, string>>} */
