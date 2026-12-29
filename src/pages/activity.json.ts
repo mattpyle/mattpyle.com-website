@@ -3,6 +3,7 @@ import {
   A2A_COUNTS_NOTE,
   A2A_METHODS_LEGEND,
   A2A_SKILLS_LEGEND,
+  FAMILY_NOTES,
   MCP_CLIENTS_LEGEND,
   MCP_COUNTS_NOTE,
   MCP_METHODS_LEGEND,
@@ -210,7 +211,7 @@ export const GET: APIRoute = async () => {
     source: CANONICAL,
     renderedAt: renderedAt.toISOString(),
     resolution: 'utc-hour',
-    counts: 'Fetches of this site\'s agent surfaces, pages served as Markdown to clients that asked for them, and pages fetched by a bot this site can name by its user agent. Page views by a browser, and by any client this site cannot name, are not counted. A request whose Web Bot Auth signature verified under a signer this site does not name is also counted by the hostname of the key directory that verified it, and by nothing else. A request that offered a Signature-Agent header that did not verify is also counted by the host the header named and the form of its first member. ' + MCP_COUNTS_NOTE + ' ' + A2A_COUNTS_NOTE + ' Top-level counts exclude this site\'s own nightly auditor (steward-audit), matching the default view on /activity; selfAudits gives its excluded counts and includingSelfAudits gives the combined totals.',
+    counts: 'Fetches of this site\'s agent surfaces, pages served as Markdown to clients that asked for them, and pages fetched by a bot this site can name by its user agent. Page views by a browser, and by any client this site cannot name, are not counted. A request whose Web Bot Auth signature verified under a signer this site does not name is also counted by the hostname of the key directory that verified it, and by nothing else. A request that offered a Signature-Agent header that did not verify is also counted by the host the header named and the form of its first member. ' + MCP_COUNTS_NOTE + ' ' + A2A_COUNTS_NOTE + ` Top-level counts exclude ${FAMILY_NOTES['steward-audit']} (steward-audit), matching the default view on /activity, but include ${FAMILY_NOTES.argus} (argus);` + ' selfAudits gives its excluded counts and includingSelfAudits gives the combined totals.',
     counted: allActivity.counted,
     selfAudits: {
       excludedByDefault: true,

@@ -71,6 +71,17 @@ test('the JSON twin exposes external counts by default alongside selfAudits and 
   assert.ok(allFast.last7Days > extFast.last7Days);
 });
 
+test('both twins name the auditor the default counts exclude and the inspector they include', async () => {
+  const text = await (await markdownTwin(/** @type {any} */ ({}))).text();
+  const body = await (await jsonTwin(/** @type {any} */ ({}))).json();
+  const lead = text.split('\n').find((line) => line.startsWith("Fetches of this site's agent surfaces")) ?? '';
+
+  assert.ok(lead.includes("exclude this site's own nightly auditor (`steward-audit`)"));
+  assert.ok(lead.includes("include this site's own inspector (`argus`)"));
+  assert.ok(body.counts.includes("exclude this site's own nightly auditor (steward-audit)"));
+  assert.ok(body.counts.includes("include this site's own inspector (argus)"));
+});
+
 test('the markdown twin splits external, self-audit, and combined headline totals', async () => {
   const text = await (await markdownTwin(/** @type {any} */ ({}))).text();
 
