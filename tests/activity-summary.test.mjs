@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import postcss from 'postcss';
 import {
   BAR_CEILING_PERCENT,
   CHART_HOURS,
@@ -13,6 +12,7 @@ import {
   lastHourRows,
   verificationLabel,
 } from '../src/lib/activity-summary.mjs';
+import { buildActivityView } from '../src/lib/activity-view.mjs';
 import { epochHour } from '../src/lib/agent-traffic.mjs';
 import { OTHER_SIGNER_HOST } from '../src/lib/agent-hits.mjs';
 
@@ -196,24 +196,58 @@ test('the Signers table is built from its own row list and is empty without one'
   assert.ok(SIGNER_HOST_NOTES[OTHER_SIGNER_HOST]);
 });
 
-test('the activity page has a bar rule for every percent the chart can return', () => {
-  const percents = new Set([0]);
-  for (let count = 1; count <= 200; count += 1) {
-    for (const bucket of hourlySeries([row(0, 'curl', '/a', 200), row(1, 'curl', '/b', count)], NOW)) {
-      percents.add(bucket.percent);
-    }
-  }
-  assert.ok(percents.size > 2);
+test('buildActivityView builds 24h, 7d, and 30d buckets and separates self-audits', () => {
+  const traffic = [
+    { ...row(1, 'curl', '/llms.txt', 4, 'surface'), verification: 'claimed' },
+    { ...row(2, 'steward-audit', '/llms.txt', 6, 'surface'), verification: 'signed' },
+    { ...row(3, 'gptbot', '/writing/accessibility-and-ai', 2, 'page'), verification: 'ip-verified' },
+    { ...row(4, 'curl', '/about', 1, 'markdown'), verification: 'signed' },
+    { ...row(5, 'curl', '/mcp', 3, 'surface'), verification: 'claimed' },
+    { ...row(200, 'curl', '/llms.txt', 5, 'surface'), verification: 'claimed' },
+    { ...row(500, 'gptbot', '/about', 4, 'page'), verification: 'ip-verified' },
+  ];
+  const mcp = [
+    { hour: NOW_HOUR - 2, kind: 'method', method: 'tools/call', count: 2 },
+    { hour: NOW_HOUR - 2, kind: 'method', method: 'tools/call', count: 1, self: /** @type {true} */ (true) },
+  ];
+  const a2a = [
+    { hour: NOW_HOUR - 2, kind: 'tier', value: 'fast', count: 2 },
+    { hour: NOW_HOUR - 2, kind: 'tier', value: 'fast', count: 1, self: /** @type {true} */ (true) },
+  ];
+  const unverified = [{ hour: NOW_HOUR - 3, host: 'other-host', form: 'string', count: 2 }];
 
+  const view = buildActivityView(traffic, NOW, { mcp, a2a, unverified });
+  assert.equal(view.counted, true);
+  assert.equal(view.windows['24h'].external.buckets.length, 24);
+  assert.equal(view.windows['7d'].external.buckets.length, 7);
+  assert.equal(view.windows['30d'].external.buckets.length, 30);
+
+  assert.equal(view.windows['7d'].stewardDelta, 6);
+  assert.equal(view.windows['7d'].external.headline.requests, 10);
+  assert.equal(view.windows['7d'].all.headline.requests, 16);
+
+  assert.equal(view.windows['7d'].external.mcp.methods.find((m) => m.method === 'tools/call').count, 2);
+  assert.equal(view.windows['7d'].all.mcp.methods.find((m) => m.method === 'tools/call').count, 3);
+  assert.equal(view.windows['7d'].external.a2a.tiers.fast, 2);
+  assert.equal(view.windows['7d'].all.a2a.tiers.fast, 3);
+
+  const failed7d = view.windows['7d'].external.failedSigners;
+  assert.equal(failed7d.total, 2);
+
+  const llms7d = view.windows['7d'].external.surfaces.find((s) => s.id === 'llms');
+  assert.equal(llms7d.compareLabel, 'prior 7d');
+  assert.ok(typeof llms7d.prevShareDiff === 'number');
+
+  const llms30d = view.windows['30d'].external.surfaces.find((s) => s.id === 'llms');
+  assert.equal(llms30d.compareLabel, 'first 15d');
+  assert.ok(typeof llms30d.prevShareDiff === 'number');
+});
+
+test('ActivityBody uses inline SVG chart without .bar--h utility classes or inline style attributes', () => {
   const source = readFileSync(
     fileURLToPath(new URL('../src/components/activity/ActivityBody.astro', import.meta.url)),
     'utf8',
   );
-  const css = source.match(/<style>([\s\S]*?)<\/style>/)[1];
-  const ruled = new Set();
-  postcss.parse(css).walkRules((rule) => {
-    for (const match of rule.selector.matchAll(/\.bar--h(\d+)\b/g)) ruled.add(Number(match[1]));
-  });
-
-  assert.deepEqual([...percents].filter((percent) => !ruled.has(percent)), []);
+  assert.ok(!/\.bar--h\d+/.test(source), 'no generated .bar--h rules remain');
+  assert.ok(!/\sstyle=/.test(source), 'no inline style attributes exist in ActivityBody.astro');
 });

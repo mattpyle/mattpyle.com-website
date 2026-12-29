@@ -331,6 +331,50 @@
       "contrastOnBg": 1,
       "contrastOnSurface": 1.1,
       "description": "Placeholder diagonal hatch stripe B on project cards without screenshots."
+    },
+    {
+      "path": "color.chart.1",
+      "cssVar": "--chart-1",
+      "swatchClass": "ds-swatch--chart-1",
+      "group": "Charts",
+      "value": "oklch(0.47 0.16 330)",
+      "hex": "#892f84",
+      "contrastOnBg": 6.75,
+      "contrastOnSurface": 7.47,
+      "description": "Chart series 1: agent discovery fetches (matches --agents magenta)."
+    },
+    {
+      "path": "color.chart.2",
+      "cssVar": "--chart-2",
+      "swatchClass": "ds-swatch--chart-2",
+      "group": "Charts",
+      "value": "oklch(0.51 0.095 212)",
+      "hex": "#007486",
+      "contrastOnBg": 4.95,
+      "contrastOnSurface": 5.48,
+      "description": "Chart series 2: Markdown content negotiation (deep teal)."
+    },
+    {
+      "path": "color.chart.3",
+      "cssVar": "--chart-3",
+      "swatchClass": "ds-swatch--chart-3",
+      "group": "Charts",
+      "value": "oklch(0.58 0.13 76)",
+      "hex": "#a56d00",
+      "contrastOnBg": 3.95,
+      "contrastOnSurface": 4.37,
+      "description": "Chart series 3: MCP and A2A protocol calls (warm ochre)."
+    },
+    {
+      "path": "color.chart.4",
+      "cssVar": "--chart-4",
+      "swatchClass": "ds-swatch--chart-4",
+      "group": "Charts",
+      "value": "oklch(0.54 0.028 265)",
+      "hex": "#676f80",
+      "contrastOnBg": 4.58,
+      "contrastOnSurface": 5.07,
+      "description": "Chart series 4: HTML pages read by named bots (cool slate)."
     }
   ],
   "semanticTokens": [
@@ -561,6 +605,66 @@
       "retroRef": "{retro.font.mono}",
       "retroValue": "'Courier New', monospace",
       "description": "UI metadata, dates, navigation, and code font stack."
+    },
+    {
+      "path": "ds.chart.1",
+      "cssVar": "--ds-chart-1",
+      "swatchClass": "ds-swatch--ds-chart-1",
+      "type": "color",
+      "modernRef": "{color.chart.1}",
+      "modernValue": "oklch(0.47 0.16 330)",
+      "modernHex": "#892f84",
+      "retroRef": "{retro.color.chart-1}",
+      "retroValue": "#7a1f5c",
+      "description": "Categorical chart series 1 (Discovery)."
+    },
+    {
+      "path": "ds.chart.2",
+      "cssVar": "--ds-chart-2",
+      "swatchClass": "ds-swatch--ds-chart-2",
+      "type": "color",
+      "modernRef": "{color.chart.2}",
+      "modernValue": "oklch(0.51 0.095 212)",
+      "modernHex": "#007486",
+      "retroRef": "{retro.color.chart-2}",
+      "retroValue": "#176573",
+      "description": "Categorical chart series 2 (Markdown)."
+    },
+    {
+      "path": "ds.chart.3",
+      "cssVar": "--ds-chart-3",
+      "swatchClass": "ds-swatch--ds-chart-3",
+      "type": "color",
+      "modernRef": "{color.chart.3}",
+      "modernValue": "oklch(0.58 0.13 76)",
+      "modernHex": "#a56d00",
+      "retroRef": "{retro.color.chart-3}",
+      "retroValue": "#9c6311",
+      "description": "Categorical chart series 3 (MCP & A2A)."
+    },
+    {
+      "path": "ds.chart.4",
+      "cssVar": "--ds-chart-4",
+      "swatchClass": "ds-swatch--ds-chart-4",
+      "type": "color",
+      "modernRef": "{color.chart.4}",
+      "modernValue": "oklch(0.54 0.028 265)",
+      "modernHex": "#676f80",
+      "retroRef": "{retro.color.chart-4}",
+      "retroValue": "#5a5863",
+      "description": "Categorical chart series 4 (Bot HTML)."
+    },
+    {
+      "path": "ds.chart.fail",
+      "cssVar": "--ds-chart-fail",
+      "swatchClass": "ds-swatch--ds-chart-fail",
+      "type": "color",
+      "modernRef": "{color.status.fail}",
+      "modernValue": "oklch(0.475 0.162 24)",
+      "modernHex": "#a4262b",
+      "retroRef": "{retro.color.maroon}",
+      "retroValue": "#7a1f1f",
+      "description": "Chart failure series (Failed Signature-Agent headers)."
     }
   ],
   "retroColors": [
@@ -788,6 +892,42 @@
       "contrastOnParchment": 2.05,
       "contrastOnFrame": 2.74,
       "description": "LCD error text (7.1:1 on ground)."
+    },
+    {
+      "path": "retro.color.chart-1",
+      "cssVar": "--retro-chart-1",
+      "swatchClass": "ds-swatch--retro-chart-1",
+      "value": "#7a1f5c",
+      "contrastOnParchment": 7.08,
+      "contrastOnFrame": 9.47,
+      "description": "Retro chart series 1 (Discovery)."
+    },
+    {
+      "path": "retro.color.chart-2",
+      "cssVar": "--retro-chart-2",
+      "swatchClass": "ds-swatch--retro-chart-2",
+      "value": "#176573",
+      "contrastOnParchment": 4.91,
+      "contrastOnFrame": 6.56,
+      "description": "Retro chart series 2 (Markdown)."
+    },
+    {
+      "path": "retro.color.chart-3",
+      "cssVar": "--retro-chart-3",
+      "swatchClass": "ds-swatch--retro-chart-3",
+      "value": "#9c6311",
+      "contrastOnParchment": 3.67,
+      "contrastOnFrame": 4.9,
+      "description": "Retro chart series 3 (MCP & A2A)."
+    },
+    {
+      "path": "retro.color.chart-4",
+      "cssVar": "--retro-chart-4",
+      "swatchClass": "ds-swatch--retro-chart-4",
+      "value": "#5a5863",
+      "contrastOnParchment": 5.12,
+      "contrastOnFrame": 6.85,
+      "description": "Retro chart series 4 (Bot HTML)."
     }
   ],
   "fontFamilies": [
@@ -1301,6 +1441,50 @@
       "passes": true
     },
     {
+      "appearance": "modern",
+      "fg": "color.chart.1",
+      "bg": "color.neutral.surface",
+      "min": 3,
+      "role": "Chart series 1 on card surface (WCAG 1.4.11)",
+      "fgVar": "--chart-1",
+      "bgVar": "--surface",
+      "ratio": 7.47,
+      "passes": true
+    },
+    {
+      "appearance": "modern",
+      "fg": "color.chart.2",
+      "bg": "color.neutral.surface",
+      "min": 3,
+      "role": "Chart series 2 on card surface (WCAG 1.4.11)",
+      "fgVar": "--chart-2",
+      "bgVar": "--surface",
+      "ratio": 5.48,
+      "passes": true
+    },
+    {
+      "appearance": "modern",
+      "fg": "color.chart.3",
+      "bg": "color.neutral.surface",
+      "min": 3,
+      "role": "Chart series 3 on card surface (WCAG 1.4.11)",
+      "fgVar": "--chart-3",
+      "bgVar": "--surface",
+      "ratio": 4.37,
+      "passes": true
+    },
+    {
+      "appearance": "modern",
+      "fg": "color.chart.4",
+      "bg": "color.neutral.surface",
+      "min": 3,
+      "role": "Chart series 4 on card surface (WCAG 1.4.11)",
+      "fgVar": "--chart-4",
+      "bgVar": "--surface",
+      "ratio": 5.07,
+      "passes": true
+    },
+    {
       "appearance": "retro",
       "fg": "retro.color.ink",
       "bg": "retro.color.parchment",
@@ -1430,6 +1614,50 @@
       "fgVar": "--retro-lcd-danger",
       "bgVar": "--retro-lcd-ground",
       "ratio": 7.09,
+      "passes": true
+    },
+    {
+      "appearance": "retro",
+      "fg": "retro.color.chart-1",
+      "bg": "retro.color.frame-bg",
+      "min": 3,
+      "role": "Retro chart series 1 on frame (WCAG 1.4.11)",
+      "fgVar": "--retro-chart-1",
+      "bgVar": "--retro-frame-bg",
+      "ratio": 9.47,
+      "passes": true
+    },
+    {
+      "appearance": "retro",
+      "fg": "retro.color.chart-2",
+      "bg": "retro.color.frame-bg",
+      "min": 3,
+      "role": "Retro chart series 2 on frame (WCAG 1.4.11)",
+      "fgVar": "--retro-chart-2",
+      "bgVar": "--retro-frame-bg",
+      "ratio": 6.56,
+      "passes": true
+    },
+    {
+      "appearance": "retro",
+      "fg": "retro.color.chart-3",
+      "bg": "retro.color.frame-bg",
+      "min": 3,
+      "role": "Retro chart series 3 on frame (WCAG 1.4.11)",
+      "fgVar": "--retro-chart-3",
+      "bgVar": "--retro-frame-bg",
+      "ratio": 4.9,
+      "passes": true
+    },
+    {
+      "appearance": "retro",
+      "fg": "retro.color.chart-4",
+      "bg": "retro.color.frame-bg",
+      "min": 3,
+      "role": "Retro chart series 4 on frame (WCAG 1.4.11)",
+      "fgVar": "--retro-chart-4",
+      "bgVar": "--retro-frame-bg",
+      "ratio": 6.85,
       "passes": true
     }
   ]

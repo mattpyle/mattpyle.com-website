@@ -14,8 +14,8 @@ const SHAPES = [
   { path: '/audit?url=https://aged.example.com', status: 200, proof: '.rerun' },
   { path: '/audit?url=https://no-fixes.example.com', status: 200, proof: '.fixes-none' },
   { path: '/audit?url=file:///etc/hosts', status: 400, proof: '#audit-error' },
-  { path: '/activity', status: 200, proof: '.hour-table' },
-  { path: '/activity?fixture=empty', status: 200, proof: '.band-empty--lead' },
+  { path: '/activity', status: 200, proof: '.act-chart-svg' },
+  { path: '/activity?fixture=empty', status: 200, proof: '.act-empty-lead' },
 ];
 
 for (const appearance of ['modern', 'retro']) {

@@ -1,7 +1,8 @@
 ---
 interface TilesProps {
   part?: 'tiles';
-  tiles: { value: string | number; label: string }[];
+  tiles: { value: string | number; label: string; sub?: string; id?: string }[];
+  compactMobile?: boolean;
 }
 
 interface FigureProps {
@@ -25,11 +26,14 @@ const Label = props.part === 'label' ? (props.as ?? 'span') : 'span';
 ) : props.part === 'label' ? (
   <Label class="stat-label"><slot /></Label>
 ) : (
-  <div class="stat-tiles" data-count={props.tiles.length}>
+  <div class:list={['stat-tiles', { 'stat-tiles--compact': props.compactMobile }]} data-count={props.tiles.length}>
     {props.tiles.map((tile) => (
       <div class="stat">
-        <span class="stat-figure">{tile.value}</span>
+        <span class="stat-figure" id={tile.id ? `${tile.id}-value` : undefined}>{tile.value}</span>
         <span class="stat-label">{tile.label}</span>
+        {tile.sub !== undefined && (
+          <span class="stat-sub" id={tile.id ? `${tile.id}-sub` : undefined}>{tile.sub}</span>
+        )}
       </div>
     ))}
   </div>
@@ -74,6 +78,34 @@ const Label = props.part === 'label' ? (props.as ?? 'span') : 'span';
       color: var(--ink-2);
     }
 
+    .stat-sub {
+      font-family: var(--font-mono-plex);
+      font-size: 15px;
+      color: var(--ink-6);
+    }
+
+    .stat-tiles--compact {
+      border-top: 0;
+    }
+
+    .stat-tiles--compact > .stat {
+      gap: 6px;
+      padding: 20px 12px 0 0;
+    }
+
+    .stat-tiles--compact > .stat + .stat {
+      padding-left: 24px;
+    }
+
+    .stat-tiles--compact .stat-figure {
+      font-size: 60px;
+      line-height: .94;
+    }
+
+    .stat-tiles--compact .stat-label {
+      font-size: 17px;
+    }
+
     @media (max-width: 900px) and (min-width: 721px) {
       .stat-tiles[data-count='4'] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 
@@ -102,15 +134,40 @@ const Label = props.part === 'label' ? (props.as ?? 'span') : 'span';
     }
 
     @media (max-width: 720px) {
-      .stat-tiles[data-count='4'] { grid-template-columns: minmax(0, 1fr); }
+      .stat-tiles[data-count='4']:not(.stat-tiles--compact) { grid-template-columns: minmax(0, 1fr); }
 
-      .stat-tiles[data-count='4'] > .stat {
+      .stat-tiles[data-count='4']:not(.stat-tiles--compact) > .stat {
         padding: 22px 0 0;
         border-left: 0;
         border-top: 1px solid var(--rule);
       }
 
-      .stat-tiles[data-count='4'] > .stat:first-child { border-top: 0; }
+      .stat-tiles[data-count='4']:not(.stat-tiles--compact) > .stat:first-child { border-top: 0; }
+
+      .stat-tiles[data-count='4'].stat-tiles--compact {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 14px 16px;
+        padding-top: 14px;
+      }
+
+      .stat-tiles[data-count='4'].stat-tiles--compact > .stat {
+        padding: 0;
+        border-left: 0;
+        border-top: 0;
+      }
+
+      .stat-tiles[data-count='4'].stat-tiles--compact > .stat:nth-child(even) {
+        padding-left: 16px;
+        border-left: 1px solid var(--rule);
+      }
+
+      .stat-tiles[data-count='4'].stat-tiles--compact > .stat:nth-child(n + 3) {
+        padding-top: 12px;
+        border-top: 1px solid var(--rule);
+      }
+
+      .stat-tiles--compact .stat-figure { font-size: 38px; }
+      .stat-tiles--compact .stat-label { font-size: 15px; }
 
       .stat-figure,
       .stat-figure--long { font-size: 64px; }

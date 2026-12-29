@@ -263,45 +263,16 @@ for (const appearance of APPEARANCES) {
     expect(edges.text, '.list-row-title text ends past its box').toBeLessThanOrEqual(edges.box + 1);
   });
 
-  test(`/activity (${appearance}): at 320px the count tables drop their last column, so no cell text runs into the next`, async ({ page }) => {
-    await open(page, '/activity', appearance);
-    expect(await page.locator('table.data-table:not(.hour-table)').count(), 'no tables to measure').toBeGreaterThan(0);
-    expect(await textPastItsCell(page), 'count-table text leaves its box on /activity').toEqual([]);
-    const lastCells = page.locator('table.data-table:not(.hour-table) tr > :last-child');
-    expect(await lastCells.count(), 'no last cells to measure').toBeGreaterThan(0);
-    expect(await lastCells.filter({ visible: true }).count(), 'the last column still shows').toBe(0);
-  });
-
   for (const width of [320, 390]) {
-    test(`/activity (${appearance}): at ${width}px the hour table keeps each header and a six-digit count inside its cell`, async ({ page }) => {
+    test(`/activity (${appearance}): at ${width}px the redesigned layout keeps surface cells inside their boxes with no overflow`, async ({ page }) => {
       await page.setViewportSize({ width, height: 720 });
       await open(page, '/activity', appearance);
-      expect(await page.locator('table.hour-table tbody tr').count(), 'no hour rows to measure').toBeGreaterThan(0);
-      await write(page.locator('table.hour-table tbody td.c-num'), '888,888');
-      expect(await textPastItsCell(page, 'table.hour-table'), 'hour-table text leaves its box on /activity').toEqual([]);
-    });
-
-    test(`/activity (${appearance}): at ${width}px each hour label in the chart sits centred under its own bar`, async ({ page }) => {
-      await page.setViewportSize({ width, height: 720 });
-      await open(page, '/activity', appearance);
-      const offsets = await page.locator('main').evaluate(main => {
-        const bars = [...main.querySelectorAll('ul.chart .chart-bar')];
-        const ticks = [...main.querySelectorAll('.ticks .tick')];
-        if (bars.length !== 24 || ticks.length !== 24) return null;
-        return ticks.flatMap((tick, hour) => {
-          const label = tick.textContent!.trim();
-          if (!label) return [];
-          const range = document.createRange();
-          range.selectNodeContents(tick);
-          const text = range.getBoundingClientRect();
-          const bar = bars[hour].getBoundingClientRect();
-          return [{ label, off: Math.abs(text.left + text.width / 2 - (bar.left + bar.width / 2)) }];
-        });
-      });
-      expect(offsets, 'the chart does not hold 24 bars and 24 ticks').not.toBeNull();
-      expect(offsets!.length, 'no labelled tick to measure').toBeGreaterThan(0);
-      const drifted = offsets!.filter(({ off }) => off > 0.5).map(({ label, off }) => `"${label}" ${off.toFixed(2)}px off its bar`);
-      expect(drifted, 'an hour label sits off the bar it names').toEqual([]);
+      await expectNoOverflowPastLayoutWidth(page, '/activity layout');
+      expect(await page.locator('.act-surface-table tbody tr').count(), 'no surface rows to measure').toBeGreaterThan(0);
+      expect(await textPastItsCell(page, '.act-surface-table'), 'surface-table text leaves its box on /activity').toEqual([]);
+      const chartBox = await page.locator('#act-chart-svg').boundingBox();
+      expect(chartBox && chartBox.width > 0 && chartBox.height > 0, 'the SVG chart has no box').toBe(true);
+      await expect(page.locator('#act-bar-readout')).toBeVisible();
     });
   }
 
@@ -322,17 +293,11 @@ for (const appearance of APPEARANCES) {
     expect(uneven, 'a responsive rule restructured cells, so a screen reader pairs cells with the wrong header').toEqual([]);
   });
 
-  test(`/activity (${appearance}): at 390px each hour in the chart reads its count, hidden from sight but not from the tree`, async ({ page }) => {
+  test(`/activity (${appearance}): at 390px the chart exposes its buckets as an accessible table inside its disclosure`, async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 720 });
     await open(page, '/activity', appearance);
-    const counts = page.locator('ul.chart .chart-count');
-    await expect(counts).toHaveCount(24);
-    const drawn = await counts.evaluateAll(all => all.map(count => count.getBoundingClientRect().width));
-    expect(Math.max(...drawn), 'the counts still show at 390px, so this width does not reach the hiding rule').toBeLessThanOrEqual(1);
-    const items = (await page.locator('ul.chart').ariaSnapshot()).split('\n').filter(line => line.includes('- listitem'));
-    expect(items, 'the chart list does not hold 24 hours').toHaveLength(24);
-    const unread = items.filter(line => !/- listitem: \d\d:00 UTC, [\d,]+$/.test(line));
-    expect(unread, 'a screen reader no longer reads these hours with their counts').toEqual([]);
+    await expect(page.locator('#act-chart-svg')).toHaveAttribute('role', 'img');
+    await expect(page.locator('.act-chart-table tbody tr')).toHaveCount(7);
   });
 
   for (const path of ['/', '/scorecard', '/activity', '/steward']) {

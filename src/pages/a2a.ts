@@ -13,7 +13,7 @@ import type { createA2aObserver } from '../lib/a2a-observations.mjs';
 import { AUDIT_SKILL_ID, ASK_SKILL_ID, CONSULTANT_SKILL_ID, routeMessage } from '../lib/a2a-audit-skill.mjs';
 import { consultantEngine } from '../lib/a2a-consultant-temporal.mjs';
 import { readText } from '../lib/a2a-rpc.mjs';
-import { A2A_ENDPOINT_PATH, a2aFactsFrom, recordA2aRequest, recordHit } from '../lib/agent-hits.mjs';
+import { A2A_ENDPOINT_PATH, a2aFactsFrom, isSelfAuditUa, recordA2aRequest, recordHit } from '../lib/agent-hits.mjs';
 import { identifyRequest } from '../lib/web-bot-auth.mjs';
 import { ipAddress } from '@vercel/functions';
 import { observeWithoutFailingResponse } from '../lib/observe-without-failing.mjs';
@@ -46,14 +46,15 @@ function routeFor(params: { message?: unknown }) {
 }
 
 function countRequest(request: Request, body: unknown, now: Date) {
+  const ua = request.headers.get('user-agent');
   observeWithoutFailingResponse(() => {
     const identity = identifyRequest(request, { address: ipAddress(request) ?? null });
-    return recordHit({ event: 'surface', path: A2A_ENDPOINT_PATH, ua: request.headers.get('user-agent'), identity });
+    return recordHit({ event: 'surface', path: A2A_ENDPOINT_PATH, ua, identity });
   });
   let facts: ReturnType<typeof a2aFactsFrom> | undefined;
   observeWithoutFailingResponse(() => {
     facts = a2aFactsFrom(body, routeFor);
-    return recordA2aRequest({ facts, now });
+    return recordA2aRequest({ facts, now, selfAudit: isSelfAuditUa(ua) });
   });
   return facts;
 }

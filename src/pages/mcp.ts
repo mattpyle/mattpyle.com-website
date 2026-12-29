@@ -19,7 +19,7 @@ import { createSiteFastAudit, TEMPORAL_ENABLED } from '../lib/fast-audit.mjs';
 import { checkRateLimit, clientIpFrom, refundReusedVerdict } from '../lib/mcp-rate-limit.mjs';
 import { findDeepAudit, readAuditView, startDeepAudit } from '../lib/mcp-temporal.mjs';
 import { chargedDeepStart, overCapDeepStart } from '../lib/mcp-deep-start.mjs';
-import { MCP_ENDPOINT_PATH, recordHit, recordMcpRequest } from '../lib/agent-hits.mjs';
+import { MCP_ENDPOINT_PATH, isSelfAuditUa, recordHit, recordMcpRequest } from '../lib/agent-hits.mjs';
 import { identifyRequest } from '../lib/web-bot-auth.mjs';
 import { createMcpHandler } from '@modelcontextprotocol/server';
 import { ipAddress } from '@vercel/functions';
@@ -69,11 +69,12 @@ function jsonResponse(payload: unknown, status: number, headers: Record<string, 
 }
 
 function countRequest(request: Request, body: unknown): void {
+  const ua = request.headers.get('user-agent');
   observeWithoutFailingResponse(() => {
     const identity = identifyRequest(request, { address: ipAddress(request) ?? null });
-    return recordHit({ event: 'surface', path: MCP_ENDPOINT_PATH, ua: request.headers.get('user-agent'), identity });
+    return recordHit({ event: 'surface', path: MCP_ENDPOINT_PATH, ua, identity });
   });
-  observeWithoutFailingResponse(() => recordMcpRequest({ body }));
+  observeWithoutFailingResponse(() => recordMcpRequest({ body, selfAudit: isSelfAuditUa(ua) }));
 }
 
 export const POST: APIRoute = async ({ request }) => {

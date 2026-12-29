@@ -1,21 +1,12 @@
 ---
 import HeroAside from '../HeroAside.astro';
+import { utcStamp } from '../../lib/activity-summary.mjs';
 
 interface Props {
   renderedAt: Date;
 }
 
 const { renderedAt } = Astro.props;
-
-const stamp = new Intl.DateTimeFormat('en-GB', {
-  day: 'numeric',
-  month: 'short',
-  year: 'numeric',
-  hour: '2-digit',
-  minute: '2-digit',
-  timeZone: 'UTC',
-  timeZoneName: 'short',
-});
 ---
 
 <div class="rd-section rd-hero activity-hero" data-module="activity-hero">
@@ -25,6 +16,37 @@ const stamp = new Intl.DateTimeFormat('en-GB', {
     <p class="hero-statement">
       Agent surfaces fetched, pages served as Markdown, and what asked for them.
     </p>
-    <HeroAside label={`Rendered ${stamp.format(renderedAt)}`} />
+    <HeroAside
+      inlineMobile
+      label={utcStamp(renderedAt)}
+      links={[
+        { href: '#data', label: 'activity.json', section: 'agents' },
+        { href: '/activity.md', label: 'activity.md', section: 'agents' },
+      ]}
+    />
   </div>
 </div>
+
+<style>
+  @layer components {
+    @media (max-width: 720px) {
+      .activity-hero {
+        padding-top: 20px;
+      }
+
+      .activity-hero h1 {
+        font-size: 44px;
+      }
+
+      .activity-hero .hero-row {
+        margin-top: 12px;
+        gap: 10px;
+      }
+
+      .activity-hero .hero-statement {
+        font-size: 18px;
+        line-height: 1.3;
+      }
+    }
+  }
+</style>

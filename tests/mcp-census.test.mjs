@@ -516,9 +516,35 @@ test('the census counts nothing twice: it leaves the headline totals where they 
   assert.deepEqual(without.mcp.clients, { rows: [], omitted: 0 });
 });
 
-test('the page body carries the MCP legends and no counting paragraph', () => {
-  assert.match(bodySource, /MCP_CLIENTS_LEGEND/);
-  assert.match(bodySource, /MCP_METHODS_LEGEND/);
+test('the page body carries MCP data with no counting paragraph, while JSON and Markdown keep legends', () => {
+  const jsonSource = readFileSync(fileURLToPath(new URL('../src/pages/activity.json.ts', import.meta.url)), 'utf8');
+  const mdSource = readFileSync(fileURLToPath(new URL('../src/pages/activity.md.ts', import.meta.url)), 'utf8');
+  assert.match(jsonSource, /MCP_CLIENTS_LEGEND/);
+  assert.match(jsonSource, /MCP_METHODS_LEGEND/);
+  assert.match(mdSource, /MCP_CLIENTS_LEGEND/);
+  assert.match(mdSource, /MCP_METHODS_LEGEND/);
   assert.ok(!/COUNTS_NOTE/.test(bodySource), 'the page carries no counting paragraph');
-  assert.match(bodySource, /flattenMcpHashes|activity\.mcp/);
+  assert.match(bodySource, /act-mcp-methods/);
+});
+
+test('self-audit MCP writes append |self and parse back with self: true', async () => {
+  const facts = { method: 'tools/call', clientName: 'steward-audit', protocolVersion: '2025-06-18' };
+  const keys = mcpCensusKeys(facts, { names: [], versions: [] }, AT, { selfAudit: true });
+  assert.equal(keys.methodField, '20|method|tools/call|self');
+  assert.equal(keys.clientField, '20|client|steward-audit|2025-06-18|self');
+  assert.deepEqual(parseMcpField(keys.methodField), { hour: '20', kind: 'method', method: 'tools/call', self: true });
+  assert.deepEqual(parseMcpField(keys.clientField), { hour: '20', kind: 'client', name: 'steward-audit', protocolVersion: '2025-06-18', self: true });
+  assert.equal(parseMcpField('20|method|tools/call|other'), null);
+  assert.equal(parseMcpField('20|client|steward-audit|2025-06-18|other'), null);
+
+  const flat = flattenMcpHashes([{ day: '2026-10-23', fields: { '20|method|tools/call': '2', '20|method|tools/call|self': '1' } }]);
+  assert.deepEqual(flat, [
+    { hour: bucketHour('2026-10-23', '20'), kind: 'method', method: 'tools/call', count: 2 },
+    { hour: bucketHour('2026-10-23', '20'), kind: 'method', method: 'tools/call', count: 1, self: true },
+  ]);
+
+  const store = storeNaming([]);
+  const result = await recordMcpRequest({ body: { method: 'tools/list' }, selfAudit: true, now: AT, env: STORE_ENV, fetchImpl: store });
+  assert.equal(result.ok, true);
+  assert.equal(result.methodField, '20|method|tools/list|self');
 });
