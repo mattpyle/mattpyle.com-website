@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Sorts a pull request's changed files into the routing outputs and writes
-# them to $GITHUB_OUTPUT: `site`, `steward`, `browser`, `consultant`, `benchmark` and `tooling`, plus `steward_tests`,
+# them to $GITHUB_OUTPUT: `site`, `steward`, `browser`, `consultant` and `tooling`, plus `steward_tests`,
 # which says how the Steward job picks its tests, and `steward_changed`, the
 # changed files it picks from.
 #
@@ -58,7 +58,6 @@ site=false
 steward=false
 browser=false
 consultant=false
-benchmark=false
 tooling=false
 # Set by the install, the workflow file and the routing scripts, and by any
 # event but a pull request; it keeps the full glob.
@@ -89,7 +88,6 @@ elif [ "$event_name" != "pull_request" ]; then
     full=true
     steward=true
     consultant=true
-    benchmark=true
     steward_wide=true
   fi
 else
@@ -143,10 +141,6 @@ if [ "$full" = false ]; then
         # The audit consultant: its own package and its own job. The site never imports it.
         consultant=true
         ;;
-      agents/benchmark/*)
-        # The benchmark rig: Python, its own job. Nothing on the site or in Steward reads it.
-        benchmark=true
-        ;;
       *)
         site=true
         case "$file" in
@@ -159,9 +153,6 @@ if [ "$full" = false ]; then
         esac
         case "$file" in
           package-lock.json) lockfile_changed=true ;;
-        esac
-        case "$file" in
-          .github/workflows/ci.yml|scripts/route-changes.sh) benchmark=true ;;
         esac
         case "$file" in
           package.json|package-lock.json|.github/workflows/ci.yml|scripts/route-changes.sh) consultant=true ;;
@@ -199,7 +190,6 @@ echo "site=$site" >> "$output"
 echo "steward=$steward" >> "$output"
 echo "browser=$browser" >> "$output"
 echo "consultant=$consultant" >> "$output"
-echo "benchmark=$benchmark" >> "$output"
 echo "tooling=$tooling" >> "$output"
 echo "steward_tests=$steward_tests" >> "$output"
 if [ "$steward_tests" = select ]; then
@@ -209,4 +199,4 @@ if [ "$steward_tests" = select ]; then
     echo "CHANGED_FILES_EOF"
   } >> "$output"
 fi
-echo "Routing: site=$site steward=$steward browser=$browser consultant=$consultant benchmark=$benchmark tooling=$tooling steward_tests=$steward_tests"
+echo "Routing: site=$site steward=$steward browser=$browser consultant=$consultant tooling=$tooling steward_tests=$steward_tests"

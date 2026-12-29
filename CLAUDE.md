@@ -43,7 +43,6 @@ Run only what your change needs. CI runs the rest on the pull request.
 | A test | `TESTING.md` |
 | Steward, in `agents/steward/` | `agents/steward/CLAUDE.md` |
 | The audit consultant, in `agents/consultant/` | `agents/consultant/README.md` |
-| The benchmark, in `agents/benchmark/` | `agents/benchmark/README.md` |
 
 ## Adding to this file
 

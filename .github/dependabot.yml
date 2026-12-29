@@ -80,20 +80,6 @@ updates:
         patterns:
           - "*"
 
-  # uv: the agent-task benchmark
-  - package-ecosystem: "uv"
-    directory: "/agents/benchmark"
-    schedule:
-      interval: "weekly"
-      day: "monday"
-    groups:
-      minor-and-patch:
-        patterns:
-          - "*"
-        update-types:
-          - "minor"
-          - "patch"
-
   # Docker: the Steward and consultant images
   - package-ecosystem: "docker"
     directories:
