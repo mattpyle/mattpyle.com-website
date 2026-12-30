@@ -9,6 +9,8 @@ updated: 2026-12-29
 type: feature
 significance: major
 tags: ["agents", "web-standards"]
+hero: ../../assets/steward-a2a-changelog-hero.webp
+heroAlt: "Two needle-felted wool animals talk on a tin-can telephone. A mouse with a messenger bag speaks into one can, and a beaver in an amber scarf, with a few sticks beside it, listens at the other."
 draft: false
 ---
 
