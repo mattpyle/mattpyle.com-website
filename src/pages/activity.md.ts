@@ -161,7 +161,7 @@ export const GET: APIRoute = async () => {
           verificationLabel(row.verification),
           row.week,
           row.month,
-          row.total,
+          row.recorded ?? 'not kept',
         ])
       ),
       '## Markdown negotiation'
@@ -193,7 +193,7 @@ export const GET: APIRoute = async () => {
               return [note ? `${row.host} (${note})` : row.host, last, row.day, row.week, row.month];
             })
           )
-        : 'No signature from a signer this site does not name has verified yet.'
+        : 'No signature from a signer that is not on this site\'s own list has verified yet.'
     );
     if (activity.signers.omitted > 0) {
       sections.push(`${activity.signers.omitted} further host(s) below the top rows are not shown.`);

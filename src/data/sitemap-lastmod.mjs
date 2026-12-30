@@ -25,7 +25,7 @@ export const SCORECARD_VERIFIED = Object.freeze({
 export const STATIC_ROUTE_LASTMOD = Object.freeze({
   '/': '2026-12-28',
   '/about/': '2026-10-02',
-  '/activity/': '2026-12-29',
+  '/activity/': '2026-12-30',
   '/argus/': '2026-12-29',
   '/audit/': '2026-09-06',
   '/projects/': '2026-12-28',

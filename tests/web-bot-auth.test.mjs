@@ -165,7 +165,7 @@ test('the same request with its signature altered is counted on its user agent a
   const fetchImpl = documents({ [`https://signer.example${DIRECTORY_PATH}`]: { keys: [publicJwk] } });
   assert.deepEqual(await identifyRequest(altered, { cache: createKeyCache(), fetchImpl }), {
     family: 'curl',
-    verification: 'claimed',
+    verification: 'self-reported',
     signerHost: null,
     unverified: { form: 'member', host: 'signer.example', knownSigner: false },
   });
@@ -215,7 +215,7 @@ test('a spoofed Google-Agent signed by its own key is not signed google-agent', 
 
   assert.deepEqual(await identifyRequest(request, { cache, fetchImpl, address: '203.0.113.9' }), {
     family: 'google-agent',
-    verification: 'claimed',
+    verification: 'self-reported',
     signerHost: 'attacker.example',
     unverified: null,
   });
@@ -272,12 +272,12 @@ test('the decision table, row by row', () => {
     [{ ua: CHROME, signer: google }, { family: 'google-agent', verification: 'signed' }],
     [{ ua: 'curl/8', signer: stranger }, { family: 'curl', verification: 'signed' }],
     [{ ua: CHROME, signer: stranger }, { family: 'browser', verification: 'signed' }],
-    [{ ua: 'Googlebot/2.1', signer: stranger }, { family: 'googlebot', verification: 'claimed' }],
-    [{ ua: GOOGLE_AGENT, signer: stranger }, { family: 'google-agent', verification: 'claimed' }],
+    [{ ua: 'Googlebot/2.1', signer: stranger }, { family: 'googlebot', verification: 'self-reported' }],
+    [{ ua: GOOGLE_AGENT, signer: stranger }, { family: 'google-agent', verification: 'self-reported' }],
     [{ ua: 'Googlebot/2.1', address: '66.249.66.1' }, { family: 'googlebot', verification: 'ip-verified' }],
-    [{ ua: 'Googlebot/2.1', address: '203.0.113.9' }, { family: 'googlebot', verification: 'claimed' }],
-    [{ ua: 'GPTBot/1.2' }, { family: 'gptbot', verification: 'claimed' }],
-    [{ ua: 'curl/8' }, { family: 'curl', verification: 'claimed' }],
+    [{ ua: 'Googlebot/2.1', address: '203.0.113.9' }, { family: 'googlebot', verification: 'self-reported' }],
+    [{ ua: 'GPTBot/1.2' }, { family: 'gptbot', verification: 'self-reported' }],
+    [{ ua: 'curl/8' }, { family: 'curl', verification: 'self-reported' }],
     [{ ua: CHROME }, { family: 'browser', verification: '' }],
     [{ ua: null }, { family: 'none', verification: '' }],
     [{ ua: 'hello' }, { family: 'other', verification: '' }],
@@ -479,7 +479,7 @@ test('identifyRequest never rejects, whatever the headers hold', async () => {
   });
   assert.deepEqual(await identifyRequest(garbage, { fetchImpl: documents({}), cache: createKeyCache() }), {
     family: 'curl',
-    verification: 'claimed',
+    verification: 'self-reported',
     signerHost: null,
     unverified: { form: 'unparsed', host: null, knownSigner: false },
   });
@@ -671,7 +671,7 @@ test('a member with any other parameter is ignored, though its signature is good
     const fetchImpl = documents(keys);
     assert.deepEqual(
       await identifyRequest(request, { cache: createKeyCache(), fetchImpl, now: FIXED_NOW }),
-      { family: 'curl', verification: 'claimed', signerHost: null, unverified: { form, host, knownSigner: false } },
+      { family: 'curl', verification: 'self-reported', signerHost: null, unverified: { form, host, knownSigner: false } },
       agent
     );
     assert.equal(fetchImpl.calls.length, 0, agent);
@@ -740,7 +740,7 @@ test('the one departure from draft -01 left is the bare origin; type=cimd is ign
   });
   assert.deepEqual(await identifyRequest(request, { cache: createKeyCache(), fetchImpl, now: FIXED_NOW }), {
     family: 'curl',
-    verification: 'claimed',
+    verification: 'self-reported',
     signerHost: null,
     unverified: { form: 'member-cimd', host: 'www.mattpyle.com', knownSigner: true },
   });
@@ -754,7 +754,7 @@ test('the card URL names no signer, and the site stays a known host through its 
   const fetchImpl = documents({ [STEWARD_CARD]: { body: { client_id: STEWARD_CARD, jwks: { keys: [publicJwk] } }, type: 'application/json' } });
   assert.deepEqual(await identifyRequest(request, { cache: createKeyCache(), fetchImpl, now: FIXED_NOW }), {
     family: 'curl',
-    verification: 'claimed',
+    verification: 'self-reported',
     signerHost: null,
     unverified: { form: 'member', host: 'www.mattpyle.com', knownSigner: true },
   });
@@ -804,7 +804,7 @@ test('a key the library is told is unknown never reads as a pass, alone or besid
   const alone = await signedRequest({ url: PAGE, privateJwk: only.privateJwk, agent: 'sig1="https://signer.example"', now: FIXED_NOW });
   assert.deepEqual(await identifyRequest(alone, { cache: createKeyCache(), fetchImpl: fetchImpl(), now: FIXED_NOW }), {
     family: 'curl',
-    verification: 'claimed',
+    verification: 'self-reported',
     signerHost: null,
     unverified: { form: 'member', host: 'signer.example', knownSigner: false },
   });

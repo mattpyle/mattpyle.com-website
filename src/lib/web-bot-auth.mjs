@@ -1,6 +1,6 @@
 import { verify } from 'web-bot-auth';
 import { verifierFromJWK } from 'web-bot-auth/crypto';
-import { NO_VERIFICATION, classifyClient, isPageClient } from './agent-hits.mjs';
+import { NO_VERIFICATION, SELF_REPORTED, classifyClient, isPageClient } from './agent-hits.mjs';
 import { clientKind } from './activity-summary.mjs';
 import { BOT_RANGES } from '../data/bot-ranges.mjs';
 import { formatLogLine } from './agent-surfaces.mjs';
@@ -111,7 +111,7 @@ export function classifyVerification({ ua, signer = null, address = null }) {
     }
   }
   if (inPublishedRange(uaFamily, address)) return { family: uaFamily, verification: 'ip-verified' };
-  if (isPageClient(uaFamily)) return { family: uaFamily, verification: 'claimed' };
+  if (isPageClient(uaFamily)) return { family: uaFamily, verification: SELF_REPORTED };
   return { family: uaFamily, verification: NO_VERIFICATION };
 }
 

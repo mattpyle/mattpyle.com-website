@@ -315,7 +315,7 @@ for (const appearance of APPEARANCES) {
       })
     );
     expect(wrappedDates, 'ISO dates must not wrap mid-date').toEqual([]);
-    for (const sel of ['#act-signers-table', '#act-failed-table']) {
+    for (const sel of ['#act-top-clients-table', '#act-failed-table']) {
       const fits = await page.locator(sel).evaluate((table) => {
         const box = table.parentElement!.getBoundingClientRect();
         const lastHead = table.querySelector('th:last-child')!.getBoundingClientRect();
@@ -327,15 +327,15 @@ for (const appearance of APPEARANCES) {
     expect(flowWidth, 'flow SVG must stay >= 910px so 15px text is not scaled down').toBeGreaterThanOrEqual(909);
   });
 
-  test(`/activity (${appearance}): the signer tables show every Count between tablet and desktop width`, async ({ page }) => {
+  test(`/activity (${appearance}): the client and failed-header tables show every number between tablet and desktop width`, async ({ page }) => {
     await open(page, '/activity', appearance);
-    await page.locator('#act-signers-table tbody tr:first-child td:first-child strong').evaluate((host) => {
+    await page.locator('#act-top-clients-table tbody tr:first-child td:first-child strong').evaluate((host) => {
       host.textContent = 'exauser.crawler.exa.ai';
     });
     const clipped: string[] = [];
     for (const width of [768, 901, 1000, 1024, 1100, 1101, 1280]) {
       await page.setViewportSize({ width, height: 900 });
-      for (const id of ['act-signers-table', 'act-failed-table']) {
+      for (const id of ['act-top-clients-table', 'act-failed-table']) {
         const hidden = await page.locator(`#${id}`).evaluate((table) => {
           const box = table.closest('.act-panel')!;
           const inner = box.getBoundingClientRect().right - parseFloat(getComputedStyle(box).paddingRight);
@@ -363,7 +363,6 @@ for (const appearance of APPEARANCES) {
         surfaceRows: document.querySelectorAll('#act-surface-tbody tr').length,
         clientRows: [...document.querySelectorAll('#act-top-clients-tbody tr')].map((r) => r.textContent?.trim()),
         unnamedClients: document.getElementById('act-clients-unnamed')?.textContent?.trim(),
-        signerRows: [...document.querySelectorAll('#act-signers-tbody tr')].map((r) => r.textContent?.trim()),
         failedRows: [...document.querySelectorAll('#act-failed-tbody tr')].map((r) => r.textContent?.trim()),
         flowNodes: [...document.querySelectorAll('#act-flow-svg .act-flow-node')].map((g) => g.textContent?.trim()),
         mcpMethods: document.getElementById('act-mcp-methods')?.textContent?.trim(),

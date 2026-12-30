@@ -148,7 +148,7 @@ test('a failed signature leaves the classification and the hit write as they wer
   const failed = fakeStore();
   const { identity } = await record({ request: failing('sig1="https://signer.example"'), fetchDocuments: documents({}), store: failed });
 
-  assert.equal(identity.verification, 'claimed');
+  assert.equal(identity.verification, 'self-reported');
   assert.equal(identity.family, 'curl');
   const hitWrites = failed.writes().filter(([, key]) => key !== unverifiedKeyFor(TODAY));
   assert.deepEqual(hitWrites, plain.writes());

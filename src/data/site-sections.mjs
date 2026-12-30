@@ -95,7 +95,7 @@ export function siteSectionRecords(base) {
       url: `${base}/activity/`,
       summary: 'Agent traffic to this site: agent-surface fetches and pages served as Markdown, counted per UTC hour.',
       detail:
-        'The same counts are at `/activity.json`. Since 17 Oct 2026 each bot row carries a verification state: `signed` (a Web Bot Auth signature verified against the key its `Signature-Agent` URL publishes), `IP-verified` (an address in the ranges its operator publishes) or `claimed` (the user agent alone). Responses for `/llms.txt` carry an `Accept-Signature` header naming the signature this site would like to see.',
+        'The same counts are at `/activity.json`. Since 17 Oct 2026 each bot row carries a verification state: `signed` (a Web Bot Auth signature verified against the key its `Signature-Agent` URL publishes), `IP-verified` (an address in the ranges its operator publishes) or `self-reported` (the user agent alone; called `claimed` before 30 Dec 2026). Responses for `/llms.txt` carry an `Accept-Signature` header naming the signature this site would like to see.',
     },
     { name: 'About', url: `${base}/about/`, summary: 'Full bio, interests, contact links.' },
   ];

@@ -261,9 +261,9 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
             </thead>
             <tbody id="act-surface-tbody">
               {initial.surfaces.map((s) => {
-                const totT = Math.max(1, s.trust.verified + s.trust.claimed + s.trust.unk);
+                const totT = Math.max(1, s.trust.verified + s.trust.selfReported + s.trust.unk);
                 const pVer = ((s.trust.verified / totT) * 100).toFixed(1);
-                const pClm = ((s.trust.claimed / totT) * 100).toFixed(1);
+                const pClm = ((s.trust.selfReported / totT) * 100).toFixed(1);
                 const diffUp = (s.prevShareDiff ?? 0) >= 0;
                 return (
                   <tr data-surf-row={s.id} data-expandable>
@@ -308,7 +308,7 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
                         viewBox="0 0 100 8"
                         preserveAspectRatio="none"
                         role="img"
-                        aria-label={`${s.trust.verified} verified, ${s.trust.claimed} claimed, ${s.trust.unk} unidentified`}
+                        aria-label={`${s.trust.verified} verified, ${s.trust.selfReported} self-reported, ${s.trust.unk} unidentified`}
                       >
                         <rect class="act-trust-track" x="0" y="0" width="100" height="8" rx="2" />
                         <rect class="act-trust-ver" x="0" y="0" width={pVer} height="8" />
@@ -323,7 +323,7 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
 
           <div class="act-legend">
             <span class="act-legend-item"><span class="act-swatch act-swatch--pass" aria-hidden="true"></span>Signed / IP-verified</span>
-            <span class="act-legend-item"><span class="act-swatch act-swatch--claimed" aria-hidden="true"></span>Claimed UA</span>
+            <span class="act-legend-item"><span class="act-swatch act-swatch--self-reported" aria-hidden="true"></span>Self-reported</span>
             <span class="act-legend-item"><span class="act-swatch act-swatch--unk" aria-hidden="true"></span>Unidentified</span>
           </div>
         </div>
@@ -384,116 +384,63 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
           </p>
         </div>
 
-        <div class="act-signers-grid">
-          <div class="act-panel act-expandable-panel" id="act-signers-panel">
-            <div class="act-panel-head">
-              <h3 class="act-h3">Other verified signers</h3>
-              <span class="act-meta" id="act-signers-count">
-                {initial.signers.length > 0
-                  ? `Showing ${Math.min(PREVIEW_LIMIT, initial.signers.length)} of ${initial.signers.length} in ${defaultWin}`
-                  : `0 in ${defaultWin}`}
-              </span>
-            </div>
-            <p class="act-help">Signed bots not on the named client list above. Times mark the UTC hour bucket.</p>
-            <div id="act-signers-table-wrap" hidden={initial.signers.length === 0}>
-              <DataTable id="act-signers-table" class="act-compact-table act-signers-table" scrollLabel="Other verified signers">
-                <thead>
-                  <tr>
-                    <th scope="col">Host</th>
-                    <th scope="col">Last verified (UTC)</th>
-                    <th scope="col" class="num">Count</th>
-                  </tr>
-                </thead>
-                <tbody id="act-signers-tbody">
-                  {initial.signers.slice(0, PREVIEW_LIMIT).map((s) => {
-                    const [d, t] = splitIsoCell(s.lastIso);
-                    return (
-                      <tr>
-                        <td class="act-mono cell-lead"><strong>{s.host}</strong></td>
-                        <td class="act-mono act-iso-cell">
-                          <span class="act-iso-date">{d}</span>{t ? <> <span class="act-iso-time">{t}</span></> : null}
-                        </td>
-                        <td class="num act-mono">{s.count}</td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </DataTable>
-            </div>
-            <div id="act-signers-empty" hidden={initial.signers.length > 0}>
-              <EmptyState message="No other verified signer in this window." />
-            </div>
-            <div class="act-table-more" id="act-signers-more-wrap" hidden={initial.signers.length <= PREVIEW_LIMIT}>
-              <Button
-                variant="secondary"
-                id="act-signers-more-btn"
-                data-expand-list="signers"
-                aria-expanded="false"
-                aria-controls="act-signers-table"
-              >
-                {`Show ${Math.max(0, initial.signers.length - PREVIEW_LIMIT)} more`}
-              </Button>
-            </div>
+        <div class="act-panel act-panel--fail act-expandable-panel" id="act-failed-panel">
+          <div class="act-panel-head">
+            <h3 class="act-h3 act-h3--fail">Failed Signature-Agent headers</h3>
+            <span class="act-meta" id="act-fail-total">{`${initial.failedSigners.total} in ${defaultWin}`}</span>
           </div>
-
-          <div class="act-panel act-panel--fail act-expandable-panel" id="act-failed-panel">
-            <div class="act-panel-head">
-              <h3 class="act-h3 act-h3--fail">Failed Signature-Agent headers</h3>
-              <span class="act-meta" id="act-fail-total">{`${initial.failedSigners.total} in ${defaultWin}`}</span>
-            </div>
-            <p class="act-help">Headers that failed key verification. Times mark the UTC hour bucket.</p>
-            <div id="act-failed-table-wrap" hidden={initial.failedSigners.rows.length === 0}>
-              <DataTable id="act-failed-table" class="act-compact-table act-failed-table" scrollLabel="Failed Signature-Agent headers">
-                <thead>
-                  <tr>
-                    <th scope="col">Host and header form</th>
-                    <th scope="col">Last seen (UTC)</th>
-                    <th scope="col" class="num">Count</th>
-                  </tr>
-                </thead>
-                <tbody id="act-failed-tbody">
-                  {initial.failedSigners.rows.slice(0, PREVIEW_LIMIT).map((f) => {
-                    const [d, t] = splitIsoCell(f.lastIso);
-                    return (
-                      <tr>
-                        <td class="act-mono cell-lead">
-                          <strong>{f.host}</strong>
-                          <div class="act-row-sub act-mono">{f.formLabel}</div>
-                        </td>
-                        <td class="act-mono act-iso-cell">
-                          <span class="act-iso-date">{d}</span>{t ? <> <span class="act-iso-time">{t}</span></> : null}
-                        </td>
-                        <td class="num act-mono act-fail-count">{f.count}</td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </DataTable>
-            </div>
-            <div id="act-failed-empty" hidden={initial.failedSigners.rows.length > 0}>
-              <EmptyState message="No failed Signature-Agent header in this window." />
-            </div>
-            <div class="act-table-more" id="act-failed-more-wrap" hidden={initial.failedSigners.rows.length <= PREVIEW_LIMIT}>
-              <Button
-                variant="secondary"
-                id="act-failed-more-btn"
-                data-expand-list="failed"
-                aria-expanded="false"
-                aria-controls="act-failed-table"
-              >
-                {`Show ${Math.max(0, initial.failedSigners.rows.length - PREVIEW_LIMIT)} more`}
-              </Button>
-            </div>
-            <Disclosure summary="Why signatures fail" section="agents" class="act-fail-why">
-              <div class="act-fail-explain">
-                <p>The table records the shape of the <code>Signature-Agent</code> header, not the verifier's internal error. Two groups appear:</p>
-                <ul>
-                  <li><strong>Not accepted by this verifier</strong> (<code>unreadable header</code>, <code>unsupported type=directory</code>, <code>unsupported type=jwks_uri</code>, <code>unsupported type=cimd</code>, <code>unsupported parameter</code>): the header could not be parsed or uses a directory format this site does not fetch.</li>
-                  <li><strong>Accepted header, failed key or signature check</strong> (<code>bare URL string</code>, <code>dictionary URL</code>): the header shape is valid, so verification failed during key lookup or signature checking (for example, a missing signature, unreachable key directory, unknown key ID, expired signature, or altered request).</li>
-                </ul>
-              </div>
-            </Disclosure>
+          <p class="act-help">Headers that failed key verification. Times mark the UTC hour bucket.</p>
+          <div id="act-failed-table-wrap" hidden={initial.failedSigners.rows.length === 0}>
+            <DataTable id="act-failed-table" class="act-compact-table act-failed-table" scrollLabel="Failed Signature-Agent headers">
+              <thead>
+                <tr>
+                  <th scope="col">Host and header form</th>
+                  <th scope="col">Last seen (UTC)</th>
+                  <th scope="col" class="num">Count</th>
+                </tr>
+              </thead>
+              <tbody id="act-failed-tbody">
+                {initial.failedSigners.rows.slice(0, PREVIEW_LIMIT).map((f) => {
+                  const [d, t] = splitIsoCell(f.lastIso);
+                  return (
+                    <tr>
+                      <td class="act-mono cell-lead">
+                        <strong>{f.host}</strong>
+                        <div class="act-row-sub act-mono">{f.formLabel}</div>
+                      </td>
+                      <td class="act-mono act-iso-cell">
+                        <span class="act-iso-date">{d}</span>{t ? <> <span class="act-iso-time">{t}</span></> : null}
+                      </td>
+                      <td class="num act-mono act-fail-count">{f.count}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </DataTable>
           </div>
+          <div id="act-failed-empty" hidden={initial.failedSigners.rows.length > 0}>
+            <EmptyState message="No failed Signature-Agent header in this window." />
+          </div>
+          <div class="act-table-more" id="act-failed-more-wrap" hidden={initial.failedSigners.rows.length <= PREVIEW_LIMIT}>
+            <Button
+              variant="secondary"
+              id="act-failed-more-btn"
+              data-expand-list="failed"
+              aria-expanded="false"
+              aria-controls="act-failed-table"
+            >
+              {`Show ${Math.max(0, initial.failedSigners.rows.length - PREVIEW_LIMIT)} more`}
+            </Button>
+          </div>
+          <Disclosure summary="Why signatures fail" section="agents" class="act-fail-why">
+            <div class="act-fail-explain">
+              <p>The table records the shape of the <code>Signature-Agent</code> header, not the verifier's internal error. Two groups appear:</p>
+              <ul>
+                <li><strong>Not accepted by this verifier</strong> (<code>unreadable header</code>, <code>unsupported type=directory</code>, <code>unsupported type=jwks_uri</code>, <code>unsupported type=cimd</code>, <code>unsupported parameter</code>): the header could not be parsed or uses a directory format this site does not fetch.</li>
+                <li><strong>Accepted header, failed key or signature check</strong> (<code>bare URL string</code>, <code>dictionary URL</code>): the header shape is valid, so verification failed during key lookup or signature checking (for example, a missing signature, unreachable key directory, unknown key ID, expired signature, or altered request).</li>
+              </ul>
+            </div>
+          </Disclosure>
         </div>
       </section>
 
@@ -768,7 +715,7 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
     prevShareDiff: number | null;
     compareLabel: string;
     shareTrend: number[];
-    trust: { verified: number; claimed: number; unk: number };
+    trust: { verified: number; selfReported: number; unk: number };
     notablePaths: { path: string; count: number }[];
     morePathsCount: number;
   }
@@ -787,7 +734,7 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
   }
 
   const PREVIEW_LIMIT = 5;
-  type ExpandListKey = 'clients' | 'signers' | 'failed' | 'mcpClients';
+  type ExpandListKey = 'clients' | 'failed' | 'mcpClients';
 
   interface Variant {
     headline: {
@@ -805,7 +752,6 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
     peak: number;
     surfaces: SurfaceRow[];
     flow: FlowData;
-    signers: { host: string; lastIso: string; count: number }[];
     failedSigners: { total: number; rows: { host: string; form: string; formLabel: string; lastIso: string; count: number }[] };
     mcp: { methods: { method: string; count: number }[]; clients: { name: string; count: number }[] };
     a2a: { skills: { value: string; count: number }[]; methods: { value: string; count: number }[]; tiers: { fast: number; deep: number } };
@@ -878,7 +824,7 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
       hiddenSeries: new Set(),
       selectedBarIdx: null,
       expandedSurface: null,
-      expandedLists: { clients: false, signers: false, failed: false, mcpClients: false },
+      expandedLists: { clients: false, failed: false, mcpClients: false },
       flowFocus: null,
       logQuery: '',
       selectedHourIso: null,
@@ -1042,9 +988,9 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
       const rows: HTMLTableRowElement[] = [];
 
       for (const s of v.surfaces) {
-        const totT = Math.max(1, s.trust.verified + s.trust.claimed + s.trust.unk);
+        const totT = Math.max(1, s.trust.verified + s.trust.selfReported + s.trust.unk);
         const pVer = ((s.trust.verified / totT) * 100).toFixed(1);
-        const pClm = ((s.trust.claimed / totT) * 100).toFixed(1);
+        const pClm = ((s.trust.selfReported / totT) * 100).toFixed(1);
         const diffUp = (s.prevShareDiff ?? 0) >= 0;
         const expanded = state.expandedSurface === s.id;
 
@@ -1094,7 +1040,7 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
           viewBox: '0 0 100 8',
           preserveAspectRatio: 'none',
           role: 'img',
-          'aria-label': `${s.trust.verified} verified, ${s.trust.claimed} claimed, ${s.trust.unk} unidentified`,
+          'aria-label': `${s.trust.verified} verified, ${s.trust.selfReported} self-reported, ${s.trust.unk} unidentified`,
         });
         trustSvg.append(
           svgEl('rect', { class: 'act-trust-track', x: 0, y: 0, width: 100, height: 8, rx: 2 }),
@@ -1273,34 +1219,8 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
       }
     }
 
-    function updateSignersAndProtocols(v: Variant) {
+    function updateClientsAndProtocols(v: Variant) {
       updateClients(v);
-
-      const shownSigners = state.expandedLists.signers ? v.signers : v.signers.slice(0, PREVIEW_LIMIT);
-      const signersCount = document.getElementById('act-signers-count');
-      if (signersCount) {
-        signersCount.textContent =
-          v.signers.length > 0
-            ? `Showing ${shownSigners.length} of ${v.signers.length} in ${state.win}`
-            : `0 in ${state.win}`;
-      }
-      const signersWrap = document.getElementById('act-signers-table-wrap');
-      const signersEmpty = document.getElementById('act-signers-empty');
-      if (signersWrap) signersWrap.hidden = v.signers.length === 0;
-      if (signersEmpty) signersEmpty.hidden = v.signers.length > 0;
-      const signersTbody = document.getElementById('act-signers-tbody');
-      if (signersTbody) {
-        signersTbody.replaceChildren(
-          ...shownSigners.map((s) => {
-            const tr = htmlEl('tr');
-            const tdHost = htmlEl('td', 'act-mono cell-lead');
-            tdHost.append(htmlEl('strong', undefined, s.host));
-            tr.append(tdHost, buildIsoCell(s.lastIso), htmlEl('td', 'num act-mono', String(s.count)));
-            return tr;
-          })
-        );
-      }
-      syncExpandButton('act-signers-more-wrap', 'act-signers-more-btn', v.signers.length, state.expandedLists.signers);
 
       const shownFailed = state.expandedLists.failed ? v.failedSigners.rows : v.failedSigners.rows.slice(0, PREVIEW_LIMIT);
       const failTotalEl = document.getElementById('act-fail-total');
@@ -1466,7 +1386,7 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
       updateChart(v);
       updateSurfaces(v);
       updateFlow(v);
-      updateSignersAndProtocols(v);
+      updateClientsAndProtocols(v);
       updateDisclosures();
     }
 
@@ -1479,7 +1399,7 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
         state.win = winBtn.dataset.win as WindowKey;
         state.selectedBarIdx = null;
         state.flowFocus = null;
-        state.expandedLists = { clients: false, signers: false, failed: false, mcpClients: false };
+        state.expandedLists = { clients: false, failed: false, mcpClients: false };
         renderAll();
         announce(`Showing ${state.win} activity: ${current().headline.requests} requests.`);
         return;
@@ -1499,10 +1419,9 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
         const expanded = !state.expandedLists[key];
         state.expandedLists[key] = expanded;
         const v = current();
-        updateSignersAndProtocols(v);
+        updateClientsAndProtocols(v);
         const panelMap: Record<ExpandListKey, { panelId: string; total: number; noun: string }> = {
           clients: { panelId: 'act-top-clients-panel', total: v.clients.length, noun: 'clients' },
-          signers: { panelId: 'act-signers-panel', total: v.signers.length, noun: 'other verified signers' },
           failed: { panelId: 'act-failed-panel', total: v.failedSigners.rows.length, noun: 'failed headers' },
           mcpClients: { panelId: 'act-mcp-panel', total: v.mcp.clients.length, noun: 'identified MCP clients' },
         };
@@ -1940,7 +1859,7 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
     .act-swatch--rpc { background: var(--ds-chart-3); }
     .act-swatch--html { background: var(--ds-chart-4); }
     .act-swatch--pass { background: var(--status-pass); }
-    .act-swatch--claimed { background: var(--ink-6); }
+    .act-swatch--self-reported { background: var(--ink-6); }
     .act-swatch--unk { background: var(--track); border: 1px solid var(--rule); }
 
     .act-panel {
@@ -1952,6 +1871,7 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
     }
 
     .act-panel--fail {
+      margin-top: 24px;
       border-left: 3px solid var(--ds-chart-fail);
     }
 
@@ -2209,14 +2129,6 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
     .act-iso-date,
     .act-iso-time {
       white-space: nowrap;
-    }
-
-    .act-signers-grid {
-      display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 28px;
-      align-items: start;
-      margin-top: 24px;
     }
 
     .act-surf-btn {
@@ -2700,13 +2612,6 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
     .act-empty-lead {
       padding-top: 24px;
       border-top: 1px solid var(--rule-2);
-    }
-
-    @media (max-width: 1100px) {
-      .act-signers-grid {
-        grid-template-columns: minmax(0, 1fr);
-        gap: 18px;
-      }
     }
 
     @media (max-width: 900px) {

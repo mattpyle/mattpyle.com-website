@@ -1609,7 +1609,7 @@
     background: var(--retro-status-pass);
   }
 
-  html[data-appearance='retro'] .act-swatch--claimed {
+  html[data-appearance='retro'] .act-swatch--self-reported {
     background: var(--retro-ink-muted);
   }
 

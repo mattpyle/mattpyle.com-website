@@ -7,7 +7,16 @@ export const LEGACY_KEY_VERSION = 'v1';
 
 export const KEY_VERSIONS = Object.freeze([LEGACY_KEY_VERSION, KEY_VERSION]);
 
-export const VERIFICATION_STATES = Object.freeze(['signed', 'ip-verified', 'claimed']);
+export const SELF_REPORTED = 'self-reported';
+
+export const VERIFICATION_STATES = Object.freeze(['signed', 'ip-verified', SELF_REPORTED]);
+
+const LEGACY_SELF_REPORTED = 'claimed';
+
+/** @param {string} state */
+function currentState(state) {
+  return state === LEGACY_SELF_REPORTED ? SELF_REPORTED : state;
+}
 
 export const NO_VERIFICATION = '';
 
@@ -36,6 +45,10 @@ export function counterDay(date) {
 export function counterHour(date) {
   return date.toISOString().slice(11, 13);
 }
+
+export const UNNAMED_BOT_FAMILY = 'other-bot';
+
+const BOT_WORDS = /bot\b|crawler|spider|slurp|scrap|fetcher|feed|monitor|http-client/i;
 
 export const CLIENT_FAMILIES = [
   { family: 'gptbot', match: /gptbot/i },
@@ -71,7 +84,7 @@ export const CLIENT_FAMILIES = [
   { family: 'node', match: /^node(\.js)?[/ ]|undici|^got\/|axios/i },
   { family: 'go', match: /^go-http-client\//i },
 
-  { family: 'other-bot', match: /bot\b|crawler|spider|slurp|scrap|fetcher|feed|monitor|http-client/i },
+  { family: UNNAMED_BOT_FAMILY, match: BOT_WORDS },
 
   { family: 'browser', match: /mozilla\/5\.0.*\b(chrome|safari|firefox|edg|opr|trident)\//i },
 ];
@@ -132,6 +145,44 @@ const PAGE_CLIENTS = new Set(PAGE_CLIENT_FAMILIES);
  */
 export function isPageClient(family) {
   return PAGE_CLIENTS.has(family);
+}
+
+const BROWSER_TOKENS = new Set([
+  'mozilla', 'applewebkit', 'chrome', 'chromium', 'headlesschrome', 'crios', 'safari', 'version', 'mobile',
+  'gecko', 'firefox', 'fxios', 'edg', 'edga', 'edgios', 'opr', 'trident', 'khtml', 'compatible',
+]);
+
+const GENERIC_BOT_WORDS = new Set(['bot', 'robot', 'crawler', 'webcrawler', 'spider', 'scraper', 'fetcher', 'feed', 'monitor', 'http-client']);
+
+const CONTACT_DETAILS = /https?:\/\/\S+|\S+@\S+/gi;
+
+const PRODUCT_TOKEN = /(?<![a-z0-9._-])([a-z][a-z0-9._-]{1,39})(?![a-z0-9._-])(\/v?\d)?/gi;
+
+const BOT_NAME_SHAPE = /^[a-z][a-z0-9_-]{1,39}$/;
+
+/**
+ * @param {unknown} name
+ * @returns {name is string}
+ */
+export function isBotName(name) {
+  return typeof name === 'string' && BOT_NAME_SHAPE.test(name) && !isKnownFamily(name);
+}
+
+/**
+ * @param {string | null | undefined} ua
+ * @returns {string | null}
+ */
+export function botNameFrom(ua) {
+  if (!ua) return null;
+  const tokens = [...ua.replace(CONTACT_DETAILS, ' ').matchAll(PRODUCT_TOKEN)]
+    .map(([, name, version]) => ({ name: name.toLowerCase(), versioned: Boolean(version) }))
+    .filter(({ name }) => !BROWSER_TOKENS.has(name) && !GENERIC_BOT_WORDS.has(name));
+  const token =
+    tokens.find(({ name, versioned }) => versioned && BOT_WORDS.test(name)) ??
+    tokens.find(({ versioned }) => versioned) ??
+    tokens.find(({ name }) => BOT_WORDS.test(name));
+  const name = token?.name.replaceAll('.', '-').replace(/[-_]+$/, '');
+  return isBotName(name) ? name : null;
 }
 
 export const MCP_ENDPOINT_PATH = '/mcp';
@@ -293,6 +344,44 @@ export function signerHostsFrom(fields) {
     if (parsed && parsed.host !== OTHER_SIGNER_HOST) hosts.add(parsed.host);
   }
   return hosts;
+}
+
+/**
+ * @param {string} day
+ * @param {string} [version]
+ */
+export function botNamesKeyFor(day, version = KEY_VERSION) {
+  return `hits:${version}:bots:${day}`;
+}
+
+export const MAX_BOT_NAMES_PER_DAY = 32;
+
+/**
+ * @param {string} field
+ * @returns {{ hour: string, event: string, name: string, path: string } | null}
+ */
+export function parseBotNameField(field) {
+  const parts = field.split(FIELD_DELIMITER);
+  if (parts.length !== 4) return null;
+  const [hour, event, name, path] = parts;
+  if (!/^\d{2}$/.test(hour) || !EVENTS.includes(event) || !isBotName(name) || !path) return null;
+  return { hour, event, name, path };
+}
+
+/** @param {string[]} fields */
+export function botNamesFrom(fields) {
+  return new Set(fields.flatMap((field) => parseBotNameField(String(field))?.name ?? []));
+}
+
+/**
+ * @param {string | null} name
+ * @param {Iterable<string>} seenNames
+ * @returns {string | null}
+ */
+export function countedBotName(name, seenNames) {
+  if (!isBotName(name)) return null;
+  const seen = new Set(seenNames);
+  return seen.has(name) || seen.size < MAX_BOT_NAMES_PER_DAY ? name : null;
 }
 
 /**
@@ -553,7 +642,8 @@ const MONTH_FIELD_PARTS = Object.freeze({ v1: 3, v2: 4 });
 export function parseHitField(field, version = KEY_VERSION) {
   const parts = field.split(FIELD_DELIMITER);
   if (parts.length !== DAY_FIELD_PARTS[version]) return null;
-  const [hour, event, family, path, verification = NO_VERIFICATION] = parts;
+  const [hour, event, family, path, storedState = NO_VERIFICATION] = parts;
+  const verification = currentState(storedState);
   if (!/^\d{2}$/.test(hour) || !EVENTS.includes(event) || !family || !path) return null;
   if (!isVerificationState(verification)) return null;
   return { hour, event, family, path, verification };
@@ -577,17 +667,18 @@ export function monthFieldFor({ event, family, path, verification = NO_VERIFICAT
 export function parseMonthField(field, version = KEY_VERSION) {
   const parts = field.split(FIELD_DELIMITER);
   if (parts.length !== MONTH_FIELD_PARTS[version]) return null;
-  const [event, family, path, verification = NO_VERIFICATION] = parts;
+  const [event, family, path, storedState = NO_VERIFICATION] = parts;
+  const verification = currentState(storedState);
   if (!EVENTS.includes(event) || !family || !path) return null;
   if (!isVerificationState(verification)) return null;
   return { event, family, path, verification };
 }
 
 /**
- * @param {{ event: string, path: string, ua?: string | null, family?: string, verification?: string, signerHost?: string | null, seenSignerHosts?: Iterable<string>, now?: Date }} hit
- * @returns {{ day: string, hour: string, event: string, family: string, path: string, verification: string, field: string, signerHost: string | null, signerField: string | null, dayKey: string, daysKey: string, totalKey: string, signersKey: string, commands: string[][] }}
+ * @param {{ event: string, path: string, ua?: string | null, family?: string, verification?: string, signerHost?: string | null, seenSignerHosts?: Iterable<string>, botName?: string | null, seenBotNames?: Iterable<string>, now?: Date }} hit
+ * @returns {{ day: string, hour: string, event: string, family: string, path: string, verification: string, field: string, signerHost: string | null, signerField: string | null, botNameField: string | null, dayKey: string, daysKey: string, totalKey: string, signersKey: string, commands: string[][] }}
  */
-export function hitKeys({ event, path, ua, family, verification, signerHost = null, seenSignerHosts = [], now = new Date() }) {
+export function hitKeys({ event, path, ua, family, verification, signerHost = null, seenSignerHosts = [], botName = null, seenBotNames = [], now = new Date() }) {
   if (!EVENTS.includes(event)) throw new Error(`unknown event class: ${event}`);
   const day = counterDay(now);
   const hour = counterHour(now);
@@ -597,6 +688,8 @@ export function hitKeys({ event, path, ua, family, verification, signerHost = nu
   const field = [hour, event, countedFamily, countedPath, state].join(FIELD_DELIMITER);
   const countedHost = signerHostField(signerHost, seenSignerHosts);
   const signerField = countedHost ? [hour, countedHost].join(FIELD_DELIMITER) : null;
+  const countedName = countedBotName(botName, seenBotNames);
+  const botNameField = countedName ? [hour, event, countedName, countedPath].join(FIELD_DELIMITER) : null;
 
   const dayKey = dayKeyFor(day);
   const daysKey = DAYS_KEY;
@@ -609,6 +702,7 @@ export function hitKeys({ event, path, ua, family, verification, signerHost = nu
     ['INCR', totalKey],
   ];
   if (signerField) commands.push(['HINCRBY', signersKey, signerField, '1']);
+  if (botNameField) commands.push(['HINCRBY', botNamesKeyFor(day), botNameField, '1']);
 
   return {
     day,
@@ -620,6 +714,7 @@ export function hitKeys({ event, path, ua, family, verification, signerHost = nu
     field,
     signerHost: countedHost,
     signerField,
+    botNameField,
     dayKey,
     daysKey,
     totalKey,
@@ -671,6 +766,9 @@ export async function recordHit({ event, path, ua, now, identity, env = process.
     }
 
     const seenSignerHosts = isSignerHost(signerHost) ? await readSignerHosts(store, counterDay(at), fetchImpl) : null;
+    const unnamedBot = countedFamily === UNNAMED_BOT_FAMILY && verification === SELF_REPORTED;
+    const botName = unnamedBot ? botNameFrom(ua) : null;
+    const seenBotNames = botName ? await readBotNames(store, counterDay(at), fetchImpl) : null;
     keys = hitKeys({
       event,
       path,
@@ -679,6 +777,8 @@ export async function recordHit({ event, path, ua, now, identity, env = process.
       verification,
       signerHost: seenSignerHosts ? signerHost : null,
       seenSignerHosts: seenSignerHosts ?? [],
+      botName: seenBotNames ? botName : null,
+      seenBotNames: seenBotNames ?? [],
       now: at,
     });
 
@@ -759,13 +859,34 @@ function pipeline(store, commands, fetchImpl) {
  * @returns {Promise<Set<string> | null>}
  */
 async function readSignerHosts(store, day, fetchImpl) {
+  const fields = await readFieldNames(store, signersKeyFor(day), fetchImpl);
+  return fields && signerHostsFrom(fields);
+}
+
+/**
+ * @param {{ url: string, token: string }} store
+ * @param {string} day
+ * @param {typeof fetch} fetchImpl
+ * @returns {Promise<Set<string> | null>}
+ */
+async function readBotNames(store, day, fetchImpl) {
+  const fields = await readFieldNames(store, botNamesKeyFor(day), fetchImpl);
+  return fields && botNamesFrom(fields);
+}
+
+/**
+ * @param {{ url: string, token: string }} store
+ * @param {string} key
+ * @param {typeof fetch} fetchImpl
+ * @returns {Promise<string[] | null>}
+ */
+async function readFieldNames(store, key, fetchImpl) {
   try {
-    const response = await pipeline(store, [['HKEYS', signersKeyFor(day)]], fetchImpl);
+    const response = await pipeline(store, [['HKEYS', key]], fetchImpl);
     if (!response.ok) return null;
     const payload = await response.json();
     const fields = Array.isArray(payload) ? payload[0]?.result : null;
-    if (!Array.isArray(fields)) return null;
-    return signerHostsFrom(fields);
+    return Array.isArray(fields) ? fields : null;
   } catch {
     return null;
   }
