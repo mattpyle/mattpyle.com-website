@@ -18,6 +18,7 @@ import HeroAside from '../components/HeroAside.astro';
 import ListGroup from '../components/ListGroup.astro';
 import ListRow from '../components/ListRow.astro';
 import LinkCards from '../components/LinkCards.astro';
+import LinkGroup from '../components/LinkGroup.astro';
 import ProjectCards from '../components/ProjectCards.astro';
 import SectionHeading from '../components/SectionHeading.astro';
 import SegmentedControl from '../components/SegmentedControl.astro';
@@ -94,9 +95,8 @@ const exceptions = [
             tone="ink"
             class="ds-appearance-btn"
             data-appearance-toggle
-            aria-label="Switch to retro mode"
           >
-            Switch appearance
+            Switch to retro mode
           </Button>
         </span>
       </HeroAside>
@@ -454,6 +454,21 @@ const exceptions = [
               { href: '#components', path: '/writing', description: 'The writing section.', tone: 'writing' },
               { href: '#components', path: '/changelog', description: 'The changelog section.', tone: 'changelog' },
               { href: '#components', path: '/', description: 'The homepage.', tone: 'home' },
+            ]}
+          />
+        </div>
+      </div>
+
+      <div class="ds-subgroup">
+        <h3>Link group (<code>LinkGroup.astro</code>)</h3>
+        <div class="ds-component-stage">
+          <LinkGroup
+            id="ds-demo-link-group"
+            title="Behind the site"
+            links={[
+              { href: '/activity/', label: 'activity' },
+              { href: '/steward/', label: 'steward' },
+              { href: '/design-system/', label: 'this page' },
             ]}
           />
         </div>

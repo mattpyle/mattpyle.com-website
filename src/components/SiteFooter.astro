@@ -1,53 +1,52 @@
 ---
+import { PROFILES } from '../data/profiles';
 import { FIX_LOG } from '../lib/fix-log-name';
 import Button from './Button.astro';
+import LinkGroup from './LinkGroup.astro';
+
+const GROUPS = [
+  {
+    id: 'footer-follow',
+    title: 'Follow',
+    links: [
+      { label: 'rss', href: '/rss.xml' },
+      { label: 'bluesky', href: PROFILES.bluesky, profile: true },
+      { label: 'github', href: PROFILES.github, profile: true },
+      { label: 'linkedin', href: PROFILES.linkedin, profile: true },
+    ],
+  },
+  {
+    id: 'footer-behind',
+    title: 'Behind the site',
+    links: [
+      { label: 'activity', href: '/activity/' },
+      { label: FIX_LOG.name.toLowerCase(), href: FIX_LOG.path },
+      { label: 'steward', href: '/steward/' },
+      { label: 'argus', href: '/argus/' },
+    ],
+  },
+  {
+    id: 'footer-agents',
+    title: 'For agents',
+    links: [
+      { label: 'agents.md', href: '/agents.md' },
+      { label: 'llms.txt', href: '/llms.txt' },
+      { label: 'webmcp', href: '/webmcp/' },
+    ],
+  },
+];
 ---
 
 <footer class="site-footer" data-module="site-footer">
   <div class="footer-inner">
-    <div class="footer-bio">
-      <span class="footer-name">Matt Pyle</span>
-      <p class="footer-blurb">
-        Growth at Temporal. Writing about accessibility, agents, and the parts of the web that are
-        about to get weird.
-      </p>
-      <nav aria-label="Footer" class="footer-links">
-        <a href="/rss.xml">rss</a>
-        <a href="https://github.com/mattpyle" target="_blank" rel="noopener noreferrer">
-          github<span class="sr-only"> (opens in a new tab)</span>
-        </a>
-        <a href="https://linkedin.com/in/matt-pyle" target="_blank" rel="noopener noreferrer">
-          linkedin<span class="sr-only"> (opens in a new tab)</span>
-        </a>
-        <a href="https://bsky.app/profile/mattpyle.com" target="_blank" rel="noopener noreferrer">
-          bluesky<span class="sr-only"> (opens in a new tab)</span>
-        </a>
-        <a href="/activity/">activity</a>
-        <a href={FIX_LOG.path}>{FIX_LOG.name.toLowerCase()}</a>
-        <a href="/webmcp/">webmcp</a>
-        <Button
-          variant="link"
-          tone="muted"
-          class="appearance-toggle"
-          data-appearance-toggle
-          aria-label="Switch to retro mode"
-        >
-          Retro mode
-        </Button>
-      </nav>
+    <div class="footer-lead">
+      <p class="footer-name">Matt Pyle</p>
+      <Button variant="secondary" data-appearance-toggle>Switch to retro mode</Button>
     </div>
 
-    <p class="retro-footer-badges" aria-hidden="true">
-      <span>[ Handcrafted ]</span>
-      <span>[ No framework ]</span>
-      <span>[ Human + agent readable ]</span>
-    </p>
-
-    <div class="footer-wink">
-      <span>if (agent) goto /webmcp</span>
-      <span>else &#123; coffee(); read('/writing'); &#125;</span>
-      <span class="wink-last">robots.txt says yes. The cat abstained.</span>
-    </div>
+    <nav aria-label="Footer" class="footer-groups">
+      {GROUPS.map((group) => <LinkGroup {...group} />)}
+    </nav>
   </div>
 </footer>
 
@@ -60,86 +59,56 @@ import Button from './Button.astro';
     }
 
     .footer-inner {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: flex-start;
-      justify-content: space-between;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
       gap: 40px;
       max-width: var(--shell);
       margin: 0 auto;
       padding: 46px var(--shell-gutter) 54px;
     }
 
-    .footer-bio {
+    .footer-lead {
       display: flex;
       flex-direction: column;
-      gap: 12px;
-      max-width: 46ch;
+      align-items: flex-start;
+      gap: 16px;
     }
 
     .footer-name {
+      margin: 0;
       font-family: var(--font-display);
       font-weight: 700;
       font-size: 22px;
+      line-height: 1.2;
       letter-spacing: -.02em;
       color: var(--ds-text-primary);
     }
 
-    .footer-blurb {
-      margin: 0;
-      font-size: 17.5px;
-      line-height: 1.55;
-      color: var(--ds-text-secondary);
-      text-wrap: pretty;
+    .footer-groups {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 32px;
     }
-
-    .footer-links {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      column-gap: 20px;
-      row-gap: 8px;
-      font-family: var(--font-mono-plex);
-      font-size: 16px;
-    }
-
-    .footer-links a {
-      color: var(--ds-text-muted);
-    }
-
-    @media (hover: hover) {
-      .footer-links a:hover {
-        color: var(--agents);
-      }
-    }
-
-    .footer-wink {
-      display: flex;
-      flex-direction: column;
-      gap: 10px;
-      font-family: var(--font-mono-plex);
-      font-size: 16px;
-      line-height: 1.4;
-      color: var(--ds-text-muted);
-      text-align: right;
-    }
-
-    .wink-last { color: var(--agents); }
 
     @media (max-width: 720px) {
       .site-footer { margin-top: 56px; }
 
       .footer-inner {
+        grid-template-columns: minmax(0, 1fr);
         gap: 28px;
         padding: 34px var(--shell-gutter-mobile) 40px;
       }
 
-      .footer-wink { text-align: left; }
-
-      .footer-links a {
-        display: inline-flex;
+      .footer-lead {
+        flex-flow: row wrap;
         align-items: center;
-        min-height: 44px;
+        justify-content: space-between;
+        gap: 12px 16px;
+      }
+
+      .footer-groups {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 24px 20px;
       }
     }
   }

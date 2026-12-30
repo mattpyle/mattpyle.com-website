@@ -9,11 +9,9 @@
   function syncToggles() {
     const mode = getAppearance();
     const isRetro = mode === 'retro';
-    const label = isRetro ? 'Modern mode' : 'Retro mode';
     const action = isRetro ? 'Switch to modern mode' : 'Switch to retro mode';
     document.querySelectorAll<HTMLButtonElement>('[data-appearance-toggle]').forEach((btn) => {
-      btn.textContent = label;
-      btn.setAttribute('aria-label', action);
+      btn.textContent = action;
     });
   }
 

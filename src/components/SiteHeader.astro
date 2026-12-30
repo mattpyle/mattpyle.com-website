@@ -1,19 +1,7 @@
 ---
-// platform: the Astro dev server serves the slash-less URL as it is; production's middleware redirects it.
-function withTrailingSlash(pathname: string): string {
-  return pathname.endsWith('/') ? pathname : `${pathname}/`;
-}
+import { ariaCurrent, isActive } from '../lib/nav-current';
 
-const path = withTrailingSlash(Astro.url.pathname);
-
-function isActive(href: string): boolean {
-  return href === '/' ? path === '/' : path.startsWith(href);
-}
-
-function ariaCurrent(href: string): 'page' | 'true' | undefined {
-  if (!isActive(href)) return undefined;
-  return path === href ? 'page' : 'true';
-}
+const { pathname } = Astro.url;
 
 const NAV_LINKS = [
   { label: 'writing',   href: '/writing/',   section: 'writing'   },
@@ -25,7 +13,7 @@ const NAV_LINKS = [
 
 type NavLink = (typeof NAV_LINKS)[number];
 
-const currentIndex = NAV_LINKS.findIndex(link => isActive(link.href));
+const currentIndex = NAV_LINKS.findIndex(link => isActive(pathname, link.href));
 const mobileOrder: readonly NavLink[] =
   currentIndex === -1
     ? NAV_LINKS
@@ -53,7 +41,7 @@ const panelItems = mobileOrder.slice(LINKS_ALWAYS_IN_ROW).map(markCollapsible);
             href={href}
             class="header-link"
             data-section={section}
-            aria-current={ariaCurrent(href)}
+            aria-current={ariaCurrent(pathname, href)}
           >
             <span class="nav-mark"><span aria-hidden="true">/</span>{label}</span>
           </a>
@@ -66,7 +54,7 @@ const panelItems = mobileOrder.slice(LINKS_ALWAYS_IN_ROW).map(markCollapsible);
             href={href}
             class:list={['nav-row-link', collapsible && 'is-collapsible']}
             data-section={section}
-            aria-current={ariaCurrent(href)}
+            aria-current={ariaCurrent(pathname, href)}
           >
             <span class="nav-mark"><span aria-hidden="true">/</span>{label}</span>
           </a>
@@ -79,7 +67,7 @@ const panelItems = mobileOrder.slice(LINKS_ALWAYS_IN_ROW).map(markCollapsible);
                 href={href}
                 class:list={['nav-panel-link', collapsible && 'is-collapsible']}
                 data-section={section}
-                aria-current={ariaCurrent(href)}
+                aria-current={ariaCurrent(pathname, href)}
               >
                 <span class="nav-mark"><span aria-hidden="true">/</span>{label}</span>
               </a>

@@ -37,20 +37,45 @@
       - /url: /scorecard.json
 - contentinfo:
   - paragraph
+  - button "Switch to retro mode"
   - navigation "Footer":
-    - link "rss":
-      - /url: /rss.xml
-    - link "github (opens in a new tab)":
-      - /url: https://github.com/mattpyle
-    - link "linkedin (opens in a new tab)":
-      - /url: https://linkedin.com/in/matt-pyle
-    - link "bluesky (opens in a new tab)":
-      - /url: https://bsky.app/profile/mattpyle.com
-    - link "activity":
-      - /url: /activity/
-    - link "fix log":
-      - /url: /fix-log/
-    - link "webmcp":
-      - /url: /webmcp/
-    - button "Switch to retro mode"
+    - heading "Follow" [level=2]
+    - list "Follow":
+      - listitem:
+        - link "rss":
+          - /url: /rss.xml
+      - listitem:
+        - link "bluesky (opens in a new tab)":
+          - /url: https://bsky.app/profile/mattpyle.com
+      - listitem:
+        - link "github (opens in a new tab)":
+          - /url: https://github.com/mattpyle
+      - listitem:
+        - link "linkedin (opens in a new tab)":
+          - /url: https://linkedin.com/in/matt-pyle
+    - heading "Behind the site" [level=2]
+    - list "Behind the site":
+      - listitem:
+        - link "activity":
+          - /url: /activity/
+      - listitem:
+        - link "fix log":
+          - /url: /fix-log/
+      - listitem:
+        - link "steward":
+          - /url: /steward/
+      - listitem:
+        - link "argus":
+          - /url: /argus/
+    - heading "For agents" [level=2]
+    - list "For agents":
+      - listitem:
+        - link "agents.md":
+          - /url: /agents.md
+      - listitem:
+        - link "llms.txt":
+          - /url: /llms.txt
+      - listitem:
+        - link "webmcp":
+          - /url: /webmcp/
 - status
