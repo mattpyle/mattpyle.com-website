@@ -212,7 +212,7 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
             </div>
             <div>
               <dt><span class="act-swatch act-swatch--html" aria-hidden="true"></span>Bot HTML</dt>
-              <dd>HTML pages read by named bots</dd>
+              <dd>HTML pages read by bots</dd>
             </div>
           </dl>
         </div>
@@ -489,7 +489,7 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
                 <p>The table records the shape of the <code>Signature-Agent</code> header, not the verifier's internal error. Two groups appear:</p>
                 <ul>
                   <li><strong>Not accepted by this verifier</strong> (<code>unreadable header</code>, <code>unsupported type=directory</code>, <code>unsupported type=jwks_uri</code>, <code>unsupported type=cimd</code>, <code>unsupported parameter</code>): the header could not be parsed or uses a directory format this site does not fetch.</li>
-                  <li><strong>Accepted header, failed key or signature check</strong> (<code>bare URL string</code>, <code>dictionary URL</code>): the header shape is valid, so verification failed during key lookup or signature checking (for example, an unreachable key directory, unknown key ID, expired signature, or altered request).</li>
+                  <li><strong>Accepted header, failed key or signature check</strong> (<code>bare URL string</code>, <code>dictionary URL</code>): the header shape is valid, so verification failed during key lookup or signature checking (for example, a missing signature, unreachable key directory, unknown key ID, expired signature, or altered request).</li>
                 </ul>
               </div>
             </Disclosure>
