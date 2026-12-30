@@ -111,14 +111,16 @@ export const FAMILY_NOTES = Object.freeze({
   'other-bot': 'says it is a bot, unnamed here',
   'steward-audit': 'this site\'s own nightly auditor',
   argus: 'this site\'s own inspector',
+  'audit-consultant': 'this site\'s own audit consultant',
 });
 
 /** @param {string} [quote] */
 export function selfAuditAgents(quote = '') {
-  return SELF_AUDIT_FAMILIES.map((family) => `${FAMILY_NOTES[family]} (${quote}${family}${quote})`).join(' and ');
+  const named = SELF_AUDIT_FAMILIES.map((family) => `${FAMILY_NOTES[family]} (${quote}${family}${quote})`);
+  return new Intl.ListFormat('en-GB').format(named);
 }
 
-const SELF_AUDITS_SENTENCE = `External counts exclude ${selfAuditAgents()}; both are included when self-audits are shown.`;
+const SELF_AUDITS_SENTENCE = `External counts exclude ${selfAuditAgents()}; all of them are included when self-audits are shown.`;
 
 export const VERIFICATION_LABELS = Object.freeze({
   signed: 'signed',
@@ -137,7 +139,7 @@ export const SIGNER_HOST_NOTES = Object.freeze({
 });
 
 export const SIGNERS_LEGEND =
-  'Each row is a Web Bot Auth signature that verified against the key directory at this host, from a signer that is not on this site\'s own list. The host is the operator\'s domain, recorded alone, and it is also the client\'s name in By client. ' +
+  'Each row is a Web Bot Auth signature that verified against the key directory at this host, from a signer this site has no built-in name for. The host is the operator\'s domain, recorded alone, and it is also the client\'s name in By client. ' +
   `Last verified is the UTC hour of the newest signature from this host that verified, looking back at least ${SUB_HASH_LOOKBACK_DAYS} days.`;
 
 export const UNVERIFIED_FORMS = Object.freeze({

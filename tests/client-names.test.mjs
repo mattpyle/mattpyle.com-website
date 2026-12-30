@@ -4,12 +4,15 @@ import {
   MAX_BOT_NAMES_PER_DAY,
   botNameFrom,
   botNamesKeyFor,
+  classifyClient,
   dayKeyFor,
+  isSelfAuditUa,
   parseHitField,
   parseMonthField,
   recordHit,
+  signersKeyFor,
 } from '../src/lib/agent-hits.mjs';
-import { epochHour, flattenTraffic } from '../src/lib/agent-traffic.mjs';
+import { epochHour, flattenSignerHashes, flattenTraffic } from '../src/lib/agent-traffic.mjs';
 import { buildActivity, nameSigners } from '../src/lib/activity-summary.mjs';
 import { buildActivityView } from '../src/lib/activity-view.mjs';
 import { classifyVerification } from '../src/lib/web-bot-auth.mjs';
@@ -46,6 +49,11 @@ function rowsIn(store) {
     dayHashes: [{ day: TODAY, fields: store.hashes[dayKeyFor(TODAY)] ?? {} }],
     botNameHashes: [{ day: TODAY, fields: store.hashes[botNamesKeyFor(TODAY)] ?? {} }],
   });
+}
+
+/** @param {ReturnType<typeof memoryStore>} store */
+function signersIn(store) {
+  return flattenSignerHashes([{ day: TODAY, fields: store.hashes[signersKeyFor(TODAY)] ?? {} }]);
 }
 
 test('a bot name is the product name in the user agent, and never its contact details', () => {
@@ -107,6 +115,21 @@ test('a listed bot, a tool, a browser and a signed bot write no name', async () 
     identity: { family: 'other-bot', verification: 'signed', signerHost: 'signer.example' },
   });
   assert.equal(store.hashes[botNamesKeyFor(TODAY)], undefined);
+});
+
+test('a page visit counts when its signature verified, whatever its user agent says, and is named by its host', async () => {
+  const chrome = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/141.0.0.0 Safari/537.36';
+  const visit = (/** @type {string} */ ua, /** @type {string} */ verification, /** @type {string | null} */ signerHost) => {
+    const store = memoryStore();
+    const identity = { family: classifyClient(ua), verification, signerHost };
+    return recordHit({ event: 'page', path: '/about/', ua, identity, now: NOW, env: STORE_ENV, fetchImpl: store.fetchImpl }).then(
+      ({ ok }) => ({ ok, rows: tallied(nameSigners(rowsIn(store), signersIn(store))) })
+    );
+  };
+  for (const ua of [chrome, 'Unrecognised/1.0']) {
+    assert.deepEqual(await visit(ua, 'signed', 'signer.example'), { ok: true, rows: [['signer.example', 'signed', 1]] }, ua);
+    assert.deepEqual(await visit(ua, '', null), { ok: false, rows: [] }, ua);
+  }
 });
 
 test('counts stored under the old word claimed are read as self-reported', () => {
@@ -181,4 +204,10 @@ test('the page and its data files name a signer once, keep the total, and give i
       ['other-bot', 0, 43],
     ]
   );
+});
+
+test("the audit consultant's own requests are self-audits, so they stay out of the outside counts", () => {
+  const ua = 'audit-consultant/0.1.0 (+https://www.mattpyle.com/steward)';
+  assert.equal(classifyClient(ua), 'audit-consultant');
+  assert.equal(isSelfAuditUa(ua), true);
 });

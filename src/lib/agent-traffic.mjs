@@ -775,6 +775,7 @@ function fixtureDayHashes(now) {
     [40, 'surface|steward-audit|/robots.txt|signed', 4],
     [0, 'surface|argus|/llms.txt|signed', 3],
     [12, 'page|argus|/about|self-reported', 2],
+    [3, 'surface|audit-consultant|/mcp|self-reported', 2],
     [2, 'surface|other-bot|/robots.txt|signed', 3],
     [2, 'surface|other-bot|/robots.txt|self-reported', 5],
     [30, 'page|other-bot|/about|signed', 2],

@@ -76,7 +76,7 @@ export const GET: APIRoute = async () => {
     ].join('\n'),
 
     '# Activity',
-    `Fetches of this site's agent surfaces, pages served as Markdown to clients that asked for them, and pages fetched by a bot this site can name by its user agent. Page views by a browser, and by any client this site cannot name, are not counted. Default counts below exclude ${selfAuditAgents('`')}, matching \`/activity\`. Headline counts show external, self-audit, and combined totals side by side.`,
+    `Fetches of this site's agent surfaces, pages served as Markdown to clients that asked for them, and pages fetched by a bot or tool this site recognises by its user agent, or by any client whose signature verified. Page views by any other client, such as a browser, are not counted. Default counts below exclude ${selfAuditAgents('`')}, matching \`/activity\`. Headline counts show external, self-audit, and combined totals side by side.`,
     `Read from the store at ${utcStamp(renderedAt)}. Every count is a UTC hour bucket or a rolling window over hour buckets; there are no per-request records and no sub-hour timestamps. The same figures as JSON: ${SITE_ORIGIN}/activity.json`,
   ];
 
@@ -193,7 +193,7 @@ export const GET: APIRoute = async () => {
               return [note ? `${row.host} (${note})` : row.host, last, row.day, row.week, row.month];
             })
           )
-        : 'No signature from a signer that is not on this site\'s own list has verified yet.'
+        : 'No signature from a signer without a built-in name has verified yet.'
     );
     if (activity.signers.omitted > 0) {
       sections.push(`${activity.signers.omitted} further host(s) below the top rows are not shown.`);

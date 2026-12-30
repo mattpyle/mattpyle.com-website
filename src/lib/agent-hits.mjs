@@ -77,6 +77,7 @@ export const CLIENT_FAMILIES = [
 
   { family: 'steward-audit', match: /^steward-audit\//i },
   { family: 'argus', match: /\bargus site inspector\b/i },
+  { family: 'audit-consultant', match: /^audit-consultant\//i },
 
   { family: 'curl', match: /^curl\//i },
   { family: 'wget', match: /^wget\//i },
@@ -91,7 +92,7 @@ export const CLIENT_FAMILIES = [
 
 export const FALLBACK_FAMILY = 'other';
 export const ABSENT_FAMILY = 'none';
-export const SELF_AUDIT_FAMILIES = Object.freeze(/** @type {const} */ (['steward-audit', 'argus']));
+export const SELF_AUDIT_FAMILIES = Object.freeze(/** @type {const} */ (['steward-audit', 'argus', 'audit-consultant']));
 export const SELF_AUDIT_TAG = 'self';
 
 /**
@@ -748,7 +749,7 @@ export async function recordHit({ event, path, ua, now, identity, env = process.
   try {
     const { family, verification, signerHost = null, unverified = null } = await settleIdentity(identity);
     const countedFamily = family && isKnownFamily(family) ? family : classifyClient(ua);
-    const notABot = event === 'page' && !isPageClient(countedFamily);
+    const notABot = event === 'page' && verification !== 'signed' && !isPageClient(countedFamily);
 
     if (notABot && !unverified) {
       return { ok: false, reason: 'not-a-bot' };
