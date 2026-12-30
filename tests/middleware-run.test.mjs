@@ -71,6 +71,44 @@ test('a markdown request whose sibling is missing falls through to the page, cou
   assert.ok(loggedLines(log).some((line) => line.startsWith('[markdown] result="miss"')));
 });
 
+test('a page read at its .md address passes through, counted as a markdown hit on the page', async (t) => {
+  captureLog(t);
+  for (const [address, path] of [
+    ['/index.md', '/'],
+    ['/about.md', '/about'],
+    ['/writing/hello-world.md', '/writing/hello-world'],
+  ]) {
+    edges.storeCalls = [];
+    const response = await send(address, { accept: '*/*' });
+    assert.equal(response.headers.get('x-middleware-next'), '1', address);
+    assert.deepEqual(await recordedHits(), [{ event: 'markdown', family: 'gptbot', path }], address);
+  }
+});
+
+test('a negotiated read counts once when its own fetch of the .md address comes back through the middleware', async (t) => {
+  captureLog(t);
+  let returned = 0;
+  edges.route(`${ORIGIN}/about.md`, async (url, init) => {
+    returned += 1;
+    const passed = await middleware(new Request(url, init));
+    assert.equal(passed.headers.get('x-middleware-next'), '1');
+    return new Response('# About\n', { headers: { 'Content-Type': 'text/markdown' } });
+  });
+
+  const response = await send('/about/', { accept: MARKDOWN });
+
+  assert.equal(await response.text(), '# About\n');
+  assert.equal(returned, 1);
+  assert.deepEqual(await recordedHits(), [{ event: 'markdown', family: 'gptbot', path: '/about' }]);
+});
+
+test('a .md address that is no published page, or is not read, is not counted', async (t) => {
+  captureLog(t);
+  await send('/writing/no-such-post.md');
+  await middleware(new Request(`${ORIGIN}/about.md`, { method: 'POST', headers: { 'user-agent': GPTBOT } }));
+  assert.deepEqual(await recordedHits(), []);
+});
+
 test('a slash-less page redirects to the slash form with its query, and is not counted', async (t) => {
   captureLog(t);
   const response = await send('/about?from=test');
