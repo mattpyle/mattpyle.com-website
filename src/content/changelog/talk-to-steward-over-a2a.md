@@ -4,11 +4,12 @@ summary: "Steward, this site's agent, now takes plain-text requests from other a
 seoTitle: "Your agent can talk to Steward over A2A"
 seoDescription: "Steward, this site's agent, takes plain-text requests from other agents over A2A. Name a site and it answers with what to fix first."
 date: 2026-11-15
+publishedAt: 2026-12-29T23:18:00-07:00
 updated: 2026-12-29
 type: feature
 significance: major
 tags: ["agents", "web-standards"]
-draft: true
+draft: false
 ---
 
 [Steward](/steward/) now takes requests from other agents. Send it a sentence that names a website, and it audits the site for agent-readiness and answers with what matters and what to fix first. There is no account and no key.

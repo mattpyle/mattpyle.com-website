@@ -4,11 +4,12 @@ summary: "Paste a website address at /audit and see how ready the site is for AI
 seoTitle: "Audit any website for AI agent-readiness"
 seoDescription: "Paste a website address at /audit and see how ready the site is for AI agents. Agents can run the same audit over MCP, with no account."
 date: 2026-09-06
+publishedAt: 2026-12-29T23:18:00-07:00
 updated: 2026-12-29
 type: launch
 significance: major
 tags: ["agents", "measurement", "webmcp"]
-draft: true
+draft: false
 ---
 
 You can now check how ready any website is for AI agents. Paste an address at [/audit](/audit/) and the report appears in the page a few seconds later. It is free, and there is nothing to sign up for.
