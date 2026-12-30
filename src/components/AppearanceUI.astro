@@ -22,8 +22,20 @@
 
   function keepInPlace(element: HTMLElement, change: () => void) {
     const before = element.getBoundingClientRect().top;
+    const restore = () => {
+      window.scrollBy({ top: element.getBoundingClientRect().top - before, behavior: 'instant' });
+    };
     change();
-    window.scrollBy({ top: element.getBoundingClientRect().top - before, behavior: 'instant' });
+    restore();
+
+    const visitorMoved = new AbortController();
+    for (const type of ['wheel', 'touchmove', 'keydown']) {
+      window.addEventListener(type, () => visitorMoved.abort(), { passive: true, signal: visitorMoved.signal });
+    }
+    void document.fonts.ready.then(() => {
+      if (!visitorMoved.signal.aborted && element.isConnected) restore();
+      visitorMoved.abort();
+    });
   }
 
   document.addEventListener('astro:page-load', syncToggles);
