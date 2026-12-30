@@ -60,7 +60,6 @@
       - paragraph:
         - status
       - region "Output from describe_site": // Nothing has been called yet.
-    - status
   - region "Declared on a page":
     - heading "Declared on a page" [level=2]
     - paragraph:
@@ -118,6 +117,7 @@
       - /url: /llms-full.txt
     - link "/agents.md How to read and cite this site, including what not to assume.":
       - /url: /agents.md
+  - status
 - contentinfo:
   - paragraph
   - navigation "Footer":
