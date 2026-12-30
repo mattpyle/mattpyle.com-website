@@ -9,25 +9,21 @@ const GROUPS = [
   {
     id: 'footer-site',
     title: 'Site',
-    links: MAIN_NAV.map(({ label, href }) => ({ label, href })),
-  },
-  {
-    id: 'footer-internals',
-    title: 'Internals',
     links: [
+      ...MAIN_NAV.map(({ label, href }) => ({ label, href })),
       { label: 'activity', href: '/activity/' },
       { label: FIX_LOG.name.toLowerCase(), href: FIX_LOG.path },
-      { label: 'steward', href: '/steward/' },
-      { label: 'argus', href: '/argus/' },
     ],
   },
   {
     id: 'footer-agents',
-    title: 'For agents',
+    title: 'Agents',
     links: [
+      { label: 'steward', href: '/steward/' },
+      { label: 'argus', href: '/argus/' },
+      { label: 'webmcp', href: '/webmcp/' },
       { label: 'agents.md', href: '/agents.md' },
       { label: 'llms.txt', href: '/llms.txt' },
-      { label: 'webmcp', href: '/webmcp/' },
     ],
   },
   {
@@ -61,7 +57,7 @@ const GROUPS = [
 
     .footer-inner {
       display: grid;
-      grid-template-columns: minmax(230px, 1fr) minmax(0, 3fr);
+      grid-template-columns: minmax(230px, 1fr) minmax(0, 2fr);
       gap: 40px;
       max-width: var(--shell);
       margin: 0 auto;
@@ -87,7 +83,7 @@ const GROUPS = [
 
     .footer-groups {
       display: grid;
-      grid-template-columns: repeat(4, minmax(0, 1fr));
+      grid-template-columns: repeat(3, minmax(0, 1fr));
       gap: 32px;
     }
 
@@ -112,8 +108,11 @@ const GROUPS = [
 
       .footer-groups {
         grid-template-columns: repeat(2, minmax(0, 1fr));
+        grid-template-rows: auto 1fr;
         gap: 24px 20px;
       }
+
+      .footer-groups > :global(:first-child) { grid-row: span 2; }
     }
   }
 </style>

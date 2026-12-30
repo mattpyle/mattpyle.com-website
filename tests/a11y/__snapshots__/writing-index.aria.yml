@@ -47,31 +47,29 @@
       - listitem:
         - link "about":
           - /url: /about/
-    - heading "Internals" [level=2]
-    - list "Internals":
       - listitem:
         - link "activity":
           - /url: /activity/
       - listitem:
         - link "fix log":
           - /url: /fix-log/
+    - heading "Agents" [level=2]
+    - list "Agents":
       - listitem:
         - link "steward":
           - /url: /steward/
       - listitem:
         - link "argus":
           - /url: /argus/
-    - heading "For agents" [level=2]
-    - list "For agents":
+      - listitem:
+        - link "webmcp":
+          - /url: /webmcp/
       - listitem:
         - link "agents.md":
           - /url: /agents.md
       - listitem:
         - link "llms.txt":
           - /url: /llms.txt
-      - listitem:
-        - link "webmcp":
-          - /url: /webmcp/
     - heading "Follow" [level=2]
     - list "Follow":
       - listitem:
