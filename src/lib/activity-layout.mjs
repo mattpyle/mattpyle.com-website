@@ -10,14 +10,11 @@ export const REQUEST_SERIES = Object.freeze([
   { key: 'html', label: 'Bot HTML' },
 ]);
 
-export const ALL_SERIES = Object.freeze([
-  ...REQUEST_SERIES,
-  { key: 'fail', label: 'Failed sigs' },
-]);
+export const ALL_SERIES = REQUEST_SERIES;
 
 /**
- * @typedef {'disc' | 'md' | 'rpc' | 'html' | 'fail'} SeriesKey
- * @typedef {{ fullLabel: string, tickDesk: string, tickPhone: string, disc: number, md: number, rpc: number, html: number, fail: number }} Bucket
+ * @typedef {'disc' | 'md' | 'rpc' | 'html'} SeriesKey
+ * @typedef {{ fullLabel: string, tickDesk: string, tickPhone: string, disc: number, md: number, rpc: number, html: number }} Bucket
  * @typedef {{ nodes: Array<{ id: string, col: number, tone: string }>, links: Array<{ id: string, from: string, to: string, val: number, tone: string }> }} FlowInput
  */
 
@@ -88,19 +85,11 @@ export function hourDetailTotal(total, failedTotal) {
  */
 export function formatBucketReadout(bucket, hiddenSeries) {
   const visibleReq = REQUEST_SERIES.filter((s) => !hiddenSeries.has(s.key));
-  const failVisible = !hiddenSeries.has('fail');
-  if (visibleReq.length === 0) {
-    return `${bucket.fullLabel}: ${failVisible ? bucket.fail : 0} failed sigs`;
-  }
   const reqSum = visibleReq.reduce((acc, s) => acc + bucket[/** @type {keyof Bucket} */ (s.key)], 0);
   const parts = visibleReq
     .filter((s) => Number(bucket[/** @type {keyof Bucket} */ (s.key)]) > 0)
     .map((s) => `${bucket[/** @type {keyof Bucket} */ (s.key)]} ${s.label}`);
-  let text = `${bucket.fullLabel}: ${reqSum} requests${parts.length ? ` (${parts.join(', ')})` : ''}`;
-  if (failVisible && bucket.fail > 0) {
-    text += ` · ${bucket.fail} failed sigs`;
-  }
-  return text;
+  return `${bucket.fullLabel}: ${reqSum} requests${parts.length ? ` (${parts.join(', ')})` : ''}`;
 }
 
 /**
@@ -110,23 +99,19 @@ export function formatBucketReadout(bucket, hiddenSeries) {
  */
 export function computeChartGeometry(buckets, hiddenSeries, selectedBarIdx) {
   const visibleReq = REQUEST_SERIES.filter((s) => !hiddenSeries.has(s.key));
-  const failVisible = !hiddenSeries.has('fail');
-  let rawPeak = 0;
   let reqPeak = 0;
   for (const b of buckets) {
     const reqSum = visibleReq.reduce((acc, s) => acc + Number(b[/** @type {keyof Bucket} */ (s.key)] ?? 0), 0);
     if (reqSum > reqPeak) reqPeak = reqSum;
-    const candidate = Math.max(reqSum, failVisible ? b.fail : 0);
-    if (candidate > rawPeak) rawPeak = candidate;
   }
-  const maxBucket = Math.max(1, rawPeak);
+  const maxBucket = Math.max(1, reqPeak);
   const step = CHART_W / Math.max(1, buckets.length);
   const gap = buckets.length > 20 ? 3 : 6;
   const barW = Math.max(6, step - gap);
 
-  /** @type {Array<{ x: string, y: string, w: string, h: string, key: string, dimmed: boolean }>} */
+  /** @type {Array<{ x: string, y: string, w: string, h: string, key: string, label: string, val: number, pct: number, total: number, dimmed: boolean, idx: number }>} */
   const rects = [];
-  /** @type {Array<{ x: string, y: number, w: string, h: number, idx: number, label: string }>} */
+  /** @type {Array<{ x: string, y: number, w: string, h: number, idx: number, label: string, barLeft: string, barRight: string, topY: string, total: number }>} */
   const hits = [];
   /** @type {Array<{ x: string, desk: string, phone: string }>} */
   const ticks = [];
@@ -135,42 +120,28 @@ export function computeChartGeometry(buckets, hiddenSeries, selectedBarIdx) {
     const x = idx * step + (step - barW) / 2;
     const dimmed = selectedBarIdx !== null && selectedBarIdx !== idx;
     const reqSum = visibleReq.reduce((acc, s) => acc + Number(b[/** @type {keyof Bucket} */ (s.key)] ?? 0), 0);
-    const hasFail = failVisible && b.fail > 0;
-    const hasReq = visibleReq.length > 0 && reqSum > 0;
+    let curY = CHART_BASE_Y;
 
-    if (hasReq) {
-      const failSlot = hasFail ? Math.min(8, Math.max(4, Math.round(barW * 0.18))) : 0;
-      const reqW = hasFail && barW > failSlot + 4 ? barW - failSlot - 2 : barW;
-      let curY = CHART_BASE_Y;
+    if (reqSum > 0) {
       for (const s of visibleReq) {
         const val = Number(b[/** @type {keyof Bucket} */ (s.key)] ?? 0);
         if (val <= 0) continue;
         const segH = Math.max(3, Math.round((val / maxBucket) * CHART_MAX_H));
         curY -= segH;
-        rects.push({ x: x.toFixed(1), y: curY.toFixed(1), w: reqW.toFixed(1), h: String(segH), key: s.key, dimmed });
-      }
-      if (hasFail) {
-        const failW = barW > failSlot + 4 ? failSlot : Math.max(3, Math.round(barW * 0.25));
-        const failH = Math.max(3, Math.round((b.fail / maxBucket) * CHART_MAX_H));
         rects.push({
-          x: (x + barW - failW).toFixed(1),
-          y: (CHART_BASE_Y - failH).toFixed(1),
-          w: failW.toFixed(1),
-          h: String(failH),
-          key: 'fail',
+          x: x.toFixed(1),
+          y: curY.toFixed(1),
+          w: barW.toFixed(1),
+          h: String(segH),
+          key: s.key,
+          label: s.label,
+          val,
+          pct: Math.round((val / reqSum) * 100),
+          total: reqSum,
           dimmed,
+          idx,
         });
       }
-    } else if (hasFail) {
-      const failH = Math.max(3, Math.round((b.fail / maxBucket) * CHART_MAX_H));
-      rects.push({
-        x: x.toFixed(1),
-        y: (CHART_BASE_Y - failH).toFixed(1),
-        w: barW.toFixed(1),
-        h: String(failH),
-        key: 'fail',
-        dimmed,
-      });
     }
 
     hits.push({
@@ -180,6 +151,10 @@ export function computeChartGeometry(buckets, hiddenSeries, selectedBarIdx) {
       h: CHART_BASE_Y - 4,
       idx,
       label: formatBucketReadout(b, hiddenSeries),
+      barLeft: x.toFixed(1),
+      barRight: (x + barW).toFixed(1),
+      topY: curY.toFixed(1),
+      total: reqSum,
     });
 
     if (b.tickDesk || b.tickPhone) {
@@ -187,15 +162,21 @@ export function computeChartGeometry(buckets, hiddenSeries, selectedBarIdx) {
     }
   });
 
-  const onlyFail = visibleReq.length === 0;
   return {
-    peakValue: rawPeak,
-    peakLabel: onlyFail ? `Peak: ${rawPeak} failed sigs` : `Peak: ${reqPeak} requests`,
+    peakValue: reqPeak,
+    peakLabel: `Peak: ${reqPeak} requests`,
     maxBucket,
     rects,
     hits,
     ticks,
   };
+}
+
+/** @param {{ total: number, sharePct: number, rows: Array<{ name: string, count: number, sharePct: number }> }} unnamed */
+export function formatUnnamedClients(unnamed) {
+  if (!unnamed || unnamed.total <= 0) return '';
+  const parts = unnamed.rows.map((r) => `${r.count.toLocaleString('en-GB')} ${r.name}`).join(', ');
+  return `Plus ${unnamed.total.toLocaleString('en-GB')} unnamed requests (${unnamed.sharePct}%): ${parts}.`;
 }
 
 /** @param {Array<{ client: string }>} rows */

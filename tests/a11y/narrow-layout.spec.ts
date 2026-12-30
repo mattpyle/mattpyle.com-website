@@ -362,10 +362,12 @@ for (const appearance of APPEARANCES) {
         chartRows: document.querySelectorAll('#act-chart-tbody tr').length,
         surfaceRows: document.querySelectorAll('#act-surface-tbody tr').length,
         clientRows: [...document.querySelectorAll('#act-top-clients-tbody tr')].map((r) => r.textContent?.trim()),
+        unnamedClients: document.getElementById('act-clients-unnamed')?.textContent?.trim(),
         signerRows: [...document.querySelectorAll('#act-signers-tbody tr')].map((r) => r.textContent?.trim()),
         failedRows: [...document.querySelectorAll('#act-failed-tbody tr')].map((r) => r.textContent?.trim()),
         flowNodes: [...document.querySelectorAll('#act-flow-svg .act-flow-node')].map((g) => g.textContent?.trim()),
         mcpMethods: document.getElementById('act-mcp-methods')?.textContent?.trim(),
+        mcpClients: document.getElementById('act-mcp-clients')?.textContent?.trim(),
         a2aMethods: document.getElementById('act-a2a-methods')?.textContent?.trim(),
         a2aSkills: document.getElementById('act-a2a-skills')?.textContent?.trim(),
         hoursSummary: document.querySelector('#act-disc-hours .disclosure-summary')?.textContent?.trim(),
@@ -383,8 +385,12 @@ for (const appearance of APPEARANCES) {
     await page.locator('.act-bar-hit').first().hover();
     const hoveredReadout = await page.locator('#act-bar-readout').textContent();
     expect(hoveredReadout).not.toBe(defaultReadout);
+    expect(await page.locator('.act-bar-guide.is-hovered').count(), 'hovering a bar hit must highlight its guide').toBe(1);
+    expect(await page.locator('.act-bar.is-hover-dimmed').count(), 'column hover must not dim sibling bars').toBe(0);
+    await expect(page.locator('#act-chart-tip')).not.toHaveClass(/is-open/);
     await page.locator('#act-bar-readout').hover();
     expect(await page.locator('#act-bar-readout').textContent(), 'mouseleave must restore bar readout').toBe(defaultReadout);
+    expect(await page.locator('.act-bar-guide.is-hovered').count(), 'mouseleave must clear hovered bar guide').toBe(0);
 
     const lastHit = page.locator('.act-bar-hit').last();
     await lastHit.focus();
@@ -392,12 +398,18 @@ for (const appearance of APPEARANCES) {
     await page.keyboard.press('Enter');
     const selectedPressed = await page.locator('.act-bar-hit[aria-pressed="true"]').count();
     expect(selectedPressed, 'Enter on chart bar hit must toggle aria-pressed').toBe(1);
-    const firstSurfBtn = page.locator('.act-surf-btn').first();
-    const surfId = await firstSurfBtn.getAttribute('data-surf');
-    await firstSurfBtn.click();
+    const firstSurfRow = page.locator('.act-surface-table tbody tr[data-surf-row]').first();
+    const surfId = await firstSurfRow.getAttribute('data-surf-row');
+    await firstSurfRow.locator('td').nth(1).click();
     const surfFocusKept = await page.evaluate((id) => document.activeElement?.getAttribute('data-surf') === id, surfId);
-    expect(surfFocusKept, 'expanding a surface row must preserve keyboard focus').toBe(true);
+    expect(surfFocusKept, 'clicking anywhere on a surface row must expand it and preserve keyboard focus').toBe(true);
+    const defaultFlowMsg = await page.locator('#act-flow-msg').textContent();
     const firstFlowNode = page.locator('.act-flow-node-bg').first();
+    await firstFlowNode.hover();
+    expect(await page.locator('.act-flow-link.is-preview-active').count(), 'hovering a flow node must preview connected paths').toBeGreaterThan(0);
+    await page.locator('#act-flow-msg').hover();
+    expect(await page.locator('.act-flow-link.is-preview-active').count(), 'leaving the flow SVG must clear preview paths').toBe(0);
+    expect(await page.locator('#act-flow-msg').textContent(), 'leaving the flow SVG must restore flow message').toBe(defaultFlowMsg);
     await firstFlowNode.focus();
     await page.keyboard.press('Enter');
     await expect(firstFlowNode).toHaveAttribute('aria-pressed', 'true');
@@ -411,7 +423,7 @@ for (const appearance of APPEARANCES) {
       const spark = document.querySelector('.act-spark-line');
       const surf = document.querySelector('.act-surf-btn');
       const detailTd = document.querySelector('.act-detail-row > td');
-      const detailCopy = document.querySelector('.act-detail-copy');
+      const detailCopy = document.querySelector('.act-detail-row .detail-copy');
       return {
         barFill: bar ? getComputedStyle(bar).fill : null,
         linkFill: link ? getComputedStyle(link).fill : null,
@@ -452,6 +464,17 @@ for (const appearance of APPEARANCES) {
     expect(repeatedHourClients, 'Recent hours must list each client name once per hour').toEqual([]);
     await page.locator('#act-btn-steward').click();
 
+    const mcpClientsText = await page.locator('#act-mcp-clients').textContent();
+    expect(mcpClientsText ?? '').not.toContain('(202');
+
+    const failWhy = page.locator('#act-failed-panel .act-fail-why');
+    await expect(failWhy).toBeVisible();
+    await expect(page.locator('#act-failed-table thead th').first()).toHaveText('Host and header form');
+    await failWhy.locator('summary').click();
+    await expect(failWhy.locator('.act-fail-explain')).toBeVisible();
+    await expect(failWhy.locator('.act-fail-explain')).toContainText('bare URL string');
+    await expect(failWhy.locator('.act-fail-explain')).toContainText('dictionary URL');
+
     await page.locator('[data-win="30d"]').click();
     const collapsedCount = await page.locator('#act-top-clients-tbody tr').count();
     expect(collapsedCount).toBe(5);
@@ -468,12 +491,38 @@ for (const appearance of APPEARANCES) {
     expect(expandedCount).toBeGreaterThan(5);
     const clientNames = await page.locator('#act-top-clients-tbody td:first-child').allTextContents();
     expect(new Set(clientNames).size, 'expanding Top clients must not duplicate rows').toBe(clientNames.length);
+    for (const unnamed of ['other-bot', 'other', 'none']) {
+      expect(clientNames, `Top clients must exclude unnamed catch-all ${unnamed}`).not.toContain(unnamed);
+    }
+    await expect(page.locator('#act-clients-unnamed')).toContainText('unnamed requests');
     await moreBtn.click();
     await expect(moreBtn).toHaveAttribute('aria-expanded', 'false');
     expect(await page.locator('#act-top-clients-tbody tr').count()).toBe(5);
     const btnBoxAfterCollapse = await moreBtn.boundingBox();
     const vh = await page.evaluate(() => window.innerHeight);
     expect(btnBoxAfterCollapse && btnBoxAfterCollapse.y >= 0 && btnBoxAfterCollapse.y < vh, 'collapse button must remain visible in viewport').toBe(true);
+  });
+
+  test(`/activity (${appearance}): desktop chart tooltip, series key, and chip cross-highlight work cleanly`, async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await open(page, '/activity', appearance);
+    await expect(page.locator('.act-series-desk [data-series]')).toHaveCount(4);
+    await expect(page.locator('.act-series-key dt')).toHaveCount(4);
+
+    const lastHit = page.locator('.act-bar-hit').last();
+    await lastHit.hover();
+    const tip = page.locator('#act-chart-tip');
+    await expect(tip).toHaveClass(/is-open/);
+    expect((await tip.textContent()) ?? '').toContain('req');
+    expect(await page.locator('.act-bar.is-hover-dimmed').count()).toBe(0);
+    await page.locator('#act-bar-readout').hover();
+    await expect(tip).not.toHaveClass(/is-open/);
+
+    await page.locator('.act-series-desk [data-series="disc"]').hover();
+    const dimmedOtherSeries = await page.locator('.act-bar.is-series-dimmed').count();
+    expect(dimmedOtherSeries, 'hovering a series chip must dim other series bars').toBeGreaterThan(0);
+    await page.locator('#act-bar-readout').hover();
+    expect(await page.locator('.act-bar.is-series-dimmed').count(), 'leaving a series chip must clear dimming').toBe(0);
   });
 
   for (const path of ['/', '/scorecard', '/activity', '/steward']) {

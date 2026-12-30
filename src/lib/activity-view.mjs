@@ -16,12 +16,21 @@ export const ACTIVITY_WINDOWS = Object.freeze(['24h', '7d', '30d']);
 
 export const PREVIEW_LIMIT = 5;
 
+export const FAILED_FORM_LABELS = Object.freeze({
+  unparsed: 'unreadable header',
+  string: 'bare URL string',
+  member: 'dictionary URL',
+  'member-directory': 'unsupported type=directory',
+  'member-jwks-uri': 'unsupported type=jwks_uri',
+  'member-cimd': 'unsupported type=cimd',
+  'member-other': 'unsupported parameter',
+});
+
 export const CHART_SERIES = Object.freeze([
   { key: 'disc', label: 'Discovery', token: '--ds-chart-1' },
   { key: 'md', label: 'Markdown', token: '--ds-chart-2' },
   { key: 'rpc', label: 'MCP & A2A', token: '--ds-chart-3' },
   { key: 'html', label: 'Bot HTML', token: '--ds-chart-4' },
-  { key: 'fail', label: 'Failed sigs', token: '--ds-chart-fail' },
 ]);
 
 const SURFACE_GROUPS = Object.freeze([
@@ -246,7 +255,6 @@ function buildVariant(rows, win, nowHour, includeSteward, signers, unverified, m
         md: 0,
         rpc: 0,
         html: 0,
-        fail: 0,
       });
     }
   } else {
@@ -280,7 +288,6 @@ function buildVariant(rows, win, nowHour, includeSteward, signers, unverified, m
         md: 0,
         rpc: 0,
         html: 0,
-        fail: 0,
       });
     }
   }
@@ -290,13 +297,9 @@ function buildVariant(rows, win, nowHour, includeSteward, signers, unverified, m
     const idx = win === '24h' ? h - bounds.start : Math.floor(h / 24) - firstDay;
     if (idx >= 0 && idx < buckets.length) buckets[idx][seriesKeyFor(r)] += r.count;
   }
-  for (const u of unvWin) {
-    const idx = win === '24h' ? u.hour - bounds.start : Math.floor(u.hour / 24) - firstDay;
-    if (idx >= 0 && idx < buckets.length) buckets[idx].fail += u.count;
-  }
 
-  const peak = Math.max(0, ...buckets.map((b) => Math.max(b.disc + b.md + b.rpc + b.html, b.fail)));
-  const cleanBuckets = buckets.map(({ fullLabel, tickDesk, tickPhone, disc, md, rpc, html, fail }) => ({
+  const peak = Math.max(0, ...buckets.map((b) => b.disc + b.md + b.rpc + b.html));
+  const cleanBuckets = buckets.map(({ fullLabel, tickDesk, tickPhone, disc, md, rpc, html }) => ({
     fullLabel,
     tickDesk,
     tickPhone,
@@ -304,7 +307,6 @@ function buildVariant(rows, win, nowHour, includeSteward, signers, unverified, m
     md,
     rpc,
     html,
-    fail,
   }));
 
   const recentTotal = recentRows.reduce((s, r) => s + r.count, 0);
@@ -441,7 +443,13 @@ function buildVariant(rows, win, nowHour, includeSteward, signers, unverified, m
   }
   const failedRows = [...unvMap.values()]
     .sort((a, b) => b.count - a.count || b.lastHour - a.lastHour || a.host.localeCompare(b.host))
-    .map((u) => ({ host: plainHost(u.host), form: u.form, lastIso: utcHourStamp(hourStart(u.lastHour)), count: u.count }));
+    .map((u) => ({
+      host: plainHost(u.host),
+      form: u.form,
+      formLabel: FAILED_FORM_LABELS[/** @type {keyof typeof FAILED_FORM_LABELS} */ (u.form)] ?? u.form,
+      lastIso: utcHourStamp(hourStart(u.lastHour)),
+      count: u.count,
+    }));
 
   const mcpFiltered = mcp.filter((m) => includeSteward || !m.self);
   const mcpMethodWin = new Map();
@@ -450,9 +458,8 @@ function buildVariant(rows, win, nowHour, includeSteward, signers, unverified, m
     if (m.kind === 'method' && m.method && inRange(m.hour, bounds)) {
       mcpMethodWin.set(m.method, (mcpMethodWin.get(m.method) ?? 0) + m.count);
     }
-    if (m.kind === 'client' && inRange(m.hour, bounds)) {
-      const ck = `${m.name}\u0000${m.protocolVersion}`;
-      mcpClientMap.set(ck, (mcpClientMap.get(ck) ?? 0) + m.count);
+    if (m.kind === 'client' && m.name && inRange(m.hour, bounds)) {
+      mcpClientMap.set(m.name, (mcpClientMap.get(m.name) ?? 0) + m.count);
     }
   }
   const mcpMethods = [...MCP_METHODS, OTHER_MCP_METHOD].map((method) => ({
@@ -460,10 +467,7 @@ function buildVariant(rows, win, nowHour, includeSteward, signers, unverified, m
     count: mcpMethodWin.get(method) ?? 0,
   }));
   const mcpClients = [...mcpClientMap.entries()]
-    .map(([ck, count]) => {
-      const [name, protocolVersion] = ck.split('\u0000');
-      return { name, protocolVersion, count };
-    })
+    .map(([name, count]) => ({ name, count }))
     .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
 
   const a2aFiltered = a2a.filter((a) => includeSteward || !a.self);
@@ -505,7 +509,7 @@ function buildVariant(rows, win, nowHour, includeSteward, signers, unverified, m
       clientMap.set(r.family, { name: r.family, count: r.count, verified: isVer ? r.count : 0, states: new Set([label]) });
     }
   }
-  const clients = [...clientMap.values()]
+  const allClients = [...clientMap.values()]
     .map((c) => {
       const verifiedPct = c.count > 0 ? Math.round((c.verified / c.count) * 100) : 0;
       const ver = c.states.size === 1 ? [...c.states][0] : `mixed (${verifiedPct}% verified)`;
@@ -518,6 +522,14 @@ function buildVariant(rows, win, nowHour, includeSteward, signers, unverified, m
       };
     })
     .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
+  const clients = allClients.filter((c) => clientKind(c.name) !== 'unknown');
+  const unnamedRows = allClients.filter((c) => clientKind(c.name) === 'unknown');
+  const unnamedTotal = unnamedRows.reduce((s, c) => s + c.count, 0);
+  const unnamedClients = {
+    total: unnamedTotal,
+    sharePct: requests > 0 ? Math.round((unnamedTotal / requests) * 100) : 0,
+    rows: unnamedRows.map(({ name, count, sharePct }) => ({ name, count, sharePct })),
+  };
 
   return {
     headline,
@@ -530,6 +542,7 @@ function buildVariant(rows, win, nowHour, includeSteward, signers, unverified, m
     mcp: { methods: mcpMethods, clients: mcpClients },
     a2a: { skills: a2aSkills, methods: a2aMethods, tiers: a2aTiers },
     clients,
+    unnamedClients,
   };
 }
 
@@ -571,7 +584,7 @@ function buildRecentHours(rows, nowHour, includeSteward, unverified) {
     bucket.failedTotal += u.count;
     bucket.rows.push({
       client: plainHost(u.host),
-      ver: u.form,
+      ver: FAILED_FORM_LABELS[/** @type {keyof typeof FAILED_FORM_LABELS} */ (u.form)] ?? u.form,
       event: 'failed-sig',
       path: 'Signature-Agent failed',
       count: u.count,

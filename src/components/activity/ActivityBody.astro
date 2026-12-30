@@ -17,6 +17,7 @@ import {
   formatBucketReadout,
   formatDiff,
   formatPct,
+  formatUnnamedClients,
   hourDetailTotal,
   layoutFlow,
   requestsSub,
@@ -104,15 +105,15 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
         <SectionHeading id="act-h-time" title="Activity over time" section="agents">
           <div class="act-series-desk" role="group" aria-label="Chart series">
             {CHART_SERIES.map((s) => (
-              <button
-                type="button"
+              <Button
+                variant="choice"
                 class={`act-chip-btn act-chip--${s.key}`}
                 data-series={s.key}
                 aria-pressed="true"
               >
                 <span class={`act-swatch act-swatch--${s.key}`} aria-hidden="true"></span>
                 {s.label}
-              </button>
+              </Button>
             ))}
           </div>
         </SectionHeading>
@@ -121,15 +122,15 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
           <Disclosure summary={`Filter series (${CHART_SERIES.length} of ${CHART_SERIES.length} shown)`} section="agents" class="act-series-disc">
             <div class="act-series-list" role="group" aria-label="Chart series">
               {CHART_SERIES.map((s) => (
-                <button
-                  type="button"
+                <Button
+                  variant="choice"
                   class={`act-chip-btn act-chip--${s.key}`}
                   data-series={s.key}
                   aria-pressed="true"
                 >
                   <span class={`act-swatch act-swatch--${s.key}`} aria-hidden="true"></span>
                   {s.label}
-                </button>
+                </Button>
               ))}
             </div>
           </Disclosure>
@@ -145,8 +146,27 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
             aria-label="Requests over time. Use left and right arrow keys to inspect buckets."
           >
             <line class="act-chart-axis" x1="0" y1={CHART_BASE_Y} x2={CHART_W} y2={CHART_BASE_Y} stroke-width="1" />
+            {initialChart.hits.map((h) => (
+              <rect
+                class="act-bar-guide"
+                data-guide-bidx={h.idx}
+                x={h.x}
+                y={h.y}
+                width={h.w}
+                height={h.h}
+                rx="3"
+              />
+            ))}
             {initialChart.rects.map((r) => (
-              <rect class={`act-bar act-bar--${r.key}`} x={r.x} y={r.y} width={r.w} height={r.h} />
+              <rect
+                class={`act-bar act-bar--${r.key}`}
+                data-bar-bidx={r.idx}
+                data-series-key={r.key}
+                x={r.x}
+                y={r.y}
+                width={r.w}
+                height={r.h}
+              />
             ))}
             {initialChart.hits.map((h) => (
               <rect
@@ -156,6 +176,9 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
                 width={h.w}
                 height={h.h}
                 data-bidx={h.idx}
+                data-bar-left={h.barLeft}
+                data-bar-right={h.barRight}
+                data-top-y={h.topY}
                 role="button"
                 tabindex={h.idx === initialActiveBarIdx ? '0' : '-1'}
                 aria-pressed="false"
@@ -168,11 +191,30 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
                 {t.phone && <text class="act-chart-tick act-tick-phone" x={t.x} y={CHART_BASE_Y + 38} text-anchor="middle">{t.phone}</text>}
               </>
             ))}
+            <g id="act-chart-tip" class="act-chart-tip" aria-hidden="true"></g>
           </svg>
           <div class="act-readout-row">
             <span class="act-readout" id="act-bar-readout">{initialBarReadoutText}</span>
             <span class="act-meta" id="act-bar-peak">{initialChart.peakLabel}</span>
           </div>
+          <dl class="act-series-key">
+            <div>
+              <dt><span class="act-swatch act-swatch--disc" aria-hidden="true"></span>Discovery</dt>
+              <dd><code>/robots.txt</code>, <code>/llms.txt</code>, <code>/agents.md</code>, <code>/.well-known/*</code></dd>
+            </div>
+            <div>
+              <dt><span class="act-swatch act-swatch--md" aria-hidden="true"></span>Markdown</dt>
+              <dd><code>.md</code> URLs and <code>Accept: text/markdown</code></dd>
+            </div>
+            <div>
+              <dt><span class="act-swatch act-swatch--rpc" aria-hidden="true"></span>MCP &amp; A2A</dt>
+              <dd><code>POST /mcp</code> and <code>POST /a2a</code> calls</dd>
+            </div>
+            <div>
+              <dt><span class="act-swatch act-swatch--html" aria-hidden="true"></span>Bot HTML</dt>
+              <dd>HTML pages read by bots</dd>
+            </div>
+          </dl>
         </div>
 
         <Disclosure summary="View chart data as a table" section="agents" class="act-table-disc">
@@ -180,22 +222,20 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
             <thead>
               <tr>
                 <th scope="col">Bucket</th>
-                <th scope="col" class="c-num">Discovery</th>
-                <th scope="col" class="c-num">Markdown</th>
-                <th scope="col" class="c-num">MCP &amp; A2A</th>
-                <th scope="col" class="c-num">Bot HTML</th>
-                <th scope="col" class="c-num">Failed sigs</th>
+                <th scope="col" class="num">Discovery</th>
+                <th scope="col" class="num">Markdown</th>
+                <th scope="col" class="num">MCP &amp; A2A</th>
+                <th scope="col" class="num">Bot HTML</th>
               </tr>
             </thead>
             <tbody id="act-chart-tbody">
               {initial.buckets.map((b) => (
                 <tr>
                   <td class="act-mono">{b.fullLabel}</td>
-                  <td class="c-num">{b.disc}</td>
-                  <td class="c-num">{b.md}</td>
-                  <td class="c-num">{b.rpc}</td>
-                  <td class="c-num">{b.html}</td>
-                  <td class="c-num">{b.fail}</td>
+                  <td class="num">{b.disc}</td>
+                  <td class="num">{b.md}</td>
+                  <td class="num">{b.rpc}</td>
+                  <td class="num">{b.html}</td>
                 </tr>
               ))}
             </tbody>
@@ -213,8 +253,8 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
             <thead>
               <tr>
                 <th scope="col">Surface</th>
-                <th scope="col" class="c-num">Requests</th>
-                <th scope="col" class="c-num">Share</th>
+                <th scope="col" class="num">Requests</th>
+                <th scope="col" class="num">Share</th>
                 <th scope="col" class="act-hide-phone">Share trend</th>
                 <th scope="col" class="act-col-trust">Verified</th>
               </tr>
@@ -226,7 +266,7 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
                 const pClm = ((s.trust.claimed / totT) * 100).toFixed(1);
                 const diffUp = (s.prevShareDiff ?? 0) >= 0;
                 return (
-                  <tr data-surf-row={s.id}>
+                  <tr data-surf-row={s.id} data-expandable>
                     <td>
                       <button
                         type="button"
@@ -234,10 +274,11 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
                         data-surf={s.id}
                         aria-expanded="false"
                       >
-                        {s.name}
+                        <span class="act-surf-chevron" aria-hidden="true">▸</span>
+                        <span class="act-surf-name">{s.name}</span>
                       </button>
                     </td>
-                    <td class="c-num act-mono">
+                    <td class="num act-mono">
                       <strong>{s.count}</strong>
                       {s.prevCountPct !== null && (
                         <span class={`act-delta act-hide-phone ${s.prevCountPct >= 0 ? 'act-delta--up' : 'act-delta--down'}`}>
@@ -245,7 +286,7 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
                         </span>
                       )}
                     </td>
-                    <td class="c-num act-mono">
+                    <td class="num act-mono">
                       <span>{`${s.sharePct}%`}</span>
                       {s.prevShareDiff !== null && (
                         <span class={`act-delta act-hide-phone ${diffUp ? 'act-delta--up' : 'act-delta--down'}`}>
@@ -298,8 +339,8 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
             <h3 class="act-h3">Top clients</h3>
             <span class="act-meta" id="act-clients-count">
               {initial.clients.length > 0
-                ? `Showing ${Math.min(PREVIEW_LIMIT, initial.clients.length)} of ${initial.clients.length} in ${defaultWin}`
-                : `0 in ${defaultWin}`}
+                ? `Showing ${Math.min(PREVIEW_LIMIT, initial.clients.length)} of ${initial.clients.length} named in ${defaultWin}`
+                : `0 named in ${defaultWin}`}
             </span>
           </div>
           <div id="act-top-clients-wrap" hidden={initial.clients.length === 0}>
@@ -308,8 +349,8 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
                 <tr>
                   <th scope="col">Client</th>
                   <th scope="col">Verification</th>
-                  <th scope="col" class="c-num">Requests</th>
-                  <th scope="col" class="c-num act-hide-phone">Share</th>
+                  <th scope="col" class="num">Requests</th>
+                  <th scope="col" class="num act-hide-phone">Share</th>
                 </tr>
               </thead>
               <tbody id="act-top-clients-tbody">
@@ -317,15 +358,15 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
                   <tr>
                     <td class="cell-lead"><strong>{c.name}</strong></td>
                     <td class={`act-mono${c.verified ? ' act-ver--verified' : ''}`}>{c.ver}</td>
-                    <td class="c-num act-mono"><strong>{c.count}</strong></td>
-                    <td class="c-num act-mono act-hide-phone">{`${c.sharePct}%`}</td>
+                    <td class="num act-mono"><strong>{c.count}</strong></td>
+                    <td class="num act-mono act-hide-phone">{`${c.sharePct}%`}</td>
                   </tr>
                 ))}
               </tbody>
             </DataTable>
           </div>
           <div id="act-top-clients-empty" hidden={initial.clients.length > 0}>
-            <EmptyState message="No client requests in this window." />
+            <EmptyState message={initial.unnamedClients.total > 0 ? 'No named clients in this window.' : 'No client requests in this window.'} />
           </div>
           <div class="act-table-more" id="act-clients-more-wrap" hidden={initial.clients.length <= PREVIEW_LIMIT}>
             <Button
@@ -338,6 +379,9 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
               {`Show ${Math.max(0, initial.clients.length - PREVIEW_LIMIT)} more`}
             </Button>
           </div>
+          <p class="act-unnamed-note" id="act-clients-unnamed" hidden={initial.unnamedClients.total === 0}>
+            {formatUnnamedClients(initial.unnamedClients)}
+          </p>
         </div>
 
         <div class="act-signers-grid">
@@ -357,7 +401,7 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
                   <tr>
                     <th scope="col">Host</th>
                     <th scope="col">Last verified (UTC)</th>
-                    <th scope="col" class="c-num">Count</th>
+                    <th scope="col" class="num">Count</th>
                   </tr>
                 </thead>
                 <tbody id="act-signers-tbody">
@@ -369,7 +413,7 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
                         <td class="act-mono act-iso-cell">
                           <span class="act-iso-date">{d}</span>{t ? <> <span class="act-iso-time">{t}</span></> : null}
                         </td>
-                        <td class="c-num act-mono">{s.count}</td>
+                        <td class="num act-mono">{s.count}</td>
                       </tr>
                     );
                   })}
@@ -402,9 +446,9 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
               <DataTable id="act-failed-table" class="act-compact-table act-failed-table" scrollLabel="Failed Signature-Agent headers">
                 <thead>
                   <tr>
-                    <th scope="col">Host and form</th>
+                    <th scope="col">Host and header form</th>
                     <th scope="col">Last seen (UTC)</th>
-                    <th scope="col" class="c-num">Count</th>
+                    <th scope="col" class="num">Count</th>
                   </tr>
                 </thead>
                 <tbody id="act-failed-tbody">
@@ -414,12 +458,12 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
                       <tr>
                         <td class="act-mono cell-lead">
                           <strong>{f.host}</strong>
-                          <div class="act-row-sub act-mono">{f.form}</div>
+                          <div class="act-row-sub act-mono">{f.formLabel}</div>
                         </td>
                         <td class="act-mono act-iso-cell">
                           <span class="act-iso-date">{d}</span>{t ? <> <span class="act-iso-time">{t}</span></> : null}
                         </td>
-                        <td class="c-num act-mono act-fail-count">{f.count}</td>
+                        <td class="num act-mono act-fail-count">{f.count}</td>
                       </tr>
                     );
                   })}
@@ -440,6 +484,15 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
                 {`Show ${Math.max(0, initial.failedSigners.rows.length - PREVIEW_LIMIT)} more`}
               </Button>
             </div>
+            <Disclosure summary="Why signatures fail" section="agents" class="act-fail-why">
+              <div class="act-fail-explain">
+                <p>The table records the shape of the <code>Signature-Agent</code> header, not the verifier's internal error. Two groups appear:</p>
+                <ul>
+                  <li><strong>Not accepted by this verifier</strong> (<code>unreadable header</code>, <code>unsupported type=directory</code>, <code>unsupported type=jwks_uri</code>, <code>unsupported type=cimd</code>, <code>unsupported parameter</code>): the header could not be parsed or uses a directory format this site does not fetch.</li>
+                  <li><strong>Accepted header, failed key or signature check</strong> (<code>bare URL string</code>, <code>dictionary URL</code>): the header shape is valid, so verification failed during key lookup or signature checking (for example, a missing signature, unreachable key directory, unknown key ID, expired signature, or altered request).</li>
+                </ul>
+              </div>
+            </Disclosure>
           </div>
         </div>
       </section>
@@ -471,6 +524,9 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
                   d={p.d}
                   stroke-width={p.sw}
                   data-flink={p.id}
+                  data-from={p.from}
+                  data-to={p.to}
+                  data-val={p.val}
                 />
               ))}
               {initialFlow.nodes.map((n) => (
@@ -483,6 +539,7 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
                     height={n.h}
                     rx="5"
                     data-fnode={n.id}
+                    data-vol={n.vol}
                     role="button"
                     tabindex="0"
                     aria-pressed="false"
@@ -504,7 +561,7 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
                 <th scope="col">Caller</th>
                 <th scope="col">Identity check</th>
                 <th scope="col">Destination</th>
-                <th scope="col" class="c-num">Requests</th>
+                <th scope="col" class="num">Requests</th>
               </tr>
             </thead>
             <tbody id="act-flow-tbody">
@@ -513,7 +570,7 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
                   <td>{r.caller}</td>
                   <td>{r.check}</td>
                   <td>{r.dest}</td>
-                  <td class="c-num act-mono">{r.count}</td>
+                  <td class="num act-mono">{r.count}</td>
                 </tr>
               ))}
             </tbody>
@@ -544,7 +601,7 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
                 ) : (
                   initial.mcp.clients.slice(0, PREVIEW_LIMIT).map((c) => (
                     <div class="act-proto-row">
-                      <span>{c.name} <span class="act-row-sub">{`(${c.protocolVersion})`}</span></span>
+                      <span>{c.name}</span>
                       <span class="act-proto-val"><strong>{c.count}</strong></span>
                     </div>
                   ))
@@ -682,10 +739,13 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
   import {
     ALL_SERIES,
     CHART_BASE_Y,
+    CHART_H,
     CHART_W,
+    REQUEST_SERIES,
     computeChartGeometry,
     formatBucketReadout,
     formatPct,
+    formatUnnamedClients,
     hourDetailTotal,
     layoutFlow,
     requestsSub,
@@ -746,10 +806,11 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
     surfaces: SurfaceRow[];
     flow: FlowData;
     signers: { host: string; lastIso: string; count: number }[];
-    failedSigners: { total: number; rows: { host: string; form: string; lastIso: string; count: number }[] };
-    mcp: { methods: { method: string; count: number }[]; clients: { name: string; protocolVersion: string; count: number }[] };
+    failedSigners: { total: number; rows: { host: string; form: string; formLabel: string; lastIso: string; count: number }[] };
+    mcp: { methods: { method: string; count: number }[]; clients: { name: string; count: number }[] };
     a2a: { skills: { value: string; count: number }[]; methods: { value: string; count: number }[]; tiers: { fast: number; deep: number } };
     clients: { name: string; ver: string; verified: boolean; count: number; sharePct: number }[];
+    unnamedClients: { total: number; sharePct: number; rows: { name: string; count: number; sharePct: number }[] };
   }
 
   interface ActivityPayload {
@@ -895,9 +956,22 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
 
       const children: SVGElement[] = [
         svgEl('line', { class: 'act-chart-axis', x1: 0, y1: CHART_BASE_Y, x2: CHART_W, y2: CHART_BASE_Y, 'stroke-width': 1 }),
+        ...geom.hits.map((h) =>
+          svgEl('rect', {
+            class: 'act-bar-guide',
+            'data-guide-bidx': h.idx,
+            x: h.x,
+            y: h.y,
+            width: h.w,
+            height: h.h,
+            rx: 3,
+          })
+        ),
         ...geom.rects.map((r) =>
           svgEl('rect', {
             class: `act-bar act-bar--${r.key}${r.dimmed ? ' is-dimmed' : ''}`,
+            'data-bar-bidx': r.idx,
+            'data-series-key': r.key,
             x: r.x,
             y: r.y,
             width: r.w,
@@ -912,6 +986,9 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
             width: h.w,
             height: h.h,
             'data-bidx': h.idx,
+            'data-bar-left': h.barLeft,
+            'data-bar-right': h.barRight,
+            'data-top-y': h.topY,
             role: 'button',
             tabindex: h.idx === activeBarIdx ? '0' : '-1',
             'aria-pressed': state.selectedBarIdx === h.idx ? 'true' : 'false',
@@ -932,6 +1009,8 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
           children.push(tp);
         }
       }
+      const tip = svgEl('g', { id: 'act-chart-tip', class: 'act-chart-tip', 'aria-hidden': 'true' });
+      children.push(tip);
       svg.replaceChildren(...children);
 
       const readout = document.getElementById('act-bar-readout');
@@ -946,11 +1025,10 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
             const tr = htmlEl('tr');
             tr.append(
               htmlEl('td', 'act-mono', b.fullLabel),
-              htmlEl('td', 'c-num', String(b.disc)),
-              htmlEl('td', 'c-num', String(b.md)),
-              htmlEl('td', 'c-num', String(b.rpc)),
-              htmlEl('td', 'c-num', String(b.html)),
-              htmlEl('td', 'c-num', String(b.fail))
+              htmlEl('td', 'num', String(b.disc)),
+              htmlEl('td', 'num', String(b.md)),
+              htmlEl('td', 'num', String(b.rpc)),
+              htmlEl('td', 'num', String(b.html))
             );
             return tr;
           })
@@ -972,15 +1050,19 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
 
         const tr = htmlEl('tr');
         tr.dataset.surfRow = s.id;
+        tr.dataset.expandable = '';
 
         const tdName = htmlEl('td');
-        const btn = htmlEl('button', 'act-surf-btn', s.name);
+        const btn = htmlEl('button', 'act-surf-btn');
         btn.type = 'button';
         btn.dataset.surf = s.id;
         btn.setAttribute('aria-expanded', expanded ? 'true' : 'false');
+        const chev = htmlEl('span', 'act-surf-chevron', expanded ? '▾' : '▸');
+        chev.setAttribute('aria-hidden', 'true');
+        btn.append(chev, htmlEl('span', 'act-surf-name', s.name));
         tdName.append(btn);
 
-        const tdCount = htmlEl('td', 'c-num act-mono');
+        const tdCount = htmlEl('td', 'num act-mono');
         tdCount.append(htmlEl('strong', undefined, String(s.count)));
         if (s.prevCountPct !== null) {
           tdCount.append(
@@ -992,7 +1074,7 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
           );
         }
 
-        const tdShare = htmlEl('td', 'c-num act-mono');
+        const tdShare = htmlEl('td', 'num act-mono');
         tdShare.append(htmlEl('span', undefined, `${s.sharePct}%`));
         if (s.prevShareDiff !== null) {
           const sign = s.prevShareDiff >= 0 ? '+' : '';
@@ -1028,7 +1110,7 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
           const detailTr = htmlEl('tr', 'act-detail-row');
           const detailTd = htmlEl('td');
           detailTd.colSpan = 5;
-          const copy = htmlEl('div', 'detail-copy act-detail-copy');
+          const copy = htmlEl('div', 'detail-copy');
           if (s.notablePaths.length === 0) {
             copy.append(htmlEl('div', 'act-detail-line', 'No requests in this window.'));
           } else {
@@ -1080,7 +1162,15 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
         const hit = !f || (f.type === 'link' && f.id === l.id) || (f.type === 'node' && (l.from === f.id || l.to === f.id));
         const cls = `act-flow-link act-stroke--${l.tone}${f ? (hit ? ' is-active' : ' is-dimmed') : ''}`;
         children.push(
-          svgEl('path', { class: cls, d: l.d, 'stroke-width': l.sw, 'data-flink': l.id })
+          svgEl('path', {
+            class: cls,
+            d: l.d,
+            'stroke-width': l.sw,
+            'data-flink': l.id,
+            'data-from': l.from,
+            'data-to': l.to,
+            'data-val': l.val,
+          })
         );
       }
 
@@ -1100,6 +1190,7 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
             height: n.h,
             rx: 5,
             'data-fnode': n.id,
+            'data-vol': n.vol,
             role: 'button',
             tabindex: '0',
             'aria-pressed': sel ? 'true' : 'false',
@@ -1119,7 +1210,7 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
         flowTbody.replaceChildren(
           ...v.flow.tableRows.map((r) => {
             const tr = htmlEl('tr');
-            tr.append(htmlEl('td', undefined, r.caller), htmlEl('td', undefined, r.check), htmlEl('td', undefined, r.dest), htmlEl('td', 'c-num act-mono', String(r.count)));
+            tr.append(htmlEl('td', undefined, r.caller), htmlEl('td', undefined, r.check), htmlEl('td', undefined, r.dest), htmlEl('td', 'num act-mono', String(r.count)));
             return tr;
           })
         );
@@ -1131,9 +1222,9 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
       const tdName = htmlEl('td', 'cell-lead');
       tdName.append(htmlEl('strong', undefined, c.name));
       const tdVer = htmlEl('td', `act-mono${c.verified ? ' act-ver--verified' : ''}`, c.ver);
-      const tdCount = htmlEl('td', 'c-num act-mono');
+      const tdCount = htmlEl('td', 'num act-mono');
       tdCount.append(htmlEl('strong', undefined, String(c.count)));
-      const tdShare = htmlEl('td', 'c-num act-mono act-hide-phone', `${c.sharePct}%`);
+      const tdShare = htmlEl('td', 'num act-mono act-hide-phone', `${c.sharePct}%`);
       tr.append(tdName, tdVer, tdCount, tdShare);
       return tr;
     }
@@ -1154,19 +1245,32 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
       if (clientsCount) {
         clientsCount.textContent =
           v.clients.length > 0
-            ? `Showing ${shown.length} of ${v.clients.length} in ${state.win}`
-            : `0 in ${state.win}`;
+            ? `Showing ${shown.length} of ${v.clients.length} named in ${state.win}`
+            : `0 named in ${state.win}`;
       }
       const topWrap = document.getElementById('act-top-clients-wrap');
       const topEmpty = document.getElementById('act-top-clients-empty');
       if (topWrap) topWrap.hidden = v.clients.length === 0;
-      if (topEmpty) topEmpty.hidden = v.clients.length > 0;
+      if (topEmpty) {
+        topEmpty.hidden = v.clients.length > 0;
+        const emptyP = topEmpty.querySelector('.empty-state');
+        if (emptyP) {
+          emptyP.textContent = v.unnamedClients.total > 0 ? 'No named clients in this window.' : 'No client requests in this window.';
+        }
+      }
       const topTbody = document.getElementById('act-top-clients-tbody');
       if (topTbody) {
         topTbody.replaceChildren(...shown.map(buildClientRow));
       }
 
       syncExpandButton('act-clients-more-wrap', 'act-clients-more-btn', v.clients.length, state.expandedLists.clients);
+
+      const unnamedEl = document.getElementById('act-clients-unnamed');
+      if (unnamedEl) {
+        const text = formatUnnamedClients(v.unnamedClients);
+        unnamedEl.hidden = !text;
+        unnamedEl.textContent = text;
+      }
     }
 
     function updateSignersAndProtocols(v: Variant) {
@@ -1191,7 +1295,7 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
             const tr = htmlEl('tr');
             const tdHost = htmlEl('td', 'act-mono cell-lead');
             tdHost.append(htmlEl('strong', undefined, s.host));
-            tr.append(tdHost, buildIsoCell(s.lastIso), htmlEl('td', 'c-num act-mono', String(s.count)));
+            tr.append(tdHost, buildIsoCell(s.lastIso), htmlEl('td', 'num act-mono', String(s.count)));
             return tr;
           })
         );
@@ -1211,11 +1315,11 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
           ...shownFailed.map((f) => {
             const tr = htmlEl('tr');
             const tdHost = htmlEl('td', 'act-mono cell-lead');
-            tdHost.append(htmlEl('strong', undefined, f.host), htmlEl('div', 'act-row-sub act-mono', f.form));
+            tdHost.append(htmlEl('strong', undefined, f.host), htmlEl('div', 'act-row-sub act-mono', f.formLabel));
             tr.append(
               tdHost,
               buildIsoCell(f.lastIso),
-              htmlEl('td', 'c-num act-mono act-fail-count', String(f.count))
+              htmlEl('td', 'num act-mono act-fail-count', String(f.count))
             );
             return tr;
           })
@@ -1245,11 +1349,9 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
           mcpClients.replaceChildren(
             ...shownMcpClients.map((c) => {
               const row = htmlEl('div', 'act-proto-row');
-              const left = htmlEl('span');
-              left.append(c.name, ' ', htmlEl('span', 'act-row-sub', `(${c.protocolVersion})`));
               const val = htmlEl('span', 'act-proto-val');
               val.append(htmlEl('strong', undefined, String(c.count)));
-              row.append(left, val);
+              row.append(htmlEl('span', undefined, c.name), val);
               return row;
             })
           );
@@ -1437,9 +1539,9 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
         return;
       }
 
-      const surfBtn = target.closest<HTMLButtonElement>('[data-surf]');
-      if (surfBtn && surfBtn.dataset.surf) {
-        const id = surfBtn.dataset.surf;
+      const surfRow = target.closest<HTMLTableRowElement>('tr[data-surf-row]');
+      if (surfRow && surfRow.dataset.surfRow) {
+        const id = surfRow.dataset.surfRow;
         state.expandedSurface = state.expandedSurface === id ? null : id;
         updateSurfaces(current());
         document.querySelector<HTMLButtonElement>(`#act-surface-tbody [data-surf="${id}"]`)?.focus();
@@ -1483,14 +1585,119 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
 
     const chartSvg = document.getElementById('act-chart-svg');
     if (chartSvg) {
+      const clearChartHover = () => {
+        chartSvg.querySelectorAll('.act-bar-guide.is-hovered').forEach((el) => el.classList.remove('is-hovered'));
+        chartSvg.querySelectorAll('.act-bar.is-seg-hovered').forEach((el) => el.classList.remove('is-seg-hovered'));
+        const tip = document.getElementById('act-chart-tip');
+        if (tip) {
+          tip.classList.remove('is-open');
+          tip.replaceChildren();
+        }
+      };
+
+      const showChartTip = (hit: SVGElement, idx: number, activeKey: string | null) => {
+        if (window.matchMedia('(max-width: 720px)').matches) return;
+        const tip = document.getElementById('act-chart-tip');
+        const b = current().buckets[idx];
+        if (!tip || !b) return;
+        const visibleSeries = REQUEST_SERIES.filter((s) => !state.hiddenSeries.has(s.key as SeriesKey));
+        const total = visibleSeries.reduce((acc, s) => acc + Number(b[s.key as keyof Bucket] ?? 0), 0);
+        const rows = visibleSeries.filter((s) => Number(b[s.key as keyof Bucket] ?? 0) > 0);
+        const parenIdx = b.fullLabel.indexOf(' (');
+        const headText = parenIdx === -1 ? b.fullLabel.replace(/ UTC$/, '') : b.fullLabel.slice(0, parenIdx);
+        const subText = parenIdx === -1 ? '' : b.fullLabel.slice(parenIdx + 2, -1);
+
+        const tipW = 272;
+        const padX = 12;
+        const headerH = subText ? 44 : 28;
+        const rowH = 22;
+        const bodyH = Math.max(1, rows.length) * rowH;
+        const tipH = headerH + 8 + bodyH + 10;
+
+        const barLeft = Number(hit.dataset.barLeft ?? 0);
+        const barRight = Number(hit.dataset.barRight ?? 0);
+        const topY = Number(hit.dataset.topY ?? CHART_BASE_Y);
+        const midX = (barLeft + barRight) / 2;
+        const tx = midX < CHART_W / 2 ? Math.min(CHART_W - tipW - 4, barRight + 10) : Math.max(4, barLeft - tipW - 10);
+        const ty = Math.max(4, Math.min(CHART_H - tipH - 4, topY - 8));
+
+        const kids: SVGElement[] = [
+          svgEl('rect', { class: 'act-tip-bg', x: 0, y: 0, width: tipW, height: tipH, rx: 6 }),
+        ];
+        const headLeft = svgEl('text', { class: 'act-tip-head', x: padX, y: 20 });
+        headLeft.textContent = headText;
+        const headRight = svgEl('text', { class: 'act-tip-head act-tip-total', x: tipW - padX, y: 20, 'text-anchor': 'end' });
+        headRight.textContent = `${total} req`;
+        kids.push(headLeft, headRight);
+        if (subText) {
+          const subEl = svgEl('text', { class: 'act-tip-sub', x: padX, y: 37 });
+          subEl.textContent = subText;
+          kids.push(subEl);
+        }
+        kids.push(svgEl('line', { class: 'act-tip-rule', x1: padX, y1: headerH, x2: tipW - padX, y2: headerH }));
+
+        const rowStartY = headerH + 8;
+        if (rows.length === 0) {
+          const empty = svgEl('text', { class: 'act-tip-sub', x: padX, y: rowStartY + 15 });
+          empty.textContent = 'No requests';
+          kids.push(empty);
+        } else {
+          rows.forEach((s, i) => {
+            const val = Number(b[s.key as keyof Bucket] ?? 0);
+            const pct = total > 0 ? Math.round((val / total) * 100) : 0;
+            const yBase = rowStartY + i * rowH + 15;
+            const isAct = activeKey === s.key;
+            kids.push(svgEl('rect', { class: `act-bar--${s.key}`, x: padX, y: yBase - 9, width: 9, height: 9, rx: 1 }));
+            const lbl = svgEl('text', { class: `act-tip-lbl${isAct ? ' is-active-seg' : ''}`, x: padX + 15, y: yBase });
+            lbl.textContent = s.label;
+            const valEl = svgEl('text', { class: `act-tip-val${isAct ? ' is-active-seg' : ''}`, x: tipW - padX, y: yBase, 'text-anchor': 'end' });
+            valEl.textContent = `${val} (${pct}%)`;
+            kids.push(lbl, valEl);
+          });
+        }
+
+        tip.setAttribute('transform', `translate(${tx.toFixed(1)}, ${ty.toFixed(1)})`);
+        tip.classList.add('is-open');
+        tip.replaceChildren(...kids);
+      };
+
+      const setHoveredBar = (hit: SVGElement | null, activeKey: string | null) => {
+        if (!hit) {
+          clearChartHover();
+          return;
+        }
+        const idx = Number(hit.dataset.bidx);
+        chartSvg.querySelectorAll<SVGElement>('[data-guide-bidx]').forEach((el) => {
+          el.classList.toggle('is-hovered', Number(el.dataset.guideBidx) === idx);
+        });
+        chartSvg.querySelectorAll<SVGElement>('.act-bar').forEach((el) => {
+          const isSeg = activeKey !== null && Number(el.dataset.barBidx) === idx && el.dataset.seriesKey === activeKey;
+          el.classList.toggle('is-seg-hovered', isSeg);
+        });
+        showChartTip(hit, idx, activeKey);
+      };
+
       chartSvg.addEventListener('mousemove', (event) => {
         const hit = (event.target as Element | null)?.closest<SVGElement>('[data-bidx]');
-        if (!hit) return;
+        if (!hit) {
+          clearChartHover();
+          return;
+        }
         const idx = Number(hit.dataset.bidx);
+        const svgRect = chartSvg.getBoundingClientRect();
+        const svgY = svgRect.height > 0 ? ((event.clientY - svgRect.top) / svgRect.height) * CHART_H : -1;
+        let activeKey: string | null = null;
+        chartSvg.querySelectorAll<SVGElement>(`.act-bar[data-bar-bidx="${idx}"]`).forEach((el) => {
+          const y = Number(el.getAttribute('y') ?? 0);
+          const h = Number(el.getAttribute('height') ?? 0);
+          if (svgY >= y && svgY <= y + h) activeKey = el.dataset.seriesKey ?? null;
+        });
+        setHoveredBar(hit, activeKey);
         const readout = document.getElementById('act-bar-readout');
         if (readout) readout.textContent = formatBarReadout(current(), idx);
       });
       chartSvg.addEventListener('mouseleave', () => {
+        clearChartHover();
         const readout = document.getElementById('act-bar-readout');
         if (readout) readout.textContent = formatBarReadout(current());
       });
@@ -1498,12 +1705,14 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
         const hit = (event.target as Element | null)?.closest<SVGElement>('[data-bidx]');
         if (!hit) return;
         const idx = Number(hit.dataset.bidx);
+        setHoveredBar(hit, null);
         const readout = document.getElementById('act-bar-readout');
         if (readout) readout.textContent = formatBarReadout(current(), idx);
       });
       chartSvg.addEventListener('focusout', (event) => {
         const next = (event as FocusEvent).relatedTarget as Node | null;
         if (next && chartSvg.contains(next)) return;
+        clearChartHover();
         const readout = document.getElementById('act-bar-readout');
         if (readout) readout.textContent = formatBarReadout(current());
       });
@@ -1535,8 +1744,76 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
       });
     }
 
+    const seriesDesk = root.querySelector<HTMLElement>('.act-series-desk');
+    if (seriesDesk && chartSvg) {
+      const clearSeriesHighlight = () => {
+        chartSvg.querySelectorAll('.act-bar.is-series-dimmed').forEach((el) => el.classList.remove('is-series-dimmed'));
+      };
+      seriesDesk.addEventListener('mouseover', (event) => {
+        const btn = (event.target as Element | null)?.closest<HTMLButtonElement>('[data-series]');
+        if (!btn || !btn.dataset.series) return;
+        const key = btn.dataset.series as SeriesKey;
+        if (state.hiddenSeries.has(key)) {
+          clearSeriesHighlight();
+          return;
+        }
+        chartSvg.querySelectorAll<SVGElement>('.act-bar').forEach((el) => {
+          el.classList.toggle('is-series-dimmed', el.dataset.seriesKey !== key);
+        });
+      });
+      seriesDesk.addEventListener('mouseout', (event) => {
+        const next = (event as MouseEvent).relatedTarget as Node | null;
+        if (next && seriesDesk.contains(next) && (next as Element).closest?.('[data-series]')) return;
+        clearSeriesHighlight();
+      });
+      seriesDesk.addEventListener('mouseleave', clearSeriesHighlight);
+    }
+
     const flowSvg = document.getElementById('act-flow-svg');
     if (flowSvg) {
+      const clearFlowPreview = () => {
+        flowSvg.querySelectorAll('.act-flow-link').forEach((el) => {
+          el.classList.remove('is-preview-active', 'is-preview-dimmed');
+        });
+        const msgEl = document.getElementById('act-flow-msg');
+        if (msgEl && state.flowFocus === null) {
+          msgEl.textContent = `All ${state.win} traffic. Select a node or path to trace.`;
+        }
+      };
+
+      flowSvg.addEventListener('mouseover', (event) => {
+        if (state.flowFocus !== null) return;
+        const target = event.target as Element | null;
+        const node = target?.closest<SVGElement>('[data-fnode]');
+        const msgEl = document.getElementById('act-flow-msg');
+        if (node && node.dataset.fnode) {
+          const id = node.dataset.fnode;
+          flowSvg.querySelectorAll<SVGElement>('.act-flow-link').forEach((el) => {
+            const connected = el.dataset.from === id || el.dataset.to === id;
+            el.classList.toggle('is-preview-active', connected);
+            el.classList.toggle('is-preview-dimmed', !connected);
+          });
+          if (msgEl) msgEl.textContent = `${id}: ${node.dataset.vol ?? '0'} requests`;
+          return;
+        }
+        const link = target?.closest<SVGElement>('[data-flink]');
+        if (link && link.dataset.flink) {
+          const id = link.dataset.flink;
+          flowSvg.querySelectorAll<SVGElement>('.act-flow-link').forEach((el) => {
+            const hit = el.dataset.flink === id;
+            el.classList.toggle('is-preview-active', hit);
+            el.classList.toggle('is-preview-dimmed', !hit);
+          });
+          if (msgEl) msgEl.textContent = `${link.dataset.from ?? ''} to ${link.dataset.to ?? ''}: ${link.dataset.val ?? '0'} requests`;
+          return;
+        }
+        clearFlowPreview();
+      });
+
+      flowSvg.addEventListener('mouseleave', () => {
+        if (state.flowFocus === null) clearFlowPreview();
+      });
+
       flowSvg.addEventListener('keydown', (event) => {
         const node = (event.target as Element | null)?.closest<SVGElement>('[data-fnode]');
         if (!node || !node.dataset.fnode) return;
@@ -1576,10 +1853,6 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
     }
 
     .act-toggle-btn {
-      font-family: var(--font-mono-plex);
-      font-size: 15px;
-      padding: 7px 14px;
-      min-height: 40px;
       white-space: nowrap;
     }
 
@@ -1621,21 +1894,23 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
     }
 
     .act-chip-btn {
-      border: 1px solid var(--rule);
-      border-radius: var(--radius);
-      background: var(--surface);
-      color: var(--ink-2);
-      padding: 5px 11px;
-      min-height: 36px;
-      font-family: var(--font-mono-plex);
-      font-size: 15px;
-      cursor: pointer;
       display: inline-flex;
       align-items: center;
       gap: 7px;
     }
 
-    .act-chip-btn[aria-pressed='false'] {
+    .btn--choice.act-chip-btn[aria-pressed='true'] {
+      background: var(--surface);
+      color: var(--ink-2);
+    }
+
+    @media (hover: hover) {
+      .btn--choice.act-chip-btn:hover:not(:disabled) {
+        background: var(--bg);
+      }
+    }
+
+    .btn--choice.act-chip-btn[aria-pressed='false'] {
       background: var(--bg);
       border-style: dashed;
       border-color: var(--ink-6);
@@ -1643,20 +1918,15 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
       text-decoration: line-through;
     }
 
-    .act-chip-btn[aria-pressed='false'] .act-swatch {
+    .btn--choice.act-chip-btn[aria-pressed='false'] .act-swatch {
       background: transparent;
       border: 1px solid var(--ink-6);
     }
 
-    .act-chip-btn[hidden] {
-      display: none;
-    }
-
-    .act-chip--disc[aria-pressed='true'] { border-color: var(--ds-chart-1); }
-    .act-chip--md[aria-pressed='true'] { border-color: var(--ds-chart-2); }
-    .act-chip--rpc[aria-pressed='true'] { border-color: var(--ds-chart-3); }
-    .act-chip--html[aria-pressed='true'] { border-color: var(--ds-chart-4); }
-    .act-chip--fail[aria-pressed='true'] { border-color: var(--ds-chart-fail); }
+    .btn--choice.act-chip-btn.act-chip--disc[aria-pressed='true'] { border-color: var(--ds-chart-1); }
+    .btn--choice.act-chip-btn.act-chip--md[aria-pressed='true'] { border-color: var(--ds-chart-2); }
+    .btn--choice.act-chip-btn.act-chip--rpc[aria-pressed='true'] { border-color: var(--ds-chart-3); }
+    .btn--choice.act-chip-btn.act-chip--html[aria-pressed='true'] { border-color: var(--ds-chart-4); }
 
     .act-swatch {
       width: 10px;
@@ -1669,7 +1939,6 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
     .act-swatch--md { background: var(--ds-chart-2); }
     .act-swatch--rpc { background: var(--ds-chart-3); }
     .act-swatch--html { background: var(--ds-chart-4); }
-    .act-swatch--fail { background: var(--ds-chart-fail); }
     .act-swatch--pass { background: var(--status-pass); }
     .act-swatch--claimed { background: var(--ink-6); }
     .act-swatch--unk { background: var(--track); border: 1px solid var(--rule); }
@@ -1726,12 +1995,75 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
       stroke: var(--rule-2);
     }
 
+    .act-bar-guide {
+      fill: transparent;
+      pointer-events: none;
+    }
+
+    .act-bar-guide.is-hovered {
+      fill: var(--bg);
+    }
+
     .act-bar--disc { fill: var(--ds-chart-1); }
     .act-bar--md { fill: var(--ds-chart-2); }
     .act-bar--rpc { fill: var(--ds-chart-3); }
     .act-bar--html { fill: var(--ds-chart-4); }
-    .act-bar--fail { fill: var(--ds-chart-fail); }
     .act-bar.is-dimmed { opacity: .4; }
+    .act-bar.is-series-dimmed { opacity: .22; }
+    .act-bar.is-seg-hovered {
+      stroke: var(--ink);
+      stroke-width: 1.5;
+    }
+
+    .act-chart-tip {
+      display: none;
+      pointer-events: none;
+    }
+
+    .act-chart-tip.is-open {
+      display: inline;
+    }
+
+    .act-tip-bg {
+      fill: var(--surface);
+      stroke: var(--control-border);
+      stroke-width: 1;
+    }
+
+    .act-tip-rule {
+      stroke: var(--rule-2);
+      stroke-width: 1;
+    }
+
+    .act-tip-head {
+      font-family: var(--font-mono-plex);
+      font-size: 15px;
+      font-weight: 600;
+      fill: var(--ink);
+    }
+
+    .act-tip-total {
+      fill: var(--ink-2);
+    }
+
+    .act-tip-sub {
+      font-family: var(--font-mono-plex);
+      font-size: 15px;
+      fill: var(--ink-6);
+    }
+
+    .act-tip-lbl,
+    .act-tip-val {
+      font-family: var(--font-mono-plex);
+      font-size: 15px;
+      fill: var(--ink-5);
+    }
+
+    .act-tip-lbl.is-active-seg,
+    .act-tip-val.is-active-seg {
+      fill: var(--ink);
+      font-weight: 700;
+    }
     .act-bar-hit {
       fill: transparent;
       cursor: pointer;
@@ -1771,20 +2103,43 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
       color: var(--ink-5);
     }
 
+    .act-series-key {
+      margin: 14px 0 0;
+      padding-top: 12px;
+      border-top: 1px solid var(--rule-2);
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 10px 16px;
+      font-size: 15px;
+    }
+
+    .act-series-key dt {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      font-family: var(--font-mono-plex);
+      font-weight: 600;
+      color: var(--ink);
+    }
+
+    .act-series-key dd {
+      margin: 3px 0 0;
+      color: var(--ink-6);
+      line-height: 1.4;
+      overflow-wrap: anywhere;
+    }
+
+    .act-series-key code {
+      font-family: var(--font-mono-plex);
+      font-size: 15px;
+    }
+
     .act-table-disc {
       margin-top: 12px;
     }
 
     .act-mono {
       font-family: var(--font-mono-plex);
-    }
-
-    .act-panel .data-table .c-num,
-    .act-chart-table .c-num,
-    .act-flow-table .c-num {
-      text-align: right;
-      white-space: nowrap;
-      font-variant-numeric: tabular-nums;
     }
 
     .act-panel .data-table.act-compact-table th {
@@ -1865,6 +2220,10 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
     }
 
     .act-surf-btn {
+      display: inline-flex;
+      align-items: baseline;
+      gap: 6px;
+      max-width: 100%;
       border: 0;
       padding: 0;
       background: transparent;
@@ -1873,12 +2232,25 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
       font-size: 16px;
       text-align: left;
       cursor: pointer;
-      overflow-wrap: break-word;
+    }
+
+    .act-surf-name {
+      min-width: 0;
+      overflow-wrap: anywhere;
+    }
+
+    .act-surf-chevron {
+      flex: none;
+      color: var(--ink-6);
     }
 
     @media (hover: hover) {
-      .act-surf-btn:hover {
+      .act-surface-table tbody tr[data-surf-row]:hover .act-surf-btn,
+      .act-surface-table tbody tr[data-surf-row]:hover .act-surf-chevron {
         color: var(--agents);
+      }
+
+      .act-surface-table tbody tr[data-surf-row]:hover .act-surf-btn {
         text-decoration: underline;
         text-underline-offset: 3px;
       }
@@ -1983,8 +2355,21 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
       cursor: pointer;
     }
 
-    .act-flow-link.is-active { stroke-opacity: .72; }
+    .act-flow-link.is-active,
+    .act-flow-link.is-preview-active { stroke-opacity: .72; }
+    .act-flow-link.is-preview-dimmed { stroke-opacity: .12; }
     .act-flow-link.is-dimmed { stroke-opacity: .06; }
+
+    @media (hover: hover) {
+      .act-flow-link:hover {
+        stroke-opacity: .72;
+      }
+
+      .act-flow-node:hover .act-flow-node-bg {
+        stroke: var(--agents);
+        stroke-width: 1.5;
+      }
+    }
 
     .act-stroke--c1 { stroke: var(--ds-chart-1); }
     .act-stroke--c2 { stroke: var(--ds-chart-2); }
@@ -2066,9 +2451,42 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
       font-size: 15px;
     }
 
-    .act-fail-count {
-      color: var(--ds-chart-fail);
-      font-weight: 700;
+    .act-unnamed-note {
+      margin: 12px 0 0;
+      padding-top: 10px;
+      border-top: 1px solid var(--rule-2);
+      font-family: var(--font-mono-plex);
+      font-size: 15px;
+      color: var(--ink-6);
+    }
+
+    .act-fail-why {
+      margin-top: 14px;
+      padding-top: 12px;
+      border-top: 1px solid var(--rule-2);
+    }
+
+    .act-fail-explain {
+      font-size: 15px;
+      line-height: 1.5;
+      color: var(--ink-2);
+    }
+
+    .act-fail-explain p {
+      margin: 0 0 8px;
+    }
+
+    .act-fail-explain ul {
+      margin: 0;
+      padding-left: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .act-fail-explain code {
+      font-family: var(--font-mono-plex);
+      font-size: 15px;
     }
 
     .act-wrap-path {
@@ -2206,6 +2624,12 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
       padding-left: 11px;
     }
 
+    @media (hover: hover) {
+      .act-bucket-btn:hover:not([aria-pressed='true']) {
+        background: var(--bg);
+      }
+    }
+
     .act-bucket-top {
       display: flex;
       justify-content: space-between;
@@ -2285,6 +2709,12 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
       }
     }
 
+    @media (max-width: 900px) {
+      .act-series-key {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+
     @media (max-width: 720px) {
       .act-controls {
         margin-top: 16px;
@@ -2292,13 +2722,17 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
         flex-wrap: wrap;
       }
 
-      .act-toggle-btn {
-        padding: 6px 11px;
-        min-height: 44px;
-      }
-
       .act-band {
         padding-top: 38px;
+      }
+
+      .act-chart-tip,
+      .act-chart-tip.is-open {
+        display: none;
+      }
+
+      .act-series-key {
+        grid-template-columns: minmax(0, 1fr);
       }
 
       .act-sec-meta {
