@@ -53,23 +53,23 @@ function attrsOf<T extends Record<string, unknown>>(
       font-family: var(--font-body);
       font-size: 18px;
       line-height: 1.5;
-      color: var(--ink);
+      color: var(--ds-text-primary);
       background: var(--surface);
       border: 1px solid var(--control-border);
       border-radius: var(--radius);
     }
 
     .text-field::placeholder {
-      color: var(--ink-6);
+      color: var(--ds-text-muted);
     }
 
     .text-field:disabled {
-      color: var(--ink-6);
+      color: var(--ds-text-muted);
       border-style: dashed;
     }
 
     .text-field[aria-invalid='true'] {
-      border: 2px solid var(--ink);
+      border: 2px solid var(--ds-text-primary);
     }
 
     .text-field--multiline {

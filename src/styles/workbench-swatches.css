@@ -42,17 +42,9 @@
     --ds-surface-page: var(--bg);
     --ds-surface-card: var(--surface);
     --ds-surface-footer: var(--footer-bg);
-    --ds-surface-inverse: var(--ink);
-    --ds-text-primary: var(--ink);
-    --ds-text-prose: var(--ink-2);
-    --ds-text-secondary: var(--ink-4);
-    --ds-text-summary: var(--ink-5);
-    --ds-text-muted: var(--ink-6);
     --ds-text-on-fill: var(--paper);
     --ds-border-subtle: var(--rule);
     --ds-border-faint: var(--rule-2);
-    --ds-border-control: var(--ink-6);
-    --ds-focus-ring: var(--ink);
     --ds-radius-card: var(--radius);
     --ds-radius-code: var(--radius-sm);
     --ds-font-heading: var(--font-display);
@@ -64,17 +56,9 @@
     --ds-surface-page: var(--retro-parchment);
     --ds-surface-card: var(--retro-frame-bg);
     --ds-surface-footer: var(--retro-forest);
-    --ds-surface-inverse: var(--retro-forest);
-    --ds-text-primary: var(--retro-ink);
-    --ds-text-prose: var(--retro-ink);
-    --ds-text-secondary: var(--retro-ink);
-    --ds-text-summary: var(--retro-ink-muted);
-    --ds-text-muted: var(--retro-ink-muted);
     --ds-text-on-fill: var(--retro-frame-bg);
     --ds-border-subtle: var(--retro-frame-border);
     --ds-border-faint: var(--retro-frame-border);
-    --ds-border-control: var(--retro-frame-border);
-    --ds-focus-ring: var(--retro-link);
     --ds-radius-card: 0px;
     --ds-radius-code: 0px;
     --ds-font-heading: var(--retro-font-display);
@@ -88,11 +72,8 @@
 .ds-swatch--footer-bg { background: var(--footer-bg); }
 .ds-swatch--paper { background: var(--paper); }
 .ds-swatch--ink { background: var(--ink); }
-.ds-swatch--ink-2 { background: var(--ink-2); }
-.ds-swatch--ink-3 { background: var(--ink-3); }
-.ds-swatch--ink-4 { background: var(--ink-4); }
-.ds-swatch--ink-5 { background: var(--ink-5); }
-.ds-swatch--ink-6 { background: var(--ink-6); }
+.ds-swatch--ink-secondary { background: var(--ink-secondary); }
+.ds-swatch--ink-muted { background: var(--ink-muted); }
 .ds-swatch--rule { background: var(--rule); }
 .ds-swatch--rule-2 { background: var(--rule-2); }
 .ds-swatch--track { background: var(--track); }
@@ -122,9 +103,7 @@
 .ds-swatch--ds-surface-footer { background: var(--ds-surface-footer); }
 .ds-swatch--ds-surface-inverse { background: var(--ds-surface-inverse); }
 .ds-swatch--ds-text-primary { background: var(--ds-text-primary); }
-.ds-swatch--ds-text-prose { background: var(--ds-text-prose); }
 .ds-swatch--ds-text-secondary { background: var(--ds-text-secondary); }
-.ds-swatch--ds-text-summary { background: var(--ds-text-summary); }
 .ds-swatch--ds-text-muted { background: var(--ds-text-muted); }
 .ds-swatch--ds-text-on-fill { background: var(--ds-text-on-fill); }
 .ds-swatch--ds-border-subtle { background: var(--ds-border-subtle); }
@@ -172,11 +151,8 @@ html[data-appearance='retro'] .ds-swatch--surface { background: #ffffff; }
 html[data-appearance='retro'] .ds-swatch--footer-bg { background: #eff0f3; }
 html[data-appearance='retro'] .ds-swatch--paper { background: #fbfcfd; }
 html[data-appearance='retro'] .ds-swatch--ink { background: #16181e; }
-html[data-appearance='retro'] .ds-swatch--ink-2 { background: #1c1f25; }
-html[data-appearance='retro'] .ds-swatch--ink-3 { background: #26292f; }
-html[data-appearance='retro'] .ds-swatch--ink-4 { background: #3a3d44; }
-html[data-appearance='retro'] .ds-swatch--ink-5 { background: #3f4249; }
-html[data-appearance='retro'] .ds-swatch--ink-6 { background: #474a51; }
+html[data-appearance='retro'] .ds-swatch--ink-secondary { background: #3a3d44; }
+html[data-appearance='retro'] .ds-swatch--ink-muted { background: #474a51; }
 html[data-appearance='retro'] .ds-swatch--rule { background: #dcdee2; }
 html[data-appearance='retro'] .ds-swatch--rule-2 { background: #e2e4e9; }
 html[data-appearance='retro'] .ds-swatch--track { background: #e6e8ec; }
@@ -206,9 +182,7 @@ html[data-appearance='retro'] .ds-swatch--ds-surface-card { background: #ffffff;
 html[data-appearance='retro'] .ds-swatch--ds-surface-footer { background: #eff0f3; }
 html[data-appearance='retro'] .ds-swatch--ds-surface-inverse { background: #16181e; }
 html[data-appearance='retro'] .ds-swatch--ds-text-primary { background: #16181e; }
-html[data-appearance='retro'] .ds-swatch--ds-text-prose { background: #1c1f25; }
 html[data-appearance='retro'] .ds-swatch--ds-text-secondary { background: #3a3d44; }
-html[data-appearance='retro'] .ds-swatch--ds-text-summary { background: #3f4249; }
 html[data-appearance='retro'] .ds-swatch--ds-text-muted { background: #474a51; }
 html[data-appearance='retro'] .ds-swatch--ds-text-on-fill { background: #fbfcfd; }
 html[data-appearance='retro'] .ds-swatch--ds-border-subtle { background: #dcdee2; }
