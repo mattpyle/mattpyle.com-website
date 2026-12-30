@@ -5,10 +5,12 @@ seoTitle: "Audit any website for AI agent-readiness"
 seoDescription: "Paste a website address at /audit and see how ready the site is for AI agents. Agents can run the same audit over MCP, with no account."
 date: 2026-09-06
 publishedAt: 2026-12-29T23:18:00-07:00
-updated: 2026-12-29
+updated: 2026-12-30
 type: launch
 significance: major
 tags: ["agents", "measurement", "webmcp"]
+hero: ../../assets/audit-changelog-hero.webp
+heroAlt: "A handsome old shopfront with a blank sign, seen from an angle that shows it is only stage scenery held up by wooden props. A fox has walked round the side and is looking at what is behind it."
 draft: false
 ---
 

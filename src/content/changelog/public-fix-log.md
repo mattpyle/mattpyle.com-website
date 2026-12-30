@@ -5,7 +5,7 @@ seoTitle: "A public log of what agents fixed on this site"
 seoDescription: "The fix log shows the problems agents found on this site and the fixes they made, each with a before and an after. Steward writes the entries."
 date: 2026-11-11
 publishedAt: 2026-12-29T23:18:00-07:00
-updated: 2026-12-29
+updated: 2026-12-30
 type: launch
 significance: major
 tags: ["agents", "measurement"]
