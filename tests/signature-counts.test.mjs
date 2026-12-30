@@ -43,17 +43,20 @@ function documents(byUrl) {
   };
 }
 
+/** @param {string[]} command */
+const isRead = ([name]) => name === 'HKEYS' || name === 'SMEMBERS';
+
 function fakeStore({ hashKeys = {}, failReads = false } = {}) {
   const pipelines = [];
   const fetchImpl = async (_url, init) => {
     const commands = JSON.parse(init.body);
     pipelines.push(commands);
-    const reads = commands.every(([name]) => name === 'HKEYS');
+    const reads = commands.every(isRead);
     if (reads && failReads) return new Response('down', { status: 503 });
-    const results = commands.map(([name, key]) => ({ result: name === 'HKEYS' ? (hashKeys[key] ?? []) : 1 }));
+    const results = commands.map(([name, key]) => ({ result: isRead([name]) ? (hashKeys[key] ?? []) : 1 }));
     return new Response(JSON.stringify(results), { status: 200 });
   };
-  const writes = () => pipelines.filter((commands) => !commands.every(([name]) => name === 'HKEYS')).flat();
+  const writes = () => pipelines.filter((commands) => !commands.every(isRead)).flat();
   return { fetchImpl, pipelines, writes };
 }
 
@@ -138,7 +141,7 @@ test('a request with no Signature-Agent header writes no unverified count and co
   const request = new Request(PAGE, { headers: { 'User-Agent': 'curl/8.7.1', Signature: 'sig1=:AA==:' } });
   const { identity } = await record({ request, fetchDocuments: documents({}), store });
   assert.equal(identity.unverified, null);
-  assert.equal(store.pipelines.length, 1);
+  assert.ok(store.pipelines.flat().every(([name]) => name !== 'HKEYS'));
   assert.ok(store.writes().every(([, key]) => key !== unverifiedKeyFor(TODAY)));
 });
 
@@ -148,13 +151,13 @@ test('a failed signature leaves the classification and the hit write as they wer
   const failed = fakeStore();
   const { identity } = await record({ request: failing('sig1="https://signer.example"'), fetchDocuments: documents({}), store: failed });
 
-  assert.equal(identity.verification, 'claimed');
+  assert.equal(identity.verification, 'self-reported');
   assert.equal(identity.family, 'curl');
   const hitWrites = failed.writes().filter(([, key]) => key !== unverifiedKeyFor(TODAY));
   assert.deepEqual(hitWrites, plain.writes());
 });
 
-test('ChatGPT agent with a Chrome user agent and a failing signature is counted under chatgpt.com, and no page hit is written', async () => {
+test('a page visit with a Chrome user agent and a failing signature is counted as a failure, and no page hit is written', async () => {
   const store = fakeStore();
   const { identity, result } = await record({
     request: failing('sig="https://chatgpt.com"', CHROME),
@@ -166,9 +169,8 @@ test('ChatGPT agent with a Chrome user agent and a failing signature is counted 
 
   assert.equal(identity.family, 'browser');
   assert.equal(result.reason, 'not-a-bot');
-  assert.equal(store.pipelines.length, 1, 'a known signer host is named without a read');
   assert.deepEqual(store.writes(), [
-    ['HINCRBY', unverifiedKeyFor(TODAY), `${HOUR}|chatgpt.com|member`, '1'],
+    ['HINCRBY', unverifiedKeyFor(TODAY), `${HOUR}|${OTHER_SIGNER_HOST}|member`, '1'],
     ['SADD', DAYS_KEY, TODAY],
   ]);
 });
@@ -204,7 +206,7 @@ test('bound 2: a host that is not a usable https name, or longer than the limit,
     await record({ request: failing(agent), fetchDocuments: documents({}), store });
     const [, , field] = store.writes().find(([, key]) => key === unverifiedKeyFor(TODAY));
     assert.equal(parseUnverifiedField(field).host, NO_HOST, agent);
-    assert.equal(store.pipelines.length, 1, agent);
+    assert.ok(store.pipelines.flat().every(([name]) => name !== 'HKEYS'), agent);
   }
 });
 
@@ -216,7 +218,7 @@ test('bound 3: a host that never verified is written as other-host with its form
   assert.deepEqual(fields, [`${HOUR}|${OTHER_SIGNER_HOST}|member-directory`, `${HOUR}|${OTHER_SIGNER_HOST}|string`]);
 });
 
-test('bound 4: a host that verified in the last 7 days, or a signer the site names, is named; one that verified 8 days ago is not', async () => {
+test('bound 4: a host that verified in the last 7 days, or one of this site\'s own, is named; one that verified 8 days ago is not', async () => {
   const store = fakeStore({
     hashKeys: {
       [signersKeyFor(TODAY)]: ['03|crawler.example'],
@@ -224,7 +226,7 @@ test('bound 4: a host that verified in the last 7 days, or a signer the site nam
       [signersKeyFor(EIGHT_DAYS_AGO)]: ['10|stale.example'],
     },
   });
-  for (const host of ['crawler.example', 'assistbot.example', 'stale.example', 'agent.bot.goog']) {
+  for (const host of ['crawler.example', 'assistbot.example', 'stale.example', 'www.mattpyle.com']) {
     await record({ request: failing(`sig1="https://${host}";type=directory`), fetchDocuments: documents({}), store });
   }
   const fields = store.writes().filter(([, key]) => key === unverifiedKeyFor(TODAY)).map(([, , field]) => field);
@@ -232,7 +234,7 @@ test('bound 4: a host that verified in the last 7 days, or a signer the site nam
     `${HOUR}|crawler.example|member-directory`,
     `${HOUR}|assistbot.example|member-directory`,
     `${HOUR}|${OTHER_SIGNER_HOST}|member-directory`,
-    `${HOUR}|agent.bot.goog|member-directory`,
+    `${HOUR}|www.mattpyle.com|member-directory`,
   ]);
   const reads = store.pipelines.filter((commands) => commands.every(([name]) => name === 'HKEYS'));
   assert.deepEqual(
@@ -242,7 +244,7 @@ test('bound 4: a host that verified in the last 7 days, or a signer the site nam
       signersKeyFor(day),
     ])
   );
-  assert.equal(reads.length, 3, 'the named signer costs no read');
+  assert.equal(reads.length, 3, 'this site\'s own host costs no read');
 });
 
 test('bound 5: when the cap read fails, the failure is still counted, as other-host', async () => {

@@ -15,7 +15,7 @@ export const STORE_ENV = Object.freeze({
 
 /** @param {string[][]} commands */
 export function answerEveryCommand(commands) {
-  return Response.json(commands.map(([name]) => ({ result: name === 'HKEYS' ? [] : 1 })));
+  return Response.json(commands.map(([name]) => ({ result: name === 'HKEYS' || name === 'SMEMBERS' ? [] : 1 })));
 }
 
 /** @param {unknown} value */

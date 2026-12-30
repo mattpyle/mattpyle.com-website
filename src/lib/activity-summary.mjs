@@ -4,12 +4,17 @@ import {
   epochHour,
   hourStart,
   summarizeA2a,
+  summarizeClients,
   summarizeMcp,
   summarizeSigners,
   summarizeTraffic,
   summarizeUnverified,
+  takeCount,
 } from './agent-traffic.mjs';
 import {
+  ABSENT_FAMILY,
+  BROWSER_FAMILY,
+  FALLBACK_FAMILY,
   MAX_MCP_CLIENTS_PER_DAY,
   MAX_MCP_VERSIONS_PER_DAY,
   OTHER_MCP_CLIENT,
@@ -17,6 +22,7 @@ import {
   NO_HOST,
   OTHER_SIGNER_HOST,
   SELF_AUDIT_FAMILIES,
+  UNNAMED_BOT_FAMILY,
   UNNAMED_MCP_CLIENT,
   UNSTATED_MCP_VERSION,
   isSelfAuditFamily,
@@ -40,26 +46,70 @@ export function excludeSelfAuditCensus(rows) {
   return rows.filter((row) => !row.self);
 }
 
+/**
+ * @typedef {{ hour: number | null, family: string, verification?: string, count: number, unnamedFamily?: string }} ClientRow
+ */
+
+/**
+ * @template {ClientRow} T
+ * @param {T[]} rows
+ * @param {Array<{ hour: number | null, host: string, count: number }>} signers
+ * @returns {T[]}
+ */
+export function nameSigners(rows, signers) {
+  /** @type {Map<number | null, Array<{ host: string, count: number }>>} */
+  const hostsByHour = new Map();
+  /** @type {Map<string, number>} */
+  const storedByName = new Map();
+  for (const { hour, family, verification, count } of rows) {
+    if (verification === 'signed') storedByName.set(`${hour}|${family}`, (storedByName.get(`${hour}|${family}`) ?? 0) + count);
+  }
+  for (const { hour, host, count } of signers) {
+    const unmatched = count - (storedByName.get(`${hour}|${host}`) ?? 0);
+    if (unmatched > 0) hostsByHour.set(hour, [...(hostsByHour.get(hour) ?? []), { host, count: unmatched }]);
+  }
+
+  const result = [];
+  /** @type {Map<number | null, T[]>} */
+  const unnamed = new Map();
+  for (const row of rows) {
+    const signedWithoutHost = row.verification === 'signed' && !row.family.includes('.') && !isSelfAuditFamily(row.family);
+    if (signedWithoutHost && hostsByHour.has(row.hour)) unnamed.set(row.hour, [...(unnamed.get(row.hour) ?? []), row]);
+    else result.push(row);
+  }
+  for (const [hour, pool] of unnamed) {
+    const hosts = hostsByHour.get(hour) ?? [];
+    const signed = pool.reduce((sum, row) => sum + row.count, 0);
+    const verified = hosts.reduce((sum, { count }) => sum + count, 0);
+    let left = pool;
+    if (verified <= signed) {
+      for (const { host, count } of hosts) {
+        if (host === OTHER_SIGNER_HOST) continue;
+        const split = takeCount(left, count);
+        left = split.left;
+        result.push(...split.taken.map((row) => ({ ...row, family: host, unnamedFamily: row.family })));
+      }
+    }
+    result.push(...left);
+  }
+  return result;
+}
+
 export const CHART_HOURS = 24;
 
 export const BAR_CEILING_PERCENT = 82;
 
 const BAR_FLOOR_PERCENT = 4;
 
-const TOOL_FAMILIES = new Set(['curl', 'wget', 'python', 'node', 'go']);
-const BROWSER_FAMILIES = new Set(['browser']);
-
-const UNKNOWN_FAMILIES = new Set(['other', 'none', 'other-bot']);
+const UNKNOWN_FAMILIES = new Set([FALLBACK_FAMILY, ABSENT_FAMILY, UNNAMED_BOT_FAMILY]);
 
 /**
  * @param {string} family
- * @returns {'agent' | 'browser' | 'tool' | 'unknown'}
+ * @returns {'named' | 'browser' | 'unknown'}
  */
 export function clientKind(family) {
-  if (BROWSER_FAMILIES.has(family)) return 'browser';
-  if (TOOL_FAMILIES.has(family)) return 'tool';
-  if (UNKNOWN_FAMILIES.has(family)) return 'unknown';
-  return 'agent';
+  if (family === BROWSER_FAMILY) return 'browser';
+  return UNKNOWN_FAMILIES.has(family) ? 'unknown' : 'named';
 }
 
 export const FAMILY_NOTES = Object.freeze({
@@ -68,19 +118,21 @@ export const FAMILY_NOTES = Object.freeze({
   'other-bot': 'says it is a bot, unnamed here',
   'steward-audit': 'this site\'s own nightly auditor',
   argus: 'this site\'s own inspector',
+  'audit-consultant': 'this site\'s own audit consultant',
 });
 
 /** @param {string} [quote] */
 export function selfAuditAgents(quote = '') {
-  return SELF_AUDIT_FAMILIES.map((family) => `${FAMILY_NOTES[family]} (${quote}${family}${quote})`).join(' and ');
+  const named = SELF_AUDIT_FAMILIES.map((family) => `${FAMILY_NOTES[family]} (${quote}${family}${quote})`);
+  return new Intl.ListFormat('en-GB').format(named);
 }
 
-const SELF_AUDITS_SENTENCE = `External counts exclude ${selfAuditAgents()}; both are included when self-audits are shown.`;
+const SELF_AUDITS_SENTENCE = `External counts exclude ${selfAuditAgents()}; all of them are included when self-audits are shown.`;
 
 export const VERIFICATION_LABELS = Object.freeze({
   signed: 'signed',
   'ip-verified': 'IP-verified',
-  claimed: 'claimed',
+  'self-reported': 'self-reported',
   '': '',
 });
 
@@ -94,7 +146,7 @@ export const SIGNER_HOST_NOTES = Object.freeze({
 });
 
 export const SIGNERS_LEGEND =
-  'Each row is a Web Bot Auth signature that verified against the key directory at this host, from a signer this site does not yet name. The host is the operator\'s domain, recorded alone; a signer this site names appears under its own name in By client. ' +
+  'Each row is a Web Bot Auth signature that verified against the key directory at this host, leaving out this site\'s own agents. The host is the operator\'s domain, recorded alone, and it is also the client\'s name in By client. ' +
   `Last verified is the UTC hour of the newest signature from this host that verified, looking back at least ${SUB_HASH_LOOKBACK_DAYS} days.`;
 
 export const UNVERIFIED_FORMS = Object.freeze({
@@ -223,6 +275,7 @@ export function utcStamp(at) {
  */
 export function buildActivity(rows, now, { signers = [], unverified = [], mcp = [], a2a = [] } = {}) {
   const summary = summarizeTraffic(rows, now);
+  const clients = summarizeClients(nameSigners(rows, signers), epochHour(now));
   const hours = hourlySeries(rows, now);
   const lastHour = lastHourRows(rows, now);
 
@@ -234,8 +287,8 @@ export function buildActivity(rows, now, { signers = [], unverified = [], mcp = 
     lastHour,
     surfaces: summary.surfaces,
     clients: {
-      rows: summary.clients.rows.map((row) => ({ ...row, kind: clientKind(row.family ?? '') })),
-      omitted: summary.clients.omitted,
+      rows: clients.rows.map((row) => ({ ...row, kind: clientKind(row.family ?? '') })),
+      omitted: clients.omitted,
     },
     verification: summary.verification,
     signers: summarizeSigners(signers, now),

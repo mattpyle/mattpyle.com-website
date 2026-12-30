@@ -80,7 +80,7 @@ test("neither agent's key verifies as the other", async () => {
     ["Argus's key under the bare origin", argus.privateJwk, SITE_ORIGIN, ARGUS_USER_AGENT, 'argus'],
   ]) {
     const identity = await identify(signedRequest({ privateJwk, agent: `"${directory}"`, ua }));
-    assert.equal(identity.verification, 'claimed', name);
+    assert.equal(identity.verification, 'self-reported', name);
     assert.equal(identity.family, family, name);
   }
 });

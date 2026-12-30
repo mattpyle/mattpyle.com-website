@@ -36,6 +36,7 @@ import {
   monthsKeyFor,
   signersKeyFor,
   unverifiedKeyFor,
+  clientNamesKeyFor,
 } from '../src/lib/agent-hits.mjs';
 
 const NOW = new Date('2026-08-06T14:37:00.000Z');
@@ -203,7 +204,7 @@ test('the client table is cut by its 7-day column, not by all-time count', () =>
 test('the client table has a row per client and verification state', () => {
   const summary = summarize([
     bucket(1, 'surface', 'googlebot', '/robots.txt', 4, 'ip-verified'),
-    bucket(2, 'surface', 'googlebot', '/robots.txt', 3, 'claimed'),
+    bucket(2, 'surface', 'googlebot', '/robots.txt', 3, 'self-reported'),
     bucket(3, 'page', 'google-agent', '/about', 2, 'signed'),
     bucket(4, 'surface', 'browser', '/llms.txt', 1),
   ]);
@@ -211,7 +212,7 @@ test('the client table has a row per client and verification state', () => {
     summary.clients.rows.map((row) => [row.family, row.verification, row.total]),
     [
       ['googlebot', 'ip-verified', 4],
-      ['googlebot', 'claimed', 3],
+      ['googlebot', 'self-reported', 3],
       ['google-agent', 'signed', 2],
       ['browser', '', 1],
     ]
@@ -221,7 +222,7 @@ test('the client table has a row per client and verification state', () => {
     [
       ['signed', 2, 2],
       ['ip-verified', 4, 4],
-      ['claimed', 3, 3],
+      ['self-reported', 3, 3],
     ]
   );
 });
@@ -340,6 +341,7 @@ test('the fold order removes a day from the set before it adds it to a month', (
     ['DEL', mcpKeyFor('2026-05-04')],
     ['DEL', a2aKeyFor('2026-05-04')],
     ['DEL', unverifiedKeyFor('2026-05-04')],
+    ['DEL', clientNamesKeyFor('2026-05-04')],
   ]);
 });
 
@@ -351,6 +353,7 @@ test('a day with nothing foldable in it is removed without minting a month', () 
     ['DEL', mcpKeyFor('2026-05-04')],
     ['DEL', a2aKeyFor('2026-05-04')],
     ['DEL', unverifiedKeyFor('2026-05-04')],
+    ['DEL', clientNamesKeyFor('2026-05-04')],
   ]);
 });
 
@@ -722,6 +725,7 @@ test('a render with an eligible day takes the lock in the read pipeline and then
     ['DEL', mcpKeyFor(old)],
     ['DEL', a2aKeyFor(old)],
     ['DEL', unverifiedKeyFor(old)],
+    ['DEL', clientNamesKeyFor(old)],
   ]);
 
   assert.equal(result.ok, true);

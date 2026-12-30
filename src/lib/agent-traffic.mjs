@@ -10,6 +10,7 @@ import {
   ROLLUP_LOCK_KEY,
   VERIFICATION_STATES,
   a2aKeyFor,
+  clientNamesKeyFor,
   dayKeyFor,
   daysKeyFor,
   isCounterMonth,
@@ -95,7 +96,31 @@ export function flattenMonthHashes(monthHashes) {
 }
 
 /**
- * @param {{ dayHashes?: Array<{ day: string, fields: Record<string, string> }>, monthHashes?: Array<{ month: string, fields: Record<string, string> }> }} read
+ * @typedef {{ hour: number | null, event: string, family: string, path: string, verification: string, count: number, unnamedFamily?: string }} TrafficRow
+ */
+
+/**
+ * @template {{ count: number }} T
+ * @param {T[]} rows
+ * @param {number} amount
+ * @returns {{ taken: T[], left: T[] }}
+ */
+export function takeCount(rows, amount) {
+  const taken = [];
+  const left = [];
+  let wanted = amount;
+  for (const row of rows) {
+    const count = Math.min(row.count, wanted);
+    wanted -= count;
+    if (count > 0) taken.push({ ...row, count });
+    if (row.count > count) left.push({ ...row, count: row.count - count });
+  }
+  return { taken, left };
+}
+
+/**
+ * @param {{ dayHashes?: Array<{ day: string, version?: string, fields: Record<string, string> }>, monthHashes?: Array<{ month: string, version?: string, fields: Record<string, string> }> }} read
+ * @returns {TrafficRow[]}
  */
 export function flattenTraffic({ dayHashes = [], monthHashes = [] } = {}) {
   return [...flattenDayHashes(dayHashes), ...flattenMonthHashes(monthHashes)];
@@ -268,6 +293,35 @@ function verificationTotals(rows, nowHour) {
 }
 
 /**
+ * @param {Array<{ hour: number | null, family: string, verification?: string, count: number, unnamedFamily?: string }>} rows
+ * @param {number} nowHour
+ * @returns {{ rows: Array<TallyRow & { recorded: number | null }>, omitted: number }}
+ */
+export function summarizeClients(rows, nowHour) {
+  const keyOf = (/** @type {string} */ family, /** @type {string} */ verification) => `${family}|${verification}`;
+  /** @type {Map<string, number>} */
+  const recorded = new Map();
+  for (const { family, unnamedFamily = family, verification = '', count } of rows) {
+    const key = keyOf(unnamedFamily, verification);
+    recorded.set(key, (recorded.get(key) ?? 0) + count);
+  }
+  const namedLater = new Set(rows.filter((row) => row.unnamedFamily).map((row) => keyOf(row.family, row.verification ?? '')));
+  const { rows: clients, omitted } = tally(
+    rows,
+    ({ family, verification = '' }) => ({ family, verification }),
+    nowHour,
+    (a, b) => b.week - a.week || b.month - a.month
+  );
+  return {
+    rows: clients.map((row) => {
+      const key = keyOf(row.family ?? '', row.verification ?? '');
+      return { ...row, recorded: namedLater.has(key) ? null : (recorded.get(key) ?? null) };
+    }),
+    omitted,
+  };
+}
+
+/**
  * @param {Array<{ hour: number | null, event: string, family: string, path: string, count: number }>} rows
  * @param {Date} now
  */
@@ -285,12 +339,7 @@ export function summarizeTraffic(rows, now = new Date()) {
     markdownTotals: windowTotals(markdownRows, nowHour),
     botPageTotals: windowTotals(pageRows, nowHour),
     surfaces: tally(surfaceRows, ({ path }) => ({ path }), nowHour),
-    clients: tally(
-      rows,
-      ({ family, verification = '' }) => ({ family, verification }),
-      nowHour,
-      (a, b) => b.week - a.week || b.month - a.month
-    ),
+    clients: summarizeClients(rows, nowHour),
     verification: verificationTotals(rows, nowHour),
     pages: tally(markdownRows, ({ path }) => ({ path }), nowHour),
     botPages: tally(pageRows, ({ path }) => ({ path }), nowHour),
@@ -456,6 +505,7 @@ export function rollupCommands(dayHashes) {
       commands.push(['DEL', mcpKeyFor(day, version)]);
       commands.push(['DEL', a2aKeyFor(day, version)]);
       commands.push(['DEL', unverifiedKeyFor(day, version)]);
+      commands.push(['DEL', clientNamesKeyFor(day, version)]);
     }
   }
   return commands;
@@ -651,27 +701,33 @@ function fixtureDayHashes(now) {
   const nowHour = epochHour(now);
   /** @type {Array<[number, string, number]>} */
   const seed = [
-    [0, 'surface|curl|/llms.txt|claimed', 4],
-    [1, 'surface|claudebot|/agents.md|claimed', 3],
+    [0, 'surface|curl|/llms.txt|self-reported', 4],
+    [1, 'surface|claudebot|/agents.md|self-reported', 3],
     [2, 'surface|gptbot|/llms.txt|ip-verified', 2],
     [5, 'surface|none|/.well-known/agent-card.json|', 2],
     [9, 'markdown|curl|/about|signed', 1],
-    [30, 'surface|perplexitybot|/robots.txt|claimed', 6],
+    [30, 'surface|perplexitybot|/robots.txt|self-reported', 6],
     [40, 'surface|other|/.well-known/*|', 3],
-    [70, 'markdown|claude-user|/writing/accessibility-and-ai|claimed', 2],
-    [150, 'surface|curl|/.well-known/agent-skills/index.json|claimed', 5],
+    [70, 'markdown|claude-user|/writing/accessibility-and-ai|self-reported', 2],
+    [150, 'surface|curl|/.well-known/agent-skills/index.json|self-reported', 5],
     [400, 'surface|googlebot|/sitemap-index.xml|ip-verified', 8],
     [700, 'surface|browser|/llms-full.txt|', 1],
     [3, 'page|gptbot|/writing/accessibility-and-ai|ip-verified', 5],
     [6, 'page|google-agent|/writing/accessibility-and-ai|signed', 1],
-    [12, 'page|perplexitybot|/about|claimed', 2],
-    [80, 'page|claudebot|/writing/accessibility-and-ai|claimed', 4],
+    [12, 'page|perplexitybot|/about|self-reported', 2],
+    [80, 'page|claudebot|/writing/accessibility-and-ai|self-reported', 4],
     [4, 'surface|steward-audit|/llms.txt|signed', 6],
     [4, 'surface|steward-audit|/mcp|signed', 2],
     [4, 'surface|steward-audit|/a2a|signed', 2],
     [40, 'surface|steward-audit|/robots.txt|signed', 4],
     [0, 'surface|argus|/llms.txt|signed', 3],
-    [12, 'page|argus|/about|claimed', 2],
+    [12, 'page|argus|/about|self-reported', 2],
+    [3, 'surface|audit-consultant|/mcp|self-reported', 2],
+    [2, 'surface|other-bot|/robots.txt|signed', 3],
+    [2, 'surface|examplebot|/robots.txt|self-reported', 4],
+    [2, 'surface|other-bot|/robots.txt|self-reported', 1],
+    [30, 'page|other-bot|/about|signed', 2],
+    [31, 'surface|other-bot|/llms.txt|self-reported', 2],
   ];
 
   /** @type {Map<string, Record<string, string>>} */

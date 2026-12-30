@@ -1,7 +1,6 @@
 import { verify } from 'web-bot-auth';
 import { verifierFromJWK } from 'web-bot-auth/crypto';
-import { NO_VERIFICATION, classifyClient, isPageClient } from './agent-hits.mjs';
-import { clientKind } from './activity-summary.mjs';
+import { NO_VERIFICATION, SELF_REPORTED, UNNAMED_BOT_FAMILY, classifyClient, isPageClient } from './agent-hits.mjs';
 import { BOT_RANGES } from '../data/bot-ranges.mjs';
 import { formatLogLine } from './agent-surfaces.mjs';
 
@@ -10,16 +9,12 @@ export const DIRECTORY_PATH = '/.well-known/http-message-signatures-directory';
 export const ACCEPT_SIGNATURE =
   'sig1=("@authority" "signature-agent";key="sig1");created;expires;keyid;tag="web-bot-auth"';
 
-export const KNOWN_SIGNERS = Object.freeze([
-  { identifier: `https://agent.bot.goog${DIRECTORY_PATH}`, family: 'google-agent' },
-  { identifier: `https://chatgpt.com${DIRECTORY_PATH}`, family: 'chatgpt-agent' },
+export const OWN_SIGNERS = Object.freeze([
   { identifier: `https://www.mattpyle.com${DIRECTORY_PATH}`, family: 'steward-audit' },
   { identifier: 'https://www.mattpyle.com/.well-known/argus/http-message-signatures-directory', family: 'argus' },
 ]);
 
-const SIGNER_FAMILY = new Map(KNOWN_SIGNERS.map(({ identifier, family }) => [identifier, family]));
-
-const SIGNED_FAMILIES = new Set(KNOWN_SIGNERS.map(({ family }) => family));
+const SIGNER_FAMILY = new Map(OWN_SIGNERS.map(({ identifier, family }) => [identifier, family]));
 
 /**
  * @type {Map<string, Array<{ v6: boolean, base: bigint, mask: bigint }>> | null}
@@ -102,16 +97,10 @@ export function inPublishedRange(family, address) {
  * @returns {{ family: string, verification: string }}
  */
 export function classifyVerification({ ua, signer = null, address = null }) {
+  if (signer) return { family: SIGNER_FAMILY.get(signer.identifier) ?? UNNAMED_BOT_FAMILY, verification: 'signed' };
   const uaFamily = classifyClient(ua);
-  if (signer) {
-    const known = SIGNER_FAMILY.get(signer.identifier);
-    if (known) return { family: known, verification: 'signed' };
-    if (!SIGNED_FAMILIES.has(uaFamily) && clientKind(uaFamily) !== 'agent') {
-      return { family: uaFamily, verification: 'signed' };
-    }
-  }
   if (inPublishedRange(uaFamily, address)) return { family: uaFamily, verification: 'ip-verified' };
-  if (isPageClient(uaFamily)) return { family: uaFamily, verification: 'claimed' };
+  if (isPageClient(uaFamily)) return { family: uaFamily, verification: SELF_REPORTED };
   return { family: uaFamily, verification: NO_VERIFICATION };
 }
 
@@ -434,7 +423,7 @@ const MEMBER_FORMS = Object.freeze([
   [/^; *type=cimd$/, 'member-cimd'],
 ]);
 
-const KNOWN_SIGNER_HOSTS = new Set(KNOWN_SIGNERS.map(({ identifier }) => new URL(identifier).hostname));
+const OWN_SIGNER_HOSTS = new Set(OWN_SIGNERS.map(({ identifier }) => new URL(identifier).hostname));
 
 /**
  * @param {string} header
@@ -466,7 +455,7 @@ function unverifiedSignature(headers) {
   const offered = headers.get('signature-agent');
   if (offered === null) return null;
   const { form, host } = describeSignatureAgent(offered);
-  return { form, host, knownSigner: host !== null && KNOWN_SIGNER_HOSTS.has(host) };
+  return { form, host, knownSigner: host !== null && OWN_SIGNER_HOSTS.has(host) };
 }
 
 /**

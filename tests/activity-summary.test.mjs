@@ -97,16 +97,10 @@ test('the last hour groups by client AND path, newest-largest first', () => {
   );
 });
 
-test('client kinds are the four the design distinguishes', () => {
-  assert.equal(clientKind('claudebot'), 'agent');
-  assert.equal(clientKind('googlebot'), 'agent');
-  assert.equal(clientKind('curl'), 'tool');
-  assert.equal(clientKind('python'), 'tool');
+test('a client is a browser, a named client or unknown', () => {
+  for (const name of ['claudebot', 'curl', 'signer.example', 'steward-audit']) assert.equal(clientKind(name), 'named', name);
   assert.equal(clientKind('browser'), 'browser');
-  assert.equal(clientKind('other'), 'unknown');
-  assert.equal(clientKind('none'), 'unknown');
-  assert.equal(clientKind('other-bot'), 'unknown');
-  assert.equal(clientKind('steward-audit'), 'agent');
+  for (const name of ['other', 'none', 'other-bot']) assert.equal(clientKind(name), 'unknown', name);
 });
 
 test('buildActivity hands every band its numbers from one read', () => {
@@ -144,7 +138,7 @@ test('an empty store is counted: false rather than a thrown render', () => {
 test('the client rows carry a verification state and the page prints it in words', () => {
   const rows = [
     { ...row(1, 'googlebot', '/robots.txt', 4), verification: 'ip-verified' },
-    { ...row(2, 'googlebot', '/robots.txt', 1), verification: 'claimed' },
+    { ...row(2, 'googlebot', '/robots.txt', 1), verification: 'self-reported' },
     { ...row(3, 'browser', '/llms.txt', 2), verification: '' },
   ];
   const activity = buildActivity(rows, NOW);
@@ -153,21 +147,21 @@ test('the client rows carry a verification state and the page prints it in words
     [
       ['googlebot', verificationLabel('ip-verified')],
       ['browser', ''],
-      ['googlebot', verificationLabel('claimed')],
+      ['googlebot', verificationLabel('self-reported')],
     ]
   );
   assert.equal(
-    new Set(['signed', 'ip-verified', 'claimed'].map(verificationLabel)).size,
+    new Set(['signed', 'ip-verified', 'self-reported'].map(verificationLabel)).size,
     3,
     'each verified state prints its own label',
   );
-  assert.ok(['signed', 'ip-verified', 'claimed'].every((state) => verificationLabel(state) !== ''));
+  assert.ok(['signed', 'ip-verified', 'self-reported'].every((state) => verificationLabel(state) !== ''));
   assert.deepEqual(
     activity.verification.map(({ state, total }) => [state, total]),
     [
       ['signed', 0],
       ['ip-verified', 4],
-      ['claimed', 1],
+      ['self-reported', 1],
     ]
   );
   assert.equal(verificationLabel('trust-me'), '');
@@ -199,12 +193,12 @@ test('the Signers table is built from its own row list and is empty without one'
 
 test('buildActivityView builds 24h, 7d, and 30d buckets and separates self-audits', () => {
   const traffic = [
-    { ...row(1, 'curl', '/llms.txt', 4, 'surface'), verification: 'claimed' },
+    { ...row(1, 'curl', '/llms.txt', 4, 'surface'), verification: 'self-reported' },
     { ...row(2, 'steward-audit', '/llms.txt', 6, 'surface'), verification: 'signed' },
     { ...row(3, 'gptbot', '/writing/accessibility-and-ai', 2, 'page'), verification: 'ip-verified' },
     { ...row(4, 'curl', '/about', 1, 'markdown'), verification: 'signed' },
-    { ...row(5, 'curl', '/mcp', 3, 'surface'), verification: 'claimed' },
-    { ...row(200, 'curl', '/llms.txt', 5, 'surface'), verification: 'claimed' },
+    { ...row(5, 'curl', '/mcp', 3, 'surface'), verification: 'self-reported' },
+    { ...row(200, 'curl', '/llms.txt', 5, 'surface'), verification: 'self-reported' },
     { ...row(500, 'gptbot', '/about', 4, 'page'), verification: 'ip-verified' },
   ];
   const mcp = [
@@ -271,7 +265,6 @@ test('buildActivityView builds 24h, 7d, and 30d buckets and separates self-audit
   assert.equal(Object.keys(FAILED_FORM_LABELS).length, 7);
   assert.equal(failHour.rows.find((r) => r.event === 'failed-sig').ver, 'bare URL string');
   assert.match(failed7d.rows[0].lastIso, /^\d{4}-\d{2}-\d{2} \d{2}:00$/);
-  assert.match(view.windows['7d'].external.signers[0].lastIso, /^\d{4}-\d{2}-\d{2} \d{2}:00$/);
 
   const curlRows7d = view.windows['7d'].external.clients.filter((c) => c.name === 'curl');
   assert.equal(curlRows7d.length, 1);
@@ -319,7 +312,7 @@ test('buildActivityView builds 24h, 7d, and 30d buckets and separates self-audit
 test('buildActivityView counts steward-audit and argus as self-audits', () => {
   const view = buildActivityView(
     [
-      { ...row(1, 'curl', '/llms.txt', 4, 'surface'), verification: 'claimed' },
+      { ...row(1, 'curl', '/llms.txt', 4, 'surface'), verification: 'self-reported' },
       { ...row(1, 'steward-audit', '/llms.txt', 6, 'surface'), verification: 'signed' },
       { ...row(1, 'argus', '/llms.txt', 3, 'surface'), verification: 'signed' },
     ],
@@ -335,15 +328,10 @@ test('buildActivityView counts steward-audit and argus as self-audits', () => {
   assert.equal(all.flow.tableRows.find((r) => r.caller === 'Self-audits')?.count, 9);
 });
 
-test('buildActivityView caps notablePaths at 5 with morePathsCount and keeps full signer/failed/MCP lists', () => {
+test('buildActivityView caps notablePaths at 5 with morePathsCount and keeps full failed/MCP lists', () => {
   const manyPaths = Array.from({ length: 6 }, (_, i) => ({
     ...row(1, 'curl', `/p-${i}`, 10 - i, 'page'),
-    verification: 'claimed',
-  }));
-  const manySigners = Array.from({ length: 12 }, (_, i) => ({
-    hour: NOW_HOUR - 1,
-    host: `s-${i}.example`,
-    count: 20 - i,
+    verification: 'self-reported',
   }));
   const manyFailed = Array.from({ length: 12 }, (_, i) => ({
     hour: NOW_HOUR - 1,
@@ -360,14 +348,12 @@ test('buildActivityView caps notablePaths at 5 with morePathsCount and keeps ful
   }));
 
   const view = buildActivityView(manyPaths, NOW, {
-    signers: manySigners,
     unverified: manyFailed,
     mcp: manyMcpClients,
   });
   const botHtml = view.windows['7d'].external.surfaces.find((s) => s.id === 'bothtml');
   assert.equal(botHtml.notablePaths.length, 5);
   assert.equal(botHtml.morePathsCount, 1);
-  assert.equal(view.windows['7d'].external.signers.length, 12);
   assert.equal(view.windows['7d'].external.failedSigners.rows.length, 12);
   assert.equal(view.windows['7d'].external.mcp.clients.length, 8);
 });
@@ -403,8 +389,8 @@ test('CHART_SERIES holds the four request surfaces without failed signatures', (
 
 test('buildActivityView separates unnamed clients, merges MCP clients by name, and adds chart rect idx', () => {
   const traffic = [
-    { ...row(1, 'claude-user', '/llms.txt', 4, 'surface'), verification: 'claimed' },
-    { ...row(1, 'other-bot', '/robots.txt', 5, 'surface'), verification: 'claimed' },
+    { ...row(1, 'claude-user', '/llms.txt', 4, 'surface'), verification: 'self-reported' },
+    { ...row(1, 'other-bot', '/robots.txt', 5, 'surface'), verification: 'self-reported' },
     { ...row(1, 'other', '/robots.txt', 1, 'surface'), verification: '' },
   ];
   const mcp = [

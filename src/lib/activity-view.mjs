@@ -7,10 +7,11 @@ import {
   NO_HOST,
   OTHER_MCP_METHOD,
   OTHER_SIGNER_HOST,
+  SELF_REPORTED,
   isSelfAuditFamily,
 } from './agent-hits.mjs';
 import { epochHour, hourStart } from './agent-traffic.mjs';
-import { clientKind, utcStamp, verificationLabel } from './activity-summary.mjs';
+import { clientKind, nameSigners, utcStamp, verificationLabel } from './activity-summary.mjs';
 
 export const ACTIVITY_WINDOWS = Object.freeze(['24h', '7d', '30d']);
 
@@ -44,13 +45,12 @@ const SURFACE_GROUPS = Object.freeze([
 
 const LLMS_PATHS = new Set(['/llms.txt', '/llms-full.txt', '/agents.md']);
 
-const CALLER_ORDER = Object.freeze(['Named bots', 'CLI tools', 'Browsers', 'Unidentified', 'Self-audits']);
-const CHECK_ORDER = Object.freeze(['Signed', 'IP-verified', 'Claimed UA', 'Unverified']);
+const CALLER_ORDER = Object.freeze(['Named clients', 'Browsers', 'Unidentified', 'Self-audits']);
+const CHECK_ORDER = Object.freeze(['Signed', 'IP-verified', 'Self-reported', 'Unverified']);
 const DEST_ORDER = Object.freeze(['Discovery files', 'Bot HTML', 'Markdown (.md)', 'MCP & A2A']);
 
 const CALLER_TONES = Object.freeze({
-  'Named bots': 'c1',
-  'CLI tools': 'c2',
+  'Named clients': 'c1',
   Browsers: 'c3',
   Unidentified: 'c4',
   'Self-audits': 'pass',
@@ -59,7 +59,7 @@ const CALLER_TONES = Object.freeze({
 const CHECK_TONES = Object.freeze({
   Signed: 'pass',
   'IP-verified': 'pass',
-  'Claimed UA': 'c4',
+  'Self-reported': 'c4',
   Unverified: 'c4',
 });
 
@@ -100,21 +100,24 @@ function surfaceGroupFor(row) {
   return 'wellknown';
 }
 
-/** @param {string} family */
-function callerGroupFor(family) {
+/**
+ * @param {string} family
+ * @param {string} verification
+ */
+function callerGroupFor(family, verification) {
   if (isSelfAuditFamily(family)) return 'Self-audits';
+  if (verification === 'signed') return 'Named clients';
   const kind = clientKind(family);
-  if (kind === 'tool') return 'CLI tools';
   if (kind === 'browser') return 'Browsers';
   if (kind === 'unknown') return 'Unidentified';
-  return 'Named bots';
+  return 'Named clients';
 }
 
 /** @param {string | undefined} verification */
 function checkGroupFor(verification) {
   if (verification === 'signed') return 'Signed';
   if (verification === 'ip-verified') return 'IP-verified';
-  if (verification === 'claimed') return 'Claimed UA';
+  if (verification === SELF_REPORTED) return 'Self-reported';
   return 'Unverified';
 }
 
@@ -342,12 +345,12 @@ function buildVariant(rows, win, nowHour, includeSteward, signers, unverified, m
       shareTrend.push(pTotal > 0 ? Math.round((pGroup / pTotal) * 100) : 0);
     }
 
-    const trust = { verified: 0, claimed: 0, unk: 0 };
+    const trust = { verified: 0, selfReported: 0, unk: 0 };
     /** @type {Map<string, number>} */
     const paths = new Map();
     for (const r of gRows) {
       if (r.verification === 'signed' || r.verification === 'ip-verified') trust.verified += r.count;
-      else if (r.verification === 'claimed') trust.claimed += r.count;
+      else if (r.verification === SELF_REPORTED) trust.selfReported += r.count;
       else trust.unk += r.count;
       paths.set(r.path, (paths.get(r.path) ?? 0) + r.count);
     }
@@ -378,7 +381,7 @@ function buildVariant(rows, win, nowHour, includeSteward, signers, unverified, m
   /** @type {Map<string, number>} */
   const tripleTotals = new Map();
   for (const r of winRows) {
-    const caller = callerGroupFor(r.family);
+    const caller = callerGroupFor(r.family, r.verification);
     const check = checkGroupFor(r.verification);
     const dest = destGroupFor(seriesKeyFor(r));
     const k1 = `${caller}\u0000${check}`;
@@ -410,22 +413,6 @@ function buildVariant(rows, win, nowHour, includeSteward, signers, unverified, m
       return { caller, check, dest, count };
     })
     .sort((a, b) => b.count - a.count || a.caller.localeCompare(b.caller));
-
-  /** @type {Map<string, { host: string, count: number, lastHour: number }>} */
-  const signerMap = new Map();
-  for (const s of signers) {
-    if (!inRange(s.hour, bounds)) continue;
-    const found = signerMap.get(s.host);
-    if (found) {
-      found.count += s.count;
-      if (s.hour > found.lastHour) found.lastHour = s.hour;
-    } else {
-      signerMap.set(s.host, { host: s.host, count: s.count, lastHour: s.hour });
-    }
-  }
-  const signerRows = [...signerMap.values()]
-    .sort((a, b) => b.count - a.count || b.lastHour - a.lastHour || a.host.localeCompare(b.host))
-    .map((s) => ({ host: plainHost(s.host), lastIso: utcHourStamp(hourStart(s.lastHour)), count: s.count }));
 
   /** @type {Map<string, { host: string, form: string, count: number, lastHour: number }>} */
   const unvMap = new Map();
@@ -497,7 +484,7 @@ function buildVariant(rows, win, nowHour, includeSteward, signers, unverified, m
 
   /** @type {Map<string, { name: string, count: number, verified: number, states: Set<string> }>} */
   const clientMap = new Map();
-  for (const r of winRows) {
+  for (const r of nameSigners(winRows, signers)) {
     const label = verificationLabel(r.verification) || 'unverified';
     const isVer = r.verification === 'signed' || r.verification === 'ip-verified';
     const found = clientMap.get(r.family);
@@ -537,7 +524,6 @@ function buildVariant(rows, win, nowHour, includeSteward, signers, unverified, m
     peak,
     surfaces,
     flow: { nodes: flowNodes, links: flowLinks, tableRows: flowTableRows },
-    signers: signerRows,
     failedSigners: { total: failedTotal, rows: failedRows },
     mcp: { methods: mcpMethods, clients: mcpClients },
     a2a: { skills: a2aSkills, methods: a2aMethods, tiers: a2aTiers },
