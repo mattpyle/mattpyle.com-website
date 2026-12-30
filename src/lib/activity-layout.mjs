@@ -124,7 +124,7 @@ export function computeChartGeometry(buckets, hiddenSeries, selectedBarIdx) {
   const gap = buckets.length > 20 ? 3 : 6;
   const barW = Math.max(6, step - gap);
 
-  /** @type {Array<{ x: string, y: string, w: string, h: string, key: string, dimmed: boolean }>} */
+  /** @type {Array<{ x: string, y: string, w: string, h: string, key: string, dimmed: boolean, idx: number }>} */
   const rects = [];
   /** @type {Array<{ x: string, y: number, w: string, h: number, idx: number, label: string }>} */
   const hits = [];
@@ -147,7 +147,7 @@ export function computeChartGeometry(buckets, hiddenSeries, selectedBarIdx) {
         if (val <= 0) continue;
         const segH = Math.max(3, Math.round((val / maxBucket) * CHART_MAX_H));
         curY -= segH;
-        rects.push({ x: x.toFixed(1), y: curY.toFixed(1), w: reqW.toFixed(1), h: String(segH), key: s.key, dimmed });
+        rects.push({ x: x.toFixed(1), y: curY.toFixed(1), w: reqW.toFixed(1), h: String(segH), key: s.key, dimmed, idx });
       }
       if (hasFail) {
         const failW = barW > failSlot + 4 ? failSlot : Math.max(3, Math.round(barW * 0.25));
@@ -159,6 +159,7 @@ export function computeChartGeometry(buckets, hiddenSeries, selectedBarIdx) {
           h: String(failH),
           key: 'fail',
           dimmed,
+          idx,
         });
       }
     } else if (hasFail) {
@@ -170,6 +171,7 @@ export function computeChartGeometry(buckets, hiddenSeries, selectedBarIdx) {
         h: String(failH),
         key: 'fail',
         dimmed,
+        idx,
       });
     }
 
@@ -196,6 +198,13 @@ export function computeChartGeometry(buckets, hiddenSeries, selectedBarIdx) {
     hits,
     ticks,
   };
+}
+
+/** @param {{ total: number, sharePct: number, rows: Array<{ name: string, count: number, sharePct: number }> }} unnamed */
+export function formatUnnamedClients(unnamed) {
+  if (!unnamed || unnamed.total <= 0) return '';
+  const parts = unnamed.rows.map((r) => `${r.count.toLocaleString('en-GB')} ${r.name}`).join(', ');
+  return `Plus ${unnamed.total.toLocaleString('en-GB')} unnamed requests (${unnamed.sharePct}%): ${parts}.`;
 }
 
 /** @param {Array<{ client: string }>} rows */

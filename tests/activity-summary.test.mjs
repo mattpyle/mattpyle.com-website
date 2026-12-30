@@ -12,7 +12,8 @@ import {
   lastHourRows,
   verificationLabel,
 } from '../src/lib/activity-summary.mjs';
-import { buildActivityView } from '../src/lib/activity-view.mjs';
+import { FAILED_FORM_LABELS, buildActivityView } from '../src/lib/activity-view.mjs';
+import { computeChartGeometry, formatUnnamedClients } from '../src/lib/activity-layout.mjs';
 import { epochHour } from '../src/lib/agent-traffic.mjs';
 import { OTHER_SIGNER_HOST } from '../src/lib/agent-hits.mjs';
 
@@ -263,6 +264,9 @@ test('buildActivityView builds 24h, 7d, and 30d buckets and separates self-audit
 
   const failed7d = view.windows['7d'].external.failedSigners;
   assert.equal(failed7d.total, 2);
+  assert.equal(failed7d.rows[0].form, 'string');
+  assert.equal(failed7d.rows[0].formLabel, FAILED_FORM_LABELS.string);
+  assert.equal(failHour.rows.find((r) => r.event === 'failed-sig').ver, FAILED_FORM_LABELS.string);
   assert.match(failed7d.rows[0].lastIso, /^\d{4}-\d{2}-\d{2} \d{2}:00$/);
   assert.match(view.windows['7d'].external.signers[0].lastIso, /^\d{4}-\d{2}-\d{2} \d{2}:00$/);
 
@@ -388,6 +392,37 @@ test('buildActivityView groups browsers separately, keeps Unverified neutral, an
   const hourBucket = view.recentHours.external[0];
   assert.equal(hourBucket.total, 4, 'recentHours total must exclude failed signature rows');
   assert.equal(hourBucket.failedTotal, 2, 'recentHours failedTotal must track failed signatures separately');
+});
+
+test('buildActivityView separates unnamed clients, merges MCP clients by name, and adds chart rect idx', () => {
+  const traffic = [
+    { ...row(1, 'claude-user', '/llms.txt', 4, 'surface'), verification: 'claimed' },
+    { ...row(1, 'other-bot', '/robots.txt', 5, 'surface'), verification: 'claimed' },
+    { ...row(1, 'other', '/robots.txt', 1, 'surface'), verification: '' },
+  ];
+  const mcp = [
+    { hour: NOW_HOUR - 1, kind: 'client', name: 'argus-probe', protocolVersion: '2025-06-18', count: 3 },
+    { hour: NOW_HOUR - 1, kind: 'client', name: 'argus-probe', protocolVersion: '2025-11-25', count: 2 },
+    { hour: NOW_HOUR - 1, kind: 'client', name: 'claude-code', protocolVersion: '2025-11-25', count: 4 },
+  ];
+  const view = buildActivityView(traffic, NOW, { mcp });
+  const v7 = view.windows['7d'].external;
+  assert.deepEqual(v7.clients.map((c) => c.name), ['claude-user']);
+  assert.equal(v7.unnamedClients.total, 6);
+  assert.equal(v7.unnamedClients.sharePct, 60);
+  assert.deepEqual(
+    v7.unnamedClients.rows.map((r) => [r.name, r.count]),
+    [['other-bot', 5], ['other', 1]],
+  );
+  assert.equal(formatUnnamedClients(v7.unnamedClients), 'Plus 6 unnamed requests (60%): 5 other-bot, 1 other.');
+  assert.equal(formatUnnamedClients({ total: 0, sharePct: 0, rows: [] }), '');
+  assert.deepEqual(v7.mcp.clients, [
+    { name: 'argus-probe', count: 5 },
+    { name: 'claude-code', count: 4 },
+  ]);
+  const geom = computeChartGeometry(v7.buckets, new Set(), null);
+  assert.ok(geom.rects.length > 0);
+  assert.ok(geom.rects.every((r) => typeof r.idx === 'number'));
 });
 
 test('ActivityBody uses inline SVG chart without .bar--h utility classes or inline style attributes', () => {
