@@ -12,7 +12,6 @@ import {
 } from './agent-hits.mjs';
 import { epochHour, hourStart } from './agent-traffic.mjs';
 import { clientKind, nameSigners, utcStamp, verificationLabel } from './activity-summary.mjs';
-import { vercelVerifiedPercent } from './vercel-bot-check.mjs';
 
 export const ACTIVITY_WINDOWS = Object.freeze(['24h', '7d', '30d']);
 
@@ -45,10 +44,6 @@ const SURFACE_GROUPS = Object.freeze([
 ]);
 
 const LLMS_PATHS = new Set(['/llms.txt', '/llms-full.txt', '/agents.md']);
-
-/** @typedef {import('./vercel-bot-check.mjs').BotCheck} BotCheck */
-
-const CHECK_WINDOWS = Object.freeze({ '24h': 'day', '7d': 'week', '30d': 'month' });
 
 const CALLER_ORDER = Object.freeze(['Named clients', 'Browsers', 'Unidentified', 'Self-audits']);
 const CHECK_ORDER = Object.freeze(['Signed', 'Self-reported', 'Unverified']);
@@ -196,9 +191,8 @@ function inRange(hour, range) {
  * @param {Array<{ hour: number, host: string, form: string, count: number }>} unverified
  * @param {Array<{ hour: number, kind: string, method?: string, name?: string, protocolVersion?: string, count: number, self?: true }>} mcp
  * @param {Array<{ hour: number, kind: string, value: string, count: number, self?: true }>} a2a
- * @param {BotCheck | null} botCheck
  */
-function buildVariant(rows, win, nowHour, includeSteward, signers, unverified, mcp, a2a, botCheck) {
+function buildVariant(rows, win, nowHour, includeSteward, signers, unverified, mcp, a2a) {
   const bounds = windowBounds(win, nowHour);
   const filteredRows = rows.filter((r) => r.hour !== null && (includeSteward || !isSelfAuditFamily(r.family)));
   const winRows = filteredRows.filter((r) => inRange(/** @type {number} */ (r.hour), bounds));
@@ -503,12 +497,11 @@ function buildVariant(rows, win, nowHour, includeSteward, signers, unverified, m
   const allClients = [...clientMap.values()]
     .map((c) => {
       const signedPct = c.count > 0 ? Math.round((c.signed / c.count) * 100) : 0;
-      const stated = c.states.size === 1 ? [...c.states][0] : `mixed (${signedPct}% signed)`;
-      const vercelPct = vercelVerifiedPercent(botCheck, c.name, CHECK_WINDOWS[win]);
+      const ver = c.states.size === 1 ? [...c.states][0] : `mixed (${signedPct}% signed)`;
       return {
         name: c.name,
-        ver: vercelPct ? `${vercelPct}% Vercel verified` : stated,
-        verified: Boolean(vercelPct) || (c.count > 0 && c.signed === c.count),
+        ver,
+        signed: c.count > 0 && c.signed === c.count,
         count: c.count,
         sharePct: requests > 0 ? Math.round((c.count / requests) * 100) : 0,
       };
@@ -594,9 +587,9 @@ function buildRecentHours(rows, nowHour, includeSteward, unverified) {
 /**
  * @param {Array<{ hour: number | null, event: string, family: string, path: string, verification: string, count: number }>} rows
  * @param {Date} now
- * @param {{ signers?: Array<{ hour: number, host: string, count: number }>, unverified?: Array<{ hour: number, host: string, form: string, count: number }>, mcp?: Array<{ hour: number, kind: string, method?: string, name?: string, protocolVersion?: string, count: number, self?: true }>, a2a?: Array<{ hour: number, kind: string, value: string, count: number, self?: true }>, botCheck?: BotCheck | null }} [extra]
+ * @param {{ signers?: Array<{ hour: number, host: string, count: number }>, unverified?: Array<{ hour: number, host: string, form: string, count: number }>, mcp?: Array<{ hour: number, kind: string, method?: string, name?: string, protocolVersion?: string, count: number, self?: true }>, a2a?: Array<{ hour: number, kind: string, value: string, count: number, self?: true }> }} [extra]
  */
-export function buildActivityView(rows, now, { signers = [], unverified = [], mcp = [], a2a = [], botCheck = null } = {}) {
+export function buildActivityView(rows, now, { signers = [], unverified = [], mcp = [], a2a = [] } = {}) {
   const nowHour = epochHour(now);
   const windows = /** @type {Record<'24h' | '7d' | '30d', { stewardDelta: number, external: ReturnType<typeof buildVariant>, all: ReturnType<typeof buildVariant> }>} */ ({});
 
@@ -607,8 +600,8 @@ export function buildActivityView(rows, now, { signers = [], unverified = [], mc
       .reduce((s, r) => s + r.count, 0);
     windows[win] = {
       stewardDelta,
-      external: buildVariant(rows, win, nowHour, false, signers, unverified, mcp, a2a, botCheck),
-      all: buildVariant(rows, win, nowHour, true, signers, unverified, mcp, a2a, botCheck),
+      external: buildVariant(rows, win, nowHour, false, signers, unverified, mcp, a2a),
+      all: buildVariant(rows, win, nowHour, true, signers, unverified, mcp, a2a),
     };
   }
 

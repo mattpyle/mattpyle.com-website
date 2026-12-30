@@ -14,7 +14,7 @@ import {
 } from '../src/lib/activity-summary.mjs';
 import { CHART_SERIES, FAILED_FORM_LABELS, buildActivityView } from '../src/lib/activity-view.mjs';
 import { computeChartGeometry, formatUnnamedClients } from '../src/lib/activity-layout.mjs';
-import { epochHour } from '../src/lib/agent-traffic.mjs';
+import { epochHour, flattenTraffic } from '../src/lib/agent-traffic.mjs';
 import { OTHER_SIGNER_HOST } from '../src/lib/agent-hits.mjs';
 
 const NOW = new Date('2026-08-22T06:20:00.000Z');
@@ -269,14 +269,14 @@ test('buildActivityView builds 24h, 7d, and 30d buckets and separates self-audit
   assert.equal(curlRows7d.length, 1);
   assert.equal(curlRows7d[0].count, 8);
   assert.equal(curlRows7d[0].ver, 'mixed (13% signed)');
-  assert.equal(curlRows7d[0].verified, false);
+  assert.equal(curlRows7d[0].signed, false);
   assert.equal(curlRows7d[0].sharePct, 80);
   assert.equal('d7' in curlRows7d[0], false);
   assert.equal('d30' in curlRows7d[0], false);
 
   const gptbot7d = view.windows['7d'].external.clients.find((c) => c.name === 'gptbot');
   assert.equal(gptbot7d.ver, 'signed');
-  assert.equal(gptbot7d.verified, true);
+  assert.equal(gptbot7d.signed, true);
 
   const curl30d = view.windows['30d'].external.clients.find((c) => c.name === 'curl');
   assert.equal(curl30d.count, 13);
@@ -425,4 +425,11 @@ test('ActivityBody uses inline SVG chart without .bar--h utility classes or inli
   );
   assert.ok(!/\.bar--h\d+/.test(source), 'no generated .bar--h rules remain');
   assert.ok(!/\sstyle=/.test(source), 'no inline style attributes exist in ActivityBody.astro');
+});
+
+test('a hit stored as IP-verified, before that check was removed, still counts', () => {
+  const fields = { '09|surface|googlebot|/robots.txt|ip-verified': '5', '09|surface|googlebot|/robots.txt|self-reported': '2' };
+  const rows = flattenTraffic({ dayHashes: [{ day: '2026-12-30', version: 'v2', fields }] });
+  const [googlebot] = buildActivityView(rows, new Date('2026-12-30T10:20:00Z')).windows['7d'].external.clients;
+  assert.deepEqual([googlebot.name, googlebot.ver, googlebot.count], ['googlebot', 'self-reported', 7]);
 });

@@ -29,7 +29,6 @@ import {
   signersKeyFor,
   unverifiedKeyFor,
 } from './agent-hits.mjs';
-import { BOT_CHECK_KEY, parseBotCheck } from './vercel-bot-check.mjs';
 
 const MS_PER_HOUR = 3_600_000;
 
@@ -545,7 +544,7 @@ export function toFieldMap(result) {
  * @param {string[][]} commands
  * @param {typeof fetch} fetchImpl
  */
-export async function pipeline(store, commands, fetchImpl) {
+async function pipeline(store, commands, fetchImpl) {
   const response = await fetchImpl(`${store.url}/pipeline`, {
     method: 'POST',
     headers: { Authorization: `Bearer ${store.token}`, 'Content-Type': 'application/json' },
@@ -565,13 +564,13 @@ export async function pipeline(store, commands, fetchImpl) {
 
 /**
  * @param {{ env?: Record<string, string | undefined>, fetchImpl?: typeof fetch, now: Date, fixture?: string | null }} options
- * @returns {Promise<{ ok: true, dayHashes: Array<{ day: string, version: string, fields: Record<string, string> }>, monthHashes: Array<{ month: string, version: string, fields: Record<string, string> }>, signerHashes: Array<{ day: string, fields: Record<string, string> }>, mcpHashes: Array<{ day: string, fields: Record<string, string> }>, a2aHashes: Array<{ day: string, fields: Record<string, string> }>, unverifiedHashes: Array<{ day: string, fields: Record<string, string> }>, botCheck: import('./vercel-bot-check.mjs').BotCheck | null } | { ok: false, reason: string }>}
+ * @returns {Promise<{ ok: true, dayHashes: Array<{ day: string, version: string, fields: Record<string, string> }>, monthHashes: Array<{ month: string, version: string, fields: Record<string, string> }>, signerHashes: Array<{ day: string, fields: Record<string, string> }>, mcpHashes: Array<{ day: string, fields: Record<string, string> }>, a2aHashes: Array<{ day: string, fields: Record<string, string> }>, unverifiedHashes: Array<{ day: string, fields: Record<string, string> }> } | { ok: false, reason: string }>}
  */
 export async function readAgentTraffic({ env = process.env, fetchImpl = fetch, now, fixture = null }) {
   try {
     if (env.AGENT_TRAFFIC_FIXTURE === '1' && !env.VERCEL) {
       if (fixture === 'empty') {
-        return { ok: true, dayHashes: [], monthHashes: [], signerHashes: [], mcpHashes: [], a2aHashes: [], unverifiedHashes: [], botCheck: null };
+        return { ok: true, dayHashes: [], monthHashes: [], signerHashes: [], mcpHashes: [], a2aHashes: [], unverifiedHashes: [] };
       }
       return {
         ok: true,
@@ -581,7 +580,6 @@ export async function readAgentTraffic({ env = process.env, fetchImpl = fetch, n
         mcpHashes: fixtureMcpHashes(now),
         a2aHashes: fixtureA2aHashes(now),
         unverifiedHashes: fixtureUnverifiedHashes(now),
-        botCheck: fixtureBotCheck(now),
       };
     }
 
@@ -590,17 +588,12 @@ export async function readAgentTraffic({ env = process.env, fetchImpl = fetch, n
 
     const sets = await pipeline(
       store,
-      [
-        ...KEY_VERSIONS.flatMap((version) => [
-          ['SMEMBERS', daysKeyFor(version)],
-          ['SMEMBERS', monthsKeyFor(version)],
-        ]),
-        ['GET', BOT_CHECK_KEY],
-      ],
+      KEY_VERSIONS.flatMap((version) => [
+        ['SMEMBERS', daysKeyFor(version)],
+        ['SMEMBERS', monthsKeyFor(version)],
+      ]),
       fetchImpl
     );
-
-    const botCheck = parseBotCheck(sets[KEY_VERSIONS.length * 2]);
 
     /** @type {Array<{ day: string, version: string }>} */
     const orderedDays = [];
@@ -617,7 +610,7 @@ export async function readAgentTraffic({ env = process.env, fetchImpl = fetch, n
       }
     });
     if (orderedDays.length === 0 && orderedMonths.length === 0) {
-      return { ok: true, dayHashes: [], monthHashes: [], signerHashes: [], mcpHashes: [], a2aHashes: [], unverifiedHashes: [], botCheck };
+      return { ok: true, dayHashes: [], monthHashes: [], signerHashes: [], mcpHashes: [], a2aHashes: [], unverifiedHashes: [] };
     }
 
     const eligible = new Set(
@@ -681,7 +674,7 @@ export async function readAgentTraffic({ env = process.env, fetchImpl = fetch, n
       await rollUp(store, dayHashes.filter(({ day }) => eligible.has(day)), fetchImpl);
     }
 
-    return { ok: true, dayHashes, monthHashes, signerHashes, mcpHashes, a2aHashes, unverifiedHashes, botCheck };
+    return { ok: true, dayHashes, monthHashes, signerHashes, mcpHashes, a2aHashes, unverifiedHashes };
   } catch (error) {
     return { ok: false, reason: error instanceof Error ? error.name || error.message : 'error' };
   }
@@ -748,19 +741,6 @@ function fixtureDayHashes(now) {
     byDay.set(day, fields);
   }
   return [...byDay.entries()].sort().map(([day, fields]) => ({ day, version: KEY_VERSION, fields }));
-}
-
-/**
- * @param {Date} now
- * @returns {import('./vercel-bot-check.mjs').BotCheck}
- */
-function fixtureBotCheck(now) {
-  const clients = {
-    gptbot: { verified: 35, requests: 49 },
-    googlebot: { verified: 228, requests: 231 },
-    perplexitybot: { verified: 9, requests: 9 },
-  };
-  return { checkedAt: now.toISOString(), windows: { day: clients, week: clients, month: clients } };
 }
 
 /**

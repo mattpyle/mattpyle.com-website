@@ -17,9 +17,7 @@ import {
   utcStamp,
   verificationLabel,
 } from '../lib/activity-summary.mjs';
-import { flattenA2aHashes, hourStart, flattenMcpHashes, flattenSignerHashes, flattenTraffic, flattenUnverifiedHashes } from '../lib/agent-traffic.mjs';
-import { readActivity } from '../lib/read-activity.mjs';
-import { vercelVerifiedPercent } from '../lib/vercel-bot-check.mjs';
+import { flattenA2aHashes, hourStart, flattenMcpHashes, flattenSignerHashes, flattenTraffic, flattenUnverifiedHashes, readAgentTraffic } from '../lib/agent-traffic.mjs';
 import { markdownSiblingFor } from '../lib/markdown-negotiation.mjs';
 import { SITE_ORIGIN } from '../data/site-origin.mjs';
 
@@ -41,7 +39,7 @@ function table(headers: string[], rows: (string | number)[][]): string {
 
 export const GET: APIRoute = async () => {
   const renderedAt = new Date();
-  const traffic = await readActivity({ now: renderedAt });
+  const traffic = await readAgentTraffic({ now: renderedAt });
   const allRows = traffic.ok ? flattenTraffic(traffic) : [];
   const signers = traffic.ok ? flattenSignerHashes(traffic.signerHashes) : [];
   const unverified = traffic.ok ? flattenUnverifiedHashes(traffic.unverifiedHashes) : [];
@@ -64,12 +62,6 @@ export const GET: APIRoute = async () => {
         a2a: excludeSelfAuditCensus(allA2a),
       })
     : null;
-
-  function vercelShare(row: { family?: string; verification?: string }) {
-    if (!traffic.ok || row.verification === 'signed') return '';
-    const percent = vercelVerifiedPercent(traffic.botCheck, row.family ?? '', 'week');
-    return percent === null ? '' : `${percent}%`;
-  }
 
   const sections: string[] = [
     [
@@ -162,12 +154,11 @@ export const GET: APIRoute = async () => {
         : 'No named bot has fetched an ordinary page yet.',
       '## By client',
       table(
-        ['Client', 'Kind', 'Verification', 'Vercel verified, 7 days', '7 days', '30 days', 'Recorded'],
+        ['Client', 'Kind', 'Verification', '7 days', '30 days', 'Recorded'],
         activity.clients.rows.map(row => [
           row.family ?? '',
           row.kind,
           verificationLabel(row.verification),
-          vercelShare(row),
           row.week,
           row.month,
           row.recorded ?? 'not kept',

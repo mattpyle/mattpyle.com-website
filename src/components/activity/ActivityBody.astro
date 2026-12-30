@@ -357,7 +357,7 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
                 {initial.clients.slice(0, PREVIEW_LIMIT).map((c) => (
                   <tr>
                     <td class="cell-lead"><strong>{c.name}</strong></td>
-                    <td class={`act-mono${c.verified ? ' act-ver--verified' : ''}`}>{c.ver}</td>
+                    <td class={`act-mono${c.signed ? ' act-ver--signed' : ''}`}>{c.ver}</td>
                     <td class="num act-mono"><strong>{c.count}</strong></td>
                     <td class="num act-mono act-hide-phone">{`${c.sharePct}%`}</td>
                   </tr>
@@ -755,7 +755,7 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
     failedSigners: { total: number; rows: { host: string; form: string; formLabel: string; lastIso: string; count: number }[] };
     mcp: { methods: { method: string; count: number }[]; clients: { name: string; count: number }[] };
     a2a: { skills: { value: string; count: number }[]; methods: { value: string; count: number }[]; tiers: { fast: number; deep: number } };
-    clients: { name: string; ver: string; verified: boolean; count: number; sharePct: number }[];
+    clients: { name: string; ver: string; signed: boolean; count: number; sharePct: number }[];
     unnamedClients: { total: number; sharePct: number; rows: { name: string; count: number; sharePct: number }[] };
   }
 
@@ -1167,7 +1167,7 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
       const tr = htmlEl('tr');
       const tdName = htmlEl('td', 'cell-lead');
       tdName.append(htmlEl('strong', undefined, c.name));
-      const tdVer = htmlEl('td', `act-mono${c.verified ? ' act-ver--verified' : ''}`, c.ver);
+      const tdVer = htmlEl('td', `act-mono${c.signed ? ' act-ver--signed' : ''}`, c.ver);
       const tdCount = htmlEl('td', 'num act-mono');
       tdCount.append(htmlEl('strong', undefined, String(c.count)));
       const tdShare = htmlEl('td', 'num act-mono act-hide-phone', `${c.sharePct}%`);
@@ -2081,7 +2081,7 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
       overflow-wrap: anywhere;
     }
 
-    .act-panel .data-table td.act-ver--verified {
+    .act-panel .data-table td.act-ver--signed {
       color: var(--status-pass);
     }
 

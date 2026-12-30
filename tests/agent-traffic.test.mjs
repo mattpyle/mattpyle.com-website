@@ -21,7 +21,6 @@ import {
   toFieldMap,
   windowStart,
 } from '../src/lib/agent-traffic.mjs';
-import { BOT_CHECK_KEY } from '../src/lib/vercel-bot-check.mjs';
 import {
   DAYS_KEY,
   LEGACY_KEY_VERSION,
@@ -564,7 +563,6 @@ test('the reader asks for both sets, then one HGETALL per day and per month, by 
     ['SMEMBERS', monthsKeyFor(LEGACY_KEY_VERSION)],
     ['SMEMBERS', DAYS_KEY],
     ['SMEMBERS', MONTHS_KEY],
-    ['GET', BOT_CHECK_KEY],
   ]);
   assert.deepEqual(sent[1].commands, [
     ['HGETALL', 'hits:v1:day:2026-08-01'],
@@ -642,7 +640,7 @@ test('two empty sets are a successful read of nothing', async () => {
     fetchImpl: async () =>
       new Response(JSON.stringify([{ result: [] }, { result: [] }, { result: [] }, { result: [] }]), { status: 200 }),
   });
-  assert.deepEqual(result, { ok: true, dayHashes: [], monthHashes: [], signerHashes: [], mcpHashes: [], a2aHashes: [], unverifiedHashes: [], botCheck: null });
+  assert.deepEqual(result, { ok: true, dayHashes: [], monthHashes: [], signerHashes: [], mcpHashes: [], a2aHashes: [], unverifiedHashes: [] });
 });
 
 test('a store that errors is a reason, never a throw', async () => {
@@ -674,9 +672,9 @@ function storeFetch({ days, months = [], dayFields = {}, legacyDays = [], legacy
   return async (_url, init) => {
     const commands = JSON.parse(init.body);
     sent.push(commands);
-    if (commands[0][0] === 'SMEMBERS') {
+    if (commands.length === 4 && commands[0][0] === 'SMEMBERS') {
       return new Response(
-        JSON.stringify([{ result: legacyDays }, { result: [] }, { result: days }, { result: months }, { result: null }]),
+        JSON.stringify([{ result: legacyDays }, { result: [] }, { result: days }, { result: months }]),
         { status: 200 }
       );
     }
