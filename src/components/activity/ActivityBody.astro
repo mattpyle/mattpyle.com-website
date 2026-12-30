@@ -158,7 +158,15 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
               />
             ))}
             {initialChart.rects.map((r) => (
-              <rect class={`act-bar act-bar--${r.key}`} data-bar-bidx={r.idx} x={r.x} y={r.y} width={r.w} height={r.h} />
+              <rect
+                class={`act-bar act-bar--${r.key}`}
+                data-bar-bidx={r.idx}
+                data-series-key={r.key}
+                x={r.x}
+                y={r.y}
+                width={r.w}
+                height={r.h}
+              />
             ))}
             {initialChart.hits.map((h) => (
               <rect
@@ -168,6 +176,9 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
                 width={h.w}
                 height={h.h}
                 data-bidx={h.idx}
+                data-bar-left={h.barLeft}
+                data-bar-right={h.barRight}
+                data-top-y={h.topY}
                 role="button"
                 tabindex={h.idx === initialActiveBarIdx ? '0' : '-1'}
                 aria-pressed="false"
@@ -180,11 +191,30 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
                 {t.phone && <text class="act-chart-tick act-tick-phone" x={t.x} y={CHART_BASE_Y + 38} text-anchor="middle">{t.phone}</text>}
               </>
             ))}
+            <g id="act-chart-tip" class="act-chart-tip" aria-hidden="true"></g>
           </svg>
           <div class="act-readout-row">
             <span class="act-readout" id="act-bar-readout">{initialBarReadoutText}</span>
             <span class="act-meta" id="act-bar-peak">{initialChart.peakLabel}</span>
           </div>
+          <dl class="act-series-key">
+            <div>
+              <dt><span class="act-swatch act-swatch--disc" aria-hidden="true"></span>Discovery</dt>
+              <dd><code>/robots.txt</code>, <code>/llms.txt</code>, <code>/agents.md</code>, <code>/.well-known/*</code></dd>
+            </div>
+            <div>
+              <dt><span class="act-swatch act-swatch--md" aria-hidden="true"></span>Markdown</dt>
+              <dd><code>.md</code> URLs and <code>Accept: text/markdown</code></dd>
+            </div>
+            <div>
+              <dt><span class="act-swatch act-swatch--rpc" aria-hidden="true"></span>MCP &amp; A2A</dt>
+              <dd><code>POST /mcp</code> and <code>POST /a2a</code> calls</dd>
+            </div>
+            <div>
+              <dt><span class="act-swatch act-swatch--html" aria-hidden="true"></span>Bot HTML</dt>
+              <dd>HTML pages read by named bots</dd>
+            </div>
+          </dl>
         </div>
 
         <Disclosure summary="View chart data as a table" section="agents" class="act-table-disc">
@@ -196,7 +226,6 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
                 <th scope="col" class="num">Markdown</th>
                 <th scope="col" class="num">MCP &amp; A2A</th>
                 <th scope="col" class="num">Bot HTML</th>
-                <th scope="col" class="num">Failed sigs</th>
               </tr>
             </thead>
             <tbody id="act-chart-tbody">
@@ -207,7 +236,6 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
                   <td class="num">{b.md}</td>
                   <td class="num">{b.rpc}</td>
                   <td class="num">{b.html}</td>
-                  <td class="num">{b.fail}</td>
                 </tr>
               ))}
             </tbody>
@@ -418,7 +446,7 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
               <DataTable id="act-failed-table" class="act-compact-table act-failed-table" scrollLabel="Failed Signature-Agent headers">
                 <thead>
                   <tr>
-                    <th scope="col">Host and reason</th>
+                    <th scope="col">Host and header form</th>
                     <th scope="col">Last seen (UTC)</th>
                     <th scope="col" class="num">Count</th>
                   </tr>
@@ -458,11 +486,10 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
             </div>
             <Disclosure summary="Why signatures fail" section="agents" class="act-fail-why">
               <div class="act-fail-explain">
-                <p>Requests here sent a <code>Signature-Agent</code> header that this site could not verify:</p>
+                <p>The table records the shape of the <code>Signature-Agent</code> header, not the verifier's internal error. Two groups appear:</p>
                 <ul>
-                  <li><strong>invalid header syntax</strong>: the header could not be parsed as a structured field.</li>
-                  <li><strong>legacy URL format</strong>: the client sent a bare URL string instead of a Web Bot Auth directory dictionary.</li>
-                  <li><strong>unsupported parameter or key lookup failure</strong>: the header used a directory type this site does not fetch, or the signing key could not be verified.</li>
+                  <li><strong>Not accepted by this verifier</strong> (<code>unreadable header</code>, <code>unsupported type=directory</code>, <code>unsupported type=jwks_uri</code>, <code>unsupported type=cimd</code>, <code>unsupported parameter</code>): the header could not be parsed or uses a directory format this site does not fetch.</li>
+                  <li><strong>Accepted header, failed key or signature check</strong> (<code>bare URL string</code>, <code>dictionary URL</code>): the header shape is valid, so verification failed during key lookup or signature checking (for example, an unreachable key directory, unknown key ID, expired signature, or altered request).</li>
                 </ul>
               </div>
             </Disclosure>
@@ -712,7 +739,9 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
   import {
     ALL_SERIES,
     CHART_BASE_Y,
+    CHART_H,
     CHART_W,
+    REQUEST_SERIES,
     computeChartGeometry,
     formatBucketReadout,
     formatPct,
@@ -942,6 +971,7 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
           svgEl('rect', {
             class: `act-bar act-bar--${r.key}${r.dimmed ? ' is-dimmed' : ''}`,
             'data-bar-bidx': r.idx,
+            'data-series-key': r.key,
             x: r.x,
             y: r.y,
             width: r.w,
@@ -956,6 +986,9 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
             width: h.w,
             height: h.h,
             'data-bidx': h.idx,
+            'data-bar-left': h.barLeft,
+            'data-bar-right': h.barRight,
+            'data-top-y': h.topY,
             role: 'button',
             tabindex: h.idx === activeBarIdx ? '0' : '-1',
             'aria-pressed': state.selectedBarIdx === h.idx ? 'true' : 'false',
@@ -976,6 +1009,8 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
           children.push(tp);
         }
       }
+      const tip = svgEl('g', { id: 'act-chart-tip', class: 'act-chart-tip', 'aria-hidden': 'true' });
+      children.push(tip);
       svg.replaceChildren(...children);
 
       const readout = document.getElementById('act-bar-readout');
@@ -993,8 +1028,7 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
               htmlEl('td', 'num', String(b.disc)),
               htmlEl('td', 'num', String(b.md)),
               htmlEl('td', 'num', String(b.rpc)),
-              htmlEl('td', 'num', String(b.html)),
-              htmlEl('td', 'num', String(b.fail))
+              htmlEl('td', 'num', String(b.html))
             );
             return tr;
           })
@@ -1551,29 +1585,119 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
 
     const chartSvg = document.getElementById('act-chart-svg');
     if (chartSvg) {
-      const setHoveredBar = (idx: number | null) => {
+      const clearChartHover = () => {
+        chartSvg.querySelectorAll('.act-bar-guide.is-hovered').forEach((el) => el.classList.remove('is-hovered'));
+        chartSvg.querySelectorAll('.act-bar.is-seg-hovered').forEach((el) => el.classList.remove('is-seg-hovered'));
+        const tip = document.getElementById('act-chart-tip');
+        if (tip) {
+          tip.classList.remove('is-open');
+          tip.replaceChildren();
+        }
+      };
+
+      const showChartTip = (hit: SVGElement, idx: number, activeKey: string | null) => {
+        if (window.matchMedia('(max-width: 720px)').matches) return;
+        const tip = document.getElementById('act-chart-tip');
+        const b = current().buckets[idx];
+        if (!tip || !b) return;
+        const visibleSeries = REQUEST_SERIES.filter((s) => !state.hiddenSeries.has(s.key as SeriesKey));
+        const total = visibleSeries.reduce((acc, s) => acc + Number(b[s.key as keyof Bucket] ?? 0), 0);
+        const rows = visibleSeries.filter((s) => Number(b[s.key as keyof Bucket] ?? 0) > 0);
+        const parenIdx = b.fullLabel.indexOf(' (');
+        const headText = parenIdx === -1 ? b.fullLabel.replace(/ UTC$/, '') : b.fullLabel.slice(0, parenIdx);
+        const subText = parenIdx === -1 ? '' : b.fullLabel.slice(parenIdx + 2, -1);
+
+        const tipW = 272;
+        const padX = 12;
+        const headerH = subText ? 44 : 28;
+        const rowH = 22;
+        const bodyH = Math.max(1, rows.length) * rowH;
+        const tipH = headerH + 8 + bodyH + 10;
+
+        const barLeft = Number(hit.dataset.barLeft ?? 0);
+        const barRight = Number(hit.dataset.barRight ?? 0);
+        const topY = Number(hit.dataset.topY ?? CHART_BASE_Y);
+        const midX = (barLeft + barRight) / 2;
+        const tx = midX < CHART_W / 2 ? Math.min(CHART_W - tipW - 4, barRight + 10) : Math.max(4, barLeft - tipW - 10);
+        const ty = Math.max(4, Math.min(CHART_H - tipH - 4, topY - 8));
+
+        const kids: SVGElement[] = [
+          svgEl('rect', { class: 'act-tip-bg', x: 0, y: 0, width: tipW, height: tipH, rx: 6 }),
+        ];
+        const headLeft = svgEl('text', { class: 'act-tip-head', x: padX, y: 20 });
+        headLeft.textContent = headText;
+        const headRight = svgEl('text', { class: 'act-tip-head act-tip-total', x: tipW - padX, y: 20, 'text-anchor': 'end' });
+        headRight.textContent = `${total} req`;
+        kids.push(headLeft, headRight);
+        if (subText) {
+          const subEl = svgEl('text', { class: 'act-tip-sub', x: padX, y: 37 });
+          subEl.textContent = subText;
+          kids.push(subEl);
+        }
+        kids.push(svgEl('line', { class: 'act-tip-rule', x1: padX, y1: headerH, x2: tipW - padX, y2: headerH }));
+
+        const rowStartY = headerH + 8;
+        if (rows.length === 0) {
+          const empty = svgEl('text', { class: 'act-tip-sub', x: padX, y: rowStartY + 15 });
+          empty.textContent = 'No requests';
+          kids.push(empty);
+        } else {
+          rows.forEach((s, i) => {
+            const val = Number(b[s.key as keyof Bucket] ?? 0);
+            const pct = total > 0 ? Math.round((val / total) * 100) : 0;
+            const yBase = rowStartY + i * rowH + 15;
+            const isAct = activeKey === s.key;
+            kids.push(svgEl('rect', { class: `act-bar--${s.key}`, x: padX, y: yBase - 9, width: 9, height: 9, rx: 1 }));
+            const lbl = svgEl('text', { class: `act-tip-lbl${isAct ? ' is-active-seg' : ''}`, x: padX + 15, y: yBase });
+            lbl.textContent = s.label;
+            const valEl = svgEl('text', { class: `act-tip-val${isAct ? ' is-active-seg' : ''}`, x: tipW - padX, y: yBase, 'text-anchor': 'end' });
+            valEl.textContent = `${val} (${pct}%)`;
+            kids.push(lbl, valEl);
+          });
+        }
+
+        tip.setAttribute('transform', `translate(${tx.toFixed(1)}, ${ty.toFixed(1)})`);
+        tip.classList.add('is-open');
+        tip.replaceChildren(...kids);
+      };
+
+      const setHoveredBar = (hit: SVGElement | null, activeKey: string | null) => {
+        if (!hit) {
+          clearChartHover();
+          return;
+        }
+        const idx = Number(hit.dataset.bidx);
         chartSvg.querySelectorAll<SVGElement>('[data-guide-bidx]').forEach((el) => {
-          el.classList.toggle('is-hovered', idx !== null && Number(el.dataset.guideBidx) === idx);
+          el.classList.toggle('is-hovered', Number(el.dataset.guideBidx) === idx);
         });
         chartSvg.querySelectorAll<SVGElement>('.act-bar').forEach((el) => {
-          const dim = idx !== null && state.selectedBarIdx === null && Number(el.dataset.barBidx) !== idx;
-          el.classList.toggle('is-hover-dimmed', dim);
+          const isSeg = activeKey !== null && Number(el.dataset.barBidx) === idx && el.dataset.seriesKey === activeKey;
+          el.classList.toggle('is-seg-hovered', isSeg);
         });
+        showChartTip(hit, idx, activeKey);
       };
 
       chartSvg.addEventListener('mousemove', (event) => {
         const hit = (event.target as Element | null)?.closest<SVGElement>('[data-bidx]');
         if (!hit) {
-          setHoveredBar(null);
+          clearChartHover();
           return;
         }
         const idx = Number(hit.dataset.bidx);
-        setHoveredBar(idx);
+        const svgRect = chartSvg.getBoundingClientRect();
+        const svgY = svgRect.height > 0 ? ((event.clientY - svgRect.top) / svgRect.height) * CHART_H : -1;
+        let activeKey: string | null = null;
+        chartSvg.querySelectorAll<SVGElement>(`.act-bar[data-bar-bidx="${idx}"]`).forEach((el) => {
+          const y = Number(el.getAttribute('y') ?? 0);
+          const h = Number(el.getAttribute('height') ?? 0);
+          if (svgY >= y && svgY <= y + h) activeKey = el.dataset.seriesKey ?? null;
+        });
+        setHoveredBar(hit, activeKey);
         const readout = document.getElementById('act-bar-readout');
         if (readout) readout.textContent = formatBarReadout(current(), idx);
       });
       chartSvg.addEventListener('mouseleave', () => {
-        setHoveredBar(null);
+        clearChartHover();
         const readout = document.getElementById('act-bar-readout');
         if (readout) readout.textContent = formatBarReadout(current());
       });
@@ -1581,14 +1705,14 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
         const hit = (event.target as Element | null)?.closest<SVGElement>('[data-bidx]');
         if (!hit) return;
         const idx = Number(hit.dataset.bidx);
-        setHoveredBar(idx);
+        setHoveredBar(hit, null);
         const readout = document.getElementById('act-bar-readout');
         if (readout) readout.textContent = formatBarReadout(current(), idx);
       });
       chartSvg.addEventListener('focusout', (event) => {
         const next = (event as FocusEvent).relatedTarget as Node | null;
         if (next && chartSvg.contains(next)) return;
-        setHoveredBar(null);
+        clearChartHover();
         const readout = document.getElementById('act-bar-readout');
         if (readout) readout.textContent = formatBarReadout(current());
       });
@@ -1618,6 +1742,31 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
           chartSvg.querySelector<SVGElement>(`[data-bidx="${idx}"]`)?.focus();
         }
       });
+    }
+
+    const seriesDesk = root.querySelector<HTMLElement>('.act-series-desk');
+    if (seriesDesk && chartSvg) {
+      const clearSeriesHighlight = () => {
+        chartSvg.querySelectorAll('.act-bar.is-series-dimmed').forEach((el) => el.classList.remove('is-series-dimmed'));
+      };
+      seriesDesk.addEventListener('mouseover', (event) => {
+        const btn = (event.target as Element | null)?.closest<HTMLButtonElement>('[data-series]');
+        if (!btn || !btn.dataset.series) return;
+        const key = btn.dataset.series as SeriesKey;
+        if (state.hiddenSeries.has(key)) {
+          clearSeriesHighlight();
+          return;
+        }
+        chartSvg.querySelectorAll<SVGElement>('.act-bar').forEach((el) => {
+          el.classList.toggle('is-series-dimmed', el.dataset.seriesKey !== key);
+        });
+      });
+      seriesDesk.addEventListener('mouseout', (event) => {
+        const next = (event as MouseEvent).relatedTarget as Node | null;
+        if (next && seriesDesk.contains(next) && (next as Element).closest?.('[data-series]')) return;
+        clearSeriesHighlight();
+      });
+      seriesDesk.addEventListener('mouseleave', clearSeriesHighlight);
     }
 
     const flowSvg = document.getElementById('act-flow-svg');
@@ -1704,10 +1853,6 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
     }
 
     .act-toggle-btn {
-      font-family: var(--font-mono-plex);
-      font-size: 15px;
-      padding: 7px 14px;
-      min-height: 40px;
       white-space: nowrap;
     }
 
@@ -1749,10 +1894,6 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
     }
 
     .act-chip-btn {
-      padding: 5px 11px;
-      min-height: 36px;
-      font-family: var(--font-mono-plex);
-      font-size: 15px;
       display: inline-flex;
       align-items: center;
       gap: 7px;
@@ -1786,7 +1927,6 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
     .btn--choice.act-chip-btn.act-chip--md[aria-pressed='true'] { border-color: var(--ds-chart-2); }
     .btn--choice.act-chip-btn.act-chip--rpc[aria-pressed='true'] { border-color: var(--ds-chart-3); }
     .btn--choice.act-chip-btn.act-chip--html[aria-pressed='true'] { border-color: var(--ds-chart-4); }
-    .btn--choice.act-chip-btn.act-chip--fail[aria-pressed='true'] { border-color: var(--ds-chart-fail); }
 
     .act-swatch {
       width: 10px;
@@ -1799,7 +1939,6 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
     .act-swatch--md { background: var(--ds-chart-2); }
     .act-swatch--rpc { background: var(--ds-chart-3); }
     .act-swatch--html { background: var(--ds-chart-4); }
-    .act-swatch--fail { background: var(--ds-chart-fail); }
     .act-swatch--pass { background: var(--status-pass); }
     .act-swatch--claimed { background: var(--ink-6); }
     .act-swatch--unk { background: var(--track); border: 1px solid var(--rule); }
@@ -1869,9 +2008,62 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
     .act-bar--md { fill: var(--ds-chart-2); }
     .act-bar--rpc { fill: var(--ds-chart-3); }
     .act-bar--html { fill: var(--ds-chart-4); }
-    .act-bar--fail { fill: var(--ds-chart-fail); }
     .act-bar.is-dimmed { opacity: .4; }
-    .act-bar.is-hover-dimmed { opacity: .55; }
+    .act-bar.is-series-dimmed { opacity: .22; }
+    .act-bar.is-seg-hovered {
+      stroke: var(--ink);
+      stroke-width: 1.5;
+    }
+
+    .act-chart-tip {
+      display: none;
+      pointer-events: none;
+    }
+
+    .act-chart-tip.is-open {
+      display: inline;
+    }
+
+    .act-tip-bg {
+      fill: var(--surface);
+      stroke: var(--control-border);
+      stroke-width: 1;
+    }
+
+    .act-tip-rule {
+      stroke: var(--rule-2);
+      stroke-width: 1;
+    }
+
+    .act-tip-head {
+      font-family: var(--font-mono-plex);
+      font-size: 15px;
+      font-weight: 600;
+      fill: var(--ink);
+    }
+
+    .act-tip-total {
+      fill: var(--ink-2);
+    }
+
+    .act-tip-sub {
+      font-family: var(--font-mono-plex);
+      font-size: 15px;
+      fill: var(--ink-6);
+    }
+
+    .act-tip-lbl,
+    .act-tip-val {
+      font-family: var(--font-mono-plex);
+      font-size: 15px;
+      fill: var(--ink-5);
+    }
+
+    .act-tip-lbl.is-active-seg,
+    .act-tip-val.is-active-seg {
+      fill: var(--ink);
+      font-weight: 700;
+    }
     .act-bar-hit {
       fill: transparent;
       cursor: pointer;
@@ -1909,6 +2101,37 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
       font-family: var(--font-mono-plex);
       font-size: 15px;
       color: var(--ink-5);
+    }
+
+    .act-series-key {
+      margin: 14px 0 0;
+      padding-top: 12px;
+      border-top: 1px solid var(--rule-2);
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 10px 16px;
+      font-size: 15px;
+    }
+
+    .act-series-key dt {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      font-family: var(--font-mono-plex);
+      font-weight: 600;
+      color: var(--ink);
+    }
+
+    .act-series-key dd {
+      margin: 3px 0 0;
+      color: var(--ink-6);
+      line-height: 1.4;
+      overflow-wrap: anywhere;
+    }
+
+    .act-series-key code {
+      font-family: var(--font-mono-plex);
+      font-size: 15px;
     }
 
     .act-table-disc {
@@ -2486,6 +2709,12 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
       }
     }
 
+    @media (max-width: 900px) {
+      .act-series-key {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+
     @media (max-width: 720px) {
       .act-controls {
         margin-top: 16px;
@@ -2493,13 +2722,17 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
         flex-wrap: wrap;
       }
 
-      .act-toggle-btn {
-        padding: 6px 11px;
-        min-height: 44px;
-      }
-
       .act-band {
         padding-top: 38px;
+      }
+
+      .act-chart-tip,
+      .act-chart-tip.is-open {
+        display: none;
+      }
+
+      .act-series-key {
+        grid-template-columns: minmax(0, 1fr);
       }
 
       .act-sec-meta {

@@ -1448,7 +1448,6 @@
     border-color: var(--retro-frame-border);
     border-radius: 0;
     background: var(--retro-frame-bg);
-    font-family: var(--retro-font-mono);
     color: var(--retro-ink);
   }
 
@@ -1462,7 +1461,6 @@
   html[data-appearance='retro'] .btn--choice.act-chip-btn.act-chip--md[aria-pressed='true'] { border-color: var(--ds-chart-2); }
   html[data-appearance='retro'] .btn--choice.act-chip-btn.act-chip--rpc[aria-pressed='true'] { border-color: var(--ds-chart-3); }
   html[data-appearance='retro'] .btn--choice.act-chip-btn.act-chip--html[aria-pressed='true'] { border-color: var(--ds-chart-4); }
-  html[data-appearance='retro'] .btn--choice.act-chip-btn.act-chip--fail[aria-pressed='true'] { border-color: var(--ds-chart-fail); }
 
   @media (hover: hover) {
     html[data-appearance='retro'] .btn--choice.act-chip-btn:hover:not(:disabled) {
@@ -1546,6 +1544,53 @@
 
   html[data-appearance='retro'] .act-bar-guide.is-hovered {
     fill: var(--retro-sidebar-bg);
+  }
+
+  html[data-appearance='retro'] .act-bar.is-seg-hovered {
+    stroke: var(--retro-ink);
+  }
+
+  html[data-appearance='retro'] .act-tip-bg {
+    fill: var(--retro-frame-bg);
+    stroke: var(--retro-frame-border);
+  }
+
+  html[data-appearance='retro'] .act-tip-rule {
+    stroke: var(--retro-frame-border);
+  }
+
+  html[data-appearance='retro'] .act-tip-head,
+  html[data-appearance='retro'] .act-tip-sub,
+  html[data-appearance='retro'] .act-tip-lbl,
+  html[data-appearance='retro'] .act-tip-val {
+    font-family: var(--retro-font-mono);
+  }
+
+  html[data-appearance='retro'] .act-tip-head,
+  html[data-appearance='retro'] .act-tip-lbl.is-active-seg,
+  html[data-appearance='retro'] .act-tip-val.is-active-seg {
+    fill: var(--retro-ink);
+  }
+
+  html[data-appearance='retro'] .act-tip-total,
+  html[data-appearance='retro'] .act-tip-sub,
+  html[data-appearance='retro'] .act-tip-lbl,
+  html[data-appearance='retro'] .act-tip-val {
+    fill: var(--retro-ink-muted);
+  }
+
+  html[data-appearance='retro'] .act-series-key {
+    border-color: var(--retro-frame-border);
+  }
+
+  html[data-appearance='retro'] .act-series-key dt {
+    font-family: var(--retro-font-mono);
+    color: var(--retro-ink);
+  }
+
+  html[data-appearance='retro'] .act-series-key dd {
+    font-family: var(--retro-font-body);
+    color: var(--retro-ink-muted);
   }
 
   html[data-appearance='retro'] .act-trust-track {

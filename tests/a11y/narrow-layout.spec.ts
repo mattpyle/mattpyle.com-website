@@ -386,6 +386,8 @@ for (const appearance of APPEARANCES) {
     const hoveredReadout = await page.locator('#act-bar-readout').textContent();
     expect(hoveredReadout).not.toBe(defaultReadout);
     expect(await page.locator('.act-bar-guide.is-hovered').count(), 'hovering a bar hit must highlight its guide').toBe(1);
+    expect(await page.locator('.act-bar.is-hover-dimmed').count(), 'column hover must not dim sibling bars').toBe(0);
+    await expect(page.locator('#act-chart-tip')).not.toHaveClass(/is-open/);
     await page.locator('#act-bar-readout').hover();
     expect(await page.locator('#act-bar-readout').textContent(), 'mouseleave must restore bar readout').toBe(defaultReadout);
     expect(await page.locator('.act-bar-guide.is-hovered').count(), 'mouseleave must clear hovered bar guide').toBe(0);
@@ -467,8 +469,11 @@ for (const appearance of APPEARANCES) {
 
     const failWhy = page.locator('#act-failed-panel .act-fail-why');
     await expect(failWhy).toBeVisible();
+    await expect(page.locator('#act-failed-table thead th').first()).toHaveText('Host and header form');
     await failWhy.locator('summary').click();
     await expect(failWhy.locator('.act-fail-explain')).toBeVisible();
+    await expect(failWhy.locator('.act-fail-explain')).toContainText('bare URL string');
+    await expect(failWhy.locator('.act-fail-explain')).toContainText('dictionary URL');
 
     await page.locator('[data-win="30d"]').click();
     const collapsedCount = await page.locator('#act-top-clients-tbody tr').count();
@@ -496,6 +501,28 @@ for (const appearance of APPEARANCES) {
     const btnBoxAfterCollapse = await moreBtn.boundingBox();
     const vh = await page.evaluate(() => window.innerHeight);
     expect(btnBoxAfterCollapse && btnBoxAfterCollapse.y >= 0 && btnBoxAfterCollapse.y < vh, 'collapse button must remain visible in viewport').toBe(true);
+  });
+
+  test(`/activity (${appearance}): desktop chart tooltip, series key, and chip cross-highlight work cleanly`, async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await open(page, '/activity', appearance);
+    await expect(page.locator('.act-series-desk [data-series]')).toHaveCount(4);
+    await expect(page.locator('.act-series-key dt')).toHaveCount(4);
+
+    const lastHit = page.locator('.act-bar-hit').last();
+    await lastHit.hover();
+    const tip = page.locator('#act-chart-tip');
+    await expect(tip).toHaveClass(/is-open/);
+    expect((await tip.textContent()) ?? '').toContain('req');
+    expect(await page.locator('.act-bar.is-hover-dimmed').count()).toBe(0);
+    await page.locator('#act-bar-readout').hover();
+    await expect(tip).not.toHaveClass(/is-open/);
+
+    await page.locator('.act-series-desk [data-series="disc"]').hover();
+    const dimmedOtherSeries = await page.locator('.act-bar.is-series-dimmed').count();
+    expect(dimmedOtherSeries, 'hovering a series chip must dim other series bars').toBeGreaterThan(0);
+    await page.locator('#act-bar-readout').hover();
+    expect(await page.locator('.act-bar.is-series-dimmed').count(), 'leaving a series chip must clear dimming').toBe(0);
   });
 
   for (const path of ['/', '/scorecard', '/activity', '/steward']) {

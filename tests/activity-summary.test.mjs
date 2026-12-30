@@ -12,7 +12,7 @@ import {
   lastHourRows,
   verificationLabel,
 } from '../src/lib/activity-summary.mjs';
-import { FAILED_FORM_LABELS, buildActivityView } from '../src/lib/activity-view.mjs';
+import { CHART_SERIES, FAILED_FORM_LABELS, buildActivityView } from '../src/lib/activity-view.mjs';
 import { computeChartGeometry, formatUnnamedClients } from '../src/lib/activity-layout.mjs';
 import { epochHour } from '../src/lib/agent-traffic.mjs';
 import { OTHER_SIGNER_HOST } from '../src/lib/agent-hits.mjs';
@@ -265,8 +265,11 @@ test('buildActivityView builds 24h, 7d, and 30d buckets and separates self-audit
   const failed7d = view.windows['7d'].external.failedSigners;
   assert.equal(failed7d.total, 2);
   assert.equal(failed7d.rows[0].form, 'string');
-  assert.equal(failed7d.rows[0].formLabel, FAILED_FORM_LABELS.string);
-  assert.equal(failHour.rows.find((r) => r.event === 'failed-sig').ver, FAILED_FORM_LABELS.string);
+  assert.equal(failed7d.rows[0].formLabel, 'bare URL string');
+  assert.equal(FAILED_FORM_LABELS.member, 'dictionary URL');
+  assert.equal(FAILED_FORM_LABELS.unparsed, 'unreadable header');
+  assert.equal(Object.keys(FAILED_FORM_LABELS).length, 7);
+  assert.equal(failHour.rows.find((r) => r.event === 'failed-sig').ver, 'bare URL string');
   assert.match(failed7d.rows[0].lastIso, /^\d{4}-\d{2}-\d{2} \d{2}:00$/);
   assert.match(view.windows['7d'].external.signers[0].lastIso, /^\d{4}-\d{2}-\d{2} \d{2}:00$/);
 
@@ -386,12 +389,16 @@ test('buildActivityView groups browsers separately, keeps Unverified neutral, an
 
   const lastBucket = v7.buckets.at(-1);
   assert.equal(lastBucket.disc, 4);
-  assert.equal(lastBucket.fail, 2);
-  assert.equal(v7.peak, 4, 'peak must not stack failed signatures on top of request count');
+  assert.equal('fail' in lastBucket, false, 'failed signatures must not be plotted on the request chart');
+  assert.equal(v7.peak, 4, 'peak must count requests only');
 
   const hourBucket = view.recentHours.external[0];
   assert.equal(hourBucket.total, 4, 'recentHours total must exclude failed signature rows');
   assert.equal(hourBucket.failedTotal, 2, 'recentHours failedTotal must track failed signatures separately');
+});
+
+test('CHART_SERIES holds the four request surfaces without failed signatures', () => {
+  assert.deepEqual(CHART_SERIES.map((s) => s.key), ['disc', 'md', 'rpc', 'html']);
 });
 
 test('buildActivityView separates unnamed clients, merges MCP clients by name, and adds chart rect idx', () => {
@@ -422,7 +429,8 @@ test('buildActivityView separates unnamed clients, merges MCP clients by name, a
   ]);
   const geom = computeChartGeometry(v7.buckets, new Set(), null);
   assert.ok(geom.rects.length > 0);
-  assert.ok(geom.rects.every((r) => typeof r.idx === 'number'));
+  assert.ok(geom.rects.every((r) => typeof r.idx === 'number' && typeof r.val === 'number' && typeof r.total === 'number' && typeof r.pct === 'number'));
+  assert.ok(geom.hits.every((h) => h.barLeft !== undefined && h.barRight !== undefined && h.topY !== undefined && typeof h.total === 'number'));
 });
 
 test('ActivityBody uses inline SVG chart without .bar--h utility classes or inline style attributes', () => {

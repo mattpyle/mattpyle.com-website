@@ -34,7 +34,6 @@
       - button "Markdown" [pressed]
       - button "MCP & A2A" [pressed]
       - button "Bot HTML" [pressed]
-      - button "Failed sigs" [pressed]
     - group "·":
       - button "·"
       - button "·"
@@ -44,6 +43,22 @@
       - button "·"
       - button "·"
       - button "·"
+    - term: Discovery
+    - definition:
+      - code
+      - code
+      - code
+      - code
+    - term: Markdown
+    - definition:
+      - code
+      - code
+    - term: MCP & A2A
+    - definition:
+      - code
+      - code
+    - term: Bot HTML
+    - definition
     - group
   - region "What agents ask for":
     - heading "What agents ask for" [level=2]
@@ -106,7 +121,7 @@
       - table:
         - rowgroup:
           - row:
-            - columnheader "Host and reason"
+            - columnheader "Host and header form"
             - columnheader "Last seen (UTC)"
             - columnheader "Count"
         - rowgroup:
