@@ -373,7 +373,7 @@
 @layer base {
   html:not([data-appearance='retro']) body.skin-redesign {
     background: var(--bg);
-    color: var(--ink);
+    color: var(--ds-text-primary);
     font-family: var(--font-body);
   }
 
@@ -389,7 +389,7 @@
   html:not([data-appearance='retro']) body.skin-redesign summary:focus-visible,
   html:not([data-appearance='retro']) body.skin-redesign textarea:focus-visible,
   html:not([data-appearance='retro']) body.skin-redesign [tabindex]:focus-visible {
-    outline: 2px solid var(--ink);
+    outline: 2px solid var(--ds-focus-ring);
     outline-offset: 3px;
   }
 
@@ -400,7 +400,7 @@
   }
 
   html:not([data-appearance='retro']) body.skin-redesign h1 ::selection {
-    background: var(--ink);
+    background: var(--ds-surface-inverse);
     color: var(--paper);
     text-shadow: none;
   }
@@ -456,7 +456,7 @@
     font-size: clamp(74px, 12vw, 176px);
     line-height: .92;
     letter-spacing: -.045em;
-    color: var(--ink);
+    color: var(--ds-text-primary);
   }
 
   .rd-hero .hero-row {
@@ -481,7 +481,7 @@
     font-weight: 500;
     font-size: 30px;
     letter-spacing: -.02em;
-    color: var(--ink-2);
+    color: var(--ds-text-primary);
   }
 
   @media (max-width: 720px) {
@@ -507,7 +507,7 @@
 html:not([data-appearance='retro']) body.skin-redesign .skip-link {
   font-family: var(--font-mono-plex);
   font-size: 15px;
-  background: var(--ink);
+  background: var(--ds-surface-inverse);
   color: var(--paper);
 }
 
@@ -530,7 +530,7 @@ html:not([data-appearance='retro']) body.skin-redesign .skip-link {
   .rd-fill--writing   { --fill: var(--writing); }
   .rd-fill--projects  { --fill: var(--projects); }
   .rd-fill--changelog { --fill: var(--changelog); }
-  .rd-fill--ink       { --fill: var(--ink); }
+  .rd-fill--ink       { --fill: var(--ds-surface-inverse); }
 
   @media (hover: hover) {
     .rd-fill:hover {
@@ -551,7 +551,7 @@ html:not([data-appearance='retro']) body.skin-redesign .skip-link {
     font-family: var(--font-body);
     font-size: 20px;
     line-height: 1.65;
-    color: var(--ink-2);
+    color: var(--ds-text-primary);
     gap: 28px;
   }
 
@@ -566,7 +566,7 @@ html:not([data-appearance='retro']) body.skin-redesign .skip-link {
     font-size: 30px;
     line-height: 1.2;
     letter-spacing: -.025em;
-    color: var(--ink);
+    color: var(--ds-text-primary);
     scroll-margin-top: 110px;
   }
 
@@ -577,13 +577,13 @@ html:not([data-appearance='retro']) body.skin-redesign .skip-link {
     font-size: 23px;
     line-height: 1.25;
     letter-spacing: -.02em;
-    color: var(--ink);
+    color: var(--ds-text-primary);
     scroll-margin-top: 110px;
   }
 
   html:not([data-appearance='retro']) body.skin-redesign .prose strong {
     font-weight: 600;
-    color: var(--ink);
+    color: var(--ds-text-primary);
   }
 
   html:not([data-appearance='retro']) body.skin-redesign .prose a {
@@ -611,7 +611,7 @@ html:not([data-appearance='retro']) body.skin-redesign .skip-link {
     font-size: 21px;
     line-height: 1.5;
     font-style: normal;
-    color: var(--ink-2);
+    color: var(--ds-text-primary);
     text-wrap: pretty;
   }
 
@@ -641,7 +641,7 @@ html:not([data-appearance='retro']) body.skin-redesign .skip-link {
     border: 1px solid var(--rule);
     border-radius: 3px;
     padding: 1px 5px;
-    color: var(--ink-2);
+    color: var(--ds-text-primary);
   }
 
   html:not([data-appearance='retro']) body.skin-redesign .prose pre {
@@ -671,7 +671,7 @@ html:not([data-appearance='retro']) body.skin-redesign .skip-link {
     font-family: var(--font-mono-plex);
     font-size: 15px;
     letter-spacing: 0;
-    color: var(--ink-6);
+    color: var(--ds-text-muted);
   }
 
   html:not([data-appearance='retro']) body.skin-redesign .prose img {
@@ -694,7 +694,7 @@ html:not([data-appearance='retro']) body.skin-redesign .skip-link {
     font-size: 15px;
     letter-spacing: 0;
     text-transform: none;
-    color: var(--ink-6);
+    color: var(--ds-text-muted);
     font-weight: 400;
   }
 

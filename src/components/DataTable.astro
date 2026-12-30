@@ -37,14 +37,14 @@ const { scrollLabel, scrollLabelledby, fitsWidth, class: className, ...attrs } =
       text-align: left;
       font-weight: 400;
       font-size: 17px;
-      color: var(--ink-6);
+      color: var(--ds-text-muted);
       padding: 0 0 10px;
       border-bottom: 1px solid var(--rule-2);
     }
 
     .data-table :global(td) {
       font-size: 18px;
-      color: var(--ink-6);
+      color: var(--ds-text-muted);
       padding: 12px 0;
       border-bottom: 1px solid var(--track);
     }
@@ -57,9 +57,9 @@ const { scrollLabel, scrollLabelledby, fitsWidth, class: className, ...attrs } =
       white-space: nowrap;
     }
 
-    .data-table :global(td.cell-lead) { color: var(--ink); }
+    .data-table :global(td.cell-lead) { color: var(--ds-text-primary); }
 
-    .data-table :global(td.cell-second) { color: var(--ink-2); }
+    .data-table :global(td.cell-second) { color: var(--ds-text-primary); }
 
     .data-table :global(tbody tr[data-expandable]) { cursor: pointer; }
 
@@ -81,7 +81,7 @@ const { scrollLabel, scrollLabelledby, fitsWidth, class: className, ...attrs } =
       padding: 2px 0 2px 14px;
       font-family: var(--font-mono-plex);
       font-size: 15px;
-      color: var(--ink-2);
+      color: var(--ds-text-primary);
       overflow-wrap: anywhere;
     }
 

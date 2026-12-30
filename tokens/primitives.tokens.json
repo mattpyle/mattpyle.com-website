@@ -42,44 +42,20 @@
           "com.mattpyle": { "cssVar": "--ink", "group": "Neutrals" }
         }
       },
-      "ink-2": {
-        "$type": "color",
-        "$value": "oklch(0.24 0.012 265)",
-        "$description": "Body prose and hero statements.",
-        "$extensions": {
-          "com.mattpyle": { "cssVar": "--ink-2", "group": "Neutrals" }
-        }
-      },
-      "ink-3": {
-        "$type": "color",
-        "$value": "oklch(0.28 0.012 265)",
-        "$description": "Emphasised secondary copy.",
-        "$extensions": {
-          "com.mattpyle": { "cssVar": "--ink-3", "group": "Neutrals" }
-        }
-      },
-      "ink-4": {
+      "ink-secondary": {
         "$type": "color",
         "$value": "oklch(0.36 0.012 265)",
-        "$description": "Secondary body text and footer blurb.",
+        "$description": "Secondary body text, summaries, and excerpts.",
         "$extensions": {
-          "com.mattpyle": { "cssVar": "--ink-4", "group": "Neutrals" }
+          "com.mattpyle": { "cssVar": "--ink-secondary", "group": "Neutrals" }
         }
       },
-      "ink-5": {
-        "$type": "color",
-        "$value": "oklch(0.38 0.012 265)",
-        "$description": "Summaries, list excerpts, and aside copy.",
-        "$extensions": {
-          "com.mattpyle": { "cssVar": "--ink-5", "group": "Neutrals" }
-        }
-      },
-      "ink-6": {
+      "ink-muted": {
         "$type": "color",
         "$value": "oklch(0.41 0.012 265)",
         "$description": "Muted labels, dates, table headers, captions, and control borders (7:1 on white).",
         "$extensions": {
-          "com.mattpyle": { "cssVar": "--ink-6", "group": "Neutrals" }
+          "com.mattpyle": { "cssVar": "--ink-muted", "group": "Neutrals" }
         }
       },
       "rule": {

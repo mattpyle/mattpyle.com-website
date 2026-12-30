@@ -111,7 +111,7 @@ function cardHref(project: Project): { href: string; external: boolean } | null 
       border: 1px solid var(--rule);
       border-radius: var(--radius);
       overflow: hidden;
-      color: var(--ink);
+      color: var(--ds-text-primary);
       transition: border-color 240ms ease, transform 240ms ease;
     }
 
@@ -165,7 +165,7 @@ function cardHref(project: Project): { href: string; external: boolean } | null 
     }
 
     .card-status { color: var(--projects); }
-    .card-date { color: var(--ink-6); }
+    .card-date { color: var(--ds-text-muted); }
 
     .card-name {
       font-family: var(--font-display);
@@ -177,7 +177,7 @@ function cardHref(project: Project): { href: string; external: boolean } | null 
     .card-blurb {
       font-size: 16.5px;
       line-height: 1.55;
-      color: var(--ink-5);
+      color: var(--ds-text-secondary);
       text-wrap: pretty;
     }
 
