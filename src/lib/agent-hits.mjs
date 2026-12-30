@@ -9,13 +9,13 @@ export const KEY_VERSIONS = Object.freeze([LEGACY_KEY_VERSION, KEY_VERSION]);
 
 export const SELF_REPORTED = 'self-reported';
 
-export const VERIFICATION_STATES = Object.freeze(['signed', 'ip-verified', SELF_REPORTED]);
+export const VERIFICATION_STATES = Object.freeze(['signed', SELF_REPORTED]);
 
-const LEGACY_SELF_REPORTED = 'claimed';
+const LEGACY_SELF_REPORTED = new Set(['claimed', 'ip-verified']);
 
 /** @param {string} state */
 function currentState(state) {
-  return state === LEGACY_SELF_REPORTED ? SELF_REPORTED : state;
+  return LEGACY_SELF_REPORTED.has(state) ? SELF_REPORTED : state;
 }
 
 export const NO_VERIFICATION = '';
@@ -654,7 +654,7 @@ export function hitKeys({ event, path, ua, family, verification, signerHost = nu
   const countedHost = signerHostField(signerHost, seenSignerHosts);
   const signerField = countedHost ? [hour, countedHost].join(FIELD_DELIMITER) : null;
   const statedFamily = isCountedFamily(family) ? family : classifyClient(ua);
-  const hasRoom = state === 'ip-verified' || (seenNames !== null && hasRoomForName(statedFamily, seenNames));
+  const hasRoom = seenNames !== null && hasRoomForName(statedFamily, seenNames);
   const newName = isClientName(statedFamily) && hasRoom ? statedFamily : null;
   const familyFromUa = isClientName(statedFamily) ? (newName ?? unnamedFamilyFor(ua)) : statedFamily;
   const countedFamily = countedHost && countedHost !== OTHER_SIGNER_HOST ? countedHost : familyFromUa;
@@ -735,7 +735,7 @@ export async function recordHit({ event, path, ua, now, identity, env = process.
     }
 
     const seenSignerHosts = isSignerHost(signerHost) ? await readSignerHosts(store, counterDay(at), fetchImpl) : null;
-    const needsNames = isClientName(countedFamily) && verification !== 'ip-verified';
+    const needsNames = isClientName(countedFamily);
     keys = hitKeys({
       event,
       path,

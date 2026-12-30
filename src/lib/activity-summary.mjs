@@ -131,7 +131,6 @@ const SELF_AUDITS_SENTENCE = `External counts exclude ${selfAuditAgents()}; all 
 
 export const VERIFICATION_LABELS = Object.freeze({
   signed: 'signed',
-  'ip-verified': 'IP-verified',
   'self-reported': 'self-reported',
   '': '',
 });

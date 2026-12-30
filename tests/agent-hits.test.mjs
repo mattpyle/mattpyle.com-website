@@ -252,7 +252,7 @@ test('v2 is written and v1 is only ever read', () => {
 });
 
 test('the verification state is the fifth part, bounded to three values and empty', () => {
-  assert.deepEqual(VERIFICATION_STATES, ['signed', 'ip-verified', 'self-reported']);
+  assert.deepEqual(VERIFICATION_STATES, ['signed', 'self-reported']);
   const at = new Date('2026-08-04T20:00:00Z');
   for (const state of VERIFICATION_STATES) {
     const keys = hitKeys({ event: 'surface', path: '/llms.txt', ua: 'curl/8', verification: state, now: at });

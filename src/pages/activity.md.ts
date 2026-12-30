@@ -154,7 +154,7 @@ export const GET: APIRoute = async () => {
         : 'No named bot has fetched an ordinary page yet.',
       '## By client',
       table(
-        ['Client', 'Kind', 'Verified', '7 days', '30 days', 'Recorded'],
+        ['Client', 'Kind', 'Verification', '7 days', '30 days', 'Recorded'],
         activity.clients.rows.map(row => [
           row.family ?? '',
           row.kind,

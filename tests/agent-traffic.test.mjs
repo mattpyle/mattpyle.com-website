@@ -190,7 +190,7 @@ test('surfaces, clients and pages split by event class the way the tables do', (
 test('the client table is cut by its 7-day column, not by all-time count', () => {
   const summary = summarize([
     bucket(WINDOW_HOURS.week + 5, 'surface', 'oldbot', '/a', 500),
-    bucket(1, 'surface', 'newbot', '/a', 2, 'ip-verified'),
+    bucket(1, 'surface', 'newbot', '/a', 2, 'self-reported'),
     bucket(2, 'surface', 'midbot', '/a', 9),
   ]);
   assert.deepEqual(
@@ -203,7 +203,7 @@ test('the client table is cut by its 7-day column, not by all-time count', () =>
 
 test('the client table has a row per client and verification state', () => {
   const summary = summarize([
-    bucket(1, 'surface', 'googlebot', '/robots.txt', 4, 'ip-verified'),
+    bucket(1, 'surface', 'googlebot', '/robots.txt', 4, 'signed'),
     bucket(2, 'surface', 'googlebot', '/robots.txt', 3, 'self-reported'),
     bucket(3, 'page', 'google-agent', '/about', 2, 'signed'),
     bucket(4, 'surface', 'browser', '/llms.txt', 1),
@@ -211,7 +211,7 @@ test('the client table has a row per client and verification state', () => {
   assert.deepEqual(
     summary.clients.rows.map((row) => [row.family, row.verification, row.total]),
     [
-      ['googlebot', 'ip-verified', 4],
+      ['googlebot', 'signed', 4],
       ['googlebot', 'self-reported', 3],
       ['google-agent', 'signed', 2],
       ['browser', '', 1],
@@ -220,8 +220,7 @@ test('the client table has a row per client and verification state', () => {
   assert.deepEqual(
     summary.verification.map(({ state, total, day }) => [state, total, day]),
     [
-      ['signed', 2, 2],
-      ['ip-verified', 4, 4],
+      ['signed', 6, 6],
       ['self-reported', 3, 3],
     ]
   );
@@ -606,7 +605,7 @@ test('the reader asks for both sets, then one HGETALL per day and per month, by 
     [
       ['curl', '', 7],
       ['curl', 'signed', 2],
-      ['gptbot', 'ip-verified', 1],
+      ['gptbot', 'self-reported', 1],
       ['curl', '', 40],
     ]
   );

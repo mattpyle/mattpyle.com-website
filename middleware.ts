@@ -1,4 +1,4 @@
-import { ipAddress, next } from '@vercel/functions';
+import { next } from '@vercel/functions';
 import { isPublishedPage, recordHit } from './src/lib/agent-hits.mjs';
 import { observeWithoutFailingResponse } from './src/lib/observe-without-failing.mjs';
 import { identifyRequest } from './src/lib/web-bot-auth.mjs';
@@ -27,7 +27,7 @@ const ENTRY_PAGE = /^\/(?:writing|changelog|fix-log)\/(?!\d+\/?$)[^/.]+\/?$/;
 
 function countHit(event: 'surface' | 'markdown' | 'page', path: string, request: Request): void {
   observeWithoutFailingResponse(() => {
-    const identity = identifyRequest(request, { address: ipAddress(request) ?? null });
+    const identity = identifyRequest(request);
     return recordHit({ event, path, ua: request.headers.get('user-agent'), identity });
   });
 }

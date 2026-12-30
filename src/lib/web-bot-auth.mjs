@@ -1,7 +1,6 @@
 import { verify } from 'web-bot-auth';
 import { verifierFromJWK } from 'web-bot-auth/crypto';
 import { NO_VERIFICATION, SELF_REPORTED, UNNAMED_BOT_FAMILY, classifyClient, isPageClient } from './agent-hits.mjs';
-import { BOT_RANGES } from '../data/bot-ranges.mjs';
 import { formatLogLine } from './agent-surfaces.mjs';
 
 export const DIRECTORY_PATH = '/.well-known/http-message-signatures-directory';
@@ -17,89 +16,12 @@ export const OWN_SIGNERS = Object.freeze([
 const SIGNER_FAMILY = new Map(OWN_SIGNERS.map(({ identifier, family }) => [identifier, family]));
 
 /**
- * @type {Map<string, Array<{ v6: boolean, base: bigint, mask: bigint }>> | null}
- */
-let rangesByFamily = null;
-
-function ranges() {
-  if (rangesByFamily) return rangesByFamily;
-  rangesByFamily = new Map();
-  for (const { family, prefixes } of BOT_RANGES.sources ?? []) {
-    const list = rangesByFamily.get(family) ?? [];
-    for (const prefix of prefixes ?? []) {
-      const parsed = parseCidr(prefix);
-      if (parsed) list.push(parsed);
-    }
-    rangesByFamily.set(family, list);
-  }
-  return rangesByFamily;
-}
-
-export function rangeFamilies() {
-  return [...ranges().keys()];
-}
-
-/**
- * @param {string} address
- * @returns {{ v6: boolean, value: bigint } | null}
- */
-export function parseAddress(address) {
-  if (typeof address !== 'string') return null;
-  const text = address.trim().toLowerCase();
-  const mapped = text.match(/^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/);
-  if (mapped) return parseAddress(mapped[1]);
-  if (/^\d{1,3}(?:\.\d{1,3}){3}$/.test(text)) {
-    const octets = text.split('.').map(Number);
-    if (octets.some((octet) => octet > 255)) return null;
-    return { v6: false, value: octets.reduce((sum, octet) => (sum << 8n) | BigInt(octet), 0n) };
-  }
-  if (!/^[0-9a-f:]+$/.test(text) || !text.includes(':')) return null;
-  const halves = text.split('::');
-  if (halves.length > 2) return null;
-  const head = halves[0] ? halves[0].split(':') : [];
-  const tail = halves.length === 2 && halves[1] ? halves[1].split(':') : [];
-  const missing = 8 - head.length - tail.length;
-  if (halves.length === 1 ? missing !== 0 : missing < 1) return null;
-  const groups = [...head, ...Array(halves.length === 2 ? missing : 0).fill('0'), ...tail];
-  if (groups.some((group) => !/^[0-9a-f]{1,4}$/.test(group))) return null;
-  return { v6: true, value: groups.reduce((sum, group) => (sum << 16n) | BigInt(parseInt(group, 16)), 0n) };
-}
-
-/**
- * @param {string} cidr
- * @returns {{ v6: boolean, base: bigint, mask: bigint } | null}
- */
-function parseCidr(cidr) {
-  const [address, bitsText] = String(cidr).split('/');
-  const parsed = parseAddress(address);
-  const bits = Number(bitsText);
-  if (!parsed || !Number.isInteger(bits)) return null;
-  const width = parsed.v6 ? 128n : 32n;
-  if (bits < 0 || BigInt(bits) > width) return null;
-  const mask = ((1n << width) - 1n) ^ ((1n << (width - BigInt(bits))) - 1n);
-  return { v6: parsed.v6, base: parsed.value & mask, mask };
-}
-
-/**
- * @param {string} family
- * @param {string | null | undefined} address
- */
-export function inPublishedRange(family, address) {
-  const list = ranges().get(family);
-  if (!list || !address) return false;
-  const parsed = parseAddress(address);
-  if (!parsed) return false;
-  return list.some((range) => range.v6 === parsed.v6 && (parsed.value & range.mask) === range.base);
-}
-
-/**
- * @param {{ ua?: string | null, signer?: { identifier: string } | null, address?: string | null }} observed
+ * @param {{ ua?: string | null, signer?: { identifier: string } | null }} observed
  * @returns {{ family: string, verification: string }}
  */
-export function classifyVerification({ ua, signer = null, address = null }) {
+export function classifyVerification({ ua, signer = null }) {
   if (signer) return { family: SIGNER_FAMILY.get(signer.identifier) ?? UNNAMED_BOT_FAMILY, verification: 'signed' };
   const uaFamily = classifyClient(ua);
-  if (inPublishedRange(uaFamily, address)) return { family: uaFamily, verification: 'ip-verified' };
   if (isPageClient(uaFamily)) return { family: uaFamily, verification: SELF_REPORTED };
   return { family: uaFamily, verification: NO_VERIFICATION };
 }
@@ -472,7 +394,7 @@ function logSignerForm(host, header) {
  * @param {{ address?: string | null, cache?: ReturnType<typeof createKeyCache>, fetchImpl?: typeof fetch, now?: Date }} [options]
  * @returns {Promise<{ family: string, verification: string, signerHost: string | null, unverified: { form: string, host: string | null, knownSigner: boolean } | null }>}
  */
-export async function identifyRequest(request, { address = null, ...options } = {}) {
+export async function identifyRequest(request, options = {}) {
   const ua = request.headers.get('user-agent');
   let unverified = null;
   try {
@@ -481,11 +403,11 @@ export async function identifyRequest(request, { address = null, ...options } = 
     const signerHost = signerHostFor(signer);
     if (signerHost) logSignerForm(signerHost, request.headers.get('signature-agent') ?? '');
     return {
-      ...classifyVerification({ ua, signer, address }),
+      ...classifyVerification({ ua, signer }),
       signerHost,
       unverified: signer ? null : unverified,
     };
   } catch {
-    return { ...classifyVerification({ ua, address: null }), signerHost: null, unverified };
+    return { ...classifyVerification({ ua }), signerHost: null, unverified };
   }
 }

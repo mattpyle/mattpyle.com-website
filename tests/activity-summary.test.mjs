@@ -14,7 +14,7 @@ import {
 } from '../src/lib/activity-summary.mjs';
 import { CHART_SERIES, FAILED_FORM_LABELS, buildActivityView } from '../src/lib/activity-view.mjs';
 import { computeChartGeometry, formatUnnamedClients } from '../src/lib/activity-layout.mjs';
-import { epochHour } from '../src/lib/agent-traffic.mjs';
+import { epochHour, flattenTraffic } from '../src/lib/agent-traffic.mjs';
 import { OTHER_SIGNER_HOST } from '../src/lib/agent-hits.mjs';
 
 const NOW = new Date('2026-08-22T06:20:00.000Z');
@@ -137,7 +137,7 @@ test('an empty store is counted: false rather than a thrown render', () => {
 
 test('the client rows carry a verification state and the page prints it in words', () => {
   const rows = [
-    { ...row(1, 'googlebot', '/robots.txt', 4), verification: 'ip-verified' },
+    { ...row(1, 'googlebot', '/robots.txt', 4), verification: 'signed' },
     { ...row(2, 'googlebot', '/robots.txt', 1), verification: 'self-reported' },
     { ...row(3, 'browser', '/llms.txt', 2), verification: '' },
   ];
@@ -145,22 +145,21 @@ test('the client rows carry a verification state and the page prints it in words
   assert.deepEqual(
     activity.clients.rows.map((entry) => [entry.family, verificationLabel(entry.verification)]),
     [
-      ['googlebot', verificationLabel('ip-verified')],
+      ['googlebot', verificationLabel('signed')],
       ['browser', ''],
       ['googlebot', verificationLabel('self-reported')],
     ]
   );
   assert.equal(
-    new Set(['signed', 'ip-verified', 'self-reported'].map(verificationLabel)).size,
-    3,
+    new Set(['signed', 'self-reported'].map(verificationLabel)).size,
+    2,
     'each verified state prints its own label',
   );
-  assert.ok(['signed', 'ip-verified', 'self-reported'].every((state) => verificationLabel(state) !== ''));
+  assert.ok(['signed', 'self-reported'].every((state) => verificationLabel(state) !== ''));
   assert.deepEqual(
     activity.verification.map(({ state, total }) => [state, total]),
     [
-      ['signed', 0],
-      ['ip-verified', 4],
+      ['signed', 4],
       ['self-reported', 1],
     ]
   );
@@ -195,11 +194,11 @@ test('buildActivityView builds 24h, 7d, and 30d buckets and separates self-audit
   const traffic = [
     { ...row(1, 'curl', '/llms.txt', 4, 'surface'), verification: 'self-reported' },
     { ...row(2, 'steward-audit', '/llms.txt', 6, 'surface'), verification: 'signed' },
-    { ...row(3, 'gptbot', '/writing/accessibility-and-ai', 2, 'page'), verification: 'ip-verified' },
+    { ...row(3, 'gptbot', '/writing/accessibility-and-ai', 2, 'page'), verification: 'signed' },
     { ...row(4, 'curl', '/about', 1, 'markdown'), verification: 'signed' },
     { ...row(5, 'curl', '/mcp', 3, 'surface'), verification: 'self-reported' },
     { ...row(200, 'curl', '/llms.txt', 5, 'surface'), verification: 'self-reported' },
-    { ...row(500, 'gptbot', '/about', 4, 'page'), verification: 'ip-verified' },
+    { ...row(500, 'gptbot', '/about', 4, 'page'), verification: 'signed' },
   ];
   const mcp = [
     { hour: NOW_HOUR - 2, kind: 'method', method: 'tools/call', count: 2 },
@@ -269,19 +268,19 @@ test('buildActivityView builds 24h, 7d, and 30d buckets and separates self-audit
   const curlRows7d = view.windows['7d'].external.clients.filter((c) => c.name === 'curl');
   assert.equal(curlRows7d.length, 1);
   assert.equal(curlRows7d[0].count, 8);
-  assert.equal(curlRows7d[0].ver, 'mixed (13% verified)');
-  assert.equal(curlRows7d[0].verified, false);
+  assert.equal(curlRows7d[0].ver, 'mixed (13% signed)');
+  assert.equal(curlRows7d[0].signed, false);
   assert.equal(curlRows7d[0].sharePct, 80);
   assert.equal('d7' in curlRows7d[0], false);
   assert.equal('d30' in curlRows7d[0], false);
 
   const gptbot7d = view.windows['7d'].external.clients.find((c) => c.name === 'gptbot');
-  assert.equal(gptbot7d.ver, 'IP-verified');
-  assert.equal(gptbot7d.verified, true);
+  assert.equal(gptbot7d.ver, 'signed');
+  assert.equal(gptbot7d.signed, true);
 
   const curl30d = view.windows['30d'].external.clients.find((c) => c.name === 'curl');
   assert.equal(curl30d.count, 13);
-  assert.equal(curl30d.ver, 'mixed (8% verified)');
+  assert.equal(curl30d.ver, 'mixed (8% signed)');
 
   const llms7d = view.windows['7d'].external.surfaces.find((s) => s.id === 'llms');
   assert.equal(llms7d.compareLabel, 'prior 7d');
@@ -297,7 +296,7 @@ test('buildActivityView builds 24h, 7d, and 30d buckets and separates self-audit
   assert.equal(llms30d.prevShareDiff, null);
 
   const fullView = buildActivityView(
-    [...traffic, { ...row(1430, 'gptbot', '/about', 2, 'page'), verification: 'ip-verified' }],
+    [...traffic, { ...row(1430, 'gptbot', '/about', 2, 'page'), verification: 'signed' }],
     NOW,
     { signers, mcp, a2a, unverified },
   );
@@ -361,7 +360,7 @@ test('buildActivityView caps notablePaths at 5 with morePathsCount and keeps ful
 test('buildActivityView groups browsers separately, keeps Unverified neutral, and never double-counts failed signatures', () => {
   const traffic = [
     { ...row(1, 'browser', '/llms.txt', 3, 'surface'), verification: '' },
-    { ...row(1, 'gptbot', '/robots.txt', 1, 'surface'), verification: 'ip-verified' },
+    { ...row(1, 'gptbot', '/robots.txt', 1, 'surface'), verification: 'signed' },
   ];
   const unverified = [{ hour: NOW_HOUR - 1, host: 'other-host', form: 'string', count: 2 }];
 
@@ -426,4 +425,11 @@ test('ActivityBody uses inline SVG chart without .bar--h utility classes or inli
   );
   assert.ok(!/\.bar--h\d+/.test(source), 'no generated .bar--h rules remain');
   assert.ok(!/\sstyle=/.test(source), 'no inline style attributes exist in ActivityBody.astro');
+});
+
+test('a hit stored as IP-verified, before that check was removed, still counts', () => {
+  const fields = { '09|surface|googlebot|/robots.txt|ip-verified': '5', '09|surface|googlebot|/robots.txt|self-reported': '2' };
+  const rows = flattenTraffic({ dayHashes: [{ day: '2026-12-30', version: 'v2', fields }] });
+  const [googlebot] = buildActivityView(rows, new Date('2026-12-30T10:20:00Z')).windows['7d'].external.clients;
+  assert.deepEqual([googlebot.name, googlebot.ver, googlebot.count], ['googlebot', 'self-reported', 7]);
 });

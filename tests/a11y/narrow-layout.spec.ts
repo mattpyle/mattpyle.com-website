@@ -353,7 +353,7 @@ for (const appearance of APPEARANCES) {
       page.evaluate(() => ({
         requests: document.getElementById('act-kpi-requests-value')?.textContent?.trim(),
         requestsSub: document.getElementById('act-kpi-requests-sub')?.textContent?.trim(),
-        verified: document.getElementById('act-kpi-verified-value')?.textContent?.trim(),
+        signed: document.getElementById('act-kpi-signed-value')?.textContent?.trim(),
         markdown: document.getElementById('act-kpi-markdown-value')?.textContent?.trim(),
         rpc: document.getElementById('act-kpi-rpc-value')?.textContent?.trim(),
         stewardBtn: document.getElementById('act-btn-steward')?.textContent?.trim(),

@@ -26,7 +26,7 @@
     - button "7d" [pressed]
     - button "30d"
   - button "·"
-  - region "Headline counts": · Requests · · Verified · · Markdown · · MCP & A2A ·
+  - region "Headline counts": · Requests · · Signed · · Markdown · · MCP & A2A ·
   - region "Activity over time":
     - heading "Activity over time" [level=2]
     - group "Chart series":
@@ -69,7 +69,7 @@
           - columnheader "Requests"
           - columnheader "Share"
           - columnheader "Share trend"
-          - columnheader "Verified"
+          - columnheader "Signed"
       - rowgroup:
         - row:
           - cell:
@@ -120,7 +120,6 @@
     - heading "How traffic flows" [level=2]
     - region "Traffic flow diagram":
       - group "·":
-        - button "·"
         - button "·"
         - button "·"
         - button "·"
