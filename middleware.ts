@@ -1,9 +1,14 @@
 import { ipAddress, next } from '@vercel/functions';
-import { recordHit } from './src/lib/agent-hits.mjs';
+import { isPublishedPage, recordHit } from './src/lib/agent-hits.mjs';
 import { observeWithoutFailingResponse } from './src/lib/observe-without-failing.mjs';
 import { identifyRequest } from './src/lib/web-bot-auth.mjs';
 import { formatLogLine, formatSurfaceLine, isAgentSurface } from './src/lib/agent-surfaces.mjs';
-import { markdownSiblingFor, prefersMarkdown } from './src/lib/markdown-negotiation.mjs';
+import {
+  NEGOTIATED_FETCH_HEADER,
+  markdownSiblingFor,
+  pageForMarkdownSibling,
+  prefersMarkdown,
+} from './src/lib/markdown-negotiation.mjs';
 import { canonicalOnDemandPath } from './src/lib/on-demand-routes.mjs';
 import { retiredUrlRedirect } from './src/lib/retired-urls.mjs';
 import { trailingSlashRedirectFor } from './src/lib/trailing-slash.mjs';
@@ -25,6 +30,13 @@ function countHit(event: 'surface' | 'markdown' | 'page', path: string, request:
     const identity = identifyRequest(request, { address: ipAddress(request) ?? null });
     return recordHit({ event, path, ua: request.headers.get('user-agent'), identity });
   });
+}
+
+function countDirectMarkdown(url: URL, request: Request): void {
+  const page = pageForMarkdownSibling(url.pathname);
+  if (!page || !isPublishedPage(page) || !isRead(request) || request.headers.has(NEGOTIATED_FETCH_HEADER)) return;
+  console.log(formatLogLine('markdown', { result: 'direct', path: page, sibling: url.pathname }));
+  countHit('markdown', page, request);
 }
 
 function canonicalPageUrl(url: URL): string {
@@ -86,6 +98,8 @@ export default async function middleware(request: Request) {
     }
   }
 
+  countDirectMarkdown(url, request);
+
   const sibling = markdownSiblingFor(url.pathname);
   const accept = request.headers.get('accept');
   if (!sibling || !isRead(request) || !prefersMarkdown(accept)) return slashRedirectOrNext(url, request, Boolean(sibling));
@@ -93,7 +107,9 @@ export default async function middleware(request: Request) {
   const target = new URL(url);
   target.pathname = sibling;
 
-  const upstream = await fetch(target, { headers: request.headers });
+  const upstreamHeaders = new Headers(request.headers);
+  upstreamHeaders.set(NEGOTIATED_FETCH_HEADER, '1');
+  const upstream = await fetch(target, { headers: upstreamHeaders });
 
   if (!upstream.ok) {
     const status = upstream.status;
@@ -120,27 +136,38 @@ export default async function middleware(request: Request) {
 export const config = {
   matcher: [
     '/',
+    '/index.md',
     '/about',
     '/about/',
+    '/about.md',
     '/activity',
     '/activity/',
     '/activity.md',
     '/activity.json',
     '/audit',
     '/audit/',
+    '/audit.md',
     '/scorecard',
     '/scorecard/',
+    '/scorecard.md',
     '/steward',
     '/steward/',
+    '/steward.md',
     '/argus',
     '/argus/',
+    '/argus.md',
     '/projects/:path*',
+    '/projects.md',
     '/builds/:path*',
     '/builds.md',
     '/webmcp/:path*',
+    '/webmcp.md',
     '/writing/:path*',
+    '/writing.md',
     '/changelog/:path*',
+    '/changelog.md',
     '/fix-log/:path*',
+    '/fix-log.md',
     '/llms.txt',
     '/llms-full.txt',
     '/agents.md',

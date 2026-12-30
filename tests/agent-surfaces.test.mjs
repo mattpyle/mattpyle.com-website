@@ -10,7 +10,8 @@ import {
   isAgentSurface,
 } from '../src/lib/agent-surfaces.mjs';
 import { readSkills, skillUrlFor, SKILLS_INDEX_PATH } from '../src/lib/agent-skills.mjs';
-import { NEGOTIABLE_PAGE_MATCHER } from '../src/lib/markdown-negotiation.mjs';
+import { isPublishedPage } from '../src/lib/agent-hits.mjs';
+import { NEGOTIABLE_PAGE_MATCHER, pageForMarkdownSibling } from '../src/lib/markdown-negotiation.mjs';
 import { ON_DEMAND_PATHS } from '../src/lib/on-demand-routes.mjs';
 import { RETIRED_URL_MATCHER } from '../src/lib/retired-urls.mjs';
 
@@ -151,6 +152,7 @@ test('the matcher lists no agent path the module would ignore', () => {
     if (NEGOTIABLE_PAGE_MATCHER.includes(entry)) continue;
     if (ON_DEMAND_PATHS.includes(entry)) continue;
     if (RETIRED_URL_MATCHER.includes(entry)) continue;
+    if (isPublishedPage(pageForMarkdownSibling(entry) ?? '')) continue;
     const probe = entry.replace('/:path*', '/probe');
     assert.equal(isAgentSurface(probe), true, `${entry} is matched but not recognised as a surface`);
   }

@@ -59,6 +59,18 @@ export function markdownSiblingFor(pathname) {
   return `${withoutTrailingSlash}.md`;
 }
 
+/**
+ * @param {string} pathname
+ * @returns {string | null}
+ */
+export function pageForMarkdownSibling(pathname) {
+  if (!pathname.endsWith('.md')) return null;
+  const page = pathname === '/index.md' ? '/' : pathname.slice(0, -'.md'.length);
+  return markdownSiblingFor(page) === pathname ? page : null;
+}
+
+export const NEGOTIATED_FETCH_HEADER = 'x-markdown-negotiated';
+
 const CURATED_SIBLINGS = [
   /^\/writing\/[^/]+\.md$/,
   /^\/changelog\/(?!\d+\.md$)[^/]+\.md$/,

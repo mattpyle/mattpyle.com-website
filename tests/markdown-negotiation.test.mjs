@@ -57,7 +57,6 @@ test('/audit negotiates to its curated twin, in both shapes, with the query inta
 test('/audit reaches the middleware in both shapes, which is what its POST depends on', () => {
   const matcher = matcherEntries();
   assert.ok(matcher.includes('/audit') && matcher.includes('/audit/'));
-  assert.ok(!matcher.includes('/audit.md'), '/audit.md needs neither canonicalisation nor a surface log');
 });
 
 test('index pages and numeric changelog pagination convert like any other page', () => {
@@ -82,6 +81,14 @@ test('middleware.ts matches every negotiable page path', () => {
   const matcher = matcherEntries();
   for (const entry of NEGOTIABLE_PAGE_MATCHER) {
     assert.ok(matcher.includes(entry), `middleware.ts config.matcher is missing ${entry}`);
+  }
+});
+
+test('middleware.ts matches the .md address of every negotiable page, so a direct read is counted', () => {
+  const matcher = matcherEntries();
+  for (const entry of NEGOTIABLE_PAGE_MATCHER) {
+    const sibling = markdownSiblingFor(entry.replace('/:path*', ''));
+    assert.ok(matcher.includes(sibling), `middleware.ts config.matcher is missing ${sibling}`);
   }
 });
 

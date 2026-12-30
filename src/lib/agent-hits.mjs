@@ -147,6 +147,11 @@ export const UNNAMED_PAGE = '/*';
 
 const PUBLISHED_PAGES = new Set(PAGE_PATHS);
 
+/** @param {string} page */
+export function isPublishedPage(page) {
+  return PUBLISHED_PAGES.has(page);
+}
+
 const MAX_PATH_LENGTH = 96;
 const MAX_PATH_SEGMENTS = 4;
 const PAGE_PATH_SHAPE = /^\/[a-z0-9\-/]*$/;
