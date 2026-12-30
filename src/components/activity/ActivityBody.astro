@@ -1791,7 +1791,7 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
       margin-left: auto;
       font-family: var(--font-mono-plex);
       font-size: 15px;
-      color: var(--ink-6);
+      color: var(--ds-text-muted);
     }
 
     .act-series-desk {
@@ -1820,7 +1820,7 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
 
     .btn--choice.act-chip-btn[aria-pressed='true'] {
       background: var(--surface);
-      color: var(--ink-2);
+      color: var(--ds-text-primary);
     }
 
     @media (hover: hover) {
@@ -1832,14 +1832,14 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
     .btn--choice.act-chip-btn[aria-pressed='false'] {
       background: var(--bg);
       border-style: dashed;
-      border-color: var(--ink-6);
-      color: var(--ink-6);
+      border-color: var(--ds-border-control);
+      color: var(--ds-text-muted);
       text-decoration: line-through;
     }
 
     .btn--choice.act-chip-btn[aria-pressed='false'] .act-swatch {
       background: transparent;
-      border: 1px solid var(--ink-6);
+      border: 1px solid var(--ds-border-control);
     }
 
     .btn--choice.act-chip-btn.act-chip--disc[aria-pressed='true'] { border-color: var(--ds-chart-1); }
@@ -1859,7 +1859,7 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
     .act-swatch--rpc { background: var(--ds-chart-3); }
     .act-swatch--html { background: var(--ds-chart-4); }
     .act-swatch--pass { background: var(--status-pass); }
-    .act-swatch--self-reported { background: var(--ink-6); }
+    .act-swatch--self-reported { background: var(--ds-text-muted); }
     .act-swatch--unk { background: var(--track); border: 1px solid var(--rule); }
 
     .act-panel {
@@ -1893,7 +1893,7 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
       font-family: var(--font-display);
       font-weight: 700;
       font-size: 20px;
-      color: var(--ink);
+      color: var(--ds-text-primary);
     }
 
     .act-panel-head .act-h3 {
@@ -1931,7 +1931,7 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
     .act-bar.is-dimmed { opacity: .4; }
     .act-bar.is-series-dimmed { opacity: .22; }
     .act-bar.is-seg-hovered {
-      stroke: var(--ink);
+      stroke: var(--ds-text-primary);
       stroke-width: 1.5;
     }
 
@@ -1959,29 +1959,29 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
       font-family: var(--font-mono-plex);
       font-size: 15px;
       font-weight: 600;
-      fill: var(--ink);
+      fill: var(--ds-text-primary);
     }
 
     .act-tip-total {
-      fill: var(--ink-2);
+      fill: var(--ds-text-primary);
     }
 
     .act-tip-sub {
       font-family: var(--font-mono-plex);
       font-size: 15px;
-      fill: var(--ink-6);
+      fill: var(--ds-text-muted);
     }
 
     .act-tip-lbl,
     .act-tip-val {
       font-family: var(--font-mono-plex);
       font-size: 15px;
-      fill: var(--ink-5);
+      fill: var(--ds-text-secondary);
     }
 
     .act-tip-lbl.is-active-seg,
     .act-tip-val.is-active-seg {
-      fill: var(--ink);
+      fill: var(--ds-text-primary);
       font-weight: 700;
     }
     .act-bar-hit {
@@ -1991,14 +1991,14 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
 
     .act-bar-hit:focus-visible,
     .act-flow-node-bg:focus-visible {
-      outline: 2px solid var(--ink);
+      outline: 2px solid var(--ds-focus-ring);
       outline-offset: 2px;
     }
 
     .act-chart-tick {
       font-family: var(--font-mono-plex);
       font-size: 15px;
-      fill: var(--ink-6);
+      fill: var(--ds-text-muted);
     }
 
     .act-tick-phone {
@@ -2020,7 +2020,7 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
     .act-meta {
       font-family: var(--font-mono-plex);
       font-size: 15px;
-      color: var(--ink-5);
+      color: var(--ds-text-secondary);
     }
 
     .act-series-key {
@@ -2039,12 +2039,12 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
       gap: 7px;
       font-family: var(--font-mono-plex);
       font-weight: 600;
-      color: var(--ink);
+      color: var(--ds-text-primary);
     }
 
     .act-series-key dd {
       margin: 3px 0 0;
-      color: var(--ink-6);
+      color: var(--ds-text-muted);
       line-height: 1.4;
       overflow-wrap: anywhere;
     }
@@ -2118,7 +2118,7 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
     .act-help {
       margin: 0 0 12px;
       font-size: 15px;
-      color: var(--ink-6);
+      color: var(--ds-text-muted);
       line-height: 1.45;
     }
 
@@ -2139,7 +2139,7 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
       border: 0;
       padding: 0;
       background: transparent;
-      color: var(--ink);
+      color: var(--ds-text-primary);
       font-family: var(--font-mono-plex);
       font-size: 16px;
       text-align: left;
@@ -2153,7 +2153,7 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
 
     .act-surf-chevron {
       flex: none;
-      color: var(--ink-6);
+      color: var(--ds-text-muted);
     }
 
     @media (hover: hover) {
@@ -2173,7 +2173,7 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
     }
 
     .act-delta--up { color: var(--status-pass); }
-    .act-delta--down { color: var(--ink-6); }
+    .act-delta--down { color: var(--ds-text-muted); }
 
     .act-spark {
       display: block;
@@ -2187,7 +2187,7 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
     }
 
     .act-spark--up { stroke: var(--status-pass); }
-    .act-spark--down { stroke: var(--ink-6); }
+    .act-spark--down { stroke: var(--ds-text-muted); }
 
     .act-col-trust {
       width: 120px;
@@ -2201,10 +2201,10 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
 
     .act-trust-track { fill: var(--track); }
     .act-trust-ver { fill: var(--status-pass); }
-    .act-trust-clm { fill: var(--ink-6); }
+    .act-trust-clm { fill: var(--ds-text-muted); }
 
     .act-detail-label {
-      color: var(--ink-6);
+      color: var(--ds-text-muted);
     }
 
     .act-detail-paths {
@@ -2223,7 +2223,7 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
       gap: 10px 18px;
       font-family: var(--font-mono-plex);
       font-size: 15px;
-      color: var(--ink-6);
+      color: var(--ds-text-muted);
     }
 
     .act-legend-item {
@@ -2258,7 +2258,7 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
     .act-flow-head {
       font-family: var(--font-mono-plex);
       font-size: 15px;
-      fill: var(--ink-6);
+      fill: var(--ds-text-muted);
     }
 
     .act-flow-link {
@@ -2314,7 +2314,7 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
     }
 
     .act-flow-node.is-selected .act-flow-node-bg {
-      stroke: var(--ink);
+      stroke: var(--ds-text-primary);
       stroke-width: 2;
     }
 
@@ -2322,14 +2322,14 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
       font-family: var(--font-display);
       font-size: 15px;
       font-weight: 700;
-      fill: var(--ink);
+      fill: var(--ds-text-primary);
       pointer-events: none;
     }
 
     .act-flow-vol {
       font-family: var(--font-mono-plex);
       font-size: 15px;
-      fill: var(--ink-6);
+      fill: var(--ds-text-muted);
       pointer-events: none;
     }
 
@@ -2359,7 +2359,7 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
     }
 
     .act-row-sub {
-      color: var(--ink-6);
+      color: var(--ds-text-muted);
       font-size: 15px;
     }
 
@@ -2369,7 +2369,7 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
       border-top: 1px solid var(--rule-2);
       font-family: var(--font-mono-plex);
       font-size: 15px;
-      color: var(--ink-6);
+      color: var(--ds-text-muted);
     }
 
     .act-fail-why {
@@ -2381,7 +2381,7 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
     .act-fail-explain {
       font-size: 15px;
       line-height: 1.5;
-      color: var(--ink-2);
+      color: var(--ds-text-primary);
     }
 
     .act-fail-explain p {
@@ -2417,7 +2417,7 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
       gap: 12px;
       padding: 8px 0;
       border-bottom: 1px solid var(--track);
-      color: var(--ink-2);
+      color: var(--ds-text-primary);
     }
 
     .act-proto-row:last-child {
@@ -2426,7 +2426,7 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
 
     .act-proto-val {
       white-space: nowrap;
-      color: var(--ink);
+      color: var(--ds-text-primary);
     }
 
     .act-table-more {
@@ -2443,12 +2443,12 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
     .act-tier-num {
       font-size: 22px;
       font-weight: 700;
-      color: var(--ink);
+      color: var(--ds-text-primary);
     }
 
     .act-tier-lbl {
       font-size: 15px;
-      color: var(--ink-6);
+      color: var(--ds-text-muted);
     }
 
     .act-proto-sub {
@@ -2462,7 +2462,7 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
       font-family: var(--font-mono-plex);
       font-size: 15px;
       font-weight: 600;
-      color: var(--ink-6);
+      color: var(--ds-text-muted);
     }
 
     .act-proto-foot {
@@ -2470,7 +2470,7 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
       padding-top: 12px;
       border-top: 1px solid var(--rule-2);
       font-size: 15px;
-      color: var(--ink-6);
+      color: var(--ds-text-muted);
       overflow-wrap: anywhere;
     }
 
@@ -2551,7 +2551,7 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
     }
 
     .act-bucket-iso {
-      color: var(--ink);
+      color: var(--ds-text-primary);
     }
 
     .act-bucket-total {
@@ -2561,7 +2561,7 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
     .act-bucket-sub {
       font-family: var(--font-mono-plex);
       font-size: 15px;
-      color: var(--ink-6);
+      color: var(--ds-text-muted);
       overflow-wrap: anywhere;
     }
 
@@ -2579,7 +2579,7 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
     .act-log-head-meta {
       font-family: var(--font-mono-plex);
       font-size: 15px;
-      color: var(--ink-6);
+      color: var(--ds-text-muted);
     }
 
     .act-pad-empty {

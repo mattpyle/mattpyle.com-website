@@ -29,24 +29,14 @@
         "$value": "{color.neutral.ink}",
         "$description": "Headings and primary body text."
       },
-      "prose": {
-        "$type": "color",
-        "$value": "{color.neutral.ink-2}",
-        "$description": "Long-form reading copy and hero leads."
-      },
       "secondary": {
         "$type": "color",
-        "$value": "{color.neutral.ink-4}",
-        "$description": "Secondary descriptions and blurbs."
-      },
-      "summary": {
-        "$type": "color",
-        "$value": "{color.neutral.ink-5}",
-        "$description": "Row excerpts and aside copy."
+        "$value": "{color.neutral.ink-secondary}",
+        "$description": "Secondary descriptions, summaries, and excerpts."
       },
       "muted": {
         "$type": "color",
-        "$value": "{color.neutral.ink-6}",
+        "$value": "{color.neutral.ink-muted}",
         "$description": "Dates, captions, and table column headers."
       },
       "on-fill": {
@@ -68,7 +58,7 @@
       },
       "control": {
         "$type": "color",
-        "$value": "{color.neutral.ink-6}",
+        "$value": "{color.neutral.ink-muted}",
         "$description": "1px boundary of a form input (clears WCAG 1.4.11 non-text contrast at 7:1 on white; --rule fails under 3:1).",
         "$extensions": {
           "com.mattpyle": { "legacyAlias": "--control-border" }

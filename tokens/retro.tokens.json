@@ -213,9 +213,7 @@
     },
     "text": {
       "primary": { "$type": "color", "$value": "{retro.color.ink}" },
-      "prose": { "$type": "color", "$value": "{retro.color.ink}" },
       "secondary": { "$type": "color", "$value": "{retro.color.ink}" },
-      "summary": { "$type": "color", "$value": "{retro.color.ink-muted}" },
       "muted": { "$type": "color", "$value": "{retro.color.ink-muted}" },
       "on-fill": { "$type": "color", "$value": "{retro.color.frame-bg}" }
     },

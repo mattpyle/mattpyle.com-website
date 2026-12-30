@@ -200,21 +200,21 @@ test('status and pressed colours stay distinct from the four section colours, an
   );
 });
 
-test('--control-border aliases --ink-6 and clears 3:1 non-text contrast where --rule does not', () => {
+test('--control-border aliases --ink-muted and clears 3:1 non-text contrast where --rule does not', () => {
   const primitives = readJson('tokens/primitives.tokens.json');
   const semantic = readJson('tokens/semantic.tokens.json');
   const surface = primitives.color.neutral.surface.$value;
   const rule = primitives.color.neutral.rule.$value;
-  const ink6 = primitives.color.neutral['ink-6'].$value;
+  const inkMuted = primitives.color.neutral['ink-muted'].$value;
 
   assert.equal(
     semantic.ds.border.control.$value,
-    '{color.neutral.ink-6}',
-    '--control-border must alias --ink-6',
+    '{color.neutral.ink-muted}',
+    '--control-border must alias --ink-muted',
   );
   assert.ok(
-    contrastRatio(ink6, surface) >= 3.0,
-    `--control-border (--ink-6) on --surface must clear 3:1 (got ${contrastRatio(ink6, surface)}:1)`,
+    contrastRatio(inkMuted, surface) >= 3.0,
+    `--control-border (--ink-muted) on --surface must clear 3:1 (got ${contrastRatio(inkMuted, surface)}:1)`,
   );
   assert.ok(
     contrastRatio(rule, surface) < 3.0,
@@ -300,8 +300,8 @@ test('brand surfaces (brand-tokens.mjs, Layout theme-color, site.webmanifest) ag
   assert.equal(manifest.theme_color, THEME_COLOR, 'site.webmanifest theme_color must match THEME_COLOR');
 
   assert.equal(COLORS.ink, parseOpaqueColor(primitives.color.neutral.ink.$value).hex);
-  assert.equal(COLORS.text, parseOpaqueColor(primitives.color.neutral['ink-4'].$value).hex);
-  assert.equal(COLORS.muted, parseOpaqueColor(primitives.color.neutral['ink-6'].$value).hex);
+  assert.equal(COLORS.text, parseOpaqueColor(primitives.color.neutral['ink-secondary'].$value).hex);
+  assert.equal(COLORS.muted, parseOpaqueColor(primitives.color.neutral['ink-muted'].$value).hex);
   assert.equal(COLORS.rule, parseOpaqueColor(primitives.color.neutral.rule.$value).hex);
 
   assert.equal(ACCENTS.writing, parseOpaqueColor(primitives.color.section.writing.$value).hex);

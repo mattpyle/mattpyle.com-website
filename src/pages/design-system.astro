@@ -523,7 +523,6 @@ const exceptions = [
             <span class="ds-field-label">Failed</span>
             <CodePanel copy copyLabel="example failed snippet" copyState="failed"><code>{'User-agent: steward-audit\nDisallow: /'}</code></CodePanel>
           </div>
-          <p class="sr-only" data-copy-status role="status" aria-live="polite"></p>
         </div>
       </div>
 
@@ -761,7 +760,7 @@ const exceptions = [
             <blockquote>
               A blockquote carries a 3px section accent border on a white card surface, never italicised in Modern mode.
             </blockquote>
-            <pre role="region" tabindex="0" aria-label="Example CSS token block"><code>{`:root {\n  --ds-surface-page: var(--bg);\n  --ds-text-primary: var(--ink);\n}`}</code></pre>
+            <pre role="region" tabindex="0" aria-label="Example CSS token block"><code>{`.card {\n  background: var(--ds-surface-card);\n  color: var(--ds-text-primary);\n}`}</code></pre>
           </div>
         </div>
       </div>
@@ -911,7 +910,7 @@ const exceptions = [
       margin: 6px 0 0;
       font-size: 15px;
       line-height: 1.5;
-      color: var(--ds-text-summary);
+      color: var(--ds-text-secondary);
     }
 
     .ds-body :global(.ds-band > .data-table-scroll),
@@ -1206,7 +1205,7 @@ const exceptions = [
       border: 1px solid var(--ds-border-faint);
       border-radius: var(--ds-radius-code);
       font-size: 16px;
-      color: var(--ds-text-prose);
+      color: var(--ds-text-primary);
     }
 
     .ds-demo-item[hidden] { display: none; }
@@ -1220,7 +1219,7 @@ const exceptions = [
       max-width: 68ch;
       font-size: 17.5px;
       line-height: 1.55;
-      color: var(--ds-text-prose);
+      color: var(--ds-text-primary);
     }
 
     .ds-chart-swatch-row {

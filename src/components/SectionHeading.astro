@@ -24,8 +24,8 @@ const { id, title, section, link, class: className } = Astro.props;
 <style>
   @layer components {
     .section-heading {
-      --section-heading-color: var(--ink);
-      --section-heading-hover: var(--ink);
+      --section-heading-color: var(--ds-text-primary);
+      --section-heading-hover: var(--ds-text-primary);
       display: flex;
       align-items: baseline;
       flex-wrap: wrap;
@@ -54,8 +54,8 @@ const { id, title, section, link, class: className } = Astro.props;
     }
 
     .section-heading[data-section='ink'] {
-      --section-heading-color: var(--ink);
-      --section-heading-hover: var(--ink);
+      --section-heading-color: var(--ds-text-primary);
+      --section-heading-hover: var(--ds-text-primary);
     }
 
     .section-heading h2 {

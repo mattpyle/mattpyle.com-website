@@ -75,7 +75,7 @@ const lines = (specimen: Specimen): { text: string; added: boolean }[] =>
       font-size: 30px;
       line-height: 1.2;
       letter-spacing: -.025em;
-      color: var(--ink);
+      color: var(--ds-text-primary);
     }
 
     .fix-measures { width: 100%; border-collapse: collapse; table-layout: fixed; }
@@ -96,7 +96,7 @@ const lines = (specimen: Specimen): { text: string; added: boolean }[] =>
 
     .cell { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 
-    .side { font-family: var(--font-mono-plex); font-size: 15px; color: var(--ink-6); }
+    .side { font-family: var(--font-mono-plex); font-size: 15px; color: var(--ds-text-muted); }
 
     .v-words {
       font-family: var(--font-display);
@@ -104,7 +104,7 @@ const lines = (specimen: Specimen): { text: string; added: boolean }[] =>
       font-size: 30px;
       line-height: 1.16;
       letter-spacing: -.025em;
-      color: var(--ink);
+      color: var(--ds-text-primary);
       text-wrap: balance;
       overflow-wrap: anywhere;
     }
@@ -119,11 +119,11 @@ const lines = (specimen: Specimen): { text: string; added: boolean }[] =>
       margin-top: 10px;
       font-family: var(--font-mono-plex);
       font-size: 15px;
-      color: var(--ink-6);
+      color: var(--ds-text-muted);
       overflow-wrap: anywhere;
     }
 
-    .spec-side { color: var(--ink); }
+    .spec-side { color: var(--ds-text-primary); }
 
     @media (max-width: 1000px) {
       .fix-measures tr { display: grid; grid-template-columns: minmax(0, 1fr); }

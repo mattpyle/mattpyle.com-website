@@ -160,7 +160,7 @@ const panelItems = mobileOrder.slice(LINKS_ALWAYS_IN_ROW).map(markCollapsible);
       font-family: var(--font-mono-plex);
       font-size: 21px;
       letter-spacing: -.01em;
-      color: var(--ink);
+      color: var(--ds-text-primary);
       flex: none;
     }
 
@@ -186,14 +186,14 @@ const panelItems = mobileOrder.slice(LINKS_ALWAYS_IN_ROW).map(markCollapsible);
     [data-section="projects"]  { color: var(--projects); }
     [data-section="changelog"] { color: var(--changelog); }
     [data-section="agents"]    { color: var(--agents); }
-    [data-section="ink"]       { color: var(--ink); }
+    [data-section="ink"]       { color: var(--ds-text-primary); }
 
     @media (hover: hover) {
       [data-section="writing"]:hover   { color: var(--writing-hover); }
       [data-section="projects"]:hover  { color: var(--projects-hover); }
       [data-section="changelog"]:hover { color: var(--changelog-hover); }
       [data-section="agents"]:hover    { color: var(--agents-hover); }
-      [data-section="ink"]:hover       { color: var(--ink-4); }
+      [data-section="ink"]:hover       { color: var(--ds-text-secondary); }
     }
 
     [aria-current] .nav-mark {
@@ -211,7 +211,7 @@ const panelItems = mobileOrder.slice(LINKS_ALWAYS_IN_ROW).map(markCollapsible);
       }
 
       .site-header {
-        box-shadow: 0 6px 16px -12px oklch(0.21 0.012 265 / .5);
+        box-shadow: 0 6px 16px -12px color-mix(in oklch, var(--ds-text-primary) 50%, transparent);
       }
 
       .wordmark {
@@ -250,12 +250,12 @@ const panelItems = mobileOrder.slice(LINKS_ALWAYS_IN_ROW).map(markCollapsible);
         list-style: none;
         cursor: pointer;
         white-space: nowrap;
-        color: var(--ink-6);
+        color: var(--ds-text-muted);
       }
 
       .nav-more > summary::-webkit-details-marker { display: none; }
 
-      .nav-more[open] > summary { color: var(--ink); }
+      .nav-more[open] > summary { color: var(--ds-text-primary); }
 
       .nav-panel {
         position: absolute;
@@ -271,7 +271,7 @@ const panelItems = mobileOrder.slice(LINKS_ALWAYS_IN_ROW).map(markCollapsible);
         border: 1px solid var(--rule);
         border-top: none;
         border-bottom-left-radius: 12px;
-        box-shadow: 0 16px 32px -20px oklch(0.21 0.012 265 / .55);
+        box-shadow: 0 16px 32px -20px color-mix(in oklch, var(--ds-text-primary) 55%, transparent);
       }
 
       .nav-panel-link {

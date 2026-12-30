@@ -2588,10 +2588,6 @@
 
   html[data-appearance='retro'] .audit-hero,
   html[data-appearance='retro'] .audit-body {
-    --ink: var(--retro-ink);
-    --ink-2: var(--retro-ink-muted);
-    --ink-4: var(--retro-ink-muted);
-    --ink-6: var(--retro-ink-muted);
     --rule: var(--retro-frame-border);
     --rule-2: var(--retro-frame-border);
     --track: var(--retro-frame-border);
