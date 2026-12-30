@@ -15,7 +15,6 @@ import { consultantEngine } from '../lib/a2a-consultant-temporal.mjs';
 import { readText } from '../lib/a2a-rpc.mjs';
 import { A2A_ENDPOINT_PATH, a2aFactsFrom, isSelfAuditUa, recordA2aRequest, recordHit } from '../lib/agent-hits.mjs';
 import { identifyRequest } from '../lib/web-bot-auth.mjs';
-import { ipAddress } from '@vercel/functions';
 import { observeWithoutFailingResponse } from '../lib/observe-without-failing.mjs';
 import { originFor } from '../lib/mcp-audit-server.mjs';
 import { checkRateLimit, clientIpFrom, refundReusedVerdict } from '../lib/mcp-rate-limit.mjs';
@@ -48,7 +47,7 @@ function routeFor(params: { message?: unknown }) {
 function countRequest(request: Request, body: unknown, now: Date) {
   const ua = request.headers.get('user-agent');
   observeWithoutFailingResponse(() => {
-    const identity = identifyRequest(request, { address: ipAddress(request) ?? null });
+    const identity = identifyRequest(request);
     return recordHit({ event: 'surface', path: A2A_ENDPOINT_PATH, ua, identity });
   });
   let facts: ReturnType<typeof a2aFactsFrom> | undefined;

@@ -3,7 +3,8 @@ import Layout from '../layouts/Layout.astro';
 import ActivityHero from '../components/activity/ActivityHero.astro';
 import ActivityBody from '../components/activity/ActivityBody.astro';
 import { buildActivityView } from '../lib/activity-view.mjs';
-import { flattenA2aHashes, flattenMcpHashes, flattenSignerHashes, flattenTraffic, flattenUnverifiedHashes, readAgentTraffic } from '../lib/agent-traffic.mjs';
+import { flattenA2aHashes, flattenMcpHashes, flattenSignerHashes, flattenTraffic, flattenUnverifiedHashes } from '../lib/agent-traffic.mjs';
+import { readActivity } from '../lib/read-activity.mjs';
 import { markdownSiblingFor } from '../lib/markdown-negotiation.mjs';
 
 const markdownUrl = markdownSiblingFor('/activity/') ?? undefined;
@@ -13,13 +14,14 @@ export const prerender = false;
 Astro.response.headers.set('Cache-Control', 'public, s-maxage=300, stale-while-revalidate=86400');
 
 const renderedAt = new Date();
-const traffic = await readAgentTraffic({ now: renderedAt, fixture: Astro.url.searchParams.get('fixture') });
+const traffic = await readActivity({ now: renderedAt, fixture: Astro.url.searchParams.get('fixture') });
 const view = traffic.ok
   ? buildActivityView(flattenTraffic(traffic), renderedAt, {
       signers: flattenSignerHashes(traffic.signerHashes),
       unverified: flattenUnverifiedHashes(traffic.unverifiedHashes),
       mcp: flattenMcpHashes(traffic.mcpHashes),
       a2a: flattenA2aHashes(traffic.a2aHashes),
+      botCheck: traffic.botCheck,
     })
   : null;
 

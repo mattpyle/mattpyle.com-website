@@ -131,7 +131,6 @@ const SELF_AUDITS_SENTENCE = `External counts exclude ${selfAuditAgents()}; all 
 
 export const VERIFICATION_LABELS = Object.freeze({
   signed: 'signed',
-  'ip-verified': 'IP-verified',
   'self-reported': 'self-reported',
   '': '',
 });
@@ -140,6 +139,9 @@ export const VERIFICATION_LABELS = Object.freeze({
 export function verificationLabel(state) {
   return VERIFICATION_LABELS[/** @type {keyof typeof VERIFICATION_LABELS} */ (state ?? '')] ?? '';
 }
+
+export const VERCEL_CHECK_LEGEND =
+  'The share of requests under each name that Vercel, which hosts this site, verified as coming from the bot it names. Vercel counts every file it serves, so the share is of its own count.';
 
 export const SIGNER_HOST_NOTES = Object.freeze({
   [OTHER_SIGNER_HOST]: 'past the day\'s cap of named hosts',

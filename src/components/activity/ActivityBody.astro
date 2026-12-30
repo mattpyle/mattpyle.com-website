@@ -93,7 +93,7 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
           compactMobile
           tiles={[
             { id: 'act-kpi-requests', value: initial.headline.requests.toLocaleString('en-GB'), label: 'Requests', sub: requestsSub(defaultWin, initial.headline) },
-            { id: 'act-kpi-verified', value: `${initial.headline.verifiedPct}%`, label: 'Verified', sub: `${initial.headline.verifiedCount} signed / IP` },
+            { id: 'act-kpi-signed', value: `${initial.headline.signedPct}%`, label: 'Signed', sub: `${initial.headline.signedCount} requests` },
             { id: 'act-kpi-markdown', value: `${initial.headline.markdownSharePct}%`, label: 'Markdown', sub: `${initial.headline.markdownCount} of ${initial.headline.markdownCount + initial.headline.botHtmlCount} reads` },
             { id: 'act-kpi-rpc', value: initial.headline.rpcTotal.toLocaleString('en-GB'), label: 'MCP & A2A', sub: 'POST calls' },
           ]}
@@ -256,13 +256,13 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
                 <th scope="col" class="num">Requests</th>
                 <th scope="col" class="num">Share</th>
                 <th scope="col" class="act-hide-phone">Share trend</th>
-                <th scope="col" class="act-col-trust">Verified</th>
+                <th scope="col" class="act-col-trust">Signed</th>
               </tr>
             </thead>
             <tbody id="act-surface-tbody">
               {initial.surfaces.map((s) => {
-                const totT = Math.max(1, s.trust.verified + s.trust.selfReported + s.trust.unk);
-                const pVer = ((s.trust.verified / totT) * 100).toFixed(1);
+                const totT = Math.max(1, s.trust.signed + s.trust.selfReported + s.trust.unk);
+                const pVer = ((s.trust.signed / totT) * 100).toFixed(1);
                 const pClm = ((s.trust.selfReported / totT) * 100).toFixed(1);
                 const diffUp = (s.prevShareDiff ?? 0) >= 0;
                 return (
@@ -308,7 +308,7 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
                         viewBox="0 0 100 8"
                         preserveAspectRatio="none"
                         role="img"
-                        aria-label={`${s.trust.verified} verified, ${s.trust.selfReported} self-reported, ${s.trust.unk} unidentified`}
+                        aria-label={`${s.trust.signed} signed, ${s.trust.selfReported} self-reported, ${s.trust.unk} unidentified`}
                       >
                         <rect class="act-trust-track" x="0" y="0" width="100" height="8" rx="2" />
                         <rect class="act-trust-ver" x="0" y="0" width={pVer} height="8" />
@@ -322,7 +322,7 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
           </DataTable>
 
           <div class="act-legend">
-            <span class="act-legend-item"><span class="act-swatch act-swatch--pass" aria-hidden="true"></span>Signed / IP-verified</span>
+            <span class="act-legend-item"><span class="act-swatch act-swatch--pass" aria-hidden="true"></span>Signed</span>
             <span class="act-legend-item"><span class="act-swatch act-swatch--self-reported" aria-hidden="true"></span>Self-reported</span>
             <span class="act-legend-item"><span class="act-swatch act-swatch--unk" aria-hidden="true"></span>Unidentified</span>
           </div>
@@ -715,7 +715,7 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
     prevShareDiff: number | null;
     compareLabel: string;
     shareTrend: number[];
-    trust: { verified: number; selfReported: number; unk: number };
+    trust: { signed: number; selfReported: number; unk: number };
     notablePaths: { path: string; count: number }[];
     morePathsCount: number;
   }
@@ -741,8 +741,8 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
       requests: number;
       compareLabel: string;
       prevRequestsPct: number | null;
-      verifiedCount: number;
-      verifiedPct: number;
+      signedCount: number;
+      signedPct: number;
       markdownCount: number;
       botHtmlCount: number;
       markdownSharePct: number;
@@ -884,8 +884,8 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
       };
       set('act-kpi-requests-value', v.headline.requests.toLocaleString('en-GB'));
       set('act-kpi-requests-sub', requestsSub(state.win, v.headline));
-      set('act-kpi-verified-value', `${v.headline.verifiedPct}%`);
-      set('act-kpi-verified-sub', `${v.headline.verifiedCount} signed / IP`);
+      set('act-kpi-signed-value', `${v.headline.signedPct}%`);
+      set('act-kpi-signed-sub', `${v.headline.signedCount} requests`);
       set('act-kpi-markdown-value', `${v.headline.markdownSharePct}%`);
       set('act-kpi-markdown-sub', `${v.headline.markdownCount} of ${v.headline.markdownCount + v.headline.botHtmlCount} reads`);
       set('act-kpi-rpc-value', v.headline.rpcTotal.toLocaleString('en-GB'));
@@ -988,8 +988,8 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
       const rows: HTMLTableRowElement[] = [];
 
       for (const s of v.surfaces) {
-        const totT = Math.max(1, s.trust.verified + s.trust.selfReported + s.trust.unk);
-        const pVer = ((s.trust.verified / totT) * 100).toFixed(1);
+        const totT = Math.max(1, s.trust.signed + s.trust.selfReported + s.trust.unk);
+        const pVer = ((s.trust.signed / totT) * 100).toFixed(1);
         const pClm = ((s.trust.selfReported / totT) * 100).toFixed(1);
         const diffUp = (s.prevShareDiff ?? 0) >= 0;
         const expanded = state.expandedSurface === s.id;
@@ -1040,7 +1040,7 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
           viewBox: '0 0 100 8',
           preserveAspectRatio: 'none',
           role: 'img',
-          'aria-label': `${s.trust.verified} verified, ${s.trust.selfReported} self-reported, ${s.trust.unk} unidentified`,
+          'aria-label': `${s.trust.signed} signed, ${s.trust.selfReported} self-reported, ${s.trust.unk} unidentified`,
         });
         trustSvg.append(
           svgEl('rect', { class: 'act-trust-track', x: 0, y: 0, width: 100, height: 8, rx: 2 }),

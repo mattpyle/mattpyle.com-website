@@ -16,10 +16,7 @@ import {
   createKeyCache,
   fetchableUrl,
   identifyRequest,
-  inPublishedRange,
   keyDirectoryForBareOrigin,
-  parseAddress,
-  rangeFamilies,
   resolveMember,
   signatureLabels,
   signerHostFor,
@@ -30,11 +27,7 @@ import {
 } from '../src/lib/web-bot-auth.mjs';
 import { signedWithAnyAgent } from './helpers/any-agent-signature.mjs';
 import { importAttributesIn, modulesReachedFrom } from './helpers/import-graph.mjs';
-import { classifyClient } from '../src/lib/agent-hits.mjs';
-import { SOURCES, normaliseRangeList, renderRangesModule } from '../scripts/refresh-bot-ranges.mjs';
-import { BOT_RANGES } from '../src/data/bot-ranges.mjs';
 
-const botRanges = BOT_RANGES;
 const vercelConfig = JSON.parse(readFileSync(new URL('../vercel.json', import.meta.url), 'utf8'));
 
 const CHROME =
@@ -213,7 +206,7 @@ test('a spoofed Google-Agent signed by its own key is named by its own host, not
   const fetchImpl = documents({ [`https://attacker.example${DIRECTORY_PATH}`]: { keys: [publicJwk] } });
   const cache = createKeyCache();
 
-  assert.deepEqual(await identifyRequest(request, { cache, fetchImpl, address: '203.0.113.9' }), {
+  assert.deepEqual(await identifyRequest(request, { cache, fetchImpl }), {
     family: 'other-bot',
     verification: 'signed',
     signerHost: 'attacker.example',
@@ -221,24 +214,10 @@ test('a spoofed Google-Agent signed by its own key is named by its own host, not
   });
 });
 
-test('Google-Agent with no signature from a Google address is ip-verified', async () => {
-  const request = new Request('https://www.mattpyle.com/about/', { headers: { 'User-Agent': GOOGLE_AGENT } });
-  const [googleAddress] = botRanges.sources.find(({ family }) => family === 'google-agent').prefixes;
-  const address = googleAddress.split('/')[0];
-  const fetchImpl = documents({});
-  assert.deepEqual(await identifyRequest(request, { address, fetchImpl, cache: createKeyCache() }), {
-    family: 'google-agent',
-    verification: 'ip-verified',
-    signerHost: null,
-    unverified: null,
-  });
-  assert.equal(fetchImpl.calls.length, 0, 'no signature, no fetch');
-});
-
 test('a plain browser gets no state and costs no fetch', async () => {
   const request = new Request('https://www.mattpyle.com/', { headers: { 'User-Agent': CHROME } });
   const fetchImpl = documents({});
-  assert.deepEqual(await identifyRequest(request, { address: '198.51.100.7', fetchImpl, cache: createKeyCache() }), {
+  assert.deepEqual(await identifyRequest(request, { fetchImpl, cache: createKeyCache() }), {
     family: 'browser',
     verification: '',
     signerHost: null,
@@ -273,8 +252,7 @@ test('the decision table, row by row', () => {
     [{ ua: 'curl/8', signer: stranger }, { family: 'other-bot', verification: 'signed' }],
     [{ ua: 'Googlebot/2.1', signer: stranger }, { family: 'other-bot', verification: 'signed' }],
     [{ ua: 'steward-audit/0.2.0', signer: stranger }, { family: 'other-bot', verification: 'signed' }],
-    [{ ua: 'Googlebot/2.1', address: '66.249.66.1' }, { family: 'googlebot', verification: 'ip-verified' }],
-    [{ ua: 'Googlebot/2.1', address: '203.0.113.9' }, { family: 'googlebot', verification: 'self-reported' }],
+    [{ ua: 'Googlebot/2.1' }, { family: 'googlebot', verification: 'self-reported' }],
     [{ ua: 'GPTBot/1.2' }, { family: 'gptbot', verification: 'self-reported' }],
     [{ ua: 'curl/8' }, { family: 'curl', verification: 'self-reported' }],
     [{ ua: CHROME }, { family: 'browser', verification: '' }],
@@ -487,46 +465,6 @@ test('signature labels are read at the top level only', () => {
   assert.deepEqual(signatureLabels(null), []);
 });
 
-test('addresses parse in both families, and garbage does not', () => {
-  assert.deepEqual(parseAddress('66.249.66.1'), { v6: false, value: 0x42f94201n });
-  assert.deepEqual(parseAddress('::ffff:66.249.66.1'), { v6: false, value: 0x42f94201n });
-  assert.equal(parseAddress('2001:4860:4801:4004::1').v6, true);
-  for (const bad of ['', '300.1.1.1', '1.2.3', 'gggg::', '1::2::3', 'hello', null]) {
-    assert.equal(parseAddress(bad), null, String(bad));
-  }
-});
-
-test('an address is in a family range or it is not, in both IP versions', () => {
-  assert.equal(inPublishedRange('googlebot', '66.249.66.1'), true);
-  assert.equal(inPublishedRange('googlebot', '8.8.8.8'), false);
-  assert.equal(inPublishedRange('google-agent', '2001:4860:4801:4004::1'), true);
-  assert.equal(inPublishedRange('curl', '66.249.66.1'), false, 'a family with no ranges is never in one');
-  assert.equal(inPublishedRange('googlebot', 'nonsense'), false);
-});
-
-test('the committed ranges carry their fetch date and only names a user agent gives', () => {
-  assert.match(botRanges.fetched, /^\d{4}-\d{2}-\d{2}$/);
-  assert.ok(botRanges.sources.length === SOURCES.length);
-  for (const { family, url, prefixes } of botRanges.sources) {
-    assert.equal(classifyClient(`${family}/1.0`), family);
-    assert.ok(SOURCES.some((source) => source.family === family && source.url === url), url);
-    assert.ok(prefixes.length > 0, url);
-  }
-  assert.deepEqual(new Set(rangeFamilies()), new Set(SOURCES.map(({ family }) => family)));
-});
-
-test('the refresh normaliser keeps CIDRs and refuses a list without them', () => {
-  assert.deepEqual(
-    normaliseRangeList({
-      creationTime: '2026-10-16T00:00:00',
-      prefixes: [{ ipv4Prefix: '66.249.64.0/27' }, { ipv6Prefix: '2001:4860:4801:10::/64' }, { ipv4Prefix: 'junk' }],
-    }),
-    { creationTime: '2026-10-16T00:00:00', prefixes: ['2001:4860:4801:10::/64', '66.249.64.0/27'] }
-  );
-  assert.throws(() => normaliseRangeList({ prefixes: [] }));
-  assert.throws(() => normaliseRangeList('nope'));
-});
-
 test('/llms.txt carries the Accept-Signature this module defines', () => {
   const rule = vercelConfig.headers.find(({ source }) => source === '/llms.txt');
   assert.ok(rule, 'vercel.json has a /llms.txt header rule');
@@ -537,15 +475,9 @@ test('/llms.txt carries the Accept-Signature this module defines', () => {
   assert.match(ACCEPT_SIGNATURE, /tag="web-bot-auth"/);
 });
 
-test('the committed ranges module is exactly what the refresh script writes', () => {
-  const committed = readFileSync(new URL('../src/data/bot-ranges.mjs', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
-  assert.equal(committed, renderRangesModule(BOT_RANGES));
-});
-
 test('nothing the middleware imports uses an import attribute', () => {
   const root = fileURLToPath(new URL('..', import.meta.url));
   const modules = modulesReachedFrom(join(root, 'middleware.ts'), root);
-  assert.ok(modules.has('src/data/bot-ranges.mjs'));
   for (const [file, source] of modules) {
     assert.deepEqual(importAttributesIn(source), [], file);
   }

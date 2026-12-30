@@ -13,8 +13,9 @@ import {
   excludeSelfAuditCensus,
   excludeSelfAuditTraffic,
   selfAuditAgents,
+  VERCEL_CHECK_LEGEND,
 } from '../lib/activity-summary.mjs';
-import { SUB_HASH_LOOKBACK_DAYS, flattenA2aHashes, flattenMcpHashes, flattenSignerHashes, flattenTraffic, flattenUnverifiedHashes, hourStart, readAgentTraffic } from '../lib/agent-traffic.mjs';
+import { SUB_HASH_LOOKBACK_DAYS, flattenA2aHashes, flattenMcpHashes, flattenSignerHashes, flattenTraffic, flattenUnverifiedHashes, hourStart } from '../lib/agent-traffic.mjs';
 import {
   MAX_MCP_CLIENTS_PER_DAY,
   MAX_MCP_VERSIONS_PER_DAY,
@@ -29,6 +30,8 @@ import {
   UNNAMED_MCP_CLIENT,
   UNSTATED_MCP_VERSION,
 } from '../lib/agent-hits.mjs';
+import { readActivity } from '../lib/read-activity.mjs';
+import { vercelVerifiedPercent } from '../lib/vercel-bot-check.mjs';
 import { markdownSiblingFor } from '../lib/markdown-negotiation.mjs';
 import { SITE_ORIGIN } from '../data/site-origin.mjs';
 
@@ -45,7 +48,7 @@ const HEADERS = {
 
 export const GET: APIRoute = async () => {
   const renderedAt = new Date();
-  const traffic = await readAgentTraffic({ now: renderedAt });
+  const traffic = await readActivity({ now: renderedAt });
 
   if (!traffic.ok) {
     return new Response(
@@ -82,6 +85,10 @@ export const GET: APIRoute = async () => {
     mcp: excludeSelfAuditCensus(allMcp),
     a2a: excludeSelfAuditCensus(allA2a),
   });
+
+  function vercelPercent(row: { family?: string; verification?: string }, window: 'week' | 'month') {
+    return row.verification === 'signed' ? null : vercelVerifiedPercent(traffic.ok ? traffic.botCheck : null, row.family ?? '', window);
+  }
 
   function serializeBreakdown(activity: ReturnType<typeof buildActivity>) {
     return {
@@ -130,6 +137,10 @@ export const GET: APIRoute = async () => {
           last7Days: row.week,
           last30Days: row.month,
           recorded: row.recorded,
+          vercelVerifiedPercent: {
+            last7Days: vercelPercent(row, 'week'),
+            last30Days: vercelPercent(row, 'month'),
+          },
         })),
         omitted: activity.clients.omitted,
       },
@@ -229,6 +240,10 @@ export const GET: APIRoute = async () => {
     surfaces: external.surfaces,
     verification: external.verification,
     clients: external.clients,
+    vercelCheck: {
+      proves: VERCEL_CHECK_LEGEND,
+      checkedAt: traffic.botCheck?.checkedAt ?? null,
+    },
     signers: {
       proves: SIGNERS_LEGEND,
       namedHostsPerDay: MAX_SIGNER_HOSTS_PER_DAY,

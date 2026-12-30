@@ -22,7 +22,6 @@ import { chargedDeepStart, overCapDeepStart } from '../lib/mcp-deep-start.mjs';
 import { MCP_ENDPOINT_PATH, isSelfAuditUa, recordHit, recordMcpRequest } from '../lib/agent-hits.mjs';
 import { identifyRequest } from '../lib/web-bot-auth.mjs';
 import { createMcpHandler } from '@modelcontextprotocol/server';
-import { ipAddress } from '@vercel/functions';
 import { observeWithoutFailingResponse } from '../lib/observe-without-failing.mjs';
 
 export const prerender = false;
@@ -60,7 +59,7 @@ function auditFields(facts: AuditFacts | null): Record<string, string | number> 
 function countRequest(request: Request, body: unknown): void {
   const ua = request.headers.get('user-agent');
   observeWithoutFailingResponse(() => {
-    const identity = identifyRequest(request, { address: ipAddress(request) ?? null });
+    const identity = identifyRequest(request);
     return recordHit({ event: 'surface', path: MCP_ENDPOINT_PATH, ua, identity });
   });
   observeWithoutFailingResponse(() => recordMcpRequest({ body, selfAudit: isSelfAuditUa(ua) }));
