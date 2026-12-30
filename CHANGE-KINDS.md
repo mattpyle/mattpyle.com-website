@@ -21,7 +21,7 @@ Add the page under `src/pages/`, then:
 | Sitemap `lastmod` | `src/data/sitemap-lastmod.mjs` | `tests/change-kinds-pages-surfaces.test.mjs` fails and names the page. The build also fails: `astro.config.mjs` throws "has no lastmod policy" naming the URL |
 | Retro and axe route lists | `scripts/lib/retro-routes.mjs` | The axe CLI job reads it through `scripts/print-axe-urls.mjs`, so no second list exists. `tests/change-kinds-pages-surfaces.test.mjs` names a built page that is on neither the list nor the exemption list. The lists sample templates, so a page that shares a template goes on the exemption list naming the listed page |
 | Share cards | `scripts/generate-og-images.mjs` | `tests/change-kinds-pages-surfaces.test.mjs` fails and names the page: each built page has its own card in `EXPERIMENT_PAGES` or is on the fallback list. The generator makes no card for a page that has none |
-| Header and footer | `src/components/SiteHeader.astro`, `src/components/SiteFooter.astro` | By hand, not checked |
+| Header and footer | `src/data/main-nav.ts` for both, `src/components/SiteFooter.astro` for the other footer links | By hand, not checked |
 | Surface probe sample | `scripts/agent-surface-parity.mjs` | By hand, a sample of three pages |
 
 A page left out of a surface on purpose goes on the exemption list in `tests/change-kinds-pages.test.mjs` (registry, `llms.txt`, `agents.md`) or in `tests/change-kinds-pages-surfaces.test.mjs` (one list per surface), with a reason. The built-page list both tests read is `tests/helpers/built-pages.mjs`.

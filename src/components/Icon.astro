@@ -1,0 +1,11 @@
+---
+import type { HTMLAttributes } from 'astro/types';
+
+interface Props extends HTMLAttributes<'svg'> {
+  icon: { viewBox: string; path: string };
+}
+
+const { icon, ...attrs } = Astro.props;
+---
+
+<svg {...attrs} viewBox={icon.viewBox} aria-hidden="true" focusable="false"><path fill="currentColor" d={icon.path} /></svg>

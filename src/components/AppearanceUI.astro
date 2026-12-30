@@ -20,6 +20,12 @@
     if (region) region.textContent = message;
   }
 
+  function keepInPlace(element: HTMLElement, change: () => void) {
+    const before = element.getBoundingClientRect().top;
+    change();
+    window.scrollBy({ top: element.getBoundingClientRect().top - before, behavior: 'instant' });
+  }
+
   document.addEventListener('astro:page-load', syncToggles);
 
   document.addEventListener('click', (event) => {
@@ -28,7 +34,7 @@
     const toggle = target.closest<HTMLElement>('[data-appearance-toggle]');
     if (toggle) {
       const next = getAppearance() === 'retro' ? 'modern' : 'retro';
-      setAppearance(next);
+      keepInPlace(toggle, () => setAppearance(next));
       return;
     }
 

@@ -1,10 +1,13 @@
 ---
+import type { ComponentProps } from 'astro/types';
 import { ariaCurrent } from '../lib/nav-current';
+import Icon from './Icon.astro';
 
 export interface LinkGroupLink {
   href: string;
   label: string;
   profile?: boolean;
+  icon?: ComponentProps<typeof Icon>['icon'];
 }
 
 interface Props {
@@ -20,7 +23,7 @@ const { id, title, links, class: className } = Astro.props;
 <div class:list={['link-group', className]}>
   <h2 id={id} class="link-group-title">{title}</h2>
   <ul class="link-group-list" role="list" aria-labelledby={id}>
-    {links.map(({ href, label, profile = false }) => (
+    {links.map(({ href, label, profile = false, icon }) => (
       <li>
         <a
           href={href}
@@ -28,7 +31,7 @@ const { id, title, links, class: className } = Astro.props;
           aria-current={ariaCurrent(Astro.url.pathname, href)}
           target={profile ? '_blank' : undefined}
           rel={profile ? 'me noopener noreferrer' : undefined}
-        >{label}{profile && <span class="sr-only"> (opens in a new tab)</span>}</a>
+        >{icon && <Icon class="link-group-icon" icon={icon} />}{label}{profile && <span class="sr-only"> (opens in a new tab)</span>}</a>
       </li>
     ))}
   </ul>
@@ -59,6 +62,7 @@ const { id, title, links, class: className } = Astro.props;
     .link-group-link {
       display: inline-flex;
       align-items: center;
+      gap: 9px;
       min-height: 34px;
       font-family: var(--font-mono-plex);
       font-size: 16px;
@@ -66,6 +70,12 @@ const { id, title, links, class: className } = Astro.props;
       text-decoration: underline;
       text-decoration-thickness: 1px;
       text-underline-offset: 4px;
+    }
+
+    .link-group-icon {
+      width: 17px;
+      height: 17px;
+      flex: none;
     }
 
     .link-group-link[aria-current] {

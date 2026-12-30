@@ -78,22 +78,25 @@
   - paragraph
   - button "Switch to retro mode"
   - navigation "Footer":
-    - heading "Follow" [level=2]
-    - list "Follow":
+    - heading "Site" [level=2]
+    - list "Site":
       - listitem:
-        - link "rss":
-          - /url: /rss.xml
+        - link "writing":
+          - /url: /writing/
       - listitem:
-        - link "bluesky (opens in a new tab)":
-          - /url: https://bsky.app/profile/mattpyle.com
+        - link "projects":
+          - /url: /projects/
       - listitem:
-        - link "github (opens in a new tab)":
-          - /url: https://github.com/mattpyle
+        - link "changelog":
+          - /url: /changelog/
       - listitem:
-        - link "linkedin (opens in a new tab)":
-          - /url: https://linkedin.com/in/matt-pyle
-    - heading "Behind the site" [level=2]
-    - list "Behind the site":
+        - link "scorecard":
+          - /url: /scorecard/
+      - listitem:
+        - link "about":
+          - /url: /about/
+    - heading "Internals" [level=2]
+    - list "Internals":
       - listitem:
         - link "activity":
           - /url: /activity/
@@ -117,4 +120,18 @@
       - listitem:
         - link "webmcp":
           - /url: /webmcp/
+    - heading "Follow" [level=2]
+    - list "Follow":
+      - listitem:
+        - link "bluesky (opens in a new tab)":
+          - /url: https://bsky.app/profile/mattpyle.com
+      - listitem:
+        - link "github (opens in a new tab)":
+          - /url: https://github.com/mattpyle
+      - listitem:
+        - link "linkedin (opens in a new tab)":
+          - /url: https://linkedin.com/in/matt-pyle
+      - listitem:
+        - link "rss":
+          - /url: /rss.xml
 - status

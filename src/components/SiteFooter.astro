@@ -1,23 +1,19 @@
 ---
-import { PROFILES } from '../data/profiles';
+import { FOLLOW_LINKS } from '../data/follow-links';
+import { MAIN_NAV } from '../data/main-nav';
 import { FIX_LOG } from '../lib/fix-log-name';
 import Button from './Button.astro';
 import LinkGroup from './LinkGroup.astro';
 
 const GROUPS = [
   {
-    id: 'footer-follow',
-    title: 'Follow',
-    links: [
-      { label: 'rss', href: '/rss.xml' },
-      { label: 'bluesky', href: PROFILES.bluesky, profile: true },
-      { label: 'github', href: PROFILES.github, profile: true },
-      { label: 'linkedin', href: PROFILES.linkedin, profile: true },
-    ],
+    id: 'footer-site',
+    title: 'Site',
+    links: MAIN_NAV.map(({ label, href }) => ({ label, href })),
   },
   {
-    id: 'footer-behind',
-    title: 'Behind the site',
+    id: 'footer-internals',
+    title: 'Internals',
     links: [
       { label: 'activity', href: '/activity/' },
       { label: FIX_LOG.name.toLowerCase(), href: FIX_LOG.path },
@@ -33,6 +29,11 @@ const GROUPS = [
       { label: 'llms.txt', href: '/llms.txt' },
       { label: 'webmcp', href: '/webmcp/' },
     ],
+  },
+  {
+    id: 'footer-follow',
+    title: 'Follow',
+    links: FOLLOW_LINKS.map(({ label, href, external, icon }) => ({ label, href, profile: external, icon })),
   },
 ];
 ---
@@ -60,7 +61,7 @@ const GROUPS = [
 
     .footer-inner {
       display: grid;
-      grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+      grid-template-columns: minmax(230px, 1fr) minmax(0, 3fr);
       gap: 40px;
       max-width: var(--shell);
       margin: 0 auto;
@@ -86,17 +87,14 @@ const GROUPS = [
 
     .footer-groups {
       display: grid;
-      grid-template-columns: repeat(3, minmax(0, 1fr));
+      grid-template-columns: repeat(4, minmax(0, 1fr));
       gap: 32px;
     }
 
-    @media (max-width: 720px) {
-      .site-footer { margin-top: 56px; }
-
+    @media (max-width: 900px) {
       .footer-inner {
         grid-template-columns: minmax(0, 1fr);
         gap: 28px;
-        padding: 34px var(--shell-gutter-mobile) 40px;
       }
 
       .footer-lead {
@@ -105,6 +103,12 @@ const GROUPS = [
         justify-content: space-between;
         gap: 12px 16px;
       }
+    }
+
+    @media (max-width: 720px) {
+      .site-footer { margin-top: 56px; }
+
+      .footer-inner { padding: 34px var(--shell-gutter-mobile) 40px; }
 
       .footer-groups {
         grid-template-columns: repeat(2, minmax(0, 1fr));
