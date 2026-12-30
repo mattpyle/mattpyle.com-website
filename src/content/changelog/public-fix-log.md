@@ -9,6 +9,8 @@ updated: 2026-12-29
 type: launch
 significance: major
 tags: ["agents", "measurement"]
+hero: ../../assets/fix-log-changelog-hero.webp
+heroAlt: "A woodcut-style drawing of a small old house with missing roof tiles. Three folded-paper birds repair it, two of them carrying new amber tiles, and earlier repairs show as amber patches among the black tiles. A cat sleeps on the doorstep."
 draft: false
 ---
 
