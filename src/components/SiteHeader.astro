@@ -1,35 +1,16 @@
 ---
-// platform: the Astro dev server serves the slash-less URL as it is; production's middleware redirects it.
-function withTrailingSlash(pathname: string): string {
-  return pathname.endsWith('/') ? pathname : `${pathname}/`;
-}
+import { MAIN_NAV } from '../data/main-nav';
+import { ariaCurrent, isActive } from '../lib/nav-current';
 
-const path = withTrailingSlash(Astro.url.pathname);
+const { pathname } = Astro.url;
 
-function isActive(href: string): boolean {
-  return href === '/' ? path === '/' : path.startsWith(href);
-}
+type NavLink = (typeof MAIN_NAV)[number];
 
-function ariaCurrent(href: string): 'page' | 'true' | undefined {
-  if (!isActive(href)) return undefined;
-  return path === href ? 'page' : 'true';
-}
-
-const NAV_LINKS = [
-  { label: 'writing',   href: '/writing/',   section: 'writing'   },
-  { label: 'projects',  href: '/projects/',  section: 'projects'  },
-  { label: 'changelog', href: '/changelog/', section: 'changelog' },
-  { label: 'scorecard', href: '/scorecard/', section: 'agents'    },
-  { label: 'about',     href: '/about/',     section: 'ink'       },
-] as const;
-
-type NavLink = (typeof NAV_LINKS)[number];
-
-const currentIndex = NAV_LINKS.findIndex(link => isActive(link.href));
+const currentIndex = MAIN_NAV.findIndex(link => isActive(pathname, link.href));
 const mobileOrder: readonly NavLink[] =
   currentIndex === -1
-    ? NAV_LINKS
-    : [NAV_LINKS[currentIndex], ...NAV_LINKS.filter((_, i) => i !== currentIndex)];
+    ? MAIN_NAV
+    : [MAIN_NAV[currentIndex], ...MAIN_NAV.filter((_, i) => i !== currentIndex)];
 
 const LINKS_ALWAYS_IN_ROW = 2;
 const linkThatMovesToPanel = mobileOrder[LINKS_ALWAYS_IN_ROW];
@@ -48,12 +29,12 @@ const panelItems = mobileOrder.slice(LINKS_ALWAYS_IN_ROW).map(markCollapsible);
       >&cedil;,&oslash;&curren;&ordm;&deg;`&deg;&ordm;&curren;&oslash;,&cedil;</span></span>
     <nav aria-label="Main navigation">
       <div class="nav-wide">
-        {NAV_LINKS.map(({ label, href, section }) => (
+        {MAIN_NAV.map(({ label, href, section }) => (
           <a
             href={href}
             class="header-link"
             data-section={section}
-            aria-current={ariaCurrent(href)}
+            aria-current={ariaCurrent(pathname, href)}
           >
             <span class="nav-mark"><span aria-hidden="true">/</span>{label}</span>
           </a>
@@ -66,7 +47,7 @@ const panelItems = mobileOrder.slice(LINKS_ALWAYS_IN_ROW).map(markCollapsible);
             href={href}
             class:list={['nav-row-link', collapsible && 'is-collapsible']}
             data-section={section}
-            aria-current={ariaCurrent(href)}
+            aria-current={ariaCurrent(pathname, href)}
           >
             <span class="nav-mark"><span aria-hidden="true">/</span>{label}</span>
           </a>
@@ -79,7 +60,7 @@ const panelItems = mobileOrder.slice(LINKS_ALWAYS_IN_ROW).map(markCollapsible);
                 href={href}
                 class:list={['nav-panel-link', collapsible && 'is-collapsible']}
                 data-section={section}
-                aria-current={ariaCurrent(href)}
+                aria-current={ariaCurrent(pathname, href)}
               >
                 <span class="nav-mark"><span aria-hidden="true">/</span>{label}</span>
               </a>

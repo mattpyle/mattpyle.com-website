@@ -9,17 +9,33 @@
   function syncToggles() {
     const mode = getAppearance();
     const isRetro = mode === 'retro';
-    const label = isRetro ? 'Modern mode' : 'Retro mode';
     const action = isRetro ? 'Switch to modern mode' : 'Switch to retro mode';
     document.querySelectorAll<HTMLButtonElement>('[data-appearance-toggle]').forEach((btn) => {
-      btn.textContent = label;
-      btn.setAttribute('aria-label', action);
+      btn.textContent = action;
     });
   }
 
   function announce(message: string) {
     const region = document.getElementById('appearance-announcer');
     if (region) region.textContent = message;
+  }
+
+  function keepInPlace(element: HTMLElement, change: () => void) {
+    const before = element.getBoundingClientRect().top;
+    const restore = () => {
+      window.scrollBy({ top: element.getBoundingClientRect().top - before, behavior: 'instant' });
+    };
+    change();
+    restore();
+
+    const visitorMoved = new AbortController();
+    for (const type of ['wheel', 'touchmove', 'keydown']) {
+      window.addEventListener(type, () => visitorMoved.abort(), { passive: true, signal: visitorMoved.signal });
+    }
+    void document.fonts.ready.then(() => {
+      if (!visitorMoved.signal.aborted && element.isConnected) restore();
+      visitorMoved.abort();
+    });
   }
 
   document.addEventListener('astro:page-load', syncToggles);
@@ -30,7 +46,7 @@
     const toggle = target.closest<HTMLElement>('[data-appearance-toggle]');
     if (toggle) {
       const next = getAppearance() === 'retro' ? 'modern' : 'retro';
-      setAppearance(next);
+      keepInPlace(toggle, () => setAppearance(next));
       return;
     }
 

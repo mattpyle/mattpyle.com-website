@@ -3,7 +3,7 @@ import type { HTMLAttributes } from 'astro/types';
 
 interface Props extends HTMLAttributes<'button'> {
   variant?: 'primary' | 'secondary' | 'choice' | 'filter' | 'link';
-  tone?: 'agents' | 'ink' | 'muted' | 'inverse';
+  tone?: 'agents' | 'ink' | 'inverse';
 }
 
 const {
@@ -192,17 +192,6 @@ const {
 
     .btn--link:disabled {
       opacity: .55;
-    }
-
-    .btn--link.btn--muted {
-      color: var(--ds-text-muted);
-      text-transform: lowercase;
-    }
-
-    @media (hover: hover) {
-      .btn--link.btn--muted:hover:not(:disabled) {
-        color: var(--agents);
-      }
     }
 
     @media (max-width: 720px) {

@@ -52,20 +52,60 @@
         - /url: "#"
 - contentinfo:
   - paragraph
+  - button "Switch to retro mode"
   - navigation "Footer":
-    - link "rss":
-      - /url: /rss.xml
-    - link "github (opens in a new tab)":
-      - /url: https://github.com/mattpyle
-    - link "linkedin (opens in a new tab)":
-      - /url: https://linkedin.com/in/matt-pyle
-    - link "bluesky (opens in a new tab)":
-      - /url: https://bsky.app/profile/mattpyle.com
-    - link "activity":
-      - /url: /activity/
-    - link "fix log":
-      - /url: /fix-log/
-    - link "webmcp":
-      - /url: /webmcp/
-    - button "Switch to retro mode"
+    - heading "Site" [level=2]
+    - list "Site":
+      - listitem:
+        - link "writing":
+          - /url: /writing/
+      - listitem:
+        - link "projects":
+          - /url: /projects/
+      - listitem:
+        - link "changelog":
+          - /url: /changelog/
+      - listitem:
+        - link "scorecard":
+          - /url: /scorecard/
+      - listitem:
+        - link "about":
+          - /url: /about/
+      - listitem:
+        - link "activity":
+          - /url: /activity/
+      - listitem:
+        - link "fix log":
+          - /url: /fix-log/
+    - heading "Agents" [level=2]
+    - list "Agents":
+      - listitem:
+        - link "steward":
+          - /url: /steward/
+      - listitem:
+        - link "argus":
+          - /url: /argus/
+      - listitem:
+        - link "webmcp":
+          - /url: /webmcp/
+      - listitem:
+        - link "agents.md":
+          - /url: /agents.md
+      - listitem:
+        - link "llms.txt":
+          - /url: /llms.txt
+    - heading "Follow" [level=2]
+    - list "Follow":
+      - listitem:
+        - link "bluesky (opens in a new tab)":
+          - /url: https://bsky.app/profile/mattpyle.com
+      - listitem:
+        - link "github (opens in a new tab)":
+          - /url: https://github.com/mattpyle
+      - listitem:
+        - link "linkedin (opens in a new tab)":
+          - /url: https://linkedin.com/in/matt-pyle
+      - listitem:
+        - link "rss":
+          - /url: /rss.xml
 - status

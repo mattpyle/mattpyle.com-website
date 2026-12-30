@@ -953,7 +953,7 @@
       "name": "body",
       "cssVar": "--font-size-body",
       "value": "17.5px",
-      "description": "Summaries, card blurbs, and footer bio."
+      "description": "Summaries and card blurbs."
     },
     {
       "path": "font.size.body-lg",
