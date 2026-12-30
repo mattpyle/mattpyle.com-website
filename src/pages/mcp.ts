@@ -57,17 +57,6 @@ function auditFields(facts: AuditFacts | null): Record<string, string | number> 
   return facts ? { auditPath: facts.auditPath, ms: facts.ms } : {};
 }
 
-function jsonResponse(payload: unknown, status: number, headers: Record<string, string> = {}) {
-  return new Response(JSON.stringify(payload), {
-    status,
-    headers: {
-      'Content-Type': 'application/json; charset=utf-8',
-      'Cache-Control': 'no-store',
-      ...headers,
-    },
-  });
-}
-
 function countRequest(request: Request, body: unknown): void {
   const ua = request.headers.get('user-agent');
   observeWithoutFailingResponse(() => {
@@ -77,7 +66,28 @@ function countRequest(request: Request, body: unknown): void {
   observeWithoutFailingResponse(() => recordMcpRequest({ body, selfAudit: isSelfAuditUa(ua) }));
 }
 
-export const POST: APIRoute = async ({ request }) => {
+export const POST: APIRoute = ({ request }) => handlePost(request);
+
+type McpObserver = ReturnType<typeof import('../lib/mcp-observations.mjs').createMcpObserver>;
+
+export async function handlePost(request: Request, observe?: McpObserver) {
+  const started = observe ? performance.now() : 0;
+
+  function respond(text: string, status: number, headers: Headers) {
+    headers.set('Cache-Control', 'no-store');
+    const response = new Response(text, { status, headers });
+    if (observe) {
+      observeWithoutFailingResponse(() =>
+        observe({ body, status, text, contentType: headers.get('content-type'), durationMs: performance.now() - started })
+      );
+    }
+    return response;
+  }
+
+  function jsonResponse(payload: unknown, status: number, headers: Record<string, string> = {}) {
+    return respond(JSON.stringify(payload), status, new Headers({ 'Content-Type': 'application/json; charset=utf-8', ...headers }));
+  }
+
   const raw = await request.text();
   const ua = request.headers.get('user-agent') ?? '';
 
@@ -198,13 +208,11 @@ export const POST: APIRoute = async ({ request }) => {
       ...((deepFacts as DeepFacts | null) ?? {}),
       ua,
     });
-    const headers = new Headers(response.headers);
-    headers.set('Cache-Control', 'no-store');
-    return new Response(text, { status: response.status, headers });
+    return respond(text, response.status, new Headers(response.headers));
   } finally {
     await handler.close();
   }
-};
+}
 
 export const GET: APIRoute = ({ request }) => {
   log({ path: '/mcp', http: 'GET', outcome: 'method-not-allowed', status: 405, ua: request.headers.get('user-agent') ?? '' });
