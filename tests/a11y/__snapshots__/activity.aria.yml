@@ -129,7 +129,6 @@
         - button "·"
         - button "·"
         - button "·"
-        - button "·"
     - group
   - region "Protocol endpoints":
     - heading "Protocol endpoints" [level=2]

@@ -45,13 +45,12 @@ const SURFACE_GROUPS = Object.freeze([
 
 const LLMS_PATHS = new Set(['/llms.txt', '/llms-full.txt', '/agents.md']);
 
-const CALLER_ORDER = Object.freeze(['Named bots', 'CLI tools', 'Browsers', 'Unidentified', 'Self-audits']);
+const CALLER_ORDER = Object.freeze(['Named clients', 'Browsers', 'Unidentified', 'Self-audits']);
 const CHECK_ORDER = Object.freeze(['Signed', 'IP-verified', 'Self-reported', 'Unverified']);
 const DEST_ORDER = Object.freeze(['Discovery files', 'Bot HTML', 'Markdown (.md)', 'MCP & A2A']);
 
 const CALLER_TONES = Object.freeze({
-  'Named bots': 'c1',
-  'CLI tools': 'c2',
+  'Named clients': 'c1',
   Browsers: 'c3',
   Unidentified: 'c4',
   'Self-audits': 'pass',
@@ -107,12 +106,11 @@ function surfaceGroupFor(row) {
  */
 function callerGroupFor(family, verification) {
   if (isSelfAuditFamily(family)) return 'Self-audits';
-  if (verification === 'signed') return 'Named bots';
+  if (verification === 'signed') return 'Named clients';
   const kind = clientKind(family);
-  if (kind === 'tool') return 'CLI tools';
   if (kind === 'browser') return 'Browsers';
   if (kind === 'unknown') return 'Unidentified';
-  return 'Named bots';
+  return 'Named clients';
 }
 
 /** @param {string | undefined} verification */

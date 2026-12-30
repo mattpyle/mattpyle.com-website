@@ -8,11 +8,9 @@ import {
   MCP_METHODS,
   OTHER_MCP_METHOD,
   ROLLUP_LOCK_KEY,
-  SELF_REPORTED,
-  UNNAMED_BOT_FAMILY,
   VERIFICATION_STATES,
   a2aKeyFor,
-  botNamesKeyFor,
+  clientNamesKeyFor,
   dayKeyFor,
   daysKeyFor,
   isCounterMonth,
@@ -22,7 +20,6 @@ import {
   monthOf,
   monthsKeyFor,
   parseA2aField,
-  parseBotNameField,
   parseHitField,
   parseMcpField,
   parseMonthField,
@@ -122,58 +119,11 @@ export function takeCount(rows, amount) {
 }
 
 /**
- * @param {TrafficRow[]} rows
- * @param {Array<{ day: string, fields: Record<string, string | number> }>} botNameHashes
+ * @param {{ dayHashes?: Array<{ day: string, version?: string, fields: Record<string, string> }>, monthHashes?: Array<{ month: string, version?: string, fields: Record<string, string> }> }} read
  * @returns {TrafficRow[]}
  */
-export function nameBots(rows, botNameHashes) {
-  /** @type {Map<string, { total: number, names: Map<string, number> }>} */
-  const named = new Map();
-  for (const { day, fields } of botNameHashes) {
-    for (const [field, rawCount] of Object.entries(fields ?? {})) {
-      const parsed = parseBotNameField(field);
-      const hour = parsed && bucketHour(day, parsed.hour);
-      const count = Number(rawCount);
-      if (!parsed || hour === null || !Number.isFinite(count) || count <= 0) continue;
-      const key = [hour, parsed.event, parsed.path].join('|');
-      const found = named.get(key) ?? { total: 0, names: new Map() };
-      found.total += count;
-      found.names.set(parsed.name, (found.names.get(parsed.name) ?? 0) + count);
-      named.set(key, found);
-    }
-  }
-  if (named.size === 0) return rows;
-
-  const result = [];
-  /** @type {Map<string, TrafficRow[]>} */
-  const unnamed = new Map();
-  for (const row of rows) {
-    const key = [row.hour, row.event, row.path].join('|');
-    const isUnnamedBot = row.family === UNNAMED_BOT_FAMILY && row.verification === SELF_REPORTED;
-    if (!isUnnamedBot || !named.has(key)) result.push(row);
-    else unnamed.set(key, [...(unnamed.get(key) ?? []), row]);
-  }
-  for (const [key, pool] of unnamed) {
-    const { total, names } = named.get(key) ?? { total: 0, names: new Map() };
-    let left = pool;
-    if (total <= pool.reduce((sum, row) => sum + row.count, 0)) {
-      for (const [name, count] of names) {
-        const split = takeCount(left, count);
-        left = split.left;
-        result.push(...split.taken.map((row) => ({ ...row, family: name, unnamedFamily: row.family })));
-      }
-    }
-    result.push(...left);
-  }
-  return result;
-}
-
-/**
- * @param {{ dayHashes?: Array<{ day: string, version?: string, fields: Record<string, string> }>, monthHashes?: Array<{ month: string, version?: string, fields: Record<string, string> }>, botNameHashes?: Array<{ day: string, fields: Record<string, string> }> }} read
- * @returns {TrafficRow[]}
- */
-export function flattenTraffic({ dayHashes = [], monthHashes = [], botNameHashes = [] } = {}) {
-  return [...nameBots(flattenDayHashes(dayHashes), botNameHashes), ...flattenMonthHashes(monthHashes)];
+export function flattenTraffic({ dayHashes = [], monthHashes = [] } = {}) {
+  return [...flattenDayHashes(dayHashes), ...flattenMonthHashes(monthHashes)];
 }
 
 /**
@@ -355,6 +305,7 @@ export function summarizeClients(rows, nowHour) {
     const key = keyOf(unnamedFamily, verification);
     recorded.set(key, (recorded.get(key) ?? 0) + count);
   }
+  const namedLater = new Set(rows.filter((row) => row.unnamedFamily).map((row) => keyOf(row.family, row.verification ?? '')));
   const { rows: clients, omitted } = tally(
     rows,
     ({ family, verification = '' }) => ({ family, verification }),
@@ -362,7 +313,10 @@ export function summarizeClients(rows, nowHour) {
     (a, b) => b.week - a.week || b.month - a.month
   );
   return {
-    rows: clients.map((row) => ({ ...row, recorded: recorded.get(keyOf(row.family ?? '', row.verification ?? '')) ?? null })),
+    rows: clients.map((row) => {
+      const key = keyOf(row.family ?? '', row.verification ?? '');
+      return { ...row, recorded: namedLater.has(key) ? null : (recorded.get(key) ?? null) };
+    }),
     omitted,
   };
 }
@@ -551,7 +505,7 @@ export function rollupCommands(dayHashes) {
       commands.push(['DEL', mcpKeyFor(day, version)]);
       commands.push(['DEL', a2aKeyFor(day, version)]);
       commands.push(['DEL', unverifiedKeyFor(day, version)]);
-      commands.push(['DEL', botNamesKeyFor(day, version)]);
+      commands.push(['DEL', clientNamesKeyFor(day, version)]);
     }
   }
   return commands;
@@ -610,13 +564,13 @@ async function pipeline(store, commands, fetchImpl) {
 
 /**
  * @param {{ env?: Record<string, string | undefined>, fetchImpl?: typeof fetch, now: Date, fixture?: string | null }} options
- * @returns {Promise<{ ok: true, dayHashes: Array<{ day: string, version: string, fields: Record<string, string> }>, monthHashes: Array<{ month: string, version: string, fields: Record<string, string> }>, signerHashes: Array<{ day: string, fields: Record<string, string> }>, mcpHashes: Array<{ day: string, fields: Record<string, string> }>, a2aHashes: Array<{ day: string, fields: Record<string, string> }>, unverifiedHashes: Array<{ day: string, fields: Record<string, string> }>, botNameHashes: Array<{ day: string, fields: Record<string, string> }> } | { ok: false, reason: string }>}
+ * @returns {Promise<{ ok: true, dayHashes: Array<{ day: string, version: string, fields: Record<string, string> }>, monthHashes: Array<{ month: string, version: string, fields: Record<string, string> }>, signerHashes: Array<{ day: string, fields: Record<string, string> }>, mcpHashes: Array<{ day: string, fields: Record<string, string> }>, a2aHashes: Array<{ day: string, fields: Record<string, string> }>, unverifiedHashes: Array<{ day: string, fields: Record<string, string> }> } | { ok: false, reason: string }>}
  */
 export async function readAgentTraffic({ env = process.env, fetchImpl = fetch, now, fixture = null }) {
   try {
     if (env.AGENT_TRAFFIC_FIXTURE === '1' && !env.VERCEL) {
       if (fixture === 'empty') {
-        return { ok: true, dayHashes: [], monthHashes: [], signerHashes: [], mcpHashes: [], a2aHashes: [], unverifiedHashes: [], botNameHashes: [] };
+        return { ok: true, dayHashes: [], monthHashes: [], signerHashes: [], mcpHashes: [], a2aHashes: [], unverifiedHashes: [] };
       }
       return {
         ok: true,
@@ -626,7 +580,6 @@ export async function readAgentTraffic({ env = process.env, fetchImpl = fetch, n
         mcpHashes: fixtureMcpHashes(now),
         a2aHashes: fixtureA2aHashes(now),
         unverifiedHashes: fixtureUnverifiedHashes(now),
-        botNameHashes: fixtureBotNameHashes(now),
       };
     }
 
@@ -657,7 +610,7 @@ export async function readAgentTraffic({ env = process.env, fetchImpl = fetch, n
       }
     });
     if (orderedDays.length === 0 && orderedMonths.length === 0) {
-      return { ok: true, dayHashes: [], monthHashes: [], signerHashes: [], mcpHashes: [], a2aHashes: [], unverifiedHashes: [], botNameHashes: [] };
+      return { ok: true, dayHashes: [], monthHashes: [], signerHashes: [], mcpHashes: [], a2aHashes: [], unverifiedHashes: [] };
     }
 
     const eligible = new Set(
@@ -682,7 +635,6 @@ export async function readAgentTraffic({ env = process.env, fetchImpl = fetch, n
       ...recentV2Days.map((day) => ['HGETALL', mcpKeyFor(day)]),
       ...recentV2Days.map((day) => ['HGETALL', a2aKeyFor(day)]),
       ...recentV2Days.map((day) => ['HGETALL', unverifiedKeyFor(day)]),
-      ...recentV2Days.map((day) => ['HGETALL', botNamesKeyFor(day)]),
     ];
     if (anyEligible) commands.push(rollupLockCommand(now.toISOString()));
 
@@ -718,16 +670,11 @@ export async function readAgentTraffic({ env = process.env, fetchImpl = fetch, n
       fields: toFieldMap(results[orderedDays.length + orderedMonths.length + recentV2Days.length * 3 + index]),
     }));
 
-    const botNameHashes = recentV2Days.map((day, index) => ({
-      day,
-      fields: toFieldMap(results[orderedDays.length + orderedMonths.length + recentV2Days.length * 4 + index]),
-    }));
-
     if (anyEligible && results[commands.length - 1] !== null) {
       await rollUp(store, dayHashes.filter(({ day }) => eligible.has(day)), fetchImpl);
     }
 
-    return { ok: true, dayHashes, monthHashes, signerHashes, mcpHashes, a2aHashes, unverifiedHashes, botNameHashes };
+    return { ok: true, dayHashes, monthHashes, signerHashes, mcpHashes, a2aHashes, unverifiedHashes };
   } catch (error) {
     return { ok: false, reason: error instanceof Error ? error.name || error.message : 'error' };
   }
@@ -777,7 +724,8 @@ function fixtureDayHashes(now) {
     [12, 'page|argus|/about|self-reported', 2],
     [3, 'surface|audit-consultant|/mcp|self-reported', 2],
     [2, 'surface|other-bot|/robots.txt|signed', 3],
-    [2, 'surface|other-bot|/robots.txt|self-reported', 5],
+    [2, 'surface|examplebot|/robots.txt|self-reported', 4],
+    [2, 'surface|other-bot|/robots.txt|self-reported', 1],
     [30, 'page|other-bot|/about|signed', 2],
     [31, 'surface|other-bot|/llms.txt|self-reported', 2],
   ];
@@ -820,14 +768,6 @@ function fixtureSignerHashes(now) {
     byDay.set(day, fields);
   }
   return [...byDay.entries()].sort().map(([day, fields]) => ({ day, fields }));
-}
-
-/**
- * @param {Date} now
- */
-function fixtureBotNameHashes(now) {
-  const at = hourStart(epochHour(now) - 2).toISOString();
-  return [{ day: at.slice(0, 10), fields: { [`${at.slice(11, 13)}|surface|examplebot|/robots.txt`]: '4' } }];
 }
 
 /**

@@ -47,65 +47,22 @@ export function counterHour(date) {
 }
 
 export const UNNAMED_BOT_FAMILY = 'other-bot';
+export const FALLBACK_FAMILY = 'other';
+export const ABSENT_FAMILY = 'none';
+export const BROWSER_FAMILY = 'browser';
 
-const BOT_WORDS = /bot\b|crawler|spider|slurp|scrap|fetcher|feed|monitor|http-client/i;
+const UNNAMED_FAMILIES = new Set([UNNAMED_BOT_FAMILY, FALLBACK_FAMILY, ABSENT_FAMILY, BROWSER_FAMILY]);
 
-export const CLIENT_FAMILIES = [
-  { family: 'gptbot', match: /gptbot/i },
-  { family: 'chatgpt-user', match: /chatgpt-user/i },
-  { family: 'oai-searchbot', match: /oai-searchbot/i },
-  { family: 'claudebot', match: /claudebot/i },
-  { family: 'claude-user', match: /claude-user/i },
-  { family: 'claude-searchbot', match: /claude-searchbot/i },
-  { family: 'anthropic-ai', match: /anthropic-ai/i },
-  { family: 'perplexitybot', match: /perplexitybot/i },
-  { family: 'perplexity-user', match: /perplexity-user/i },
-  { family: 'google-agent', match: /google-agent/i },
-  { family: 'google-extended', match: /google-extended/i },
-  { family: 'googleother', match: /googleother/i },
-  { family: 'googlebot', match: /googlebot/i },
-  { family: 'bingbot', match: /bingbot/i },
-  { family: 'ccbot', match: /ccbot/i },
-  { family: 'bytespider', match: /bytespider/i },
-  { family: 'meta-external', match: /meta-external/i },
-  { family: 'applebot-extended', match: /applebot-extended/i },
-  { family: 'applebot', match: /applebot/i },
-  { family: 'cohere-ai', match: /cohere-ai/i },
-  { family: 'amazonbot', match: /amazonbot/i },
-
-  { family: 'chatgpt-agent', match: null },
-
+const OWN_PROGRAMS = Object.freeze([
   { family: 'steward-audit', match: /^steward-audit\//i },
   { family: 'argus', match: /\bargus site inspector\b/i },
   { family: 'audit-consultant', match: /^audit-consultant\//i },
+]);
 
-  { family: 'curl', match: /^curl\//i },
-  { family: 'wget', match: /^wget\//i },
-  { family: 'python', match: /python-requests|python-httpx|aiohttp|httpx|^python\//i },
-  { family: 'node', match: /^node(\.js)?[/ ]|undici|^got\/|axios/i },
-  { family: 'go', match: /^go-http-client\//i },
-
-  { family: UNNAMED_BOT_FAMILY, match: BOT_WORDS },
-
-  { family: 'browser', match: /mozilla\/5\.0.*\b(chrome|safari|firefox|edg|opr|trident)\//i },
-];
-
-export const FALLBACK_FAMILY = 'other';
-export const ABSENT_FAMILY = 'none';
-export const SELF_AUDIT_FAMILIES = Object.freeze(/** @type {const} */ (['steward-audit', 'argus', 'audit-consultant']));
+export const SELF_AUDIT_FAMILIES = Object.freeze(OWN_PROGRAMS.map(({ family }) => family));
 export const SELF_AUDIT_TAG = 'self';
 
-/**
- * @param {string | null | undefined} ua
- * @returns {string}
- */
-export function classifyClient(ua) {
-  if (!ua || !ua.trim()) return ABSENT_FAMILY;
-  const found = CLIENT_FAMILIES.find(({ match }) => match?.test(ua));
-  return found ? found.family : FALLBACK_FAMILY;
-}
-
-const SELF_AUDITORS = new Set(/** @type {readonly string[]} */ (SELF_AUDIT_FAMILIES));
+const SELF_AUDITORS = new Set(SELF_AUDIT_FAMILIES);
 
 /**
  * @param {string} family
@@ -123,67 +80,90 @@ export function isSelfAuditUa(ua) {
   return isSelfAuditFamily(classifyClient(ua));
 }
 
-export function knownFamilies() {
-  return [...CLIENT_FAMILIES.map(({ family }) => family), FALLBACK_FAMILY, ABSENT_FAMILY];
-}
+const BOT_WORDS = /bot\b|crawler|spider|slurp|scrap|fetcher|feed|monitor|http-client/i;
 
-const KNOWN_FAMILIES = new Set(knownFamilies());
+const CONTACT_DETAILS = /https?:\/\/\S+|\S+@\S+/gi;
 
-export function isKnownFamily(family) {
-  return KNOWN_FAMILIES.has(family);
-}
+const SAYS_IT_IS_A_BOT = new RegExp(`compatible;|${CONTACT_DETAILS.source}|${BOT_WORDS.source}`, 'i');
 
-const HUMAN_FAMILY = 'browser';
+const BROWSER_PREFIX = /^mozilla[/ ]\d/i;
 
-export const PAGE_CLIENT_FAMILIES = CLIENT_FAMILIES.map(({ family }) => family).filter(
-  (family) => family !== HUMAN_FAMILY
-);
-
-const PAGE_CLIENTS = new Set(PAGE_CLIENT_FAMILIES);
-
-/**
- * @param {string} family
- */
-export function isPageClient(family) {
-  return PAGE_CLIENTS.has(family);
-}
+const BROWSER_ENGINE = /\b(chrome|safari|firefox|edg|opr|trident)\//i;
 
 const BROWSER_TOKENS = new Set([
   'mozilla', 'applewebkit', 'chrome', 'chromium', 'headlesschrome', 'crios', 'safari', 'version', 'mobile',
-  'gecko', 'firefox', 'fxios', 'edg', 'edga', 'edgios', 'opr', 'trident', 'khtml', 'compatible',
+  'gecko', 'firefox', 'fxios', 'edg', 'edga', 'edgios', 'opr', 'trident', 'khtml', 'compatible', 'msie',
 ]);
 
 const GENERIC_BOT_WORDS = new Set(['bot', 'robot', 'crawler', 'webcrawler', 'spider', 'scraper', 'fetcher', 'feed', 'monitor', 'http-client']);
 
-const CONTACT_DETAILS = /https?:\/\/\S+|\S+@\S+/gi;
-
 const PRODUCT_TOKEN = /(?<![a-z0-9._-])([a-z][a-z0-9._-]{1,39})(?![a-z0-9._-])(\/v?\d)?/gi;
 
-const BOT_NAME_SHAPE = /^[a-z][a-z0-9_-]{1,39}$/;
+const NAME_AFTER_COMPATIBLE = /compatible;\s*([a-z][a-z0-9._-]{1,39})(?![a-z0-9._-])/i;
+
+const CLIENT_NAME_SHAPE = /^[a-z][a-z0-9_-]{1,39}$/;
 
 /**
  * @param {unknown} name
  * @returns {name is string}
  */
-export function isBotName(name) {
-  return typeof name === 'string' && BOT_NAME_SHAPE.test(name) && !isKnownFamily(name);
+export function isClientName(name) {
+  return typeof name === 'string' && CLIENT_NAME_SHAPE.test(name) && !UNNAMED_FAMILIES.has(name) && !isSelfAuditFamily(name);
+}
+
+/**
+ * @param {string} ua
+ * @returns {string | null}
+ */
+function clientNameFrom(ua) {
+  const text = ua.replace(CONTACT_DETAILS, ' ').trim();
+  const usable = (/** @type {string} */ name) => !BROWSER_TOKENS.has(name) && !GENERIC_BOT_WORDS.has(name);
+  const tokens = [...text.matchAll(PRODUCT_TOKEN)]
+    .map(([whole, name, version]) => ({ whole, name: name.toLowerCase(), versioned: Boolean(version) }))
+    .filter(({ name }) => usable(name));
+  const declared = text.match(NAME_AFTER_COMPATIBLE)?.[1].toLowerCase();
+  const found =
+    tokens.find(({ name, versioned }) => versioned && BOT_WORDS.test(name))?.name ??
+    (declared && usable(declared) ? declared : undefined) ??
+    tokens.find(({ versioned }) => versioned)?.name ??
+    tokens.find(({ name }) => BOT_WORDS.test(name))?.name ??
+    tokens.find(({ whole }) => whole === text)?.name;
+  const name = found?.replaceAll('.', '-').replace(/[-_]+$/, '');
+  return isClientName(name) ? name : null;
 }
 
 /**
  * @param {string | null | undefined} ua
- * @returns {string | null}
+ * @returns {string}
  */
-export function botNameFrom(ua) {
-  if (!ua) return null;
-  const tokens = [...ua.replace(CONTACT_DETAILS, ' ').matchAll(PRODUCT_TOKEN)]
-    .map(([, name, version]) => ({ name: name.toLowerCase(), versioned: Boolean(version) }))
-    .filter(({ name }) => !BROWSER_TOKENS.has(name) && !GENERIC_BOT_WORDS.has(name));
-  const token =
-    tokens.find(({ name, versioned }) => versioned && BOT_WORDS.test(name)) ??
-    tokens.find(({ versioned }) => versioned) ??
-    tokens.find(({ name }) => BOT_WORDS.test(name));
-  const name = token?.name.replaceAll('.', '-').replace(/[-_]+$/, '');
-  return isBotName(name) ? name : null;
+function unnamedFamilyFor(ua) {
+  if (!ua || !ua.trim()) return ABSENT_FAMILY;
+  if (BOT_WORDS.test(ua) || ua.search(CONTACT_DETAILS) !== -1) return UNNAMED_BOT_FAMILY;
+  return BROWSER_PREFIX.test(ua) && BROWSER_ENGINE.test(ua) ? BROWSER_FAMILY : FALLBACK_FAMILY;
+}
+
+/**
+ * @param {string | null | undefined} ua
+ * @returns {string}
+ */
+export function classifyClient(ua) {
+  if (!ua || !ua.trim()) return ABSENT_FAMILY;
+  const own = OWN_PROGRAMS.find(({ match }) => match.test(ua));
+  if (own) return own.family;
+  const looksLikeABrowser = BROWSER_PREFIX.test(ua) && !SAYS_IT_IS_A_BOT.test(ua);
+  return (looksLikeABrowser ? null : clientNameFrom(ua)) ?? unnamedFamilyFor(ua);
+}
+
+/**
+ * @param {string} family
+ */
+export function isPageClient(family) {
+  return family === UNNAMED_BOT_FAMILY || !UNNAMED_FAMILIES.has(family);
+}
+
+/** @param {unknown} family */
+function isCountedFamily(family) {
+  return typeof family === 'string' && (UNNAMED_FAMILIES.has(family) || isSelfAuditFamily(family) || isClientName(family));
 }
 
 export const MCP_ENDPOINT_PATH = '/mcp';
@@ -351,38 +331,24 @@ export function signerHostsFrom(fields) {
  * @param {string} day
  * @param {string} [version]
  */
-export function botNamesKeyFor(day, version = KEY_VERSION) {
-  return `hits:${version}:bots:${day}`;
+export function clientNamesKeyFor(day, version = KEY_VERSION) {
+  return `hits:${version}:names:${day}`;
 }
 
-export const MAX_BOT_NAMES_PER_DAY = 32;
+export const MAX_NEW_CLIENT_NAMES_PER_DAY = 64;
 
 /**
- * @param {string} field
- * @returns {{ hour: string, event: string, name: string, path: string } | null}
+ * @typedef {{ today: Iterable<string>, earlier: Iterable<string> }} SeenNames
  */
-export function parseBotNameField(field) {
-  const parts = field.split(FIELD_DELIMITER);
-  if (parts.length !== 4) return null;
-  const [hour, event, name, path] = parts;
-  if (!/^\d{2}$/.test(hour) || !EVENTS.includes(event) || !isBotName(name) || !path) return null;
-  return { hour, event, name, path };
-}
-
-/** @param {string[]} fields */
-export function botNamesFrom(fields) {
-  return new Set(fields.flatMap((field) => parseBotNameField(String(field))?.name ?? []));
-}
 
 /**
- * @param {string | null} name
- * @param {Iterable<string>} seenNames
- * @returns {string | null}
+ * @param {string} name
+ * @param {SeenNames} seen
  */
-export function countedBotName(name, seenNames) {
-  if (!isBotName(name)) return null;
-  const seen = new Set(seenNames);
-  return seen.has(name) || seen.size < MAX_BOT_NAMES_PER_DAY ? name : null;
+export function hasRoomForName(name, { today, earlier }) {
+  const known = new Set(earlier);
+  const newToday = new Set([...today].filter((seen) => !known.has(seen)));
+  return known.has(name) || newToday.has(name) || newToday.size < MAX_NEW_CLIENT_NAMES_PER_DAY;
 }
 
 /**
@@ -676,21 +642,23 @@ export function parseMonthField(field, version = KEY_VERSION) {
 }
 
 /**
- * @param {{ event: string, path: string, ua?: string | null, family?: string, verification?: string, signerHost?: string | null, seenSignerHosts?: Iterable<string>, botName?: string | null, seenBotNames?: Iterable<string>, now?: Date }} hit
- * @returns {{ day: string, hour: string, event: string, family: string, path: string, verification: string, field: string, signerHost: string | null, signerField: string | null, botNameField: string | null, dayKey: string, daysKey: string, totalKey: string, signersKey: string, commands: string[][] }}
+ * @param {{ event: string, path: string, ua?: string | null, family?: string, verification?: string, signerHost?: string | null, seenSignerHosts?: Iterable<string>, seenNames?: SeenNames | null, now?: Date }} hit
+ * @returns {{ day: string, hour: string, event: string, family: string, path: string, verification: string, field: string, signerHost: string | null, signerField: string | null, dayKey: string, daysKey: string, totalKey: string, signersKey: string, commands: string[][] }}
  */
-export function hitKeys({ event, path, ua, family, verification, signerHost = null, seenSignerHosts = [], botName = null, seenBotNames = [], now = new Date() }) {
+export function hitKeys({ event, path, ua, family, verification, signerHost = null, seenSignerHosts = [], seenNames = { today: [], earlier: [] }, now = new Date() }) {
   if (!EVENTS.includes(event)) throw new Error(`unknown event class: ${event}`);
   const day = counterDay(now);
   const hour = counterHour(now);
-  const countedFamily = family && isKnownFamily(family) ? family : classifyClient(ua);
   const state = verification && isVerificationState(verification) ? verification : NO_VERIFICATION;
   const countedPath = counterPath(event, path);
-  const field = [hour, event, countedFamily, countedPath, state].join(FIELD_DELIMITER);
   const countedHost = signerHostField(signerHost, seenSignerHosts);
   const signerField = countedHost ? [hour, countedHost].join(FIELD_DELIMITER) : null;
-  const countedName = countedBotName(botName, seenBotNames);
-  const botNameField = countedName ? [hour, event, countedName, countedPath].join(FIELD_DELIMITER) : null;
+  const statedFamily = isCountedFamily(family) ? family : classifyClient(ua);
+  const hasRoom = state === 'ip-verified' || (seenNames !== null && hasRoomForName(statedFamily, seenNames));
+  const newName = isClientName(statedFamily) && hasRoom ? statedFamily : null;
+  const familyFromUa = isClientName(statedFamily) ? (newName ?? unnamedFamilyFor(ua)) : statedFamily;
+  const countedFamily = countedHost && countedHost !== OTHER_SIGNER_HOST ? countedHost : familyFromUa;
+  const field = [hour, event, countedFamily, countedPath, state].join(FIELD_DELIMITER);
 
   const dayKey = dayKeyFor(day);
   const daysKey = DAYS_KEY;
@@ -703,7 +671,7 @@ export function hitKeys({ event, path, ua, family, verification, signerHost = nu
     ['INCR', totalKey],
   ];
   if (signerField) commands.push(['HINCRBY', signersKey, signerField, '1']);
-  if (botNameField) commands.push(['HINCRBY', botNamesKeyFor(day), botNameField, '1']);
+  if (countedFamily === newName) commands.push(['SADD', clientNamesKeyFor(day), countedFamily]);
 
   return {
     day,
@@ -715,7 +683,6 @@ export function hitKeys({ event, path, ua, family, verification, signerHost = nu
     field,
     signerHost: countedHost,
     signerField,
-    botNameField,
     dayKey,
     daysKey,
     totalKey,
@@ -747,8 +714,9 @@ const STORE_TIMEOUT_MS = 1500;
 export async function recordHit({ event, path, ua, now, identity, env = process.env, fetchImpl = fetch }) {
   let keys;
   try {
+    if (!EVENTS.includes(event)) return { ok: false, reason: 'unknown-event' };
     const { family, verification, signerHost = null, unverified = null } = await settleIdentity(identity);
-    const countedFamily = family && isKnownFamily(family) ? family : classifyClient(ua);
+    const countedFamily = isCountedFamily(family) ? family : classifyClient(ua);
     const notABot = event === 'page' && verification !== 'signed' && !isPageClient(countedFamily);
 
     if (notABot && !unverified) {
@@ -767,9 +735,7 @@ export async function recordHit({ event, path, ua, now, identity, env = process.
     }
 
     const seenSignerHosts = isSignerHost(signerHost) ? await readSignerHosts(store, counterDay(at), fetchImpl) : null;
-    const unnamedBot = countedFamily === UNNAMED_BOT_FAMILY && verification === SELF_REPORTED;
-    const botName = unnamedBot ? botNameFrom(ua) : null;
-    const seenBotNames = botName ? await readBotNames(store, counterDay(at), fetchImpl) : null;
+    const needsNames = isClientName(countedFamily) && verification !== 'ip-verified';
     keys = hitKeys({
       event,
       path,
@@ -778,8 +744,7 @@ export async function recordHit({ event, path, ua, now, identity, env = process.
       verification,
       signerHost: seenSignerHosts ? signerHost : null,
       seenSignerHosts: seenSignerHosts ?? [],
-      botName: seenBotNames ? botName : null,
-      seenBotNames: seenBotNames ?? [],
+      seenNames: needsNames ? await readClientNames(store, at, fetchImpl) : undefined,
       now: at,
     });
 
@@ -813,7 +778,7 @@ async function unverifiedCommand(store, unverified, at, fetchImpl) {
  * @param {Date} at
  * @returns {string[]}
  */
-export function recentSignerDays(at) {
+export function lastSevenDays(at) {
   return Array.from({ length: UNVERIFIED_NAMED_WITHIN_DAYS }, (_, back) => counterDay(new Date(at.getTime() - back * 24 * 60 * 60 * 1000)));
 }
 
@@ -827,7 +792,7 @@ async function readRecentSignerHosts(store, at, fetchImpl) {
   try {
     const response = await pipeline(
       store,
-      recentSignerDays(at).map((day) => ['HKEYS', signersKeyFor(day)]),
+      lastSevenDays(at).map((day) => ['HKEYS', signersKeyFor(day)]),
       fetchImpl
     );
     if (!response.ok) return null;
@@ -866,13 +831,21 @@ async function readSignerHosts(store, day, fetchImpl) {
 
 /**
  * @param {{ url: string, token: string }} store
- * @param {string} day
+ * @param {Date} at
  * @param {typeof fetch} fetchImpl
- * @returns {Promise<Set<string> | null>}
+ * @returns {Promise<SeenNames | null>}
  */
-async function readBotNames(store, day, fetchImpl) {
-  const fields = await readFieldNames(store, botNamesKeyFor(day), fetchImpl);
-  return fields && botNamesFrom(fields);
+async function readClientNames(store, at, fetchImpl) {
+  try {
+    const response = await pipeline(store, lastSevenDays(at).map((day) => ['SMEMBERS', clientNamesKeyFor(day)]), fetchImpl);
+    if (!response.ok) return null;
+    const payload = await response.json();
+    if (!Array.isArray(payload) || !payload.every((entry) => Array.isArray(entry?.result))) return null;
+    const [today, ...earlier] = payload.map(({ result }) => result.map(String));
+    return { today, earlier: earlier.flat() };
+  } catch {
+    return null;
+  }
 }
 
 /**

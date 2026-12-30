@@ -8,7 +8,7 @@ import { signerFromJWK, verifierFromJWK } from 'web-bot-auth/crypto';
 import {
   ACCEPT_SIGNATURE,
   DIRECTORY_PATH,
-  KNOWN_SIGNERS,
+  OWN_SIGNERS,
   MAX_DIRECTORY_FETCHES_PER_HOUR,
   NEGATIVE_TTL_MS,
   DIRECTORY_TTL_MS,
@@ -30,7 +30,7 @@ import {
 } from '../src/lib/web-bot-auth.mjs';
 import { signedWithAnyAgent } from './helpers/any-agent-signature.mjs';
 import { importAttributesIn, modulesReachedFrom } from './helpers/import-graph.mjs';
-import { isKnownFamily } from '../src/lib/agent-hits.mjs';
+import { classifyClient } from '../src/lib/agent-hits.mjs';
 import { SOURCES, normaliseRangeList, renderRangesModule } from '../scripts/refresh-bot-ranges.mjs';
 import { BOT_RANGES } from '../src/data/bot-ranges.mjs';
 
@@ -143,7 +143,7 @@ test('a request signed with a throwaway key verifies against the directory its U
   const fetchImpl = documents({ [`https://signer.example${DIRECTORY_PATH}`]: { keys: [publicJwk] } });
 
   const identity = await identifyRequest(request, { cache: createKeyCache(), fetchImpl });
-  assert.deepEqual(identity, { family: 'curl', verification: 'signed', signerHost: 'signer.example', unverified: null });
+  assert.deepEqual(identity, { family: 'other-bot', verification: 'signed', signerHost: 'signer.example', unverified: null });
 
   assert.equal(fetchImpl.calls.length, 1);
   assert.equal(fetchImpl.calls[0].url, `https://signer.example${DIRECTORY_PATH}`);
@@ -183,7 +183,7 @@ test('a key the directory does not publish does not verify, even with a valid si
   assert.equal(await verifyRequestSignature(request, { cache: createKeyCache(), fetchImpl }), null);
 });
 
-test('a subset of Google-Agent requests is signed under agent.bot.goog, and reads as google-agent, signed', async () => {
+test('a subset of Google-Agent requests is signed under agent.bot.goog, and is named by that host', async () => {
   const { privateJwk, publicJwk } = await throwawayKey();
   const request = await signedRequest({
     url: 'https://www.mattpyle.com/writing/accessibility-and-ai/',
@@ -195,14 +195,14 @@ test('a subset of Google-Agent requests is signed under agent.bot.goog, and read
   });
   const fetchImpl = documents({ [`https://agent.bot.goog${DIRECTORY_PATH}`]: { keys: [publicJwk] } });
   assert.deepEqual(await identifyRequest(request, { cache: createKeyCache(), fetchImpl, now: FIXED_NOW }), {
-    family: 'google-agent',
+    family: 'other-bot',
     verification: 'signed',
-    signerHost: null,
+    signerHost: 'agent.bot.goog',
     unverified: null,
   });
 });
 
-test('a spoofed Google-Agent signed by its own key is not signed google-agent', async () => {
+test('a spoofed Google-Agent signed by its own key is named by its own host, not as Google-Agent', async () => {
   const { privateJwk, publicJwk } = await throwawayKey();
   const request = await signedRequest({
     url: 'https://www.mattpyle.com/writing/accessibility-and-ai/',
@@ -214,8 +214,8 @@ test('a spoofed Google-Agent signed by its own key is not signed google-agent', 
   const cache = createKeyCache();
 
   assert.deepEqual(await identifyRequest(request, { cache, fetchImpl, address: '203.0.113.9' }), {
-    family: 'google-agent',
-    verification: 'self-reported',
+    family: 'other-bot',
+    verification: 'signed',
     signerHost: 'attacker.example',
     unverified: null,
   });
@@ -247,7 +247,7 @@ test('a plain browser gets no state and costs no fetch', async () => {
   assert.equal(fetchImpl.calls.length, 0);
 });
 
-test('every ChatGPT agent request is signed under chatgpt.com, and reads as chatgpt-agent with a Chrome user agent', async () => {
+test('every ChatGPT agent request is signed under chatgpt.com, and is named by that host with a Chrome user agent', async () => {
   const { privateJwk, publicJwk } = await throwawayKey();
   const request = await signedRequest({
     url: 'https://www.mattpyle.com/about/',
@@ -258,48 +258,45 @@ test('every ChatGPT agent request is signed under chatgpt.com, and reads as chat
   });
   const fetchImpl = documents({ [`https://chatgpt.com${DIRECTORY_PATH}`]: { keys: [publicJwk] } });
   assert.deepEqual(await identifyRequest(request, { cache: createKeyCache(), fetchImpl, now: FIXED_NOW }), {
-    family: 'chatgpt-agent',
+    family: 'other-bot',
     verification: 'signed',
-    signerHost: null,
+    signerHost: 'chatgpt.com',
     unverified: null,
   });
 });
 
 test('the decision table, row by row', () => {
   const stranger = { identifier: 'https://signer.example/.well-known/http-message-signatures-directory' };
-  const google = { identifier: KNOWN_SIGNERS.find(({ family }) => family === 'google-agent').identifier };
+  const argus = { identifier: OWN_SIGNERS.find(({ family }) => family === 'argus').identifier };
   const cases = [
-    [{ ua: CHROME, signer: google }, { family: 'google-agent', verification: 'signed' }],
-    [{ ua: 'curl/8', signer: stranger }, { family: 'curl', verification: 'signed' }],
-    [{ ua: CHROME, signer: stranger }, { family: 'browser', verification: 'signed' }],
-    [{ ua: 'Googlebot/2.1', signer: stranger }, { family: 'googlebot', verification: 'self-reported' }],
-    [{ ua: GOOGLE_AGENT, signer: stranger }, { family: 'google-agent', verification: 'self-reported' }],
+    [{ ua: CHROME, signer: argus }, { family: 'argus', verification: 'signed' }],
+    [{ ua: 'curl/8', signer: stranger }, { family: 'other-bot', verification: 'signed' }],
+    [{ ua: 'Googlebot/2.1', signer: stranger }, { family: 'other-bot', verification: 'signed' }],
+    [{ ua: 'steward-audit/0.2.0', signer: stranger }, { family: 'other-bot', verification: 'signed' }],
     [{ ua: 'Googlebot/2.1', address: '66.249.66.1' }, { family: 'googlebot', verification: 'ip-verified' }],
     [{ ua: 'Googlebot/2.1', address: '203.0.113.9' }, { family: 'googlebot', verification: 'self-reported' }],
     [{ ua: 'GPTBot/1.2' }, { family: 'gptbot', verification: 'self-reported' }],
     [{ ua: 'curl/8' }, { family: 'curl', verification: 'self-reported' }],
     [{ ua: CHROME }, { family: 'browser', verification: '' }],
     [{ ua: null }, { family: 'none', verification: '' }],
-    [{ ua: 'hello' }, { family: 'other', verification: '' }],
+    [{ ua: 'hello there' }, { family: 'other', verification: '' }],
   ];
   for (const [observed, expected] of cases) {
     assert.deepEqual(classifyVerification(observed), expected, JSON.stringify(observed));
   }
 });
 
-test('the signer host is a stranger’s directory hostname, and nothing for a known signer', () => {
-  for (const { identifier } of KNOWN_SIGNERS) assert.equal(signerHostFor({ identifier }), null, identifier);
+test('the signer host is a stranger’s directory hostname, and nothing for one of this site’s own', () => {
+  for (const { identifier } of OWN_SIGNERS) assert.equal(signerHostFor({ identifier }), null, identifier);
   assert.equal(signerHostFor({ identifier: `https://signer.example${DIRECTORY_PATH}` }), 'signer.example');
   assert.equal(signerHostFor({ identifier: 'https://Agent.Example.NET/.well-known/signature-agent-card' }), 'agent.example.net');
   assert.equal(signerHostFor(null), null);
   assert.equal(signerHostFor({ identifier: 'not a url' }), null);
 });
 
-test('every known signer names a family the counter stores', () => {
-  for (const { identifier, family } of KNOWN_SIGNERS) {
-    assert.ok(isKnownFamily(family), family);
-    assert.ok(identifier.startsWith('https://'), identifier);
-  }
+test('the only signers named in the code are this site’s own', () => {
+  assert.deepEqual(OWN_SIGNERS.map(({ family }) => family), ['steward-audit', 'argus']);
+  for (const { identifier } of OWN_SIGNERS) assert.equal(new URL(identifier).hostname, 'www.mattpyle.com');
 });
 
 test('a key set is fetched once and then served from cache for the hour', async () => {
@@ -367,10 +364,10 @@ test('distinct directories are capped per hour, so a stranger cannot make it fet
   assert.equal(fetchImpl.calls.length, MAX_DIRECTORY_FETCHES_PER_HOUR);
 });
 
-test('a flood of unknown signers cannot stop a known signer key from being fetched', async () => {
+test('a flood of outside signers cannot stop this site’s own key from being fetched', async () => {
   const { privateJwk, publicJwk } = await throwawayKey();
   const cache = createKeyCache();
-  const known = `https://chatgpt.com${DIRECTORY_PATH}`;
+  const known = `https://www.mattpyle.com${DIRECTORY_PATH}`;
   const fetchImpl = documents({ [known]: { keys: [publicJwk] } });
   for (let i = 0; i < MAX_DIRECTORY_FETCHES_PER_HOUR + 10; i += 1) {
     const request = await signedRequest({
@@ -384,20 +381,20 @@ test('a flood of unknown signers cannot stop a known signer key from being fetch
   const request = await signedRequest({
     url: 'https://www.mattpyle.com/llms.txt',
     privateJwk,
-    agent: 'sig1="https://chatgpt.com"',
+    agent: 'sig1="https://www.mattpyle.com"',
   });
   assert.ok(await verifyRequestSignature(request, { cache, fetchImpl }));
   assert.equal(fetchImpl.calls.at(-1).url, known);
 });
 
-test('known and unknown fetches together stay within two budgets', async () => {
+test('fetches for this site’s own signers and for outside ones stay within two budgets', async () => {
   const { privateJwk } = await throwawayKey();
   let clock = Date.parse('2026-10-17T12:00:00Z');
   const cache = createKeyCache({ now: () => clock });
   const fetchImpl = documents({});
-  const known = `https://chatgpt.com${DIRECTORY_PATH}`;
+  const known = `https://www.mattpyle.com${DIRECTORY_PATH}`;
   for (let i = 0; i < MAX_DIRECTORY_FETCHES_PER_HOUR * 3; i += 1) {
-    for (const agent of [`sig1="https://signer-${i}.example"`, 'sig1="https://chatgpt.com"']) {
+    for (const agent of [`sig1="https://signer-${i}.example"`, 'sig1="https://www.mattpyle.com"']) {
       const request = await signedRequest({ url: 'https://www.mattpyle.com/llms.txt', privateJwk, agent });
       await verifyRequestSignature(request, { cache, fetchImpl });
     }
@@ -507,11 +504,11 @@ test('an address is in a family range or it is not, in both IP versions', () => 
   assert.equal(inPublishedRange('googlebot', 'nonsense'), false);
 });
 
-test('the committed ranges carry their fetch date and only name families the counter stores', () => {
+test('the committed ranges carry their fetch date and only names a user agent gives', () => {
   assert.match(botRanges.fetched, /^\d{4}-\d{2}-\d{2}$/);
   assert.ok(botRanges.sources.length === SOURCES.length);
   for (const { family, url, prefixes } of botRanges.sources) {
-    assert.ok(isKnownFamily(family), family);
+    assert.equal(classifyClient(`${family}/1.0`), family);
     assert.ok(SOURCES.some((source) => source.family === family && source.url === url), url);
     assert.ok(prefixes.length > 0, url);
   }
@@ -585,7 +582,7 @@ test('a request with two signatures verifies on the second when the first names 
   const fetchImpl = documents({ [`https://signer.example${DIRECTORY_PATH}`]: { keys: [published.publicJwk] } });
 
   assert.deepEqual(await identifyRequest(request, { cache: createKeyCache(), fetchImpl }), {
-    family: 'curl',
+    family: 'other-bot',
     verification: 'signed',
     signerHost: 'signer.example',
     unverified: null,
@@ -624,9 +621,9 @@ test('a JWK Set URL is fetched as sent, and identified without its query', async
   assert.equal(fetchImpl.calls[0].init.headers.Accept, 'application/jwk-set+json, application/json');
 });
 
-for (const { name, agent, label, origin, family } of [
-  { name: 'Google-Agent', agent: 'g="https://agent.bot.goog"', label: 'g', origin: 'https://agent.bot.goog', family: 'google-agent' },
-  { name: 'ChatGPT agent', agent: '"https://chatgpt.com"', label: 'sig1', origin: 'https://chatgpt.com', family: 'chatgpt-agent' },
+for (const { name, agent, label, origin } of [
+  { name: 'Google-Agent', agent: 'g="https://agent.bot.goog"', label: 'g', origin: 'https://agent.bot.goog' },
+  { name: 'ChatGPT agent', agent: '"https://chatgpt.com"', label: 'sig1', origin: 'https://chatgpt.com' },
 ]) {
   test(`the bare origin ${name} sends, ${agent}, reads the well-known directory`, async () => {
     const { privateJwk, publicJwk } = await throwawayKey();
@@ -634,9 +631,9 @@ for (const { name, agent, label, origin, family } of [
     const fetchImpl = documents({ [`${origin}${DIRECTORY_PATH}`]: { keys: [publicJwk] } });
 
     assert.deepEqual(await identifyRequest(request, { cache: createKeyCache(), fetchImpl, now: FIXED_NOW }), {
-      family,
+      family: 'other-bot',
       verification: 'signed',
-      signerHost: null,
+      signerHost: new URL(origin).hostname,
       unverified: null,
     });
     assert.deepEqual(fetchImpl.calls.map((call) => call.url), [`${origin}${DIRECTORY_PATH}`]);
@@ -655,7 +652,7 @@ test('a member with any other parameter is ignored, though its signature is good
     signedWithAnyAgent({ url: PAGE, privateJwk, agent, memberValue: agent.replace(/^sig1=/, ''), now: FIXED_NOW });
   assert.deepEqual(
     await identifyRequest(await sign(`sig1="${origin}"`), { cache: createKeyCache(), fetchImpl: documents(keys), now: FIXED_NOW }),
-    { family: 'curl', verification: 'signed', signerHost: 'signer.example', unverified: null },
+    { family: 'other-bot', verification: 'signed', signerHost: 'signer.example', unverified: null },
     'the same signer, with no parameter'
   );
 
@@ -748,7 +745,7 @@ test('the one departure from draft -01 left is the bare origin; type=cimd is ign
 });
 
 test('the card URL names no signer, and the site stays a known host through its directory', async () => {
-  assert.equal(KNOWN_SIGNERS.some(({ identifier }) => identifier === STEWARD_CARD), false);
+  assert.equal(OWN_SIGNERS.some(({ identifier }) => identifier === STEWARD_CARD), false);
   const { privateJwk, publicJwk } = await throwawayKey();
   const request = await signedRequest({ url: PAGE, privateJwk, agent: `sig1="${STEWARD_CARD}"`, now: FIXED_NOW });
   const fetchImpl = documents({ [STEWARD_CARD]: { body: { client_id: STEWARD_CARD, jwks: { keys: [publicJwk] } }, type: 'application/json' } });

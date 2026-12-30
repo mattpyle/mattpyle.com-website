@@ -97,16 +97,10 @@ test('the last hour groups by client AND path, newest-largest first', () => {
   );
 });
 
-test('client kinds are the four the design distinguishes', () => {
-  assert.equal(clientKind('claudebot'), 'agent');
-  assert.equal(clientKind('googlebot'), 'agent');
-  assert.equal(clientKind('curl'), 'tool');
-  assert.equal(clientKind('python'), 'tool');
+test('a client is a browser, a named client or unknown', () => {
+  for (const name of ['claudebot', 'curl', 'signer.example', 'steward-audit']) assert.equal(clientKind(name), 'named', name);
   assert.equal(clientKind('browser'), 'browser');
-  assert.equal(clientKind('other'), 'unknown');
-  assert.equal(clientKind('none'), 'unknown');
-  assert.equal(clientKind('other-bot'), 'unknown');
-  assert.equal(clientKind('steward-audit'), 'agent');
+  for (const name of ['other', 'none', 'other-bot']) assert.equal(clientKind(name), 'unknown', name);
 });
 
 test('buildActivity hands every band its numbers from one read', () => {

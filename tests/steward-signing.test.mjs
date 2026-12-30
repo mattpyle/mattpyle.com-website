@@ -13,7 +13,7 @@ import {
   withSignature,
 } from '../agents/steward/src/lib/agent-audit/request-signing.ts';
 import {
-  KNOWN_SIGNERS,
+  OWN_SIGNERS,
   classifyVerification,
   createKeyCache,
   verifyRequestSignature,
@@ -203,7 +203,7 @@ test('the card names its own URL and the key directory', () => {
 });
 
 test("the site counts the key directory alone as Steward's, and nobody else's", () => {
-  const signers = KNOWN_SIGNERS.filter(({ family }) => family === 'steward-audit').map(({ identifier }) => identifier);
+  const signers = OWN_SIGNERS.filter(({ family }) => family === 'steward-audit').map(({ identifier }) => identifier);
   assert.deepEqual(signers, [DIRECTORY_URL]);
 });
 

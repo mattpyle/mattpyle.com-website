@@ -1,10 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-  MAX_BOT_NAMES_PER_DAY,
-  botNameFrom,
-  botNamesKeyFor,
+  MAX_NEW_CLIENT_NAMES_PER_DAY,
   classifyClient,
+  clientNamesKeyFor,
   dayKeyFor,
   isSelfAuditUa,
   parseHitField,
@@ -26,8 +25,12 @@ const EXAMPLE_BOT = 'Mozilla/5.0 (compatible; ExampleBot/2.1; +https://example.c
 function memoryStore() {
   /** @type {Record<string, Record<string, string>>} */
   const hashes = {};
+  /** @type {Record<string, Set<string>>} */
+  const sets = {};
   const fetchImpl = async (_url, init) => {
     const results = JSON.parse(init.body).map(([command, key, field, by]) => {
+      if (command === 'SMEMBERS') return { result: [...(sets[key] ?? [])] };
+      if (command === 'SADD') (sets[key] ??= new Set()).add(field);
       if (command === 'HKEYS') return { result: Object.keys(hashes[key] ?? {}) };
       if (command === 'HINCRBY') {
         hashes[key] ??= {};
@@ -37,7 +40,7 @@ function memoryStore() {
     });
     return new Response(JSON.stringify(results), { status: 200 });
   };
-  return { hashes, fetchImpl };
+  return { hashes, sets, fetchImpl };
 }
 
 function record(store, ua, { path = '/robots.txt', identity = classifyVerification({ ua }) } = {}) {
@@ -45,10 +48,7 @@ function record(store, ua, { path = '/robots.txt', identity = classifyVerificati
 }
 
 function rowsIn(store) {
-  return flattenTraffic({
-    dayHashes: [{ day: TODAY, fields: store.hashes[dayKeyFor(TODAY)] ?? {} }],
-    botNameHashes: [{ day: TODAY, fields: store.hashes[botNamesKeyFor(TODAY)] ?? {} }],
-  });
+  return flattenTraffic({ dayHashes: [{ day: TODAY, fields: store.hashes[dayKeyFor(TODAY)] ?? {} }] });
 }
 
 /** @param {ReturnType<typeof memoryStore>} store */
@@ -56,7 +56,7 @@ function signersIn(store) {
   return flattenSignerHashes([{ day: TODAY, fields: store.hashes[signersKeyFor(TODAY)] ?? {} }]);
 }
 
-test('a bot name is the product name in the user agent, and never its contact details', () => {
+test('a client is named by the product in its user agent, and never by its contact details', () => {
   const cases = [
     [EXAMPLE_BOT, 'examplebot'],
     ['ExampleBot/1.0', 'examplebot'],
@@ -66,19 +66,16 @@ test('a bot name is the product name in the user agent, and never its contact de
     ['Mozilla/5.0 (compatible; MJ12bot/v1.4.8; http://mj12bot.example/)', 'mj12bot'],
     ['agent-tools.cloud-crawler/0.1 (+https://agent-tools.example/bot)', 'agent-tools-cloud-crawler'],
     ['FoundryBot/1.0 (person@example.com)', 'foundrybot'],
-    ['(person@crawler.example)', null],
-    ['Mozilla/5.0 (+https://example.com/bot)', null],
-    ['steward-audit bot', null],
-    ['Mozilla/5.0 (compatible; crawler/1.0)', null],
-    [`${'a'.repeat(80)}bot/1.0`, null],
-    ['', null],
-    [null, null],
+    ['Mozilla/5.0 (Linux; Android 6.0.1; Nexus 5X Build/MMB29P) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0 Mobile Safari/537.36 (compatible; GoogleOther)', 'googleother'],
+    ['(person@crawler.example)', 'other-bot'],
+    ['Mozilla/5.0 (compatible; crawler/1.0)', 'other-bot'],
+    [`${'a'.repeat(80)}bot/1.0`, 'other-bot'],
   ];
-  for (const [ua, name] of cases) assert.equal(botNameFrom(ua), name, String(ua));
+  for (const [ua, name] of cases) assert.equal(classifyClient(ua), name, ua);
 });
 
 test('a self-reported name cannot pass for a verified host, because it never holds a dot', () => {
-  assert.equal(botNameFrom('ahrefs.com/1.0 (crawler)'), 'ahrefs-com');
+  assert.equal(classifyClient('ahrefs.com/1.0 (crawler)'), 'ahrefs-com');
 });
 
 test('an unsigned bot is counted once, under its own name, from the write to the read', async () => {
@@ -94,27 +91,28 @@ test('an unsigned bot is counted once, under its own name, from the write to the
   ]);
 });
 
-test('names past the day cap stay under other-bot, while a name already seen keeps counting', async () => {
+/** @param {number} n */
+const madeUpName = (n) => `x${String.fromCharCode(97 + (n % 26))}${String.fromCharCode(97 + Math.floor(n / 26))}bot`;
+
+test('a flood of made-up names stops at the day limit, and cannot push out a client seen that week', async () => {
   const store = memoryStore();
-  const name = (/** @type {number} */ n) => `x${String.fromCharCode(97 + (n % 26))}${String.fromCharCode(97 + Math.floor(n / 26))}bot`;
-  for (let n = 0; n <= MAX_BOT_NAMES_PER_DAY; n += 1) await record(store, `${name(n)}/1.0`);
-  await record(store, `${name(0)}/1.0`);
+  store.sets[clientNamesKeyFor('2026-12-27')] = new Set(['claudebot']);
+  for (let n = 0; n <= MAX_NEW_CLIENT_NAMES_PER_DAY; n += 1) await record(store, `${madeUpName(n)}/1.0`);
+  await record(store, `${madeUpName(0)}/1.0`);
+  await record(store, 'Mozilla/5.0 (compatible; ClaudeBot/1.0; +claudebot@anthropic.com)');
 
   const counts = new Map(rowsIn(store).map(({ family, count }) => [family, count]));
   assert.equal(counts.get('other-bot'), 1);
-  assert.equal(counts.get(name(0)), 2);
-  assert.equal(counts.size, MAX_BOT_NAMES_PER_DAY + 1);
+  assert.equal(counts.get(madeUpName(0)), 2);
+  assert.equal(counts.get('claudebot'), 1);
+  assert.equal(counts.size, MAX_NEW_CLIENT_NAMES_PER_DAY + 2);
 });
 
-test('a listed bot, a tool, a browser and a signed bot write no name', async () => {
+test('a browser and a signed bot add nothing to the names', async () => {
   const store = memoryStore();
-  await record(store, 'GPTBot/1.2');
-  await record(store, 'curl/8.7.1');
   await record(store, 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/141.0.0.0 Safari/537.36');
-  await record(store, EXAMPLE_BOT, {
-    identity: { family: 'other-bot', verification: 'signed', signerHost: 'signer.example' },
-  });
-  assert.equal(store.hashes[botNamesKeyFor(TODAY)], undefined);
+  await record(store, EXAMPLE_BOT, { identity: { family: 'other-bot', verification: 'signed', signerHost: 'signer.example' } });
+  assert.equal(store.sets[clientNamesKeyFor(TODAY)], undefined);
 });
 
 test('a page visit counts when its signature verified, whatever its user agent says, and is named by its host', async () => {
@@ -126,7 +124,7 @@ test('a page visit counts when its signature verified, whatever its user agent s
       ({ ok }) => ({ ok, rows: tallied(nameSigners(rowsIn(store), signersIn(store))) })
     );
   };
-  for (const ua of [chrome, 'Unrecognised/1.0']) {
+  for (const ua of [chrome, 'hello there']) {
     assert.deepEqual(await visit(ua, 'signed', 'signer.example'), { ok: true, rows: [['signer.example', 'signed', 1]] }, ua);
     assert.deepEqual(await visit(ua, '', null), { ok: false, rows: [] }, ua);
   }
@@ -149,7 +147,7 @@ function clientRow(family, count, verification = 'signed') {
 /** @param {Array<{ family: string, verification?: string, count: number }>} rows */
 const tallied = (rows) => rows.map(({ family, verification, count }) => [family, verification, count]);
 
-test('verified hosts take the signed hits of clients the site does not list, and no others', () => {
+test('verified hosts take the signed hits stored without a host, and no others', () => {
   const rows = [
     clientRow('steward-audit', 6),
     clientRow('other-bot', 4),
@@ -170,6 +168,20 @@ test('verified hosts take the signed hits of clients the site does not list, and
   ]);
 });
 
+test('a signed hit already stored under its host is not named a second time', () => {
+  const rows = [clientRow('signer.example', 2), clientRow('other-bot', 1)];
+  assert.deepEqual(tallied(nameSigners(rows, [{ hour: NOW_HOUR - 1, host: 'signer.example', count: 3 }])), [
+    ['signer.example', 'signed', 2],
+    ['signer.example', 'signed', 1],
+  ]);
+});
+
+test('a signer stored under its host from the start has an all-time count', () => {
+  const rows = [clientRow('signer.example', 2), { ...clientRow('signer.example', 40), hour: null }];
+  const { clients } = buildActivity(rows, NOW, { signers: [{ hour: NOW_HOUR - 1, host: 'signer.example', count: 2 }] });
+  assert.deepEqual(clients.rows.map(({ family, week, recorded }) => [family, week, recorded]), [['signer.example', 2, 42]]);
+});
+
 test('an hour with more verified hosts than signed hits stays unnamed, so nothing is counted twice', () => {
   const rows = [clientRow('other-bot', 2)];
   assert.deepEqual(nameSigners(rows, [{ hour: NOW_HOUR - 1, host: 'signer.example', count: 3 }]), rows);
@@ -186,7 +198,7 @@ test('hosts past the day cap stay under the unnamed client', () => {
   ]);
 });
 
-test('the page and its data files name a signer once, keep the total, and give it no all-time count', () => {
+test('the page and its data files name a signer once, keep the total, and give it no all-time count while part of it was stored unnamed', () => {
   const rows = [clientRow('other-bot', 3), { ...clientRow('other-bot', 40), hour: null }];
   const signers = [{ hour: NOW_HOUR - 1, host: 'signer.example', count: 3 }];
 
@@ -194,7 +206,7 @@ test('the page and its data files name a signer once, keep the total, and give i
   assert.deepEqual(external.clients.map(({ name, ver, count }) => [name, ver, count]), [['signer.example', 'signed', 3]]);
   assert.equal(external.unnamedClients.total, 0);
   assert.equal(external.headline.requests, 3);
-  assert.deepEqual(external.flow.tableRows.map(({ caller, check }) => [caller, check]), [['Named bots', 'Signed']]);
+  assert.deepEqual(external.flow.tableRows.map(({ caller, check }) => [caller, check]), [['Named clients', 'Signed']]);
 
   const { clients } = buildActivity(rows, NOW, { signers });
   assert.deepEqual(
