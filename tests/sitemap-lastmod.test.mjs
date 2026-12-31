@@ -104,5 +104,7 @@ test('/webmcp/ resolves against the tool-measurement date, not just its route da
 
   const resolved = policy.resolveSitemapLastmod('/webmcp/', new Map());
   assert.ok(resolved, '/webmcp/ must have a lastmod policy — astro.config.mjs throws without one');
-  assert.equal(resolved, policy.latestDate(policy.resolveStaticLastmod('/webmcp/'), WEBMCP_VERIFIED.iso));
+  const pageDate = policy.resolveStaticLastmod('/webmcp/');
+  assert.equal(resolved, pageDate, 'the sitemap and the page must give the same date');
+  assert.ok(pageDate >= WEBMCP_VERIFIED.iso, 'the page date must be no earlier than the tool-measurement date');
 });
