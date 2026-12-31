@@ -372,7 +372,7 @@
 
 @layer base {
   html:not([data-appearance='retro']) body.skin-redesign {
-    background: var(--bg);
+    background: var(--ds-surface-page);
     color: var(--ds-text-primary);
     font-family: var(--font-body);
   }
@@ -395,13 +395,13 @@
 
   html:not([data-appearance='retro']) body.skin-redesign ::selection {
     background: var(--agents);
-    color: var(--paper);
+    color: var(--ds-text-on-fill);
     text-shadow: none;
   }
 
   html:not([data-appearance='retro']) body.skin-redesign h1 ::selection {
     background: var(--ds-surface-inverse);
-    color: var(--paper);
+    color: var(--ds-text-on-fill);
     text-shadow: none;
   }
 }
@@ -508,7 +508,7 @@ html:not([data-appearance='retro']) body.skin-redesign .skip-link {
   font-family: var(--font-mono-plex);
   font-size: 15px;
   background: var(--ds-surface-inverse);
-  color: var(--paper);
+  color: var(--ds-text-on-fill);
 }
 
 @layer base {
@@ -535,13 +535,13 @@ html:not([data-appearance='retro']) body.skin-redesign .skip-link {
   @media (hover: hover) {
     .rd-fill:hover {
       background-size: 100% 100%;
-      color: var(--paper);
+      color: var(--ds-text-on-fill);
     }
   }
 
   .rd-fill:active {
     background-size: 100% 100%;
-    color: var(--paper);
+    color: var(--ds-text-on-fill);
   }
 }
 
@@ -590,7 +590,7 @@ html:not([data-appearance='retro']) body.skin-redesign .skip-link {
     color: var(--prose-accent, var(--writing));
     text-underline-offset: 3px;
     text-decoration-thickness: 1px;
-    text-decoration-color: var(--rule);
+    text-decoration-color: var(--ds-border-subtle);
     transition: color 240ms ease, text-decoration-color 240ms ease;
   }
 
@@ -604,8 +604,8 @@ html:not([data-appearance='retro']) body.skin-redesign .skip-link {
   html:not([data-appearance='retro']) body.skin-redesign .prose blockquote {
     margin: 12px 0;
     padding: 22px 26px;
-    background: var(--surface);
-    border: 1px solid var(--rule);
+    background: var(--ds-surface-card);
+    border: 1px solid var(--ds-border-subtle);
     border-left: 3px solid var(--prose-accent, var(--writing));
     border-radius: 0 var(--radius) var(--radius) 0;
     font-size: 21px;
@@ -637,16 +637,16 @@ html:not([data-appearance='retro']) body.skin-redesign .skip-link {
   html:not([data-appearance='retro']) body.skin-redesign .prose code {
     font-family: var(--font-mono-plex);
     font-size: .85em;
-    background: var(--surface);
-    border: 1px solid var(--rule);
+    background: var(--ds-surface-card);
+    border: 1px solid var(--ds-border-subtle);
     border-radius: 3px;
     padding: 1px 5px;
     color: var(--ds-text-primary);
   }
 
   html:not([data-appearance='retro']) body.skin-redesign .prose pre {
-    background: var(--surface);
-    border: 1px solid var(--rule);
+    background: var(--ds-surface-card);
+    border: 1px solid var(--ds-border-subtle);
     border-radius: var(--radius);
     padding: 18px 20px;
     font-family: var(--font-mono-plex);
@@ -662,7 +662,7 @@ html:not([data-appearance='retro']) body.skin-redesign .skip-link {
   }
 
   html:not([data-appearance='retro']) body.skin-redesign .prose hr {
-    border-top-color: var(--rule);
+    border-top-color: var(--ds-border-subtle);
     margin: 8px 0;
   }
 
@@ -687,7 +687,7 @@ html:not([data-appearance='retro']) body.skin-redesign .skip-link {
   html:not([data-appearance='retro']) body.skin-redesign .prose th,
   html:not([data-appearance='retro']) body.skin-redesign .prose td {
     padding: 10px 16px 10px 0;
-    border-bottom: 1px solid var(--rule);
+    border-bottom: 1px solid var(--ds-border-subtle);
   }
 
   html:not([data-appearance='retro']) body.skin-redesign .prose thead th {
@@ -726,7 +726,7 @@ html:not([data-appearance='retro']) body.skin-redesign .skip-link {
     display: block;
     width: 100%;
     height: auto;
-    border: 1px solid var(--rule);
+    border: 1px solid var(--ds-border-subtle);
     border-radius: var(--radius);
   }
 

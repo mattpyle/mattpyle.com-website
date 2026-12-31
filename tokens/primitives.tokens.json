@@ -61,23 +61,15 @@
       "rule": {
         "$type": "color",
         "$value": "oklch(0.9 0.006 265)",
-        "$description": "Standard 1px borders and section hairlines.",
+        "$description": "The one grey for thin lines.",
         "$extensions": {
           "com.mattpyle": { "cssVar": "--rule", "group": "Neutrals" }
-        }
-      },
-      "rule-2": {
-        "$type": "color",
-        "$value": "oklch(0.92 0.006 265)",
-        "$description": "Subtle inner dividers.",
-        "$extensions": {
-          "com.mattpyle": { "cssVar": "--rule-2", "group": "Neutrals" }
         }
       },
       "track": {
         "$type": "color",
         "$value": "oklch(0.93 0.006 265)",
-        "$description": "Progress bar and chart tracks.",
+        "$description": "Unfilled part of progress and share bars.",
         "$extensions": {
           "com.mattpyle": { "cssVar": "--track", "group": "Neutrals" }
         }

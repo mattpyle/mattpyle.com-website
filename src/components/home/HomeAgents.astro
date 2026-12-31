@@ -86,8 +86,8 @@ const SURFACES = [
     .panel {
       display: flex;
       flex-direction: column;
-      background: var(--surface);
-      border: 1px solid var(--rule);
+      background: var(--ds-surface-card);
+      border: 1px solid var(--ds-border-subtle);
       border-radius: var(--radius);
       padding: 26px 28px 28px;
     }
@@ -147,7 +147,7 @@ const SURFACES = [
       row-gap: 16px;
       align-items: center;
       margin-top: 18px;
-      border-top: 1px solid var(--rule-2);
+      border-top: 1px solid var(--ds-border-subtle);
       padding-top: 22px;
     }
 
@@ -166,12 +166,12 @@ const SURFACES = [
       height: 6px;
       border: 0;
       border-radius: 999px;
-      background: var(--track);
+      background: var(--ds-surface-track);
       overflow: hidden;
     }
 
     .gate-bar::-webkit-progress-bar {
-      background: var(--track);
+      background: var(--ds-surface-track);
       border-radius: 999px;
     }
 

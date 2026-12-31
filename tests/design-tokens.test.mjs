@@ -200,7 +200,7 @@ test('status and pressed colours stay distinct from the four section colours, an
   );
 });
 
-test('--control-border aliases --ink-muted and clears 3:1 non-text contrast where --rule does not', () => {
+test('--ds-border-control aliases --ink-muted and clears 3:1 non-text contrast where --rule does not', () => {
   const primitives = readJson('tokens/primitives.tokens.json');
   const semantic = readJson('tokens/semantic.tokens.json');
   const surface = primitives.color.neutral.surface.$value;
@@ -210,15 +210,43 @@ test('--control-border aliases --ink-muted and clears 3:1 non-text contrast wher
   assert.equal(
     semantic.ds.border.control.$value,
     '{color.neutral.ink-muted}',
-    '--control-border must alias --ink-muted',
+    '--ds-border-control must alias --ink-muted',
   );
   assert.ok(
     contrastRatio(inkMuted, surface) >= 3.0,
-    `--control-border (--ink-muted) on --surface must clear 3:1 (got ${contrastRatio(inkMuted, surface)}:1)`,
+    `--ds-border-control (--ink-muted) on --surface must clear 3:1 (got ${contrastRatio(inkMuted, surface)}:1)`,
   );
   assert.ok(
     contrastRatio(rule, surface) < 3.0,
-    `--rule on --surface is expected to stay under 3:1 (got ${contrastRatio(rule, surface)}:1), which is why --control-border exists`,
+    `--rule on --surface is expected to stay under 3:1 (got ${contrastRatio(rule, surface)}:1), which is why --ds-border-control exists`,
+  );
+});
+
+test('styles read a neutral colour by its --ds-* role, not by its shade', () => {
+  const { neutral } = readJson('tokens/primitives.tokens.json').color;
+  const roles = JSON.stringify(readJson('tokens/semantic.tokens.json').ds);
+  const shades = new Set(
+    Object.entries(neutral)
+      .filter(([name]) => roles.includes(`{color.neutral.${name}}`))
+      .map(([, token]) => token.$extensions['com.mattpyle'].cssVar),
+  );
+  assert.ok(shades.has('--rule') && shades.has('--ink'), 'found no neutral shade that has a role');
+
+  const generated = new Set(['tokens.css', 'workbench-swatches.css'].map((name) => resolve(ROOT, 'src/styles', name)));
+  const offenders = [];
+  for (const fullPath of walkFiles(join(ROOT, 'src'))) {
+    if (!/\.(astro|css)$/i.test(fullPath) || generated.has(resolve(fullPath))) continue;
+    readFileSync(fullPath, 'utf8').split('\n').forEach((line, index) => {
+      for (const [, name] of line.matchAll(/var\(\s*(--[a-z0-9-]+)/gi)) {
+        if (shades.has(name)) offenders.push(`${fullPath.slice(ROOT.length)}:${index + 1} ${name}`);
+      }
+    });
+  }
+
+  assert.deepEqual(
+    offenders,
+    [],
+    `Use the --ds-* role in tokens/semantic.tokens.json that names the job:\n  ${offenders.join('\n  ')}`,
   );
 });
 

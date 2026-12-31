@@ -107,8 +107,8 @@ function cardHref(project: Project): { href: string; external: boolean } | null 
     .card {
       display: flex;
       flex-direction: column;
-      background: var(--surface);
-      border: 1px solid var(--rule);
+      background: var(--ds-surface-card);
+      border: 1px solid var(--ds-border-subtle);
       border-radius: var(--radius);
       overflow: hidden;
       color: var(--ds-text-primary);
@@ -129,7 +129,7 @@ function cardHref(project: Project): { href: string; external: boolean } | null 
     .card-image {
       display: block;
       aspect-ratio: 16 / 9;
-      border-bottom: 1px solid var(--rule);
+      border-bottom: 1px solid var(--ds-border-subtle);
       background-image: repeating-linear-gradient(
         -45deg,
         var(--hatch-projects-a) 0 8px,

@@ -21,6 +21,21 @@
         "$type": "color",
         "$value": "{color.neutral.ink}",
         "$description": "High-contrast dark surface (skip link, mark plate)."
+      },
+      "inverse-hover": {
+        "$type": "color",
+        "$value": "{color.neutral.ink-secondary}",
+        "$description": "Dark surface under the pointer (ink button)."
+      },
+      "hover": {
+        "$type": "color",
+        "$value": "{color.neutral.footer-bg}",
+        "$description": "Table row, chip or chart band under the pointer."
+      },
+      "track": {
+        "$type": "color",
+        "$value": "{color.neutral.track}",
+        "$description": "Unfilled part of a progress bar or share bar."
       }
     },
     "text": {
@@ -49,20 +64,17 @@
       "subtle": {
         "$type": "color",
         "$value": "{color.neutral.rule}",
-        "$description": "Standard 1px structural borders and section hairlines."
-      },
-      "faint": {
-        "$type": "color",
-        "$value": "{color.neutral.rule-2}",
-        "$description": "Lighter internal table and cell dividers."
+        "$description": "Every thin line: card edges, section hairlines, table dividers and link underlines."
       },
       "control": {
         "$type": "color",
         "$value": "{color.neutral.ink-muted}",
-        "$description": "1px boundary of a form input (clears WCAG 1.4.11 non-text contrast at 7:1 on white; --rule fails under 3:1).",
-        "$extensions": {
-          "com.mattpyle": { "legacyAlias": "--control-border" }
-        }
+        "$description": "1px boundary of a form input (clears WCAG 1.4.11 non-text contrast at 7:1 on white; --rule fails under 3:1)."
+      },
+      "strong": {
+        "$type": "color",
+        "$value": "{color.neutral.ink}",
+        "$description": "Border of an invalid field or a selected chart item."
       }
     },
     "focus": {
@@ -121,6 +133,11 @@
         "$type": "color",
         "$value": "{color.chart.4}",
         "$description": "Categorical chart series 4 (Bot HTML)."
+      },
+      "neutral": {
+        "$type": "color",
+        "$value": "{color.neutral.ink-muted}",
+        "$description": "Chart series with no verdict (self-reported callers, a falling trend)."
       },
       "fail": {
         "$type": "color",

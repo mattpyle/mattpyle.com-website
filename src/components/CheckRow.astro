@@ -31,7 +31,7 @@ const result = Astro.slots.has('status');
       gap: 24px;
       align-items: baseline;
       padding: 16px 0;
-      border-top: 1px solid var(--track);
+      border-top: 1px solid var(--ds-border-subtle);
     }
 
     .check-row--result { grid-template-columns: minmax(0, 1fr) 170px; }
@@ -59,8 +59,8 @@ const result = Astro.slots.has('status');
     .check-detail :global(code) {
       font-family: var(--font-mono-plex);
       font-size: .85em;
-      background: var(--surface);
-      border: 1px solid var(--rule);
+      background: var(--ds-surface-card);
+      border: 1px solid var(--ds-border-subtle);
       border-radius: 3px;
       padding: 1px 5px;
       color: var(--ds-text-primary);

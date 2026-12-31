@@ -43,7 +43,7 @@ const Label = props.part === 'label' ? (props.as ?? 'span') : 'span';
   @layer components {
     .stat-tiles {
       display: grid;
-      border-top: 1px solid var(--rule-2);
+      border-top: 1px solid var(--ds-border-subtle);
     }
 
     .stat-tiles[data-count='3'] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
@@ -58,7 +58,7 @@ const Label = props.part === 'label' ? (props.as ?? 'span') : 'span';
 
     .stat + .stat {
       padding-left: 32px;
-      border-left: 1px solid var(--rule);
+      border-left: 1px solid var(--ds-border-subtle);
     }
 
     .stat-figure {
@@ -117,7 +117,7 @@ const Label = props.part === 'label' ? (props.as ?? 'span') : 'span';
       .stat-tiles[data-count='4'] > .stat:nth-child(n + 3) {
         margin-top: 34px;
         padding-top: 34px;
-        border-top: 1px solid var(--rule);
+        border-top: 1px solid var(--ds-border-subtle);
       }
     }
 
@@ -127,7 +127,7 @@ const Label = props.part === 'label' ? (props.as ?? 'span') : 'span';
       .stat-tiles[data-count='3'] > .stat {
         padding: 22px 0 0;
         border-left: 0;
-        border-top: 1px solid var(--rule);
+        border-top: 1px solid var(--ds-border-subtle);
       }
 
       .stat-tiles[data-count='3'] > .stat:first-child { border-top: 0; }
@@ -139,7 +139,7 @@ const Label = props.part === 'label' ? (props.as ?? 'span') : 'span';
       .stat-tiles[data-count='4']:not(.stat-tiles--compact) > .stat {
         padding: 22px 0 0;
         border-left: 0;
-        border-top: 1px solid var(--rule);
+        border-top: 1px solid var(--ds-border-subtle);
       }
 
       .stat-tiles[data-count='4']:not(.stat-tiles--compact) > .stat:first-child { border-top: 0; }
@@ -158,12 +158,12 @@ const Label = props.part === 'label' ? (props.as ?? 'span') : 'span';
 
       .stat-tiles[data-count='4'].stat-tiles--compact > .stat:nth-child(even) {
         padding-left: 16px;
-        border-left: 1px solid var(--rule);
+        border-left: 1px solid var(--ds-border-subtle);
       }
 
       .stat-tiles[data-count='4'].stat-tiles--compact > .stat:nth-child(n + 3) {
         padding-top: 12px;
-        border-top: 1px solid var(--rule);
+        border-top: 1px solid var(--ds-border-subtle);
       }
 
       .stat-tiles--compact .stat-figure { font-size: 38px; }

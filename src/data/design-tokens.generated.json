@@ -88,18 +88,7 @@
       "hex": "#dcdee2",
       "contrastOnBg": 1.22,
       "contrastOnSurface": 1.35,
-      "description": "Standard 1px borders and section hairlines."
-    },
-    {
-      "path": "color.neutral.rule-2",
-      "cssVar": "--rule-2",
-      "swatchClass": "ds-swatch--rule-2",
-      "group": "Neutrals",
-      "value": "oklch(0.92 0.006 265)",
-      "hex": "#e2e4e9",
-      "contrastOnBg": 1.14,
-      "contrastOnSurface": 1.27,
-      "description": "Subtle inner dividers."
+      "description": "The one grey for thin lines."
     },
     {
       "path": "color.neutral.track",
@@ -110,7 +99,7 @@
       "hex": "#e6e8ec",
       "contrastOnBg": 1.11,
       "contrastOnSurface": 1.23,
-      "description": "Progress bar and chart tracks."
+      "description": "Unfilled part of progress and share bars."
     },
     {
       "path": "color.neutral.header-glass",
@@ -394,6 +383,42 @@
       "description": "High-contrast dark surface (skip link, mark plate)."
     },
     {
+      "path": "ds.surface.inverse-hover",
+      "cssVar": "--ds-surface-inverse-hover",
+      "swatchClass": "ds-swatch--ds-surface-inverse-hover",
+      "type": "color",
+      "modernRef": "{color.neutral.ink-secondary}",
+      "modernValue": "oklch(0.36 0.012 265)",
+      "modernHex": "#3a3d44",
+      "retroRef": "{retro.color.forest-hover}",
+      "retroValue": "#2f5a34",
+      "description": "Dark surface under the pointer (ink button)."
+    },
+    {
+      "path": "ds.surface.hover",
+      "cssVar": "--ds-surface-hover",
+      "swatchClass": "ds-swatch--ds-surface-hover",
+      "type": "color",
+      "modernRef": "{color.neutral.footer-bg}",
+      "modernValue": "oklch(0.955 0.004 265)",
+      "modernHex": "#eff0f3",
+      "retroRef": "{retro.color.sidebar-bg}",
+      "retroValue": "#f3ead2",
+      "description": "Table row, chip or chart band under the pointer."
+    },
+    {
+      "path": "ds.surface.track",
+      "cssVar": "--ds-surface-track",
+      "swatchClass": "ds-swatch--ds-surface-track",
+      "type": "color",
+      "modernRef": "{color.neutral.track}",
+      "modernValue": "oklch(0.93 0.006 265)",
+      "modernHex": "#e6e8ec",
+      "retroRef": "{retro.color.frame-border}",
+      "retroValue": "#8a5a2b",
+      "description": "Unfilled part of a progress bar or share bar."
+    },
+    {
       "path": "ds.text.primary",
       "cssVar": "--ds-text-primary",
       "swatchClass": "ds-swatch--ds-text-primary",
@@ -451,19 +476,7 @@
       "modernHex": "#dcdee2",
       "retroRef": "{retro.color.frame-border}",
       "retroValue": "#8a5a2b",
-      "description": "Standard 1px structural borders and section hairlines."
-    },
-    {
-      "path": "ds.border.faint",
-      "cssVar": "--ds-border-faint",
-      "swatchClass": "ds-swatch--ds-border-faint",
-      "type": "color",
-      "modernRef": "{color.neutral.rule-2}",
-      "modernValue": "oklch(0.92 0.006 265)",
-      "modernHex": "#e2e4e9",
-      "retroRef": "{retro.color.frame-border}",
-      "retroValue": "#8a5a2b",
-      "description": "Lighter internal table and cell dividers."
+      "description": "Every thin line: card edges, section hairlines, table dividers and link underlines."
     },
     {
       "path": "ds.border.control",
@@ -476,6 +489,18 @@
       "retroRef": "{retro.color.frame-border}",
       "retroValue": "#8a5a2b",
       "description": "1px boundary of a form input (clears WCAG 1.4.11 non-text contrast at 7:1 on white; --rule fails under 3:1)."
+    },
+    {
+      "path": "ds.border.strong",
+      "cssVar": "--ds-border-strong",
+      "swatchClass": "ds-swatch--ds-border-strong",
+      "type": "color",
+      "modernRef": "{color.neutral.ink}",
+      "modernValue": "oklch(0.21 0.012 265)",
+      "modernHex": "#16181e",
+      "retroRef": "{retro.color.ink}",
+      "retroValue": "#33291a",
+      "description": "Border of an invalid field or a selected chart item."
     },
     {
       "path": "ds.focus.ring",
@@ -596,6 +621,18 @@
       "retroRef": "{retro.color.chart-4}",
       "retroValue": "#5a5863",
       "description": "Categorical chart series 4 (Bot HTML)."
+    },
+    {
+      "path": "ds.chart.neutral",
+      "cssVar": "--ds-chart-neutral",
+      "swatchClass": "ds-swatch--ds-chart-neutral",
+      "type": "color",
+      "modernRef": "{color.neutral.ink-muted}",
+      "modernValue": "oklch(0.41 0.012 265)",
+      "modernHex": "#474a51",
+      "retroRef": "{retro.color.ink-muted}",
+      "retroValue": "#5a4a30",
+      "description": "Chart series with no verdict (self-reported callers, a falling trend)."
     },
     {
       "path": "ds.chart.fail",
