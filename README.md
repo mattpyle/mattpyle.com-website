@@ -133,7 +133,7 @@ One setting that protects the site lives outside this repository.
 | Counted per | IP address |
 | Action | 429 |
 
-Why it exists: the site's own limiter (`src/lib/mcp-rate-limit.mjs`) can tell an audit from a read, but every request it refuses has already run a function and written to its store. Only a rule at the edge stops a flood before that. It cannot be set in `vercel.json`, whose `mitigate` action supports only challenge and deny. If the project is recreated or moved, add the rule again from this table.
+Why it exists: the site's own limiter (`src/lib/mcp-rate-limit.mjs`) can tell an audit from a read, but every request it refuses has already run a function. Only a rule at the edge stops a flood before that. A flood cannot spend the store commands the limiter needs, because `src/lib/store-budget.mjs` caps what everything else may send in a day. It cannot be set in `vercel.json`, whose `mitigate` action supports only challenge and deny. If the project is recreated or moved, add the rule again from this table.
 
 ## License
 

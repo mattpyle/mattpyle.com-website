@@ -41,6 +41,7 @@ import {
 import { AGENT_SURFACE_PATHS, WELL_KNOWN_SURFACE_PATHS } from '../src/lib/agent-surfaces.mjs';
 import { PAGE_PATHS } from '../src/data/page-paths.mjs';
 import { GET as robotsTxt } from '../src/pages/robots.txt.ts';
+import { withoutBudget } from './helpers/without-budget.mjs';
 
 function spyFetch(response = { ok: true, status: 200 }) {
   const calls = [];
@@ -453,7 +454,7 @@ test('a hit reads the week of names, then is one POST to the pipeline endpoint c
   assert.equal(call.url, 'https://example.upstash.io/pipeline');
   assert.equal(call.init.method, 'POST');
   assert.equal(call.init.headers.Authorization, 'Bearer token');
-  assert.deepEqual(JSON.parse(call.init.body), [
+  assert.deepEqual(withoutBudget(JSON.parse(call.init.body)), [
     ['HINCRBY', 'hits:v2:day:2026-08-04', '20|surface|curl|/llms.txt|', '1'],
     ['SADD', 'hits:v2:days', '2026-08-04'],
     ['SADD', 'hits:v2:names:2026-08-04', 'curl'],
@@ -592,7 +593,7 @@ function storeNaming(hosts, { hkeys = 'answer' } = {}) {
   const calls = [];
   const impl = async (url, init) => {
     const commands = JSON.parse(init.body);
-    calls.push(commands);
+    calls.push(withoutBudget(commands));
     if (commands[0][0] === 'HKEYS') {
       if (hkeys === 'fail') throw new Error('ECONNRESET');
       if (hkeys === '500') return { ok: false, status: 500 };

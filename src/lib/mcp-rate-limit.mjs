@@ -1,6 +1,7 @@
 import { createHmac } from 'node:crypto';
 import { isIPv4, isIPv6 } from 'node:net';
-import { readStoreConfig } from './agent-hits.mjs';
+import { counterDay, readStoreConfig } from './agent-hits.mjs';
+import { onePerFetch, visitsBudgetFor } from './store-budget.mjs';
 
 export const KEY_VERSION = 'v1';
 
@@ -24,6 +25,22 @@ const STORE_TIMEOUT_MS = 1500;
 const READ_STORE_TIMEOUT_MS = 500;
 
 const INFRASTRUCTURE_RETRY_SECONDS = 60;
+
+export const MAX_COUNTERS_IN_MEMORY = 5_000;
+
+const countersInMemoryFor = onePerFetch(() => /** @type {Map<string, number>} */ (new Map()));
+
+/**
+ * @param {Map<string, number>} counters
+ * @param {string} key
+ * @param {number} used
+ */
+function keepInMemory(counters, key, used) {
+  counters.delete(key);
+  counters.set(key, used);
+  if (counters.size > MAX_COUNTERS_IN_MEMORY) counters.delete(counters.keys().next().value);
+  return used;
+}
 
 const TIERS = Object.freeze({
   fast: {
@@ -325,9 +342,25 @@ export async function checkRateLimit({
   const unit = spec.unit;
   const per = daily ? 'today' : 'in the current window';
   const dayOfCharge = spec.reusePrefix ? { day: day.day } : {};
+  const globalKey = spec.globalPrefix === null ? null : keyFor(spec.globalPrefix, day.day);
+
+  const counters = countersInMemoryFor(fetchImpl);
+  const visitsBudget = visitsBudgetFor(fetchImpl);
+  const drawsOnVisits = spec.onFailure === 'allow';
+  const countsCallersInMemory =
+    globalKey === null ? drawsOnVisits && visitsBudget.isSpent(counterDay(now)) : counters.has(globalKey);
+
+  const countUse = async (key, ttlSeconds, limit, { inMemory = false } = {}) => {
+    if (inMemory || counters.has(key)) return keepInMemory(counters, key, (counters.get(key) ?? 0) + 1);
+    if (drawsOnVisits) visitsBudget.owe(counterCommands(key, ttlSeconds).length);
+    const used = await increment(store, fetchImpl, key, ttlSeconds, spec.storeTimeoutMs);
+    return used > limit ? keepInMemory(counters, key, used) : used;
+  };
 
   try {
-    const callerUsed = await increment(store, fetchImpl, callerKey, window.secondsRemaining, spec.storeTimeoutMs);
+    const callerUsed = await countUse(callerKey, window.secondsRemaining, limits.perCaller, {
+      inMemory: countsCallersInMemory,
+    });
     const caller = { used: callerUsed, limit: limits.perCaller };
     if (callerUsed > limits.perCaller) {
       return {
@@ -344,12 +377,11 @@ export async function checkRateLimit({
       };
     }
 
-    if (spec.globalPrefix === null) {
+    if (globalKey === null) {
       return { allowed: true, tier, caller };
     }
 
-    const globalKey = keyFor(spec.globalPrefix, day.day);
-    const globalUsed = await increment(store, fetchImpl, globalKey, day.secondsRemaining, spec.storeTimeoutMs);
+    const globalUsed = await countUse(globalKey, day.secondsRemaining, limits.globalPerDay);
     if (globalUsed > limits.globalPerDay) {
       return {
         allowed: false,
@@ -410,6 +442,7 @@ export async function refundReusedStart({ charged, reuse, env = process.env, fet
   if (reuses > DEEP_FREE_REUSES_PER_DAY) return 'capped';
   const body = await pipeline(store, fetchImpl, refundCommands(charged), STORE_TIMEOUT_MS);
   if (!Array.isArray(body) || body.some((reply) => reply?.error)) throw new Error('the store refused the refund');
+  countersInMemoryFor(fetchImpl).clear();
   return 'refunded';
 }
 

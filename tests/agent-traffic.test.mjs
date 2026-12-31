@@ -39,6 +39,7 @@ import {
   unverifiedKeyFor,
   clientNamesKeyFor,
 } from '../src/lib/agent-hits.mjs';
+import { withoutBudget } from './helpers/without-budget.mjs';
 
 const NOW = new Date('2026-08-06T14:37:00.000Z');
 const NOW_HOUR = epochHour(NOW);
@@ -527,7 +528,7 @@ test('the reader asks for both sets, then one HGETALL per day and per month, by 
     env: { UPSTASH_REDIS_REST_URL: 'https://store.example/', UPSTASH_REDIS_REST_TOKEN: 't' },
     now: NOW,
     fetchImpl: async (url, init) => {
-      sent.push({ url, commands: JSON.parse(init.body) });
+      sent.push({ url, commands: withoutBudget(JSON.parse(init.body)) });
       const first = sent.length === 1;
       return new Response(
         JSON.stringify(
@@ -619,7 +620,7 @@ test('a month name the schema would not have written is never turned into a key'
     env: { KV_REST_API_URL: 'https://store.example', KV_REST_API_TOKEN: 't' },
     now: NOW,
     fetchImpl: async (_url, init) => {
-      sent.push(JSON.parse(init.body));
+      sent.push(withoutBudget(JSON.parse(init.body)));
       return new Response(
         JSON.stringify(
           sent.length === 1
@@ -673,7 +674,7 @@ test('a store that errors is a reason, never a throw', async () => {
 function storeFetch({ days, months = [], dayFields = {}, legacyDays = [], legacyDayFields = {}, lock = 'OK', sent }) {
   return async (_url, init) => {
     const commands = JSON.parse(init.body);
-    sent.push(commands);
+    sent.push(withoutBudget(commands));
     if (commands[0][0] === 'SMEMBERS') {
       return new Response(
         JSON.stringify([{ result: legacyDays }, { result: [] }, { result: days }, { result: months }]),
@@ -859,7 +860,7 @@ test('secondary hashes are only read for days within the 32-day lookback, while 
     now: NOW,
     fetchImpl: async (_url, init) => {
       const commands = JSON.parse(init.body);
-      sent.push(commands);
+      sent.push(withoutBudget(commands));
       if (sent.length === 1) {
         return new Response(
           JSON.stringify([{ result: [] }, { result: [] }, { result: [olderDay, recentDay] }, { result: [] }]),
