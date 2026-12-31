@@ -74,7 +74,7 @@ const markdownUrl = `${path.slice(0, -1)}.md`;
       margin: 0 0 24px;
       font-family: var(--font-display);
       font-weight: 700;
-      font-size: 30px;
+      font-size: var(--font-size-heading);
       line-height: 1.2;
       letter-spacing: -.025em;
       color: var(--ds-text-primary);
@@ -82,7 +82,7 @@ const markdownUrl = `${path.slice(0, -1)}.md`;
 
     @media (max-width: 720px) {
       .fix-main { gap: 48px; }
-      .fix-h { font-size: 26px; margin-bottom: 18px; }
+      .fix-h { margin-bottom: 18px; }
     }
   }
 </style>

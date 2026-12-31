@@ -36,14 +36,14 @@ const { scrollLabel, scrollLabelledby, fitsWidth, class: className, ...attrs } =
     .data-table :global(th) {
       text-align: left;
       font-weight: 400;
-      font-size: 17px;
+      font-size: var(--font-size-label);
       color: var(--ds-text-muted);
       padding: 0 0 10px;
       border-bottom: 1px solid var(--ds-border-subtle);
     }
 
     .data-table :global(td) {
-      font-size: 18px;
+      font-size: var(--font-size-body);
       color: var(--ds-text-muted);
       padding: 12px 0;
       border-bottom: 1px solid var(--ds-border-subtle);
@@ -80,7 +80,7 @@ const { scrollLabel, scrollLabelledby, fitsWidth, class: className, ...attrs } =
       border-left: 3px solid var(--agents);
       padding: 2px 0 2px 14px;
       font-family: var(--font-mono-plex);
-      font-size: 15px;
+      font-size: var(--font-size-label);
       color: var(--ds-text-primary);
       overflow-wrap: anywhere;
     }

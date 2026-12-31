@@ -28,6 +28,10 @@ const rulesOffForExistingViolations = {
 
 const rawColour = 'Read a colour token from tokens/*.tokens.json, not a raw colour';
 
+const rawSize = 'Read a size from font.size in tokens/primitives.tokens.json, as var(--font-size-<step>)';
+
+const typeStep = /^var\(--font-size-[a-z-]+\)$/;
+
 const bemClassName =
   /^[a-z][a-z0-9]*(-[a-z0-9]+)*(__[a-z0-9]+(-[a-z0-9]+)*)?(--[a-z0-9]+(-[a-z0-9]+)*)?$/;
 
@@ -41,6 +45,17 @@ export default {
       files: ['src/styles/retro.css'],
       rules: { 'color-named': null, 'color-no-hex': null, 'function-disallowed-list': null },
     },
+    {
+      files: [
+        'src/styles/retro.css',
+        'src/styles/workbench-retro.css',
+        'src/components/Guestbook.astro',
+        'src/components/RetroHomeFurniture.astro',
+        'src/components/WebRing.astro',
+        'src/components/WebmasterNote.astro',
+      ],
+      rules: { 'declaration-property-value-allowed-list': null },
+    },
   ],
   rules: {
     ...formattingRulesOff,
@@ -52,6 +67,10 @@ export default {
       { message: rawColour },
     ],
     'comment-pattern': [stylelintCommentPattern, { message: commentAllowListMessage }],
+    'declaration-property-value-allowed-list': [
+      { 'font-size': [typeStep, 'inherit'], font: ['inherit'] },
+      { message: rawSize },
+    ],
     'selector-class-pattern': bemClassName,
     'selector-pseudo-class-no-unknown': [true, { ignorePseudoClasses: ['global'] }],
   },

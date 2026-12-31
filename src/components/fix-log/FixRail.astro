@@ -52,7 +52,7 @@ const { date, type, changes, markdownUrl } = Astro.props;
 
     .change-title {
       padding-left: 27px;
-      font-size: 16px;
+      font-size: var(--font-size-label);
       line-height: 1.4;
       color: var(--ds-text-secondary);
       text-wrap: pretty;
@@ -61,10 +61,6 @@ const { date, type, changes, markdownUrl } = Astro.props;
 
     @media (hover: hover) {
       .change:hover .rail-action { color: var(--agents-hover); }
-    }
-
-    @media (max-width: 720px) {
-      .change-title { font-size: 15px; }
     }
   }
 </style>

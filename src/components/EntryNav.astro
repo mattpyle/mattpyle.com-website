@@ -53,14 +53,14 @@ const { label, newer = null, older = null } = Astro.props;
 
     .entry-step-label {
       font-family: var(--font-mono-plex);
-      font-size: 17px;
+      font-size: var(--font-size-label);
       color: var(--ds-text-muted);
     }
 
     .entry-step-title {
       font-family: var(--font-display);
       font-weight: 500;
-      font-size: 30px;
+      font-size: var(--font-size-subheading);
       line-height: 1.16;
       letter-spacing: -.025em;
       text-wrap: balance;
@@ -81,10 +81,6 @@ const { label, newer = null, older = null } = Astro.props;
         padding: 22px 0 24px;
         margin: 0;
       }
-
-      .entry-step-label { font-size: 16px; }
-
-      .entry-step-title { font-size: 25px; }
     }
   }
 </style>

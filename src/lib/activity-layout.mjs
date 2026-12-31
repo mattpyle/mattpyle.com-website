@@ -1,6 +1,7 @@
 export const CHART_W = 960;
 export const CHART_H = 172;
 export const CHART_BASE_Y = 126;
+export const CHART_VIEW_H = CHART_BASE_Y + 2;
 export const CHART_MAX_H = 104;
 
 export const REQUEST_SERIES = Object.freeze([
@@ -113,7 +114,7 @@ export function computeChartGeometry(buckets, hiddenSeries, selectedBarIdx) {
   const rects = [];
   /** @type {Array<{ x: string, y: number, w: string, h: number, idx: number, label: string, barLeft: string, barRight: string, topY: string, total: number }>} */
   const hits = [];
-  /** @type {Array<{ x: string, desk: string, phone: string }>} */
+  /** @type {Array<{ x: string, anchor: 'start' | 'middle' | 'end', desk: string, phone: string }>} */
   const ticks = [];
 
   buckets.forEach((b, idx) => {
@@ -158,7 +159,10 @@ export function computeChartGeometry(buckets, hiddenSeries, selectedBarIdx) {
     });
 
     if (b.tickDesk || b.tickPhone) {
-      ticks.push({ x: (x + barW / 2).toFixed(1), desk: b.tickDesk, phone: b.tickPhone });
+      const labelOutgrowsBar = buckets.length > 20;
+      const anchor = labelOutgrowsBar && idx === 0 ? 'start' : labelOutgrowsBar && idx === buckets.length - 1 ? 'end' : 'middle';
+      const at = anchor === 'start' ? x : anchor === 'end' ? x + barW : x + barW / 2;
+      ticks.push({ x: `${((at / CHART_W) * 100).toFixed(2)}%`, anchor, desk: b.tickDesk, phone: b.tickPhone });
     }
   });
 

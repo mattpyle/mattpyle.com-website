@@ -286,7 +286,7 @@ const { address, failure, report, byGroup } = Astro.props;
       margin: 0;
       font-family: var(--font-display);
       font-weight: 700;
-      font-size: 23px;
+      font-size: var(--font-size-subheading);
       letter-spacing: -.02em;
       color: var(--ds-text-primary);
     }
@@ -309,7 +309,7 @@ const { address, failure, report, byGroup } = Astro.props;
       margin: 0 0 10px;
       font-family: var(--font-display);
       font-weight: 700;
-      font-size: 28px;
+      font-size: var(--font-size-heading);
       letter-spacing: -.02em;
       color: var(--ds-text-primary);
       overflow-wrap: anywhere;
@@ -317,7 +317,7 @@ const { address, failure, report, byGroup } = Astro.props;
 
     .callout p {
       margin: 0;
-      font-size: 20px;
+      font-size: var(--font-size-reading);
       line-height: 1.55;
       color: var(--ds-text-primary);
     }
@@ -331,7 +331,7 @@ const { address, failure, report, byGroup } = Astro.props;
 
     .audit-form label {
       font-family: var(--font-mono-plex);
-      font-size: 17px;
+      font-size: var(--font-size-label);
       color: var(--ds-text-primary);
     }
 
@@ -346,7 +346,7 @@ const { address, failure, report, byGroup } = Astro.props;
     .form-note {
       margin: 16px 0 0;
       max-width: 640px;
-      font-size: 15px;
+      font-size: var(--font-size-label);
       line-height: 1.6;
       color: var(--ds-text-muted);
     }
@@ -375,7 +375,7 @@ const { address, failure, report, byGroup } = Astro.props;
 
     .all-caption {
       margin: 0;
-      font-size: 17px;
+      font-size: var(--font-size-body);
       line-height: 1.6;
       color: var(--ds-text-muted);
     }
@@ -391,7 +391,7 @@ const { address, failure, report, byGroup } = Astro.props;
 
     .group-summary {
       margin: 0;
-      font-size: 18px;
+      font-size: var(--font-size-body);
       line-height: 1.55;
       color: var(--ds-text-muted);
     }
@@ -399,7 +399,7 @@ const { address, failure, report, byGroup } = Astro.props;
     .group-count {
       margin: 8px 0 0;
       font-family: var(--font-mono-plex);
-      font-size: 15px;
+      font-size: var(--font-size-label);
       color: var(--ds-text-muted);
     }
 
@@ -407,7 +407,7 @@ const { address, failure, report, byGroup } = Astro.props;
       display: inline-block;
       padding: 3px 9px;
       font-family: var(--font-mono-plex);
-      font-size: 15px;
+      font-size: var(--font-size-label);
       line-height: 1.35;
       border-radius: var(--radius);
       background: var(--ds-surface-card);
@@ -437,7 +437,7 @@ const { address, failure, report, byGroup } = Astro.props;
     .run-stamp {
       margin: 0;
       font-family: var(--font-mono-plex);
-      font-size: 16px;
+      font-size: var(--font-size-label);
       line-height: 1.5;
       color: var(--ds-text-secondary);
     }
@@ -454,7 +454,7 @@ const { address, failure, report, byGroup } = Astro.props;
       padding-bottom: 20px;
       font-family: var(--font-display);
       font-weight: 700;
-      font-size: 28px;
+      font-size: var(--font-size-heading);
       letter-spacing: -.02em;
       color: var(--agents);
       border-bottom: 1px solid var(--ds-border-subtle);
@@ -478,12 +478,12 @@ const { address, failure, report, byGroup } = Astro.props;
       border-left: 0;
     }
 
-    .count-col h3 { font-size: 21px; }
+    .count-col h3 { font-size: var(--font-size-subheading); }
 
     .count-col dl {
       margin: 12px 0 0;
       font-family: var(--font-mono-plex);
-      font-size: 16px;
+      font-size: var(--font-size-label);
     }
 
     .count-row {
@@ -503,7 +503,7 @@ const { address, failure, report, byGroup } = Astro.props;
 
     .fixes-none {
       margin: 0;
-      font-size: 19px;
+      font-size: var(--font-size-body);
       line-height: 1.6;
       color: var(--ds-text-primary);
     }
@@ -538,20 +538,20 @@ const { address, failure, report, byGroup } = Astro.props;
       gap: 14px;
       margin: 0;
       font-family: var(--font-mono-plex);
-      font-size: 15px;
+      font-size: var(--font-size-label);
       color: var(--ds-text-muted);
     }
 
     .fix-line {
       margin: 0;
-      font-size: 17px;
+      font-size: var(--font-size-body);
       line-height: 1.6;
       color: var(--ds-text-primary);
     }
 
     .fix-label {
       font-family: var(--font-mono-plex);
-      font-size: 15px;
+      font-size: var(--font-size-label);
       color: var(--ds-text-muted);
     }
 
@@ -566,7 +566,7 @@ const { address, failure, report, byGroup } = Astro.props;
 
     .notes li {
       padding: 12px 0;
-      font-size: 18px;
+      font-size: var(--font-size-body);
       line-height: 1.6;
       color: var(--ds-text-primary);
       border-top: 1px solid var(--ds-border-subtle);
@@ -577,7 +577,7 @@ const { address, failure, report, byGroup } = Astro.props;
     .agent-lines li {
       padding: 14px 0;
       font-family: var(--font-mono-plex);
-      font-size: 16px;
+      font-size: var(--font-size-label);
       line-height: 1.6;
       color: var(--ds-text-primary);
       border-top: 1px solid var(--ds-border-subtle);
@@ -589,7 +589,7 @@ const { address, failure, report, byGroup } = Astro.props;
     .report-generated {
       margin: 26px 0 0;
       font-family: var(--font-mono-plex);
-      font-size: 15px;
+      font-size: var(--font-size-label);
       color: var(--ds-text-muted);
     }
 
@@ -598,8 +598,6 @@ const { address, failure, report, byGroup } = Astro.props;
 
       .band--callout,
       .band--form { padding-top: 32px; }
-
-      .callout h2 { font-size: 24px; }
 
       .field-row { flex-direction: column; }
 

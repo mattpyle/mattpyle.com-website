@@ -80,7 +80,7 @@ const hasSecondary = Boolean(metaSecondary);
 
     .list-row-date {
       font-family: var(--font-mono-plex);
-      font-size: 17px;
+      font-size: var(--font-size-label);
       color: var(--ds-text-muted);
       padding-top: 7px;
     }
@@ -95,7 +95,7 @@ const hasSecondary = Boolean(metaSecondary);
     .list-row-title {
       font-family: var(--font-display);
       font-weight: 500;
-      font-size: 30px;
+      font-size: var(--font-size-subheading);
       line-height: 1.16;
       letter-spacing: -.025em;
       max-width: 26ch;
@@ -103,7 +103,7 @@ const hasSecondary = Boolean(metaSecondary);
     }
 
     .list-row-summary {
-      font-size: 17.5px;
+      font-size: var(--font-size-body);
       line-height: 1.55;
       color: var(--ds-text-secondary);
       max-width: 64ch;
@@ -116,7 +116,7 @@ const hasSecondary = Boolean(metaSecondary);
       gap: 4px;
       text-align: right;
       font-family: var(--font-mono-plex);
-      font-size: 17px;
+      font-size: var(--font-size-label);
       color: var(--ds-text-muted);
       padding-top: 7px;
       white-space: nowrap;
@@ -148,16 +148,10 @@ const hasSecondary = Boolean(metaSecondary);
 
       .list-row-date {
         padding-top: 0;
-        font-size: 16px;
       }
 
       .list-row-title {
-        font-size: 25px;
         line-height: 1.2;
-      }
-
-      .list-row-summary {
-        font-size: 17px;
       }
 
       .list-row-meta {
@@ -165,7 +159,6 @@ const hasSecondary = Boolean(metaSecondary);
         gap: 14px;
         text-align: left;
         padding-top: 0;
-        font-size: 16px;
       }
     }
 

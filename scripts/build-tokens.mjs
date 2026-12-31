@@ -89,6 +89,10 @@ function resolvedValue(token) {
   return token.$value ?? token.value;
 }
 
+function phoneValue(token) {
+  return token.$extensions?.['com.mattpyle']?.phone ?? null;
+}
+
 function originalValue(token) {
   return token.original?.$value ?? token.original?.value ?? resolvedValue(token);
 }
@@ -197,6 +201,23 @@ export async function compileTokens() {
     .filter(({ varName }) => emittedVars.has(varName))
     .map(({ varName, val }) => `    ${varName}: ${val};`);
 
+  const phoneCandidates = modernAll
+    .filter((token) => phoneValue(token))
+    .map((token) => ({ varName: cssVarName(token), val: phoneValue(token) }));
+  const phoneMaxWidth = resolvedValue(modernByPath.get('breakpoint.mobile'));
+
+  function phoneBlock(candidates) {
+    if (candidates.length === 0) return [];
+    return [
+      '',
+      `  @media (max-width: ${phoneMaxWidth}) {`,
+      '    :root {',
+      ...candidates.map(({ varName, val }) => `      ${varName}: ${val};`),
+      '    }',
+      '  }',
+    ];
+  }
+
   const retroDecls = retroCandidates
     .filter(({ varName }) => emittedVars.has(varName))
     .map(({ varName, val }) => `    ${varName}: ${val};`);
@@ -220,6 +241,7 @@ export async function compileTokens() {
     '  :root {',
     ...rootDecls,
     '  }',
+    ...phoneBlock(phoneCandidates.filter(({ varName }) => emittedVars.has(varName))),
     '',
     "  html[data-appearance='retro'] {",
     ...retroDecls,
@@ -236,6 +258,7 @@ export async function compileTokens() {
     '  :root {',
     ...workbenchRootDecls,
     '  }',
+    ...phoneBlock(phoneCandidates.filter(({ varName }) => !emittedVars.has(varName))),
     '',
     "  html[data-appearance='retro'] {",
     ...workbenchRetroDecls,
@@ -418,7 +441,10 @@ export async function compileTokens() {
           value: String(resolvedValue(t)),
           description: t.$description ?? t.comment ?? '',
         })),
-      fontSizes: collectGroup('font.size'),
+      fontSizes: collectGroup('font.size').map((size) => ({
+        ...size,
+        phoneValue: phoneValue(modernByPath.get(size.path)) ?? size.value,
+      })),
       spacing: collectGroup('space'),
       layout: collectGroup('layout'),
       radii: collectGroup('radius'),

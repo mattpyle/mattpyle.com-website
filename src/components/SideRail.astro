@@ -95,7 +95,7 @@ const Block = props.part === 'block' ? (props.as ?? 'div') : 'div';
     .side-rail .rail-meta {
       gap: 8px;
       font-family: var(--font-mono-plex);
-      font-size: 17px;
+      font-size: var(--font-size-label);
       color: var(--ds-text-muted);
     }
 
@@ -111,7 +111,7 @@ const Block = props.part === 'block' ? (props.as ?? 'div') : 'div';
       align-items: center;
       gap: 10px;
       font-family: var(--font-mono-plex);
-      font-size: 16px;
+      font-size: var(--font-size-label);
       color: var(--agents);
       transition: color 240ms ease;
     }
@@ -121,10 +121,6 @@ const Block = props.part === 'block' ? (props.as ?? 'div') : 'div';
     @media (hover: hover) {
       .side-rail .rail-author:hover { color: var(--rail-author-hover, var(--writing)); }
       .side-rail :is(a, .btn).rail-action:hover:not(:disabled) { color: var(--agents-hover); }
-    }
-
-    @media (min-width: 1001px) {
-      .side-rail[data-pin='viewport'] .rail-action { font-size: 17px; }
     }
 
     @media (max-width: 900px) {
@@ -145,10 +141,6 @@ const Block = props.part === 'block' ? (props.as ?? 'div') : 'div';
       }
 
       .side-rail :is(a, .btn).rail-action { min-height: 44px; }
-    }
-
-    @media (max-width: 720px) {
-      .side-rail .rail-meta { font-size: 16px; }
     }
   }
 </style>

@@ -1061,88 +1061,68 @@
   ],
   "fontSizes": [
     {
-      "path": "font.size.caption",
-      "name": "caption",
-      "cssVar": "--font-size-caption",
+      "path": "font.size.label",
+      "name": "label",
+      "cssVar": "--font-size-label",
       "value": "15px",
-      "description": "Sitewide minimum type floor: captions, table headers, fine metadata."
-    },
-    {
-      "path": "font.size.ui-mobile",
-      "name": "ui-mobile",
-      "cssVar": "--font-size-ui-mobile",
-      "value": "16px",
-      "description": "Mobile mono UI labels, footer links, and compact metadata."
-    },
-    {
-      "path": "font.size.ui",
-      "name": "ui",
-      "cssVar": "--font-size-ui",
-      "value": "17px",
-      "description": "Desktop navigation, dates, filter controls, and mono labels."
+      "description": "Dates, labels, navigation, captions, table headers, and code.",
+      "phoneValue": "15px"
     },
     {
       "path": "font.size.body",
       "name": "body",
       "cssVar": "--font-size-body",
-      "value": "17.5px",
-      "description": "Summaries and card blurbs."
+      "value": "17px",
+      "description": "Descriptions, summaries, table cells, buttons, and fields.",
+      "phoneValue": "17px"
     },
     {
-      "path": "font.size.body-lg",
-      "name": "body-lg",
-      "cssVar": "--font-size-body-lg",
-      "value": "20px",
-      "description": "Long-form article prose at desktop (18px under 720px)."
+      "path": "font.size.reading",
+      "name": "reading",
+      "cssVar": "--font-size-reading",
+      "value": "19px",
+      "description": "Article text, leads, and quotations.",
+      "phoneValue": "19px"
     },
     {
-      "path": "font.size.heading-3",
-      "name": "heading-3",
-      "cssVar": "--font-size-heading-3",
-      "value": "23px",
-      "description": "Prose h3 and subsection titles (21px under 720px)."
+      "path": "font.size.subheading",
+      "name": "subheading",
+      "cssVar": "--font-size-subheading",
+      "value": "22px",
+      "description": "Titles in lists and cards, and headings inside a section.",
+      "phoneValue": "22px"
     },
     {
-      "path": "font.size.heading-2",
-      "name": "heading-2",
-      "cssVar": "--font-size-heading-2",
+      "path": "font.size.heading",
+      "name": "heading",
+      "cssVar": "--font-size-heading",
       "value": "28px",
-      "description": "Band and section headings (26px under 720px)."
+      "description": "Section headings and hero statements.",
+      "phoneValue": "26px"
     },
     {
-      "path": "font.size.prose-h2",
-      "name": "prose-h2",
-      "cssVar": "--font-size-prose-h2",
-      "value": "30px",
-      "description": "Article prose h2, hero lead statements, and ledger step titles."
+      "path": "font.size.figure",
+      "name": "figure",
+      "cssVar": "--font-size-figure",
+      "value": "64px",
+      "description": "Large numbers.",
+      "phoneValue": "44px"
     },
     {
-      "path": "font.size.row-title",
-      "name": "row-title",
-      "cssVar": "--font-size-row-title",
-      "value": "30px",
-      "description": "Dated list row titles across /, /writing, /changelog, and /fix-log (25px under 720px)."
-    },
-    {
-      "path": "font.size.entry-h1",
-      "name": "entry-h1",
-      "cssVar": "--font-size-entry-h1",
+      "path": "font.size.post-title",
+      "name": "post-title",
+      "cssVar": "--font-size-post-title",
       "value": "clamp(48px, 5.6vw, 82px)",
-      "description": "Entry page H1 (writing posts, changelog entries, fix-log entries)."
+      "description": "The h1 of a post, changelog entry, or fix-log entry.",
+      "phoneValue": "clamp(34px, 9vw, 48px)"
     },
     {
-      "path": "font.size.stat",
-      "name": "stat",
-      "cssVar": "--font-size-stat",
-      "value": "84px",
-      "description": "Large instrument figures on /scorecard and /fix-log (64px under 720px)."
-    },
-    {
-      "path": "font.size.hero-h1",
-      "name": "hero-h1",
-      "cssVar": "--font-size-hero-h1",
+      "path": "font.size.page-title",
+      "name": "page-title",
+      "cssVar": "--font-size-page-title",
       "value": "clamp(74px, 12vw, 176px)",
-      "description": "Section page hero H1 (68px under 720px)."
+      "description": "The h1 of every other page.",
+      "phoneValue": "52px"
     }
   ],
   "spacing": [

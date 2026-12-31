@@ -44,13 +44,13 @@ const result = Astro.slots.has('status');
 
     .check-name {
       font-weight: inherit;
-      font-size: 19px;
+      font-size: var(--font-size-body);
       line-height: 1.4;
       color: var(--ds-text-primary);
     }
 
     .check-detail {
-      font-size: 18px;
+      font-size: var(--font-size-body);
       line-height: 1.55;
       color: var(--ds-text-muted);
       overflow-wrap: anywhere;
@@ -58,7 +58,7 @@ const result = Astro.slots.has('status');
 
     .check-detail :global(code) {
       font-family: var(--font-mono-plex);
-      font-size: .85em;
+      font-size: var(--font-size-label);
       background: var(--ds-surface-card);
       border: 1px solid var(--ds-border-subtle);
       border-radius: 3px;
@@ -68,7 +68,7 @@ const result = Astro.slots.has('status');
 
     .check-weight {
       font-family: var(--font-mono-plex);
-      font-size: 15px;
+      font-size: var(--font-size-label);
       text-align: right;
       color: var(--ds-text-muted);
     }

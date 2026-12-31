@@ -23,18 +23,18 @@ export const SCORECARD_VERIFIED = Object.freeze({
 });
 
 export const STATIC_ROUTE_LASTMOD = Object.freeze({
-  '/': '2026-12-28',
-  '/about/': '2026-10-02',
-  '/activity/': '2026-12-30',
-  '/argus/': '2026-12-29',
-  '/audit/': '2026-09-06',
-  '/projects/': '2026-12-28',
-  '/changelog/': '2026-07-17',
-  '/fix-log/': '2026-11-11',
-  '/scorecard/': '2026-12-27',
-  '/steward/': '2026-12-27',
-  '/webmcp/': '2026-12-27',
-  '/writing/': '2026-07-15',
+  '/': '2026-12-31',
+  '/about/': '2026-12-31',
+  '/activity/': '2026-12-31',
+  '/argus/': '2026-12-31',
+  '/audit/': '2026-12-31',
+  '/projects/': '2026-12-31',
+  '/changelog/': '2026-12-31',
+  '/fix-log/': '2026-12-31',
+  '/scorecard/': '2026-12-31',
+  '/steward/': '2026-12-31',
+  '/webmcp/': '2026-12-31',
+  '/writing/': '2026-12-31',
 });
 
 export const ON_DEMAND_PAGES = Object.freeze(['/activity/', '/audit/']);

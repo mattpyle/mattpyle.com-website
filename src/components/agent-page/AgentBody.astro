@@ -15,7 +15,7 @@ const { module } = Astro.props;
     .agent-body .band { padding-top: 76px; }
 
     .agent-body .band-note {
-      font-size: 19px;
+      font-size: var(--font-size-body);
       color: var(--ds-text-muted);
     }
 
@@ -68,7 +68,7 @@ const { module } = Astro.props;
       margin: 12px 0 0;
       font-family: var(--font-display);
       font-weight: 700;
-      font-size: 23px;
+      font-size: var(--font-size-subheading);
       letter-spacing: -.02em;
       color: var(--ds-text-primary);
     }
@@ -76,7 +76,7 @@ const { module } = Astro.props;
     .agent-body .lead {
       margin: 0;
       max-width: 68ch;
-      font-size: 20px;
+      font-size: var(--font-size-reading);
       line-height: 1.65;
       color: var(--ds-text-primary);
       text-wrap: pretty;
@@ -85,7 +85,7 @@ const { module } = Astro.props;
     .agent-body .secondary {
       margin: 0;
       max-width: 68ch;
-      font-size: 19px;
+      font-size: var(--font-size-body);
       line-height: 1.6;
       color: var(--ds-text-primary);
       text-wrap: pretty;
@@ -100,7 +100,7 @@ const { module } = Astro.props;
 
     .agent-body code:where(:not(.check-detail code, .code-panel code)) {
       font-family: var(--font-mono-plex);
-      font-size: .85em;
+      font-size: var(--font-size-label);
       background: var(--ds-surface-card);
       border: 1px solid var(--ds-border-subtle);
       border-radius: 3px;
@@ -139,14 +139,14 @@ const { module } = Astro.props;
       text-align: left;
       vertical-align: top;
       font-weight: 400;
-      font-size: 18px;
+      font-size: var(--font-size-body);
       color: var(--ds-text-muted);
       padding: 16px 24px 16px 0;
       border-top: 1px solid var(--ds-border-subtle);
     }
 
     .agent-body .facts td {
-      font-size: 19px;
+      font-size: var(--font-size-body);
       line-height: 1.55;
       color: var(--ds-text-primary);
       padding: 16px 0;
@@ -169,7 +169,7 @@ const { module } = Astro.props;
 
     .agent-body .refusal p {
       margin: 0;
-      font-size: 19px;
+      font-size: var(--font-size-body);
       line-height: 1.6;
       color: var(--ds-text-primary);
     }
@@ -182,10 +182,10 @@ const { module } = Astro.props;
       padding-left: 26px;
     }
 
-    .agent-body .contact-link { font-size: 20px; }
+    .agent-body .contact-link { font-size: var(--font-size-body); }
 
     .agent-body .contact-note {
-      font-size: 18px;
+      font-size: var(--font-size-body);
       line-height: 1.55;
       color: var(--ds-text-muted);
     }
@@ -202,10 +202,6 @@ const { module } = Astro.props;
     }
 
     @media (max-width: 720px) {
-      .agent-body .lead { font-size: 18px; }
-
-      .agent-body .secondary,
-      .agent-body .refusal p { font-size: 18px; }
 
       .agent-body .refusal { padding: 20px 22px 22px; }
 

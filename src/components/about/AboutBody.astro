@@ -167,7 +167,7 @@ const PHOTO_WIDTH_BEFORE_CROP = 347;
       margin: 0;
       font-family: var(--font-display);
       font-weight: 700;
-      font-size: 30px;
+      font-size: var(--font-size-heading);
       line-height: 1.2;
       letter-spacing: -.025em;
       color: var(--ds-text-primary);
@@ -193,7 +193,7 @@ const PHOTO_WIDTH_BEFORE_CROP = 347;
       border: 1px solid var(--ds-border-subtle);
       border-left: 3px solid var(--agents);
       border-radius: 0 var(--radius) var(--radius) 0;
-      font-size: 21px;
+      font-size: var(--font-size-reading);
       line-height: 1.5;
       color: var(--ds-text-primary);
       text-wrap: pretty;
@@ -248,18 +248,18 @@ const PHOTO_WIDTH_BEFORE_CROP = 347;
 
     .reach-label {
       font-family: var(--font-mono-plex);
-      font-size: 19px;
+      font-size: var(--font-size-body);
       color: var(--agents);
     }
 
     .reach-detail {
-      font-size: 17px;
+      font-size: var(--font-size-body);
       color: var(--ds-text-muted);
     }
 
     .reach-note {
       margin: 0;
-      font-size: 17px;
+      font-size: var(--font-size-body);
       line-height: 1.5;
       color: var(--ds-text-muted);
     }
@@ -279,7 +279,7 @@ const PHOTO_WIDTH_BEFORE_CROP = 347;
     .rail-caption {
       margin: 0;
       font-family: var(--font-mono-plex);
-      font-size: 15px;
+      font-size: var(--font-size-label);
       line-height: 1.5;
       color: var(--ds-text-muted);
     }
@@ -299,12 +299,12 @@ const PHOTO_WIDTH_BEFORE_CROP = 347;
 
     .rail-label {
       font-family: var(--font-mono-plex);
-      font-size: 15px;
+      font-size: var(--font-size-label);
       color: var(--ds-text-muted);
     }
 
     .rail-value {
-      font-size: 17px;
+      font-size: var(--font-size-body);
       line-height: 1.5;
       color: var(--ds-text-primary);
     }
@@ -346,11 +346,8 @@ const PHOTO_WIDTH_BEFORE_CROP = 347;
     @media (max-width: 720px) {
       .about-body { padding-block: 36px 0; }
 
-      h2 { font-size: 26px; }
-
       .about-aside {
         padding: 18px 20px;
-        font-size: 19px;
       }
 
       .reach { grid-template-columns: 1fr; }
