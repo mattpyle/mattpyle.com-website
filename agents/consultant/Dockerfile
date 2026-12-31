@@ -53,5 +53,10 @@ RUN node --disable-warning=DEP0176 --import tsx --import ./src/sdk-compat.ts src
   tests/fixtures/histories/scripted-model-unavailable.json scripted-model-unavailable
 ENV CONSULTANT_WORKFLOW_BUNDLE=/app/agents/consultant/workflow-bundle.js
 
+# The worker starts from plain JavaScript, written beside each source file with the
+# same esbuild that `tsx` uses. Under `tsx`, the loader and its esbuild process
+# stay in memory for as long as the worker runs.
+RUN npx --no-install esbuild "src/**/*.ts" --outdir=src --outbase=src --format=esm --platform=node --log-level=warning
+
 ENTRYPOINT ["dumb-init", "--"]
-CMD ["node", "--disable-warning=DEP0176", "--import", "tsx", "--import", "./src/sdk-compat.ts", "src/worker.ts"]
+CMD ["node", "--disable-warning=DEP0176", "--import", "./src/sdk-compat.js", "src/worker.js"]
