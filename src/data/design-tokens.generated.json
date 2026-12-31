@@ -404,7 +404,7 @@
       "modernHex": "#eff0f3",
       "retroRef": "{retro.color.sidebar-bg}",
       "retroValue": "#f3ead2",
-      "description": "Table row under the pointer."
+      "description": "Table row, chip or chart band under the pointer."
     },
     {
       "path": "ds.surface.track",

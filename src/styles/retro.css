@@ -1508,10 +1508,6 @@
     stroke: var(--retro-frame-border);
   }
 
-  html[data-appearance='retro'] .act-bar-guide.is-hovered {
-    fill: var(--retro-sidebar-bg);
-  }
-
   html[data-appearance='retro'] .act-bar.is-seg-hovered {
     stroke: var(--retro-ink);
   }
@@ -1678,10 +1674,6 @@
     html[data-appearance='retro'] .act-flow-node:hover .act-flow-node-bg {
       stroke: var(--retro-maroon);
       stroke-width: 2;
-    }
-
-    html[data-appearance='retro'] .act-bucket-btn:hover:not([aria-pressed='true']) {
-      background: var(--retro-sidebar-bg);
     }
   }
 
