@@ -25,7 +25,7 @@ test('a stop signal reaches the worker: dumb-init signals one process, and nothi
 
 test('the fatal error report of the start command holds no environment variable', () => {
   const cmd = execForm('CMD');
-  const flags = cmd.slice(1, cmd.indexOf('--import'));
+  const flags = cmd.slice(1, -1);
   const standIn = ['stand', 'in', 'value', 'for', 'a', 'secret'].join('-');
   const res = spawnSync(
     process.execPath,

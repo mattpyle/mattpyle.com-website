@@ -168,14 +168,19 @@ RUN cd agents/steward \
   && npx tsx src/check-workflow-bundles.ts
 ENV STEWARD_WORKFLOW_BUNDLES=prebuilt
 
+# The worker starts from plain JavaScript, written beside each source file with the
+# same esbuild that `tsx` uses. Under `tsx`, the loader and its esbuild process
+# stay in memory for as long as the worker runs.
+RUN cd agents/steward \
+  && npx --no-install esbuild "src/**/*.ts" --outdir=src --outbase=src --format=esm --platform=node --log-level=warning
+
 # Chrome is launched with `--no-sandbox` (see `lib/audit-engine.ts`), which is
 # the usual container arrangement and is why this image needs no seccomp
 # profile. Running as a non-root user is what keeps that acceptable: the
 # sandbox is off, so the process boundary is the boundary.
 #
 # The `node` user ships with the base image, and the `USER node` above is what
-# the container runs as. It owns /app so `tsx`'s on-disk cache and Chrome's
-# user-data directory are both writable.
+# the container runs as. It owns /app so Chrome's user-data directory is writable.
 
 # `dumb-init` as PID 1, doing two jobs that both failed silently without it.
 #
@@ -209,4 +214,4 @@ ENV STEWARD_WORKFLOW_BUNDLES=prebuilt
 # command, and `tests/lib/dockerfile-start.test.ts` holds its shape.
 WORKDIR /app/agents/steward
 ENTRYPOINT ["dumb-init", "--single-child", "--"]
-CMD ["node", "--report-on-fatalerror", "--report-compact", "--report-filename=stderr", "--report-exclude-env", "--report-exclude-network", "--import", "tsx", "src/worker-hosted.ts"]
+CMD ["node", "--report-on-fatalerror", "--report-compact", "--report-filename=stderr", "--report-exclude-env", "--report-exclude-network", "src/worker-hosted.js"]
