@@ -158,6 +158,7 @@ export const PAGES: PageSpec[] = [
     path: '/activity',
     why: 'Activity template: single-page view with chart, surface share trends, flow diagram, protocol panels, and disclosures',
     snapshotKeepFirst: [
+      '#act-chart-svg [role="button"]',
       '.act-chart-table tbody tr',
       '.act-surface-table tbody tr',
       '.act-flow-table tbody tr',
