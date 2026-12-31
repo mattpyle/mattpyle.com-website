@@ -311,9 +311,11 @@ export function createTools(getIndex) {
 /**
  * @param {any} mc
  * @param {() => Promise<WebmcpIndex>} getIndex
+ * @param {ReturnType<typeof import('./webmcp-observations.mjs').createWebMcpObserver>} [observe]
  */
-export async function registerTools(mc, getIndex) {
+export async function registerTools(mc, getIndex, observe) {
   for (const tool of createTools(getIndex)) {
+    if (observe) tool.execute = observe(tool.name, tool.execute);
     await mc.registerTool(tool);
   }
 }
@@ -321,10 +323,11 @@ export async function registerTools(mc, getIndex) {
 /**
  * @param {any} mc
  * @param {() => Promise<WebmcpIndex>} getIndex
+ * @param {ReturnType<typeof import('./webmcp-observations.mjs').createWebMcpObserver>} [observe]
  * @returns {Promise<void>}
  */
-export function registerToolsAndSignal(mc, getIndex) {
-  const registration = registerTools(mc, getIndex);
+export function registerToolsAndSignal(mc, getIndex, observe) {
+  const registration = registerTools(mc, getIndex, observe);
   if (typeof mc.waitForToolsUntil !== 'function') return registration;
 
   const warnSignalFailed = (error) =>
@@ -343,13 +346,14 @@ const registeredContexts = new WeakSet();
 /**
  * @param {any} mc
  * @param {() => Promise<WebmcpIndex>} getIndex
+ * @param {ReturnType<typeof import('./webmcp-observations.mjs').createWebMcpObserver>} [observe]
  * @returns {Promise<boolean>}
  */
-export async function registerToolsOnce(mc, getIndex) {
+export async function registerToolsOnce(mc, getIndex, observe) {
   if (registeredContexts.has(mc)) return false;
   registeredContexts.add(mc);
   try {
-    await registerToolsAndSignal(mc, getIndex);
+    await registerToolsAndSignal(mc, getIndex, observe);
     return true;
   } catch (error) {
     registeredContexts.delete(mc);

@@ -59,7 +59,26 @@ function slashRedirectOrNext(url: URL, request: Request, isPage: boolean): Respo
   return new Response(null, { status: 308, headers: { Location: location } });
 }
 
-export default async function middleware(request: Request) {
+type HttpObserver = ReturnType<typeof import('./src/lib/http-observations.mjs').createHttpObserver>;
+
+export default function middleware(request: Request) {
+  return route(request);
+}
+
+export async function handleRequest(request: Request, observe?: HttpObserver) {
+  if (!observe) return route(request);
+  const started = performance.now();
+  let siblingStatus: number | null = null;
+  let response: Response | undefined;
+  try {
+    response = await route(request, status => { siblingStatus = status; });
+    return response;
+  } finally {
+    observeWithoutFailingResponse(() => observe(request, started, siblingStatus, response));
+  }
+}
+
+async function route(request: Request, recordSibling?: (status: number) => void) {
   const url = new URL(request.url);
 
   const canonical = canonicalOnDemandPath(url.pathname, url.search);
@@ -111,6 +130,7 @@ export default async function middleware(request: Request) {
   upstreamHeaders.set(NEGOTIATED_FETCH_HEADER, '1');
   const upstream = await fetch(target, { headers: upstreamHeaders });
 
+  recordSibling?.(upstream.status);
   if (!upstream.ok) {
     const status = upstream.status;
     console.log(formatLogLine('markdown', { result: 'miss', path: url.pathname, sibling, status }));
