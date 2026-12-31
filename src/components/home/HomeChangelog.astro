@@ -51,12 +51,12 @@ const { entries } = Astro.props;
 
     .row-date {
       font-family: var(--font-mono-plex);
-      font-size: 17px;
+      font-size: var(--font-size-label);
       color: var(--changelog);
     }
 
     .row-text {
-      font-size: 17px;
+      font-size: var(--font-size-body);
       line-height: 1.5;
       color: var(--ds-text-primary);
       text-wrap: pretty;
@@ -71,8 +71,6 @@ const { entries } = Astro.props;
         gap: 6px;
         padding: 16px 0;
       }
-
-      .row-date { font-size: 16px; }
     }
   }
 </style>

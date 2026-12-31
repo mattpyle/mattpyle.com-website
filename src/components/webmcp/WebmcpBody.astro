@@ -288,7 +288,7 @@ const IDLE_COMMENT = '// Nothing has been called yet.';
       gap: 26px;
       padding-top: 26px;
       border-top: 1px solid var(--ds-border-subtle);
-      font-size: 20px;
+      font-size: var(--font-size-reading);
       line-height: 1.65;
       color: var(--ds-text-primary);
     }
@@ -320,7 +320,7 @@ const IDLE_COMMENT = '// Nothing has been called yet.';
 
     code:where(:not(.code-panel code)) {
       font-family: var(--font-mono-plex);
-      font-size: .85em;
+      font-size: var(--font-size-label);
       background: var(--ds-surface-card);
       border: 1px solid var(--ds-border-subtle);
       border-radius: 3px;
@@ -330,7 +330,7 @@ const IDLE_COMMENT = '// Nothing has been called yet.';
 
     .tool-label {
       margin: 0;
-      font-size: 18px;
+      font-size: var(--font-size-body);
       color: var(--ds-text-muted);
     }
 
@@ -359,13 +359,13 @@ const IDLE_COMMENT = '// Nothing has been called yet.';
     .standard-cell:last-child { padding-right: 0; }
 
     .standard-cell dt {
-      font-size: 18px;
+      font-size: var(--font-size-body);
       color: var(--ds-text-muted);
     }
 
     .standard-cell dd {
       margin: 0;
-      font-size: 19px;
+      font-size: var(--font-size-body);
       line-height: 1.5;
       color: var(--ds-text-primary);
       text-wrap: pretty;
@@ -424,14 +424,14 @@ const IDLE_COMMENT = '// Nothing has been called yet.';
       margin: 0;
       font-family: var(--font-mono-plex);
       font-weight: 400;
-      font-size: 25px;
+      font-size: var(--font-size-subheading);
       color: var(--ds-text-primary);
       overflow-wrap: anywhere;
     }
 
     .tool-kind,
     .tool-index {
-      font-size: 18px;
+      font-size: var(--font-size-body);
       color: var(--ds-text-muted);
     }
 
@@ -443,7 +443,7 @@ const IDLE_COMMENT = '// Nothing has been called yet.';
     .tool-desc {
       margin: 0;
       max-width: 62ch;
-      font-size: 19px;
+      font-size: var(--font-size-body);
       line-height: 1.6;
       color: var(--ds-text-primary);
       text-wrap: pretty;
@@ -475,7 +475,7 @@ const IDLE_COMMENT = '// Nothing has been called yet.';
     .tool-returns-line {
       margin: 0;
       max-width: 62ch;
-      font-size: 19px;
+      font-size: var(--font-size-body);
       line-height: 1.6;
       color: var(--ds-text-primary);
       text-wrap: pretty;
@@ -499,11 +499,11 @@ const IDLE_COMMENT = '// Nothing has been called yet.';
     .demo-lede,
     .demo-hint {
       margin: 0;
-      font-size: 17px;
+      font-size: var(--font-size-body);
       color: var(--ds-text-muted);
     }
 
-    .demo-lede { font-size: 18px; }
+    .demo-lede { font-size: var(--font-size-body); }
 
     .demo-field {
       display: flex;
@@ -512,7 +512,7 @@ const IDLE_COMMENT = '// Nothing has been called yet.';
     }
 
     .demo-label {
-      font-size: 18px;
+      font-size: var(--font-size-body);
       color: var(--ds-text-primary);
     }
 
@@ -532,7 +532,7 @@ const IDLE_COMMENT = '// Nothing has been called yet.';
 
     .demo-note {
       margin: 0;
-      font-size: 17px;
+      font-size: var(--font-size-body);
       color: var(--ds-text-muted);
     }
 
@@ -551,7 +551,7 @@ const IDLE_COMMENT = '// Nothing has been called yet.';
 
     .demo-status {
       margin-left: auto;
-      font-size: 18px;
+      font-size: var(--font-size-body);
       color: var(--ds-text-muted);
       text-align: right;
     }
@@ -575,7 +575,7 @@ const IDLE_COMMENT = '// Nothing has been called yet.';
     .webmcp-modern :global(.output-pre) {
       margin: 0;
       font-family: var(--font-mono-plex);
-      font-size: 15.5px;
+      font-size: var(--font-size-label);
       line-height: 1.6;
       color: var(--ds-text-primary);
       white-space: pre-wrap;
@@ -644,13 +644,13 @@ const IDLE_COMMENT = '// Nothing has been called yet.';
 
     .page-tool-name {
       font-family: var(--font-mono-plex);
-      font-size: 19px;
+      font-size: var(--font-size-body);
       color: var(--agents);
     }
 
     .page-tool-page {
       font-family: var(--font-mono-plex);
-      font-size: 15px;
+      font-size: var(--font-size-label);
       color: var(--ds-text-muted);
       text-decoration: underline;
       text-underline-offset: 3px;
@@ -668,7 +668,7 @@ const IDLE_COMMENT = '// Nothing has been called yet.';
 
     .page-tool dd {
       margin: 0;
-      font-size: 19px;
+      font-size: var(--font-size-body);
       line-height: 1.5;
       color: var(--ds-text-primary);
       text-wrap: pretty;
@@ -696,12 +696,12 @@ const IDLE_COMMENT = '// Nothing has been called yet.';
 
     .resource-path {
       font-family: var(--font-mono-plex);
-      font-size: 19px;
+      font-size: var(--font-size-body);
       color: var(--agents);
     }
 
     .resource-desc {
-      font-size: 19px;
+      font-size: var(--font-size-body);
       line-height: 1.5;
       color: var(--ds-text-primary);
       text-wrap: pretty;
@@ -750,10 +750,6 @@ const IDLE_COMMENT = '// Nothing has been called yet.';
       .band-columns,
       .band-page-tools,
       .band-resources { padding-top: 56px; }
-
-      .band-prose { font-size: 19px; }
-
-      .tool-name { font-size: 22px; }
 
       .tool-index {
         margin-left: 0;

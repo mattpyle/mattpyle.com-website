@@ -139,7 +139,7 @@ const panelItems = mobileOrder.slice(LINKS_ALWAYS_IN_ROW).map(markCollapsible);
 
     .wordmark {
       font-family: var(--font-mono-plex);
-      font-size: 21px;
+      font-size: var(--font-size-body);
       letter-spacing: -.01em;
       color: var(--ds-text-primary);
       flex: none;
@@ -147,7 +147,7 @@ const panelItems = mobileOrder.slice(LINKS_ALWAYS_IN_ROW).map(markCollapsible);
 
     nav {
       font-family: var(--font-mono-plex);
-      font-size: 17px;
+      font-size: var(--font-size-label);
     }
 
     .nav-flourish { display: none; }
@@ -199,7 +199,6 @@ const panelItems = mobileOrder.slice(LINKS_ALWAYS_IN_ROW).map(markCollapsible);
         display: inline-flex;
         align-items: center;
         min-height: 48px;
-        font-size: 15px;
         font-weight: 500;
       }
 
@@ -207,9 +206,10 @@ const panelItems = mobileOrder.slice(LINKS_ALWAYS_IN_ROW).map(markCollapsible);
 
       .nav-narrow {
         display: flex;
+        flex-wrap: wrap;
         align-items: stretch;
-        gap: 16px;
-        font-size: 13px;
+        justify-content: flex-end;
+        gap: 0 16px;
       }
 
       .nav-row-link {
@@ -266,21 +266,20 @@ const panelItems = mobileOrder.slice(LINKS_ALWAYS_IN_ROW).map(markCollapsible);
       .nav-panel-link.is-collapsible { display: none; }
     }
 
+    @media (max-width: 519.98px) {
+      .nav-row-link.is-collapsible { display: none; }
+      .nav-panel-link.is-collapsible { display: flex; }
+    }
+
     @media (max-width: 374px) {
       .header-inner {
         --header-gutter: 14px;
         gap: 14px;
       }
 
-      .wordmark { font-size: 14px; }
-
       .nav-narrow {
-        gap: 14px;
-        font-size: 12px;
+        gap: 0 14px;
       }
-
-      .nav-row-link.is-collapsible { display: none; }
-      .nav-panel-link.is-collapsible { display: flex; }
 
       .nav-panel {
         min-width: 160px;

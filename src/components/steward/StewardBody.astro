@@ -327,13 +327,13 @@ const GUARANTEES = [
     .tier-name {
       font-family: var(--font-display);
       font-weight: 700;
-      font-size: 23px;
+      font-size: var(--font-size-subheading);
       letter-spacing: -.02em;
       color: var(--ds-text-primary);
     }
 
     .tier-copy {
-      font-size: 19px;
+      font-size: var(--font-size-body);
       line-height: 1.6;
       color: var(--ds-text-primary);
     }
@@ -349,14 +349,14 @@ const GUARANTEES = [
 
     .category-purpose {
       margin: 0;
-      font-size: 19px;
+      font-size: var(--font-size-body);
       line-height: 1.55;
       color: var(--ds-text-muted);
     }
 
     .category-count {
       margin: 8px 0 0;
-      font-size: 18px;
+      font-size: var(--font-size-body);
       color: var(--ds-text-muted);
     }
 
@@ -375,14 +375,14 @@ const GUARANTEES = [
     }
 
     .guarantee dt {
-      font-size: 19px;
+      font-size: var(--font-size-body);
       line-height: 1.4;
       color: var(--ds-text-primary);
     }
 
     .guarantee dd {
       margin: 0;
-      font-size: 19px;
+      font-size: var(--font-size-body);
       line-height: 1.55;
       color: var(--ds-text-primary);
     }
@@ -403,13 +403,13 @@ const GUARANTEES = [
     }
 
     .snippet-label {
-      font-size: 18px;
+      font-size: var(--font-size-body);
       color: var(--ds-text-muted);
     }
 
     .limits-note {
       margin: 4px 0 0;
-      font-size: 18px;
+      font-size: var(--font-size-body);
       line-height: 1.6;
       color: var(--ds-text-muted);
     }
@@ -424,9 +424,6 @@ const GUARANTEES = [
     }
 
     @media (max-width: 720px) {
-      .tier-copy,
-      .guarantee dt,
-      .guarantee dd { font-size: 18px; }
 
       .guarantee {
         grid-template-columns: minmax(0, 1fr);

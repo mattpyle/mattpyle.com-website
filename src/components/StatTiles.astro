@@ -7,7 +7,6 @@ interface TilesProps {
 
 interface FigureProps {
   part: 'figure';
-  long?: boolean;
 }
 
 interface LabelProps {
@@ -22,7 +21,7 @@ const Label = props.part === 'label' ? (props.as ?? 'span') : 'span';
 ---
 
 {props.part === 'figure' ? (
-  <span class:list={['stat-figure', { 'stat-figure--long': props.long }]}><slot /></span>
+  <span class="stat-figure"><slot /></span>
 ) : props.part === 'label' ? (
   <Label class="stat-label"><slot /></Label>
 ) : (
@@ -64,23 +63,21 @@ const Label = props.part === 'label' ? (props.as ?? 'span') : 'span';
     .stat-figure {
       font-family: var(--font-display);
       font-weight: 700;
-      font-size: 84px;
+      font-size: var(--font-size-figure);
       line-height: .9;
       letter-spacing: -.04em;
       font-variant-numeric: tabular-nums;
       color: var(--ds-text-primary);
     }
 
-    .stat-figure--long { font-size: 64px; }
-
     .stat-label {
-      font-size: 20px;
+      font-size: var(--font-size-body);
       color: var(--ds-text-primary);
     }
 
     .stat-sub {
       font-family: var(--font-mono-plex);
-      font-size: 15px;
+      font-size: var(--font-size-label);
       color: var(--ds-text-muted);
     }
 
@@ -98,12 +95,7 @@ const Label = props.part === 'label' ? (props.as ?? 'span') : 'span';
     }
 
     .stat-tiles--compact .stat-figure {
-      font-size: 60px;
       line-height: .94;
-    }
-
-    .stat-tiles--compact .stat-label {
-      font-size: 17px;
     }
 
     @media (max-width: 900px) and (min-width: 721px) {
@@ -165,14 +157,6 @@ const Label = props.part === 'label' ? (props.as ?? 'span') : 'span';
         padding-top: 12px;
         border-top: 1px solid var(--ds-border-subtle);
       }
-
-      .stat-tiles--compact .stat-figure { font-size: 38px; }
-      .stat-tiles--compact .stat-label { font-size: 15px; }
-
-      .stat-figure,
-      .stat-figure--long { font-size: 64px; }
-
-      .stat-label { font-size: 19px; }
     }
   }
 </style>

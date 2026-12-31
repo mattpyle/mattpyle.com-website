@@ -13,7 +13,6 @@ const measure = measures?.[0];
 const sides = measure?.sides ?? ['before', 'after'];
 const worded = measure ? isWordedMeasure(measure) : false;
 const shown = (value: string) => (measure?.quoted ? `“${value}”` : value);
-const long = measure ? Math.max(measure.before.length, measure.after.length) > 6 : false;
 
 const NEWLINE = String.fromCharCode(10);
 
@@ -43,7 +42,7 @@ const lines = (specimen: Specimen): { text: string; added: boolean }[] =>
                 {worded ? (
                   <span class="v-words">{shown(value)}</span>
                 ) : (
-                  <StatTiles part="figure" long={long}>{shown(value)}</StatTiles>
+                  <StatTiles part="figure">{shown(value)}</StatTiles>
                 )}
                 <span class="side" aria-hidden="true">{sides[i].toLowerCase()}</span>
               </span>
@@ -72,7 +71,7 @@ const lines = (specimen: Specimen): { text: string; added: boolean }[] =>
       margin: 0 0 24px;
       font-family: var(--font-display);
       font-weight: 700;
-      font-size: 30px;
+      font-size: var(--font-size-heading);
       line-height: 1.2;
       letter-spacing: -.025em;
       color: var(--ds-text-primary);
@@ -96,12 +95,12 @@ const lines = (specimen: Specimen): { text: string; added: boolean }[] =>
 
     .cell { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 
-    .side { font-family: var(--font-mono-plex); font-size: 15px; color: var(--ds-text-muted); }
+    .side { font-family: var(--font-mono-plex); font-size: var(--font-size-label); color: var(--ds-text-muted); }
 
     .v-words {
       font-family: var(--font-display);
       font-weight: 500;
-      font-size: 30px;
+      font-size: var(--font-size-heading);
       line-height: 1.16;
       letter-spacing: -.025em;
       color: var(--ds-text-primary);
@@ -118,7 +117,7 @@ const lines = (specimen: Specimen): { text: string; added: boolean }[] =>
     .spec figcaption {
       margin-top: 10px;
       font-family: var(--font-mono-plex);
-      font-size: 15px;
+      font-size: var(--font-size-label);
       color: var(--ds-text-muted);
       overflow-wrap: anywhere;
     }
@@ -132,8 +131,7 @@ const lines = (specimen: Specimen): { text: string; added: boolean }[] =>
     }
 
     @media (max-width: 720px) {
-      .fix-h { font-size: 26px; margin-bottom: 18px; }
-      .v-words { font-size: 24px; }
+      .fix-h { margin-bottom: 18px; }
     }
   }
 </style>

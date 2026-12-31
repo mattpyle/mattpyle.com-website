@@ -11,7 +11,7 @@ import TextField from '../TextField.astro';
 import { CHART_SERIES, type buildActivityView } from '../../lib/activity-view.mjs';
 import {
   CHART_BASE_Y,
-  CHART_H,
+  CHART_VIEW_H,
   CHART_W,
   computeChartGeometry,
   formatBucketReadout,
@@ -140,7 +140,7 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
           <svg
             id="act-chart-svg"
             class="act-chart-svg"
-            viewBox={`0 0 ${CHART_W} ${CHART_H}`}
+            viewBox={`0 0 ${CHART_W} ${CHART_VIEW_H}`}
             role="group"
             tabindex="-1"
             aria-label="Requests over time. Use left and right arrow keys to inspect buckets."
@@ -185,13 +185,15 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
                 aria-label={h.label}
               />
             ))}
+            <g id="act-chart-tip" class="act-chart-tip" aria-hidden="true"></g>
+          </svg>
+          <svg id="act-chart-ticks" class="act-chart-ticks" aria-hidden="true">
             {initialChart.ticks.map((t) => (
               <>
-                {t.desk && <text class="act-chart-tick act-tick-desk" x={t.x} y={CHART_BASE_Y + 22} text-anchor="middle">{t.desk}</text>}
-                {t.phone && <text class="act-chart-tick act-tick-phone" x={t.x} y={CHART_BASE_Y + 38} text-anchor="middle">{t.phone}</text>}
+                {t.desk && <text class="act-chart-tick act-tick-desk" x={t.x} y="16" text-anchor={t.anchor}>{t.desk}</text>}
+                {t.phone && <text class="act-chart-tick act-tick-phone" x={t.x} y="16" text-anchor={t.anchor}>{t.phone}</text>}
               </>
             ))}
-            <g id="act-chart-tip" class="act-chart-tip" aria-hidden="true"></g>
           </svg>
           <div class="act-readout-row">
             <span class="act-readout" id="act-bar-readout">{initialBarReadoutText}</span>
@@ -687,6 +689,7 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
     ALL_SERIES,
     CHART_BASE_Y,
     CHART_H,
+    CHART_VIEW_H,
     CHART_W,
     REQUEST_SERIES,
     computeChartGeometry,
@@ -943,21 +946,23 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
         ),
       ];
 
+      const ticks: SVGElement[] = [];
       for (const t of geom.ticks) {
         if (t.desk) {
-          const td = svgEl('text', { class: 'act-chart-tick act-tick-desk', x: t.x, y: CHART_BASE_Y + 22, 'text-anchor': 'middle' });
+          const td = svgEl('text', { class: 'act-chart-tick act-tick-desk', x: t.x, y: 16, 'text-anchor': t.anchor });
           td.textContent = t.desk;
-          children.push(td);
+          ticks.push(td);
         }
         if (t.phone) {
-          const tp = svgEl('text', { class: 'act-chart-tick act-tick-phone', x: t.x, y: CHART_BASE_Y + 38, 'text-anchor': 'middle' });
+          const tp = svgEl('text', { class: 'act-chart-tick act-tick-phone', x: t.x, y: 16, 'text-anchor': t.anchor });
           tp.textContent = t.phone;
-          children.push(tp);
+          ticks.push(tp);
         }
       }
       const tip = svgEl('g', { id: 'act-chart-tip', class: 'act-chart-tip', 'aria-hidden': 'true' });
       children.push(tip);
       svg.replaceChildren(...children);
+      document.getElementById('act-chart-ticks')?.replaceChildren(...ticks);
 
       const readout = document.getElementById('act-bar-readout');
       if (readout) readout.textContent = formatBarReadout(v);
@@ -1430,6 +1435,7 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
           const panel = document.getElementById(meta.panelId);
           if (expandBtn.getBoundingClientRect().top < 110 && panel) {
             panel.scrollIntoView({ block: 'start' });
+            expandBtn.scrollIntoView({ block: 'nearest' });
           }
         }
         announce(
@@ -1537,8 +1543,10 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
         const barRight = Number(hit.dataset.barRight ?? 0);
         const topY = Number(hit.dataset.topY ?? CHART_BASE_Y);
         const midX = (barLeft + barRight) / 2;
-        const tx = midX < CHART_W / 2 ? Math.min(CHART_W - tipW - 4, barRight + 10) : Math.max(4, barLeft - tipW - 10);
-        const ty = Math.max(4, Math.min(CHART_H - tipH - 4, topY - 8));
+        const unit = CHART_W / (chartSvg.getBoundingClientRect().width || CHART_W);
+        const tipSpan = tipW * unit;
+        const tx = midX < CHART_W / 2 ? Math.min(CHART_W - tipSpan - 4, barRight + 10) : Math.max(4, barLeft - tipSpan - 10);
+        const ty = Math.max(4, Math.min(CHART_H - tipH * unit - 4, topY - 8));
 
         const kids: SVGElement[] = [
           svgEl('rect', { class: 'act-tip-bg', x: 0, y: 0, width: tipW, height: tipH, rx: 6 }),
@@ -1575,7 +1583,7 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
           });
         }
 
-        tip.setAttribute('transform', `translate(${tx.toFixed(1)}, ${ty.toFixed(1)})`);
+        tip.setAttribute('transform', `translate(${tx.toFixed(1)}, ${ty.toFixed(1)}) scale(${unit.toFixed(4)})`);
         tip.classList.add('is-open');
         tip.replaceChildren(...kids);
       };
@@ -1604,7 +1612,7 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
         }
         const idx = Number(hit.dataset.bidx);
         const svgRect = chartSvg.getBoundingClientRect();
-        const svgY = svgRect.height > 0 ? ((event.clientY - svgRect.top) / svgRect.height) * CHART_H : -1;
+        const svgY = svgRect.height > 0 ? ((event.clientY - svgRect.top) / svgRect.height) * CHART_VIEW_H : -1;
         let activeKey: string | null = null;
         chartSvg.querySelectorAll<SVGElement>(`.act-bar[data-bar-bidx="${idx}"]`).forEach((el) => {
           const y = Number(el.getAttribute('y') ?? 0);
@@ -1790,7 +1798,7 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
     .act-sec-meta {
       margin-left: auto;
       font-family: var(--font-mono-plex);
-      font-size: 15px;
+      font-size: var(--font-size-label);
       color: var(--ds-text-muted);
     }
 
@@ -1892,7 +1900,7 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
       margin: 0 0 12px;
       font-family: var(--font-display);
       font-weight: 700;
-      font-size: 20px;
+      font-size: var(--font-size-subheading);
       color: var(--ds-text-primary);
     }
 
@@ -1905,6 +1913,8 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
     }
 
     .act-chart-svg {
+      position: relative;
+      z-index: 1;
       display: block;
       width: 100%;
       height: auto;
@@ -1957,7 +1967,7 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
 
     .act-tip-head {
       font-family: var(--font-mono-plex);
-      font-size: 15px;
+      font-size: var(--font-size-label);
       font-weight: 600;
       fill: var(--ds-text-primary);
     }
@@ -1968,14 +1978,14 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
 
     .act-tip-sub {
       font-family: var(--font-mono-plex);
-      font-size: 15px;
+      font-size: var(--font-size-label);
       fill: var(--ds-text-muted);
     }
 
     .act-tip-lbl,
     .act-tip-val {
       font-family: var(--font-mono-plex);
-      font-size: 15px;
+      font-size: var(--font-size-label);
       fill: var(--ds-text-secondary);
     }
 
@@ -1997,14 +2007,18 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
 
     .act-chart-tick {
       font-family: var(--font-mono-plex);
-      font-size: 15px;
+      font-size: var(--font-size-label);
       fill: var(--ds-text-muted);
     }
 
-    .act-tick-phone {
-      display: none;
-      font-size: 32px;
+    .act-chart-ticks {
+      display: block;
+      width: 100%;
+      height: 24px;
+      overflow: visible;
     }
+
+    .act-tick-phone { display: none; }
 
     .act-readout-row {
       margin-top: 12px;
@@ -2019,7 +2033,7 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
     .act-readout,
     .act-meta {
       font-family: var(--font-mono-plex);
-      font-size: 15px;
+      font-size: var(--font-size-label);
       color: var(--ds-text-secondary);
     }
 
@@ -2030,7 +2044,7 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
       display: grid;
       grid-template-columns: repeat(4, minmax(0, 1fr));
       gap: 10px 16px;
-      font-size: 15px;
+      font-size: var(--font-size-label);
     }
 
     .act-series-key dt {
@@ -2051,7 +2065,7 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
 
     .act-series-key code {
       font-family: var(--font-mono-plex);
-      font-size: 15px;
+      font-size: var(--font-size-label);
     }
 
     .act-table-disc {
@@ -2063,12 +2077,12 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
     }
 
     .act-panel .data-table.act-compact-table th {
-      font-size: 15px;
+      font-size: var(--font-size-label);
       padding: 0 0 8px;
     }
 
     .act-panel .data-table.act-compact-table td {
-      font-size: 15px;
+      font-size: var(--font-size-body);
       padding: 9px 0;
     }
 
@@ -2117,7 +2131,7 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
 
     .act-help {
       margin: 0 0 12px;
-      font-size: 15px;
+      font-size: var(--font-size-label);
       color: var(--ds-text-muted);
       line-height: 1.45;
     }
@@ -2125,6 +2139,8 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
     .act-iso-cell {
       white-space: nowrap;
     }
+
+    .act-panel .data-table.act-compact-table .act-iso-cell { font-size: var(--font-size-label); }
 
     .act-iso-date,
     .act-iso-time {
@@ -2141,7 +2157,7 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
       background: transparent;
       color: var(--ds-text-primary);
       font-family: var(--font-mono-plex);
-      font-size: 16px;
+      font-size: var(--font-size-label);
       text-align: left;
       cursor: pointer;
     }
@@ -2169,7 +2185,7 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
     }
 
     .act-delta {
-      font-size: 15px;
+      font-size: var(--font-size-label);
     }
 
     .act-delta--up { color: var(--status-pass); }
@@ -2222,7 +2238,7 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
       flex-wrap: wrap;
       gap: 10px 18px;
       font-family: var(--font-mono-plex);
-      font-size: 15px;
+      font-size: var(--font-size-label);
       color: var(--ds-text-muted);
     }
 
@@ -2248,8 +2264,7 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
 
     .act-flow-svg {
       display: block;
-      width: 100%;
-      min-width: 910px;
+      width: 910px;
       height: auto;
       overflow: visible;
       user-select: none;
@@ -2257,7 +2272,7 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
 
     .act-flow-head {
       font-family: var(--font-mono-plex);
-      font-size: 15px;
+      font-size: var(--font-size-label);
       fill: var(--ds-text-muted);
     }
 
@@ -2320,7 +2335,7 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
 
     .act-flow-label {
       font-family: var(--font-display);
-      font-size: 15px;
+      font-size: var(--font-size-label);
       font-weight: 700;
       fill: var(--ds-text-primary);
       pointer-events: none;
@@ -2328,7 +2343,7 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
 
     .act-flow-vol {
       font-family: var(--font-mono-plex);
-      font-size: 15px;
+      font-size: var(--font-size-label);
       fill: var(--ds-text-muted);
       pointer-events: none;
     }
@@ -2343,7 +2358,7 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
     .act-row-item {
       padding: 10px 0;
       border-bottom: 1px solid var(--ds-border-subtle);
-      font-size: 15px;
+      font-size: var(--font-size-label);
     }
 
     .act-row-item:last-child {
@@ -2360,7 +2375,7 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
 
     .act-row-sub {
       color: var(--ds-text-muted);
-      font-size: 15px;
+      font-size: var(--font-size-label);
     }
 
     .act-unnamed-note {
@@ -2368,7 +2383,7 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
       padding-top: 10px;
       border-top: 1px solid var(--ds-border-subtle);
       font-family: var(--font-mono-plex);
-      font-size: 15px;
+      font-size: var(--font-size-label);
       color: var(--ds-text-muted);
     }
 
@@ -2379,7 +2394,7 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
     }
 
     .act-fail-explain {
-      font-size: 15px;
+      font-size: var(--font-size-label);
       line-height: 1.5;
       color: var(--ds-text-primary);
     }
@@ -2398,7 +2413,7 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
 
     .act-fail-explain code {
       font-family: var(--font-mono-plex);
-      font-size: 15px;
+      font-size: var(--font-size-label);
     }
 
     .act-wrap-path {
@@ -2408,7 +2423,7 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
 
     .act-proto-list {
       font-family: var(--font-mono-plex);
-      font-size: 15px;
+      font-size: var(--font-size-label);
     }
 
     .act-proto-row {
@@ -2441,13 +2456,13 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
     }
 
     .act-tier-num {
-      font-size: 22px;
+      font-size: var(--font-size-subheading);
       font-weight: 700;
       color: var(--ds-text-primary);
     }
 
     .act-tier-lbl {
-      font-size: 15px;
+      font-size: var(--font-size-label);
       color: var(--ds-text-muted);
     }
 
@@ -2460,7 +2475,7 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
     .act-h4 {
       margin: 0 0 8px;
       font-family: var(--font-mono-plex);
-      font-size: 15px;
+      font-size: var(--font-size-label);
       font-weight: 600;
       color: var(--ds-text-muted);
     }
@@ -2469,7 +2484,7 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
       margin-top: 14px;
       padding-top: 12px;
       border-top: 1px solid var(--ds-border-subtle);
-      font-size: 15px;
+      font-size: var(--font-size-label);
       color: var(--ds-text-muted);
       overflow-wrap: anywhere;
     }
@@ -2547,7 +2562,7 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
       justify-content: space-between;
       gap: 8px;
       font-family: var(--font-mono-plex);
-      font-size: 15px;
+      font-size: var(--font-size-label);
     }
 
     .act-bucket-iso {
@@ -2560,7 +2575,7 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
 
     .act-bucket-sub {
       font-family: var(--font-mono-plex);
-      font-size: 15px;
+      font-size: var(--font-size-label);
       color: var(--ds-text-muted);
       overflow-wrap: anywhere;
     }
@@ -2578,7 +2593,7 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
 
     .act-log-head-meta {
       font-family: var(--font-mono-plex);
-      font-size: 15px;
+      font-size: var(--font-size-label);
       color: var(--ds-text-muted);
     }
 
@@ -2605,7 +2620,7 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
     }
 
     .act-data-md {
-      font-size: 18px;
+      font-size: var(--font-size-body);
       align-self: flex-start;
     }
 
@@ -2685,7 +2700,6 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
       .act-surface-table th,
       .act-surface-table td {
         padding-right: 6px;
-        font-size: 15px;
       }
 
       .act-surface-table th + th,
@@ -2695,11 +2709,6 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
       .act-panel .data-table.act-compact-table th + th,
       .act-panel .data-table.act-compact-table td + td {
         padding-left: 10px;
-      }
-
-      .act-panel .data-table.act-clients-table th,
-      .act-panel .data-table.act-clients-table td {
-        font-size: 15px;
       }
 
       .act-panel .data-table.act-clients-table th:nth-child(1) {
@@ -2728,10 +2737,6 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
 
       .act-panel .data-table.act-compact-table th:nth-child(3) {
         width: 21%;
-      }
-
-      .act-surf-btn {
-        font-size: 15px;
       }
     }
 

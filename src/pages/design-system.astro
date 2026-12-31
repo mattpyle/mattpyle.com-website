@@ -57,7 +57,7 @@ const demoItems = [
 const constraints = [
   'No job title in any headline.',
   'No eyebrows, kickers, caveats, or parenthetical asides.',
-  'Minimum type floor is 15px (exceptions explicitly documented below).',
+  'Modern text uses the eight sizes in the type scale, on every page. The smallest is 15px.',
   'No pills, tag chips, or stack labels under titles in Modern mode.',
   'No pulsing dots or live-looking counters.',
   'Dates read DD MMM YYYY.',
@@ -68,7 +68,6 @@ const constraints = [
 ];
 
 const exceptions = [
-  { where: 'SiteHeader.astro (<= 720px and <= 374px)', rule: '15px type floor', reason: 'Mobile priority-plus nav steps down to 13px/12px so two or three links plus "more" fit at 320px without horizontal overflow.' },
   { where: 'SiteHeader.astro (<= 720px)', rule: 'No shadows anywhere', reason: 'Subtle sticky-header and overflow-panel drop shadows replace scroll-linked elevation without JavaScript.' },
   { where: 'ActivityBody.astro & ActivityHero.astro', rule: 'Dates read DD MMM YYYY', reason: 'Network-log timestamps use ISO YYYY-MM-DD HH:00 UTC for machine readability and Canadian date format.' },
 ];
@@ -252,13 +251,14 @@ const exceptions = [
       </div>
 
       <div class="ds-subgroup">
-        <h3>Consolidated type scale</h3>
+        <h3>Type scale</h3>
         <div class="ds-type-list">
           {designTokens.fontSizes.map((s) => (
             <div class="ds-type-row">
               <div class="ds-type-meta">
                 <code>{s.cssVar}</code>
                 <span class="ds-token-val">{s.value}</span>
+                {s.phoneValue !== s.value && <span class="ds-token-val">{`${s.phoneValue} on phones`}</span>}
               </div>
               <div class="ds-type-specimen-wrap">
                 <p class:list={['ds-type-specimen', `ds-specimen--${s.name}`]}>
@@ -770,7 +770,7 @@ const exceptions = [
           <div class="prose">
             <h2>Section heading inside prose</h2>
             <p>
-              Body prose reads at <code>20px</code> on desktop in IBM Plex Sans over a <code>68ch</code> measure, with underlined <a href="#colours">writing-blue links</a> that never rely on colour alone.
+              Body prose reads at <code>19px</code> in IBM Plex Sans over a <code>68ch</code> measure, with underlined <a href="#colours">writing-blue links</a> that never rely on colour alone.
             </p>
             <blockquote>
               A blockquote carries a 3px section accent border on a white card surface, never italicised in Modern mode.
@@ -825,7 +825,7 @@ const exceptions = [
       padding-top: 18px;
       border-top: 1px solid var(--ds-border-subtle);
       font-family: var(--ds-font-mono);
-      font-size: 16px;
+      font-size: var(--font-size-label);
     }
 
     .ds-toc a {
@@ -847,14 +847,14 @@ const exceptions = [
     }
 
     .ds-demo-meta {
-      font-size: 19px;
+      font-size: var(--font-size-body);
       color: var(--ds-text-muted);
     }
 
     .ds-lead {
       margin: 18px 0 0;
       max-width: 68ch;
-      font-size: 17.5px;
+      font-size: var(--font-size-body);
       line-height: 1.6;
       color: var(--ds-text-secondary);
     }
@@ -865,8 +865,10 @@ const exceptions = [
 
     .ds-body code:not(:where(html:not([data-appearance='retro']) .prose code)) {
       font-family: var(--ds-font-mono);
-      font-size: .92em;
+      font-size: var(--font-size-label);
     }
+
+    .ds-subgroup h3 code { font-size: inherit; }
 
     .ds-subgroup { margin-top: 36px; }
 
@@ -874,7 +876,7 @@ const exceptions = [
       margin: 0 0 18px;
       font-family: var(--ds-font-heading);
       font-weight: 700;
-      font-size: 21px;
+      font-size: var(--font-size-subheading);
       letter-spacing: -.015em;
       color: var(--ds-text-primary);
     }
@@ -908,7 +910,7 @@ const exceptions = [
 
     .ds-token-name {
       font-family: var(--ds-font-mono);
-      font-size: 16px;
+      font-size: var(--font-size-label);
       color: var(--ds-text-primary);
     }
 
@@ -916,14 +918,14 @@ const exceptions = [
     .ds-token-hex,
     .ds-token-contrast {
       font-family: var(--ds-font-mono);
-      font-size: 15px;
+      font-size: var(--font-size-label);
       color: var(--ds-text-muted);
       overflow-wrap: anywhere;
     }
 
     .ds-token-desc {
       margin: 6px 0 0;
-      font-size: 15px;
+      font-size: var(--font-size-body);
       line-height: 1.5;
       color: var(--ds-text-secondary);
     }
@@ -957,7 +959,7 @@ const exceptions = [
     .ds-status-mark {
       display: inline-block;
       font-family: var(--ds-font-mono);
-      font-size: 15px;
+      font-size: var(--font-size-label);
       padding: 2px 8px;
       border-radius: var(--ds-radius-code);
       color: var(--ds-text-on-fill);
@@ -983,20 +985,20 @@ const exceptions = [
     .ds-info-card h3 {
       margin: 0 0 14px;
       font-family: var(--ds-font-heading);
-      font-size: 20px;
+      font-size: var(--font-size-subheading);
       color: var(--ds-text-primary);
     }
 
     .ds-family-sample {
       margin: 12px 0 8px;
-      font-size: 22px;
+      font-size: var(--font-size-subheading);
       line-height: 1.3;
       color: var(--ds-text-primary);
     }
 
     .ds-family-sample--display { font-family: var(--ds-font-heading); font-weight: 700; }
     .ds-family-sample--body    { font-family: var(--ds-font-body); }
-    .ds-family-sample--mono    { font-family: var(--ds-font-mono); font-size: 18px; }
+    .ds-family-sample--mono    { font-family: var(--ds-font-mono); font-size: var(--font-size-subheading); }
 
     .ds-type-list {
       display: flex;
@@ -1025,18 +1027,14 @@ const exceptions = [
       overflow-wrap: anywhere;
     }
 
-    .ds-specimen--caption   { font-family: var(--ds-font-mono); font-size: var(--font-size-caption); }
-    .ds-specimen--ui-mobile { font-family: var(--ds-font-mono); font-size: var(--font-size-ui-mobile); }
-    .ds-specimen--ui        { font-family: var(--ds-font-mono); font-size: var(--font-size-ui); }
-    .ds-specimen--body      { font-family: var(--ds-font-body); font-size: var(--font-size-body); line-height: 1.55; }
-    .ds-specimen--body-lg   { font-family: var(--ds-font-body); font-size: var(--font-size-body-lg); line-height: 1.65; }
-    .ds-specimen--heading-3 { font-family: var(--ds-font-heading); font-size: var(--font-size-heading-3); font-weight: 700; line-height: 1.25; }
-    .ds-specimen--heading-2 { font-family: var(--ds-font-heading); font-size: var(--font-size-heading-2); font-weight: 700; line-height: 1.2; letter-spacing: -.02em; }
-    .ds-specimen--prose-h2  { font-family: var(--ds-font-heading); font-size: var(--font-size-prose-h2); font-weight: 700; line-height: 1.2; letter-spacing: -.025em; }
-    .ds-specimen--row-title { font-family: var(--ds-font-heading); font-size: var(--font-size-row-title); font-weight: 500; line-height: 1.16; letter-spacing: -.025em; }
-    .ds-specimen--entry-h1  { font-family: var(--ds-font-heading); font-size: var(--font-size-entry-h1); font-weight: 700; line-height: 1.04; letter-spacing: -.035em; }
-    .ds-specimen--stat      { font-family: var(--ds-font-heading); font-size: var(--font-size-stat); font-weight: 800; line-height: .9; font-variant-numeric: tabular-nums; }
-    .ds-specimen--hero-h1   { font-family: var(--ds-font-heading); font-size: clamp(48px, 8vw, 110px); font-weight: 700; line-height: .95; letter-spacing: -.04em; }
+    .ds-specimen--label      { font-family: var(--ds-font-mono); font-size: var(--font-size-label); }
+    .ds-specimen--body       { font-family: var(--ds-font-body); font-size: var(--font-size-body); line-height: 1.55; }
+    .ds-specimen--reading    { font-family: var(--ds-font-body); font-size: var(--font-size-reading); line-height: 1.65; }
+    .ds-specimen--subheading { font-family: var(--ds-font-heading); font-size: var(--font-size-subheading); font-weight: 700; line-height: 1.25; }
+    .ds-specimen--heading    { font-family: var(--ds-font-heading); font-size: var(--font-size-heading); font-weight: 700; line-height: 1.2; letter-spacing: -.02em; }
+    .ds-specimen--figure     { font-family: var(--ds-font-heading); font-size: var(--font-size-figure); font-weight: 700; line-height: .9; letter-spacing: -.04em; }
+    .ds-specimen--post-title { font-family: var(--ds-font-heading); font-size: var(--font-size-post-title); font-weight: 700; line-height: 1.04; letter-spacing: -.035em; }
+    .ds-specimen--page-title { font-family: var(--ds-font-heading); font-size: var(--font-size-page-title); font-weight: 700; line-height: .92; letter-spacing: -.045em; }
 
     .ds-space-list {
       display: flex;
@@ -1082,7 +1080,7 @@ const exceptions = [
       border-bottom: 1px solid var(--ds-border-subtle);
       padding-bottom: 8px;
       font-family: var(--ds-font-mono);
-      font-size: 15px;
+      font-size: var(--font-size-label);
     }
 
     .ds-dl-row dt,
@@ -1102,7 +1100,7 @@ const exceptions = [
     .ds-fill-demo {
       font-family: var(--ds-font-heading);
       font-weight: 700;
-      font-size: 40px;
+      font-size: var(--font-size-figure);
       line-height: 1.05;
       letter-spacing: -.03em;
       color: var(--ds-text-primary);
@@ -1151,7 +1149,7 @@ const exceptions = [
 
     .ds-field-label {
       font-family: var(--ds-font-mono);
-      font-size: 16px;
+      font-size: var(--font-size-label);
       color: var(--ds-text-primary);
     }
 
@@ -1195,13 +1193,13 @@ const exceptions = [
     .ds-body-rail-label {
       margin: 0;
       font-family: var(--ds-font-mono);
-      font-size: 13px;
+      font-size: var(--font-size-label);
       color: var(--ds-text-primary);
     }
 
     .ds-body-rail-note {
       margin: 8px 0 0;
-      font-size: 14px;
+      font-size: var(--font-size-label);
       line-height: 1.45;
       color: var(--ds-text-muted);
     }
@@ -1219,7 +1217,7 @@ const exceptions = [
       padding: 12px 14px;
       border: 1px solid var(--ds-border-subtle);
       border-radius: var(--ds-radius-code);
-      font-size: 16px;
+      font-size: var(--font-size-label);
       color: var(--ds-text-primary);
     }
 
@@ -1232,7 +1230,7 @@ const exceptions = [
       flex-direction: column;
       gap: 10px;
       max-width: 68ch;
-      font-size: 17.5px;
+      font-size: var(--font-size-body);
       line-height: 1.55;
       color: var(--ds-text-primary);
     }
@@ -1242,7 +1240,7 @@ const exceptions = [
       flex-wrap: wrap;
       gap: 12px 20px;
       font-family: var(--ds-font-mono);
-      font-size: 15px;
+      font-size: var(--font-size-label);
       color: var(--ds-text-muted);
     }
 
@@ -1286,8 +1284,6 @@ const exceptions = [
       }
       .ds-component-stage { padding: 16px; }
       .ds-component-stage--flush { padding: 0 16px 16px; }
-      .ds-specimen--stat { font-size: 64px; }
-      .ds-fill-demo { font-size: 32px; }
     }
   }
 </style>

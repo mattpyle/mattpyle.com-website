@@ -88,12 +88,12 @@ test('published writing without a date is rejected', () => {
 test('sitemap resolver covers static, index, published, draft, and unknown routes', () => {
   const writing = new Map([
     ['older', { draft: false, lastmod: '2026-07-13' }],
-    ['newer', { draft: false, lastmod: '2026-07-16' }],
-    ['draft', { draft: true, lastmod: '2026-07-20' }],
+    ['newer', { draft: false, lastmod: '2099-01-02' }],
+    ['draft', { draft: true, lastmod: '2099-01-03' }],
   ]);
 
   assert.equal(policy.resolveSitemapLastmod('/', writing), policy.STATIC_ROUTE_LASTMOD['/']);
-  assert.equal(policy.resolveSitemapLastmod('/writing/', writing), '2026-07-16');
+  assert.equal(policy.resolveSitemapLastmod('/writing/', writing), '2099-01-02');
   assert.equal(policy.resolveSitemapLastmod('/writing/older/', writing), '2026-07-15');
   assert.equal(policy.resolveSitemapLastmod('/writing/draft/', writing), undefined);
   assert.equal(policy.resolveSitemapLastmod('/new-page/', writing), undefined);

@@ -161,7 +161,7 @@ function cardHref(project: Project): { href: string; external: boolean } | null 
       column-gap: 18px;
       row-gap: 4px;
       font-family: var(--font-mono-plex);
-      font-size: 16px;
+      font-size: var(--font-size-label);
     }
 
     .card-status { color: var(--projects); }
@@ -170,12 +170,12 @@ function cardHref(project: Project): { href: string; external: boolean } | null 
     .card-name {
       font-family: var(--font-display);
       font-weight: 700;
-      font-size: 25px;
+      font-size: var(--font-size-subheading);
       letter-spacing: -.02em;
     }
 
     .card-blurb {
-      font-size: 16.5px;
+      font-size: var(--font-size-body);
       line-height: 1.55;
       color: var(--ds-text-secondary);
       text-wrap: pretty;
@@ -190,10 +190,6 @@ function cardHref(project: Project): { href: string; external: boolean } | null 
       .card-image { aspect-ratio: 16 / 10; }
 
       .card-body { padding: 20px 20px 22px; }
-
-      .card-name { font-size: 24px; }
-
-      .card-blurb { font-size: 17px; }
     }
   }
 </style>

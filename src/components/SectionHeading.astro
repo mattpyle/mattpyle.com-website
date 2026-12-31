@@ -62,7 +62,7 @@ const { id, title, section, link, class: className } = Astro.props;
       margin: 0;
       font-family: var(--font-display);
       font-weight: 700;
-      font-size: 28px;
+      font-size: var(--font-size-heading);
       letter-spacing: -.02em;
       color: var(--section-heading-color);
       overflow-wrap: anywhere;
@@ -71,7 +71,7 @@ const { id, title, section, link, class: className } = Astro.props;
     .section-heading-link {
       margin-left: auto;
       font-family: var(--font-mono-plex);
-      font-size: 17px;
+      font-size: var(--font-size-label);
       white-space: nowrap;
       color: var(--section-heading-color);
     }
@@ -83,14 +83,12 @@ const { id, title, section, link, class: className } = Astro.props;
     }
 
     @media (max-width: 720px) {
-      .section-heading h2 { font-size: 26px; }
 
       .section-heading-link {
         display: inline-flex;
         align-items: center;
         min-height: 44px;
         padding: 10px 0;
-        font-size: 16px;
       }
     }
   }

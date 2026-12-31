@@ -195,6 +195,26 @@ for (const appearance of APPEARANCES) {
     await expectNoOverflowPastLayoutWidth(page, 'the header with /instrumentation as its current link');
   });
 
+  for (const width of [320, 375, 390, 519, 520]) {
+    test(`/scorecard (${appearance}): at ${width}px the header links stay on one row`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 720 });
+      await open(page, '/scorecard', appearance);
+      const tops = await page.locator('.nav-narrow > :visible').evaluateAll(links => links.map(link => Math.round(link.getBoundingClientRect().top)));
+      expect(tops.length).toBeGreaterThan(1);
+      expect(new Set(tops).size, 'the header wraps to a second row').toBe(1);
+    });
+  }
+
+  for (const width of [320, 390, 1280]) {
+    test(`/activity (${appearance}): at ${width}px the chart dates draw at their CSS size`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 720 });
+      await open(page, '/activity', appearance);
+      const scales = await page.locator('.act-chart-tick:visible').evaluateAll(ticks => ticks.map(tick => (tick as SVGTextElement).getScreenCTM()!.a));
+      expect(scales.length).toBeGreaterThan(1);
+      for (const scale of scales) expect(scale).toBeCloseTo(1, 2);
+    });
+  }
+
   test(`/audit (${appearance}): at 320px the page title in its h1 does not scroll the page`, async ({ page }) => {
     await open(page, '/audit', appearance);
     await shortenAllText(page);

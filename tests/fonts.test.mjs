@@ -10,6 +10,7 @@ const root = fileURLToPath(new URL('..', import.meta.url));
 const fontsDir = join(root, 'public', 'fonts');
 const fontFiles = readdirSync(fontsDir).filter((name) => name.endsWith('.woff2'));
 const globalCss = readFileSync(join(root, 'src', 'styles', 'global.css'), 'utf8');
+const retroCss = readFileSync(join(root, 'src', 'styles', 'retro.css'), 'utf8');
 
 const SYSTEM_FONTS = {
   Arial: {
@@ -33,8 +34,8 @@ const OPTICAL_SIZES = {
   'Source Serif 4': {
     opticalSize: 17.5,
     stack: 'var(--font-serif)',
-    rules: ['.prose', '[data-module="article"] .hero'],
-    source: 'the font-size of the rules in src/styles/global.css that draw every Source Serif 4 glyph a browser showed in retro on 2026-12-10; .prose h2 and .prose h3 also name the stack, and retro.css gives them another family',
+    rules: ["html[data-appearance='retro'] .prose", "html[data-appearance='retro'] .entry-page .hero"],
+    source: 'the font-size of the rules in src/styles/retro.css that draw every Source Serif 4 glyph a browser showed in retro on 2026-12-10',
   },
 };
 
@@ -184,11 +185,11 @@ test('each fallback face matches the metrics of its web font file', () => {
 });
 
 test('each optical size matches the font-size of the rules that draw its font', () => {
-  const rules = [...globalCss.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map((match) => ({ selector: match[1].trim(), body: match[2] }));
+  const rules = [...retroCss.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map((match) => ({ selector: match[1].trim(), body: match[2] }));
   for (const [family, { opticalSize, stack, rules: selectors }] of Object.entries(OPTICAL_SIZES)) {
     for (const selector of selectors) {
       const rule = rules.find((candidate) => candidate.selector === selector);
-      assert.ok(rule, `global.css has no rule ${selector}; update the rules for ${family} in OPTICAL_SIZES`);
+      assert.ok(rule, `retro.css has no rule ${selector}; update the rules for ${family} in OPTICAL_SIZES`);
       const fontFamily = /font-family:\s*([^;]+);/.exec(rule.body)?.[1].trim();
       assert.equal(fontFamily, stack, `${selector} sets font-family: ${fontFamily}, not ${stack}`);
       const fontSize = /font-size:\s*([^;]+);/.exec(rule.body)?.[1].trim();

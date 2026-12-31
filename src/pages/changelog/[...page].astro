@@ -83,7 +83,7 @@ const markdownUrl = markdownSiblingFor(breadcrumbUrl) ?? undefined;
 
     .pager-link {
       font-family: var(--font-mono-plex);
-      font-size: 17px;
+      font-size: var(--font-size-label);
       color: var(--changelog);
     }
 
@@ -93,7 +93,7 @@ const markdownUrl = markdownSiblingFor(breadcrumbUrl) ?? undefined;
 
     .pager-count {
       font-family: var(--font-mono-plex);
-      font-size: 17px;
+      font-size: var(--font-size-label);
       color: var(--ds-text-muted);
     }
 
@@ -105,10 +105,7 @@ const markdownUrl = markdownSiblingFor(breadcrumbUrl) ?? undefined;
         align-items: center;
         min-height: 44px;
         padding: 10px 0;
-        font-size: 16px;
       }
-
-      .pager-count { font-size: 16px; }
     }
   }
 </style>
