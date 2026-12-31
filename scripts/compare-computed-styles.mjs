@@ -1,7 +1,11 @@
 #!/usr/bin/env node
 
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { chromium } from '@playwright/test';
-import { RETRO_ROUTES, RETRO_ROUTE_STATUS } from './lib/retro-routes.mjs';
+import { checkoutRegistry, startServer } from './lib/preview-servers.mjs';
+import { RETRO_ROUTE_STATUS, selectRoutes } from './lib/retro-routes.mjs';
 import {
   buildGroupedSummary,
   buildSummaryLines,
@@ -23,41 +27,34 @@ function hasFlag(name) {
 }
 
 const BASELINE = 'baseline';
-let beforeOrigin = flag('before').replace(/\/$/, '');
-const afterOrigin = flag('after').replace(/\/$/, '');
+const beforeFlag = flag('before').replace(/\/$/, '');
+const afterFlag = flag('after').replace(/\/$/, '');
+const afterGiven = args.some((arg) => arg === '--after' || arg.startsWith('--after='));
 
-if (!beforeOrigin || !afterOrigin) {
+if (!beforeFlag || (afterGiven && !afterFlag)) {
   console.error(
-    'compare-computed-styles: both --before <url|baseline> and --after <url> are required.\n' +
-      'Example: npm run compare:styles -- --before baseline --after http://127.0.0.1:4322',
+    'Usage: npm run compare:styles -- --before <url|baseline> [--after <url>] [--routes <name,name>]\n' +
+      "Without --after, it serves this checkout's last build and stops that server at the end.\n" +
+      'Example: npm run compare:styles -- --before baseline --routes activity,steward',
   );
   process.exit(2);
 }
 
-if (beforeOrigin === BASELINE) {
-  const { ensureBaseline, serveBaseline } = await import('./baseline.mjs');
-  try {
-    const { dir, folder, lease } = await ensureBaseline();
-    const served = await serveBaseline({ dir, folder, lease, detached: false });
-    process.once('SIGINT', () => process.exit(130));
-    process.once('SIGTERM', () => process.exit(143));
-    beforeOrigin = served.origin;
-  } catch (error) {
-    console.error(`compare-computed-styles: ERROR — ${error instanceof Error ? error.message : String(error)}`);
-    process.exit(2);
-  }
-}
-
-const onlyRoutes = flag('routes')
-  .split(',')
-  .map((path) => path.trim())
-  .filter(Boolean);
-const unknownRoutes = onlyRoutes.filter((path) => !RETRO_ROUTES.includes(path));
-if (unknownRoutes.length > 0) {
-  console.error(`compare-computed-styles: unknown route(s): ${unknownRoutes.join(', ')}`);
+const root = fileURLToPath(new URL('..', import.meta.url));
+const ownBuild = join(root, 'dist', 'client');
+if (!afterFlag && !existsSync(ownBuild)) {
+  console.error(`compare-computed-styles: no build at ${ownBuild}. Run \`npm run build\` first, or pass --after <url>.`);
   process.exit(2);
 }
-const routes = onlyRoutes.length > 0 ? onlyRoutes : RETRO_ROUTES;
+
+const { routes, unknown: unknownRoutes } = selectRoutes(flag('routes'));
+if (unknownRoutes.length > 0) {
+  console.error(
+    `compare-computed-styles: unknown route(s): ${unknownRoutes.join(', ')}\n` +
+      'Name routes from scripts/lib/retro-routes.mjs without the leading slash, as in --routes activity,steward. Git Bash on Windows rewrites /activity.',
+  );
+  process.exit(2);
+}
 
 const widths = flag('widths', '390,1280')
   .split(',')
@@ -451,6 +448,38 @@ async function snapshotForcedPseudoStates(context, page, origin, mode, restingSn
   }
 
   return { skipped };
+}
+
+async function serveBefore() {
+  const { ensureBaseline, serveBaseline } = await import('./baseline.mjs');
+  const { dir, folder, lease } = await ensureBaseline();
+  const { origin } = await serveBaseline({ dir, folder, lease, detached: false });
+  return origin;
+}
+
+async function serveOwnBuild() {
+  const registry = checkoutRegistry(root);
+  const { child, origin } = await startServer({
+    root: ownBuild,
+    cwd: root,
+    fixtures: true,
+    registries: registry ? [registry] : [],
+  });
+  process.once('exit', () => child.kill());
+  return origin;
+}
+
+process.once('SIGINT', () => process.exit(130));
+process.once('SIGTERM', () => process.exit(143));
+
+let beforeOrigin;
+let afterOrigin;
+try {
+  beforeOrigin = beforeFlag === BASELINE ? await serveBefore() : beforeFlag;
+  afterOrigin = afterFlag || (await serveOwnBuild());
+} catch (error) {
+  console.error(`compare-computed-styles: ERROR — ${error instanceof Error ? error.message : String(error)}`);
+  process.exit(2);
 }
 
 const startedAt = Date.now();
