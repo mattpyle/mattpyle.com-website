@@ -56,7 +56,10 @@ export function latestDate(...dates) {
 /** @param {string} pathname */
 export function resolveStaticLastmod(pathname) {
   const routeDate = STATIC_ROUTE_LASTMOD[pathname];
-  return routeDate ? latestDate(SITEWIDE_LASTMOD, routeDate) : undefined;
+  if (!routeDate) return undefined;
+  if (pathname === '/scorecard/') return latestDate(SITEWIDE_LASTMOD, routeDate, SCORECARD_VERIFIED.iso);
+  if (pathname === '/webmcp/') return latestDate(SITEWIDE_LASTMOD, routeDate, WEBMCP_VERIFIED.iso);
+  return latestDate(SITEWIDE_LASTMOD, routeDate);
 }
 
 /**
@@ -105,14 +108,6 @@ export function resolveSitemapLastmod(pathname, writingMetadata, changelogMetada
     const slug = decodeURIComponent(pathname.slice('/fix-log/'.length).replace(/\/$/, ''));
     const entry = fixMetadata?.get(slug);
     return entry ? latestDate(SITEWIDE_LASTMOD, entry.lastmod) : undefined;
-  }
-
-  if (pathname === '/scorecard/') {
-    return latestDate(resolveStaticLastmod(pathname), SCORECARD_VERIFIED.iso);
-  }
-
-  if (pathname === '/webmcp/') {
-    return latestDate(resolveStaticLastmod(pathname), WEBMCP_VERIFIED.iso);
   }
 
   return resolveStaticLastmod(pathname);
