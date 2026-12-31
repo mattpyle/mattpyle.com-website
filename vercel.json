@@ -1,6 +1,12 @@
 {
   "installCommand": "bash scripts/vercel-install.sh",
   "ignoreCommand": "bash scripts/vercel-ignore.sh",
+  "git": {
+    "deploymentEnabled": {
+      "dependabot/**": false,
+      "steward/scorecard-*": false
+    }
+  },
   "rewrites": [
     { "source": "/.well-known/mcp/server-card.json", "destination": "/mcp/server-card" }
   ],
