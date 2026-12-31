@@ -2,6 +2,7 @@ import {
   A2A_METHOD_VALUES,
   A2A_SKILL_VALUES,
   A2A_TIER_VALUES,
+  CLOSED_DAYS_KEY,
   KEY_VERSION,
   KEY_VERSIONS,
   LEGACY_KEY_VERSION,
@@ -464,6 +465,36 @@ export function rollupEligibleDays(days, now) {
   });
 }
 
+export const DAY_CLOSE_MARGIN_HOURS = 1;
+
+/**
+ * @param {string} day
+ * @param {Date} now
+ */
+export function isClosedDay(day, now) {
+  const lastHour = bucketHour(day, '23');
+  return lastHour !== null && lastHour + DAY_CLOSE_MARGIN_HOURS < epochHour(now);
+}
+
+const DAY_PARTS = Object.freeze(/** @type {const} */ (['hits', 'signers', 'mcp', 'a2a', 'unverified']));
+
+/** @typedef {Record<(typeof DAY_PARTS)[number], Record<string, string>>} DayRecord */
+
+/**
+ * @param {string | undefined} stored
+ * @returns {DayRecord | null}
+ */
+export function parseClosedDay(stored) {
+  try {
+    const parsed = JSON.parse(stored ?? 'null');
+    const isFieldMap = (/** @type {unknown} */ part) => part !== null && typeof part === 'object' && !Array.isArray(part);
+    if (!isFieldMap(parsed) || !DAY_PARTS.every((part) => isFieldMap(parsed[part]))) return null;
+    return /** @type {DayRecord} */ (Object.fromEntries(DAY_PARTS.map((part) => [part, toFieldMap(parsed[part])])));
+  } catch {
+    return null;
+  }
+}
+
 /**
  * @param {Record<string, string | number>} fields
  * @param {string} [version]
@@ -588,12 +619,16 @@ export async function readAgentTraffic({ env = process.env, fetchImpl = fetch, n
 
     const sets = await pipeline(
       store,
-      KEY_VERSIONS.flatMap((version) => [
-        ['SMEMBERS', daysKeyFor(version)],
-        ['SMEMBERS', monthsKeyFor(version)],
-      ]),
+      [
+        ...KEY_VERSIONS.flatMap((version) => [
+          ['SMEMBERS', daysKeyFor(version)],
+          ['SMEMBERS', monthsKeyFor(version)],
+        ]),
+        ['HGETALL', CLOSED_DAYS_KEY],
+      ],
       fetchImpl
     );
+    const storedClosedDays = toFieldMap(sets[KEY_VERSIONS.length * 2]);
 
     /** @type {Array<{ day: string, version: string }>} */
     const orderedDays = [];
@@ -621,60 +656,68 @@ export async function readAgentTraffic({ env = process.env, fetchImpl = fetch, n
     );
     const anyEligible = orderedDays.some(({ day }) => eligible.has(day));
     const subCutoff = windowStart(epochHour(now), WINDOW_HOURS.month) - ROLLUP_MARGIN_HOURS;
-    const recentV2Days = orderedDays
-      .filter(({ version, day }) => {
-        if (version !== KEY_VERSION) return false;
-        const lastHour = bucketHour(day, '23');
-        return lastHour !== null && lastHour >= subCutoff;
-      })
-      .map(({ day }) => day);
-    const commands = [
-      ...orderedDays.map(({ day, version }) => ['HGETALL', dayKeyFor(day, version)]),
-      ...orderedMonths.map(({ month, version }) => ['HGETALL', monthKeyFor(month, version)]),
-      ...recentV2Days.map((day) => ['HGETALL', signersKeyFor(day)]),
-      ...recentV2Days.map((day) => ['HGETALL', mcpKeyFor(day)]),
-      ...recentV2Days.map((day) => ['HGETALL', a2aKeyFor(day)]),
-      ...recentV2Days.map((day) => ['HGETALL', unverifiedKeyFor(day)]),
+    const currentDays = orderedDays.filter(({ version }) => version === KEY_VERSION).map(({ day }) => day);
+    const recentDays = currentDays.filter((day) => {
+      const lastHour = bucketHour(day, '23');
+      return lastHour !== null && lastHour >= subCutoff;
+    });
+
+    /** @type {Map<string, DayRecord>} */
+    const closedDays = new Map();
+    for (const day of currentDays) {
+      const record = isClosedDay(day, now) && !eligible.has(day) ? parseClosedDay(storedClosedDays[day]) : null;
+      if (record) closedDays.set(day, record);
+    }
+    const isSaved = (/** @type {string} */ day, version = KEY_VERSION) => version === KEY_VERSION && closedDays.has(day);
+    const recentUnsaved = recentDays.filter((day) => !isSaved(day));
+
+    const keys = [
+      ...orderedDays.filter(({ day, version }) => !isSaved(day, version)).map(({ day, version }) => dayKeyFor(day, version)),
+      ...orderedMonths.map(({ month, version }) => monthKeyFor(month, version)),
+      ...[signersKeyFor, mcpKeyFor, a2aKeyFor, unverifiedKeyFor].flatMap((keyFor) => recentUnsaved.map((day) => keyFor(day))),
     ];
+    const commands = keys.map((key) => ['HGETALL', key]);
     if (anyEligible) commands.push(rollupLockCommand(now.toISOString()));
 
-    const results = await pipeline(store, commands, fetchImpl);
+    const results = commands.length > 0 ? await pipeline(store, commands, fetchImpl) : [];
+    const fieldsByKey = new Map(keys.map((key, index) => [key, toFieldMap(results[index])]));
+    const fieldsOf = (/** @type {string} */ key) => fieldsByKey.get(key) ?? {};
+    const recordOf = (/** @type {string} */ day) =>
+      closedDays.get(day) ?? {
+        hits: fieldsOf(dayKeyFor(day)),
+        signers: fieldsOf(signersKeyFor(day)),
+        mcp: fieldsOf(mcpKeyFor(day)),
+        a2a: fieldsOf(a2aKeyFor(day)),
+        unverified: fieldsOf(unverifiedKeyFor(day)),
+      };
 
-    const dayHashes = orderedDays.map(({ day, version }, index) => ({
+    const dayHashes = orderedDays.map(({ day, version }) => ({
       day,
       version,
-      fields: toFieldMap(results[index]),
+      fields: version === KEY_VERSION ? recordOf(day).hits : fieldsOf(dayKeyFor(day, version)),
     }));
-    const monthHashes = orderedMonths.map(({ month, version }, index) => ({
-      month,
-      version,
-      fields: toFieldMap(results[orderedDays.length + index]),
-    }));
-    const signerHashes = recentV2Days.map((day, index) => ({
-      day,
-      fields: toFieldMap(results[orderedDays.length + orderedMonths.length + index]),
-    }));
-
-    const mcpHashes = recentV2Days.map((day, index) => ({
-      day,
-      fields: toFieldMap(results[orderedDays.length + orderedMonths.length + recentV2Days.length + index]),
-    }));
-
-    const a2aHashes = recentV2Days.map((day, index) => ({
-      day,
-      fields: toFieldMap(results[orderedDays.length + orderedMonths.length + recentV2Days.length * 2 + index]),
-    }));
-
-    const unverifiedHashes = recentV2Days.map((day, index) => ({
-      day,
-      fields: toFieldMap(results[orderedDays.length + orderedMonths.length + recentV2Days.length * 3 + index]),
-    }));
+    const monthHashes = orderedMonths.map(({ month, version }) => ({ month, version, fields: fieldsOf(monthKeyFor(month, version)) }));
+    const recentHashes = (/** @type {(typeof DAY_PARTS)[number]} */ part) =>
+      recentDays.map((day) => ({ day, fields: recordOf(day)[part] }));
 
     if (anyEligible && results[commands.length - 1] !== null) {
       await rollUp(store, dayHashes.filter(({ day }) => eligible.has(day)), fetchImpl);
     }
 
-    return { ok: true, dayHashes, monthHashes, signerHashes, mcpHashes, a2aHashes, unverifiedHashes };
+    const toSave = currentDays.filter((day) => isClosedDay(day, now) && !eligible.has(day) && !closedDays.has(day));
+    const kept = new Set(currentDays.filter((day) => !eligible.has(day)));
+    const toDrop = Object.keys(storedClosedDays).filter((day) => !kept.has(day));
+    await saveClosedDays(store, toSave.map((day) => [day, recordOf(day)]), toDrop, fetchImpl);
+
+    return {
+      ok: true,
+      dayHashes,
+      monthHashes,
+      signerHashes: recentHashes('signers'),
+      mcpHashes: recentHashes('mcp'),
+      a2aHashes: recentHashes('a2a'),
+      unverifiedHashes: recentHashes('unverified'),
+    };
   } catch (error) {
     return { ok: false, reason: error instanceof Error ? error.name || error.message : 'error' };
   }
@@ -688,6 +731,23 @@ export async function readAgentTraffic({ env = process.env, fetchImpl = fetch, n
 async function rollUp(store, dayHashes, fetchImpl) {
   try {
     const commands = rollupCommands(dayHashes);
+    if (commands.length > 0) await pipeline(store, commands, fetchImpl);
+  } catch {
+    return;
+  }
+}
+
+/**
+ * @param {{ url: string, token: string }} store
+ * @param {Array<[string, DayRecord]>} toSave
+ * @param {string[]} toDrop
+ * @param {typeof fetch} fetchImpl
+ */
+async function saveClosedDays(store, toSave, toDrop, fetchImpl) {
+  const commands = [];
+  if (toSave.length > 0) commands.push(['HSET', CLOSED_DAYS_KEY, ...toSave.flatMap(([day, record]) => [day, JSON.stringify(record)])]);
+  if (toDrop.length > 0) commands.push(['HDEL', CLOSED_DAYS_KEY, ...toDrop]);
+  try {
     if (commands.length > 0) await pipeline(store, commands, fetchImpl);
   } catch {
     return;

@@ -218,11 +218,6 @@ export function daysKeyFor(version = KEY_VERSION) {
   return `hits:${version}:days`;
 }
 
-/** @param {string} [version] */
-export function totalKeyFor(version = KEY_VERSION) {
-  return `hits:${version}:total`;
-}
-
 /**
  * @param {string} day
  * @param {string} [version]
@@ -233,7 +228,6 @@ export function dayKeyFor(day, version = KEY_VERSION) {
 }
 
 export const DAYS_KEY = daysKeyFor();
-export const TOTAL_KEY = totalKeyFor();
 
 /** @param {string} [version] */
 export function monthsKeyFor(version = KEY_VERSION) {
@@ -250,6 +244,8 @@ export const MONTHS_KEY = monthsKeyFor();
 export function monthKeyFor(month, version = KEY_VERSION) {
   return `hits:${version}:month:${month}`;
 }
+
+export const CLOSED_DAYS_KEY = `hits:${KEY_VERSION}:closed`;
 
 export const ROLLUP_LOCK_KEY = `hits:${LEGACY_KEY_VERSION}:rollup`;
 
@@ -643,7 +639,7 @@ export function parseMonthField(field, version = KEY_VERSION) {
 
 /**
  * @param {{ event: string, path: string, ua?: string | null, family?: string, verification?: string, signerHost?: string | null, seenSignerHosts?: Iterable<string>, seenNames?: SeenNames | null, now?: Date }} hit
- * @returns {{ day: string, hour: string, event: string, family: string, path: string, verification: string, field: string, signerHost: string | null, signerField: string | null, dayKey: string, daysKey: string, totalKey: string, signersKey: string, commands: string[][] }}
+ * @returns {{ day: string, hour: string, event: string, family: string, path: string, verification: string, field: string, signerHost: string | null, signerField: string | null, dayKey: string, daysKey: string, signersKey: string, commands: string[][] }}
  */
 export function hitKeys({ event, path, ua, family, verification, signerHost = null, seenSignerHosts = [], seenNames = { today: [], earlier: [] }, now = new Date() }) {
   if (!EVENTS.includes(event)) throw new Error(`unknown event class: ${event}`);
@@ -662,13 +658,11 @@ export function hitKeys({ event, path, ua, family, verification, signerHost = nu
 
   const dayKey = dayKeyFor(day);
   const daysKey = DAYS_KEY;
-  const totalKey = TOTAL_KEY;
   const signersKey = signersKeyFor(day);
 
   const commands = [
     ['HINCRBY', dayKey, field, '1'],
     ['SADD', daysKey, day],
-    ['INCR', totalKey],
   ];
   if (signerField) commands.push(['HINCRBY', signersKey, signerField, '1']);
   if (countedFamily === newName) commands.push(['SADD', clientNamesKeyFor(day), countedFamily]);
@@ -685,7 +679,6 @@ export function hitKeys({ event, path, ua, family, verification, signerHost = nu
     signerField,
     dayKey,
     daysKey,
-    totalKey,
     signersKey,
     commands,
   };
@@ -837,12 +830,13 @@ async function readSignerHosts(store, day, fetchImpl) {
  */
 async function readClientNames(store, at, fetchImpl) {
   try {
-    const response = await pipeline(store, lastSevenDays(at).map((day) => ['SMEMBERS', clientNamesKeyFor(day)]), fetchImpl);
+    const [todayKey, ...earlierKeys] = lastSevenDays(at).map((day) => clientNamesKeyFor(day));
+    const response = await pipeline(store, [['SMEMBERS', todayKey], ['SUNION', ...earlierKeys]], fetchImpl);
     if (!response.ok) return null;
     const payload = await response.json();
     if (!Array.isArray(payload) || !payload.every((entry) => Array.isArray(entry?.result))) return null;
-    const [today, ...earlier] = payload.map(({ result }) => result.map(String));
-    return { today, earlier: earlier.flat() };
+    const [today, earlier] = payload.map(({ result }) => result.map(String));
+    return { today, earlier };
   } catch {
     return null;
   }
