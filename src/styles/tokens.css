@@ -64,6 +64,14 @@
     --ds-chart-4: var(--chart-4);
     --ds-chart-neutral: var(--ink-muted);
     --ds-chart-fail: var(--status-fail);
+    --json-key: oklch(0.446 0.151 256.3);
+    --json-string: var(--agents);
+    --json-number: oklch(0.474 0.1128 155.3);
+    --json-keyword: oklch(0.423 0.172 297);
+    --json-punctuation: var(--ink-muted);
+    --json-bracket-0: oklch(0.424 0.1046 45.6);
+    --json-bracket-1: oklch(0.432 0.139 337);
+    --json-bracket-2: oklch(0.4772 0.287 264.37);
   }
 
   html[data-appearance='retro'] {
@@ -88,6 +96,14 @@
     --ds-chart-4: var(--retro-chart-4);
     --ds-chart-neutral: var(--retro-ink-muted);
     --ds-chart-fail: var(--retro-maroon);
+    --json-key: #9cdcfe;
+    --json-string: #ce9178;
+    --json-number: #b5cea8;
+    --json-keyword: #569cd6;
+    --json-punctuation: var(--retro-lcd-dim);
+    --json-bracket-0: #ffd700;
+    --json-bracket-1: #da70d6;
+    --json-bracket-2: #179fff;
     --retro-parchment: #e8dcc0;
     --retro-parchment-light: #efe6d0;
     --retro-parchment-dark: #e0d2b0;

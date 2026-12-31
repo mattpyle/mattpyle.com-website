@@ -144,6 +144,56 @@
         "$value": "{color.status.fail}",
         "$description": "Chart failure series (Failed Signature-Agent headers)."
       }
+    },
+    "json": {
+      "key": {
+        "$type": "color",
+        "$value": "oklch(0.446 0.151 256.3)",
+        "$description": "JSON key.",
+        "$extensions": { "com.mattpyle": { "cssVar": "--json-key" } }
+      },
+      "string": {
+        "$type": "color",
+        "$value": "{color.section.agents}",
+        "$description": "JSON string.",
+        "$extensions": { "com.mattpyle": { "cssVar": "--json-string" } }
+      },
+      "number": {
+        "$type": "color",
+        "$value": "oklch(0.474 0.1128 155.3)",
+        "$description": "JSON number.",
+        "$extensions": { "com.mattpyle": { "cssVar": "--json-number" } }
+      },
+      "keyword": {
+        "$type": "color",
+        "$value": "oklch(0.423 0.172 297)",
+        "$description": "JSON true, false or null.",
+        "$extensions": { "com.mattpyle": { "cssVar": "--json-keyword" } }
+      },
+      "punctuation": {
+        "$type": "color",
+        "$value": "{color.neutral.ink-muted}",
+        "$description": "JSON comma or colon.",
+        "$extensions": { "com.mattpyle": { "cssVar": "--json-punctuation" } }
+      },
+      "bracket-0": {
+        "$type": "color",
+        "$value": "oklch(0.424 0.1046 45.6)",
+        "$description": "JSON bracket, outermost level.",
+        "$extensions": { "com.mattpyle": { "cssVar": "--json-bracket-0" } }
+      },
+      "bracket-1": {
+        "$type": "color",
+        "$value": "oklch(0.432 0.139 337)",
+        "$description": "JSON bracket, second level.",
+        "$extensions": { "com.mattpyle": { "cssVar": "--json-bracket-1" } }
+      },
+      "bracket-2": {
+        "$type": "color",
+        "$value": "oklch(0.4772 0.287 264.37)",
+        "$description": "JSON bracket, third level.",
+        "$extensions": { "com.mattpyle": { "cssVar": "--json-bracket-2" } }
+      }
     }
   }
 }
