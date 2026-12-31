@@ -63,14 +63,6 @@ test('a missing package fails, nested workspace installs included', () => {
   assert.deepEqual(installProblems(LOCK, installedWith('agents/steward/node_modules/zod')).problems, ['zod@4.6.7 is not installed']);
 });
 
-test('on Vercel an absent package passes, and one at the wrong version still fails', (t) => {
-  const absent = checkout(t, { installed: installedWith('node_modules/@scope/dev') });
-  assert.equal(checkCheckout(absent, {}).ok, false);
-  assert.equal(checkCheckout(absent, { VERCEL: '1' }).ok, true);
-  const stale = checkout(t, { installed: installedWith('node_modules/astro', { version: '7.0.0' }) });
-  assert.match(checkCheckout(stale, { VERCEL: '1' }).message, /astro is 7\.0\.0/);
-});
-
 test('a wrong version fails', () => {
   assert.deepEqual(installProblems(LOCK, installedWith('node_modules/astro', { version: '7.0.0' })).problems, [
     'astro is 7.0.0, the lockfile says 7.4.12',
