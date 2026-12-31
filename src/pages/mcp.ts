@@ -22,6 +22,7 @@ import { chargedDeepStart, overCapDeepStart } from '../lib/mcp-deep-start.mjs';
 import { MCP_ENDPOINT_PATH, isSelfAuditUa, recordHit, recordMcpRequest } from '../lib/agent-hits.mjs';
 import { identifyRequest } from '../lib/web-bot-auth.mjs';
 import { createMcpHandler } from '@modelcontextprotocol/server';
+import { configuredMcpObserver } from '../lib/mcp-admission.mjs';
 import { observeWithoutFailingResponse } from '../lib/observe-without-failing.mjs';
 
 export const prerender = false;
@@ -65,7 +66,8 @@ function countRequest(request: Request, body: unknown): void {
   observeWithoutFailingResponse(() => recordMcpRequest({ body, selfAudit: isSelfAuditUa(ua) }));
 }
 
-export const POST: APIRoute = ({ request }) => handlePost(request);
+const observer = configuredMcpObserver(process.env);
+export const POST: APIRoute = ({ request }) => handlePost(request, observer);
 
 type McpObserver = ReturnType<typeof import('../lib/mcp-observations.mjs').createMcpObserver>;
 

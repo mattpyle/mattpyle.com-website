@@ -24,7 +24,7 @@ const rpc = (method, params) => ({ jsonrpc: '2.0', id: 'private-request-id', met
 const call = (name, args) => rpc('tools/call', { name, arguments: args });
 const url = 'https://example.com/private-path';
 
-async function send(body, observer, headers = {}) {
+async function send(body, observer, headers = {}, post = POST) {
   const request = new Request('https://site.test/mcp', {
     method: 'POST',
     headers: {
@@ -36,7 +36,7 @@ async function send(body, observer, headers = {}) {
     },
     body: typeof body === 'string' ? body : JSON.stringify(body),
   });
-  const response = observer ? await handlePost(request, observer) : await POST(/** @type {any} */ ({ request }));
+  const response = observer ? await handlePost(request, observer) : await post(/** @type {any} */ ({ request }));
   return { text: await response.text(), status: response.status, headers: Object.fromEntries(response.headers) };
 }
 
@@ -141,4 +141,55 @@ test('throwing, rejected and stalled observers cannot break POST or queue unlimi
   const stalled = createMcpObserver({ key, sink: () => { writes++; return new Promise(() => {}); } });
   for (let i = 0; i < 40; i++) await send([], stalled);
   assert.equal(writes, 32);
+});
+
+test('production POST sends only validated metadata to the protected receiver and tolerates delivery failure', async t => {
+  const config = {
+    VERCEL: '1', VERCEL_ENV: 'production', EBSY_MCP_ENABLED: 'true',
+    EBSY_MCP_URL: 'https://ebsy-receiver.vercel.app/mcp',
+    EBSY_MCP_KEY: 'ab'.repeat(32), EBSY_MCP_TOKEN: 'cd'.repeat(32),
+  };
+  const { configuredMcpObserver } = await import('../src/lib/mcp-admission.mjs');
+  for (const invalid of [
+    { VERCEL_ENV: 'preview' }, { VERCEL: '' }, { EBSY_MCP_ENABLED: '1' },
+    { EBSY_MCP_URL: 'https://elsewhere.test/mcp' }, { EBSY_MCP_KEY: 'short' },
+    { EBSY_MCP_TOKEN: config.EBSY_MCP_KEY }, { EBSY_A2A_TOKEN: config.EBSY_MCP_TOKEN },
+  ]) assert.equal(configuredMcpObserver({ ...config, ...invalid }), undefined);
+
+  const saved = process.env;
+  let route;
+  try {
+    process.env = { ...saved, ...config };
+    route = await import('../src/pages/mcp.ts?delivery');
+  } finally {
+    process.env = saved;
+  }
+  const calls = [];
+  edges.route(config.EBSY_MCP_URL, (_, init) => {
+    calls.push(init);
+    throw new Error('offline');
+  });
+  const context = globalThis[Symbol.for('@vercel/request-context')];
+  const get = context.get;
+  let identity;
+  t.mock.method(context, 'get', () => ({ ...get(), headers: { 'x-vercel-oidc-token': identity } }));
+  const body = rpc('tools/list');
+  const baseline = await send(body);
+  for (const exp of [0, Math.floor(Date.now() / 1000) + 300]) {
+    identity = 'e30.' + Buffer.from(JSON.stringify({ exp })).toString('base64url') + '.sig';
+    assert.deepEqual(await send(body, undefined, {}, route.POST), baseline);
+    await edges.settle();
+    assert.equal(calls.length, exp ? 1 : 0);
+  }
+  const [init] = calls;
+  assert.equal(init.redirect, 'error');
+  assert.equal(init.headers.Authorization, 'Bearer ' + config.EBSY_MCP_TOKEN);
+  assert.equal(init.headers['x-vercel-trusted-oidc-idp-token'], identity);
+  const row = JSON.parse(init.body);
+  assert.equal(row.source, 'mcp');
+  assert.equal(row.method, 'tools/list');
+  assert.equal(row.hasResult, true);
+  for (const value of [body.id, identity, config.EBSY_MCP_KEY, config.EBSY_MCP_TOKEN, '203.0.113.9']) {
+    assert.equal(init.body.includes(value), false);
+  }
 });

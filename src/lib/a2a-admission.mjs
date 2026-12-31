@@ -1,17 +1,6 @@
-import { getContext } from '@vercel/oidc';
 import { createA2aObserver } from './a2a-observations.mjs';
 import { observeWithoutFailingResponse } from './observe-without-failing.mjs';
-
-function requestIdentity() {
-  const identity = getContext().headers?.['x-vercel-oidc-token'];
-  if (typeof identity !== 'string' || !/^[\w-]+\.[\w-]+\.[\w-]+$/.test(identity)) return;
-  try {
-    const payload = JSON.parse(Buffer.from(identity.split('.')[1], 'base64url').toString('utf8'));
-    if (Number.isSafeInteger(payload.exp) && payload.exp * 1000 > Date.now()) return identity;
-  } catch {
-    return;
-  }
-}
+import { deliverObservation } from './observation-delivery.mjs';
 
 /** @param {Record<string, string | undefined>} env */
 export function configuredA2aObserver(env) {
@@ -23,19 +12,7 @@ export function configuredA2aObserver(env) {
   return createA2aObserver({
     key: Buffer.from(key, 'hex'),
     sink(row) {
-      const identity = requestIdentity();
-      if (!identity) return;
-      const pending = fetch(url, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-          'x-vercel-trusted-oidc-idp-token': identity,
-        },
-        body: JSON.stringify(row),
-        signal: AbortSignal.timeout(1500),
-        redirect: 'error',
-      }).then(response => response.body?.cancel());
+      const pending = deliverObservation(url, token, row);
       observeWithoutFailingResponse(() => pending);
       return pending;
     },
