@@ -209,7 +209,10 @@
       "page": { "$type": "color", "$value": "{retro.color.parchment}" },
       "card": { "$type": "color", "$value": "{retro.color.frame-bg}" },
       "footer": { "$type": "color", "$value": "{retro.color.forest}" },
-      "inverse": { "$type": "color", "$value": "{retro.color.forest}" }
+      "inverse": { "$type": "color", "$value": "{retro.color.forest}" },
+      "inverse-hover": { "$type": "color", "$value": "{retro.color.forest-hover}" },
+      "hover": { "$type": "color", "$value": "{retro.color.sidebar-bg}" },
+      "track": { "$type": "color", "$value": "{retro.color.frame-border}" }
     },
     "text": {
       "primary": { "$type": "color", "$value": "{retro.color.ink}" },
@@ -219,8 +222,8 @@
     },
     "border": {
       "subtle": { "$type": "color", "$value": "{retro.color.frame-border}" },
-      "faint": { "$type": "color", "$value": "{retro.color.frame-border}" },
-      "control": { "$type": "color", "$value": "{retro.color.frame-border}" }
+      "control": { "$type": "color", "$value": "{retro.color.frame-border}" },
+      "strong": { "$type": "color", "$value": "{retro.color.ink}" }
     },
     "focus": {
       "ring": { "$type": "color", "$value": "{retro.color.link}" }
@@ -239,6 +242,7 @@
       "2": { "$type": "color", "$value": "{retro.color.chart-2}" },
       "3": { "$type": "color", "$value": "{retro.color.chart-3}" },
       "4": { "$type": "color", "$value": "{retro.color.chart-4}" },
+      "neutral": { "$type": "color", "$value": "{retro.color.ink-muted}" },
       "fail": { "$type": "color", "$value": "{retro.color.maroon}" }
     }
   }

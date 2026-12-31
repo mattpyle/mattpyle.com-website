@@ -147,11 +147,6 @@ export async function compileTokens() {
     const val = cssValueFor(token, modernByPath);
     rootCandidates.push({ varName, val, top: token.path[0] });
 
-    const legacyAlias = token.$extensions?.['com.mattpyle']?.legacyAlias;
-    if (legacyAlias) {
-      rootCandidates.push({ varName: legacyAlias, val, top: token.path[0] });
-    }
-
     if ((token.$type ?? token.type) === 'color') {
       const slug = swatchSlug(varName);
       swatchRules.push(`.ds-swatch--${slug} { background: var(${varName}); }`);

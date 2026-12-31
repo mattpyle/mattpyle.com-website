@@ -43,7 +43,7 @@ const {
       line-height: 1.4;
       padding: 12px 22px;
       min-height: 44px;
-      color: var(--paper);
+      color: var(--ds-text-on-fill);
       background: var(--agents);
       border: 1px solid var(--agents);
       overflow-wrap: anywhere;
@@ -60,12 +60,12 @@ const {
     .btn--primary[data-running] {
       background: var(--agents-pressed);
       border-color: var(--agents-pressed);
-      color: var(--paper);
+      color: var(--ds-text-on-fill);
     }
 
     .btn--primary:disabled:not([data-running]) {
-      background: var(--surface);
-      border-color: var(--control-border);
+      background: var(--ds-surface-card);
+      border-color: var(--ds-border-control);
       border-style: dashed;
       color: var(--ds-text-muted);
     }
@@ -77,8 +77,8 @@ const {
 
     @media (hover: hover) {
       .btn--primary.btn--ink:hover:not(:disabled) {
-        background: var(--ds-text-secondary);
-        border-color: var(--ds-text-secondary);
+        background: var(--ds-surface-inverse-hover);
+        border-color: var(--ds-surface-inverse-hover);
       }
     }
 
@@ -95,8 +95,8 @@ const {
       padding: 10px 16px;
       min-height: 44px;
       color: var(--ds-text-primary);
-      background: var(--surface);
-      border: 1px solid var(--control-border);
+      background: var(--ds-surface-card);
+      border: 1px solid var(--ds-border-control);
     }
 
     @media (hover: hover) {
@@ -116,8 +116,8 @@ const {
       font-size: 18px;
       padding: 10px 18px;
       color: var(--ds-text-primary);
-      background: var(--surface);
-      border: 1px solid var(--control-border);
+      background: var(--ds-surface-card);
+      border: 1px solid var(--ds-border-control);
     }
 
     .btn--choice.is-active,

@@ -2554,16 +2554,9 @@
 
   html[data-appearance='retro'] .audit-hero,
   html[data-appearance='retro'] .audit-body {
-    --rule: var(--retro-frame-border);
-    --rule-2: var(--retro-frame-border);
-    --track: var(--retro-frame-border);
-    --surface: var(--retro-frame-bg);
-    --paper: var(--retro-frame-bg);
-    --bg: var(--retro-parchment);
     --agents: var(--retro-maroon);
     --agents-hover: var(--retro-link);
     --agents-pressed: var(--retro-ink);
-    --control-border: var(--retro-frame-border);
     --status-pass: var(--retro-status-pass);
     --status-fail: var(--retro-maroon);
     --font-display: var(--retro-font-display);

@@ -32,14 +32,14 @@ const { options, activeValue, label, dataAttr = 'seg-value', class: className } 
   @layer components {
     .seg-control {
       display: inline-flex;
-      border: 1px solid var(--control-border);
+      border: 1px solid var(--ds-border-control);
       border-radius: var(--radius);
-      background: var(--surface);
+      background: var(--ds-surface-card);
     }
 
     .seg-control-btn {
       border: 0;
-      border-right: 1px solid var(--rule);
+      border-right: 1px solid var(--ds-border-subtle);
       background: transparent;
       color: var(--ds-text-primary);
       padding: 7px 14px;
@@ -65,7 +65,7 @@ const { options, activeValue, label, dataAttr = 'seg-value', class: className } 
 
     .seg-control-btn[aria-pressed='true'] {
       background: var(--agents);
-      color: var(--paper);
+      color: var(--ds-text-on-fill);
     }
 
     @media (max-width: 720px) {

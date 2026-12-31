@@ -39,14 +39,14 @@ const { scrollLabel, scrollLabelledby, fitsWidth, class: className, ...attrs } =
       font-size: 17px;
       color: var(--ds-text-muted);
       padding: 0 0 10px;
-      border-bottom: 1px solid var(--rule-2);
+      border-bottom: 1px solid var(--ds-border-subtle);
     }
 
     .data-table :global(td) {
       font-size: 18px;
       color: var(--ds-text-muted);
       padding: 12px 0;
-      border-bottom: 1px solid var(--track);
+      border-bottom: 1px solid var(--ds-border-subtle);
     }
 
     .data-table :global(th + th),
@@ -65,7 +65,7 @@ const { scrollLabel, scrollLabelledby, fitsWidth, class: className, ...attrs } =
 
     @media (hover: hover) {
       .data-table :global(tbody tr:not(.detail-row, .act-detail-row):hover) {
-        background: var(--footer-bg);
+        background: var(--ds-surface-hover);
       }
 
       .data-table :global(tbody tr[data-expandable]:hover) {

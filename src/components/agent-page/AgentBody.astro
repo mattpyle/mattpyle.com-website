@@ -20,7 +20,7 @@ const { module } = Astro.props;
     }
 
     .agent-body .band-body {
-      border-top: 1px solid var(--rule-2);
+      border-top: 1px solid var(--ds-border-subtle);
       padding-top: 26px;
     }
 
@@ -101,8 +101,8 @@ const { module } = Astro.props;
     .agent-body code:where(:not(.check-detail code, .code-panel code)) {
       font-family: var(--font-mono-plex);
       font-size: .85em;
-      background: var(--surface);
-      border: 1px solid var(--rule);
+      background: var(--ds-surface-card);
+      border: 1px solid var(--ds-border-subtle);
       border-radius: 3px;
       padding: 1px 5px;
       color: var(--ds-text-primary);
@@ -119,7 +119,7 @@ const { module } = Astro.props;
     html:not([data-appearance='retro']) .agent-body .facts a {
       text-underline-offset: 3px;
       text-decoration-thickness: 1px;
-      text-decoration-color: var(--rule);
+      text-decoration-color: var(--ds-border-subtle);
       transition: color 240ms ease, text-decoration-color 240ms ease;
     }
 
@@ -142,7 +142,7 @@ const { module } = Astro.props;
       font-size: 18px;
       color: var(--ds-text-muted);
       padding: 16px 24px 16px 0;
-      border-top: 1px solid var(--track);
+      border-top: 1px solid var(--ds-border-subtle);
     }
 
     .agent-body .facts td {
@@ -150,7 +150,7 @@ const { module } = Astro.props;
       line-height: 1.55;
       color: var(--ds-text-primary);
       padding: 16px 0;
-      border-top: 1px solid var(--track);
+      border-top: 1px solid var(--ds-border-subtle);
     }
 
     .agent-body .facts code { overflow-wrap: anywhere; }
@@ -160,8 +160,8 @@ const { module } = Astro.props;
       flex-direction: column;
       gap: 14px;
       padding: 26px 28px 28px;
-      background: var(--surface);
-      border: 1px solid var(--rule);
+      background: var(--ds-surface-card);
+      border: 1px solid var(--ds-border-subtle);
       border-radius: var(--radius);
     }
 
@@ -178,7 +178,7 @@ const { module } = Astro.props;
       display: flex;
       flex-direction: column;
       gap: 10px;
-      border-left: 1px solid var(--rule);
+      border-left: 1px solid var(--ds-border-subtle);
       padding-left: 26px;
     }
 
@@ -218,7 +218,7 @@ const { module } = Astro.props;
 
       .agent-body .contact-aside {
         border-left: 0;
-        border-top: 1px solid var(--rule);
+        border-top: 1px solid var(--ds-border-subtle);
         padding-left: 0;
         padding-top: 20px;
       }

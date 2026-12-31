@@ -292,15 +292,15 @@ const { address, failure, report, byGroup } = Astro.props;
     }
 
     .band-body {
-      border-top: 1px solid var(--rule-2);
+      border-top: 1px solid var(--ds-border-subtle);
       padding-top: 26px;
     }
 
     .callout {
       max-width: 640px;
       padding: 22px 26px;
-      background: var(--surface);
-      border: 1px solid var(--rule);
+      background: var(--ds-surface-card);
+      border: 1px solid var(--ds-border-subtle);
       border-left: 3px solid var(--agents);
       border-radius: 0 var(--radius) var(--radius) 0;
     }
@@ -356,7 +356,7 @@ const { address, failure, report, byGroup } = Astro.props;
       text-decoration: underline;
       text-underline-offset: 3px;
       text-decoration-thickness: 1px;
-      text-decoration-color: var(--rule);
+      text-decoration-color: var(--ds-border-subtle);
       transition: color 240ms ease, text-decoration-color 240ms ease;
     }
 
@@ -410,21 +410,21 @@ const { address, failure, report, byGroup } = Astro.props;
       font-size: 15px;
       line-height: 1.35;
       border-radius: var(--radius);
-      background: var(--surface);
+      background: var(--ds-surface-card);
       color: var(--ds-text-muted);
-      border: 1px solid var(--rule);
+      border: 1px solid var(--ds-border-subtle);
     }
 
     .mark--pass {
       background: var(--status-pass);
       border-color: var(--status-pass);
-      color: var(--paper);
+      color: var(--ds-text-on-fill);
     }
 
     .mark--fail {
       background: var(--status-fail);
       border-color: var(--status-fail);
-      color: var(--paper);
+      color: var(--ds-text-on-fill);
     }
 
     .run-line {
@@ -457,20 +457,20 @@ const { address, failure, report, byGroup } = Astro.props;
       font-size: 28px;
       letter-spacing: -.02em;
       color: var(--agents);
-      border-bottom: 1px solid var(--rule-2);
+      border-bottom: 1px solid var(--ds-border-subtle);
     }
 
     .counts {
       display: grid;
       grid-template-columns: repeat(3, minmax(0, 1fr));
       margin-top: 28px;
-      border-top: 1px solid var(--rule);
-      border-bottom: 1px solid var(--rule);
+      border-top: 1px solid var(--ds-border-subtle);
+      border-bottom: 1px solid var(--ds-border-subtle);
     }
 
     .count-col {
       padding: 22px 28px;
-      border-left: 1px solid var(--rule);
+      border-left: 1px solid var(--ds-border-subtle);
     }
 
     .count-col:first-child {
@@ -520,7 +520,7 @@ const { address, failure, report, byGroup } = Astro.props;
       gap: 44px;
       align-items: start;
       padding: 22px 0;
-      border-bottom: 1px solid var(--rule);
+      border-bottom: 1px solid var(--ds-border-subtle);
     }
 
     .fix:first-child { padding-top: 0; }
@@ -569,7 +569,7 @@ const { address, failure, report, byGroup } = Astro.props;
       font-size: 18px;
       line-height: 1.6;
       color: var(--ds-text-primary);
-      border-top: 1px solid var(--rule-2);
+      border-top: 1px solid var(--ds-border-subtle);
     }
 
     .notes li:first-child { border-top: 0; padding-top: 0; }
@@ -580,7 +580,7 @@ const { address, failure, report, byGroup } = Astro.props;
       font-size: 16px;
       line-height: 1.6;
       color: var(--ds-text-primary);
-      border-top: 1px solid var(--rule-2);
+      border-top: 1px solid var(--ds-border-subtle);
       overflow-wrap: anywhere;
     }
 
@@ -618,7 +618,7 @@ const { address, failure, report, byGroup } = Astro.props;
       .count-col {
         padding: 18px 0;
         border-left: 0;
-        border-top: 1px solid var(--rule-2);
+        border-top: 1px solid var(--ds-border-subtle);
       }
 
       .count-col:first-child {

@@ -1762,8 +1762,8 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
     .act-controls {
       margin-top: 24px;
       padding: 14px 0;
-      border-top: 1px solid var(--rule-2);
-      border-bottom: 1px solid var(--rule-2);
+      border-top: 1px solid var(--ds-border-subtle);
+      border-bottom: 1px solid var(--ds-border-subtle);
       display: flex;
       align-items: center;
       justify-content: space-between;
@@ -1819,18 +1819,18 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
     }
 
     .btn--choice.act-chip-btn[aria-pressed='true'] {
-      background: var(--surface);
+      background: var(--ds-surface-card);
       color: var(--ds-text-primary);
     }
 
     @media (hover: hover) {
       .btn--choice.act-chip-btn:hover:not(:disabled) {
-        background: var(--bg);
+        background: var(--ds-surface-page);
       }
     }
 
     .btn--choice.act-chip-btn[aria-pressed='false'] {
-      background: var(--bg);
+      background: var(--ds-surface-page);
       border-style: dashed;
       border-color: var(--ds-border-control);
       color: var(--ds-text-muted);
@@ -1859,13 +1859,13 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
     .act-swatch--rpc { background: var(--ds-chart-3); }
     .act-swatch--html { background: var(--ds-chart-4); }
     .act-swatch--pass { background: var(--status-pass); }
-    .act-swatch--self-reported { background: var(--ds-text-muted); }
-    .act-swatch--unk { background: var(--track); border: 1px solid var(--rule); }
+    .act-swatch--self-reported { background: var(--ds-chart-neutral); }
+    .act-swatch--unk { background: var(--ds-surface-track); border: 1px solid var(--ds-border-subtle); }
 
     .act-panel {
       min-width: 0;
-      background: var(--surface);
-      border: 1px solid var(--rule);
+      background: var(--ds-surface-card);
+      border: 1px solid var(--ds-border-subtle);
       border-radius: var(--radius);
       padding: 20px 22px;
     }
@@ -1912,7 +1912,7 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
     }
 
     .act-chart-axis {
-      stroke: var(--rule-2);
+      stroke: var(--ds-border-subtle);
     }
 
     .act-bar-guide {
@@ -1921,7 +1921,7 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
     }
 
     .act-bar-guide.is-hovered {
-      fill: var(--bg);
+      fill: var(--ds-surface-page);
     }
 
     .act-bar--disc { fill: var(--ds-chart-1); }
@@ -1931,7 +1931,7 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
     .act-bar.is-dimmed { opacity: .4; }
     .act-bar.is-series-dimmed { opacity: .22; }
     .act-bar.is-seg-hovered {
-      stroke: var(--ds-text-primary);
+      stroke: var(--ds-border-strong);
       stroke-width: 1.5;
     }
 
@@ -1945,13 +1945,13 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
     }
 
     .act-tip-bg {
-      fill: var(--surface);
-      stroke: var(--control-border);
+      fill: var(--ds-surface-card);
+      stroke: var(--ds-border-control);
       stroke-width: 1;
     }
 
     .act-tip-rule {
-      stroke: var(--rule-2);
+      stroke: var(--ds-border-subtle);
       stroke-width: 1;
     }
 
@@ -2009,7 +2009,7 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
     .act-readout-row {
       margin-top: 12px;
       padding-top: 12px;
-      border-top: 1px solid var(--rule-2);
+      border-top: 1px solid var(--ds-border-subtle);
       display: flex;
       flex-wrap: wrap;
       justify-content: space-between;
@@ -2026,7 +2026,7 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
     .act-series-key {
       margin: 14px 0 0;
       padding-top: 12px;
-      border-top: 1px solid var(--rule-2);
+      border-top: 1px solid var(--ds-border-subtle);
       display: grid;
       grid-template-columns: repeat(4, minmax(0, 1fr));
       gap: 10px 16px;
@@ -2187,7 +2187,7 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
     }
 
     .act-spark--up { stroke: var(--status-pass); }
-    .act-spark--down { stroke: var(--ds-text-muted); }
+    .act-spark--down { stroke: var(--ds-chart-neutral); }
 
     .act-col-trust {
       width: 120px;
@@ -2199,9 +2199,9 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
       height: 8px;
     }
 
-    .act-trust-track { fill: var(--track); }
+    .act-trust-track { fill: var(--ds-surface-track); }
     .act-trust-ver { fill: var(--status-pass); }
-    .act-trust-clm { fill: var(--ds-text-muted); }
+    .act-trust-clm { fill: var(--ds-chart-neutral); }
 
     .act-detail-label {
       color: var(--ds-text-muted);
@@ -2302,8 +2302,8 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
     }
 
     .act-flow-node-bg {
-      fill: var(--surface);
-      stroke: var(--rule);
+      fill: var(--ds-surface-card);
+      stroke: var(--ds-border-subtle);
       stroke-width: 1;
       cursor: pointer;
       scroll-margin-inline: 8px;
@@ -2314,7 +2314,7 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
     }
 
     .act-flow-node.is-selected .act-flow-node-bg {
-      stroke: var(--ds-text-primary);
+      stroke: var(--ds-border-strong);
       stroke-width: 2;
     }
 
@@ -2342,7 +2342,7 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
 
     .act-row-item {
       padding: 10px 0;
-      border-bottom: 1px solid var(--track);
+      border-bottom: 1px solid var(--ds-border-subtle);
       font-size: 15px;
     }
 
@@ -2366,7 +2366,7 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
     .act-unnamed-note {
       margin: 12px 0 0;
       padding-top: 10px;
-      border-top: 1px solid var(--rule-2);
+      border-top: 1px solid var(--ds-border-subtle);
       font-family: var(--font-mono-plex);
       font-size: 15px;
       color: var(--ds-text-muted);
@@ -2375,7 +2375,7 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
     .act-fail-why {
       margin-top: 14px;
       padding-top: 12px;
-      border-top: 1px solid var(--rule-2);
+      border-top: 1px solid var(--ds-border-subtle);
     }
 
     .act-fail-explain {
@@ -2416,7 +2416,7 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
       justify-content: space-between;
       gap: 12px;
       padding: 8px 0;
-      border-bottom: 1px solid var(--track);
+      border-bottom: 1px solid var(--ds-border-subtle);
       color: var(--ds-text-primary);
     }
 
@@ -2454,7 +2454,7 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
     .act-proto-sub {
       margin-top: 16px;
       padding-top: 14px;
-      border-top: 1px solid var(--rule-2);
+      border-top: 1px solid var(--ds-border-subtle);
     }
 
     .act-h4 {
@@ -2468,19 +2468,19 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
     .act-proto-foot {
       margin-top: 14px;
       padding-top: 12px;
-      border-top: 1px solid var(--rule-2);
+      border-top: 1px solid var(--ds-border-subtle);
       font-size: 15px;
       color: var(--ds-text-muted);
       overflow-wrap: anywhere;
     }
 
     .act-disclosure-row {
-      border-top: 1px solid var(--rule-2);
+      border-top: 1px solid var(--ds-border-subtle);
       padding: 14px 0;
     }
 
     .act-disclosure-row--last {
-      border-bottom: 1px solid var(--rule-2);
+      border-bottom: 1px solid var(--ds-border-subtle);
     }
 
     .act-log-toolbar {
@@ -2508,7 +2508,7 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
       text-align: left;
       padding: 12px 14px;
       border: 0;
-      border-bottom: 1px solid var(--track);
+      border-bottom: 1px solid var(--ds-border-subtle);
       background: transparent;
       cursor: pointer;
       display: flex;
@@ -2538,7 +2538,7 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
 
     @media (hover: hover) {
       .act-bucket-btn:hover:not([aria-pressed='true']) {
-        background: var(--bg);
+        background: var(--ds-surface-page);
       }
     }
 
@@ -2572,7 +2572,7 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
       flex-wrap: wrap;
       gap: 8px;
       padding-bottom: 10px;
-      border-bottom: 1px solid var(--rule-2);
+      border-bottom: 1px solid var(--ds-border-subtle);
       margin-bottom: 6px;
     }
 
@@ -2611,7 +2611,7 @@ const initialHour = initialRecentHours.length > 0 ? initialRecentHours[0] : null
 
     .act-empty-lead {
       padding-top: 24px;
-      border-top: 1px solid var(--rule-2);
+      border-top: 1px solid var(--ds-border-subtle);
     }
 
     @media (max-width: 900px) {
