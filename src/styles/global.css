@@ -320,6 +320,7 @@
 @layer base {
   html:not([data-appearance='retro']) body.skin-redesign {
     font-family: var(--font-body);
+    font-size: var(--font-size-body);
   }
 
   :where(html:not([data-appearance='retro'])) body.skin-redesign a {
