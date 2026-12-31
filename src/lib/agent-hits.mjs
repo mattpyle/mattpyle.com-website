@@ -1,5 +1,6 @@
 import { AGENT_SURFACE_PATHS, WELL_KNOWN_SURFACE_PATHS } from './agent-surfaces.mjs';
 import { PAGE_PATHS } from '../data/page-paths.mjs';
+import { visitsBudgetFor } from './store-budget.mjs';
 
 export const KEY_VERSION = 'v2';
 
@@ -700,6 +701,8 @@ const STORE_TIMEOUT_MS = 1500;
  * @typedef {{ form: string, host: string | null, knownSigner?: boolean }} UnverifiedSignature
  */
 
+const DAILY_CAP_REACHED = Object.freeze({ ok: false, reason: 'daily-cap' });
+
 /**
  * @param {{ event: string, path: string, ua?: string | null, now?: Date, identity?: { family?: string, verification?: string, signerHost?: string | null, unverified?: UnverifiedSignature | null } | Promise<{ family?: string, verification?: string, signerHost?: string | null, unverified?: UnverifiedSignature | null }>, env?: Record<string, string | undefined>, fetchImpl?: typeof fetch }} hit
  * @returns {Promise<{ ok: boolean, reason?: string, field?: string, day?: string, signerField?: string | null, unverifiedField?: string }>}
@@ -720,10 +723,11 @@ export async function recordHit({ event, path, ua, now, identity, env = process.
     if (!store) return { ok: false, reason: 'no-store' };
 
     const at = now ?? new Date();
+    if (visitsBudgetFor(fetchImpl).isSpent(counterDay(at))) return DAILY_CAP_REACHED;
     const failed = unverified ? await unverifiedCommand(store, unverified, at, fetchImpl) : null;
 
     if (notABot && failed) {
-      const response = await pipeline(store, [failed.command, ['SADD', DAYS_KEY, counterDay(at)]], fetchImpl);
+      const response = await sendCounts(store, [failed.command, ['SADD', DAYS_KEY, counterDay(at)]], at, fetchImpl);
       return { ok: false, reason: response.ok ? 'not-a-bot' : `status-${response.status}`, unverifiedField: failed.field };
     }
 
@@ -742,7 +746,7 @@ export async function recordHit({ event, path, ua, now, identity, env = process.
     });
 
     const commands = failed ? [...keys.commands, failed.command] : keys.commands;
-    const response = await pipeline(store, commands, fetchImpl);
+    const response = await sendCounts(store, commands, at, fetchImpl);
     const unverifiedField = failed?.field;
 
     if (!response.ok) {
@@ -800,6 +804,11 @@ async function readRecentSignerHosts(store, at, fetchImpl) {
 }
 
 function pipeline(store, commands, fetchImpl) {
+  visitsBudgetFor(fetchImpl).owe(commands.length);
+  return post(store, commands, fetchImpl);
+}
+
+function post(store, commands, fetchImpl) {
   return fetchImpl(`${store.url}/pipeline`, {
     method: 'POST',
     headers: {
@@ -809,6 +818,47 @@ function pipeline(store, commands, fetchImpl) {
     body: JSON.stringify(commands),
     signal: AbortSignal.timeout(STORE_TIMEOUT_MS),
   });
+}
+
+/**
+ * @param {Response} response
+ * @param {number} index
+ * @returns {Promise<unknown>}
+ */
+async function resultAt(response, index) {
+  try {
+    return (await response.json())?.[index]?.result;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * @param {string[]} command
+ */
+const listsTheDay = ([name, key]) => name === 'SADD' && key === DAYS_KEY;
+
+/**
+ * @param {{ url: string, token: string }} store
+ * @param {string[][]} commands
+ * @param {Date} at
+ * @param {typeof fetch} fetchImpl
+ * @returns {Promise<Response>}
+ */
+async function sendCounts(store, commands, at, fetchImpl) {
+  const budget = visitsBudgetFor(fetchImpl);
+  const day = counterDay(at);
+  const counts = budget.hasCharged(day) ? commands.filter((command) => !listsTheDay(command)) : commands;
+  budget.owe(counts.length);
+  const bill = budget.bill(day);
+  let charged;
+  try {
+    const response = await post(store, [...counts, ...bill.commands], fetchImpl);
+    if (response.ok) charged = await resultAt(response, counts.length);
+    return response;
+  } finally {
+    bill.settle(charged);
+  }
 }
 
 /**
@@ -871,6 +921,7 @@ export async function recordMcpRequest({ body, selfAudit = false, now, env = pro
 
     const facts = mcpFactsFrom(body);
     const at = now ?? new Date();
+    if (visitsBudgetFor(fetchImpl).isSpent(counterDay(at))) return DAILY_CAP_REACHED;
     const seen = facts.clientName === null ? null : await readMcpNamed(store, counterDay(at), fetchImpl);
     const keys = mcpCensusKeys(
       seen ? facts : { ...facts, clientName: null, protocolVersion: null },
@@ -879,7 +930,7 @@ export async function recordMcpRequest({ body, selfAudit = false, now, env = pro
       { selfAudit }
     );
 
-    const response = await pipeline(store, keys.commands, fetchImpl);
+    const response = await sendCounts(store, keys.commands, at, fetchImpl);
     if (!response.ok) return { ok: false, reason: `status-${response.status}`, methodField: keys.methodField, clientField: keys.clientField };
     return { ok: true, methodField: keys.methodField, clientField: keys.clientField };
   } catch (error) {
@@ -1016,8 +1067,10 @@ export async function recordA2aRequest({ facts, selfAudit = false, now, env = pr
     ) {
       return { ok: false, reason: 'unlisted-fact' };
     }
-    const keys = a2aCensusKeys(facts, now ?? new Date(), { selfAudit });
-    const response = await pipeline(store, keys.commands, fetchImpl);
+    const at = now ?? new Date();
+    if (visitsBudgetFor(fetchImpl).isSpent(counterDay(at))) return DAILY_CAP_REACHED;
+    const keys = a2aCensusKeys(facts, at, { selfAudit });
+    const response = await sendCounts(store, keys.commands, at, fetchImpl);
     if (!response.ok) return { ok: false, reason: `status-${response.status}`, fields: keys.fields };
     return { ok: true, fields: keys.fields };
   } catch (error) {

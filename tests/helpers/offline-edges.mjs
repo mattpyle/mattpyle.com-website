@@ -3,6 +3,7 @@ import dns from 'node:dns';
 import { syncBuiltinESMExports } from 'node:module';
 import net from 'node:net';
 import { after, afterEach } from 'node:test';
+import { withoutBudget } from './without-budget.mjs';
 
 const VERCEL_REQUEST_CONTEXT = Symbol.for('@vercel/request-context');
 
@@ -63,11 +64,11 @@ export function installOfflineEdges({ env = {} } = {}) {
   }
 
   const realFetch = globalThis.fetch;
-  globalThis.fetch = async (input, init) => {
+  const offlineFetch = async (/** @type {RequestInfo | URL} */ input, /** @type {RequestInit | undefined} */ init) => {
     const url = input instanceof Request ? input.url : String(input);
     if (url === `${STORE_URL}/pipeline`) {
       const commands = JSON.parse(String(init?.body));
-      edges.storeCalls.push(commands);
+      edges.storeCalls.push(withoutBudget(commands));
       return edges.answerStore(commands);
     }
     const answer = routes.get(url);
@@ -75,6 +76,10 @@ export function installOfflineEdges({ env = {} } = {}) {
     escaped.push(`fetch ${url}`);
     throw new Error(`offline-edges: no route for ${url}`);
   };
+  const startWithEmptyMemory = () => {
+    globalThis.fetch = (input, init) => offlineFetch(input, init);
+  };
+  startWithEmptyMemory();
 
   const realConnect = net.Socket.prototype.connect;
   net.Socket.prototype.connect = function connect(...args) {
@@ -106,6 +111,7 @@ export function installOfflineEdges({ env = {} } = {}) {
     kept.length = 0;
     edges.storeCalls = [];
     edges.answerStore = answerEveryCommand;
+    startWithEmptyMemory();
     edges.keepAlive = (promise) => {
       kept.push(promise);
     };

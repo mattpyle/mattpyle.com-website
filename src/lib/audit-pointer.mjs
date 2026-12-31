@@ -1,4 +1,5 @@
-import { readStoreConfig } from './agent-hits.mjs';
+import { counterDay, readStoreConfig } from './agent-hits.mjs';
+import { savedAuditsBudgetFor } from './store-budget.mjs';
 
 export const POINTER_TTL_SECONDS = 90 * 24 * 60 * 60;
 
@@ -55,8 +56,15 @@ export function writeRunPointer({ runKey, audit, env = process.env, fetchImpl = 
 export async function readPointer({ origin, env = process.env, fetchImpl = fetch }) {
   const store = readStoreConfig(env);
   if (!store) return null;
+  const budget = savedAuditsBudgetFor(fetchImpl);
+  const day = counterDay(new Date());
+  if (budget.isSpent(day)) return null;
+  budget.owe(1);
+  const bill = budget.bill(day);
+  let charged;
   try {
-    const [entry] = await pipeline(store, fetchImpl, [['GET', pointerKeyFor(origin)]]);
+    const [entry, increment] = await pipeline(store, fetchImpl, [['GET', pointerKeyFor(origin)], ...bill.commands]);
+    charged = increment?.result;
     const raw = entry?.result;
     if (typeof raw !== 'string' || raw.length === 0) return null;
     const envelope = JSON.parse(raw);
@@ -66,5 +74,7 @@ export async function readPointer({ origin, env = process.env, fetchImpl = fetch
     return null;
   } catch {
     return null;
+  } finally {
+    bill.settle(charged);
   }
 }

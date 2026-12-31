@@ -15,6 +15,7 @@ import { flattenUnverifiedHashes, hourStart, epochHour } from '../src/lib/agent-
 import { buildActivity } from '../src/lib/activity-summary.mjs';
 import { DIRECTORY_PATH, createKeyCache, describeSignatureAgent, identifyRequest } from '../src/lib/web-bot-auth.mjs';
 import { signedWithAnyAgent } from './helpers/any-agent-signature.mjs';
+import { withoutBudget } from './helpers/without-budget.mjs';
 
 const NOW = new Date('2026-12-12T12:34:00.000Z');
 const TODAY = '2026-12-12';
@@ -50,7 +51,7 @@ function fakeStore({ hashKeys = {}, failReads = false } = {}) {
   const pipelines = [];
   const fetchImpl = async (_url, init) => {
     const commands = JSON.parse(init.body);
-    pipelines.push(commands);
+    pipelines.push(withoutBudget(commands));
     const reads = commands.every(isRead);
     if (reads && failReads) return new Response('down', { status: 503 });
     const results = commands.map(([name, key]) => ({ result: isRead([name]) ? (hashKeys[key] ?? []) : 1 }));

@@ -24,7 +24,9 @@ function memoryStore() {
   const hashes = new Map();
   /** @type {Map<string, Set<string>>} */
   const sets = new Map();
-  const store = { hashes, sets, commandsSent: 0, refuse: (/** @type {string} */ _name) => false, fetchImpl };
+  /** @type {Map<string, number>} */
+  const counters = new Map();
+  const store = { counters, hashes, sets, commandsSent: 0, refuse: (/** @type {string} */ _name) => false, fetchImpl };
 
   /** @param {string} key */
   const hash = (key) => hashes.get(key) ?? hashes.set(key, new Map()).get(key);
@@ -48,6 +50,12 @@ function memoryStore() {
       return next;
     },
     DEL: (key) => Number(hashes.delete(key)),
+    INCRBY: (key, by) => {
+      const next = (counters.get(key) ?? 0) + Number(by);
+      counters.set(key, next);
+      return next;
+    },
+    EXPIRE: () => 1,
     SET: () => 'OK',
   };
 
@@ -103,7 +111,7 @@ test('a render costs the same few store commands however many finished days are 
     await render(store);
     costs.push((await render(store)).commands);
   }
-  assert.deepEqual(costs, [10, 10, 10]);
+  assert.deepEqual(costs, [11, 11, 11]);
 });
 
 test('the counts are the same before a finished day is saved, after it, and when the saved copy is damaged', async () => {

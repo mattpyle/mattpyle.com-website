@@ -31,6 +31,7 @@ import {
   routeMessage,
 } from '../src/lib/a2a-audit-skill.mjs';
 import { readText } from '../src/lib/a2a-rpc.mjs';
+import { withoutBudget } from './helpers/without-budget.mjs';
 
 const AT = new Date('2026-11-12T20:00:00Z');
 const NOW = new Date('2026-11-12T20:30:00Z');
@@ -199,7 +200,7 @@ test('every field the writer can make parses back, and a field off the lists doe
 test('recordA2aRequest sends one pipeline and reports the fields', async () => {
   const calls = [];
   const fetchImpl = async (_url, init) => {
-    calls.push(JSON.parse(init.body));
+    calls.push(withoutBudget(JSON.parse(init.body)));
     return { ok: true, status: 200 };
   };
   const result = await recordA2aRequest({ facts: { method: 'GetTask', skill: 'none', tier: 'none' }, now: AT, env: STORE_ENV, fetchImpl });
@@ -323,7 +324,7 @@ test('self-audit A2A writes append |self and parse back with self: true', async 
 
   const calls = [];
   const fetchImpl = async (_url, init) => {
-    calls.push(JSON.parse(init.body));
+    calls.push(withoutBudget(JSON.parse(init.body)));
     return { ok: true, status: 200 };
   };
   const result = await recordA2aRequest({ facts, selfAudit: true, now: AT, env: STORE_ENV, fetchImpl });

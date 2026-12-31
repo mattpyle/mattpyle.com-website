@@ -25,6 +25,7 @@ import {
 } from '../src/lib/agent-hits.mjs';
 import { bucketHour, flattenMcpHashes, summarizeMcp } from '../src/lib/agent-traffic.mjs';
 import { buildActivity } from '../src/lib/activity-summary.mjs';
+import { withoutBudget } from './helpers/without-budget.mjs';
 
 const AT = new Date('2026-10-23T20:00:00Z');
 const NOW = new Date('2026-10-23T20:30:00Z');
@@ -49,7 +50,7 @@ function storeNaming(fields, { hkeys = 'answer' } = {}) {
   const calls = [];
   const impl = async (_url, init) => {
     const commands = JSON.parse(init.body);
-    calls.push(commands);
+    calls.push(withoutBudget(commands));
     if (commands[0][0] === 'HKEYS') {
       if (hkeys === 'fail') throw new Error('ECONNRESET');
       if (hkeys === '500') return { ok: false, status: 500 };

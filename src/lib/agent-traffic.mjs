@@ -12,6 +12,7 @@ import {
   VERIFICATION_STATES,
   a2aKeyFor,
   clientNamesKeyFor,
+  counterDay,
   dayKeyFor,
   daysKeyFor,
   isCounterMonth,
@@ -30,6 +31,7 @@ import {
   signersKeyFor,
   unverifiedKeyFor,
 } from './agent-hits.mjs';
+import { onePerFetch, visitsBudgetFor } from './store-budget.mjs';
 
 const MS_PER_HOUR = 3_600_000;
 
@@ -575,7 +577,18 @@ export function toFieldMap(result) {
  * @param {string[][]} commands
  * @param {typeof fetch} fetchImpl
  */
-async function pipeline(store, commands, fetchImpl) {
+function pipeline(store, commands, fetchImpl) {
+  visitsBudgetFor(fetchImpl).owe(commands.length);
+  return post(store, commands, fetchImpl);
+}
+
+/**
+ * @param {{ url: string, token: string }} store
+ * @param {string[][]} commands
+ * @param {typeof fetch} fetchImpl
+ * @returns {Promise<unknown[]>}
+ */
+async function post(store, commands, fetchImpl) {
   const response = await fetchImpl(`${store.url}/pipeline`, {
     method: 'POST',
     headers: { Authorization: `Bearer ${store.token}`, 'Content-Type': 'application/json' },
@@ -592,6 +605,8 @@ async function pipeline(store, commands, fetchImpl) {
     return entry?.result ?? null;
   });
 }
+
+const afterCapReadFor = onePerFetch(() => /** @type {{ day?: string, traffic?: Extract<Awaited<ReturnType<typeof readAgentTraffic>>, { ok: true }> }} */ ({}));
 
 /**
  * @param {{ env?: Record<string, string | undefined>, fetchImpl?: typeof fetch, now: Date, fixture?: string | null }} options
@@ -616,6 +631,11 @@ export async function readAgentTraffic({ env = process.env, fetchImpl = fetch, n
 
     const store = readStoreConfig(env);
     if (!store) return { ok: false, reason: 'no-store' };
+
+    const budget = visitsBudgetFor(fetchImpl);
+    const today = counterDay(now);
+    const afterCap = afterCapReadFor(fetchImpl);
+    if (afterCap.day === today && afterCap.traffic) return afterCap.traffic;
 
     const sets = await pipeline(
       store,
@@ -679,7 +699,15 @@ export async function readAgentTraffic({ env = process.env, fetchImpl = fetch, n
     const commands = keys.map((key) => ['HGETALL', key]);
     if (anyEligible) commands.push(rollupLockCommand(now.toISOString()));
 
-    const results = commands.length > 0 ? await pipeline(store, commands, fetchImpl) : [];
+    budget.owe(commands.length);
+    const bill = budget.bill(today);
+    /** @type {unknown[]} */
+    let results = [];
+    try {
+      results = await post(store, [...commands, ...bill.commands], fetchImpl);
+    } finally {
+      bill.settle(results[commands.length]);
+    }
     const fieldsByKey = new Map(keys.map((key, index) => [key, toFieldMap(results[index])]));
     const fieldsOf = (/** @type {string} */ key) => fieldsByKey.get(key) ?? {};
     const recordOf = (/** @type {string} */ day) =>
@@ -709,7 +737,8 @@ export async function readAgentTraffic({ env = process.env, fetchImpl = fetch, n
     const toDrop = Object.keys(storedClosedDays).filter((day) => !kept.has(day));
     await saveClosedDays(store, toSave.map((day) => [day, recordOf(day)]), toDrop, fetchImpl);
 
-    return {
+    /** @type {Extract<Awaited<ReturnType<typeof readAgentTraffic>>, { ok: true }>} */
+    const traffic = {
       ok: true,
       dayHashes,
       monthHashes,
@@ -718,6 +747,8 @@ export async function readAgentTraffic({ env = process.env, fetchImpl = fetch, n
       a2aHashes: recentHashes('a2a'),
       unverifiedHashes: recentHashes('unverified'),
     };
+    if (budget.isSpent(today)) Object.assign(afterCap, { day: today, traffic });
+    return traffic;
   } catch (error) {
     return { ok: false, reason: error instanceof Error ? error.name || error.message : 'error' };
   }
