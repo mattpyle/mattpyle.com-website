@@ -21,3 +21,18 @@ export const RETRO_ROUTES = [
 ];
 
 export const RETRO_ROUTE_STATUS = { '/audit?url=file:///etc/hosts': 400 };
+
+/**
+ * @param {string} list
+ */
+export function selectRoutes(list) {
+  const names = list
+    .split(',')
+    .map((name) => name.trim())
+    .filter(Boolean);
+  const pathOf = (/** @type {string} */ name) => (name.startsWith('/') ? name : `/${name}`);
+  return {
+    routes: names.length > 0 ? names.map(pathOf) : RETRO_ROUTES,
+    unknown: names.filter((name) => !RETRO_ROUTES.includes(pathOf(name))),
+  };
+}
