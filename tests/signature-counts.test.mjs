@@ -44,7 +44,7 @@ function documents(byUrl) {
 }
 
 /** @param {string[]} command */
-const isRead = ([name]) => name === 'HKEYS' || name === 'SMEMBERS';
+const isRead = ([name]) => ['HKEYS', 'SMEMBERS', 'SUNION'].includes(name);
 
 function fakeStore({ hashKeys = {}, failReads = false } = {}) {
   const pipelines = [];

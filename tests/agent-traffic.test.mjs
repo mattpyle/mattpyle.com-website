@@ -22,6 +22,7 @@ import {
   windowStart,
 } from '../src/lib/agent-traffic.mjs';
 import {
+  CLOSED_DAYS_KEY,
   DAYS_KEY,
   LEGACY_KEY_VERSION,
   MONTHS_KEY,
@@ -563,6 +564,7 @@ test('the reader asks for both sets, then one HGETALL per day and per month, by 
     ['SMEMBERS', monthsKeyFor(LEGACY_KEY_VERSION)],
     ['SMEMBERS', DAYS_KEY],
     ['SMEMBERS', MONTHS_KEY],
+    ['HGETALL', CLOSED_DAYS_KEY],
   ]);
   assert.deepEqual(sent[1].commands, [
     ['HGETALL', 'hits:v1:day:2026-08-01'],
@@ -578,7 +580,7 @@ test('the reader asks for both sets, then one HGETALL per day and per month, by 
     ['HGETALL', unverifiedKeyFor('2026-08-05')],
     ['HGETALL', unverifiedKeyFor('2026-08-06')],
   ]);
-  assert.equal(sent.length, 2);
+  assert.deepEqual(sent.slice(2).flatMap(({ commands }) => commands).map(([name, key, day]) => [name, key, day]), [['HSET', CLOSED_DAYS_KEY, '2026-08-05']]);
   assert.equal(result.ok, true);
   assert.deepEqual(result.dayHashes[0], { day: '2026-08-01', version: 'v1', fields: { '06|surface|curl|/llms.txt': '7' } });
   assert.deepEqual(result.dayHashes[1], {
@@ -672,7 +674,7 @@ function storeFetch({ days, months = [], dayFields = {}, legacyDays = [], legacy
   return async (_url, init) => {
     const commands = JSON.parse(init.body);
     sent.push(commands);
-    if (commands.length === 4 && commands[0][0] === 'SMEMBERS') {
+    if (commands[0][0] === 'SMEMBERS') {
       return new Response(
         JSON.stringify([{ result: legacyDays }, { result: [] }, { result: days }, { result: months }]),
         { status: 200 }

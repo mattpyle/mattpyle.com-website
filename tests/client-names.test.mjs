@@ -28,8 +28,9 @@ function memoryStore() {
   /** @type {Record<string, Set<string>>} */
   const sets = {};
   const fetchImpl = async (_url, init) => {
-    const results = JSON.parse(init.body).map(([command, key, field, by]) => {
-      if (command === 'SMEMBERS') return { result: [...(sets[key] ?? [])] };
+    const results = JSON.parse(init.body).map(([command, ...args]) => {
+      const [key, field, by] = args;
+      if (command === 'SMEMBERS' || command === 'SUNION') return { result: [...new Set(args.flatMap((name) => [...(sets[name] ?? [])]))] };
       if (command === 'SADD') (sets[key] ??= new Set()).add(field);
       if (command === 'HKEYS') return { result: Object.keys(hashes[key] ?? {}) };
       if (command === 'HINCRBY') {

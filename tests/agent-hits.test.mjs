@@ -227,7 +227,7 @@ test('every client that gives a name counts for the page class, and a person or 
 
 test('every key carries the version prefix', () => {
   const keys = hitKeys({ event: 'surface', path: '/llms.txt', ua: 'curl/8', now: new Date('2026-08-04T20:00:00Z') });
-  for (const key of [keys.dayKey, keys.daysKey, keys.totalKey]) {
+  for (const key of [keys.dayKey, keys.daysKey]) {
     assert.ok(key.startsWith(`hits:${KEY_VERSION}:`), key);
   }
 });
@@ -237,7 +237,6 @@ test('the key schema is three commands in one pipeline, and a fourth that rememb
   assert.deepEqual(keys.commands, [
     ['HINCRBY', 'hits:v2:day:2026-08-04', '20|surface|curl|/agents.md|', '1'],
     ['SADD', 'hits:v2:days', '2026-08-04'],
-    ['INCR', 'hits:v2:total'],
     ['SADD', 'hits:v2:names:2026-08-04', 'curl'],
   ]);
 });
@@ -369,7 +368,6 @@ test('a page hit keys exactly like the other two classes', () => {
   assert.deepEqual(keys.commands, [
     ['HINCRBY', 'hits:v2:day:2026-08-04', '20|page|perplexitybot|/writing/accessibility-and-ai|', '1'],
     ['SADD', 'hits:v2:days', '2026-08-04'],
-    ['INCR', 'hits:v2:total'],
     ['SADD', 'hits:v2:names:2026-08-04', 'perplexitybot'],
   ]);
   assert.equal(keys.field.split('|').length, 5);
@@ -448,16 +446,16 @@ test('a hit reads the week of names, then is one POST to the pipeline endpoint c
 
   const [names, call] = fetchImpl.calls;
   const read = JSON.parse(names.init.body);
-  assert.equal(read.length, 7);
-  assert.deepEqual(read[0], ['SMEMBERS', clientNamesKeyFor('2026-08-04')]);
-  assert.deepEqual(read[6], ['SMEMBERS', clientNamesKeyFor('2026-07-29')]);
+  assert.deepEqual(read, [
+    ['SMEMBERS', clientNamesKeyFor('2026-08-04')],
+    ['SUNION', ...['2026-08-03', '2026-08-02', '2026-08-01', '2026-07-31', '2026-07-30', '2026-07-29'].map((day) => clientNamesKeyFor(day))],
+  ]);
   assert.equal(call.url, 'https://example.upstash.io/pipeline');
   assert.equal(call.init.method, 'POST');
   assert.equal(call.init.headers.Authorization, 'Bearer token');
   assert.deepEqual(JSON.parse(call.init.body), [
     ['HINCRBY', 'hits:v2:day:2026-08-04', '20|surface|curl|/llms.txt|', '1'],
     ['SADD', 'hits:v2:days', '2026-08-04'],
-    ['INCR', 'hits:v2:total'],
     ['SADD', 'hits:v2:names:2026-08-04', 'curl'],
   ]);
 });
@@ -639,12 +637,12 @@ test('a signed hit is counted under its host, by the page it read, and in the si
   const signed = { event: 'surface', path: '/llms.txt', ua: 'curl/8', family: 'other-bot', verification: 'signed', now: AT };
   const without = hitKeys(signed);
   const withHost = hitKeys({ ...signed, signerHost: 'signer.example' });
-  assert.equal(without.commands.length, 3);
+  assert.equal(without.commands.length, 2);
   assert.equal(without.field, '20|surface|other-bot|/llms.txt|signed');
   assert.equal(without.signerField, null);
-  assert.equal(withHost.commands.length, 4);
+  assert.equal(withHost.commands.length, 3);
   assert.equal(withHost.field, '20|surface|signer.example|/llms.txt|signed');
-  assert.deepEqual(withHost.commands[3], ['HINCRBY', 'hits:v2:signers:2026-10-22', '20|signer.example', '1']);
+  assert.deepEqual(withHost.commands[2], ['HINCRBY', 'hits:v2:signers:2026-10-22', '20|signer.example', '1']);
   assert.equal(withHost.signerField, '20|signer.example');
 });
 
@@ -662,7 +660,7 @@ test('an outside signer costs one read and writes its host; one of this site\'s 
   assert.equal(known.ok, true);
   assert.equal(known.signerField, null);
   assert.equal(listed.calls.length, 1);
-  assert.equal(listed.calls[0].length, 3);
+  assert.equal(listed.calls[0].length, 2);
 
   const unlisted = storeNaming(['earlier.example']);
   const stranger = await recordHit({
@@ -678,7 +676,7 @@ test('an outside signer costs one read and writes its host; one of this site\'s 
   assert.equal(stranger.field, '20|surface|signer.example|/llms.txt|signed');
   assert.equal(stranger.signerField, '20|signer.example');
   assert.deepEqual(unlisted.calls[0], [['HKEYS', 'hits:v2:signers:2026-10-22']]);
-  assert.deepEqual(unlisted.calls[1][3], ['HINCRBY', 'hits:v2:signers:2026-10-22', '20|signer.example', '1']);
+  assert.deepEqual(unlisted.calls[1][2], ['HINCRBY', 'hits:v2:signers:2026-10-22', '20|signer.example', '1']);
   assert.equal(unlisted.calls.length, 2);
 });
 
@@ -695,7 +693,7 @@ test('the seventeenth host of a day is counted as the bucket', async () => {
   });
   assert.equal(result.signerField, `20|${OTHER_SIGNER_HOST}`);
   assert.equal(result.field, '20|surface|other-bot|/llms.txt|signed');
-  assert.deepEqual(full.calls[1][3], ['HINCRBY', 'hits:v2:signers:2026-10-22', `20|${OTHER_SIGNER_HOST}`, '1']);
+  assert.deepEqual(full.calls[1][2], ['HINCRBY', 'hits:v2:signers:2026-10-22', `20|${OTHER_SIGNER_HOST}`, '1']);
 });
 
 test('a signers read that fails loses the host and never the hit', async () => {
@@ -713,7 +711,7 @@ test('a signers read that fails loses the host and never the hit', async () => {
     assert.equal(result.ok, true, hkeys);
     assert.equal(result.signerField, null, hkeys);
     assert.equal(store.calls.length, 2, hkeys);
-    assert.equal(store.calls[1].length, 3, 'the hit is written without a signers command');
+    assert.equal(store.calls[1].length, 2, 'the hit is written without a signers command');
   }
 });
 
