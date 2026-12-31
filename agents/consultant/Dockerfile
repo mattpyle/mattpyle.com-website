@@ -15,6 +15,7 @@
 #   CONSULTANT_MODEL                      default the newest active Sonnet, looked up before the first model call
 #   CONSULTANT_MCP_URL                    default https://www.mattpyle.com/mcp; https only
 #   CONSULTANT_CAP_*                      overrides for src/caps.ts
+#   CONSULTANT_WORKFLOW_BUNDLE            the prebuilt workflow code; set below
 # With a required value missing, the worker starts nothing and exits non-zero.
 
 FROM node:24-bookworm-slim
@@ -40,7 +41,17 @@ RUN npm ci --workspace @mattpyle/consultant --include-workspace-root=false --ign
 # it. The host redeploys on a change to `src/` or to a file it is built with.
 COPY --chown=node:node agents/consultant/tsconfig.json ./agents/consultant/
 COPY --chown=node:node agents/consultant/src/ ./agents/consultant/src/
+# The recording that the bundle below replays before the image is accepted.
+COPY --chown=node:node agents/consultant/tests/fixtures/histories/scripted-model-unavailable.json ./agents/consultant/tests/fixtures/histories/
 
 WORKDIR /app/agents/consultant
+
+# Bundling in the worker costs memory: a peak at each start, and some of it is kept.
+# The image carries the bundle instead.
+RUN node --disable-warning=DEP0176 --import tsx --import ./src/sdk-compat.ts src/build-workflow-bundle.ts \
+  /app/agents/consultant/workflow-bundle.js \
+  tests/fixtures/histories/scripted-model-unavailable.json scripted-model-unavailable
+ENV CONSULTANT_WORKFLOW_BUNDLE=/app/agents/consultant/workflow-bundle.js
+
 ENTRYPOINT ["dumb-init", "--"]
 CMD ["node", "--disable-warning=DEP0176", "--import", "tsx", "--import", "./src/sdk-compat.ts", "src/worker.ts"]

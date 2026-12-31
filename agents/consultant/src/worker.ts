@@ -10,10 +10,8 @@ import { modelChoice } from './model.js';
 import { MODEL } from './names.js';
 import { readConfig, type Config } from './config.js';
 import { catchUncaughtAndStrands, installRuntimeLogger, log } from './logging.js';
-import { bundlerOptions } from './sdk-compat.js';
 import { mcpSiteClient } from './site.js';
-
-export const workflowsPath = fileURLToPath(new URL('./agent.ts', import.meta.url));
+import { workflowSource } from './workflow-bundle.js';
 
 export function claudeModel(config: Pick<Config, 'anthropicApiKey' | 'caps'>, modelId: () => string) {
   return () =>
@@ -42,12 +40,12 @@ async function main(): Promise<number> {
   const client = new Client({ connection: clientConnection, namespace });
 
   const model = modelChoice(config);
+  const workflows = workflowSource(process.env);
   const worker = await Worker.create({
     connection,
     namespace,
     taskQueue: config.taskQueue,
-    workflowsPath,
-    bundlerOptions,
+    ...workflows,
     activities: createActivities({ site: mcpSiteClient(config.mcpUrl), caps: config.caps, client }),
     interceptors: { activity: [model.interceptor] },
     plugins: [
@@ -61,6 +59,7 @@ async function main(): Promise<number> {
     ...(config.model === null ? {} : { model: config.model }),
     maxOutputTokens: config.caps.maxOutputTokens,
     mcp: config.mcpUrl.origin,
+    workflows: 'workflowBundle' in workflows ? 'prebuilt' : 'bundled at start',
     pid: process.pid,
   });
   await worker.run();
