@@ -21,6 +21,16 @@ const prePaintAppearanceHash = `sha256-${createHash('sha256')
   .update(PRE_PAINT_APPEARANCE_SCRIPT, 'utf8')
   .digest('base64')}`;
 
+const stewardRoot = new URL('./agents/steward/', import.meta.url);
+/** @type {{ exports: Record<string, { default: string }> }} */
+const stewardPackage = JSON.parse(readFileSync(new URL('package.json', stewardRoot), 'utf8'));
+const stewardEntries = Object.fromEntries(
+  Object.entries(stewardPackage.exports).map(([entry, { default: file }]) => [
+    `@mattpyle/steward${entry.slice(1)}`,
+    fileURLToPath(new URL(file, stewardRoot)),
+  ])
+);
+
 const writingDir = fileURLToPath(new URL('./src/content/writing/', import.meta.url));
 const writingMetadata = readWritingMetadata(writingDir);
 const changelogDir = fileURLToPath(new URL('./src/content/changelog/', import.meta.url));
@@ -53,9 +63,7 @@ export default defineConfig({
     }),
   },
   vite: {
-    ssr: {
-      noExternal: ['@mattpyle/steward'],
-    },
+    resolve: { alias: stewardEntries },
   },
   build: { inlineStylesheets: 'never' },
   security: {

@@ -1,4 +1,5 @@
 {
+  "installCommand": "bash scripts/vercel-install.sh",
   "ignoreCommand": "bash scripts/vercel-ignore.sh",
   "rewrites": [
     { "source": "/.well-known/mcp/server-card.json", "destination": "/mcp/server-card" }

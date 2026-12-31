@@ -15,15 +15,16 @@ const SHOWN = 5;
 /**
  * @param {{ packages: Record<string, { version?: string, link?: boolean, optional?: boolean }> }} lock
  * @param {{ packages: Record<string, { version?: string }> }} installed
+ * @param {{ partial?: boolean }} [options]
  * @returns {{ total: number, problems: string[] }}
  */
-export function installProblems(lock, installed) {
+export function installProblems(lock, installed, { partial = false } = {}) {
   const problems = [];
   let total = 0;
   for (const [path, wanted] of Object.entries(lock.packages)) {
     if (!path.includes('node_modules/') || wanted.link) continue;
     const got = installed.packages[path];
-    if (!got && wanted.optional) continue;
+    if (!got && (wanted.optional || partial)) continue;
     total += 1;
     const name = path.slice(path.lastIndexOf('node_modules/') + 'node_modules/'.length);
     if (!got) problems.push(`${name}@${wanted.version} is not installed`);
@@ -58,9 +59,10 @@ export function hooksWarning(root, env = process.env) {
 
 /**
  * @param {string} root
+ * @param {NodeJS.ProcessEnv} [env]
  * @returns {{ ok: boolean, message: string }}
  */
-export function checkCheckout(root) {
+export function checkCheckout(root, env = process.env) {
   const failures = [];
   let total = 0;
 
@@ -79,7 +81,7 @@ export function checkCheckout(root) {
     );
   } else {
     const lock = JSON.parse(readFileSync(join(root, 'package-lock.json'), 'utf8'));
-    const result = installProblems(lock, JSON.parse(installed));
+    const result = installProblems(lock, JSON.parse(installed), { partial: Boolean(env.VERCEL) });
     total = result.total;
     const count = result.problems.length;
     if (count > 0) {
