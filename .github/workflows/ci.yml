@@ -25,6 +25,8 @@ name: CI (tests & typecheck)
 # change the site costs time and adds nothing. It first leaves out
 # `tests/`, `.github/`, `lint/` and `agents/steward/scripts/`: the site's tests run
 # for them, and the build reads none of them.
+# `git.deploymentEnabled` there also turns off previews for Dependabot's branches and
+# the daily scorecard's: `a11y.yml` builds the site for both, and nobody opens the preview.
 #
 #   Changed file                                        steward  site  browser  tooling
 #   Markdown outside src/content/, src/data/,
