@@ -1,4 +1,14 @@
 @layer themes {
+  html[data-appearance='retro'] {
+    --retro-shadow: rgba(90, 60, 20, .3);
+  }
+
+  html[data-appearance='retro'] ::selection,
+  html[data-appearance='retro'] .skip-link {
+    background: var(--retro-maroon);
+    color: var(--retro-frame-bg);
+  }
+
   html[data-appearance='retro'] body {
     font-family: var(--retro-font-body);
     color: var(--retro-ink);
@@ -64,6 +74,10 @@
 
   html[data-appearance='retro'] .prose a:visited {
     color: var(--retro-link-visited);
+  }
+
+  html[data-appearance='retro'] .prose blockquote {
+    border-left-color: var(--retro-maroon);
   }
 
   html[data-appearance='retro'] .prose code {
@@ -211,7 +225,7 @@
     border-radius: 0;
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
-    box-shadow: 3px 3px 0 rgba(90, 60, 20, .3);
+    box-shadow: 3px 3px 0 var(--retro-shadow);
   }
 
   html[data-appearance='retro'] .site-header .nav-panel-link {
@@ -396,7 +410,7 @@
   html[data-appearance='retro'] .hero-aside {
     background: var(--retro-frame-bg);
     border: 3px ridge var(--retro-frame-border);
-    box-shadow: 4px 4px 0 rgba(90, 60, 20, .25);
+    box-shadow: 4px 4px 0 var(--retro-shadow);
     padding: 14px 18px;
   }
 
@@ -581,7 +595,7 @@
     background: var(--retro-frame-bg);
     border: 3px ridge var(--retro-frame-border);
     border-radius: 0;
-    box-shadow: 4px 4px 0 rgba(90, 60, 20, .25);
+    box-shadow: 4px 4px 0 var(--retro-shadow);
     color: var(--retro-ink);
   }
 
@@ -637,7 +651,7 @@
     background: var(--retro-frame-bg);
     border: 4px ridge var(--retro-frame-border);
     border-radius: 0;
-    box-shadow: 6px 6px 0 rgba(90, 60, 20, .3);
+    box-shadow: 6px 6px 0 var(--retro-shadow);
   }
 
   html[data-appearance='retro'] .agents .panel-head {
@@ -715,7 +729,7 @@
     background: var(--retro-frame-bg);
     border: 2px outset var(--retro-frame-border);
     border-radius: 0;
-    box-shadow: 3px 3px 0 rgba(90, 60, 20, .25);
+    box-shadow: 3px 3px 0 var(--retro-shadow);
     color: var(--retro-ink);
   }
 
@@ -867,7 +881,7 @@
   html[data-appearance='retro'] .stat-tiles {
     background: var(--retro-frame-bg);
     border: 4px ridge var(--retro-frame-border);
-    box-shadow: 6px 6px 0 rgba(90, 60, 20, .3);
+    box-shadow: 6px 6px 0 var(--retro-shadow);
     padding: 0 18px 24px;
   }
 
@@ -927,7 +941,7 @@
   html[data-appearance='retro'] .entry-page .hero img {
     border: 3px ridge var(--retro-frame-border);
     border-radius: 0;
-    box-shadow: 4px 4px 0 rgba(90, 60, 20, .25);
+    box-shadow: 4px 4px 0 var(--retro-shadow);
   }
 
   html[data-appearance='retro'] .entry-page .prose,
@@ -947,7 +961,7 @@
     background: var(--retro-forest);
     color: var(--retro-cream);
     border: 3px outset var(--retro-forest-hover);
-    box-shadow: 3px 3px 0 rgba(90, 60, 20, .3);
+    box-shadow: 3px 3px 0 var(--retro-shadow);
   }
 
   @media (hover: hover) {
@@ -1130,7 +1144,7 @@
   html[data-appearance='retro'] .side-rail {
     background: var(--retro-sidebar-bg);
     border: 3px ridge var(--retro-frame-border);
-    box-shadow: 4px 4px 0 rgba(90, 60, 20, .25);
+    box-shadow: 4px 4px 0 var(--retro-shadow);
     padding: 14px 16px;
   }
 
@@ -1363,7 +1377,7 @@
   html[data-appearance='retro'] .act-empty-lead {
     background: var(--retro-frame-bg);
     border: 4px ridge var(--retro-frame-border);
-    box-shadow: 6px 6px 0 rgba(90, 60, 20, .3);
+    box-shadow: 6px 6px 0 var(--retro-shadow);
     padding: 20px 22px;
     font-family: var(--retro-font-body);
     color: var(--retro-ink);
@@ -1403,7 +1417,7 @@
     background: var(--retro-frame-bg);
     border: 4px ridge var(--retro-frame-border);
     border-radius: 0;
-    box-shadow: 4px 4px 0 rgba(90, 60, 20, .25);
+    box-shadow: 4px 4px 0 var(--retro-shadow);
   }
 
   html[data-appearance='retro'] .act-panel--fail {
@@ -1726,7 +1740,7 @@
   html[data-appearance='retro'] .about-body .reach-card {
     background: var(--retro-frame-bg);
     border: 3px ridge var(--retro-frame-border);
-    box-shadow: 4px 4px 0 rgba(90, 60, 20, .25);
+    box-shadow: 4px 4px 0 var(--retro-shadow);
     transition: none;
   }
 
@@ -1879,7 +1893,7 @@
     background: var(--retro-frame-bg);
     border: 3px ridge var(--retro-frame-border);
     border-radius: 0;
-    box-shadow: 4px 4px 0 rgba(90, 60, 20, .25);
+    box-shadow: 4px 4px 0 var(--retro-shadow);
   }
 
   html[data-appearance='retro'] .agent-body .tiers {
@@ -2021,7 +2035,7 @@
   html[data-appearance='retro'] .webmcp-modern .standard-grid {
     background: var(--retro-frame-bg);
     border: 3px ridge var(--retro-frame-border);
-    box-shadow: 6px 6px 0 rgba(90, 60, 20, .3);
+    box-shadow: 6px 6px 0 var(--retro-shadow);
     padding: 0 18px 22px;
   }
 
@@ -2069,7 +2083,7 @@
   html[data-appearance='retro'] .webmcp-modern .tool-card {
     background: var(--retro-frame-bg);
     border: 3px ridge var(--retro-frame-border);
-    box-shadow: 6px 6px 0 rgba(90, 60, 20, .3);
+    box-shadow: 6px 6px 0 var(--retro-shadow);
     padding: 22px;
   }
 
@@ -2151,17 +2165,6 @@
     font-family: var(--retro-font-mono);
     font-size: 13px;
     color: var(--retro-lcd-digit);
-  }
-
-  html[data-appearance='retro'] .webmcp-modern .band-catalog {
-    --json-key: #9cdcfe;
-    --json-string: #ce9178;
-    --json-number: #b5cea8;
-    --json-keyword: #569cd6;
-    --json-punctuation: var(--retro-lcd-dim);
-    --json-bracket-0: #ffd700;
-    --json-bracket-1: #da70d6;
-    --json-bracket-2: #179fff;
   }
 
   html[data-appearance='retro'] .webmcp-modern .json-dim,
@@ -2267,7 +2270,7 @@
   html[data-appearance='retro'] .retro-ad-inner {
     background: var(--retro-sidebar-bg);
     border: 4px ridge var(--retro-frame-border);
-    box-shadow: 6px 6px 0 rgba(90, 60, 20, .3);
+    box-shadow: 6px 6px 0 var(--retro-shadow);
   }
 
   html[data-appearance='retro'] .retro-ad-label {
@@ -2296,7 +2299,7 @@
     background: var(--retro-forest);
     border: 3px outset var(--retro-forest-hover);
     border-radius: 0;
-    box-shadow: 3px 3px 0 rgba(90, 60, 20, .3);
+    box-shadow: 3px 3px 0 var(--retro-shadow);
     text-decoration: none;
   }
 
@@ -2318,7 +2321,7 @@
   html[data-appearance='retro'] .ring-panel {
     background: var(--retro-frame-bg);
     border: 4px ridge var(--retro-frame-border);
-    box-shadow: 6px 6px 0 rgba(90, 60, 20, .3);
+    box-shadow: 6px 6px 0 var(--retro-shadow);
   }
 
   html[data-appearance='retro'] .gb-panel .gb-header,
@@ -2592,7 +2595,7 @@
   html[data-appearance='retro'] .audit-body .callout {
     background: var(--retro-frame-bg);
     border: 3px ridge var(--retro-frame-border);
-    box-shadow: 4px 4px 0 rgba(90, 60, 20, .25);
+    box-shadow: 4px 4px 0 var(--retro-shadow);
   }
 
   html[data-appearance='retro'] .audit-body .callout h2 {

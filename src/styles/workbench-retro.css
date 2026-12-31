@@ -52,7 +52,7 @@
   html[data-appearance='retro'] .ds-component-stage,
   html[data-appearance='retro'] .ds-fill-showcase {
     border: 3px ridge var(--retro-frame-border);
-    box-shadow: 4px 4px 0 rgba(90, 60, 20, .2);
+    box-shadow: 4px 4px 0 var(--retro-shadow);
   }
 
   html[data-appearance='retro'] .ds-status-mark--pass {

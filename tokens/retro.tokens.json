@@ -244,6 +244,16 @@
       "4": { "$type": "color", "$value": "{retro.color.chart-4}" },
       "neutral": { "$type": "color", "$value": "{retro.color.ink-muted}" },
       "fail": { "$type": "color", "$value": "{retro.color.maroon}" }
+    },
+    "json": {
+      "key": { "$type": "color", "$value": "#9cdcfe", "$extensions": { "com.mattpyle": { "cssVar": "--json-key" } } },
+      "string": { "$type": "color", "$value": "#ce9178", "$extensions": { "com.mattpyle": { "cssVar": "--json-string" } } },
+      "number": { "$type": "color", "$value": "#b5cea8", "$extensions": { "com.mattpyle": { "cssVar": "--json-number" } } },
+      "keyword": { "$type": "color", "$value": "#569cd6", "$extensions": { "com.mattpyle": { "cssVar": "--json-keyword" } } },
+      "punctuation": { "$type": "color", "$value": "{retro.color.lcd-dim}", "$extensions": { "com.mattpyle": { "cssVar": "--json-punctuation" } } },
+      "bracket-0": { "$type": "color", "$value": "#ffd700", "$extensions": { "com.mattpyle": { "cssVar": "--json-bracket-0" } } },
+      "bracket-1": { "$type": "color", "$value": "#da70d6", "$extensions": { "com.mattpyle": { "cssVar": "--json-bracket-1" } } },
+      "bracket-2": { "$type": "color", "$value": "#179fff", "$extensions": { "com.mattpyle": { "cssVar": "--json-bracket-2" } } }
     }
   }
 }

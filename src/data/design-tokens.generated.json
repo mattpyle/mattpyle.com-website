@@ -645,6 +645,102 @@
       "retroRef": "{retro.color.maroon}",
       "retroValue": "#7a1f1f",
       "description": "Chart failure series (Failed Signature-Agent headers)."
+    },
+    {
+      "path": "ds.json.key",
+      "cssVar": "--json-key",
+      "swatchClass": "ds-swatch--json-key",
+      "type": "color",
+      "modernRef": "oklch(0.446 0.151 256.3)",
+      "modernValue": "oklch(0.446 0.151 256.3)",
+      "modernHex": "#0451a5",
+      "retroRef": "#9cdcfe",
+      "retroValue": "#9cdcfe",
+      "description": "JSON key."
+    },
+    {
+      "path": "ds.json.string",
+      "cssVar": "--json-string",
+      "swatchClass": "ds-swatch--json-string",
+      "type": "color",
+      "modernRef": "{color.section.agents}",
+      "modernValue": "oklch(0.47 0.16 330)",
+      "modernHex": "#892f84",
+      "retroRef": "#ce9178",
+      "retroValue": "#ce9178",
+      "description": "JSON string."
+    },
+    {
+      "path": "ds.json.number",
+      "cssVar": "--json-number",
+      "swatchClass": "ds-swatch--json-number",
+      "type": "color",
+      "modernRef": "oklch(0.474 0.1128 155.3)",
+      "modernValue": "oklch(0.474 0.1128 155.3)",
+      "modernHex": "#0b6e3f",
+      "retroRef": "#b5cea8",
+      "retroValue": "#b5cea8",
+      "description": "JSON number."
+    },
+    {
+      "path": "ds.json.keyword",
+      "cssVar": "--json-keyword",
+      "swatchClass": "ds-swatch--json-keyword",
+      "type": "color",
+      "modernRef": "oklch(0.423 0.172 297)",
+      "modernValue": "oklch(0.423 0.172 297)",
+      "modernHex": "#5b2d9e",
+      "retroRef": "#569cd6",
+      "retroValue": "#569cd6",
+      "description": "JSON true, false or null."
+    },
+    {
+      "path": "ds.json.punctuation",
+      "cssVar": "--json-punctuation",
+      "swatchClass": "ds-swatch--json-punctuation",
+      "type": "color",
+      "modernRef": "{color.neutral.ink-muted}",
+      "modernValue": "oklch(0.41 0.012 265)",
+      "modernHex": "#474a51",
+      "retroRef": "{retro.color.lcd-dim}",
+      "retroValue": "#63c25a",
+      "description": "JSON comma or colon."
+    },
+    {
+      "path": "ds.json.bracket-0",
+      "cssVar": "--json-bracket-0",
+      "swatchClass": "ds-swatch--json-bracket-0",
+      "type": "color",
+      "modernRef": "oklch(0.424 0.1046 45.6)",
+      "modernValue": "oklch(0.424 0.1046 45.6)",
+      "modernHex": "#7b3814",
+      "retroRef": "#ffd700",
+      "retroValue": "#ffd700",
+      "description": "JSON bracket, outermost level."
+    },
+    {
+      "path": "ds.json.bracket-1",
+      "cssVar": "--json-bracket-1",
+      "swatchClass": "ds-swatch--json-bracket-1",
+      "type": "color",
+      "modernRef": "oklch(0.432 0.139 337)",
+      "modernValue": "oklch(0.432 0.139 337)",
+      "modernHex": "#7d2a6b",
+      "retroRef": "#da70d6",
+      "retroValue": "#da70d6",
+      "description": "JSON bracket, second level."
+    },
+    {
+      "path": "ds.json.bracket-2",
+      "cssVar": "--json-bracket-2",
+      "swatchClass": "ds-swatch--json-bracket-2",
+      "type": "color",
+      "modernRef": "oklch(0.4772 0.287 264.37)",
+      "modernValue": "oklch(0.4772 0.287 264.37)",
+      "modernHex": "#0431fa",
+      "retroRef": "#179fff",
+      "retroValue": "#179fff",
+      "description": "JSON bracket, third level."
     }
   ],
   "retroColors": [
