@@ -20,6 +20,7 @@ The model decides the path: whether to audit, which tier, and when to ask the ca
 | Which Claude model, and when it is looked up | `src/model.ts` |
 | The environment the worker reads | `src/config.ts` |
 | The worker | `src/worker.ts` |
+| The workflow code as one file, which the image builds and the worker loads | `src/workflow-bundle.ts`, `src/build-workflow-bundle.ts` |
 
 1. The audit tools reach the site only through `https://www.mattpyle.com/mcp`, the same `audit_site`, `deep_audit` and `get_audit` tools any agent calls. The client names itself `audit-consultant`.
 2. An audit tool hands the model check ids, statuses, severities, categories and counts. No string from the audited site reaches the model: `src/project.ts` copies by allow-list and drops the rest.

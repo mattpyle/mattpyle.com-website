@@ -11,7 +11,7 @@ import { DEFAULT_CAPS, type Caps } from '../../src/caps.js';
 import { modelChoice } from '../../src/model.js';
 import { MODEL } from '../../src/names.js';
 import { bundlerOptions } from '../../src/sdk-compat.js';
-import { workflowsPath } from '../../src/worker.js';
+import { workflowsPath } from '../../src/workflow-bundle.js';
 import { Script, ScriptedModel } from './scripted-model.js';
 import { StubSite } from './reports.js';
 

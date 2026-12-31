@@ -2,21 +2,28 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { TestWorkflowEnvironment } from '@temporalio/testing';
 import { ConsultantSession } from '../scripts/session.js';
+import { BUNDLE_ENV, buildWorkflowBundle } from '../src/workflow-bundle.js';
 import { DEV_SERVER_DIR, caller } from './helpers/env.js';
 
 const KEY = 'stand-in-anthropic-key';
 const QUEUE = 'consultant-bad-key';
 const PACKAGE = fileURLToPath(new URL('..', import.meta.url));
 
-test('the worker starts with a key Claude rejects, says so, and keeps polling', async (t) => {
+test('the worker starts from a prebuilt bundle with a key Claude rejects, says so, and keeps polling', async (t) => {
   fs.mkdirSync(DEV_SERVER_DIR, { recursive: true });
   const env = await TestWorkflowEnvironment.createLocal({
     server: { executable: { type: 'cached-download', downloadDir: DEV_SERVER_DIR, ttl: '365 days' } },
   });
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'consultant-bundle-'));
+  t.after(() => fs.rmSync(folder, { recursive: true, force: true }));
+  const bundle = path.join(folder, 'workflow-bundle.js');
+  fs.writeFileSync(bundle, await buildWorkflowBundle());
   const worker = spawn(
     process.execPath,
     ['--import', 'tsx', '--import', './src/sdk-compat.ts', '--import', './tests/helpers/reject-key.ts', 'src/worker.ts'],
@@ -30,6 +37,7 @@ test('the worker starts with a key Claude rejects, says so, and keeps polling', 
         ANTHROPIC_API_KEY: KEY,
         CONSULTANT_TASK_QUEUE: QUEUE,
         CONSULTANT_MODEL: '',
+        [BUNDLE_ENV]: bundle,
         CONSULTANT_MCP_URL: 'https://stand-in.invalid/mcp',
       },
     },
@@ -55,6 +63,7 @@ test('the worker starts with a key Claude rejects, says so, and keeps polling', 
   assert.equal(worker.exitCode, null, out);
   const up = entries().find((entry) => entry.message === 'audit-consultant worker up');
   assert.equal(up.maxOutputTokens, 16_000);
+  assert.equal(up.workflows, 'prebuilt');
   assert.ok(!('model' in up), 'no model is looked up at start');
   const failures = entries().filter((entry) => entry.message === 'the model lookup failed');
   assert.deepEqual(

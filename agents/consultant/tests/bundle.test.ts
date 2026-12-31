@@ -1,11 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { test } from 'node:test';
-import { bundleWorkflowCode } from '@temporalio/worker';
-import { AgentKitPlugin } from '@temporalio/agent-kit-worker';
-import { StrandsPlugin } from '@temporalio/agent-kit-worker/ai-sdks/strands-agents';
-import { bundlerOptions } from '../src/sdk-compat.js';
-import { workflowsPath } from '../src/worker.js';
+import { buildWorkflowBundle } from '../src/workflow-bundle.js';
 
 test('the lockfile holds one @temporalio/workflow, at the version Steward pins', () => {
   const lock = JSON.parse(fs.readFileSync(new URL('../../../package-lock.json', import.meta.url), 'utf8'));
@@ -22,11 +18,7 @@ test('the lockfile holds one @temporalio/workflow, at the version Steward pins',
 });
 
 test('the workflow bundle loads @temporalio/workflow from one place', async () => {
-  const { code } = await bundleWorkflowCode({
-    workflowsPath,
-    webpackConfigHook: bundlerOptions.webpackConfigHook,
-    plugins: [new StrandsPlugin(), new AgentKitPlugin()],
-  });
+  const code = await buildWorkflowBundle();
   const needle = 'node_modules/@temporalio/workflow/lib/';
   const roots = new Set<string>();
   for (let i = code.indexOf(needle); i >= 0; i = code.indexOf(needle, i + needle.length)) {
