@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { DEFAULT_CAPS, modelCallsPerTurn } from '../src/caps.js';
 import { replay, workflowSource } from '../src/workflow-bundle.js';
 
 const FIXTURES = new URL('./fixtures/histories/', import.meta.url);
@@ -22,6 +23,15 @@ test('the cancelled recording holds a first message sent with the start, an appr
   assert.equal(updates.find(Boolean), 'provide_callback_result', 'no send came before the first answer');
   assert.ok(updates.includes('tool_approval'));
   assert.equal(history.events.at(-1).eventType, 'EVENT_TYPE_WORKFLOW_EXECUTION_CANCELED');
+});
+
+test('the two recordings that end a turn early hold every model call a turn may make, and a report that was refused once', () => {
+  const callsIn = (name: string) => {
+    const { events } = JSON.parse(fs.readFileSync(new URL(name, FIXTURES), 'utf8'));
+    return events.filter((event: any) => event.activityTaskScheduledEventAttributes?.activityType?.name === 'invokeModelStreaming').length;
+  };
+  assert.equal(callsIn('scripted-tool-cap.json'), modelCallsPerTurn(DEFAULT_CAPS));
+  assert.equal(callsIn('scripted-reports-plan.json'), 4, 'an audit, a refused report, a sent report, and the next turn');
 });
 
 for (const name of fs.readdirSync(FIXTURES).filter((f) => f.endsWith('.json'))) {

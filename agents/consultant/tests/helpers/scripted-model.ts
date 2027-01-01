@@ -3,6 +3,7 @@ import { Model, type BaseModelConfig, type Message, type ModelStreamEvent } from
 export type Step =
   | { text: string; usage?: Usage; stopReason?: string; delayMs?: number }
   | { tool: string; input: Record<string, unknown>; usage?: Usage; delayMs?: number }
+  | { tools: { tool: string; input: Record<string, unknown> }[]; usage?: Usage; delayMs?: number }
   | { throws: Error; usage?: Usage; delayMs?: number };
 
 type Usage = { inputTokens: number; outputTokens: number; totalTokens?: number; cacheReadInputTokens?: number };
@@ -44,17 +45,19 @@ export class ScriptedModel extends Model<BaseModelConfig> {
     if (step.delayMs) await new Promise((resolve) => setTimeout(resolve, step.delayMs));
     if ('throws' in step) throw step.throws;
     yield { type: 'modelMessageStartEvent', role: 'assistant' } as ModelStreamEvent;
-    if ('tool' in step) {
-      toolUseCounter += 1;
-      yield {
-        type: 'modelContentBlockStartEvent',
-        start: { type: 'toolUseStart', name: step.tool, toolUseId: `tooluse_${toolUseCounter}` },
-      } as ModelStreamEvent;
-      yield {
-        type: 'modelContentBlockDeltaEvent',
-        delta: { type: 'toolUseInputDelta', input: JSON.stringify(step.input) },
-      } as ModelStreamEvent;
-      yield { type: 'modelContentBlockStopEvent' } as ModelStreamEvent;
+    if ('tool' in step || 'tools' in step) {
+      for (const { tool, input } of 'tools' in step ? step.tools : [step]) {
+        toolUseCounter += 1;
+        yield {
+          type: 'modelContentBlockStartEvent',
+          start: { type: 'toolUseStart', name: tool, toolUseId: `tooluse_${toolUseCounter}` },
+        } as ModelStreamEvent;
+        yield {
+          type: 'modelContentBlockDeltaEvent',
+          delta: { type: 'toolUseInputDelta', input: JSON.stringify(input) },
+        } as ModelStreamEvent;
+        yield { type: 'modelContentBlockStopEvent' } as ModelStreamEvent;
+      }
       yield { type: 'modelMessageStopEvent', stopReason: 'toolUse' } as ModelStreamEvent;
     } else {
       yield { type: 'modelContentBlockStartEvent' } as ModelStreamEvent;

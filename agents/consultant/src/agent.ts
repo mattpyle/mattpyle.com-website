@@ -1,3 +1,4 @@
+import { AfterToolsEvent, BeforeToolsEvent } from '@strands-agents/sdk';
 import { z } from 'zod';
 import { ApplicationFailure, defineQuery, isCancellation, proxyActivities, proxyLocalActivities, setHandler, sleep, workflowInfo, type ActivityOptions } from '@temporalio/workflow';
 import {
@@ -22,8 +23,20 @@ import {
 } from './caps.js';
 import { NON_RETRYABLE_MODEL_ERRORS, failedInAnActivity } from './failures.js';
 import { AGENT_NAME, MODEL, SESSION_QUERY } from './names.js';
+import { reportFrom, type Report } from './plan.js';
 import { SYSTEM_PROMPT } from './system-prompt.js';
-import { SiteFactsInput, SiteFactsResult, ToolResult, UrlInput, refused, type Refusal } from './tools.js';
+import {
+  ReportInput,
+  ReportResult,
+  SiteFactsInput,
+  SiteFactsResult,
+  ToolResult,
+  UrlInput,
+  refused,
+  type AuditView,
+  type Refusal,
+  type SitePlan,
+} from './tools.js';
 
 export { AGENT_NAME, MODEL, SESSION_QUERY };
 export const sessionQuery = defineQuery<Session>(SESSION_QUERY);
@@ -84,6 +97,7 @@ export const AuditConsultant = defineAgent({
   create: ({ runner }) => {
     let session = newSession(DEFAULT_CAPS);
     setHandler(sessionQuery, () => session);
+    let turn: { audits: AuditView[]; toolsInMessage: number; report: Report | null } = { audits: [], toolsInMessage: 0, report: null };
 
     const end = (reason: EndReason) => {
       const closing = session.ended !== null;
@@ -95,8 +109,8 @@ export const AuditConsultant = defineAgent({
         .catch(unlessCancelled);
     };
 
-    const answered = (text: string) => {
-      if (!runner.closed) session = withReply(session, text);
+    const answered = (text: string, plans?: SitePlan[]) => {
+      if (!runner.closed) session = withReply(session, text, plans);
       return { text };
     };
 
@@ -104,6 +118,11 @@ export const AuditConsultant = defineAgent({
       if (session.ended) return refused('session_ended');
       session.toolCallsThisTurn += 1;
       return session.toolCallsThisTurn > session.caps.toolCallsPerTurn ? refused('cap:tool_calls') : null;
+    };
+
+    const audited = (result: ToolResult): ToolResult => {
+      if (result.status === 'complete') turn.audits.push(result);
+      return result;
     };
 
     const auditSite = tool({
@@ -114,7 +133,7 @@ export const AuditConsultant = defineAgent({
       inputSchema: UrlInput,
       outputSchema: ToolResult,
       inherentlySafe: true,
-      execute: async ({ url }) => admitToolCall() ?? fast.consultantFastAudit({ url }),
+      execute: async ({ url }) => admitToolCall() ?? audited(await fast.consultantFastAudit({ url })),
     });
 
     const deepAudit = tool({
@@ -131,7 +150,7 @@ export const AuditConsultant = defineAgent({
         session.deepAudits += 1;
         const handle = await deepStart.consultantStartDeepAudit({ url });
         if ('status' in handle) return handle;
-        return deepAwait.consultantAwaitDeepAudit(handle);
+        return audited(await deepAwait.consultantAwaitDeepAudit(handle));
       },
     });
 
@@ -154,16 +173,40 @@ export const AuditConsultant = defineAgent({
       inherentlySafe: true,
     });
 
+    const reportAudit = tool({
+      name: 'report_audit',
+      description:
+        'Send the caller your finished answer about an audit and end your turn. The caller reads the summary, ' +
+        'then the fixes as a numbered list, and a program gets the fixes as data. Call it once, on its own, ' +
+        'when every audit result is in.',
+      inputSchema: ReportInput,
+      outputSchema: ReportResult,
+      inherentlySafe: true,
+      execute: async (input) => {
+        if (turn.toolsInMessage > 1) return { status: 'refused' as const, reason: 'call_it_alone' as const, failedChecks: [] };
+        const report = reportFrom(input, turn.audits);
+        if ('status' in report) return report;
+        turn.report = report;
+        return { status: 'sent' as const };
+      },
+    });
+
     const agent = kitStrandsAgent(runner, {
       model: MODEL,
       activityOptions: MODEL_ACTIVITY_OPTIONS,
       // platform: each batch of streamed text is one signal, and one workflow execution takes about 10,000.
       streamingBatchInterval: '1 second',
       systemPrompt: SYSTEM_PROMPT,
-      tools: [auditSite, deepAudit, siteFacts, askUser].map((t) => asStrandsTool(runner, t)),
+      tools: [auditSite, deepAudit, siteFacts, askUser, reportAudit].map((t) => asStrandsTool(runner, t)),
       printer: false,
       // platform: Sonnet refuses a thinking block once earlier messages are trimmed, and Strands trims past 40 by default.
       contextManager: false,
+    });
+    agent.addHook(BeforeToolsEvent, (event) => {
+      turn.toolsInMessage = event.message.content.filter((block) => block.type === 'toolUseBlock').length;
+    });
+    agent.addHook(AfterToolsEvent, (event) => {
+      if (turn.report) event.endTurn = turn.report.text;
     });
 
     return {
@@ -180,6 +223,7 @@ export const AuditConsultant = defineAgent({
         if (session.ended) return { text: ENDED_TEXT(session.ended.reason) };
         session.turns += 1;
         session.toolCallsThisTurn = 0;
+        turn = { audits: [], toolsInMessage: 0, report: null };
         const before = agent.messages.length;
         let result;
         try {
@@ -213,7 +257,7 @@ export const AuditConsultant = defineAgent({
           .join('');
         const reason = capReached(session, result.stopReason);
         if (reason) end(reason);
-        return answered(reply || (reason ? ENDED_TEXT(reason) : ''));
+        return answered(reply || (reason ? ENDED_TEXT(reason) : ''), turn.report?.plans);
       },
     };
   },
