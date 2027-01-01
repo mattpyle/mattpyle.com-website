@@ -29,3 +29,35 @@ for (const [name, fail] of [
     assert.equal(requests, 2);
   });
 }
+
+for (const phase of ['headers', 'body']) {
+  test('the shared deadline covers stalled ' + phase + ' and a later call can recover', async t => {
+    const controller = new AbortController();
+    const timeout = t.mock.method(AbortSignal, 'timeout', () => controller.signal);
+    let requests = 0;
+    const started = Promise.withResolvers();
+    t.mock.method(globalThis, 'fetch', async (_, { signal }) => {
+      if (++requests > 1) return Response.json(index);
+      const stall = () => new Promise((_, reject) => {
+        signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+        started.resolve();
+      });
+      return phase === 'headers' ? stall() : { ok: true, json: stall };
+    });
+    const load = createIndexLoader();
+    const first = load();
+    await started.promise;
+    const second = load();
+    assert.equal(first, second);
+    assert.equal(timeout.mock.callCount(), 1);
+    assert.equal(timeout.mock.calls[0].arguments[0], 5000);
+    controller.abort();
+    await assert.rejects(first, /WebMCP index timed out/);
+    assert.equal(requests, 1);
+    timeout.mock.mockImplementation(() => new AbortController().signal);
+    assert.deepEqual(await load(), index);
+    assert.equal(await load(), await load());
+    assert.equal(timeout.mock.callCount(), 2);
+    assert.equal(requests, 2);
+  });
+}
