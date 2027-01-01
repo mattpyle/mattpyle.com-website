@@ -7,6 +7,7 @@ import {
   ERROR_CODES,
   GET_TASK_METHOD,
   LEGACY_METHODS,
+  MAX_MESSAGE_CHARS,
   STREAM_METHOD,
   answer,
   classify,
@@ -450,4 +451,31 @@ test('page URLs in the answers carry the trailing slash', async () => {
       assert.ok(path.endsWith('/') || /\.[a-z]+$/i.test(path), `${q}: ${path} lacks a trailing slash`);
     }
   }
+});
+
+test('every skill refuses a message over the limit before it spends or starts anything', async () => {
+  const untouched = () => assert.fail('a refused message reached the work behind a skill');
+  const audit = { originFor: untouched, checkLimit: untouched, runFast: untouched, startDeep: untouched };
+  const consultant = { checkLimit: untouched, engine: {} };
+  const text = 'a'.repeat(MAX_MESSAGE_CHARS + 1);
+
+  for (const skill of ['audit-a-site', 'ask-about-site', 'consult-on-a-site', undefined]) {
+    const metadata = skill ? { skill, target: 'example.com' } : {};
+    const { payload } = await respond(
+      JSON.stringify({
+        jsonrpc: '2.0',
+        id: 1,
+        method: A2A_METHOD,
+        params: { message: { role: 'ROLE_USER', messageId: 'm1', parts: [{ text }], metadata } },
+      }),
+      { digest, newId: ids(), audit, consultant }
+    );
+    assert.equal(payload.error?.code, ERROR_CODES.invalidParams, skill);
+    assert.equal(payload.error.data[0].fieldViolations[0].field, 'message.parts', skill);
+  }
+});
+
+test('a message at the limit is answered', async () => {
+  const result = await ask('a'.repeat(MAX_MESSAGE_CHARS));
+  assert.equal(result.payload.error, undefined);
 });
