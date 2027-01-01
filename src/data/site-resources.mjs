@@ -76,7 +76,7 @@ export function siteResources(base, { skills, ardEntryCount }) {
       name: 'A2A Agent Card',
       path: '/.well-known/agent-card.json',
       summary: `This site's A2A agent, Steward. ${capitalised(countWord(SKILL_IDS.length))} skills, answered by a JSON-RPC 2.0 endpoint at ${base}/a2a (A2A 1.0, no auth; methods ${joinAnd([...A2A_METHODS])}): a message that names no skill goes to consult-on-a-site, where a Claude model audits a site you name and answers in a Task that completes with a plan; audit-a-site, named in metadata, returns the raw audit report with no model, its deep tier as a Task you poll with GetTask; and ask-about-site, named in metadata, returns a fixed answer about this site as a direct Message.`,
-      detail: 'It is served as `application/a2a+json`, and the A2A section below has the full calling notes.',
+      detail: 'It is served as `application/a2a+json`, and the A2A section below shows how to call it.',
     },
     {
       name: 'MCP server discovery',

@@ -33,25 +33,25 @@ const filledFrom = (body, first) =>
   body.replace(/<result\.([\w.]+) from the first reply>/g, (_, path) => path.split('.').reduce((value, key) => value[key], first));
 
 test('every /a2a example names the A2A version it speaks', () => {
-  assert.equal(calls.length, 6);
+  assert.equal(calls.length, 2);
   for (const { command } of calls) assert.match(command, /-H 'A2A-Version: 1\.0'/);
 });
 
-test('the follow-up examples, run as written, continue the first session and read its first turn', async () => {
+test('the follow-up example, run as written, continues the first session, whose first turn GetTask still reads', async () => {
   const consultant = { checkLimit: async () => ({ allowed: true }), engine: sessionEngine() };
   const run = async (body) => (await respond(body, { digest: {}, newId: () => 'id', version: '1.0', consultant })).payload;
 
   const first = (await run(calls[0].body)).result;
   const followUp = filledFrom(calls[1].body, first);
-  const read = filledFrom(calls[2].body, first);
-  assert.doesNotMatch(followUp + read, /<|undefined/);
+  assert.doesNotMatch(followUp, /<|undefined/);
 
   const second = (await run(followUp)).result.task;
   assert.equal(second.contextId, first.task.contextId);
   assert.equal(second.id, `${SESSION}-t2`);
   assert.equal(second.artifacts[0].parts[0].text, 'Answer to: What should I do after that?');
 
-  const earlier = (await run(read)).result;
+  const read = { jsonrpc: '2.0', id: 3, method: 'GetTask', params: { id: first.task.id } };
+  const earlier = (await run(JSON.stringify(read))).result;
   assert.equal(earlier.id, `${SESSION}-t1`);
   assert.deepEqual(earlier.artifacts, first.task.artifacts);
 });
