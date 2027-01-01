@@ -9,6 +9,8 @@ import { startHarness, type Harness } from './helpers/env.js';
 const SITE = new URL('../../../src/lib/mcp-fast-standalone.mjs', import.meta.url);
 const NOW = new Date('2026-12-31T17:42:11.000Z');
 const ORIGIN = 'https://example.com';
+const BLOCKED = 'https://blocked.example';
+const SLOW = 'https://slow.example';
 const idle = new AbortController().signal;
 
 type Start = (type: string, options: any) => Promise<{ result(): Promise<unknown> }>;
@@ -63,10 +65,14 @@ test('a refused start may be run elsewhere, and a start whose answer was lost is
 let h: Harness;
 let runs: string[] = [];
 let finish = () => {};
+let began = () => {};
 let finished: Promise<void>;
-const holdSlowAudits = () => {
+const holdSlowAudit = () => {
   finished = new Promise((resolve) => {
     finish = resolve;
+  });
+  return new Promise<void>((resolve) => {
+    began = resolve;
   });
 };
 let stop: () => Promise<void>;
@@ -80,8 +86,11 @@ before(async () => {
     activities: {
       async auditSiteFast(url: string) {
         runs.push(url);
-        if (url.includes('blocked')) throw ApplicationFailure.nonRetryable('not a public address', 'BlockedTarget');
-        if (url.includes('slow')) await finished;
+        if (url === BLOCKED) throw ApplicationFailure.nonRetryable('not a public address', 'BlockedTarget');
+        if (url === SLOW) {
+          began();
+          await finished;
+        }
         return { audited: url };
       },
     },
@@ -105,20 +114,19 @@ test('a second audit of a site in the same hour returns the first one, finished 
   assert.deepEqual(first, { outcome: 'audited', data: { audited: ORIGIN } });
   assert.deepEqual(await audit(ORIGIN, idle), first);
   assert.deepEqual(runs, [ORIGIN]);
-  assert.equal((await audit('https://blocked.example', idle)).outcome, 'failed');
+  assert.equal((await audit(BLOCKED, idle)).outcome, 'failed');
 });
 
 test('a caller who stops waiting leaves the audit running for whoever shares it', async () => {
-  holdSlowAudits();
-  const slow = 'https://slow.example';
+  const running = holdSlowAudit();
   const audit = directAuditOn(h.env.client, () => new Date());
   const leaving = new AbortController();
-  const left = audit(slow, leaving.signal);
-  const stayed = audit(slow, idle);
+  const left = audit(SLOW, leaving.signal);
+  const stayed = audit(SLOW, idle);
   const gone = assert.rejects(left);
-  while (!runs.includes(slow)) await new Promise((r) => setTimeout(r, 50));
+  await running;
   leaving.abort();
   await gone;
   finish();
-  assert.deepEqual(await stayed, { outcome: 'audited', data: { audited: slow } });
+  assert.deepEqual(await stayed, { outcome: 'audited', data: { audited: SLOW } });
 });
