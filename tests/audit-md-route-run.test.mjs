@@ -47,14 +47,6 @@ test('a GET with a store miss answers the empty page and never visits the target
   assert.equal(edges.storeCalls[0][0][0], 'GET');
 });
 
-test('a GET with a stored activity pointer reads the worker and never visits the target', async () => {
-  storeHolds({ v: 1, activityId: 'steward-audit-target.example-1' });
-  const response = await get(`/audit.md?url=${encodeURIComponent(TARGET)}`);
-  assert.equal(response.status, 200);
-  assert.deepEqual(edges.escaped, []);
-  assert.equal(edges.storeCalls.length, 1);
-});
-
 test('a GET for an address with a path reads the pointer the form post wrote, under origin and path', async () => {
   const report = fixtureAudit({ origin: TARGET });
   edges.answerStore = (commands) => {

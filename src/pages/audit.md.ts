@@ -31,7 +31,7 @@ export const GET: APIRoute = async ({ url }) => {
     }
   }
 
-  const audit = asked && origin ? (await readStoredAudit({ asked, origin, env: process.env, now })).audit : null;
+  const audit = asked && origin ? await readStoredAudit({ asked, origin, env: process.env, now }) : null;
 
   const { body, maxAge } = auditMarkdownDocument({
     asked,

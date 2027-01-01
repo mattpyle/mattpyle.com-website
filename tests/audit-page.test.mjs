@@ -11,7 +11,6 @@ import { wireRunningState } from '../src/lib/audit-running-state.mjs';
 import { auditMarkdownDocument } from '../src/lib/audit-markdown.mjs';
 import { hasCuratedSibling } from '../src/lib/markdown-negotiation.mjs';
 import {
-  ACTIVITY_ID_POINTERS_GONE_BY,
   POINTER_TTL_SECONDS,
   pointerKeyFor,
   readPointer,
@@ -399,7 +398,7 @@ test('a deployment with no store configured never makes a request', async () => 
 });
 
 test('a value that is not an envelope this version understands reads as nothing', async () => {
-  for (const raw of ['not json', '{}', '{"v":2,"activityId":"x"}', '{"v":1}']) {
+  for (const raw of ['not json', '{}', '{"v":2,"report":{}}', '{"v":1}', '{"v":1,"activityId":"x"}']) {
     const pointer = await readPointer({
       origin: 'https://example.org',
       env: STORE_ENV,
@@ -407,22 +406,6 @@ test('a value that is not an envelope this version understands reads as nothing'
     });
     assert.equal(pointer, null, raw);
   }
-});
-
-test('both envelope shapes read back as what they carry', async () => {
-  const byId = await readPointer({
-    origin: 'https://example.org',
-    env: STORE_ENV,
-    fetchImpl: storeReturning([{ result: JSON.stringify({ v: 1, activityId: 'audit:https://example.org:2026-09-05T13' }) }]),
-  });
-  assert.deepEqual(byId, { activityId: 'audit:https://example.org:2026-09-05T13' });
-
-  const byValue = await readPointer({
-    origin: 'https://example.org',
-    env: STORE_ENV,
-    fetchImpl: storeReturning([{ result: JSON.stringify({ v: 1, report: { target: { origin: 'https://example.org' } } }) }]),
-  });
-  assert.deepEqual(byValue, { report: { target: { origin: 'https://example.org' } } });
 });
 
 test('the pointer is written under one key per origin, with the report and the 90-day life', async () => {
@@ -458,12 +441,6 @@ test('a report of a real run’s size round-trips through the pointer write and 
 
   await writeRunPointer({ runKey: 'https://example.org', audit: report, env: STORE_ENV, fetchImpl: store });
   assert.deepEqual(await readPointer({ origin: 'https://example.org', env: STORE_ENV, fetchImpl: store }), { report });
-});
-
-test('pointers that hold only an activity id are gone one pointer life after the last was written', () => {
-  const lastWritten = Date.parse('2026-12-09T00:00:00.000Z');
-  const goneBy = new Date(lastWritten + POINTER_TTL_SECONDS * 1000).toISOString().slice(0, 10);
-  assert.equal(ACTIVITY_ID_POINTERS_GONE_BY, goneBy);
 });
 
 test('a write that fails is reported and never thrown', async () => {

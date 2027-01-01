@@ -32,10 +32,10 @@ test('the /audit page reaches the runner, the limiter, the store and Temporal on
   assert.deepEqual(runPathReachedFromPage('src/pages/audit.astro'), []);
 });
 
-test('the /audit markdown twin reaches neither the runner, the limiter nor the request decisions', () => {
+test('the /audit markdown twin reaches none of the runner, the limiter, the request decisions or Temporal', () => {
   const reached = flaggedImportsReachedFrom(join(root, 'src/pages/audit.md.ts'), root, {
     flagged: (target) =>
-      ['src/lib/fast-audit.mjs', 'src/lib/mcp-fast-standalone.mjs', 'src/lib/mcp-rate-limit.mjs', DECISIONS].includes(target),
+      ['src/lib/fast-audit.mjs', 'src/lib/mcp-fast-standalone.mjs', 'src/lib/mcp-rate-limit.mjs', 'src/lib/mcp-temporal.mjs', DECISIONS].includes(target),
   });
   assert.deepEqual(reached, []);
 });
