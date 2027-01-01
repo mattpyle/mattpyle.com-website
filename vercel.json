@@ -1,6 +1,7 @@
 {
   "installCommand": "bash scripts/vercel-install.sh",
   "ignoreCommand": "bash scripts/vercel-ignore.sh",
+  "regions": ["pdx1"],
   "git": {
     "deploymentEnabled": {
       "dependabot/**": false,
