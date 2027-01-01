@@ -1,4 +1,5 @@
 import {
+  ApplicationFailure,
   Client,
   Connection,
   WorkflowExecutionAlreadyStartedError,
@@ -14,7 +15,9 @@ import {
   DEEP_BUDGET_SECONDS,
   auditWorkflowIdFor,
 } from '@mattpyle/steward/agent-audit/deep-contract';
+import { logDetailOf } from './a2a-rpc.mjs';
 import { isAuditTaskId } from './audit-task-id.mjs';
+import { BLOCKED_TARGET } from './mcp-fast-standalone.mjs';
 
 const CONNECT_TIMEOUT_MS = 8_000;
 
@@ -23,6 +26,30 @@ const DESCRIBE_TIMEOUT_MS = 6_000;
 const QUERY_TIMEOUT_MS = 4_000;
 
 const QUEUE_SCAN_LIMIT = 50;
+
+const START_FAILED = 'The deep audit could not be started. Try again in a minute.';
+
+const READ_FAILED = 'The audit could not be read. It may still be running; read it again in a minute.';
+
+const QUERY_FAILED = 'the audit worker did not answer the progress query';
+
+/**
+ * @param {string} step
+ * @param {unknown} error
+ */
+function logFailure(step, error) {
+  console.warn(`[deep-audit] step=${JSON.stringify(step)} detail=${JSON.stringify(logDetailOf(error))}`);
+}
+
+/**
+ * @param {string} step
+ * @param {unknown} error
+ * @param {string} text
+ */
+function failureFor(step, error, text) {
+  logFailure(step, error);
+  return new Error(text, { cause: error });
+}
 
 export function readTemporalConfig(env = process.env) {
   const address = env.TEMPORAL_ADDRESS ?? '';
@@ -65,8 +92,10 @@ export async function getClient() {
       .then((connection) => new Client({ connection, namespace: config.namespace }))
       .catch((err) => {
         clientPromise = null;
-        throw new Error(
-          `The deep tier could not reach Temporal: ${err instanceof Error ? err.message : String(err)}. ` +
+        throw failureFor(
+          'connect',
+          err,
+          'The deep tier could not reach Temporal. ' +
             'The fast audit_site tool answers either way — it falls back to running the audit ' +
             'in this function.',
         );
@@ -165,7 +194,7 @@ async function startWith(clientFor, origin, url, derived) {
     if (derivedId && err instanceof WorkflowExecutionAlreadyStartedError) {
       return { workflowId, origin, tier: 'deep', reused: true };
     }
-    throw err;
+    throw failureFor('start', err, START_FAILED);
   }
 
   return { workflowId, origin, tier: 'deep' };
@@ -191,7 +220,7 @@ async function findWith(clientFor, workflowId) {
     return description.type === AUDIT_WORKFLOW_TYPE;
   } catch (err) {
     if (err instanceof WorkflowNotFoundError) return false;
-    throw err;
+    throw failureFor('find', err, READ_FAILED);
   }
 }
 
@@ -226,7 +255,6 @@ function pendingFrom(description) {
     activityId: activity.activityId ?? '',
     attempt: activity.attempt ?? 1,
     state: isStarted(activity.state) ? 'started' : 'scheduled',
-    ...(activity.lastFailure?.message ? { lastFailure: activity.lastFailure.message } : {}),
   }));
 }
 
@@ -244,17 +272,17 @@ function waitingForWorker(description) {
 }
 
 async function failureMessage(handle, execution) {
-  const GENERIC = ['Workflow execution failed', 'Activity task failed'];
   try {
     await withDeadline(handle.result(), DESCRIBE_TIMEOUT_MS, 'Temporal Cloud');
   } catch (err) {
     let current = err;
-    let best = '';
+    let deepest = err;
     for (let depth = 0; current instanceof Error && depth < 6; depth++) {
-      if (current.message && !GENERIC.includes(current.message)) best = current.message;
+      if (current instanceof ApplicationFailure && current.type === BLOCKED_TARGET) return current.message;
+      deepest = current;
       current = current.cause;
     }
-    if (best) return best;
+    logFailure('result', deepest);
   }
   return `the audit ended ${execution}`;
 }
@@ -285,7 +313,7 @@ async function readState(workflowId, clientFor = getClient) {
     description = await withDeadline(handle.describe(), DESCRIBE_TIMEOUT_MS, 'Temporal Cloud');
   } catch (err) {
     if (err instanceof WorkflowNotFoundError) throw noSuchAudit(workflowId);
-    throw err;
+    throw failureFor('describe', err, READ_FAILED);
   }
   if (description.type !== AUDIT_WORKFLOW_TYPE) throw noSuchAudit(workflowId);
 
@@ -294,7 +322,8 @@ async function readState(workflowId, clientFor = getClient) {
   try {
     state = await withDeadline(handle.query(AUDIT_STATE_QUERY), QUERY_TIMEOUT_MS, 'the audit worker');
   } catch (err) {
-    queryError = err instanceof Error ? err.message : String(err);
+    logFailure('query', err);
+    queryError = QUERY_FAILED;
   }
   if (!state && description.status.name === 'COMPLETED') state = await finishedState(handle);
 

@@ -196,7 +196,31 @@ test('a fast audit that throws is an error naming the target, not an empty repor
   assert.equal(result.outcome, 'audit-failed/fast');
   assert.equal(result.payload.error.code, ERROR_CODES.internal);
   assert.match(result.payload.error.message, /https:\/\/example\.com/);
-  assert.match(result.payload.error.message, /refused every request/);
+  assert.doesNotMatch(JSON.stringify(result.payload), /refused every request/);
+  assert.equal(result.detail, 'Error: the target refused every request', 'the log keeps the reason');
+});
+
+test('a fast audit refused for its address says why', async () => {
+  const refused = Object.assign(new Error('refused https://example.com: it has a private address'), { name: 'BlockedTargetError' });
+  const result = await send('audit example.com', engine({ runFast: async () => { throw refused; } }));
+  assert.match(result.payload.error.message, /it has a private address/);
+});
+
+test('a deep audit that cannot be started or read keeps the raw error for the log', async () => {
+  const fail = async () => { throw new Error('connect ECONNREFUSED 10.1.2.3:7233'); };
+  const started = await send('deep audit example.com', engine({ startDeep: fail }));
+  const read = await getTask({ id: WORKFLOW_ID }, engine({ readTask: fail }));
+  assert.equal(started.outcome, 'audit-unavailable/deep');
+  assert.equal(read.outcome, 'task-unreadable');
+  for (const { payload, detail } of [started, read]) {
+    assert.doesNotMatch(JSON.stringify(payload), /ECONNREFUSED|10\.1\.2\.3/);
+    assert.match(detail, /ECONNREFUSED 10\.1\.2\.3/);
+  }
+});
+
+test('an unknown method is logged at 64 characters', async () => {
+  const result = await post({ jsonrpc: '2.0', id: 1, method: 'x'.repeat(5000), params: {} });
+  assert.equal(result.outcome, `method-not-found/${'x'.repeat(64)}`);
 });
 
 test('the deep tier answers with a Task whose id is the durable run', async () => {

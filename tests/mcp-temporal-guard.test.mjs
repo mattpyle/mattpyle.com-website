@@ -4,7 +4,7 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { Client } from '@modelcontextprotocol/client';
 import { InMemoryTransport } from '@modelcontextprotocol/server';
-import { WorkflowNotFoundError } from '@temporalio/client';
+import { ApplicationFailure, WorkflowNotFoundError } from '@temporalio/client';
 import { AUDIT_WORKFLOW_TYPE } from '@mattpyle/steward/agent-audit/deep-contract';
 import { createAuditServer, GET_AUDIT_TOOL_NAME } from '../src/lib/mcp-audit-server.mjs';
 import { createAuditReadersForTests } from '../src/lib/mcp-temporal.mjs';
@@ -43,6 +43,7 @@ function fakeTemporal(runs, { forbidAll = false } = {}) {
           async describe() {
             calls.push(`describe ${id}`);
             if (!run) throw new WorkflowNotFoundError('not found', id, undefined);
+            if (run.describeError) throw run.describeError;
             return {
               type: run.type,
               status: { name: run.status ?? 'COMPLETED' },
@@ -54,11 +55,12 @@ function fakeTemporal(runs, { forbidAll = false } = {}) {
           },
           async query(name) {
             calls.push(`query ${id} ${name}`);
-            if (run.state === undefined) throw new Error('no worker');
+            if (run.state === undefined) throw new Error(run.queryError ?? 'no worker');
             return run.state;
           },
           async result() {
             calls.push(`result ${id}`);
+            if (run.resultError) throw run.resultError;
             return run.result;
           },
         };
@@ -143,6 +145,35 @@ test('a real audit reads as before in all three views and as a snapshot', async 
   const snapshot = await readers.readAuditSnapshot(AUDIT_ID);
   assert.equal(snapshot.status.succeeded, true);
   assert.deepEqual(snapshot.result, REPORT);
+});
+
+const LEAK = 'connect ECONNREFUSED 10.1.2.3:7233';
+
+async function bothDoors(run, t) {
+  const logged = [];
+  t.mock.method(console, 'warn', (line) => logged.push(line));
+  const readers = createAuditReadersForTests(fakeTemporal({ [AUDIT_ID]: { type: AUDIT_WORKFLOW_TYPE, ...run } }).clientFor);
+  const said = `${JSON.stringify(await mcpCall(readers, AUDIT_ID))}\n${await getTask(readers, AUDIT_ID)}`;
+  return { said, logged: logged.join('\n') };
+}
+
+for (const [what, run] of [
+  ['Temporal cannot be read', { describeError: new Error(LEAK) }],
+  ['the worker cannot answer a finished audit', { status: 'TIMED_OUT', queryError: LEAK, resultError: new Error(LEAK) }],
+  ['the audit failed', { status: 'FAILED', state: { url: 'https://example.com' }, resultError: new Error('Workflow execution failed', { cause: new Error(LEAK) }) }],
+]) {
+  test(`when ${what}, neither endpoint repeats the raw error and the log has it`, async (t) => {
+    const { said, logged } = await bothDoors(run, t);
+    assert.doesNotMatch(said, /ECONNREFUSED|10\.1\.2\.3/);
+    assert.match(logged, /ECONNREFUSED 10\.1\.2\.3/);
+  });
+}
+
+test('a deep audit refused for its address says why on both endpoints', async (t) => {
+  const reason = 'refused to audit http://10.0.0.1/: a private address';
+  const resultError = new Error('Workflow execution failed', { cause: ApplicationFailure.nonRetryable(reason, 'BlockedTarget') });
+  const { said } = await bothDoors({ status: 'FAILED', state: { url: 'http://10.0.0.1' }, resultError }, t);
+  assert.equal(said.split(reason).length - 1 >= 2, true, said);
 });
 
 async function mcpCall(readers, workflowId) {

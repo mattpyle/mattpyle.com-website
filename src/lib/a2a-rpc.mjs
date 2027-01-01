@@ -45,6 +45,16 @@ export function errorInfo(reason, metadata) {
   };
 }
 
+/** @param {unknown} method */
+export function loggedMethod(method) {
+  return String(method).slice(0, 64);
+}
+
+/** @param {unknown} error */
+export function logDetailOf(error) {
+  return (error instanceof Error ? `${error.name}: ${error.message}` : String(error)).replace(/\s+/g, ' ').slice(0, 300);
+}
+
 export function badRequest(violations) {
   return { '@type': 'type.googleapis.com/google.rpc.BadRequest', fieldViolations: violations };
 }

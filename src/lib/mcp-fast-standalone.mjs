@@ -29,7 +29,7 @@ export const MAXIMUM_ATTEMPTS = 1;
 
 export const FALLBACK_MINIMUM_MS = 5_000;
 
-const BLOCKED_TARGET = 'BlockedTarget';
+export const BLOCKED_TARGET = 'BlockedTarget';
 
 const FAILURE_TEXT = {
   timeout: (target) => `The audit of ${target} ran out of time and was not run a second time. Try again in a few minutes.`,

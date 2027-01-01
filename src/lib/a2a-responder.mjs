@@ -4,6 +4,8 @@ import {
   badRequest,
   carriesFileOrData,
   errorInfo,
+  logDetailOf,
+  loggedMethod,
   errorResponse,
   readText,
 } from './a2a-rpc.mjs';
@@ -473,7 +475,7 @@ function validateEnvelope(request, version) {
   if (!sendMessage && !getTask && !cancelTask && !subscribe) {
     return {
       refusal: {
-        outcome: `method-not-found/${method}`,
+        outcome: `method-not-found/${loggedMethod(method)}`,
         notification: isNotification,
         payload: errorResponse(id, ERROR_CODES.methodNotFound, `Method not found: "${method}". This endpoint implements ${countWord(A2A_METHODS.length)} methods: ${methodsQuoted()}. Push notifications, ${LIST_METHOD}, ${SUBSCRIBE_METHOD} and the extended Agent Card are not implemented; the Agent Card at ${AGENT_CARD_URL} declares its capabilities.`, [
           errorInfo('METHOD_NOT_FOUND', {
@@ -881,7 +883,7 @@ export async function respondOrStream(rawBody, context) {
           ]);
           return {
             outcome: `${dialect}internal-error`,
-            detail: (error instanceof Error ? `${error.name}: ${error.message}` : String(error)).replace(/\s+/g, ' ').slice(0, 300),
+            detail: logDetailOf(error),
           };
         }
       })(),

@@ -3,6 +3,7 @@ import {
   ERROR_CODES,
   badRequest,
   errorInfo,
+  logDetailOf,
   contextIdForTask,
   statusMessageIdFor,
   errorResponse,
@@ -354,12 +355,12 @@ export async function handleAuditMessage({ id, route, contextId, legacy, newId, 
     } catch (error) {
       return {
         outcome: 'audit-unavailable/deep',
+        detail: logDetailOf(error),
         payload: errorResponse(
           id,
           ERROR_CODES.internal,
-          `The deep tier could not start an audit of ${origin}: ` +
-            `${error instanceof Error ? error.message : String(error)}. The fast tier runs in this ` +
-            'function and is unaffected — ask again without the word "deep".',
+          `The deep audit of ${origin} could not be started. Try again in a minute. The fast tier runs in ` +
+            'this function and is unaffected — ask again without the word "deep".',
           [errorInfo('DEEP_TIER_UNAVAILABLE', { origin })]
         ),
       };
@@ -403,11 +404,11 @@ export async function handleAuditMessage({ id, route, contextId, legacy, newId, 
   } catch (error) {
     return {
       outcome: 'audit-failed/fast',
+      detail: logDetailOf(error),
       payload: errorResponse(
         id,
         ERROR_CODES.internal,
-        `The fast audit of ${origin} did not finish: ` +
-          `${error instanceof Error ? error.message : String(error)}.`,
+        fastFailureText(origin, error),
         [errorInfo('AUDIT_FAILED', { origin })]
       ),
     };
@@ -420,6 +421,14 @@ export async function handleAuditMessage({ id, route, contextId, legacy, newId, 
     renderSummary: audit.renderSummary,
   });
   return { outcome: 'ok/audit-fast', payload: sendMessageResult(id, message, legacy, 'message') };
+}
+
+const REASONS_FOR_THE_CALLER = ['BlockedTargetError', 'BudgetExhaustedError'];
+
+function fastFailureText(origin, error) {
+  const reason =
+    error instanceof Error && REASONS_FOR_THE_CALLER.includes(error.name) ? `: ${error.message}` : '';
+  return `The fast audit of ${origin} did not finish${reason}. Try again in a minute.`;
 }
 
 /**
@@ -451,16 +460,16 @@ export async function handleGetTask({ id, params, legacy, now, audit }) {
   try {
     snapshot = await audit.readTask(taskId);
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    if (/no audit with workflow id/i.test(message)) {
+    if (/no audit with workflow id/i.test(error instanceof Error ? error.message : String(error))) {
       return { outcome: 'task-not-found/unknown', payload: taskNotFound(id, taskId) };
     }
     return {
       outcome: 'task-unreadable',
+      detail: logDetailOf(error),
       payload: errorResponse(
         id,
         ERROR_CODES.internal,
-        `Task "${taskId}" could not be read: ${message}.`,
+        `Task "${taskId}" could not be read. The audit may still be running; read the task again in a minute.`,
         [errorInfo('TASK_UNREADABLE', { taskId })]
       ),
     };

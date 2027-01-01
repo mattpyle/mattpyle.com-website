@@ -106,7 +106,7 @@ test('failures are ranked by severity and carry their fix and evidence', () => {
   assert.match(md, /### 1\. The homepage serves markdown — high \(Content access\)/);
   assert.match(md, /\*\*Fix:\*\* Serve the markdown variant\./);
   assert.match(md, /`https:\/\/example\.com\/` → 200 `content-type: text\/html`/);
-  assert.match(md, /> <!doctype html>…/);
+  assert.match(md, /- The site's own words: `<!doctype html>…`/);
 });
 
 test('a clean audit says so instead of printing an empty fix list', () => {
@@ -190,7 +190,7 @@ test('the renderer strips control characters from every remote-derived string', 
   result.notes = [`a run note${ANSI_RED}`];
   assert.ok(!md.includes(ESC), 'an ESC reached the rendered summary');
   assert.ok(!renderMarkdownSummary(result).includes(ESC), 'an ESC reached a run note');
-  assert.match(md, /A title\[31m/);
+  assert.match(md, /A title\\\[31m/);
 });
 
 test('rankedFixes returns only failures, worst first', () => {
