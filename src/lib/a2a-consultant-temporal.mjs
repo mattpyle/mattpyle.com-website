@@ -155,11 +155,11 @@ export function createConsultantEngine(clientFor, { taskQueue = CONSULTANT_TASK_
       );
     },
 
-    async decide(taskId, toolId, approved, { updateId } = {}) {
+    async decide(taskId, toolId, approved, { updateId, reason = 'refused by the caller' } = {}) {
       const { handle } = await sessionHandle(taskId);
       return await withDeadline(
         handle.executeUpdate(TOOL_APPROVAL_UPDATE, {
-          args: [{ tool_id: toolId, approved, reason: approved ? null : 'refused by the caller' }],
+          args: [{ tool_id: toolId, approved, reason: approved ? null : reason }],
           updateId,
         }),
         CALL_TIMEOUT_MS,

@@ -7,9 +7,10 @@ import { StrandsPlugin } from '@temporalio/agent-kit-worker/ai-sdks/strands-agen
 import { kitObserverFactory } from '@temporalio/agent-kit-worker/ai-sdks/strands-agents';
 import { createActivities } from './activities.js';
 import { directAuditOn } from './direct-audit.js';
+import { deepAuditsOn } from './direct-deep-audit.js';
 import { modelChoice } from './model.js';
 import { MODEL } from './names.js';
-import { readConfig, type Config } from './config.js';
+import { SHUTDOWN, readConfig, type Config } from './config.js';
 import { catchUncaughtAndStrands, installRuntimeLogger, log } from './logging.js';
 import { mcpSiteClient } from './site.js';
 import { workflowSource } from './workflow-bundle.js';
@@ -46,10 +47,12 @@ async function main(): Promise<number> {
     connection,
     namespace,
     taskQueue: config.taskQueue,
+    ...SHUTDOWN,
     ...workflows,
     activities: createActivities({
       site: mcpSiteClient(config.mcpUrl),
       directAudit: directAuditOn(client),
+      deepAudits: deepAuditsOn(client),
       caps: config.caps,
       client,
     }),

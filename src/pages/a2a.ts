@@ -145,6 +145,7 @@ export async function handlePost(request: Request, observe?: () => ReturnType<Re
     consultant: DEEP_ENABLED
       ? {
           checkLimit: checkSessionLimit,
+          checkDeepLimit: () => checkRateLimit({ ip: clientIpFrom(request.headers), tier: 'deep' }),
           engine: consultantEngine,
           retries: sessionRetries,
           onTurn: observation?.onTurn,

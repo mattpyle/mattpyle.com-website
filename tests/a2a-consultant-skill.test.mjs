@@ -431,6 +431,28 @@ test('a reply goes where the session is waiting, on the right task, and is never
   assert.equal(fake.calls.at(-1)[0], 'read');
 });
 
+test('an approved deep audit is charged once, and one over the limit is declined with the reason', async () => {
+  const reading = open({
+    status: status({ turn_active: true, pending_approvals: [{ tool_id: 't2', tool_input: { url: 'example.com' } }] }),
+    session: session({ lastReply: null, replies: [] }),
+  });
+  const yes = { ...message('yes', { taskId: T1 }), configuration: { returnImmediately: true } };
+  for (const [limit, approved, reason, outcome] of [
+    [{ allowed: true }, true, undefined, 'ok/consultant-reply/approval'],
+    [{ allowed: false, scope: 'caller', reason: 'this caller has used 2 deep audits today' }, false, 'the deep audit did not run, because this caller has used 2 deep audits today', 'ok/consultant-reply/approval-over-limit'],
+  ]) {
+    let charged = 0;
+    const decided = [];
+    const fake = fakeEngine(reading);
+    fake.engine.decide = async (...args) => void decided.push(args);
+    const result = await rpc(A2A_METHOD, yes, { checkLimit: allow, checkDeepLimit: async () => (charged++, limit), engine: fake.engine, ...fakeClock() });
+    assert.equal(charged, 1);
+    assert.equal(result.outcome, outcome);
+    const [[session, tool, decision, options]] = decided;
+    assert.deepEqual([session, tool, decision, options.reason], [ID, 't2', approved, reason]);
+  }
+});
+
 test('a second turn waits and completes as its own task, and turn 1 still reads back', async () => {
   let sent = false;
   const fake = fakeEngine((calls) => {

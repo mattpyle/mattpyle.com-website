@@ -16,6 +16,7 @@ let sessionUuidFor: (first: object) => string;
 let refunds = 0;
 let limitCalls = 0;
 let allow = true;
+let deepLimit: () => object;
 
 before(async () => {
   h = await startHarness();
@@ -32,6 +33,7 @@ beforeEach(() => {
   limitCalls = 0;
   refunds = 0;
   allow = true;
+  deepLimit = () => ({ allowed: true });
 });
 
 let counter = 0;
@@ -46,6 +48,7 @@ const context = (on = engine) => ({
         ? { allowed: true }
         : { allowed: false, scope: 'caller', reason: 'this caller has used 3 consultant sessions today', retryAfterSeconds: 60, limit: 3 };
     },
+    checkDeepLimit: async () => deepLimit(),
     engine: on,
     retries: {
       sessionUuidFor: (_: object, message: object) => sessionUuidFor({ secret: 's', callerHash: 'c', day: '2026-11-13', ...message }),
@@ -203,7 +206,31 @@ test('an approval: a deep audit waits for yes, and an unclear reply sends nothin
   assert.equal(done.id, waiting.id);
   assert.equal(done.status.state, 'TASK_STATE_COMPLETED');
   assert.equal(answerOf(done), 'Deep result read.');
-  assert.deepEqual(h.site.calls, ['start https://example.com', 'read status', 'read report']);
+  assert.deepEqual(h.site.calls, ['start https://example.com', 'finish']);
+});
+
+test("deep audits share the site's allowance: one session leaves the next its own, and the day's total stops the third", async () => {
+  let left = 2;
+  deepLimit = () => (left-- > 0 ? { allowed: true } : { allowed: false, scope: 'global', reason: 'this endpoint has run 10 deep audits today' });
+  const approve = async () => {
+    h.script.set([{ tool: 'deep_audit', input: { url: 'example.com' } }, { text: 'Answered.' }]);
+    const waiting = await turn('Run a deep audit of example.com');
+    return turn('yes', { taskId: waiting.id });
+  };
+  for (let session = 1; session <= 2; session += 1) assert.equal(answerOf(await approve()), 'Answered.');
+  assert.equal(h.site.calls.filter((call) => call.startsWith('start')).length, 2);
+
+  const third = await approve();
+  assert.equal(third.status.state, 'TASK_STATE_COMPLETED');
+  assert.equal(h.site.calls.filter((call) => call.startsWith('start')).length, 2, 'no third audit started');
+  assert.ok(h.script.seen[1]!.includes('this endpoint has run 10 deep audits today'), 'the model can tell the caller why');
+});
+
+test('a "no" spends no deep audit', async () => {
+  deepLimit = () => assert.fail('nothing was approved');
+  h.script.set([{ tool: 'deep_audit', input: { url: 'example.com' } }, { text: 'Understood.' }]);
+  const waiting = await turn('Run a deep audit of example.com');
+  assert.equal(answerOf(await turn('no', { taskId: waiting.id })), 'Understood.');
 });
 
 test('a refusal: "no" declines the deep audit and starts nothing', async () => {

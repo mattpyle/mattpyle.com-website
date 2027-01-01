@@ -3,6 +3,9 @@ import { capsFromEnv, type Caps } from './caps.js';
 export const DEFAULT_TASK_QUEUE = 'audit-consultant';
 export const DEFAULT_MCP_URL = 'https://www.mattpyle.com/mcp';
 
+// platform: Railway kills the container RAILWAY_DEPLOYMENT_DRAINING_SECONDS after it asks it to stop, 0 when unset, so that variable must exceed the force time.
+export const SHUTDOWN = { shutdownGraceTime: '60 seconds', shutdownForceTime: '75 seconds' } as const;
+
 export interface Config {
   temporal: { address: string; namespace: string; apiKey: string | undefined };
   taskQueue: string;

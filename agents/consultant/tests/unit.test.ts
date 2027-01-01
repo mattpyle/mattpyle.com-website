@@ -256,8 +256,6 @@ const MCP_URL = new URL('https://www.mattpyle.com/mcp');
 
 const SITE_CALLS = {
   fastAudit: (site) => site.fastAudit('https://example.com'),
-  startDeepAudit: (site) => site.startDeepAudit('https://example.com', 'key'),
-  readDeepAudit: (site) => site.readDeepAudit('audit-1', 'status'),
   siteFacts: (site) => site.siteFacts(),
 } satisfies Record<keyof SiteClient, (site: SiteClient) => Promise<SiteCall>>;
 

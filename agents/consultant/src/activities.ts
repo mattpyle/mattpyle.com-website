@@ -1,8 +1,9 @@
 import { createHash } from 'node:crypto';
-import { Context, heartbeat, sleep, type Info } from '@temporalio/activity';
+import { Context, heartbeat, type Info } from '@temporalio/activity';
 import type { Client } from '@temporalio/client';
 import type { Caps } from './caps.js';
 import type { DirectAudit } from './direct-audit.js';
+import type { DeepAudits } from './direct-deep-audit.js';
 import { normaliseOrigin, projectReport, projectSiteFacts } from './project.js';
 import { refused, type Refusal, type SiteFactsInput, type SiteFactsResult, type ToolResult } from './tools.js';
 
@@ -10,8 +11,6 @@ export type SiteCall = { ok: true; data: unknown } | { ok: false; reason: 'rate_
 
 export interface SiteClient {
   fastAudit(origin: string): Promise<SiteCall>;
-  startDeepAudit(origin: string, idempotencyKey: string): Promise<SiteCall>;
-  readDeepAudit(workflowId: string, view: 'status' | 'report'): Promise<SiteCall>;
   siteFacts(): Promise<SiteCall>;
 }
 
@@ -22,8 +21,6 @@ export interface DeepAuditHandle {
 
 const HEARTBEAT_MS = 5_000;
 
-const DEEP_WORKFLOW_ID = /^[A-Za-z0-9._:-]{1,200}$/;
-
 export function deepAuditKeyFor(info: Pick<Info, 'workflowExecution' | 'activityId'>): string {
   const { workflowId = '', runId = '' } = info.workflowExecution ?? {};
   return createHash('sha256').update(`${workflowId}:${runId}:${info.activityId}`).digest('hex');
@@ -32,10 +29,10 @@ export function deepAuditKeyFor(info: Pick<Info, 'workflowExecution' | 'activity
 export interface ActivityDeps {
   site: SiteClient;
   directAudit: DirectAudit;
+  deepAudits: DeepAudits;
   caps: Caps;
   // platform: a workflow cannot signal itself, so an activity sends the harness's close.
   client: Pick<Client, 'workflow'>;
-  pollMs?: number;
 }
 
 async function withHeartbeats<R>(work: () => Promise<R>): Promise<R> {
@@ -48,7 +45,7 @@ async function withHeartbeats<R>(work: () => Promise<R>): Promise<R> {
   }
 }
 
-export function createActivities({ site, directAudit, caps, client, pollMs = 10_000 }: ActivityDeps) {
+export function createActivities({ site, directAudit, deepAudits, caps, client }: ActivityDeps) {
   return {
     async consultantSettings(): Promise<Caps> {
       return caps;
@@ -81,37 +78,16 @@ export function createActivities({ site, directAudit, caps, client, pollMs = 10_
     async consultantStartDeepAudit({ url }: { url: string }): Promise<DeepAuditHandle | Refusal> {
       const origin = normaliseOrigin(url);
       if (!origin) return refused('invalid_url');
-      const { info } = Context.current();
-      const prior = info.heartbeatDetails as Partial<DeepAuditHandle> | undefined;
-      if (typeof prior?.workflowId === 'string' && prior.origin === origin) {
-        return { workflowId: prior.workflowId, origin };
-      }
-      const call = await site.startDeepAudit(origin, deepAuditKeyFor(info));
-      if (!call.ok) return refused(call.reason);
-      const workflowId = (call.data as { workflowId?: unknown } | null)?.workflowId;
-      if (typeof workflowId !== 'string' || !DEEP_WORKFLOW_ID.test(workflowId)) return refused('error');
-      const handle = { workflowId, origin };
-      heartbeat(handle);
-      return handle;
+      const key = deepAuditKeyFor(Context.current().info);
+      return withHeartbeats(async () => ({ workflowId: await deepAudits.start(origin, key), origin }));
     },
 
     async consultantAwaitDeepAudit({ workflowId, origin }: DeepAuditHandle): Promise<ToolResult> {
-      for (;;) {
-        heartbeat();
-        const status = await site.readDeepAudit(workflowId, 'status');
-        if (!status.ok) {
-          if (status.reason === 'rate_limited') return refused('rate_limited');
-          throw new Error('deep audit status read failed');
-        }
-        const s = status.data as { done?: unknown; succeeded?: unknown } | null;
-        if (s?.done === true) {
-          if (s.succeeded !== true) return refused('deep_audit_failed');
-          const report = await site.readDeepAudit(workflowId, 'report');
-          if (!report.ok) throw new Error('deep audit report read failed');
-          return projectReport(report.data, 'deep', origin);
-        }
-        await sleep(pollMs);
-      }
+      const { cancellationSignal, log } = Context.current();
+      const ended = await withHeartbeats(() => deepAudits.finish(workflowId, cancellationSignal));
+      if (ended.outcome === 'audited') return projectReport(ended.data, 'deep', origin);
+      log.error('a deep audit did not finish', { origin, workflowId, error: ended.cause });
+      return refused('deep_audit_failed');
     },
 
     async consultantCloseSession({ workflowId }: { workflowId: string }): Promise<void> {
