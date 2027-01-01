@@ -148,13 +148,8 @@ async function readRequest({ url, env, now }: { url: URL; env: Env; now: Date })
   }
 
   const stored = await readStoredAudit({ asked, origin, env, now });
-  if (stored.readFailure !== null) {
-    printAuditLine({ path: '/audit', outcome: 'result-read-failed', reason: stored.readFailure });
-  }
-  if (stored.expired) printAuditLine({ path: '/audit', outcome: 'result-expired', origin });
-
-  if (stored.audit) {
-    const report = reportView(stored.audit, now);
+  if (stored) {
+    const report = reportView(stored, now);
     printAuditLine({ path: '/audit', http: 'GET', outcome: 'report', origin });
     return {
       kind: 'page',

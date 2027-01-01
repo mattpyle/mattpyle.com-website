@@ -75,7 +75,6 @@ function printed(log) {
 const readCases = {
   'no query': '/audit/',
   'a stored report': `/audit/?url=${encodeURIComponent(TARGET)}`,
-  'an activity pointer': `/audit/?url=${encodeURIComponent(TARGET)}`,
   'a miss': `/audit/?url=${encodeURIComponent(TARGET)}`,
   'a bad address': `/audit/?url=${encodeURIComponent('file:///etc/hosts')}`,
   'an extra parameter': `/audit/?url=${encodeURIComponent(TARGET)}&n=1`,
@@ -84,7 +83,6 @@ const readCases = {
 /** @param {string} name */
 function storeFor(name) {
   if (name === 'a stored report') pointerHolds({ v: 1, report: fixtureAudit({ origin: TARGET, now: NOW }) });
-  else if (name === 'an activity pointer') pointerHolds({ v: 1, activityId: `audit:${TARGET}:2026-12-09T10` });
   else pointerHolds(null);
 }
 
@@ -116,22 +114,6 @@ test('a GET on a miss shows the filled form with no message, uncached and indexa
   assert.equal(result.head.seoTitle, PAGE_SEO_TITLE);
   assert.deepEqual(edges.escaped, []);
   assert.deepEqual(storeCommands(), [['GET']]);
-});
-
-test('a GET on an activity pointer with no worker reachable reads as a miss and never visits the target', async (t) => {
-  const log = captureLog(t);
-  storeFor('an activity pointer');
-  const result = await read(readCases['an activity pointer']);
-  assert.equal(result.kind, 'page');
-  assert.equal(result.status, 200);
-  assert.deepEqual(result.view, { address: TARGET, report: null, failure: null });
-  assert.deepEqual(result.headers, {});
-  assert.deepEqual(edges.escaped, []);
-  assert.deepEqual(storeCommands(), [['GET']]);
-  const lines = printed(log);
-  assert.equal(lines.length, 2);
-  assert.match(lines[0], /^\[audit\] path="\/audit" outcome="result-read-failed" reason=/);
-  assert.equal(lines[1], `[audit] path="/audit" http="GET" outcome="no-report" origin="${TARGET}"`);
 });
 
 test('a GET with no query is the bare form, the one state cached for an hour at the edge', async (t) => {
@@ -226,7 +208,7 @@ test('no log line names the caller, on any GET or POST', async (t) => {
   limiterCounts(1);
   await post('file:///etc/hosts');
   const lines = printed(log);
-  assert.ok(lines.length >= 7, `only ${lines.length} lines were printed`);
+  assert.ok(lines.length >= 5, `only ${lines.length} lines were printed`);
   for (const line of lines) assert.ok(!line.includes(CALLER) && !line.includes('10.0.0.1'), line);
 });
 

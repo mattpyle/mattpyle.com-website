@@ -22,8 +22,6 @@ async function pipeline(store, fetchImpl, commands) {
   return body;
 }
 
-export const ACTIVITY_ID_POINTERS_GONE_BY = '2027-03-09';
-
 /**
  * @param {{ origin: string, report: unknown, env?: Record<string, string | undefined>, fetchImpl?: typeof fetch }} input
  * @returns {Promise<{ ok: boolean, reason?: string }>}
@@ -51,7 +49,7 @@ export function writeRunPointer({ runKey, audit, env = process.env, fetchImpl = 
 
 /**
  * @param {{ origin: string, env?: Record<string, string | undefined>, fetchImpl?: typeof fetch }} input
- * @returns {Promise<{ activityId?: string, report?: unknown } | null>}
+ * @returns {Promise<{ report: unknown } | null>}
  */
 export async function readPointer({ origin, env = process.env, fetchImpl = fetch }) {
   const store = readStoreConfig(env);
@@ -69,7 +67,6 @@ export async function readPointer({ origin, env = process.env, fetchImpl = fetch
     if (typeof raw !== 'string' || raw.length === 0) return null;
     const envelope = JSON.parse(raw);
     if (!envelope || envelope.v !== 1) return null;
-    if (typeof envelope.activityId === 'string') return { activityId: envelope.activityId };
     if (envelope.report) return { report: envelope.report };
     return null;
   } catch {
