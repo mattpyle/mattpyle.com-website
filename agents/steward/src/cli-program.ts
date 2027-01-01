@@ -42,6 +42,7 @@ import {
   isCollection,
   COLLECTIONS,
   type Collection,
+  PROD_ORIGIN,
 } from './config.js';
 import type { ReviewStateResult, Verdict } from './lib/report.js';
 import { describeVerdictSend, sendReviewVerdict, type ReviewVerdict } from './lib/review-verdict.js';
@@ -1397,6 +1398,24 @@ program
       process.exitCode = 2;
     }
     process.exit();
+  });
+
+program
+  .command('public-check')
+  .description(
+    "Test the live /a2a and /mcp from here with the daily check's steps, signed, on Steward's own allowance. " +
+      'Exit 0 passed, 1 failed, 2 not tested',
+  )
+  .option('--ask <question>', 'send the consultant this question and print its answer, in place of the daily steps')
+  .action(async (opts: { ask?: string }) => {
+    const { runLiveCheck } = await import('./lib/live-check.js');
+    const { signerFromEnv } = await import('./lib/agent-audit/request-signing.js');
+    process.exitCode = await runLiveCheck({
+      origin: PROD_ORIGIN,
+      ask: opts.ask,
+      signed: signerFromEnv() !== null,
+      print: (line) => console.log(line),
+    });
   });
 
 program
