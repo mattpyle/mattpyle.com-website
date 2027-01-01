@@ -108,7 +108,7 @@ test('the first skill is the one a message that names no skill reaches, and its 
   for (const example of card.skills[0].examples) {
     assert.equal(routeMessage({}, example, { model: true }).skill, CONSULTANT_SKILL_ID, example);
   }
-  for (const word of ['artifact', 'contextId', 'TASK_STATE_COMPLETED', 'TASK_STATE_INPUT_REQUIRED', 'TASK_STATE_WORKING', 'CancelTask', 'returnImmediately']) {
+  for (const word of ['artifact', 'contextId', 'TASK_STATE_COMPLETED', 'TASK_STATE_INPUT_REQUIRED', 'TASK_STATE_WORKING', 'TASK_STATE_FAILED']) {
     assert.ok(card.skills[0].description.includes(word), word);
   }
 });

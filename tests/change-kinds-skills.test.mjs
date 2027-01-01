@@ -33,7 +33,7 @@ test('A2A skills: the prose states the count of SKILL_IDS and names every skill'
 
   const agents = read('public/agents.md');
   assertNames('A2A skills', 'public/agents.md', agents, ids);
-  assertCount('A2A skills', 'public/agents.md', agents, /between them they do (\w+) things/, ids.length, 'the A2A skill count');
+  assertCount('A2A skills', 'public/agents.md', agents, /Steward has (\w+) skills/, ids.length, 'the A2A skill count');
 
   const card = JSON.parse(read('public/.well-known/agent-card.json'));
   assertCount('A2A skills', 'public/.well-known/agent-card.json', card.description, /\b(\w+) skills:/, ids.length, 'the A2A skill count');
