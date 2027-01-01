@@ -27,7 +27,7 @@ function failureOf(type: string, nonRetryable: boolean) {
   };
 }
 
-const run = <T>(activity: (input: T) => Promise<unknown>, input: T) => new MockActivityEnvironment().run(activity, input);
+const run = <T>(activity: (input: T) => Promise<unknown>, input: T) => new MockActivityEnvironment({ startToCloseTimeoutMs: 30_000 }).run(activity, input);
 
 test('an answer from another skill is not the consultant', async () => {
   const origin = await stubbed({ send: () => sentReply('ask-about-site') });
@@ -52,6 +52,19 @@ for (const [name, reply, type] of [
     await assert.rejects(run(readConsultantTask, { origin, taskId: 'task-1' }), failureOf(type, true));
   });
 }
+
+test('a question sent before the check asked for an audit needs no plan', async () => {
+  const origin = await stubbed({ task: () => taskReply('TASK_STATE_COMPLETED', { answer: 'A personal site.' }) });
+  assert.deepEqual(await run(readConsultantTask, { origin, taskId: 'task-1' }), { answerChars: 16 });
+  await assert.rejects(run(readConsultantTask, { origin, taskId: 'task-1', expectsPlan: true }), failureOf('NoPlan', true));
+});
+
+test('a plan for another site does not count', async () => {
+  const origin = await stubbed({
+    task: () => taskReply('TASK_STATE_COMPLETED', { answer: 'Done.', plan: 'https://another.example' }),
+  });
+  await assert.rejects(run(readConsultantTask, { origin, taskId: 'task-1', expectsPlan: true }), failureOf('NoPlan', true));
+});
 
 test('a task still working is a benign retry', async () => {
   const origin = await stubbed({ task: () => taskReply('TASK_STATE_WORKING') });
