@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import { after, before, beforeEach, test } from 'node:test';
 import { TASK_QUEUE, startHarness, type Harness } from './helpers/env.js';
@@ -96,6 +97,12 @@ async function settle(id: string, ms = 15_000) {
     if (Date.now() > until) assert.fail(`task ${id} still ${state}`);
     await new Promise((r) => setTimeout(r, 150));
   }
+}
+
+async function closeSession(sessionId: string) {
+  const handle = h.env.client.workflow.getHandle(sessionId);
+  await handle.cancel();
+  await handle.result().catch(() => {});
 }
 
 const textOf = (task: any) => task.status.message.parts[0].text as string;
@@ -222,7 +229,7 @@ async function stream(text: string, extra: Extra = {}) {
       jsonrpc: '2.0',
       id: 1,
       method: 'SendStreamingMessage',
-      params: { message: { role: 'ROLE_USER', messageId: `m-${++counter}`, parts: [{ text }], ...(extra.taskId ? { taskId: extra.taskId } : {}) } },
+      params: { message: { role: 'ROLE_USER', messageId: `m-${++counter}`, parts: [{ text }], ...(extra.taskId ? { taskId: extra.taskId } : {}), ...(extra.contextId ? { contextId: extra.contextId } : {}) } },
     }),
     context(),
   );
@@ -300,23 +307,23 @@ test('a stream writes no more into the history than a waiting send: no Update wh
   assert.equal(streamedUpdates, await updatesIn(waited.contextId));
 });
 
-test('a cancel on a finished turn closes the session and leaves that task completed', async () => {
+test('a finished task refuses a cancel and a message, its conversation goes on, and a closed session keeps the answer', async () => {
   h.script.set([{ text: 'Hello.' }]);
   const task = await turn('hi');
-  const { payload } = await call('CancelTask', { id: task.id });
-  assert.equal(payload.result.status.state, 'TASK_STATE_COMPLETED');
-  assert.equal(payload.result.metadata.session, 'closed');
-  assert.equal(answerOf(payload.result), 'Hello.');
+  const cancel = await call('CancelTask', { id: task.id });
+  assert.equal(cancel.payload.error.code, -32002);
+  const named = await send('more', { taskId: task.id });
+  assert.equal(named.payload.error.code, -32004);
+  assert.ok(named.payload.error.message.includes(task.contextId));
+  h.script.set([{ text: 'Still here.' }]);
+  assert.equal(answerOf(await turn('more', { contextId: task.contextId })), 'Still here.');
 
-  const until = Date.now() + 10_000;
-  let read = await getTask(task.id);
-  while (read.metadata.session !== 'closed' && Date.now() < until) read = await getTask(task.id);
+  await closeSession(task.contextId);
+  const read = await getTask(task.id);
   assert.equal(read.metadata.session, 'closed');
   assert.equal(read.status.state, 'TASK_STATE_COMPLETED', 'a finished task does not change state');
   assert.equal(answerOf(read), 'Hello.');
 
-  const again = await call('CancelTask', { id: task.id });
-  assert.equal(again.payload.error.code, -32002);
   const late = await send('still there?', { contextId: task.contextId });
   assert.equal(late.payload.error.code, -32004);
   assert.match(late.payload.error.message, /no context id and no task id/);
@@ -413,13 +420,76 @@ test('a first message sent twice is one session and one model call, while it run
   assert.equal(one.id, two.id);
   assert.equal(answerOf(two), 'Hello.');
   assert.equal(refunds, 1);
-  await call('CancelTask', { id: one.id });
-  await h.env.client.workflow.getHandle(one.contextId).result().catch(() => {});
+  await closeSession(one.contextId);
   allow = false;
   const late = await turn('hi, sent twice', { messageId: FIRST });
   assert.equal(late.id, one.id);
   assert.equal(answerOf(late), 'Hello.');
   assert.equal(h.script.calls, before + 1);
+});
+
+const callersOwnId = () => randomUUID().replaceAll('-', '');
+
+test("a caller's own context id holds one conversation, and comes back unchanged on every reply", async () => {
+  const contextId = callersOwnId();
+  h.script.set([{ text: 'One.' }]);
+  const one = await turn('hi', { contextId });
+  assert.equal(one.contextId, contextId);
+  assert.match(one.metadata.workflowId, SESSION);
+  h.script.set([{ tool: 'ask_user', input: { question: 'Which site?' } }, { text: 'Two.' }]);
+  const asked = await turn('What next?', { contextId });
+  assert.equal(asked.metadata.workflowId, one.metadata.workflowId, 'the same conversation');
+  assert.equal(asked.status.message.contextId, contextId);
+  const answered = await turn('example.com', { taskId: asked.id });
+  assert.equal(answerOf(answered), 'Two.');
+  for (const task of [answered, await getTask(one.id), await getTask(asked.id)]) assert.equal(task.contextId, contextId);
+  assert.equal(limitCalls, 1, 'one new session is charged');
+
+  h.script.set([{ tool: 'ask_user', input: { question: 'Which page?' } }, { text: 'unused' }]);
+  const open = await turn('And then?', { contextId });
+  const canceled = await call('CancelTask', { id: open.id });
+  assert.equal(canceled.payload.result.contextId, contextId);
+  await h.env.client.workflow.getHandle(one.metadata.workflowId).result().catch(() => {});
+  const late = await send('still there?', { contextId });
+  assert.equal(late.payload.error.code, -32004);
+});
+
+test("a stream names the caller's own context id on every event", async () => {
+  const contextId = callersOwnId();
+  h.script.set([{ text: 'Hello.' }]);
+  const { events } = await stream('hi', { contextId });
+  const named = events.map((event: any) => (event.task ?? event.artifactUpdate ?? event.statusUpdate).contextId);
+  assert.deepEqual(named, [contextId, contextId, contextId]);
+});
+
+test('two first messages at once under one context id: the same one is one turn, and a different one is never answered as if it were the first', async () => {
+  const before = h.script.calls;
+  h.script.set([{ text: 'Hello.', delayMs: 1_000 }]);
+  const same = { contextId: callersOwnId(), messageId: FIRST };
+  const [one, two] = await Promise.all([turn('hi', same), turn('hi', same)]);
+  assert.equal(one.id, two.id);
+  assert.equal(h.script.calls, before + 1);
+  assert.equal((await turn('hi', same)).id, one.id, 'and again once it is answered');
+  assert.equal(h.script.calls, before + 1);
+
+  h.script.set([{ text: 'Hello.', delayMs: 1_000 }]);
+  const contextId = callersOwnId();
+  const replies = await Promise.all([send('hi', { contextId }), send('a different question', { contextId })]);
+  const first = replies.find(({ outcome }) => outcome.startsWith('ok/consultant-start'));
+  const second = replies.find((reply) => reply !== first);
+  assert.equal(answerOf(first!.payload.result.task), 'Hello.');
+  if (second!.outcome === 'task-busy') assert.equal(second!.payload.error.code, -32004);
+  else assert.equal(second!.payload.result.task.metadata.turn, 2);
+});
+
+test('a short message id is no retry: the same words again are a second turn', async () => {
+  const contextId = callersOwnId();
+  h.script.set([{ text: 'One.' }]);
+  const one = await turn('hi', { contextId, messageId: '1' });
+  h.script.set([{ text: 'Two.' }]);
+  const two = await turn('hi', { contextId, messageId: '1' });
+  assert.notEqual(two.id, one.id);
+  assert.equal(answerOf(two), 'Two.');
 });
 
 test('a follow-up sent twice is one turn, while it runs, after it ends, and after a later turn', async () => {

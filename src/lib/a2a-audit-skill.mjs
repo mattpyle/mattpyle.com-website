@@ -292,7 +292,7 @@ async function reusedTask(workflowId, origin, context, audit) {
 }
 
 /**
- * @param {{ id: string | number | null, route: object, contextId: string, legacy: boolean, newId: () => string, now: () => string, audit: object }} input
+ * @param {{ id: string | number | null, route: object, contextId: string | null, legacy: boolean, newId: () => string, now: () => string, audit: object }} input
  * @returns {Promise<{ outcome: string, payload: object }>}
  */
 export async function handleAuditMessage({ id, route, contextId, legacy, newId, now, audit }) {
@@ -332,6 +332,19 @@ export async function handleAuditMessage({ id, route, contextId, legacy, newId, 
             { field: 'message.parts', description: 'Must name an http or https site to audit.' },
           ]),
         ]
+      ),
+    };
+  }
+
+  if (route.tier === 'deep' && contextId !== null) {
+    return {
+      outcome: 'invalid-params/audit-context',
+      payload: errorResponse(
+        id,
+        ERROR_CODES.invalidParams,
+        'Invalid parameters. A deep audit is one task that callers share, so it cannot join a conversation. ' +
+          'Send the message again with no context id.',
+        [badRequest([{ field: 'message.contextId', description: 'Must be absent for a deep audit.' }])]
       ),
     };
   }

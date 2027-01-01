@@ -8,12 +8,11 @@ import {
   statusMessageIdFor,
   textPartsOf,
 } from './a2a-rpc.mjs';
-import { retryIdOf, updateIdFor } from './a2a-retry.mjs';
+import { MAX_CONTEXT_ID_CHARS, retryIdOf, sessionIdForContext, updateIdFor } from './a2a-retry.mjs';
 import { ASK_SKILL_ID, AUDIT_SKILL_ID, CONSULTANT_SKILL_ID, isCancelled } from './a2a-audit-skill.mjs';
 import {
   consultantTaskIdFor,
   consultantTurnTaskId,
-  isConsultantSessionId,
   isConsultantTaskId,
   parseConsultantTaskId,
 } from './consultant-task-id.mjs';
@@ -87,7 +86,7 @@ export function acceptedPartsFrom(params) {
 }
 
 /**
- * @typedef {{ execution: string, status: object | null, session: object | null, cancelRequested?: boolean, neverTaken?: boolean }} Reading
+ * @typedef {{ execution: string, contextId?: string, firstMessageId?: string, status: object | null, session: object | null, cancelRequested?: boolean, neverTaken?: boolean }} Reading
  */
 
 /** @param {Reading} reading */
@@ -265,9 +264,9 @@ function answerArtifact(taskId, { answer, plans }, legacy, accepted) {
  * @param {string} taskId
  * @param {string} sessionId
  * @param {any} view
- * @param {{ legacy: boolean, now: () => string, accepted?: { text: boolean, data: boolean } }} shape
+ * @param {{ contextId?: string, legacy: boolean, now: () => string, accepted?: { text: boolean, data: boolean } }} shape
  */
-export function consultantTaskFrom(taskId, sessionId, view, { legacy, now, accepted = { text: true, data: true } }) {
+export function consultantTaskFrom(taskId, sessionId, view, { contextId = sessionId, legacy, now, accepted = { text: true, data: true } }) {
   const status = {
     state: STATES[view.state][legacy ? 'legacy' : 'current'],
     ...(TERMINAL.has(view.state) ? {} : { timestamp: now() }),
@@ -276,7 +275,7 @@ export function consultantTaskFrom(taskId, sessionId, view, { legacy, now, accep
     status.message = {
       ...(legacy ? { kind: 'message', role: 'agent' } : { role: 'ROLE_AGENT' }),
       messageId: statusMessageIdFor(taskId, view.text),
-      contextId: sessionId,
+      contextId,
       taskId,
       parts: [textPart(view.text, legacy)],
     };
@@ -284,7 +283,7 @@ export function consultantTaskFrom(taskId, sessionId, view, { legacy, now, accep
   return {
     ...(legacy ? { kind: 'task' } : {}),
     id: taskId,
-    contextId: sessionId,
+    contextId,
     status,
     ...(view.answer === undefined
       ? {}
@@ -354,13 +353,15 @@ function wrapTask(id, task, legacy, inSendMessage) {
   return { jsonrpc: '2.0', id, result: inSendMessage && !legacy ? { task } : task };
 }
 
+const NO_SESSION = 'task-not-found/unknown';
+
 async function readOrRefuse(id, named, sessionId, engine) {
   if (sessionId === null) return { refusal: { outcome: 'task-not-found/malformed', payload: taskNotFound(id, named) } };
   try {
     return { reading: await engine.read(sessionId) };
   } catch (error) {
     if (error?.name === 'ConsultantNotFound') {
-      return { refusal: { outcome: 'task-not-found/unknown', payload: taskNotFound(id, named) } };
+      return { refusal: { outcome: NO_SESSION, payload: taskNotFound(id, named) } };
     }
     return { refusal: unavailable(id, error, named, 'consultant-unavailable/read') };
   }
@@ -390,14 +391,15 @@ const REAL_CLOCK = Object.freeze({
 });
 
 /**
- * @returns {Promise<{ refusal: { outcome: string, payload: object, detail?: string } } | { sessionId: string, turn: number, turnTask: string, outcome: string }>}
+ * @returns {Promise<{ refusal: { outcome: string, payload: object, detail?: string } } | { sessionId: string, contextId: string, turn: number, turnTask: string, outcome: string }>}
  */
 async function deliverMessage({ id, params, text, taskId, contextId, consultant }) {
   const namedTask = taskId === null ? null : parseConsultantTaskId(taskId);
   if (taskId !== null && namedTask === null) {
     return { refusal: { outcome: 'task-not-found/malformed', payload: taskNotFound(id, taskId) } };
   }
-  const contextSession = isConsultantSessionId(contextId) ? contextId : null;
+  const contextSession = contextId === null ? null : sessionIdForContext(contextId);
+  if (contextId !== null && contextSession === null) return { refusal: unusableContext(id) };
   if (namedTask && contextSession !== null && contextSession !== namedTask.sessionId) {
     return {
       refusal: {
@@ -414,9 +416,36 @@ async function deliverMessage({ id, params, text, taskId, contextId, consultant 
   }
   const sessionId = namedTask?.sessionId ?? contextSession;
   const message = { retryId: retryIdOf(params?.message), text, contextId };
-  return sessionId === null
-    ? startSession({ id, message, consultant })
-    : continueSession({ id, params, message, sessionId, named: taskId ?? sessionId, namedTurn: namedTask?.turn ?? null, consultant });
+  if (sessionId === null) return startSession({ id, message, consultant });
+
+  const attach = () =>
+    continueSession({
+      id,
+      params,
+      message,
+      sessionId,
+      named: taskId ?? contextId,
+      taskNamed: namedTask !== null,
+      namedTurn: namedTask?.turn ?? null,
+      consultant,
+    });
+  const delivered = await attach();
+  const startsHere = namedTask === null && contextId !== sessionId && delivered.refusal?.outcome === NO_SESSION;
+  return startsHere ? startSession({ id, message, consultant, callers: { sessionId, attach } }) : delivered;
+}
+
+function unusableContext(id) {
+  return {
+    outcome: 'invalid-params/context-id',
+    payload: errorResponse(
+      id,
+      ERROR_CODES.invalidParams,
+      'Invalid parameters. message.contextId must be one that an earlier reply returned, or one of your own that is ' +
+        `hard to guess: a UUID, or an id with 32 hex characters in a row, in ${MAX_CONTEXT_ID_CHARS} characters at most. ` +
+        'To start a new conversation, you can also leave it out.',
+      [badRequest([{ field: 'message.contextId', description: 'Must be a returned context id, or hold a UUID or 32 hex characters.' }])]
+    ),
+  };
 }
 
 function sessionLimit(id, verdict) {
@@ -443,32 +472,38 @@ function sessionLimit(id, verdict) {
   };
 }
 
-async function startSession({ id, message, consultant }) {
+async function startSession({ id, message, consultant, callers }) {
   const { engine, retries } = consultant;
   const verdict = await consultant.checkLimit();
   const uuid = message.retryId === null ? null : (retries?.sessionUuidFor(verdict, message) ?? null);
-  const workflowId = uuid === null ? undefined : consultantTaskIdFor(uuid);
+  const workflowId = callers?.sessionId ?? (uuid === null ? undefined : consultantTaskIdFor(uuid));
 
   const firstTurnOf = (session, outcome, evidence) => {
     const turnTask = consultantTurnTaskId(session, 1);
     consultant.onTurn?.(turnTask, evidence);
-    return { sessionId: session, turn: 1, turnTask, outcome };
+    return { sessionId: session, contextId: message.contextId ?? session, turn: 1, turnTask, outcome };
   };
 
   if (!verdict.allowed) {
-    const known = workflowId !== undefined && retries.mayLookUp(verdict) && (await engine.exists(workflowId).catch(() => false));
+    const known = !callers && workflowId !== undefined && retries.mayLookUp(verdict) && (await engine.exists(workflowId).catch(() => false));
     return known ? firstTurnOf(workflowId, 'ok/consultant-retry', 'server_resolved') : { refusal: sessionLimit(id, verdict) };
   }
 
   let started;
   try {
-    started = await engine.start(message.text, { workflowId });
+    started = await engine.start(message.text, {
+      workflowId,
+      ...(callers
+        ? { contextId: message.contextId, firstMessageId: message.retryId === null ? undefined : updateIdFor(message) }
+        : {}),
+    });
   } catch (error) {
     const maybe = error?.maybeStarted ? consultantTurnTaskId(error.maybeStarted, 1) : undefined;
     return { refusal: unavailable(id, error, maybe, 'consultant-unavailable/start', maybe && maybeStartedText(maybe)) };
   }
   if (!started.reused) return firstTurnOf(started.workflowId, 'ok/consultant-start', 'server_issued');
   await retries?.refund(verdict);
+  if (callers) return callers.attach();
   return firstTurnOf(started.workflowId, 'ok/consultant-retry', 'server_resolved');
 }
 
@@ -481,7 +516,7 @@ function refuseState(id, outcome, text, taskId, state) {
   };
 }
 
-async function continueSession({ id, params, message, sessionId, named, namedTurn, consultant }) {
+async function continueSession({ id, params, message, sessionId, named, taskNamed, namedTurn, consultant }) {
   const engine = consultant.engine;
   const updateId = message.retryId === null ? undefined : updateIdFor(message);
   const [read, before] = await Promise.all([
@@ -489,10 +524,12 @@ async function continueSession({ id, params, message, sessionId, named, namedTur
     updateId === undefined ? null : engine.sentBefore(sessionId, updateId),
   ]);
 
-  const deliveredTo = (turn, outcome) => ({ sessionId, turn, turnTask: consultantTurnTaskId(sessionId, turn), outcome });
+  const contextId = message.contextId ?? read.reading?.contextId ?? sessionId;
+  const deliveredTo = (turn, outcome) => ({ sessionId, contextId, turn, turnTask: consultantTurnTaskId(sessionId, turn), outcome });
   const latest = latestTurnOf(read.reading?.session);
 
-  if (before !== null) {
+  if (updateId !== undefined && read.reading?.firstMessageId === updateId) return deliveredTo(1, 'ok/consultant-retry');
+  if (before !== null && (read.reading || message.contextId !== null)) {
     const turn = before.turn_number ?? namedTurn ?? latest;
     if (turn) return deliveredTo(turn, 'ok/consultant-retry');
   }
@@ -518,6 +555,19 @@ async function continueSession({ id, params, message, sessionId, named, namedTur
       ),
     };
   }
+  const finished = taskNamed ? consultantTurnFor(reading, namedTurn) : null;
+  if (finished && TERMINAL.has(finished.state)) {
+    return {
+      refusal: refuseState(
+        id,
+        `task-finished/${finished.state}`,
+        `Task "${named}" has finished (${STATES[finished.state].current}) and takes no more messages. To ` +
+          `continue the conversation, send the message again with context id "${contextId}" and no task id.`,
+        named,
+        finished.state
+      ),
+    };
+  }
   if (RUNNING.has(whole.state)) {
     const busy = consultantTurnTaskId(sessionId, consultantTurnFor(reading, null)?.turn ?? 1);
     return {
@@ -534,20 +584,6 @@ async function continueSession({ id, params, message, sessionId, named, namedTur
 
   const current = Math.max(latest ?? whole.turn ?? 0, 1);
   const expected = whole.awaiting === 'message' ? (latest ?? whole.turn ?? 0) + 1 : current;
-  if (whole.awaiting !== 'message' && namedTurn !== null && namedTurn < current) {
-    const waiting = consultantTurnTaskId(sessionId, current);
-    return {
-      refusal: {
-        outcome: 'invalid-params/earlier-turn',
-        payload: errorResponse(
-          id,
-          ERROR_CODES.invalidParams,
-          `Invalid parameters. Task "${named}" is finished. Steward is waiting for a reply on task "${waiting}".`,
-          [badRequest([{ field: 'message.taskId', description: `Must be "${waiting}".` }])]
-        ),
-      },
-    };
-  }
 
   let sent;
   try {
@@ -575,7 +611,7 @@ async function continueSession({ id, params, message, sessionId, named, namedTur
     }
   } catch (error) {
     if (error?.name === 'ConsultantNotFound') {
-      return { refusal: { outcome: 'task-not-found/unknown', payload: taskNotFound(id, named) } };
+      return { refusal: { outcome: NO_SESSION, payload: taskNotFound(id, named) } };
     }
     return { refusal: unavailable(id, error, named, 'consultant-unavailable/send') };
   }
@@ -616,7 +652,12 @@ export async function handleConsultantMessage({ id, params, text, taskId, contex
     outcome: delivered.outcome === 'ok/consultant-start' ? `${delivered.outcome}/${view.state}` : delivered.outcome,
     payload: wrapTask(
       id,
-      consultantTaskFrom(delivered.turnTask, delivered.sessionId, view, { legacy, now, accepted: acceptedPartsFrom(params) }),
+      consultantTaskFrom(delivered.turnTask, delivered.sessionId, view, {
+        contextId: delivered.contextId,
+        legacy,
+        now,
+        accepted: acceptedPartsFrom(params),
+      }),
       legacy,
       true
     ),
@@ -635,11 +676,11 @@ export async function* streamConsultantMessage({ id, params, text, taskId, conte
     yield delivered.refusal.payload;
     return { outcome: delivered.refusal.outcome, ...(delivered.refusal.detail ? { detail: delivered.refusal.detail } : {}) };
   }
-  const { sessionId, turnTask } = delivered;
-  const taskFor = (view) => consultantTaskFrom(turnTask, sessionId, view, shape);
+  const { sessionId, contextId: replyContext, turnTask } = delivered;
+  const taskFor = (view) => consultantTaskFrom(turnTask, sessionId, view, { ...shape, contextId: replyContext });
   const statusUpdate = (view) => {
     const task = taskFor(view);
-    return event({ statusUpdate: { taskId: turnTask, contextId: sessionId, status: task.status, metadata: task.metadata } });
+    return event({ statusUpdate: { taskId: turnTask, contextId: replyContext, status: task.status, metadata: task.metadata } });
   };
 
   yield event({ task: taskFor(runningView(delivered, 'working', { poll: false })) });
@@ -654,7 +695,7 @@ export async function* streamConsultantMessage({ id, params, text, taskId, conte
     }
     const task = taskFor(view);
     for (const artifact of task.artifacts ?? []) {
-      yield event({ artifactUpdate: { taskId: turnTask, contextId: sessionId, artifact, lastChunk: true } });
+      yield event({ artifactUpdate: { taskId: turnTask, contextId: replyContext, artifact, lastChunk: true } });
     }
     yield statusUpdate(view);
     return { outcome: `${delivered.outcome}/${view.state}` };
@@ -676,7 +717,7 @@ export async function handleConsultantGetTask({ id, taskId, legacy, now, consult
   }
   return {
     outcome: `ok/consultant-task/${view.state}`,
-    payload: wrapTask(id, consultantTaskFrom(taskId, parsed.sessionId, view, { legacy, now }), legacy, false),
+    payload: wrapTask(id, consultantTaskFrom(taskId, parsed.sessionId, view, { contextId: read.reading.contextId, legacy, now }), legacy, false),
   };
 }
 
@@ -688,14 +729,15 @@ export async function handleConsultantCancel({ id, taskId, legacy, now, consulta
   const blind = isUnreadable(read.reading);
   const view = blind ? null : consultantTurnFor(read.reading, parsed.turn);
   if (view === null && !blind) return { outcome: 'task-not-found/turn', payload: taskNotFound(id, taskId) };
-  if (TERMINAL.has(whole.state)) {
+  const { state } = view ?? whole;
+  if (TERMINAL.has(state)) {
     return {
-      outcome: `task-not-cancelable/${whole.state}`,
+      outcome: `task-not-cancelable/${state}`,
       payload: errorResponse(
         id,
         ERROR_CODES.taskNotCancelable,
-        `The session of task "${taskId}" has already ended (${STATES[whole.state].current}), so it cannot be canceled.`,
-        [errorInfo('TASK_NOT_CANCELABLE', { taskId, state: STATES[whole.state].current })]
+        `Task "${taskId}" has already finished (${STATES[state].current}), so it cannot be canceled.`,
+        [errorInfo('TASK_NOT_CANCELABLE', { taskId, state: STATES[state].current })]
       ),
     };
   }
@@ -707,15 +749,12 @@ export async function handleConsultantCancel({ id, taskId, legacy, now, consulta
   if (view === null) {
     return unavailable(id, new Error(read.reading.queryError ?? 'the session could not be read'), taskId, 'consultant-cancel/unread', CANCEL_SENT_TEXT);
   }
-  const after =
-    view.state === 'completed'
-      ? { ...view, closed: true }
-      : { state: 'canceled', turn: view.turn, text: CANCELED_TEXT, closed: true };
+  const after = { state: 'canceled', turn: view.turn, text: CANCELED_TEXT, closed: true };
   if (parsed.turn !== null && hasTurnEvidence(read.reading)) {
     consultant.onTurn?.(taskId, 'server_resolved');
   }
   return {
     outcome: 'ok/consultant-cancel',
-    payload: wrapTask(id, consultantTaskFrom(taskId, parsed.sessionId, after, { legacy, now }), legacy, false),
+    payload: wrapTask(id, consultantTaskFrom(taskId, parsed.sessionId, after, { contextId: read.reading.contextId, legacy, now }), legacy, false),
   };
 }

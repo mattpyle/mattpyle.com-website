@@ -332,13 +332,13 @@ const REFUSED = {
   limit: 60,
 };
 
-function a2a({ verdict = { allowed: true, tier: 'read' }, audit = true, consultant = true, checkRead = true } = {}) {
+function a2a({ verdict = { allowed: true, tier: 'read' }, audit = true, consultant = true, checkRead = true, answered = true } = {}) {
   const asked = [];
   const reached = [];
   const reading = {
     execution: 'RUNNING',
-    status: { current_turn: 1, turn_active: false, pending_turns: [], pending_callbacks: [], pending_approvals: [], close_reason: null },
-    session: { turns: 1, ended: null, lastReply: { turn: 1, text: 'The answer.' }, replies: [{ turn: 1, text: 'The answer.' }] },
+    status: { current_turn: 1, turn_active: !answered, pending_turns: [], pending_callbacks: [], pending_approvals: [], close_reason: null },
+    session: { turns: 1, ended: null, lastReply: answered ? { turn: 1, text: 'The answer.' } : null, replies: answered ? [{ turn: 1, text: 'The answer.' }] : [] },
   };
   const context = {
     digest: {},
@@ -419,7 +419,7 @@ test('a refused read is answered in the ErrorInfo shape, and reaches no engine',
 
 test('CancelTask is not counted, and reaches its handler when the caller is over the read limit', async () => {
   for (const method of ['CancelTask', 'tasks/cancel']) {
-    const { asked, reached, send } = a2a({ verdict: REFUSED });
+    const { asked, reached, send } = a2a({ verdict: REFUSED, answered: false });
     const result = await send(method, { id: TURN_ID });
 
     assert.deepEqual(asked, [], method);

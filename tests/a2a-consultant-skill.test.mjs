@@ -22,6 +22,7 @@ import {
 } from '../src/lib/a2a-consultant-skill.mjs';
 import { ASK_SKILL_ID, AUDIT_SKILL_ID, routeMessage } from '../src/lib/a2a-audit-skill.mjs';
 import { A2A_METHOD, STREAM_METHOD, respond, respondOrStream } from '../src/lib/a2a-responder.mjs';
+import { sessionIdForContext } from '../src/lib/a2a-retry.mjs';
 import {
   CONSULTANT_SESSION_QUERY,
   CONSULTANT_TASK_QUEUE,
@@ -398,7 +399,10 @@ test('a read that fails during the wait returns working, because the message is 
 });
 
 test('a reply goes where the session is waiting, on the right task, and is never charged', async () => {
-  const reading = open({ status: status({ turn_active: true, pending_callbacks: [{ tool_id: 't1', tool_input: { question: 'Which?' } }] }) });
+  const reading = open({
+    status: status({ turn_active: true, pending_callbacks: [{ tool_id: 't1', tool_input: { question: 'Which?' } }] }),
+    session: session({ lastReply: null, replies: [] }),
+  });
   const fake = fakeEngine(reading);
   const consultant = { checkLimit: async () => assert.fail('a reply is not a new session'), engine: fake.engine, ...fakeClock() };
   const immediate = (text, extra) => ({ ...message(text, extra), configuration: { returnImmediately: true } });
@@ -414,13 +418,12 @@ test('a reply goes where the session is waiting, on the right task, and is never
   assert.deepEqual(fake.calls.at(-1), ['decide', ID, 't2', false]);
 
   reading.status = status();
-  for (const extra of [{ contextId: ID }, { taskId: T1 }, { taskId: ID }, { taskId: T1, contextId: 'the-callers-own' }]) {
-    const next = await rpc(A2A_METHOD, immediate('What next?', extra), consultant);
-    assert.deepEqual(fake.calls.at(-1), ['send', ID, 'What next?'], JSON.stringify(extra));
-    assert.equal(next.payload.result.task.id, T2, 'the second turn is a new task');
-    assert.equal(next.payload.result.task.contextId, ID);
-    assert.equal(next.outcome, 'ok/consultant-reply/message');
-  }
+  reading.session = session();
+  const next = await rpc(A2A_METHOD, immediate('What next?', { contextId: ID }), consultant);
+  assert.deepEqual(fake.calls.at(-1), ['send', ID, 'What next?']);
+  assert.equal(next.payload.result.task.id, T2, 'the second turn is a new task');
+  assert.equal(next.payload.result.task.contextId, ID);
+  assert.equal(next.outcome, 'ok/consultant-reply/message');
 
   reading.status = status({ turn_active: true });
   const busy = await rpc(A2A_METHOD, message('hello?', { contextId: ID }), consultant);
@@ -454,11 +457,42 @@ test('a second turn waits and completes as its own task, and turn 1 still reads 
   assert.equal(beyond.payload.error.code, -32001);
 });
 
-test("a caller's own context id is not a session: the message starts one, and the session's id comes back", async () => {
-  const fake = fakeEngine(open());
-  const result = await rpc(A2A_METHOD, message('hi', { contextId: 'ctx-from-client' }), { checkLimit: allow, engine: fake.engine, ...fakeClock() });
-  assert.equal(fake.calls[0][0], 'start');
-  assert.equal(result.payload.result.task.contextId, ID);
+test('a message to a finished task is refused, and told the context id that continues the conversation', async () => {
+  for (const [reading, taskId] of [
+    [open(), T1],
+    [open(), ID],
+    [open({ session: twoTurns() }), T1],
+    [open({ status: status({ turn_active: true }), session: session({ turns: 2 }) }), T1],
+  ]) {
+    const fake = fakeEngine(reading);
+    const { payload } = await rpc(A2A_METHOD, message('more', { taskId }), { engine: fake.engine });
+    assert.equal(payload.error.code, -32004, taskId);
+    assert.ok(payload.error.message.includes(`context id "${ID}" and no task id`), payload.error.message);
+    assert.deepEqual(fake.calls.map(([kind]) => kind), ['read']);
+  }
+});
+
+const OWN_CONTEXT = '6ba7b814-9dad-41d1-80b4-00c04fd430c8';
+
+test('a context id of ours is its session, one that is hard to guess has a session of its own, and nothing else has one', () => {
+  assert.equal(sessionIdForContext(ID), ID);
+  const own = [OWN_CONTEXT, OWN_CONTEXT.replaceAll('-', ''), 'ab12'.repeat(16), `users/matt/sessions/${OWN_CONTEXT}`];
+  const sessions = own.map(sessionIdForContext);
+  assert.ok(sessions.every(isConsultantSessionId));
+  assert.equal(new Set(sessions).size, own.length);
+  assert.deepEqual(own.map(sessionIdForContext), sessions);
+  const refused = ['1', 'default', 'ctx-from-client', T1, `${ID}x`, '00000000-0000-0000-0000-000000000000', 'f'.repeat(32), OWN_CONTEXT + 'x'.repeat(256)];
+  for (const contextId of refused) assert.equal(sessionIdForContext(contextId), null, contextId);
+});
+
+test('a context id that is easy to guess is refused, and no other is made up', async () => {
+  for (const extra of [{ contextId: 'default' }, { contextId: T1 }, { contextId: 'default', taskId: T1 }]) {
+    const fake = fakeEngine(open());
+    const { payload } = await rpc(A2A_METHOD, message('hi', extra), { checkLimit: async () => assert.fail('not charged'), engine: fake.engine });
+    assert.equal(payload.error.code, -32602);
+    assert.equal(payload.error.data[0].fieldViolations[0].field, 'message.contextId');
+    assert.deepEqual(fake.calls, []);
+  }
 });
 
 test('a message to an ended session is refused, and told to send again without the context id', async () => {
@@ -570,7 +604,8 @@ test('the ids of a message must agree with each other and with the session', asy
     [{ taskId: 42 }, -32602, 'message.taskId'],
     [{ contextId: { id: ID } }, -32602, 'message.contextId'],
     [{ taskId: T1, contextId: other }, -32602, 'message.contextId'],
-    [{ taskId: T1 }, -32602, 'message.taskId'],
+    [{ taskId: T2, contextId: OWN_CONTEXT }, -32602, 'message.contextId'],
+    [{ taskId: T1 }, -32004],
     [{ taskId: consultantTurnTaskId(ID, 99) }, -32001],
   ];
   for (const [extra, code, field] of cases) {
@@ -587,7 +622,7 @@ test('the ids of a message must agree with each other and with the session', asy
 
 test('a busy session names the task that is running', async () => {
   const fake = fakeEngine(open({ status: status({ turn_active: true }), session: session({ turns: 2 }) }));
-  const { payload } = await rpc(A2A_METHOD, message('hello?', { taskId: T1 }), { engine: fake.engine });
+  const { payload } = await rpc(A2A_METHOD, message('hello?', { taskId: T2 }), { engine: fake.engine });
   assert.equal(payload.error.code, -32004);
   assert.ok(payload.error.message.includes(`"${T2}"`));
   assert.equal(payload.error.data[0].metadata.taskId, T2);
@@ -693,15 +728,12 @@ test('GetTask and CancelTask refuse a foreign id before the engine is asked', as
   assert.ok(fake.calls.every(([kind]) => kind === 'read'), 'only reads, and only of a well-formed id');
 });
 
-test('CancelTask on any task closes the session: an answered turn stays completed, an open one is canceled', async () => {
+test('CancelTask cancels an open turn and its session, and refuses a finished task', async () => {
   const done = fakeEngine(open({ session: twoTurns() }));
   for (const id of [T1, T2, ID]) {
     const result = await rpc('CancelTask', { id }, { checkLimit: allow, engine: done.engine });
-    assert.deepEqual(done.calls.at(-1), ['cancel', ID], id);
-    assert.equal(result.payload.result.id, id);
-    assert.equal(result.payload.result.status.state, 'TASK_STATE_COMPLETED', id);
-    assert.equal(result.payload.result.metadata.session, 'closed', id);
-    assert.equal(answerOf(result.payload.result), id === T1 ? 'The answer.' : 'Second answer.');
+    assert.equal(result.payload.error.code, -32002, id);
+    assert.equal(done.calls.at(-1)[0], 'read', 'the session stays open');
   }
 
   const asking = fakeEngine(open({ status: status({ turn_active: true, pending_callbacks: [{ tool_id: 't1', tool_input: { question: 'Which?' } }] }), session: session({ turns: 2 }) }));
@@ -755,7 +787,7 @@ test('unreachable: a fixed reply, and the error text stays in the log detail', a
 
   const fake = fakeEngine(open());
   fake.engine.send = async () => { throw leak; };
-  const send = await rpc(A2A_METHOD, message('more', { taskId: T1 }), { checkLimit: allow, engine: fake.engine });
+  const send = await rpc(A2A_METHOD, message('more', { contextId: ID }), { checkLimit: allow, engine: fake.engine });
   assert.equal(send.outcome, 'consultant-unavailable/send');
   assert.equal(send.payload.error.message, UNAVAILABLE_TASK_TEXT, 'a send that may have landed says to poll first');
   assert.ok(!/zz99q|tmprl/.test(JSON.stringify(send.payload)));
@@ -1049,8 +1081,7 @@ test('one session shows one context id on every call: the session id', async () 
   const started = await rpc(A2A_METHOD, message('hi'), deps);
   const read1 = await rpc('GetTask', { id: T1 }, deps);
   const next = await rpc(A2A_METHOD, { ...message('more', { contextId: ID }), configuration: { returnImmediately: true } }, deps);
-  const canceled = await rpc('CancelTask', { id: T1 }, deps);
-  const contexts = [started.payload.result.task, read1.payload.result, next.payload.result.task, canceled.payload.result].map((task) => task.contextId);
-  assert.deepEqual(contexts, [ID, ID, ID, ID]);
+  const contexts = [started.payload.result.task, read1.payload.result, next.payload.result.task].map((task) => task.contextId);
+  assert.deepEqual(contexts, [ID, ID, ID]);
   assert.equal(next.payload.result.task.status.message.contextId, ID);
 });

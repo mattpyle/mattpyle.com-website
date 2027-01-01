@@ -16,6 +16,9 @@ export const AGENT_STATUS_QUERY = 'agent_status';
 
 export const SESSION_EXECUTION_TIMEOUT = '3 hours';
 
+const MEMO_CONTEXT_ID = 'a2a_context_id';
+const MEMO_FIRST_MESSAGE_ID = 'a2a_first_message_id';
+
 const CALL_TIMEOUT_MS = 6_000;
 const QUERY_TIMEOUT_MS = 4_000;
 const SENT_BEFORE_TIMEOUT_MS = 1_500;
@@ -68,7 +71,7 @@ export function createConsultantEngine(clientFor, { taskQueue = CONSULTANT_TASK_
   }
 
   return {
-    async start(text, { workflowId = consultantTaskIdFor(newUuid()) } = {}) {
+    async start(text, { workflowId = consultantTaskIdFor(newUuid()), contextId, firstMessageId } = {}) {
       const client = await clientFor();
       try {
         await withDeadline(
@@ -79,6 +82,14 @@ export function createConsultantEngine(clientFor, { taskQueue = CONSULTANT_TASK_
             workflowIdReusePolicy: 'REJECT_DUPLICATE',
             workflowIdConflictPolicy: 'FAIL',
             workflowExecutionTimeout: SESSION_EXECUTION_TIMEOUT,
+            ...(contextId === undefined
+              ? {}
+              : {
+                  memo: {
+                    [MEMO_CONTEXT_ID]: contextId,
+                    ...(firstMessageId === undefined ? {} : { [MEMO_FIRST_MESSAGE_ID]: firstMessageId }),
+                  },
+                }),
           }),
           CALL_TIMEOUT_MS,
           'Temporal Cloud',
@@ -105,6 +116,8 @@ export function createConsultantEngine(clientFor, { taskQueue = CONSULTANT_TASK_
       const { handle, description } = await sessionHandle(taskId, cap(CALL_TIMEOUT_MS));
       const facts = {
         execution: description.status.name,
+        contextId: description.memo?.[MEMO_CONTEXT_ID],
+        firstMessageId: description.memo?.[MEMO_FIRST_MESSAGE_ID],
         ...(cancelRequested(description) ? { cancelRequested: true } : {}),
       };
       if (neverTaken(description)) return { ...facts, neverTaken: true, status: null, session: null };
