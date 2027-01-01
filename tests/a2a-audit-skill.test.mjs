@@ -230,7 +230,7 @@ test('every state of a durable run maps onto the A2A state that means it', async
   assert.equal(taskStateFor(finished(), true), 'completed');
   assert.equal(taskStateFor(finished(), false), 'failed');
   assert.equal(taskStateFor(failed(), false), 'failed');
-  assert.equal(taskStateFor({ ...failed(), execution: 'CANCELED' }, false), 'canceled');
+  assert.equal(taskStateFor({ ...failed(), execution: 'CANCELLED' }, false), 'canceled');
   assert.equal(taskStateFor({ ...failed(), execution: 'TERMINATED' }, false), 'canceled');
 });
 

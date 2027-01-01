@@ -34,6 +34,8 @@ const TIERS = {
   session: {
     caller: { key: `mcp:v1:session:caller:${HASH}:2026-08-15`, ttl: DAY_TTL, limit: 3 },
     global: { key: 'mcp:v1:session:global:2026-08-15', ttl: DAY_TTL, limit: 20 },
+    reuse: { key: `mcp:v1:session:reuse:${HASH}:2026-08-15`, ttl: DAY_TTL },
+    day: '2026-08-15',
     callerReason: 'this caller has used 3 consultant sessions today',
     globalReason: 'this endpoint has run 20 consultant sessions today',
     callerRetry: 31170,

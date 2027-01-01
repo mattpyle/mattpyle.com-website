@@ -12,7 +12,7 @@ import {
   deepCallFrom,
 } from '../src/lib/mcp-audit-server.mjs';
 import { chargedDeepStart, mayLookUpOverCap, overCapDeepStart } from '../src/lib/mcp-deep-start.mjs';
-import { checkRateLimit, DEEP_FREE_REUSES_PER_DAY, refundReusedStart } from '../src/lib/mcp-rate-limit.mjs';
+import { checkRateLimit, FREE_REUSES_PER_DAY, refundReusedStart } from '../src/lib/mcp-rate-limit.mjs';
 import { keyedDeepWorkflowId, keylessDeepWorkflowId } from '../src/lib/mcp-temporal.mjs';
 import { countsOf, fakeStore, fakeTemporal } from './helpers/deep-fakes.mjs';
 
@@ -209,7 +209,7 @@ test('a keyless repeat after the run completed returns that run, and no complete
   );
 });
 
-for (const status of ['FAILED', 'TIMED_OUT', 'TERMINATED', 'CANCELED']) {
+for (const status of ['FAILED', 'TIMED_OUT', 'TERMINATED', 'CANCELLED']) {
   test(`a keyless repeat after a run that ended ${status} starts a fresh run under the same ID, charged`, async () => {
     const temporal = fakeTemporal();
     const refunds = [];
@@ -285,7 +285,7 @@ test('the fifth reuse in a UTC day is refunded', async () => {
   const temporal = fakeTemporal();
   const env = { ...ENV, MCP_DEEP_RATE_PER_CALLER: '20', MCP_DEEP_RATE_GLOBAL_PER_DAY: '20' };
   await keyedCallThroughTheStore(store, temporal, env);
-  for (let reuse = 1; reuse <= DEEP_FREE_REUSES_PER_DAY; reuse += 1) {
+  for (let reuse = 1; reuse <= FREE_REUSES_PER_DAY; reuse += 1) {
     assert.equal((await keyedCallThroughTheStore(store, temporal, env)).reused, true);
   }
   assert.deepEqual(countsOf(store), { caller: 1, global: 1, reuse: 5 });
@@ -296,7 +296,7 @@ test('the sixth reuse in a UTC day is not refunded', async () => {
   const temporal = fakeTemporal();
   const env = { ...ENV, MCP_DEEP_RATE_PER_CALLER: '20', MCP_DEEP_RATE_GLOBAL_PER_DAY: '20' };
   await keyedCallThroughTheStore(store, temporal, env);
-  for (let reuse = 1; reuse <= DEEP_FREE_REUSES_PER_DAY + 1; reuse += 1) await keyedCallThroughTheStore(store, temporal, env);
+  for (let reuse = 1; reuse <= FREE_REUSES_PER_DAY + 1; reuse += 1) await keyedCallThroughTheStore(store, temporal, env);
   assert.deepEqual(countsOf(store), { caller: 2, global: 2, reuse: 6 });
 });
 
@@ -306,7 +306,7 @@ test('a sixth keyless repeat in a UTC day returns reused: true and keeps its cha
   const env = { ...ENV, MCP_DEEP_RATE_PER_CALLER: '20', MCP_DEEP_RATE_GLOBAL_PER_DAY: '20' };
   const first = await callThroughTheStore(store, temporal, { env, key: undefined });
   let sixth;
-  for (let reuse = 1; reuse <= DEEP_FREE_REUSES_PER_DAY + 1; reuse += 1) sixth = await callThroughTheStore(store, temporal, { env, key: undefined });
+  for (let reuse = 1; reuse <= FREE_REUSES_PER_DAY + 1; reuse += 1) sixth = await callThroughTheStore(store, temporal, { env, key: undefined });
   assert.equal(sixth.workflowId, first.workflowId);
   assert.equal(sixth.reused, true);
   assert.deepEqual(countsOf(store), { caller: 2, global: 2, reuse: 6 });

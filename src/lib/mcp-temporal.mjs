@@ -266,6 +266,15 @@ function noSuchAudit(workflowId) {
   );
 }
 
+async function finishedState(handle) {
+  try {
+    const result = await withDeadline(handle.result(), DESCRIBE_TIMEOUT_MS, 'Temporal Cloud');
+    return result && { url: result.target?.origin, phase: 'complete', note: 'audit complete', result };
+  } catch {
+    return undefined;
+  }
+}
+
 async function readState(workflowId, clientFor = getClient) {
   if (!isAuditTaskId(workflowId)) throw noSuchAudit(workflowId);
   const client = await clientFor();
@@ -287,6 +296,7 @@ async function readState(workflowId, clientFor = getClient) {
   } catch (err) {
     queryError = err instanceof Error ? err.message : String(err);
   }
+  if (!state && description.status.name === 'COMPLETED') state = await finishedState(handle);
 
   return { client, handle, description, state, queryError };
 }

@@ -26,11 +26,12 @@ const B = 'bbbbbbbb-1111-2222-3333-444444444444';
 const session = 'a2a-consultant-' + A;
 const task = session + '-t1';
 const secret = 'CANARY_private_message';
+const messageId = 'CANARY_id';
 const key = randomBytes(32);
 const start = Date.parse('2026-01-01T00:00:00.000Z');
 
 function send(skill = 'consult-on-a-site', extra = {}) {
-  return { message: { messageId: secret, role: 'ROLE_USER', parts: [{ text: secret }], metadata: { skill }, ...extra } };
+  return { message: { messageId, role: 'ROLE_USER', parts: [{ text: secret }], metadata: { skill }, ...extra } };
 }
 
 function request(method, params) {
@@ -49,8 +50,8 @@ function fixture(t, observe, state, route = POST) {
   const calls = [];
   const ids = [A, B];
   const workflow = {
-    async executeUpdateWithStart(name, { args, startWorkflowOperation }) {
-      calls.push(['start', name, args, startWorkflowOperation.options]);
+    async start(name, options) {
+      calls.push(['start', name, options]);
     },
     getHandle(id) {
       return {
@@ -65,8 +66,8 @@ function fixture(t, observe, state, route = POST) {
         async executeUpdate(name, args) {
           calls.push(['update', id, name, args]);
         },
-        async signal(name) {
-          calls.push(['signal', id, name]);
+        async cancel() {
+          calls.push(['cancel', id]);
         },
       };
     },
@@ -291,7 +292,7 @@ test('the observer preserves interleaved streams, response bytes, counters and T
   assert.equal(on.calls.filter(([name]) => name === 'query').length, 10);
   assert.equal(on.calls.filter(([name]) => name === 'update').length, 1);
   const data = JSON.stringify(rows);
-  for (const value of [A, B, secret, '203.0.113.9', 'https://', 'a2a-consultant-']) assert.ok(!data.includes(value));
+  for (const value of [A, B, secret, messageId, '203.0.113.9', 'https://', 'a2a-consultant-']) assert.ok(!data.includes(value));
 });
 
 test('overlapping streams keep their own census hours across UTC midnight', async t => {
@@ -377,18 +378,18 @@ test('legacy tasks, missing turns, session-only IDs and failed session queries k
   assert.equal(rows[0].state, 'completed');
   assert.equal(rows[0].linkEvidence, 'server_resolved');
   assert.equal(rows[4].outcome, 'protocol_error');
-  assert.equal(rows[5].state, 'working');
+  assert.equal(rows[5].outcome, 'protocol_error');
   assert.ok(rows.slice(2).every(row => row.linkEvidence === 'none'));
   assert.ok(!JSON.stringify(rows).includes(secret));
 });
 
-test('task cancellation observes the resolved turn and makes exactly one close call', async t => {
+test('task cancellation observes the resolved turn and makes exactly one cancel call', async t => {
   setup(t);
   const { rows, calls } = await compare(t, {
     state: (id, name) => name === 'agent_status' ? waiting : { turns: 1 },
     exercise: async post => read(await post('CancelTask', { id: task })),
   });
-  assert.deepEqual(calls.filter(([name]) => name === 'signal'), [['signal', session, 'close']]);
+  assert.deepEqual(calls.filter(([name]) => name === 'cancel'), [['cancel', session]]);
   assert.equal(rows[0].state, 'canceled');
   assert.equal(rows[0].linkEvidence, 'server_resolved');
   assert.equal(rows[1].outcome, 'ok');
@@ -425,9 +426,13 @@ test('unavailable starts stay unknown even when JSON-RPC returns an error', asyn
   assert.ok(!JSON.stringify(rows).includes(secret));
 });
 
-test('a durable start awaiting acceptance reports submitted with an uncertain outcome', async t => {
+test('a start that no worker has taken reports submitted', async t => {
   setup(t);
-  t.mock.method(consultantEngine, 'start', async () => ({ workflowId: session, accepted: false }));
+  t.mock.method(consultantEngine, 'start', async () => ({ workflowId: session }));
+  t.mock.method(consultantEngine, 'read', async () => {
+    t.mock.timers.setTime(Date.now() + 10_000);
+    return { execution: 'RUNNING', neverTaken: true, status: null, session: null };
+  });
   const rows = [];
   const observe = createA2aObserver({ key, sink: row => rows.push(row) });
   for (const method of ['SendMessage', 'SendStreamingMessage']) {
@@ -435,7 +440,7 @@ test('a durable start awaiting acceptance reports submitted with an uncertain ou
     assert.equal(response.status, 200);
     assert.match(response.body, /TASK_STATE_SUBMITTED/);
   }
-  assert.deepEqual(rows.map(row => row.state ?? row.outcome), ['submitted', 'unknown', 'submitted', 'unknown']);
+  assert.deepEqual(rows.map(row => row.state ?? row.outcome), ['submitted', 'ok', 'working', 'submitted', 'ok']);
   assert.ok(rows.every(row => row.linkEvidence === 'server_issued'));
 });
 

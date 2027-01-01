@@ -360,7 +360,7 @@ function a2a({ verdict = { allowed: true, tier: 'read' }, audit = true, consulta
             checkLimit: async () => (asked.push('session'), { allowed: true }),
             engine: {
               read: async (id) => (reached.push(['read', id]), reading),
-              close: async (id) => reached.push(['close', id]),
+              cancel: async (id) => reached.push(['cancel', id]),
             },
           },
         }
@@ -423,7 +423,7 @@ test('CancelTask is not counted, and reaches its handler when the caller is over
     const result = await send(method, { id: TURN_ID });
 
     assert.deepEqual(asked, [], method);
-    assert.deepEqual(reached, [['read', SESSION_ID], ['close', SESSION_ID]], method);
+    assert.deepEqual(reached, [['read', SESSION_ID], ['cancel', SESSION_ID]], method);
     assert.match(result.outcome, /ok\/consultant-cancel$/, method);
     assert.equal(result.payload.error, undefined, method);
   }

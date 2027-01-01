@@ -497,6 +497,10 @@ function contextIdFor(params, newId) {
   return typeof inbound === 'string' && inbound !== '' ? inbound : newId();
 }
 
+function isIdOrAbsent(id) {
+  return id === undefined || id === null || typeof id === 'string';
+}
+
 function namedContextId(params) {
   const inbound = params?.message?.contextId;
   return typeof inbound === 'string' && inbound !== '' ? inbound : null;
@@ -664,8 +668,18 @@ async function handleRequest(request, context) {
     };
   }
 
+  const malformed = ['taskId', 'contextId'].find((field) => !isIdOrAbsent(params.message?.[field]));
+  if (malformed) {
+    return settled({
+      outcome: 'invalid-params/id-not-a-string',
+      payload: errorResponse(id, ERROR_CODES.invalidParams, `Invalid parameters. message.${malformed} must be a string.`, [
+        badRequest([{ field: `message.${malformed}`, description: 'Must be a string.' }]),
+      ]),
+    });
+  }
+
   const text = readText(params.message);
-  if (text === null && carriesFileOrData(params.message)) {
+  if (carriesFileOrData(params.message)) {
     return settled({
       outcome: 'content-type-not-supported',
       payload: errorResponse(id, ERROR_CODES.contentTypeNotSupported, 'Files and data are not supported. This endpoint reads text, so put the request in a text part: {"text":"..."}.', [

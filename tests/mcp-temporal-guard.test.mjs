@@ -54,7 +54,12 @@ function fakeTemporal(runs, { forbidAll = false } = {}) {
           },
           async query(name) {
             calls.push(`query ${id} ${name}`);
+            if (run.state === undefined) throw new Error('no worker');
             return run.state;
+          },
+          async result() {
+            calls.push(`result ${id}`);
+            return run.result;
           },
         };
       },
@@ -110,6 +115,19 @@ test('every refusal carries the message a missing audit carries', async () => {
   assert.match(missing, /No audit with workflow ID/);
   assert.equal(await message(WRONG_TYPE_ID), missing);
   assert.equal(await message(STRANGER_ID), missing);
+});
+
+test('the report of a finished audit is read from its result when no worker answers, and a running one has none', async () => {
+  const run = { type: AUDIT_WORKFLOW_TYPE, result: REPORT };
+  const finished = createAuditReadersForTests(fakeTemporal({ [AUDIT_ID]: { ...run, status: 'COMPLETED' } }).clientFor);
+  const snapshot = await finished.readAuditSnapshot(AUDIT_ID);
+  assert.deepEqual(snapshot.result, REPORT);
+  assert.equal(snapshot.status.url, 'https://example.com');
+  assert.deepEqual(JSON.parse(await finished.readAuditView(AUDIT_ID, 'report', renderSummary)), REPORT);
+
+  const running = fakeTemporal({ [AUDIT_ID]: { ...run, status: 'RUNNING' } });
+  assert.equal((await createAuditReadersForTests(running.clientFor).readAuditSnapshot(AUDIT_ID)).result, undefined);
+  assert.deepEqual(running.calls.filter((call) => call.startsWith('result')), [], 'a running audit is not waited for');
 });
 
 test('a real audit reads as before in all three views and as a snapshot', async () => {

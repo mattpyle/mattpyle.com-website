@@ -18,7 +18,8 @@ export function mayLookUpOverCap(verdict) {
   );
 }
 
-async function refunded(refund, verdict) {
+/** @returns {Promise<string>} */
+export async function refunded(refund, verdict) {
   if (!verdict.charged || verdict.charged.length === 0 || !verdict.reuse) return 'none';
   try {
     return await refund(verdict);
