@@ -12,7 +12,7 @@ export const AGENT_SURFACE_PATHS = [
 
 const EXACT = new Set(AGENT_SURFACE_PATHS);
 
-const WELL_KNOWN_PREFIX = '/.well-known/';
+export const WELL_KNOWN_PREFIX = '/.well-known/';
 
 export const WELL_KNOWN_SURFACE_PATHS = [
   '/.well-known/agent-card.json',

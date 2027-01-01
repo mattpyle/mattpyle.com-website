@@ -8,7 +8,7 @@ import {
   type ReviewProblem,
   type TokenUsage,
 } from './fix-log-draft.js';
-import { findingPath, findingsIndexPath, parseFindingsIndex } from './findings.js';
+import { FINDINGS_BRANCH, findingPath, findingsIndexPath, parseFindingsIndex } from './findings.js';
 import { ENTRIES_PATH, entryFile, entryPath, findingFacts } from './fix-log-rules.js';
 import { SPELLING_CONFIG_PATH, SPELLING_WORDS_PATH, type SpellingConfig } from './fix-log-spelling.js';
 import { parseFrontmatter } from './frontmatter.js';
@@ -16,8 +16,7 @@ import type { FixLogSend } from './llm.js';
 
 export const BACKFILL_BRANCH = 'steward/fix-log-backfill';
 export const BRIEF_PATH = 'agents/steward/briefs/fix-log.md';
-const BASE = 'master';
-const FINDINGS_BRANCH = 'main';
+export const FIX_LOG_BASE = 'master';
 
 export interface PullRequestFacts {
   number: number;
@@ -192,12 +191,12 @@ export async function runFixLogBackfill(options: BackfillOptions, deps: Backfill
     notTried: [],
   };
 
-  const brief = await github.readFile(options.siteRepo, BRIEF_PATH, BASE);
-  if (!brief) throw new Error(`${BRIEF_PATH} is not on ${BASE} in ${options.siteRepo}.`);
-  const spelling = await readSpellingConfig(github, options.siteRepo, BASE);
+  const brief = await github.readFile(options.siteRepo, BRIEF_PATH, FIX_LOG_BASE);
+  if (!brief) throw new Error(`${BRIEF_PATH} is not on ${FIX_LOG_BASE} in ${options.siteRepo}.`);
+  const spelling = await readSpellingConfig(github, options.siteRepo, FIX_LOG_BASE);
 
   const branchHead = await github.branchSha(options.siteRepo, BACKFILL_BRANCH);
-  const refs = branchHead ? [BACKFILL_BRANCH, BASE] : [BASE];
+  const refs = branchHead ? [BACKFILL_BRANCH, FIX_LOG_BASE] : [FIX_LOG_BASE];
   const entries = await readEntries(github, options.siteRepo, refs);
   const hasEntry = (key: string): boolean => [...entries.files.values()].some((names) => names.has(entryFile(key)));
 
@@ -238,8 +237,8 @@ export async function runFixLogBackfill(options: BackfillOptions, deps: Backfill
   if (candidates.length === 0) return report;
 
   if (!branchHead) {
-    const base = await github.branchSha(options.siteRepo, BASE);
-    if (!base) throw new Error(`${options.siteRepo} has no ${BASE} branch.`);
+    const base = await github.branchSha(options.siteRepo, FIX_LOG_BASE);
+    if (!base) throw new Error(`${options.siteRepo} has no ${FIX_LOG_BASE} branch.`);
     await github.ensureBranch(options.siteRepo, BACKFILL_BRANCH, base);
   }
 
@@ -309,7 +308,7 @@ export async function runFixLogBackfill(options: BackfillOptions, deps: Backfill
   if (report.drafted.length > 0 || branchHead) {
     report.prUrl = await github.openOrUpdatePr(options.siteRepo, {
       branch: BACKFILL_BRANCH,
-      base: BASE,
+      base: FIX_LOG_BASE,
       title: 'Fix log: entries for the merged fixes that had none',
       body: prBody(report),
     });

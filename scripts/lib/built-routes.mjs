@@ -1,11 +1,7 @@
 import { readdirSync } from 'node:fs';
-import { dirname, join, relative, sep } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { join, relative, sep } from 'node:path';
 import { ON_DEMAND_PAGES } from '../../src/data/sitemap-lastmod.mjs';
-
-const root = dirname(fileURLToPath(new URL('../../package.json', import.meta.url)));
-
-export const DIST = join(root, 'dist', 'client');
+import { DIST } from './output-roots.mjs';
 
 /** @returns {string[]} */
 export function builtRoutes() {

@@ -1,6 +1,7 @@
 import { countWord } from '../lib/count-words.mjs';
 import { FIX_LOG } from '../lib/fix-log-name.ts';
 import { createTools } from '../lib/webmcp-tools.mjs';
+import { GITHUB_URL, LINKEDIN_URL } from './profile-links.mjs';
 
 export const SITE_NAME = 'Matt Pyle';
 
@@ -24,12 +25,17 @@ const WEBMCP_READ_COUNT = WEBMCP_TOOLS.filter((tool) => tool.annotations?.readOn
  */
 export function sitePerson(base) {
   return {
-    name: 'Matt Pyle',
+    name: SITE_NAME,
     jobTitle: 'Director of Growth',
     worksFor: 'Temporal Technologies',
     url: `${base}/`,
-    sameAs: ['https://github.com/mattpyle', 'https://linkedin.com/in/matt-pyle'],
+    sameAs: [GITHUB_URL, LINKEDIN_URL],
   };
+}
+
+/** @param {URL | undefined} site */
+export function personIdFor(site) {
+  return `${new URL('/', site).toString()}#person`;
 }
 
 /**

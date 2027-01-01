@@ -113,7 +113,7 @@ export function rankBy<T>(items: T[], score: (t: T) => number): Map<T, number> {
   return ranks;
 }
 
-const PROVENANCE_ORDER = ['human', 'mixed', 'ai'];
+export const PROVENANCE_ORDER = ['human', 'mixed', 'ai'];
 
 export interface ComparisonRow {
   collection: Collection;
@@ -162,7 +162,7 @@ export const TELL_ABBR: Record<TellCategory, string> = {
   LIST_INFLATION: 'LST',
 };
 
-const PROVENANCE_COLOR: Record<string, string> = { human: GREEN, mixed: CYAN, ai: AMBER };
+export const PROVENANCE_COLOR: Record<string, string> = { human: GREEN, mixed: CYAN, ai: AMBER };
 
 function fmt(n: number): string {
   return n.toFixed(1);

@@ -1,7 +1,8 @@
-import { existsSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { validate } from './lib/json-schema.mjs';
+import { OUTPUT_ROOTS } from './lib/output-roots.mjs';
 import {
   MAX_DESCRIPTION_LENGTH,
   SKILLS_INDEX_PATH,
@@ -15,17 +16,6 @@ import {
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const SCHEMA_PATH = join(root, 'scripts', 'lib', 'agent-skills-index.schema.json');
-
-// platform: the local server reads dist/client and Vercel deploys .vercel/output/static, so check both.
-const OUTPUT_ROOTS = [join(root, 'dist', 'client'), join(root, '.vercel', 'output', 'static')].filter(
-  (dir) => {
-    try {
-      return statSync(dir).isDirectory();
-    } catch {
-      return false;
-    }
-  }
-);
 
 export function readSchema(path = SCHEMA_PATH) {
   return JSON.parse(readFileSync(path, 'utf8'));

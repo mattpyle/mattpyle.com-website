@@ -15,6 +15,20 @@ export type Severity = 'high' | 'medium' | 'low';
 export const DECISION_CLASSES = ['provenBlocker', 'bestPractice', 'conditional', 'emergingConvention'] as const;
 export type DecisionClass = (typeof DECISION_CLASSES)[number];
 
+export const CATEGORY_LABEL: Record<string, string> = {
+  crawlability: 'Crawlability',
+  discovery: 'Discovery',
+  'content-access': 'Content access',
+  'rendered-experience': 'Rendered experience',
+};
+
+export const DECISION_CLASS_LABEL: Record<string, string> = {
+  provenBlocker: 'Proven blocker',
+  bestPractice: 'Best practice',
+  conditional: 'Conditional',
+  emergingConvention: 'Emerging convention',
+};
+
 export interface CheckEvidence {
   url?: string;
   status?: number;

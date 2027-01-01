@@ -3,6 +3,7 @@ import { parseFrontmatter } from '../lib/frontmatter.js';
 import { branchSha, commitFiles, fastForwardBranch, readRepoFile } from '../lib/github-contents.js';
 import { log } from '../lib/logger.js';
 import {
+  FINDINGS_BRANCH,
   buildVerdictMeasureSection,
   setFindingVerdictMeasure,
   setFindingVerification,
@@ -10,8 +11,6 @@ import {
   type VerdictMeasure,
   type Verification,
 } from '../lib/findings.js';
-
-const BRANCH = 'main';
 
 export interface WriteFindingVerdictMeasureInput {
   repo: string;
@@ -28,9 +27,9 @@ export interface WriteFindingVerdictMeasureResult {
 
 export async function writeFindingVerdictMeasure(input: WriteFindingVerdictMeasureInput): Promise<WriteFindingVerdictMeasureResult> {
   const { findingPath, indexPath, measure, verification } = input;
-  const head = await branchSha(BRANCH, input.repo);
-  const finding = await readRepoFile(findingPath, BRANCH, input.repo);
-  if (!finding) throw ApplicationFailure.nonRetryable(`${findingPath} is not in ${input.repo} at ${BRANCH}.`, 'FindingMissing');
+  const head = await branchSha(FINDINGS_BRANCH, input.repo);
+  const finding = await readRepoFile(findingPath, FINDINGS_BRANCH, input.repo);
+  if (!finding) throw ApplicationFailure.nonRetryable(`${findingPath} is not in ${input.repo} at ${FINDINGS_BRANCH}.`, 'FindingMissing');
   const before = (parseFrontmatter(finding.text).data ?? {}) as Record<string, unknown>;
 
   const written = finding.text.replace(/\r\n/g, '\n').includes(buildVerdictMeasureSection(measure));
@@ -59,8 +58,8 @@ export async function writeFindingVerdictMeasure(input: WriteFindingVerdictMeasu
   const files: { path: string; text: string }[] = [];
   if (text !== finding.text) files.push({ path: findingPath, text });
   if (verification) {
-    const index = await readRepoFile(indexPath, BRANCH, input.repo);
-    if (!index) throw ApplicationFailure.nonRetryable(`${indexPath} is not in ${input.repo} at ${BRANCH}.`, 'FindingMissing');
+    const index = await readRepoFile(indexPath, FINDINGS_BRANCH, input.repo);
+    if (!index) throw ApplicationFailure.nonRetryable(`${indexPath} is not in ${input.repo} at ${FINDINGS_BRANCH}.`, 'FindingMissing');
     let indexText: string;
     try {
       indexText = setIndexStatus(index.text, input.key, 'resolved');
@@ -73,8 +72,8 @@ export async function writeFindingVerdictMeasure(input: WriteFindingVerdictMeasu
   if (files.length === 0) return { commitSha: null };
   const message = verification ? `verdict ${input.key}: measured, resolved` : `verdict ${input.key}: measured`;
   const commit = await commitFiles({ repo: input.repo, parent: head, message, files });
-  if (!(await fastForwardBranch(BRANCH, commit, input.repo))) {
-    throw ApplicationFailure.retryable(`${BRANCH} moved while ${input.key} was written; retrying on the new head.`, 'BranchMoved');
+  if (!(await fastForwardBranch(FINDINGS_BRANCH, commit, input.repo))) {
+    throw ApplicationFailure.retryable(`${FINDINGS_BRANCH} moved while ${input.key} was written; retrying on the new head.`, 'BranchMoved');
   }
   log.info({ activity: 'writeFindingVerdictMeasure', key: input.key, commit, files: files.map((f) => f.path) }, 'verdict measurement written');
   return { commitSha: commit };

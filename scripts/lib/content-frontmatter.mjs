@@ -1,7 +1,6 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
-
-const CONTENT_EXTENSION = /\.(?:md|mdx)$/i;
+import { CONTENT_EXTENSION } from './writing-metadata.mjs';
 
 function contentFiles(directory) {
   return readdirSync(directory, { withFileTypes: true })

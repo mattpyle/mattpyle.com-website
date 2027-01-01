@@ -1,5 +1,9 @@
 export type FindingVerdictStatus = 'approved' | 'rejected';
 
+export const FINDINGS_BRANCH = 'main';
+
+export const PRODUCTION_ENVIRONMENT = 'Production';
+
 export const FINDING_VERDICT_SOURCES = ['cli', 'discord', 'file'] as const;
 export type FindingVerdictSource = (typeof FINDING_VERDICT_SOURCES)[number];
 

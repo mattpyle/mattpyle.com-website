@@ -27,6 +27,7 @@ import {
 import { reportIntegrity } from '../lib/agent-audit/report-shape.js';
 import { sendHealthPing } from '../lib/health-ping.js';
 import { deepAuditShape } from '../lib/run-health.js';
+import { BLOCKED_TARGET } from '../lib/agent-audit/deep-contract.js';
 import { startVettingProxy } from '../lib/agent-audit/vetting-proxy.js';
 import { BlockedTargetError, DEFAULT_POLICY } from '../lib/agent-audit/safe-fetch.js';
 import type { AuditResult } from '../lib/agent-audit/result.js';
@@ -48,7 +49,7 @@ function throwIfCancelled(signal: AbortSignal): void {
 function asBlockedFailure(err: unknown, signal: AbortSignal): never {
   throwIfCancelled(signal);
   if (err instanceof BlockedTargetError) {
-    throw ApplicationFailure.nonRetryable(`refused to audit ${err.url}: ${err.reason}`, 'BlockedTarget');
+    throw ApplicationFailure.nonRetryable(`refused to audit ${err.url}: ${err.reason}`, BLOCKED_TARGET);
   }
   throw err;
 }
@@ -120,7 +121,7 @@ export async function auditRenderedPage(input: RenderPageInput): Promise<Rendere
     if (refusal) {
       throw ApplicationFailure.nonRetryable(
         `refused to render ${input.url}: ${refusal}`,
-        'BlockedTarget',
+        BLOCKED_TARGET,
       );
     }
 

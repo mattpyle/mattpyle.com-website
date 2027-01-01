@@ -1,6 +1,7 @@
 import type { QueryDefinition } from '@temporalio/common';
 import { parseFrontmatter } from '../lib/frontmatter.js';
 import {
+  FINDINGS_BRANCH,
   findingPath,
   findingWorkflowId,
   findingsIndexPath,
@@ -225,7 +226,6 @@ export interface FindingsSources {
   now?: () => Date;
 }
 
-const BRANCH = 'main';
 const PARALLEL = 8;
 const FAILED_VERIFY_DAYS = 7;
 
@@ -277,7 +277,7 @@ export function createFindingsLoader(sources: FindingsSources): { load(): Promis
       };
 
       cost.treeCalls++;
-      const tree = await sources.ghJson(`/repos/${sources.repo}/git/trees/${BRANCH}?recursive=1`);
+      const tree = await sources.ghJson(`/repos/${sources.repo}/git/trees/${FINDINGS_BRANCH}?recursive=1`);
       const shaByPath = new Map<string, string>();
       for (const entry of (tree.tree ?? []) as { path: string; type: string; sha: string }[]) {
         if (entry.type === 'blob') shaByPath.set(entry.path, entry.sha);

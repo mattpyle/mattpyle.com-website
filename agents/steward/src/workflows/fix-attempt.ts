@@ -11,7 +11,6 @@ import type {
   FixWorkInput,
   FixWorkResult,
 } from '../activities/fix-attempt.js';
-import { WORK_FAULT_TYPES } from '../lib/fix-attempt-faults.js';
 import { QUEUE_FINDINGS, QUEUE_FIX } from '../lib/task-queues.js';
 
 export const FIX_WORK_OPTIONS = {
@@ -23,7 +22,6 @@ export const FIX_WORK_OPTIONS = {
     maximumAttempts: 3,
     initialInterval: '30 seconds',
     backoffCoefficient: 2,
-    nonRetryableErrorTypes: [...WORK_FAULT_TYPES],
   },
 } satisfies ActivityOptions;
 

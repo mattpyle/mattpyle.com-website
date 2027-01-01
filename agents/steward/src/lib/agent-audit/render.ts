@@ -1,5 +1,7 @@
 import {
+  CATEGORY_LABEL,
   DECISION_CLASSES,
+  DECISION_CLASS_LABEL,
   rankedFixes,
   stripControlChars,
   type AuditResult,
@@ -12,20 +14,6 @@ const STATUS_MARK: Record<CheckResult['status'], string> = {
   fail: '❌',
   'not-applicable': '➖',
   error: '⚠️',
-};
-
-const CATEGORY_LABEL: Record<string, string> = {
-  crawlability: 'Crawlability',
-  discovery: 'Discovery',
-  'content-access': 'Content access',
-  'rendered-experience': 'Rendered experience',
-};
-
-const DECISION_CLASS_LABEL: Record<string, string> = {
-  provenBlocker: 'Proven blocker',
-  bestPractice: 'Best practice',
-  conditional: 'Conditional',
-  emergingConvention: 'Emerging convention',
 };
 
 function code(value: string): string {

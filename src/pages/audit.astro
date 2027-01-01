@@ -3,8 +3,7 @@ import Layout from '../layouts/Layout.astro';
 import AuditHero from '../components/audit/AuditHero.astro';
 import AuditBody from '../components/audit/AuditBody.astro';
 import { PAGE_DESCRIPTION, PAGE_TITLE } from '../data/audit-copy.mjs';
-import { STEWARD_FAST_CHECKS } from '../data/steward-audit-checks.mjs';
-import { GROUPS } from '../lib/audit-report.mjs';
+import { STEWARD_CHECK_CATEGORIES, STEWARD_FAST_CHECKS } from '../data/steward-audit-checks.mjs';
 import { auditRequest } from '../lib/audit-request';
 
 export const prerender = false;
@@ -18,7 +17,7 @@ for (const [name, value] of Object.entries(result.headers)) Astro.response.heade
 const { address, report, failure } = result.view;
 const { seoTitle, noindex, markdownAlternate } = result.head;
 
-const byGroup = GROUPS.map((group) => ({
+const byGroup = STEWARD_CHECK_CATEGORIES.map((group) => ({
   ...group,
   checks: STEWARD_FAST_CHECKS.filter((check) => check.category === group.id),
 }));

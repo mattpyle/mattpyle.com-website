@@ -67,8 +67,8 @@ test('the real values: Work\'s timeouts, retry, cancellation type and queue, and
   assert.equal(FIX_WORK_OPTIONS.heartbeatTimeout, '60 seconds');
   assert.equal(FIX_WORK_OPTIONS.cancellationType, ActivityCancellationType.WAIT_CANCELLATION_COMPLETED);
   assert.deepEqual(
-    { ...FIX_WORK_OPTIONS.retry, nonRetryableErrorTypes: undefined },
-    { maximumAttempts: 3, initialInterval: '30 seconds', backoffCoefficient: 2, nonRetryableErrorTypes: undefined },
+    FIX_WORK_OPTIONS.retry,
+    { maximumAttempts: 3, initialInterval: '30 seconds', backoffCoefficient: 2 },
   );
   assert.equal(FIX_BASE_CHECK_OPTIONS.taskQueue, QUEUE_FINDINGS);
   assert.equal(FIX_BASE_CHECK_OPTIONS.startToCloseTimeout, '1 minute');
@@ -408,7 +408,7 @@ test('a fault ends the workflow after one attempt of Work', async () => {
     const { error } = await runReal({
       fixWork: async () => {
         attempts.push(Context.current().info.attempt);
-        throw ApplicationFailure.create({ type: 'SudoRefused', message: 'sudo: a password is required' });
+        throw ApplicationFailure.nonRetryable('sudo: a password is required', 'SudoRefused');
       },
       fixPublish: async () => ({ prUrl: PR_URL }),
     });

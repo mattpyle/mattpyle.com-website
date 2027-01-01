@@ -13,11 +13,13 @@ import {
   ARGUS_USER_AGENT as USER_AGENT,
 } from '../lib/argus-identity.mjs';
 import { markdownSiblingFor } from '../lib/markdown-negotiation.mjs';
+import { REPO_URL } from '../data/profile-links.mjs';
+import { personIdFor } from '../data/site-sections.mjs';
 import { resolveStaticLastmod } from '../data/sitemap-lastmod.mjs';
 
 const markdownUrl = markdownSiblingFor('/argus/') ?? undefined;
 
-const ISSUES_URL = 'https://github.com/mattpyle/mattpyle.com-website/issues';
+const ISSUES_URL = `${REPO_URL}/issues`;
 
 const signatureDirectoryUrl = new URL(ARGUS_DIRECTORY_PATH, Astro.site).toString();
 const signatureCardUrl = new URL(ARGUS_SIGNATURE_AGENT_CARD_PATH, Astro.site).toString();
@@ -31,7 +33,7 @@ const description =
   'requests, what it leaves alone, how to refuse it and how to reach Matt.';
 
 const canonical = new URL(Astro.url.pathname, Astro.site).toString();
-const personId = `${new URL('/', Astro.site).toString()}#person`;
+const personId = personIdFor(Astro.site);
 
 const extraJsonLd = [
   {

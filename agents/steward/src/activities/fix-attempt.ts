@@ -4,7 +4,7 @@ import { FIX_MODEL, GITHUB_REPO } from '../config.js';
 import { CommandWatcher, type AgentCommand, type CommandList, type LookRun, type WorkHeartbeat } from '../lib/agent-commands.js';
 import { runClaude, type ClaudeOutcome, type ClaudeRunOptions } from '../lib/claude-runner.js';
 import { claudeArgs, checkOutputTail, FINAL_MESSAGE_MAX } from '../lib/fixer.js';
-import { WORK_FAULT_TYPES } from '../lib/fix-attempt-faults.js';
+import type { WorkFaultType } from '../lib/fix-attempt-faults.js';
 import { findingPath } from '../lib/findings.js';
 import { branchSha, commitFilePaths, commitFiles, comparePaths, defaultBranch, openOrUpdatePr, resetBranch, type ComparedPaths } from '../lib/github-contents.js';
 import { gh } from '../lib/github.js';
@@ -368,7 +368,7 @@ export async function fixBaseCheck(input: FixBaseCheckInput): Promise<FixBaseChe
   });
 }
 
-function fault(type: (typeof WORK_FAULT_TYPES)[number], message: string): ApplicationFailure {
+function fault(type: WorkFaultType, message: string): ApplicationFailure {
   return ApplicationFailure.create({ type, message, nonRetryable: true });
 }
 

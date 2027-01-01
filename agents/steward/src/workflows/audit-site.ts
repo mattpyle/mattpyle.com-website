@@ -2,7 +2,9 @@ import * as wf from '@temporalio/workflow';
 import type { publicAuditActivities } from '../hosted-registry.js';
 import type { AuditResult } from '../lib/agent-audit/result.js';
 import {
+  AUDIT_STATE_QUERY,
   AUDIT_TASK_QUEUE as QUEUE_AUDIT,
+  BLOCKED_TARGET,
   DEFAULT_MAX_PAGES,
   DEFAULT_PAGE_TIMEOUT_MS,
   MIN_PAGE_BUDGET_MS,
@@ -12,6 +14,7 @@ import {
   type AuditTier,
 } from '../lib/agent-audit/deep-contract.js';
 import type { RenderedPageOutcome, SkippedPage } from '../lib/agent-audit/deep-assemble.js';
+import { describeFailure } from '../lib/failure-message.js';
 
 export type {
   AuditProgress,
@@ -22,7 +25,7 @@ export type {
   StepState,
 } from '../lib/agent-audit/deep-contract.js';
 
-export const getAuditState = wf.defineQuery<AuditSiteState>('getAuditState');
+export const getAuditState = wf.defineQuery<AuditSiteState>(AUDIT_STATE_QUERY);
 
 const FAST_TIMEOUT = '6 minutes';
 
@@ -48,7 +51,7 @@ const rendering = wf.proxyActivities<Pick<typeof publicAuditActivities, 'auditRe
   taskQueue: QUEUE_AUDIT,
   startToCloseTimeout: PAGE_TIMEOUT,
   heartbeatTimeout: '30 seconds',
-  retry: { maximumAttempts: 2, nonRetryableErrorTypes: ['BlockedTarget'] },
+  retry: { maximumAttempts: 2 },
 });
 
 const assembling = wf.proxyActivities<Pick<typeof publicAuditActivities, 'assembleDeepAudit'>>({
@@ -63,16 +66,6 @@ function summarise(audit: AuditResult): string {
   const findings = failed === 0 ? 'no failing checks' : `${failed} failing check${failed === 1 ? '' : 's'}`;
   const unjudged = errored === 0 ? '' : `, ${errored} the auditor could not judge`;
   return `${audit.target.origin}: ${findings}${unjudged}`;
-}
-
-function describeActivityError(err: unknown): string {
-  let current: unknown = err;
-  let best = '';
-  for (let depth = 0; current instanceof Error && depth < 5; depth++) {
-    if (current.message && current.message !== 'Activity task failed') best = current.message;
-    current = (current as Error).cause;
-  }
-  return best || (err instanceof Error ? err.message : String(err));
 }
 
 function failureType(err: unknown): string | undefined {
@@ -207,10 +200,10 @@ async function runDeep(
       pages.push(await rendering.auditRenderedPage({ url: candidate.url, timeoutMs: slice }));
       step.state = 'done';
     } catch (err) {
-      const detail = describeActivityError(err);
+      const detail = describeFailure(err);
       step.state = 'failed';
       step.detail = detail;
-      if (failureType(err) === 'BlockedTarget') {
+      if (failureType(err) === BLOCKED_TARGET) {
         skipped.push({ url: candidate.url, reason: detail, robots: false });
         continue;
       }

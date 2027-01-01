@@ -16,8 +16,7 @@ import {
   type VerifyCheck,
   type VerifyCheckResult,
 } from '../lib/verify-checks.js';
-
-export const BYPASS_SECRET_ENV = 'VERCEL_AUTOMATION_BYPASS_SECRET';
+import { VERCEL_BYPASS_ENV } from '../lib/vercel-bypass.mjs';
 
 export interface RunFindingChecksInput {
   key: string;
@@ -43,10 +42,10 @@ export async function runFindingChecks(
   const signedFetch = stewardFetch(runner.fetch ?? fetch, signer);
   let preview: Partial<CheckRunner> = {};
   if (input.previewOrigin) {
-    const secret = process.env[BYPASS_SECRET_ENV];
+    const secret = process.env[VERCEL_BYPASS_ENV];
     if (!secret) {
       throw ApplicationFailure.nonRetryable(
-        `${BYPASS_SECRET_ENV} is not set on the worker, so the preview cannot be fetched past Vercel Authentication.`,
+        `${VERCEL_BYPASS_ENV} is not set on the worker, so the preview cannot be fetched past Vercel Authentication.`,
         'PreviewBypassMissing',
       );
     }

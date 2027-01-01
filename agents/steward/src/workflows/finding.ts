@@ -5,6 +5,7 @@ import type { WatchFindingResult } from '../activities/findings-watch.js';
 import {
   NO_PREVIEW_NOTE,
   PREVIEW_SKIPPED_LINE,
+  PRODUCTION_ENVIRONMENT,
   findingHandoffPath,
   type FixReviewSection,
   type PreviewDraftAction,
@@ -44,6 +45,7 @@ import {
   type RecutCause,
   type VerifyOutcome,
 } from '../lib/findings.js';
+import { describeFailure } from '../lib/failure-message.js';
 import { dispatchWorkflowId } from '../lib/fix-dispatch.js';
 import { FIX_REVIEW_LIMIT, FIX_REVIEW_WORKFLOW_OPTIONS } from '../lib/fix-review.js';
 import { isArgusRunId, type LookResolvedBy } from '../lib/finding-look.js';
@@ -64,8 +66,6 @@ const PARKED_REREAD = '1 day';
 const PREVIEW_WAIT = '30 minutes';
 
 const SLOT_RESEND = '6 hours';
-
-const PRODUCTION_ENVIRONMENT = 'Production';
 
 const PREVIEW_ENVIRONMENT = 'Preview';
 
@@ -248,18 +248,6 @@ export const measureNowUpdate = wf.defineUpdate<MeasureNowAccepted, [MeasureNowR
 export const lookUpdate = wf.defineUpdate<LookRecorded, [LookRequest]>('record-look');
 export const findingStateQuery = wf.defineQuery<FindingState>('state');
 
-const GITHUB_PERMANENT_FOR_WAITS = ['NotFound', 'UnprocessableRequest'];
-const GITHUB_PERMANENT = ['AuthError', ...GITHUB_PERMANENT_FOR_WAITS];
-
-const WRITE_PERMANENT = [
-  ...GITHUB_PERMANENT,
-  'FindingMissing',
-  'FindingMalformed',
-  'FindingMoved',
-  'FindingNotFixable',
-  'UnknownSite',
-];
-
 const DURABLE_RETRY = { initialInterval: '2 seconds', backoffCoefficient: 2, maximumInterval: '15 minutes' } as const;
 const DURABLE_BOUND = '7 days';
 
@@ -278,7 +266,7 @@ const writing = wf.proxyActivities<
   taskQueue: QUEUE_FINDINGS,
   startToCloseTimeout: '1 minute',
   scheduleToCloseTimeout: DURABLE_BOUND,
-  retry: { ...DURABLE_RETRY, nonRetryableErrorTypes: WRITE_PERMANENT },
+  retry: DURABLE_RETRY,
 });
 
 const commenting = wf.proxyActivities<Pick<typeof findingsActivities, 'commentOnFixPr'>>({
@@ -288,7 +276,6 @@ const commenting = wf.proxyActivities<Pick<typeof findingsActivities, 'commentOn
     maximumAttempts: 5,
     initialInterval: '2 seconds',
     backoffCoefficient: 2,
-    nonRetryableErrorTypes: WRITE_PERMANENT,
   },
 });
 
@@ -299,18 +286,18 @@ const BOUNDED = {
 } as const;
 const noticing = wf.proxyActivities<Pick<typeof findingsActivities, 'openFixNotice'>>({
   ...BOUNDED,
-  retry: { ...BOUNDED.retry, nonRetryableErrorTypes: [...WRITE_PERMANENT, 'FixNoticeInvalid'] },
+  retry: BOUNDED.retry,
   cancellationType: wf.ActivityCancellationType.WAIT_CANCELLATION_COMPLETED,
 });
 const closingNotice = wf.proxyActivities<Pick<typeof findingsActivities, 'closeFixNotice'>>({
   taskQueue: QUEUE_FINDINGS,
   startToCloseTimeout: '30 seconds',
   scheduleToCloseTimeout: '2 minutes',
-  retry: { initialInterval: '2 seconds', backoffCoefficient: 2, nonRetryableErrorTypes: WRITE_PERMANENT },
+  retry: { initialInterval: '2 seconds', backoffCoefficient: 2 },
 });
 const parkReading = wf.proxyActivities<Pick<typeof findingsActivities, 'readFindingSettings'>>({
   ...BOUNDED,
-  retry: { ...BOUNDED.retry, nonRetryableErrorTypes: GITHUB_PERMANENT_FOR_WAITS },
+  retry: BOUNDED.retry,
 });
 const slowFixWriting = wf.proxyActivities<Pick<typeof findingsActivities, 'writeFindingFix'>>({
   taskQueue: QUEUE_FINDINGS,
@@ -318,37 +305,33 @@ const slowFixWriting = wf.proxyActivities<Pick<typeof findingsActivities, 'write
   retry: {
     initialInterval: SLOW_INTERVAL,
     backoffCoefficient: 1,
-    nonRetryableErrorTypes: [...GITHUB_PERMANENT_FOR_WAITS, 'FindingMissing', 'FindingMalformed', 'FindingMoved', 'FindingNotFixable'],
   },
 });
 
-const FIX_LOG_PERMANENT = [...GITHUB_PERMANENT, 'ModelKeyMissing', 'ModelRequestRefused', 'FixLogEntryInvalid', 'FixLogEntryWithheld', 'FindingNotInLog', 'FindingMissing', 'FindingMalformed', 'FixLogBriefMissing'];
 const drafting = wf.proxyActivities<Pick<typeof findingsActivities, 'draftFixLogEntry'>>({
   taskQueue: QUEUE_FINDINGS,
   startToCloseTimeout: '5 minutes',
   scheduleToCloseTimeout: '15 minutes',
   heartbeatTimeout: '2 minutes',
-  retry: { maximumAttempts: 3, initialInterval: '10 seconds', backoffCoefficient: 2, nonRetryableErrorTypes: FIX_LOG_PERMANENT },
+  retry: { maximumAttempts: 3, initialInterval: '10 seconds', backoffCoefficient: 2 },
 });
 const committingEntry = wf.proxyActivities<Pick<typeof findingsActivities, 'commitFixLogEntry'>>({
   taskQueue: QUEUE_FINDINGS,
   startToCloseTimeout: '1 minute',
-  retry: { maximumAttempts: 3, initialInterval: '5 seconds', backoffCoefficient: 2, nonRetryableErrorTypes: [...GITHUB_PERMANENT, 'FindingMalformed'] },
+  retry: { maximumAttempts: 3, initialInterval: '5 seconds', backoffCoefficient: 2 },
 });
-
-const CHECKS_READ_PERMANENT = [...GITHUB_PERMANENT, 'FindingMissing', 'FindingMalformed', 'VerifyBlockInvalid'];
 
 const readingChecks = wf.proxyActivities<Pick<typeof findingsActivities, 'readFinding' | 'readVerifyBlock'>>({
   taskQueue: QUEUE_FINDINGS,
   startToCloseTimeout: '1 minute',
-  retry: { maximumAttempts: 3, nonRetryableErrorTypes: CHECKS_READ_PERMANENT },
+  retry: { maximumAttempts: 3 },
 });
 
 const readingAtVerdict = wf.proxyActivities<Pick<typeof findingsActivities, 'readFinding' | 'readVerifyBlock'>>({
   taskQueue: QUEUE_FINDINGS,
   startToCloseTimeout: '1 minute',
   scheduleToCloseTimeout: DURABLE_BOUND,
-  retry: { ...DURABLE_RETRY, nonRetryableErrorTypes: CHECKS_READ_PERMANENT },
+  retry: DURABLE_RETRY,
 });
 
 const previewing = wf.proxyActivities<Pick<typeof findingsActivities, 'awaitPrPreview'>>({
@@ -358,7 +341,6 @@ const previewing = wf.proxyActivities<Pick<typeof findingsActivities, 'awaitPrPr
   retry: {
     initialInterval: '30 seconds',
     backoffCoefficient: 1,
-    nonRetryableErrorTypes: [...GITHUB_PERMANENT_FOR_WAITS, 'PreviewFailed', 'FindingMalformed'],
   },
 });
 
@@ -370,7 +352,6 @@ const checking = wf.proxyActivities<Pick<typeof checksActivities, 'runFindingChe
     maximumAttempts: 3,
     initialInterval: '15 seconds',
     backoffCoefficient: 4,
-    nonRetryableErrorTypes: ['VerifyCheckBroken', 'PreviewBypassMissing'],
   },
 });
 
@@ -378,7 +359,7 @@ const measuring = wf.proxyActivities<Pick<typeof checksActivities, 'runFindingCh
   taskQueue: QUEUE_FINDINGS_CHECKS,
   startToCloseTimeout: '15 minutes',
   heartbeatTimeout: '30 seconds',
-  retry: { maximumAttempts: 2, initialInterval: '30 seconds', nonRetryableErrorTypes: ['VerifyCheckBroken'] },
+  retry: { maximumAttempts: 2, initialInterval: '30 seconds' },
 });
 
 const reporting = wf.proxyActivities<Pick<typeof findingsActivities, 'reportPreviewChecks'>>({
@@ -388,7 +369,6 @@ const reporting = wf.proxyActivities<Pick<typeof findingsActivities, 'reportPrev
     maximumAttempts: 5,
     initialInterval: '2 seconds',
     backoffCoefficient: 2,
-    nonRetryableErrorTypes: [...GITHUB_PERMANENT, 'FindingMalformed'],
   },
 });
 
@@ -401,24 +381,21 @@ const prHolding = wf.proxyActivities<Pick<typeof findingsActivities, 'holdFixPr'
     maximumAttempts: 5,
     initialInterval: '2 seconds',
     backoffCoefficient: 2,
-    nonRetryableErrorTypes: [...GITHUB_PERMANENT, 'FindingMalformed'],
   },
 });
-
-const SETTLE_PERMANENT = [...GITHUB_PERMANENT_FOR_WAITS, 'FindingMalformed'];
 
 const readying = wf.proxyActivities<Pick<typeof findingsActivities, 'settleReview'>>({
   taskQueue: QUEUE_FINDINGS,
   startToCloseTimeout: '1 minute',
   scheduleToCloseTimeout: DURABLE_BOUND,
-  retry: { ...DURABLE_RETRY, nonRetryableErrorTypes: SETTLE_PERMANENT },
+  retry: DURABLE_RETRY,
 });
 
 const readyingOnCancel = wf.proxyActivities<Pick<typeof findingsActivities, 'settleReview'>>({
   taskQueue: QUEUE_FINDINGS,
   startToCloseTimeout: '1 minute',
   scheduleToCloseTimeout: '5 minutes',
-  retry: { initialInterval: '2 seconds', backoffCoefficient: 2, maximumInterval: '30 seconds', nonRetryableErrorTypes: SETTLE_PERMANENT },
+  retry: { initialInterval: '2 seconds', backoffCoefficient: 2, maximumInterval: '30 seconds' },
 });
 
 const merging = wf.proxyActivities<Pick<typeof findingsActivities, 'awaitFixPrMerge'>>({
@@ -428,7 +405,6 @@ const merging = wf.proxyActivities<Pick<typeof findingsActivities, 'awaitFixPrMe
   retry: {
     initialInterval: '5 minutes',
     backoffCoefficient: 1,
-    nonRetryableErrorTypes: [...GITHUB_PERMANENT_FOR_WAITS, 'FindingMalformed'],
   },
 });
 
@@ -439,7 +415,6 @@ const deploying = wf.proxyActivities<Pick<typeof findingsActivities, 'awaitProdu
   retry: {
     initialInterval: '2 minutes',
     backoffCoefficient: 1,
-    nonRetryableErrorTypes: GITHUB_PERMANENT_FOR_WAITS,
   },
 });
 
@@ -449,7 +424,6 @@ const mergingOn = wf.proxyActivities<Pick<typeof findingsActivities, 'awaitFixPr
   retry: {
     initialInterval: '5 minutes',
     backoffCoefficient: 1,
-    nonRetryableErrorTypes: [...GITHUB_PERMANENT_FOR_WAITS, 'FindingMalformed'],
   },
 });
 
@@ -459,7 +433,6 @@ const deployingOn = wf.proxyActivities<Pick<typeof findingsActivities, 'awaitPro
   retry: {
     initialInterval: DEPLOY_REWAIT,
     backoffCoefficient: 1,
-    nonRetryableErrorTypes: GITHUB_PERMANENT_FOR_WAITS,
   },
 });
 
@@ -469,7 +442,6 @@ const slowWriting = wf.proxyActivities<Pick<typeof findingsActivities, 'writeFin
   retry: {
     initialInterval: SLOW_INTERVAL,
     backoffCoefficient: 1,
-    nonRetryableErrorTypes: [...GITHUB_PERMANENT_FOR_WAITS, 'FindingMissing', 'FindingMalformed', 'FindingMoved'],
   },
 });
 
@@ -481,7 +453,6 @@ const settling = wf.proxyActivities<Pick<typeof findingsActivities, 'readFinding
     initialInterval: '10 seconds',
     backoffCoefficient: 2,
     maximumInterval: '15 minutes',
-    nonRetryableErrorTypes: GITHUB_PERMANENT_FOR_WAITS,
   },
 });
 
@@ -534,15 +505,7 @@ function failureType(err: unknown): string | null {
 }
 
 function describeError(err: unknown): string {
-  let current: unknown = err;
-  let best = '';
-  for (let depth = 0; current instanceof Error && depth < 6; depth++) {
-    if (current.message && !/^(Activity task failed|Child Workflow execution failed)$/.test(current.message)) {
-      best = current.message;
-    }
-    current = (current as Error).cause;
-  }
-  return best || (err instanceof Error ? err.message : String(err));
+  return describeFailure(err, 6);
 }
 
 function fullStop(text: string): string {

@@ -1,4 +1,5 @@
 import { isAllowed, parseRobots, type ParsedRobots } from './agent-audit/robots.js';
+import { VERCEL_BYPASS_HEADER } from './vercel-bypass.mjs';
 
 export const VERIFY_KINDS = ['status', 'header', 'text', 'markdown', 'selector', 'js'] as const;
 export type VerifyKind = (typeof VERIFY_KINDS)[number];
@@ -189,8 +190,6 @@ export function validateVerifyBlock(
   });
   return problems.length > 0 ? { checks: [], problems } : { checks, problems };
 }
-
-export const VERCEL_BYPASS_HEADER = 'x-vercel-protection-bypass';
 
 export function onOrigin(checks: VerifyCheck[], origin: string): VerifyCheck[] {
   const target = new URL(origin);

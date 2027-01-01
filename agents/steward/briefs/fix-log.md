@@ -1,6 +1,6 @@
 # Writing a fix log entry
 
-This brief is for whoever writes the text of an entry in `src/content/fixes/`: a person, or a model in a Steward activity. `scripts/fix-log-entries.mjs` writes the facts. You write the title, the lead, the measures and the story. The brief is first-pass and will change; edit it when an entry teaches you something.
+This brief is for whoever writes the text of an entry in `src/content/fixes/`: a person, or a model in a Steward activity. Steward writes the facts. You write the title, the lead, the measures and the story. The brief is first-pass and will change; edit it when an entry teaches you something.
 
 ## The reader
 

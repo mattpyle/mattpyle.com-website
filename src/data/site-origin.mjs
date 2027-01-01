@@ -1,5 +1,7 @@
 export const PRODUCTION_ORIGIN = 'https://www.mattpyle.com';
 
+export const MCP_ENDPOINT_URL = `${PRODUCTION_ORIGIN}/mcp`;
+
 /**
  * @param {NodeJS.ProcessEnv} [env]
  */

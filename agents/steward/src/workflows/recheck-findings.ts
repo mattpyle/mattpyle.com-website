@@ -13,6 +13,7 @@ import {
   type WatchRun,
 } from '../lib/findings-recheck.js';
 import { QUEUE_FINDINGS, QUEUE_FINDINGS_CHECKS } from '../lib/task-queues.js';
+import { describeFailure } from '../lib/failure-message.js';
 
 export type { RecheckFindingsInput, RecheckFindingsResult } from '../lib/findings-recheck.js';
 
@@ -29,21 +30,21 @@ const reading = wf.proxyActivities<
   taskQueue: QUEUE_FINDINGS,
   startToCloseTimeout: '1 minute',
   scheduleToCloseTimeout: DURABLE.scheduleToCloseTimeout,
-  retry: { ...DURABLE.retry, nonRetryableErrorTypes: ['AuthError', 'NotFound', 'StoreLayout', 'SiteConfigInvalid', 'FindingMissing'] },
+  retry: DURABLE.retry,
 });
 
 const checking = wf.proxyActivities<Pick<typeof checksActivities, 'runFindingChecks'>>({
   taskQueue: QUEUE_FINDINGS_CHECKS,
   startToCloseTimeout: '15 minutes',
   heartbeatTimeout: '30 seconds',
-  retry: { maximumAttempts: 2, initialInterval: '30 seconds', nonRetryableErrorTypes: ['VerifyCheckBroken'] },
+  retry: { maximumAttempts: 2, initialInterval: '30 seconds' },
 });
 
 const writing = wf.proxyActivities<Pick<typeof findingsActivities, 'writeFindingRecheck'>>({
   taskQueue: QUEUE_FINDINGS,
   startToCloseTimeout: '1 minute',
   scheduleToCloseTimeout: DURABLE.scheduleToCloseTimeout,
-  retry: { ...DURABLE.retry, nonRetryableErrorTypes: ['AuthError', 'FindingMoved', 'FindingMissing', 'FindingMalformed', 'BadInput', FINDING_OWNED] },
+  retry: DURABLE.retry,
 });
 
 const alerting = wf.proxyActivities<Pick<typeof findingsActivities, 'reportRunHealth'>>({
@@ -51,16 +52,6 @@ const alerting = wf.proxyActivities<Pick<typeof findingsActivities, 'reportRunHe
   startToCloseTimeout: '1 minute',
   retry: { maximumAttempts: 1 },
 });
-
-function describeError(err: unknown): string {
-  let current: unknown = err;
-  let best = '';
-  for (let depth = 0; current instanceof Error && depth < 5; depth++) {
-    if (current.message && current.message !== 'Activity task failed') best = current.message;
-    current = (current as Error).cause;
-  }
-  return best || (err instanceof Error ? err.message : String(err));
-}
 
 function isFindingOwned(err: unknown): boolean {
   return err instanceof wf.ActivityFailure && err.cause instanceof wf.ApplicationFailure && err.cause.type === FINDING_OWNED;
@@ -76,7 +67,7 @@ export async function recheckFindingsWorkflow(input: RecheckFindingsInput): Prom
       shape: {
         ok: false,
         summary:
-          `Findings recheck of ${input.site} against ${input.repo} failed: ${describeError(err)}. ` +
+          `Findings recheck of ${input.site} against ${input.repo} failed: ${describeFailure(err)}. ` +
           'Findings after the failure point were not rechecked, and the next daily run starts again. ' +
           'The workflow history in Temporal Cloud names the failing step.',
       },
@@ -122,7 +113,7 @@ async function recheck(input: RecheckFindingsInput): Promise<RecheckFindingsResu
     try {
       run = await checking.runFindingChecks({ key, checks: block.checks });
     } catch (err) {
-      rows.push({ key, ...short, outcome: 'could not measure', detail: describeError(err) });
+      rows.push({ key, ...short, outcome: 'could not measure', detail: describeFailure(err) });
       continue;
     }
 
@@ -147,7 +138,7 @@ async function recheck(input: RecheckFindingsInput): Promise<RecheckFindingsResu
       rows.push(
         isFindingOwned(err)
           ? { key, ...short, outcome: 'has an open run', detail: `${findingWorkflowId(input.site, key)} owns the file` }
-          : { key, ...short, outcome: 'write failed', detail: describeError(err) },
+          : { key, ...short, outcome: 'write failed', detail: describeFailure(err) },
       );
     }
   }

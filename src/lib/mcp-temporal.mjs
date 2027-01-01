@@ -12,12 +12,12 @@ import {
   AUDIT_STATE_QUERY,
   AUDIT_TASK_QUEUE,
   AUDIT_WORKFLOW_TYPE,
+  BLOCKED_TARGET,
   DEEP_BUDGET_SECONDS,
   auditWorkflowIdFor,
 } from '@mattpyle/steward/agent-audit/deep-contract';
 import { logDetailOf } from './a2a-rpc.mjs';
 import { isAuditTaskId } from './audit-task-id.mjs';
-import { BLOCKED_TARGET } from './mcp-fast-standalone.mjs';
 
 const CONNECT_TIMEOUT_MS = 8_000;
 

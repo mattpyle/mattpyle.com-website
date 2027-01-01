@@ -11,12 +11,13 @@ import {
   STEWARD_AGENT_TOKEN as AGENT_TOKEN,
   STEWARD_USER_AGENT as USER_AGENT,
 } from '../lib/steward-identity.mjs';
+import { REPO_URL } from '../data/profile-links.mjs';
+import { MCP_ENDPOINT_URL } from '../data/site-origin.mjs';
+import { personIdFor } from '../data/site-sections.mjs';
 import { resolveStaticLastmod } from '../data/sitemap-lastmod.mjs';
 
 const markdownUrl = markdownSiblingFor('/steward/') ?? undefined;
 
-const ENDPOINT = 'https://www.mattpyle.com/mcp';
-const REPO_URL = 'https://github.com/mattpyle/mattpyle.com-website';
 const ISSUES_URL = `${REPO_URL}/issues`;
 
 const byCategory = STEWARD_CHECK_CATEGORIES.map(category => ({
@@ -28,13 +29,13 @@ const limitRows = stewardLimitRows(process.env);
 
 const refusalSnippet = `User-agent: ${AGENT_TOKEN}\nDisallow: /`;
 
-const callSnippet = `curl -sS ${ENDPOINT} \\
+const callSnippet = `curl -sS ${MCP_ENDPOINT_URL} \\
   -H 'Content-Type: application/json' \\
   -H 'Accept: application/json, text/event-stream' \\
   -d '{"jsonrpc":"2.0","id":1,"method":"tools/call",
        "params":{"name":"audit_site","arguments":{"url":"example.com"}}}'`;
 
-const deepCallSnippet = `curl -sS ${ENDPOINT} \\
+const deepCallSnippet = `curl -sS ${MCP_ENDPOINT_URL} \\
   -H 'Content-Type: application/json' \\
   -H 'Accept: application/json, text/event-stream' \\
   -d '{"jsonrpc":"2.0","id":1,"method":"tools/call",
@@ -47,7 +48,7 @@ const description =
   'what one audit costs your site, how to refuse it, and how to run one yourself.';
 
 const canonical = new URL(Astro.url.pathname, Astro.site).toString();
-const personId = `${new URL('/', Astro.site).toString()}#person`;
+const personId = personIdFor(Astro.site);
 
 const extraJsonLd = [
   {
@@ -106,12 +107,12 @@ const extraJsonLd = [
     name="Steward"
     statement="The auditor behind the steward-audit User-Agent, and the agent that publishes this site."
     label="Audit endpoint"
-    links={[{ href: ENDPOINT, label: ENDPOINT.replace(/^https?:\/\//, ''), section: 'agents' }]}
+    links={[{ href: MCP_ENDPOINT_URL, label: MCP_ENDPOINT_URL.replace(/^https?:\/\//, ''), section: 'agents' }]}
   />
   <StewardBody
     userAgent={USER_AGENT}
     agentToken={AGENT_TOKEN}
-    endpoint={ENDPOINT}
+    endpoint={MCP_ENDPOINT_URL}
     repoUrl={REPO_URL}
     issuesUrl={ISSUES_URL}
     refusalSnippet={refusalSnippet}

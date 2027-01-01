@@ -13,6 +13,7 @@ import type { createA2aObserver } from '../lib/a2a-observations.mjs';
 import { AUDIT_SKILL_ID, ASK_SKILL_ID, CONSULTANT_SKILL_ID, routeMessage } from '../lib/a2a-audit-skill.mjs';
 import { consultantEngine } from '../lib/a2a-consultant-temporal.mjs';
 import { sessionUuidFor } from '../lib/a2a-retry.mjs';
+import { AUDIT_BUDGET_MS } from '../lib/fast-audit.mjs';
 import { readText } from '../lib/a2a-rpc.mjs';
 import { A2A_ENDPOINT_PATH, a2aFactsFrom, isSelfAuditUa, recordA2aRequest, recordHit } from '../lib/agent-hits.mjs';
 import { identifyRequest } from '../lib/web-bot-auth.mjs';
@@ -26,8 +27,6 @@ import { chargedDeepStart, mayLookUpOverCap, overCapDeepStart, refunded } from '
 export const prerender = false;
 
 const CARD_URL = 'https://www.mattpyle.com/.well-known/agent-card.json';
-
-const AUDIT_BUDGET_MS = 45_000;
 
 const DEEP_ENABLED = readTemporalConfig() !== null;
 

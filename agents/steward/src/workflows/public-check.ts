@@ -15,6 +15,7 @@ import {
   type PublicCheckInput,
   type PublicCheckResult,
 } from '../lib/public-check.js';
+import { deepestMessage } from '../lib/failure-message.js';
 
 export type { PublicCheckInput, PublicCheckResult } from '../lib/public-check.js';
 
@@ -35,14 +36,8 @@ const auditing = wf.proxyActivities<Pick<typeof findingsActivities, 'runPublicFa
 });
 
 function whyItFailed(err: unknown): string {
-  let current: unknown = err;
-  let best = '';
-  for (let depth = 0; current instanceof Error && depth < 5; depth++) {
-    if (current.message && current.message !== 'Activity task failed') best = current.message;
-    current = current.cause;
-  }
   const gaveUp = err instanceof wf.ActivityFailure && err.retryState === RetryState.TIMEOUT;
-  return `${gaveUp ? 'gave up at its time limit; last: ' : ''}${best || String(err)}`;
+  return `${gaveUp ? 'gave up at its time limit; last: ' : ''}${deepestMessage(err) || String(err)}`;
 }
 
 async function outcomeOf(check: CheckName, run: () => Promise<string>): Promise<CheckOutcome> {

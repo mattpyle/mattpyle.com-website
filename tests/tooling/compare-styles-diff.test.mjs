@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildSummaryLines, diffTrees } from '../../scripts/lib/style-diff.mjs';
+import { buildSummaryLines, diffTrees } from '../../agents/steward/src/lib/style-diff.mjs';
 
 const PROPERTIES = ['color', 'display'];
 const RESTING = { color: 'rgb(0, 0, 0)', display: 'block' };

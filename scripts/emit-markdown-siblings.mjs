@@ -1,20 +1,11 @@
-import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, sep } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { hasCuratedSibling, markdownSiblingFor } from '../src/lib/markdown-negotiation.mjs';
 import { pageToMarkdown } from './lib/html-to-markdown.mjs';
+import { DIST, OUTPUT_ROOTS } from './lib/output-roots.mjs';
 
-const root = fileURLToPath(new URL('..', import.meta.url));
-const primaryRoot = join(root, 'dist', 'client');
-const outputRoots = [primaryRoot, join(root, '.vercel', 'output', 'static')].filter((dir) => {
-  try {
-    return statSync(dir).isDirectory();
-  } catch {
-    return false;
-  }
-});
 
-if (outputRoots.length === 0) {
+if (OUTPUT_ROOTS.length === 0) {
   throw new Error('emit-markdown-siblings: no build output found — run `astro build` first.');
 }
 
@@ -36,7 +27,7 @@ function htmlFiles(dir) {
  * @param {string} file
  */
 export function pageUrlFor(file) {
-  const rel = relative(primaryRoot, file).split(sep).join('/');
+  const rel = relative(DIST, file).split(sep).join('/');
   const withoutIndex = rel.replace(/(^|\/)index\.html$/, '$1');
   const withoutExtension = withoutIndex.replace(/\.html$/, '');
   return `/${withoutExtension}`;
@@ -46,7 +37,7 @@ let emitted = 0;
 let curated = 0;
 let skipped = 0;
 
-for (const file of htmlFiles(primaryRoot)) {
+for (const file of htmlFiles(DIST)) {
   const pageUrl = pageUrlFor(file);
   const sibling = markdownSiblingFor(pageUrl);
 
@@ -68,7 +59,7 @@ for (const file of htmlFiles(primaryRoot)) {
     );
   }
 
-  for (const outputRoot of outputRoots) {
+  for (const outputRoot of OUTPUT_ROOTS) {
     const target = join(outputRoot, ...sibling.slice(1).split('/'));
     mkdirSync(dirname(target), { recursive: true });
     writeFileSync(target, markdown, 'utf8');
@@ -77,6 +68,6 @@ for (const file of htmlFiles(primaryRoot)) {
 }
 
 console.log(
-  `emit-markdown-siblings: ${emitted} converted sibling(s) written to ${outputRoots.length} output root(s); ` +
+  `emit-markdown-siblings: ${emitted} converted sibling(s) written to ${OUTPUT_ROOTS.length} output root(s); ` +
     `${curated} page(s) served by a curated route; ${skipped} skipped.`
 );

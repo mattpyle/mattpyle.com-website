@@ -4,6 +4,7 @@ import { parseFrontmatter } from '../lib/frontmatter.js';
 import { branchSha, commitFiles, fastForwardBranch, readRepoFile } from '../lib/github-contents.js';
 import { log } from '../lib/logger.js';
 import {
+  FINDINGS_BRANCH,
   findingPath,
   findingWorkflowId,
   findingsIndexPath,
@@ -17,8 +18,6 @@ import type { FindingState } from '../workflows/finding.js';
 import { FINDING_OWNED, setFrontmatterLiveOn, type PendingWatch, type WatchRun } from '../lib/findings-recheck.js';
 import { validateVerifyBlock, type VerifyCheck } from '../lib/verify-checks.js';
 import { runningWorkflowIds, watchesAfterVerdict } from './findings.js';
-
-const BRANCH = 'main';
 
 const HOSTNAME = /^(?=.{1,253}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)(\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/;
 
@@ -59,8 +58,8 @@ export interface ReadSiteHostsResult extends SiteHosts {
 
 export async function readSiteHosts(input: ReadSiteHostsInput): Promise<ReadSiteHostsResult> {
   const path = siteConfigPath(input.site);
-  const file = await readRepoFile(path, BRANCH, input.repo);
-  if (!file) throw ApplicationFailure.nonRetryable(`${path} is not in ${input.repo} at ${BRANCH}.`, 'FindingMissing');
+  const file = await readRepoFile(path, FINDINGS_BRANCH, input.repo);
+  if (!file) throw ApplicationFailure.nonRetryable(`${path} is not in ${input.repo} at ${FINDINGS_BRANCH}.`, 'FindingMissing');
   return { ...siteHosts(file.text, path), watch: watchesAfterVerdict(input.site, file.text) };
 }
 
@@ -135,7 +134,7 @@ export async function readRecheckBlock(input: ReadRecheckBlockInput): Promise<Re
     if (await findingRunIsOpen(workflowId)) return { state: 'owned', workflowId };
   }
   const path = findingPath(input.site, input.key);
-  const file = await readRepoFile(path, BRANCH, input.repo);
+  const file = await readRepoFile(path, FINDINGS_BRANCH, input.repo);
   if (!file) return { state: 'skip', reason: `${path} is not in the repository` };
   const data = (parseFrontmatter(file.text).data ?? {}) as Record<string, unknown>;
   const keyShort = typeof data.key_short === 'string' && data.key_short ? { keyShort: data.key_short } : {};
@@ -167,9 +166,9 @@ export async function writeFindingRecheck(input: WriteFindingRecheckInput): Prom
   }
   const path = findingPath(input.site, input.key);
   const indexPath = findingsIndexPath(input.site);
-  const head = await branchSha(BRANCH, input.repo);
-  const finding = await readRepoFile(path, BRANCH, input.repo);
-  if (!finding) throw ApplicationFailure.nonRetryable(`${path} is not in ${input.repo} at ${BRANCH}.`, 'FindingMissing');
+  const head = await branchSha(FINDINGS_BRANCH, input.repo);
+  const finding = await readRepoFile(path, FINDINGS_BRANCH, input.repo);
+  if (!finding) throw ApplicationFailure.nonRetryable(`${path} is not in ${input.repo} at ${FINDINGS_BRANCH}.`, 'FindingMissing');
   const before = (parseFrontmatter(finding.text).data ?? {}) as Record<string, unknown>;
 
   const files: { path: string; text: string }[] = [];
@@ -193,8 +192,8 @@ export async function writeFindingRecheck(input: WriteFindingRecheckInput): Prom
       throw ApplicationFailure.nonRetryable(`${path}: the edited frontmatter did not read back as resolved.`, 'FindingMalformed');
     }
     if (text !== finding.text) files.push({ path, text });
-    const index = await readRepoFile(indexPath, BRANCH, input.repo);
-    if (!index) throw ApplicationFailure.nonRetryable(`${indexPath} is not in ${input.repo} at ${BRANCH}.`, 'FindingMissing');
+    const index = await readRepoFile(indexPath, FINDINGS_BRANCH, input.repo);
+    if (!index) throw ApplicationFailure.nonRetryable(`${indexPath} is not in ${input.repo} at ${FINDINGS_BRANCH}.`, 'FindingMissing');
     const indexText = setIndexStatus(index.text, input.key, 'resolved');
     if (indexText !== index.text) files.push({ path: indexPath, text: indexText });
     message = input.by ? `watch ${input.key}: resolved (${input.by})` : `recheck ${input.key}: resolved`;
@@ -208,8 +207,8 @@ export async function writeFindingRecheck(input: WriteFindingRecheckInput): Prom
     }
   }
   const commit = await commitFiles({ repo: input.repo, parent: head, message, files });
-  if (!(await fastForwardBranch(BRANCH, commit, input.repo))) {
-    throw ApplicationFailure.retryable(`${BRANCH} moved while ${input.key} was written; retrying on the new head.`, 'BranchMoved');
+  if (!(await fastForwardBranch(FINDINGS_BRANCH, commit, input.repo))) {
+    throw ApplicationFailure.retryable(`${FINDINGS_BRANCH} moved while ${input.key} was written; retrying on the new head.`, 'BranchMoved');
   }
   log.info({ activity: 'writeFindingRecheck', key: input.key, commit, files: files.map((f) => f.path) }, 'recheck written');
   return { commitSha: commit };

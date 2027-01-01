@@ -4,10 +4,9 @@ import { formatLogLine } from '../../lib/agent-surfaces.mjs';
 import { withPublicImages } from '../../lib/content-image-urls';
 import { modifiedInstant } from '../../lib/entry-dates.mjs';
 import { showDrafts } from '../../lib/show-drafts';
+import { SITE_NAME } from '../../data/site-sections.mjs';
 
 export const prerender = false;
-
-const AUTHOR = 'Matt Pyle';
 
 function yamlString(value: string): string {
   return JSON.stringify(value);
@@ -35,7 +34,7 @@ export const GET: APIRoute = async ({ params, site, request }) => {
   const frontmatter = [
     '---',
     `title: ${yamlString(title)}`,
-    `author: ${yamlString(AUTHOR)}`,
+    `author: ${yamlString(SITE_NAME)}`,
     `datePublished: ${(publishedAt ?? date).toISOString()}`,
     `dateShipped: ${date.toISOString()}`,
     ...(revisedOn ? [`dateModified: ${modifiedInstant(revisedOn, publishedAt ?? date).toISOString()}`] : []),

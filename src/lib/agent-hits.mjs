@@ -1,4 +1,4 @@
-import { AGENT_SURFACE_PATHS, WELL_KNOWN_SURFACE_PATHS } from './agent-surfaces.mjs';
+import { AGENT_SURFACE_PATHS, WELL_KNOWN_PREFIX, WELL_KNOWN_SURFACE_PATHS } from './agent-surfaces.mjs';
 import { PAGE_PATHS } from '../data/page-paths.mjs';
 import { visitsBudgetFor } from './store-budget.mjs';
 
@@ -172,9 +172,8 @@ export const MCP_ENDPOINT_PATH = '/mcp';
 export const A2A_ENDPOINT_PATH = '/a2a';
 
 const NAMED_SURFACES = new Set([...AGENT_SURFACE_PATHS, ...WELL_KNOWN_SURFACE_PATHS, MCP_ENDPOINT_PATH, A2A_ENDPOINT_PATH]);
-const WELL_KNOWN_PREFIX = '/.well-known/';
 
-export const UNNAMED_WELL_KNOWN = '/.well-known/*';
+export const UNNAMED_WELL_KNOWN = `${WELL_KNOWN_PREFIX}*`;
 
 export const UNNAMED_PAGE = '/*';
 

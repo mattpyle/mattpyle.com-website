@@ -59,6 +59,7 @@ test('the entry carries the names the /mcp function starts a workflow with', asy
   assert.equal(contract.AUDIT_WORKFLOW_TYPE, 'auditSiteWorkflow');
   assert.equal(contract.AUDIT_TASK_QUEUE, 'steward-audit');
   assert.equal(contract.AUDIT_STATE_QUERY, 'getAuditState');
+  assert.equal(contract.BLOCKED_TARGET, 'BlockedTarget');
   assert.equal(typeof contract.DEEP_BUDGET_SECONDS, 'number');
   assert.equal(
     contract.auditWorkflowIdFor('https://example.com', 'deep', '1a2b3c4d'),

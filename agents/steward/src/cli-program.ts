@@ -147,10 +147,8 @@ import { recheckWorkflowId, summariseRecheck } from './lib/findings-recheck.js';
 import { recheckFindingsWorkflow } from './workflows/recheck-findings.js';
 import { findingStateQuery, type FindingWorkflowResult } from './workflows/finding.js';
 import { dispatchStateQuery } from './workflows/fix-dispatch.js';
+import { DEEP_BUDGET_SECONDS, FAST_BUDGET_SECONDS } from './lib/agent-audit/deep-contract.js';
 import { dispatchWorkflowId, slotBlocker, waitingSlotLine, type DispatchState } from './lib/fix-dispatch.js';
-
-const FAST_BUDGET_SECONDS = 120;
-const DEEP_BUDGET_SECONDS = 420;
 
 function deepLink(slug: string, collection: Collection = 'writing'): string {
   return `${WEB_UI}/namespaces/${NAMESPACE}/workflows/${workflowIdFor(slug, collection)}`;

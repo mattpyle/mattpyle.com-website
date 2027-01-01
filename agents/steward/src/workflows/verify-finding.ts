@@ -1,6 +1,7 @@
 import * as wf from '@temporalio/workflow';
 import type { checksActivities, findingsActivities } from '../hosted-registry.js';
 import {
+  PRODUCTION_ENVIRONMENT,
   fixPrUrl,
   verifyRefusal,
   verifyWorkflowId,
@@ -9,8 +10,6 @@ import {
 } from '../lib/findings.js';
 import { SLOW_INTERVAL, slowPhaseFor } from '../lib/retry-phases.js';
 import { QUEUE_FINDINGS, QUEUE_FINDINGS_CHECKS } from '../lib/task-queues.js';
-
-const PRODUCTION_ENVIRONMENT = 'Production';
 
 export interface VerifyFindingInput {
   site: string;
@@ -59,8 +58,6 @@ export interface VerifyFindingState {
 
 export const verifyFindingStateQuery = wf.defineQuery<VerifyFindingState>('state');
 
-const GITHUB_PERMANENT = ['AuthError', 'NotFound', 'UnprocessableRequest'];
-
 const reading = wf.proxyActivities<
   Pick<typeof findingsActivities, 'readFinding' | 'readFixPr' | 'readVerifyBlock' | 'readProductionDeploy'>
 >({
@@ -68,7 +65,6 @@ const reading = wf.proxyActivities<
   startToCloseTimeout: '1 minute',
   retry: {
     maximumAttempts: 3,
-    nonRetryableErrorTypes: [...GITHUB_PERMANENT, 'FindingMissing', 'FindingMalformed', 'VerifyBlockInvalid'],
   },
 });
 
@@ -76,7 +72,7 @@ const checking = wf.proxyActivities<Pick<typeof checksActivities, 'runFindingChe
   taskQueue: QUEUE_FINDINGS_CHECKS,
   startToCloseTimeout: '5 minutes',
   heartbeatTimeout: '30 seconds',
-  retry: { maximumAttempts: 3, initialInterval: '15 seconds', backoffCoefficient: 4, nonRetryableErrorTypes: ['VerifyCheckBroken'] },
+  retry: { maximumAttempts: 3, initialInterval: '15 seconds', backoffCoefficient: 4 },
 });
 
 const writing = wf.proxyActivities<Pick<typeof findingsActivities, 'writeFindingVerification'>>({
@@ -86,7 +82,6 @@ const writing = wf.proxyActivities<Pick<typeof findingsActivities, 'writeFinding
     maximumAttempts: 5,
     initialInterval: '2 seconds',
     backoffCoefficient: 2,
-    nonRetryableErrorTypes: [...GITHUB_PERMANENT, 'FindingMissing', 'FindingMalformed', 'FindingMoved'],
   },
 });
 
@@ -96,24 +91,18 @@ const slowReading = wf.proxyActivities<
 >({
   taskQueue: QUEUE_FINDINGS,
   startToCloseTimeout: '1 minute',
-  retry: {
-    ...slowRetry,
-    nonRetryableErrorTypes: ['NotFound', 'UnprocessableRequest', 'FindingMissing', 'FindingMalformed', 'VerifyBlockInvalid'],
-  },
+  retry: slowRetry,
 });
 const slowChecking = wf.proxyActivities<Pick<typeof checksActivities, 'runFindingChecks'>>({
   taskQueue: QUEUE_FINDINGS_CHECKS,
   startToCloseTimeout: '5 minutes',
   heartbeatTimeout: '30 seconds',
-  retry: { ...slowRetry, nonRetryableErrorTypes: ['VerifyCheckBroken'] },
+  retry: slowRetry,
 });
 const slowWriting = wf.proxyActivities<Pick<typeof findingsActivities, 'writeFindingVerification'>>({
   taskQueue: QUEUE_FINDINGS,
   startToCloseTimeout: '1 minute',
-  retry: {
-    ...slowRetry,
-    nonRetryableErrorTypes: ['NotFound', 'UnprocessableRequest', 'FindingMissing', 'FindingMalformed', 'FindingMoved'],
-  },
+  retry: slowRetry,
 });
 
 export async function verifyFindingWorkflow(input: VerifyFindingInput): Promise<VerifyFindingResult> {
