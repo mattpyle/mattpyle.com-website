@@ -45,7 +45,13 @@ export async function startHarness(): Promise<Harness> {
   } as Harness;
 
   const build = () =>
-    createActivities({ site: harness.site, caps: harness.caps, client: env.client, pollMs: 50 });
+    createActivities({
+      site: harness.site,
+      directAudit: (origin) => harness.site.directAudit(origin),
+      caps: harness.caps,
+      client: env.client,
+      pollMs: 50,
+    });
   harness.activities = build();
   const indirect = Object.fromEntries(
     Object.keys(harness.activities).map((name) => [

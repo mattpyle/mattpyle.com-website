@@ -136,6 +136,10 @@ if [ "$full" = false ]; then
           agents/steward/src/lib/verify-checks.ts|agents/steward/src/activities/scorecard.ts|agents/steward/src/activities/verify-finding.ts) browser=true ;;
           agents/steward/tests/lib/agent-audit-deep-chrome.test.ts|agents/steward/tests/lib/agent-audit-deep-never-settles.test.ts|agents/steward/tests/lib/audit-chrome-signing.test.ts|agents/steward/tests/lib/chrome-probe-cancel.test.ts|agents/steward/tests/lib/chrome-probe-settle.test.ts|agents/steward/tests/lib/chrome-probe-sign.test.ts|agents/steward/tests/fixtures/audit-request-baseline.json) browser=true ;;
         esac
+        case "$file" in
+          # The consultant copies the audit's queue, name and limits, and a test in its package compares them.
+          agents/steward/src/lib/agent-audit/deep-contract.ts) consultant=true ;;
+        esac
         ;;
       agents/consultant/*)
         # The audit consultant: its own package and its own job. The site never imports it.
@@ -157,7 +161,7 @@ if [ "$full" = false ]; then
         case "$file" in
           package.json|package-lock.json|.github/workflows/ci.yml|scripts/route-changes.sh) consultant=true ;;
           # The site's A2A adapter for the consultant: its integration test lives in the package.
-          src/lib/a2a-consultant-*|src/lib/consultant-task-id.mjs|src/lib/a2a-responder.mjs|src/lib/mcp-temporal.mjs) consultant=true ;;
+          src/lib/a2a-consultant-*|src/lib/consultant-task-id.mjs|src/lib/a2a-responder.mjs|src/lib/mcp-temporal.mjs|src/lib/mcp-fast-standalone.mjs) consultant=true ;;
         esac
         ;;
     esac

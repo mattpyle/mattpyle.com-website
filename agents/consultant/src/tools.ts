@@ -60,6 +60,7 @@ export const REFUSAL_REASONS = [
   'deep_audit_failed',
   'cap:tool_calls',
   'cap:deep_audits',
+  'cap:fast_audits',
   'session_ended',
 ] as const;
 export const Refusal = z.object({

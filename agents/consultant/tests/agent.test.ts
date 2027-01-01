@@ -251,6 +251,40 @@ test('a second deep audit in one session is refused by the cap', async () => {
   assert.ok(h.script.seen[2]!.includes('cap:deep_audits'));
 });
 
+test('a session at its cap of fast audits is refused, and the next session still gets its audits', async () => {
+  h.reset({ fastAudits: 2 });
+  h.script.set([auditStep, auditStep, auditStep, { text: 'That is all I may audit.' }]);
+  const greedy = await open('fastcap');
+  const turn = await greedy.ask('Audit it three times', caller());
+  assert.equal(h.site.calls.length, 2);
+  assert.ok(h.script.seen[3]!.includes('cap:fast_audits'));
+  assert.equal(turn.reply, 'That is all I may audit.');
+  assert.equal((await greedy.session()).ended, null, 'the session may still answer');
+
+  h.script.set([auditStep, reportStep('llms-txt')]);
+  const next = await open('fastcap-next');
+  assert.match((await next.ask('Check example.com', caller())).reply, /^Two gaps\./);
+  assert.equal(h.site.calls.length, 3);
+});
+
+test('an audit that no worker took goes through the public tool, and one that failed is not run again', async () => {
+  h.site.direct = { outcome: 'never-started', cause: new Error('no worker') };
+  h.script.set([auditStep, reportStep('llms-txt')]);
+  const fallback = await open('fallback');
+  assert.match((await fallback.ask('Check example.com', caller())).reply, /^Two gaps\./);
+  assert.deepEqual(h.site.calls, ['fast https://example.com', 'public https://example.com']);
+
+  h.site.calls = [];
+  h.site.direct = { outcome: 'failed', cause: new Error(MARKER) };
+  h.script.set([auditStep, { tool: 'report_audit', input: { summary: 'The audit did not finish.', plans: [] } }]);
+  const failed = await open('failed');
+  await failed.ask('Check example.com', caller());
+  assert.deepEqual((await failed.session()).replies[0]!.plans ?? [], [], 'no plan: the daily check reads that as no audit');
+  assert.deepEqual(h.site.calls, ['fast https://example.com']);
+  assert.match(h.script.seen[1]!, /refused/);
+  assert.ok(!h.script.seen[1]!.includes(MARKER));
+});
+
 test('the turn cap ends the session with a reason the caller can read', async () => {
   h.reset({ turns: 2, closeGraceSeconds: 1 });
   h.script.set([{ text: 'One.' }, { text: 'Two.' }]);
