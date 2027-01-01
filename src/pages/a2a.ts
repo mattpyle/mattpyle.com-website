@@ -85,6 +85,7 @@ export async function handlePost(request: Request, observe?: () => ReturnType<Re
   const signal = { aborted: false };
   const opened = await respondOrStream(raw, {
     digest,
+    version: request.headers.get('a2a-version') ?? new URL(request.url).searchParams.get('A2A-Version'),
     newId: () => crypto.randomUUID(),
     now: () => new Date().toISOString(),
     checkRead: async () => {

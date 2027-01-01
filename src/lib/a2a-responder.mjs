@@ -2,6 +2,7 @@ import {
   AGENT_CARD_URL,
   ERROR_CODES,
   badRequest,
+  carriesFileOrData,
   errorInfo,
   errorResponse,
   readText,
@@ -32,6 +33,17 @@ export const A2A_METHOD = 'SendMessage';
 export const STREAM_METHOD = 'SendStreamingMessage';
 
 export const SUBSCRIBE_METHOD = 'SubscribeToTask';
+
+export const EXTENDED_CARD_METHOD = 'GetExtendedAgentCard';
+
+export const PUSH_CONFIG_METHODS = Object.freeze([
+  'CreateTaskPushNotificationConfig',
+  'GetTaskPushNotificationConfig',
+  'ListTaskPushNotificationConfigs',
+  'DeleteTaskPushNotificationConfig',
+]);
+
+export const A2A_VERSIONS = Object.freeze(['1.0', '0.3']);
 
 export const LEGACY_METHODS = Object.freeze(['message/send']);
 
@@ -344,9 +356,19 @@ export function answer(question, digest) {
 }
 
 /**
+ * @param {string | null | undefined} version
+ */
+function answersVersion(version) {
+  const asked = (version ?? '').trim();
+  return asked === '' || A2A_VERSIONS.includes(asked.replace(/^(\d+\.\d+)\.\d+$/, '$1'));
+}
+
+/**
+ * @param {any} request
+ * @param {string | null} [version]
  * @returns {{ refusal: object } | { id: any, isNotification: boolean, method: string, legacy: boolean, dialect: string, getTask: boolean, cancelTask: boolean, stream: boolean }}
  */
-function validateEnvelope(request) {
+function validateEnvelope(request, version) {
   if (Array.isArray(request)) {
     return {
       refusal: {
@@ -396,6 +418,39 @@ function validateEnvelope(request) {
   }
 
   const method = request.method;
+  if (!answersVersion(version)) {
+    return {
+      refusal: {
+        outcome: 'version-not-supported',
+        notification: isNotification,
+        payload: errorResponse(id, ERROR_CODES.versionNotSupported, `A2A version "${version}" is not supported. This endpoint answers ${A2A_VERSIONS.join(' and ')}. Send A2A-Version: ${A2A_VERSIONS[0]}.`, [
+          errorInfo('VERSION_NOT_SUPPORTED', { requested: String(version), supported: A2A_VERSIONS.join(',') }),
+        ]),
+      },
+    };
+  }
+  if (PUSH_CONFIG_METHODS.includes(method)) {
+    return {
+      refusal: {
+        outcome: `push-not-supported/${method}`,
+        notification: isNotification,
+        payload: errorResponse(id, ERROR_CODES.pushNotificationNotSupported, `Push notifications are not supported. Poll the task with ${GET_TASK_METHOD} and its id, or send with ${STREAM_METHOD} to receive events.`, [
+          errorInfo('PUSH_NOTIFICATION_NOT_SUPPORTED', { requested: method, use: GET_TASK_METHOD }),
+        ]),
+      },
+    };
+  }
+  if (method === EXTENDED_CARD_METHOD) {
+    return {
+      refusal: {
+        outcome: `unsupported-operation/${EXTENDED_CARD_METHOD}`,
+        notification: isNotification,
+        payload: errorResponse(id, ERROR_CODES.unsupportedOperation, `There is no extended Agent Card. The public card at ${AGENT_CARD_URL} is the whole card.`, [
+          errorInfo('UNSUPPORTED_OPERATION', { requested: method, agentCard: AGENT_CARD_URL }),
+        ]),
+      },
+    };
+  }
   if (method === SUBSCRIBE_METHOD) {
     return {
       refusal: {
@@ -553,10 +608,10 @@ async function* oneEvent(handle) {
 
 /**
  * @param {unknown} request
- * @param {{ digest: object, newId: () => string, now?: () => string, audit?: object, consultant?: object, checkRead?: () => Promise<object> }} context
+ * @param {{ digest: object, newId: () => string, now?: () => string, audit?: object, consultant?: object, checkRead?: () => Promise<object>, version?: string | null }} context
  */
 async function handleRequest(request, context) {
-  const envelope = validateEnvelope(request);
+  const envelope = validateEnvelope(request, context.version);
   if (envelope.refusal) return envelope.refusal;
 
   const { id, isNotification, legacy, dialect, getTask, cancelTask, stream } = envelope;
@@ -608,6 +663,14 @@ async function handleRequest(request, context) {
   }
 
   const text = readText(params.message);
+  if (text === null && carriesFileOrData(params.message)) {
+    return settled({
+      outcome: 'content-type-not-supported',
+      payload: errorResponse(id, ERROR_CODES.contentTypeNotSupported, 'Files and data are not supported. This endpoint reads text, so put the request in a text part: {"text":"..."}.', [
+        errorInfo('CONTENT_TYPE_NOT_SUPPORTED', { supported: 'text/plain' }),
+      ]),
+    });
+  }
   if (text === null) {
     const description =
       !params.message || typeof params.message !== 'object'
