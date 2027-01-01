@@ -99,6 +99,8 @@ test('ordinary report text reads as written', () => {
 
 test('a megabyte on one line renders promptly', () => {
   const started = performance.now();
-  for (const unit of ['a', '"', '`', 'a@', '<', 'www.']) renderMarkdownSummary(auditWith(unit.repeat(1_000_000 / unit.length)));
+  for (const unit of ['a', '"', '`', 'a@', '<', 'www.', '.']) {
+    renderMarkdownSummary(auditWith(`www.${unit.repeat(1_000_000 / unit.length)}`));
+  }
   assert.ok(performance.now() - started < 15_000);
 });

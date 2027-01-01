@@ -36,7 +36,7 @@ function code(value: string): string {
   return `${fence}${pad}${text}${pad}${fence}`;
 }
 
-const QUOTED_OR_LINKABLE = /(?<![\w=])"[^"]+"|(?:https?:\/\/|ftp:\/\/|www\.)[^\s,;)]+(?<![.:])|[^\s"(]{1,64}@[^\s",;)]+/gi;
+const QUOTED_OR_LINKABLE = /(?<![\w=])"[^"]+"|(?:https?:\/\/|ftp:\/\/|www\.)[^\s,;)]+|[^\s"(]{1,64}@[^\s",;)]+/gi;
 
 const SITE_WORDS_LABEL = "The site's own words:";
 
@@ -47,13 +47,20 @@ function escaped(value: string): string {
   return value.replace(/[\\`*[\]<>~]|(?<![a-z0-9])_|_(?![a-z0-9])/gi, '\\$&');
 }
 
+function withoutTrailingStop(value: string): string {
+  let end = value.length;
+  while (value[end - 1] === '.' || value[end - 1] === ':') end -= 1;
+  return value.slice(0, end);
+}
+
 function safe(value: string): string {
   const text = stripControlChars(value);
   let out = '';
   let end = 0;
   for (const match of text.matchAll(QUOTED_OR_LINKABLE)) {
-    out += escaped(text.slice(end, match.index)) + code(match[0]);
-    end = match.index + match[0].length;
+    const quoted = withoutTrailingStop(match[0]);
+    out += escaped(text.slice(end, match.index)) + code(quoted);
+    end = match.index + quoted.length;
   }
   return out + escaped(text.slice(end));
 }
