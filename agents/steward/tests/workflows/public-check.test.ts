@@ -11,6 +11,7 @@ import { publicCheckWorkflow } from '../../src/workflows/public-check.js';
 import {
   auditedOn,
   rateLimited,
+  sentReply,
   startStubSite,
   taskReply,
   working,
@@ -63,19 +64,39 @@ async function check(script: SiteScript): Promise<{ result?: PublicCheckResult; 
   }
 }
 
-test('both checks pass, and the question is sent once, to return at once, for the consultant', async () => {
+test('both checks pass, and the consultant is asked once, over a stream, to audit the site', async () => {
   const { result, stub } = await check({});
   assert.deepEqual(result?.checks.map((each) => each.ok), [true, true]);
-  assert.equal(stub.calls('SendMessage').length, 1);
-  const [sent] = stub.calls('SendMessage');
+  assert.equal(stub.calls('SendStreamingMessage').length, 1);
+  const [sent] = stub.calls('SendStreamingMessage');
   assert.equal(sent.path, '/a2a');
   assert.match(sent.userAgent, /^steward-audit\//);
-  assert.deepEqual(sent.body.params.configuration, { returnImmediately: true });
-  assert.deepEqual((sent.body.params.message as { metadata: unknown }).metadata, { skill: 'consult-on-a-site' });
+  assert.equal(sent.version, '1.0');
+  const message = sent.body.params.message as { metadata: unknown; parts: { text: string }[] };
+  assert.deepEqual(message.metadata, { skill: 'consult-on-a-site' });
+  assert.ok(message.parts[0]!.text.includes(stub.origin));
   const [audit] = stub.calls('tools/call');
   assert.equal(audit.path, '/mcp');
   assert.deepEqual(audit.body.params.arguments, { url: stub.origin, fresh: true });
   assert.equal(audit.body.params.name, 'audit_site');
+});
+
+test("a consultant whose audit tool is broken fails the check, though it answers and the public audit works", async () => {
+  const { failure, stub } = await check({
+    task: () => taskReply('TASK_STATE_COMPLETED', { answer: 'My audit tool was refused, so I could not check the site.' }),
+  });
+  assert.match(failure?.message ?? '', /consultant: .*with no plan for http.*My audit tool was refused/);
+  assert.doesNotMatch(failure?.message ?? '', /audit: /);
+  assert.equal(stub.calls('GetTask').length, 1);
+});
+
+test('a stream that stops short is asked for again with the same message ID, so it starts no second session', async () => {
+  const { result, stub } = await check({ send: (call) => (call === 1 ? { ...sentReply(), then: [] } : sentReply()) });
+  assert.deepEqual(result?.checks.map((each) => each.ok), [true, true]);
+  const ids = stub.calls('SendStreamingMessage').map((each) => (each.body.params.message as { messageId: string }).messageId);
+  assert.equal(ids.length, 2);
+  assert.equal(ids[0], ids[1]);
+  assert.ok(ids[0]!.length >= 16);
 });
 
 test('a consultant that fails is named, without a second question, and the audit still runs', async () => {
@@ -84,7 +105,7 @@ test('a consultant that fails is named, without a second question, and the audit
   });
   assert.match(failure?.message ?? '', /consultant: .*TASK_STATE_FAILED, ended model:unavailable/);
   assert.doesNotMatch(failure?.message ?? '', /audit:/);
-  assert.equal(stub.calls('SendMessage').length, 1);
+  assert.equal(stub.calls('SendStreamingMessage').length, 1);
   assert.equal(stub.calls('GetTask').length, 1);
   assert.equal(stub.calls('tools/call').length, 1);
 });
@@ -103,18 +124,18 @@ test('when both are broken both are named, and a limit says the consultant was n
   });
   assert.match(failure?.message ?? '', /consultant: The check was refused by a limit \(scope global\), so the consultant itself was not tested\./);
   assert.match(failure?.message ?? '', /audit: audit_site was refused with HTTP 429/);
-  assert.equal(stub.calls('SendMessage').length, 1);
+  assert.equal(stub.calls('SendStreamingMessage').length, 1);
   assert.equal(stub.calls('tools/call').length, 3);
 });
 
 test('a slow answer that arrives in time passes, and an audit from the function recovers on a retry', async () => {
   const { result, stub } = await check({
-    task: (read) => (read < 20 ? working() : taskReply('TASK_STATE_COMPLETED', { answer: 'Late.' })),
+    task: (read, origin) => (read < 20 ? working() : taskReply('TASK_STATE_COMPLETED', { answer: 'Late.', plan: origin })),
     audit: (call) => auditedOn(call === 1 ? 'function' : 'standalone'),
   });
   assert.deepEqual(result?.checks.map((each) => each.ok), [true, true]);
   assert.equal(stub.calls('GetTask').length, 20);
-  assert.equal(stub.calls('SendMessage').length, 1);
+  assert.equal(stub.calls('SendStreamingMessage').length, 1);
   assert.equal(stub.calls('tools/call').length, 2);
 });
 

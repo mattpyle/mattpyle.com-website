@@ -54,6 +54,11 @@ const fast = proxyActivities<ConsultantActivities>({
   startToCloseTimeout: '90 seconds',
   retry: { maximumAttempts: 2 },
 });
+const auditing = proxyActivities<ConsultantActivities>({
+  startToCloseTimeout: '90 seconds',
+  heartbeatTimeout: '15 seconds',
+  retry: { maximumAttempts: 2 },
+});
 const deepStart = proxyActivities<ConsultantActivities>({
   startToCloseTimeout: '60 seconds',
   heartbeatTimeout: '30 seconds',
@@ -133,7 +138,13 @@ export const AuditConsultant = defineAgent({
       inputSchema: UrlInput,
       outputSchema: ToolResult,
       inherentlySafe: true,
-      execute: async ({ url }) => admitToolCall() ?? audited(await fast.consultantFastAudit({ url })),
+      execute: async ({ url }) => {
+        const gate = admitToolCall();
+        if (gate) return gate;
+        if (session.fastAudits >= (session.caps.fastAudits ?? Infinity)) return refused('cap:fast_audits');
+        session.fastAudits += 1;
+        return audited(await auditing.consultantFastAudit({ url }));
+      },
     });
 
     const deepAudit = tool({

@@ -57,9 +57,9 @@ async function outcomeOf(check: CheckName, run: () => Promise<string>): Promise<
 export async function publicCheckWorkflow(input: PublicCheckInput): Promise<PublicCheckResult> {
   const checks = await Promise.all([
     outcomeOf('consultant', async () => {
-      const { taskId } = await sending.sendConsultantQuestion(input);
-      const { answerChars } = await polling.readConsultantTask({ ...input, taskId });
-      return `answered with ${answerChars} characters`;
+      const sent = await sending.sendConsultantQuestion(input);
+      const { answerChars } = await polling.readConsultantTask({ ...input, ...sent });
+      return `answered with ${answerChars} characters${sent.expectsPlan === true ? ' and the plan from its audit' : ''}`;
     }),
     outcomeOf('audit', async () => {
       const { path } = await auditing.runPublicFastAudit(input);

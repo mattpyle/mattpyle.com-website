@@ -6,6 +6,7 @@ import { AgentKitPlugin } from '@temporalio/agent-kit-worker';
 import { StrandsPlugin } from '@temporalio/agent-kit-worker/ai-sdks/strands-agents';
 import { kitObserverFactory } from '@temporalio/agent-kit-worker/ai-sdks/strands-agents';
 import { createActivities } from './activities.js';
+import { directAuditOn } from './direct-audit.js';
 import { modelChoice } from './model.js';
 import { MODEL } from './names.js';
 import { readConfig, type Config } from './config.js';
@@ -46,7 +47,12 @@ async function main(): Promise<number> {
     namespace,
     taskQueue: config.taskQueue,
     ...workflows,
-    activities: createActivities({ site: mcpSiteClient(config.mcpUrl), caps: config.caps, client }),
+    activities: createActivities({
+      site: mcpSiteClient(config.mcpUrl),
+      directAudit: directAuditOn(client),
+      caps: config.caps,
+      client,
+    }),
     interceptors: { activity: [model.interceptor] },
     plugins: [
       new StrandsPlugin({ models: { [MODEL]: claudeModel(config, model.current) }, observerFactory: kitObserverFactory }),

@@ -15,6 +15,7 @@ The model decides the path: whether to audit, which tier, and when to ask the ca
 | What a tool hands the model | `src/tools.ts`, `src/project.ts` |
 | The plan: what a report may name, its text and its data | `src/plan.ts` |
 | The activities: audits, the deep-audit start and wait, the close | `src/activities.ts` |
+| The fast audit, started on the public audit worker | `src/direct-audit.ts` |
 | The calls to the public MCP endpoint and the site's content index | `src/site.ts` |
 | The cap values | `src/caps.ts` |
 | Which model errors end a session | `src/failures.ts` |
@@ -23,7 +24,7 @@ The model decides the path: whether to audit, which tier, and when to ask the ca
 | The worker | `src/worker.ts` |
 | The workflow code as one file, which the image builds and the worker loads | `src/workflow-bundle.ts`, `src/build-workflow-bundle.ts` |
 
-1. The audit tools reach the site only through `https://www.mattpyle.com/mcp`, the same `audit_site`, `deep_audit` and `get_audit` tools any agent calls. The client names itself `audit-consultant`.
+1. A fast audit runs on the public audit worker. The consultant starts it as a standalone activity in its own Temporal namespace, with the ID and options that the site's `/mcp` uses, so the two share one audit of a site an hour. If no worker takes it, the consultant logs an error and calls `audit_site` at `https://www.mattpyle.com/mcp`. Deep audits always go through `/mcp`, with the same `deep_audit` and `get_audit` tools any agent calls. That client names itself `audit-consultant`.
 2. An audit tool hands the model check ids, statuses, severities, categories and counts. No string from the audited site reaches the model: `src/project.ts` copies by allow-list and drops the rest.
 3. `site_facts` answers questions about mattpyle.com itself. It reads `https://www.mattpyle.com/webmcp/index.json`, the public content index the WebMCP tools read, with a plain GET and no credential, on the MCP endpoint's origin. It returns one topic: the overview, the newest writing, projects or changelog entries, or the ways an agent can use the site. The text is the site's own published copy; `src/project.ts` copies named fields and caps every length and list. `src/lib/agent-entry-points.mjs` in the site names those ways.
 4. `deep_audit` needs the caller's approval. Agent Kit parks the call until the caller answers the `tool_approval` Update. Starting a deep audit is safe to retry: the start records the audit's id in a heartbeat, and a retried attempt reuses it. Each attempt also sends `deep_audit` the same `idempotencyKey`, a SHA-256 of the workflow ID, run ID and activity ID, so a retry after a lost answer or a worker crash returns the first audit. The key also keeps each consultant run on its own audit, where a keyless call would share one audit per site per UTC day. The site does not count a caller's first five repeats in a UTC day against its cap, which covers the three attempts.
@@ -53,7 +54,7 @@ The worker starts and polls without asking Claude which models exist. Before the
 
 ## Limits a reader must know
 
-1. The agent's audits draw on the endpoint's public per-caller rate limit, keyed on the worker's address. Every session on one worker shares the same quota of fast and deep audits; the caps in force are on `/steward`.
+1. Deep audits draw on the endpoint's public per-caller rate limit, keyed on the worker's address, so every session on one worker shares that quota. The caps in force are on `/steward`. Fast audits have no shared quota: the cap on each session is their limit.
 2. The caps bound one session. Nothing here bounds sessions per day or total spend. That bound belongs to whatever starts sessions.
 
 ## Caps
@@ -62,6 +63,7 @@ The worker starts and polls without asking Claude which models exist. Before the
 |---|---|---|
 | Turns in a session | 12 | `CONSULTANT_CAP_TURNS` |
 | Tool calls in a turn | 5 | `CONSULTANT_CAP_TOOL_CALLS` |
+| Fast audits in a session | 10 | `CONSULTANT_CAP_FAST_AUDITS` |
 | Deep audits in a session | 1 | `CONSULTANT_CAP_DEEP_AUDITS` |
 | Tokens in a session (provider total, cache included) | 150,000 | `CONSULTANT_CAP_TOKENS` |
 | Output tokens in one model call | 16,000 | `CONSULTANT_CAP_OUTPUT_TOKENS` |
@@ -74,7 +76,7 @@ The worker needs a Temporal server and a Claude key. With a required variable mi
 
 1. Start a dev server: `temporal server start-dev --port 7300 --ui-port 8300`.
 2. Start the worker with `TEMPORAL_ADDRESS=localhost:7300`, `TEMPORAL_NAMESPACE=default` and `ANTHROPIC_API_KEY` set: `npm start -w @mattpyle/consultant`.
-3. Hold a conversation: `npm run converse -w @mattpyle/consultant -- --id demo-1 "Can you check my site?" "What should I fix first?"`. A real audit spends a slot of the public rate limit. With `TEMPORAL_API_KEY` set, the script connects over TLS with that key, so it reaches a Temporal Cloud namespace. Pass the key with `op run`, never on the command line. The script reads `TEMPORAL_ADDRESS` (default `localhost:7300`), `TEMPORAL_NAMESPACE` and `CONSULTANT_TASK_QUEUE`.
+3. Hold a conversation: `npm run converse -w @mattpyle/consultant -- --id demo-1 "Can you check my site?" "What should I fix first?"`. With no audit worker on that server, each audit waits eight seconds and then spends a slot of the public rate limit. With `TEMPORAL_API_KEY` set, the script connects over TLS with that key, so it reaches a Temporal Cloud namespace. Pass the key with `op run`, never on the command line. The script reads `TEMPORAL_ADDRESS` (default `localhost:7300`), `TEMPORAL_NAMESPACE` and `CONSULTANT_TASK_QUEUE`.
 
 | Option of `converse` | What it does |
 |---|---|

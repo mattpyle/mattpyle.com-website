@@ -70,6 +70,13 @@ function countRequest(request: Request, body: unknown, now: Date) {
 
 const observe = configuredA2aObserver(process.env);
 
+type TaskPayload = { result?: { id?: unknown; task?: { id?: unknown } } } | null | undefined;
+
+function taskFact(payload: TaskPayload): { task?: string } {
+  const id = payload?.result?.task?.id ?? payload?.result?.id;
+  return typeof id === 'string' ? { task: id } : {};
+}
+
 export const POST: APIRoute = ({ request }) => handlePost(request, observe);
 
 export async function handlePost(request: Request, observe?: () => ReturnType<ReturnType<typeof createA2aObserver>>) {
@@ -141,10 +148,14 @@ export async function handlePost(request: Request, observe?: () => ReturnType<Re
 
   if ('events' in opened) {
     const ua = request.headers.get('user-agent') ?? '';
+    let task: { task?: string } = {};
     return new Response(
       sseBody(opened.events, {
         signal,
-        onEvent: observation?.onEvent,
+        onEvent: (event) => {
+          if (!task.task) task = taskFact(event);
+          observation?.onEvent(event);
+        },
         onEnd: (result, info) => {
           observation?.end(200, 'sse', result?.outcome, info);
           log({
@@ -155,6 +166,7 @@ export async function handlePost(request: Request, observe?: () => ReturnType<Re
             bytes: raw.length,
             events: info.events,
             ms: Date.now() - startedAt,
+            ...task,
             ...(info.aborted ? { aborted: 1 } : {}),
             ...((deepFacts as DeepFacts | null) ?? {}),
             ua,
@@ -176,6 +188,8 @@ export async function handlePost(request: Request, observe?: () => ReturnType<Re
     outcome,
     status,
     bytes: raw.length,
+    ms: Date.now() - startedAt,
+    ...taskFact(payload as TaskPayload),
     ...((deepFacts as DeepFacts | null) ?? {}),
     ua: request.headers.get('user-agent') ?? '',
     ...(detail ? { detail } : {}),

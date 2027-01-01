@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { TestWorkflowEnvironment } from '@temporalio/testing';
-import { Client, type WorkflowHandle } from '@temporalio/client';
+import { Client, WorkflowNotFoundError, type WorkflowHandle } from '@temporalio/client';
 import { ApplicationFailure, Context } from '@temporalio/activity';
 import { bounded, skipResult, untilBetweenAttempts, useTestEnv } from '../helpers/test-env.js';
 import { createFindingsWorkers } from '../helpers/findings-workers.js';
@@ -403,10 +403,15 @@ test('a dispatcher past its history cap continues as new with its holder and wai
       [a],
     );
 
+    const lostBetweenTwoRuns = (err: unknown) => {
+      if (!(err instanceof WorkflowNotFoundError)) throw err;
+    };
     for (let from = 0; from < 2_100; from += 100) {
       await Promise.all(
         Array.from({ length: 100 }, (_, i) =>
-          dispatcher.signal(releaseSlotSignal, { workflowId: `finding/${site}/nobody-${from + i}`, ticket: 1, reason: 'ended' }),
+          dispatcher
+            .signal(releaseSlotSignal, { workflowId: `finding/${site}/nobody-${from + i}`, ticket: 1, reason: 'ended' })
+            .catch(lostBetweenTwoRuns),
         ),
       );
     }

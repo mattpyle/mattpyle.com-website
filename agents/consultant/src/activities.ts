@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { Context, heartbeat, sleep, type Info } from '@temporalio/activity';
 import type { Client } from '@temporalio/client';
 import type { Caps } from './caps.js';
+import type { DirectAudit } from './direct-audit.js';
 import { normaliseOrigin, projectReport, projectSiteFacts } from './project.js';
 import { refused, type Refusal, type SiteFactsInput, type SiteFactsResult, type ToolResult } from './tools.js';
 
@@ -19,6 +20,8 @@ export interface DeepAuditHandle {
   origin: string;
 }
 
+const HEARTBEAT_MS = 5_000;
+
 const DEEP_WORKFLOW_ID = /^[A-Za-z0-9._:-]{1,200}$/;
 
 export function deepAuditKeyFor(info: Pick<Info, 'workflowExecution' | 'activityId'>): string {
@@ -28,13 +31,24 @@ export function deepAuditKeyFor(info: Pick<Info, 'workflowExecution' | 'activity
 
 export interface ActivityDeps {
   site: SiteClient;
+  directAudit: DirectAudit;
   caps: Caps;
   // platform: a workflow cannot signal itself, so an activity sends the harness's close.
   client: Pick<Client, 'workflow'>;
   pollMs?: number;
 }
 
-export function createActivities({ site, caps, client, pollMs = 10_000 }: ActivityDeps) {
+async function withHeartbeats<R>(work: () => Promise<R>): Promise<R> {
+  heartbeat();
+  const beat = setInterval(heartbeat, HEARTBEAT_MS);
+  try {
+    return await work();
+  } finally {
+    clearInterval(beat);
+  }
+}
+
+export function createActivities({ site, directAudit, caps, client, pollMs = 10_000 }: ActivityDeps) {
   return {
     async consultantSettings(): Promise<Caps> {
       return caps;
@@ -43,9 +57,19 @@ export function createActivities({ site, caps, client, pollMs = 10_000 }: Activi
     async consultantFastAudit({ url }: { url: string }): Promise<ToolResult> {
       const origin = normaliseOrigin(url);
       if (!origin) return refused('invalid_url');
-      const call = await site.fastAudit(origin);
-      if (!call.ok) return refused(call.reason);
-      return projectReport(call.data, 'fast', origin);
+      const { cancellationSignal, log } = Context.current();
+      return withHeartbeats(async () => {
+        const direct = await directAudit(origin, cancellationSignal);
+        if (direct.outcome === 'audited') return projectReport(direct.data, 'fast', origin);
+        if (direct.outcome === 'failed') {
+          log.error('the audit worker could not finish an audit', { origin, error: direct.cause });
+          return refused('error');
+        }
+        log.error('the audit worker took no audit, so the public tool was used', { origin, error: direct.cause });
+        const call = await site.fastAudit(origin);
+        if (!call.ok) return refused(call.reason);
+        return projectReport(call.data, 'fast', origin);
+      });
     },
 
     async consultantSiteFacts({ topic }: SiteFactsInput): Promise<SiteFactsResult> {

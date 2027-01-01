@@ -444,6 +444,18 @@ test('a start that no worker has taken reports submitted', async t => {
   assert.ok(rows.every(row => row.linkEvidence === 'server_issued'));
 });
 
+test('every log line about a conversation carries its task and the time taken', async t => {
+  setup(t);
+  const log = t.mock.method(console, 'log', () => {});
+  await story(t);
+  const lines = log.mock.calls.map(call => String(call.arguments[0])).filter(line => line.startsWith('[a2a]'));
+  assert.equal(lines.length, 5);
+  for (const line of lines) {
+    assert.match(line, / ms=\d+/);
+    assert.match(line, / task="a2a-consultant-[0-9a-f-]{36}-t1"/);
+  }
+});
+
 test('throwing, rejected, stuck or invalid observers cannot change the response', async t => {
   setup(t);
   const baseline = await story(t);

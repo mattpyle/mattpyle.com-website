@@ -5,6 +5,8 @@ export const Caps = z.object({
   turns: z.number().int().positive(),
   toolCallsPerTurn: z.number().int().positive(),
   deepAudits: z.number().int().nonnegative(),
+  // platform: a session recorded before this cap existed has no value for it, and must replay as it ran, with no cap.
+  fastAudits: z.number().int().nonnegative().optional(),
   tokens: z.number().int().positive(),
   maxOutputTokens: z.number().int().positive(),
   idleSeconds: z.number().int().positive(),
@@ -14,10 +16,11 @@ export const Caps = z.object({
 });
 export type Caps = z.infer<typeof Caps>;
 
-export const DEFAULT_CAPS: Caps = {
+export const DEFAULT_CAPS: Required<Caps> = {
   turns: 12,
   toolCallsPerTurn: 5,
   deepAudits: 1,
+  fastAudits: 10,
   tokens: 150_000,
   maxOutputTokens: 16_000,
   idleSeconds: 30 * 60,
@@ -39,6 +42,7 @@ export interface Session {
   turns: number;
   toolCallsThisTurn: number;
   deepAudits: number;
+  fastAudits: number;
   totalTokens: number;
   outputTokens: number;
   cacheReadTokens: number;
@@ -54,6 +58,7 @@ export function newSession(caps: Caps): Session {
     turns: 0,
     toolCallsThisTurn: 0,
     deepAudits: 0,
+    fastAudits: 0,
     totalTokens: 0,
     outputTokens: 0,
     cacheReadTokens: 0,
@@ -101,6 +106,7 @@ export function capsFromEnv(env: Record<string, string | undefined>): Caps {
     turns: pick('CONSULTANT_CAP_TURNS', DEFAULT_CAPS.turns),
     toolCallsPerTurn: pick('CONSULTANT_CAP_TOOL_CALLS', DEFAULT_CAPS.toolCallsPerTurn),
     deepAudits: pick('CONSULTANT_CAP_DEEP_AUDITS', DEFAULT_CAPS.deepAudits),
+    fastAudits: pick('CONSULTANT_CAP_FAST_AUDITS', DEFAULT_CAPS.fastAudits),
     tokens: pick('CONSULTANT_CAP_TOKENS', DEFAULT_CAPS.tokens),
     maxOutputTokens: pick('CONSULTANT_CAP_OUTPUT_TOKENS', DEFAULT_CAPS.maxOutputTokens),
     // platform: the harness reads the idle close from the agent definition before any activity runs, so idleSeconds cannot come from the environment.

@@ -6,7 +6,7 @@ import { ConsultantSession } from './session.js';
 import { TASK_QUEUE, caller, startHarness } from '../tests/helpers/env.js';
 
 const [out, variant] = process.argv.slice(2);
-const VARIANTS = ['--model-fails', '--caller-cancels', '--tool-cap', '--reports-plan'];
+const VARIANTS = ['--model-fails', '--caller-cancels', '--tool-cap', '--reports-plan', '--audit-cap'];
 if (!out || (variant !== undefined && !VARIANTS.includes(variant))) {
   console.error(`usage: record-scripted.ts <output.json> [${VARIANTS.join(' | ')}]`);
   process.exit(2);
@@ -24,6 +24,16 @@ async function toolCap() {
   const session = await ConsultantSession.start(h.env.client, TASK_QUEUE, 'consultant-scripted-fixture');
   await session.ask('Audit it until you are stopped', caller());
   await session.handle.result();
+  return session;
+}
+
+async function auditCap() {
+  h.reset({ fastAudits: 1 });
+  const session = await ConsultantSession.start(h.env.client, TASK_QUEUE, 'consultant-scripted-fixture');
+  h.script.set([audit, audit, { text: 'One audit was enough.' }]);
+  await session.ask('Audit it twice', caller());
+  h.script.set([audit, { text: 'I may not audit again in this session.' }]);
+  await session.ask('And once more', caller());
   return session;
 }
 
@@ -76,7 +86,12 @@ async function threeTurns() {
 }
 
 try {
-  const session = await (variant === '--tool-cap' ? toolCap() : variant === '--reports-plan' ? reportsPlan() : threeTurns());
+  const byVariant: Record<string, () => Promise<ConsultantSession>> = {
+    '--tool-cap': toolCap,
+    '--reports-plan': reportsPlan,
+    '--audit-cap': auditCap,
+  };
+  const session = await (byVariant[variant ?? ''] ?? threeTurns)();
   const history = await session.handle.fetchHistory();
   scrubHistory(history);
   fs.writeFileSync(out, historyToJSON(history));

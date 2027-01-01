@@ -60,8 +60,9 @@ that's the property being dogfooded here, on a low-stakes, real target.
   `live_on` is set to the America/Vancouver day and `live_by` to `check`) or resolved (its Verification section is written
   and its index line reads `resolved`, in one commit). It opens no fix. On a site whose `config.yaml` says `after_verdict: watch`, each finding's own run measures it, so the recheck measures and writes nothing: it reads each approved finding's run by ID and reports `watching`, `watch stale`, `watch broken`, `not watching` or `no run`. Every run pings the site's `steward-findings-recheck-<site>` check at healthchecks.io; a completed run with a `write failed`, `could not measure`, `watch stale`, `watch broken`, `not watching` or `no run` row, or a run that throws, pings `/fail`.
 - **`publicCheckWorkflow`** — once a day at 07:20 America/Vancouver, the live `/a2a` and `/mcp` are used
-  as a visitor uses them. It asks the consultant one short question, once, and polls `GetTask` for 15
-  minutes; it passes on a completed task with an answer and no `metadata.ended`. It calls `audit_site`
+  as a visitor uses them. It asks the consultant once, over a stream, to audit the site, and then polls
+  `GetTask` for 15 minutes. It passes on a completed task with an answer, no `metadata.ended`, and the
+  plan data for this site, which the consultant sends only from an audit that ran in that turn. It calls `audit_site`
   with `fresh: true`, and passes unless the audit is refused or still ran in the website's function
   (`tool.path` is `function`) after three tries, five minutes apart. Both checks run to the end, and the
   run then fails with an `ApplicationFailure` that names each broken one, so the failed-workflow alert

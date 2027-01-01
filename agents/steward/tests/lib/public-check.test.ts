@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { PUBLIC_CHECK_CONSULTANT_SKILL } from '../../src/lib/public-check.js';
+import { AUDIT_PLAN_SCHEMA, PUBLIC_CHECK_CONSULTANT_SKILL } from '../../src/lib/public-check.js';
 import {
   buildPublicCheckScheduleOptions,
   ensurePublicCheckSchedule,
@@ -12,6 +12,12 @@ test('the check names the consultant skill the site routes to', async () => {
   const siteModule = new URL('../../../../src/lib/a2a-audit-skill.mjs', import.meta.url).href;
   const { CONSULTANT_SKILL_ID } = (await import(siteModule)) as { CONSULTANT_SKILL_ID: string };
   assert.equal(PUBLIC_CHECK_CONSULTANT_SKILL, CONSULTANT_SKILL_ID);
+});
+
+test('the check looks for the plan the site sends', async () => {
+  const siteModule = new URL('../../../../src/lib/a2a-consultant-skill.mjs', import.meta.url).href;
+  const { AUDIT_PLAN_SCHEMA_URL } = (await import(siteModule)) as { AUDIT_PLAN_SCHEMA_URL: string };
+  assert.equal(AUDIT_PLAN_SCHEMA, AUDIT_PLAN_SCHEMA_URL);
 });
 
 test('the Schedule is daily at 07:20 Vancouver, skips an overlap and catches up for one hour', () => {
