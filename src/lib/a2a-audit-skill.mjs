@@ -5,6 +5,7 @@ import {
   errorInfo,
   contextIdForTask,
   errorResponse,
+  textPartsOf,
 } from './a2a-rpc.mjs';
 import { isAuditTaskId } from './audit-task-id.mjs';
 import { isConsultantTaskId } from './consultant-task-id.mjs';
@@ -66,6 +67,14 @@ export function targetIn(text) {
   return null;
 }
 
+function firstTargetIn(message, text) {
+  for (const part of textPartsOf(message)) {
+    const target = targetIn(part);
+    if (target) return target;
+  }
+  return targetIn(text);
+}
+
 function mentions(padded, words) {
   return words.some((word) => padded.includes(` ${word} `));
 }
@@ -89,14 +98,14 @@ export function routeMessage(params, text, { model = false } = {}) {
     return {
       skill: AUDIT_SKILL_ID,
       tier: tierNamed ?? (mentions(padded, DEEP_WORDS) ? 'deep' : 'fast'),
-      target: typeof metadata.target === 'string' ? metadata.target : targetIn(text),
+      target: typeof metadata.target === 'string' ? metadata.target : firstTargetIn(params?.message, text),
       explicit: true,
     };
   }
   if (named === ASK_SKILL_ID) return { skill: ASK_SKILL_ID, explicit: true };
   if (model) return { skill: CONSULTANT_SKILL_ID, explicit: false };
 
-  const target = targetIn(text);
+  const target = firstTargetIn(params?.message, text);
   if (target && mentions(padded, AUDIT_VERBS)) {
     return {
       skill: AUDIT_SKILL_ID,
@@ -144,10 +153,15 @@ function agentMessage({ text, messageId, contextId, taskId, legacy, parts }) {
       };
 }
 
+/** @param {string} execution */
+export function isCancelled(execution) {
+  return execution === 'CANCELLED' || execution === 'CANCELED';
+}
+
 export function taskStateFor(status, hasReport) {
   if (!status.done) return status.queued ? 'submitted' : 'working';
   if (status.succeeded) return hasReport ? 'completed' : 'failed';
-  return status.execution === 'CANCELED' || status.execution === 'TERMINATED'
+  return isCancelled(status.execution) || status.execution === 'TERMINATED'
     ? 'canceled'
     : 'failed';
 }

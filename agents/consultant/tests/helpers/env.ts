@@ -27,6 +27,7 @@ export interface Harness {
   caps: Caps;
   activities: ConsultantActivities;
   reset(caps?: Partial<Caps>): void;
+  poll(taskQueue: string): Promise<() => Promise<void>>;
   stop(): Promise<void>;
 }
 
@@ -59,23 +60,29 @@ export async function startHarness(): Promise<Harness> {
     script.set([]);
   };
 
-  const worker = await Worker.create({
-    connection: env.nativeConnection,
-    namespace: env.namespace ?? 'default',
-    taskQueue: TASK_QUEUE,
-    workflowsPath,
-    bundlerOptions,
-    activities: indirect,
-    interceptors: { activity: [modelChoice({ model: 'scripted', anthropicApiKey: 'unused' }).interceptor] },
-    plugins: [
-      new StrandsPlugin({ models: { [MODEL]: () => new ScriptedModel(script) }, observerFactory: kitObserverFactory }),
-      new AgentKitPlugin(),
-    ],
-  });
-  const running = worker.run();
+  harness.poll = async (taskQueue) => {
+    const worker = await Worker.create({
+      connection: env.nativeConnection,
+      namespace: env.namespace ?? 'default',
+      taskQueue,
+      workflowsPath,
+      bundlerOptions,
+      activities: indirect,
+      interceptors: { activity: [modelChoice({ model: 'scripted', anthropicApiKey: 'unused' }).interceptor] },
+      plugins: [
+        new StrandsPlugin({ models: { [MODEL]: () => new ScriptedModel(script) }, observerFactory: kitObserverFactory }),
+        new AgentKitPlugin(),
+      ],
+    });
+    const running = worker.run();
+    return async () => {
+      worker.shutdown();
+      await running;
+    };
+  };
+  const stopPolling = await harness.poll(TASK_QUEUE);
   harness.stop = async () => {
-    worker.shutdown();
-    await running;
+    await stopPolling();
     await env.teardown();
   };
   return harness;

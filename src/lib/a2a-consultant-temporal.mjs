@@ -1,4 +1,4 @@
-import { WithStartWorkflowOperation, WorkflowNotFoundError } from '@temporalio/client';
+import { WorkflowExecutionAlreadyStartedError, WorkflowNotFoundError } from '@temporalio/client';
 import { randomUUID } from 'node:crypto';
 import {
   CONSULTANT_SESSION_QUERY,
@@ -13,18 +13,30 @@ export const SEND_AGENT_MESSAGE_UPDATE = 'send_agent_message';
 export const TOOL_APPROVAL_UPDATE = 'tool_approval';
 export const PROVIDE_CALLBACK_RESULT_UPDATE = 'provide_callback_result';
 export const AGENT_STATUS_QUERY = 'agent_status';
-export const CLOSE_SIGNAL = 'close';
 
 export const SESSION_EXECUTION_TIMEOUT = '3 hours';
 
 const CALL_TIMEOUT_MS = 6_000;
 const QUERY_TIMEOUT_MS = 4_000;
+const SENT_BEFORE_TIMEOUT_MS = 1_500;
 
 export class ConsultantNotFound extends Error {
   constructor(taskId) {
     super(`No consultant session with id "${taskId}".`);
     this.name = 'ConsultantNotFound';
   }
+}
+
+function cancelRequested(description) {
+  return description.raw?.workflowExtendedInfo?.cancelRequested === true;
+}
+
+const EVENTS_BEFORE_A_WORKER = 2;
+
+function neverTaken(description) {
+  const closing = description.status.name === 'RUNNING' ? 0 : 1;
+  const asking = cancelRequested(description) ? 1 : 0;
+  return description.historyLength <= EVENTS_BEFORE_A_WORKER + closing + asking;
 }
 
 async function query(handle, name, timeoutMs = QUERY_TIMEOUT_MS) {
@@ -56,32 +68,34 @@ export function createConsultantEngine(clientFor, { taskQueue = CONSULTANT_TASK_
   }
 
   return {
-    async start(text) {
+    async start(text, { workflowId = consultantTaskIdFor(newUuid()) } = {}) {
       const client = await clientFor();
-      const workflowId = consultantTaskIdFor(newUuid());
-      const startWorkflowOperation = new WithStartWorkflowOperation(CONSULTANT_WORKFLOW_TYPE, {
-        workflowId,
-        taskQueue,
-        args: [{}],
-        workflowIdConflictPolicy: 'FAIL',
-        workflowExecutionTimeout: SESSION_EXECUTION_TIMEOUT,
-      });
       try {
         await withDeadline(
-          client.workflow.executeUpdateWithStart(SEND_AGENT_MESSAGE_UPDATE, {
-            args: [{ type: 'ask', payload: { text } }],
-            startWorkflowOperation,
+          client.workflow.start(CONSULTANT_WORKFLOW_TYPE, {
+            workflowId,
+            taskQueue,
+            args: [{ initial_message: { type: 'ask', payload: { text } } }],
+            workflowIdReusePolicy: 'REJECT_DUPLICATE',
+            workflowIdConflictPolicy: 'FAIL',
+            workflowExecutionTimeout: SESSION_EXECUTION_TIMEOUT,
           }),
           CALL_TIMEOUT_MS,
-          'the consultant worker',
+          'Temporal Cloud',
         );
-        return { workflowId, accepted: true };
+        return { workflowId };
       } catch (err) {
-        const started = await withDeadline(startWorkflowOperation.workflowHandle(), 500, 'the start').then(
-          () => true,
-          () => false,
-        );
-        if (started) return { workflowId, accepted: false };
+        if (err instanceof WorkflowExecutionAlreadyStartedError) return { workflowId, reused: true };
+        throw Object.assign(err instanceof Error ? err : new Error(String(err)), { maybeStarted: workflowId });
+      }
+    },
+
+    async exists(taskId) {
+      try {
+        await sessionHandle(taskId);
+        return true;
+      } catch (err) {
+        if (err instanceof ConsultantNotFound) return false;
         throw err;
       }
     },
@@ -89,50 +103,69 @@ export function createConsultantEngine(clientFor, { taskQueue = CONSULTANT_TASK_
     async read(taskId, { within } = {}) {
       const cap = (ms) => (within === undefined ? ms : Math.max(250, Math.min(ms, within)));
       const { handle, description } = await sessionHandle(taskId, cap(CALL_TIMEOUT_MS));
+      const facts = {
+        execution: description.status.name,
+        ...(cancelRequested(description) ? { cancelRequested: true } : {}),
+      };
+      if (neverTaken(description)) return { ...facts, neverTaken: true, status: null, session: null };
       const status = await query(handle, AGENT_STATUS_QUERY, cap(QUERY_TIMEOUT_MS));
       const session = await query(handle, CONSULTANT_SESSION_QUERY, cap(QUERY_TIMEOUT_MS));
       return {
-        execution: description.status.name,
+        ...facts,
         status: status.value ?? null,
         session: session.value ?? null,
         ...(status.error || session.error ? { queryError: status.error ?? session.error } : {}),
       };
     },
 
-    async answer(taskId, toolId, text) {
+    /** @returns {Promise<{ turn_number?: number } | null>} */
+    async sentBefore(taskId, updateId) {
+      if (!isConsultantSessionId(taskId)) return null;
+      const client = await clientFor();
+      try {
+        const sent = client.workflow.getHandle(taskId).getUpdateHandle(updateId);
+        return (await withDeadline(sent.result(), SENT_BEFORE_TIMEOUT_MS, 'the consultant worker')) ?? null;
+      } catch {
+        return null;
+      }
+    },
+
+    async answer(taskId, toolId, text, { updateId } = {}) {
       const { handle } = await sessionHandle(taskId);
-      await withDeadline(
+      return await withDeadline(
         handle.executeUpdate(PROVIDE_CALLBACK_RESULT_UPDATE, {
           args: [{ tool_id: toolId, result: text, error: null }],
+          updateId,
         }),
         CALL_TIMEOUT_MS,
         'the consultant worker',
       );
     },
 
-    async decide(taskId, toolId, approved) {
+    async decide(taskId, toolId, approved, { updateId } = {}) {
       const { handle } = await sessionHandle(taskId);
-      await withDeadline(
+      return await withDeadline(
         handle.executeUpdate(TOOL_APPROVAL_UPDATE, {
           args: [{ tool_id: toolId, approved, reason: approved ? null : 'refused by the caller' }],
+          updateId,
         }),
         CALL_TIMEOUT_MS,
         'the consultant worker',
       );
     },
 
-    async send(taskId, text) {
+    async send(taskId, text, { updateId } = {}) {
       const { handle } = await sessionHandle(taskId);
-      await withDeadline(
-        handle.executeUpdate(SEND_AGENT_MESSAGE_UPDATE, { args: [{ type: 'ask', payload: { text } }] }),
+      return await withDeadline(
+        handle.executeUpdate(SEND_AGENT_MESSAGE_UPDATE, { args: [{ type: 'ask', payload: { text } }], updateId }),
         CALL_TIMEOUT_MS,
         'the consultant worker',
       );
     },
 
-    async close(taskId) {
+    async cancel(taskId) {
       const { handle } = await sessionHandle(taskId);
-      await withDeadline(handle.signal(CLOSE_SIGNAL), CALL_TIMEOUT_MS, 'Temporal Cloud');
+      await withDeadline(handle.cancel(), CALL_TIMEOUT_MS, 'Temporal Cloud');
     },
   };
 }

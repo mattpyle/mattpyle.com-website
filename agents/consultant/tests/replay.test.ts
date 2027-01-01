@@ -16,6 +16,14 @@ test('the recording holds the title memo, the command that fails replay on a kit
   assert.equal(titled.length, 1);
 });
 
+test('the cancelled recording holds a first message sent with the start, an approval and the cancel', () => {
+  const history = JSON.parse(fs.readFileSync(new URL('scripted-caller-cancels.json', FIXTURES), 'utf8'));
+  const updates = history.events.map((event: any) => event.workflowExecutionUpdateAcceptedEventAttributes?.acceptedRequest?.input?.name);
+  assert.equal(updates.find(Boolean), 'provide_callback_result', 'no send came before the first answer');
+  assert.ok(updates.includes('tool_approval'));
+  assert.equal(history.events.at(-1).eventType, 'EVENT_TYPE_WORKFLOW_EXECUTION_CANCELED');
+});
+
 for (const name of fs.readdirSync(FIXTURES).filter((f) => f.endsWith('.json'))) {
   test(`${name} replays on the current workflow code`, async () => {
     const history = JSON.parse(fs.readFileSync(new URL(name, FIXTURES), 'utf8'));

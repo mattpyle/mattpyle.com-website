@@ -9,7 +9,7 @@ const MAX_PENDING = 32;
 
 function endOutcome(status, outcome, info, protocolError) {
   if (info?.aborted) return 'aborted';
-  if (info?.error || outcome?.includes('consultant-unavailable/start') || outcome?.includes('consultant-start/submitted')) return 'unknown';
+  if (info?.error || outcome?.includes('consultant-unavailable/start')) return 'unknown';
   if (status >= 400) return 'http_error';
   return protocolError ? 'protocol_error' : 'ok';
 }

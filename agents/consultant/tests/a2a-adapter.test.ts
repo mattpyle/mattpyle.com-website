@@ -10,6 +10,8 @@ let respond: (raw: string, context: object) => Promise<{ payload: any; outcome: 
 let respondOrStream: (raw: string, context: object) => Promise<any>;
 let createConsultantEngine: (clientFor: () => Promise<unknown>, options?: object) => any;
 let engine: any;
+let sessionUuidFor: (first: object) => string;
+let refunds = 0;
 let limitCalls = 0;
 let allow = true;
 
@@ -17,6 +19,7 @@ before(async () => {
   h = await startHarness();
   ({ respond, respondOrStream } = await load('a2a-responder.mjs'));
   ({ createConsultantEngine } = await load('a2a-consultant-temporal.mjs'));
+  ({ sessionUuidFor } = await load('a2a-retry.mjs'));
   engine = createConsultantEngine(async () => h.env.client, { taskQueue: TASK_QUEUE });
 });
 after(async () => {
@@ -25,11 +28,12 @@ after(async () => {
 beforeEach(() => {
   h.reset();
   limitCalls = 0;
+  refunds = 0;
   allow = true;
 });
 
 let counter = 0;
-const context = () => ({
+const context = (on = engine) => ({
   digest: {},
   newId: () => `id-${++counter}`,
   now: () => '2026-11-13T00:00:00.000Z',
@@ -40,29 +44,36 @@ const context = () => ({
         ? { allowed: true }
         : { allowed: false, scope: 'caller', reason: 'this caller has used 3 consultant sessions today', retryAfterSeconds: 60, limit: 3 };
     },
-    engine,
+    engine: on,
+    retries: {
+      sessionUuidFor: (_: object, message: object) => sessionUuidFor({ secret: 's', callerHash: 'c', day: '2026-11-13', ...message }),
+      mayLookUp: () => true,
+      refund: async () => {
+        refunds += 1;
+      },
+    },
   },
 });
 
-async function call(method: string, params: object) {
-  const { payload, outcome } = await respond(JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }), context());
+async function call(method: string, params: object, on = engine) {
+  const { payload, outcome } = await respond(JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }), context(on));
   return { payload, outcome };
 }
 
-type Extra = { taskId?: string; contextId?: string; metadata?: object; immediate?: boolean };
+type Extra = { messageId?: string; taskId?: string; contextId?: string; metadata?: object; immediate?: boolean };
 
-const send = (text: string, extra: Extra = {}) =>
+const send = (text: string, extra: Extra = {}, on = engine) =>
   call('SendMessage', {
     message: {
       role: 'ROLE_USER',
-      messageId: `m-${++counter}`,
+      messageId: extra.messageId ?? `m-${++counter}`,
       parts: [{ text }],
       ...(extra.taskId ? { taskId: extra.taskId } : {}),
       ...(extra.contextId ? { contextId: extra.contextId } : {}),
       ...(extra.metadata ? { metadata: extra.metadata } : {}),
     },
     ...(extra.immediate ? { configuration: { returnImmediately: true } } : {}),
-  });
+  }, on);
 
 async function turn(text: string, extra: Extra = {}) {
   const { payload } = await send(text, extra);
@@ -265,7 +276,7 @@ test('a stream writes no more into the history than a waiting send: no Update wh
   const waited = await turn('hi');
   assert.equal(waited.status.state, 'TASK_STATE_COMPLETED');
   const streamedUpdates = await updatesIn(streamed.events[0].task.contextId);
-  assert.equal(streamedUpdates, 1, 'the delivery is the one Update');
+  assert.equal(streamedUpdates, 0, 'the first message travels with the start');
   assert.equal(streamedUpdates, await updatesIn(waited.contextId));
 });
 
@@ -362,12 +373,111 @@ test('a caller looping GetTask on a finished turn leaves the history unchanged',
   assert.equal(afterLength, before, 'GetTask wrote nothing into history');
 });
 
-test('the session is started with an execution timeout and no agent config', async () => {
+test('the session is started with an execution timeout and its first message', async () => {
   h.script.set([{ text: 'Hi.' }]);
   const task = await turn('hi');
   const history = await h.env.client.workflow.getHandle(task.contextId).fetchHistory();
   const started = history.events?.[0]?.workflowExecutionStartedEventAttributes;
   assert.equal(Number(started?.workflowExecutionTimeout?.seconds), 3 * 60 * 60);
   const input = JSON.parse(Buffer.from(started!.input!.payloads![0]!.data!).toString('utf8'));
-  assert.deepEqual(input, {});
+  assert.deepEqual(input, { initial_message: { type: 'ask', payload: { text: 'hi' } } });
+});
+
+const FIRST = '5b0f1f0e-3a52-4c56-9d1b-0c6a5a4d2f11';
+const SECOND = '9c1d2e3f-3a52-4c56-9d1b-0c6a5a4d2f12';
+
+test('a first message sent twice is one session and one model call, while it runs and after the session closes', async () => {
+  h.script.set([{ text: 'Hello.', delayMs: 1_000 }]);
+  const before = h.script.calls;
+  const [one, two] = await Promise.all([turn('hi, sent twice', { messageId: FIRST }), turn('hi, sent twice', { messageId: FIRST })]);
+  assert.equal(one.id, two.id);
+  assert.equal(answerOf(two), 'Hello.');
+  assert.equal(refunds, 1);
+  await call('CancelTask', { id: one.id });
+  await h.env.client.workflow.getHandle(one.contextId).result().catch(() => {});
+  allow = false;
+  const late = await turn('hi, sent twice', { messageId: FIRST });
+  assert.equal(late.id, one.id);
+  assert.equal(answerOf(late), 'Hello.');
+  assert.equal(h.script.calls, before + 1);
+});
+
+test('a follow-up sent twice is one turn, while it runs, after it ends, and after a later turn', async () => {
+  h.script.set([{ text: 'One.' }]);
+  const { contextId } = await turn('hi');
+  h.script.set([{ text: 'Two.', delayMs: 1_500 }]);
+  const second = { contextId, messageId: SECOND };
+  const running = await turn('What next?', { ...second, immediate: true });
+  const during = await turn('What next?', second);
+  assert.equal(during.id, running.id);
+  assert.equal(answerOf(during), 'Two.');
+  h.script.set([{ text: 'Three.' }]);
+  const third = await turn('And then?', { contextId });
+  assert.equal(third.id, `${contextId}-t3`);
+  const late = await turn('What next?', second);
+  assert.equal(late.id, `${contextId}-t2`);
+  assert.equal(answerOf(late), 'Two.');
+});
+
+test('a repeated answer to a question does not become the next message', async () => {
+  h.script.set([{ tool: 'ask_user', input: { question: 'Which site?' } }, { text: 'Noted.' }]);
+  const asked = await turn('Check my site');
+  const answer = { taskId: asked.id, messageId: SECOND };
+  assert.equal(answerOf(await turn('example.com', answer)), 'Noted.');
+  const again = await turn('example.com', answer);
+  assert.equal(again.id, asked.id);
+  assert.equal(answerOf(again), 'Noted.');
+  assert.equal((await call('GetTask', { id: `${asked.contextId}-t2` })).payload.error.code, -32001);
+});
+
+test('with no worker the first message is kept, and it is answered when a worker starts', async () => {
+  const queue = 'consultant-late';
+  const late = createConsultantEngine(async () => h.env.client, { taskQueue: queue });
+  const sent = await send('hi', { immediate: true }, late);
+  const task = sent.payload.result.task;
+  const waiting = await getTask(task.id);
+  assert.equal(waiting.status.state, 'TASK_STATE_SUBMITTED');
+  const dropped = (await send('drop this', { immediate: true }, late)).payload.result.task;
+  assert.equal((await call('CancelTask', { id: dropped.id })).payload.result.status.state, 'TASK_STATE_CANCELED');
+  assert.equal((await getTask(dropped.id)).status.state, 'TASK_STATE_CANCELED', 'canceled before any worker saw it');
+
+  h.script.set([{ text: 'Late, but here.' }]);
+  const before = h.script.calls;
+  const stop = await h.poll(queue);
+  try {
+    assert.equal(answerOf(await settle(task.id)), 'Late, but here.');
+    await h.env.client.workflow.getHandle(dropped.contextId).result().catch(() => {});
+    assert.equal((await getTask(dropped.id)).status.state, 'TASK_STATE_CANCELED');
+    assert.equal(h.script.calls, before + 1, 'the canceled message costs no model call');
+  } finally {
+    await stop();
+  }
+});
+
+test('a cancel in mid-turn stops the turn: no later model call, and earlier answers stay', async () => {
+  h.script.set([{ text: 'One.' }]);
+  const { contextId, id } = await turn('hi');
+  h.script.set([{ tool: 'audit_site', input: { url: 'example.com' }, delayMs: 1_500 }, { text: 'unused' }]);
+  const running = await turn('Check example.com', { contextId, immediate: true });
+  await new Promise((r) => setTimeout(r, 500));
+  const before = h.script.calls;
+  const { payload } = await call('CancelTask', { id: running.id });
+  assert.equal(payload.result.status.state, 'TASK_STATE_CANCELED');
+  assert.equal((await getTask(running.id)).status.state, 'TASK_STATE_CANCELED');
+  await new Promise((r) => setTimeout(r, 2_500));
+  assert.equal(h.script.calls, before);
+  assert.deepEqual(h.site.calls, []);
+  assert.equal((await getTask(running.id)).status.state, 'TASK_STATE_CANCELED');
+  assert.equal(answerOf(await getTask(id)), 'One.');
+});
+
+test('a turn still running at the lifetime cap reads working, then failed once the session closes', async () => {
+  h.reset({ lifetimeSeconds: 1, closeGraceSeconds: 2 });
+  h.script.set([{ text: 'Too late.', delayMs: 6_000 }]);
+  const running = await turn('hi', { immediate: true });
+  await new Promise((r) => setTimeout(r, 2_000));
+  assert.equal((await getTask(running.id)).status.state, 'TASK_STATE_WORKING');
+  const ended = await settle(running.id);
+  assert.equal(ended.status.state, 'TASK_STATE_FAILED');
+  assert.equal(ended.metadata.ended, 'cap:lifetime');
 });

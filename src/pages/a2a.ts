@@ -12,6 +12,7 @@ import { configuredA2aObserver } from '../lib/a2a-admission.mjs';
 import type { createA2aObserver } from '../lib/a2a-observations.mjs';
 import { AUDIT_SKILL_ID, ASK_SKILL_ID, CONSULTANT_SKILL_ID, routeMessage } from '../lib/a2a-audit-skill.mjs';
 import { consultantEngine } from '../lib/a2a-consultant-temporal.mjs';
+import { sessionUuidFor } from '../lib/a2a-retry.mjs';
 import { readText } from '../lib/a2a-rpc.mjs';
 import { A2A_ENDPOINT_PATH, a2aFactsFrom, isSelfAuditUa, recordA2aRequest, recordHit } from '../lib/agent-hits.mjs';
 import { identifyRequest } from '../lib/web-bot-auth.mjs';
@@ -19,7 +20,7 @@ import { observeWithoutFailingResponse } from '../lib/observe-without-failing.mj
 import { originFor } from '../lib/mcp-audit-server.mjs';
 import { checkRateLimit, clientIpFrom, refundReusedVerdict } from '../lib/mcp-rate-limit.mjs';
 import { findDeepAudit, readAuditSnapshot, readTemporalConfig, startDeepAudit } from '../lib/mcp-temporal.mjs';
-import { chargedDeepStart, overCapDeepStart } from '../lib/mcp-deep-start.mjs';
+import { chargedDeepStart, mayLookUpOverCap, overCapDeepStart, refunded } from '../lib/mcp-deep-start.mjs';
 
 export const prerender = false;
 
@@ -38,6 +39,15 @@ function log(fields: Record<string, string | number>) {
 type DeepFacts = { deepStart: string; refund: string };
 
 type DeepVerdict = Parameters<typeof chargedDeepStart>[0]['verdict'] & Parameters<typeof overCapDeepStart>[0]['verdict'];
+
+const sessionRetries = {
+  sessionUuidFor: ({ callerHash, day }: { callerHash?: string; day?: string }, message: { retryId: string; contextId: string | null; text: string }) => {
+    const secret = process.env.MCP_AUDIT_RATE_SECRET;
+    return secret && callerHash && day ? sessionUuidFor({ secret, callerHash, day, ...message }) : null;
+  },
+  mayLookUp: mayLookUpOverCap,
+  refund: (verdict: DeepVerdict) => refunded(refundReusedVerdict, verdict),
+};
 
 function routeFor(params: { message?: unknown }) {
   const text = readText(params.message);
@@ -121,6 +131,7 @@ export async function handlePost(request: Request, observe?: () => ReturnType<Re
       ? {
           checkLimit: () => checkRateLimit({ ip: clientIpFrom(request.headers), tier: 'session' }),
           engine: consultantEngine,
+          retries: sessionRetries,
           onTurn: observation?.onTurn,
           startedAt,
           signal,

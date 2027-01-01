@@ -49,21 +49,25 @@ export function badRequest(violations) {
   return { '@type': 'type.googleapis.com/google.rpc.BadRequest', fieldViolations: violations };
 }
 
+/**
+ * @param {any} message
+ * @returns {string[]}
+ */
+export function textPartsOf(message) {
+  if (!Array.isArray(message?.parts)) return [];
+  return message.parts.flatMap((part) => (typeof part?.text === 'string' && part.text.trim() !== '' ? [part.text] : []));
+}
+
 export function readText(message) {
-  if (!message || typeof message !== 'object' || !Array.isArray(message.parts)) return null;
-  for (const part of message.parts) {
-    if (part && typeof part === 'object' && typeof part.text === 'string' && part.text.trim() !== '') {
-      return part.text;
-    }
-  }
-  return null;
+  const texts = textPartsOf(message);
+  return texts.length === 0 ? null : texts.join('\n\n');
 }
 
 const FILE_AND_DATA_MEMBERS = ['raw', 'url', 'data', 'file'];
 
 export function carriesFileOrData(message) {
   return Array.isArray(message?.parts) && message.parts.some(
-    (part) => part && typeof part === 'object' && FILE_AND_DATA_MEMBERS.some((member) => part[member] !== undefined)
+    (part) => part && typeof part === 'object' && FILE_AND_DATA_MEMBERS.some((member) => part[member] !== undefined && part[member] !== null)
   );
 }
 

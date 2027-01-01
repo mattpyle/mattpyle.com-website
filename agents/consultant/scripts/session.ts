@@ -41,8 +41,9 @@ export class ConsultantSession {
 
   constructor(readonly handle: WorkflowHandle) {}
 
-  static async start(client: Client, taskQueue: string, workflowId: string): Promise<ConsultantSession> {
-    const handle = await client.workflow.start(AGENT_NAME, { workflowId, taskQueue, args: [{}] });
+  static async start(client: Client, taskQueue: string, workflowId: string, firstMessage?: string): Promise<ConsultantSession> {
+    const input = firstMessage === undefined ? {} : { initial_message: { type: 'ask', payload: { text: firstMessage } } };
+    const handle = await client.workflow.start(AGENT_NAME, { workflowId, taskQueue, args: [input] });
     return new ConsultantSession(handle);
   }
 
@@ -64,12 +65,16 @@ export class ConsultantSession {
     });
   }
 
-  async ask(text: string, caller: Caller, { pollMs = 250 } = {}): Promise<TurnResult> {
+  async ask(text: string, caller: Caller, options: { pollMs?: number } = {}): Promise<TurnResult> {
     const sent = await this.handle.executeUpdate<{ turn_number: number; accepted_offset?: number }, [unknown]>(
       'send_agent_message',
       { args: [{ type: 'ask', payload: { text } }] },
     );
     this.#offset = Math.max(this.#offset, sent.accepted_offset ?? 0);
+    return this.settle(sent.turn_number, caller, options);
+  }
+
+  async settle(turnNumber: number, caller: Caller, { pollMs = 250 } = {}): Promise<TurnResult> {
     const questions: string[] = [];
     const approvals: string[] = [];
     for (;;) {
@@ -93,7 +98,7 @@ export class ConsultantSession {
         });
         continue;
       }
-      if (!s.turn_active && s.pending_turns.length === 0 && s.current_turn >= sent.turn_number) break;
+      if (!s.turn_active && s.pending_turns.length === 0 && s.current_turn >= turnNumber) break;
       await new Promise((r) => setTimeout(r, pollMs));
     }
     const events = await this.poll();

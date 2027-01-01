@@ -71,7 +71,7 @@ mock.method(WorkflowClient.prototype, 'getHandle', () => ({
 mock.method(WorkflowClient.prototype, 'list', async function* none() {});
 mock.method(consultantEngine, 'start', async () => world.startSession());
 mock.method(consultantEngine, 'read', async () => (world.readings.length > 1 ? world.readings.shift() : world.readings[0])());
-for (const name of ['send', 'answer', 'decide', 'close']) mock.method(consultantEngine, name, async () => {});
+for (const name of ['send', 'answer', 'decide', 'cancel']) mock.method(consultantEngine, name, async () => {});
 
 /** @param {string} [execution] */
 const describes = (execution = 'COMPLETED') => () => ({ type: AUDIT_WORKFLOW_TYPE, status: { name: execution }, raw: {} });
@@ -93,13 +93,14 @@ const reading = ({ execution = 'RUNNING', turns = 1, answered = 1, busy = false,
 };
 
 const resetWorld = () => {
+  world?.clock?.mock.restore();
   edges.answerStore = answerEveryCommand;
   world = {
     fast: async () => REPORT,
     startDeep: async () => {},
     describe: describes(),
     audit: { result: REPORT },
-    startSession: async () => ({ workflowId: SESSION, accepted: true }),
+    startSession: async () => ({ workflowId: SESSION }),
     readings: [reading()],
   };
 };
@@ -168,7 +169,7 @@ const SUCCESSES = [
   { name: 'GetTask, an audit that completed', body: task(GET_TASK_METHOD, AUDIT_ID), result: 'Task' },
   { name: 'GetTask, an audit still running', body: task(GET_TASK_METHOD, AUDIT_ID), result: 'Task', arrange: () => { world.describe = describes('RUNNING'); } },
   { name: 'GetTask, an audit that failed', body: task(GET_TASK_METHOD, AUDIT_ID), result: 'Task', arrange: () => { world.describe = describes('FAILED'); world.audit.result = undefined; } },
-  { name: 'GetTask, an audit that was canceled', body: task(GET_TASK_METHOD, AUDIT_ID), result: 'Task', arrange: () => { world.describe = describes('CANCELED'); world.audit.result = undefined; } },
+  { name: 'GetTask, an audit that was canceled', body: task(GET_TASK_METHOD, AUDIT_ID), result: 'Task', arrange: () => { world.describe = describes('CANCELLED'); world.audit.result = undefined; } },
   { name: 'GetTask, a session turn', body: task(GET_TASK_METHOD, TURN), result: 'Task' },
   { name: 'CancelTask, a session', body: task(CANCEL_TASK_METHOD, TURN), result: 'Task' },
 
@@ -190,7 +191,11 @@ const SUCCESSES = [
     body: consult(STREAM_METHOD),
     events: ['StreamResponseTask', 'StreamResponseStatusUpdate'],
     arrange: () => {
-      world.readings = [fail(new Error('gone'))];
+      world.readings = [() => {
+        const afterTheBudget = Date.now() + 60_000;
+        world.clock = mock.method(Date, 'now', () => afterTheBudget);
+        throw new Error('gone');
+      }];
     },
   },
 ];
@@ -341,12 +346,36 @@ test('a request is answered with no version, a patch version or 0.3, and the ver
   }
 });
 
-test('text beside a file is still answered', async () => {
+test('a first message sent twice starts one session and keeps one charge', async () => {
+  const started = new Set();
+  const ids = [];
+  consultantEngine.start.mock.mockImplementation(async (text, { workflowId }) => {
+    const reused = started.has(workflowId);
+    started.add(workflowId);
+    ids.push(workflowId);
+    return reused ? { workflowId, reused } : { workflowId };
+  });
+  const body = consult('SendMessage', { message: { messageId: '5b0f1f0e-3a52-4c56-9d1b-0c6a5a4d2f11' } });
+  const replies = [];
+  const refunds = [];
+  for (let i = 0; i < 2; i += 1) {
+    edges.storeCalls = [];
+    replies.push((await replyTo({ name: 'sent twice', body })).payloads[0].result.task.id);
+    refunds.push(edges.storeCalls.flat().filter(([command]) => command === 'DECR').map(([, key]) => key.split(':').slice(2, 4).join(':')));
+  }
+  consultantEngine.start.mock.mockImplementation(async () => world.startSession());
+  assert.equal(started.size, 1);
+  assert.ok(ids[0], 'the id is made from the message');
+  assert.equal(replies[0], replies[1]);
+  assert.deepEqual(refunds, [[], ['session:caller', 'session:global']]);
+});
+
+test('text beside a file is refused, because the file would be dropped', async () => {
   const { payloads } = await replyTo({
     name: 'text and a file',
     body: send('SendMessage', '', 'ask-about-site', { message: { parts: [{ raw: 'dGNr', mediaType: 'image/png' }, { text: 'What is llms.txt?' }] } }),
   });
-  assert.ok(payloads[0].result?.message, JSON.stringify(payloads[0].error));
+  assert.equal(payloads[0].error?.code, ERROR_CODES.contentTypeNotSupported);
 });
 
 test('an error that A2A defines carries its name and domain, and no other error carries the domain', async () => {

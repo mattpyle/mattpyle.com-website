@@ -11,10 +11,13 @@ import {
   consultantStateFor,
   consultantTurnFor,
   isConsultantTaskId,
+  CANCEL_SENT_TEXT,
+  CLOSED_UNREADABLE_TEXT,
   UNAVAILABLE_TASK_TEXT,
   UNAVAILABLE_TEXT,
   WAIT_BUDGET_MS,
   WAIT_INTERVAL_MS,
+  WORKER_BUDGET_MS,
   wantsImmediateReturn,
 } from '../src/lib/a2a-consultant-skill.mjs';
 import { ASK_SKILL_ID, AUDIT_SKILL_ID, routeMessage } from '../src/lib/a2a-audit-skill.mjs';
@@ -148,6 +151,9 @@ const twoTurns = (over = {}) =>
     ...over,
   });
 const open = (over = {}) => ({ execution: 'RUNNING', status: status(), session: session(), ...over });
+const NEVER_TAKEN = { execution: 'RUNNING', status: null, session: null, neverTaken: true };
+const UNSTARTED = { turns: 0, ended: null, lastReply: null, replies: [] };
+const LIFETIME = { reason: 'cap:lifetime', turn: 2 };
 const CANNOT = "Steward can't answer right now. Please try again later.";
 const unavailableSession = () =>
   session({
@@ -162,7 +168,9 @@ test('the state mapping, row by row', () => {
     [{ execution: 'RUNNING', status: status({ turn_active: true }), session: session({ lastReply: null }) }, 'working'],
     [{ execution: 'RUNNING', status: status({ pending_turns: [{}] }), session: session() }, 'working'],
     [{ execution: 'RUNNING', status: status(), session: session({ lastReply: null }) }, 'working'],
-    [{ execution: 'RUNNING', status: null, session: null }, 'submitted'],
+    [{ execution: 'RUNNING', status: null, session: null, neverTaken: true }, 'submitted'],
+    [{ execution: 'RUNNING', status: status(), session: session(), cancelRequested: true }, 'canceled'],
+    [{ execution: 'CANCELLED', status: status({ pending_callbacks: [{ tool_id: 't1', tool_input: { question: 'Which?' } }] }), session: session() }, 'canceled'],
     [{ execution: 'RUNNING', status: status({ turn_active: true, pending_callbacks: [{ tool_id: 't1', tool_input: { question: 'Which site?' } }] }), session: session() }, 'input_required', 'answer', 'Which site?'],
     [{ execution: 'RUNNING', status: status({ turn_active: true, pending_approvals: [{ tool_id: 't2', tool_input: { url: 'example.com' } }] }), session: session() }, 'input_required', 'approval'],
     [{ execution: 'RUNNING', status: status(), session: session() }, 'input_required', 'message', 'The answer.'],
@@ -192,16 +200,17 @@ function fakeEngine(reading) {
   return {
     calls,
     engine: {
-      start: async (text) => (calls.push(['start', text]), { workflowId: ID, accepted: true }),
+      start: async (text) => (calls.push(['start', text]), { workflowId: ID }),
       read: async (sessionId, options) => {
         calls.push(['read', sessionId, ...(options?.within === undefined ? [] : [options.within])]);
         if (sessionId !== ID) throw Object.assign(new Error('missing'), { name: 'ConsultantNotFound' });
         return typeof reading === 'function' ? reading(calls) : reading;
       },
-      answer: async (...args) => calls.push(['answer', ...args]),
-      decide: async (...args) => calls.push(['decide', ...args]),
-      send: async (...args) => calls.push(['send', ...args]),
-      close: async (...args) => calls.push(['close', ...args]),
+      sentBefore: async () => assert.fail('a short message id names no earlier send'),
+      answer: async (...args) => void calls.push(['answer', ...args.slice(0, -1)]),
+      decide: async (...args) => void calls.push(['decide', ...args.slice(0, -1)]),
+      send: async (...args) => void calls.push(['send', ...args.slice(0, -1)]),
+      cancel: async (...args) => void calls.push(['cancel', ...args]),
     },
   };
 }
@@ -243,14 +252,25 @@ test('each turn is its own task: earlier turns stay completed, the latest follow
     [open({ status: status({ pending_turns: [{}] }) }), 1, 'completed', 'The answer.'],
     [open({ status: status({ pending_turns: [{}] }) }), null, 'working'],
     [open({ status: status({ pending_turns: [{}] }), session: session({ turns: 0, lastReply: null, replies: [] }) }), 1, 'working'],
-    [{ execution: 'RUNNING', status: null, session: null }, 1, 'submitted'],
+    [NEVER_TAKEN, 1, 'submitted'],
+    [NEVER_TAKEN, null, 'submitted'],
+    [NEVER_TAKEN, 2, null],
+    [{ ...NEVER_TAKEN, cancelRequested: true }, 1, 'canceled', undefined, { closed: true }],
+    [{ ...NEVER_TAKEN, execution: 'TIMED_OUT' }, 1, 'failed', undefined, { closed: true }],
+    [{ execution: 'CANCELLED', status: status(), session: UNSTARTED }, 1, 'canceled', undefined, { closed: true }],
+    [{ execution: 'CANCELLED', status: status(), session: twoTurns() }, 1, 'completed', 'The answer.'],
+    [{ execution: 'CANCELLED', status: status({ pending_turns: [{}] }), session: session() }, 2, 'canceled'],
+    [{ execution: 'CANCELLED', status: status(), session: session() }, 2, null],
+    [open({ status: status({ turn_active: true }), session: session({ turns: 2, ended: LIFETIME }) }), 2, 'working'],
+    [open({ status: asking, session: session({ turns: 2, ended: LIFETIME }) }), 2, 'input_required', undefined, { awaiting: 'answer' }],
+    [open({ status: status({ turn_active: true, close_reason: 'requested' }), session: session({ turns: 2, ended: LIFETIME }) }), 2, 'failed', undefined, { ended: 'cap:lifetime', text: 'The session ended before this turn was answered.' }],
     [open({ session: session({ ended: { reason: 'cap:turns', turn: 1 } }) }), 1, 'completed', 'The answer.', { ended: 'cap:turns', closed: true }],
     [{ execution: 'COMPLETED', status: status({ close_reason: 'idle_timeout_expired' }), session: twoTurns() }, 1, 'completed', 'The answer.', { ended: 'idle', closed: true }],
     [{ execution: 'COMPLETED', status: status({ close_reason: 'requested' }), session: twoTurns() }, 2, 'completed', 'Second answer.', { closed: true }],
     [{ execution: 'COMPLETED', status: status({ close_reason: 'requested' }), session: session({ turns: 2 }) }, 2, 'canceled', undefined, { closed: true, text: 'The session was canceled.' }],
     [{ execution: 'COMPLETED', status: status({ close_reason: 'requested' }), session: session({ turns: 2 }) }, 1, 'completed', 'The answer.', { closed: true }],
     [{ execution: 'FAILED', status: null, session: session({ turns: 2 }) }, 2, 'failed', undefined, { closed: true, text: 'The session failed before this turn was answered.' }],
-    [{ execution: 'COMPLETED', status: status({ close_reason: 'idle_timeout_expired' }), session: session({ turns: 2 }) }, 2, 'completed', undefined, { closed: true, text: 'The session ended before this turn was answered.' }],
+    [{ execution: 'COMPLETED', status: status({ close_reason: 'idle_timeout_expired' }), session: session({ turns: 2 }) }, 2, 'failed', undefined, { closed: true, text: 'The session ended before this turn was answered.' }],
     [{ execution: 'FAILED', status: null, session: session({ turns: 2 }) }, 1, 'completed', 'The answer.'],
     [{ execution: 'TIMED_OUT', status: null, session: null }, 1, 'failed'],
     [open({ session: unavailableSession() }), 3, 'failed', undefined, { text: CANNOT, ended: 'model:unavailable', closed: true }],
@@ -455,24 +475,208 @@ test('a message to an ended session is refused, and told to send again without t
   }
 });
 
-test('GetTask on a completed session whose queries both fail answers completed, with no answer', async () => {
-  const queried = [];
+test('a session that cannot be read is an error that keeps the task id, never completed or submitted', async () => {
+  for (const [execution, text] of [['RUNNING', UNAVAILABLE_TASK_TEXT], ['COMPLETED', CLOSED_UNREADABLE_TEXT], ['CANCELLED', CLOSED_UNREADABLE_TEXT]]) {
+    const queried = [];
+    const cancelled = [];
+    const handle = {
+      describe: async () => ({ type: CONSULTANT_WORKFLOW_TYPE, status: { name: execution }, historyLength: 40 }),
+      query: async (name) => {
+        queried.push(name);
+        throw new Error('[TMPRL1100] Nondeterminism error');
+      },
+      cancel: async () => void cancelled.push(execution),
+    };
+    const engine = createConsultantEngine(async () => ({ workflow: { getHandle: () => handle } }));
+    const consultant = { checkLimit: allow, engine };
+    const read = await rpc('GetTask', { id: T1 }, consultant);
+    assert.deepEqual(queried, ['agent_status', CONSULTANT_SESSION_QUERY]);
+    assert.equal(read.payload.error.code, -32603, execution);
+    assert.equal(read.payload.error.message, text);
+    assert.equal(read.payload.error.data[0].metadata.taskId, T1);
+    assert.doesNotMatch(JSON.stringify(read.payload), /TMPRL1100/);
+    assert.match(read.detail, /TMPRL1100/);
+
+    const sent = await rpc(A2A_METHOD, message('more', { contextId: ID }), consultant);
+    assert.equal(sent.payload.error.code, execution === 'RUNNING' ? -32603 : -32004);
+
+    const cancel = await rpc('CancelTask', { id: T1 }, consultant);
+    assert.deepEqual(cancelled, execution === 'RUNNING' ? ['RUNNING'] : [], 'a cancel needs no worker');
+    assert.equal(cancel.payload.error.code, execution === 'RUNNING' ? -32603 : -32002);
+    if (execution === 'RUNNING') assert.equal(cancel.payload.error.message, CANCEL_SENT_TEXT);
+  }
+});
+
+test('the session is read after the status, so an idle status is never paired with a reply not yet written', async () => {
+  let answered = false;
   const handle = {
-    describe: async () => ({ type: CONSULTANT_WORKFLOW_TYPE, status: { name: 'COMPLETED' } }),
+    describe: async () => ({ type: CONSULTANT_WORKFLOW_TYPE, status: { name: 'RUNNING' }, historyLength: 40 }),
     query: async (name) => {
-      queried.push(name);
-      throw new Error('[TMPRL1100] Nondeterminism error');
+      if (name === CONSULTANT_SESSION_QUERY) return answered ? session() : session({ lastReply: null, replies: [] });
+      await new Promise((resolve) => setImmediate(resolve));
+      answered = true;
+      return status();
     },
   };
-  const engine = createConsultantEngine(async () => ({ workflow: { getHandle: () => handle } }));
-  const { payload } = await rpc('GetTask', { id: T1 }, { checkLimit: allow, engine });
-  assert.deepEqual(queried, ['agent_status', CONSULTANT_SESSION_QUERY]);
-  const task = payload.result;
-  assert.equal(task.status.state, 'TASK_STATE_COMPLETED');
-  assert.equal(task.status.message.parts.length, 1);
-  assert.ok(task.status.message.parts[0].text.trim().length > 0);
-  assert.equal(task.artifacts, undefined);
-  assert.deepEqual(task.metadata, { skill: CONSULTANT_SKILL_ID, workflowId: ID, turn: 1, ended: 'closed', session: 'closed' });
+  const reading = await createConsultantEngine(async () => ({ workflow: { getHandle: () => handle } })).read(ID);
+  assert.equal(consultantTurnFor(reading, 1).answer, 'The answer.');
+});
+
+test('the history length and a cancel request tell a session no worker has taken from one that is only unreadable', async () => {
+  const readWith = async (description) => {
+    const handle = {
+      describe: async () => ({ type: CONSULTANT_WORKFLOW_TYPE, status: { name: 'RUNNING' }, ...description }),
+      query: async () => { throw new Error('no worker'); },
+    };
+    return createConsultantEngine(async () => ({ workflow: { getHandle: () => handle } })).read(ID);
+  };
+  const raw = { workflowExtendedInfo: { cancelRequested: true } };
+  assert.equal((await readWith({ historyLength: 2 })).neverTaken, true);
+  assert.equal((await readWith({ historyLength: 3 })).neverTaken, undefined);
+  const cancelled = await readWith({ historyLength: 3, raw });
+  assert.equal(cancelled.neverTaken, true);
+  assert.equal(cancelled.cancelRequested, true);
+  assert.equal((await readWith({ historyLength: 3, status: { name: 'TIMED_OUT' } })).neverTaken, true);
+});
+
+test('with no worker a send returns submitted after a few seconds, and says how to read the rest', async () => {
+  const fake = fakeEngine(NEVER_TAKEN);
+  const { clock, sleeps } = fakeClock();
+  const result = await rpc(A2A_METHOD, message('hi'), { checkLimit: allow, engine: fake.engine, clock });
+  const task = result.payload.result.task;
+  assert.equal(task.status.state, 'TASK_STATE_SUBMITTED');
+  assert.match(task.status.message.parts[0].text, new RegExp(`Poll GetTask with id "${T1}"`));
+  const waited = sleeps.reduce((sum, ms) => sum + ms, 0);
+  assert.ok(waited >= WORKER_BUDGET_MS && waited < WORKER_BUDGET_MS + 2 * WAIT_INTERVAL_MS, String(waited));
+});
+
+test('a start whose reply was lost names the task the message may have made', async () => {
+  const fake = fakeEngine(open());
+  fake.engine.start = async () => { throw Object.assign(new Error('deadline at example-ns.zz99q'), { maybeStarted: ID }); };
+  const { payload, outcome } = await rpc(A2A_METHOD, message('hi'), { checkLimit: allow, engine: fake.engine });
+  assert.equal(outcome, 'consultant-unavailable/start');
+  assert.match(payload.error.message, new RegExp(`Poll GetTask with id "${T1}"`));
+  assert.equal(payload.error.data[0].metadata.taskId, T1);
+  assert.doesNotMatch(JSON.stringify(payload), /zz99q/);
+});
+
+test('the ids of a message must agree with each other and with the session', async () => {
+  const other = consultantTaskIdFor('11111111-d9cb-469f-a165-70867728950e');
+  const asking = open({
+    status: status({ turn_active: true, pending_callbacks: [{ tool_id: 't1', tool_input: { question: 'Which?' } }] }),
+    session: session({ turns: 2 }),
+  });
+  const cases = [
+    [{ taskId: 42 }, -32602, 'message.taskId'],
+    [{ contextId: { id: ID } }, -32602, 'message.contextId'],
+    [{ taskId: T1, contextId: other }, -32602, 'message.contextId'],
+    [{ taskId: T1 }, -32602, 'message.taskId'],
+    [{ taskId: consultantTurnTaskId(ID, 99) }, -32001],
+  ];
+  for (const [extra, code, field] of cases) {
+    const fake = fakeEngine(asking);
+    const { payload } = await rpc(A2A_METHOD, message('yes', extra), { checkLimit: async () => assert.fail('no session starts'), engine: fake.engine });
+    assert.equal(payload.error?.code, code, JSON.stringify(extra));
+    if (field) assert.equal(payload.error.data[0].fieldViolations[0].field, field);
+    assert.ok(fake.calls.every(([kind]) => kind === 'read'), 'nothing is delivered');
+  }
+  const fake = fakeEngine(asking);
+  const right = { ...message('example.com', { taskId: T2, contextId: ID }), configuration: { returnImmediately: true } };
+  assert.equal((await rpc(A2A_METHOD, right, { engine: fake.engine })).payload.result.task.id, T2);
+});
+
+test('a busy session names the task that is running', async () => {
+  const fake = fakeEngine(open({ status: status({ turn_active: true }), session: session({ turns: 2 }) }));
+  const { payload } = await rpc(A2A_METHOD, message('hello?', { taskId: T1 }), { engine: fake.engine });
+  assert.equal(payload.error.code, -32004);
+  assert.ok(payload.error.message.includes(`"${T2}"`));
+  assert.equal(payload.error.data[0].metadata.taskId, T2);
+});
+
+const LONG_ID = '5b0f1f0e-3a52-4c56-9d1b-0c6a5a4d2f11';
+const DERIVED = '22222222-d9cb-469f-a165-70867728950e';
+
+function retriesWith(found = {}) {
+  const seen = [];
+  return {
+    seen,
+    retries: {
+      sessionUuidFor: (verdict, sent) => (seen.push(['uuid', sent]), DERIVED),
+      mayLookUp: () => found.mayLookUp ?? true,
+      refund: async (verdict) => void seen.push(['refund', verdict]),
+    },
+  };
+}
+
+test('a repeated first message returns the first task, and its charge is refunded', async () => {
+  const verdict = { allowed: true };
+  for (const reused of [undefined, true]) {
+    const fake = fakeEngine(open());
+    fake.engine.start = async (text, options) => (fake.calls.push(['start', text, options]), { workflowId: ID, ...(reused ? { reused } : {}) });
+    const { seen, retries } = retriesWith();
+    const result = await rpc(A2A_METHOD, message('hi', { messageId: LONG_ID }), { checkLimit: async () => verdict, engine: fake.engine, retries, ...fakeClock() });
+    assert.deepEqual(fake.calls[0], ['start', 'hi', { workflowId: consultantTaskIdFor(DERIVED) }]);
+    assert.equal(result.payload.result.task.id, T1);
+    assert.equal(result.outcome, reused ? 'ok/consultant-retry' : 'ok/consultant-start/completed');
+    assert.deepEqual(seen.slice(1), reused ? [['refund', verdict]] : []);
+  }
+});
+
+test('a caller over the limit still finds the session of a message it already sent', async () => {
+  const refused = { allowed: false, scope: 'caller', reason: 'used up', retryAfterSeconds: 9 };
+  for (const [exists, mayLookUp, found] of [[true, true, true], [false, true, false], [true, false, false]]) {
+    const fake = fakeEngine((calls) => open());
+    fake.engine.exists = async () => exists;
+    fake.engine.read = async () => open();
+    const { payload } = await rpc(A2A_METHOD, message('hi', { messageId: LONG_ID }), {
+      checkLimit: async () => refused, engine: fake.engine, retries: retriesWith({ mayLookUp }).retries, ...fakeClock(),
+    });
+    if (found) assert.equal(payload.result.task.id, `${consultantTaskIdFor(DERIVED)}-t1`);
+    else assert.equal(payload.error.code, -32000);
+    assert.deepEqual(fake.calls, [], 'nothing starts');
+  }
+});
+
+test('a repeated follow-up returns its own turn, whatever the session is doing now', async () => {
+  const busy = open({ status: status({ turn_active: true }), session: session({ turns: 2 }) });
+  const ended = { execution: 'COMPLETED', status: status({ close_reason: 'idle_timeout_expired' }), session: twoTurns() };
+  const cases = [
+    [busy, { turn_number: 2 }, { contextId: ID }, T2],
+    [ended, { turn_number: 2 }, { contextId: ID }, T2],
+    [open({ session: twoTurns() }), { tool_id: 't1', accepted: true }, { taskId: T1 }, T1],
+    [open({ session: twoTurns() }), { tool_id: 't1', accepted: true }, { contextId: ID }, T2],
+  ];
+  for (const [reading, before, extra, expected] of cases) {
+    const fake = fakeEngine(reading);
+    const asked = [];
+    fake.engine.sentBefore = async (...args) => (asked.push(args), before);
+    const params = { ...message('What next?', { messageId: LONG_ID, ...extra }), configuration: { returnImmediately: true } };
+    const result = await rpc(A2A_METHOD, params, { engine: fake.engine });
+    assert.equal(result.payload.result?.task.id, expected, JSON.stringify(result.payload));
+    assert.equal(result.outcome, 'ok/consultant-retry');
+    assert.equal(asked[0][0], ID);
+    assert.ok(fake.calls.every(([kind]) => kind === 'read'), 'nothing is sent again');
+  }
+});
+
+test('a new follow-up carries an id made from its message, and its turn comes from what the send returned', async () => {
+  const ids = [];
+  for (const text of ['What next?', 'What next?', 'And then?']) {
+    const fake = fakeEngine(open());
+    fake.engine.sentBefore = async () => null;
+    fake.engine.send = async (session, sent, { updateId }) => (ids.push(updateId), { turn_number: 3 });
+    const params = { ...message(text, { messageId: LONG_ID, contextId: ID }), configuration: { returnImmediately: true } };
+    const { payload } = await rpc(A2A_METHOD, params, { engine: fake.engine });
+    assert.equal(payload.result.task.id, consultantTurnTaskId(ID, 3));
+  }
+  assert.equal(ids[0], ids[1]);
+  assert.notEqual(ids[0], ids[2]);
+});
+
+test('an approval in several parts is read from the last one', () => {
+  const parts = (...texts) => ({ message: { parts: texts.map((text) => ({ text })) } });
+  assert.equal(approvalFrom(parts('For context:', 'yes'), 'For context:\n\nyes'), true);
+  assert.equal(approvalFrom(parts('yes', 'but audit example.org'), 'yes\n\nbut audit example.org'), null);
 });
 
 test('GetTask and CancelTask refuse a foreign id before the engine is asked', async () => {
@@ -493,7 +697,7 @@ test('CancelTask on any task closes the session: an answered turn stays complete
   const done = fakeEngine(open({ session: twoTurns() }));
   for (const id of [T1, T2, ID]) {
     const result = await rpc('CancelTask', { id }, { checkLimit: allow, engine: done.engine });
-    assert.deepEqual(done.calls.at(-1), ['close', ID], id);
+    assert.deepEqual(done.calls.at(-1), ['cancel', ID], id);
     assert.equal(result.payload.result.id, id);
     assert.equal(result.payload.result.status.state, 'TASK_STATE_COMPLETED', id);
     assert.equal(result.payload.result.metadata.session, 'closed', id);
@@ -505,7 +709,7 @@ test('CancelTask on any task closes the session: an answered turn stays complete
   assert.equal(result.payload.result.status.state, 'canceled');
   assert.equal(result.payload.result.kind, 'task', 'the legacy dialect when asked');
   assert.equal(result.payload.result.metadata.session, 'closed');
-  assert.deepEqual(asking.calls.at(-1), ['close', ID]);
+  assert.deepEqual(asking.calls.at(-1), ['cancel', ID]);
 
   const closed = fakeEngine({ execution: 'COMPLETED', status: status({ close_reason: 'requested' }), session: twoTurns() });
   const again = await rpc('CancelTask', { id: T1 }, { checkLimit: allow, engine: closed.engine });
@@ -527,7 +731,7 @@ test('unreachable: a fixed reply, and the error text stays in the log detail', a
   const failing = {
     start: async () => { throw leak; },
     read: async () => { throw leak; },
-    close: async () => { throw leak; },
+    cancel: async () => { throw leak; },
   };
   const consultant = { checkLimit: allow, engine: failing };
   const calls = [
@@ -563,7 +767,6 @@ test('no handler in the two adapter files puts an error\'s own text into a reply
     const echoes = [...source.matchAll(/error\.message|err\.message/g)].length;
     assert.equal(echoes, 1, file);
   }
-  assert.doesNotMatch(read('src/lib/a2a-consultant-skill.mjs'), /queryError/);
 });
 
 test('without a Temporal connection a named model skill says it is not configured, and plain text keeps the older routing', async () => {

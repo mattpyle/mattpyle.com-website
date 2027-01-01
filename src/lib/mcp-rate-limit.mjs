@@ -12,7 +12,7 @@ export const DEFAULT_GLOBAL_PER_DAY = 500;
 export const DEFAULT_DEEP_PER_CALLER = 2;
 export const DEFAULT_DEEP_GLOBAL_PER_DAY = 10;
 
-export const DEEP_FREE_REUSES_PER_DAY = 5;
+export const FREE_REUSES_PER_DAY = 5;
 
 export const DEFAULT_SESSION_PER_CALLER = 3;
 export const DEFAULT_SESSION_GLOBAL_PER_DAY = 20;
@@ -77,6 +77,7 @@ const TIERS = Object.freeze({
     window: 'utc-day',
     callerPrefix: 'session:caller',
     globalPrefix: 'session:global',
+    reusePrefix: 'session:reuse',
     unit: 'consultant sessions',
     onFailure: 'refuse',
     storeTimeoutMs: STORE_TIMEOUT_MS,
@@ -439,7 +440,7 @@ export async function refundReusedStart({ charged, reuse, env = process.env, fet
   const store = readStoreConfig(env);
   if (!store) throw new Error('the endpoint has no rate-limit store configured');
   const reuses = await increment(store, fetchImpl, reuse.key, reuse.ttlSeconds, STORE_TIMEOUT_MS);
-  if (reuses > DEEP_FREE_REUSES_PER_DAY) return 'capped';
+  if (reuses > FREE_REUSES_PER_DAY) return 'capped';
   const body = await pipeline(store, fetchImpl, refundCommands(charged), STORE_TIMEOUT_MS);
   if (!Array.isArray(body) || body.some((reply) => reply?.error)) throw new Error('the store refused the refund');
   countersInMemoryFor(fetchImpl).clear();
