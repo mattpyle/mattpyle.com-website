@@ -4,6 +4,7 @@ import {
   badRequest,
   errorInfo,
   contextIdForTask,
+  statusMessageIdFor,
   errorResponse,
   textPartsOf,
 } from './a2a-rpc.mjs';
@@ -177,14 +178,16 @@ function statusText(status, state) {
 
 /**
  * @param {{ status: object, result?: object }} snapshot
- * @param {{ contextId: string, legacy: boolean, newId: () => string, now: () => string, renderSummary: (audit: object) => string }} context
+ * @param {{ legacy: boolean, now: () => string, renderSummary: (audit: object) => string }} context
  */
-export function taskFrom(snapshot, { contextId: named, legacy, newId, now, renderSummary }) {
+export function taskFrom(snapshot, { legacy, now, renderSummary }) {
   const { status, result } = snapshot;
   const taskId = status.workflowId;
-  const contextId = named ?? contextIdForTask(taskId);
+  const contextId = contextIdForTask(taskId);
   const state = taskStateFor(status, Boolean(result));
   const spelling = TASK_STATES[state][legacy ? 'legacy' : 'current'];
+  const text = statusText(status, state);
+  const timestamp = status.done ? status.finishedAt : now();
 
   const task = {
     ...(legacy ? { kind: 'task' } : {}),
@@ -193,13 +196,13 @@ export function taskFrom(snapshot, { contextId: named, legacy, newId, now, rende
     status: {
       state: spelling,
       message: agentMessage({
-        text: statusText(status, state),
-        messageId: newId(),
+        text,
+        messageId: statusMessageIdFor(taskId, text),
         contextId,
         taskId,
         legacy,
       }),
-      timestamp: now(),
+      ...(timestamp ? { timestamp } : {}),
     },
     metadata: {
       skill: AUDIT_SKILL_ID,
@@ -362,7 +365,7 @@ export async function handleAuditMessage({ id, route, contextId, legacy, newId, 
       };
     }
 
-    const context = { contextId, legacy, newId, now, renderSummary: audit.renderSummary };
+    const context = { legacy, now, renderSummary: audit.renderSummary };
     if (started.reused) {
       const task = await reusedTask(started.workflowId, origin, context, audit);
       return {
@@ -422,7 +425,7 @@ export async function handleAuditMessage({ id, route, contextId, legacy, newId, 
 /**
  * @param {{ id: string | number | null, params: object, legacy: boolean, contextId: string, newId: () => string, now: () => string, audit: object }} input
  */
-export async function handleGetTask({ id, params, legacy, contextId, newId, now, audit }) {
+export async function handleGetTask({ id, params, legacy, now, audit }) {
   const taskId = params?.id;
   if (typeof taskId !== 'string' || taskId.trim() === '') {
     return {
@@ -464,9 +467,7 @@ export async function handleGetTask({ id, params, legacy, contextId, newId, now,
   }
 
   const task = taskFrom(snapshot, {
-    contextId,
     legacy,
-    newId,
     now,
     renderSummary: audit.renderSummary,
   });

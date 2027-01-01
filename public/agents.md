@@ -120,6 +120,7 @@ A minimal call. Plain text, answered by the model as a completed `Task`:
 ```bash
 curl -sS https://www.mattpyle.com/a2a \
   -H 'Content-Type: application/json' \
+  -H 'A2A-Version: 1.0' \
   -d '{"jsonrpc":"2.0","id":1,"method":"SendMessage",
        "params":{"message":{"role":"ROLE_USER","messageId":"1",
                             "parts":[{"text":"Check example.com and tell me what to fix first"}]}}}'
@@ -130,15 +131,17 @@ The next turn of the same conversation, and a read of the first turn afterwards:
 ```bash
 curl -sS https://www.mattpyle.com/a2a \
   -H 'Content-Type: application/json' \
+  -H 'A2A-Version: 1.0' \
   -d '{"jsonrpc":"2.0","id":2,"method":"SendMessage",
        "params":{"message":{"role":"ROLE_USER","messageId":"2",
-                            "contextId":"a2a-consultant-<the contextId from the first reply>",
+                            "contextId":"<result.task.contextId from the first reply>",
                             "parts":[{"text":"What should I do after that?"}]}}}'
 
 curl -sS https://www.mattpyle.com/a2a \
   -H 'Content-Type: application/json' \
+  -H 'A2A-Version: 1.0' \
   -d '{"jsonrpc":"2.0","id":3,"method":"GetTask",
-       "params":{"id":"a2a-consultant-<the contextId>-t1"}}'
+       "params":{"id":"<result.task.id from the first reply>"}}'
 ```
 
 A fixed answer about this site, with no model:
@@ -146,6 +149,7 @@ A fixed answer about this site, with no model:
 ```bash
 curl -sS https://www.mattpyle.com/a2a \
   -H 'Content-Type: application/json' \
+  -H 'A2A-Version: 1.0' \
   -d '{"jsonrpc":"2.0","id":1,"method":"SendMessage",
        "params":{"message":{"role":"ROLE_USER","messageId":"1",
                             "parts":[{"text":"What is this site about?"}],
@@ -157,6 +161,7 @@ A raw deep audit, started and then polled:
 ```bash
 curl -sS https://www.mattpyle.com/a2a \
   -H 'Content-Type: application/json' \
+  -H 'A2A-Version: 1.0' \
   -d '{"jsonrpc":"2.0","id":1,"method":"SendMessage",
        "params":{"message":{"role":"ROLE_USER","messageId":"1",
                             "parts":[{"text":"Run a deep audit of example.com"}],
@@ -164,6 +169,7 @@ curl -sS https://www.mattpyle.com/a2a \
 
 curl -sS https://www.mattpyle.com/a2a \
   -H 'Content-Type: application/json' \
+  -H 'A2A-Version: 1.0' \
   -d '{"jsonrpc":"2.0","id":2,"method":"GetTask",
        "params":{"id":"steward-audit-example.com-deep-1a2b3c4d"}}'
 ```
@@ -177,7 +183,7 @@ Notes for anyone calling it:
 - **`GetTask` takes `{"id": "..."}`**, and the 0.x `tasks/get` spelling is accepted as an alias on the same terms as `message/send`. An id this endpoint did not issue returns `-32001`, A2A's `TaskNotFoundError`.
 - **`CancelTask` takes `{"id": "..."}`**, with `tasks/cancel` as its 0.x alias. Only a Steward session can be canceled, by the id of any of its Tasks; an audit runs to its end and returns `-32002`, A2A's `TaskNotCancelableError`.
 - **`SendStreamingMessage` is the same send, answered as Server-Sent Events** (spec §9.4.2). Use it when your client's read timeout is shorter than a turn, which takes 5 to 15 seconds: the official Python client gives up after 5 seconds by default, and it chooses this method by itself once the Agent Card declares streaming. Each event is a JSON-RPC response whose `result` is a `StreamResponse`. A turn with the model sends the `task` first, in `TASK_STATE_WORKING`, then an `artifactUpdate` carrying the whole answer and a `statusUpdate` with `TASK_STATE_COMPLETED`; a question or an approval request ends the stream with a `statusUpdate` in `TASK_STATE_INPUT_REQUIRED`. The text arrives whole, not word by word. A comment line arrives at least every three seconds while the turn runs. The stream closes after about 40 seconds with the Task still `TASK_STATE_WORKING` if the turn is not done; poll `GetTask`. A streaming send that names `audit-a-site` or `ask-about-site` gets one event, the same `message` or `task` that `SendMessage` returns, and the stream closes. A refusal after the stream has opened is an event carrying the JSON-RPC error. There is no 0.x `message/stream` alias.
-- **Not implemented:** `SubscribeToTask`, push notifications, the extended Agent Card, and authentication. `SubscribeToTask` returns `-32004`, A2A's `UnsupportedOperationError`, and names `GetTask`; the extended card returns the same code. A push notification call returns `-32003`, A2A's `PushNotificationNotSupportedError`. The Agent Card declares push notifications and the extended card as false.
+- **Not implemented:** `SubscribeToTask`, `ListTasks`, push notifications, the extended Agent Card, and authentication. `SubscribeToTask` and `ListTasks` return `-32004`, A2A's `UnsupportedOperationError`, and name `GetTask`; the extended card returns the same code. A push notification call, or a message that carries a push notification config, returns `-32003`, A2A's `PushNotificationNotSupportedError`. The Agent Card declares push notifications and the extended card as false.
 - **A `GET`** returns `405` with a worked example of each skill, rather than a bare status.
 - This is an experiment on a personal site, not a supported API, and it may be withdrawn without notice.
 

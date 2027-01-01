@@ -4,6 +4,7 @@ import {
   badRequest,
   errorInfo,
   errorResponse,
+  statusMessageIdFor,
   textPartsOf,
 } from './a2a-rpc.mjs';
 import { retryIdOf, updateIdFor } from './a2a-retry.mjs';
@@ -229,12 +230,15 @@ function textPart(text, legacy) {
  * @param {string} taskId
  * @param {string} sessionId
  */
-export function consultantTaskFrom(taskId, sessionId, view, { legacy, newId, now }) {
-  const status = { state: STATES[view.state][legacy ? 'legacy' : 'current'], timestamp: now() };
+export function consultantTaskFrom(taskId, sessionId, view, { legacy, now }) {
+  const status = {
+    state: STATES[view.state][legacy ? 'legacy' : 'current'],
+    ...(TERMINAL.has(view.state) ? {} : { timestamp: now() }),
+  };
   if (view.text) {
     status.message = {
       ...(legacy ? { kind: 'message', role: 'agent' } : { role: 'ROLE_AGENT' }),
-      messageId: newId(),
+      messageId: statusMessageIdFor(taskId, view.text),
       contextId: sessionId,
       taskId,
       parts: [textPart(view.text, legacy)],
@@ -564,9 +568,9 @@ function runningView(delivered, state, { poll }) {
 }
 
 /**
- * @param {{ id: any, params: object, text: string, taskId: string | null, contextId: string | null, legacy: boolean, newId: () => string, now: () => string, consultant: { checkLimit: () => Promise<object>, engine: object, retries?: { sessionUuidFor: (verdict: object, message: object) => string | null, mayLookUp: (verdict: object) => boolean, refund: (verdict: object) => Promise<unknown> }, startedAt?: number, clock?: { now: () => number, sleep: (ms: number) => Promise<void> } } }} input
+ * @param {{ id: any, params: object, text: string, taskId: string | null, contextId: string | null, legacy: boolean, now: () => string, consultant: { checkLimit: () => Promise<object>, engine: object, retries?: { sessionUuidFor: (verdict: object, message: object) => string | null, mayLookUp: (verdict: object) => boolean, refund: (verdict: object) => Promise<unknown> }, startedAt?: number, clock?: { now: () => number, sleep: (ms: number) => Promise<void> } } }} input
  */
-export async function handleConsultantMessage({ id, params, text, taskId, contextId, legacy, newId, now, consultant }) {
+export async function handleConsultantMessage({ id, params, text, taskId, contextId, legacy, now, consultant }) {
   const clock = consultant.clock ?? REAL_CLOCK;
   const deadline = (consultant.startedAt ?? clock.now()) + WAIT_BUDGET_MS;
 
@@ -587,18 +591,18 @@ export async function handleConsultantMessage({ id, params, text, taskId, contex
     outcome: delivered.outcome === 'ok/consultant-start' ? `${delivered.outcome}/${view.state}` : delivered.outcome,
     payload: wrapTask(
       id,
-      consultantTaskFrom(delivered.turnTask, delivered.sessionId, view, { legacy, newId, now }),
+      consultantTaskFrom(delivered.turnTask, delivered.sessionId, view, { legacy, now }),
       legacy,
       true
     ),
   };
 }
 
-export async function* streamConsultantMessage({ id, params, text, taskId, contextId, newId, now, consultant }) {
+export async function* streamConsultantMessage({ id, params, text, taskId, contextId, now, consultant }) {
   const clock = consultant.clock ?? REAL_CLOCK;
   const signal = consultant.signal ?? { aborted: false };
   const deadline = (consultant.startedAt ?? clock.now()) + WAIT_BUDGET_MS;
-  const shape = { legacy: false, newId, now };
+  const shape = { legacy: false, now };
   const event = (result) => ({ jsonrpc: '2.0', id, result });
 
   const delivered = await deliverMessage({ id, params, text, taskId, contextId, consultant });
@@ -614,7 +618,6 @@ export async function* streamConsultantMessage({ id, params, text, taskId, conte
   };
 
   yield event({ task: taskFor(runningView(delivered, 'working', { poll: false })) });
-  if (wantsImmediateReturn(params)) return { outcome: `${delivered.outcome}/working/immediate` };
 
   let state = 'working';
   for await (const view of turnViews(consultant.engine, delivered, { deadline, clock })) {
@@ -636,7 +639,7 @@ export async function* streamConsultantMessage({ id, params, text, taskId, conte
   return { outcome: `${delivered.outcome}/${state}/budget` };
 }
 
-export async function handleConsultantGetTask({ id, taskId, legacy, newId, now, consultant }) {
+export async function handleConsultantGetTask({ id, taskId, legacy, now, consultant }) {
   const parsed = parseConsultantTaskId(taskId);
   const read = await readOrRefuse(id, taskId, parsed?.sessionId ?? null, consultant.engine);
   if (read.refusal) return read.refusal;
@@ -648,11 +651,11 @@ export async function handleConsultantGetTask({ id, taskId, legacy, newId, now, 
   }
   return {
     outcome: `ok/consultant-task/${view.state}`,
-    payload: wrapTask(id, consultantTaskFrom(taskId, parsed.sessionId, view, { legacy, newId, now }), legacy, false),
+    payload: wrapTask(id, consultantTaskFrom(taskId, parsed.sessionId, view, { legacy, now }), legacy, false),
   };
 }
 
-export async function handleConsultantCancel({ id, taskId, legacy, newId, now, consultant }) {
+export async function handleConsultantCancel({ id, taskId, legacy, now, consultant }) {
   const parsed = parseConsultantTaskId(taskId);
   const read = await readOrRefuse(id, taskId, parsed?.sessionId ?? null, consultant.engine);
   if (read.refusal) return read.refusal;
@@ -688,6 +691,6 @@ export async function handleConsultantCancel({ id, taskId, legacy, newId, now, c
   }
   return {
     outcome: 'ok/consultant-cancel',
-    payload: wrapTask(id, consultantTaskFrom(taskId, parsed.sessionId, after, { legacy, newId, now }), legacy, false),
+    payload: wrapTask(id, consultantTaskFrom(taskId, parsed.sessionId, after, { legacy, now }), legacy, false),
   };
 }

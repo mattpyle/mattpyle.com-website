@@ -573,13 +573,25 @@ test('the task id guard accepts what the workspace generates and nothing else', 
   assert.equal(isAuditTaskId(undefined), false);
 });
 
-test('a deep audit task shows one context id on every read when the caller named none', () => {
+test('a deep audit task shows one context id on every read, whatever the caller named', async () => {
   const snapshot = { status: { workflowId: 'steward-audit-example-1', url: 'https://example.com', state: 'running' } };
-  const shape = { contextId: null, legacy: false, newId: () => 'm', now: () => '2026-11-14T00:00:00.000Z', renderSummary: () => '' };
+  const shape = { legacy: false, now: () => '2026-11-14T00:00:00.000Z', renderSummary: () => '' };
   const first = taskFrom(snapshot, shape);
   const second = taskFrom(snapshot, shape);
   assert.equal(first.contextId, second.contextId);
   assert.equal(first.status.message.contextId, first.contextId);
   assert.notEqual(first.contextId, taskFrom({ status: { ...snapshot.status, workflowId: 'steward-audit-example-2' } }, shape).contextId);
-  assert.equal(taskFrom(snapshot, { ...shape, contextId: 'ctx-from-client' }).contextId, 'ctx-from-client');
+  const params = { message: { messageId: 'm1', contextId: 'ctx-from-client', parts: [{ text: 'run a deep audit of example.com' }] } };
+  const sent = await post({ jsonrpc: '2.0', id: 1, method: A2A_METHOD, params }, engine());
+  const read = await getTask({ id: sent.payload.result.task.id });
+  assert.equal(sent.payload.result.task.contextId, read.payload.result.contextId);
+});
+
+test('a finished audit reads the same every time, with the time it finished', () => {
+  const at = '2026-11-14T00:05:00.000Z';
+  const snapshot = { status: { ...failed(), finishedAt: at } };
+  const readAt = (now) => taskFrom(snapshot, { legacy: false, now: () => now, renderSummary: () => '' });
+  const first = readAt('2026-11-15T00:00:00.000Z');
+  assert.equal(first.status.timestamp, at);
+  assert.deepEqual(readAt('2026-11-16T00:00:00.000Z'), first);
 });
