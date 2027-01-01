@@ -1,5 +1,58 @@
 [
   {
+    "iso": "2027-01-01",
+    "timestamp": "2027-01-01T03:37:02-07:00",
+    "scope": "161 live pages",
+    "tools": [
+      "Lighthouse 13.9",
+      "axe-core 4.14"
+    ],
+    "entry": "Nightly · automated",
+    "commentary": "Coverage rose from 160 to 161 pages; all 161 pages passed all four public metrics.",
+    "metrics": [
+      {
+        "name": "Accessibility",
+        "value": "100",
+        "maximum": "100",
+        "status": "Pass",
+        "description": "The lowest Lighthouse accessibility score across 161 pages, 16 of them tested in this run. No automated WCAG violations."
+      },
+      {
+        "name": "Performance",
+        "value": "95",
+        "maximum": "100",
+        "status": "Pass",
+        "description": "The lowest Lighthouse performance score across 161 pages, 16 of them tested in this run."
+      },
+      {
+        "name": "SEO",
+        "value": "100",
+        "maximum": "100",
+        "status": "Pass",
+        "description": "The lowest Lighthouse SEO score across 161 pages, 16 of them tested in this run."
+      },
+      {
+        "name": "Agentic Browsing",
+        "value": "6",
+        "maximum": "6",
+        "status": "Pass",
+        "description": "6 of 6 agent checks pass: accessibility tree, WebMCP, layout stability, llms.txt, AI catalog, WebMCP form coverage."
+      }
+    ],
+    "readingBudget": {
+      "pages": 161,
+      "text": {
+        "lowest": 50,
+        "url": "https://www.mattpyle.com/writing/"
+      },
+      "markdown": {
+        "lowest": 51,
+        "url": "https://www.mattpyle.com/changelog/public-scorecard/"
+      }
+    },
+    "id": "2027-01-01"
+  },
+  {
     "iso": "2026-12-30",
     "timestamp": "2026-12-30T03:36:30-07:00",
     "scope": "160 live pages",
