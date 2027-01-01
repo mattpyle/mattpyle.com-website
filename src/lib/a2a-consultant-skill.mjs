@@ -390,7 +390,7 @@ async function deliverMessage({ id, params, text, taskId, contextId, consultant 
           ERROR_CODES.unsupportedOperation,
           `The session "${sessionId}" has ended (${STATES[whole.state].current}) and takes no more ` +
             'messages. Send the message again with no context id and no task id to start a new session.',
-          [errorInfo('TASK_TERMINAL', { taskId: named, state: STATES[whole.state].current })]
+          [errorInfo('UNSUPPORTED_OPERATION', { taskId: named, state: STATES[whole.state].current })]
         ),
       },
     };
@@ -404,7 +404,7 @@ async function deliverMessage({ id, params, text, taskId, contextId, consultant 
           ERROR_CODES.unsupportedOperation,
           `The session "${sessionId}" is still working on the last message. Poll GetTask on that ` +
             "turn's task until it leaves TASK_STATE_WORKING, then send again.",
-          [errorInfo('TASK_WORKING', { taskId: named })]
+          [errorInfo('UNSUPPORTED_OPERATION', { taskId: named, state: STATES[whole.state].current })]
         ),
       },
     };

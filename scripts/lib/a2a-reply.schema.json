@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$comment": "Vendored subset of the A2A schemas, holding the replies /a2a sends. Do not hand-edit; re-vendor. Sources, fetched 2026-12-12. A2A 1.0: https://a2a-protocol.org/latest/spec/a2a.json (JSON bundle) and specification/a2a.proto at commit cfc9d34bc41e368827eb6446d31f912e44f795c5 of github.com/a2aproject/A2A (required fields). Legacy 0.3, the definitions named Legacy*: specification/json/a2a.json at tag v0.3.0 (commit 8d57eba286de756176892518a8fc39b0ac2ccefb). JSONRPC*, ErrorInfo and BadRequest are written here, because neither A2A schema is the source of them: JSON-RPC 2.0 section 5 and A2A specification section 9.5, held to the codes, reasons and domain this endpoint sends. Narrowings, each held by a test in tests/a2a-reply-schema.test.mjs. 1.0: (a) camelCase names only, specification section 5.5. (b) annotations dropped, and format date-time is a UTC Z pattern, section 5.6.1. (c) role and state are the named strings only, with no UNSPECIFIED and no integers. (d) required is added from the REQUIRED fields of a2a.proto. (e) SendMessageResponse, StreamResponse and Part each hold exactly one payload member, as closed anyOf arms. 0.3: (f) every object is closed. (g) FilePart is left out, as this endpoint sends no file. In both, annotations are dropped, and const is written as enum.",
+  "$comment": "Vendored subset of the A2A schemas, holding the replies /a2a sends. Do not hand-edit; re-vendor. Sources, fetched 2026-12-12. A2A 1.0: https://a2a-protocol.org/latest/spec/a2a.json (JSON bundle) and specification/a2a.proto at commit cfc9d34bc41e368827eb6446d31f912e44f795c5 of github.com/a2aproject/A2A (required fields). Legacy 0.3, the definitions named Legacy*: specification/json/a2a.json at tag v0.3.0 (commit 8d57eba286de756176892518a8fc39b0ac2ccefb). JSONRPC*, A2aErrorInfo, SiteErrorInfo and BadRequest are written here, because neither A2A schema is the source of them: JSON-RPC 2.0 section 5 and A2A specification section 9.5, held to the codes, reasons and domains this endpoint sends. Narrowings, each held by a test in tests/a2a-reply-schema.test.mjs. 1.0: (a) camelCase names only, specification section 5.5. (b) annotations dropped, and format date-time is a UTC Z pattern, section 5.6.1. (c) role and state are the named strings only, with no UNSPECIFIED and no integers. (d) required is added from the REQUIRED fields of a2a.proto. (e) SendMessageResponse, StreamResponse and Part each hold exactly one payload member, as closed anyOf arms. 0.3: (f) every object is closed. (g) FilePart is left out, as this endpoint sends no file. In both, annotations are dropped, and const is written as enum.",
   "$defs": {
     "Timestamp": {
       "type": "string",
@@ -649,7 +649,47 @@
         }
       }
     },
-    "ErrorInfo": {
+    "A2aErrorInfo": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "@type",
+        "reason",
+        "domain"
+      ],
+      "properties": {
+        "@type": {
+          "type": "string",
+          "enum": [
+            "type.googleapis.com/google.rpc.ErrorInfo"
+          ]
+        },
+        "reason": {
+          "type": "string",
+          "enum": [
+            "CONTENT_TYPE_NOT_SUPPORTED",
+            "PUSH_NOTIFICATION_NOT_SUPPORTED",
+            "TASK_NOT_CANCELABLE",
+            "TASK_NOT_FOUND",
+            "UNSUPPORTED_OPERATION",
+            "VERSION_NOT_SUPPORTED"
+          ]
+        },
+        "domain": {
+          "type": "string",
+          "enum": [
+            "a2a-protocol.org"
+          ]
+        },
+        "metadata": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "SiteErrorInfo": {
       "type": "object",
       "additionalProperties": false,
       "required": [
@@ -677,12 +717,7 @@
             "NOT_AN_OBJECT",
             "RATE_LIMITED",
             "SKILL_NOT_CONFIGURED",
-            "TASK_NOT_CANCELABLE",
-            "TASK_NOT_FOUND",
-            "TASK_TERMINAL",
-            "TASK_UNREADABLE",
-            "TASK_WORKING",
-            "UNSUPPORTED_OPERATION"
+            "TASK_UNREADABLE"
           ]
         },
         "domain": {
@@ -740,7 +775,10 @@
     "ErrorDetail": {
       "anyOf": [
         {
-          "$ref": "#/$defs/ErrorInfo"
+          "$ref": "#/$defs/A2aErrorInfo"
+        },
+        {
+          "$ref": "#/$defs/SiteErrorInfo"
         },
         {
           "$ref": "#/$defs/BadRequest"
@@ -767,7 +805,10 @@
             -32000,
             -32001,
             -32002,
-            -32004
+            -32003,
+            -32004,
+            -32005,
+            -32009
           ]
         },
         "message": {

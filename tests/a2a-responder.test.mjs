@@ -267,7 +267,6 @@ test('a message with no text returns -32602 pointing at the field', async () => 
     [{}, 'message'],
     [{ message: {} }, 'message.parts'],
     [{ message: { parts: [] } }, 'message.parts'],
-    [{ message: { parts: [{ raw: 'AAAA', mediaType: 'image/png' }] } }, 'message.parts'],
     [{ message: { parts: [{ text: '   ' }] } }, 'message.parts'],
   ]) {
     const result = await call({ params });

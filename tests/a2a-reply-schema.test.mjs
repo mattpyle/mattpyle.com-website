@@ -6,7 +6,8 @@ import { register } from 'tsx/esm/api';
 import { Connection, WorkflowClient, WorkflowExecutionAlreadyStartedError, WorkflowNotFoundError } from '@temporalio/client';
 import { AUDIT_WORKFLOW_TYPE } from '@mattpyle/steward/agent-audit/deep-contract';
 import { validate } from '../scripts/lib/json-schema.mjs';
-import { A2A_METHODS, CANCEL_TASK_METHOD, ERROR_CODES, GET_TASK_METHOD, LEGACY_CANCEL_TASK_METHODS, LEGACY_GET_TASK_METHODS, LEGACY_METHODS, STREAM_METHOD, SUBSCRIBE_METHOD } from '../src/lib/a2a-responder.mjs';
+import { A2A_METHODS, CANCEL_TASK_METHOD, ERROR_CODES, EXTENDED_CARD_METHOD, GET_TASK_METHOD, LEGACY_CANCEL_TASK_METHODS, LEGACY_GET_TASK_METHODS, LEGACY_METHODS, PUSH_CONFIG_METHODS, STREAM_METHOD, SUBSCRIBE_METHOD } from '../src/lib/a2a-responder.mjs';
+import { A2A_ERROR_REASONS } from '../src/lib/a2a-rpc.mjs';
 import { DEFAULT_PER_CALLER, DEFAULT_READ_PER_CALLER, DEFAULT_SESSION_PER_CALLER } from '../src/lib/mcp-rate-limit.mjs';
 import { answerEveryCommand, installOfflineEdges } from './helpers/offline-edges.mjs';
 
@@ -91,7 +92,8 @@ const reading = ({ execution = 'RUNNING', turns = 1, answered = 1, busy = false,
   };
 };
 
-beforeEach(() => {
+const resetWorld = () => {
+  edges.answerStore = answerEveryCommand;
   world = {
     fast: async () => REPORT,
     startDeep: async () => {},
@@ -100,7 +102,8 @@ beforeEach(() => {
     startSession: async () => ({ workflowId: SESSION, accepted: true }),
     readings: [reading()],
   };
-});
+};
+beforeEach(resetWorld);
 
 /** @param {number} used */
 const callersAt = (used) => () => {
@@ -134,6 +137,8 @@ const task = (method, taskId) => rpc(method, { id: taskId });
  * @property {boolean} [empty]
  * @property {() => void} [arrange]
  * @property {typeof handlePost} [route]
+ * @property {string | null} [version]
+ * @property {string} [query]
  */
 
 /** @type {Case[]} */
@@ -198,6 +203,13 @@ const ERRORS = [
   { name: 'an envelope with no jsonrpc', body: { id: 1, method: 'SendMessage' }, error: ERROR_CODES.invalidRequest },
   { name: 'an unknown method', body: rpc('NoSuchMethod', {}), error: ERROR_CODES.methodNotFound },
   { name: 'SubscribeToTask', body: task(SUBSCRIBE_METHOD, TURN), error: ERROR_CODES.unsupportedOperation },
+  { name: 'a version this endpoint does not speak', body: ask(), version: '99.0', error: ERROR_CODES.versionNotSupported },
+  { name: 'stream, a version this endpoint does not speak', body: ask(STREAM_METHOD), version: '99.0', error: ERROR_CODES.versionNotSupported },
+  ...PUSH_CONFIG_METHODS.map((method) => ({ name: method, body: rpc(method, { taskId: TURN }), error: ERROR_CODES.pushNotificationNotSupported })),
+  { name: EXTENDED_CARD_METHOD, body: rpc(EXTENDED_CARD_METHOD, {}), error: ERROR_CODES.unsupportedOperation },
+  { name: 'only a file', body: rpc('SendMessage', { message: { parts: [{ raw: 'dGNr', mediaType: 'application/x-unsupported' }] } }), error: ERROR_CODES.contentTypeNotSupported },
+  { name: 'only a 0.3 file', body: rpc('message/send', { message: { parts: [{ kind: 'file', file: { uri: 'https://example.com/a' } }] } }), error: ERROR_CODES.contentTypeNotSupported },
+  { name: 'stream, only data', body: rpc(STREAM_METHOD, { message: { parts: [{ data: { site: 'example.com' } }] } }), error: ERROR_CODES.contentTypeNotSupported },
   { name: 'no params', body: rpc('SendMessage'), error: ERROR_CODES.invalidParams },
   { name: 'no text', body: rpc('SendMessage', { message: { parts: [] } }), error: ERROR_CODES.invalidParams },
   { name: 'an audit with no target', body: send('SendMessage', 'audit', 'audit-a-site'), error: ERROR_CODES.invalidParams },
@@ -245,12 +257,12 @@ const NOTIFICATIONS = [...A2A_METHODS, ...LEGACY_METHODS, ...LEGACY_GET_TASK_MET
 const CASES = [...SUCCESSES, ...ERRORS, ...NOTIFICATIONS];
 
 /** @param {Case} entry */
-async function replyTo({ body, arrange, route = handlePost }) {
+async function replyTo({ body, arrange, route = handlePost, version = '1.0', query = '' }) {
   arrange?.();
   const response = await route(
-    new Request('https://site.test/a2a', {
+    new Request(`https://site.test/a2a${query}`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'A2A-Version': '1.0', 'X-Real-IP': '203.0.113.9' },
+      headers: { 'Content-Type': 'application/json', ...(version === null ? {} : { 'A2A-Version': version }), 'X-Real-IP': '203.0.113.9' },
       body: typeof body === 'string' ? body : JSON.stringify(body),
     })
   );
@@ -315,6 +327,36 @@ test('an id that is not a string, a number or null is refused with a null id', a
       [null, ERROR_CODES.invalidRequest, ['id']],
       JSON.stringify(id)
     );
+  }
+});
+
+test('a request is answered with no version, a patch version or 0.3, and the version may come in the query', async () => {
+  for (const version of [null, '', '1.0', '1.0.1', '0.3']) {
+    const { payloads } = await replyTo({ name: 'version', body: ask(), version });
+    assert.ok(payloads[0].result?.message, `${version}: ${JSON.stringify(payloads[0].error)}`);
+  }
+  for (const [query, code] of /** @type {const} */ ([['?A2A-Version=1.0', undefined], ['?A2A-Version=99.0', ERROR_CODES.versionNotSupported]])) {
+    const { payloads } = await replyTo({ name: 'version', body: ask(), version: null, query });
+    assert.equal(payloads[0].error?.code, code, query);
+  }
+});
+
+test('text beside a file is still answered', async () => {
+  const { payloads } = await replyTo({
+    name: 'text and a file',
+    body: send('SendMessage', '', 'ask-about-site', { message: { parts: [{ raw: 'dGNr', mediaType: 'image/png' }, { text: 'What is llms.txt?' }] } }),
+  });
+  assert.ok(payloads[0].result?.message, JSON.stringify(payloads[0].error));
+});
+
+test('an error that A2A defines carries its name and domain, and no other error carries the domain', async () => {
+  for (const entry of ERRORS) {
+    resetWorld();
+    const { payloads } = await replyTo(entry);
+    const { code, data } = payloads.at(-1).error;
+    const reason = A2A_ERROR_REASONS[code];
+    if (reason) assert.deepEqual([data[0].reason, data[0].domain], [reason, 'a2a-protocol.org'], entry.name);
+    else assert.deepEqual(data.filter((detail) => detail.domain === 'a2a-protocol.org'), [], entry.name);
   }
 });
 
@@ -479,12 +521,15 @@ test('narrowing: every 0.3 object is closed, and no file part is held', () => {
   assert.notDeepEqual(errorsAgainst('LegacyPart', { kind: 'file', file: { uri: 'https://example.com/a' } }), []);
 });
 
-test('an error carries the codes, reasons and domain this endpoint sends, and details are required', () => {
-  const info = { '@type': 'type.googleapis.com/google.rpc.ErrorInfo', reason: 'TASK_NOT_FOUND', domain: 'www.mattpyle.com' };
+test('an error carries the codes, reasons and domains this endpoint sends, and details are required', () => {
+  const info = { '@type': 'type.googleapis.com/google.rpc.ErrorInfo', reason: 'TASK_NOT_FOUND', domain: 'a2a-protocol.org' };
+  const own = { ...info, reason: 'RATE_LIMITED', domain: 'www.mattpyle.com' };
   const error = { code: ERROR_CODES.taskNotFound, message: 'x', data: [info] };
   assert.deepEqual(errorsAgainst('RpcError', error), []);
-  assert.notDeepEqual(errorsAgainst('ErrorInfo', { ...info, domain: 'a2a-protocol.org' }), []);
-  assert.notDeepEqual(errorsAgainst('ErrorInfo', { ...info, reason: 'SOMETHING_NEW' }), []);
+  assert.deepEqual(errorsAgainst('RpcError', { ...error, code: ERROR_CODES.serverError, data: [own] }), []);
+  for (const swapped of [{ ...info, domain: own.domain }, { ...own, domain: info.domain }, { ...info, reason: 'SOMETHING_NEW' }]) {
+    assert.notDeepEqual(errorsAgainst('ErrorDetail', swapped), [], JSON.stringify(swapped));
+  }
   assert.notDeepEqual(errorsAgainst('RpcError', { ...error, code: -32099 }), []);
   assert.notDeepEqual(errorsAgainst('RpcError', { code: error.code, message: 'x' }), []);
 });
