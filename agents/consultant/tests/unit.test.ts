@@ -320,6 +320,15 @@ test('site facts: a list keeps named fields, cuts long text, caps the entries an
   assert.equal(changelog.entries[0]!.description.length, 400);
 });
 
+test('site facts: the agents topic lists the ways in, each with its address', () => {
+  const view = projectSiteFacts(cleanIndex(), 'agents');
+  assert.ok(view.topic === 'agents');
+  assert.deepEqual(view.entries.map((entry) => entry.url), ['https://www.mattpyle.com/a2a', 'https://www.mattpyle.com/llms.txt']);
+  const before = projectSiteFacts({ writing: [] }, 'agents');
+  assert.ok(before.topic === 'agents');
+  assert.deepEqual(before.entries, [], 'an index from before the site listed them');
+});
+
 test('site facts: an index that is not an index projects to nothing', () => {
   for (const junk of [null, 'text', 42, [], { writing: 'x', site: [] }]) {
     const list = projectSiteFacts(junk, 'writing');

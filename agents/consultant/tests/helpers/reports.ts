@@ -103,6 +103,11 @@ export function cleanIndex() {
       sections: [{ name: 'Writing', url: `${base}/writing/`, summary: 'Long-form posts.' }],
       pages: [{ name: 'Scorecard', url: `${base}/scorecard/`, summary: 'Conformance results.' }],
     },
+    agents: [
+      { name: 'A2A endpoint', url: `${base}/a2a`, summary: 'Send Steward a message.' },
+      { name: 'llms.txt', url: `${base}/llms.txt`, summary: 'An index of the site.' },
+      { name: 'No url, so dropped' },
+    ],
     writing: [
       {
         title: 'How to implement WebMCP on a website',

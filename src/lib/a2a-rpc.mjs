@@ -76,6 +76,20 @@ export function carriesFileOrData(message) {
  * @returns {string}
  */
 export function contextIdForTask(taskId) {
-  const hex = createHash('sha256').update(`a2a-context:${taskId}`).digest('hex');
+  return uuidOf(`a2a-context:${taskId}`);
+}
+
+/**
+ * @param {string} taskId
+ * @param {string} text
+ * @returns {string}
+ */
+export function statusMessageIdFor(taskId, text) {
+  return uuidOf(`a2a-status-message:${taskId}:${text}`);
+}
+
+/** @param {string} source */
+function uuidOf(source) {
+  const hex = createHash('sha256').update(source).digest('hex');
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20, 32)}`;
 }

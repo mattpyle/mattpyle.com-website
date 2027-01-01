@@ -169,6 +169,10 @@ export function projectSiteFacts(index: unknown, topic: SiteFactsInput['topic'])
     });
   }
 
+  if (topic === 'agents') {
+    return SiteFacts.parse({ status: 'complete', topic, entries: named(doc.agents) });
+  }
+
   const rows = Array.isArray(doc[topic]) ? (doc[topic] as unknown[]) : [];
   const entries = rows.flatMap((raw) => {
     if (!isObject(raw)) return [];

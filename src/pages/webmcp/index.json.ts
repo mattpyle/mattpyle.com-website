@@ -1,5 +1,7 @@
 import type { APIRoute } from 'astro';
 import { getCollection } from 'astro:content';
+import a2aDigest from '../../data/a2a-digest.json';
+import { agentEntryPoints } from '../../lib/agent-entry-points.mjs';
 import { compareChangelogEntries } from '../../lib/changelog-order';
 import { modifiedInstant } from '../../lib/entry-dates.mjs';
 import { fixTime, fixUrl, getFixesNewest } from '../../lib/fix-log';
@@ -37,6 +39,7 @@ export const GET: APIRoute = async ({ site }) => {
       sections: siteSections(base),
       pages: sitePages(base),
     },
+    agents: agentEntryPoints(a2aDigest.surfaces),
     writing: articles.map((article) => ({
       title: article.data.title,
       slug: article.id,

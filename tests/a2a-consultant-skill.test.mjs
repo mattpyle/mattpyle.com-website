@@ -689,7 +689,7 @@ test('GetTask and CancelTask refuse a foreign id before the engine is asked', as
   const audit = await rpc('CancelTask', { id: 'steward-audit-example.com-deep-1a2b3c4d' }, consultant);
   assert.equal(audit.payload.error.code, -32002);
   const foreign = await rpc(A2A_METHOD, message('hi', { taskId: 'steward-audit-example.com-deep-1a2b3c4d' }), consultant);
-  assert.equal(foreign.payload.error.code, -32001);
+  assert.equal(foreign.payload.error.code, -32004);
   assert.ok(fake.calls.every(([kind]) => kind === 'read'), 'only reads, and only of a well-formed id');
 });
 
@@ -935,13 +935,55 @@ test('a streamed reply goes where the session is waiting, and a second turn is i
   assert.equal(turn2.events[2].result.statusUpdate.taskId, T2);
 });
 
-test('an immediate return on a streaming send is the task and nothing else', async () => {
+test('returnImmediately has no effect on a streaming send', async () => {
   const fake = fakeEngine(open());
   const { events, outcome } = await stream({ ...message('hi'), configuration: { returnImmediately: true } }, { checkLimit: allow, engine: fake.engine });
-  assert.deepEqual(kinds(events), ['task']);
-  assert.equal(events[0].result.task.status.state, 'TASK_STATE_WORKING');
-  assert.equal(outcome, 'stream/ok/consultant-start/working/immediate');
-  assert.deepEqual(fake.calls, [['start', 'hi']], 'no read');
+  assert.deepEqual(kinds(events), ['task', 'artifactUpdate', 'statusUpdate']);
+  assert.equal(outcome, 'stream/ok/consultant-start/completed');
+});
+
+test('a finished turn reads the same every time, and carries no invented time', async () => {
+  let clock = 0;
+  const read = async (reading) => {
+    const { payload } = await respond(JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'GetTask', params: { id: T1 } }), {
+      digest: {},
+      newId: () => `id-${++n}`,
+      now: () => new Date((clock += 1000)).toISOString(),
+      consultant: { checkLimit: allow, engine: fakeEngine(reading).engine },
+    });
+    return payload.result;
+  };
+  for (const reading of [open(), { execution: 'CANCELLED', status: status(), session: UNSTARTED }, { execution: 'TIMED_OUT', status: status(), session: UNSTARTED }]) {
+    const first = await read(reading);
+    assert.deepEqual(await read(reading), first, first.status.state);
+    assert.equal(first.status.timestamp, undefined);
+  }
+  const working = open({ status: status({ turn_active: true }), session: session({ lastReply: null, replies: [] }) });
+  assert.ok((await read(working)).status.timestamp, 'an open turn says when it was read');
+});
+
+for (const field of ['taskPushNotificationConfig', 'pushNotificationConfig']) {
+  test(`a message with ${field} is refused before anything starts`, async () => {
+    const fake = fakeEngine(open());
+    const params = { ...message('hi'), configuration: { [field]: { url: 'https://example.com/hook' } } };
+    const plain = await rpc(A2A_METHOD, params, { checkLimit: allow, engine: fake.engine });
+    assert.equal(plain.payload.error.code, -32003);
+    assert.equal(plain.outcome, 'push-not-supported/in-message');
+    assert.ok(plain.payload.error.message.includes(`configuration.${field}`));
+    assert.deepEqual(fake.calls, []);
+    const none = await rpc(A2A_METHOD, { ...message('hi'), configuration: { [field]: null } }, { checkLimit: allow, engine: fake.engine });
+    assert.equal(none.payload.error, undefined);
+  });
+}
+
+test('SubscribeToTask says when a task does not exist, and is unsupported for one that does', async () => {
+  const consultant = { checkLimit: allow, engine: fakeEngine(open()).engine };
+  const known = await rpc('SubscribeToTask', { id: T1 }, consultant);
+  assert.equal(known.payload.error.code, -32004);
+  assert.match(known.payload.error.message, /GetTask/);
+  for (const id of [`${ID}-t9`, consultantTaskIdFor('00000000-0000-4000-8000-000000000000'), 'nothing']) {
+    assert.equal((await rpc('SubscribeToTask', { id }, consultant)).payload.error.code, -32001, id);
+  }
 });
 
 test('a refusal on a streaming send is one error event, the same error the waiting send returns', async () => {

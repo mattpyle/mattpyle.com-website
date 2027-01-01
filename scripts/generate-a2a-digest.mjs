@@ -139,10 +139,10 @@ export function buildDigest(base = SITE_ORIGIN, contentDir = CONTENT) {
     surfaces: [
       ...digestResources(base),
       {
-        name: 'Raw markdown per entry',
-        url: `${base}/writing/`,
+        name: 'Markdown of every page',
+        url: `${base}/`,
         description:
-          'Every article and changelog entry has a .md sibling, and the canonical URL serves markdown to an Accept: text/markdown request that genuinely prefers it.',
+          'Every page serves markdown to a request with Accept: text/markdown. An article or changelog entry also has an address that ends in .md.',
       },
       {
         name: 'WebMCP tools',
@@ -152,7 +152,7 @@ export function buildDigest(base = SITE_ORIGIN, contentDir = CONTENT) {
       {
         name: 'A2A endpoint',
         url: `${base}/a2a`,
-        description: `This endpoint. JSON-RPC 2.0: ${methodsClause()}.`,
+        description: `Send Steward, this site's agent, a message in plain text. JSON-RPC 2.0, no auth: ${methodsClause()}.`,
       },
       {
         name: 'MCP server',

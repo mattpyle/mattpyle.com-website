@@ -34,6 +34,8 @@ export const STREAM_METHOD = 'SendStreamingMessage';
 
 export const SUBSCRIBE_METHOD = 'SubscribeToTask';
 
+export const LIST_METHOD = 'ListTasks';
+
 export const EXTENDED_CARD_METHOD = 'GetExtendedAgentCard';
 
 export const PUSH_CONFIG_METHODS = Object.freeze([
@@ -411,7 +413,6 @@ function validateEnvelope(request, version) {
     return {
       refusal: {
         outcome: 'invalid-request/envelope',
-        notification: isNotification,
         payload: errorResponse(id, ERROR_CODES.invalidRequest, `Request payload validation error. A valid call to this endpoint looks like {"jsonrpc":"2.0","id":1,"method":"${A2A_METHOD}","params":{"message":{"role":"ROLE_USER","messageId":"1","parts":[{"text":"What is this site about?"}]}}}.`, [
           badRequest(violations),
         ]),
@@ -453,27 +454,28 @@ function validateEnvelope(request, version) {
       },
     };
   }
-  if (method === SUBSCRIBE_METHOD) {
+  if (method === LIST_METHOD) {
     return {
       refusal: {
-        outcome: `unsupported-operation/${SUBSCRIBE_METHOD}`,
+        outcome: `unsupported-operation/${LIST_METHOD}`,
         notification: isNotification,
-        payload: errorResponse(id, ERROR_CODES.unsupportedOperation, `${SUBSCRIBE_METHOD} is not supported. A stream here belongs to the ${STREAM_METHOD} call that opened it and cannot be reopened. Read the task with ${GET_TASK_METHOD} and its id; a turn that was still running when its stream closed is finished or waiting there.`, [
+        payload: errorResponse(id, ERROR_CODES.unsupportedOperation, `${LIST_METHOD} is not supported. This endpoint has no sign-in, so it cannot tell which tasks are yours. Read a task with ${GET_TASK_METHOD} and its id.`, [
           errorInfo('UNSUPPORTED_OPERATION', { requested: method, use: GET_TASK_METHOD }),
         ]),
       },
     };
   }
+  const subscribe = method === SUBSCRIBE_METHOD;
   const stream = method === STREAM_METHOD;
   const sendMessage = stream || method === A2A_METHOD || LEGACY_METHODS.includes(method);
   const getTask = method === GET_TASK_METHOD || LEGACY_GET_TASK_METHODS.includes(method);
   const cancelTask = method === CANCEL_TASK_METHOD || LEGACY_CANCEL_TASK_METHODS.includes(method);
-  if (!sendMessage && !getTask && !cancelTask) {
+  if (!sendMessage && !getTask && !cancelTask && !subscribe) {
     return {
       refusal: {
         outcome: `method-not-found/${method}`,
         notification: isNotification,
-        payload: errorResponse(id, ERROR_CODES.methodNotFound, `Method not found: "${method}". This endpoint implements ${countWord(A2A_METHODS.length)} methods: ${methodsQuoted()}. Push notifications, ${SUBSCRIBE_METHOD} and the extended Agent Card are not implemented; the Agent Card at ${AGENT_CARD_URL} declares its capabilities.`, [
+        payload: errorResponse(id, ERROR_CODES.methodNotFound, `Method not found: "${method}". This endpoint implements ${countWord(A2A_METHODS.length)} methods: ${methodsQuoted()}. Push notifications, ${LIST_METHOD}, ${SUBSCRIBE_METHOD} and the extended Agent Card are not implemented; the Agent Card at ${AGENT_CARD_URL} declares its capabilities.`, [
           errorInfo('METHOD_NOT_FOUND', {
             requested: method,
             supported: A2A_METHODS.join(','),
@@ -489,7 +491,7 @@ function validateEnvelope(request, version) {
     LEGACY_METHODS.includes(method) ||
     LEGACY_GET_TASK_METHODS.includes(method) ||
     LEGACY_CANCEL_TASK_METHODS.includes(method);
-  return { id, isNotification, method, legacy, dialect: legacy ? 'legacy/' : stream ? 'stream/' : '', getTask, cancelTask, stream };
+  return { id, isNotification, method, legacy, dialect: legacy ? 'legacy/' : stream ? 'stream/' : '', getTask, cancelTask, subscribe, stream };
 }
 
 function contextIdFor(params, newId) {
@@ -579,7 +581,68 @@ async function handleCancel(id, params, legacy, context) {
     };
   }
   if (!context.consultant) return notConfigured(id, CONSULTANT_SKILL_ID);
-  return handleConsultantCancel({ id, taskId, legacy, newId: context.newId, now: context.now, consultant: context.consultant });
+  return handleConsultantCancel({ id, taskId, legacy, now: context.now, consultant: context.consultant });
+}
+
+async function readTask(id, params, legacy, { now, audit, consultant }) {
+  const taskId = taskIdParam(params);
+  if (isConsultantTaskId(taskId)) {
+    if (!consultant) return notConfigured(id, CONSULTANT_SKILL_ID);
+    return handleConsultantGetTask({ id, taskId, legacy, now, consultant });
+  }
+  if (!audit && isAuditTaskId(taskId)) return notConfigured(id);
+  return handleGetTask({
+    id,
+    params: params && typeof params === 'object' && !Array.isArray(params) ? params : {},
+    legacy,
+    now,
+    audit: audit ?? {},
+  });
+}
+
+async function handleSubscribe(id, params, context) {
+  if (taskIdParam(params) !== null) {
+    const read = await readTask(id, params, false, context);
+    if (read.payload.error?.code === ERROR_CODES.taskNotFound) return read;
+  }
+  return {
+    outcome: `unsupported-operation/${SUBSCRIBE_METHOD}`,
+    payload: errorResponse(id, ERROR_CODES.unsupportedOperation, `${SUBSCRIBE_METHOD} is not supported. A stream here belongs to the ${STREAM_METHOD} call that opened it and cannot be reopened. Read the task with ${GET_TASK_METHOD} and its id; a turn that was still running when its stream closed is finished or waiting there.`, [
+      errorInfo('UNSUPPORTED_OPERATION', { requested: SUBSCRIBE_METHOD, use: GET_TASK_METHOD }),
+    ]),
+  };
+}
+
+const WEBHOOK_FIELDS = ['taskPushNotificationConfig', 'pushNotificationConfig'];
+
+function webhookFieldIn(params) {
+  return WEBHOOK_FIELDS.find((field) => Object.keys(params.configuration?.[field] ?? {}).length > 0);
+}
+
+function refuseWebhook(id, field) {
+  return {
+    outcome: 'push-not-supported/in-message',
+    payload: errorResponse(id, ERROR_CODES.pushNotificationNotSupported, `Push notifications are not supported, so your message was not sent to Steward. Send it again without configuration.${field}. Then poll the task with ${GET_TASK_METHOD}, or send with ${STREAM_METHOD} to receive events.`, [
+      errorInfo('PUSH_NOTIFICATION_NOT_SUPPORTED', { requested: `configuration.${field}`, use: GET_TASK_METHOD }),
+    ]),
+  };
+}
+
+function refuseTaskId(id, taskId, skill) {
+  if (isAuditTaskId(taskId)) {
+    return {
+      outcome: 'unsupported-operation/message-to-audit',
+      payload: errorResponse(id, ERROR_CODES.unsupportedOperation, `Task "${taskId}" is an audit, and an audit takes no messages. Read it with ${GET_TASK_METHOD}. To ask for something else, send the message again with no task id.`, [
+        errorInfo('UNSUPPORTED_OPERATION', { taskId, use: GET_TASK_METHOD }),
+      ]),
+    };
+  }
+  return {
+    outcome: 'task-not-found/skill-without-tasks',
+    payload: errorResponse(id, ERROR_CODES.taskNotFound, `No task with id "${taskId}". The ${skill} skill continues no task, so send the message again with no task id.`, [
+      errorInfo('TASK_NOT_FOUND', { taskId }),
+    ]),
+  };
 }
 
 async function readRefusal(id, taskId, { checkRead, audit, consultant }) {
@@ -620,7 +683,7 @@ async function handleRequest(request, context) {
   const envelope = validateEnvelope(request, context.version);
   if (envelope.refusal) return envelope.refusal;
 
-  const { id, isNotification, legacy, dialect, getTask, cancelTask, stream } = envelope;
+  const { id, isNotification, legacy, dialect, getTask, cancelTask, subscribe, stream } = envelope;
   const { newId, now = () => new Date().toISOString(), audit, consultant } = context;
   const params = request.params;
   const settled = (handled) => ({
@@ -629,33 +692,13 @@ async function handleRequest(request, context) {
     notification: isNotification,
   });
 
-  if (cancelTask) return settled(await handleCancel(id, params, legacy, { newId, now, consultant }));
+  if (cancelTask) return settled(await handleCancel(id, params, legacy, { now, consultant }));
 
-  if (getTask) {
+  if (getTask || subscribe) {
     const refusal = await readRefusal(id, taskIdParam(params), context);
     if (refusal) return settled(refusal);
-  }
-
-  if (getTask && isConsultantTaskId(taskIdParam(params))) {
-    if (!consultant) return settled(notConfigured(id, CONSULTANT_SKILL_ID));
-    return settled(
-      await handleConsultantGetTask({ id, taskId: taskIdParam(params), legacy, newId, now, consultant })
-    );
-  }
-
-  if (getTask) {
-    if (!audit && isAuditTaskId(taskIdParam(params))) return settled(notConfigured(id));
-    return settled(
-      await handleGetTask({
-        id,
-        params: params && typeof params === 'object' && !Array.isArray(params) ? params : {},
-        legacy,
-        contextId: null,
-        newId,
-        now,
-        audit: audit ?? {},
-      })
-    );
+    const tasks = { now, audit, consultant };
+    return settled(await (subscribe ? handleSubscribe(id, params, tasks) : readTask(id, params, legacy, tasks)));
   }
 
   if (!params || typeof params !== 'object' || Array.isArray(params)) {
@@ -677,6 +720,9 @@ async function handleRequest(request, context) {
       ]),
     });
   }
+
+  const webhook = webhookFieldIn(params);
+  if (webhook) return settled(refuseWebhook(id, webhook));
 
   const text = readText(params.message);
   if (carriesFileOrData(params.message)) {
@@ -716,21 +762,24 @@ async function handleRequest(request, context) {
   }
 
   const route = routeMessage(params, text, { model: Boolean(consultant) });
+  const inbound = params.message.taskId;
+  const taskId = typeof inbound === 'string' && inbound !== '' ? inbound : null;
+  if (taskId !== null && (route.skill !== CONSULTANT_SKILL_ID || isAuditTaskId(taskId))) {
+    return settled(refuseTaskId(id, taskId, route.skill));
+  }
 
   if (stream) {
     if (isNotification) return { outcome: `${dialect}notification`, notification: true, payload: null };
     if (route.skill === CONSULTANT_SKILL_ID) {
       if (!consultant) return settled(notConfigured(id, CONSULTANT_SKILL_ID));
-      const inbound = params.message?.taskId;
       return {
         dialect,
         events: streamConsultantMessage({
           id,
           params,
           text,
-          taskId: typeof inbound === 'string' && inbound !== '' ? inbound : null,
+          taskId,
           contextId: namedContextId(params),
-          newId,
           now,
           consultant,
         }),
@@ -749,16 +798,14 @@ async function handleRequest(request, context) {
 
   if (route.skill === CONSULTANT_SKILL_ID) {
     if (!consultant) return settled(notConfigured(id, CONSULTANT_SKILL_ID));
-    const inbound = params.message?.taskId;
     return settled(
       await handleConsultantMessage({
         id,
         params,
         text,
-        taskId: typeof inbound === 'string' && inbound !== '' ? inbound : null,
+        taskId,
         contextId: namedContextId(params),
         legacy,
-        newId,
         now,
         consultant,
       })

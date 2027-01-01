@@ -80,7 +80,7 @@ export const UrlInput = z.object({
 });
 export type UrlInput = z.infer<typeof UrlInput>;
 
-export const SITE_TOPICS = ['overview', 'writing', 'projects', 'changelog'] as const;
+export const SITE_TOPICS = ['overview', 'writing', 'projects', 'changelog', 'agents'] as const;
 export const SITE_FACTS_MAX_ENTRIES = 12;
 export const SITE_FACTS_MAX_TEXT = 400;
 
@@ -119,16 +119,22 @@ export const SiteList = z.object({
     .max(SITE_FACTS_MAX_ENTRIES),
 });
 
-export const SiteFacts = z.union([SiteOverview, SiteList]);
+export const SiteAgents = z.object({
+  status: z.literal('complete'),
+  topic: z.literal('agents'),
+  entries: z.array(Named).max(SITE_FACTS_MAX_ENTRIES),
+});
+
+export const SiteFacts = z.union([SiteOverview, SiteList, SiteAgents]);
 export type SiteFacts = z.infer<typeof SiteFacts>;
-export const SiteFactsResult = z.union([SiteOverview, SiteList, Refusal]);
+export const SiteFactsResult = z.union([SiteOverview, SiteList, SiteAgents, Refusal]);
 export type SiteFactsResult = z.infer<typeof SiteFactsResult>;
 
 export const SiteFactsInput = z.object({
   topic: z
     .enum(SITE_TOPICS)
     .describe(
-      'overview: who the site belongs to, its sections and pages. writing, projects or changelog: the newest entries of that kind.',
+      'overview: who the site belongs to, its sections and pages. writing, projects or changelog: the newest entries of that kind. agents: every way an AI agent can read or use the site, each with its address.',
     ),
 });
 export type SiteFactsInput = z.infer<typeof SiteFactsInput>;

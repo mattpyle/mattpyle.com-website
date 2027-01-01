@@ -138,8 +138,8 @@ export const AuditConsultant = defineAgent({
     const siteFacts = tool({
       name: 'site_facts',
       description:
-        "Read mattpyle.com's own published facts: who it belongs to and its sections, or its newest " +
-        'writing, projects or changelog entries. Use it for a question about mattpyle.com itself.',
+        "Read mattpyle.com's own published facts: who it belongs to and its sections, its newest " +
+        'writing, projects or changelog entries, or the ways an AI agent can use it. Use it for a question about mattpyle.com itself.',
       inputSchema: SiteFactsInput,
       outputSchema: SiteFactsResult,
       inherentlySafe: true,

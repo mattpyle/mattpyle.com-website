@@ -204,12 +204,12 @@ test('malformed JSON returns -32700 and says what failed', async () => {
 
 test('an unknown method returns -32601 naming the methods that work', async () => {
   const result = await respond(
-    JSON.stringify({ jsonrpc: '2.0', id: 9, method: 'ListTasks', params: {} }),
+    JSON.stringify({ jsonrpc: '2.0', id: 9, method: 'NoSuchMethod', params: {} }),
     { digest, newId: ids() }
   );
 
   assert.equal(result.payload.error.code, ERROR_CODES.methodNotFound);
-  assert.match(result.payload.error.message, /ListTasks/, 'names what was asked for');
+  assert.match(result.payload.error.message, /"NoSuchMethod"/, 'names what was asked for');
   assert.match(result.payload.error.message, /"SendMessage"/, 'names what would have worked');
   assert.match(result.payload.error.message, /"GetTask"/, 'and names the other one');
   assert.match(result.payload.error.message, /four methods/);
@@ -230,15 +230,36 @@ test('an unknown method returns -32601 naming the methods that work', async () =
   assert.equal(legacy.payload.error.code, ERROR_CODES.methodNotFound);
 });
 
-test('SubscribeToTask is refused by name, as unsupported, with the call that reads a task', async () => {
-  const result = await respond(
-    JSON.stringify({ jsonrpc: '2.0', id: 9, method: 'SubscribeToTask', params: { id: 'x' } }),
-    { digest, newId: ids() }
-  );
-  assert.equal(result.outcome, 'unsupported-operation/SubscribeToTask');
-  assert.equal(result.payload.error.code, ERROR_CODES.unsupportedOperation);
-  assert.match(result.payload.error.message, /GetTask/);
-  assert.deepEqual(result.payload.error.data[0].metadata, { requested: 'SubscribeToTask', use: 'GetTask' });
+test('SubscribeToTask and ListTasks are refused by name, as unsupported, with the call that reads a task', async () => {
+  for (const method of ['SubscribeToTask', 'ListTasks']) {
+    const result = await respond(JSON.stringify({ jsonrpc: '2.0', id: 9, method, params: {} }), { digest, newId: ids() });
+    assert.equal(result.outcome, `unsupported-operation/${method}`);
+    assert.equal(result.payload.error.code, ERROR_CODES.unsupportedOperation);
+    assert.match(result.payload.error.message, /GetTask/);
+    assert.deepEqual(result.payload.error.data[0].metadata, { requested: method, use: 'GetTask' });
+  }
+});
+
+test('a bad envelope with no id is an error with a null id, because it is not a notification', async () => {
+  const result = await respond(JSON.stringify({ method: A2A_METHOD }), { digest, newId: ids() });
+  assert.equal(result.status, 200);
+  assert.equal(result.payload.id, null);
+  assert.equal(result.payload.error.code, ERROR_CODES.invalidRequest);
+});
+
+test('the two skills that continue no task refuse a task id', async () => {
+  for (const skill of ['ask-about-site', 'audit-a-site']) {
+    const send = (taskId) =>
+      respond(
+        JSON.stringify({ jsonrpc: '2.0', id: 1, method: A2A_METHOD, params: { message: { taskId, parts: [{ text: 'audit example.com' }], metadata: { skill } } } }),
+        { digest, newId: ids(), audit: {} }
+      );
+    const unknown = await send('made-up');
+    assert.equal(unknown.payload.error.code, ERROR_CODES.taskNotFound);
+    assert.match(unknown.payload.error.message, new RegExp(skill));
+    const audit = await send('steward-audit-example.com-deep-1a2b3c4d');
+    assert.equal(audit.payload.error.code, ERROR_CODES.unsupportedOperation);
+  }
 });
 
 test('a bad envelope returns -32600 with a request that would have worked', async () => {
