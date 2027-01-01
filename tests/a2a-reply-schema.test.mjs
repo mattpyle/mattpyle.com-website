@@ -241,7 +241,7 @@ const ERRORS = [
   { name: 'a session that cannot start', body: consult(), error: ERROR_CODES.internal, arrange: () => { world.startSession = fail(new Error('unreachable')); } },
   { name: 'a skill this deployment does not have', body: task(GET_TASK_METHOD, TURN), error: ERROR_CODES.internal, route: handlePostWithoutTemporal },
 
-  { name: 'stream, a message over the length limit', body: send(STREAM_METHOD, 'a'.repeat(4001), 'consult-on-a-site'), events: ['JSONRPCError'], error: ERROR_CODES.invalidParams },
+  { name: 'stream, a message over the length limit', body: send(STREAM_METHOD, 'a'.repeat(4001), 'consult-on-a-site'), error: ERROR_CODES.invalidParams },
   { name: 'stream, an internal error', body: consult(STREAM_METHOD), events: ['JSONRPCError'], error: ERROR_CODES.internal, arrange: () => { world.startSession = async () => null; } },
 ];
 

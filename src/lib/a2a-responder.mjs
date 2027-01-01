@@ -47,6 +47,8 @@ export const A2A_VERSIONS = Object.freeze(['1.0', '0.3']);
 
 export const LEGACY_METHODS = Object.freeze(['message/send']);
 
+export const MAX_MESSAGE_CHARS = 4000;
+
 export { A2A_METHODS };
 
 export { CANCEL_TASK_METHOD, ERROR_CODES, GET_TASK_METHOD, LEGACY_CANCEL_TASK_METHODS, LEGACY_GET_TASK_METHODS };
@@ -688,6 +690,15 @@ async function handleRequest(request, context) {
         badRequest([{ field, description }]),
       ]),
     };
+  }
+
+  if (text.length > MAX_MESSAGE_CHARS) {
+    return settled({
+      outcome: 'invalid-params/too-long',
+      payload: errorResponse(id, ERROR_CODES.invalidParams, `Invalid parameters. A message to Steward is ${MAX_MESSAGE_CHARS} characters at most.`, [
+        badRequest([{ field: 'message.parts', description: `At most ${MAX_MESSAGE_CHARS} characters of text.` }]),
+      ]),
+    });
   }
 
   const route = routeMessage(params, text, { model: Boolean(consultant) });

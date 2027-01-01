@@ -33,10 +33,22 @@ const FILE_EXTENSIONS = new Set([
 const HOST_PATTERN =
   /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+(?::\d{2,5})?(?:\/\S*)?$/i;
 
+const OPENING_PUNCTUATION = '(\'"`<[{';
+
+const CLOSING_PUNCTUATION = ')\'"`>]}.,;:!?';
+
+function withoutPunctuationAround(token) {
+  let start = 0;
+  let end = token.length;
+  while (start < end && OPENING_PUNCTUATION.includes(token[start])) start += 1;
+  while (end > start && CLOSING_PUNCTUATION.includes(token[end - 1])) end -= 1;
+  return token.slice(start, end);
+}
+
 function tokenize(text) {
   return String(text ?? '')
     .split(/[\s,;]+/)
-    .map((token) => token.replace(/^[('"`<[{]+/, '').replace(/[)'"`>\]}.,;:!?]+$/, ''))
+    .map(withoutPunctuationAround)
     .filter(Boolean);
 }
 

@@ -20,8 +20,6 @@ export const LEGACY_CANCEL_TASK_METHODS = Object.freeze(['tasks/cancel']);
 
 export { isConsultantTaskId };
 
-export const MAX_MESSAGE_CHARS = 4000;
-
 export const WAIT_BUDGET_MS = 40_000;
 
 export const WAIT_INTERVAL_MS = 750;
@@ -287,18 +285,6 @@ async function readOrRefuse(id, named, sessionId, engine) {
   }
 }
 
-function tooLong(id) {
-  return {
-    outcome: 'invalid-params/consultant-too-long',
-    payload: errorResponse(
-      id,
-      ERROR_CODES.invalidParams,
-      `Invalid parameters. A message to Steward is ${MAX_MESSAGE_CHARS} characters at most.`,
-      [badRequest([{ field: 'message.parts', description: `At most ${MAX_MESSAGE_CHARS} characters of text.` }])]
-    ),
-  };
-}
-
 async function waitForTurn(engine, sessionId, turn, { deadline, clock }) {
   let view = { state: 'working', turn, text: WORKING_TEXT };
   for (;;) {
@@ -324,7 +310,6 @@ const REAL_CLOCK = Object.freeze({
  * @returns {Promise<{ refusal: { outcome: string, payload: object, detail?: string } } | { sessionId: string, turn: number, turnTask: string, accepted: boolean, outcome: string }>}
  */
 async function deliverMessage({ id, params, text, taskId, contextId, consultant }) {
-  if (text.length > MAX_MESSAGE_CHARS) return { refusal: tooLong(id) };
   const engine = consultant.engine;
 
   const namedTask = taskId === null ? null : parseConsultantTaskId(taskId);

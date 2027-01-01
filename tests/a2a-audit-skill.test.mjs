@@ -138,6 +138,18 @@ test('a dotted filename is never mistaken for a site to audit', async () => {
   }
 });
 
+test('a site is found inside quotes, brackets and sentence punctuation', () => {
+  for (const text of ['audit "example.com".', 'audit (example.com)?!', 'audit <example.com>,', "audit ['example.com']..."]) {
+    assert.equal(targetIn(text), 'example.com', text);
+  }
+});
+
+test('a very long run of punctuation is read in well under a second', () => {
+  const started = performance.now();
+  assert.equal(targetIn(`${'.'.repeat(200_000)}a`), null);
+  assert.ok(performance.now() - started < 1000);
+});
+
 test('the tier is fast unless the caller asks for the browser', async () => {
   assert.equal(routeMessage({}, 'audit example.com').tier, 'fast');
   assert.equal(routeMessage({}, 'run a deep audit of example.com').tier, 'deep');
