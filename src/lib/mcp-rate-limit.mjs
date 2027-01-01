@@ -23,6 +23,9 @@ export const DEFAULT_OWN_SESSION_GLOBAL_PER_DAY = 30;
 export const DEFAULT_READ_PER_CALLER = 60;
 export const DEFAULT_READ_WINDOW_SECONDS = 60;
 
+export const DEFAULT_CANCEL_PER_CALLER = 10;
+export const DEFAULT_CANCEL_WINDOW_SECONDS = 60;
+
 const STORE_TIMEOUT_MS = 1500;
 
 const READ_STORE_TIMEOUT_MS = 500;
@@ -107,6 +110,18 @@ const TIERS = Object.freeze({
     callerPrefix: 'read:caller',
     globalPrefix: null,
     callerReason: 'this caller is reading too fast',
+    onFailure: 'allow',
+    storeTimeoutMs: READ_STORE_TIMEOUT_MS,
+  },
+  cancel: {
+    limits: {
+      perCaller: ['A2A_CANCEL_RATE_PER_CALLER', DEFAULT_CANCEL_PER_CALLER],
+      windowSeconds: ['A2A_CANCEL_RATE_WINDOW_SECONDS', DEFAULT_CANCEL_WINDOW_SECONDS],
+    },
+    window: 'fixed',
+    callerPrefix: 'cancel:caller',
+    globalPrefix: null,
+    callerReason: 'this caller is canceling too fast',
     onFailure: 'allow',
     storeTimeoutMs: READ_STORE_TIMEOUT_MS,
   },
@@ -325,7 +340,7 @@ async function increment(store, fetchImpl, key, ttlSeconds, timeoutMs) {
 }
 
 /**
- * @param {{ ip: string | null, tier?: 'fast' | 'deep' | 'session' | 'own-session' | 'read', env?: Record<string, string | undefined>, now?: Date, fetchImpl?: typeof fetch, }} input
+ * @param {{ ip: string | null, tier?: 'fast' | 'deep' | 'session' | 'own-session' | 'read' | 'cancel', env?: Record<string, string | undefined>, now?: Date, fetchImpl?: typeof fetch, }} input
  * @returns {Promise<{ allowed: true, tier: string, caller?: { used: number, limit: number }, global?: { used: number, limit: number }, callerHash?: string, day?: string, charged?: { key: string, ttlSeconds: number }[], reuse?: { key: string, ttlSeconds: number }, counted?: false, scope?: string, reason?: string } | { allowed: false, tier: string, scope: string, reason: string, retryAfterSeconds: number, used?: number, limit?: number, caller?: { used: number, limit: number }, callerHash?: string, day?: string }>}
  */
 export async function checkRateLimit({

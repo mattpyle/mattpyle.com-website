@@ -586,6 +586,7 @@ async function continueSession({ id, params, message, sessionId, named, taskName
   const expected = whole.awaiting === 'message' ? (latest ?? whole.turn ?? 0) + 1 : current;
 
   let sent;
+  let overLimit = false;
   try {
     if (whole.awaiting === 'answer') {
       sent = await engine.answer(sessionId, whole.toolId, message.text, { updateId });
@@ -605,7 +606,12 @@ async function continueSession({ id, params, message, sessionId, named, taskName
           },
         };
       }
-      sent = await engine.decide(sessionId, whole.toolId, approved, { updateId });
+      const limit = approved ? await consultant.checkDeepLimit() : null;
+      overLimit = limit?.allowed === false;
+      sent = await engine.decide(sessionId, whole.toolId, approved && !overLimit, {
+        updateId,
+        reason: overLimit ? `the deep audit did not run, because ${limit.reason}` : undefined,
+      });
     } else {
       sent = await engine.send(sessionId, message.text, { updateId });
     }
@@ -620,7 +626,7 @@ async function continueSession({ id, params, message, sessionId, named, taskName
   if (hasTurnEvidence(reading)) {
     consultant.onTurn?.(consultantTurnTaskId(sessionId, turn), whole.awaiting === 'message' ? 'server_issued' : 'server_resolved');
   }
-  return deliveredTo(turn, `ok/consultant-reply/${whole.awaiting}`);
+  return deliveredTo(turn, `ok/consultant-reply/${whole.awaiting}${overLimit ? '-over-limit' : ''}`);
 }
 
 function runningView(delivered, state, { poll }) {
@@ -629,7 +635,7 @@ function runningView(delivered, state, { poll }) {
 }
 
 /**
- * @param {{ id: any, params: object, text: string, taskId: string | null, contextId: string | null, legacy: boolean, now: () => string, consultant: { checkLimit: () => Promise<object>, engine: object, retries?: { sessionUuidFor: (verdict: object, message: object) => string | null, mayLookUp: (verdict: object) => boolean, refund: (verdict: object) => Promise<unknown> }, startedAt?: number, clock?: { now: () => number, sleep: (ms: number) => Promise<void> } } }} input
+ * @param {{ id: any, params: object, text: string, taskId: string | null, contextId: string | null, legacy: boolean, now: () => string, consultant: { checkLimit: () => Promise<object>, checkDeepLimit: () => Promise<{ allowed: boolean, reason?: string }>, engine: object, retries?: { sessionUuidFor: (verdict: object, message: object) => string | null, mayLookUp: (verdict: object) => boolean, refund: (verdict: object) => Promise<unknown> }, startedAt?: number, clock?: { now: () => number, sleep: (ms: number) => Promise<void> } } }} input
  */
 export async function handleConsultantMessage({ id, params, text, taskId, contextId, legacy, now, consultant }) {
   const clock = consultant.clock ?? REAL_CLOCK;

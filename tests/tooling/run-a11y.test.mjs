@@ -52,7 +52,8 @@ function machine(t) {
     write('tests/a11y/keyboard.spec.ts', 'spec\n');
     const calls = () => {
       const log = join(root, 'playwright-calls.log');
-      return existsSync(log) ? readFileSync(log, 'utf8').trim().split('\n').map((line) => JSON.parse(line)) : [];
+      const finishedLines = existsSync(log) ? readFileSync(log, 'utf8').split('\n').slice(0, -1) : [];
+      return finishedLines.map((line) => JSON.parse(line));
     };
     const options = (extra) => ({ cwd: root, env: { ...env, ...extra }, encoding: 'utf8' });
     const run = (args, extra = {}) => ({ ...spawnSync(process.execPath, ['scripts/run-a11y.mjs', ...args], options(extra)), args });
@@ -116,6 +117,15 @@ test('--all runs the whole suite and is not passed on', (t) => {
   assertExit(run(['--all']), 'passes');
   assertExit(run(['--all', '--grep-invert', '@golden']), 'passes');
   assert.deepEqual(calls(), [['test'], ['test', '--grep-invert', '@golden']]);
+});
+
+test('a call is counted once its line is written, not while the log is empty or half written', (t) => {
+  const { root, calls } = machine(t).checkout('one');
+  const log = join(root, 'playwright-calls.log');
+  for (const [content, expected] of [['', []], ['["te', []], ['["test"]\n["te', [['test']]]]) {
+    writeFileSync(log, content);
+    assert.deepEqual(calls(), expected);
+  }
 });
 
 test('a second full run stops and names the checkout that holds the first, and a scoped run is never refused', async (t) => {

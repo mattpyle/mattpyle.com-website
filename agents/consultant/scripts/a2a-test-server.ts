@@ -82,7 +82,7 @@ const server = http.createServer(async (req, res) => {
     digest,
     newId: () => `test-${++counter}`,
     now: () => new Date().toISOString(),
-    consultant: { checkLimit: async () => ({ allowed: true }), engine, startedAt, signal },
+    consultant: { checkLimit: async () => ({ allowed: true }), checkDeepLimit: async () => ({ allowed: true }), engine, startedAt, signal },
   });
   const line = (outcome: string, extra = '') => {
     const siteCalls = h.site.calls.slice(siteCallsBefore);

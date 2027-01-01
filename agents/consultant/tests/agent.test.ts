@@ -172,7 +172,7 @@ test('a deep audit waits for the caller, and runs once approved', async () => {
   const s = await open('deep');
   const turn = await s.ask('Run a deep audit of example.com', caller('example.com', true));
   assert.deepEqual(turn.approvals, ['deep_audit']);
-  assert.deepEqual(h.site.calls, ['start https://example.com', 'read status', 'read report']);
+  assert.deepEqual(h.site.calls, ['start https://example.com', 'finish']);
   assert.ok(h.script.seen[1]!.includes('"tier":"deep"') || h.script.seen[1]!.includes('\\"tier\\":\\"deep\\"'));
 });
 
@@ -199,7 +199,7 @@ for (const [name, approval_policy] of Object.entries(STARTER_POLICIES)) {
     });
     assert.deepEqual(turn.approvals, ['deep_audit']);
     assert.deepEqual(callsAtApproval, [[]], 'the site saw no call before the approval');
-    assert.deepEqual(h.site.calls, ['start https://example.com', 'read status', 'read report'], 'the audit ran once after it');
+    assert.deepEqual(h.site.calls, ['start https://example.com', 'finish'], 'the audit ran once after it');
   });
 }
 
@@ -211,7 +211,7 @@ test('a declined deep audit starts nothing', async () => {
   assert.deepEqual(h.site.calls, []);
 });
 
-test('a deep-audit start that fails after starting is retried without a second start', async () => {
+test('a deep-audit start that is retried names the same audit', async () => {
   const real = h.activities.consultantStartDeepAudit;
   let attempts = 0;
   h.activities.consultantStartDeepAudit = async (input) => {
@@ -223,20 +223,35 @@ test('a deep-audit start that fails after starting is retried without a second s
   h.script.set([{ tool: 'deep_audit', input: { url: 'example.com' } }, { text: 'Read it.' }]);
   const s = await open('deepretry');
   await s.ask('Run a deep audit of example.com', caller('example.com', true));
-  assert.equal(attempts, 2, 'the start activity ran twice');
-  assert.equal(h.site.calls.filter((c) => c.startsWith('start')).length, 1, 'one deep audit started');
-  assert.ok(h.site.calls.includes('read report'));
+  assert.equal(h.site.deepKeys.length, 2, 'the start ran twice');
+  assert.match(h.site.deepKeys[0]!, /^[0-9a-f]{64}$/);
+  assert.equal(h.site.deepKeys[1], h.site.deepKeys[0]);
+  assert.ok(h.site.calls.includes('finish'));
 });
 
-test('a deep-audit start whose answer was lost is retried with the same idempotency key', async () => {
-  h.site.startFailures = 1;
-  h.script.set([{ tool: 'deep_audit', input: { url: 'example.com' } }, { text: 'Read it.' }]);
-  const s = await open('deepkey');
-  await s.ask('Run a deep audit of example.com', caller('example.com', true));
-  assert.equal(h.site.startKeys.length, 2, 'the start reached the site twice');
-  assert.match(h.site.startKeys[0]!, /^[0-9a-f]{64}$/);
-  assert.equal(h.site.startKeys[1], h.site.startKeys[0], 'both attempts sent one key');
-  assert.ok(h.site.calls.includes('read report'));
+test('a deep audit that fails is told to the model, and the session goes on', async () => {
+  h.site.deep = { outcome: 'failed', cause: new Error('a-private-detail') };
+  h.script.set([{ tool: 'deep_audit', input: { url: 'example.com' } }, { text: 'It did not finish.' }]);
+  const s = await open('deepfails');
+  const turn = await s.ask('Run a deep audit of example.com', caller('example.com', true));
+  assert.equal(turn.reply, 'It did not finish.');
+  assert.ok(h.script.seen[1]!.includes('deep_audit_failed'));
+  assert.ok(!h.script.seen[1]!.includes('a-private-detail'));
+  assert.equal((await s.session()).ended, null);
+});
+
+test('a worker asked to stop during a model call finishes that call', async () => {
+  const queue = 'consultant-shutdown';
+  const stop = await h.poll(queue);
+  h.script.set([{ text: 'Written during the deploy.', delayMs: 3_000 }]);
+  const s = await ConsultantSession.start(h.env.client, queue, workflowId('shutdown'), 'hi');
+  await eventually(async () => h.script.calls === 1);
+  await stop();
+  const stopNext = await h.poll(queue);
+  await eventually(async () => (await s.session()).lastReply?.text === 'Written during the deploy.');
+  assert.equal(h.script.calls, 1, 'the model was asked once');
+  await s.handle.terminate();
+  await stopNext();
 });
 
 test('a second deep audit in one session is refused by the cap', async () => {

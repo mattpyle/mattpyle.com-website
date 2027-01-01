@@ -66,8 +66,8 @@ const deepStart = proxyActivities<ConsultantActivities>({
 });
 const deepAwait = proxyActivities<ConsultantActivities>({
   startToCloseTimeout: '20 minutes',
+  scheduleToCloseTimeout: '35 minutes',
   heartbeatTimeout: '30 seconds',
-  retry: { maximumAttempts: 5 },
 });
 const control = proxyActivities<ConsultantActivities>({ startToCloseTimeout: '30 seconds' });
 

@@ -8,6 +8,7 @@ import { StrandsPlugin } from '@temporalio/agent-kit-worker/ai-sdks/strands-agen
 import { kitObserverFactory } from '@temporalio/agent-kit-worker/ai-sdks/strands-agents';
 import { createActivities, type ConsultantActivities } from '../../src/activities.js';
 import { DEFAULT_CAPS, type Caps } from '../../src/caps.js';
+import { SHUTDOWN } from '../../src/config.js';
 import { modelChoice } from '../../src/model.js';
 import { MODEL } from '../../src/names.js';
 import { bundlerOptions } from '../../src/sdk-compat.js';
@@ -48,9 +49,12 @@ export async function startHarness(): Promise<Harness> {
     createActivities({
       site: harness.site,
       directAudit: (origin) => harness.site.directAudit(origin),
+      deepAudits: {
+        start: (origin, key) => harness.site.startDeep(origin, key),
+        finish: (id) => harness.site.finishDeep(id),
+      },
       caps: harness.caps,
       client: env.client,
-      pollMs: 50,
     });
   harness.activities = build();
   const indirect = Object.fromEntries(
@@ -71,6 +75,7 @@ export async function startHarness(): Promise<Harness> {
       connection: env.nativeConnection,
       namespace: env.namespace ?? 'default',
       taskQueue,
+      ...SHUTDOWN,
       workflowsPath,
       bundlerOptions,
       activities: indirect,

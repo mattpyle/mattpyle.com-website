@@ -1,4 +1,5 @@
-import { Model, type BaseModelConfig, type Message, type ModelStreamEvent } from '@strands-agents/sdk';
+import { setTimeout as sleep } from 'node:timers/promises';
+import { Model, type BaseModelConfig, type Message, type ModelStreamEvent, type StreamOptions } from '@strands-agents/sdk';
 
 export type Step =
   | { text: string; usage?: Usage; stopReason?: string; delayMs?: number }
@@ -37,12 +38,12 @@ export class ScriptedModel extends Model<BaseModelConfig> {
     return this.#config;
   }
 
-  async *stream(messages: Message[]): AsyncIterable<ModelStreamEvent> {
+  async *stream(messages: Message[], options?: StreamOptions): AsyncIterable<ModelStreamEvent> {
     this.script.calls += 1;
     this.script.seen.push(JSON.stringify(messages));
     const step = this.script.steps.shift() ?? { text: 'Script exhausted.' };
     const usage = step.usage ?? { inputTokens: 100, outputTokens: 20 };
-    if (step.delayMs) await new Promise((resolve) => setTimeout(resolve, step.delayMs));
+    if (step.delayMs) await sleep(step.delayMs, undefined, options?.cancelSignal ? { signal: options.cancelSignal } : {});
     if ('throws' in step) throw step.throws;
     yield { type: 'modelMessageStartEvent', role: 'assistant' } as ModelStreamEvent;
     if ('tool' in step || 'tools' in step) {
