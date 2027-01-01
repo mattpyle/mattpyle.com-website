@@ -283,7 +283,7 @@ export const GET: APIRoute = ({ request }) => {
             'A message that names no skill goes to Steward\'s model. The reply is a Task, completed with ' +
             'the answer as its artifact. Send the next message with the returned contextId. At ' +
             `TASK_STATE_INPUT_REQUIRED, reply with ${A2A_METHOD} and message.taskId set to that task's id; ` +
-            `${CANCEL_TASK_METHOD} on any task closes the session. If the turn is still running the ` +
+            `${CANCEL_TASK_METHOD} on a task that is still open cancels it and closes the session. If the turn is still running the ` +
             `Task reads TASK_STATE_WORKING: poll ${GET_TASK_METHOD}.`,
         },
         streaming:

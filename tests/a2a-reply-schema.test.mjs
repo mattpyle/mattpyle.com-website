@@ -122,9 +122,12 @@ const send = (method, text, skill, { message = {}, configuration } = {}) =>
   });
 const ask = (method = 'SendMessage') => send(method, 'What is llms.txt?', 'ask-about-site');
 const fast = (method = 'SendMessage') => send(method, 'audit example.com', 'audit-a-site');
-const deep = (method = 'SendMessage') => send(method, 'deep audit example.com', 'audit-a-site');
+const deep = (method = 'SendMessage', options = {}) => send(method, 'deep audit example.com', 'audit-a-site', options);
 const consult = (method = 'SendMessage', options = {}) => send(method, 'Review my site', 'consult-on-a-site', options);
 const immediately = { configuration: { returnImmediately: true } };
+const openTurn = () => {
+  world.readings = [reading({ answered: 0, question: 'Which page?' })];
+};
 const inSession = { message: { contextId: SESSION } };
 const task = (method, taskId) => rpc(method, { id: taskId });
 
@@ -180,7 +183,7 @@ const SUCCESSES = [
   { name: 'GetTask, an audit that failed', body: task(GET_TASK_METHOD, AUDIT_ID), result: 'Task', arrange: () => { world.describe = describes('FAILED'); world.audit.result = undefined; } },
   { name: 'GetTask, an audit that was canceled', body: task(GET_TASK_METHOD, AUDIT_ID), result: 'Task', arrange: () => { world.describe = describes('CANCELLED'); world.audit.result = undefined; } },
   { name: 'GetTask, a session turn', body: task(GET_TASK_METHOD, TURN), result: 'Task' },
-  { name: 'CancelTask, a session', body: task(CANCEL_TASK_METHOD, TURN), result: 'Task' },
+  { name: 'CancelTask, an open turn', body: task(CANCEL_TASK_METHOD, TURN), result: 'Task', arrange: openTurn },
 
   { name: 'message/send, a question', body: ask('message/send'), result: 'LegacyMessage' },
   { name: 'message/send, a fast audit', body: fast('message/send'), result: 'LegacyMessage' },
@@ -188,7 +191,7 @@ const SUCCESSES = [
   { name: 'message/send, a new session', body: consult('message/send'), result: 'LegacyTask' },
   { name: 'tasks/get, an audit', body: task('tasks/get', AUDIT_ID), result: 'LegacyTask' },
   { name: 'tasks/get, a session turn', body: task('tasks/get', TURN), result: 'LegacyTask' },
-  { name: 'tasks/cancel, a session', body: task('tasks/cancel', TURN), result: 'LegacyTask' },
+  { name: 'tasks/cancel, an open turn', body: task('tasks/cancel', TURN), result: 'LegacyTask', arrange: openTurn },
 
   { name: 'stream, a question', body: ask(STREAM_METHOD), events: ['StreamResponseMessage'] },
   { name: 'stream, a fast audit', body: fast(STREAM_METHOD), events: ['StreamResponseMessage'] },
@@ -251,6 +254,10 @@ const ERRORS = [
   { name: 'GetTask of an unknown session', body: task(GET_TASK_METHOD, TURN), error: ERROR_CODES.taskNotFound, arrange: () => { world.readings = [fail(new ConsultantNotFound(SESSION))]; } },
   { name: 'GetTask of an unknown audit', body: task(GET_TASK_METHOD, AUDIT_ID), error: ERROR_CODES.taskNotFound, arrange: () => { world.describe = fail(new WorkflowNotFoundError('gone', AUDIT_ID, undefined)); } },
   { name: 'CancelTask of an audit', body: task(CANCEL_TASK_METHOD, AUDIT_ID), error: ERROR_CODES.taskNotCancelable },
+  { name: 'CancelTask of a finished task', body: task(CANCEL_TASK_METHOD, TURN), error: ERROR_CODES.taskNotCancelable },
+  { name: 'a message to a finished task', body: consult('SendMessage', { message: { taskId: TURN } }), error: ERROR_CODES.unsupportedOperation },
+  { name: 'a context id that is easy to guess', body: consult('SendMessage', { message: { contextId: 'default' } }), error: ERROR_CODES.invalidParams },
+  { name: 'a deep audit that names a conversation', body: deep('SendMessage', { message: { contextId: 'default' } }), error: ERROR_CODES.invalidParams },
   { name: 'CancelTask of an ended session', body: task(CANCEL_TASK_METHOD, TURN), error: ERROR_CODES.taskNotCancelable, arrange: () => { world.readings = [reading({ execution: 'COMPLETED' })]; } },
   { name: 'a message to an ended session', body: consult('SendMessage', inSession), error: ERROR_CODES.unsupportedOperation, arrange: () => { world.readings = [reading({ execution: 'COMPLETED' })]; } },
   { name: 'a message to a busy session', body: consult('SendMessage', inSession), error: ERROR_CODES.unsupportedOperation, arrange: () => { world.readings = [reading({ busy: true })]; } },

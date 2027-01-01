@@ -101,7 +101,7 @@ export function createA2aObserver({ key, sink, waitSink, controlled = false, now
           skill = CONSULTANT_SKILL_ID;
           const taskId = task.taskId ?? task.id;
           const parsed = parseConsultantTaskId(taskId);
-          if (parsed?.turn && parsed.sessionId === task.contextId && confirmed?.taskId === taskId) {
+          if (parsed?.turn && parsed.sessionId === task.metadata.workflowId && confirmed?.taskId === taskId) {
             links = {
               linkEvidence: confirmed.evidence,
               conversationRef: 'ctx-' + alias('conversation', parsed.sessionId),

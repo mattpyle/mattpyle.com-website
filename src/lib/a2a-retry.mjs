@@ -1,4 +1,5 @@
 import { createHash, createHmac } from 'node:crypto';
+import { CONSULTANT_ID_PREFIX, consultantTaskIdFor, isConsultantSessionId } from './consultant-task-id.mjs';
 
 const MIN_UNIQUE_MESSAGE_ID_CHARS = 16;
 
@@ -24,5 +25,26 @@ export function sessionUuidFor({ secret, callerHash, day, retryId, contextId, te
   const hex = createHmac('sha256', secret)
     .update(`a2a-session:${JSON.stringify([callerHash, day, retryId, contextId, text])}`)
     .digest('hex');
+  return uuidFrom(hex);
+}
+
+function uuidFrom(hex) {
   return [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20, 32)].join('-');
+}
+
+export const MAX_CONTEXT_ID_CHARS = 256;
+
+const HARD_TO_GUESS = /[0-9a-f]{32}|[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}/i;
+const ONE_CHARACTER = /^(.)\1*$/;
+
+/**
+ * @param {string} contextId
+ * @returns {string | null}
+ */
+export function sessionIdForContext(contextId) {
+  if (isConsultantSessionId(contextId)) return contextId;
+  if (contextId.startsWith(CONSULTANT_ID_PREFIX) || contextId.length > MAX_CONTEXT_ID_CHARS) return null;
+  const random = HARD_TO_GUESS.exec(contextId)?.[0].replaceAll('-', '');
+  if (!random || ONE_CHARACTER.test(random)) return null;
+  return consultantTaskIdFor(uuidFrom(createHash('sha256').update(`a2a-session:context:${contextId}`).digest('hex')));
 }
