@@ -17,6 +17,7 @@ import {
 } from '../lib/mcp-audit-server.mjs';
 import { loggedMethod } from '../lib/a2a-rpc.mjs';
 import { createSiteFastAudit, TEMPORAL_ENABLED } from '../lib/fast-audit.mjs';
+import { MCP_ENDPOINT_URL } from '../data/site-origin.mjs';
 import { checkRateLimit, clientIpFrom, refundReusedVerdict } from '../lib/mcp-rate-limit.mjs';
 import { findDeepAudit, readAuditView, startDeepAudit } from '../lib/mcp-temporal.mjs';
 import { chargedDeepStart, overCapDeepStart } from '../lib/mcp-deep-start.mjs';
@@ -230,7 +231,7 @@ export const GET: APIRoute = ({ request }) => {
         tools: DEEP_ENABLED ? [...MCP_TOOL_NAMES] : [TOOL_NAME],
         example: {
           method: 'POST',
-          url: 'https://www.mattpyle.com/mcp',
+          url: MCP_ENDPOINT_URL,
           headers: {
             'Content-Type': 'application/json',
             Accept: 'application/json, text/event-stream',

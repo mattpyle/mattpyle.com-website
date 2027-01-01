@@ -1,5 +1,6 @@
 ---
 import HeroAside from '../HeroAside.astro';
+import { GITHUB_URL } from '../../data/profile-links.mjs';
 ---
 
 <div class="rd-section rd-hero projects-hero" data-module="projects-hero">
@@ -12,7 +13,7 @@ import HeroAside from '../HeroAside.astro';
     <HeroAside
       links={[
         {
-          href: 'https://github.com/mattpyle',
+          href: GITHUB_URL,
           label: 'github.com/mattpyle',
           section: 'projects',
           external: true,

@@ -1,6 +1,5 @@
 import {
-  BLOCKED_REASON_MARKERS,
-  RUN_FAILURE_MARKERS,
+  FAILURE_MARKERS,
   normaliseTarget,
 } from '@mattpyle/steward/agent-audit/fast';
 import { originFor, runKeyFor } from './mcp-audit-server.mjs';
@@ -72,8 +71,6 @@ export type PostView = {
 export type ReadResult = Redirect<308> | Rendered<ReadView>;
 export type PostResult = Redirect<303> | Rendered<PostView>;
 export type AuditResult = ReadResult | PostResult;
-
-const FAILURE_MARKERS = { ...RUN_FAILURE_MARKERS, ...BLOCKED_REASON_MARKERS };
 
 const FORM_CACHE = 'public, s-maxage=3600, stale-while-revalidate=60';
 

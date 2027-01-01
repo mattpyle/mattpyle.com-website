@@ -9,9 +9,12 @@ import test from 'node:test';
 
 const SCRIPT = fileURLToPath(new URL('../../scripts/validate-html.mjs', import.meta.url));
 
-const BUILT_ROUTES_STUB = `
+const OUTPUT_ROOTS_STUB = `
 import { fileURLToPath } from 'node:url';
 export const DIST = fileURLToPath(new URL('.', import.meta.url));
+`;
+
+const BUILT_ROUTES_STUB = `
 export const builtRoutes = () => ['/', '/about/'];
 `;
 
@@ -33,6 +36,7 @@ function run(answers) {
     mkdirSync(join(dir, 'scripts/lib'), { recursive: true });
     copyFileSync(SCRIPT, join(dir, 'scripts/validate-html.mjs'));
     writeFileSync(join(dir, 'scripts/lib/built-routes.mjs'), BUILT_ROUTES_STUB);
+    writeFileSync(join(dir, 'scripts/lib/output-roots.mjs'), OUTPUT_ROOTS_STUB);
     writeFileSync(join(dir, 'network.mjs'), NETWORK_STUB);
     return spawnSync(
       process.execPath,
@@ -108,6 +112,7 @@ function runJar({ page = GOOD_PAGE, nuStderr } = {}) {
     mkdirSync(join(dir, 'node_modules/vnu-jar'), { recursive: true });
     copyFileSync(SCRIPT, join(dir, 'scripts/validate-html.mjs'));
     writeFileSync(join(dir, 'scripts/lib/built-routes.mjs'), BUILT_ROUTES_STUB);
+    writeFileSync(join(dir, 'scripts/lib/output-roots.mjs'), OUTPUT_ROOTS_STUB);
     writeFileSync(join(dir, 'network.mjs'), JAR_STUB);
     const jar = nuStderr === undefined ? String(createRequire(import.meta.url)('vnu-jar')) : join(dir, 'vnu.jar');
     writeFileSync(join(dir, 'node_modules/vnu-jar/index.js'), 'module.exports = process.env.VNU_JAR;');

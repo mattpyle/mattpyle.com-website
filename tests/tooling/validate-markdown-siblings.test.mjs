@@ -9,7 +9,7 @@ import { PRODUCTION_ORIGIN } from '../../src/data/site-origin.mjs';
 
 const repo = fileURLToPath(new URL('../..', import.meta.url));
 const SCRIPT = 'scripts/validate-markdown-siblings.mjs';
-const COPIED = [SCRIPT, 'src/lib/markdown-negotiation.mjs', 'src/lib/markdown-images.mjs', 'src/data/site-origin.mjs'];
+const COPIED = [SCRIPT, 'scripts/lib/output-roots.mjs', 'src/lib/markdown-negotiation.mjs', 'src/lib/markdown-images.mjs', 'src/data/site-origin.mjs'];
 const CURATED_ROUTES = [
   'src/pages/writing/[slug].md.ts',
   'src/pages/changelog/[slug].md.ts',

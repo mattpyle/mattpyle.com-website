@@ -4,7 +4,8 @@ import { STEWARD_DIR } from '../config.js';
 import { tempRunName } from './audit-engine.js';
 import { killTree } from './proc.js';
 import { withSignature, type RequestSigner } from './agent-audit/request-signing.js';
-import { CheckBroken, CheckUnavailable, VERCEL_BYPASS_HEADER, type PageProbe, type Viewport } from './verify-checks.js';
+import { VERCEL_BYPASS_HEADER } from './vercel-bypass.mjs';
+import { CheckBroken, CheckUnavailable, type PageProbe, type Viewport } from './verify-checks.js';
 
 const LOAD_TIMEOUT_MS = 30_000;
 

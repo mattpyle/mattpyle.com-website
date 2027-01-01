@@ -5,7 +5,7 @@ import test from 'node:test';
 
 import { originFor } from '../src/lib/mcp-audit-server.mjs';
 import { ERRORS, FORM, MARKDOWN_NO_REPORT, PAGE_DESCRIPTION, PAGE_SEO_TITLE, PAGE_STATEMENT, PAGE_TITLE, REPORT, SECTIONS, errorView } from '../src/data/audit-copy.mjs';
-import { STEWARD_FAST_CHECKS } from '../src/data/steward-audit-checks.mjs';
+import { STEWARD_CHECK_CATEGORIES, STEWARD_FAST_CHECKS } from '../src/data/steward-audit-checks.mjs';
 import { fixtureAudit } from '../src/lib/audit-fixture.mjs';
 import { wireRunningState } from '../src/lib/audit-running-state.mjs';
 import { auditMarkdownDocument } from '../src/lib/audit-markdown.mjs';
@@ -18,9 +18,7 @@ import {
   writeRunPointer,
 } from '../src/lib/audit-pointer.mjs';
 import {
-  GROUPS,
   classifyRunFailure,
-  formatDate,
   formatSeconds,
   formatTime,
   isAged,
@@ -28,6 +26,7 @@ import {
   secondsLeftInHour,
   statusWord,
 } from '../src/lib/audit-report.mjs';
+import { formatSiteDate } from '../src/lib/format-date.mjs';
 
 const componentSource = ['../src/components/audit/AuditHero.astro', '../src/components/audit/AuditBody.astro']
   .map((path) => readFileSync(fileURLToPath(new URL(path, import.meta.url)), 'utf8'))
@@ -194,7 +193,7 @@ test('with no address, the twin is the page: its own words and all fifteen check
   for (const check of STEWARD_FAST_CHECKS) {
     assert.ok(body.includes(check.title), `the twin omits the check "${check.title}"`);
   }
-  for (const group of GROUPS) {
+  for (const group of STEWARD_CHECK_CATEGORIES) {
     assert.ok(body.includes(`### ${group.label}`), `the twin omits the ${group.label} group`);
   }
 
@@ -506,7 +505,7 @@ test('fixes are ranked high, then medium, then low, then in run order', () => {
 
 test('the run line is stamped in UTC, DD MMM YYYY', () => {
   const at = new Date('2026-09-05T13:12:44.000Z');
-  assert.equal(formatDate(at), '05 Sep 2026');
+  assert.equal(formatSiteDate(at), '05 Sep 2026');
   assert.equal(formatTime(at), '13:12');
   assert.equal(formatSeconds(2400), '2.4');
 });

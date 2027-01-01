@@ -1,7 +1,6 @@
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { dirname, join, relative, resolve, sep } from 'node:path';
-
-const CONTENT_EXTENSION = /\.(?:md|mdx)$/i;
+import { CONTENT_EXTENSION } from './writing-metadata.mjs';
 
 const SCALAR_FIELD =
   /^([A-Za-z_][\w-]*):[ \t]+(?:"([^"]*)"|'([^']*)'|(.*?))[ \t]*(?:[ \t]#.*)?$/;

@@ -1,12 +1,7 @@
-export const GROUPS = [
-  { id: 'crawlability', label: 'Crawlability', summary: 'What the site says an agent may do.' },
-  { id: 'discovery', label: 'Discovery', summary: 'What an agent can find without being told where to look.' },
-  { id: 'content-access', label: 'Content access', summary: 'Whether the content comes back in a form a model can read.' },
-];
+import { STEWARD_CHECK_CATEGORIES } from '../data/steward-audit-checks.mjs';
+import { formatSiteDate } from './format-date.mjs';
 
 const SEVERITY_ORDER = { high: 0, medium: 1, low: 2 };
-
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
 /**
  * @param {string} status
@@ -22,14 +17,6 @@ export function statusKind(status) {
   if (status === 'pass') return 'pass';
   if (status === 'fail') return 'fail';
   return 'na';
-}
-
-/**
- * @param {Date} at
- */
-export function formatDate(at) {
-  const day = String(at.getUTCDate()).padStart(2, '0');
-  return `${day} ${MONTHS[at.getUTCMonth()]} ${at.getUTCFullYear()}`;
 }
 
 export function formatTime(at) {
@@ -103,7 +90,7 @@ export function reportView(audit, now) {
   const checks = audit.checks ?? [];
   const finishedAt = new Date(audit.finishedAt);
 
-  const groups = GROUPS.map((group) => {
+  const groups = STEWARD_CHECK_CATEGORIES.map((group) => {
     const mine = checks.filter((check) => check.category === group.id);
     const passed = mine.filter((check) => check.status === 'pass').length;
     const checked = mine.filter((check) => check.status === 'pass' || check.status === 'fail').length;
@@ -129,14 +116,14 @@ export function reportView(audit, now) {
     )
     .map(({ check }) => ({
       ...rowView(check),
-      group: GROUPS.find((group) => group.id === check.category)?.label ?? check.category,
+      group: STEWARD_CHECK_CATEGORIES.find((group) => group.id === check.category)?.label ?? check.category,
       fix: check.fix ?? '',
       evidence: (check.evidence ?? []).map(evidenceView),
     }));
 
   return {
     origin: audit.target?.origin ?? '',
-    ranDate: formatDate(finishedAt),
+    ranDate: formatSiteDate(finishedAt),
     ranTime: formatTime(finishedAt),
     requests: audit.requests ?? 0,
     seconds: formatSeconds(audit.durationMs ?? 0),
@@ -150,7 +137,7 @@ export function reportView(audit, now) {
     notes: audit.notes ?? [],
     toolName: audit.tool?.name ?? 'steward-audit',
     toolVersion: audit.tool?.version ?? '',
-    generatedDate: formatDate(finishedAt),
+    generatedDate: formatSiteDate(finishedAt),
     generatedTime: formatTime(finishedAt),
   };
 }

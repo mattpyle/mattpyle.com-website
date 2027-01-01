@@ -29,6 +29,8 @@ import {
 } from './a2a-consultant-skill.mjs';
 import { isAuditTaskId } from './audit-task-id.mjs';
 import { A2A_METHODS, countWord, methodsQuoted } from './a2a-methods.mjs';
+import { BLUESKY_URL, GITHUB_URL, LINKEDIN_URL } from '../data/profile-links.mjs';
+import { shortMonth } from './format-date.mjs';
 
 export const A2A_METHOD = 'SendMessage';
 
@@ -57,12 +59,10 @@ export { A2A_METHODS };
 
 export { CANCEL_TASK_METHOD, ERROR_CODES, GET_TASK_METHOD, LEGACY_CANCEL_TASK_METHODS, LEGACY_GET_TASK_METHODS };
 
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-
 export function formatDate(iso) {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return String(iso);
-  return `${date.getUTCDate()} ${MONTHS[date.getUTCMonth()]} ${date.getUTCFullYear()}`;
+  return `${date.getUTCDate()} ${shortMonth(date)} ${date.getUTCFullYear()}`;
 }
 
 /**
@@ -240,11 +240,7 @@ function scorecard(digest) {
   ].join('\n');
 }
 
-const CONTACT_LINKS = [
-  'https://bsky.app/profile/mattpyle.com',
-  'https://github.com/mattpyle',
-  'https://linkedin.com/in/matt-pyle',
-];
+const CONTACT_LINKS = [BLUESKY_URL, GITHUB_URL, LINKEDIN_URL];
 
 function person(digest) {
   const { person: who, sections } = digest.site;

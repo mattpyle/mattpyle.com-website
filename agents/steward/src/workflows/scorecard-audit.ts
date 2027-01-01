@@ -20,6 +20,7 @@ import {
   type ScorecardRunRecord,
 } from '../lib/scorecard-aggregate.js';
 import type { ReadingBudget } from '../lib/agent-audit/reading-budget.js';
+import { describeFailure } from '../lib/failure-message.js';
 import { scorecardRunShape, type RunShape, type ScorecardMergeShape, type ScorecardShapeInput } from '../lib/run-health.js';
 import { QUEUE_AUDIT } from '../lib/task-queues.js';
 
@@ -76,14 +77,13 @@ const light = {
     startToCloseTimeout: '2 minutes',
     retry: {
       maximumAttempts: 1,
-      nonRetryableErrorTypes: ['AuthError', 'NotFound', 'UnprocessableRequest'],
     },
   }),
   archiving: wf.proxyActivities<Pick<typeof auditActivities, 'archiveScorecardRun'>>({
     taskQueue: QUEUE_AUDIT,
     startToCloseTimeout: '2 minutes',
     scheduleToCloseTimeout: DURABLE.scheduleToCloseTimeout,
-    retry: { ...DURABLE.retry, nonRetryableErrorTypes: ['AuthError', 'NotFound', 'UnprocessableRequest'] },
+    retry: DURABLE.retry,
   }),
   checking: wf.proxyActivities<Pick<typeof auditActivities, 'readScorecardPrChecks'>>({
     taskQueue: QUEUE_AUDIT,
@@ -94,7 +94,7 @@ const light = {
     taskQueue: QUEUE_AUDIT,
     startToCloseTimeout: '2 minutes',
     scheduleToCloseTimeout: DURABLE.scheduleToCloseTimeout,
-    retry: { ...DURABLE.retry, nonRetryableErrorTypes: ['AuthError', 'NotFound', 'UnprocessableRequest'] },
+    retry: DURABLE.retry,
   }),
   alerting: wf.proxyActivities<Pick<typeof auditActivities, 'reportRunHealth' | 'checkActionUsage'>>({
     taskQueue: QUEUE_AUDIT,
@@ -112,16 +112,6 @@ const heavy = wf.proxyActivities<Pick<typeof auditActivities, 'auditLiveUrl'>>({
 
 const AUDIT_CONCURRENCY = 1;
 
-function describeActivityError(err: unknown): string {
-  let current: unknown = err;
-  let best = '';
-  for (let depth = 0; current instanceof Error && depth < 5; depth++) {
-    if (current.message && current.message !== 'Activity task failed') best = current.message;
-    current = (current as Error).cause;
-  }
-  return best || (err instanceof Error ? err.message : String(err));
-}
-
 async function auditAll(urls: string[], skipLighthouse: Set<string>): Promise<PageAuditOutcome[]> {
   const results: PageAuditOutcome[] = [];
   for (let i = 0; i < urls.length; i += AUDIT_CONCURRENCY) {
@@ -132,7 +122,7 @@ async function auditAll(urls: string[], skipLighthouse: Set<string>): Promise<Pa
           return await (skipLighthouse.has(url) ? heavy.auditLiveUrl(url, { skipLighthouse: true }) : heavy.auditLiveUrl(url));
         } catch (err) {
           if (wf.isCancellation(err)) throw err;
-          return { url, ok: false, error: describeActivityError(err) };
+          return { url, ok: false, error: describeFailure(err) };
         }
       }),
     );
@@ -194,7 +184,7 @@ export async function scorecardAuditWorkflow(input: ScorecardAuditInput): Promis
       shape: {
         ok: false,
         summary:
-          `Scorecard run (${input.triggeredBy}) failed: ${describeActivityError(err)}. ` +
+          `Scorecard run (${input.triggeredBy}) failed: ${describeFailure(err)}. ` +
           'How much of the run survived depends on where it died: a failure before step 4 wrote ' +
           'nothing at all, and one at the archive leg may have opened a run-log PR already. The ' +
           'workflow history in Temporal Cloud names the failing activity.',
@@ -273,7 +263,7 @@ async function mergeRunLogPr(pending: PendingMerge): Promise<ScorecardMergeShape
       : refuse(outcome.condition, outcome.detail);
   } catch (err) {
     if (wf.isCancellation(err)) throw err;
-    return refuse('error', describeActivityError(err));
+    return refuse('error', describeFailure(err));
   }
 }
 

@@ -11,7 +11,8 @@ import {
   reviewInput,
   supersededReason,
 } from '../../src/lib/fix-review.js';
-import { BYPASS_HEADER, PROJECT_PREVIEW_HOST, originFetch, parseArgs, sendsBypass } from '../../src/lib/review-look.mjs';
+import { PROJECT_PREVIEW_HOST, originFetch, parseArgs, sendsBypass } from '../../src/lib/review-look.mjs';
+import { VERCEL_BYPASS_HEADER } from '../../src/lib/vercel-bypass.mjs';
 
 const SHA = 'a'.repeat(40);
 const SECRET = ['stand', 'in', 'bypass', 'secret', 'value'].join('-');
@@ -78,7 +79,7 @@ test('the look sends the bypass header to the project\'s own previews and nowher
   }
   const seen: Array<{ url: string; header: string | null }> = [];
   const base = (async (url: URL | string, init: RequestInit = {}) => {
-    seen.push({ url: String(url), header: new Headers(init.headers).get(BYPASS_HEADER) });
+    seen.push({ url: String(url), header: new Headers(init.headers).get(VERCEL_BYPASS_HEADER) });
     if (String(url).endsWith('/away')) return new Response(null, { status: 302, headers: { location: 'https://elsewhere.example/' } });
     return new Response('ok');
   }) as typeof fetch;

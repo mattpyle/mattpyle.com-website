@@ -5,7 +5,6 @@ import path from 'node:path';
 import test from 'node:test';
 import { REAL_SITE_DIR, realSitePath } from '../helpers/real-site.js';
 import {
-  FIX_LOG_FORBIDDEN,
   checkEntry,
   entryData,
   entryFile,
@@ -16,9 +15,7 @@ import {
 } from '../../src/lib/fix-log-rules.js';
 import { parseFrontmatter } from '../../src/lib/frontmatter.js';
 
-const siteScript = new URL('../../../../scripts/fix-log-entries.mjs', import.meta.url).href;
 const metadataScript = new URL('../../../../scripts/lib/fix-metadata.mjs', import.meta.url).href;
-const { FORBIDDEN } = (await import(siteScript)) as { FORBIDDEN: string[] };
 const { readFixMetadata } = (await import(metadataScript)) as {
   readFixMetadata: (dir: string) => Map<string, { lastmod: string; key: string }>;
 };
@@ -49,10 +46,6 @@ function siteFields(): Map<string, boolean> {
   return fields;
 }
 
-test('the forbidden strings equal the site script\'s', () => {
-  assert.deepEqual([...FIX_LOG_FORBIDDEN], FORBIDDEN);
-});
-
 test('the schema copy has the site schema\'s fields, each optional where the site\'s is', () => {
   const site = siteFields();
   const steward = new Map(
@@ -80,6 +73,49 @@ test('every real entry passes Steward\'s schema and rules', () => {
     const failures = checkEntry(e.text, { titles: others.map((o) => o.data.title), slugs: others.map((o) => o.data.slug) });
     assert.deepEqual(failures, [], `${e.file} fails Steward's copy of the rules`);
   }
+});
+
+function findingWith(body: string, fields = 'status: resolved\nfirst_seen: 2026-10-01') {
+  return `---\nkey_short: MP-990\n${fields}\ntype: content\nkind: defect\nverdict_at: 2026-10-02T03:04:05.678Z\nlinks:\n  pr: https://github.com/mattpyle/mattpyle.com-website/pull/990\n---\n\n## What happened\n\n- URL: https://www.mattpyle.com/about/\n\n${body}\n`;
+}
+
+const RAN = "Steward ran this finding's checks against production at 2026-10-03T04:05:06.789Z.";
+
+test('a check line becomes a site path, an expectation and a measure, and its verdict measure becomes the before', () => {
+  const facts = findingFacts(
+    findingWith(
+      `## Measured at the verdict\n\n1. Fail, \`text\` on https://www.mattpyle.com/post/. Expected: 0 occurrences of "href=\\"/webmcp\\"". Measured: 1 occurrences.\n\n` +
+        `## Verification\n\n${RAN} Outcome: resolved.\n\n1. Pass, \`text\` on https://www.mattpyle.com/post/. Expected: 0 occurrences of "href=\\"/webmcp\\"". Measured: 0 occurrences.`,
+    ),
+  );
+  assert.equal(facts?.verified, '2026-10-03T04:05:06.789Z');
+  assert.equal(facts?.confirmedBy, 'check');
+  assert.equal(facts?.where, '/about/', 'with no verify block, the URL the finding observed');
+  assert.deepEqual(facts?.checks, [
+    { passed: true, method: 'text', urls: ['/post/'], expected: '0 occurrences of `href="/webmcp"`', measured: '0 occurrences', before: '1 occurrences' },
+  ]);
+});
+
+test('a check on several URLs keeps each one and the viewport, and another host keeps its full URL', () => {
+  const facts = findingFacts(
+    findingWith(
+      `## Verification\n\n${RAN} Outcome: reopened.\n\n1. Fail, \`js\` on 2 URLs (https://www.mattpyle.com/, https://www.mattpyle.com.example.net/page/) at 390x844. Expected: (() => true)() is true. Measured: 1 of 2 pass.`,
+      'status: reopened\nfirst_seen: 2026-10-01',
+    ),
+  );
+  assert.equal(facts?.status, 'reopened');
+  assert.deepEqual(facts?.checks, [
+    { passed: false, method: 'js', urls: ['/', 'https://www.mattpyle.com.example.net/page/'], viewport: '390x844', expected: '(() => true)() is true', measured: '1 of 2 pass' },
+  ]);
+});
+
+test('a finding confirmed by its deploy has no checks and says so, and a first_seen time is its date alone', () => {
+  const facts = findingFacts(
+    findingWith("## Verification\n\nSteward confirmed this finding's fix by its deploy at 2026-10-03T04:05:06.789Z. Outcome: confirmed.", 'status: resolved\nfirst_seen: 2026-10-01T08:30:00Z'),
+  );
+  assert.equal(facts?.confirmedBy, 'deploy');
+  assert.equal(facts?.found, '2026-10-01');
+  assert.deepEqual(facts?.checks, []);
 });
 
 test('the slug derivation turns a title into a slug', () => {

@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 
 import { existsSync } from 'node:fs';
-import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from '@playwright/test';
+import { DIST } from './lib/output-roots.mjs';
 import { checkoutRegistry, startServer } from './lib/preview-servers.mjs';
 import { RETRO_ROUTE_STATUS, selectRoutes } from './lib/retro-routes.mjs';
 import {
@@ -13,7 +13,7 @@ import {
   formatDiffLine,
   formatGroupedLine,
   SELECTION_PROPERTIES,
-} from './lib/style-diff.mjs';
+} from '../agents/steward/src/lib/style-diff.mjs';
 
 const args = process.argv.slice(2);
 function flag(name, fallback = '') {
@@ -41,9 +41,8 @@ if (!beforeFlag || (afterGiven && !afterFlag)) {
 }
 
 const root = fileURLToPath(new URL('..', import.meta.url));
-const ownBuild = join(root, 'dist', 'client');
-if (!afterFlag && !existsSync(ownBuild)) {
-  console.error(`compare-computed-styles: no build at ${ownBuild}. Run \`npm run build\` first, or pass --after <url>.`);
+if (!afterFlag && !existsSync(DIST)) {
+  console.error(`compare-computed-styles: no build at ${DIST}. Run \`npm run build\` first, or pass --after <url>.`);
   process.exit(2);
 }
 
@@ -460,7 +459,7 @@ async function serveBefore() {
 async function serveOwnBuild() {
   const registry = checkoutRegistry(root);
   const { child, origin } = await startServer({
-    root: ownBuild,
+    root: DIST,
     cwd: root,
     fixtures: true,
     registries: registry ? [registry] : [],

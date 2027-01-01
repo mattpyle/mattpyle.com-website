@@ -3,11 +3,12 @@ import Layout from '../layouts/Layout.astro';
 import AboutHero from '../components/about/AboutHero.astro';
 import AboutBody from '../components/about/AboutBody.astro';
 import { markdownSiblingFor } from '../lib/markdown-negotiation.mjs';
+import { personIdFor } from '../data/site-sections.mjs';
 
 const markdownUrl = markdownSiblingFor('/about/') ?? undefined;
 
 const canonical = new URL(Astro.url.pathname, Astro.site).toString();
-const personId = `${new URL('/', Astro.site).toString()}#person`;
+const personId = personIdFor(Astro.site);
 const extraJsonLd = [
   {
     '@type': 'ProfilePage',

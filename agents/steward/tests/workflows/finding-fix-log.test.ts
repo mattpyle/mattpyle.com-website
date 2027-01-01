@@ -22,12 +22,12 @@ import {
   type FixPrOutcome,
 } from '../../src/activities/findings.js';
 import { PR_HEAD_SETTLE, commitFixLogEntry, draftFixLogEntryWith, type DraftFixLogEntryActivityInput } from '../../src/activities/fix-log.js';
-import { BYPASS_SECRET_ENV, runFindingChecks } from '../../src/activities/verify-finding.js';
+import { runFindingChecks } from '../../src/activities/verify-finding.js';
+import { VERCEL_BYPASS_ENV, VERCEL_BYPASS_HEADER } from '../../src/lib/vercel-bypass.mjs';
 import { BRIEF_PATH } from '../../src/lib/fix-log-backfill.js';
 import { findingWorkflowId, type FindingVerdict } from '../../src/lib/findings.js';
 import { branchSha, ensureBranch } from '../../src/lib/github-contents.js';
 import type { FixLogSend } from '../../src/lib/llm.js';
-import { VERCEL_BYPASS_HEADER } from '../../src/lib/verify-checks.js';
 
 const FINDINGS = 'steward-findings';
 const SITE = 'mattpyle-com';
@@ -61,7 +61,7 @@ let env: TestWorkflowEnvironment;
 let client: Client;
 let github: FakeGitHub | undefined;
 const page = { text: FAILING };
-const previous = { fetch: globalThis.fetch, secret: process.env[BYPASS_SECRET_ENV] };
+const previous = { fetch: globalThis.fetch, secret: process.env[VERCEL_BYPASS_ENV] };
 
 Object.assign(PR_HEAD_SETTLE, { tries: 1, intervalMs: 0 });
 
@@ -74,8 +74,8 @@ afterEach(async () => {
   github?.restore();
   github = undefined;
   globalThis.fetch = previous.fetch;
-  if (previous.secret === undefined) delete process.env[BYPASS_SECRET_ENV];
-  else process.env[BYPASS_SECRET_ENV] = previous.secret;
+  if (previous.secret === undefined) delete process.env[VERCEL_BYPASS_ENV];
+  else process.env[VERCEL_BYPASS_ENV] = previous.secret;
   await env?.teardown();
 });
 
@@ -102,7 +102,7 @@ async function pushFixer(gh: FakeGitHub, text: string): Promise<string> {
 
 async function stage(finding = WITH_BLOCK, text = FAILING): Promise<FakeGitHub> {
   const secret = ['bypass', Math.random().toString(36).slice(2)].join('-');
-  process.env[BYPASS_SECRET_ENV] = secret;
+  process.env[VERCEL_BYPASS_ENV] = secret;
   page.text = text;
   pushes = 0;
   const gh = installFakeGitHub({

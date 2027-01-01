@@ -11,6 +11,7 @@ import {
 } from '../lib/report.js';
 import { RetryState } from '@temporalio/common';
 import { selectEprimeFindings } from '../lib/eprime.js';
+import { describeFailure } from '../lib/failure-message.js';
 import { QUEUE_HEAVY, QUEUE_LIGHT } from '../lib/task-queues.js';
 
 export interface ReviewPostInput {
@@ -44,17 +45,6 @@ export const PUBLISH_ACTIVITY_OPTIONS = {
     initialInterval: '5 seconds',
     backoffCoefficient: 2,
     maximumInterval: '10 minutes',
-    nonRetryableErrorTypes: [
-      'ContentHashMismatch',
-      'AuthError',
-      'NotFound',
-      'MalformedPost',
-      'PostMissing',
-      'UnprocessableRequest',
-      'MissingReference',
-      'PushRejected',
-      'PrePushHookFailed',
-    ],
   },
 } satisfies wf.ActivityOptions;
 
@@ -116,7 +106,6 @@ export const MERGE_WAIT_OPTIONS = {
   retry: {
     initialInterval: '5 minutes',
     backoffCoefficient: 1,
-    nonRetryableErrorTypes: ['NotFound', 'UnprocessableRequest', 'FindingMalformed', 'UnexpectedPrState'],
   },
 } satisfies wf.ActivityOptions;
 
@@ -140,16 +129,6 @@ const heavy = wf.proxyActivities<Pick<typeof activities, HeavyActivity>>(
 
 function workflowNow(): string {
   return new Date().toISOString();
-}
-
-function describeActivityError(err: unknown): string {
-  let current: unknown = err;
-  let best = '';
-  for (let depth = 0; current instanceof Error && depth < 5; depth++) {
-    if (current.message && current.message !== 'Activity task failed') best = current.message;
-    current = (current as Error).cause;
-  }
-  return best || (err instanceof Error ? err.message : String(err));
 }
 
 type DecisionBody =
@@ -296,7 +275,7 @@ export async function reviewPost(input: ReviewPostInput): Promise<ReviewReport> 
       try {
         return await run();
       } catch (err) {
-        return toolFailurePass(pass, describeActivityError(err), workflowNow());
+        return toolFailurePass(pass, describeFailure(err), workflowNow());
       }
     };
 
@@ -415,7 +394,7 @@ export async function reviewPost(input: ReviewPostInput): Promise<ReviewReport> 
       staleReason =
         err instanceof wf.ActivityFailure && err.retryState === RetryState.TIMEOUT
           ? `${prUrl} did not merge in 30 days. Merge it, then send \`approve\` again.`
-          : `Steward could not read ${prUrl}: ${describeActivityError(err)}. Fix the cause, then send \`approve\` again.`;
+          : `Steward could not read ${prUrl}: ${describeFailure(err)}. Fix the cause, then send \`approve\` again.`;
       reportPath = (await light.reporting.archiveReport(report!)).reportPath;
       return 'parked';
     }
@@ -468,7 +447,7 @@ export async function reviewPost(input: ReviewPostInput): Promise<ReviewReport> 
         answer(decision, { accepted: true, applied: applied.applied, reason: staleReason });
       } catch (err) {
         state = 'awaiting_verdict';
-        staleReason = `Patch application failed and nothing was written: ${describeActivityError(err)}`;
+        staleReason = `Patch application failed and nothing was written: ${describeFailure(err)}`;
         answer(decision, { accepted: false, reason: staleReason });
       }
       continue;
@@ -537,7 +516,7 @@ export async function reviewPost(input: ReviewPostInput): Promise<ReviewReport> 
     } catch (err) {
       state = 'awaiting_verdict';
       staleReason =
-        `Publish failed and no PR was opened: ${describeActivityError(err)}. ` +
+        `Publish failed and no PR was opened: ${describeFailure(err)}. ` +
         `The review is intact and still approved-pending — fix the cause ` +
         `(credentials and remote are the usual ones) and send \`approve\` again.`;
       reportPath = (await light.reporting.archiveReport(report!)).reportPath;

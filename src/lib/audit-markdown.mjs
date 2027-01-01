@@ -7,9 +7,9 @@ import {
   PAGE_TITLE,
   SECTIONS,
 } from '../data/audit-copy.mjs';
-import { STEWARD_FAST_CHECKS } from '../data/steward-audit-checks.mjs';
+import { STEWARD_CHECK_CATEGORIES, STEWARD_FAST_CHECKS } from '../data/steward-audit-checks.mjs';
 import { SITE_ORIGIN } from '../data/site-origin.mjs';
-import { GROUPS, secondsLeftInHour } from './audit-report.mjs';
+import { secondsLeftInHour } from './audit-report.mjs';
 
 export const CANONICAL = `${SITE_ORIGIN}/audit/`;
 
@@ -28,7 +28,7 @@ function table(headers, rows) {
 }
 
 export function emptyPageMarkdown() {
-  const groups = GROUPS.map((group) => {
+  const groups = STEWARD_CHECK_CATEGORIES.map((group) => {
     const checks = STEWARD_FAST_CHECKS.filter((check) => check.category === group.id);
     return [
       `### ${group.label}`,

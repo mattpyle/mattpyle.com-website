@@ -5,7 +5,8 @@ import { MockActivityEnvironment } from '@temporalio/testing';
 import { msToNumber as ms } from '@temporalio/common/lib/time';
 import { initialClaudeRunState } from '../../src/lib/fixer.js';
 import type { ClaudeOutcome, ClaudeRunOptions } from '../../src/lib/claude-runner.js';
-import { FIX_BYPASS_ENV, FIX_KEY_ENV } from '../../src/lib/fix-attempt.js';
+import { FIX_KEY_ENV } from '../../src/lib/fix-attempt.js';
+import { VERCEL_BYPASS_ENV } from '../../src/lib/vercel-bypass.mjs';
 import { FIX_REVIEW_OPTIONS, REVIEW_TREE, REVIEW_WORKDIR } from '../../src/lib/fix-review.js';
 import { review, type FixReviewDeps, type FixReviewInput, type FixReviewResult, type PullRequestRead } from '../../src/activities/fix-review.js';
 import { INTERRUPT_GRACE_MS, type ShellResult } from '../../src/activities/fix-attempt.js';
@@ -39,7 +40,7 @@ interface Script {
   agent?: Partial<Omit<ClaudeOutcome, 'state'>>;
 }
 
-function deps(script: Script = {}, env: NodeJS.ProcessEnv = { [FIX_KEY_ENV]: KEY, [FIX_BYPASS_ENV]: BYPASS, GITHUB_TOKEN, GH_TOKEN: GITHUB_TOKEN, PATH: '/usr/bin' }) {
+function deps(script: Script = {}, env: NodeJS.ProcessEnv = { [FIX_KEY_ENV]: KEY, [VERCEL_BYPASS_ENV]: BYPASS, GITHUB_TOKEN, GH_TOKEN: GITHUB_TOKEN, PATH: '/usr/bin' }) {
   const calls: string[] = [];
   const runs: ClaudeRunOptions[] = [];
   const compares: string[] = [];
@@ -142,7 +143,7 @@ test('the session holds no GitHub token: its environment is the path, the model 
   const { d, runs } = deps();
   await run(INPUT, d);
   assert.equal(runs.length, 1);
-  assert.deepEqual(Object.keys(runs[0].env).sort(), [FIX_KEY_ENV, 'PATH', FIX_BYPASS_ENV].sort());
+  assert.deepEqual(Object.keys(runs[0].env).sort(), [FIX_KEY_ENV, 'PATH', VERCEL_BYPASS_ENV].sort());
   for (const value of Object.values(runs[0].env)) assert.notEqual(value, GITHUB_TOKEN);
   assert.ok(!runs[0].argv.some((arg) => arg.includes(BYPASS) || arg.includes(KEY)), 'no secret rides on the argv, which any process can read');
 });

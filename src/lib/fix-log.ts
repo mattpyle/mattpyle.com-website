@@ -1,12 +1,13 @@
 import { getCollection, type CollectionEntry } from 'astro:content';
 import { FIX_LOG } from './fix-log-name';
+import { REPO_URL } from '../data/profile-links.mjs';
 
 export { FIX_LOG, FIX_TYPE_LABEL, FIX_DATE_LABEL } from './fix-log-name';
 
 export type Fix = CollectionEntry<'fixes'>;
 
 export const fixUrl = (fix: Fix) => `${FIX_LOG.path}${fix.data.slug}/`;
-export const prUrl = (number: number) => `https://github.com/mattpyle/mattpyle.com-website/pull/${number}`;
+export const prUrl = (number: number) => `${REPO_URL}/pull/${number}`;
 
 export const TYPE_LABEL: Record<Fix['data']['type'], string> = {
   seo: 'search',

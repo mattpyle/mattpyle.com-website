@@ -27,7 +27,7 @@ export interface ReviewStat {
   formatTellsPer100: number | null;
 }
 
-const FIXTURE = /smoke-test|fixture/;
+export const FIXTURE = /smoke-test|fixture/;
 
 export interface TellSummary {
   tellsPer100: Record<TellCategory, number> | null;

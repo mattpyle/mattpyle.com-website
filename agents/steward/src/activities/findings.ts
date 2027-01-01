@@ -8,6 +8,7 @@ import { authRetryable, convertPrToDraft, gh, lastDraftedBy, markPrReady, stewar
 import { log } from '../lib/logger.js';
 import { FIRST_INTERVAL_MS, waitRetryDelayMs, type WaitKind } from '../lib/wait-delay.js';
 import {
+  FINDINGS_BRANCH,
   compareContains,
   fixBaseRedNoticeBody,
   fixBaseRedClosedComment,
@@ -61,10 +62,8 @@ import { validateVerifyBlock, type VerifyCheck } from '../lib/verify-checks.js';
 import { causePaths, dispatchWorkflowId, type SlotRequest } from '../lib/fix-dispatch.js';
 import type { FindingStopAfter } from '../workflows/finding.js';
 
-const BRANCH = 'main';
-
 export async function readFindingsIndex(repo: string, site: string): Promise<FindingsIndexLine[]> {
-  const file = await readRepoFile(findingsIndexPath(site), BRANCH, repo);
+  const file = await readRepoFile(findingsIndexPath(site), FINDINGS_BRANCH, repo);
   if (!file) return [];
   return parseFindingsIndex(file.text);
 }
@@ -85,9 +84,9 @@ export interface FindingFile {
 }
 
 export async function readFinding(repo: string, path: string, options: RetryAuth = {}): Promise<FindingFile> {
-  const file = await withAuth(options, () => readRepoFile(path, BRANCH, repo));
+  const file = await withAuth(options, () => readRepoFile(path, FINDINGS_BRANCH, repo));
   if (!file) {
-    throw ApplicationFailure.nonRetryable(`${path} is not in ${repo} at ${BRANCH}.`, 'FindingMissing');
+    throw ApplicationFailure.nonRetryable(`${path} is not in ${repo} at ${FINDINGS_BRANCH}.`, 'FindingMissing');
   }
   return { path, text: file.text, sha: file.sha, data: parseFrontmatter(file.text).data };
 }
@@ -140,10 +139,10 @@ export async function writeFindingVerdict(input: WriteFindingVerdictInput): Prom
   const verdict = { status: input.status, reason: input.reason, at: input.at, source: input.source };
   const message = `verdict ${input.key}: ${input.status}`;
 
-  const finding = await readRepoFile(input.findingPath, BRANCH, input.repo);
+  const finding = await readRepoFile(input.findingPath, FINDINGS_BRANCH, input.repo);
   if (!finding) {
     throw ApplicationFailure.nonRetryable(
-      `${input.findingPath} is not in ${input.repo} at ${BRANCH}, so the verdict has nowhere to go.`,
+      `${input.findingPath} is not in ${input.repo} at ${FINDINGS_BRANCH}, so the verdict has nowhere to go.`,
       'FindingMissing',
     );
   }
@@ -189,15 +188,15 @@ export async function writeFindingVerdict(input: WriteFindingVerdictInput): Prom
       path: input.findingPath,
       text: findingText,
       message,
-      branch: BRANCH,
+      branch: FINDINGS_BRANCH,
       sha: finding.sha,
     });
     findingCommitSha = written.commitSha;
   }
 
-  const index = await readRepoFile(input.indexPath, BRANCH, input.repo);
+  const index = await readRepoFile(input.indexPath, FINDINGS_BRANCH, input.repo);
   if (!index) {
-    throw ApplicationFailure.nonRetryable(`${input.indexPath} is not in ${input.repo} at ${BRANCH}.`, 'FindingMissing');
+    throw ApplicationFailure.nonRetryable(`${input.indexPath} is not in ${input.repo} at ${FINDINGS_BRANCH}.`, 'FindingMissing');
   }
   let indexText: string;
   try {
@@ -216,7 +215,7 @@ export async function writeFindingVerdict(input: WriteFindingVerdictInput): Prom
       path: input.indexPath,
       text: indexText,
       message,
-      branch: BRANCH,
+      branch: FINDINGS_BRANCH,
       sha: index.sha,
     });
     indexCommitSha = written.commitSha;
@@ -248,10 +247,10 @@ export interface WriteFindingFixResult {
 export async function writeFindingFix(input: WriteFindingFixInput): Promise<WriteFindingFixResult> {
   const message = `fixing ${input.key}: ${input.prUrl}`;
 
-  const finding = await readRepoFile(input.findingPath, BRANCH, input.repo);
+  const finding = await readRepoFile(input.findingPath, FINDINGS_BRANCH, input.repo);
   if (!finding) {
     throw ApplicationFailure.nonRetryable(
-      `${input.findingPath} is not in ${input.repo} at ${BRANCH}, so the PR link has nowhere to go.`,
+      `${input.findingPath} is not in ${input.repo} at ${FINDINGS_BRANCH}, so the PR link has nowhere to go.`,
       'FindingMissing',
     );
   }
@@ -288,15 +287,15 @@ export async function writeFindingFix(input: WriteFindingFixInput): Promise<Writ
       path: input.findingPath,
       text: findingText,
       message,
-      branch: BRANCH,
+      branch: FINDINGS_BRANCH,
       sha: finding.sha,
     });
     findingCommitSha = written.commitSha;
   }
 
-  const index = await readRepoFile(input.indexPath, BRANCH, input.repo);
+  const index = await readRepoFile(input.indexPath, FINDINGS_BRANCH, input.repo);
   if (!index) {
-    throw ApplicationFailure.nonRetryable(`${input.indexPath} is not in ${input.repo} at ${BRANCH}.`, 'FindingMissing');
+    throw ApplicationFailure.nonRetryable(`${input.indexPath} is not in ${input.repo} at ${FINDINGS_BRANCH}.`, 'FindingMissing');
   }
   let indexText: string;
   try {
@@ -315,7 +314,7 @@ export async function writeFindingFix(input: WriteFindingFixInput): Promise<Writ
       path: input.indexPath,
       text: indexText,
       message,
-      branch: BRANCH,
+      branch: FINDINGS_BRANCH,
       sha: index.sha,
     });
     indexCommitSha = written.commitSha;
@@ -604,7 +603,7 @@ export interface ReadSiteAutoFixInput {
 }
 
 export async function readSiteAutoFix(input: ReadSiteAutoFixInput): Promise<boolean> {
-  const file = await readRepoFile(siteConfigPath(input.site), BRANCH, input.repo);
+  const file = await readRepoFile(siteConfigPath(input.site), FINDINGS_BRANCH, input.repo);
   return file ? siteAutoFix(file.text) : false;
 }
 
@@ -645,7 +644,7 @@ export interface FindingSettings {
 }
 
 export async function readFindingSettings(input: ReadFindingSettingsInput): Promise<FindingSettings> {
-  const config = await authRetryable(() => readRepoFile(siteConfigPath(input.site), BRANCH, input.repo));
+  const config = await authRetryable(() => readRepoFile(siteConfigPath(input.site), FINDINGS_BRANCH, input.repo));
   const origin = productionOrigin(input.site) ?? null;
   const stops = config ? siteStopAfter(config.text) === 'verdict' : false;
   const settings: FindingSettings = {
@@ -659,7 +658,7 @@ export async function readFindingSettings(input: ReadFindingSettingsInput): Prom
     refusal: null,
   };
 
-  const file = await authRetryable(() => readRepoFile(input.findingPath, BRANCH, input.repo));
+  const file = await authRetryable(() => readRepoFile(input.findingPath, FINDINGS_BRANCH, input.repo));
   if (!file) return { ...settings, refusal: `${input.findingPath} is not in ${input.repo}` };
   let data: Record<string, unknown>;
   let refusal: string | null;
@@ -1287,9 +1286,9 @@ export async function writeFindingReturned(input: WriteFindingReturnedInput): Pr
 async function writeReturnedOnce(input: WriteFindingReturnedInput): Promise<WriteFindingReturnedResult> {
   const message = `returned ${input.key}: ${input.prUrl} closed unmerged`;
 
-  const finding = await readRepoFile(input.findingPath, BRANCH, input.repo);
+  const finding = await readRepoFile(input.findingPath, FINDINGS_BRANCH, input.repo);
   if (!finding) {
-    throw ApplicationFailure.nonRetryable(`${input.findingPath} is not in ${input.repo} at ${BRANCH}.`, 'FindingMissing');
+    throw ApplicationFailure.nonRetryable(`${input.findingPath} is not in ${input.repo} at ${FINDINGS_BRANCH}.`, 'FindingMissing');
   }
   const before = parseFrontmatter(finding.text).data as Record<string, unknown>;
   const retry = before.status === 'approved' && finding.text.includes(`${input.prUrl} closed unmerged`);
@@ -1322,15 +1321,15 @@ async function writeReturnedOnce(input: WriteFindingReturnedInput): Promise<Writ
       path: input.findingPath,
       text: findingText,
       message,
-      branch: BRANCH,
+      branch: FINDINGS_BRANCH,
       sha: finding.sha,
     });
     findingCommitSha = written.commitSha;
   }
 
-  const index = await readRepoFile(input.indexPath, BRANCH, input.repo);
+  const index = await readRepoFile(input.indexPath, FINDINGS_BRANCH, input.repo);
   if (!index) {
-    throw ApplicationFailure.nonRetryable(`${input.indexPath} is not in ${input.repo} at ${BRANCH}.`, 'FindingMissing');
+    throw ApplicationFailure.nonRetryable(`${input.indexPath} is not in ${input.repo} at ${FINDINGS_BRANCH}.`, 'FindingMissing');
   }
   let indexText: string;
   try {
@@ -1349,7 +1348,7 @@ async function writeReturnedOnce(input: WriteFindingReturnedInput): Promise<Writ
       path: input.indexPath,
       text: indexText,
       message,
-      branch: BRANCH,
+      branch: FINDINGS_BRANCH,
       sha: index.sha,
     });
     indexCommitSha = written.commitSha;
@@ -1417,10 +1416,10 @@ async function writeVerificationOnce(input: WriteFindingVerificationInput): Prom
   const { status } = input.verification;
   const message = `verify ${input.key}: ${status}`;
 
-  const finding = await readRepoFile(input.findingPath, BRANCH, input.repo);
+  const finding = await readRepoFile(input.findingPath, FINDINGS_BRANCH, input.repo);
   if (!finding) {
     throw ApplicationFailure.nonRetryable(
-      `${input.findingPath} is not in ${input.repo} at ${BRANCH}, so the result has nowhere to go.`,
+      `${input.findingPath} is not in ${input.repo} at ${FINDINGS_BRANCH}, so the result has nowhere to go.`,
       'FindingMissing',
     );
   }
@@ -1456,15 +1455,15 @@ async function writeVerificationOnce(input: WriteFindingVerificationInput): Prom
       path: input.findingPath,
       text: findingText,
       message,
-      branch: BRANCH,
+      branch: FINDINGS_BRANCH,
       sha: finding.sha,
     });
     findingCommitSha = written.commitSha;
   }
 
-  const index = await readRepoFile(input.indexPath, BRANCH, input.repo);
+  const index = await readRepoFile(input.indexPath, FINDINGS_BRANCH, input.repo);
   if (!index) {
-    throw ApplicationFailure.nonRetryable(`${input.indexPath} is not in ${input.repo} at ${BRANCH}.`, 'FindingMissing');
+    throw ApplicationFailure.nonRetryable(`${input.indexPath} is not in ${input.repo} at ${FINDINGS_BRANCH}.`, 'FindingMissing');
   }
   let indexText: string;
   try {
@@ -1483,7 +1482,7 @@ async function writeVerificationOnce(input: WriteFindingVerificationInput): Prom
       path: input.indexPath,
       text: indexText,
       message,
-      branch: BRANCH,
+      branch: FINDINGS_BRANCH,
       sha: index.sha,
     });
     indexCommitSha = written.commitSha;

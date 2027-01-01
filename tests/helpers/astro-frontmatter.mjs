@@ -38,24 +38,3 @@ export function constString(file, name) {
   if (found === undefined) throw new Error(`no const ${name}`);
   return found;
 }
-
-/**
- * @param {ts.SourceFile} file
- * @param {string} name
- * @returns {string[][]}
- */
-export function arrayProperties(file, name) {
-  const found = [];
-  const visit = (node) => {
-    if (
-      ts.isPropertyAssignment(node) &&
-      node.name.getText() === name &&
-      ts.isArrayLiteralExpression(node.initializer)
-    ) {
-      found.push(node.initializer.elements.map(stringValue));
-    }
-    ts.forEachChild(node, visit);
-  };
-  visit(file);
-  return found;
-}

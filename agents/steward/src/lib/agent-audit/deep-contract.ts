@@ -6,6 +6,8 @@ export const AUDIT_TASK_QUEUE = 'steward-audit';
 
 export const AUDIT_STATE_QUERY = 'getAuditState';
 
+export const BLOCKED_TARGET = 'BlockedTarget';
+
 export const FAST_BUDGET_SECONDS = 120;
 export const DEEP_BUDGET_SECONDS = 420;
 

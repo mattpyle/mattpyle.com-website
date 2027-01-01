@@ -7,7 +7,7 @@ import { findingPath } from '../lib/findings.js';
 import { AGENT_SHELL_ENV, FIX_KEY_ENV, FIXER_CHROME_PATH, classifyAgentExit, fixerArgv, fixerSudoEnv, redactFixSecrets } from '../lib/fix-attempt.js';
 import {
   REVIEW_DEADLINE,
-  REVIEW_FAULT_TYPES,
+  type ReviewFaultType,
   REVIEW_LOOKS,
   concernSource,
   quoteHolds,
@@ -116,7 +116,7 @@ export async function fixReview(input: FixReviewInput): Promise<FixReviewResult>
   return review(input, liveDeps());
 }
 
-function fault(type: (typeof REVIEW_FAULT_TYPES)[number], message: string): ApplicationFailure {
+function fault(type: ReviewFaultType, message: string): ApplicationFailure {
   return ApplicationFailure.create({ type, message, nonRetryable: true });
 }
 

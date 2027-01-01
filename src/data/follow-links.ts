@@ -1,8 +1,10 @@
+import { BLUESKY_URL, GITHUB_URL, LINKEDIN_URL } from './profile-links.mjs';
+
 export const FOLLOW_LINKS = [
   {
     label: 'bluesky',
     detail: '@mattpyle.com',
-    href: 'https://bsky.app/profile/mattpyle.com',
+    href: BLUESKY_URL,
     external: true,
     icon: {
       viewBox: '0 0 24 24',
@@ -12,7 +14,7 @@ export const FOLLOW_LINKS = [
   {
     label: 'github',
     detail: 'mattpyle',
-    href: 'https://github.com/mattpyle',
+    href: GITHUB_URL,
     external: true,
     icon: {
       viewBox: '0 0 24 24',
@@ -22,7 +24,7 @@ export const FOLLOW_LINKS = [
   {
     label: 'linkedin',
     detail: 'matt-pyle',
-    href: 'https://linkedin.com/in/matt-pyle',
+    href: LINKEDIN_URL,
     external: true,
     icon: {
       viewBox: '0 0 16 16',

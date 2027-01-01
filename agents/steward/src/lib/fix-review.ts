@@ -12,8 +12,8 @@ export const REVIEW_CONCERNS_MAX = 25;
 
 export const FIX_LOG_PATH = 'src/content/fixes/';
 
-export const REVIEW_FAULT_TYPES = ['KeyMissing', 'KeyRejected', 'SudoRefused', 'ReviewLookUnavailable', 'ReviewUnparsed', 'ReviewInputRefused', 'ReviewDeadline'] as const;
-export const REVIEW_DEADLINE: (typeof REVIEW_FAULT_TYPES)[number] = 'ReviewDeadline';
+export type ReviewFaultType = 'KeyMissing' | 'KeyRejected' | 'SudoRefused' | 'ReviewLookUnavailable' | 'ReviewUnparsed' | 'ReviewInputRefused' | 'ReviewDeadline';
+export const REVIEW_DEADLINE: ReviewFaultType = 'ReviewDeadline';
 
 export function reviewActivityId(pr: number, sha: string): string {
   return `fix-review/${pr}/${sha}`;
@@ -52,7 +52,7 @@ export const FIX_REVIEW_OPTIONS: { taskQueue: string; scheduleToStartTimeout: Du
   retry: {
     maximumAttempts: 2,
     initialInterval: '30 seconds',
-    nonRetryableErrorTypes: [...REVIEW_FAULT_TYPES, 'ModelApiFailed'],
+    nonRetryableErrorTypes: ['ModelApiFailed'],
   },
 };
 

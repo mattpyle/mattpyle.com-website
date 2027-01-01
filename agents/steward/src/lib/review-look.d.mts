@@ -1,5 +1,3 @@
-export const BYPASS_HEADER: string;
-export const BYPASS_ENV: string;
 export const ORIGIN_ENV: { preview: string; base: string };
 export const LOOK_DIR_ENV: string;
 export const PROJECT_PREVIEW_HOST: RegExp;

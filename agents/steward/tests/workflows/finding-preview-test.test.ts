@@ -24,9 +24,9 @@ import {
   reportPreviewChecks,
   type FixPrOutcome,
 } from '../../src/activities/findings.js';
-import { BYPASS_SECRET_ENV, runFindingChecks } from '../../src/activities/verify-finding.js';
+import { runFindingChecks } from '../../src/activities/verify-finding.js';
+import { VERCEL_BYPASS_ENV, VERCEL_BYPASS_HEADER } from '../../src/lib/vercel-bypass.mjs';
 import { PREVIEW_CHECKS_MARKER, type FindingVerdict } from '../../src/lib/findings.js';
-import { VERCEL_BYPASS_HEADER } from '../../src/lib/verify-checks.js';
 
 const FINDINGS = 'steward-findings';
 const SITE = 'mattpyle-com';
@@ -56,7 +56,7 @@ let env: TestWorkflowEnvironment;
 let client: Client;
 let github: FakeGitHub | undefined;
 let secret: string;
-const previous = { fetch: globalThis.fetch, secret: process.env[BYPASS_SECRET_ENV] };
+const previous = { fetch: globalThis.fetch, secret: process.env[VERCEL_BYPASS_ENV] };
 
 beforeEach(async () => {
   env = await createLocalEnv();
@@ -67,8 +67,8 @@ afterEach(async () => {
   github?.restore();
   github = undefined;
   globalThis.fetch = previous.fetch;
-  if (previous.secret === undefined) delete process.env[BYPASS_SECRET_ENV];
-  else process.env[BYPASS_SECRET_ENV] = previous.secret;
+  if (previous.secret === undefined) delete process.env[VERCEL_BYPASS_ENV];
+  else process.env[VERCEL_BYPASS_ENV] = previous.secret;
   await env?.teardown();
 });
 
@@ -80,7 +80,7 @@ interface Scene {
 
 function stage(scene: Scene): FakeGitHub {
   secret = ['bypass', Math.random().toString(36).slice(2)].join('-');
-  process.env[BYPASS_SECRET_ENV] = secret;
+  process.env[VERCEL_BYPASS_ENV] = secret;
   const gh = installFakeGitHub({ defaultBranch: 'main', seed: { [FINDING_PATH]: scene.finding } });
   gh.pulls.push({
     number: PR_NUMBER,

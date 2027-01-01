@@ -1,6 +1,6 @@
 export {
   AUDIT_AGENT_TOKEN,
-  RUN_FAILURE_MARKERS,
+  FAILURE_MARKERS,
   TOOL_NAME,
   TOOL_VERSION,
   normaliseTarget,
@@ -18,7 +18,6 @@ export {
 export {
   AUDIT_USER_AGENT,
   AUDIT_VERSION,
-  BLOCKED_REASON_MARKERS,
   BlockedTargetError,
   BudgetExhaustedError,
   DEFAULT_POLICY,

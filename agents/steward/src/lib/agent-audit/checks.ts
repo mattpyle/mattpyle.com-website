@@ -1,6 +1,7 @@
 import {
   AUDIT_USER_AGENT,
   AUDIT_VERSION,
+  BLOCKED_REASON_MARKERS,
   BlockedTargetError,
   BudgetExhaustedError,
   SafeFetcher,
@@ -31,6 +32,8 @@ export const RUN_FAILURE_MARKERS = Object.freeze({
   budgetExhausted: 'ran out of its time budget',
   robotsDisallowsAuditor: 'robots.txt disallows this auditor at the site root',
 });
+
+export const FAILURE_MARKERS = Object.freeze({ ...RUN_FAILURE_MARKERS, ...BLOCKED_REASON_MARKERS });
 
 export const AUDIT_AGENT_TOKEN = 'steward-audit';
 

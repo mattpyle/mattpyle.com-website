@@ -1,8 +1,9 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { COLLECTIONS, SITE_DIR, postRelPath, type Collection } from '../config.js';
-import { loadAll, readPieceMeta } from './study.js';
-import { AMBER, CYAN, DIM, GREEN, paint } from './render-report.js';
+import { FIXTURE } from './stats.js';
+import { PROVENANCE_COLOR, PROVENANCE_ORDER, loadAll, readPieceMeta } from './study.js';
+import { DIM, paint } from './render-report.js';
 import { computeDeterministicTells, DETERMINISTIC_TELLS, LLM_JUDGED_TELLS } from './tells.js';
 
 type DeterministicTellCategory =
@@ -13,8 +14,6 @@ type DeterministicTellCategory =
   | 'UNIFORM_RHYTHM';
 
 const DETERMINISTIC_TELL_LIST = DETERMINISTIC_TELLS as readonly DeterministicTellCategory[];
-
-const FIXTURE = /smoke-test|fixture/;
 
 export interface CorpusScanRow {
   collection: Collection;
@@ -80,9 +79,6 @@ export async function scanCorpusDeterministic(): Promise<CorpusScanRow[]> {
 
   return rows;
 }
-
-const PROVENANCE_ORDER = ['human', 'mixed', 'ai'];
-const PROVENANCE_COLOR: Record<string, string> = { human: GREEN, mixed: CYAN, ai: AMBER };
 
 export function groupByProvenance(rows: CorpusScanRow[]): Map<string, CorpusScanRow[]> {
   const groups = new Map<string, CorpusScanRow[]>();

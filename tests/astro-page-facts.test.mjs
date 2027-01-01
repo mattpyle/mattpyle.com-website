@@ -2,14 +2,10 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { sitePerson } from '../src/data/site-sections.mjs';
-import { arrayProperties, constString, frontmatterOf } from './helpers/astro-frontmatter.mjs';
+import { constString, frontmatterOf } from './helpers/astro-frontmatter.mjs';
 
-test('the layout lists GitHub and LinkedIn in sameAs and nothing else', () => {
-  const lists = arrayProperties(frontmatterOf('src/layouts/Layout.astro'), 'sameAs');
-
-  assert.equal(lists.length, 1);
-  assert.deepEqual(lists[0], sitePerson('https://www.mattpyle.com').sameAs);
-  assert.deepEqual(lists[0], ['https://github.com/mattpyle', 'https://linkedin.com/in/matt-pyle']);
+test('the site names GitHub and LinkedIn in sameAs and nothing else', () => {
+  assert.deepEqual(sitePerson('https://www.mattpyle.com').sameAs, ['https://github.com/mattpyle', 'https://linkedin.com/in/matt-pyle']);
 });
 
 test('the WebMCP page description is 120 to 155 characters', () => {

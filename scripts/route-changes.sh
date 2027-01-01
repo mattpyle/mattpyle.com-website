@@ -150,7 +150,7 @@ if [ "$full" = false ]; then
         case "$file" in
           src/content/*|src/data/*) steward=true; steward_site=true; steward_beyond_lint=true ;;
           # Steward holds a copy of the fix log's rules; RULE_COPY_READERS in select-steward-tests.mjs.
-          src/content.config.ts|scripts/fix-log-entries.mjs|scripts/lib/fix-metadata.mjs) steward=true; steward_site=true; steward_beyond_lint=true ;;
+          src/content.config.ts|scripts/lib/fix-metadata.mjs) steward=true; steward_site=true; steward_beyond_lint=true ;;
           package.json|package-lock.json|.github/workflows/ci.yml|scripts/route-changes.sh|scripts/select-steward-tests.mjs) steward=true; steward_wide=true; steward_beyond_lint=true ;;
           # The comment rule and its configs: Steward and the consultant lint with them; no Steward test reads them.
           lint/*|eslint.config.mjs) steward=true; steward_site=true; consultant=true ;;

@@ -486,3 +486,7 @@ test('the review runs on steward-fix and its cancellation is waited for', () => 
   assert.equal(FIX_REVIEW_WORKFLOW_OPTIONS.cancellationType, ActivityCancellationType.WAIT_CANCELLATION_COMPLETED);
   assert.equal(FIX_REVIEW_WORKFLOW_OPTIONS.startToCloseTimeout, FIX_REVIEW_OPTIONS.startToCloseTimeout);
 });
+
+test('a review whose model call failed is not paid for again', () => {
+  assert.deepEqual(FIX_REVIEW_OPTIONS.retry.nonRetryableErrorTypes, ['ModelApiFailed']);
+});

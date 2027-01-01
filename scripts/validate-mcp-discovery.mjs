@@ -8,6 +8,7 @@ import {
   GET_AUDIT_TOOL_NAME,
 } from '../src/lib/mcp-audit-server.mjs';
 import { validate } from './lib/json-schema.mjs';
+import { MCP_ENDPOINT_URL } from '../src/data/site-origin.mjs';
 
 const DOCUMENT = fileURLToPath(new URL('../public/.well-known/mcp-server', import.meta.url));
 const CARD = fileURLToPath(new URL('../public/mcp/server-card', import.meta.url));
@@ -16,7 +17,6 @@ const CARD_SCHEMA = fileURLToPath(new URL('./lib/mcp-server-card.schema.json', i
 const SAFE_FETCH = fileURLToPath(
   new URL('../agents/steward/src/lib/agent-audit/safe-fetch.ts', import.meta.url)
 );
-const EXPECTED_ENDPOINT = 'https://www.mattpyle.com/mcp';
 const EXPECTED_CARD_NAMESPACE = 'com.mattpyle';
 const REQUIRED_FIELDS = ['mcp_version', 'name', 'endpoint', 'transport'];
 const TRANSPORTS = ['http', 'sse', 'stdio'];
@@ -41,8 +41,8 @@ if (!TRANSPORTS.includes(manifest.transport)) {
   failures.push(`transport must be one of ${TRANSPORTS.join(', ')}; found ${JSON.stringify(manifest.transport)}`);
 }
 
-if (manifest.endpoint !== EXPECTED_ENDPOINT) {
-  failures.push(`endpoint must be ${EXPECTED_ENDPOINT}; found ${JSON.stringify(manifest.endpoint)}`);
+if (manifest.endpoint !== MCP_ENDPOINT_URL) {
+  failures.push(`endpoint must be ${MCP_ENDPOINT_URL}; found ${JSON.stringify(manifest.endpoint)}`);
 }
 
 if (manifest.name !== SERVER_NAME) {
@@ -85,9 +85,9 @@ cardFailures.push(...validate(card, cardSchema, cardSchema, '', []));
 if (cardFailures.length === 0) {
   const remote = card.remotes?.[0];
 
-  if (remote?.url !== EXPECTED_ENDPOINT) {
+  if (remote?.url !== MCP_ENDPOINT_URL) {
     cardFailures.push(
-      `remotes[0].url must be ${EXPECTED_ENDPOINT}; found ${JSON.stringify(remote?.url)}`
+      `remotes[0].url must be ${MCP_ENDPOINT_URL}; found ${JSON.stringify(remote?.url)}`
     );
   }
 

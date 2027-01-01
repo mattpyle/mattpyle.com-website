@@ -1,1 +1,1 @@
-export const WORK_FAULT_TYPES = ['KeyMissing', 'KeyRejected', 'SudoRefused', 'ChangesUnreadable'] as const;
+export type WorkFaultType = 'KeyMissing' | 'KeyRejected' | 'SudoRefused' | 'ChangesUnreadable';

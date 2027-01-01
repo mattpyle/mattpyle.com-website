@@ -5,7 +5,7 @@ import { parseFrontmatter } from '../lib/frontmatter.js';
 import { readRepoFile } from '../lib/github-contents.js';
 import { authRetryable } from '../lib/github.js';
 import { log } from '../lib/logger.js';
-import { findingsIndexPath, siteConfigPath, type Verification } from '../lib/findings.js';
+import { FINDINGS_BRANCH, findingsIndexPath, siteConfigPath, type Verification } from '../lib/findings.js';
 import { vancouverDay } from '../lib/findings-recheck.js';
 import { validateVerifyBlock, type CheckRunner, type VerifyCheckResult } from '../lib/verify-checks.js';
 import { boundFailure, clipBytes, failureChain, FAILURE_MESSAGE_BYTES, utf8Bytes } from '../lib/bounded-failure.js';
@@ -15,8 +15,6 @@ import { withHeartbeat } from './heartbeat.js';
 import { runFindingChecks } from './verify-finding.js';
 import { writeFindingLook, type WriteFindingLookInput } from './findings-look.js';
 import { hasRecheckSection, isArgusRunId, resolvedByLook } from '../lib/finding-look.js';
-
-const BRANCH = 'main';
 
 export const WATCH_WINDOW_UTC_MINUTES = 13 * 60 + 20;
 export const WATCH_SPREAD_SECONDS = 20 * 60;
@@ -81,7 +79,7 @@ export async function watchFinding(input: WatchFindingInput, deps: WatchFindingD
 async function attempt(input: WatchFindingInput, runner: Partial<CheckRunner>, now: () => number): Promise<WatchFindingResult> {
   const workflowId = Context.current().info.workflowExecution?.workflowId ?? `finding/${input.site}/${input.key}`;
   const configPath = siteConfigPath(input.site);
-  const config = await authRetryable(() => readRepoFile(configPath, BRANCH, input.repo));
+  const config = await authRetryable(() => readRepoFile(configPath, FINDINGS_BRANCH, input.repo));
   if (!watchesAfterVerdict(input.site, config?.text ?? null)) {
     log.info({ activity: 'watchFinding', key: input.key }, 'the site no longer watches');
     return { outcome: 'stopped' };
@@ -93,7 +91,7 @@ async function attempt(input: WatchFindingInput, runner: Partial<CheckRunner>, n
     throw untilWindow('ChecksUnreadable', `The site config does not read: ${messageOf(err)}`, input.key, false, now());
   }
 
-  const file = await authRetryable(() => readRepoFile(input.findingPath, BRANCH, input.repo));
+  const file = await authRetryable(() => readRepoFile(input.findingPath, FINDINGS_BRANCH, input.repo));
   if (!file) return { outcome: 'decided', status: null };
   const data = (parseFrontmatter(file.text).data ?? {}) as Record<string, unknown>;
   const status = typeof data.status === 'string' ? data.status : null;

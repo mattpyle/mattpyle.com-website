@@ -10,6 +10,7 @@ import {
   AUDIT_FAST_ACTIVITY_TYPE,
   AUDIT_FAST_HEARTBEAT_TIMEOUT_MS,
   AUDIT_FAST_TASK_QUEUE,
+  BLOCKED_TARGET,
   fastAuditActivityIdFor,
 } from '@mattpyle/steward/agent-audit/deep-contract';
 
@@ -28,8 +29,6 @@ export const BACKSTOP_MS = 40_000;
 export const MAXIMUM_ATTEMPTS = 1;
 
 export const FALLBACK_MINIMUM_MS = 5_000;
-
-export const BLOCKED_TARGET = 'BlockedTarget';
 
 const FAILURE_TEXT = {
   timeout: (target) => `The audit of ${target} ran out of time and was not run a second time. Try again in a few minutes.`,

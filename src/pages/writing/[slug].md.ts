@@ -3,12 +3,11 @@ import { getCollection } from 'astro:content';
 import { formatLogLine } from '../../lib/agent-surfaces.mjs';
 import { withPublicImages } from '../../lib/content-image-urls';
 import { showDrafts } from '../../lib/show-drafts';
+import { SITE_NAME } from '../../data/site-sections.mjs';
 import { modifiedInstant } from '../../lib/entry-dates.mjs';
 import { rewriteVideoTags } from '../../lib/video-embed.mjs';
 
 export const prerender = false;
-
-const AUTHOR = 'Matt Pyle';
 
 function yamlString(value: string): string {
   return JSON.stringify(value);
@@ -35,7 +34,7 @@ export const GET: APIRoute = async ({ params, site, request }) => {
   const frontmatter = [
     '---',
     `title: ${yamlString(title)}`,
-    `author: ${yamlString(AUTHOR)}`,
+    `author: ${yamlString(SITE_NAME)}`,
     `datePublished: ${date.toISOString()}`,
     ...(updated ? [`dateModified: ${modifiedInstant(updated, date).toISOString()}`] : []),
     `description: ${yamlString(description)}`,

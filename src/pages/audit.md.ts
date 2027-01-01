@@ -1,7 +1,6 @@
 import type { APIRoute } from 'astro';
 import {
-  BLOCKED_REASON_MARKERS,
-  RUN_FAILURE_MARKERS,
+  FAILURE_MARKERS,
   normaliseTarget,
   renderMarkdownSummary,
 } from '@mattpyle/steward/agent-audit/fast';
@@ -12,8 +11,6 @@ import { CANONICAL, auditMarkdownDocument } from '../lib/audit-markdown.mjs';
 import { readStoredAudit } from '../lib/audit-stored';
 
 export const prerender = false;
-
-const FAILURE_MARKERS = { ...RUN_FAILURE_MARKERS, ...BLOCKED_REASON_MARKERS };
 
 export const GET: APIRoute = async ({ url }) => {
   const canonical = canonicalAuditRedirect(url);

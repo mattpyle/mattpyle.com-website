@@ -4,9 +4,8 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { alignChildren } from './style-diff.mjs';
+import { VERCEL_BYPASS_ENV, VERCEL_BYPASS_HEADER } from './vercel-bypass.mjs';
 
-export const BYPASS_HEADER = 'x-vercel-protection-bypass';
-export const BYPASS_ENV = 'VERCEL_AUTOMATION_BYPASS_SECRET';
 export const ORIGIN_ENV = { preview: 'REVIEW_PREVIEW_ORIGIN', base: 'REVIEW_BASE_ORIGIN' };
 export const LOOK_DIR_ENV = 'REVIEW_LOOK_DIR';
 export const PROJECT_PREVIEW_HOST = /^mattpyle-com-website-[a-z0-9]+-mattpyles-projects\.vercel\.app$/;
@@ -104,7 +103,7 @@ export function originFetch(origin, secret, base = fetch) {
       for (let hop = 0; ; hop++) {
         if (url.origin !== allowed) throw new Error(`refused ${url.origin}: only ${allowed} is reached`);
         const headers = new Headers(init.headers);
-        if (bypass) headers.set(BYPASS_HEADER, bypass);
+        if (bypass) headers.set(VERCEL_BYPASS_HEADER, bypass);
         const res = await base(url, { ...init, headers, redirect: 'manual' });
         const location = res.headers.get('location');
         if (res.status < 300 || res.status > 399 || !location || hop >= REDIRECTS_MAX) return res;
@@ -401,7 +400,7 @@ async function fencedContext(browser, origin, secret, viewport) {
     const request = route.request();
     if (new URL(request.url()).origin !== allowed) return route.abort('blockedbyclient');
     if (!bypass) return route.continue();
-    return route.continue({ headers: { ...request.headers(), [BYPASS_HEADER]: bypass } });
+    return route.continue({ headers: { ...request.headers(), [VERCEL_BYPASS_HEADER]: bypass } });
   });
   await context.routeWebSocket(/.*/, (ws) => ws.close());
   return context;
@@ -620,7 +619,7 @@ async function main() {
     console.log('This review has no preview to measure, so read the change from the tree.');
     return 1;
   }
-  const secret = process.env[BYPASS_ENV];
+  const secret = process.env[VERCEL_BYPASS_ENV];
   const folder = process.env[LOOK_DIR_ENV] ?? join(process.cwd(), '.review-look');
   mkdirSync(folder, { recursive: true });
   const { chromium } = await import('playwright');

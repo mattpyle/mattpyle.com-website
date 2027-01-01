@@ -1,20 +1,13 @@
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { hasCuratedSibling, markdownSiblingFor } from '../src/lib/markdown-negotiation.mjs';
 import { findImageTargets, isRelativeTarget } from '../src/lib/markdown-images.mjs';
 import { SITE_ORIGIN } from '../src/data/site-origin.mjs';
+import { DIST, OUTPUT_ROOTS } from './lib/output-roots.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
-const primaryRoot = join(root, 'dist', 'client');
-const outputRoots = [primaryRoot, join(root, '.vercel', 'output', 'static')].filter((dir) => {
-  try {
-    return statSync(dir).isDirectory();
-  } catch {
-    return false;
-  }
-});
 
 const CURATED_ROUTES = [
   'src/pages/writing/[slug].md.ts',
@@ -40,7 +33,7 @@ function filesUnder(dir) {
   return found;
 }
 
-const allFiles = filesUnder(primaryRoot);
+const allFiles = filesUnder(DIST);
 const htmlPages = allFiles.filter((file) => file.endsWith('.html'));
 assert.ok(htmlPages.length > 0, 'no built HTML pages found — did astro build run?');
 
@@ -50,7 +43,7 @@ let coveredByRoute = 0;
 let coveredByFile = 0;
 
 for (const file of htmlPages) {
-  const rel = relative(primaryRoot, file).split(sep).join('/');
+  const rel = relative(DIST, file).split(sep).join('/');
   const pageUrl = `/${rel.replace(/(^|\/)index\.html$/, '$1').replace(/\.html$/, '')}`;
   const sibling = markdownSiblingFor(pageUrl);
 
@@ -71,7 +64,7 @@ for (const file of htmlPages) {
     continue;
   }
 
-  for (const outputRoot of outputRoots) {
+  for (const outputRoot of OUTPUT_ROOTS) {
     const target = join(outputRoot, ...sibling.slice(1).split('/'));
     assert.ok(
       existsSync(target),
@@ -87,18 +80,18 @@ for (const file of htmlPages) {
   coveredByFile += 1;
 }
 
-const sitemapPath = join(primaryRoot, 'sitemap-0.xml');
+const sitemapPath = join(DIST, 'sitemap-0.xml');
 if (existsSync(sitemapPath)) {
   const sitemap = readFileSync(sitemapPath, 'utf8');
   assert.ok(!sitemap.includes('.md<'), 'sitemap-0.xml lists a .md sibling');
 }
-const rssPath = join(primaryRoot, 'rss.xml');
+const rssPath = join(DIST, 'rss.xml');
 if (existsSync(rssPath)) {
   assert.ok(!readFileSync(rssPath, 'utf8').includes('.md<'), 'rss.xml lists a .md sibling');
 }
 
 let imagesChecked = 0;
-for (const outputRoot of outputRoots) {
+for (const outputRoot of OUTPUT_ROOTS) {
   const exportPath = join(outputRoot, 'llms-full.txt');
   assert.ok(existsSync(exportPath), `llms-full.txt is missing from ${relative(root, outputRoot)}`);
   for (const image of findImageTargets(readFileSync(exportPath, 'utf8'))) {
@@ -118,10 +111,10 @@ for (const outputRoot of outputRoots) {
 }
 
 console.log(
-  `validate-markdown-siblings: ${imagesChecked} image address check(s) on llms-full.txt across ${outputRoots.length} output root(s), each file in the build output.`
+  `validate-markdown-siblings: ${imagesChecked} image address check(s) on llms-full.txt across ${OUTPUT_ROOTS.length} output root(s), each file in the build output.`
 );
 console.log(
   `validate-markdown-siblings: ${htmlPages.length} built page(s) covered — ` +
-    `${coveredByFile} by a converted file in ${outputRoots.length} output root(s), ${coveredByRoute} by a curated route; ` +
+    `${coveredByFile} by a converted file in ${OUTPUT_ROOTS.length} output root(s), ${coveredByRoute} by a curated route; ` +
     `${linked} name their sibling in the head.`
 );

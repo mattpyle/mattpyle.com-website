@@ -6,7 +6,8 @@ import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { DIST, builtRoutes } from './lib/built-routes.mjs';
+import { builtRoutes } from './lib/built-routes.mjs';
+import { DIST } from './lib/output-roots.mjs';
 
 const root = dirname(fileURLToPath(new URL('../package.json', import.meta.url)));
 

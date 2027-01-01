@@ -11,7 +11,7 @@ import WebMCP from '../components/WebMCP.astro';
 import AppearanceBanner from '../components/AppearanceBanner.astro';
 import AppearanceUI from '../components/AppearanceUI.astro';
 import { PRE_PAINT_APPEARANCE_SCRIPT } from '../lib/pre-paint-appearance.mjs';
-import { SITE_DESCRIPTION } from '../data/site-sections.mjs';
+import { SITE_DESCRIPTION, SITE_NAME, personIdFor, sitePerson } from '../data/site-sections.mjs';
 import { modifiedInstant } from '../lib/entry-dates.mjs';
 
 interface Breadcrumb {
@@ -56,11 +56,12 @@ const {
 } = Astro.props;
 
 const headTitleBase = seoTitle ?? title;
-const pageTitle = fullTitle ?? (headTitleBase === 'Matt Pyle' ? headTitleBase : `${headTitleBase} — Matt Pyle`);
+const pageTitle = fullTitle ?? (headTitleBase === SITE_NAME ? headTitleBase : `${headTitleBase} — ${SITE_NAME}`);
 const metaDescription = seoDescription ?? description;
 const canonicalURL = new URL(Astro.url.pathname, Astro.site);
 const siteURL = new URL('/', Astro.site).toString();
-const personId = `${siteURL}#person`;
+const personId = personIdFor(Astro.site);
+const person = sitePerson(new URL('/', Astro.site).origin);
 const websiteId = `${siteURL}#website`;
 
 function humanizeSegment(segment: string): string {
@@ -94,17 +95,17 @@ const jsonLdGraph: Record<string, unknown>[] = [
   {
     '@type': 'Person',
     '@id': personId,
-    name: 'Matt Pyle',
-    url: siteURL,
-    jobTitle: 'Director of Growth',
-    worksFor: { '@type': 'Organization', name: 'Temporal Technologies', url: 'https://temporal.io/' },
-    sameAs: ['https://github.com/mattpyle', 'https://linkedin.com/in/matt-pyle'],
+    name: person.name,
+    url: person.url,
+    jobTitle: person.jobTitle,
+    worksFor: { '@type': 'Organization', name: person.worksFor, url: 'https://temporal.io/' },
+    sameAs: person.sameAs,
   },
   {
     '@type': 'WebSite',
     '@id': websiteId,
     url: siteURL,
-    name: 'Matt Pyle',
+    name: SITE_NAME,
     description: SITE_DESCRIPTION,
     publisher: { '@id': personId },
   },

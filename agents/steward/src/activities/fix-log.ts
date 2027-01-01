@@ -1,6 +1,6 @@
 import { ApplicationFailure, Context } from '@temporalio/activity';
 import { FIX_LOG_WITHHELD, draftFixLogEntry as draftEntry, type DraftUsage, type RemovedSentence } from '../lib/fix-log-draft.js';
-import { BRIEF_PATH, readEntries, readSpellingConfig } from '../lib/fix-log-backfill.js';
+import { BRIEF_PATH, FIX_LOG_BASE, readEntries, readSpellingConfig } from '../lib/fix-log-backfill.js';
 import { backfillGitHub, diffOf } from '../lib/fix-log-backfill-github.js';
 import { addAttemptChange, confirmationDiffRefusal } from '../lib/fix-log-confirm.js';
 import { parseFrontmatter } from '../lib/frontmatter.js';
@@ -12,7 +12,6 @@ import { fixLogSend, type FixLogSend } from '../lib/llm.js';
 import { log } from '../lib/logger.js';
 import { commentOnFixPr, readFinding } from './findings.js';
 
-const BASE = 'master';
 export const FIX_BRANCH_PREFIXES = ['claude/issue-', 'steward/fix-attempt/'] as const;
 const HEARTBEAT_MS = 30_000;
 
@@ -144,10 +143,10 @@ async function draftOrRefuse(
   if (onBranch) return entryOnBranch(input, pull, facts.key, path, onBranch.text);
 
   const github = backfillGitHub();
-  const brief = await github.readFile(pull.repo, BRIEF_PATH, BASE);
-  if (!brief) throw ApplicationFailure.nonRetryable(`${BRIEF_PATH} is not on ${BASE} in ${pull.repo}.`, 'FixLogBriefMissing');
-  const spelling = await readSpellingConfig(github, pull.repo, BASE);
-  const refs = [BASE, ...(await openFixBranches(pull.repo, pull.branch))];
+  const brief = await github.readFile(pull.repo, BRIEF_PATH, FIX_LOG_BASE);
+  if (!brief) throw ApplicationFailure.nonRetryable(`${BRIEF_PATH} is not on ${FIX_LOG_BASE} in ${pull.repo}.`, 'FixLogBriefMissing');
+  const spelling = await readSpellingConfig(github, pull.repo, FIX_LOG_BASE);
+  const refs = [FIX_LOG_BASE, ...(await openFixBranches(pull.repo, pull.branch))];
   const entries = await readEntries(github, pull.repo, refs);
   const diff = await diffOf(pull.repo, pull.number);
 

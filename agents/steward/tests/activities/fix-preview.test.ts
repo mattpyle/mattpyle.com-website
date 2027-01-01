@@ -3,8 +3,9 @@ import assert from 'node:assert/strict';
 import { ApplicationFailure } from '@temporalio/activity';
 import { awaitPreviewDeploy } from '../../src/activities/findings.js';
 import { MockActivityEnvironment } from '@temporalio/testing';
-import { BYPASS_SECRET_ENV, runFindingChecks as runFindingChecksActivity } from '../../src/activities/verify-finding.js';
-import { VERCEL_BYPASS_HEADER, bypassFetch, onOrigin, type VerifyCheck } from '../../src/lib/verify-checks.js';
+import { runFindingChecks as runFindingChecksActivity } from '../../src/activities/verify-finding.js';
+import { VERCEL_BYPASS_ENV, VERCEL_BYPASS_HEADER } from '../../src/lib/vercel-bypass.mjs';
+import { bypassFetch, onOrigin, type VerifyCheck } from '../../src/lib/verify-checks.js';
 import { DEFECT_KEY, ORIGIN } from '../helpers/finding-fixtures.js';
 import { SIGNING_KEY_ENV, generateSigningKey } from '../../src/lib/agent-audit/request-signing.js';
 import { AUDIT_USER_AGENT } from '../../src/lib/agent-audit/safe-fetch.js';
@@ -19,7 +20,7 @@ const SITE_REPO = 'mattpyle/mattpyle.com-website';
 
 const realFetch = globalThis.fetch;
 let appAuth: FakeAppCredentials | undefined;
-const previousSecret = process.env[BYPASS_SECRET_ENV];
+const previousSecret = process.env[VERCEL_BYPASS_ENV];
 
 function restore(name: string, value: string | undefined): void {
   if (value === undefined) delete process.env[name];
@@ -30,7 +31,7 @@ afterEach(() => {
   globalThis.fetch = realFetch;
   appAuth?.restore();
   appAuth = undefined;
-  restore(BYPASS_SECRET_ENV, previousSecret);
+  restore(VERCEL_BYPASS_ENV, previousSecret);
 });
 
 async function rejectsWith(promise: Promise<unknown>, type: string, nonRetryable: boolean): Promise<ApplicationFailure> {
@@ -82,7 +83,7 @@ test('the bypass secret goes to the preview origin and nowhere a redirect leads'
 });
 
 test('the check run on a preview swaps the origin and carries the secret, and its result does not', async () => {
-  process.env[BYPASS_SECRET_ENV] = SECRET;
+  process.env[VERCEL_BYPASS_ENV] = SECRET;
   const seen: [string, string | null][] = [];
   const fetcher = (async (url: string | URL, init: RequestInit = {}) => {
     seen.push([String(url), new Headers(init.headers).get(VERCEL_BYPASS_HEADER)]);
@@ -109,7 +110,7 @@ test('a null preview origin is refused before any request, so production is not 
 });
 
 test('a worker without the bypass secret refuses the preview run before any request', async () => {
-  process.env[BYPASS_SECRET_ENV] = '';
+  process.env[VERCEL_BYPASS_ENV] = '';
   let requests = 0;
   const fetcher = (async () => {
     requests++;
@@ -125,7 +126,7 @@ test('a worker without the bypass secret refuses the preview run before any requ
 });
 
 test('the production run sends no secret, even when the worker has one', async () => {
-  process.env[BYPASS_SECRET_ENV] = SECRET;
+  process.env[VERCEL_BYPASS_ENV] = SECRET;
   let header: string | null = 'unset';
   const fetcher = (async (_url: string | URL, init: RequestInit = {}) => {
     header = new Headers(init.headers).get(VERCEL_BYPASS_HEADER);
@@ -137,7 +138,7 @@ test('the production run sends no secret, even when the worker has one', async (
 });
 
 test('the check run signs each request, a preview hop included, beside the bypass secret, when the worker holds the key', async (t) => {
-  process.env[BYPASS_SECRET_ENV] = SECRET;
+  process.env[VERCEL_BYPASS_ENV] = SECRET;
   process.env[SIGNING_KEY_ENV] = JSON.stringify(generateSigningKey().privateJwk);
   t.after(() => delete process.env[SIGNING_KEY_ENV]);
   const seen: Array<{ url: string; ua: string | null; bypass: string | null; signature: string | null }> = [];
@@ -209,7 +210,7 @@ const RSS = `${ORIGIN}/rss.xml`;
 const RSS_CHECK: VerifyCheck = { url: `${ORIGIN}/llms.txt`, kind: 'text', expect: { contains: RSS } };
 
 async function previewBody(body: string, check: VerifyCheck = RSS_CHECK, previewOrigin: string | null = PREVIEW) {
-  process.env[BYPASS_SECRET_ENV] = SECRET;
+  process.env[VERCEL_BYPASS_ENV] = SECRET;
   const fetcher = (async () => new Response(body, { status: 200 })) as typeof fetch;
   return runFindingChecks({ key: DEFECT_KEY, checks: [check], ...(previewOrigin ? { previewOrigin } : {}) }, { fetch: fetcher });
 }
@@ -250,7 +251,7 @@ test('with no preview origin nothing is read differently', async () => {
 
 test('a header value, and a selector or js result, are read the same way', async () => {
   const header: VerifyCheck = { url: `${ORIGIN}/`, kind: 'header', expect: { name: 'link', contains: RSS } };
-  process.env[BYPASS_SECRET_ENV] = SECRET;
+  process.env[VERCEL_BYPASS_ENV] = SECRET;
   const fetcher = (async () => new Response('', { status: 200, headers: { link: `<${PREVIEW}/rss.xml>; rel="alternate"` } })) as typeof fetch;
   assert.equal((await runFindingChecks({ key: DEFECT_KEY, checks: [header], previewOrigin: PREVIEW }, { fetch: fetcher })).passed, true);
 

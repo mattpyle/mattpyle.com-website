@@ -1,9 +1,7 @@
-import { findingPath, findingsDir, findingsIndexPath, isFindingSlug, parseFindingsIndex } from './findings.js';
+import { FINDINGS_BRANCH, findingPath, findingsDir, findingsIndexPath, isFindingSlug, parseFindingsIndex } from './findings.js';
 import { parseFrontmatter } from './frontmatter.js';
 import { readRepoFile } from './github-contents.js';
 import { gh } from './github.js';
-
-const BRANCH = 'main';
 
 const READS_AT_ONCE = 10;
 
@@ -46,7 +44,7 @@ function frontmatter(text: string): Record<string, unknown> {
 }
 
 async function readFrontmatter(repo: string, path: string): Promise<Record<string, unknown> | undefined> {
-  const file = await readRepoFile(path, BRANCH, repo);
+  const file = await readRepoFile(path, FINDINGS_BRANCH, repo);
   return file ? frontmatter(file.text) : undefined;
 }
 
@@ -67,7 +65,7 @@ async function readFolder(repo: string, site: string): Promise<Map<string, strin
   const [owner, name] = repo.split('/');
   const reply = await gh('/graphql', {
     method: 'POST',
-    body: JSON.stringify({ query: FOLDER_QUERY, variables: { owner, name, expression: `${BRANCH}:${findingsDir(site)}` } }),
+    body: JSON.stringify({ query: FOLDER_QUERY, variables: { owner, name, expression: `${FINDINGS_BRANCH}:${findingsDir(site)}` } }),
   });
   const entries: TreeEntry[] | undefined = reply.data?.repository?.object?.entries;
   if (reply.errors?.length || !Array.isArray(entries)) {
@@ -85,7 +83,7 @@ async function readFolder(repo: string, site: string): Promise<Map<string, strin
 }
 
 async function listFromIndex(repo: string, site: string): Promise<Map<string, string | null>> {
-  const index = await readRepoFile(findingsIndexPath(site), BRANCH, repo);
+  const index = await readRepoFile(findingsIndexPath(site), FINDINGS_BRANCH, repo);
   return new Map((index ? parseFindingsIndex(index.text) : []).map((line) => [line.key, null]));
 }
 

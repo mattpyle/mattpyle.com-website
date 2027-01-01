@@ -13,6 +13,7 @@ const STUBS = {
   'src/lib/mcp-audit-server.mjs':
     "export const SERVED_PROTOCOL_VERSIONS = ['1']; export const SERVER_NAME = 'server'; export const TOOL_NAME = 'tool'; export const DEEP_TOOL_NAME = 'deep'; export const GET_AUDIT_TOOL_NAME = 'get';",
   'scripts/lib/json-schema.mjs': 'export const validate = () => [];',
+  'src/data/site-origin.mjs': "export const PRODUCTION_ORIGIN = 'https://www.mattpyle.com'; export const MCP_ENDPOINT_URL = 'https://www.mattpyle.com/mcp';",
 };
 
 /**

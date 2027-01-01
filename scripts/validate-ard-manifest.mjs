@@ -1,10 +1,10 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { readSkills, skillUrlFor } from '../src/lib/agent-skills.mjs';
+import { PRODUCTION_ORIGIN } from '../src/data/site-origin.mjs';
 
 const DOCUMENT = fileURLToPath(new URL('../public/.well-known/ard.json', import.meta.url));
 const AGENT_CARD = fileURLToPath(new URL('../public/.well-known/agent-card.json', import.meta.url));
-const ORIGIN = 'https://www.mattpyle.com';
 const PUBLISHER = 'mattpyle.com';
 
 const IDENTIFIER_PATTERN = /^urn:air:mattpyle\.com(?::[a-zA-Z0-9._-]+){2,}$/;
@@ -47,8 +47,8 @@ for (const [index, entry] of entries.entries()) {
   if (hasUrl === hasData) {
     failures.push(`[${where}] must carry exactly one of url or data (§4.3)`);
   }
-  if (hasUrl && !entry.url.startsWith(`${ORIGIN}/`)) {
-    failures.push(`[${where}] url must be an absolute URL on ${ORIGIN}; found ${JSON.stringify(entry.url)}`);
+  if (hasUrl && !entry.url.startsWith(`${PRODUCTION_ORIGIN}/`)) {
+    failures.push(`[${where}] url must be an absolute URL on ${PRODUCTION_ORIGIN}; found ${JSON.stringify(entry.url)}`);
   }
 
   const queries = entry?.representativeQueries;
@@ -58,7 +58,7 @@ for (const [index, entry] of entries.entries()) {
 }
 
 const skillEntries = entries.filter((entry) => String(entry?.identifier ?? '').includes(':skill:'));
-const expectedSkillUrls = readSkills().map((skill) => `${ORIGIN}${skillUrlFor(skill.name)}`);
+const expectedSkillUrls = readSkills().map((skill) => `${PRODUCTION_ORIGIN}${skillUrlFor(skill.name)}`);
 const foundSkillUrls = skillEntries.map((entry) => entry.url);
 
 if (JSON.stringify([...foundSkillUrls].sort()) !== JSON.stringify([...expectedSkillUrls].sort())) {

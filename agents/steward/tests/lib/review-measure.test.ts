@@ -1,7 +1,5 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs/promises';
-import { fileURLToPath } from 'node:url';
 import {
   HIT_MIN,
   REPORT_LINES_MAX,
@@ -18,8 +16,6 @@ import {
   type MeasuredNode,
 } from '../../src/lib/review-look.mjs';
 
-const SITE_COPY = fileURLToPath(new URL('../../../../scripts/lib/style-diff.mjs', import.meta.url));
-const STEWARD_COPY = fileURLToPath(new URL('../../src/lib/style-diff.mjs', import.meta.url));
 
 const style = (over: Record<string, string> = {}) => STYLE_PROPS.map((prop) => over[prop] ?? (prop === 'display' ? 'block' : '0px'));
 
@@ -29,10 +25,6 @@ function node(tag: string, over: Partial<MeasuredNode> = {}): MeasuredNode {
 
 const link = (n: number, over: Partial<MeasuredNode> = {}) =>
   node('a', { href: `#h${n}`, text: `Heading ${n}`, lines: [`Heading ${n}`], box: [0, n * 24, 210, 24], ...over });
-
-test('the reviewer\'s copy of style-diff.mjs is the site\'s file, byte for byte', async () => {
-  assert.equal(await fs.readFile(STEWARD_COPY, 'utf8'), await fs.readFile(SITE_COPY, 'utf8'), 'copy scripts/lib/style-diff.mjs to agents/steward/src/lib/');
-});
 
 test('links moved two levels down into a list are paired and compared: display, width and the words on each line', () => {
   const before = node('body', { children: [node('nav', { classes: ['rail-contents'], children: [1, 2].map((n) => link(n)) })] });

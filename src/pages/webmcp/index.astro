@@ -7,6 +7,7 @@ import { WEBMCP_TOOL_NOTES, WEBMCP_VERIFIED, ORIGIN_TRIAL_EXPIRY, ORIGIN_TRIAL_R
 import { formatVerifiedLabel, resolveStaticLastmod } from '../../data/sitemap-lastmod.mjs';
 import { buildToolSnippet } from '../../lib/webmcp-snippet.mjs';
 import { markdownSiblingFor } from '../../lib/markdown-negotiation.mjs';
+import { personIdFor } from '../../data/site-sections.mjs';
 
 const markdownUrl = markdownSiblingFor('/webmcp/') ?? undefined;
 
@@ -94,7 +95,7 @@ const description =
   'examples, a tool manifest, and what Chrome actually does.';
 
 const canonical = new URL(Astro.url.pathname, Astro.site).toString();
-const personId = `${new URL('/', Astro.site).toString()}#person`;
+const personId = personIdFor(Astro.site);
 const expiryLabel = formatVerifiedLabel(ORIGIN_TRIAL_EXPIRY);
 const trialReadLabel = formatVerifiedLabel(ORIGIN_TRIAL_RANGE.read);
 

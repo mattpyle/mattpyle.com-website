@@ -52,8 +52,8 @@ test('a label that is missing from the twin still fails', () => {
 test('a build with no fix log entry fails and says so', () => {
   const dir = mkdtempSync(join(tmpdir(), 'fix-log-twins-'));
   try {
-    mkdirSync(join(dir, 'scripts'));
-    writeFileSync(join(dir, 'scripts/fix-log-entries.mjs'), 'export const readEntries = () => [];');
+    mkdirSync(join(dir, 'scripts/lib'), { recursive: true });
+    writeFileSync(join(dir, 'scripts/lib/fix-entries.mjs'), 'export const readEntries = () => [];');
     copyFileSync(SCRIPT, join(dir, 'scripts/validate-fix-log-twins.mjs'));
     const result = spawnSync(process.execPath, [join(dir, 'scripts/validate-fix-log-twins.mjs')], { encoding: 'utf8' });
     assert.notEqual(result.status, 0, result.stdout);

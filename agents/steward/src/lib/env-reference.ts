@@ -1,4 +1,4 @@
-export const OP_REFERENCE_PREFIX = 'op://';
+import { OP_REFERENCE_PREFIX } from './shim-decision.mjs';
 
 export function isOpReference(value: string | undefined): boolean {
   return typeof value === 'string' && value.trim().replace(/^["']/, '').startsWith(OP_REFERENCE_PREFIX);
