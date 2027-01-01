@@ -4,9 +4,10 @@ import { historyToJSON } from '@temporalio/common/proto-utils';
 import { scrubHistory } from './scrub-history.js';
 import { ConsultantSession } from './session.js';
 import { TASK_QUEUE, caller, startHarness } from '../tests/helpers/env.js';
+import type { Step } from '../tests/helpers/scripted-model.js';
 
 const [out, variant] = process.argv.slice(2);
-const VARIANTS = ['--model-fails', '--caller-cancels', '--tool-cap', '--reports-plan', '--audit-cap'];
+const VARIANTS = ['--model-fails', '--caller-cancels', '--tool-cap', '--reports-plan', '--audit-cap', '--turn-cap', '--token-cap', '--lifetime-cap', '--closed-mid-turn', '--output-limit'];
 if (!out || (variant !== undefined && !VARIANTS.includes(variant))) {
   console.error(`usage: record-scripted.ts <output.json> [${VARIANTS.join(' | ')}]`);
   process.exit(2);
@@ -53,6 +54,47 @@ async function reportsPlan() {
   return session;
 }
 
+async function closesAfter(caps: Parameters<typeof h.reset>[0], steps: Step[], questions: string[]) {
+  h.reset({ closeGraceSeconds: 1, ...caps });
+  const session = await ConsultantSession.start(h.env.client, TASK_QUEUE, 'consultant-scripted-fixture');
+  h.script.set(steps);
+  for (const question of questions) await session.ask(question, caller());
+  await session.handle.result();
+  return session;
+}
+
+const turnCap = () =>
+  closesAfter({ turns: 2, closeGraceSeconds: 5 }, [audit, { text: 'Publish llms.txt first.' }, { text: 'Then add agents.md.' }], [
+    'Check example.com',
+    'What next?',
+    'And after that?',
+  ]);
+
+const tokenCap = () =>
+  closesAfter({ tokens: 300 }, [audit, { text: 'Publish llms.txt first.', usage: { inputTokens: 150, outputTokens: 60 } }], ['Check example.com']);
+
+const lifetimeCap = () =>
+  closesAfter({ lifetimeSeconds: 5 }, [audit, { text: 'Publish llms.txt first.' }], ['Check example.com']);
+
+const outputLimit = () =>
+  closesAfter(
+    { maxOutputTokens: 100, tokens: 300 },
+    [{ text: 'Too long', stopReason: 'maxTokens' }, { text: 'Publish llms.txt first.', usage: { inputTokens: 40, outputTokens: 20 } }, { text: 'Too long', stopReason: 'maxTokens' }, { text: 'Too long', stopReason: 'maxTokens' }],
+    ['Tell me everything', 'In one line, then', 'Everything again', 'And once more'],
+  );
+
+async function closedMidTurn() {
+  const session = await ConsultantSession.start(h.env.client, TASK_QUEUE, 'consultant-scripted-fixture');
+  h.script.set([audit, { text: 'Publish llms.txt first.' }]);
+  await session.ask('Check example.com', caller());
+  h.script.set([{ tool: 'ask_user', input: { question: 'Which site next?' } }]);
+  await session.handle.executeUpdate('send_agent_message', { args: [{ type: 'ask', payload: { text: 'Check another' } }] });
+  while ((await session.status()).pending_callbacks.length === 0) await new Promise((r) => setTimeout(r, 50));
+  await session.handle.signal('close');
+  await session.handle.result();
+  return session;
+}
+
 async function threeTurns() {
   if (modelFails) h.reset({ closeGraceSeconds: 1 });
   h.script.set([
@@ -90,6 +132,11 @@ try {
     '--tool-cap': toolCap,
     '--reports-plan': reportsPlan,
     '--audit-cap': auditCap,
+    '--turn-cap': turnCap,
+    '--token-cap': tokenCap,
+    '--lifetime-cap': lifetimeCap,
+    '--closed-mid-turn': closedMidTurn,
+    '--output-limit': outputLimit,
   };
   const session = await (byVariant[variant ?? ''] ?? threeTurns)();
   const history = await session.handle.fetchHistory();
