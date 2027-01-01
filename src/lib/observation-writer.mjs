@@ -7,16 +7,14 @@ export function observationId() {
  */
 export function observationWriter(sink) {
   let pending = 0;
-  return (/** @type {number} */ started, /** @type {() => object | Promise<object>} */ facts) => {
+  return (/** @type {number} */ started, /** @type {() => object | Promise<object | undefined>} */ facts) => {
     if (pending >= 32) return;
     pending++;
     const durationMs = Math.min(86400000, Math.max(0, Math.round(performance.now() - started)));
-    return Promise.resolve().then(async () => sink({
-      v: 2,
-      eventId: 'e-' + observationId(),
-      observedAt: new Date().toISOString(),
-      durationMs,
-      ...await facts(),
-    })).catch(() => {}).finally(() => { pending--; });
+    return Promise.resolve().then(async () => {
+      const observedAt = new Date().toISOString();
+      const fields = await facts();
+      if (fields) return sink({ v: 2, eventId: 'e-' + observationId(), observedAt, durationMs, ...fields });
+    }).catch(() => {}).finally(() => { pending--; });
   };
 }

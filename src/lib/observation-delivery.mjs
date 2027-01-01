@@ -4,7 +4,7 @@ function requestIdentity() {
   const identity = getContext().headers?.['x-vercel-oidc-token'];
   if (typeof identity !== 'string' || !/^[\w-]+\.[\w-]+\.[\w-]+$/.test(identity)) return;
   try {
-    const payload = JSON.parse(Buffer.from(identity.split('.')[1], 'base64url').toString('utf8'));
+    const payload = JSON.parse(atob(identity.split('.')[1].replaceAll('-', '+').replaceAll('_', '/')));
     if (Number.isSafeInteger(payload.exp) && payload.exp * 1000 > Date.now()) return identity;
   } catch {
     return;

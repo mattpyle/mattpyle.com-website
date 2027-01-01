@@ -29,25 +29,38 @@ async function publishedReference(path) {
   return 'page-' + Array.from(new Uint8Array(digest, 0, 16), byte => byte.toString(16).padStart(2, '0')).join('');
 }
 
-/** @param {(row: object) => unknown} sink */
-export function createHttpObserver(sink) {
+/**
+ * @param {(row: object) => unknown} sink
+ * @param {boolean} [pilot]
+ */
+export function createHttpObserver(sink, pilot = false) {
   const write = observationWriter(sink);
   /**
    * @param {Request} request
    * @param {number} started
    * @param {number | null} siblingStatus
    * @param {Response | undefined} response
+   * @param {Promise<{verification: string}>} [identity]
    */
-  return (request, started, siblingStatus, response) => {
+  return (request, started, siblingStatus, response, identity) => {
     if (!['GET', 'HEAD'].includes(request.method) || request.headers.has(NEGOTIATED_FETCH_HEADER)) return;
+    const path = new URL(request.url).pathname;
+    const route = routeFor(path);
+    const family = classifyClient(request.headers.get('user-agent'));
+    const self = isSelfAuditFamily(family);
+    const claimed = isPageClient(family);
+    const ordinary = siblingStatus === null && response !== undefined;
+    const page = route === 'article' || route === 'page';
+    if (pilot && (self || route === 'robots' || route === 'sitemap' || (ordinary && route === 'other'))) return;
+    if (pilot && ordinary && page && !claimed && !request.headers.has('signature-agent')) return;
     return write(started, async () => {
-      const path = new URL(request.url).pathname;
-      const family = classifyClient(request.headers.get('user-agent'));
-      const client = isSelfAuditFamily(family) ? 'self' : isPageClient(family) ? 'claimed_agent' : 'unknown';
+      const verified = (await identity)?.verification === 'signed';
+      if (pilot && ordinary && page && !verified && !claimed) return;
+      const client = self ? 'self' : verified ? 'verified_agent' : claimed ? 'claimed_agent' : 'unknown';
       const decision = !response ? 'exception' : response.status === 301 || response.status === 308 ? 'redirect' :
         siblingStatus !== null && siblingStatus >= 200 && siblingStatus < 300 ? 'markdown' : 'pass';
       return {
-        source: 'http', method: request.method, route: routeFor(path), pageRef: await publishedReference(path),
+        source: 'http', method: request.method, route, pageRef: await publishedReference(path),
         client, decision, siblingStatus, status: decision === 'pass' ? null : response?.status ?? null,
       };
     });
