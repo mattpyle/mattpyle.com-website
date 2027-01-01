@@ -1,6 +1,7 @@
 import { next } from '@vercel/functions';
 import { isPublishedPage, recordHit } from './src/lib/agent-hits.mjs';
 import { observeWithoutFailingResponse } from './src/lib/observe-without-failing.mjs';
+import { configuredHttpObserver } from './src/lib/http-admission.mjs';
 import { identifyRequest } from './src/lib/web-bot-auth.mjs';
 import { formatLogLine, formatSurfaceLine, isAgentSurface } from './src/lib/agent-surfaces.mjs';
 import {
@@ -25,18 +26,24 @@ const isRead = (request: Request): boolean => READ_METHODS.has(request.method);
 
 const ENTRY_PAGE = /^\/(?:writing|changelog|fix-log)\/(?!\d+\/?$)[^/.]+\/?$/;
 
-function countHit(event: 'surface' | 'markdown' | 'page', path: string, request: Request): void {
+type Trace = {
+  siblingStatus: number | null;
+  identity?: ReturnType<typeof identifyRequest>;
+};
+
+function countHit(event: 'surface' | 'markdown' | 'page', path: string, request: Request, trace?: Trace): void {
   observeWithoutFailingResponse(() => {
     const identity = identifyRequest(request);
+    if (trace) trace.identity = identity;
     return recordHit({ event, path, ua: request.headers.get('user-agent'), identity });
   });
 }
 
-function countDirectMarkdown(url: URL, request: Request): void {
+function countDirectMarkdown(url: URL, request: Request, trace?: Trace): void {
   const page = pageForMarkdownSibling(url.pathname);
   if (!page || !isPublishedPage(page) || !isRead(request) || request.headers.has(NEGOTIATED_FETCH_HEADER)) return;
   console.log(formatLogLine('markdown', { result: 'direct', path: page, sibling: url.pathname }));
-  countHit('markdown', page, request);
+  countHit('markdown', page, request, trace);
 }
 
 function canonicalPageUrl(url: URL): string {
@@ -44,10 +51,10 @@ function canonicalPageUrl(url: URL): string {
   return `${url.origin}${pathname}`;
 }
 
-function slashRedirectOrNext(url: URL, request: Request, isPage: boolean): Response {
+function slashRedirectOrNext(url: URL, request: Request, isPage: boolean, trace?: Trace): Response {
   const slashed = isRead(request) ? trailingSlashRedirectFor(url.pathname) : null;
   if (!slashed) {
-    if (isPage) countHit('page', url.pathname, request);
+    if (isPage) countHit('page', url.pathname, request, trace);
     const entrySibling = ENTRY_PAGE.test(url.pathname) ? markdownSiblingFor(url.pathname) : null;
     if (entrySibling) {
       return next({ headers: { Link: `<${entrySibling}>; rel="alternate"; type="text/markdown"` } });
@@ -60,25 +67,26 @@ function slashRedirectOrNext(url: URL, request: Request, isPage: boolean): Respo
 }
 
 type HttpObserver = ReturnType<typeof import('./src/lib/http-observations.mjs').createHttpObserver>;
+const observer = configuredHttpObserver(process.env);
 
 export default function middleware(request: Request) {
-  return route(request);
+  return handleRequest(request, observer);
 }
 
 export async function handleRequest(request: Request, observe?: HttpObserver) {
   if (!observe) return route(request);
   const started = performance.now();
-  let siblingStatus: number | null = null;
+  const trace: Trace = { siblingStatus: null };
   let response: Response | undefined;
   try {
-    response = await route(request, status => { siblingStatus = status; });
+    response = await route(request, trace);
     return response;
   } finally {
-    observeWithoutFailingResponse(() => observe(request, started, siblingStatus, response));
+    observeWithoutFailingResponse(() => observe(request, started, trace.siblingStatus, response, trace.identity));
   }
 }
 
-async function route(request: Request, recordSibling?: (status: number) => void) {
+async function route(request: Request, trace?: Trace) {
   const url = new URL(request.url);
 
   const canonical = canonicalOnDemandPath(url.pathname, url.search);
@@ -97,7 +105,7 @@ async function route(request: Request, recordSibling?: (status: number) => void)
         })
       )
     );
-    countHit('surface', url.pathname, request);
+    countHit('surface', url.pathname, request, trace);
     return next();
   }
 
@@ -117,11 +125,11 @@ async function route(request: Request, recordSibling?: (status: number) => void)
     }
   }
 
-  countDirectMarkdown(url, request);
+  countDirectMarkdown(url, request, trace);
 
   const sibling = markdownSiblingFor(url.pathname);
   const accept = request.headers.get('accept');
-  if (!sibling || !isRead(request) || !prefersMarkdown(accept)) return slashRedirectOrNext(url, request, Boolean(sibling));
+  if (!sibling || !isRead(request) || !prefersMarkdown(accept)) return slashRedirectOrNext(url, request, Boolean(sibling), trace);
 
   const target = new URL(url);
   target.pathname = sibling;
@@ -130,16 +138,16 @@ async function route(request: Request, recordSibling?: (status: number) => void)
   upstreamHeaders.set(NEGOTIATED_FETCH_HEADER, '1');
   const upstream = await fetch(target, { headers: upstreamHeaders });
 
-  recordSibling?.(upstream.status);
+  if (trace) trace.siblingStatus = upstream.status;
   if (!upstream.ok) {
     const status = upstream.status;
     console.log(formatLogLine('markdown', { result: 'miss', path: url.pathname, sibling, status }));
-    return slashRedirectOrNext(url, request, true);
+    return slashRedirectOrNext(url, request, true, trace);
   }
 
   console.log(formatLogLine('markdown', { result: 'hit', path: url.pathname, sibling, accept }));
 
-  countHit('markdown', url.pathname, request);
+  countHit('markdown', url.pathname, request, trace);
 
   const body = await upstream.text();
   const link = upstream.headers.get('link') ?? `<${canonicalPageUrl(url)}>; rel="canonical"`;
