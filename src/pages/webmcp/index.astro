@@ -147,14 +147,14 @@ const breadcrumbs = [
 
   <script>
     import { createTools } from '../../lib/webmcp-tools.mjs';
+    import { createIndexLoader } from '../../lib/webmcp-index.mjs';
     import { getAppearance, APPEARANCE_CHANGE_EVENT } from '../../lib/appearance.mjs';
     import { formatJson } from '../../lib/format-json.mjs';
     import { buildToolSnippet } from '../../lib/webmcp-snippet.mjs';
 
     const FIELD_CHANGE_EVENT = 'webmcp:fieldchange';
 
-    let pending: Promise<any> | undefined;
-    const getIndex = () => (pending ??= fetch('/webmcp/index.json').then((r) => r.json()));
+    const getIndex = createIndexLoader();
 
     const IDLE_LINES = '// Nothing has been called yet.';
 

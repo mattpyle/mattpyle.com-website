@@ -1,12 +1,12 @@
 <script>
   import { resolveModelContext, registerToolsOnce } from '../lib/webmcp-tools.mjs';
+  import { createIndexLoader } from '../lib/webmcp-index.mjs';
 
   document.addEventListener('astro:page-load', () => {
     const mc = resolveModelContext();
     if (!mc) return;
 
-    let pending;
-    const getIndex = () => (pending ??= fetch('/webmcp/index.json').then((r) => r.json()));
+    const getIndex = createIndexLoader();
 
     void registerToolsOnce(mc, getIndex);
   });
