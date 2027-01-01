@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import { after, before, beforeEach, test } from 'node:test';
 import { TASK_QUEUE, startHarness, type Harness } from './helpers/env.js';
 
@@ -112,6 +113,25 @@ test('one send of plain text returns a completed task with the answer as its art
   assert.equal(task.id, `${task.contextId}-t1`);
   assert.equal(limitCalls, 1, 'a new session is charged once');
   assert.deepEqual(h.site.calls, ['fast https://example.com']);
+});
+
+test('an audit answer carries its plan as data, in the public format, from the workflow to the caller', async () => {
+  const fixes = [{ check: 'llms-txt', fix: 'Publish an llms.txt.', why: 'Agents read it first.' }];
+  h.script.set([
+    { tool: 'audit_site', input: { url: 'example.com' } },
+    { tool: 'report_audit', input: { summary: 'One gap matters.', plans: [{ site: 'https://example.com', fixes }] } },
+  ]);
+  const task = await turn('Check example.com and tell me what to fix first');
+  assert.equal(task.status.state, 'TASK_STATE_COMPLETED');
+  assert.equal(answerOf(task), 'One gap matters.\n\n1. **Publish an llms.txt** (`llms-txt`, medium). Agents read it first.');
+  const [, plan] = task.artifacts[0].parts;
+  assert.equal(plan.mediaType, 'application/json');
+  const { validate } = await import(new URL('../../../scripts/lib/json-schema.mjs', import.meta.url).href);
+  const schema = JSON.parse(fs.readFileSync(new URL('../../../public/a2a/audit-plan.v1.json', import.meta.url), 'utf8'));
+  assert.deepEqual(validate(plan.data, schema, schema), []);
+  assert.equal(plan.data.schema, schema.$id);
+  assert.deepEqual(plan.data.plans[0].fixes, [{ ...fixes[0], severity: 'medium', category: 'discovery' }]);
+  assert.deepEqual((await getTask(task.id)).artifacts, task.artifacts);
 });
 
 test('a question: the agent asks, the caller answers on that task, and later turns are new tasks', async () => {

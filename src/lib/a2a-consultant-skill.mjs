@@ -24,6 +24,8 @@ export const LEGACY_CANCEL_TASK_METHODS = Object.freeze(['tasks/cancel']);
 
 export { isConsultantTaskId };
 
+export const AUDIT_PLAN_SCHEMA_URL = 'https://www.mattpyle.com/a2a/audit-plan.v1.json';
+
 export const WAIT_BUDGET_MS = 40_000;
 
 export const WAIT_INTERVAL_MS = 750;
@@ -69,6 +71,18 @@ export function wantsImmediateReturn(params) {
   const configuration = params?.configuration;
   if (!configuration || typeof configuration !== 'object') return false;
   return configuration.returnImmediately === true || configuration.blocking === false;
+}
+
+const TYPES = Object.freeze({ text: /^(text(\/.*)?|\*\/\*)$/, data: /^(application\/(json|\*)|\*\/\*)$/ });
+
+/** @returns {{ text: boolean, data: boolean }} */
+export function acceptedPartsFrom(params) {
+  const modes = params?.configuration?.acceptedOutputModes;
+  const named = (Array.isArray(modes) ? modes : [])
+    .filter((mode) => typeof mode === 'string')
+    .map((mode) => mode.split(';')[0].trim().toLowerCase());
+  if (named.length === 0) return { text: true, data: true };
+  return { text: named.some((mode) => TYPES.text.test(mode)), data: named.some((mode) => TYPES.data.test(mode)) };
 }
 
 /**
@@ -157,6 +171,10 @@ function repliesOf(session) {
   return session?.lastReply ? [session.lastReply] : [];
 }
 
+function answerIn({ text, plans }) {
+  return { text: '', answer: text, ...(Array.isArray(plans) && plans.length > 0 ? { plans } : {}) };
+}
+
 function latestTurnOf(session) {
   return typeof session?.turns === 'number' ? session.turns : null;
 }
@@ -169,7 +187,7 @@ function hasTurnEvidence(reading) {
  * @param {Reading} reading
  * @param {number | null} turn
  * @param {{ sent?: boolean }} [options]
- * @returns {{ state: keyof typeof STATES, turn: number | null, text: string, answer?: string, awaiting?: string, ended?: string, closed?: boolean, toolId?: string } | null}
+ * @returns {{ state: keyof typeof STATES, turn: number | null, text: string, answer?: string, plans?: object[], awaiting?: string, ended?: string, closed?: boolean, toolId?: string } | null}
  */
 export function consultantTurnFor(reading, turn, { sent = false } = {}) {
   const whole = consultantStateFor(reading);
@@ -207,14 +225,14 @@ export function consultantTurnFor(reading, turn, { sent = false } = {}) {
   const reply = replyFor(asked);
   if (asked < latest) {
     return reply
-      ? { state: 'completed', turn: asked, text: '', answer: reply.text, ...shared }
+      ? { state: 'completed', turn: asked, ...answerIn(reply), ...shared }
       : { state: 'completed', turn: asked, text: NOT_KEPT_TEXT, ...shared };
   }
 
   if (whole.ended === MODEL_UNAVAILABLE && asked === whole.turn) {
     return { state: 'failed', turn: asked, text: reply?.text ?? FAILED_TEXT, ...shared };
   }
-  if (reply) return { state: 'completed', turn: asked, text: '', answer: reply.text, ...shared };
+  if (reply) return { state: 'completed', turn: asked, ...answerIn(reply), ...shared };
   if (whole.state === 'input_required' && whole.awaiting === 'message') {
     return { state: 'completed', turn: asked, text: NOT_KEPT_TEXT, ...shared };
   }
@@ -226,11 +244,29 @@ function textPart(text, legacy) {
   return legacy ? { kind: 'text', text } : { text, mediaType: 'text/markdown' };
 }
 
+function planPart(plans, legacy) {
+  const data = { schema: AUDIT_PLAN_SCHEMA_URL, plans };
+  return legacy ? { kind: 'data', data } : { data, mediaType: 'application/json' };
+}
+
+function answerArtifact(taskId, { answer, plans }, legacy, accepted) {
+  const withPlan = plans !== undefined && accepted.data;
+  const withText = accepted.text || !withPlan;
+  return {
+    artifactId: `${taskId}-answer`,
+    name: 'answer',
+    description: [withText && "Steward's answer to this turn, as markdown.", withPlan && 'The plan of what to fix, as JSON.'].filter(Boolean).join(' '),
+    parts: [...(withText ? [textPart(answer, legacy)] : []), ...(withPlan ? [planPart(plans, legacy)] : [])],
+  };
+}
+
 /**
  * @param {string} taskId
  * @param {string} sessionId
+ * @param {any} view
+ * @param {{ legacy: boolean, now: () => string, accepted?: { text: boolean, data: boolean } }} shape
  */
-export function consultantTaskFrom(taskId, sessionId, view, { legacy, now }) {
+export function consultantTaskFrom(taskId, sessionId, view, { legacy, now, accepted = { text: true, data: true } }) {
   const status = {
     state: STATES[view.state][legacy ? 'legacy' : 'current'],
     ...(TERMINAL.has(view.state) ? {} : { timestamp: now() }),
@@ -251,16 +287,7 @@ export function consultantTaskFrom(taskId, sessionId, view, { legacy, now }) {
     status,
     ...(view.answer === undefined
       ? {}
-      : {
-          artifacts: [
-            {
-              artifactId: `${taskId}-answer`,
-              name: 'answer',
-              description: "Steward's answer to this turn, as markdown.",
-              parts: [textPart(view.answer, legacy)],
-            },
-          ],
-        }),
+      : { artifacts: [answerArtifact(taskId, view, legacy, accepted)] }),
     metadata: {
       skill: CONSULTANT_SKILL_ID,
       workflowId: sessionId,
@@ -591,7 +618,7 @@ export async function handleConsultantMessage({ id, params, text, taskId, contex
     outcome: delivered.outcome === 'ok/consultant-start' ? `${delivered.outcome}/${view.state}` : delivered.outcome,
     payload: wrapTask(
       id,
-      consultantTaskFrom(delivered.turnTask, delivered.sessionId, view, { legacy, now }),
+      consultantTaskFrom(delivered.turnTask, delivered.sessionId, view, { legacy, now, accepted: acceptedPartsFrom(params) }),
       legacy,
       true
     ),
@@ -602,7 +629,7 @@ export async function* streamConsultantMessage({ id, params, text, taskId, conte
   const clock = consultant.clock ?? REAL_CLOCK;
   const signal = consultant.signal ?? { aborted: false };
   const deadline = (consultant.startedAt ?? clock.now()) + WAIT_BUDGET_MS;
-  const shape = { legacy: false, now };
+  const shape = { legacy: false, now, accepted: acceptedPartsFrom(params) };
   const event = (result) => ({ jsonrpc: '2.0', id, result });
 
   const delivered = await deliverMessage({ id, params, text, taskId, contextId, consultant });

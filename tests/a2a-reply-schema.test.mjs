@@ -157,6 +157,15 @@ const SUCCESSES = [
     },
   },
   { name: 'SendMessage, a new session answered', body: consult(), result: 'SendMessageResponseTask' },
+  {
+    name: 'SendMessage, an audit answer with its plan',
+    body: consult(),
+    result: 'SendMessageResponseTask',
+    arrange: () => {
+      const reply = { turn: 1, text: 'An answer.', plans: [{ site: 'https://example.com', audit: 'fast', fixes: [] }] };
+      world.readings = [() => ({ ...reading()(), session: { turns: 1, replies: [reply], lastReply: reply } })];
+    },
+  },
   { name: 'SendMessage, a new session returned at once', body: consult('SendMessage', immediately), result: 'SendMessageResponseTask' },
   {
     name: 'SendMessage, a reply that ends in a question',

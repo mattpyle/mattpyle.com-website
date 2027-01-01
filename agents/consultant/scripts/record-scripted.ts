@@ -6,7 +6,7 @@ import { ConsultantSession } from './session.js';
 import { TASK_QUEUE, caller, startHarness } from '../tests/helpers/env.js';
 
 const [out, variant] = process.argv.slice(2);
-const VARIANTS = ['--model-fails', '--caller-cancels'];
+const VARIANTS = ['--model-fails', '--caller-cancels', '--tool-cap', '--reports-plan'];
 if (!out || (variant !== undefined && !VARIANTS.includes(variant))) {
   console.error(`usage: record-scripted.ts <output.json> [${VARIANTS.join(' | ')}]`);
   process.exit(2);
@@ -15,7 +15,35 @@ const modelFails = variant === '--model-fails';
 const callerCancels = variant === '--caller-cancels';
 
 const h = await startHarness();
-try {
+
+const audit = { tool: 'audit_site', input: { url: 'example.com' } };
+
+async function toolCap() {
+  h.reset({ closeGraceSeconds: 1 });
+  h.script.set(Array.from({ length: 10 }, () => audit));
+  const session = await ConsultantSession.start(h.env.client, TASK_QUEUE, 'consultant-scripted-fixture');
+  await session.ask('Audit it until you are stopped', caller());
+  await session.handle.result();
+  return session;
+}
+
+async function reportsPlan() {
+  const report = (check: string) => ({
+    tool: 'report_audit',
+    input: {
+      summary: 'Start with llms.txt.',
+      plans: [{ site: 'https://example.com', fixes: [{ check, fix: 'Publish an llms.txt.', why: 'Agents read it first.' }] }],
+    },
+  });
+  const session = await ConsultantSession.start(h.env.client, TASK_QUEUE, 'consultant-scripted-fixture');
+  h.script.set([audit, report('not-a-check'), report('llms-txt')]);
+  await session.ask('What should I fix on example.com?', caller());
+  h.script.set([{ text: 'Because agents read it first.' }]);
+  await session.ask('Why that one?', caller());
+  return session;
+}
+
+async function threeTurns() {
   if (modelFails) h.reset({ closeGraceSeconds: 1 });
   h.script.set([
     { tool: 'ask_user', input: { question: 'Which site should I audit?' } },
@@ -44,6 +72,11 @@ try {
   }
   await last;
   if (modelFails) await session.handle.result();
+  return session;
+}
+
+try {
+  const session = await (variant === '--tool-cap' ? toolCap() : variant === '--reports-plan' ? reportsPlan() : threeTurns());
   const history = await session.handle.fetchHistory();
   scrubHistory(history);
   fs.writeFileSync(out, historyToJSON(history));

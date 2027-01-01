@@ -56,6 +56,59 @@ test('a session past 40 messages still sends the model its first one', async () 
   assert.ok(JSON.stringify(sent[0]).includes('the-first-question'));
 });
 
+const auditStep = { tool: 'audit_site', input: { url: 'example.com' } };
+const reportStep = (...checks: string[]) => ({
+  tool: 'report_audit',
+  input: { summary: 'Two gaps.', plans: [{ site: 'https://example.com', fixes: checks.map((check) => ({ check, fix: `Fix ${check}.`, why: 'Agents need it.' })) }] },
+});
+
+test('a reported audit ends the turn with no further model call, and its plan stays on that turn', async () => {
+  h.script.set([auditStep, reportStep('llms-txt')]);
+  const s = await open('report');
+  const turn = await s.ask('Check example.com', caller());
+  assert.equal(h.script.calls, 2);
+  assert.equal(turn.reply, 'Two gaps.\n\n1. **Fix llms-txt** (`llms-txt`, medium). Agents need it.');
+  h.script.set([{ text: 'Because agents read it first.' }]);
+  assert.equal((await s.ask('Why?', caller())).reply, 'Because agents read it first.');
+  const { replies, ended } = await s.session();
+  assert.deepEqual(replies.map((reply) => reply.plans?.[0]?.fixes.map((fix) => fix.check)), [['llms-txt'], undefined]);
+  assert.equal(ended, null);
+});
+
+test('a refused report names the failed checks, and the model answers again', async () => {
+  h.script.set([auditStep, reportStep('made-up'), { text: 'Publish llms.txt first.' }]);
+  const s = await open('refused');
+  const turn = await s.ask('Check example.com', caller());
+  assert.equal(turn.reply, 'Publish llms.txt first.');
+  assert.ok(h.script.seen[2]!.includes('no_failed_check_named') && h.script.seen[2]!.includes('markdown-negotiation'));
+  assert.equal((await s.session()).replies[0]!.plans, undefined);
+});
+
+test('a report sent beside an audit is refused, because that audit may be unfinished', async () => {
+  h.script.set([{ tools: [auditStep, reportStep('llms-txt')] }, reportStep('llms-txt')]);
+  const s = await open('beside');
+  const turn = await s.ask('Check example.com', caller());
+  assert.ok(h.script.seen[1]!.includes('call_it_alone'));
+  assert.match(turn.reply, /^Two gaps\./);
+});
+
+test('a report fits after as many tool calls as a turn may make', async () => {
+  h.script.set([...Array.from({ length: DEFAULT_CAPS.toolCallsPerTurn }, () => auditStep), reportStep('llms-txt')]);
+  const s = await open('full');
+  assert.match((await s.ask('Check it again and again', caller())).reply, /^Two gaps\./);
+  assert.equal((await s.session()).ended, null);
+});
+
+test('a report that crosses the token cap keeps its answer and its plan, and ends the session', async () => {
+  h.reset({ tokens: 300, closeGraceSeconds: 30 });
+  h.script.set([auditStep, { ...reportStep('llms-txt'), usage: { inputTokens: 500, outputTokens: 20 } }]);
+  const s = await open('report-tokens');
+  assert.match((await s.ask('Check example.com', caller())).reply, /^Two gaps\./);
+  const { replies, ended } = await s.session();
+  assert.equal(ended?.reason, 'cap:tokens');
+  assert.equal(replies[0]!.plans?.length, 1);
+});
+
 test('a model that answers without a tool makes no site call', async () => {
   h.script.set([{ text: 'llms.txt lists your pages for agents.' }]);
   const s = await open('notool');

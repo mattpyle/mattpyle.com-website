@@ -13,6 +13,7 @@ The model decides the path: whether to audit, which tier, and when to ask the ca
 | The system prompt | `src/system-prompt.ts` |
 | The agent, the tools and the caps logic (workflow code) | `src/agent.ts` |
 | What a tool hands the model | `src/tools.ts`, `src/project.ts` |
+| The plan: what a report may name, its text and its data | `src/plan.ts` |
 | The activities: audits, the deep-audit start and wait, the close | `src/activities.ts` |
 | The calls to the public MCP endpoint and the site's content index | `src/site.ts` |
 | The cap values | `src/caps.ts` |
@@ -27,9 +28,10 @@ The model decides the path: whether to audit, which tier, and when to ask the ca
 3. `site_facts` answers questions about mattpyle.com itself. It reads `https://www.mattpyle.com/webmcp/index.json`, the public content index the WebMCP tools read, with a plain GET and no credential, on the MCP endpoint's origin. It returns one topic: the overview, the newest writing, projects or changelog entries, or the ways an agent can use the site. The text is the site's own published copy; `src/project.ts` copies named fields and caps every length and list. `src/lib/agent-entry-points.mjs` in the site names those ways.
 4. `deep_audit` needs the caller's approval. Agent Kit parks the call until the caller answers the `tool_approval` Update. Starting a deep audit is safe to retry: the start records the audit's id in a heartbeat, and a retried attempt reuses it. Each attempt also sends `deep_audit` the same `idempotencyKey`, a SHA-256 of the workflow ID, run ID and activity ID, so a retry after a lost answer or a worker crash returns the first audit. The key also keeps each consultant run on its own audit, where a keyless call would share one audit per site per UTC day. The site does not count a caller's first five repeats in a UTC day against its cap, which covers the three attempts.
 5. `consultant_session` also returns the latest answer as `lastReply` and every turn's answer as `replies`, so a client that does not stream reads them with a Query, not a stream poll. The A2A adapter on `/a2a` reads them this way: each turn is an A2A task, and an earlier turn's task still answers. The turn cap bounds `replies`. Agent Kit also writes the first 100 characters of a session's first message to the workflow memo, as `agent_kit.title`, so a workflow list in the Temporal UI shows them. The first message is part of the workflow's input (`initial_message`), so a session started while no worker runs still gets its answer.
-6. `CancelTask` cancels the workflow. An open turn keeps no answer, no later model call starts, and the turn's task reads `canceled`. Earlier answers can still be read.
-7. A cap ends the session. Later messages get a fixed reply, `consultant_session` reports the reason, and Agent Kit closes the agent after a grace period.
-8. A model that cannot answer ends the session the same way, with the reason `model:unavailable`.
+6. The model answers about an audit by calling `report_audit` with a summary and its fixes. The tool runs in workflow code. It takes each fix's severity and category from an audit in the same turn, drops a check that did not fail, writes the numbered list, and ends the turn with no further model call. The plans stay on that turn's entry in `replies`, and `/a2a` sends them as the data part that `public/a2a/audit-plan.v1.json` describes. A report does not count as a tool call.
+7. `CancelTask` cancels the workflow. An open turn keeps no answer, no later model call starts, and the turn's task reads `canceled`. Earlier answers can still be read.
+8. A cap ends the session. Later messages get a fixed reply, `consultant_session` reports the reason, and Agent Kit closes the agent after a grace period.
+9. A model that cannot answer ends the session the same way, with the reason `model:unavailable`.
 
 ## When Claude cannot answer
 

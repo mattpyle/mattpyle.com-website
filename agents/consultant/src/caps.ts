@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { SitePlan } from './tools.js';
 
 export const Caps = z.object({
   turns: z.number().int().positive(),
@@ -27,6 +28,12 @@ export const DEFAULT_CAPS: Caps = {
 export const END_REASONS = ['cap:turns', 'cap:tool_calls', 'cap:tokens', 'cap:lifetime', 'model:unavailable'] as const;
 export type EndReason = (typeof END_REASONS)[number];
 
+export interface Reply {
+  turn: number;
+  text: string;
+  plans?: SitePlan[];
+}
+
 export interface Session {
   caps: Caps;
   turns: number;
@@ -37,8 +44,8 @@ export interface Session {
   cacheReadTokens: number;
   unmeteredTokens: number;
   ended: { reason: EndReason; turn: number } | null;
-  lastReply: { turn: number; text: string } | null;
-  replies: { turn: number; text: string }[];
+  lastReply: Reply | null;
+  replies: Reply[];
 }
 
 export function newSession(caps: Caps): Session {
@@ -57,8 +64,8 @@ export function newSession(caps: Caps): Session {
   };
 }
 
-export function withReply(s: Session, text: string): Session {
-  const entry = { turn: s.turns, text };
+export function withReply(s: Session, text: string, plans: SitePlan[] = []): Session {
+  const entry: Reply = { turn: s.turns, text, ...(plans.length > 0 ? { plans } : {}) };
   const earlier = s.replies.filter((r) => r.turn !== entry.turn);
   return { ...s, lastReply: entry, replies: [...earlier, entry].slice(-s.caps.turns) };
 }

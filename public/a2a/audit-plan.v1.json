@@ -1,0 +1,70 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://www.mattpyle.com/a2a/audit-plan.v1.json",
+  "title": "Steward audit plan",
+  "description": "What to fix first on each site that Steward audited for an answer. Steward sends it on /a2a as the data part of the artifact named \"answer\". A later version may add fields, so ignore any that you do not know.",
+  "type": "object",
+  "required": ["schema", "plans"],
+  "properties": {
+    "schema": {
+      "const": "https://www.mattpyle.com/a2a/audit-plan.v1.json"
+    },
+    "plans": {
+      "description": "One plan for each site.",
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/plan" }
+    }
+  },
+  "$defs": {
+    "plan": {
+      "type": "object",
+      "required": ["site", "audit", "fixes"],
+      "properties": {
+        "site": {
+          "description": "The origin that was audited.",
+          "type": "string",
+          "examples": ["https://example.com"]
+        },
+        "audit": {
+          "description": "Which audit the plan comes from. A deep audit also renders pages in a browser.",
+          "enum": ["fast", "deep"]
+        },
+        "fixes": {
+          "description": "Most important first. Empty when no check failed.",
+          "type": "array",
+          "minItems": 0,
+          "maxItems": 5,
+          "items": { "$ref": "#/$defs/fix" }
+        }
+      }
+    },
+    "fix": {
+      "type": "object",
+      "required": ["check", "severity", "category", "fix", "why"],
+      "properties": {
+        "check": {
+          "description": "The id of the failed check, as in the audit report.",
+          "type": "string",
+          "examples": ["sitemap"]
+        },
+        "severity": {
+          "description": "From the audit report.",
+          "enum": ["high", "medium", "low"]
+        },
+        "category": {
+          "description": "From the audit report.",
+          "enum": ["crawlability", "discovery", "content-access", "rendered-experience"]
+        },
+        "fix": {
+          "description": "What to do, in Steward's words.",
+          "type": "string"
+        },
+        "why": {
+          "description": "Why it matters to an agent, in Steward's words.",
+          "type": "string"
+        }
+      }
+    }
+  }
+}

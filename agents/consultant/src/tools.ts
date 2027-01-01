@@ -80,6 +80,45 @@ export const UrlInput = z.object({
 });
 export type UrlInput = z.infer<typeof UrlInput>;
 
+export const ReportInput = z.object({
+  summary: z
+    .string()
+    .describe('Everything you want to tell the caller except the numbered fixes, in short, plain prose. The caller reads it first.'),
+  plans: z
+    .array(
+      z.object({
+        site: z.string().describe('The origin in the audit result, such as https://example.com.'),
+        fixes: z
+          .array(
+            z.object({
+              check: z.string().describe('The id of a failed check in that audit result.'),
+              fix: z.string().describe('What to do, as one sentence that starts with a verb.'),
+              why: z.string().describe('Why it matters to an agent, as one sentence.'),
+            }),
+          )
+          .describe('The two to five fixes that matter most, most important first. Fewer when fewer checks failed.'),
+      }),
+    )
+    .describe('One plan for each site you audited in this turn.'),
+});
+export type ReportInput = z.infer<typeof ReportInput>;
+
+export const ReportResult = z.union([
+  z.object({ status: z.literal('sent') }),
+  z.object({
+    status: z.literal('refused'),
+    reason: z.enum(['no_audit_this_turn', 'no_failed_check_named', 'no_summary', 'call_it_alone']),
+    failedChecks: z.array(z.object({ site: z.string(), checks: z.array(z.string()) })),
+  }),
+]);
+export type ReportResult = z.infer<typeof ReportResult>;
+
+export interface SitePlan {
+  site: string;
+  audit: AuditView['tier'];
+  fixes: { check: string; severity: CheckView['severity']; category: CheckView['category']; fix: string; why: string }[];
+}
+
 export const SITE_TOPICS = ['overview', 'writing', 'projects', 'changelog', 'agents'] as const;
 export const SITE_FACTS_MAX_ENTRIES = 12;
 export const SITE_FACTS_MAX_TEXT = 400;

@@ -7,6 +7,8 @@
 | `scripted-agent-kit-0-8.json` | Recorded on 2026-12-12 by `scripts/record-scripted.ts` on `@temporalio/agent-kit` 0.8.0 and Temporal SDK 1.28.0, with the scripted model and the stub site. The `identity` and the sticky queue names are replaced by `consultant-fixture`. |
 | `scripted-model-unavailable.json` | Recorded on 2026-12-24 with `scripts/record-scripted.ts <file> --model-fails`, on `@temporalio/agent-kit` 0.9.0 and Temporal SDK 1.28.0. Claude's key is rejected in the last turn. |
 | `scripted-caller-cancels.json` | Recorded on 2026-12-31 with `scripts/record-scripted.ts <file> --caller-cancels`, on `@temporalio/agent-kit` 0.9.0 and Temporal SDK 1.28.0. The first message travels with the start, and the workflow is cancelled during the last model call. |
+| `scripted-tool-cap.json` | Recorded on 2026-12-31 with `scripts/record-scripted.ts <file> --tool-cap`, on the same versions and on the code before `report_audit`. One turn makes every model call it may, and the session ends as `cap:tool_calls`. |
+| `scripted-reports-plan.json` | Recorded on 2026-12-31 with `scripts/record-scripted.ts <file> --reports-plan`, on the same versions. `report_audit` is refused once, then sent, and a turn with no tool follows. |
 
 The first session has three turns, with `ask_user`, `audit_site`, `site_facts` and one answer with no tool. It holds the `agent_kit.title` memo that Agent Kit writes on the first message, and a test holds that it does.
 
@@ -14,7 +16,9 @@ The second session has the same first two turns. Its third model call is refused
 
 The third session has the same first two turns, then an approved `deep_audit`, then the turn that is cancelled.
 
-None runs a cap, the `close` signal or the output limit. `tests/agent.test.ts` runs those, and no recorded session replays them.
+`scripted-tool-cap.json` fails when the number of model calls in a turn changes. `scripted-reports-plan.json` fails when a report that was accepted is refused, or the other way round: an accepted report ends the turn, and a refused one starts another model call. Put a change to either behind `patched()`. `/a2a` also queries closed sessions, so a session replays for as long as the namespace keeps it.
+
+None runs the turn, token or lifetime cap, the `close` signal or the output limit. `tests/agent.test.ts` runs those, and no recorded session replays them.
 
 ## The move from 0.5.0 to 0.8.0
 
@@ -35,6 +39,8 @@ The 0.8.0 session, replayed on the 0.5.0 code, fails with this message:
 ```
 
 A red replay test on a downgrade of the kit is the intended alarm: a 0.5.0 worker cannot continue a session a 0.8.0 worker started. A `git revert` of the whole upgrade also removes this session and restores the four old ones, so the test stays green. Before any revert, end the open sessions.
+
+Code from before `report_audit` cannot replay a session that used it. Once a live session has, fix a fault with a new change and do not revert.
 
 ## Probes that proved the fixture can fail
 

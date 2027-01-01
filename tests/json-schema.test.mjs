@@ -2,13 +2,16 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { KEYWORDS, validate } from '../scripts/lib/json-schema.mjs';
 
-const ANNOTATIONS = new Set(['$schema', '$comment', '$defs']);
+const ANNOTATIONS = new Set(['$schema', '$comment', '$defs', '$id', 'title', 'description', 'examples']);
 
 const REJECTS = {
   $ref: { schema: { $ref: '#/$defs/name', $defs: { name: { type: 'string' } } }, bad: 1, good: 'a' },
   anyOf: { schema: { anyOf: [{ type: 'string' }, { type: 'boolean' }] }, bad: 1, good: true },
   type: { schema: { type: 'integer' }, bad: 1.5, good: 2 },
   enum: { schema: { enum: ['a', 'b'] }, bad: 'c', good: 'b' },
+  const: { schema: { const: 'a' }, bad: 'b', good: 'a' },
+  minItems: { schema: { minItems: 2 }, bad: [1], good: [1, 2] },
+  maxItems: { schema: { maxItems: 1 }, bad: [1, 2], good: [1] },
   pattern: { schema: { pattern: '^a+$' }, bad: 'ab', good: 'aa' },
   minLength: { schema: { minLength: 2 }, bad: '😀', good: '😀😀' },
   maxLength: { schema: { maxLength: 1 }, bad: 'ab', good: '😀' },
@@ -48,4 +51,10 @@ test('an annotation keyword changes no result', () => {
     assert.deepEqual(errorsFor(schema, 'a'), []);
     assert.notDeepEqual(errorsFor(schema, 1), []);
   }
+});
+
+test('a required array may be empty only when its schema says so', () => {
+  const schema = (list) => ({ required: ['list'], properties: { list } });
+  assert.deepEqual(errorsFor(schema({ minItems: 0 }), { list: [] }), []);
+  assert.deepEqual(errorsFor(schema({}), { list: [] }), ['/list: required array is empty']);
 });

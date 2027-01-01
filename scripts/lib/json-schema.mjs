@@ -25,6 +25,10 @@ export const KEYWORDS = {
   $schema: annotation,
   $comment: annotation,
   $defs: annotation,
+  $id: annotation,
+  title: annotation,
+  description: annotation,
+  examples: annotation,
 
   $ref(value, ref, { root, path, errors }) {
     const name = ref.replace('#/$defs/', '');
@@ -48,6 +52,18 @@ export const KEYWORDS = {
 
   enum(value, allowed, { path, errors }) {
     if (!allowed.includes(value)) errors.push(`${at(path)}: ${JSON.stringify(value)} is not one of ${allowed.join(', ')}`);
+  },
+
+  const(value, only, { path, errors }) {
+    if (value !== only) errors.push(`${at(path)}: must be ${JSON.stringify(only)}`);
+  },
+
+  minItems(value, minimum, { path, errors }) {
+    if (Array.isArray(value) && value.length < minimum) errors.push(`${at(path)}: fewer than ${minimum} items`);
+  },
+
+  maxItems(value, maximum, { path, errors }) {
+    if (Array.isArray(value) && value.length > maximum) errors.push(`${at(path)}: more than ${maximum} items`);
   },
 
   pattern(value, pattern, { path, errors }) {
@@ -79,14 +95,15 @@ export const KEYWORDS = {
     value.forEach((item, index) => validate(item, items, root, `${path}[${index}]`, errors));
   },
 
-  required(value, names, { path, errors }) {
+  required(value, names, { schema, path, errors }) {
     if (!isObject(value)) return;
     for (const name of names) {
       if (!(name in value)) {
         errors.push(`${at(path)}: missing required property "${name}"`);
         continue;
       }
-      if (Array.isArray(value[name]) && value[name].length === 0) errors.push(`${path}/${name}: required array is empty`);
+      const mayBeEmpty = schema.properties?.[name]?.minItems === 0;
+      if (Array.isArray(value[name]) && value[name].length === 0 && !mayBeEmpty) errors.push(`${path}/${name}: required array is empty`);
     }
   },
 
