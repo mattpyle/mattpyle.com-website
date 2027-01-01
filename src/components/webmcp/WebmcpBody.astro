@@ -88,6 +88,9 @@ const IDLE_COMMENT = '// Nothing has been called yet.';
     <SectionHeading id="rd-what-title" title="What WebMCP is" section="agents" />
     <div class="band-prose text-links">
       <p>An agent driving an ordinary web page has to infer everything: which element is the search box, what a button does, whether a click worked. WebMCP replaces the inference with a contract. A page calls <code>registerTool</code> with a name, a description, and a JSON Schema for its inputs; the agent gets a function it can call and a return value it can parse. The same shape the Model Context Protocol gives a server-side tool, running in the page, with the page's own data and the visitor's own session.</p>
+      {import.meta.env.PUBLIC_WEBMCP_START && (
+        <p>During a seven-day pilot, this site records when a registered read tool runs, its name, duration, outcome and result count range. A random identifier groups calls in the same browser document. Reports expire after seven days. They exclude search text, results, guestbook entries, appearance changes and calls from this demo console.</p>
+      )}
       <p>Registration is feature-detected and additive. In a browser with no <code>modelContext</code> — which today is every browser except Chrome with the trial — the code returns immediately, writes no DOM and reads no layout. Remove the tools and the site is byte-for-byte what it was.</p>
     </div>
   </section>
