@@ -762,10 +762,10 @@ test('unreachable: a fixed reply, and the error text stays in the log detail', a
 });
 
 test('no handler in the two adapter files puts an error\'s own text into a reply', () => {
-  for (const file of ['src/lib/a2a-consultant-skill.mjs', 'src/lib/a2a-consultant-temporal.mjs']) {
+  for (const [file, allowed] of [['src/lib/a2a-consultant-skill.mjs', 0], ['src/lib/a2a-consultant-temporal.mjs', 1]]) {
     const source = read(file);
     const echoes = [...source.matchAll(/error\.message|err\.message/g)].length;
-    assert.equal(echoes, 1, file);
+    assert.equal(echoes, allowed, file);
   }
 });
 

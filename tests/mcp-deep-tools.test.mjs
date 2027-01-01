@@ -200,7 +200,6 @@ const STATUS_MID_RUN = {
       activityId: '2',
       attempt: 2,
       state: 'started',
-      lastFailure: 'Chrome did not start',
     },
   ],
 };

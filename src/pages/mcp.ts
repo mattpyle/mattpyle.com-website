@@ -15,6 +15,7 @@ import {
   tierFor,
   TOOL_NAME,
 } from '../lib/mcp-audit-server.mjs';
+import { loggedMethod } from '../lib/a2a-rpc.mjs';
 import { createSiteFastAudit, TEMPORAL_ENABLED } from '../lib/fast-audit.mjs';
 import { checkRateLimit, clientIpFrom, refundReusedVerdict } from '../lib/mcp-rate-limit.mjs';
 import { findDeepAudit, readAuditView, startDeepAudit } from '../lib/mcp-temporal.mjs';
@@ -202,7 +203,7 @@ export async function handlePost(request: Request, observe?: McpObserver) {
     log({
       path: '/mcp',
       http: 'POST',
-      outcome: `ok/${(body as { method?: string })?.method ?? 'batch'}`,
+      outcome: `ok/${loggedMethod((body as { method?: unknown })?.method ?? 'batch')}`,
       status: response.status,
       bytes: raw.length,
       ...auditFields(audited as AuditFacts | null),

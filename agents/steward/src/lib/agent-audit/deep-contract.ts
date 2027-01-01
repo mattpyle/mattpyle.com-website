@@ -58,7 +58,6 @@ export interface PendingActivity {
   activityId: string;
   attempt: number;
   state: 'scheduled' | 'started';
-  lastFailure?: string;
 }
 
 export const AUDIT_FAST_ACTIVITY_TYPE = 'auditSiteFast';

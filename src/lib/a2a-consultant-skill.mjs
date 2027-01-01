@@ -3,6 +3,7 @@ import {
   ERROR_CODES,
   badRequest,
   errorInfo,
+  logDetailOf,
   errorResponse,
   statusMessageIdFor,
   textPartsOf,
@@ -330,12 +331,9 @@ const maybeStartedText = (taskId) =>
   'If there is no such task, send the message again.';
 
 function unavailable(id, error, taskId, outcome, text = taskId ? UNAVAILABLE_TASK_TEXT : UNAVAILABLE_TEXT) {
-  const detail = (error instanceof Error ? `${error.name}: ${error.message}` : String(error))
-    .replace(/\s+/g, ' ')
-    .slice(0, 300);
   return {
     outcome,
-    detail,
+    detail: logDetailOf(error),
     payload: errorResponse(id, ERROR_CODES.internal, text, [
       errorInfo('CONSULTANT_UNAVAILABLE', taskId ? { taskId } : undefined),
     ]),
