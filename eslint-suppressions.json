@@ -21,7 +21,7 @@
   },
   "src/pages/webmcp/index.astro": {
     "@typescript-eslint/no-explicit-any": {
-      "count": 7
+      "count": 6
     }
   }
 }
