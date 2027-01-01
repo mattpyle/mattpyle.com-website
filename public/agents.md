@@ -78,7 +78,7 @@ The site's agent is Steward. There is an Agent Card at `/.well-known/agent-card.
 | Protocol version | A2A 1.0 |
 | Methods | `SendMessage`, `SendStreamingMessage` for the same send as a stream of events, `GetTask` for polling a Task, and `CancelTask` for canceling a Steward task that is still open |
 | Skills | `consult-on-a-site`, `audit-a-site` and `ask-about-site` |
-| Auth | None. Read-only or outbound-only; no accounts. |
+| Auth | None. Free for anyone to use, with no sign-in. |
 
 Which skill answers a message:
 
