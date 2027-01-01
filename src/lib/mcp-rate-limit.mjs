@@ -17,6 +17,9 @@ export const FREE_REUSES_PER_DAY = 5;
 export const DEFAULT_SESSION_PER_CALLER = 3;
 export const DEFAULT_SESSION_GLOBAL_PER_DAY = 20;
 
+export const DEFAULT_OWN_SESSION_PER_CALLER = 28;
+export const DEFAULT_OWN_SESSION_GLOBAL_PER_DAY = 30;
+
 export const DEFAULT_READ_PER_CALLER = 60;
 export const DEFAULT_READ_WINDOW_SECONDS = 60;
 
@@ -79,6 +82,19 @@ const TIERS = Object.freeze({
     globalPrefix: 'session:global',
     reusePrefix: 'session:reuse',
     unit: 'consultant sessions',
+    onFailure: 'refuse',
+    storeTimeoutMs: STORE_TIMEOUT_MS,
+  },
+  'own-session': {
+    limits: {
+      perCaller: ['A2A_OWN_SESSION_RATE_PER_CALLER', DEFAULT_OWN_SESSION_PER_CALLER],
+      globalPerDay: ['A2A_OWN_SESSION_RATE_GLOBAL_PER_DAY', DEFAULT_OWN_SESSION_GLOBAL_PER_DAY],
+    },
+    window: 'utc-day',
+    callerPrefix: 'own-session:caller',
+    globalPrefix: 'own-session:global',
+    reusePrefix: 'own-session:reuse',
+    unit: "of Steward's own consultant sessions",
     onFailure: 'refuse',
     storeTimeoutMs: STORE_TIMEOUT_MS,
   },
@@ -309,7 +325,7 @@ async function increment(store, fetchImpl, key, ttlSeconds, timeoutMs) {
 }
 
 /**
- * @param {{ ip: string | null, tier?: 'fast' | 'deep' | 'session' | 'read', env?: Record<string, string | undefined>, now?: Date, fetchImpl?: typeof fetch, }} input
+ * @param {{ ip: string | null, tier?: 'fast' | 'deep' | 'session' | 'own-session' | 'read', env?: Record<string, string | undefined>, now?: Date, fetchImpl?: typeof fetch, }} input
  * @returns {Promise<{ allowed: true, tier: string, caller?: { used: number, limit: number }, global?: { used: number, limit: number }, callerHash?: string, day?: string, charged?: { key: string, ttlSeconds: number }[], reuse?: { key: string, ttlSeconds: number }, counted?: false, scope?: string, reason?: string } | { allowed: false, tier: string, scope: string, reason: string, retryAfterSeconds: number, used?: number, limit?: number, caller?: { used: number, limit: number }, callerHash?: string, day?: string }>}
  */
 export async function checkRateLimit({
