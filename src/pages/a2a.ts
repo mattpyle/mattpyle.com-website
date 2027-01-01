@@ -113,10 +113,10 @@ export async function handlePost(request: Request, observe?: () => ReturnType<Re
     version: request.headers.get('a2a-version') ?? new URL(request.url).searchParams.get('A2A-Version'),
     newId: () => crypto.randomUUID(),
     now: () => new Date().toISOString(),
-    checkRead: async () => {
-      const verdict = await checkRateLimit({ ip: clientIpFrom(request.headers), tier: 'read' });
+    checkPace: async (tier: 'read' | 'cancel') => {
+      const verdict = await checkRateLimit({ ip: clientIpFrom(request.headers), tier });
       if (verdict.allowed && verdict.counted === false) {
-        log({ path: '/a2a', http: 'POST', outcome: `rate-uncounted/read/${verdict.scope ?? 'unknown'}` });
+        log({ path: '/a2a', http: 'POST', outcome: `rate-uncounted/${tier}/${verdict.scope ?? 'unknown'}` });
       }
       return verdict;
     },

@@ -583,6 +583,8 @@ async function handleCancel(id, params, legacy, context) {
     };
   }
   if (!context.consultant) return notConfigured(id, CONSULTANT_SKILL_ID);
+  const refusal = isConsultantTaskId(taskId) ? await paceRefusal(id, 'cancel', context) : null;
+  if (refusal) return refusal;
   return handleConsultantCancel({ id, taskId, legacy, now: context.now, consultant: context.consultant });
 }
 
@@ -647,21 +649,18 @@ function refuseTaskId(id, taskId, skill) {
   };
 }
 
-async function readRefusal(id, taskId, { checkRead, audit, consultant }) {
-  if (!checkRead) return null;
-  const reaches = (isConsultantTaskId(taskId) && Boolean(consultant)) || (isAuditTaskId(taskId) && Boolean(audit));
-  if (!reaches) return null;
-  const verdict = await checkRead();
-  if (verdict.allowed) return null;
+async function paceRefusal(id, tier, { checkPace }) {
+  const verdict = await checkPace?.(tier);
+  if (!verdict || verdict.allowed) return null;
   return {
-    outcome: `rate-limited/read/${verdict.scope}`,
+    outcome: `rate-limited/${tier}/${verdict.scope}`,
     payload: errorResponse(
       id,
       ERROR_CODES.serverError,
       `Rate limited: ${verdict.reason}. Try again in ${verdict.retryAfterSeconds} seconds.`,
       [
         errorInfo('RATE_LIMITED', {
-          tier: 'read',
+          tier,
           scope: verdict.scope,
           retryAfterSeconds: String(verdict.retryAfterSeconds),
           ...(verdict.limit === undefined ? {} : { limit: String(verdict.limit) }),
@@ -669,6 +668,10 @@ async function readRefusal(id, taskId, { checkRead, audit, consultant }) {
       ]
     ),
   };
+}
+
+function readsTemporal(taskId, { audit, consultant }) {
+  return (isConsultantTaskId(taskId) && Boolean(consultant)) || (isAuditTaskId(taskId) && Boolean(audit));
 }
 
 async function* oneEvent(handle) {
@@ -679,7 +682,7 @@ async function* oneEvent(handle) {
 
 /**
  * @param {unknown} request
- * @param {{ digest: object, newId: () => string, now?: () => string, audit?: object, consultant?: object, checkRead?: () => Promise<object>, version?: string | null }} context
+ * @param {{ digest: object, newId: () => string, now?: () => string, audit?: object, consultant?: object, checkPace?: (tier: 'read' | 'cancel') => Promise<object>, version?: string | null }} context
  */
 async function handleRequest(request, context) {
   const envelope = validateEnvelope(request, context.version);
@@ -694,10 +697,10 @@ async function handleRequest(request, context) {
     notification: isNotification,
   });
 
-  if (cancelTask) return settled(await handleCancel(id, params, legacy, { now, consultant }));
+  if (cancelTask) return settled(await handleCancel(id, params, legacy, { ...context, now }));
 
   if (getTask || subscribe) {
-    const refusal = await readRefusal(id, taskIdParam(params), context);
+    const refusal = readsTemporal(taskIdParam(params), context) ? await paceRefusal(id, 'read', context) : null;
     if (refusal) return settled(refusal);
     const tasks = { now, audit, consultant };
     return settled(await (subscribe ? handleSubscribe(id, params, tasks) : readTask(id, params, legacy, tasks)));
@@ -770,6 +773,12 @@ async function handleRequest(request, context) {
     return settled(refuseTaskId(id, taskId, route.skill));
   }
 
+  const contextId = namedContextId(params);
+  if (route.skill === CONSULTANT_SKILL_ID && consultant && (taskId !== null || contextId !== null)) {
+    const refusal = await paceRefusal(id, 'read', context);
+    if (refusal) return settled(refusal);
+  }
+
   if (stream) {
     if (isNotification) return { outcome: `${dialect}notification`, notification: true, payload: null };
     if (route.skill === CONSULTANT_SKILL_ID) {
@@ -781,7 +790,7 @@ async function handleRequest(request, context) {
           params,
           text,
           taskId,
-          contextId: namedContextId(params),
+          contextId,
           now,
           consultant,
         }),
@@ -792,7 +801,7 @@ async function handleRequest(request, context) {
       dialect,
       events: oneEvent(() =>
         route.skill === AUDIT_SKILL_ID
-          ? handleAuditMessage({ id, route, contextId: namedContextId(params), legacy: false, newId, now, audit })
+          ? handleAuditMessage({ id, route, contextId, legacy: false, newId, now, audit })
           : handleAsk(text, params, { ...envelope, dialect: '' }, context)
       ),
     };
@@ -806,7 +815,7 @@ async function handleRequest(request, context) {
         params,
         text,
         taskId,
-        contextId: namedContextId(params),
+        contextId,
         legacy,
         now,
         consultant,
@@ -819,7 +828,7 @@ async function handleRequest(request, context) {
       await handleAuditMessage({
         id,
         route,
-        contextId: namedContextId(params),
+        contextId,
         legacy,
         newId,
         now,

@@ -137,6 +137,20 @@ test('the read tier has no global key, and a refused read touches no other tier'
   assert.equal(store.calls.every((call) => call.commands[0][1] === READ_KEY), true);
 });
 
+test('the 11th cancel in a minute is refused, whatever the caller has read, and a store error allows one', async () => {
+  const store = fakeStore();
+  for (let i = 1; i <= 61; i += 1) await check(store);
+  for (let i = 1; i <= 10; i += 1) assert.equal((await check(store, { tier: 'cancel' })).allowed, true, `cancel ${i}`);
+
+  const refused = await check(store, { tier: 'cancel' });
+  assert.deepEqual(
+    [refused.allowed, refused.reason, refused.limit, refused.retryAfterSeconds],
+    [false, 'this caller is canceling too fast', 10, 30]
+  );
+  assert.equal(store.state[`mcp:v1:cancel:caller:${HASH}:29780120`], 11);
+  assert.equal((await check(fakeStore({ fail: true }), { tier: 'cancel' })).allowed, true);
+});
+
 test('another caller reads freely while one caller is refused', async () => {
   const store = fakeStore();
   for (let i = 0; i < 61; i += 1) await check(store);
@@ -332,7 +346,7 @@ const REFUSED = {
   limit: 60,
 };
 
-function a2a({ verdict = { allowed: true, tier: 'read' }, audit = true, consultant = true, checkRead = true, answered = true } = {}) {
+function a2a({ verdict = { allowed: true, tier: 'read' }, refuses = ['read', 'cancel'], audit = true, consultant = true, checkPace = true, answered = true } = {}) {
   const asked = [];
   const reached = [];
   const reading = {
@@ -344,7 +358,7 @@ function a2a({ verdict = { allowed: true, tier: 'read' }, audit = true, consulta
     digest: {},
     newId: () => 'id',
     now: () => NOW.toISOString(),
-    ...(checkRead ? { checkRead: async () => (asked.push('read'), verdict) } : {}),
+    ...(checkPace ? { checkPace: async (tier) => (asked.push(tier), refuses.includes(tier) ? verdict : { allowed: true, tier }) } : {}),
     ...(audit
       ? {
           audit: {
@@ -417,15 +431,44 @@ test('a refused read is answered in the ErrorInfo shape, and reaches no engine',
   }
 });
 
-test('CancelTask is not counted, and reaches its handler when the caller is over the read limit', async () => {
+test('a caller over the read limit can still cancel, and a caller who cancels too fast is refused before any Temporal call', async () => {
   for (const method of ['CancelTask', 'tasks/cancel']) {
-    const { asked, reached, send } = a2a({ verdict: REFUSED, answered: false });
-    const result = await send(method, { id: TURN_ID });
+    const reader = a2a({ verdict: REFUSED, refuses: ['read'], answered: false });
+    const canceled = await reader.send(method, { id: TURN_ID });
+    assert.deepEqual(reader.asked, ['cancel'], method);
+    assert.deepEqual(reader.reached, [['read', SESSION_ID], ['cancel', SESSION_ID]], method);
+    assert.match(canceled.outcome, /ok\/consultant-cancel$/, method);
 
-    assert.deepEqual(asked, [], method);
-    assert.deepEqual(reached, [['read', SESSION_ID], ['cancel', SESSION_ID]], method);
-    assert.match(result.outcome, /ok\/consultant-cancel$/, method);
-    assert.equal(result.payload.error, undefined, method);
+    const canceler = a2a({ verdict: REFUSED, refuses: ['cancel'], answered: false });
+    const refused = await canceler.send(method, { id: TURN_ID });
+    assert.deepEqual(canceler.reached, [], method);
+    assert.match(refused.outcome, /rate-limited\/cancel\/caller$/, method);
+    assert.equal(refused.payload.error.code, -32000, method);
+    assert.equal(refused.payload.error.data[0].metadata.tier, 'cancel', method);
+  }
+});
+
+test('a cancel that makes no Temporal call is not counted', async () => {
+  for (const [id, options] of [[AUDIT_ID, {}], ['not-a-task', {}], [TURN_ID, { consultant: false }]]) {
+    const { asked, reached, send } = a2a({ verdict: REFUSED, ...options });
+    const result = await send('CancelTask', { id });
+    assert.deepEqual(asked, [], id);
+    assert.deepEqual(reached, [], id);
+    assert.ok(result.payload.error, id);
+  }
+});
+
+test('a follow-up message is counted as one read, and a refused one reaches no session', async () => {
+  for (const method of ['SendMessage', 'SendStreamingMessage']) {
+    for (const ids of [{ taskId: TURN_ID }, { contextId: SESSION_ID }]) {
+      const { asked, reached, send } = a2a({ verdict: REFUSED });
+      const result = await send(method, { message: { parts: [{ text: 'And then?' }], ...ids } });
+      const label = JSON.stringify([method, ids]);
+      assert.deepEqual(asked, ['read'], label);
+      assert.deepEqual(reached, [], label);
+      assert.match(result.outcome, /rate-limited\/read\/caller$/, label);
+      assert.equal(result.payload.error.data[0].metadata.tier, 'read', label);
+    }
   }
 });
 
@@ -449,21 +492,21 @@ test('a GetTask that makes no Temporal call is not counted', async () => {
   }
 });
 
-test('SendMessage is not counted as a read, on any skill', async () => {
+test('a message to a skill that reads no session is not counted as a read', async () => {
   const digest = JSON.parse(read('../src/data/a2a-digest.json'));
   const asked = [];
   const context = {
     digest,
     newId: () => 'id',
     now: () => NOW.toISOString(),
-    checkRead: async () => (asked.push('read'), REFUSED),
+    checkPace: async (tier) => (asked.push(tier), REFUSED),
   };
   const result = await respond(
     JSON.stringify({
       jsonrpc: '2.0',
       id: 1,
       method: A2A_METHOD,
-      params: { message: { parts: [{ text: 'what is this site?' }] }, metadata: { skill: 'ask-about-site' } },
+      params: { message: { contextId: 'any', parts: [{ text: 'what is this site?' }] }, metadata: { skill: 'ask-about-site' } },
     }),
     context
   );
@@ -472,7 +515,7 @@ test('SendMessage is not counted as a read, on any skill', async () => {
 });
 
 test('a responder given no read limiter counts nothing, and still answers', async () => {
-  const { asked, reached, send } = a2a({ checkRead: false });
+  const { asked, reached, send } = a2a({ checkPace: false });
   const result = await send('GetTask', { id: AUDIT_ID });
   assert.deepEqual(asked, []);
   assert.deepEqual(reached, [['readTask', AUDIT_ID]]);
@@ -481,5 +524,5 @@ test('a responder given no read limiter counts nothing, and still answers', asyn
 
 test('the consultant skill waits for a reply without asking the read limiter', () => {
   const skill = read('../src/lib/a2a-consultant-skill.mjs');
-  assert.doesNotMatch(skill, /checkRead/);
+  assert.doesNotMatch(skill, /checkPace/);
 });
