@@ -16,6 +16,7 @@ import { sessionUuidFor } from '../lib/a2a-retry.mjs';
 import { readText } from '../lib/a2a-rpc.mjs';
 import { A2A_ENDPOINT_PATH, a2aFactsFrom, isSelfAuditUa, recordA2aRequest, recordHit } from '../lib/agent-hits.mjs';
 import { identifyRequest } from '../lib/web-bot-auth.mjs';
+import { isSignedBySteward } from '../lib/steward-signature.mjs';
 import { observeWithoutFailingResponse } from '../lib/observe-without-failing.mjs';
 import { originFor } from '../lib/mcp-audit-server.mjs';
 import { checkRateLimit, clientIpFrom, refundReusedVerdict } from '../lib/mcp-rate-limit.mjs';
@@ -99,6 +100,13 @@ export async function handlePost(request: Request, observe?: () => ReturnType<Re
     deepFacts = { deepStart, refund };
   };
 
+  let allowance: { allowance?: 'own' } = {};
+  const checkSessionLimit = async () => {
+    const own = await isSignedBySteward(request);
+    if (own) allowance = { allowance: 'own' };
+    return checkRateLimit({ ip: clientIpFrom(request.headers), tier: own ? 'own-session' : 'session' });
+  };
+
   const signal = { aborted: false };
   const opened = await respondOrStream(raw, {
     digest,
@@ -136,7 +144,7 @@ export async function handlePost(request: Request, observe?: () => ReturnType<Re
     },
     consultant: DEEP_ENABLED
       ? {
-          checkLimit: () => checkRateLimit({ ip: clientIpFrom(request.headers), tier: 'session' }),
+          checkLimit: checkSessionLimit,
           engine: consultantEngine,
           retries: sessionRetries,
           onTurn: observation?.onTurn,
@@ -167,6 +175,7 @@ export async function handlePost(request: Request, observe?: () => ReturnType<Re
             events: info.events,
             ms: Date.now() - startedAt,
             ...task,
+            ...allowance,
             ...(info.aborted ? { aborted: 1 } : {}),
             ...((deepFacts as DeepFacts | null) ?? {}),
             ua,
@@ -190,6 +199,7 @@ export async function handlePost(request: Request, observe?: () => ReturnType<Re
     bytes: raw.length,
     ms: Date.now() - startedAt,
     ...taskFact(payload as TaskPayload),
+    ...allowance,
     ...((deepFacts as DeepFacts | null) ?? {}),
     ua: request.headers.get('user-agent') ?? '',
     ...(detail ? { detail } : {}),

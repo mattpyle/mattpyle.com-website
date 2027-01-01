@@ -70,7 +70,8 @@ that's the property being dogfooded here, on a low-stakes, real target.
   tested. The hosted worker creates the Schedule `steward-public-check` at start when it is missing and
   never changes an existing one: pause it to stop the check, because a deleted one comes back at the
   next start, and a new time or origin in the code does not reach it. Each run logs one line with both
-  results. A hand start takes the origin as its input.
+  results. A hand start takes the origin as its input. `steward public-check` runs the same two checks from
+  your own machine, once each and with no workflow, so a failure there is printed and raises no alert.
 - **`findingWorkflow`** — the gate for findings filed into a separate findings repository by an
   inspector agent, Argus. One `findingWorkflow` per finding (`finding/<site>/<key>`) waits for a
   verdict. Argus starts it when it files the finding, and starts a missing one at its next run or
@@ -420,6 +421,7 @@ steward finding recheck --site temporal-io                  # recheck a site's a
 steward finding recheck-schedule create --site temporal-io  # create | describe | pause | unpause | trigger its daily recheck
 steward console                  # findings page on 127.0.0.1: a static page over GET /api/findings that filters and sorts every finding, opens one beside the list, and approves or rejects through POST /api/verdict (JSON only; the page has no form). A header menu shows the running commit and restarts the console onto the checkout's current code (POST /api/restart); `GET /api/commit` answers the commit and token without loading the model; the restart does not pull, `steward update` does. The panel's Fix and Verify post to `POST /api/run/fix` and `/api/run/verify`, the functions the `finding fix|verify` verbs call (`src/lib/finding-actions.ts`)
 steward fix-log backfill --dry-run   # the merged fixes with no fix log entry; without --dry-run, drafts each with the model, commits it to one branch and opens one pull request, never merging; --only MP-1,MP-2
+steward public-check             # test the live /a2a and /mcp with the daily check's two steps and print what passed, in seconds; --ask "question" sends the consultant your own question instead and prints its answer. It signs with `STEWARD_WEB_BOT_AUTH_KEY` and refuses to run without it, because a signed session on /a2a spends Steward's own allowance (30 a day, 28 of them from one address) and none of the visitors'. Exit 0 passed, 1 failed, 2 not tested
 steward keys generate            # print a new Web Bot Auth key pair as JWK; writes nothing
 steward credential rotate temporal-metrics   # issue, store in 1Password, set on Railway, rewrite its .env line, wait for the redeploy, verify, then delete the old key after you confirm; also healthcheck-base; --dry-run prints the plan, --item names the 1Password item when its .env line holds a plain value, --duration sets the lifetime (90d)
 steward update                   # after a merge: pull master in the main checkout, restart the worker, then replay the running workflows against the pulled workflow code and print the result

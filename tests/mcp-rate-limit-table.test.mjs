@@ -40,6 +40,15 @@ const TIERS = {
     globalReason: 'this endpoint has run 20 consultant sessions today',
     callerRetry: 31170,
   },
+  'own-session': {
+    caller: { key: `mcp:v1:own-session:caller:${HASH}:2026-08-15`, ttl: DAY_TTL, limit: 28 },
+    global: { key: 'mcp:v1:own-session:global:2026-08-15', ttl: DAY_TTL, limit: 30 },
+    reuse: { key: `mcp:v1:own-session:reuse:${HASH}:2026-08-15`, ttl: DAY_TTL },
+    day: '2026-08-15',
+    callerReason: "this caller has used 28 of Steward's own consultant sessions today",
+    globalReason: "this endpoint has run 30 of Steward's own consultant sessions today",
+    callerRetry: 31170,
+  },
 };
 
 function fakeStore({ counts = {}, status = 200 } = {}) {
@@ -168,6 +177,8 @@ test('the environment moves each limit, and the fast window, without moving anot
     MCP_DEEP_RATE_GLOBAL_PER_DAY: '50',
     A2A_SESSION_RATE_PER_CALLER: '6',
     A2A_SESSION_RATE_GLOBAL_PER_DAY: '60',
+    A2A_OWN_SESSION_RATE_PER_CALLER: '7',
+    A2A_OWN_SESSION_RATE_GLOBAL_PER_DAY: '70',
   };
   const run = async (tier) => {
     const store = fakeStore();
@@ -188,6 +199,9 @@ test('the environment moves each limit, and the fast window, without moving anot
 
   const session = await run('session');
   assert.deepEqual([session.verdict.caller.limit, session.verdict.global.limit], [6, 60]);
+
+  const own = await run('own-session');
+  assert.deepEqual([own.verdict.caller.limit, own.verdict.global.limit], [7, 70]);
 });
 
 test('a tier name the limiter does not know is counted as a fast audit', async () => {
