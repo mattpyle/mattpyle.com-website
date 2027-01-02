@@ -1,8 +1,15 @@
 {
-  "protocol_version": "0.2",
+  "protocol_version": "1.0",
   "organization": {
     "name": "Matt Pyle",
     "domain": "www.mattpyle.com"
   },
+  "apis": [
+    {
+      "type": "mcp",
+      "url": "https://www.mattpyle.com/mcp",
+      "description": "Checks how well AI agents can read and use any public website, and says what to fix"
+    }
+  ],
   "web": {}
 }

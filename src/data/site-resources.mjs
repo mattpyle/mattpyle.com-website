@@ -147,9 +147,9 @@ export function siteResources(base, { skills, ardEntryCount }) {
       name: 'Poppy discovery document',
       path: '/.well-known/poppy.json',
       summary:
-        "This site's Personal Agent Protocol poppy.json, draft 0.2. Protocol version, organization and an empty web object only: the draft requires an OAuth issuer for every other member and this site has no sign-in.",
+        "This site's Personal Agent Protocol poppy.json, version 1.0. It lists the MCP endpoint at /mcp and says agents can browse the site, both without signing in.",
       detail:
-        'It is served as `application/json`. The draft\'s own words for that case: the site "can only be browsed as an ordinary website". The A2A and MCP endpoints are not listed in it, because the draft has no slot for them without an issuer.',
+        'It is served as `application/json`. The A2A endpoint is not listed, because version 1.0 defines no conversation type for A2A.',
     },
     {
       name: 'DNS discovery (DNS-AID)',
