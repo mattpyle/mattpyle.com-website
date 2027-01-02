@@ -5,6 +5,7 @@ import { Client, type WorkflowHandle } from '@temporalio/client';
 import { ApplicationFailure, ApplicationFailureCategory } from '@temporalio/common';
 import { bounded, skipResult, useTestEnv } from '../helpers/test-env.js';
 import { createFindingsWorkers } from '../helpers/findings-workers.js';
+import { interruptEachStep } from '../helpers/interrupted-run.js';
 import { workflowBundle } from '../helpers/workflow-bundle.js';
 import { installFakeGitHub, type FakeGitHub } from '../helpers/fake-github.js';
 import { recheckFindingsWorkflow } from '../../src/workflows/recheck-findings.js';
@@ -524,5 +525,34 @@ test('a first read that GitHub fails for an hour is waited out, and the schedule
 
   assert.equal(reads, AFTER_AN_HOUR);
   assert.deepEqual(result.rows.map((row) => row.outcome), ['no checks']);
+  assert.deepEqual(pings.map((ping) => ping.shape.ok), [true]);
+});
+
+test('a recheck that a worker shutdown interrupts twice in every step still checks each finding and reports healthy', async () => {
+  github = installFakeGitHub({ seed: seed(['fixed-on-site', 'live-on-docs']), defaultBranch: 'main' });
+  const { activities: acts, pings } = activities();
+  const { interruptible, interrupted } = interruptEachStep(acts, (activity, firstArg) => {
+    const { key } = firstArg as { key?: string };
+    return key ? `${activity} ${key}` : activity;
+  });
+  const worker = await createFindingsWorkers({
+    connection: env.nativeConnection,
+    workflowBundle: await workflowBundle(),
+    activities: interruptible,
+    taskQueue: QUEUE,
+  });
+  const result = await worker.runUntil(
+    bounded(
+      skipResult(env, env.client.workflow.start(recheckFindingsWorkflow, {
+        workflowId: `recheck/${SITE}/interrupted`,
+        taskQueue: QUEUE,
+        args: [{ repo: REPO, site: SITE }],
+      })),
+    ),
+  );
+
+  assert.ok(interrupted.size > 0);
+  assert.ok([...interrupted.values()].every((times) => times === 2));
+  assert.deepEqual(result.rows.map((row) => row.outcome), ['resolved', 'still present']);
   assert.deepEqual(pings.map((ping) => ping.shape.ok), [true]);
 });

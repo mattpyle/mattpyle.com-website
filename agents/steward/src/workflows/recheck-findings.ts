@@ -37,7 +37,7 @@ const checking = wf.proxyActivities<Pick<typeof checksActivities, 'runFindingChe
   taskQueue: QUEUE_FINDINGS_CHECKS,
   startToCloseTimeout: '15 minutes',
   heartbeatTimeout: '30 seconds',
-  retry: { maximumAttempts: 2, initialInterval: '30 seconds' },
+  retry: { maximumAttempts: 4, initialInterval: '30 seconds' },
 });
 
 const writing = wf.proxyActivities<Pick<typeof findingsActivities, 'writeFindingRecheck'>>({
@@ -50,7 +50,7 @@ const writing = wf.proxyActivities<Pick<typeof findingsActivities, 'writeFinding
 const alerting = wf.proxyActivities<Pick<typeof findingsActivities, 'reportRunHealth'>>({
   taskQueue: QUEUE_FINDINGS,
   startToCloseTimeout: '1 minute',
-  retry: { maximumAttempts: 1 },
+  retry: { maximumAttempts: 5 },
 });
 
 function isFindingOwned(err: unknown): boolean {

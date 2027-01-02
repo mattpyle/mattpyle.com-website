@@ -7,6 +7,7 @@ import { buildScorecardScheduleOptions } from '../../src/lib/scorecard-schedule.
 import assert from 'node:assert/strict';
 import type { TestWorkflowEnvironment } from '@temporalio/testing';
 import { bounded, skipResult, useTestEnv } from '../helpers/test-env.js';
+import { interruptEachStep } from '../helpers/interrupted-run.js';
 import { workflowBundle } from '../helpers/workflow-bundle.js';
 import { Worker } from '@temporalio/worker';
 import { buildCommentary, scorecardAuditWorkflow, type ScorecardAuditInput } from '../../src/workflows/scorecard-audit.js';
@@ -1018,6 +1019,47 @@ test('a publish step that GitHub fails for an hour is waited out, and the run co
   assert.equal(attempts, afterAnHour);
   assert.equal(result.prUrl, 'https://github.com/o/r/pull/9');
   assert.equal(signals[0]!.ok, true);
+});
+
+test('a scheduled run that a worker shutdown interrupts twice in every step still measures each page, merges and reports healthy', async () => {
+  const { activities, signals, merges, published } = mockActivities({ resolveAuditUrls: async () => THREE_URLS });
+  const { interruptible, interrupted } = interruptEachStep(activities, (activity, firstArg) =>
+    activity === 'auditLiveUrl' ? `${activity} ${firstArg}` : activity,
+  );
+  const result = await withWorker(interruptible, () =>
+    skipResult(env, env.client.workflow.start(scorecardAuditWorkflow, {
+      workflowId: 'sc-interrupted',
+      taskQueue: QUEUE,
+      args: [baseInput({ triggeredBy: 'schedule' })],
+    })),
+  );
+
+  assert.ok(interrupted.size > 0);
+  assert.ok([...interrupted.values()].every((times) => times === 2));
+  assert.deepEqual(result.perPage.map((page) => page.url), [...THREE_URLS].sort());
+  assert.ok(result.perPage.every((page) => page.scores.performance === 98), 'a page counted as failed');
+  assert.equal((published[0] as { held?: unknown }).held, undefined);
+  assert.equal(merges.length, 1);
+  assert.equal(result.mergeSha, 'merge-sha');
+  assert.deepEqual(signals.map((signal) => signal.ok), [true]);
+});
+
+test('a run that publishes nothing still archives its result when a worker shutdown interrupts twice in every step', async () => {
+  const { activities, archived } = mockActivities({ resolveAuditUrls: async () => THREE_URLS });
+  const { interruptible, interrupted } = interruptEachStep(activities, (activity, firstArg) =>
+    activity === 'auditLiveUrl' ? `${activity} ${firstArg}` : activity,
+  );
+  await withWorker(interruptible, () =>
+    skipResult(env, env.client.workflow.start(scorecardAuditWorkflow, {
+      workflowId: 'sc-interrupted-archive',
+      taskQueue: QUEUE,
+      args: [baseInput({ publishMode: 'dry-run' })],
+    })),
+  );
+
+  assert.ok(interrupted.size > 0);
+  assert.ok([...interrupted.values()].every((times) => times === 2));
+  assert.equal(archived.length, 1);
 });
 
 test('the archive step ends at once on a failure that says not to retry', async () => {
