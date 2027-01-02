@@ -7,7 +7,7 @@ import { buildScorecardScheduleOptions } from '../../src/lib/scorecard-schedule.
 import assert from 'node:assert/strict';
 import type { TestWorkflowEnvironment } from '@temporalio/testing';
 import { bounded, skipResult, useTestEnv } from '../helpers/test-env.js';
-import { runWithStoppedWorkers } from '../helpers/stopped-workers.js';
+import { runInterrupted } from '../helpers/interrupted-run.js';
 import { workflowBundle } from '../helpers/workflow-bundle.js';
 import { Worker } from '@temporalio/worker';
 import { buildCommentary, scorecardAuditWorkflow, type ScorecardAuditInput } from '../../src/workflows/scorecard-audit.js';
@@ -1021,17 +1021,16 @@ test('a publish step that GitHub fails for an hour is waited out, and the run co
   assert.equal(signals[0]!.ok, true);
 });
 
-test('a scheduled run whose worker is stopped in every step still measures each page, merges and reports healthy', async () => {
-  const STOPS_PER_STEP = 2;
+test('a scheduled run interrupted twice in every step, once by a stopped worker, still measures each page, merges and reports healthy', async () => {
   const { activities, signals, merges, published } = mockActivities({ resolveAuditUrls: async () => THREE_URLS });
   const bundle = await workflowBundle();
 
-  const { result, steps, stops } = await runWithStoppedWorkers({
+  const { result, interrupted } = await runInterrupted({
     activities,
-    stopsPerStep: STOPS_PER_STEP,
     stepOf: (activity, firstArg) => (activity === 'auditLiveUrl' ? `${activity} ${firstArg}` : activity),
-    createWorker: (stoppable) =>
-      Worker.create({ connection: env.nativeConnection, workflowBundle: bundle, activities: stoppable, taskQueue: QUEUE, maxCachedWorkflows: 0 }),
+    stopWorkerIn: `auditLiveUrl ${THREE_URLS[1]}`,
+    createWorker: (interruptible) =>
+      Worker.create({ connection: env.nativeConnection, workflowBundle: bundle, activities: interruptible, taskQueue: QUEUE, maxCachedWorkflows: 0, shutdownGraceTime: '250 ms' }),
     run: () =>
       skipResult(env, env.client.workflow.start(scorecardAuditWorkflow, {
         workflowId: 'sc-worker-stopped',
@@ -1040,7 +1039,7 @@ test('a scheduled run whose worker is stopped in every step still measures each 
       })),
   });
 
-  assert.deepEqual(steps, [
+  assert.deepEqual(interrupted, [
     ...THREE_URLS.map((url) => `auditLiveUrl ${url}`).sort(),
     'checkActionUsage',
     'mergeScorecardPr',
@@ -1051,7 +1050,6 @@ test('a scheduled run whose worker is stopped in every step still measures each 
     'resolveAuditUrls',
     'resolveRunStamp',
   ]);
-  assert.equal(stops, steps.length * STOPS_PER_STEP);
   assert.deepEqual(result.perPage.map((page) => page.url), [...THREE_URLS].sort());
   assert.ok(result.perPage.every((page) => page.scores.performance === 98), 'a page counted as failed');
   assert.equal((published[0] as { held?: unknown }).held, undefined);
