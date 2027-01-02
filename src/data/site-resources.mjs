@@ -133,7 +133,7 @@ export function siteResources(base, { skills, ardEntryCount }) {
       path: '/.well-known/ard.json',
       summary: `This site's Agentic Resource Discovery publisher catalogue, per draft-bu-dawn-ard-discovery-00, an individual IETF draft. ${capitalised(countWord(ardEntryCount))} entries — the A2A Agent Card, the MCP Server Card, and the ${skillCount} Agent Skills — each pointing at the artifact's own URL rather than restating it.`,
       detail:
-        'That way the catalogue cannot contradict the documents it points at. It is served as `application/ard+json`, and advertised two ways: the well-known path itself, and a `<link rel="ard">` element on every page; no DNS records are published for it.',
+        'That way the catalogue cannot contradict the documents it points at. It is served as `application/ard+json`, and advertised three ways: the well-known path itself, a `<link rel="ard">` element on every page, and the DNS record at `_index._agents.mattpyle.com`.',
     },
     {
       name: 'AI Catalog',
@@ -155,8 +155,8 @@ export function siteResources(base, { skills, ardEntryCount }) {
       name: 'DNS discovery (DNS-AID)',
       path: null,
       summary:
-        'DNSSEC-signed `SVCB` and `HTTPS` records at `_index._agents.mattpyle.com` and `_a2a._agents.mattpyle.com` point agents at this origin. They follow `draft-mozleywilliams-dnsop-dnsaid-02`, which `draft-mozleywilliams-dawn-dnsaid-00` has since replaced; they have not been changed to match it.',
-      detail: '`_a2a._agents` is the DNS-side pointer to the A2A endpoint.',
+        'DNSSEC-signed `SVCB` records point agents at this site, per `draft-mozleywilliams-dawn-dnsaid-00`. `_index._agents.mattpyle.com` names the ARD catalogue, and `_a2a._agents.mattpyle.com` is an alias for `steward.mattpyle.com`, the name of the A2A agent.',
+      detail: 'A `TXT` record at `steward.mattpyle.com` gives the protocol, `proto=a2a`.',
     },
     {
       name: 'scorecard.json',
