@@ -91,7 +91,7 @@ const IDLE_COMMENT = '// Nothing has been called yet.';
       {import.meta.env.PUBLIC_WEBMCP_START && (
         <p>During a seven-day pilot, this site records when a registered read tool runs, its name, duration, outcome and result count range. A random identifier groups calls in the same browser document. Reports expire after seven days. They exclude search text, results, guestbook entries, appearance changes and calls from this demo console.</p>
       )}
-      <p>Registration is feature-detected and additive. In a browser with neither <code>toolManager</code> nor <code>modelContext</code> — which today is every browser except Chrome with the trial — the code returns immediately, writes no DOM and reads no layout. Remove the tools and the site is byte-for-byte what it was.</p>
+      <p>Registration is feature-detected and additive. In a browser with neither <code>toolManager</code> nor <code>modelContext</code>, the code returns immediately, writes no DOM and reads no layout. Today that is every browser except Chrome with the trial. Remove the tools and the site is byte-for-byte what it was.</p>
     </div>
   </section>
 
@@ -205,7 +205,7 @@ const IDLE_COMMENT = '// Nothing has been called yet.';
 
             <div class="demo-run">
               <Button class="run-button" data-run disabled>Run {entry.name}</Button>
-              <p class="demo-note" data-note>Disabled — needs JavaScript.</p>
+              <p class="demo-note" data-note>Disabled: needs JavaScript.</p>
             </div>
 
             <div class="demo-output" data-frame>
@@ -234,7 +234,7 @@ const IDLE_COMMENT = '// Nothing has been called yet.';
   <section class="rd-section band-page-tools" aria-labelledby="rd-page-tools-title">
     <SectionHeading id="rd-page-tools-title" title="Declared on a page" section="agents" />
     <div class="band-prose text-links">
-      <p>These are not registered in script. They are forms this site already had, carrying <code>toolname</code> and <code>tooldescription</code> attributes, and Chrome builds the tool — input schema included — from the form's own controls when it parses the page. So the tool an agent calls and the form a visitor fills in are the same thing, and each one exists only while its page is open.</p>
+      <p>These are not registered in script. They are forms this site already had, carrying <code>toolname</code> and <code>tooldescription</code> attributes, and Chrome builds the tool, input schema included, from the form's own controls when it parses the page. So the tool an agent calls and the form a visitor fills in are the same thing, and each one exists only while its page is open.</p>
     </div>
     <dl class="page-tool-list">
       {WEBMCP_PAGE_TOOLS.map(tool => (
@@ -253,7 +253,7 @@ const IDLE_COMMENT = '// Nothing has been called yet.';
     <section aria-labelledby="rd-uses-title">
       <SectionHeading id="rd-uses-title" title="How an agent uses them" section="agents" />
       <div class="band-prose text-links">
-        <p>Every page registers the tools as it loads, on <code>window.toolManager</code> if the browser has it and on <code>document.modelContext</code> if not, including after a client-side navigation. An agent in the browser discovers them there and invokes one by name. Nothing is exposed over the network, there is no endpoint and no authentication — the tools live in the page you already have open.</p>
+        <p>Every page registers the tools as it loads, on <code>window.toolManager</code> if the browser has it and on <code>document.modelContext</code> if not, including after a client-side navigation. An agent in the browser discovers them there and invokes one by name. Nothing is exposed over the network, there is no endpoint and no authentication: the tools live in the page you already have open.</p>
         <p>Arguments go over as a plain <strong>object</strong>. Chrome changed this in M155: earlier versions took a JSON string, and from M155 a string is rejected with a <code>TypeError</code>. Results come back as a JSON string. On <code>window.toolManager</code>, the newer API, an agent calls <code>tool.execute()</code> with the same object and gets an object back.</p>
         <p>Each tool declares an <code>outputSchema</code> for the parsed result, and <a href="/webmcp/tools.json"><code>tools.json</code></a> lists it. Measured on Chrome 160.0.8195.19, <code>getTools()</code> gives each tool a <code>source</code> field: the window that registered it. Chromium 159.0.8154.6 names the same field <code>window</code>.</p>
         <p>Chrome does not enforce the declared input schema, so every handler validates its own inputs: clamping <code>limit</code>, rejecting a blank query, falling back to modern for an unknown mode, trimming an over-long guest-book entry to the limits the visible form enforces.</p>
@@ -263,7 +263,7 @@ const IDLE_COMMENT = '// Nothing has been called yet.';
       <SectionHeading id="rd-testing-title" title="Testing them yourself" section="agents" />
       <div class="band-prose text-links">
         <p>The run controls above work in any browser with no setup, because they call the handler directly. What they do not exercise is the protocol.</p>
-        <p>For that: Chrome 155 or later with the WebMCP origin trial, <code>chrome://flags/#enable-webmcp-testing</code>, and a client on the agent side — the Model Context Tool Inspector extension is the straightforward one.</p>
+        <p>For that: Chrome 155 or later with the WebMCP origin trial, <code>chrome://flags/#enable-webmcp-testing</code>, and a client on the agent side. The Model Context Tool Inspector extension is the straightforward one.</p>
         <p>All six tools have been called through <code>document.modelContext.executeTool</code> on Chrome {WEBMCP_VERIFIED.chrome}, on <time datetime={WEBMCP_VERIFIED.iso}>{verifiedLabel}</time>, against this production site. The read tools returned what the page renders, <code>set_appearance</code> flipped that browser's view, and <code>sign_guestbook</code> wrote an entry that appeared while the guest book was open, badged as agent-written.</p>
         <p>To do the same on a site you own, read <a href="/writing/how-to-implement-webmcp-on-a-website/">how to implement WebMCP on a website</a>. The code behind all six tools is in <a href="https://github.com/mattpyle/mattpyle.com-website" rel="noopener">this site's repository</a>.</p>
       </div>

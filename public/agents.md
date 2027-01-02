@@ -182,7 +182,7 @@ The live pages register six WebMCP tools: four that read published content, and 
 
 The guest book and the web ring are retro-only furniture: they exist in the page in both appearances and are displayed in retro mode. `sign_guestbook` works in either mode and always writes the entry.
 
-**Only in-browser agents can call these.** The tools are registered when a page is loaded in a browser that implements WebMCP, on `window.toolManager` if the browser has it and on `document.modelContext` if not. As of mid-2026 that means Chrome with the WebMCP origin trial or the `enable-webmcp-testing` flag, driving an agent or the Model Context Tool Inspector extension. If you are reading this file as text rather than executing JavaScript on the live page, **you cannot invoke them** — fetch `/webmcp/tools.json` for the definitions and `/webmcp/index.json` for the same data these tools read.
+**Only in-browser agents can call these.** The tools are registered when a page is loaded in a browser that implements WebMCP, on `window.toolManager` if the browser has it and on `document.modelContext` if not. As of mid-2026 that means Chrome with the WebMCP origin trial or the `enable-webmcp-testing` flag, driving an agent or the Model Context Tool Inspector extension. If you are reading this file as text rather than executing JavaScript on the live page, **you cannot invoke them**. Fetch `/webmcp/tools.json` for the definitions and `/webmcp/index.json` for the same data these tools read.
 
 Calling convention, for Chrome M155 and later:
 

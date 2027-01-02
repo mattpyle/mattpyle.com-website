@@ -17,7 +17,7 @@ export function buildToolsPayload(base: string) {
       'An experiment, not a supported API. These tools are registered in the browser, on ' +
       'window.toolManager or on document.modelContext, so only an in-browser agent that implements WebMCP can call them. If you are ' +
       'reading this file rather than executing JavaScript on the live site, fetch the index URL ' +
-      'above instead — it holds the same content these tools read.',
+      'above instead: it holds the same content these tools read.',
     tools: createTools(throwingGetIndex).map((tool) => {
       const notes = WEBMCP_TOOL_NOTES[tool.name as keyof typeof WEBMCP_TOOL_NOTES];
       return {
