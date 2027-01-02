@@ -47,20 +47,51 @@ export async function readRepoFile(
   return { text: res.text, sha: meta.sha as string };
 }
 
-export async function resetBranch(branch: string, sha: string, repo: string = GITHUB_REPO): Promise<void> {
-  try {
-    await gh(`/repos/${repo}/git/refs`, {
-      method: 'POST',
-      body: JSON.stringify({ ref: `refs/heads/${branch}`, sha }),
-    });
-    return;
-  } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
-    if (!/already exists/i.test(message)) throw err;
+export const REF_UPDATE_SETTLE = { tries: 10, intervalMs: 1000 };
+
+function isUnprocessable(err: unknown, message: RegExp): boolean {
+  return err instanceof ApplicationFailure && err.type === 'UnprocessableRequest' && message.test(err.message);
+}
+
+const COMMIT_UNSEEN = /object does not exist/i;
+const COMMIT_UNSEEN_OR_BRANCH_DELETED = /(object|reference) does not exist/i;
+
+async function untilSettled<T>(branch: string, sha: string, unsettled: RegExp, move: () => Promise<T>): Promise<T> {
+  for (let i = 1; ; i++) {
+    try {
+      return await move();
+    } catch (err) {
+      if (!isUnprocessable(err, unsettled)) throw err;
+      if (i >= REF_UPDATE_SETTLE.tries) {
+        throw new Error(`GitHub did not see ${sha} after ${i} tries to move ${branch}: ${(err as Error).message}`);
+      }
+      await new Promise((resolve) => setTimeout(resolve, REF_UPDATE_SETTLE.intervalMs));
+    }
   }
-  await gh(`/repos/${repo}/git/refs/heads/${encodeURIComponent(branch)}`, {
-    method: 'PATCH',
-    body: JSON.stringify({ sha, force: true }),
+}
+
+export async function resetBranch(
+  branch: string,
+  sha: string,
+  repo: string = GITHUB_REPO,
+  signal?: AbortSignal,
+): Promise<void> {
+  await untilSettled(branch, sha, COMMIT_UNSEEN_OR_BRANCH_DELETED, async () => {
+    try {
+      await gh(`/repos/${repo}/git/refs`, {
+        method: 'POST',
+        body: JSON.stringify({ ref: `refs/heads/${branch}`, sha }),
+        signal,
+      });
+      return;
+    } catch (err) {
+      if (!isUnprocessable(err, /already exists/i)) throw err;
+    }
+    await gh(`/repos/${repo}/git/refs/heads/${encodeURIComponent(branch)}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ sha, force: true }),
+      signal,
+    });
   });
 }
 
@@ -128,7 +159,7 @@ export interface CommitFilesInput {
   files: Array<{ path: string; text: string }>;
 }
 
-export async function commitFiles(input: CommitFilesInput): Promise<string> {
+async function writeCommit(input: CommitFilesInput): Promise<string> {
   const repo = input.repo ?? GITHUB_REPO;
   const entries = [];
   for (const file of input.files) {
@@ -148,6 +179,15 @@ export async function commitFiles(input: CommitFilesInput): Promise<string> {
     body: JSON.stringify({ message: input.message, tree: tree.sha, parents: [input.parent] }),
   });
   return commit.sha as string;
+}
+
+export async function commitFiles(input: CommitFilesInput): Promise<string> {
+  try {
+    return await writeCommit(input);
+  } catch (err) {
+    if (!isUnprocessable(err, /does not exist/i)) throw err;
+    throw new Error(`GitHub did not see part of the commit yet: ${(err as Error).message}`);
+  }
 }
 
 export async function commitFilePaths(sha: string, repo: string = GITHUB_REPO): Promise<string[]> {
@@ -177,14 +217,12 @@ export async function comparePaths(base: string, head: string, repo: string = GI
   return { status, paths: [...paths].sort() };
 }
 
-export const REF_UPDATE_SETTLE = { tries: 10, intervalMs: 1000 };
-
 export async function fastForwardBranch(
   branch: string,
   sha: string,
   repo: string = GITHUB_REPO,
 ): Promise<boolean> {
-  for (let i = 1; ; i++) {
+  return untilSettled(branch, sha, COMMIT_UNSEEN, async () => {
     try {
       await gh(`/repos/${repo}/git/refs/heads/${encodeURIComponent(branch)}`, {
         method: 'PATCH',
@@ -192,15 +230,10 @@ export async function fastForwardBranch(
       });
       return true;
     } catch (err) {
-      const unprocessable = err instanceof ApplicationFailure && err.type === 'UnprocessableRequest';
-      if (unprocessable && /fast.?forward/i.test(err.message)) return false;
-      if (!unprocessable || !/object does not exist/i.test(err.message)) throw err;
-      if (i >= REF_UPDATE_SETTLE.tries) {
-        throw new Error(`GitHub did not see ${sha} after ${i} tries to move ${branch}: ${err.message}`);
-      }
-      await new Promise((resolve) => setTimeout(resolve, REF_UPDATE_SETTLE.intervalMs));
+      if (isUnprocessable(err, /fast.?forward/i)) return false;
+      throw err;
     }
-  }
+  });
 }
 
 export interface OpenPrInput {
@@ -209,6 +242,7 @@ export interface OpenPrInput {
   title: string;
   body: string;
   draft?: boolean;
+  signal?: AbortSignal;
 }
 
 export async function openOrUpdatePr(input: OpenPrInput): Promise<string> {
@@ -221,19 +255,28 @@ export async function openOrUpdatePr(input: OpenPrInput): Promise<string> {
     const updated = await gh(`/repos/${GITHUB_REPO}/pulls/${existing[0].number}`, {
       method: 'PATCH',
       body: JSON.stringify({ title: input.title, body: input.body }),
+      signal: input.signal,
     });
     return updated.html_url as string;
   }
 
-  const created = await gh(`/repos/${GITHUB_REPO}/pulls`, {
-    method: 'POST',
-    body: JSON.stringify({
-      title: input.title,
-      body: input.body,
-      head: input.branch,
-      base: input.base,
-      draft: input.draft === true,
-    }),
-  });
-  return created.html_url as string;
+  try {
+    const created = await gh(`/repos/${GITHUB_REPO}/pulls`, {
+      method: 'POST',
+      body: JSON.stringify({
+        title: input.title,
+        body: input.body,
+        head: input.branch,
+        base: input.base,
+        draft: input.draft === true,
+      }),
+      signal: input.signal,
+    });
+    return created.html_url as string;
+  } catch (err) {
+    if (isUnprocessable(err, /pull request already exists/i)) {
+      throw new Error(`GitHub has a pull request for ${input.branch} that its list did not show yet: ${(err as Error).message}`);
+    }
+    throw err;
+  }
 }

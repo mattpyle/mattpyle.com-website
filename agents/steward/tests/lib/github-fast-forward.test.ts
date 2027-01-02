@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { ApplicationFailure } from '@temporalio/activity';
-import { REF_UPDATE_SETTLE, branchSha, commitFiles, ensureBranch, fastForwardBranch } from '../../src/lib/github-contents.js';
+import { REF_UPDATE_SETTLE, branchSha, commitFiles, ensureBranch, fastForwardBranch, resetBranch } from '../../src/lib/github-contents.js';
 import { installFakeGitHub, type FakeGitHub } from '../helpers/fake-github.js';
 import { installFakeAppCredentials, type FakeAppCredentials } from '../helpers/fake-github-app.js';
 
@@ -72,4 +72,40 @@ test('any other 422 is thrown at once, non-retryable', async () => {
     return true;
   });
   assert.equal(patches, 1);
+});
+
+test('a branch pointed at a commit GitHub does not see yet is moved once it does', async () => {
+  const { gh, sha } = await staged();
+  gh.refLag.unseen = 2;
+  await resetBranch('work', sha, REPO);
+  assert.equal(gh.file('work', 'b.md')?.text, 'b');
+
+  gh.refLag.unseen = 2;
+  await resetBranch('fresh', sha, REPO);
+  assert.equal(gh.file('fresh', 'b.md')?.text, 'b');
+});
+
+test('a branch deleted while it is being moved is made again', async () => {
+  const { gh, sha } = await staged();
+  const hubFetch = globalThis.fetch;
+  let deleted = false;
+  globalThis.fetch = (async (input: string, init?: RequestInit) => {
+    if (init?.method !== 'PATCH' || deleted) return hubFetch(input, init);
+    deleted = true;
+    gh.branches.delete('work');
+    return Response.json({ message: 'Reference does not exist' }, { status: 422 });
+  }) as typeof fetch;
+  await resetBranch('work', sha, REPO);
+  assert.equal(gh.file('work', 'b.md')?.text, 'b');
+});
+
+test('a commit whose tree GitHub does not see yet fails as retryable', async () => {
+  await staged();
+  const hubFetch = globalThis.fetch;
+  globalThis.fetch = (async (input: string, init?: RequestInit) =>
+    init?.method === 'POST' && input.endsWith('/git/commits')
+      ? Response.json({ message: 'Tree SHA does not exist' }, { status: 422 })
+      : hubFetch(input, init)) as typeof fetch;
+  const commit = commitFiles({ repo: REPO, parent: await branchSha('work', REPO), message: 'm', files: [{ path: 'c.md', text: 'c' }] });
+  await assert.rejects(commit, (err: unknown) => !(err instanceof ApplicationFailure) && /did not see part of the commit/.test(String(err)));
 });

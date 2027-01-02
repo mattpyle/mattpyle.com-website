@@ -31,13 +31,13 @@ beforeEach(async () => {
       'src/content/fixes/mp-1.md': entry('MP-1', 'An earlier fix on master'),
     },
   });
-  await ensureBranch('main', 'seed', SITE_REPO);
+  await ensureBranch('main', await branchSha('master', SITE_REPO), SITE_REPO);
   gh.push('main', FINDING_PATH, findingText('MP-950', { status: 'fixing', verified: false }), 'the finding');
-  await ensureBranch(BRANCH, 'seed', SITE_REPO);
+  await ensureBranch(BRANCH, await branchSha('master', SITE_REPO), SITE_REPO);
   gh.push(BRANCH, BRIEF_PATH, '# A brief the fixer wrote', 'the fixer edits the brief');
-  await ensureBranch(OTHER, 'seed', SITE_REPO);
+  await ensureBranch(OTHER, await branchSha('master', SITE_REPO), SITE_REPO);
   gh.push(OTHER, 'src/content/fixes/mp-2.md', entry('MP-2', 'Another open fix'), 'another fix with its entry');
-  await ensureBranch(ATTEMPT, 'seed', SITE_REPO);
+  await ensureBranch(ATTEMPT, await branchSha('master', SITE_REPO), SITE_REPO);
   gh.push(ATTEMPT, 'src/content/fixes/mp-3.md', entry('MP-3', 'A fix attempt in flight'), 'a fix attempt with its entry');
   gh.pulls.push({ number: 900, head: BRANCH, base: 'master', title: 'fix: about sections', body: 'Removes the stale section name.', draft: false });
   gh.pulls.push({ number: 901, head: OTHER, base: 'master', title: 'fix: other', body: '', draft: false });

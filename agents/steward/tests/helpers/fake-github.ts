@@ -128,8 +128,32 @@ export function installFakeGitHub(options: FakeGitHubOptions = {}): FakeGitHub {
     return sha;
   }
   advance(DEFAULT_BRANCH, 'seed');
+  function filesAt(ref: string): Map<string, FakeRepoFile> | undefined {
+    const headed = [...heads].find(([, sha]) => sha === ref)?.[0];
+    return branches.get(headed ?? ref) ?? snapshots.get(ref)?.files;
+  }
+  function pointBranch(branch: string, sha: string): boolean {
+    const files = filesAt(sha);
+    if (!files) return false;
+    if (refLag.unseen > 0) {
+      refLag.unseen--;
+      return false;
+    }
+    const baseHead = heads.get(DEFAULT_BRANCH)!;
+    const messages: string[] = [];
+    for (let at: string | undefined = sha; at && at !== baseHead; at = snapshots.get(at)?.parent) {
+      messages.unshift(snapshots.get(at)!.message);
+    }
+    branches.set(branch, new Map(files));
+    heads.set(branch, sha);
+    cutFrom.set(branch, new Map(branches.get(DEFAULT_BRANCH)));
+    history.set(branch, messages);
+    if (sha === baseHead) for (const pull of pulls) if (pull.head === branch && !pull.merged) pull.state = 'closed';
+    return true;
+  }
 
   globalThis.fetch = (async (input: any, init?: RequestInit): Promise<Response> => {
+    init?.signal?.throwIfAborted();
     const url = new URL(typeof input === 'string' ? input : input.url);
     if (url.host !== 'api.github.com') {
       throw new Error(`fake GitHub received a request to ${url.host}; only api.github.com is modelled`);
@@ -161,9 +185,7 @@ export function installFakeGitHub(options: FakeGitHubOptions = {}): FakeGitHub {
       if (branches.has(branch)) {
         return response(422, { message: 'Reference already exists' });
       }
-      branches.set(branch, new Map(branches.get(DEFAULT_BRANCH)));
-      heads.set(branch, heads.get(DEFAULT_BRANCH)!);
-      cutFrom.set(branch, new Map(branches.get(DEFAULT_BRANCH)));
+      if (!pointBranch(branch, String(body.sha))) return response(422, { message: 'Object does not exist' });
       return response(201, { ref: body.ref });
     }
 
@@ -172,9 +194,7 @@ export function installFakeGitHub(options: FakeGitHubOptions = {}): FakeGitHub {
       const branch = decodeURIComponent(patchRef[1]);
       refUpdates.push({ branch, sha: String(body.sha), force: body.force === true });
       if (body.force === true) {
-        branches.set(branch, new Map(branches.get(DEFAULT_BRANCH)));
-        heads.set(branch, heads.get(DEFAULT_BRANCH)!);
-        cutFrom.set(branch, new Map(branches.get(DEFAULT_BRANCH)));
+        if (!pointBranch(branch, String(body.sha))) return response(422, { message: 'Object does not exist' });
         return response(200, { ref: `refs/heads/${branch}` });
       }
       const target = snapshots.get(String(body.sha));
@@ -272,7 +292,7 @@ export function installFakeGitHub(options: FakeGitHubOptions = {}): FakeGitHub {
     if (method === 'GET' && contents) {
       const path = decodeURIComponent(contents[1]);
       const ref = url.searchParams.get('ref') ?? DEFAULT_BRANCH;
-      const tree = branches.get(ref);
+      const tree = filesAt(ref);
       const file = tree?.get(path);
       if (!file) {
         const children = new Map<string, 'file' | 'dir'>();
@@ -330,6 +350,7 @@ export function installFakeGitHub(options: FakeGitHubOptions = {}): FakeGitHub {
         200,
         listed.map((p) => ({
           number: p.number,
+          title: p.title,
           html_url: prUrl(p.number),
           state: p.state ?? 'open',
           merged_at: p.merged === true ? '2026-11-27T20:00:00Z' : null,

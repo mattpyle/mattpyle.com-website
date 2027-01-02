@@ -74,9 +74,7 @@ const light = {
   publishing: wf.proxyActivities<Pick<typeof auditActivities, 'publishScorecardRun'>>({
     taskQueue: QUEUE_AUDIT,
     startToCloseTimeout: '2 minutes',
-    retry: {
-      maximumAttempts: 1,
-    },
+    ...DURABLE,
   }),
   archiving: wf.proxyActivities<Pick<typeof auditActivities, 'archiveScorecardRun'>>({
     taskQueue: QUEUE_AUDIT,
@@ -185,7 +183,7 @@ export async function scorecardAuditWorkflow(input: ScorecardAuditInput): Promis
         summary:
           `Scorecard run (${input.triggeredBy}) failed: ${describeFailure(err)}. ` +
           'How much of the run survived depends on where it died: a failure before step 4 wrote ' +
-          'nothing at all, and one at the archive leg may have opened a run-log PR already. The ' +
+          'nothing at all, and one at the publish or archive step may have opened a run-log PR already. The ' +
           'workflow history in Temporal Cloud names the failing activity.',
       },
     });

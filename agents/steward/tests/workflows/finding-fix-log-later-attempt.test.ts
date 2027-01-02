@@ -24,7 +24,7 @@ import { PR_HEAD_SETTLE, commitFixLogEntry, draftFixLogEntry } from '../../src/a
 import { entryData, entryFileText, entryPath, findingFacts } from '../../src/lib/fix-log-rules.js';
 import { findingWorkflowId, type FindingVerdict } from '../../src/lib/findings.js';
 import { parseFrontmatter } from '../../src/lib/frontmatter.js';
-import { ensureBranch } from '../../src/lib/github-contents.js';
+import { branchSha, ensureBranch } from '../../src/lib/github-contents.js';
 
 const FINDINGS = 'steward-findings';
 const SITE = 'mattpyle-com';
@@ -75,7 +75,7 @@ function verifiedFinding(passed: boolean): string {
 async function stage(options: { entry?: boolean } = {}): Promise<FakeGitHub> {
   const gh = installFakeGitHub({ seed: options.entry === false ? {} : { [ENTRY]: draftEntry() } });
   github = gh;
-  await ensureBranch('main', 'seed', FINDINGS_REPO);
+  await ensureBranch('main', await branchSha('master', FINDINGS_REPO), FINDINGS_REPO);
   gh.push('main', FINDING_PATH, findingText(KEY, { status: 'fixing', verified: false, pr: PR_NUMBER }), 'the finding');
   gh.pulls.push({ number: PR_NUMBER, head: 'claude/issue-101-x', base: 'master', title: 'fix: the about page', body: '', draft: false, sha: 'head-sha-1' });
   gh.checkRuns.get = () => PASSING;
@@ -170,8 +170,8 @@ const BRANCH2 = 'steward/fix-attempt/mattpyle-com/synthetic-mp-950/2026-11-28T18
 test('a later attempt lists its own PR in the entry, through the update kind, with no notes comment', async () => {
   PR_HEAD_SETTLE.intervalMs = 0;
   const gh = await stage();
-  await ensureBranch(BRANCH1, 'seed', SITE_REPO);
-  await ensureBranch(BRANCH2, 'seed', SITE_REPO);
+  await ensureBranch(BRANCH1, await branchSha('master', SITE_REPO), SITE_REPO);
+  await ensureBranch(BRANCH2, await branchSha('master', SITE_REPO), SITE_REPO);
   gh.pulls.push({ number: PR2_NUMBER, head: BRANCH2, base: 'master', title: 'fix: the about page again', body: '', draft: false, sha: 'head-sha-2' });
   const verifies = { n: 0 };
   const drafts: string[] = [];

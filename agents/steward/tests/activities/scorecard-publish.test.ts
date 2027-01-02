@@ -1,10 +1,12 @@
 import { test, afterEach, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
+import { ApplicationFailure } from '@temporalio/activity';
 
-import { publishScorecardRun, readPublishedScorecard } from '../../src/activities/scorecard.js';
+import { readPublishedScorecard } from '../../src/activities/scorecard.js';
 import { SCORECARD_ARCHIVE_BRANCH, SCORECARD_ARCHIVE_REL, SCORECARD_RUNS_PATH } from '../../src/config.js';
 import type { ScorecardRunRecord } from '../../src/lib/scorecard-aggregate.js';
 import { installFakeGitHub, type FakeGitHub } from '../helpers/fake-github.js';
+import { publishInActivity } from '../helpers/publish-scorecard.js';
 
 const BASE = 'master';
 
@@ -66,7 +68,7 @@ test('a missing run-log reads as no baseline rather than throwing', async () => 
 });
 
 test('the new run goes on top of the run-log, on a branch, leaving the base alone', async () => {
-  const result = await publishScorecardRun({ record: run(), perPage: [] });
+  const result = await publishInActivity({ record: run(), perPage: [] });
 
   assert.equal(result.id, '2026-08-14');
   assert.equal(result.branch, 'steward/scorecard-2026-08-14');
@@ -81,8 +83,8 @@ test('the new run goes on top of the run-log, on a branch, leaving the base alon
 });
 
 test('a retried publish resets to base rather than appending the run twice', async () => {
-  await publishScorecardRun({ record: run(), perPage: [] });
-  const second = await publishScorecardRun({ record: run(), perPage: [] });
+  await publishInActivity({ record: run(), perPage: [] });
+  const second = await publishInActivity({ record: run(), perPage: [] });
 
   const onBranch = hub.json(second.branch, SCORECARD_RUNS_PATH) as ScorecardRunRecord[];
   assert.equal(onBranch.length, 2, `run-log grew to ${onBranch.length} entries across two attempts`);
@@ -90,8 +92,8 @@ test('a retried publish resets to base rather than appending the run twice', asy
 });
 
 test('a retried publish updates its PR instead of opening a second one', async () => {
-  const first = await publishScorecardRun({ record: run(), perPage: [] });
-  const second = await publishScorecardRun({ record: run(), perPage: [] });
+  const first = await publishInActivity({ record: run(), perPage: [] });
+  const second = await publishInActivity({ record: run(), perPage: [] });
 
   assert.equal(hub.pulls.length, 1, 'a second PR was opened for the same run');
   assert.equal(first.prUrl, second.prUrl);
@@ -101,7 +103,7 @@ test('a second run on an already-published day takes a suffixed id', async () =>
   hub.restore();
   hub = installFakeGitHub({ seed: seedRunLog([{ iso: '2026-08-14' }]) });
 
-  const result = await publishScorecardRun({ record: run(), perPage: [] });
+  const result = await publishInActivity({ record: run(), perPage: [] });
   assert.equal(result.id, '2026-08-14-2');
   const onBranch = hub.json(result.branch, SCORECARD_RUNS_PATH) as ScorecardRunRecord[];
   assert.equal(onBranch[0].id, '2026-08-14-2');
@@ -109,7 +111,7 @@ test('a second run on an already-published day takes a suffixed id', async () =>
 
 test('present-relative commentary is refused before anything is written', async () => {
   await assert.rejects(
-    () => publishScorecardRun({ record: run({ commentary: 'The latest run currently passes.' }), perPage: [] }),
+    () => publishInActivity({ record: run({ commentary: 'The latest run currently passes.' }), perPage: [] }),
     /present-relative/,
   );
   assert.deepEqual(hub.calls, [], 'a refused publish still called GitHub');
@@ -117,7 +119,7 @@ test('present-relative commentary is refused before anything is written', async 
 });
 
 test('a dry run labels the PR and opens it as a draft', async () => {
-  const result = await publishScorecardRun({ record: run(), perPage: [], dryRun: true });
+  const result = await publishInActivity({ record: run(), perPage: [], dryRun: true });
   assert.equal(hub.pulls.length, 1);
   assert.equal(hub.pulls[0].draft, true);
   assert.match(hub.pulls[0].title, /^\[dry run\] Scorecard: 2026-08-14$/);
@@ -125,21 +127,8 @@ test('a dry run labels the PR and opens it as a draft', async () => {
   assert.ok(result.prUrl);
 });
 
-test('re-publishing a run the base already carries opens the PR without committing', async () => {
-  hub.restore();
-  const record = run();
-  const existing = [{ ...record, id: '2026-08-14' }, { id: '2026-08-13', iso: '2026-08-13' }];
-  hub = installFakeGitHub({
-    seed: { [SCORECARD_RUNS_PATH]: JSON.stringify(existing, null, 2) + '\n' },
-  });
-
-  const result = await publishScorecardRun({ record, perPage: [] });
-  assert.equal(result.id, '2026-08-14-2');
-  assert.ok(hub.pulls.length === 1);
-});
-
 test('the PR body row shows the pass count and the check that did not pass, with its score', async () => {
-  await publishScorecardRun({
+  await publishInActivity({
     record: run(),
     perPage: [
       {
@@ -162,11 +151,11 @@ test('the PR body row shows the pass count and the check that did not pass, with
 });
 
 test('the PR body says Steward merges after the checks pass; a dry run says Steward does not merge it', async () => {
-  await publishScorecardRun({ record: run(), perPage: [] });
+  await publishInActivity({ record: run(), perPage: [] });
   assert.match(hub.pulls[0].body, /Steward merges it after the checks pass/);
   assert.doesNotMatch(hub.pulls[0].body, /never merges/);
 
-  await publishScorecardRun({ record: run({ iso: '2026-08-15' }), perPage: [], dryRun: true });
+  await publishInActivity({ record: run({ iso: '2026-08-15' }), perPage: [], dryRun: true });
   assert.match(hub.pulls[1].body, /Steward does not merge a dry run/);
 });
 
@@ -174,7 +163,7 @@ const ARCHIVE = { decision: 'open-pr' as const, reason: 'unchanged, published 1d
 const PAGE = { url: 'https://www.mattpyle.com/', scores: { performance: 100 }, axeViolations: 0 };
 
 test('with an archive, the run-log entry and the record go in one commit on the run\'s branch', async () => {
-  const result = await publishScorecardRun({ record: run(), perPage: [PAGE], archive: ARCHIVE });
+  const result = await publishInActivity({ record: run(), perPage: [PAGE], archive: ARCHIVE });
 
   assert.equal(result.committed, true);
   assert.equal(result.archiveId, '2026-08-14');
@@ -199,7 +188,7 @@ test('with an archive, the run-log entry and the record go in one commit on the 
 });
 
 test('the head commit publish reports is the one the branch points at', async () => {
-  const result = await publishScorecardRun({ record: run(), perPage: [], archive: ARCHIVE });
+  const result = await publishInActivity({ record: run(), perPage: [], archive: ARCHIVE });
   hub.pulls[0].sha = result.headSha;
   assert.ok(result.headSha);
   assert.equal(result.prNumber, 1);
@@ -213,7 +202,7 @@ test('an archive name the base already holds is left alone and the record takes 
       [`${SCORECARD_ARCHIVE_REL}/2026-08-14.json`]: '{"id":"an earlier no-op"}\n',
     },
   });
-  const result = await publishScorecardRun({ record: run(), perPage: [], archive: ARCHIVE });
+  const result = await publishInActivity({ record: run(), perPage: [], archive: ARCHIVE });
   assert.equal(result.id, '2026-08-14');
   assert.equal(result.archiveId, '2026-08-14-2');
   assert.equal(hub.file(result.branch, `${SCORECARD_ARCHIVE_REL}/2026-08-14.json`)?.text, '{"id":"an earlier no-op"}\n');
@@ -221,8 +210,8 @@ test('an archive name the base already holds is left alone and the record takes 
 });
 
 test('a retried publish with an archive resets to base and keeps one pull request', async () => {
-  await publishScorecardRun({ record: run(), perPage: [], archive: ARCHIVE });
-  const second = await publishScorecardRun({ record: run(), perPage: [], archive: ARCHIVE });
+  await publishInActivity({ record: run(), perPage: [], archive: ARCHIVE });
+  const second = await publishInActivity({ record: run(), perPage: [], archive: ARCHIVE });
   const onBranch = hub.json(second.branch, SCORECARD_RUNS_PATH) as ScorecardRunRecord[];
   assert.equal(onBranch.filter((r) => r.iso === '2026-08-14').length, 1);
   assert.equal(second.archiveId, '2026-08-14');
@@ -230,13 +219,13 @@ test('a retried publish with an archive resets to base and keeps one pull reques
 });
 
 test('without an archive the publish commits the run-log alone and reports no archive path', async () => {
-  const result = await publishScorecardRun({ record: run(), perPage: [] });
+  const result = await publishInActivity({ record: run(), perPage: [] });
   assert.equal(result.archivePath, undefined);
   assert.equal(hub.file(result.branch, `${SCORECARD_ARCHIVE_REL}/2026-08-14.json`), undefined);
 });
 
 test('a held run says so at the top of the body, in plain words, and is not a draft', async () => {
-  await publishScorecardRun({ record: run(), perPage: [], archive: ARCHIVE, held: { failedPages: 1, totalPages: 19 } });
+  await publishInActivity({ record: run(), perPage: [], archive: ARCHIVE, held: { failedPages: 1, totalPages: 19 } });
   const body = hub.pulls[0].body;
   assert.match(body, /^> \*\*Held for Matt\.\*\* 1 of 19 page\(s\) could not be audited/);
   assert.match(body, /does not merge it/);
@@ -247,7 +236,7 @@ test('a held run says so at the top of the body, in plain words, and is not a dr
 });
 
 test('the PR body tells a page Lighthouse did not run on from a page that failed', async () => {
-  await publishScorecardRun({
+  await publishInActivity({
     record: run(),
     perPage: [
       { url: 'https://www.mattpyle.com/skipped/', scores: {}, axeViolations: 1, lighthouseSkipped: true, lighthouseLastmod: '2026-12-01' },
@@ -257,4 +246,101 @@ test('the PR body tells a page Lighthouse did not run on from a page that failed
   const body = hub.pulls[0].body;
   assert.match(body, /\| https:\/\/www\.mattpyle\.com\/skipped\/ \| 1 \| .* \| not run \| Lighthouse not run \|/);
   assert.match(body, /\| https:\/\/www\.mattpyle\.com\/failed\/ \| 0 \| .* \| not recorded \|  \|/);
+});
+
+const passThrough = (send: () => Promise<Response>): Promise<Response> => send();
+
+function interceptOnce(method: string, route: RegExp, answer: (send: () => Promise<Response>) => Promise<Response>): void {
+  const hubFetch = globalThis.fetch;
+  let pending = true;
+  globalThis.fetch = (async (input: string, init?: RequestInit) => {
+    const matches = pending && (init?.method ?? 'GET') === method && route.test(new URL(input).pathname);
+    if (matches) pending = false;
+    return (matches ? answer : passThrough)(() => hubFetch(input, init));
+  }) as typeof fetch;
+}
+
+const badGateway = (): Response => new Response('<html>502 Bad Gateway</html>', { status: 502 });
+
+const isRetryable = (err: unknown): boolean => !(err instanceof ApplicationFailure && err.nonRetryable);
+
+const input = { record: run(), perPage: [PAGE], archive: ARCHIVE };
+
+function entriesOn(branch: string): ScorecardRunRecord[] {
+  return (hub.json(branch, SCORECARD_RUNS_PATH) as ScorecardRunRecord[]).filter((entry) => entry.iso === '2026-08-14');
+}
+
+test('a retry after the pull request merged publishes no second entry and names the merged pull request', async () => {
+  const first = await publishInActivity(input);
+  hub.push(BASE, SCORECARD_RUNS_PATH, hub.file(first.branch, SCORECARD_RUNS_PATH)!.text);
+  hub.branches.delete(first.branch);
+  Object.assign(hub.pulls[0], { merged: true, state: 'closed' });
+
+  const retried = await publishInActivity(input);
+
+  assert.deepEqual(retried, { branch: first.branch, prUrl: first.prUrl, id: '2026-08-14', committed: true });
+  assert.equal(entriesOn(BASE).length, 1);
+  assert.equal(hub.branches.has(first.branch), false, 'the retry made the branch again');
+  assert.equal(hub.pulls.length, 1);
+});
+
+test('a run already on the base with no merged pull request to name links the run-log', async () => {
+  hub.push(BASE, SCORECARD_RUNS_PATH, JSON.stringify([{ ...run(), id: '2026-08-14' }]));
+  const result = await publishInActivity(input);
+  assert.equal(result.committed, true);
+  assert.match(result.prUrl, /\/blob\/master\/.*\.json$/);
+  assert.equal(hub.pulls.length, 0);
+});
+
+test('a run with no timestamp is never taken for one already published', async () => {
+  hub.push(BASE, SCORECARD_RUNS_PATH, JSON.stringify([{ ...run({ timestamp: undefined }), id: '2026-08-14' }]));
+  const result = await publishInActivity({ ...input, record: run({ timestamp: undefined }) });
+  assert.equal(result.id, '2026-08-14-2');
+});
+
+test('a 502 after the commit is pushed is retryable, and the retry opens one pull request', async () => {
+  interceptOnce('GET', /\/pulls$/, async () => badGateway());
+  await assert.rejects(publishInActivity(input), isRetryable);
+  assert.equal(hub.pulls.length, 0);
+
+  const retried = await publishInActivity(input);
+  assert.equal(hub.pulls.length, 1);
+  assert.equal(entriesOn(retried.branch).length, 1);
+});
+
+test('a retry keeps the pull request open when the first create landed but its answer was lost', async () => {
+  interceptOnce('POST', /\/pulls$/, async (send) => {
+    await send();
+    return badGateway();
+  });
+  await assert.rejects(publishInActivity(input), isRetryable);
+
+  const retried = await publishInActivity(input);
+  assert.equal(hub.pulls.length, 1);
+  assert.notEqual(hub.pulls[0].state, 'closed', 'the retry closed the pull request');
+  assert.equal(retried.prNumber, 1);
+});
+
+test('a pull request the list does not show yet is retryable', async () => {
+  interceptOnce('POST', /\/pulls$/, async () =>
+    Response.json({ message: 'Validation Failed: A pull request already exists for mattpyle:steward/scorecard-2026-08-14.' }, { status: 422 }),
+  );
+  await assert.rejects(publishInActivity(input), (err: unknown) => isRetryable(err) && /did not show yet/.test(String(err)));
+});
+
+test('an attempt past its deadline moves no branch and opens no pull request', async () => {
+  interceptOnce('POST', /\/git\/commits$/, async (send) => {
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    return send();
+  });
+  await assert.rejects(publishInActivity(input, 15_100), isRetryable);
+  assert.deepEqual([...hub.branches.keys()], [BASE]);
+  assert.equal(hub.pulls.length, 0);
+});
+
+test('commentary the check refuses and a run-log that does not parse end the step at once', async () => {
+  const permanent = (type: string) => (err: unknown) => err instanceof ApplicationFailure && err.nonRetryable === true && err.type === type;
+  await assert.rejects(publishInActivity({ ...input, record: run({ commentary: 'The latest run currently passes.' }) }), permanent('CommentaryNotTimeless'));
+  hub.push(BASE, SCORECARD_RUNS_PATH, '[');
+  await assert.rejects(publishInActivity(input), permanent('ScorecardRunsMalformed'));
 });
