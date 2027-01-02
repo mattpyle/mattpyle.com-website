@@ -15,10 +15,13 @@ function requestIdentity() {
  * @param {string} url
  * @param {string} token
  * @param {object} row
+ * @param {() => void} [onAttempt]
+ * @param {AbortSignal} [signal]
  */
-export function deliverObservation(url, token, row) {
+export function deliverObservation(url, token, row, onAttempt, signal) {
   const identity = requestIdentity();
   if (!identity) return;
+  onAttempt?.();
   return fetch(url, {
     method: 'POST',
     headers: {
@@ -27,7 +30,10 @@ export function deliverObservation(url, token, row) {
       'x-vercel-trusted-oidc-idp-token': identity,
     },
     body: JSON.stringify(row),
-    signal: AbortSignal.timeout(1500),
+    signal: signal ?? AbortSignal.timeout(1500),
     redirect: 'error',
-  }).then(response => response.body?.cancel());
+  }).then(async response => {
+    await response.body?.cancel();
+    return response;
+  });
 }

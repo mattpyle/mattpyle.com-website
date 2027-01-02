@@ -79,9 +79,10 @@ function taskFact(payload: TaskPayload): { task?: string } {
 
 export const POST: APIRoute = ({ request }) => handlePost(request, observe);
 
-export async function handlePost(request: Request, observe?: () => ReturnType<ReturnType<typeof createA2aObserver>>) {
+export async function handlePost(request: Request, observe?: ReturnType<typeof createA2aObserver>) {
   const startedAt = Date.now();
-  const observation = observe?.();
+  const signed = observe && isSignedBySteward(request);
+  const observation = observe?.(signed);
   const raw = await request.text();
 
   let parsed: unknown;
@@ -101,7 +102,7 @@ export async function handlePost(request: Request, observe?: () => ReturnType<Re
 
   let allowance: { allowance?: 'own' } = {};
   const checkSessionLimit = async () => {
-    const own = await isSignedBySteward(request);
+    const own = await (signed ?? isSignedBySteward(request));
     if (own) allowance = { allowance: 'own' };
     return checkRateLimit({ ip: clientIpFrom(request.headers), tier: own ? 'own-session' : 'session' });
   };
