@@ -19,15 +19,30 @@
   - paragraph
   - region "Latest run":
     - heading "Latest run" [level=2]
-    - paragraph
     - text: /\d+ Accessibility \d+ Performance \d+ SEO \d+\/\d+ Agentic browsing/
-    - paragraph
   - region "Previous runs":
     - heading "Previous runs" [level=2]
-    - list:
-      - listitem:
-        - time
-        - text: /\d+ of \d+ ·/
+    - region "Scores by run":
+      - table:
+        - rowgroup:
+          - row:
+            - columnheader "Run"
+            - columnheader "Accessibility"
+            - columnheader "Performance"
+            - columnheader "SEO"
+            - columnheader "Agentic browsing"
+            - columnheader "Passed"
+        - rowgroup:
+          - row:
+            - cell:
+              - strong:
+                - time
+            - cell
+            - cell
+            - cell
+            - cell
+            - cell
+    - button "·"
   - region "How this gets here":
     - heading "How this gets here" [level=2]
     - paragraph:

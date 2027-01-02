@@ -6,7 +6,6 @@ import { realSitePath } from '../helpers/real-site.js';
 
 import {
   aggregate,
-  carrySkippedScores,
   checkAuditSet,
   decidePublish,
   lighthousePassed,
@@ -617,7 +616,7 @@ function skipped(url: string, axeViolations = 0): PageAuditOutcome {
   return { url, ok: true, scores: {}, agenticChecks: [], axeViolations, lighthouseSkipped: true };
 }
 
-test('a skipped page with no scores to carry adds its axe violations and leaves every Lighthouse minimum and check alone', () => {
+test('a skipped page adds its axe violations and leaves every Lighthouse minimum and check alone', () => {
   const measured = [page({ url: 'a', scores: { performance: 97, accessibility: 100, seo: 100 } })];
   const metrics = aggregate([...measured, skipped('b', 2)]);
   const by = (name: string) => metrics.find((m) => m.name === name)!;
@@ -630,24 +629,19 @@ test('a skipped page with no scores to carry adds its axe violations and leaves 
   assert.equal(by('Agentic Browsing').maximum, '4');
 });
 
-test('a skipped page counts at the scores it last measured, so skipping it raises no minimum', () => {
-  const low = { performance: 95, accessibility: 100, seo: 100 };
-  const measured = page({ url: 'a', scores: { performance: 99, accessibility: 100, seo: 100 } });
-  const outcomes = carrySkippedScores([measured, skipped('b')], { a: low, b: low });
-  assert.equal(outcomes[0], measured);
-  assert.equal(aggregate(outcomes).find((m) => m.name === 'Performance')!.value, '95');
+test('a low score kept on a skipped row sets no minimum', () => {
+  const low = { performance: 95, accessibility: 90, seo: 90 };
+  const metrics = aggregate([page({ url: 'a', scores: { performance: 99, accessibility: 100, seo: 100 } }), { ...skipped('b'), scores: low } as PageAuditOutcome]);
+  assert.deepEqual(metrics.slice(0, 3).map((m) => m.value), ['100', '99', '100']);
 });
 
-test('the Lighthouse sentences tell pages tested in the run from pages scored, and the axe sentence counts every page', () => {
-  const scores = { performance: 95, accessibility: 100, seo: 100 };
+test('the Lighthouse sentences count the pages tested in the run, and the axe sentence counts every page', () => {
   const describe = (pages: PageAuditOutcome[]) => aggregate(pages).slice(0, 3).map((m) => m.description);
-  const carried = carrySkippedScores([page({ url: 'a' }), skipped('b'), skipped('c')], { b: scores, c: scores });
-  assert.deepEqual(describe(carried), [
-    'The lowest Lighthouse accessibility score across 3 pages, 1 of them tested in this run. No automated WCAG violations.',
-    'The lowest Lighthouse performance score across 3 pages, 1 of them tested in this run.',
-    'The lowest Lighthouse SEO score across 3 pages, 1 of them tested in this run.',
+  assert.deepEqual(describe([page({ url: 'a' }), page({ url: 'b' }), skipped('c')]), [
+    'The lowest Lighthouse accessibility score across 2 tested pages. No automated WCAG violations.',
+    'The lowest Lighthouse performance score across 2 tested pages.',
+    'The lowest Lighthouse SEO score across 2 tested pages.',
   ]);
-  assert.equal(describe([page({ url: 'a' }), page({ url: 'b' })])[1], 'The lowest Lighthouse performance score across 2 tested pages.');
   assert.equal(describe([page({ url: 'a' }), skipped('b')])[1], 'The lowest Lighthouse performance score across 1 tested page.');
   assert.equal(describe([page({ url: 'a' }), skipped('b', 1)])[0], '1 axe violation across 2 tested pages.');
 });
@@ -695,7 +689,6 @@ test('an archive row from before the field counts as measured when the page chan
   };
   const plan = planLighthouse(ENTRIES, prior);
   assert.deepEqual(plan.skip, [`${SITE}/fix-log/b/`]);
-  assert.deepEqual(plan.carried, { [`${SITE}/fix-log/b/`]: PASSING });
 });
 
 test('a page changed on the day of the archived run is measured, and so is one that did not pass', () => {
@@ -717,17 +710,12 @@ test('a sitemap lastmod that carries a time is compared by its date', () => {
   assert.deepEqual(planLighthouse(entries, { iso: '2026-12-16', rows }).skip, [`${SITE}/fix-log/c/`]);
 });
 
-test('a skipped row with no scores to carry is measured again', () => {
-  const prior = { iso: '2026-12-16', rows: [{ url: `${SITE}/fix-log/b/`, scores: {}, lighthouseLastmod: '2026-12-01' }] };
-  assert.deepEqual(planLighthouse(ENTRIES, prior).skip, []);
-});
-
 test('a row that carries lighthouseLastmod is skipped only while the sitemap lastmod still matches', () => {
   const prior = {
     iso: '2026-12-16',
     rows: [
-      { url: `${SITE}/fix-log/b/`, scores: PASSING, lighthouseLastmod: '2026-12-01' },
-      { url: `${SITE}/fix-log/c/`, scores: PASSING, lighthouseLastmod: '2026-12-02' },
+      { url: `${SITE}/fix-log/b/`, scores: {}, lighthouseLastmod: '2026-12-01' },
+      { url: `${SITE}/fix-log/c/`, scores: {}, lighthouseLastmod: '2026-12-02' },
       { url: `${SITE}/changelog/x/`, scores: {} },
     ],
   };

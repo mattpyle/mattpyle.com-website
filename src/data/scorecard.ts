@@ -33,7 +33,6 @@ export interface ScorecardSnapshot {
   scope: string;
   tools: readonly string[];
   entry: string;
-  commentary: string;
   metrics: readonly ScorecardMetric[];
   readingBudget?: ScorecardReadingBudget;
 }
@@ -44,7 +43,6 @@ export interface ScorecardHistoryRun {
   scope: string;
   tools: readonly string[];
   entry: string;
-  commentary: string;
   metrics: readonly ScorecardMetric[];
 }
 
@@ -78,7 +76,6 @@ export const SCORECARD: ScorecardSnapshot = {
   scope: latest.scope,
   tools: latest.tools,
   entry: latest.entry,
-  commentary: latest.commentary,
   metrics: latest.metrics,
   ...(latest.readingBudget ? { readingBudget: latest.readingBudget } : {}),
 };
@@ -91,7 +88,6 @@ export const SCORECARD_HISTORY: readonly ScorecardHistoryRun[] = history.map((ru
   scope: run.scope,
   tools: run.tools,
   entry: run.entry,
-  commentary: run.commentary,
   metrics: run.metrics,
 }));
 

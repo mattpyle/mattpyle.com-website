@@ -1,0 +1,61 @@
+---
+import type { HTMLAttributes } from 'astro/types';
+import Button from './Button.astro';
+import { showMoreLabel } from '../lib/show-more.mjs';
+
+interface Props extends Omit<HTMLAttributes<'button'>, 'hidden' | 'type'> {
+  controls: string;
+  total: number;
+  limit: number;
+}
+
+const { controls, total, limit, ...attrs } = Astro.props;
+---
+
+<div class="show-more" hidden={total <= limit}>
+  <Button
+    variant="secondary"
+    data-show-more
+    data-limit={limit}
+    aria-expanded="false"
+    aria-controls={controls}
+    {...attrs}
+  >
+    {showMoreLabel(total, limit, false)}
+  </Button>
+</div>
+
+<script>
+  // page-load-exempt: one click listener on document, which outlives page changes
+  import { syncShowMore } from '../lib/show-more.mjs';
+
+  const STICKY_HEADER_CLEARANCE = 110;
+
+  document.addEventListener('click', (event) => {
+    const button = (event.target as Element | null)?.closest<HTMLButtonElement>('[data-show-more]');
+    if (!button) return;
+    button.setAttribute('aria-expanded', String(button.getAttribute('aria-expanded') !== 'true'));
+    const detail = syncShowMore(button);
+    if (!detail.expanded && button.getBoundingClientRect().top < STICKY_HEADER_CLEARANCE) {
+      button.closest('.panel-card')?.scrollIntoView({ block: 'start' });
+      button.scrollIntoView({ block: 'nearest' });
+    }
+    button.dispatchEvent(new CustomEvent('show-more:toggle', { bubbles: true, detail }));
+  });
+</script>
+
+<style>
+  @layer components {
+    .show-more { margin-top: 14px; }
+
+    @media not (scripting: none) {
+      :global([data-extra][hidden]) { display: none; }
+    }
+
+    @media (scripting: none) {
+      .show-more { display: none; }
+
+      :global(tr[data-extra]) { display: table-row; }
+    }
+  }
+</style>

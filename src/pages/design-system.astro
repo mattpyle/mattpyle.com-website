@@ -19,11 +19,14 @@ import ListGroup from '../components/ListGroup.astro';
 import ListRow from '../components/ListRow.astro';
 import LinkCards from '../components/LinkCards.astro';
 import LinkGroup from '../components/LinkGroup.astro';
+import Panel from '../components/Panel.astro';
 import ProjectCards from '../components/ProjectCards.astro';
 import SectionHeading from '../components/SectionHeading.astro';
 import SegmentedControl from '../components/SegmentedControl.astro';
+import ShowMore from '../components/ShowMore.astro';
 import StatTiles from '../components/StatTiles.astro';
 import TextField from '../components/TextField.astro';
+import { extraRow } from '../lib/show-more.mjs';
 import designTokens from '../data/design-tokens.generated.json';
 import '../styles/workbench-swatches.css';
 import '../styles/workbench-retro.css';
@@ -568,6 +571,38 @@ const exceptions = [
               </tr>
             </tbody>
           </DataTable>
+        </div>
+      </div>
+
+      <div class="ds-subgroup">
+        <h3>Panel (<code>Panel.astro</code>)</h3>
+        <div class="ds-component-stage">
+          <Panel title="Example panel" meta="Example note">
+            <EmptyState message="Example content." />
+          </Panel>
+        </div>
+      </div>
+
+      <div class="ds-subgroup">
+        <h3>Show more (<code>ShowMore.astro</code>)</h3>
+        <div class="ds-component-stage">
+          <DataTable id="ds-show-more-table" scrollLabel="Example shortened table">
+            <thead>
+              <tr>
+                <th scope="col">Run</th>
+                <th scope="col" class="num">Score</th>
+              </tr>
+            </thead>
+            <tbody>
+              {['First', 'Second', 'Third', 'Fourth'].map((name, index) => (
+                <tr {...extraRow(index, 2)}>
+                  <td class="cell-lead">{name}</td>
+                  <td class="num">Example</td>
+                </tr>
+              ))}
+            </tbody>
+          </DataTable>
+          <ShowMore controls="ds-show-more-table" total={4} limit={2} />
         </div>
       </div>
 

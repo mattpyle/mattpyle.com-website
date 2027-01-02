@@ -1456,7 +1456,7 @@ test('an explicit urls input and an older list both mean Lighthouse on every pag
   assert.deepEqual(skipped, []);
 });
 
-test('a page Lighthouse skipped is told apart from a failed one, and archives the scores it last measured', async () => {
+test('a page Lighthouse skipped is told apart from a failed one, and the minimum is over the tested pages', async () => {
   const seen: string[] = [];
   const skipped: string[] = [];
   const plan = planLighthouse(ENTRIES, { iso: '2026-12-16', rows: ENTRIES.map((e) => ({ url: e.loc, scores: GREEN_PAGE.scores })) });
@@ -1478,7 +1478,7 @@ test('a page Lighthouse skipped is told apart from a failed one, and archives th
   assert.equal(sampledRow.lighthouseSkipped, undefined);
   assert.equal(skippedRow.lighthouseSkipped, true);
   assert.equal(skippedRow.lighthouseLastmod, '2026-12-01');
-  assert.deepEqual(skippedRow.scores, GREEN_PAGE.scores);
+  assert.deepEqual(skippedRow.scores, {});
   assert.equal(skippedRow.agenticChecks, undefined);
 });
 
@@ -1515,7 +1515,7 @@ test('two nights on an unchanged site measure only the template pages on both', 
   assert.deepEqual(nights, [SAMPLED, SAMPLED]);
 });
 
-test('a low page holds the published minimum down on every night it is skipped', async () => {
+test('a page that passed low leaves the published minimum alone on every night it is skipped', async () => {
   const low = `${SITE}/fix-log/b/`;
   const minimums: Array<string | undefined> = [];
   let prior: Parameters<typeof planLighthouse>[1] = {
@@ -1529,13 +1529,13 @@ test('a low page holds the published minimum down on every night it is skipped',
       auditLiveUrl: lighthouseAudit([], skipped, { performance: 100, accessibility: 100, seo: 100 }),
     });
     const result = await withWorker(activities, () =>
-      skipResult(env, env.client.workflow.start(scorecardAuditWorkflow, { workflowId: `sc-lh-carry-${night}`, taskQueue: QUEUE, args: [baseInput()] })),
+      skipResult(env, env.client.workflow.start(scorecardAuditWorkflow, { workflowId: `sc-lh-low-pass-${night}`, taskQueue: QUEUE, args: [baseInput()] })),
     );
     assert.ok(skipped.includes(low));
     minimums.push(result.record.metrics.find((m) => m.name === 'Performance')?.value);
     prior = { iso: '2026-12-17', rows: (published[0] as { perPage: NonNullable<typeof prior>['rows'] }).perPage };
   }
-  assert.deepEqual(minimums, ['95', '95']);
+  assert.deepEqual(minimums, ['100', '100']);
 });
 
 test('a run that measured no page with Lighthouse publishes nothing', async () => {

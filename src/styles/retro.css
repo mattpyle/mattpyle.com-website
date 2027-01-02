@@ -877,6 +877,7 @@
   }
 
   html[data-appearance='retro'] .data-table th {
+    padding-top: 8px;
     font-family: var(--retro-font-mono);
     font-size: 13px;
     color: var(--retro-maroon);
@@ -1330,13 +1331,7 @@
     }
   }
 
-  html[data-appearance='retro'] .scorecard-body .provenance {
-    font-family: var(--retro-font-mono);
-    font-size: 14px;
-    color: var(--retro-ink-muted);
-  }
-
-  html[data-appearance='retro'] .scorecard-body .findings {
+  html[data-appearance='retro'] .scorecard-body .reading-budget {
     font-family: var(--retro-font-body);
     font-size: 17px;
     color: var(--retro-ink);
@@ -1357,34 +1352,6 @@
     html[data-appearance='retro'] .scorecard-body .how-prose a:hover {
       color: var(--retro-maroon);
     }
-  }
-
-  html[data-appearance='retro'] .scorecard-body .runs {
-    background: var(--retro-frame-bg);
-    border: 2px solid var(--retro-frame-border);
-    padding: 0 14px;
-  }
-
-  html[data-appearance='retro'] .scorecard-body .run {
-    border-top-color: var(--retro-frame-border);
-    border-top-style: dotted;
-  }
-
-  html[data-appearance='retro'] .scorecard-body .run:first-child {
-    border-top: 0;
-  }
-
-  html[data-appearance='retro'] .scorecard-body .run-date,
-  html[data-appearance='retro'] .scorecard-body .run-gates {
-    font-family: var(--retro-font-mono);
-    font-size: 15px;
-    color: var(--retro-ink);
-  }
-
-  html[data-appearance='retro'] .scorecard-body .run-note {
-    font-family: var(--retro-font-body);
-    font-size: 16px;
-    color: var(--retro-ink-muted);
   }
 
   html[data-appearance='retro'] .scorecard-body .how-prose {
@@ -1432,14 +1399,14 @@
     color: var(--retro-gold);
   }
 
-  html[data-appearance='retro'] .act-panel {
+  html[data-appearance='retro'] .panel-card {
     background: var(--retro-frame-bg);
     border: 4px ridge var(--retro-frame-border);
     border-radius: 0;
     box-shadow: 4px 4px 0 var(--retro-shadow);
   }
 
-  html[data-appearance='retro'] .act-panel--fail {
+  html[data-appearance='retro'] .panel-card--fail {
     border-left: 6px solid var(--retro-maroon);
   }
 
@@ -1479,17 +1446,18 @@
     border-color: var(--retro-ink-muted);
   }
 
-  html[data-appearance='retro'] .act-h3 {
+  html[data-appearance='retro'] .panel-card-title {
     font-family: var(--retro-font-display);
     color: var(--retro-ink);
   }
 
-  html[data-appearance='retro'] .act-h3--fail {
+  html[data-appearance='retro'] .panel-card--fail .panel-card-title {
     color: var(--retro-maroon);
   }
 
   html[data-appearance='retro'] .stat-sub,
-  html[data-appearance='retro'] .act-sec-meta,
+  html[data-appearance='retro'] .section-heading-meta,
+  html[data-appearance='retro'] .panel-card-meta,
   html[data-appearance='retro'] .act-meta,
   html[data-appearance='retro'] .act-readout,
   html[data-appearance='retro'] .act-chart-tick,
@@ -1629,11 +1597,7 @@
     stroke: var(--retro-ink-muted);
   }
 
-  html[data-appearance='retro'] .act-panel .data-table td.act-ver--verified {
-    color: var(--retro-status-pass);
-  }
-
-  html[data-appearance='retro'] .act-panel .data-table td.act-fail-count {
+  html[data-appearance='retro'] .panel-card .data-table td.act-fail-count {
     color: var(--retro-maroon);
   }
 
@@ -1685,6 +1649,7 @@
   html[data-appearance='retro'] .act-bucket-btn,
   html[data-appearance='retro'] .act-body code,
   html[data-appearance='retro'] .act-body .act-mono,
+  html[data-appearance='retro'] .data-table td.cell-mono,
   html[data-appearance='retro'] .act-proto-val,
   html[data-appearance='retro'] .act-tier-num,
   html[data-appearance='retro'] .act-bucket-iso,

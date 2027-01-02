@@ -42,7 +42,6 @@ test(
     scorecardData.SCORECARD_HISTORY.forEach((run, i) => {
       assert.equal(run.id, history[i].id);
       assert.equal(run.verified.iso, history[i].iso);
-      assert.equal(run.commentary, history[i].commentary);
       assert.deepEqual(run.metrics, history[i].metrics);
     });
   },

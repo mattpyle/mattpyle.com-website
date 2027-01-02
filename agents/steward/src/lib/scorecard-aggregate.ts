@@ -96,7 +96,6 @@ export interface AuditPlan {
   urls: string[];
   skip: string[];
   lastmod: Record<string, string>;
-  carried?: Record<string, Record<string, number>>;
 }
 
 export interface PriorLighthouse {
@@ -107,8 +106,7 @@ export interface PriorLighthouse {
 export function planLighthouse(entries: Array<{ loc: string; lastmod?: string }>, prior?: PriorLighthouse): AuditPlan {
   const rows = new Map((prior?.rows ?? []).map((row) => [row.url, row]));
   const sampled = new Set<string>();
-  const carried: Record<string, Record<string, number>> = {};
-  const plan: AuditPlan = { urls: [], skip: [], lastmod: {}, carried };
+  const plan: AuditPlan = { urls: [], skip: [], lastmod: {} };
   for (const { loc, lastmod } of [...entries].sort((a, b) => (a.loc < b.loc ? -1 : 1))) {
     plan.urls.push(loc);
     if (lastmod) plan.lastmod[loc] = lastmod;
@@ -117,20 +115,13 @@ export function planLighthouse(entries: Array<{ loc: string; lastmod?: string }>
     const first = !sampled.has(template);
     sampled.add(template);
     const row = rows.get(loc);
-    if (first || !prior || !row || lastmod === undefined || !lighthousePassed(row.scores)) continue;
-    const unchanged = row.lighthouseLastmod ? row.lighthouseLastmod === lastmod : lastmod.slice(0, 10) < prior.iso;
-    if (!unchanged) continue;
-    plan.skip.push(loc);
-    carried[loc] = row.scores;
+    if (first || !prior || !row || lastmod === undefined) continue;
+    const unchanged = row.lighthouseLastmod
+      ? row.lighthouseLastmod === lastmod
+      : lighthousePassed(row.scores) && lastmod.slice(0, 10) < prior.iso;
+    if (unchanged) plan.skip.push(loc);
   }
   return plan;
-}
-
-export function carrySkippedScores(perPage: PageAuditOutcome[], carried: AuditPlan['carried']): PageAuditOutcome[] {
-  return perPage.map((page) => {
-    const scores = carried?.[page.url];
-    return page.ok && page.lighthouseSkipped && scores ? { ...page, scores } : page;
-  });
 }
 
 export function performanceFromSamples(samples: number[]): number {
@@ -162,23 +153,13 @@ function min(values: number[]): number {
   return values.length ? Math.min(...values) : 0;
 }
 
-function lighthouseCoverage(perPage: PageAuditOutcome[], scoredCount: number): string {
-  const tested = perPage.filter((p) => !(p.ok && p.lighthouseSkipped)).length;
-  const plural = scoredCount === 1 ? '' : 's';
-  return tested === scoredCount
-    ? `${scoredCount} tested page${plural}`
-    : `${scoredCount} page${plural}, ${tested} of them tested in this run`;
-}
-
 export function aggregate(perPage: PageAuditOutcome[]): ScorecardMetric[] {
   const pages = perPage.map(normalize);
-  const scored = perPage
-    .filter((p) => !(p.ok && p.lighthouseSkipped && Object.keys(p.scores).length === 0))
-    .map(normalize);
+  const tested = perPage.filter((p) => !(p.ok && p.lighthouseSkipped)).map(normalize);
   const pageCount = perPage.length;
-  const coverage = lighthouseCoverage(perPage, scored.length);
+  const coverage = `${tested.length} tested page${tested.length === 1 ? '' : 's'}`;
 
-  const a11yScores = scored.map((p) => p.scores.accessibility ?? 0);
+  const a11yScores = tested.map((p) => p.scores.accessibility ?? 0);
   const minA11y = min(a11yScores);
   const totalAxeViolations = pages.reduce((n, p) => n + p.axeViolations, 0);
   const accessibility: ScorecardMetric = {
@@ -192,7 +173,7 @@ export function aggregate(perPage: PageAuditOutcome[]): ScorecardMetric[] {
         : `The lowest Lighthouse accessibility score across ${coverage}. No automated WCAG violations.`,
   };
 
-  const perfScores = scored.map((p) => p.scores.performance ?? 0);
+  const perfScores = tested.map((p) => p.scores.performance ?? 0);
   const minPerf = min(perfScores);
   const performance: ScorecardMetric = {
     name: 'Performance',
@@ -202,7 +183,7 @@ export function aggregate(perPage: PageAuditOutcome[]): ScorecardMetric[] {
     description: `The lowest Lighthouse performance score across ${coverage}.`,
   };
 
-  const seoScores = scored.map((p) => p.scores.seo ?? 0);
+  const seoScores = tested.map((p) => p.scores.seo ?? 0);
   const minSeo = min(seoScores);
   const seo: ScorecardMetric = {
     name: 'SEO',

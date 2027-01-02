@@ -8,16 +8,18 @@ interface Props {
   id: string;
   title: string;
   section: 'writing' | 'projects' | 'agents' | 'changelog' | 'ink';
+  meta?: string;
   link?: Link;
   class?: string;
 }
 
-const { id, title, section, link, class: className } = Astro.props;
+const { id, title, section, meta, link, class: className } = Astro.props;
 ---
 
 <div class:list={['section-heading', className]} data-section={section}>
   <h2 id={id}>{title}</h2>
   <slot />
+  {meta && <span class="section-heading-meta">{meta}</span>}
   {link && <a href={link.href} class="section-heading-link">{link.label}</a>}
 </div>
 
@@ -68,6 +70,13 @@ const { id, title, section, link, class: className } = Astro.props;
       overflow-wrap: anywhere;
     }
 
+    .section-heading-meta {
+      margin-left: auto;
+      font-family: var(--font-mono-plex);
+      font-size: var(--font-size-label);
+      color: var(--ds-text-muted);
+    }
+
     .section-heading-link {
       margin-left: auto;
       font-family: var(--font-mono-plex);
@@ -83,6 +92,7 @@ const { id, title, section, link, class: className } = Astro.props;
     }
 
     @media (max-width: 720px) {
+      .section-heading-meta { margin-left: 0; }
 
       .section-heading-link {
         display: inline-flex;
