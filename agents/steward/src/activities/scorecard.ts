@@ -26,7 +26,6 @@ import {
   openOrUpdatePr,
   readRepoFile,
   resetBranch,
-  writeRepoFile,
 } from '../lib/github-contents.js';
 import { AUDIT_USER_AGENT } from '../lib/agent-audit/safe-fetch.js';
 import { signerFromEnv } from '../lib/agent-audit/request-signing.js';
@@ -207,19 +206,22 @@ export interface PublishedScorecard extends PublishableRun {
   pageCount?: number;
 }
 
-export async function readPublishedScorecard(): Promise<PublishedScorecard | undefined> {
-  const base = await defaultBranch();
-  const file = await readRepoFile(SCORECARD_RUNS_PATH, base);
-  if (!file) return undefined;
-  let runs: ScorecardRunRecord[];
+function parseRunLog(text: string, base: string): ScorecardRunRecord[] {
   try {
-    runs = JSON.parse(file.text) as ScorecardRunRecord[];
+    return JSON.parse(text) as ScorecardRunRecord[];
   } catch (err) {
     throw ApplicationFailure.nonRetryable(
       `${SCORECARD_RUNS_PATH} on ${base} does not parse: ${err instanceof Error ? err.message : String(err)}`,
       'ScorecardRunsMalformed',
     );
   }
+}
+
+export async function readPublishedScorecard(): Promise<PublishedScorecard | undefined> {
+  const base = await defaultBranch();
+  const file = await readRepoFile(SCORECARD_RUNS_PATH, base);
+  if (!file) return undefined;
+  const runs = parseRunLog(file.text, base);
   if (runs.length === 0) return undefined;
   return {
     id: runs[0].id,
@@ -370,44 +372,69 @@ function assertTimelessCommentary(record: Omit<ScorecardRunRecord, 'id'>): void 
   for (const { label, text } of checks) {
     const result = validateCommentary(text);
     if (!result.ok) {
-      throw new Error(
+      throw ApplicationFailure.nonRetryable(
         `scorecard ${label} reads as present-relative, not timeless (found: ${result.matches.join(', ')}): "${text}"`,
+        'CommentaryNotTimeless',
       );
     }
   }
 }
 
+const PUBLISH_ATTEMPT_MARGIN_MS = 15_000;
+
+function attemptSignal(): AbortSignal {
+  const { cancellationSignal, info } = Context.current();
+  return AbortSignal.any([
+    cancellationSignal,
+    AbortSignal.timeout(Math.max(0, info.startToCloseTimeoutMs - PUBLISH_ATTEMPT_MARGIN_MS)),
+  ]);
+}
+
+async function publishedRunUrl(branch: string, id: string, base: string): Promise<string> {
+  const owner = GITHUB_REPO.split('/')[0];
+  const pulls = await gh(`/repos/${GITHUB_REPO}/pulls?head=${encodeURIComponent(`${owner}:${branch}`)}&state=closed`);
+  const merged = (pulls as Array<{ title: string; html_url: string; merged_at: string | null }>).find(
+    (pull) => pull.merged_at !== null && pull.title === `Scorecard: ${id}`,
+  );
+  return merged?.html_url ?? `https://github.com/${GITHUB_REPO}/blob/${base}/${SCORECARD_RUNS_PATH}`;
+}
+
 export async function publishScorecardRun(input: PublishScorecardRunInput): Promise<PublishScorecardRunResult> {
+  const signal = attemptSignal();
   assertTimelessCommentary(input.record);
   const branch = `steward/scorecard-${input.record.iso}`;
 
   const base = await defaultBranch();
   const baseSha = await branchSha(base);
 
-  await resetBranch(branch, baseSha);
-
-  const runsFile = await readRepoFile(SCORECARD_RUNS_PATH, base);
+  const runsFile = await readRepoFile(SCORECARD_RUNS_PATH, baseSha);
   if (!runsFile) {
     throw ApplicationFailure.nonRetryable(
       `${SCORECARD_RUNS_PATH} does not exist on ${base}. The run-log is seeded, not created here.`,
       'NotFound',
     );
   }
-  const existing = JSON.parse(runsFile.text) as ScorecardRunRecord[];
+  const existing = parseRunLog(runsFile.text, base);
 
-  const id = uniqueId(input.record.iso, existing);
+  const { iso, timestamp } = input.record;
+  const published = timestamp ? existing.find((run) => run.iso === iso && run.timestamp === timestamp) : undefined;
+  if (published) {
+    const prUrl = await publishedRunUrl(branch, published.id, base);
+    log.info({ activity: 'publishScorecardRun', id: published.id, prUrl }, 'an earlier attempt already published this run');
+    return { branch, prUrl, id: published.id, committed: true };
+  }
+
+  const id = uniqueId(iso, existing);
   const record: ScorecardRunRecord = { ...input.record, id };
-  const updated = JSON.stringify([record, ...existing], null, 2) + '\n';
+  const files = [{ path: SCORECARD_RUNS_PATH, text: JSON.stringify([record, ...existing], null, 2) + '\n' }];
 
-  let committed = false;
-  let headSha: string | undefined;
   let archivePath: string | undefined;
   let archiveId: string | undefined;
-  if (updated !== runsFile.text && input.archive) {
+  if (input.archive) {
     for (let n = 1; ; n++) {
       archiveId = n === 1 ? id : `${id}-${n}`;
       archivePath = `${SCORECARD_ARCHIVE_REL}/${archiveId}.json`;
-      if (!(await readRepoFile(archivePath, base))) break;
+      if (!(await readRepoFile(archivePath, baseSha))) break;
     }
     const archived: ScorecardArchiveRecord = {
       ...record,
@@ -416,32 +443,10 @@ export async function publishScorecardRun(input: PublishScorecardRunInput): Prom
       decision: input.archive.decision,
       reason: input.archive.reason,
     };
-    const commit = await commitFiles({
-      parent: baseSha,
-      message: `chore(scorecard): publish ${id} run`,
-      files: [
-        { path: SCORECARD_RUNS_PATH, text: updated },
-        { path: archivePath, text: JSON.stringify(archived, null, 2) + '\n' },
-      ],
-    });
-    if (!(await fastForwardBranch(branch, commit))) {
-      throw new Error(`${branch} moved between its reset and the run's commit; the publish was not made.`);
-    }
-    headSha = commit;
-    committed = true;
-  } else if (updated !== runsFile.text) {
-    const written = await writeRepoFile({
-      path: SCORECARD_RUNS_PATH,
-      text: updated,
-      message: `chore(scorecard): publish ${id} run`,
-      branch,
-      sha: runsFile.sha,
-    });
-    headSha = written.commitSha;
-    committed = true;
-  } else {
-    log.info({ activity: 'publishScorecardRun', id, branch }, 'nothing to commit — base already carries this run');
+    files.push({ path: archivePath, text: JSON.stringify(archived, null, 2) + '\n' });
   }
+  const headSha = await commitFiles({ parent: baseSha, message: `chore(scorecard): publish ${id} run`, files });
+  await resetBranch(branch, headSha, GITHUB_REPO, signal);
 
   const prUrl = await openOrUpdatePr({
     branch,
@@ -453,9 +458,10 @@ export async function publishScorecardRun(input: PublishScorecardRunInput): Prom
       archivePath,
     }),
     draft: input.dryRun === true,
+    signal,
   });
   log.info(
-    { activity: 'publishScorecardRun', id, prUrl, branch, committed, archivePath, held: input.held !== undefined },
+    { activity: 'publishScorecardRun', id, prUrl, branch, archivePath, held: input.held !== undefined },
     'scorecard PR open',
   );
 
@@ -465,8 +471,8 @@ export async function publishScorecardRun(input: PublishScorecardRunInput): Prom
     id,
     prNumber: pullNumberFromUrl(prUrl),
     headSha,
-    committed,
-    ...(archivePath && committed ? { archivePath, archiveId } : {}),
+    committed: true,
+    ...(archivePath ? { archivePath, archiveId } : {}),
   };
 }
 

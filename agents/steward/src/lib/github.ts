@@ -51,13 +51,14 @@ export async function fetchGitHub(
   what: string,
   timeoutMs: number = GITHUB_TIMEOUTS.call,
 ): Promise<GitHubAnswer> {
-  const signal = AbortSignal.timeout(timeoutMs);
+  const timeout = AbortSignal.timeout(timeoutMs);
+  const signal = init.signal ? AbortSignal.any([init.signal, timeout]) : timeout;
   try {
     const res = await fetch(url, { ...init, signal });
     const text = await res.text();
     return { status: res.status, ok: res.ok, headers: res.headers, text };
   } catch (err) {
-    if (!signal.aborted) throw err;
+    if (!timeout.aborted || init.signal?.aborted) throw err;
     throw new Error(`GitHub call timed out after ${timeoutMs / 1000} s: ${what}`, { cause: err });
   }
 }

@@ -1,7 +1,7 @@
 import { test, afterEach, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { mergeScorecardPr, publishScorecardRun, readScorecardPrChecks } from '../../src/activities/scorecard.js';
+import { mergeScorecardPr, readScorecardPrChecks } from '../../src/activities/scorecard.js';
 import { SCORECARD_ARCHIVE_REL, SCORECARD_RUNS_PATH } from '../../src/config.js';
 import {
   REQUIRED_SCORECARD_CHECK,
@@ -11,6 +11,7 @@ import {
 } from '../../src/lib/scorecard-merge.js';
 import type { ScorecardRunRecord } from '../../src/lib/scorecard-aggregate.js';
 import { installFakeGitHub, type FakeGitHub } from '../helpers/fake-github.js';
+import { publishInActivity } from '../helpers/publish-scorecard.js';
 
 const RUN: Omit<ScorecardRunRecord, 'id'> = {
   iso: '2026-11-10',
@@ -34,7 +35,7 @@ let number: number;
 
 beforeEach(async () => {
   hub = installFakeGitHub({ seed: { [SCORECARD_RUNS_PATH]: '[]\n' } });
-  const opened = await publishScorecardRun({ record: RUN, perPage: [] });
+  const opened = await publishInActivity({ record: RUN, perPage: [] });
   branch = opened.branch;
   sha = opened.headSha!;
   number = opened.prNumber!;
@@ -53,7 +54,7 @@ const attempt = () => mergeScorecardPr({ prNumber: number, branch, expectedHeadS
 test('publish reports the pull request number, the head commit and that it committed', async () => {
   assert.equal(number, 1);
   assert.ok(sha);
-  const again = await publishScorecardRun({ record: RUN, perPage: [] });
+  const again = await publishInActivity({ record: RUN, perPage: [] });
   assert.equal(again.committed, true);
   assert.equal(again.prNumber, 1);
 });

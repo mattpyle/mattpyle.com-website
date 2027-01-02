@@ -113,9 +113,9 @@ async function stage(finding = WITH_BLOCK, text = FAILING): Promise<FakeGitHub> 
     },
   });
   github = gh;
-  await ensureBranch('main', 'seed', SITE_REPO);
+  await ensureBranch('main', await branchSha('master', SITE_REPO), SITE_REPO);
   gh.push('main', FINDING_PATH, finding, 'the finding');
-  await ensureBranch(BRANCH, 'seed', SITE_REPO);
+  await ensureBranch(BRANCH, await branchSha('master', SITE_REPO), SITE_REPO);
   gh.push(BRANCH, 'src/pages/scorecard.astro', 'fix 0', 'the fixer');
   gh.pulls.push({ number: PR_NUMBER, head: BRANCH, base: 'master', title: 'Fix the scorecard label', body: 'Fixes the label.', draft: false, sha: 'unset' });
   await follow(gh);

@@ -985,6 +985,41 @@ test('an archive step that GitHub fails for an hour is waited out, and the run c
   assert.equal(result.decision, 'no-op');
 });
 
+test('a publish step that GitHub fails for an hour is waited out, and the run completes', async () => {
+  const afterAnHour = 13;
+  let attempts = 0;
+  const { activities, signals } = mockActivities({
+    resolveAuditUrls: async () => THREE_URLS,
+    readPublishedScorecard: async () => undefined,
+    publishScorecardRun: async () => {
+      attempts = Context.current().info.attempt;
+      if (attempts < afterAnHour) {
+        throw ApplicationFailure.create({ message: 'GitHub answered 502.', category: ApplicationFailureCategory.BENIGN });
+      }
+      return { branch: 'steward/scorecard-2026-07-22', prUrl: 'https://github.com/o/r/pull/9', id: '2026-07-22', committed: true };
+    },
+  });
+  const input = baseInput({ triggeredBy: 'schedule' });
+  const { workflowExecutionTimeout } = buildScorecardScheduleOptions({
+    at: { hour: 3, minute: 30 },
+    timeZone: input.timeZone,
+    taskQueue: QUEUE,
+    input,
+  }).action;
+  const result = await withWorker(activities, () =>
+    skipResult(env, env.client.workflow.start(scorecardAuditWorkflow, {
+      workflowId: 'sc-outage-publish',
+      taskQueue: QUEUE,
+      args: [input],
+      workflowExecutionTimeout,
+    })),
+  );
+
+  assert.equal(attempts, afterAnHour);
+  assert.equal(result.prUrl, 'https://github.com/o/r/pull/9');
+  assert.equal(signals[0]!.ok, true);
+});
+
 test('the archive step ends at once on a failure that says not to retry', async () => {
   let attempts = 0;
   const { activities } = mockActivities({
