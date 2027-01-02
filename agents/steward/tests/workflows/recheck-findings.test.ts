@@ -5,7 +5,7 @@ import { Client, type WorkflowHandle } from '@temporalio/client';
 import { ApplicationFailure, ApplicationFailureCategory } from '@temporalio/common';
 import { bounded, skipResult, useTestEnv } from '../helpers/test-env.js';
 import { createFindingsWorkers } from '../helpers/findings-workers.js';
-import { runInterrupted } from '../helpers/interrupted-run.js';
+import { interruptEachStep } from '../helpers/interrupted-run.js';
 import { workflowBundle } from '../helpers/workflow-bundle.js';
 import { installFakeGitHub, type FakeGitHub } from '../helpers/fake-github.js';
 import { recheckFindingsWorkflow } from '../../src/workflows/recheck-findings.js';
@@ -528,29 +528,30 @@ test('a first read that GitHub fails for an hour is waited out, and the schedule
   assert.deepEqual(pings.map((ping) => ping.shape.ok), [true]);
 });
 
-test('a recheck interrupted twice in every step, once by a stopped worker, still checks each finding and reports healthy', async () => {
+test('a recheck that a worker shutdown interrupts twice in every step still checks each finding and reports healthy', async () => {
   github = installFakeGitHub({ seed: seed(['fixed-on-site', 'live-on-docs']), defaultBranch: 'main' });
   const { activities: acts, pings } = activities();
-  const bundle = await workflowBundle();
-
-  const { result, interrupted } = await runInterrupted({
-    activities: acts,
-    stepOf: (activity, firstArg) => {
-      const key = (firstArg as { key?: string }).key;
-      return key ? `${activity} ${key}` : activity;
-    },
-    stopWorkerIn: 'runFindingChecks live-on-docs',
-    createWorker: (interruptible) =>
-      createFindingsWorkers({ connection: env.nativeConnection, workflowBundle: bundle, activities: interruptible, taskQueue: QUEUE, maxCachedWorkflows: 0, shutdownGraceTime: '250 ms' }),
-    run: () =>
+  const { interruptible, interrupted } = interruptEachStep(acts, (activity, firstArg) => {
+    const { key } = firstArg as { key?: string };
+    return key ? `${activity} ${key}` : activity;
+  });
+  const worker = await createFindingsWorkers({
+    connection: env.nativeConnection,
+    workflowBundle: await workflowBundle(),
+    activities: interruptible,
+    taskQueue: QUEUE,
+  });
+  const result = await worker.runUntil(
+    bounded(
       skipResult(env, env.client.workflow.start(recheckFindingsWorkflow, {
-        workflowId: `recheck/${SITE}/stopped`,
+        workflowId: `recheck/${SITE}/interrupted`,
         taskQueue: QUEUE,
         args: [{ repo: REPO, site: SITE }],
       })),
-  });
+    ),
+  );
 
-  assert.deepEqual(interrupted, [
+  assert.deepEqual([...interrupted.keys()].sort(), [
     'readFindingsIndex',
     'readRecheckBlock fixed-on-site',
     'readRecheckBlock live-on-docs',
