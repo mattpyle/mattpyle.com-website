@@ -2,7 +2,6 @@ import * as wf from '@temporalio/workflow';
 import type { auditActivities } from '../hosted-registry.js';
 import {
   aggregate,
-  carrySkippedScores,
   checkAuditSet,
   decidePublish,
   lighthousePassed,
@@ -296,8 +295,7 @@ async function runScorecardAudit(input: ScorecardAuditInput): Promise<RanScoreca
   }
 
   const firstPass = await auditAll(urls, new Set(plan.skip));
-  const { outcomes, samples } = await recheckLowPerformance(firstPass);
-  const perPage = carrySkippedScores(outcomes, plan.carried);
+  const { outcomes: perPage, samples } = await recheckLowPerformance(firstPass);
 
   const metrics = aggregate(perPage);
   const stamp = await light.resolving.resolveRunStamp(input.timeZone);
@@ -438,13 +436,6 @@ function describeChangeDelta(decision: PublishDecision): string | undefined {
   if (statusFlip) {
     const [, name, from, to] = statusFlip;
     return `${name} moved from ${from} to ${to}`;
-  }
-
-  const performanceMove = reason.match(/^Performance (\d+(?:\.\d+)?)→(\d+(?:\.\d+)?)$/);
-  if (performanceMove) {
-    const [, from, to] = performanceMove;
-    const verb = Number(to) > Number(from) ? 'rose' : Number(to) < Number(from) ? 'fell' : 'held';
-    return `Performance ${verb} from ${from} to ${to}`;
   }
 
   const ratioMove = reason.match(/^(.+) (\d+)\/(\d+)→(\d+)\/(\d+)$/);

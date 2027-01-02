@@ -31,7 +31,7 @@ export const STATIC_ROUTE_LASTMOD = Object.freeze({
   '/projects/': '2026-12-31',
   '/changelog/': '2026-12-31',
   '/fix-log/': '2026-12-31',
-  '/scorecard/': '2026-12-31',
+  '/scorecard/': '2027-01-02',
   '/steward/': '2026-12-31',
   '/webmcp/': '2026-12-31',
   '/writing/': '2026-12-31',

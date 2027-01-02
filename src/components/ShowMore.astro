@@ -1,0 +1,59 @@
+---
+import type { HTMLAttributes } from 'astro/types';
+import Button from './Button.astro';
+import { showMoreLabel } from '../lib/show-more.mjs';
+
+interface Props extends Omit<HTMLAttributes<'button'>, 'hidden' | 'type'> {
+  controls: string;
+  total: number;
+  limit: number;
+}
+
+const { controls, total, limit, ...attrs } = Astro.props;
+---
+
+<div class="show-more" hidden={total <= limit}>
+  <Button
+    variant="secondary"
+    data-total={total}
+    data-limit={limit}
+    aria-expanded="false"
+    aria-controls={controls}
+    {...attrs}
+  >
+    {showMoreLabel(total, limit, false)}
+  </Button>
+</div>
+
+<script>
+  import { showMoreLabel } from '../lib/show-more.mjs';
+
+  function wireShowMore() {
+    document.querySelectorAll<HTMLButtonElement>('[data-show-more]').forEach((button) => {
+      const list = document.getElementById(button.getAttribute('aria-controls') ?? '');
+      if (!list) return;
+      const extra = list.querySelectorAll<HTMLElement>('[data-extra]');
+      button.addEventListener('click', () => {
+        const expanded = button.getAttribute('aria-expanded') !== 'true';
+        extra.forEach((row) => { row.hidden = !expanded; });
+        button.setAttribute('aria-expanded', String(expanded));
+        button.textContent = showMoreLabel(Number(button.dataset.total), Number(button.dataset.limit), expanded);
+        if (!expanded) button.scrollIntoView({ block: 'nearest' });
+      });
+    });
+  }
+
+  document.addEventListener('astro:page-load', wireShowMore);
+</script>
+
+<style>
+  @layer components {
+    .show-more { margin-top: 14px; }
+
+    @media (scripting: none) {
+      .show-more { display: none; }
+
+      :global(tr[data-extra]) { display: table-row; }
+    }
+  }
+</style>

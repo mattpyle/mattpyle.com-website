@@ -22,6 +22,7 @@ import LinkGroup from '../components/LinkGroup.astro';
 import ProjectCards from '../components/ProjectCards.astro';
 import SectionHeading from '../components/SectionHeading.astro';
 import SegmentedControl from '../components/SegmentedControl.astro';
+import ShowMore from '../components/ShowMore.astro';
 import StatTiles from '../components/StatTiles.astro';
 import TextField from '../components/TextField.astro';
 import designTokens from '../data/design-tokens.generated.json';
@@ -568,6 +569,29 @@ const exceptions = [
               </tr>
             </tbody>
           </DataTable>
+        </div>
+      </div>
+
+      <div class="ds-subgroup">
+        <h3>Show more (<code>ShowMore.astro</code>)</h3>
+        <div class="ds-component-stage">
+          <DataTable id="ds-show-more-table" scrollLabel="Example shortened table">
+            <thead>
+              <tr>
+                <th scope="col">Run</th>
+                <th scope="col" class="num">Score</th>
+              </tr>
+            </thead>
+            <tbody>
+              {['First', 'Second', 'Third', 'Fourth'].map((name, index) => (
+                <tr data-extra={index >= 2 ? '' : undefined} hidden={index >= 2}>
+                  <td class="cell-lead">{name}</td>
+                  <td class="num">Example</td>
+                </tr>
+              ))}
+            </tbody>
+          </DataTable>
+          <ShowMore data-show-more controls="ds-show-more-table" total={4} limit={2} />
         </div>
       </div>
 

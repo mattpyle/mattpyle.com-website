@@ -1336,7 +1336,7 @@
     color: var(--retro-ink-muted);
   }
 
-  html[data-appearance='retro'] .scorecard-body .findings {
+  html[data-appearance='retro'] .scorecard-body .reading-budget {
     font-family: var(--retro-font-body);
     font-size: 17px;
     color: var(--retro-ink);
@@ -1357,34 +1357,6 @@
     html[data-appearance='retro'] .scorecard-body .how-prose a:hover {
       color: var(--retro-maroon);
     }
-  }
-
-  html[data-appearance='retro'] .scorecard-body .runs {
-    background: var(--retro-frame-bg);
-    border: 2px solid var(--retro-frame-border);
-    padding: 0 14px;
-  }
-
-  html[data-appearance='retro'] .scorecard-body .run {
-    border-top-color: var(--retro-frame-border);
-    border-top-style: dotted;
-  }
-
-  html[data-appearance='retro'] .scorecard-body .run:first-child {
-    border-top: 0;
-  }
-
-  html[data-appearance='retro'] .scorecard-body .run-date,
-  html[data-appearance='retro'] .scorecard-body .run-gates {
-    font-family: var(--retro-font-mono);
-    font-size: 15px;
-    color: var(--retro-ink);
-  }
-
-  html[data-appearance='retro'] .scorecard-body .run-note {
-    font-family: var(--retro-font-body);
-    font-size: 16px;
-    color: var(--retro-ink-muted);
   }
 
   html[data-appearance='retro'] .scorecard-body .how-prose {
