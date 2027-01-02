@@ -182,7 +182,7 @@ The live pages register six WebMCP tools: four that read published content, and 
 
 The guest book and the web ring are retro-only furniture: they exist in the page in both appearances and are displayed in retro mode. `sign_guestbook` works in either mode and always writes the entry.
 
-**Only in-browser agents can call these.** The tools are registered on `document.modelContext` when a page is loaded in a browser that implements WebMCP. As of mid-2026 that means Chrome with the WebMCP origin trial or the `enable-webmcp-testing` flag, driving an agent or the Model Context Tool Inspector extension. If you are reading this file as text rather than executing JavaScript on the live page, **you cannot invoke them** — fetch `/webmcp/tools.json` for the definitions and `/webmcp/index.json` for the same data these tools read.
+**Only in-browser agents can call these.** The tools are registered when a page is loaded in a browser that implements WebMCP, on `window.toolManager` if the browser has it and on `document.modelContext` if not. As of mid-2026 that means Chrome with the WebMCP origin trial or the `enable-webmcp-testing` flag, driving an agent or the Model Context Tool Inspector extension. If you are reading this file as text rather than executing JavaScript on the live page, **you cannot invoke them**. Fetch `/webmcp/tools.json` for the definitions and `/webmcp/index.json` for the same data these tools read.
 
 Calling convention, for Chrome M155 and later:
 
@@ -196,6 +196,15 @@ const result = await document.modelContext.executeTool(tool, {});  // a plain ob
 - The second argument is a plain **object**. Chrome M155 and later reject a JSON string with a `TypeError`; Chrome 154 and earlier took a JSON string and rejected an object. Both arguments are required.
 - Results come back as a **JSON string**. Each tool declares an `outputSchema` for the parsed result, and `/webmcp/tools.json` lists it.
 - Chrome does **not** enforce the declared `inputSchema` — `required`, `maximum`, and `enum` were each ignored and the value passed straight to the handler — so the tools validate their own inputs.
+
+`window.toolManager` is the API that replaces `document.modelContext`. Measured on Chrome 162.0.8254.0 with experimental web platform features on, the calls above still work while both exist, and the new calls return an object, not a JSON string:
+
+```js
+const source = new ToolSource(window);
+if (!source.tools.length) await new Promise(done => source.addEventListener('change', done, { once: true }));
+const tool = source.tools.find(t => t.name === 'describe_site');
+const result = await tool.execute({});
+```
 
 The tools require no authentication, expose no personal data beyond the public bio, and make no network requests beyond a same-origin fetch of the index.
 

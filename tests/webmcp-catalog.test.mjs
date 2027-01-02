@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import Ajv from 'ajv';
 import './helpers/dom-stub.mjs';
-import { createTools, resolveModelContext } from '../src/lib/webmcp-tools.mjs';
+import { createTools, resolveToolRegistry } from '../src/lib/webmcp-tools.mjs';
 import { WEBMCP_PAGE_TOOLS, WEBMCP_TOOL_NOTES, WEBMCP_VERIFIED, ORIGIN_TRIAL_EXPIRY } from '../src/data/webmcp-catalog.mjs';
 import { TOOL as AUDIT_TOOL } from '../src/data/audit-copy.mjs';
 import { PAGE_PATHS } from '../src/data/page-paths.mjs';
@@ -301,11 +301,11 @@ const REMOVED_API_NAMES = [
 ];
 const readRepoFile = (path) => readFileSync(fileURLToPath(new URL(`../${path}`, import.meta.url)), 'utf8');
 
-test('the code registers on document.modelContext, the object every API document names', () => {
+test('without toolManager the code registers on document.modelContext, the object every API document names', () => {
   const mc = { registerTool() {} };
   const navigatorOnly = { document: {}, navigator: { modelContext: mc } };
-  assert.equal(resolveModelContext({ document: { modelContext: mc } }), mc);
-  assert.equal(resolveModelContext(navigatorOnly), null);
+  assert.equal(resolveToolRegistry({ document: { modelContext: mc } }), mc);
+  assert.equal(resolveToolRegistry(navigatorOnly), null);
   for (const path of API_DOCUMENTS) {
     assert.ok(readRepoFile(path).includes('document.modelContext'), `${path} must name document.modelContext`);
   }

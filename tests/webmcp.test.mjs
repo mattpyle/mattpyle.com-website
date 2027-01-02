@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import Ajv from 'ajv';
 import './helpers/dom-stub.mjs';
-import { createTools, registerTools, registerToolsAndSignal, registerToolsOnce, resolveModelContext } from '../src/lib/webmcp-tools.mjs';
+import { createTools, registerTools, registerToolsAndSignal, registerToolsOnce, resolveToolRegistry } from '../src/lib/webmcp-tools.mjs';
 import { sitePages } from '../src/data/site-sections.mjs';
 import { STORAGE_KEY } from '../src/lib/appearance.mjs';
 import { GUESTBOOK_STORAGE_KEY, MESSAGE_MAX, NAME_MAX, SEED_ENTRIES } from '../src/lib/guestbook.mjs';
@@ -380,15 +380,42 @@ test('list_related_sites returns the same ring array the page renders', async ()
   assert.ok(result.sites.some((site) => site.status === 'member' && typeof site.url === 'string'));
 });
 
-test('resolveModelContext reads document.modelContext only, else null', () => {
+test('the tools register on toolManager where the browser has it, on document.modelContext otherwise, else nowhere', () => {
   const mc = { registerTool() {} };
+  const manager = { registerTool() {} };
   const navigatorOnly = { document: {}, navigator: { modelContext: mc } };
 
-  assert.equal(resolveModelContext({ document: { modelContext: mc } }), mc);
-  assert.equal(resolveModelContext(navigatorOnly), null);
-  assert.equal(resolveModelContext({ document: {} }), null);
-  assert.equal(resolveModelContext({ document: { modelContext: {} } }), null);
-  assert.equal(resolveModelContext({}), null);
+  assert.equal(resolveToolRegistry({ toolManager: manager, document: { modelContext: mc } }), manager);
+  assert.equal(resolveToolRegistry({ toolManager: manager, document: {} }), manager);
+  assert.equal(resolveToolRegistry({ toolManager: {}, document: { modelContext: mc } }), mc);
+  assert.equal(resolveToolRegistry({ document: { modelContext: mc } }), mc);
+  assert.equal(resolveToolRegistry(navigatorOnly), null);
+  assert.equal(resolveToolRegistry({ document: {} }), null);
+  assert.equal(resolveToolRegistry({ document: { modelContext: {} } }), null);
+  assert.equal(resolveToolRegistry({}), null);
+});
+
+test('a ToolManager receives each tool in its own shape, with the effect a read or a write tool has', async () => {
+  const registered = [];
+  const manager = { [Symbol.toStringTag]: 'ToolManager', registerTool: async (tool) => registered.push(tool) };
+
+  await registerTools(manager, getIndex);
+
+  const legacy = createTools(getIndex);
+  assert.deepEqual(registered.map(({ name }) => name), legacy.map(({ name }) => name));
+  for (const [i, tool] of registered.entries()) {
+    assert.deepEqual(Object.keys(tool).sort(), ['execute', 'name', 'naturalLanguageProperties']);
+    const { annotations, ...described } = tool.naturalLanguageProperties;
+    assert.deepEqual(described, {
+      description: legacy[i].description,
+      inputSchema: legacy[i].inputSchema,
+      outputSchema: legacy[i].outputSchema,
+    });
+    const writes = ['set_appearance', 'sign_guestbook'].includes(tool.name);
+    assert.deepEqual(annotations, { effectHint: writes ? 'modifies' : 'none' }, tool.name);
+  }
+  const { sites } = await registered.find(({ name }) => name === 'list_related_sites').execute({});
+  assert.equal(sites.length, WEB_RING.length);
 });
 
 test('an outputSchema rejects a result with an extra field, a wrong type, or a missing field', async () => {

@@ -13,12 +13,29 @@ import { OUTPUT_SCHEMAS } from './webmcp-output-schemas.mjs';
  */
 
 /**
- * @param {{ document?: any }} [scope]
+ * @param {{ toolManager?: any, document?: any }} [scope]
  * @returns {any|null}
  */
-export function resolveModelContext(scope = globalThis) {
-  const mc = scope.document?.modelContext ?? null;
-  return mc && typeof mc.registerTool === 'function' ? mc : null;
+export function resolveToolRegistry(scope = globalThis) {
+  const candidates = [scope.toolManager, scope.document?.modelContext];
+  return candidates.find((candidate) => typeof candidate?.registerTool === 'function') ?? null;
+}
+
+/** @param {any} registry */
+function isToolManager(registry) {
+  return registry[Symbol.toStringTag] === 'ToolManager';
+}
+
+/** @param {any} tool */
+function toToolManagerTool({ name, execute, annotations, ...described }) {
+  return {
+    name,
+    execute,
+    naturalLanguageProperties: {
+      ...described,
+      annotations: { effectHint: annotations?.readOnlyHint ? 'none' : 'modifies' },
+    },
+  };
 }
 
 const MAX_LIMIT = 20;
@@ -309,31 +326,31 @@ export function createTools(getIndex) {
 }
 
 /**
- * @param {any} mc
+ * @param {any} registry
  * @param {() => Promise<WebmcpIndex>} getIndex
  * @param {ReturnType<typeof import('./webmcp-observations.mjs').createWebMcpObserver>} [observe]
  */
-export async function registerTools(mc, getIndex, observe) {
+export async function registerTools(registry, getIndex, observe) {
   for (const tool of createTools(getIndex)) {
     if (observe) tool.execute = observe(tool.name, tool.execute);
-    await mc.registerTool(tool);
+    await registry.registerTool(isToolManager(registry) ? toToolManagerTool(tool) : tool);
   }
 }
 
 /**
- * @param {any} mc
+ * @param {any} registry
  * @param {() => Promise<WebmcpIndex>} getIndex
  * @param {ReturnType<typeof import('./webmcp-observations.mjs').createWebMcpObserver>} [observe]
  * @returns {Promise<void>}
  */
-export function registerToolsAndSignal(mc, getIndex, observe) {
-  const registration = registerTools(mc, getIndex, observe);
-  if (typeof mc.waitForToolsUntil !== 'function') return registration;
+export function registerToolsAndSignal(registry, getIndex, observe) {
+  const registration = registerTools(registry, getIndex, observe);
+  if (typeof registry.waitForToolsUntil !== 'function') return registration;
 
   const warnSignalFailed = (error) =>
     console.warn('[webmcp] waitForToolsUntil failed; the tools still register', error);
   try {
-    Promise.resolve(mc.waitForToolsUntil(registration)).catch(warnSignalFailed);
+    Promise.resolve(registry.waitForToolsUntil(registration)).catch(warnSignalFailed);
   } catch (error) {
     warnSignalFailed(error);
   }
@@ -344,19 +361,19 @@ export function registerToolsAndSignal(mc, getIndex, observe) {
 const registeredContexts = new WeakSet();
 
 /**
- * @param {any} mc
+ * @param {any} registry
  * @param {() => Promise<WebmcpIndex>} getIndex
  * @param {ReturnType<typeof import('./webmcp-observations.mjs').createWebMcpObserver>} [observe]
  * @returns {Promise<boolean>}
  */
-export async function registerToolsOnce(mc, getIndex, observe) {
-  if (registeredContexts.has(mc)) return false;
-  registeredContexts.add(mc);
+export async function registerToolsOnce(registry, getIndex, observe) {
+  if (registeredContexts.has(registry)) return false;
+  registeredContexts.add(registry);
   try {
-    await registerToolsAndSignal(mc, getIndex, observe);
+    await registerToolsAndSignal(registry, getIndex, observe);
     return true;
   } catch (error) {
-    registeredContexts.delete(mc);
+    registeredContexts.delete(registry);
     console.warn('[webmcp] tool registration failed', error);
     return false;
   }
