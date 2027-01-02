@@ -1,4 +1,5 @@
 ---
+import Panel from '../Panel.astro';
 import SectionHeading from '../SectionHeading.astro';
 import ShowMore from '../ShowMore.astro';
 import StatTiles from '../StatTiles.astro';
@@ -11,6 +12,7 @@ import {
   passingGates,
   scorecardGates,
 } from '../../data/scorecard';
+import { extraRow } from '../../lib/show-more.mjs';
 
 const gates = scorecardGates();
 
@@ -86,9 +88,7 @@ const RUNS_SHOWN = 5;
 
 <div class="scorecard-body" data-module="scorecard-body">
   <section class="rd-section band-latest" aria-labelledby="scorecard-latest-title">
-    <SectionHeading id="scorecard-latest-title" title="Latest run" section="agents">
-      <p class="provenance">{provenance}</p>
-    </SectionHeading>
+    <SectionHeading id="scorecard-latest-title" title="Latest run" section="agents" meta={provenance} />
 
     <StatTiles tiles={gates.map(gate => ({ value: gate.score, label: sentenceCase(gate.label) }))} />
 
@@ -98,25 +98,27 @@ const RUNS_SHOWN = 5;
   <section class="rd-section band-previous" aria-labelledby="scorecard-previous-title">
     <SectionHeading id="scorecard-previous-title" title="Previous runs" section="agents" />
 
-    <DataTable id="scorecard-runs" class="runs" scrollLabel="Scores by run">
-      <thead>
-        <tr>
-          <th scope="col">Run</th>
-          {gates.map(gate => <th scope="col" class="num">{sentenceCase(gate.label)}</th>)}
-          <th scope="col" class="num">Passed</th>
-        </tr>
-      </thead>
-      <tbody>
-        {previousRuns.map((run, index) => (
-          <tr class="run" data-extra={index >= RUNS_SHOWN ? '' : undefined} hidden={index >= RUNS_SHOWN}>
-            <td class="cell-lead run-date"><time datetime={run.iso}>{run.date}</time></td>
-            {run.scores.map(score => <td class="num">{score}</td>)}
-            <td class="num">{run.passed}</td>
+    <Panel>
+      <DataTable id="scorecard-runs" scrollLabel="Scores by run">
+        <thead>
+          <tr>
+            <th scope="col">Run</th>
+            {gates.map(gate => <th scope="col" class="num">{sentenceCase(gate.label)}</th>)}
+            <th scope="col" class="num">Passed</th>
           </tr>
-        ))}
-      </tbody>
-    </DataTable>
-    <ShowMore data-show-more controls="scorecard-runs" total={previousRuns.length} limit={RUNS_SHOWN} />
+        </thead>
+        <tbody>
+          {previousRuns.map((run, index) => (
+            <tr {...extraRow(index, RUNS_SHOWN)}>
+              <td class="cell-lead run-date"><strong><time datetime={run.iso}>{run.date}</time></strong></td>
+              {run.scores.map(score => <td class="num cell-mono">{score}</td>)}
+              <td class="num cell-mono">{run.passed}</td>
+            </tr>
+          ))}
+        </tbody>
+      </DataTable>
+      <ShowMore controls="scorecard-runs" total={previousRuns.length} limit={RUNS_SHOWN} />
+    </Panel>
   </section>
 
   <section class="rd-section band-how" aria-labelledby="scorecard-how-title">
@@ -133,12 +135,6 @@ const RUNS_SHOWN = 5;
 <style>
   @layer components {
     .band-latest { padding-top: 76px; }
-
-    .provenance {
-      margin: 0;
-      font-size: var(--font-size-body);
-      color: var(--ds-text-muted);
-    }
 
     .reading-budget {
       margin: 28px 0 0;

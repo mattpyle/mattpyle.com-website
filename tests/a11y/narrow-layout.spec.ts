@@ -357,7 +357,7 @@ for (const appearance of APPEARANCES) {
       await page.setViewportSize({ width, height: 900 });
       for (const id of ['act-top-clients-table', 'act-failed-table']) {
         const hidden = await page.locator(`#${id}`).evaluate((table) => {
-          const box = table.closest('.act-panel')!;
+          const box = table.closest('.panel-card')!;
           const inner = box.getBoundingClientRect().right - parseFloat(getComputedStyle(box).paddingRight);
           return Math.round(table.getBoundingClientRect().right - inner);
         });
@@ -495,7 +495,7 @@ for (const appearance of APPEARANCES) {
     await expect(failWhy.locator('.act-fail-explain')).toContainText('dictionary URL');
 
     await page.locator('[data-win="30d"]').click();
-    const collapsedCount = await page.locator('#act-top-clients-tbody tr').count();
+    const collapsedCount = await page.locator('#act-top-clients-tbody tr:visible').count();
     expect(collapsedCount).toBe(5);
     const firstColBefore = await page.locator('#act-top-clients-table th:first-child').boundingBox();
     const moreBtn = page.locator('#act-clients-more-btn');
@@ -506,7 +506,7 @@ for (const appearance of APPEARANCES) {
     const firstColAfter = await page.locator('#act-top-clients-table th:first-child').boundingBox();
     expect(firstColBefore && firstColAfter).toBeTruthy();
     expect(Math.abs(firstColAfter!.width - firstColBefore!.width), 'Top clients column 1 width must not shift on expand').toBeLessThanOrEqual(0.5);
-    const expandedCount = await page.locator('#act-top-clients-tbody tr').count();
+    const expandedCount = await page.locator('#act-top-clients-tbody tr:visible').count();
     expect(expandedCount).toBeGreaterThan(5);
     const clientNames = await page.locator('#act-top-clients-tbody td:first-child').allTextContents();
     expect(new Set(clientNames).size, 'expanding Top clients must not duplicate rows').toBe(clientNames.length);
@@ -516,7 +516,7 @@ for (const appearance of APPEARANCES) {
     await expect(page.locator('#act-clients-unnamed')).toContainText('unnamed requests');
     await moreBtn.click();
     await expect(moreBtn).toHaveAttribute('aria-expanded', 'false');
-    expect(await page.locator('#act-top-clients-tbody tr').count()).toBe(5);
+    expect(await page.locator('#act-top-clients-tbody tr:visible').count()).toBe(5);
     const btnBoxAfterCollapse = await moreBtn.boundingBox();
     const vh = await page.evaluate(() => window.innerHeight);
     expect(btnBoxAfterCollapse && btnBoxAfterCollapse.y >= 0 && btnBoxAfterCollapse.y < vh, 'collapse button must remain visible in viewport').toBe(true);

@@ -1,0 +1,74 @@
+---
+import type { HTMLAttributes } from 'astro/types';
+
+interface Props extends Omit<HTMLAttributes<'div'>, 'title'> {
+  title?: string;
+  meta?: string;
+  metaId?: string;
+  tone?: 'fail';
+  flush?: boolean;
+}
+
+const { title, meta, metaId, tone, flush, class: className, ...attrs } = Astro.props;
+const hasHead = Boolean(title) || Astro.slots.has('title');
+---
+
+<div class:list={['panel-card', tone && `panel-card--${tone}`, flush && 'panel-card--flush', className]} {...attrs}>
+  {hasHead && (
+    <div class="panel-card-head">
+      <h3 class="panel-card-title">{title}<slot name="title" /></h3>
+      {meta !== undefined && <span class="panel-card-meta" id={metaId}>{meta}</span>}
+    </div>
+  )}
+  <slot />
+</div>
+
+<style>
+  @layer components {
+    .panel-card {
+      min-width: 0;
+      scroll-margin-top: 110px;
+      background: var(--ds-surface-card);
+      border: 1px solid var(--ds-border-subtle);
+      border-radius: var(--radius);
+      padding: 20px 22px;
+    }
+
+    .panel-card--fail { border-left: 3px solid var(--ds-chart-fail); }
+
+    .panel-card--flush { padding: 0; }
+
+    .panel-card-head {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+
+    .panel-card-title {
+      margin: 0;
+      font-family: var(--font-display);
+      font-weight: 700;
+      font-size: var(--font-size-subheading);
+      color: var(--ds-text-primary);
+    }
+
+    .panel-card--fail .panel-card-title { color: var(--ds-chart-fail); }
+
+    .panel-card-meta {
+      font-family: var(--font-mono-plex);
+      font-size: var(--font-size-label);
+      color: var(--ds-text-secondary);
+    }
+
+    @media (max-width: 720px) {
+      .panel-card { padding: 16px; }
+    }
+
+    @media (max-width: 360px) {
+      .panel-card { padding: 12px; }
+    }
+  }
+</style>

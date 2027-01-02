@@ -150,8 +150,8 @@ export const PAGES: PageSpec[] = [
     path: '/scorecard',
     why: 'Scorecard template: the redesigned gate row and previous-runs table',
     snapshotDrop: ['.reading-budget'],
-    snapshotKeepFirst: ['.run'],
-    snapshotRedact: ['.provenance', '.run', '[data-show-more]'],
+    snapshotKeepFirst: ['#scorecard-runs tbody tr'],
+    snapshotRedact: ['.section-heading-meta', '#scorecard-runs tbody tr', '[data-show-more]'],
   },
   {
     name: 'activity',

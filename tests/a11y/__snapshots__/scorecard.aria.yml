@@ -19,7 +19,6 @@
   - paragraph
   - region "Latest run":
     - heading "Latest run" [level=2]
-    - paragraph
     - text: /\d+ Accessibility \d+ Performance \d+ SEO \d+\/\d+ Agentic browsing/
   - region "Previous runs":
     - heading "Previous runs" [level=2]
@@ -36,7 +35,8 @@
         - rowgroup:
           - row:
             - cell:
-              - time
+              - strong:
+                - time
             - cell
             - cell
             - cell
