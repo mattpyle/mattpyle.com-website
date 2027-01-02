@@ -96,7 +96,7 @@ const light = {
   alerting: wf.proxyActivities<Pick<typeof auditActivities, 'reportRunHealth' | 'checkActionUsage'>>({
     taskQueue: QUEUE_AUDIT,
     startToCloseTimeout: '1 minute',
-    retry: { maximumAttempts: 1 },
+    retry: { maximumAttempts: 5 },
   }),
 };
 
@@ -104,7 +104,7 @@ const heavy = wf.proxyActivities<Pick<typeof auditActivities, 'auditLiveUrl'>>({
   taskQueue: QUEUE_AUDIT,
   startToCloseTimeout: '5 minutes',
   heartbeatTimeout: '30 seconds',
-  retry: { maximumAttempts: 2 },
+  retry: { maximumAttempts: 4 },
 });
 
 const AUDIT_CONCURRENCY = 1;
