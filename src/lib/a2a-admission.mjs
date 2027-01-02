@@ -17,6 +17,15 @@ function deliveryResult(response) {
   }
 }
 
+export function coverageAliases({ eventId, requestId, linkEvidence, conversationRef, taskRef }) {
+  if (typeof eventId !== 'string' || !/^e-[0-9a-f]{32}$/.test(eventId)) return;
+  if (typeof requestId !== 'string' || !/^req-[0-9a-f]{32}$/.test(requestId)) return;
+  const linked = (linkEvidence === 'server_issued' || linkEvidence === 'server_resolved')
+    && typeof conversationRef === 'string' && /^ctx-[0-9a-f]{32}$/.test(conversationRef)
+    && typeof taskRef === 'string' && /^task-[0-9a-f]{32}$/.test(taskRef);
+  return [eventId, requestId, linked ? conversationRef : '-', linked ? taskRef : '-'].join(' ');
+}
+
 /** @param {Record<string, string | undefined>} env */
 export function configuredA2aObserver(env) {
   if (env.EBSY_A2A_ENABLED !== 'true' || env.VERCEL !== '1' || env.VERCEL_ENV !== 'production') return undefined;
@@ -26,10 +35,12 @@ export function configuredA2aObserver(env) {
 
   return createA2aObserver({
     key: Buffer.from(key, 'hex'),
-    coverage(signed, category) {
+    coverage(signed, category, row) {
+      const aliases = coverageAliases(row);
+      if (!aliases) return;
       return result => observeWithoutFailingResponse(async () => {
         const origin = await signed ? 'signed' : 'other';
-        console.info(`ebsy-a2a-v1 ${origin} ${category} ${result}`);
+        console.info(`ebsy-a2a-v2 ${origin} ${category} ${result} ${aliases}`);
       });
     },
     sink(row, _hour, report) {

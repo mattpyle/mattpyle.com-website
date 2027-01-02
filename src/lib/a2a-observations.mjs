@@ -34,7 +34,7 @@ function boundedSink() {
 }
 
 /**
- * @param {{ key: Uint8Array, sink: (row: object, censusHour?: string, report?: (result: string) => void) => unknown, coverage?: (signed: Promise<boolean>, category: string) => (result: string) => void, waitSink?: (wait: object) => unknown, controlled?: boolean, now?: () => Date, monotonic?: () => number }} options
+ * @param {{ key: Uint8Array, sink: (row: object, censusHour?: string, report?: (result: string) => void) => unknown, coverage?: (signed: Promise<boolean>, category: string, row: object) => ((result: string) => void) | undefined, waitSink?: (wait: object) => unknown, controlled?: boolean, now?: () => Date, monotonic?: () => number }} options
  */
 export function createA2aObserver({ key, sink, coverage, waitSink, controlled = false, now = () => new Date(), monotonic = () => performance.now() }) {
   const observations = boundedSink();
@@ -77,7 +77,7 @@ export function createA2aObserver({ key, sink, coverage, waitSink, controlled = 
       };
       const terminal = row.kind === 'task_state' && ['completed', 'failed', 'canceled'].includes(row.state);
       const category = terminal ? 'terminal' : method === 'GetTask' ? 'poll' : row.kind === 'request_end' ? 'end' : 'state';
-      const report = coverage?.(signed, category);
+      const report = coverage?.(signed, category, row);
       report?.('eligible');
       const afterWrite = waitSink && (awaiting === 'answer' || awaiting === 'approval')
         ? () => waits.submit(() => waitSink({ v: 1, eventId, reason: awaiting }))
