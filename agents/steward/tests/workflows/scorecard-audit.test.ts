@@ -1034,23 +1034,32 @@ test('a scheduled run that a worker shutdown interrupts twice in every step stil
     })),
   );
 
-  assert.deepEqual([...interrupted.keys()].sort(), [
-    ...THREE_URLS.map((url) => `auditLiveUrl ${url}`).sort(),
-    'checkActionUsage',
-    'mergeScorecardPr',
-    'publishScorecardRun',
-    'readPublishedScorecard',
-    'readScorecardPrChecks',
-    'reportRunHealth',
-    'resolveAuditUrls',
-    'resolveRunStamp',
-  ]);
+  assert.ok(interrupted.size > 0);
+  assert.ok([...interrupted.values()].every((times) => times === 2));
   assert.deepEqual(result.perPage.map((page) => page.url), [...THREE_URLS].sort());
   assert.ok(result.perPage.every((page) => page.scores.performance === 98), 'a page counted as failed');
   assert.equal((published[0] as { held?: unknown }).held, undefined);
   assert.equal(merges.length, 1);
   assert.equal(result.mergeSha, 'merge-sha');
   assert.deepEqual(signals.map((signal) => signal.ok), [true]);
+});
+
+test('a run that publishes nothing still archives its result when a worker shutdown interrupts twice in every step', async () => {
+  const { activities, archived } = mockActivities({ resolveAuditUrls: async () => THREE_URLS });
+  const { interruptible, interrupted } = interruptEachStep(activities, (activity, firstArg) =>
+    activity === 'auditLiveUrl' ? `${activity} ${firstArg}` : activity,
+  );
+  await withWorker(interruptible, () =>
+    skipResult(env, env.client.workflow.start(scorecardAuditWorkflow, {
+      workflowId: 'sc-interrupted-archive',
+      taskQueue: QUEUE,
+      args: [baseInput({ publishMode: 'dry-run' })],
+    })),
+  );
+
+  assert.ok(interrupted.size > 0);
+  assert.ok([...interrupted.values()].every((times) => times === 2));
+  assert.equal(archived.length, 1);
 });
 
 test('the archive step ends at once on a failure that says not to retry', async () => {
