@@ -5,6 +5,7 @@ import { Client, type WorkflowHandle } from '@temporalio/client';
 import { ApplicationFailure, ApplicationFailureCategory } from '@temporalio/common';
 import { bounded, skipResult, useTestEnv } from '../helpers/test-env.js';
 import { createFindingsWorkers } from '../helpers/findings-workers.js';
+import { runWithStoppedWorkers } from '../helpers/stopped-workers.js';
 import { workflowBundle } from '../helpers/workflow-bundle.js';
 import { installFakeGitHub, type FakeGitHub } from '../helpers/fake-github.js';
 import { recheckFindingsWorkflow } from '../../src/workflows/recheck-findings.js';
@@ -524,5 +525,44 @@ test('a first read that GitHub fails for an hour is waited out, and the schedule
 
   assert.equal(reads, AFTER_AN_HOUR);
   assert.deepEqual(result.rows.map((row) => row.outcome), ['no checks']);
+  assert.deepEqual(pings.map((ping) => ping.shape.ok), [true]);
+});
+
+test('a recheck whose worker is stopped in every step still checks each finding and reports healthy', async () => {
+  const STOPS_PER_STEP = 2;
+  github = installFakeGitHub({ seed: seed(['fixed-on-site', 'live-on-docs']), defaultBranch: 'main' });
+  const { activities: acts, pings } = activities();
+  const bundle = await workflowBundle();
+
+  const { result, steps, stops } = await runWithStoppedWorkers({
+    activities: acts,
+    stopsPerStep: STOPS_PER_STEP,
+    stepOf: (activity, firstArg) => {
+      const key = (firstArg as { key?: string }).key;
+      return key ? `${activity} ${key}` : activity;
+    },
+    createWorker: (stoppable) =>
+      createFindingsWorkers({ connection: env.nativeConnection, workflowBundle: bundle, activities: stoppable, taskQueue: QUEUE, maxCachedWorkflows: 0 }),
+    run: () =>
+      skipResult(env, env.client.workflow.start(recheckFindingsWorkflow, {
+        workflowId: `recheck/${SITE}/stopped`,
+        taskQueue: QUEUE,
+        args: [{ repo: REPO, site: SITE }],
+      })),
+  });
+
+  assert.deepEqual(steps, [
+    'readFindingsIndex',
+    'readRecheckBlock fixed-on-site',
+    'readRecheckBlock live-on-docs',
+    'readSiteHosts',
+    'reportRunHealth',
+    'runFindingChecks fixed-on-site',
+    'runFindingChecks live-on-docs',
+    'writeFindingRecheck fixed-on-site',
+    'writeFindingRecheck live-on-docs',
+  ]);
+  assert.equal(stops, steps.length * STOPS_PER_STEP);
+  assert.deepEqual(result.rows.map((row) => row.outcome), ['resolved', 'still present']);
   assert.deepEqual(pings.map((ping) => ping.shape.ok), [true]);
 });

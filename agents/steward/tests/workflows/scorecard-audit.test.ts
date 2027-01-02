@@ -7,6 +7,7 @@ import { buildScorecardScheduleOptions } from '../../src/lib/scorecard-schedule.
 import assert from 'node:assert/strict';
 import type { TestWorkflowEnvironment } from '@temporalio/testing';
 import { bounded, skipResult, useTestEnv } from '../helpers/test-env.js';
+import { runWithStoppedWorkers } from '../helpers/stopped-workers.js';
 import { workflowBundle } from '../helpers/workflow-bundle.js';
 import { Worker } from '@temporalio/worker';
 import { buildCommentary, scorecardAuditWorkflow, type ScorecardAuditInput } from '../../src/workflows/scorecard-audit.js';
@@ -1020,68 +1021,37 @@ test('a publish step that GitHub fails for an hour is waited out, and the run co
   assert.equal(signals[0]!.ok, true);
 });
 
-async function withWorkersStopped<T>(
-  activitiesFor: (stopWorker: () => Promise<never>) => Record<string, unknown>,
-  fn: () => Promise<T>,
-): Promise<{ result: T; stops: number }> {
-  let stop = (): void => {};
-  const activities = activitiesFor(() => {
-    stop();
-    return Context.current().cancelled;
-  });
-  const bundle = await workflowBundle();
-  const finished = bounded(fn());
-  let stops = 0;
-  for (;;) {
-    const stopped = new Promise<'stopped'>((resolve) => {
-      stop = () => resolve('stopped');
-    });
-    const worker = await Worker.create({
-      connection: env.nativeConnection,
-      workflowBundle: bundle,
-      activities,
-      taskQueue: QUEUE,
-      maxCachedWorkflows: 0,
-      shutdownGraceTime: '10 ms',
-    });
-    const why = await worker.runUntil(bounded(Promise.race([stopped, finished.then(() => 'finished' as const)])));
-    if (why === 'finished') return { result: await finished, stops };
-    stops++;
-  }
-}
-
 test('a scheduled run whose worker is stopped in every step still measures each page, merges and reports healthy', async () => {
   const STOPS_PER_STEP = 2;
-  const stopsByStep = new Map<string, number>();
   const { activities, signals, merges, published } = mockActivities({ resolveAuditUrls: async () => THREE_URLS });
+  const bundle = await workflowBundle();
 
-  const { result, stops } = await withWorkersStopped(
-    (stopWorker) =>
-      Object.fromEntries(
-        Object.entries(activities).map(([name, run]) => [
-          name,
-          async (...args: unknown[]) => {
-            const step = name === 'auditLiveUrl' ? `${name}:${args[0]}` : name;
-            const sofar = stopsByStep.get(step) ?? 0;
-            if (sofar < STOPS_PER_STEP) {
-              stopsByStep.set(step, sofar + 1);
-              await stopWorker();
-            }
-            return (run as (...input: unknown[]) => unknown)(...args);
-          },
-        ]),
-      ),
-    () =>
+  const { result, steps, stops } = await runWithStoppedWorkers({
+    activities,
+    stopsPerStep: STOPS_PER_STEP,
+    stepOf: (activity, firstArg) => (activity === 'auditLiveUrl' ? `${activity} ${firstArg}` : activity),
+    createWorker: (stoppable) =>
+      Worker.create({ connection: env.nativeConnection, workflowBundle: bundle, activities: stoppable, taskQueue: QUEUE, maxCachedWorkflows: 0 }),
+    run: () =>
       skipResult(env, env.client.workflow.start(scorecardAuditWorkflow, {
         workflowId: 'sc-worker-stopped',
         taskQueue: QUEUE,
         args: [baseInput({ triggeredBy: 'schedule' })],
       })),
-  );
+  });
 
-  const steps = ['auditLiveUrl', 'checkActionUsage', 'mergeScorecardPr', 'publishScorecardRun', 'readPublishedScorecard', 'readScorecardPrChecks', 'reportRunHealth', 'resolveAuditUrls', 'resolveRunStamp'];
-  assert.deepEqual([...new Set([...stopsByStep.keys()].map((step) => step.split(':')[0]))].sort(), steps);
-  assert.equal(stops, stopsByStep.size * STOPS_PER_STEP);
+  assert.deepEqual(steps, [
+    ...THREE_URLS.map((url) => `auditLiveUrl ${url}`).sort(),
+    'checkActionUsage',
+    'mergeScorecardPr',
+    'publishScorecardRun',
+    'readPublishedScorecard',
+    'readScorecardPrChecks',
+    'reportRunHealth',
+    'resolveAuditUrls',
+    'resolveRunStamp',
+  ]);
+  assert.equal(stops, steps.length * STOPS_PER_STEP);
   assert.deepEqual(result.perPage.map((page) => page.url), [...THREE_URLS].sort());
   assert.ok(result.perPage.every((page) => page.scores.performance === 98), 'a page counted as failed');
   assert.equal((published[0] as { held?: unknown }).held, undefined);
