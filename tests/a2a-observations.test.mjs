@@ -3,6 +3,9 @@ import test from 'node:test';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { register } from 'tsx/esm/api';
 import { randomBytes } from 'node:crypto';
+import { SIGNATURE_AGENT_URL, generateSigningKey, signerFromJwk } from '../agents/steward/src/lib/agent-audit/request-signing.ts';
+import signingKeys from '../src/data/steward-signing-keys.json' with { type: 'json' };
+import { coverageAliases } from '../src/lib/a2a-admission.mjs';
 import { createA2aObserver } from '../src/lib/a2a-observations.mjs';
 import { a2aKeyFor } from '../src/lib/agent-hits.mjs';
 import { installOfflineEdges } from './helpers/offline-edges.mjs';
@@ -83,6 +86,7 @@ function fixture(t, observe, state, route = POST) {
 
 function setup(t) {
   t.mock.method(console, 'log', () => {});
+  t.mock.method(console, 'info', () => {});
   t.mock.method(crypto, 'randomUUID', () => '12345678-1111-2222-3333-444444444444');
   t.mock.timers.enable({ apis: ['Date'], now: start });
 }
@@ -202,6 +206,91 @@ test('POST only sends private observations with explicit, complete server config
   assert.notEqual(rows[0].taskRef, rows[1].taskRef);
 });
 
+const coverageLines = () => console.info.mock.calls.map(call => {
+  assert.equal(call.arguments.length, 1);
+  const [line] = call.arguments;
+  assert.match(line, /^ebsy-a2a-v2 (signed|other) (state|terminal|poll|end) [a-z]+ e-[0-9a-f]{32} req-[0-9a-f]{32} (ctx-[0-9a-f]{32} task-[0-9a-f]{32}|- -)$/);
+  return line;
+});
+const coverage = () => coverageLines().map(line => line.split(' ').slice(0, 4).join(' '));
+
+test('coverage rejects malformed aliases and withholds unconfirmed or partial links', () => {
+  const row = {
+    eventId: 'e-' + 'a'.repeat(32), requestId: 'req-' + 'b'.repeat(32), linkEvidence: 'server_resolved',
+    conversationRef: 'ctx-' + 'c'.repeat(32), taskRef: 'task-' + 'd'.repeat(32),
+  };
+  assert.equal(coverageAliases({ ...row, eventId: row.eventId + secret }), undefined);
+  assert.equal(coverageAliases({ ...row, requestId: session }), undefined);
+  for (const invalid of [{ linkEvidence: 'none' }, { taskRef: task }, { conversationRef: session }, { taskRef: undefined }]) {
+    assert.equal(coverageAliases({ ...row, ...invalid }), row.eventId + ' ' + row.requestId + ' - -');
+  }
+});
+
+test('coverage separates poll traffic and missing terminal states without logging request data', async t => {
+  setup(t);
+  vercelContext(t);
+  const rows = [];
+  edges.route(admission.EBSY_A2A_URL, (_, init) => {
+    rows.push(JSON.parse(init.body));
+    const terminal = rows.at(-1).state === 'completed';
+    return new Response(null, { status: terminal ? 429 : 204, headers: { 'x-ebsy-result': terminal ? 'full' : 'admitted' } });
+  });
+  await story(t, undefined, start, await configuredPost());
+  const expected = [];
+  for (const [category, count] of Object.entries({ state: 4, terminal: 3, end: 3, poll: 2 })) {
+    for (const result of ['eligible', 'attempt', category === 'terminal' ? 'full' : 'accepted']) {
+      expected.push(...Array(count).fill(`ebsy-a2a-v2 other ${category} ${result}`));
+    }
+  }
+  assert.deepEqual(coverage().sort(), expected.sort());
+  assert.equal(rows.length, 12);
+  for (const row of rows) {
+    assert.ok(['server_issued', 'server_resolved'].includes(row.linkEvidence));
+    const aliases = [row.eventId, row.requestId, row.conversationRef, row.taskRef].join(' ');
+    const stages = coverageLines().filter(line => line.endsWith(' ' + aliases)).map(line => line.split(' ')[3]);
+    assert.deepEqual(stages, ['eligible', 'attempt', row.state === 'completed' ? 'full' : 'accepted']);
+  }
+});
+
+test('coverage recognises verified Steward polls even without a session charge', async t => {
+  setup(t);
+  vercelContext(t, () => undefined);
+  const route = await configuredPost();
+  edges.route(SIGNATURE_AGENT_URL, () => new Response(null, { status: 404 }));
+  const steward = generateSigningKey();
+  signingKeys.keys.push(steward.publicJwk);
+  t.after(() => signingKeys.keys.pop());
+  for (const key of [steward, generateSigningKey()]) {
+    const incoming = request('GetTask', { id: 'missing' });
+    const headers = signerFromJwk(key.privateJwk).headersFor(new URL(incoming.url), 'POST');
+    for (const [name, value] of Object.entries(headers)) incoming.headers.set(name, value);
+    await read(await route({ request: incoming }));
+    await edges.settle();
+  }
+  assert.ok(coverageLines().every(line => line.endsWith(' - -')));
+  assert.deepEqual(coverage(), ['signed', 'other'].flatMap(origin => [
+    `ebsy-a2a-v2 ${origin} poll eligible`, `ebsy-a2a-v2 ${origin} poll noidentity`,
+  ]));
+});
+
+test('coverage requires receiver evidence for admission and quota loss', async t => {
+  setup(t);
+  vercelContext(t);
+  const route = await configuredPost();
+  const baseline = await read(await POST({ request: request(null) }));
+  for (const [status, marker, result] of [
+    [204, 'duplicate', 'duplicate'], [204, secret, 'unknown'], [429, '', 'unknown'],
+    [503, 'closed', 'disabled'], [503, '', 'unknown'], [401, '', 'denied'],
+    [409, '', 'conflict'], [410, '', 'expired'], [413, '', 'invalid'], [400, '', 'invalid'],
+  ]) {
+    console.info.mock.resetCalls();
+    edges.route(admission.EBSY_A2A_URL, () => new Response(null, { status, headers: { 'x-ebsy-result': marker } }));
+    assert.deepEqual(await read(await route({ request: request(null) })), baseline);
+    await edges.settle();
+    assert.deepEqual(coverage(), ['eligible', 'attempt', result].map(stage => 'ebsy-a2a-v2 other end ' + stage));
+  }
+});
+
 test('only the current Vercel request identity reaches the receiver', async t => {
   setup(t);
   const local = new AsyncLocalStorage();
@@ -240,6 +329,7 @@ test('failed admission never retries or changes replies, counters or Temporal ca
   });
   assert.deepEqual(await story(t, undefined, start, await configuredPost()), baseline);
   assert.equal(attempts, 12);
+  assert.equal(coverage().filter(line => line.endsWith(' error')).length, 6);
 });
 
 test('POST returns before admission and shares one pending limit across requests', async t => {
@@ -267,6 +357,9 @@ test('POST returns before admission and shares one pending limit across requests
     controller.abort();
   }
   await edges.settle();
+  for (const [stage, count] of Object.entries({ eligible: 33, attempt: 32, queuedrop: 1, timeout: 32 })) {
+    assert.equal(coverage().filter(line => line === 'ebsy-a2a-v2 other end ' + stage).length, count);
+  }
 });
 
 test('the observer preserves interleaved streams, response bytes, counters and Temporal calls', async t => {

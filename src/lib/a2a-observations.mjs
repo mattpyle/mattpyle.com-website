@@ -20,7 +20,7 @@ function boundedSink() {
   function submit(write, afterWrite = undefined) {
     if (pending >= MAX_PENDING) {
       dropped += 1;
-      return;
+      return false;
     }
     pending += 1;
     const release = () => { pending -= 1; };
@@ -28,19 +28,20 @@ function boundedSink() {
       release();
       afterWrite?.();
     }, release);
+    return true;
   }
   return { submit, drops: () => dropped };
 }
 
 /**
- * @param {{ key: Uint8Array, sink: (row: object, censusHour?: string) => unknown, waitSink?: (wait: object) => unknown, controlled?: boolean, now?: () => Date, monotonic?: () => number }} options
+ * @param {{ key: Uint8Array, sink: (row: object, censusHour?: string, report?: (result: string) => void) => unknown, coverage?: (signed: Promise<boolean>, category: string, row: object) => ((result: string) => void) | undefined, waitSink?: (wait: object) => unknown, controlled?: boolean, now?: () => Date, monotonic?: () => number }} options
  */
-export function createA2aObserver({ key, sink, waitSink, controlled = false, now = () => new Date(), monotonic = () => performance.now() }) {
+export function createA2aObserver({ key, sink, coverage, waitSink, controlled = false, now = () => new Date(), monotonic = () => performance.now() }) {
   const observations = boundedSink();
   const waits = boundedSink();
   const alias = (domain, value) => createHmac('sha256', key).update(domain).update(':').update(value).digest('hex').slice(0, 32);
 
-  function begin() {
+  function begin(signed = Promise.resolve(false)) {
     let requestId;
     let started;
     observeWithoutFailingResponse(() => {
@@ -74,12 +75,14 @@ export function createA2aObserver({ key, sink, waitSink, controlled = false, now
         ...links,
         ...fields,
       };
-      const write = () => sink(row, censusHour);
-      if (waitSink && (awaiting === 'answer' || awaiting === 'approval')) {
-        observations.submit(write, () => waits.submit(() => waitSink({ v: 1, eventId, reason: awaiting })));
-      } else {
-        observations.submit(write);
-      }
+      const terminal = row.kind === 'task_state' && ['completed', 'failed', 'canceled'].includes(row.state);
+      const category = terminal ? 'terminal' : method === 'GetTask' ? 'poll' : row.kind === 'request_end' ? 'end' : 'state';
+      const report = coverage?.(signed, category, row);
+      report?.('eligible');
+      const afterWrite = waitSink && (awaiting === 'answer' || awaiting === 'approval')
+        ? () => waits.submit(() => waitSink({ v: 1, eventId, reason: awaiting }))
+        : undefined;
+      if (!observations.submit(() => sink(row, censusHour, report), afterWrite)) report?.('queuedrop');
     }
 
     return {
