@@ -14,8 +14,8 @@ export function buildToolsPayload(base: string) {
     index: `${base}/webmcp/index.json`,
     verified: { date: WEBMCP_VERIFIED.iso, chrome: WEBMCP_VERIFIED.chrome },
     note:
-      'An experiment, not a supported API. These tools are registered on document.modelContext in ' +
-      'the browser, so only an in-browser agent that implements WebMCP can call them. If you are ' +
+      'An experiment, not a supported API. These tools are registered in the browser, on ' +
+      'window.toolManager or on document.modelContext, so only an in-browser agent that implements WebMCP can call them. If you are ' +
       'reading this file rather than executing JavaScript on the live site, fetch the index URL ' +
       'above instead — it holds the same content these tools read.',
     tools: createTools(throwingGetIndex).map((tool) => {

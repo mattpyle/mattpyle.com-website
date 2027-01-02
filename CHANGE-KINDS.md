@@ -53,7 +53,7 @@ Four families, each with one source. Add the member there; the counts and lists 
 | A2A skills | `SKILL_IDS` in `src/lib/a2a-audit-skill.mjs` | A new id and its skill module |
 | Agent Skills | the files in `src/data/skills/`, read by `src/lib/agent-skills.mjs` | A new `.md` file named for the skill |
 | MCP tools | `MCP_TOOL_NAMES` in `src/lib/mcp-audit-server.mjs` | A new `registerTool` call and its name in the list |
-| WebMCP tools | `createTools()` in `src/lib/webmcp-tools.mjs` | A new tool object; `readOnlyHint` marks a read tool |
+| WebMCP tools | `createTools()` in `src/lib/webmcp-tools.mjs` | A new tool object; `readOnlyHint` marks a read tool, and sets the `effectHint` that `toolManager` receives |
 
 A2A skills:
 
@@ -96,7 +96,7 @@ WebMCP tools:
 | Counts and names in `llms-full.txt` and `agents.md` | `src/pages/llms-full.txt.ts` | `tests/change-kinds-skills.test.mjs` fails and names the tool or count |
 | Counts on the `/webmcp` page | `src/pages/webmcp/index.astro` | `tests/change-kinds-skills.test.mjs` fails and names the count |
 | Editorial notes per tool | `src/data/webmcp-catalog.mjs` | `tests/webmcp-catalog.test.mjs` |
-| The object the tools register on, and the API names Chrome removed | `resolveModelContext()` in `src/lib/webmcp-tools.mjs`, and `API_DOCUMENTS` in the test | `tests/webmcp-catalog.test.mjs` fails and names the file and the removed name. A name Chrome removes next is one line in `REMOVED_API_NAMES` |
+| The object the tools register on, and the API names Chrome removed | `resolveToolRegistry()` in `src/lib/webmcp-tools.mjs`, and `API_DOCUMENTS` in the test | `tests/webmcp-catalog.test.mjs` fails and names the file and the removed name. A name Chrome removes next is one line in `REMOVED_API_NAMES` |
 | Each tool's result shape | `OUTPUT_SCHEMAS` in `src/lib/webmcp-output-schemas.mjs`, read by `createTools()` and the tool manifest | `tests/webmcp.test.mjs` fails and names the tool when a result its tests produce does not match the schema, and `tests/a11y/webmcp-output-schemas.spec.ts` fails and names the call when a read tool run over the built `/webmcp/index.json` does not. `tests/webmcp-catalog.test.mjs` fails when a tool or the manifest carries another schema, and when `src/` imports `ajv`, the test-only validator |
 
 A surface left out of a family on purpose goes on the exemption list in `tests/change-kinds-skills.test.mjs`, with a reason. The count of catalogue entries in the resource lists is generated from `public/.well-known/ard.json`.

@@ -4,9 +4,9 @@ export const ORIGIN_TRIAL_EXPIRY = '2027-03-30';
 
 export const ORIGIN_TRIAL_RANGE = Object.freeze({
   first: 149,
-  last: 162,
+  last: 166,
   source: 'https://chromestatus.com/feature/5117755740913664',
-  read: '2026-12-09',
+  read: '2027-01-02',
 });
 
 export const WEBMCP_PAGE_TOOLS = Object.freeze([

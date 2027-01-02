@@ -1,15 +1,15 @@
 <script>
-  import { resolveModelContext, registerToolsOnce } from '../lib/webmcp-tools.mjs';
+  import { resolveToolRegistry, registerToolsOnce } from '../lib/webmcp-tools.mjs';
   import { createIndexLoader } from '../lib/webmcp-index.mjs';
   import { browserReports } from '../lib/webmcp-browser-reports.mjs';
 
   const observe = browserReports(import.meta.env.PUBLIC_WEBMCP_START);
   document.addEventListener('astro:page-load', () => {
-    const mc = resolveModelContext();
-    if (!mc) return;
+    const registry = resolveToolRegistry();
+    if (!registry) return;
 
     const getIndex = createIndexLoader();
 
-    void registerToolsOnce(mc, getIndex, observe);
+    void registerToolsOnce(registry, getIndex, observe);
   });
 </script>

@@ -147,7 +147,7 @@ export function buildDigest(base = SITE_ORIGIN, contentDir = CONTENT) {
       {
         name: 'WebMCP tools',
         url: `${base}/webmcp/`,
-        description: `${capitalised(countWord(WEBMCP_TOOLS.length))} tools registered on document.modelContext for in-browser agents, ${countWord(WEBMCP_READ_TOOLS.length)} read and ${countWord(WEBMCP_TOOLS.length - WEBMCP_READ_TOOLS.length)} write. Callable only from a browser that implements WebMCP; the definitions are at ${base}/webmcp/tools.json and the data they read is at ${base}/webmcp/index.json.`,
+        description: `${capitalised(countWord(WEBMCP_TOOLS.length))} tools registered on window.toolManager or document.modelContext for in-browser agents, ${countWord(WEBMCP_READ_TOOLS.length)} read and ${countWord(WEBMCP_TOOLS.length - WEBMCP_READ_TOOLS.length)} write. Callable only from a browser that implements WebMCP; the definitions are at ${base}/webmcp/tools.json and the data they read is at ${base}/webmcp/index.json.`,
       },
       {
         name: 'A2A endpoint',

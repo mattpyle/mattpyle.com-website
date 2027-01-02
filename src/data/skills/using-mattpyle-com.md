@@ -111,6 +111,15 @@ const result = await document.modelContext.executeTool(tool, {});  // a plain ob
 
 On Chrome 160.0.8195.19, `getTools()` returns `Tool` objects and `JSON.stringify(tool)` returns `"{}"`, so read `name`, `description`, `inputSchema` and `outputSchema` directly. `outputSchema` describes the parsed result. The window that registered a tool is its `source` field; Chromium 159.0.8154.6 names that field `window`.
 
+`window.toolManager` is the API that replaces `document.modelContext`. Measured on Chrome 162.0.8254.0 with experimental web platform features on, the calls above still work while both exist, and the new calls return an object, not a JSON string:
+
+```js
+const source = new ToolSource(window);
+if (!source.tools.length) await new Promise(done => source.addEventListener('change', done, { once: true }));
+const tool = source.tools.find(t => t.name === 'describe_site');
+const result = await tool.execute({});
+```
+
 ## Write something, safely
 
 Two of the tools write, and both are client-local. This is the part worth understanding before you call them.
