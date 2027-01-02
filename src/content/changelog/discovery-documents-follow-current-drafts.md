@@ -2,7 +2,7 @@
 title: "The discovery documents follow the current drafts"
 summary: "The ARD manifest, a new AI Catalog document and the MCP Server Card are now served with the media types and headers their current drafts name, and the site cites those drafts."
 date: 2026-12-12
-updated: 2026-12-12
+updated: 2027-01-02
 type: infra
 significance: minor
 tags: ["agents", "web-standards"]
@@ -25,4 +25,4 @@ The two paths that start an MCP client are the card at `<mcp-url>/server-card` a
 
 `/.well-known/mcp-server` follows `draft-serra-mcp-discovery-uri`, which expired. It still answers, and it will be removed.
 
-The DNS records that point at this site follow an earlier revision of DNS-AID. They have not been changed.
+The DNS records that point at this site followed an earlier revision of DNS-AID. On 2 January 2027 they moved to `draft-mozleywilliams-dawn-dnsaid-00`.
